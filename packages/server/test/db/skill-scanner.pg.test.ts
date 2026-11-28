@@ -94,3 +94,27 @@ it('persists metadata with entity events, preserves equips across missing/reappe
   expect(unchanged).toEqual({ space_id: spaceId, version: current.version });
   await expect(db.rpc({ identityId: 'outsider' }, 'mark_skill_references_missing', [spaceId, [id], new Date().toISOString()])).rejects.toThrow();
 });
+it('restores a soft-deleted reference when its file is scanned again, keeping its id, edges and version history', async () => {
+  const skillDir = join(root, '.agents/skills/revived'); await mkdir(skillDir, { recursive: true });
+  const path = join(skillDir, 'SKILL.md');
+  await writeFile(path, '---\nname: revived\ndescription: Deleted then rescanned\n---\nBODY');
+  const claims = { identityId, actorId: memberId };
+  const context = { roots: { projects: [{ id: randomUUID(), workingDir: root }], homes: [], codexAdminDir: join(root, 'admin') }, store: skillScanStore(db, claims, spaceId) };
+  expect((await scanSkills(context)).errors).toEqual([]);
+  const id = (await database.query<{ entity_id: string }>('select entity_id from public.skills where space_id=$1 and source_path=$2', [spaceId, path]))[0]!.entity_id;
+  await database.transaction(async q => { await q.query('set local role tm8_graph_owner'); await q.query("insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'equips',$4)", [spaceId, teammateId, id, memberId]); });
+  await db.rpc(claims, 'delete_entity', [id, memberId, randomUUID()]);
+  const deleted = (await database.query<{ version: number; deleted: boolean }>('select version, deleted_at is not null as deleted from public.entities where id=$1', [id]))[0]!;
+  expect(deleted.deleted).toBe(true);
+  // Before 445 this scan failed with "entity <id> not found" on every run, forever.
+  expect((await scanSkills(context)).errors).toEqual([]);
+  const after = (await database.query<{ id: string; version: number; deleted: boolean; missing: boolean }>(
+    'select e.id, e.version, e.deleted_at is not null as deleted, s.missing from public.skills s join public.entities e on e.id=s.entity_id where s.space_id=$1 and s.source_path=$2', [spaceId, path]))[0]!;
+  expect(after).toMatchObject({ id, deleted: false, missing: false });
+  expect(after.version).toBeGreaterThan(deleted.version);
+  expect(await database.query("select id from public.activity where entity_id=$1 and verb='restored'", [id])).toHaveLength(1);
+  expect(await database.query("select id from public.edges where dst_id=$1 and type='equips'", [id])).toHaveLength(1);
+  // A repeat scan of a live reference does not restore again.
+  expect((await scanSkills({ ...context, store: skillScanStore(db, claims, spaceId) })).errors).toEqual([]);
+  expect(await database.query("select id from public.activity where entity_id=$1 and verb='restored'", [id])).toHaveLength(1);
+});
