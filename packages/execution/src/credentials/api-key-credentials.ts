@@ -338,7 +338,10 @@ export function apiKeyBackendEnv(
   return {
     [routing.baseUrlVar]: proxyUrl,
     [routing.keyVar]: apiKey,
-    [routing.customHeadersVar]: `${HEADROOM_UPSTREAM_HEADER}: ${routing.baseUrl}`,
+    [routing.customHeadersVar]: appendHeadroomHeader(
+      options.baseEnv?.[routing.customHeadersVar],
+      `${HEADROOM_UPSTREAM_HEADER}: ${routing.baseUrl}`,
+    ),
   };
 }
 
@@ -365,6 +368,9 @@ export function apiKeyBackendEnv(
 /** The request header that tells a Headroom proxy where to forward. */
 export const HEADROOM_UPSTREAM_HEADER = 'x-headroom-base-url';
 
+/** Hosts for which plain http is allowed: traffic never leaves the machine. */
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', '[::1]', 'localhost']);
+
 /** A credential's Headroom opt-in. `enabled: false` is the same as absent. */
 export interface HeadroomProxyOptIn {
   readonly enabled: boolean;
@@ -375,6 +381,33 @@ export interface HeadroomProxyOptIn {
 export interface ApiKeyBackendEnvOptions {
   /** This credential's Headroom opt-in. Absent means direct to the vendor. */
   readonly headroomProxy?: HeadroomProxyOptIn | null;
+  /**
+   * The environment the result will be merged into. Read only for the tool's
+   * custom-headers variable, so a member's own headers are kept, never
+   * overwritten. Never mutated.
+   */
+  readonly baseEnv?: Readonly<Record<string, string | undefined>>;
+}
+
+/**
+ * Appends the Headroom upstream line to a member's existing custom headers.
+ *
+ * A member who already names `x-headroom-base-url` themselves is refused:
+ * two values for the one header that picks the upstream is ambiguous, and
+ * either winner sends the request somewhere one of the two did not ask for.
+ */
+export function appendHeadroomHeader(existing: string | undefined, line: string): string {
+  const current = existing ?? '';
+  for (const header of current.split(/\r?\n/)) {
+    const name = header.split(':', 1)[0]?.trim().toLowerCase();
+    if (name === HEADROOM_UPSTREAM_HEADER) {
+      throw new HeadroomProxyConfigError(
+        `Custom headers already set ${HEADROOM_UPSTREAM_HEADER}; refusing to route through Headroom.`,
+      );
+    }
+  }
+  const trimmed = current.replace(/(\r?\n)+$/, '');
+  return trimmed === '' ? line : `${trimmed}\n${line}`;
 }
 
 /** An opted-in credential whose Headroom configuration cannot be honoured. */
@@ -385,9 +418,11 @@ export class HeadroomProxyConfigError extends Error {
 /**
  * Validates a Headroom proxy URL and returns it without a trailing slash.
  *
- * Accepts only an absolute http(s) URL with no embedded credentials, query or
+ * Accepts only an absolute URL with no embedded credentials, query or
  * fragment: anything else would either not reach a proxy or put a secret in a
- * process environment that other tools print.
+ * process environment that other tools print. Plain `http:` is accepted only
+ * for a loopback host; any other host must be `https:`, because the proxy
+ * receives the member's key in the clear.
  */
 export function parseHeadroomProxyUrl(raw: string | null | undefined): string {
   const value = raw?.trim() ?? '';
@@ -402,6 +437,11 @@ export function parseHeadroomProxyUrl(raw: string | null | undefined): string {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new HeadroomProxyConfigError('Headroom proxy URL must use http or https.');
+  }
+  if (url.protocol === 'http:' && !LOOPBACK_HOSTS.has(url.hostname)) {
+    throw new HeadroomProxyConfigError(
+      'Headroom proxy URL must use https unless the host is loopback.',
+    );
   }
   if (url.username !== '' || url.password !== '') {
     throw new HeadroomProxyConfigError('Headroom proxy URL must not embed credentials.');
