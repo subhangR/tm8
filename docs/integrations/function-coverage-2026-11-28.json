@@ -10,13 +10,13 @@
  "summary": {
   "obra/superpowers": {
    "plugin-manifest": {
-    "UNIMPLEMENTED": 1
+    "IMPLEMENTED": 1
    },
    "hook-config": {
-    "UNIMPLEMENTED": 1
+    "IMPLEMENTED": 1
    },
    "hook-file": {
-    "UNIMPLEMENTED": 2
+    "IMPLEMENTED": 2
    },
    "skill": {
     "UNIMPLEMENTED": 9,
@@ -28,16 +28,18 @@
   },
   "DietrichGebert/ponytail": {
    "plugin-manifest": {
-    "UNIMPLEMENTED": 1
+    "IMPLEMENTED": 1
    },
    "command": {
-    "UNIMPLEMENTED": 6
+    "PROVISIONED-UNTESTED": 6
    },
    "hook-config": {
-    "UNIMPLEMENTED": 2
+    "IMPLEMENTED": 1,
+    "PROVISIONED-UNTESTED": 1
    },
    "hook-file": {
-    "UNIMPLEMENTED": 15
+    "PROVISIONED-UNTESTED": 11,
+    "IMPLEMENTED": 4
    },
    "skill": {
     "PROVISIONED-UNTESTED": 6
@@ -48,7 +50,7 @@
   },
   "mattpocock/skills": {
    "plugin-manifest": {
-    "UNIMPLEMENTED": 1
+    "PROVISIONED-UNTESTED": 1
    },
    "skill": {
     "UNIMPLEMENTED": 39
@@ -59,7 +61,7 @@
   },
   "flutter/agent-plugins": {
    "plugin-manifest": {
-    "UNIMPLEMENTED": 1
+    "PROVISIONED-UNTESTED": 1
    },
    "mcp-server": {
     "UNIMPLEMENTED": 1
@@ -79,10 +81,10 @@
   },
   "cathrynlavery/diagram-design": {
    "plugin-manifest": {
-    "UNIMPLEMENTED": 1
+    "IMPLEMENTED": 1
    },
    "command": {
-    "UNIMPLEMENTED": 7
+    "PROVISIONED-UNTESTED": 7
    },
    "skill": {
     "UNIMPLEMENTED": 1
@@ -93,13 +95,13 @@
   },
   "pbakaus/impeccable": {
    "plugin-manifest": {
-    "UNIMPLEMENTED": 1
+    "IMPLEMENTED": 1
    },
    "agent": {
-    "UNIMPLEMENTED": 5
+    "PROVISIONED-UNTESTED": 5
    },
    "hook-config": {
-    "UNIMPLEMENTED": 1
+    "IMPLEMENTED": 1
    },
    "skill": {
     "UNIMPLEMENTED": 1
@@ -124,13 +126,13 @@
   },
   "headroomlabs-ai/headroom": {
    "plugin-manifest": {
-    "UNIMPLEMENTED": 3
+    "PROVISIONED-UNTESTED": 3
    },
    "hook-config": {
-    "UNIMPLEMENTED": 2
+    "PROVISIONED-UNTESTED": 2
    },
    "hook-file": {
-    "UNIMPLEMENTED": 2
+    "PROVISIONED-UNTESTED": 2
    },
    "skill": {
     "UNIMPLEMENTED": 1
@@ -150,12 +152,12 @@
    "surface": "plugin-manifest",
    "path": ".claude-plugin/plugin.json",
    "name": "superpowers",
-   "tm8_adapter": "Claude plugin install (installed_plugins.json + marketplace)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "IMPLEMENTED",
+   "evidence": "loaded in opted-in lane 01a22584-cba5-7436-8ece-9781a02885f9 (manifest harness.plugins.allowed source=launch; 14 superpowers:* skills listed). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Opt-in via 'equip a plugin skill' does NOT enable these plugins: tm8 skill discovery (discovery.ts) scans $HOME/.claude/plugins/marketplaces, not the credential home"
   },
   {
    "repo": "obra/superpowers",
@@ -163,11 +165,11 @@
    "surface": "hook-config",
    "path": "hooks/hooks.json",
    "name": "hooks",
-   "tm8_adapter": "Claude plugin hooks (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "IMPLEMENTED",
+   "evidence": "SessionStart hook_success + additionalContext '<EXTREMELY_IMPORTANT> You have superpowers.' in lane 01a22584-cba5-7436-8ece-9781a02885f9 transcript. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -176,11 +178,11 @@
    "surface": "hook-file",
    "path": "hooks/run-hook.cmd",
    "name": "run-hook",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "IMPLEMENTED",
+   "evidence": "hook command '\"${CLAUDE_PLUGIN_ROOT}/hooks/run-hook.cmd\" session-start' succeeded in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -189,11 +191,11 @@
    "surface": "hook-file",
    "path": "hooks/session-start",
    "name": "session-start",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "IMPLEMENTED",
+   "evidence": "ran via run-hook.cmd in lane 01a22584-cba5-7436-8ece-9781a02885f9; emitted SessionStart additionalContext. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -462,12 +464,12 @@
    "surface": "plugin-manifest",
    "path": ".claude-plugin/plugin.json",
    "name": "ponytail",
-   "tm8_adapter": "Claude plugin install (installed_plugins.json + marketplace)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "IMPLEMENTED",
+   "evidence": "loaded in lane 01a22584-cba5-7436-8ece-9781a02885f9; transform d2-ledger-default-off (diff in plugin TM8-TRANSFORMS/). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Opt-in via 'equip a plugin skill' does NOT enable these plugins: tm8 skill discovery (discovery.ts) scans $HOME/.claude/plugins/marketplaces, not the credential home"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -475,12 +477,12 @@
    "surface": "command",
    "path": "commands/ponytail-audit.toml",
    "name": "ponytail-audit",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": "Codex .toml: convert to .md for Claude"
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Codex .toml: convert to .md for Claude; Converted commands/*.toml -> .md (diff in TM8-TRANSFORMS/). V6: the command wins over the same-name skill (listing shows the command description)"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -488,12 +490,12 @@
    "surface": "command",
    "path": "commands/ponytail-debt.toml",
    "name": "ponytail-debt",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": "Codex .toml: convert to .md for Claude"
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Codex .toml: convert to .md for Claude; Converted commands/*.toml -> .md (diff in TM8-TRANSFORMS/). V6: the command wins over the same-name skill (listing shows the command description)"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -501,12 +503,12 @@
    "surface": "command",
    "path": "commands/ponytail-gain.toml",
    "name": "ponytail-gain",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": "Codex .toml: convert to .md for Claude"
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Codex .toml: convert to .md for Claude; Converted commands/*.toml -> .md (diff in TM8-TRANSFORMS/). V6: the command wins over the same-name skill (listing shows the command description)"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -514,12 +516,12 @@
    "surface": "command",
    "path": "commands/ponytail-help.toml",
    "name": "ponytail-help",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": "Codex .toml: convert to .md for Claude"
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Codex .toml: convert to .md for Claude; Converted commands/*.toml -> .md (diff in TM8-TRANSFORMS/). V6: the command wins over the same-name skill (listing shows the command description)"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -527,12 +529,12 @@
    "surface": "command",
    "path": "commands/ponytail-review.toml",
    "name": "ponytail-review",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": "Codex .toml: convert to .md for Claude"
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Codex .toml: convert to .md for Claude; Converted commands/*.toml -> .md (diff in TM8-TRANSFORMS/). V6: the command wins over the same-name skill (listing shows the command description)"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -540,12 +542,12 @@
    "surface": "command",
    "path": "commands/ponytail.toml",
    "name": "ponytail",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": "Codex .toml: convert to .md for Claude"
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Codex .toml: convert to .md for Claude; Converted commands/*.toml -> .md (diff in TM8-TRANSFORMS/). V6: the command wins over the same-name skill (listing shows the command description)"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -553,11 +555,11 @@
    "surface": "hook-config",
    "path": "hooks/claude-codex-hooks.json",
    "name": "claude-codex-hooks",
-   "tm8_adapter": "Claude plugin hooks (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "IMPLEMENTED",
+   "evidence": "SessionStart 'Loading ponytail mode...' hook_success, output 'PONYTAIL MODE ACTIVE — level: full' in lane 01a22584-cba5-7436-8ece-9781a02885f9. SubagentStart/UserPromptSubmit entries not observed firing. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -566,12 +568,12 @@
    "surface": "hook-config",
    "path": "hooks/claude-band.json",
    "name": "claude-band",
-   "tm8_adapter": "Claude plugin hooks (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "band ledger OFF (D2: default false + register.tsx requires ledger===true); ~/.config/ponytail not created in live lane"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -579,12 +581,12 @@
    "surface": "hook-file",
    "path": "hooks/band/board.ts",
    "name": "board",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "band ledger OFF (D2: default false + register.tsx requires ledger===true); ~/.config/ponytail not created in live lane"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -592,12 +594,12 @@
    "surface": "hook-file",
    "path": "hooks/band/logo.ts",
    "name": "logo",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "band ledger OFF (D2: default false + register.tsx requires ledger===true); ~/.config/ponytail not created in live lane"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -605,12 +607,12 @@
    "surface": "hook-file",
    "path": "hooks/band/metrics.ts",
    "name": "metrics",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "band ledger OFF (D2: default false + register.tsx requires ledger===true); ~/.config/ponytail not created in live lane"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -618,12 +620,12 @@
    "surface": "hook-file",
    "path": "hooks/band/register.tsx",
    "name": "register",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "band ledger OFF (D2: default false + register.tsx requires ledger===true); ~/.config/ponytail not created in live lane"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -631,12 +633,12 @@
    "surface": "hook-file",
    "path": "hooks/band/types.d.ts",
    "name": "types.d",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "band ledger OFF (D2: default false + register.tsx requires ledger===true); ~/.config/ponytail not created in live lane"
   },
   {
    "repo": "DietrichGebert/ponytail",
@@ -644,11 +646,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-activate.js",
    "name": "ponytail-activate",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "IMPLEMENTED",
+   "evidence": "ran at SessionStart in lane 01a22584-cba5-7436-8ece-9781a02885f9; wrote H/.ponytail-active + H/ponytail-modes/<id>; statusline NOT copied (pre-seeded .ponytail-statusline-nudged); settings.json unchanged. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -657,11 +659,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-band-import.js",
    "name": "ponytail-band-import",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -670,11 +672,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-config.js",
    "name": "ponytail-config",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "IMPLEMENTED",
+   "evidence": "required by ponytail-activate.js, which ran in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -683,11 +685,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-instructions.js",
    "name": "ponytail-instructions",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "IMPLEMENTED",
+   "evidence": "required by ponytail-activate.js; produced the injected ponytail instructions in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -696,11 +698,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-map.js",
    "name": "ponytail-map",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -709,11 +711,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-mode-tracker.js",
    "name": "ponytail-mode-tracker",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -722,11 +724,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-runtime.js",
    "name": "ponytail-runtime",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "IMPLEMENTED",
+   "evidence": "required by ponytail-activate.js, which ran in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -735,11 +737,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-statusline.ps1",
    "name": "ponytail-statusline",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -748,11 +750,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-statusline.sh",
    "name": "ponytail-statusline",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -761,11 +763,11 @@
    "surface": "hook-file",
    "path": "hooks/ponytail-subagent.js",
    "name": "ponytail-subagent",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -930,12 +932,12 @@
    "surface": "plugin-manifest",
    "path": ".claude-plugin/plugin.json",
    "name": "mattpocock-skills",
-   "tm8_adapter": "Claude plugin install (installed_plugins.json + marketplace)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; never enabled in a live lane. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Opt-in via 'equip a plugin skill' does NOT enable these plugins: tm8 skill discovery (discovery.ts) scans $HOME/.claude/plugins/marketplaces, not the credential home"
   },
   {
    "repo": "mattpocock/skills",
@@ -1502,12 +1504,12 @@
    "surface": "plugin-manifest",
    "path": ".claude-plugin/plugin.json",
    "name": "dart-flutter",
-   "tm8_adapter": "Claude plugin install (installed_plugins.json + marketplace)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; never enabled in a live lane. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "mcpServers stripped from plugin.json (W4 owns the Dart MCP connector); Opt-in via 'equip a plugin skill' does NOT enable these plugins: tm8 skill discovery (discovery.ts) scans $HOME/.claude/plugins/marketplaces, not the credential home"
   },
   {
    "repo": "flutter/agent-plugins",
@@ -1905,12 +1907,12 @@
    "surface": "plugin-manifest",
    "path": ".claude-plugin/plugin.json",
    "name": "diagram-design",
-   "tm8_adapter": "Claude plugin install (installed_plugins.json + marketplace)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "IMPLEMENTED",
+   "evidence": "loaded in lane 01a22584-cba5-7436-8ece-9781a02885f9; 7 commands + diagram-design skill listed. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Opt-in via 'equip a plugin skill' does NOT enable these plugins: tm8 skill discovery (discovery.ts) scans $HOME/.claude/plugins/marketplaces, not the credential home"
   },
   {
    "repo": "cathrynlavery/diagram-design",
@@ -1918,11 +1920,11 @@
    "surface": "command",
    "path": "commands/doctor.md",
    "name": "doctor",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -1931,11 +1933,11 @@
    "surface": "command",
    "path": "commands/export-diagram.md",
    "name": "export-diagram",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -1944,11 +1946,11 @@
    "surface": "command",
    "path": "commands/import-drawio.md",
    "name": "import-drawio",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -1957,11 +1959,11 @@
    "surface": "command",
    "path": "commands/import-excalidraw.md",
    "name": "import-excalidraw",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -1970,11 +1972,11 @@
    "surface": "command",
    "path": "commands/import-mermaid.md",
    "name": "import-mermaid",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -1983,11 +1985,11 @@
    "surface": "command",
    "path": "commands/import-plantuml.md",
    "name": "import-plantuml",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -1996,11 +1998,11 @@
    "surface": "command",
    "path": "commands/profile.md",
    "name": "profile",
-   "tm8_adapter": "Claude plugin command (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed in the opted-in lane's command listing (with the converted command description), absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -3517,12 +3519,12 @@
    "surface": "plugin-manifest",
    "path": "plugin/.claude-plugin/plugin.json",
    "name": "impeccable",
-   "tm8_adapter": "Claude plugin install (installed_plugins.json + marketplace)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "IMPLEMENTED",
+   "evidence": "loaded in lane 01a22584-cba5-7436-8ece-9781a02885f9; impeccable skill + 5 agents listed. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Opt-in via 'equip a plugin skill' does NOT enable these plugins: tm8 skill discovery (discovery.ts) scans $HOME/.claude/plugins/marketplaces, not the credential home"
   },
   {
    "repo": "pbakaus/impeccable",
@@ -3530,11 +3532,11 @@
    "surface": "agent",
    "path": "plugin/agents/impeccable-asset-producer.md",
    "name": "impeccable-asset-producer",
-   "tm8_adapter": "Claude plugin agent",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed as agent type in opted-in lane, absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -3543,11 +3545,11 @@
    "surface": "agent",
    "path": "plugin/agents/impeccable-documenter.md",
    "name": "impeccable-documenter",
-   "tm8_adapter": "Claude plugin agent",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed as agent type in opted-in lane, absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -3556,11 +3558,11 @@
    "surface": "agent",
    "path": "plugin/agents/impeccable-finish-reviewer.md",
    "name": "impeccable-finish-reviewer",
-   "tm8_adapter": "Claude plugin agent",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed as agent type in opted-in lane, absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -3569,11 +3571,11 @@
    "surface": "agent",
    "path": "plugin/agents/impeccable-manual-edit-applier.md",
    "name": "impeccable-manual-edit-applier",
-   "tm8_adapter": "Claude plugin agent",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed as agent type in opted-in lane, absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -3582,11 +3584,11 @@
    "surface": "agent",
    "path": "plugin/agents/impeccable-motion-reviewer.md",
    "name": "impeccable-motion-reviewer",
-   "tm8_adapter": "Claude plugin agent",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "listed as agent type in opted-in lane, absent in non-opted lane; NOT invoked (lane 01a22584-cba5-7436-8ece-9781a02885f9). V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -3595,11 +3597,11 @@
    "surface": "hook-config",
    "path": "plugin/hooks/hooks.json",
    "name": "hooks",
-   "tm8_adapter": "Claude plugin hooks (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
+   "state": "IMPLEMENTED",
+   "evidence": "PostToolUse:Write hook_success '[impeccable@1] Design hook scanned probe.html...' in lane 01a22584-cba5-7436-8ece-9781a02885f9; engine 0.1.31 pre-provisioned sha256 01c64286..be77 (pinned engine-checksums.txt), IMPECCABLE_BIN + dead download base (transform d3), no download. SessionStart/Stop not separately observed. Side effect: engine writes ~/.impeccable/hook-claims/<pid>/. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
    "note": ""
   },
   {
@@ -3920,12 +3922,12 @@
    "surface": "plugin-manifest",
    "path": "plugins/headroom-agent-hooks/.claude-plugin/plugin.json",
    "name": "headroom",
-   "tm8_adapter": "Claude plugin install (installed_plugins.json + marketplace)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; never enabled in a live lane. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Opt-in via 'equip a plugin skill' does NOT enable these plugins: tm8 skill discovery (discovery.ts) scans $HOME/.claude/plugins/marketplaces, not the credential home"
   },
   {
    "repo": "headroomlabs-ai/headroom",
@@ -3933,12 +3935,12 @@
    "surface": "hook-config",
    "path": "plugins/headroom-agent-hooks/hooks/hooks.json",
    "name": "hooks",
-   "tm8_adapter": "Claude plugin hooks (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "headroom CLI absent on host: hook is a no-op; re-review before any lane opts in"
   },
   {
    "repo": "headroomlabs-ai/headroom",
@@ -3946,12 +3948,12 @@
    "surface": "plugin-manifest",
    "path": "plugins/headroom-skill/.claude-plugin/plugin.json",
    "name": "headroom-skill",
-   "tm8_adapter": "Claude plugin install (installed_plugins.json + marketplace)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; never enabled in a live lane. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Opt-in via 'equip a plugin skill' does NOT enable these plugins: tm8 skill discovery (discovery.ts) scans $HOME/.claude/plugins/marketplaces, not the credential home"
   },
   {
    "repo": "headroomlabs-ai/headroom",
@@ -3959,12 +3961,12 @@
    "surface": "plugin-manifest",
    "path": "plugins/headroom-snip/.claude-plugin/plugin.json",
    "name": "headroom-snip",
-   "tm8_adapter": "Claude plugin install (installed_plugins.json + marketplace)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; never enabled in a live lane. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "Opt-in via 'equip a plugin skill' does NOT enable these plugins: tm8 skill discovery (discovery.ts) scans $HOME/.claude/plugins/marketplaces, not the credential home"
   },
   {
    "repo": "headroomlabs-ai/headroom",
@@ -3972,12 +3974,12 @@
    "surface": "hook-config",
    "path": "plugins/headroom-snip/hooks/hooks.json",
    "name": "hooks",
-   "tm8_adapter": "Claude plugin hooks (enabled per lane via enabledPlugins)",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "headroom CLI absent on host: hook is a no-op; re-review before any lane opts in"
   },
   {
    "repo": "headroomlabs-ai/headroom",
@@ -3985,12 +3987,12 @@
    "surface": "hook-file",
    "path": "plugins/headroom-snip/hooks/register.tsx",
    "name": "register",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "headroom CLI absent on host: hook is a no-op; re-review before any lane opts in"
   },
   {
    "repo": "headroomlabs-ai/headroom",
@@ -3998,12 +4000,12 @@
    "surface": "hook-file",
    "path": "plugins/headroom-snip/hooks/snip.ts",
    "name": "snip",
-   "tm8_adapter": "Claude plugin hook runtime file",
-   "implementation_path": null,
+   "tm8_adapter": "Claude plugin <name>@tm8-upstream, opt-in per lane (W7 design doc 01a22467-dd4a)",
+   "implementation_path": "credentials/id_fa66226d/anthropic/plugins/cache/tm8-upstream/",
    "test_ref": null,
-   "state": "UNIMPLEMENTED",
-   "evidence": null,
-   "note": ""
+   "state": "PROVISIONED-UNTESTED",
+   "evidence": "installed; not observed running in lane 01a22584-cba5-7436-8ece-9781a02885f9. V4: non-opted minimal lane 01a22584-dcdf-7e12-ad0d-b01350398ebf denied it as not-chosen, no hook attachments, not in skill/command listing. W7 task 01a2245d: installed as <plugin>@tm8-upstream in credentials/id_fa66226d/anthropic (marketplace + cache read-only, settings.json untouched sha b6982911..c58b); enabled only via lane launch.plugins/persona plugins -> flag --settings enabledPlugins.",
+   "note": "headroom CLI absent on host: hook is a no-op; re-review before any lane opts in"
   },
   {
    "repo": "headroomlabs-ai/headroom",
