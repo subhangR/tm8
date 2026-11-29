@@ -15,7 +15,13 @@
 -- file-backed skill, remove the file; it is then marked missing.
 --
 -- Only the entity itself is restored, not its subtree: children with their own
--- source_path come back when their own file is scanned. The restore is recorded
+-- source_path come back when their own file is scanned.
+-- If its parent is still soft-deleted, the skill is restored as a ROOT
+-- (parent_id set to null, as entity move to root does; there is no closure
+-- table to maintain) and the 'restored' activity carries detached_from:
+-- <parent id>. public.restore_entity refuses this case with 'restore the
+-- parent first'; raising here would bring back the scan-fails-forever bug,
+-- and restoring under a deleted parent would break that invariant. The restore is recorded
 -- as a 'restored' activity (scan:true), so it is visible on the entity.
 --
 -- Unchanged from 198: space membership, actor binding, the per-path advisory
@@ -25,7 +31,7 @@ set role tm8_graph_owner;
 
 create or replace function public.upsert_skill_reference(p_space_id uuid, p_metadata jsonb)
 returns uuid language plpgsql security definer set search_path = public, internal, pg_temp as $$
-declare actor uuid; target uuid; existing public.entities; path text := p_metadata->>'source_path';
+declare actor uuid; target uuid; detached uuid; existing public.entities; path text := p_metadata->>'source_path';
 begin
   perform internal.require_space_member(p_space_id);
   actor := internal.resolve_actor(null, p_space_id);
@@ -48,8 +54,18 @@ begin
       raise exception 'skill path belongs to another space' using errcode = '42501';
     end if;
     if existing.deleted_at is not null then
-      update public.entities set deleted_at = null, updated_at = now() where id = target;
-      perform internal.record_activity(p_space_id, target, actor, 'restored', null, jsonb_build_object('kind','skill','scan',true));
+      -- restore_entity refuses a child of a deleted parent; a scan must not
+      -- fail forever, so the skill comes back as a root instead.
+      if existing.parent_id is not null and exists(
+        select 1 from public.entities p where p.id = existing.parent_id and p.deleted_at is not null) then
+        detached := existing.parent_id;
+      end if;
+      update public.entities set deleted_at = null, updated_at = now(),
+        parent_id = case when detached is null then parent_id end
+        where id = target;
+      perform internal.record_activity(p_space_id, target, actor, 'restored', null,
+        jsonb_build_object('kind','skill','scan',true)
+          || case when detached is null then '{}'::jsonb else jsonb_build_object('detached_from', detached) end);
       existing := internal.live_entity(target, 'skill');
     end if;
     perform internal.assert_version(target, existing.version);

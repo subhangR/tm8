@@ -118,3 +118,30 @@ it('restores a soft-deleted reference when its file is scanned again, keeping it
   expect((await scanSkills({ ...context, store: skillScanStore(db, claims, spaceId) })).errors).toEqual([]);
   expect(await database.query("select id from public.activity where entity_id=$1 and verb='restored'", [id])).toHaveLength(1);
 });
+it('restores a rescanned child skill as a root when its parent stays soft-deleted', async () => {
+  const claims = { identityId, actorId: memberId };
+  const files: Record<string, string> = {};
+  for (const name of ['nest-parent', 'nest-child']) {
+    const dir = join(root, '.agents/skills', name); await mkdir(dir, { recursive: true });
+    files[name] = join(dir, 'SKILL.md');
+    await writeFile(files[name]!, `---\nname: ${name}\ndescription: Nesting\n---\nBODY`);
+  }
+  const context = { roots: { projects: [{ id: randomUUID(), workingDir: root }], homes: [], codexAdminDir: join(root, 'admin') }, store: skillScanStore(db, claims, spaceId) };
+  expect((await scanSkills(context)).errors).toEqual([]);
+  const idOf = async (path: string) => (await database.query<{ entity_id: string }>('select entity_id from public.skills where space_id=$1 and source_path=$2', [spaceId, path]))[0]!.entity_id;
+  const parentId = await idOf(files['nest-parent']!); const childId = await idOf(files['nest-child']!);
+  const version = (await database.query<{ version: number }>('select version from public.entities where id=$1', [childId]))[0]!.version;
+  await db.rpc(claims, 'move_entity', [childId, parentId, 1, version, memberId, randomUUID()]);
+  // Deleting the parent cascades to the child.
+  await db.rpc(claims, 'delete_entity', [parentId, memberId, randomUUID()]);
+  const state = async (id: string) => (await database.query<{ deleted: boolean; parent_id: string | null }>('select deleted_at is not null as deleted, parent_id from public.entities where id=$1', [id]))[0]!;
+  expect(await state(childId)).toEqual({ deleted: true, parent_id: parentId });
+  // Only the child's file is still on disk.
+  await rm(join(root, '.agents/skills/nest-parent'), { recursive: true });
+  expect((await scanSkills({ ...context, store: skillScanStore(db, claims, spaceId) })).errors).toEqual([]);
+  expect(await state(childId)).toEqual({ deleted: false, parent_id: null });
+  expect((await state(parentId)).deleted).toBe(true);
+  const restored = await database.query<{ summary: Record<string, unknown> }>("select summary from public.activity where entity_id=$1 and verb='restored'", [childId]);
+  expect(restored).toHaveLength(1);
+  expect(restored[0]!.summary).toMatchObject({ kind: 'skill', scan: true, detached_from: parentId });
+});
