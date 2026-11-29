@@ -34,7 +34,7 @@ function toolView(): ToolView {
     sourceSha256: 'a'.repeat(64), definition, config: {}, secretBindings: [] };
 }
 
-async function harness(row: { workdir_path: string | null; workdir_mode: string | null }) {
+async function harness(row: { workdir_path: string | null; workdir_mode: string | null; session_kind?: string | null }) {
   const tool = toolView(); current.tool = tool;
   const dataDir = await mkdtemp(join(tmpdir(), 'tm8-caller-workdir-')); dirs.push(dataDir);
   const workSessionId = randomUUID();
@@ -78,5 +78,30 @@ describe('ToolRuntime.run from a scratch session', () => {
     const h = await harness({ workdir_path: '/nonexistent/tm8-gone', workdir_mode: 'project' });
     await expect(h.run()).rejects.toMatchObject({ code: 'invalid_input' });
     expect(h.started).toHaveLength(0);
+  });
+});
+
+/**
+ * A tool session is the exception to the scratch rule: start_tool_session
+ * records it as workdir_mode 'scratch' WITH its real launch cwd in
+ * workdir_path (389_scheduled_tool_runs.sql), and it never has a
+ * `<dataDir>/scratch/<id>` directory. A running tool's token binds
+ * work_session_id to its own tool session, so a nested `tm8 tool run` must
+ * resolve to that recorded cwd, as it did before the scratch derivation.
+ */
+describe('ToolRuntime.run from a tool session (nested tool run)', () => {
+  it('runs in the tool session\'s recorded cwd, not <dataDir>/scratch/<session id>', async () => {
+    const own = await mkdtemp(join(tmpdir(), 'tm8-tool-session-cwd-')); dirs.push(own);
+    const h = await harness({ workdir_path: own, workdir_mode: 'scratch', session_kind: 'tool' });
+    await h.run();
+    expect(h.started[0]![6]).toBe(await realpath(own));
+  });
+
+  it('accepts --cwd inside the tool session\'s recorded cwd', async () => {
+    const own = await mkdtemp(join(tmpdir(), 'tm8-tool-session-cwd-')); dirs.push(own);
+    const sub = join(own, 'sub'); await mkdir(sub, { recursive: true });
+    const h = await harness({ workdir_path: own, workdir_mode: 'scratch', session_kind: 'tool' });
+    await h.run(sub);
+    expect(h.started[0]![6]).toBe(await realpath(sub));
   });
 });

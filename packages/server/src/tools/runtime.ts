@@ -224,12 +224,19 @@ export class ToolRuntime {
    * transcript handler). Reading the raw column made every run from a scratch
    * session fail: realpath ENOENT (an internal error), or with --cwd a
    * "forbidden" because the caller's own root was dropped.
+   *
+   * A TOOL session is the exception: start_tool_session records it as
+   * 'scratch' WITH its real launch cwd in `workdir_path`
+   * (389_scheduled_tool_runs.sql) and never has a `<dataDir>/scratch/<id>`.
+   * A running tool's token binds work_session_id to its own tool session, so
+   * a nested `tm8 tool run` keeps resolving to that recorded cwd.
    */
   private async callerWorkdir(claims: DbClaims, sessionId: string): Promise<string | null> {
-    const [row] = await this.options.db.query<{ workdir_path: string | null; workdir_mode: string | null }>(claims,
-      'select workdir_path, workdir_mode from public.work_sessions where entity_id=$1', [sessionId]);
+    const [row] = await this.options.db.query<{ workdir_path: string | null; workdir_mode: string | null; session_kind: string | null }>(claims,
+      'select workdir_path, workdir_mode, session_kind from public.work_sessions where entity_id=$1', [sessionId]);
     if (!row) return null;
-    return row.workdir_mode === 'scratch' ? join(this.options.dataDir, 'scratch', sessionId) : row.workdir_path;
+    return row.workdir_mode === 'scratch' && row.session_kind !== 'tool'
+      ? join(this.options.dataDir, 'scratch', sessionId) : row.workdir_path;
   }
   private async scratchDir(claims: DbClaims, tool: ToolView): Promise<string> {
     const scratch = join(this.options.dataDir, 'tool-workspaces', claims.identityId!, tool.id);
