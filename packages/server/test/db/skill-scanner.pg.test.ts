@@ -136,6 +136,7 @@ it('restores a rescanned child skill as a root when its parent stays soft-delete
   await db.rpc(claims, 'delete_entity', [parentId, memberId, randomUUID()]);
   const state = async (id: string) => (await database.query<{ deleted: boolean; parent_id: string | null }>('select deleted_at is not null as deleted, parent_id from public.entities where id=$1', [id]))[0]!;
   expect(await state(childId)).toEqual({ deleted: true, parent_id: parentId });
+  const before = (await database.query<{ version: number }>('select version from public.entities where id=$1', [childId]))[0]!.version;
   // Only the child's file is still on disk.
   await rm(join(root, '.agents/skills/nest-parent'), { recursive: true });
   expect((await scanSkills({ ...context, store: skillScanStore(db, claims, spaceId) })).errors).toEqual([]);
@@ -144,4 +145,13 @@ it('restores a rescanned child skill as a root when its parent stays soft-delete
   const restored = await database.query<{ summary: Record<string, unknown> }>("select summary from public.activity where entity_id=$1 and verb='restored'", [childId]);
   expect(restored).toHaveLength(1);
   expect(restored[0]!.summary).toMatchObject({ kind: 'skill', scan: true, detached_from: parentId });
+  // The detach is recorded like a move: version bump, snapshot, 'moved' activity.
+  const after = (await database.query<{ version: number }>('select version from public.entities where id=$1', [childId]))[0]!.version;
+  expect(after).toBeGreaterThan(before);
+  const snapshots = await database.query<{ version: number }>(
+    "select version from public.entity_versions where entity_id=$1 and version>$2 and snapshot->'entity'->'parent_id' = 'null'::jsonb", [childId, before]);
+  expect(snapshots).toHaveLength(1);
+  const moved = await database.query<{ summary: Record<string, unknown> }>("select summary from public.activity where entity_id=$1 and verb='moved' and summary->>'scan'='true'", [childId]);
+  expect(moved).toHaveLength(1);
+  expect(moved[0]!.summary).toEqual({ fromParentId: parentId, toParentId: null, scan: true });
 });

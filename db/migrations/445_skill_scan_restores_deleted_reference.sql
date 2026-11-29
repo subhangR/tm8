@@ -17,8 +17,9 @@
 -- Only the entity itself is restored, not its subtree: children with their own
 -- source_path come back when their own file is scanned.
 -- If its parent is still soft-deleted, the skill is restored as a ROOT
--- (parent_id set to null, as entity move to root does; there is no closure
--- table to maintain) and the 'restored' activity carries detached_from:
+-- (parent_id set to null with a version bump, an entity_versions snapshot and
+-- a 'moved' activity, exactly as public.move_entity records a move; there is
+-- no closure table to maintain) and the 'restored' activity carries detached_from:
 -- <parent id>. public.restore_entity refuses this case with 'restore the
 -- parent first'; raising here would bring back the scan-fails-forever bug,
 -- and restoring under a deleted parent would break that invariant. The restore is recorded
@@ -60,9 +61,20 @@ begin
         select 1 from public.entities p where p.id = existing.parent_id and p.deleted_at is not null) then
         detached := existing.parent_id;
       end if;
-      update public.entities set deleted_at = null, updated_at = now(),
-        parent_id = case when detached is null then parent_id end
-        where id = target;
+      update public.entities set deleted_at = null, updated_at = now() where id = target;
+      if detached is not null then
+        -- The detach is a move to root, recorded as public.move_entity records
+        -- one (version bump, snapshot, 'moved' activity) minus the undo token:
+        -- no human command asked for it.
+        update public.entities set parent_id = null, version = version + 1,
+          updated_at = now(), activity_at = now() where id = target;
+        insert into public.entity_versions(entity_id, version, snapshot, changed_by)
+        select target, current.version, internal.entity_snapshot(target), actor
+          from public.entities current where current.id = target
+        on conflict(entity_id, version) do nothing;
+        perform internal.record_activity(p_space_id, target, actor, 'moved', null,
+          jsonb_build_object('fromParentId', detached, 'toParentId', null, 'scan', true));
+      end if;
       perform internal.record_activity(p_space_id, target, actor, 'restored', null,
         jsonb_build_object('kind','skill','scan',true)
           || case when detached is null then '{}'::jsonb else jsonb_build_object('detached_from', detached) end);
