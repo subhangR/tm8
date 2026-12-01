@@ -9,6 +9,7 @@ import makeWASocket, {
   DisconnectReason,
   decryptPollVote,
   downloadMediaMessage,
+  fetchLatestWaWebVersion,
   jidNormalizedUser,
   normalizeMessageContent,
   proto,
@@ -134,9 +135,14 @@ export class RuntimeConnection {
       this.setStatus('logged_out', 'not linked')
       return
     }
+    // The pinned WhatsApp Web version goes stale and WhatsApp then refuses the connection (405) or a new link.
+    // Ask for the current one; offline, or under a test socket factory, keep the pinned default.
+    const version = this.o.socketFactory ? undefined : await fetchLatestWaWebVersion({}).then((r) => r.version, () => undefined)
+    if (this.stopped) return
     const factory = this.o.socketFactory ?? ((c: UserFacingSocketConfig) => makeWASocket(c))
     const sock = factory({
       auth: state,
+      ...(version ? { version } : {}),
       logger: this.logger,
       browser: Browsers.macOS('Chrome'),
       // No presence, no history: the device announces nothing and pulls no other chat's backlog (D28).
