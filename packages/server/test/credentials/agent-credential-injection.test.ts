@@ -19,6 +19,10 @@
 // parameter, because 082's RLS (`account_id = internal.current_account_id()`)
 // is what scopes it and there is deliberately no node-admin bypass to lean on.
 
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -33,6 +37,7 @@ import {
   DbAgentCredentialHome,
   credentialProviderForAgentTool,
 } from '../../src/credentials/agent-credential-injection.js';
+import { credentialConfigDir } from '../../src/credentials/agent-credential-home.js';
 import type { Db, DbClaims } from '../../src/db/types.js';
 
 const DATA_DIR = '/var/lib/tm8';
@@ -53,7 +58,9 @@ interface RecordedQuery {
  * the query is scoped by claims), not the RLS policy — that is 082's own
  * real-DB suite and PR1 already proved it with 22 tests.
  */
-function stubDb(rows: Array<{ provider: string }>, recorded: RecordedQuery[]): Db {
+type StubRow = { provider: string; headroom_proxy_url?: string | null };
+
+function stubDb(rows: StubRow[], recorded: RecordedQuery[]): Db {
   return {
     async query(claims: DbClaims, sql: string, params?: readonly unknown[]) {
       recorded.push({ claims, sql, params });
@@ -69,8 +76,8 @@ function stubDb(rows: Array<{ provider: string }>, recorded: RecordedQuery[]): D
   } as unknown as Db;
 }
 
-function resolver(rows: Array<{ provider: string }>, recorded: RecordedQuery[] = []) {
-  return new DbAgentCredentialHome({ db: stubDb(rows, recorded), dataDir: DATA_DIR });
+function resolver(rows: StubRow[], recorded: RecordedQuery[] = [], dataDir = DATA_DIR) {
+  return new DbAgentCredentialHome({ db: stubDb(rows, recorded), dataDir });
 }
 
 describe('DbAgentCredentialHome', () => {
@@ -381,5 +388,44 @@ describe('DbAgentCredentialHome', () => {
       { agentTool: 'claude-code', model: 'opus' },
     );
     expect(home?.provider).toBe('anthropic');
+  });
+});
+
+// 446 — the Headroom opt-in is read from THIS credential's row and carried on
+// THIS home. A NULL column (every row by default) yields no `headroomProxy`.
+describe('DbAgentCredentialHome — Headroom opt-in (446)', () => {
+  async function withKey(run: (dataDir: string) => Promise<void>): Promise<void> {
+    const dataDir = await mkdtemp(join(tmpdir(), 'tm8-headroom-'));
+    try {
+      const configDir = credentialConfigDir(dataDir, IDENTITY, 'kimi');
+      await mkdir(configDir, { recursive: true });
+      await writeFile(join(configDir, 'api-key'), 'sk-member\n', { mode: 0o600 });
+      await run(dataDir);
+    } finally {
+      await rm(dataDir, { recursive: true, force: true });
+    }
+  }
+  const input = { agentTool: 'claude-code', model: 'kimi-k3' };
+
+  it('selects the column and leaves the home direct when it is NULL (default off)', async () => {
+    await withKey(async (dataDir) => {
+      const recorded: RecordedQuery[] = [];
+      const home = await resolver([{ provider: 'kimi', headroom_proxy_url: null }], recorded, dataDir)
+        .resolve(CLAIMS, input);
+      expect(recorded[0]?.sql).toContain('headroom_proxy_url');
+      expect(home?.apiKey).toBe('sk-member');
+      expect(home).not.toHaveProperty('headroomProxy');
+    });
+  });
+
+  it('carries a set opt-in on the home, unvalidated here (spawn validates)', async () => {
+    await withKey(async (dataDir) => {
+      const home = await resolver(
+        [{ provider: 'kimi', headroom_proxy_url: 'http://127.0.0.1:8787' }],
+        [],
+        dataDir,
+      ).resolve(CLAIMS, input);
+      expect(home?.headroomProxy).toEqual({ enabled: true, proxyUrl: 'http://127.0.0.1:8787' });
+    });
   });
 });

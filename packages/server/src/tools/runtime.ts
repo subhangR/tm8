@@ -95,12 +95,14 @@ export class ToolRuntime {
     if (access !== 'none' && !human && (identity.authKind !== 'agent' || !identity.actorId || !identity.sessionId || !claims.workSessionId)) {
       throw new CollabError('forbidden', 'Tools with tm8Access read or write require a human session or an invoking agent persona');
     }
-    const caller = claims.workSessionId ? (await this.options.db.query<{ workdir_path: string | null }>(claims,
-      'select workdir_path from public.work_sessions where entity_id=$1', [claims.workSessionId]))[0]?.workdir_path : null;
+    const caller = claims.workSessionId ? await this.callerWorkdir(claims, claims.workSessionId) : null;
     const scratch = await this.scratchDir(claims, tool);
     const grants = await this.options.db.rpc<Array<{ rootPath: string }>>(claims, 'my_path_grants');
     const roots = [...(caller ? [caller] : []), scratch, ...grants.map(grant => grant.rootPath)];
-    const cwd = input.cwd ? await confineToolPath(input.cwd, caller ?? scratch, roots) : await realpath(caller ?? scratch);
+    const cwd = input.cwd ? await confineToolPath(input.cwd, caller ?? scratch, roots)
+      : await realpath(caller ?? scratch).catch(() => {
+        throw new CollabError('invalid_input', `The invoking session's working directory does not exist: ${caller}; pass --cwd`);
+      });
     const resolved = await resolveToolInputs(tool, input.inputs ?? {}, input.secrets ?? {}, {
       cwd, roots, readSecret: this.secretReader(claims, tool),
     });
@@ -214,6 +216,27 @@ export class ToolRuntime {
       await this.options.db.rpc(claims, 'revoke_agent_auth_session', [row.entity_id]);
       await this.options.db.rpc(claims, 'record_tool_exit', [row.entity_id, null, 'killed', '']);
     }
+  }
+  /**
+   * The invoking session's real cwd. A scratch session's `workdir_path` is the
+   * pre-mint `<dataDir>/scratch/pending`, a directory that never exists; its
+   * cwd is derived from the session id (as in session-checkouts.ts and the
+   * transcript handler). Reading the raw column made every run from a scratch
+   * session fail: realpath ENOENT (an internal error), or with --cwd a
+   * "forbidden" because the caller's own root was dropped.
+   *
+   * A TOOL session is the exception: start_tool_session records it as
+   * 'scratch' WITH its real launch cwd in `workdir_path`
+   * (389_scheduled_tool_runs.sql) and never has a `<dataDir>/scratch/<id>`.
+   * A running tool's token binds work_session_id to its own tool session, so
+   * a nested `tm8 tool run` keeps resolving to that recorded cwd.
+   */
+  private async callerWorkdir(claims: DbClaims, sessionId: string): Promise<string | null> {
+    const [row] = await this.options.db.query<{ workdir_path: string | null; workdir_mode: string | null; session_kind: string | null }>(claims,
+      'select workdir_path, workdir_mode, session_kind from public.work_sessions where entity_id=$1', [sessionId]);
+    if (!row) return null;
+    return row.workdir_mode === 'scratch' && row.session_kind !== 'tool'
+      ? join(this.options.dataDir, 'scratch', sessionId) : row.workdir_path;
   }
   private async scratchDir(claims: DbClaims, tool: ToolView): Promise<string> {
     const scratch = join(this.options.dataDir, 'tool-workspaces', claims.identityId!, tool.id);
