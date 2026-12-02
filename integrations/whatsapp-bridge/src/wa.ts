@@ -5,6 +5,7 @@ import makeWASocket, {
   DisconnectReason,
   decryptPollVote,
   downloadMediaMessage,
+  fetchLatestWaWebVersion,
   jidNormalizedUser,
   normalizeMessageContent,
   useMultiFileAuthState,
@@ -233,8 +234,12 @@ export class WaConnection implements WaPort {
       this.bridge.log('[wa] auth/ holds no linked device; run with --link to pair (see OPERATIONS.md). Not connecting.')
       return
     }
+    // The library pins a WhatsApp Web version that goes stale; WhatsApp then refuses the connection
+    // (405 on connect, "couldn't link device" on a new link). Ask for the current one; offline, keep the pinned one.
+    const { version } = await fetchLatestWaWebVersion({}).catch(() => ({ version: undefined }))
     const sock = makeWASocket({
       auth: state,
+      ...(version ? { version } : {}),
       logger: this.logger,
       // Pairing codes are rejected for custom browser names, so present as a stock desktop browser.
       browser: Browsers.macOS('Chrome'),
