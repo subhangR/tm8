@@ -56,6 +56,9 @@ describe("egress enforcement", () => {
     "javascript:alert(1)",
     "https://public.example\\@evil.test",
     "https://metadata.google.internal",
+    "https://xn--80ak6aa92e.test/",
+    "https://xn--shop-9nd.test/",
+    "https://asset.xn--shop-9nd.test/",
     "https://[::1]",
     "https://public.example/#secret",
   ])("refuses URL %s", (url) =>
