@@ -17,9 +17,9 @@ async function setup(){
     resolveIdentity:async headers=>{
       const key=headers.authorization;
       if(key==='Bearer runtime')return {kind:'bearer',authKind:'agent_runtime',identityId:'owner',runtimeChatId:'chat',sessionId:'runtime'};
-      if(key==='Bearer human'||key==='Bearer foreign')return {kind:'bearer',authKind:'browser',identityId:key==='Bearer human'?'owner':'other'};
+      if(key==='Bearer human'||key==='Bearer foreign'||key==='Bearer pinned')return {kind:'bearer',authKind:'browser',identityId:key==='Bearer foreign'?'other':'owner',sessionSpaceId:key==='Bearer pinned'?'other-space':'space'};
       return {kind:'anonymous'};
-    },binding:async(identity:RequestIdentity,jobId:string)=>binding={jobId,ownerId:identity.identityId!,chatId:'chat',replyTo:'message',memberId:'member',bridgeId:'bridge'}});
+    },binding:async(identity:RequestIdentity,jobId:string)=>binding={jobId,spaceId:'space',ownerId:identity.identityId!,chatId:'chat',replyTo:'message',memberId:'member',bridgeId:'bridge'}});
   const server=createServer((req,res)=>{void route(req,res).then(handled=>{if(!handled){res.statusCode=404;res.end();}});});
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));
   const base=`http://127.0.0.1:${(server.address() as any).port}`;
@@ -36,6 +36,7 @@ describe('separate no-save HTTP transport',()=>{
     expect((await f.submit('foreign',capture,'no-save-fixture-sentinel')).status).toBe(403);
     expect((await f.submit('human',capture,'no-save-fixture-sentinel','https://foreign.example.com')).status).toBe(403);
     expect((await f.submit('runtime',capture,'no-save-fixture-sentinel')).status).toBe(403);
+    expect((await f.submit('pinned',capture,'no-save-fixture-sentinel')).status).toBe(403);
     expect((await f.submit('human',capture,'no-save-fixture-sentinel')).status).toBe(200);
     expect((await f.submit('human',capture,'second')).status).toBe(403);
     const secret=await f.host.takeInput(handoff.id,new AbortController().signal);expect(secret.toString()).toBe('no-save-fixture-sentinel');secret.fill(0);

@@ -8,7 +8,7 @@ const dirs:string[]=[];
 afterEach(()=>{for(const dir of dirs.splice(0))rmSync(dir,{recursive:true,force:true});});
 function setup(){
   const dir=mkdtempSync(join(tmpdir(),'browser-service-'));dirs.push(dir);
-  const binding={jobId:'00000000-0000-4000-8000-000000000001',ownerId:'owner',chatId:'chat',replyTo:'message',memberId:'member',bridgeId:'bridge',taskId:'task'};
+  const binding={jobId:'00000000-0000-4000-8000-000000000001',spaceId:'space',ownerId:'owner',chatId:'chat',replyTo:'message',memberId:'member',bridgeId:'bridge',taskId:'task'};
   let allowed=true,now=100;
   const notice=vi.fn(async()=>{});
   return {dir,binding,notice,setAllowed:(v:boolean)=>{allowed=v;},setTime:(v:number)=>{now=v;},options:{file:join(dir,'jobs.json'),captureOrigin:'https://capture.example.com',authorize:async()=>allowed,notice,now:()=>now}};
@@ -19,7 +19,7 @@ describe('generic browser host service',()=>{
     const h=await s.openInput(f.binding,'https://merchant.example.com');
     expect(h.url).toMatch(/^https:\/\/capture.example.com\/browser-input#/);
     await expect(s.submit(new URL(h.url).hash.slice(1),'other','no-save-fixture-sentinel')).rejects.toThrow();
-    await s.submit(new URL(h.url).hash.slice(1),'owner','no-save-fixture-sentinel');
+    await s.submit(new URL(h.url).hash.slice(1),'owner','no-save-fixture-sentinel','space');
     await expect(s.submit(new URL(h.url).hash.slice(1),'owner','second')).rejects.toThrow();expect(f.notice).toHaveBeenCalledTimes(1);
     const value=await s.takeInput(f.binding,h.id);expect(value?.toString()).toBe('no-save-fixture-sentinel');value?.fill(0);
     expect(await s.takeInput(f.binding,h.id)).toBeNull();
@@ -29,7 +29,7 @@ describe('generic browser host service',()=>{
   });
   it('U2 fences another group requester, cross-chat use, revocation and callbacks',async()=>{
     const {BrowserSimpleService}=await load();const f=setup();const s=new BrowserSimpleService(f.options);await s.start(f.binding);
-    for(const change of [{ownerId:'other'},{chatId:'other'},{replyTo:'other'},{memberId:'other'}])expect(await s.allowed({...f.binding,...change})).toBe(false);
+    for(const change of [{spaceId:'other-space'},{ownerId:'other'},{chatId:'other'},{replyTo:'other'},{memberId:'other'}])expect(await s.allowed({...f.binding,...change})).toBe(false);
     f.setAllowed(false);expect(await s.allowed(f.binding)).toBe(false);await expect(s.openInput(f.binding,'https://merchant.example.com')).rejects.toThrow();s.close();
   });
   it('U4 recovers once after >24h; a crash after enqueue retries the same durable notice key',async()=>{
@@ -58,7 +58,7 @@ describe('generic browser host service',()=>{
   });
   it('U1 expires and wipes input; missing capture configuration gives a truthful refusal',async()=>{
     const {BrowserSimpleService}=await load();const f=setup();const s=new BrowserSimpleService(f.options);await s.start(f.binding);const h=await s.openInput(f.binding,'https://merchant.example.com');
-    await s.submit(new URL(h.url).hash.slice(1),'owner','no-save-fixture-sentinel');f.setTime(301000);await expect(s.takeInput(f.binding,h.id)).rejects.toThrow();s.close();
+    await s.submit(new URL(h.url).hash.slice(1),'owner','no-save-fixture-sentinel','space');f.setTime(301000);await expect(s.takeInput(f.binding,h.id)).rejects.toThrow();s.close();
     const off=new BrowserSimpleService({...f.options,captureOrigin:undefined});await off.finish(f.binding);const next={...f.binding,jobId:'00000000-0000-4000-8000-000000000002'};await off.start(next);await expect(off.openInput(next,'https://merchant.example.com')).rejects.toThrow('capture');off.close();
   });
 });

@@ -7,11 +7,11 @@ import { BrowserSimpleService, type BrowserJobBinding } from './simple-service.j
 import { createSimpleBrowserRoute } from './simple-route.js';
 export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;resolveIdentity:IdentityResolver;captureOrigin?:string}){
   const {db}=options;
-  const claims=(identity:RequestIdentity):DbClaims=>({identityId:identity.identityId,authKind:identity.authKind,authSessionId:identity.sessionId,sessionSpaceId:identity.sessionSpaceId});
+  const claims=(identity:RequestIdentity):DbClaims=>({identityId:identity.identityId,authKind:identity.authKind,authSessionId:identity.sessionId,sessionSpaceId:identity.sessionSpaceId,viaLinkId:identity.viaLinkId});
   async function binding(identity:RequestIdentity,jobId:string):Promise<BrowserJobBinding|null>{
     if(identity.authKind!=='agent_runtime'||!identity.identityId||!identity.runtimeChatId||!identity.sessionId||identity.viaLinkId)return null;
     const rows=await db.query<Omit<BrowserJobBinding,'jobId'>>(claims(identity),`
-      select m.identity_id as "ownerId",t.chat_id as "chatId",t.user_message_id as "replyTo",
+      select b.space_id as "spaceId",m.identity_id as "ownerId",t.chat_id as "chatId",t.user_message_id as "replyTo",
              m.entity_id as "memberId",b.entity_id as "bridgeId"
         from public.chat_turns t
         join public.members m on m.entity_id=t.requested_by_member_id and m.status='active'
@@ -29,7 +29,7 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
     async authorize(b):Promise<boolean>{
       if(!b.bridgeId||!service.bridgeReady(b.bridgeId))return false;
       // Independent current-inbound check: the configuring identity/session alone is not authority.
-      const rows=await db.query<{ok:boolean}>({identityId:b.ownerId},`
+      const rows=await db.query<{ok:boolean}>({identityId:b.ownerId,sessionSpaceId:b.spaceId},`
         select true as ok from public.chat_turns t
         join public.members m on m.entity_id=t.requested_by_member_id and m.status='active'
         join public.bridges br on br.entity_id=$4 and br.target_id=t.chat_id and br.ended_at is null and br.paused_at is null

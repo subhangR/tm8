@@ -31,7 +31,7 @@ export function createSimpleBrowserRoute(d:SimpleBrowserRouteOptions){
         try{
           raw=await readRawBody(req,8192);const input=JSON.parse(raw.toString('utf8')) as Record<string,unknown>;
           if(typeof input.id!=='string'||!/^[-_A-Za-z0-9]{43}$/.test(input.id)||typeof input.value!=='string')throw new Error();
-          await d.service.submit(input.id,identity.identityId,input.value);
+          await d.service.submit(input.id,identity.identityId,input.value,identity.sessionSpaceId);
           input.value='';send(200,{ok:true});
         }finally{raw?.fill(0);}
         return true;

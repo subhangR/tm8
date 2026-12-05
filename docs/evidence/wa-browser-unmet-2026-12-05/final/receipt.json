@@ -1,16 +1,16 @@
 {
-  "startedAt": "2026-12-05T20:56:23.969Z",
-  "finishedAt": "2026-12-05T20:56:33.818Z",
-  "revision": "a712c831c9cc042410c0b0b24e99288b76598c8e",
+  "startedAt": "2026-12-05T21:04:24.805Z",
+  "finishedAt": "2026-12-05T21:04:33.396Z",
+  "revision": "a8512ef1590b97e9d2bebf4aef419e54c5aeb733",
   "sources": {
     "packages/mcp/src/browser/simple-runtime.ts": "6779fae7d9493ddcb8f5e3e45850d330ba510d58fa7b9260a996663d8c1f0bc6",
     "packages/mcp/src/browser/guard.ts": "f94ca4c7b10a4868d2ef07e35d77f811d89b11f04ddb7b184b82522f1e1c0060",
     "packages/execution/src/spawn/general-browser.ts": "c6f78b2ab87865c5bace1665c281e98bfbcdebe33a57da39f0df8abf29e441d5",
     "tools/acceptance/wa-browser.test.ts": "469bbec90d9259d8f41175d146a16f2756195d265f2d1e31c6342df0400504c2",
     "packages/mcp/src/browser/simple-host.ts": "6cc3587e01dc402a4ca5317a7ea1131da1b89510826f37a3c4119dec082b4fb2",
-    "packages/server/src/browser/simple-service.ts": "475843bd4839bfd51615109d27d15111639571abdb507afd57f4ecb1b354ec70",
-    "packages/server/src/browser/simple-route.ts": "bb4ec2a4a6009886059becc0fa5b8359e47d845e4ba7a55afb81abf1b8c88b7d",
-    "packages/server/src/browser/configured-simple.ts": "947d03b15708a09fdcc4f96e55c2077c7587d7b53336c2876d3711c8e5c8d52a",
+    "packages/server/src/browser/simple-service.ts": "28cd8db8e0b73e4e15671b1b1a5e4616d191da878419f3f1ebf5ec5249e3a960",
+    "packages/server/src/browser/simple-route.ts": "2d01e5a5ba3d9aedca7c16cea65e7e29aae3e5d283a67725b39c9c3c8f43f726",
+    "packages/server/src/browser/configured-simple.ts": "e68964d9c23a8525e391aad0ea0e153aa2fbd957bfebd982989287dd1b7a6196",
     "integrations/whatsapp-bridge/src/runtime/connection.ts": "c8e085ff84a12aaedc3313a6f675df8bf4720d43aba6f99217acfca0b47cb763",
     "db/migrations/452_browser_notice_retry.sql": "7e4b56978515664007cceb3b27396da754953a87f10ee3f91e8d98a230f6491f"
   },

@@ -4,7 +4,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, re
 import { dirname } from 'node:path';
 
 export interface BrowserJobBinding {
-  jobId:string; ownerId:string; chatId:string; replyTo:string; memberId:string; bridgeId?:string; taskId?:string;
+  jobId:string; spaceId?:string; ownerId:string; chatId:string; replyTo:string; memberId:string; bridgeId?:string; taskId?:string;
 }
 interface Job { binding:BrowserJobBinding; bootId:string; state:'active'|'interrupted'|'notified'|'finished'; startedAt:number }
 interface Input { captureKey:string; jobId:string; expiresAt:number; state:'open'|'submitted'|'taken'; value?:Buffer }
@@ -17,7 +17,7 @@ export interface BrowserSimpleServiceOptions {
   now?:()=>number;
 }
 const digest=(id:string)=>createHash('sha256').update(id).digest('hex');
-const same=(a:BrowserJobBinding,b:BrowserJobBinding)=>a.ownerId===b.ownerId&&a.chatId===b.chatId&&a.replyTo===b.replyTo&&a.memberId===b.memberId&&a.bridgeId===b.bridgeId&&a.taskId===b.taskId;
+const same=(a:BrowserJobBinding,b:BrowserJobBinding)=>a.spaceId===b.spaceId&&a.ownerId===b.ownerId&&a.chatId===b.chatId&&a.replyTo===b.replyTo&&a.memberId===b.memberId&&a.bridgeId===b.bridgeId&&a.taskId===b.taskId;
 const refused=()=>new Error('Browser requester, input or session is unavailable');
 export class BrowserSimpleService {
   private readonly bootId=randomUUID();
@@ -91,10 +91,10 @@ export class BrowserSimpleService {
     try{await this.d.notice(binding,`Private entry is needed for browser task ${binding.taskId??binding.jobId}. Open this one-time no-save link while signed in as the requester: ${url}. Never send the value in chat.`,`browser-input-open:${binding.jobId}:${digest(id)}`);}catch{this.inputs.delete(digest(id));throw refused();}
     return {id,url};
   }
-  async submit(id:string,ownerId:string,value:string){
+  async submit(id:string,ownerId:string,value:string,callerSpaceId?:string){
     this.sweep();const found=[...this.inputs].find(([,i])=>i.captureKey===digest(id));
     const key=found?.[0],input=found?.[1],job=input&&this.jobs.get(input.jobId);
-    if(!key||!input||input.state!=='open'||!job||job.binding.ownerId!==ownerId||!await this.allowed(job.binding)||typeof value!=='string'||!value||Buffer.byteLength(value)>4096)throw refused();
+    if(!key||!input||input.state!=='open'||!job||job.binding.ownerId!==ownerId||(callerSpaceId!==undefined&&callerSpaceId!==job.binding.spaceId)||!await this.allowed(job.binding)||typeof value!=='string'||!value||Buffer.byteLength(value)>4096)throw refused();
     // Mark consumed before any await after validation. A second submission cannot replace the value.
     if(this.inputs.get(key)!==input||input.state!=='open')throw refused();
     input.state='submitted';input.value=Buffer.from(value,'utf8');
