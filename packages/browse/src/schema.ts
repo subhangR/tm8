@@ -60,6 +60,7 @@ export function canonicalUrl(value: string, fixture = false): URL {
       .some(
         (label) =>
           !label ||
+          label.startsWith("xn--") ||
           label.length > 63 ||
           label.startsWith("-") ||
           label.endsWith("-"),
