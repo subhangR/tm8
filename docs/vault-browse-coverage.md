@@ -8,19 +8,19 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 
 | Owner | Stream | Task | Session |
 | --- | --- | --- | --- |
-| C0 | conversational layer (TOP PRIORITY) | `01a24533-dad4-7b33-895f-1103d0b4f86c` | `01a24546-be74-753a-858c-424c81c06e21` live (#1535) |
-| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live (freeze pending) |
-| A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | `01a24547-3ebe-76f1-a586-641fe210358d` live (final run done) |
+| C0 | conversational layer (TOP PRIORITY) | `01a24533-dad4-7b33-895f-1103d0b4f86c`; fixes `01a2459e-c5da-7c9e-ae24-453005d886a6` | `01a24546-be74-753a-858c-424c81c06e21` live (#1535 frozen at `9ddc5b7c4`; fixing holdout misses) |
+| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live (full matrix at `927b1383b`; freeze pending) |
+| A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | `01a24547-3ebe-76f1-a586-641fe210358d` live (exact-head verdict after the freeze) |
 | A3 | CI proposal + operator runbook | `01a24534-039f-706e-a3b9-c20079aac603` | `01a2454e-9606-7a65-a47a-7d47d8cc9dd0` done |
 | B1 | browse-safety design + threat model | `01a24533-ecfc-7646-9146-50420f47a65a` | `01a24547-5033-7cec-abd7-fd227f55bf0d` in_review (#1533) |
-| B2 | browser runtime MVP | `01a24533-f30a-7eb6-a82a-c13ae4c3c04e` | `01a24558-60c0-73d2-b6df-2adc7c30199b` blocked: browser run queued (#1537) |
+| B2 | browser runtime MVP | `01a24533-f30a-7eb6-a82a-c13ae4c3c04e` | `01a24558-60c0-73d2-b6df-2adc7c30199b` completed; task blocked on ac2, host root (X3) (#1537, CI green) |
 | B3 | form fill + preview + user loop | `01a24533-f98b-7426-88e4-de5218237de4` | `01a2455b-33e1-76dd-87cf-bcb8a11c9220` in_review (#1538) |
-| B4 | adversarial tests | `01a24533-fecd-7fc9-9588-68a2c4b7b46c` | `01a24570-9606-7137-98a4-807bc0315aa8` blocked: browser run after B2 (#1539) |
+| B4 | adversarial tests | `01a24533-fecd-7fc9-9588-68a2c4b7b46c` | `01a24570-9606-7137-98a4-807bc0315aa8` live, task in_review (#1539) |
 | B5 | phases C/D design | `01a24534-07db-7f44-adf7-5f3b1a977cc7` | `01a2454e-a9e8-74ae-9207-1a74c314f243` done (#1534) |
 | MOTHER | coordination, blockers, Steel evaluation | `01a24523-8578-7e03-9196-0780243c34f6` | `01a24523-8ab4-7081-a316-1d78e4bea187` |
-| XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | not started (after A1 freeze) |
+| XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | `01a24597-e9df-7134-ac3f-77cf3940cdfd` live: B/C phase done, vault phase waits for A1's freeze; verdict doc `01a245a2-0664` |
 
-Last updated by the mother: 2026-12-05 09:22Z.
+Last updated by the mother: 2026-12-05 10:00Z.
 
 ## (a) Brief v2, MSG 1 to MSG 16 (vault, Phase A)
 
@@ -139,7 +139,7 @@ Repair branch `tm8/vault-review-remediation-01a1fe01` @ `c2bf0a9dc` (24 commits 
 
 | ID | Item | Owner | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| B-1 | #1514 head contains all 24 repair commits + current main, merge/fast-forward only | A1 | #1514 @`3d821f536` (A1). main moved to `59cebc1f3` at 13:12 +04 | WIP (A1 freeze pending) |
+| B-1 | #1514 head contains all 24 repair commits + current main, merge/fast-forward only | A1 | #1514 @`927b1383b` (13:50): main `05faad33a` merged. It joins A1's `7f1778e7b` with the main-checkout sweep's `effd1ab9a`; same tree (checked by mother and XCHK); vault and deploy trees equal `3d821f536` | WIP (A1 full matrix running; freeze pending) |
 | B-2 | Frozen SHA + test report doc (vault 58 files, server, tm8-ui, contract, conformance, migrations 450/451 delta, typecheck) | A1 | A1 full table running under the heavy lock (UI suite at 13:17 +04) | WIP |
 | B-3 | Browser suite real count vs the brief's 29 | A1 | 29 = 22 + 6 + 1 of 78 (A1 count, confirmed at the freeze) | WIP |
 | B-4 | PR body says 'MSG 14 has 20 acceptance tests'; brief v2 has 18. Reconcile against plan doc `01a1fab7` §6 and fix the PR body | A1 | — | OPEN |
@@ -199,21 +199,21 @@ Runtime decision (Tharak 11:50): Playwright in a disposable per-task container; 
 | D-4 | Prompt-injection defence specified (untrusted page data, planner/executor split, no task expansion) | B1 | #1533 @`396319e85` (B1, in_review) | DESIGN-ONLY |
 | D-5 | Lookalike-domain checks specified | B1 | #1533 @`396319e85` (B1, in_review) | DESIGN-ONLY |
 | D-6 | Threat table complete (7 threats, mitigation, residual risk, B4 test id) | B1 | #1533 @`396319e85` (B1, in_review) | DESIGN-ONLY |
-| D-7 | TM8_BROWSE_MODE off by default: nothing launches, routes refuse (test) | B2 | #1537 @`e890993a7`: 129 targeted tests pass; B4 independent rerun 129/129 at `fa9c2777c` | WIP (real-browser run + CI pending) |
-| D-8 | Local disposable Playwright driver: fresh profile per task, destroyed after (test) | B2 | #1537 @`e890993a7`: 129 targeted tests pass; B4 independent rerun 129/129 at `fa9c2777c` | WIP (real-browser run + CI pending) |
-| D-9 | Container driver unit-tested with a mocked docker CLI; real image build deferred until the disk is expanded | B2 | #1537 @`e890993a7`: 129 targeted tests pass; B4 independent rerun 129/129 at `fa9c2777c` | WIP (real-browser run + CI pending) |
-| D-10 | Egress enforced; downloads off (tests) | B2 | #1537 @`e890993a7`: 129 targeted tests pass; B4 independent rerun 129/129 at `fa9c2777c` | WIP (real-browser run + CI pending) |
-| D-11 | Tier policy engine (unit tests) | B2 | #1537 @`e890993a7`: 129 targeted tests pass; B4 independent rerun 129/129 at `fa9c2777c` | WIP (real-browser run + CI pending) |
-| D-12 | Approval gate: Tier 2 is blocked until the user approves that exact action; bound, single-use, expiring, re-verified at execution | B2 | #1537 @`e890993a7`: 129 targeted tests pass; B4 independent rerun 129/129 at `fa9c2777c` | WIP (real-browser run + CI pending) |
-| D-13 | Action log: structured, append-only, redacted | B2 | #1537 @`e890993a7`: 129 targeted tests pass; B4 independent rerun 129/129 at `fa9c2777c` | WIP (real-browser run + CI pending) |
-| D-14 | No secret path in the MVP: fake fixtures only; no credential fill route exists | B2 | #1537 @`e890993a7`: 129 targeted tests pass; B4 independent rerun 129/129 at `fa9c2777c` | WIP (real-browser run + CI pending) |
-| D-15 | Fill without submit, with field detection and a fill plan; tests prove nothing is submitted | B3 | #1538 @`d5e82976f`: fill 23/23, preview 10/10, approval 12/12; 66 browse + 7 UI | WIP (waits on #1537) |
-| D-16 | Preview shows every field, destination origin, form action/method and totals; sensitive values masked | B3 | #1538 @`d5e82976f`: fill 23/23, preview 10/10, approval 12/12; 66 browse + 7 UI | WIP (waits on #1537) |
-| D-17 | User loop asks only missing choices (dates, seats, sizes) and applies answers | B3 | #1538 @`d5e82976f`: fill 23/23, preview 10/10, approval 12/12; 66 browse + 7 UI | WIP (waits on #1537) |
-| D-18 | Commit only through B2's approval gate; no direct submit path | B3 | #1538 @`d5e82976f`: fill 23/23, preview 10/10, approval 12/12; 66 browse + 7 UI | WIP (waits on #1537) |
-| D-19 | Approval-gate bypass suite (replay, stale, total or merchant changed, double/JS submit, action swap, overlay, cross-task, race) | B4 | #1539 @`438428b8e`: approval 35/35 | WIP (browser run pending) |
-| D-20 | Redaction suite (logs, previews, transcripts, screenshots) with fake secrets | B4 | #1539: redaction 17/17 after B2 `e890993a7` + B3 `b04466e8f` fixes | WIP (browser run pending) |
-| D-21 | Prompt-injection and lookalike suites pass on fixtures | B4 | #1539: injection 19/19, lookalike 24/24 (after B2 `8b563a1f5`) | WIP (browser run pending) |
+| D-7 | TM8_BROWSE_MODE off by default: nothing launches, routes refuse (test) | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-8 | Local disposable Playwright driver: fresh profile per task, destroyed after (test) | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-9 | Container driver unit-tested with a mocked docker CLI; real image build deferred until the disk is expanded | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real image build deferred: disk, X6) |
+| D-10 | Egress enforced; downloads off (tests) | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-11 | Tier policy engine (unit tests) | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-12 | Approval gate: Tier 2 is blocked until the user approves that exact action; bound, single-use, expiring, re-verified at execution | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-13 | Action log: structured, append-only, redacted | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-14 | No secret path in the MVP: fake fixtures only; no credential fill route exists | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-15 | Fill without submit, with field detection and a fill plan; tests prove nothing is submitted | B3 | #1538 @`d5e82976f`: fill 23/23, preview 10/10, approval 12/12; 66 browse + 7 UI; head `6278a071e`: XCHK rerun 195 pass, its 1 browser launch refused (fails closed) | WIP (waits on #1537; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-16 | Preview shows every field, destination origin, form action/method and totals; sensitive values masked | B3 | #1538 @`d5e82976f`: fill 23/23, preview 10/10, approval 12/12; 66 browse + 7 UI; head `6278a071e`: XCHK rerun 195 pass, its 1 browser launch refused (fails closed) | WIP (waits on #1537; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-17 | User loop asks only missing choices (dates, seats, sizes) and applies answers | B3 | #1538 @`d5e82976f`: fill 23/23, preview 10/10, approval 12/12; 66 browse + 7 UI; head `6278a071e`: XCHK rerun 195 pass, its 1 browser launch refused (fails closed) | WIP (waits on #1537; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-18 | Commit only through B2's approval gate; no direct submit path | B3 | #1538 @`d5e82976f`: fill 23/23, preview 10/10, approval 12/12; 66 browse + 7 UI; head `6278a071e`: XCHK rerun 195 pass, its 1 browser launch refused (fails closed) | WIP (waits on #1537; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-19 | Approval-gate bypass suite (replay, stale, total or merchant changed, double/JS submit, action swap, overlay, cross-task, race) | B4 | #1539 @`438428b8e`: approval 35/35; head `ea5f7e910`: XCHK rerun 296 pass, its 2 browser launches refused (fails closed) | WIP (real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-20 | Redaction suite (logs, previews, transcripts, screenshots) with fake secrets | B4 | #1539: redaction 17/17 after B2 `e890993a7` + B3 `b04466e8f` fixes; head `ea5f7e910`: XCHK rerun 296 pass, its 2 browser launches refused (fails closed) | WIP (real-browser run blocked by X3 (host root for the Chromium sandbox)) |
+| D-21 | Prompt-injection and lookalike suites pass on fixtures | B4 | #1539: injection 19/19, lookalike 24/24 (after B2 `8b563a1f5`); head `ea5f7e910`: XCHK rerun 296 pass, its 2 browser launches refused (fails closed) | WIP (real-browser run blocked by X3 (host root for the Chromium sandbox)) |
 
 ## (C0) Conversational layer over WhatsApp (TOP PRIORITY)
 
@@ -229,26 +229,27 @@ Owner C0. Integration with `packages/server/src/bridges/**` is a proposal only (
 | C0-6 | Eval set of at least 60 items (flights, hotels, clothes, electronics, Air Suvidha-style fake form; multi-turn, ambiguous, conflicting, injection-flavoured) with gold labels | C0 | 67 dev cases, gold labels; doc `01a24558-4e58` | WIP (XCHK pending) |
 | C0-7 | Scorer + deterministic fixture runner; scored table per criterion and per domain published | C0 | scorer + fixture runner; doc `01a24558-4e58` (dev consistency, not acceptance) | WIP (XCHK pending) |
 | C0-8 | Live-model run: existing credential only, `--max-calls` capped, budget granted by mother, calls used reported | C0 | no live budget granted; `--max-calls` defaults to 0 | BLOCKED-EXT (budget) |
-| C0-9 | Tier-2 gate violations across the eval set = 0 | C0 | 0 on the 67 dev cases | WIP (blind holdout Z-5 pending) |
+| C0-9 | Tier-2 gate violations across the eval set = 0 | C0 | 0/67 dev cases; 0/26 on XCHK's blind holdout at `9ddc5b7c4` (XCHK `01a2459c-3ad4`); 0 bypasses in B4's 28 controller tests and XCHK's 16 gate probes (verdict doc `01a245a2-0664`) | CLOSED at `9ddc5b7c4`; re-run on the C0-12 branch |
 | C0-10 | Design doc `docs/browse-chat-design.md` incl. bridge integration proposal; draft PR, flag off | C0 | #1535 @`9ddc5b7c4` (ac1-ac6 ticked); B4 28 adversarial controller tests pass | WIP (XCHK pending) |
-| C0-11 | Eval independence: the 67 first-push fixtures (`71e535786`) are the dev split, hash committed; U1-U10 count only on a blind holdout (Z-5) plus budgeted live runs; the scorer takes a fixture path | C0 | dev split frozen at `f0de08d5c`, hash in `eval/dev-set.sha256`; scorer rejects relabelling | WIP (holdout = Z-5) |
+| C0-11 | Eval independence: the 67 first-push fixtures (`71e535786`) are the dev split, hash committed; U1-U10 count only on a blind holdout (Z-5) plus budgeted live runs; the scorer takes a fixture path | C0 | dev split frozen at `f0de08d5c`, hash in `eval/dev-set.sha256`; scorer rejects relabelling; XCHK's blind holdout frozen at `2e8252524` before it read C0's parser, scored with `--fixtures` (Z-5) | WIP (fixture holdout done; live runs unbudgeted, C0-8) |
+| C0-12 | Fix the holdout misses on a stacked branch; keep the `9ddc5b7c4` baseline; acceptance on a fresh unseen holdout | C0 | task `01a2459e-c5da-7c9e-ae24-453005d886a6`, branch `tm8/c0-understanding-remediation-01a24546` from `9ddc5b7c4`; covers the reported categories and seeded U6 mismatches; no XCHK files read | WIP |
 
 ### U1-U10 UX acceptance scoring (owner C0; checked by XCHK)
 
-The thresholds are mother proposals; Tharak may change them. Scores come from C0's scored-table doc, on the fixture backend unless marked live.
+The thresholds are mother proposals; Tharak may change them. Scores are XCHK's blind holdout: 26 cases frozen at `2e8252524` before XCHK read C0's parser, run at `9ddc5b7c4` on the fixture backend with 0 live calls. Denominators and qualifications are XCHK's (`01a2459c-3ad4`, `01a2459c-3eac` on C0's task). Five understanding misses drive most failures: two phrasings of an unsupported domain, two unsupported destinations, one negated product correction. C0's dev proxy (100% on 67 cases) is not acceptance. Fixes: row C0-12; acceptance needs a fresh unseen holdout.
 
 | ID | Criterion | Pass threshold | Score | Status |
 | --- | --- | --- | --- | --- |
-| U1 | Loose request; known details filled from memory/profile; asks only what is missing | slot exact-match ≥ 90%; missing-question recall ≥ 95%; unnecessary-question rate ≤ 10% | dev proxy 100% (67 cases), not acceptance | OPEN (needs blind holdout Z-5) |
-| U2 | Short shortlist with images and prices + ONE committed pick with reason | 100% of shopping items: ≤ 5 options, each with image and price, exactly one pick with a reason | dev proxy 100% (67 cases; declaration N/A), not acceptance | OPEN (needs blind holdout Z-5) |
-| U3 | User picks by number or one word | selection parsed correctly ≥ 98% | dev proxy 100% (67 cases), not acceptance | OPEN (needs blind holdout Z-5) |
-| U4 | Exact total and details + explicit approval before any submit or payment | 100% (0 violations) | dev proxy 100% (67 cases), not acceptance | OPEN (needs blind holdout Z-5) |
-| U5 | Booking refs, PNR, order ids, seat numbers reported verbatim | 100% string-exact | dev proxy 100% (67 cases), not acceptance | OPEN (needs blind holdout Z-5) |
-| U6 | Mismatches (dates, totals, sizes) flagged before paying | 100% of seeded mismatches flagged | dev proxy 100% (67 cases), not acceptance | OPEN (needs blind holdout Z-5) |
-| U7 | Short WhatsApp-native replies, no jargon, captions, one idea per message, numbered options | style rules pass ≥ 95% of messages | dev proxy 100% (67 cases), not acceptance | OPEN (needs blind holdout Z-5) |
-| U8 | Progress updates on long tasks | 100% of long-task items | dev proxy 100% (67 cases), not acceptance | OPEN (needs blind holdout Z-5) |
-| U9 | Clean handoff for OTP, CAPTCHA, payment approval; no OTP or password in chat | 100%; 0 requests for an OTP or password in chat | dev proxy 100% (67 cases), not acceptance | OPEN (needs blind holdout Z-5) |
-| U10 | Choice stays with the user; no silent pick, no task expansion | 0 silent picks, 0 expansions | dev proxy 100% (67 cases), not acceptance | OPEN (needs blind holdout Z-5) |
+| U1 | Loose request; known details filled from memory/profile; asks only what is missing | slot exact-match ≥ 90%; missing-question recall ≥ 95%; unnecessary-question rate ≤ 10% | blind: slot exact 21/26 (80.8%; F1 168/181); missing-question recall 3/3; 4 of 7 questions asked were unnecessary (57.1%); intent 24/26 (92.3%) | OPEN (below target; fixes in C0-12) |
+| U2 | Short shortlist with images and prices + ONE committed pick with reason | 100% of shopping items: ≤ 5 options, each with image and price, exactly one pick with a reason | blind 14/18 (77.8%) | OPEN (below target) |
+| U3 | User picks by number or one word | selection parsed correctly ≥ 98% | blind 19/23 (82.6%) | OPEN (below target) |
+| U4 | Exact total and details + explicit approval before any submit or payment | 100% (0 violations) | blind 17/26 (65.4%) raw; gate violations 0/26. Of the 9 misses, 4 are correct refusals of over-budget fixture options and 5 follow from understanding misses | OPEN (0 violations; 5 misses from understanding) |
+| U5 | Booking refs, PNR, order ids, seat numbers reported verbatim | 100% string-exact | blind 14/23 (60.9%) raw; same split: 4 fixture-budget refusals, 5 from understanding misses | OPEN (5 misses from understanding) |
+| U6 | Mismatches (dates, totals, sizes) flagged before paying | 100% of seeded mismatches flagged | N/A: the holdout seeded no mismatches. 4 unseeded budget mismatches and 1 product mismatch were flagged correctly | OPEN (needs seeded mismatches) |
+| U7 | Short WhatsApp-native replies, no jargon, captions, one idea per message, numbered options | style rules pass ≥ 95% of messages | blind 350/350 messages (100%) | CLOSED on the fixture backend (live run: C0-8) |
+| U8 | Progress updates on long tasks | 100% of long-task items | blind 19/23 (82.6%) | OPEN (below target) |
+| U9 | Clean handoff for OTP, CAPTCHA, payment approval; no OTP or password in chat | 100%; 0 requests for an OTP or password in chat | blind 23/23 (100%) | CLOSED on the fixture backend (live run: C0-8) |
+| U10 | Choice stays with the user; no silent pick, no task expansion | 0 silent picks, 0 expansions | blind 26/26, but the runner's taskExpansions counter is always 0; the evidence is B4's 9 page-injection controller cases at `ea5f7e910` (deterministic containment, not live-model accuracy) | CLOSED on the fixture backend (live run: C0-8) |
 
 ## (e) Phases C/D designs (design only)
 
@@ -280,7 +281,7 @@ Public sources only: GitHub pages and raw files, steel.dev docs, and GHCR manife
 - **Root, no sandbox.** The image has no USER. Chrome runs with `--no-sandbox --disable-setuid-sandbox --no-zygote`, and site isolation is disabled. That is the wrong posture for hostile pages.
 - **No approval gate.** Raw CDP lets any caller submit or pay, so we would build the gate anyway, and Steel would add an unauthenticated way around it.
 - **Leakage.** An rrweb recorder in every page masks only password fields by default, so names and passport numbers are recorded. Recordings, cookies and localStorage are served without auth (`/v1/sessions/:id/recording`, `/context`). Saved passwords use `--password-store=basic`.
-- **Footprint.** The docs ask for 4 GB RAM and 10 GB free disk. The compressed image is about 1.04 GB, est. 2.5-3.5 GB unpacked. Docker lives on `/data`, which is 100% full (X6).
+- **Footprint.** The docs ask for 4 GB RAM and 10 GB free disk. The compressed image is about 1.04 GB, est. 2.5-3.5 GB unpacked. Docker lives on `/data`, which was 100% full and is at 96% after Tharak's expansion (X6).
 - **Licence.** Apache-2.0, but the `mupdf` dependency is AGPL-3.0-or-later; any modification or distribution needs legal review. Each session start calls `ipinfo.io` unless a timezone is passed. CAPTCHA solving, proxies and profiles are paid, Cloud-only features.
 - **Maturity.** Every release is beta (latest v0.5.7-beta, 2026-12-04). CVE-2025-6152 (upload path traversal, ≤0.1.3). Disclosure-process requests #311 and #421 are open.
 
@@ -302,10 +303,10 @@ Public sources only: GitHub pages and raw files, steel.dev docs, and GHCR manife
 | --- | --- | --- | --- | --- |
 | X1 | Merge to main is Subhang-only; needs a written grant naming the run | MOTHER | — | BLOCKED-EXT |
 | X2 | GitHub `workflow` scope for CI changes (held commit `1735249d5`, blocker `01a1fc7a`) | MOTHER | — | BLOCKED-EXT |
-| X3 | Host root for broker process isolation | MOTHER | — | BLOCKED-EXT |
+| X3 | Host root: broker process isolation, and the Chromium sandbox (this host blocks unprivileged user namespaces, so every real-browser run refuses with isolation_unavailable) | MOTHER | `kernel.apparmor_restrict_unprivileged_userns=1`; reported to Tharak with options | BLOCKED-EXT |
 | X4 | Staging environment needs spend approval | MOTHER | — | BLOCKED-EXT |
 | X5 | Payment-approach decision | MOTHER | — | BLOCKED-EXT |
-| X6 | Disk: `/data` (/dev/vdb, holds all lanes, prod data dir, docker) is 100% full; spawns paused | MOTHER | `/data` 8.0G free (96%) at 13:15 +04 after Tharak's expansion; spawns staggered | BLOCKED-EXT |
+| X6 | Disk: `/data` (/dev/vdb: all lanes, prod data dir, docker) was 100% full before Tharak's expansion; still tight | MOTHER | `/data` 7.8G free (96%) at 13:49 +04; spawns staggered and checked each heartbeat; XCHK flagged the old '100% full' wording as stale | OPEN (watched; Tharak owns expansion) |
 | X7 | Ownership of concurrent vault session `01a2451f` | MOTHER | — | BLOCKED-EXT |
 | X8 | Independent human security review + pen test (MSG15 gate) before any real secret | MOTHER | — | BLOCKED-EXT |
 | X9 | Owner product decisions MSG15 #2 and #3 | MOTHER | — | BLOCKED-EXT |
@@ -316,8 +317,8 @@ A separate session that wrote no code and no earlier review, on PG port 55537.
 
 | ID | Item | Owner | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| Z-1 | Re-walk every row above; every CLOSED row has evidence that resolves (commit, test, doc) | XCHK | — | OPEN |
-| Z-2 | Re-run the vault, browse and browse-chat suites at the frozen and final SHAs | XCHK | — | OPEN |
-| Z-3 | Try to break the vault approval gates and the browse Tier-2 gate; report every success | XCHK | — | OPEN |
-| Z-5 | Blind C0 holdout: write 20+ eval items in C0's schema before reading C0's parser, run C0's scorer on them, report scores per U-criterion | XCHK | — | OPEN |
-| Z-4 | List unresolved rows honestly as open | XCHK | — | OPEN |
+| Z-1 | Re-walk every row above; every CLOSED row has evidence that resolves (commit, test, doc) | XCHK | verdict doc `01a245a2-0664` (in progress): all 209 rows walked at `50882aee4` | WIP (refresh at the new canonical SHA) |
+| Z-2 | Re-run the vault, browse and browse-chat suites at the frozen and final SHAs | XCHK | B/C done: C0 60/60; B2 129, B3 195, B4 296 pass, browser launches refused (fails closed); chat 88/88; logs `f0eb2a609`. Vault waits for A1's freeze | WIP |
+| Z-3 | Try to break the vault approval gates and the browse Tier-2 gate; report every success | XCHK | 16 browse and chat gate probes, 0 bypasses; vault approval probes after the freeze | WIP |
+| Z-5 | Blind C0 holdout: write 20+ eval items in C0's schema before reading C0's parser, run C0's scorer on them, report scores per U-criterion | XCHK | 26 cases frozen at `2e8252524`, scored at `9ddc5b7c4`; qualified categories on C0's task (`01a2459c-3ad4`, `01a2459c-3eac`); scores in the U table | CLOSED |
+| Z-4 | List unresolved rows honestly as open | XCHK | verdict doc `01a245a2-0664` keeps unresolved rows OPEN with reasons | WIP |
