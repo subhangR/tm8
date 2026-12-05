@@ -11,6 +11,7 @@ import { createBridgeCommandExecutor, type BridgeCommandExecutor } from './execu
 import { createBridgeSessionKeeper, type BridgeSessionKeeper } from '../runtime/keeper.js';
 import { createBridgeThreadKeeper } from '../runtime/threads.js';
 import { createResumeReporter } from '../resume-report.js';
+import { createAskReminder } from '../ask-reminders.js';
 import type { BridgeCommandPorts, BridgeGroupPort, BridgeGroupResult } from './ports.js';
 import type { BridgeRuntimeHub } from '../runtime/hub.js';
 import { CollabError, type GroupFrame } from '@tm8/contract';
@@ -101,7 +102,13 @@ export function createBridgeCommands(deps: {
     log?.(`[bridges] resume report sweep failed: ${(err as Error).message}`);
     return 0;
   });
-  executor.sweep = async () => (await sweepCommands()) + (await sweepThreads()) + (await sweepReports());
+  // 448: and reminds opted-in groups of asks and promises still not done (at most once a minute).
+  const reminders = createAskReminder({ db, postNotice: postBridgeNotice, ...(log ? { log } : {}) });
+  const sweepReminders = () => reminders.sweep().catch((err) => {
+    log?.(`[bridges] ask reminder sweep failed: ${(err as Error).message}`);
+    return 0;
+  });
+  executor.sweep = async () => (await sweepCommands()) + (await sweepThreads()) + (await sweepReports()) + (await sweepReminders());
   return executor;
 }
 
