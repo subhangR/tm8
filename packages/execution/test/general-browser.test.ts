@@ -107,7 +107,7 @@ describe('session-scoped simple browser launch', () => {
     expect(generalBrowserSurface({ ...simple, taskIds: ['not-a-task'] })!.descriptor.env.TM8_BROWSER_TASK_ID).toBeUndefined();
   });
   it('rejects missing authenticated identity and unsafe executable paths', () => {
-    for (const invalid of ['', '   ', 'owner\nprivate', 'owner\x7f', 'a'.repeat(201)]) {
+    for (const invalid of ['', '   ', 'owner\nprivate', 'owner\x7f', 'owner\u0085', 'a'.repeat(201)]) {
       expect(() => generalBrowserSurface({ ...simple, ownerId: invalid })).toThrow('authenticated session');
     }
     expect(generalBrowserSurface({ ...simple, ownerId: 'local-owner' })!.descriptor.env.TM8_BROWSER_OWNER_ID).toBe('local-owner');

@@ -77,7 +77,7 @@ export interface GeneralBrowserSurfaceInput {
 /** Harness- and chat-provider-neutral descriptor; caller preserves existing approval policy. */
 export function generalBrowserSurface(input: GeneralBrowserSurfaceInput): GeneralBrowserSurface | null {
   if (input.env?.TM8_BROWSER_SIMPLE === '1') {
-    if (!UUID.test(input.sessionId) || !input.ownerId.trim() || input.ownerId.length > 200 || /[\x00-\x1f\x7f]/.test(input.ownerId)) {
+    if (!UUID.test(input.sessionId) || !input.ownerId.trim() || input.ownerId.length > 200 || /\p{Cc}/u.test(input.ownerId)) {
       throw new Error('Simple browser blocked: authenticated session and owner identity are required');
     }
     // Only a unique graph-resolved task can supply real task authority. Unattached or
