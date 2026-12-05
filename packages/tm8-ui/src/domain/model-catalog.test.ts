@@ -56,6 +56,8 @@ describe('defaults', () => {
     expect(codex).toContain('gpt-6.1-sol');
     expect(codex).toContain('gpt-5.6-sol');
     expect(codex).toContain('gpt-6-astra');
+    expect(codex).toContain('gpt-6.1-terra');
+    expect(codex).toContain('gpt-6-luna');
     expect(codex).not.toContain('claude-opus-5');
     expect(catalogModelsFor(NODE, null)).toEqual([]);
   });

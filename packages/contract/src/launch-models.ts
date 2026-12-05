@@ -146,6 +146,33 @@ export const LAUNCH_MODEL_CATALOG = [
     note: 'Near-Astra coding model via Codex CLI',
     efforts: CODEX_EFFORTS,
   },
+  // GPT-6.1 Terra and GPT-6 Luna (added 2026-12-05). Both are in the catalog
+  // the installed Codex CLI (0.161.0) renders with `codex debug models`, with
+  // visibility `list`; OpenAI's Codex docs say Terra needs Codex CLI 0.159.0+.
+  // Codex lists `ultra` for Terra, but OpenAI's API page stops at `max`, so
+  // these two keep `CODEX_EFFORTS`, the same as GPT-6.1 Sol.
+  //
+  // GPT-6.2 ASTRA AND GPT-6.2 SOL ARE DELIBERATELY ABSENT. OpenAI lists them
+  // (`gpt-6.2-astra`, `gpt-6.2-sol`) and says they work in the Codex CLI, but
+  // the catalog Codex 0.161.0 receives does not include either one. A row the
+  // terminal's Codex does not know would be offered in the picker and fail on
+  // launch. Add them once `codex debug models` on the node lists them.
+  {
+    model: 'gpt-6.1-terra',
+    label: 'OpenAI GPT 6.1 Terra',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Fast, efficient model for visual reasoning and computer use via Codex CLI — needs Codex CLI 0.159.0 or newer',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'gpt-6-luna',
+    label: 'OpenAI GPT 6 Luna',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Fast, low-cost model for focused, high-volume tasks via Codex CLI',
+    efforts: CODEX_EFFORTS,
+  },
   {
     model: 'gpt-5.6-sol',
     label: 'OpenAI GPT 5.6',
