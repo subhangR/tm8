@@ -25,6 +25,7 @@
 // "two tables" can never quietly become "two conventions".
 
 import type { CredentialProvider, GraphAuth } from './types.js';
+import type { HeadroomProxyOptIn } from '../credentials/api-key-credentials.js';
 
 /**
  * The providers an ORDINARY agent session can be given a credential for.
@@ -300,6 +301,11 @@ export interface AgentCredentialHome {
    * space LOGIN, whose home is the credential's own login directory.
    */
   space?: { credentialId: string; apiKey?: string };
+  /**
+   * This credential's own Headroom opt-in (migration 446's
+   * `headroom_proxy_url`). Absent means off. Read only for API-key backends.
+   */
+  headroomProxy?: HeadroomProxyOptIn;
 }
 
 /**

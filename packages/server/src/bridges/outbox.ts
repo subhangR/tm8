@@ -52,13 +52,14 @@ function deliveryOf(raw: unknown): BridgeDeliveryResult {
 export async function postBridgeNotice(
   db: Db,
   input: { bridgeId: string; text: string; replyToMessageId?: string | null; idempotencyKey: string },
-): Promise<{ messageId: string; delivery: BridgeDeliveryResult }> {
-  const result = await db.rpc<{ messageId: string; delivery: unknown }>(
+): Promise<{ messageId: string; delivery: BridgeDeliveryResult; replayed?: true }> {
+  const result = await db.rpc<{ messageId: string; delivery: unknown; replayed?: boolean }>(
     bridgesWorkerClaims(),
     'internal.bridge_post_notice',
     [input.bridgeId, input.text, input.replyToMessageId ?? null, input.idempotencyKey],
   );
-  return { messageId: result.messageId, delivery: deliveryOf(result.delivery) };
+  // `replayed`: a notice with this key was posted before; nothing new was sent (447's dedupe reads it).
+  return { messageId: result.messageId, delivery: deliveryOf(result.delivery), ...(result.replayed ? { replayed: true as const } : {}) };
 }
 
 /**

@@ -69,7 +69,14 @@ export interface BridgePolicy {
    * behaves like a WhatsApp group (trigger/target as usual). Absent on providers without native threads.
    */
   threadMode?: BridgeThreadMode;
+  /**
+   * 447: the resume report. Absent or null = off. On, the group gets one short notice listing what was asked
+   * there and is still open, when its session restarts and once after a server start (held through quiet hours,
+   * which are read in `timezone`, an IANA name such as 'Asia/Kolkata').
+   */
+  resumeReport?: BridgeResumeReport | null;
 }
+export interface BridgeResumeReport { timezone: string }
 export type BridgeThreadMode = 'off' | 'mention' | 'every';
 export const BRIDGE_THREAD_MODES = ['off', 'mention', 'every'] as const;
 
@@ -659,6 +666,10 @@ export const MessageBridgeViewSchema: z.ZodType<MessageBridgeView> = z.object({
   delivery: BridgeDeliverySchema.nullable(),
 }).strict();
 export const BridgeWakeSchema = z.enum(['directed', 'thread', 'all']);
+/** 447: the server checks the name is a real time zone. */
+export const BridgeResumeReportSchema: z.ZodType<BridgeResumeReport> = z.object({
+  timezone: z.string().min(1).max(64),
+}).strict();
 export const BridgePolicySchema: z.ZodType<BridgePolicy> = z.object({
   trigger: z.enum(['mention', 'every', 'none']),
   direction: z.enum(['both', 'in', 'out']),
@@ -667,6 +678,7 @@ export const BridgePolicySchema: z.ZodType<BridgePolicy> = z.object({
   voice: z.enum(['named', 'plain']),
   style: OneLine(BRIDGE_STYLE_MAX).nullable(),
   threadMode: z.enum(BRIDGE_THREAD_MODES).optional(),
+  resumeReport: BridgeResumeReportSchema.nullable().optional(),
 }).strict();
 const BridgePolicyPatchSchema = z.object({
   trigger: z.enum(['mention', 'every', 'none']).optional(),
@@ -676,6 +688,7 @@ const BridgePolicyPatchSchema = z.object({
   voice: z.enum(['named', 'plain']).optional(),
   style: OneLine(BRIDGE_STYLE_MAX).nullable().optional(),
   threadMode: z.enum(BRIDGE_THREAD_MODES).optional(),
+  resumeReport: BridgeResumeReportSchema.nullable().optional(),
 }).strict();
 const QuietHoursSchema = z.object({ start: Hhmm, end: Hhmm }).strict()
   .refine(q => q.start !== q.end, 'start and end must differ');

@@ -319,7 +319,7 @@ export type UploadItem =
 /**
  * The cap sentence under the dropzone. The oracle prints "25 MB per file"
  * (L36) as a literal; the contract says the ceiling is deployment-configurable
- * (`FILE_MAX_SIZE_BYTES_DEFAULT`, 512 MB) and that GRANTS CARRY THE EFFECTIVE
+ * (`FILE_MAX_SIZE_BYTES_DEFAULT`, 1 GiB) and that GRANTS CARRY THE EFFECTIVE
  * VALUE — i.e. the real number is only knowable from a grant, and no grant can
  * be obtained in this build.
  *

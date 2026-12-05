@@ -25,6 +25,7 @@
 import type { Db, DbClaims } from '../../db/types.js';
 import type { BridgeCommandPorts, BridgeNoticeInput } from '../commands/ports.js';
 import { bridgesWorkerClaims } from '../outbox.js';
+import type { RestartReport, ResumeReporter } from '../resume-report.js';
 import type { BridgeThreadKeeper, BridgeThreadOutcome } from './threads.js';
 
 interface ManagedContext {
@@ -54,6 +55,12 @@ export function createBridgeSessionKeeper(o: {
   readonly postNotice: (db: Db, input: BridgeNoticeInput) => Promise<unknown>;
   /** 444: Slack thread sessions. Absent: every message is the bridge target's. */
   readonly threads?: BridgeThreadKeeper;
+  /**
+   * 447: the resume report. A bridge that opted in gets what is still open in
+   * its group added to the resumed/replaced notice (one message), and a
+   * replacement session gets the list in its brief. Absent: notices as before.
+   */
+  readonly reports?: Pick<ResumeReporter, 'forRestart'>;
   readonly log?: (line: string) => void;
 }): BridgeSessionKeeper {
   const running = new Map<string, Promise<BridgeKeeperOutcome>>();
@@ -70,13 +77,32 @@ export function createBridgeSessionKeeper(o: {
     const notice = (text: string, key: string) => o.postNotice(o.db, {
       bridgeId, text, replyToMessageId: messageId, idempotencyKey: `keeper:${bridgeId}:${key}`,
     }).catch((err) => o.log?.(`[bridges] ${bridgeId}: keeper notice failed: ${(err as Error).message}`));
+    const report: RestartReport | null = o.reports ? await o.reports.forRestart(bridgeId, claims, messageId) : null;
+    /**
+     * 447: with something open, the keeper's notice carries the list, keyed by
+     * the list's digest. When that exact list was already posted (by the boot
+     * sweep, or an earlier restart), the plain notice goes out instead.
+     */
+    const restarted = async (lead: string, key: string) => {
+      if (report) {
+        try {
+          const posted = await o.postNotice(o.db, {
+            bridgeId, text: report.text(lead), replyToMessageId: messageId, idempotencyKey: report.idempotencyKey,
+          });
+          if (!(posted as { replayed?: boolean } | null)?.replayed) return;
+        } catch (err) {
+          o.log?.(`[bridges] ${bridgeId}: resume report notice failed: ${(err as Error).message}`);
+        }
+      }
+      await notice(lead, key);
+    };
 
     try {
       const resumed = await o.resumeWorker(claims, ctx.targetId, { clientMutationId: `bridge-keeper:${bridgeId}:resume:${messageId}` });
       if (resumed.sessionId !== ctx.targetId) {
         await o.db.rpc(bridgesWorkerClaims(), 'bridge_managed_retarget', [bridgeId, resumed.sessionId, null, 'resume_failed']);
       }
-      await notice('the session had stopped; resumed it', `resumed:${messageId}`);
+      await restarted('the session had stopped; resumed it', `resumed:${messageId}`);
       return 'resumed';
     } catch (err) {
       o.log?.(`[bridges] ${bridgeId}: could not resume ${ctx.targetId}: ${(err as Error).message}`);
@@ -92,9 +118,10 @@ export function createBridgeSessionKeeper(o: {
         title: (ctx.targetTitle || ctx.title || 'Group session').slice(0, 80),
         clientMutationId: `bridge-keeper:${bridgeId}:spawn:${messageId}`,
         origins: [{ bridgeId, messageId, providerMessageId: null, sender: {}, command: null }],
+        ...(report ? { promptExtra: report.brief } : {}),
       });
       await o.db.rpc(bridgesWorkerClaims(), 'bridge_managed_retarget', [bridgeId, sessionId, null, 'resume_failed']);
-      await notice('the session had stopped and could not be resumed; started a new one', `replaced:${messageId}`);
+      await restarted('the session had stopped and could not be resumed; started a new one', `replaced:${messageId}`);
       return 'replaced';
     } catch (err) {
       o.log?.(`[bridges] ${bridgeId}: could not start a new session: ${(err as Error).message}`);
