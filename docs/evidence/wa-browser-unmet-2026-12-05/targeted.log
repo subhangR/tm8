@@ -3,6 +3,6 @@
 
 
  Test Files  23 passed (23)
-      Tests  236 passed | 1 skipped (237)
-   Start at  20:51:02
-   Duration  16.23s (transform 9.35s, setup 0ms, import 21.61s, tests 3.24s, environment 5ms)
+      Tests  237 passed | 1 skipped (238)
+   Start at  20:56:34
+   Duration  15.96s (transform 10.60s, setup 0ms, import 23.14s, tests 2.88s, environment 4ms)

@@ -1,9 +1,9 @@
 {
-  "startedAt": "2026-12-05T20:51:38.878Z",
-  "finishedAt": "2026-12-05T20:51:46.402Z",
-  "revision": "79e0e61d0aafc1f07df6bde622aa3856cf209233",
+  "startedAt": "2026-12-05T20:56:23.969Z",
+  "finishedAt": "2026-12-05T20:56:33.818Z",
+  "revision": "a712c831c9cc042410c0b0b24e99288b76598c8e",
   "sources": {
-    "packages/mcp/src/browser/simple-runtime.ts": "b4452cfe027d75d1b3d879046a0bbcd54ed2e301afd27f6331ee421eafb2df38",
+    "packages/mcp/src/browser/simple-runtime.ts": "6779fae7d9493ddcb8f5e3e45850d330ba510d58fa7b9260a996663d8c1f0bc6",
     "packages/mcp/src/browser/guard.ts": "f94ca4c7b10a4868d2ef07e35d77f811d89b11f04ddb7b184b82522f1e1c0060",
     "packages/execution/src/spawn/general-browser.ts": "c6f78b2ab87865c5bace1665c281e98bfbcdebe33a57da39f0df8abf29e441d5",
     "tools/acceptance/wa-browser.test.ts": "469bbec90d9259d8f41175d146a16f2756195d265f2d1e31c6342df0400504c2",

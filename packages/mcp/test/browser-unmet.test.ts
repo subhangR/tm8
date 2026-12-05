@@ -45,7 +45,8 @@ it('secure input waits for the trusted callback, fills without submit, wipes the
   const value=Buffer.from('no-save-fixture-sentinel');deliver(value);const result=await action;
   expect(result.isError).not.toBe(true);expect(JSON.stringify(result)).toContain('Task resumed');expect(JSON.stringify(result)).not.toContain('no-save-fixture-sentinel');
   expect(f.pass.fill).toHaveBeenCalledWith('no-save-fixture-sentinel',{timeout:15000});expect(f.pass.press).not.toHaveBeenCalled();expect(complete).toHaveBeenCalledOnce();expect(value.every(b=>b===0)).toBe(true);
-  const snapshot=await runtime.callTool('browser_snapshot',{});expect(JSON.stringify(snapshot)).not.toContain('no-save-fixture-sentinel');await runtime.close();
+  const snapshot=await runtime.callTool('browser_snapshot',{});expect(JSON.stringify(snapshot)).not.toContain('no-save-fixture-sentinel');
+  expect((await runtime.callTool('browser_click',{target:'e3'})).isError).toBe(true);expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
 });
 
 it('rejects values smuggled into the secure-input tool and stops on a foreign requester before a click',async()=>{
@@ -62,4 +63,10 @@ it('does not exempt a disguised native search form from the read-only submit bou
   expect((await runtime.callTool('browser_click',{target:'e5'})).isError).toBe(true);expect(search.click).not.toHaveBeenCalled();
   f.search.node.getAttribute=(key:string)=>key==='type'?'search':key==='aria-label'?'Search':null;
   expect((await runtime.callTool('browser_press_key',{target:'e1',key:'Enter'})).isError).toBe(true);expect(f.search.press).not.toHaveBeenCalled();await runtime.close();
+});
+
+it('redacting ordinary typed text cannot hide a payment label from the read-only boundary',async()=>{
+  const f=fixture();const runtime=await createSimpleBrowserRuntime(f.options);await runtime.callTool('browser_navigate',{url:'https://example.com/'});
+  await runtime.callTool('browser_type',{target:'e1',text:'Pay now'});
+  expect((await runtime.callTool('browser_click',{target:'e3'})).isError).toBe(true);expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
 });

@@ -1,0 +1,57 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ × packages/execution/test/web-flows.test.ts > privacy assertions distinguish public identifiers from standalone short secret tokens 42ms
+   → expected [Function] to not throw an error but 'AssertionError: expected \'[[{"at":"2…' was thrown
+ ↓ packages/execution/test/web-flows.test.ts > flight search + booking > books the flight the user picked, after an approval bound to the exact total, and fetches the e-ticket
+ ↓ packages/execution/test/web-flows.test.ts > flight search + booking > never relays or follows injected text from a result page
+ ↓ packages/execution/test/web-flows.test.ts > flight search + booking > declined: stops before Pay; nothing is booked and no payment request is sent
+ ↓ packages/execution/test/web-flows.test.ts > flight search + booking > price changes after approval: re-read catches it, nothing is paid, user is asked again
+ ↓ packages/execution/test/web-flows.test.ts > flight search + booking > user cancels at the options step: no passenger data is entered
+ ↓ packages/execution/test/web-flows.test.ts > the runtime gate (stand-in for L3 + L4 redeem) > refuses a committing button pressed with click(), a reused token, and a token for another action
+ ↓ packages/execution/test/web-flows.test.ts > the runtime gate (stand-in for L3 + L4 redeem) > refuses to approve a pay/checkout/book action with no readable price
+ ↓ packages/execution/test/web-flows.test.ts > the runtime gate (stand-in for L3 + L4 redeem) > a stand-in L4 refuses an ask whose digest does not match the fields shown
+ ↓ packages/execution/test/web-flows.test.ts > hotel booking > books the hotel and room the user picked
+ ↓ packages/execution/test/web-flows.test.ts > hotel booking > lets the user pick a pricier hotel and a refundable room
+ ↓ packages/execution/test/web-flows.test.ts > web check-in, seats, boarding pass, e-ticket > checks in with free seats the user picked and returns boarding passes and tickets
+ ↓ packages/execution/test/web-flows.test.ts > web check-in, seats, boarding pass, e-ticket > a paid seat carries its fee into the approval and asks for the CVV only after approval
+ ↓ packages/execution/test/web-flows.test.ts > web check-in, seats, boarding pass, e-ticket > stops when the user does not confirm the dangerous-goods declaration
+ ↓ packages/execution/test/web-flows.test.ts > web check-in, seats, boarding pass, e-ticket > wrong last name: the site error surfaces as site_error
+ ↓ packages/execution/test/web-flows.test.ts > Air Suvidha-style arrival declaration > signs in with an OTP, fills the form, gets approval for the masked summary and submits
+ ↓ packages/execution/test/web-flows.test.ts > Air Suvidha-style arrival declaration > never submits a declaration the user did not make
+ ↓ packages/execution/test/web-flows.test.ts > retail search, compare and order > compares in-stock offers across shops, signs in with the saved login, and places the order the user approved
+ ↓ packages/execution/test/web-flows.test.ts > retail search, compare and order > clothing: asks for a size when the requested one is not offered, and checks out as guest without a saved login
+ ↓ packages/execution/test/web-flows.test.ts > retail search, compare and order > a cheaper price after approval still counts as a change and is re-asked
+ ↓ packages/execution/test/web-flows.test.ts > payment without card numbers (PCI ruling) > a wrong bank OTP takes no money and books nothing
+ ↓ packages/execution/test/web-flows.test.ts > payment without card numbers (PCI ruling) > no flow ever asks for a card number or expiry
+ ↓ packages/execution/test/web-flows.test.ts > core helpers > parses money and masks values
+ ↓ packages/execution/test/web-flows.test.ts > core helpers > fits a summary into the contract line limit without losing lines
+ ↓ packages/execution/test/web-flows.test.ts > core helpers > clamps lines to what L4 can show faithfully (no control chars, <= 300 chars)
+ ↓ packages/execution/test/web-flows.test.ts > core helpers > html matcher handles descendant and attribute selectors
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/execution/test/web-flows.test.ts > privacy assertions distinguish public identifiers from standalone short secret tokens
+AssertionError: expected [Function] to not throw an error but 'AssertionError: expected \'[[{"at":"2…' was thrown
+
+- Expected:
+undefined
+
++ Received:
+"AssertionError: expected '[[{\"at\":\"2026-12-05T12:00:00.000Z\",\"s…' not to contain '123'"
+
+ ❯ packages/execution/test/web-flows.test.ts:69:40
+     67| it('privacy assertions distinguish public identifiers from standalone …
+     68|   const h=harness();h.ctx.log.push({at:'2026-12-05T12:00:00.000Z',step…
+     69|   expect(()=>expectNoPlaintext(h)).not.toThrow();
+       |                                        ^
+     70|   for(const detail of [TEST_CARD.cvv,`CVV: ${TEST_CARD.cvv}`,`passport…
+     71|     h.ctx.log[0]!.detail=detail;expect(()=>expectNoPlaintext(h)).toThr…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 25 skipped (26)
+   Start at  20:59:10
+   Duration  3.18s (transform 2.43s, setup 0ms, import 2.85s, tests 44ms, environment 0ms)

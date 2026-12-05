@@ -17,3 +17,7 @@ Decisions shipped: scripts disabled and transactions refused; no raw entry in MC
 - 20:47 — Review found child cleanup could acknowledge an interrupted job before enqueue succeeded. Added a failing race regression (`cleanup-race-red.log`); cleanup now retains interrupted metadata until the stable notice is queued. Final combined coverage is 30 cases.
 
 - 2026-12-05T20:52:17+00:00 — Opened ready-for-review PR #1557 stacked directly on #1555. Final targeted suite: 236 passed / 1 opt-in probe skipped. Refreshed source-hash receipt; core build passes. First hosted migration application passed. Full CI is pending.
+
+- 2026-12-05T20:56:23+00:00 — Review found display redaction could hide a payment label from the guard after ordinary typing or private entry. Both regressions fail first (`typed-redaction-red.log`, `private-redaction-red.log`). The host now checks original live metadata before redaction and refuses all private-page clicks. Combined coverage increases to 31 cases.
+
+- 2026-12-05T21:00:42+00:00 — Hosted CI exposed a pre-existing short-code/public-ticket substring collision in the web-flow privacy assertion. Added a failing deterministic regression, then kept long-secret checks and added standalone-token boundaries for short numeric codes, with negative leak checks. All 26 web-flow tests pass. Final browser targeted suite: 237 passed / 1 opt-in probe skipped; combined fixtures: 31 passed.

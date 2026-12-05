@@ -54,10 +54,10 @@ describe('simple per-session runtime',()=>{
     const result=await runtime.callTool('browser_click',{target:'e3',approval:{summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_fixture'}});
     expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('read_only');expect(consume).not.toHaveBeenCalled();expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
   });
-  it('refuses action when the fresh review fails instead of using a previous ordinary label',async()=>{
+  it('refuses a live commit label even when a fresh review cannot be read',async()=>{
     const f=fixture();const button=f.make('button','Continue');const runtime=await navigate(f);
     button.node.getAttribute=(key:string)=>key==='aria-label'?'Pay now':null;f.page.title=async()=>{throw new Error('observation unavailable');};
-    expect(JSON.stringify(await runtime.callTool('browser_click',{target:'e5'}))).toContain('review_unavailable');expect(button.click).not.toHaveBeenCalled();await runtime.close();
+    expect(JSON.stringify(await runtime.callTool('browser_click',{target:'e5'}))).toContain('read_only');expect(button.click).not.toHaveBeenCalled();await runtime.close();
   });
   it('gates implicit Enter submissions and does not consume approvals in read-only mode',async()=>{
     const f=fixture();f.pay.node.isConnected=false;const runtime=await navigate(f);

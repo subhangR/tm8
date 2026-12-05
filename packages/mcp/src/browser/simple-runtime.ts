@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { chromium, type BrowserContext, type ElementHandle } from 'playwright-core';
 import { privateChatValue } from '@tm8/contract';
 import { resolvePublicAddresses, type HostResolver } from '@tm8/integrations';
+import { classifyControl } from './approval.js';
 import type { SimpleBrowserHost } from './simple-host.js';
 import { BrowserGuard, type BrowserGuardOptions, type McpToolResult, type UpstreamMcp } from './guard.js';
 import { checkUrl, type BrowserTaskPolicy } from './policy.js';
@@ -222,6 +223,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             if(!active()||(!names.includes(name)&&name!=='browser_secure_input')||Object.keys(args).some(key=>!(name==='browser_secure_input'?['target']:keys[name]!).includes(key)))return failure();
             if(options.host&&!await options.host.authorize()){await close();return unavailable('Only the authenticated browser requester may drive this task. The disposable browser was closed.');}
             if(privatePending&&name!=='browser_close')return unavailable('Private handoff is pending. Only the trusted submission callback can resume this browser.');
+            if(privatePage&&name==='browser_click')return unavailable('read_only: Controls on a private page cannot be activated. Finish on the merchant page.');
             if(name==='browser_secure_input'){
               if(!options.host||!await destination())return unavailable('Authenticated HTTPS no-save capture is unavailable. Finish on the public merchant page.');
               const {handle,meta}=await target(args.target);
@@ -249,7 +251,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               if(typeof args.url!=='string'||privateChatValue(args.url)||!await checkPublicDestination(args.url,policy,options.resolve))return failure();
               const url=new URL(args.url);if([...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateChatValue(value)))return failure();
             }
-            if(name==='browser_click'){const {meta}=await target(args.target);if(meta.submit)return unavailable('Read-only browser: native form submission is disabled, including search forms.');if(meta.sensitive||privatePageContent(meta.name))return failure();}
+            if(name==='browser_click'){const {meta}=await target(args.target);if(meta.submit||classifyControl(meta.name))return unavailable('read_only: Submit/pay is disabled, including native search forms.');if(meta.sensitive||privatePageContent(meta.name))return failure();}
             if(['browser_type','browser_select_option','browser_press_key'].includes(name)){
               const {meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||PRIVATE_FIELD.test(String(args.element??'')))return failure();
               if(name==='browser_press_key'&&args.key==='Enter')return unavailable('Read-only browser: Enter submission is disabled.');

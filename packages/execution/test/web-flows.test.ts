@@ -53,7 +53,10 @@ function agentVisible(h: ReturnType<typeof harness>): string {
 }
 function expectNoPlaintext(h: ReturnType<typeof harness>) {
   const visible = agentVisible(h);
-  for (const secret of [...Object.values(PASSPORTS), TEST_CARD.cvv, DOB]) expect(visible).not.toContain(secret);
+  for (const secret of [...Object.values(PASSPORTS), DOB]) expect(visible).not.toContain(secret);
+  // A short numeric code can occur inside a random public ticket id or timestamp.
+  // Still reject it as a standalone token (including JSON values and labelled fields).
+  expect(visible).not.toMatch(new RegExp(`(?<![\\p{L}\\p{N}])${TEST_CARD.cvv}(?![\\p{L}\\p{N}])`, 'u'));
 }
 
 const flightReq = {
@@ -63,6 +66,14 @@ const flightReq = {
   passengers: [{ fullName: 'Asha Rao' }, { fullName: 'Ravi Rao' }],
   email: 'asha@example.test',
 };
+
+it('privacy assertions distinguish public identifiers from standalone short secret tokens',()=>{
+  const h=harness();h.ctx.log.push({at:'2026-12-05T12:00:00.000Z',step:'public-ticket',detail:`09887${TEST_CARD.cvv}58975`});
+  expect(()=>expectNoPlaintext(h)).not.toThrow();
+  for(const detail of [TEST_CARD.cvv,`CVV: ${TEST_CARD.cvv}`,`passport: ${PASSPORTS['Asha Rao']}`]){
+    h.ctx.log[0]!.detail=detail;expect(()=>expectNoPlaintext(h)).toThrow();
+  }
+});
 
 describe('flight search + booking', () => {
   it('books the flight the user picked, after an approval bound to the exact total, and fetches the e-ticket', async () => {
