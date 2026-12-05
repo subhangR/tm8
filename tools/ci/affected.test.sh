@@ -164,11 +164,15 @@ expect "      same repo, working git -> server closure (the stubs are what fail)
 paths "$FIX" packages/server/src/x.ts;       expect "server -> cli, conformance" '["typecheck","server","cli","small"]'
 paths "$FIX" packages/jev/src/x.ts;          expect "jev -> server, cli, conformance" '["typecheck","server","cli","small"]'
 paths "$FIX" packages/integrations/src/x.ts; expect "integrations -> consumers" '["typecheck","server","cli","execution","ui","small"]'
+paths "$FIX" packages/vault/src/x.ts;        expect "vault -> server, cli, conformance (vault runs in small)" '["typecheck","server","cli","small"]'
+paths "$FIX" packages/vault/capture-page/src/x.ts; expect "the capture page belongs to packages/vault" '["typecheck","server","cli","small"]'
 paths "$FIX" packages/mcp/src/x.ts;          expect "mcp -> server, cli, conformance (mcp runs in small)" '["typecheck","server","cli","small"]'
 paths "$FIX" packages/cli/src/x.ts;          expect "cli -> execution, ui" '["typecheck","cli","execution","ui"]'
 paths "$FIX" packages/execution/src/x.ts;    expect "execution -> server, cli, ui (+conformance via server)" '["typecheck","server","cli","execution","ui","small"]'
 paths "$FIX" packages/prompt/src/x.ts;       expect "prompt -> execution, cli, server, ui (+conformance via server)" '["typecheck","server","cli","execution","ui","small"]'
 paths "$FIX" packages/pty-protocol/src/x.ts; expect "pty-protocol -> ui (workspace: edge, not @tm8/; runs in small)" '["typecheck","ui","small"]'
+paths "$FIX" packages/browse-chat/src/x.ts; expect "browse-chat source -> small classification (package-test wiring pending)" '["typecheck","small"]'
+paths "$FIX" packages/browse-chat/eval/cases.json; expect "browse-chat eval fixtures -> small classification" '["typecheck","small"]'
 paths "$FIX" packages/tm8-ui/src/x.tsx;      expect "tm8-ui -> ui only" '["typecheck","ui"]'
 paths "$FIX" tools/conformance/src/x.ts;     expect "conformance -> server, cli" '["typecheck","server","cli","small"]'
 paths "$FIX" deploy/nginx/site.conf;         expect "deploy -> server" '["typecheck","server"]'
@@ -194,6 +198,10 @@ else
   OUT=$(printf 'packages/contract/src/x.ts\n' | bash "$TMP/no-override.sh" --paths-from - --root "$FIX" 2>/dev/null)
   expect "contract closure without the override" '["typecheck","server","cli","execution","ui","small"]'
 fi
+
+# Browse is classified narrowly; running its suite in CI remains workflow blocker X2.
+paths "$FIX" packages/browse/src/approval.ts; expect "browse source -> typecheck, small" '["typecheck","small"]'
+paths "$FIX" packages/browse/test/approval.test.ts; expect "browse fixture tests -> typecheck, small" '["typecheck","small"]'
 
 # ---- W3: mcp, prompt, pty-protocol run in test-small --------------------------------------
 # The label collapses at EMISSION only: the closure still runs over package dirs, so prompt
