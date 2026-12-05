@@ -20,7 +20,7 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 | MOTHER | coordination, blockers, Steel evaluation | `01a24523-8578-7e03-9196-0780243c34f6` | `01a24523-8ab4-7081-a316-1d78e4bea187` |
 | XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | `01a24597-e9df-7134-ac3f-77cf3940cdfd` done; task complete 4/4 (verdict doc `01a245a2` v9 at `17d849c77`; raw evidence `760756884`) |
 
-Last updated by the mother: 2026-12-05 11:17Z.
+Last updated by the mother: 2026-12-05 11:18Z.
 
 ## (a) Brief v2, MSG 1 to MSG 16 (vault, Phase A)
 
@@ -164,7 +164,7 @@ Repair branch `tm8/vault-review-remediation-01a1fe01` @ `c2bf0a9dc` (24 commits 
 | B-20 | KEK rotation: `valueAad` binds the mutable `kekId` (crypto/aead.ts:65/128/144), so a rewrap breaks every stored value; KMS has no rewrap API. Fix: immutable AAD + rewrap path + K1->K2 test. Found by A3, confirmed in code by mother | A1 | fixed at the crypto primitive in `c76f1da5b` (ancestor of `28ceb0d79`): immutable value AAD, `rewrapSecretVersion`, K1->K2 test; A2 crypto 4/4. Bulk rotation, CAS, mixed-key routing and the restart drill: root follow-up `01a2455c-b414`; A2 v5: A2-03 VERIFIED at the primitive on `28ceb0d79`; rotation operations open | PARTIAL (primitive fixed; follow-up 01a2455c) |
 | B-21 | A2-01: members can read global audit metadata (audit_head seq/hash, checkpoints_read, audit.list/verify). Contract question for the owner | A1 | A2 repro on `c2bf0a9dc`: a stranger sees +3 events and the latest ts/hash with 0 visible rows. Contract decision for the owner; listed in readiness doc `01a2456d`; A2 v5: Medium, OPEN at `28ceb0d79` through broker SQL and member audit APIs | OPEN (owner decision) |
 | B-22 | A2-02 HIGH: `vault.fill` on an unbound origin returns vault_unavailable instead of approval_required on real Postgres (lock ordering); fix with a PG-backed regression | A1 | fixed in #1514; A2 re-verified (doc `01a24552`); fix `970fe455a` is an ancestor of `28ceb0d79`; A2 v5: VERIFIED on `28ceb0d79` | CLOSED (A2-verified) |
-| B-23 | MSG5 E says the broker writes nothing to disk, but it keeps a metadata ledger on disk. Fix it, or state the exception in the runbook | A1 | at `28ceb0d79`: `broker/main.ts:389` builds a `FileDeletionLedger`; `store/deletion-ledger.ts:90-97` appends JSONL with O_APPEND and fsyncs the file and its directory (and the broker binds its runtime socket), so MSG5 E's 'writes nothing to disk' is not met. `deploy/vault/RUNBOOK-OPERATIONS.md:493-500` states the exception: strict compliance needs a separately reviewed ledger service with authenticated append-only IPC and a read-only broker; none ships (A3 14:57, verified by mother) | OPEN (implementation); exception documented |
+| B-23 | MSG5 E says the broker writes nothing to disk, but it keeps a metadata ledger on disk. Fix it, or state the exception in the runbook | A1 | at `28ceb0d79`: `broker/main.ts:389` builds a `FileDeletionLedger`; `store/deletion-ledger.ts:90-97` appends JSONL with O_APPEND and fsyncs the file and its directory (and the broker binds its runtime socket), so MSG5 E's 'writes nothing to disk' is not met. `deploy/vault/RUNBOOK-OPERATIONS.md:493-500` states the exception: strict compliance needs a separately reviewed ledger service with authenticated append-only IPC and a read-only broker; none ships (A3 14:57, verified by mother; the owner A1 agrees, message `01a245ec-81b2`; A2 v5 and XCHK v9 also keep it OPEN) | OPEN (implementation); exception documented |
 
 ## (c) Threat model
 
