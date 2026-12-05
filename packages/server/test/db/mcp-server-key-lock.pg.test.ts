@@ -148,10 +148,15 @@ it('lets only one of two overlapping renames onto one effective key commit', asy
   const pid = await backendPid(loser);
   try {
     await renameConnector(renamer, first, 'my-api');
-    const blocked = renameConnector(loser, second, 'my_api');
+    // Attach the rejection handler BEFORE the commit: the loser's 23505 can
+    // reach the socket in the same tick as the renamer's COMMIT reply, and a
+    // rejection with no handler yet is reported by vitest as an unhandled
+    // error that fails the shard even though every assertion passed
+    // (CI 44980968181 job 137081201955, test-server 4/4).
+    const blocked = expect(renameConnector(loser, second, 'my_api')).rejects.toMatchObject({ code: '23505' });
     await waitForLock(pid, 'advisory');
     await renamer.query('commit');
-    await expect(blocked).rejects.toMatchObject({ code: '23505' });
+    await blocked;
     await loser.query('rollback');
   } finally {
     renamer.release();
