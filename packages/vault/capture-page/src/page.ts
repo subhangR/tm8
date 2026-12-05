@@ -472,20 +472,35 @@ export class CapturePage {
   }
 }
 
-function warningCopy(code: string): string {
-  const warnings: Record<string, string> = {
-    http_origin: 'The source origin uses HTTP. Choose an exact HTTPS origin.',
-    notes_present: 'This item includes encrypted notes.',
-    cvv_column_dropped: 'Card verification codes were discarded.',
-    duplicate: 'Duplicate item.',
-    invalid_origin: 'The source origin was refused.',
-    missing_password: 'No password was found.',
-    unsupported_type: 'This item type is not supported for import.',
-    empty_row: 'This row was empty.',
-    unsafe_characters_replaced: 'Control, hidden text-direction or invisible tag characters in the name were replaced with spaces.',
-    unsafe_username: 'The username contains control, hidden text-direction or invisible tag characters, so this row was not imported.',
-  };
-  return Object.hasOwn(warnings, code) ? warnings[code] ?? 'Review this item.' : 'Review this item.';
+/**
+ * Plain-language copy for every row warning and skip reason the import parser
+ * (packages/vault/src/import/index.ts) emits. test/import-copy.test.ts reads the
+ * parser source and fails when it gains a code this table cannot explain
+ * (follow-up 01a2015c-9a9c, G-C6-6).
+ */
+export const IMPORT_ROW_COPY: Readonly<Record<string, string>> = {
+  http_origin: 'The source origin uses HTTP. Choose an exact HTTPS origin.',
+  notes_present: 'This item includes encrypted notes.',
+  totp_present: 'This item includes a one-time code (TOTP) secret. For a login it is imported and stays encrypted; other item types leave it out.',
+  cvv_column_dropped: 'Card verification codes were discarded.',
+  long_field_truncated: 'A field was longer than the vault keeps and was shortened. A name or cardholder name is imported at 200 characters at most, so check it before you import.',
+  duplicate: 'Duplicate item.',
+  invalid_origin: 'The source origin was refused.',
+  missing_password: 'No password was found, so this login was not imported.',
+  missing_url: 'This login has no website address, so the vault cannot tell where to use it. It was not imported.',
+  unsupported_type: 'This item type is not supported for import.',
+  unsupported_identity: 'Identity items (addresses, passport and licence details) are not supported for import yet.',
+  ragged_row: 'This row has a different number of columns from the header, so it could not be read safely. It was not imported.',
+  invalid_row: 'This entry in the export file could not be read. It was not imported.',
+  invalid_payload: 'This item did not pass the vault\'s checks (a field may be too long or in the wrong form). It was not imported.',
+  secret_in_metadata: 'A name, username or address looks like a secret. Those fields are stored as plain metadata, so this item was not imported. Move the secret into the password or notes field and import it again.',
+  empty_row: 'This row was empty.',
+  unsafe_characters_replaced: 'Control, hidden text-direction or invisible tag characters in the name were replaced with spaces.',
+  unsafe_username: 'The username contains control, hidden text-direction or invisible tag characters, so this row was not imported.',
+};
+
+export function warningCopy(code: string): string {
+  return Object.hasOwn(IMPORT_ROW_COPY, code) ? IMPORT_ROW_COPY[code] ?? 'Review this item.' : 'Review this item.';
 }
 
 export function mountCapturePage(win: PageWindow, dependencies: PageDependencies = {}): CapturePage {

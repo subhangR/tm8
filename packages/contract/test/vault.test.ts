@@ -364,12 +364,15 @@ const cp = (...points: number[]) => String.fromCodePoint(...points);
 describe('vault labels people read (review addendum 2, C6)', () => {
   const REFUSED = [0x0, 0x9, 0xa, 0xd, 0x1b, 0x1f, 0x7f, 0x80, 0x85, 0x9b, 0x9f, 0x2028, 0x2029,
     0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069,
-    0xe0000, 0xe0001, 0xe0020, 0xe0041, 0xe0067, 0xe007e, 0xe007f];
-  // U+00AD, U+200B and U+FEFF are invisible but reorder nothing, and U+E0100 is a variation selector that
-  // Japanese names use. They are accepted: confusable and other invisible-character detection is a
-  // recorded residual of C6, not something this check claims. U+DFFFF and U+E0080 bound the tag block.
-  const ACCEPTED = [0x20, 0x7e, 0xa0, 0xad, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x2027, 0x202f, 0x2065, 0x206a, 0xfeff, 0x1f600,
-    0xdffff, 0xe0080, 0xe0100];
+    0xe0000, 0xe0001, 0xe0020, 0xe0041, 0xe0067, 0xe007e, 0xe007f,
+    // Invisible characters no script needs in a label (follow-up 01a2015c-98ad, G-C6-1).
+    0xad, 0x180e, 0x200b, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0xfeff];
+  // The joiners U+200C/U+200D and the direction marks U+200E/U+200F reorder nothing and real scripts and
+  // emoji need them; U+FE0F and U+E0100 are variation selectors (emoji presentation, Japanese names).
+  // They are accepted. Confusable detection is a recorded residual of C6. U+DFFFF and U+E0080 bound the
+  // tag block; U+AC, U+AE, U+180D, U+180F, U+200A, U+205F, U+2065 and U+FEFE/U+FF00 bound the new ranges.
+  const ACCEPTED = [0x20, 0x7e, 0xa0, 0xac, 0xae, 0x180d, 0x180f, 0x200a, 0x200c, 0x200d, 0x200e, 0x200f, 0x2027, 0x202f, 0x205f, 0x2065,
+    0x206a, 0xfe0f, 0xfefe, 0xff00, 0x1f600, 0xdffff, 0xe0080, 0xe0100];
 
   it('refuses controls, separators, bidi embeddings, overrides and isolates, tag characters and lone surrogates', () => {
     for (const point of REFUSED) expect(isVaultLabelSafe(`a${cp(point)}b`), point.toString(16)).toBe(false);
