@@ -2,30 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSimpleBrowserRuntime,checkPublicDestination,type SimpleBrowserRuntimeOptions } from '../src/browser/simple-runtime.js';
+import { createSimpleBrowserRuntime,checkPublicDestination } from '../src/browser/simple-runtime.js';
 import { StepRecorder } from '../src/browser/step-log.js';
+import { fixture } from './fixtures/simple-browser.js';
 const dirs:string[]=[];
 afterEach(()=>{for(const dir of dirs.splice(0))rmSync(dir,{recursive:true,force:true});});
-function fixture(){
-  let url='about:blank';
-  const nodes:any[]=[];
-  const make=(tag:string,name:string,attrs:Record<string,string>={})=>{
-    const node:any={tagName:tag.toUpperCase(),textContent:tag==='button'?name:'',id:'',isContentEditable:false,isConnected:true,labels:[],value:'',getClientRects:()=>[{}],getAttribute:(key:string)=>key==='aria-label'?name:attrs[key]??null,ownerDocument:{getElementById:()=>null}};
-    const handle:any={node,dispose:vi.fn(async()=>{}),evaluate:vi.fn(async(fn:any,arg:any)=>fn(node,Array.isArray(arg)?arg.map(h=>h.node??h):arg)),click:vi.fn(async()=>{}),fill:vi.fn(async(value:string)=>{node.value=value;}),press:vi.fn(async()=>{}),selectOption:vi.fn(async(values:string[])=>{node.value=values[0];})};
-    nodes.push(handle);return handle;
-  };
-  const search=make('input','Search'),pass=make('input','Password',{type:'password'}),pay=make('button','Pay now'),select=make('select','Seat preference');
-  pass.node.value='private-page-canary';
-  let body='Example checkout USD 12.00';let title='Example';
-  const bodyLocator={evaluate:async()=>body};
-  const inputLocator={evaluateAll:vi.fn(async()=>nodes.filter(h=>['INPUT','SELECT','TEXTAREA'].includes(h.node.tagName)).map(h=>h.node.value))};
-  const page:any={goto:vi.fn(async(u:string)=>{url=u;}),url:()=>url,title:async()=>title,locator:(selector:string)=>selector==='body'?bodyLocator:selector.startsWith('a,')?{elementHandles:async()=>nodes.filter(h=>h.node.isConnected)}:inputLocator,screenshot:vi.fn(async()=>Buffer.from('png')),on:vi.fn(),close:vi.fn(async()=>{})};
-  const context:any={pages:()=>[page],newPage:async()=>page,on:vi.fn(),route:vi.fn(async()=>{}),routeWebSocket:vi.fn(async()=>{}),close:vi.fn(async()=>{})};
-  const launch=vi.fn(async()=>context);
-  const dir=mkdtempSync(join(tmpdir(),'simple-browser-tests-'));dirs.push(dir);
-  const options:SimpleBrowserRuntimeOptions={env:{TM8_BROWSER_SIMPLE:'1'},binding:{ownerId:'owner',sessionId:'session-12345678'},recorder:new StepRecorder(dir),launch:launch as any,resolve:async()=>[{address:'93.184.216.34',family:4}]};
-  return {options,page,context,launch,search,pass,pay,select,inputLocator,bodyLocator,title:(text:string)=>{title=text;},make,body:(text:string)=>{body=text;},dir};
-}
 async function navigate(f:ReturnType<typeof fixture>){const runtime=await createSimpleBrowserRuntime(f.options);const result=await runtime.callTool('browser_navigate',{url:'https://example.com/'});expect(result.isError).not.toBe(true);return runtime;}
 const policy={taskId:'session-12345678',allowedHosts:[],publicWeb:true};
 describe('simple per-session runtime',()=>{
@@ -69,6 +50,12 @@ describe('simple per-session runtime',()=>{
     const allowed=await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fake'}});expect(allowed.isError).not.toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);expect(consume).toHaveBeenCalledTimes(1);
     expect((await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fake'}})).isError).toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);await runtime.close();
   });
+  it('refuses ambiguous payable totals before consuming approval',async()=>{
+    const f=fixture();const consume=vi.fn(async()=>({ok:true as const,tokenId:'approved'}));f.options.verifier={consume};const runtime=await navigate(f);
+    f.body('Subtotal USD 12.00; Total USD 13.00');
+    const result=await runtime.callTool('browser_click',{target:'e3',approval:{summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_fixture'}});
+    expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('ambiguous_price');expect(consume).not.toHaveBeenCalled();expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
+  });
   it('refuses action when the fresh review fails instead of using a previous ordinary label',async()=>{
     const f=fixture();const button=f.make('button','Continue');const runtime=await navigate(f);
     button.node.getAttribute=(key:string)=>key==='aria-label'?'Pay now':null;f.page.title=async()=>{throw new Error('observation unavailable');};
@@ -109,8 +96,30 @@ describe('simple per-session runtime',()=>{
     const f=fixture();const runtime=await navigate(f);const profile=(f.launch.mock.calls[0] as any)[0];f.context.close.mockRejectedValue(new Error('private diagnostic'));
     await expect(runtime.close()).rejects.toThrow(/^Simple browser cleanup unavailable$/);await expect(runtime.close()).rejects.toThrow(/^Simple browser cleanup unavailable$/);expect(existsSync(profile)).toBe(false);expect(f.context.close).toHaveBeenCalledTimes(1);
   });
+  it('distinguishes missing binaries, libraries and sandbox failures without exposing diagnostics',async()=>{
+    for(const [diagnostic,reason] of [['Executable does not exist at private-canary','executable is missing'],['sandbox user namespace EPERM private-canary','sandbox/user namespaces are blocked'],['error while loading shared libraries: private-canary','system libraries are missing']]) {
+      const f=fixture();f.launch.mockRejectedValue(new Error(diagnostic));
+      const error=await createSimpleBrowserRuntime(f.options).then(()=>{throw new Error('Unexpected successful launch');},e=>e as Error);
+      expect(error.message).toContain(reason);expect(error.message).toContain('No page was opened');expect(error.message).not.toContain('private-canary');
+      expect(existsSync((f.launch.mock.calls[0] as any)[0])).toBe(false);
+    }
+  });
+  it('closes and removes the profile on a page timeout without echoing the diagnostic',async()=>{
+    const f=fixture();const runtime=await createSimpleBrowserRuntime(f.options);
+    const error=new Error('private timeout diagnostic');error.name='TimeoutError';f.page.goto.mockRejectedValue(error);
+    const result=await runtime.callTool('browser_navigate',{url:'https://example.com/'});
+    expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('timed out');expect(JSON.stringify(result)).not.toContain('private timeout diagnostic');
+    expect(f.context.close).toHaveBeenCalledTimes(1);expect(existsSync((f.launch.mock.calls[0] as any)[0])).toBe(false);await runtime.close();
+  });
+  it('interrupts in-flight navigation on explicit close instead of waiting behind it',async()=>{
+    const f=fixture();let reject!:(error:Error)=>void;let entered!:()=>void;const ready=new Promise<void>(r=>{entered=r;});
+    f.page.goto.mockImplementation(()=>{entered();return new Promise((_resolve,j)=>{reject=j;});});
+    f.context.close.mockImplementation(async()=>{reject(new Error('Target closed'));});
+    const runtime=await createSimpleBrowserRuntime(f.options);const action=runtime.callTool('browser_navigate',{url:'https://example.com/'});
+    await ready;await runtime.close();await action;expect(existsSync((f.launch.mock.calls[0] as any)[0])).toBe(false);
+  });
   it('scrubs failed launch diagnostics and removes its fresh profile',async()=>{
-    const f=fixture();f.launch.mockRejectedValue(new Error('private launch diagnostic'));await expect(createSimpleBrowserRuntime(f.options)).rejects.toThrow(/^Simple browser launch unavailable;/);expect(existsSync((f.launch.mock.calls[0] as any)[0])).toBe(false);
+    const f=fixture();f.launch.mockRejectedValue(new Error('private launch diagnostic'));await expect(createSimpleBrowserRuntime(f.options)).rejects.toThrow(/^Browser unavailable: Chromium launch failed/);expect(existsSync((f.launch.mock.calls[0] as any)[0])).toBe(false);
   });
 });
 describe('simple DNS preflight',()=>{
