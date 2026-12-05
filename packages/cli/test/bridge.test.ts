@@ -178,6 +178,16 @@ describe('tm8 bridge (B0a)', () => {
     expect(requests.at(-1)!.body).toMatchObject({ patch: { policy: { resumeReport: null } } });
   });
 
+  it('448: --ask-reminders takes a time zone, a JSON object or off', async () => {
+    expect(await run(['bridge', 'update', BRIDGE, '--expect-version', '3', '--ask-reminders', 'Asia/Dubai'])).toBe(0);
+    expect(requests.at(-1)!.body).toMatchObject({ patch: { policy: { askReminders: { timezone: 'Asia/Dubai' } } } });
+    expect(await run(['bridge', 'update', BRIDGE, '--expect-version', '3', '--ask-reminders', '{"timezone":"Asia/Dubai","remindEveryMin":5}'])).toBe(0);
+    expect(requests.at(-1)!.body).toMatchObject({ patch: { policy: { askReminders: { timezone: 'Asia/Dubai', remindEveryMin: 5 } } } });
+    expect(await run(['bridge', 'update', BRIDGE, '--expect-version', '3', '--ask-reminders', 'off'])).toBe(0);
+    expect(requests.at(-1)!.body).toMatchObject({ patch: { policy: { askReminders: null } } });
+    expect(await run(['bridge', 'update', BRIDGE, '--expect-version', '3', '--ask-reminders', '{"remindEveryMin":5}'])).toBe(2);
+  });
+
   it('pause, retarget and remove are versioned', async () => {
     expect(await run(['bridge', 'pause', BRIDGE, '--expect-version', '3'])).toBe(0);
     expect(requests.at(-1)).toMatchObject({ method: 'POST', path: `/v2/bridges/${BRIDGE}/pause`, body: { expectedVersion: 3 } });

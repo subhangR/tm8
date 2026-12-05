@@ -75,6 +75,8 @@ declare -A MODULE_OF=(
   [packages/mcp]=small
   [packages/prompt]=small
   [packages/pty-protocol]=small
+  # Standalone browse-chat classification; package-test wiring awaits workflow scope (X2).
+  [packages/browse-chat]=small
   # The Electron shell (bun run desktop): no suite of its own and no @tm8/* edges — it
   # forks packages/server/dist, which the server module already tests.
   [apps/desktop]=
