@@ -13,6 +13,10 @@
     "./contract": {
       "types": "./dist/contract.d.ts",
       "default": "./dist/contract.js"
+    },
+    "./seat-change": {
+      "types": "./dist/seat-change/index.d.ts",
+      "default": "./dist/seat-change/index.js"
     }
   },
   "scripts": {
@@ -21,7 +25,8 @@
   },
   "dependencies": {
     "playwright-core": "1.58.2",
-    "zod": "^3.23.0"
+    "zod": "^3.23.0",
+    "@tm8/contract": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

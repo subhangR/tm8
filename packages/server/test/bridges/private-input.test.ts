@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import type { InboundFrame, ServerFrame } from '@tm8/contract';
+import { guardPrivateInbound, guardPrivateOutbound, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '../../src/bridges/private-input.js';
+import { createBridgeAsks, validateOpenAsk } from '../../src/bridges/asks/service.js';
+import type { Db, Querier } from '../../src/db/types.js';
+const base = { bridgeId: '11111111-1111-4111-8111-111111111111', approverMemberId: '22222222-2222-4222-8222-222222222222', taskId: '33333333-3333-4333-8333-333333333333' };
+describe('private details never use chat capture', () => {
+  for (const format of ['otp','cvv','passport_number','id_number','date','text'] as const) it(`refuses ${format} one-time chat ask`, () => {
+    expect(() => validateOpenAsk({ ...base, ask: { kind: 'one_time_input', format, prompt: 'Private detail' } })).toThrow('authenticated no-save');
+  });
+  for (const prompt of ['Please send your passport number.', 'What is your OTP?', 'Reply with your ID number.', 'Passport details?', 'Enter card details here.']) it(`blocks outbound request: ${prompt}`, () => {
+    expect(requestsPrivateChatInput(prompt)).toBe(true);
+    const frame: ServerFrame = { type: 'send', outboxId: 'o', connectionId: 'c', conversationId: 'g', text: prompt };
+    expect(guardPrivateOutbound(frame)).toEqual({ ...frame, text: PRIVATE_INPUT_NOTICE });
+  });
+  it('allows private handoff link instructions and warnings without claiming an available link', () => {
+    expect(requestsPrivateChatInput(PRIVATE_INPUT_NOTICE)).toBe(false);
+    expect(requestsPrivateChatInput('Open your private browser: https://private.invalid/capture')).toBe(false);
+    expect(guardPrivateOutbound({ type: 'typing', connectionId: 'c', conversationId: 'g', state: 'composing' })).toMatchObject({ type: 'typing' });
+  });
+  for (const value of ['OTP: 654321','passport: Z7654321','1234 5678 9012 3456','Z7654321','ABCDE1234F']) it(`masks synthetic private paste: ${value}`, () => {
+    expect(privateChatValue(value)).toBe(true);
+    const f = { sender: { externalId: 'member-1', bot: false }, body: value, kind: 'text', media: [] } as unknown as InboundFrame;
+    expect(guardPrivateInbound(f).frame.body).toBe(PRIVATE_INPUT_HIDDEN);
+  });
+  it('drops private media handle and caption before storage/fetch', () => {
+    const f = { sender: { externalId: 'member-1', bot: false }, body: 'attached', kind: 'document', media: [{ fileName: 'passport-synthetic.png', caption: '', handle: 'synthetic-private-handle' }] } as unknown as InboundFrame;
+    const guarded=guardPrivateInbound(f); expect(guarded.hidden).toBe(true); expect(guarded.frame.media).toEqual([]); expect(JSON.stringify(guarded.frame)).not.toContain('synthetic-private-handle');
+  });
+  it('leaves booking refs and seat choices intact', () => {
+    for (const text of ['Get a window seat on booking ZYX123', '12A', '1', 'Finch']) expect(privateChatValue(text)).toBe(false);
+  });
+  it('retires a legacy open ask without invoking the one-time sink', async () => {
+    let puts=0; const rpc:string[]=[];
+    const row={ id:'ask-1', bridgeId:base.bridgeId, kind:'one_time_input', inputFormat:'passport_number', mayAnswer:true, status:'open', taskId:base.taskId, requestedByIdentityId:'identity-1', approverMemberId:base.approverMemberId, prompt:'old request', expiresAt:'2030-01-01T00:00:00Z' };
+    const service=createBridgeAsks({ db:{ rpc:async()=>null } as unknown as Db, sink:{ async put(){puts++; return {handle:'never'};} }, notice:async()=>({messageId:'n',delivery:{status:'pending',outboxId:'o'}}) });
+    const interception=await service.intercept('Z7654321',{ q:{async rpc(name:string){rpc.push(name); return name==='bridge_ask_candidates'?{quoted:row,open:[]}:row;}} as unknown as Querier, bridgeId:base.bridgeId,senderExternalId:'member-1',replyToExternalMessageId:'quoted',hasMedia:true });
+    expect(puts).toBe(0); expect(rpc).toContain('bridge_ask_settle'); expect(interception?.dropMedia).toBe(true); expect(interception?.body).not.toContain('Z7654321');
+  });
+});

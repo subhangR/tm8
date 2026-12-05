@@ -60,3 +60,7 @@ export * from './gated-action.js';
 export * from './bridge-asks.js';
 export * from './vault.js';
 export * from './upload-recovery.js';
+
+export * from "./seat-change.js";
+
+export * from "./private-input.js";

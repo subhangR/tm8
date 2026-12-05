@@ -38,6 +38,7 @@ import {
   PromptSettlementWaiter,
   readSessionTranscript,
   knownAgentConfigDirs,
+  type GeneralBrowserLaunchProvider,
   type SessionHomeFacts,
   type SessionHomeOwnerFacts,
   type SessionHomeRetention,
@@ -1956,6 +1957,8 @@ export function resolveTerminalCap(env: NodeJS.ProcessEnv = process.env): number
 }
 
 export interface ExecutionRuntimeDeps {
+  onBrowserSessionEnd?(sessionId:string):Promise<void>;
+  generalBrowserProvider?: GeneralBrowserLaunchProvider;
   db: Db;
   config: ServerConfig;
   logger?: Logger;
@@ -2083,8 +2086,10 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
   const promptSettlement = new PromptSettlementWaiter();
   const pty = new PtyHostService({
     ...(deps.logger ? { logger: deps.logger } : {}),
-    onSessionStatus: (sessionId: string, status: PtySessionStatus, exitInfo: PtyExitInfo) =>
-      spawnService.handlePtyExit(sessionId, status, exitInfo),
+    onSessionStatus: async (sessionId: string, status: PtySessionStatus, exitInfo: PtyExitInfo) => {
+      try { await spawnService.handlePtyExit(sessionId,status,exitInfo); }
+      finally { if(status === 'completed' || status === 'failed') await deps.onBrowserSessionEnd?.(sessionId); }
+    },
     onPromptSettled: promptSettlement.resolve,
     // Same lazy-closure reason as onSessionStatus above: the activity sink also
     // needs the SpawnService that holds the spawner's claims, and for the same
@@ -2103,6 +2108,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
 
   const mcpBindings = new McpSessionBindings(deps.db);
   spawnService = new SpawnService({
+    generalBrowserProvider: deps.generalBrowserProvider,
     mcpBindings: { bind: (auth, input) => mcpBindings.bind(auth as McpBindingClaims, input) },
     graph,
     pty,
@@ -2349,6 +2355,7 @@ export function registerExecutionHandlers(
   deps: {
     db: Db;
     pty: PtyHostService;
+    generalBrowserProvider?: GeneralBrowserLaunchProvider;
     config: ServerConfig;
     logger?: Logger;
     dataDir?: string;
@@ -2360,6 +2367,7 @@ export function registerExecutionHandlers(
   const worktrees = resolveWorktreeManager(deps.dataDir, deps.logger ?? createSpawnLogger());
   const mcpBindings = new McpSessionBindings(deps.db);
   const spawnService = new SpawnService({
+    generalBrowserProvider: deps.generalBrowserProvider,
     mcpBindings: { bind: (auth, input) => mcpBindings.bind(auth as McpBindingClaims, input) },
     graph,
     pty: deps.pty,

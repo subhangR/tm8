@@ -29,8 +29,10 @@ import { readJsonBody } from '../../http/body.js';
 import { sendWireError } from '../../http/errors.js';
 import type { IdentityResolver, RequestIdentity } from '../../http/types.js';
 import type { BridgeInboundInterceptor, BridgeInterception } from '../asks/service.js';
+import type { BridgeBrowserConversations } from '../browser-conversations.js';
 import { guardInboundFrame, type PasteGuard, type PasteKind } from '../../vault/paste-guard.js';
 import { postBridgeNotice } from '../outbox.js';
+import { guardPrivateInbound, PRIVATE_INPUT_NOTICE } from '../private-input.js';
 import type { BridgeCommandHook } from './command-hook.js';
 import type { BridgeRuntimeHub, MediaUpload } from './hub.js';
 
@@ -66,6 +68,8 @@ export interface BridgeRuntimeRouteOptions {
    * placeholder, its media dropped and never fetched) and is never routed.
    */
   readonly asks?: () => BridgeInboundInterceptor | undefined;
+  /** Optional default-off browser routing, admitted only from a committed inbound message. */
+  readonly browserConversations?: () => BridgeBrowserConversations | undefined;
   readonly connectionAuth?: BridgeConnectionAuthPort;
   /** Delivers a stored inbound message to its session target and its directed workers (413 §5). */
   readonly deliver?: (messageId: string) => Promise<unknown>;
@@ -293,12 +297,20 @@ async function inbound(
   // Secure Vault's paste guard (MSG 6 Journey A step 3): a person's secret-shaped text is redacted
   // before anything below stores, matches or routes the frame. The message itself stays in the chat
   // and with the provider, so tm8 says so there once its copy is stored.
-  const guarded = o.pasteGuard ? guardInboundFrame(o.pasteGuard, received) : null;
-  const frame = guarded?.frame ?? received;
+  const privateInput = guardPrivateInbound(received);
+  const guarded = o.pasteGuard ? guardInboundFrame(o.pasteGuard, privateInput.frame) : null;
+  const frame = guarded?.frame ?? privateInput.frame;
   // v4: an edit or a delete at the provider changes the stored copies (443 §5)
   // and is never a new turn: no command, no routing, no wake, no delivery.
   if ((frame.edit !== undefined && frame.edit !== null) || frame.deleted === true) {
     const changed = await o.db.rpc<InboundResult>(claims, 'bridge_runtime_inbound_change', [JSON.stringify(frame)]);
+    if (privateInput.hidden && changed.status === 'edited' && changed.bridgeId && changed.messageId) {
+      void postBridgeNotice(o.db, { bridgeId: changed.bridgeId,
+        text: PRIVATE_INPUT_NOTICE + ' Your original message may still exist with your chat provider.',
+        replyToMessageId: changed.messageId,
+        idempotencyKey: `private-input:${changed.messageId}:edit:${frame.edit?.editedAt ?? 0}`,
+      }).catch(() => o.log?.('[bridges] private-input notice failed'));
+    }
     if (guarded && guarded.kinds.length > 0 && changed.status === 'edited') {
       pasteNotice(o, changed, guarded.kinds, `${frame.externalMessageId}:edit:${frame.edit?.editedAt ?? 0}`);
     }
@@ -350,8 +362,13 @@ async function inbound(
         command = await hook.detect(text, ctx);
       }
     }
+    if (privateInput.hidden) command = true; // Store only the placeholder, never route a refused private value.
     return q.rpc<InboundResult>('bridge_runtime_inbound', [JSON.stringify(stored), command]);
   });
+  if (privateInput.hidden && result.status === 'stored' && result.bridgeId && result.messageId) {
+    void postBridgeNotice(o.db, { bridgeId: result.bridgeId, text: PRIVATE_INPUT_NOTICE + ' Your original message may still exist with your chat provider.',
+      replyToMessageId: result.messageId, idempotencyKey: `private-input:${result.messageId}` }).catch(() => o.log?.('[bridges] private-input notice failed'));
+  }
   const answered = interception as BridgeInterception | null;
   if (answered && result.status === 'stored') {
     void answered.afterCommit(result.messageId ?? null)
@@ -360,7 +377,7 @@ async function inbound(
   if (guarded && guarded.kinds.length > 0 && result.status === 'stored') {
     pasteNotice(o, result, guarded.kinds, frame.externalMessageId);
   }
-  if (result.status === 'stored' && result.command && result.messageId && hook) {
+  if (result.status === 'stored' && result.command && !privateInput.hidden && result.messageId && hook) {
     const messageId = result.messageId;
     void hook.run(messageId).catch((err) => o.log?.(`[bridges] command ${messageId} failed: ${(err as Error).message}`));
   }
@@ -371,12 +388,20 @@ async function inbound(
   let settled: Promise<void> = Promise.resolve();
   if (withMedia && o.media?.settle && result.messageId) settled = o.media.settle(result.messageId, MEDIA_SETTLE_MS);
   else if (withMedia) void o.media?.kick();
-  if (result.status === 'stored' && result.wakeChat) {
+  // Browser routing never sees hidden ask replies, commands, bots, refused or duplicate frames.
+  // It admits quickly; long browser work and user asks run outside this HTTP request.
+  const browserHandled = result.status === 'stored' && !result.command && !answered && person
+    && !privateInput.hidden && !(guarded && guarded.kinds.length > 0) && !!result.messageId && !!o.browserConversations
+    ? await o.browserConversations()?.accept(result.messageId!).catch(() => {
+        o.log?.('[bridges] browser request admission failed'); return false;
+      }) ?? false
+    : false;
+  if (result.status === 'stored' && !browserHandled && result.wakeChat) {
     const wake = result.wakeChat;
     if (withMedia) void settled.then(() => o.wakeChat?.(wake.chatId, wake.identityId));
     else o.wakeChat?.(wake.chatId, wake.identityId);
   }
-  if (result.status === 'stored' && !result.command && result.messageId && o.deliver) {
+  if (result.status === 'stored' && !browserHandled && !result.command && result.messageId && o.deliver) {
     const messageId = result.messageId;
     const deliver = o.deliver;
     // R11: a session that stopped is resumed (or replaced) first, so the copy
