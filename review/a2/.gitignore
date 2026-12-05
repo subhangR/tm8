@@ -1,0 +1,6 @@
+results/*.log
+results/latest.json
+results/initial.json
+results/server.json
+node_modules
+findings-content.json
