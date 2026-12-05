@@ -1,4 +1,46 @@
-# WhatsApp browser acceptance — 2026-12-05
+# WhatsApp browser acceptance — unmet follow-up, 2026-12-05
+
+**Verdict: the new host paths pass fixtures; transactions remain disabled. Live deployment acceptance is not claimed.**
+This change is stacked directly on PR #1555 (`fix/wa-browser-acceptance`), baseline `0d5834af9caeff46407540de7aba14f4580ea54b`.
+
+The production path covered here is the server's authenticated `bridge_runtime` WhatsApp chat, a current claimed inbound turn, and its simple-browser MCP child. The legacy speaker-token bridge and worker sessions cannot prove the inbound requester with this host and therefore fail closed. This is a deliberate compatibility restriction, not acceptance of those paths.
+
+## Current PASS/FAIL table
+
+| Item | Test first on #1555 | Current result | Enforcement / scope |
+|---|---|---|---|
+| 1. Generic secure no-save link and automatic resume | **FAIL**: no private-input tool | **PASS (configured fixture); OFF by default** | `browser_secure_input(target)` asks the host to deliver a one-time HTTPS link to the original request. The tool waits. A browser-session cookie must identify the requester; foreign members, wrong origins, replay and expiry refuse. A separate, unadvertised consume capability transfers the transient value to the child, which fills without submit, wipes its transfer buffer and resumes the same tool call. Neither values nor field labels enter the journal, MCP arguments/results, action recorder or messages. Screenshots and observations hide the entire page after private entry. |
+| 2. Shared-chat requester and destination | **FAIL**: runtime ignores trusted authorization | **PASS (production host fixture)** | The server derives owner/member/chat/reply from the running inbound turn and stored bridge origin. Each tool and network request rechecks authority. Another requester cannot reuse the active job; capture requires the original human. Notice SQL locks the original bridge/chat and resolves the log copy of the quoted inbound message. No chat-supplied identity or destination is trusted. |
+| 3. Transactions under arbitrary JavaScript | **FAIL**: page JS enabled and network mutations allowed | **PASS (safe refusal); transaction execution UNAVAILABLE** | Chromium launches with page JS disabled; service workers, WebSockets, downloads and non-GET network requests are blocked. The host refuses native submits (including disguised search forms) and Enter. The guard refuses classified commits even with a valid token, before consuming it. There is no switch that enables arbitrary-JS transactions. This does **not** certify arbitrary merchant GET semantics or provide a JS-enabled pay transport. |
+| 4. Restart notifications, including quiet >24h | **FAIL**: no durable lifecycle hook | **PASS (durable/outbox/provider fixtures)** | Metadata is fsynced before the first page opens. Boot recovery has no 24h cutoff and quotes the original request, naming its job/task/chat and lost tabs, cookies/login, input, refs and handoff; uncertain effects stay unknown. A connector process nonce distinguishes reconnect from restart. Stable notice keys and a retryable same-message SQL enqueue survive a crash between enqueue and journal ack; text sends reuse a deterministic provider message ID across connector restarts. Actual WhatsApp delivery/deduplication is not exercised. |
+
+## Safe defaults and decisions for Tharak
+
+- **Capture origin:** choose the existing HTTPS tm8 origin that should host entry. Capture activates only when `TM8_BROWSER_CAPTURE_ORIGIN` exactly equals the node's HTTPS `TM8_PUBLIC_ORIGIN`; otherwise the tool reports capture unavailable. The person must already be signed in there. No origin, host configuration, vault or deployment was enabled in this work.
+- **Transactions:** approve read-only behavior as the interim policy, or commission a reviewed merchant transaction transport that binds the actual effect/request and current total to canonical single-use approval. Labels, prompts and HTTP method alone cannot establish arbitrary merchant transaction semantics. The shipped default refuses commits and spends no approval tokens.
+- **Legacy transport:** decide whether to migrate legacy speaker-token sessions to the authenticated runtime or add a separately reviewed inbound-requester adapter. No sender identity is guessed for that path.
+
+“No save” here means no application persistence of raw values: only bounded transient memory and the disposable page receive entry. JavaScript runtimes and Chromium do not provide a proof of zero residual RAM, swap or OS crash-dump retention. No real private values were used. This is not a remote browser isolation or arbitrary-site egress certification.
+
+## Evidence and reproduction
+
+The four behavioral tests in `packages/mcp/test/browser-unmet.test.ts` were written and run before the production changes: **4 failed / 0 passed** on baseline `0d5834af9caeff46407540de7aba14f4580ea54b`. See [baseline](evidence/wa-browser-unmet-2026-12-05/baseline.log). Supplementary host tests initially failed because the service did not exist; those are not counted as behavioral baseline proof. Additional red tests caught a disguised native search submit and changing provider IDs; their logs are in the same directory.
+
+Run from the repo root, with the existing workspace and standalone bridge dependencies available:
+
+```sh
+node tools/rigs/wa-browser-acceptance.mjs tmp/wa-browser-unmet
+```
+
+The combined runner now includes the original 15 scenarios and the new host/runtime cases: **30 passed**. It runs real loopback HTTP, production private-input route/client, durable metadata files, production bridge/outbox serialization and a fake WhatsApp socket; Page/Chromium are fakes. It records source hashes as well as the starting Git revision, so uncommitted runs are identifiable. [Final run](evidence/wa-browser-unmet-2026-12-05/final/run.log), [source-hash receipt](evidence/wa-browser-unmet-2026-12-05/final/receipt.json), [timestamped work log](evidence/wa-browser-unmet-2026-12-05/work-log.md).
+
+Targeted MCP/server/launch/protocol tests and standalone WhatsApp runtime tests are recorded alongside the combined run. Core build, simple-runtime test typecheck and standalone WhatsApp typecheck pass. A PostgreSQL regression covers same-message retry after rate limiting and refusal of a changed destination; local execution is unavailable because the existing test cluster on port 5441 is down. No cluster was started. Hosted CI must validate that migration and regression before review completion.
+
+No deploy/restart, package installation, real accounts, secrets, payments, infrastructure changes, vault enablement, merge, protection changes or force-push occurred. The historical report below remains evidence for #1555; its old payment-success expectations are superseded by this read-only default.
+
+---
+
+# Historical PR #1555 acceptance — 2026-12-05
 
 **Verdict: fixture regressions pass; the complete WhatsApp browser capability is not accepted.**
 The 15 executable fixture tests pass after five regressions were fixed. The full requirements still have gaps in secure handoff, shared-chat requester authority, arbitrary page effects and deterministic restart notification. The real sandboxed browser probe fails before navigation because the pinned Chromium executable is missing. No live WhatsApp delivery, real IndiGo compatibility or successful Chromium process cleanup is claimed.

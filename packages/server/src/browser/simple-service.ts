@@ -1,0 +1,131 @@
+/** Durable metadata + transient private entry. Raw values never enter the journal, messages or audit. */
+import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+
+export interface BrowserJobBinding {
+  jobId:string; ownerId:string; chatId:string; replyTo:string; memberId:string; bridgeId?:string; taskId?:string;
+}
+interface Job { binding:BrowserJobBinding; bootId:string; state:'active'|'interrupted'|'notified'|'finished'; startedAt:number }
+interface Input { captureKey:string; jobId:string; expiresAt:number; state:'open'|'submitted'|'taken'; value?:Buffer }
+export interface BrowserSimpleServiceOptions {
+  file:string; captureOrigin?:string;
+  /** Trusted server resolver checks the current inbound requester, membership and revocation. */
+  authorize(binding:BrowserJobBinding):Promise<boolean>;
+  /** Must durably enqueue through an idempotent outbox, using key unchanged across retries. */
+  notice(binding:BrowserJobBinding,text:string,key:string):Promise<void>;
+  now?:()=>number;
+}
+const digest=(id:string)=>createHash('sha256').update(id).digest('hex');
+const same=(a:BrowserJobBinding,b:BrowserJobBinding)=>a.ownerId===b.ownerId&&a.chatId===b.chatId&&a.replyTo===b.replyTo&&a.memberId===b.memberId&&a.bridgeId===b.bridgeId&&a.taskId===b.taskId;
+const refused=()=>new Error('Browser requester, input or session is unavailable');
+export class BrowserSimpleService {
+  private readonly bootId=randomUUID();
+  private readonly jobs:Map<string,Job>;
+  private readonly readyBridges=new Set<string>();
+  private readonly bridgeBoots=new Map<string,string>();
+  private readonly inputs=new Map<string,Input>();
+  private readonly now:()=>number;
+  private closed=false;
+  private recovery?:Promise<void>;
+  private readonly timer:NodeJS.Timeout;
+  constructor(private readonly d:BrowserSimpleServiceOptions){
+    this.now=d.now??Date.now;
+    if(d.captureOrigin){const u=new URL(d.captureOrigin);if(u.protocol!=='https:'||u.origin!==d.captureOrigin||u.username||u.password)throw new Error('Invalid browser capture origin');}
+    mkdirSync(dirname(d.file),{recursive:true,mode:0o700});
+    this.jobs=new Map(existsSync(d.file)?JSON.parse(readFileSync(d.file,'utf8')) as Array<[string,Job]>:[]);
+    // Do not age out interrupted jobs: a quiet chat still needs its notice after 24h.
+    this.timer=setInterval(()=>{this.sweep();void this.recover().catch(()=>{});},5000);this.timer.unref();
+  }
+  private save(){
+    const temp=`${this.d.file}.tmp`;
+    const fd=openSync(temp,'w',0o600);
+    try{writeFileSync(fd,JSON.stringify([...this.jobs]));fsyncSync(fd);}finally{closeSync(fd);}
+    renameSync(temp,this.d.file);
+    const directory=openSync(dirname(this.d.file),'r');try{fsyncSync(directory);}finally{closeSync(directory);}
+  }
+  private sweep(){for(const [key,input]of this.inputs)if(input.expiresAt<=this.now()){input.value?.fill(0);this.inputs.delete(key);}}
+  async start(binding:BrowserJobBinding){
+    if(this.closed||!await this.d.authorize(binding))throw refused();
+    const old=this.jobs.get(binding.jobId);
+    if(old){if(old.bootId===this.bootId&&old.state==='active'&&same(old.binding,binding))return;throw refused();}
+    // A shared chat's unfinished task stays with its original requester, including across child processes.
+    if([...this.jobs.values()].some(j=>j.state==='active'&&j.binding.chatId===binding.chatId&&j.binding.ownerId!==binding.ownerId))throw refused();
+    if(this.jobs.size>=10000)throw new Error('Browser restart journal capacity reached');
+    this.jobs.set(binding.jobId,{binding:{...binding},bootId:this.bootId,state:'active',startedAt:this.now()});this.save();
+  }
+  async allowed(binding:BrowserJobBinding){
+    const job=this.jobs.get(binding.jobId);
+    const current=()=>!this.closed&&!!job&&this.jobs.get(binding.jobId)===job&&job.bootId===this.bootId&&job.state==='active'&&same(job.binding,binding);
+    return current()&&await this.d.authorize(job!.binding)&&current();
+  }
+  bindingForRuntime(jobId:string,ownerId:string,chatId:string):BrowserJobBinding|null{
+    const b=this.jobs.get(jobId)?.binding;return b&&b.ownerId===ownerId&&b.chatId===chatId?{...b}:null;
+  }
+  bridgeReady(bridgeId:string){return this.readyBridges.has(bridgeId);}
+  async bridgeHello(runtimeId:string,bootId:string,bridgeIds:readonly string[]){
+    for(const id of bridgeIds)this.readyBridges.add(id);
+    if(this.bridgeBoots.get(runtimeId)===bootId)return;
+    this.bridgeBoots.set(runtimeId,bootId);
+    for(const job of this.jobs.values())if(job.state==='active'&&job.binding.bridgeId&&bridgeIds.includes(job.binding.bridgeId)){
+      job.state='interrupted';job.bootId='bridge-restart';
+      for(const [id,input]of this.inputs)if(input.jobId===job.binding.jobId){input.value?.fill(0);this.inputs.delete(id);}
+    }
+    this.save();await this.recover();
+  }
+  async finish(binding:BrowserJobBinding){
+    const job=this.jobs.get(binding.jobId);if(!job||!same(job.binding,binding))throw refused();
+    for(const [key,input]of this.inputs)if(input.jobId===binding.jobId){input.value?.fill(0);this.inputs.delete(key);}
+    // Cleanup must not acknowledge a restart notice that has not reached the outbox.
+    if(job.bootId===this.bootId&&job.state==='active')job.state='finished';
+    this.save();
+  }
+  async openInput(binding:BrowserJobBinding,origin:string){
+    if(!this.d.captureOrigin)throw new Error('Authenticated HTTPS no-save capture is unavailable');
+    const merchant=new URL(origin);if(merchant.protocol!=='https:'||merchant.origin!==origin||merchant.username||merchant.password)throw refused();
+    this.sweep();
+    if(!await this.allowed(binding)||this.inputs.size>=256||[...this.inputs.values()].some(i=>i.jobId===binding.jobId))throw refused();
+    const id=randomBytes(32).toString('base64url'),captureId=randomBytes(32).toString('base64url');
+    this.inputs.set(digest(id),{captureKey:digest(captureId),jobId:binding.jobId,expiresAt:this.now()+300000,state:'open'});
+    const url=`${this.d.captureOrigin}/browser-input#${captureId}`;
+    try{await this.d.notice(binding,`Private entry is needed for browser task ${binding.taskId??binding.jobId}. Open this one-time no-save link while signed in as the requester: ${url}. Never send the value in chat.`,`browser-input-open:${binding.jobId}:${digest(id)}`);}catch{this.inputs.delete(digest(id));throw refused();}
+    return {id,url};
+  }
+  async submit(id:string,ownerId:string,value:string){
+    this.sweep();const found=[...this.inputs].find(([,i])=>i.captureKey===digest(id));
+    const key=found?.[0],input=found?.[1],job=input&&this.jobs.get(input.jobId);
+    if(!key||!input||input.state!=='open'||!job||job.binding.ownerId!==ownerId||!await this.allowed(job.binding)||typeof value!=='string'||!value||Buffer.byteLength(value)>4096)throw refused();
+    // Mark consumed before any await after validation. A second submission cannot replace the value.
+    if(this.inputs.get(key)!==input||input.state!=='open')throw refused();
+    input.state='submitted';input.value=Buffer.from(value,'utf8');
+  }
+  async takeInput(binding:BrowserJobBinding,id:string):Promise<Buffer|null>{
+    this.sweep();const key=digest(id),input=this.inputs.get(key);
+    if(!input||input.jobId!==binding.jobId||!await this.allowed(binding))throw refused();
+    if(this.inputs.get(key)!==input||input.expiresAt<=this.now())throw refused();
+    if(input.state!=='submitted')return null;
+    const value=input.value!;delete input.value;input.state='taken';return value;
+  }
+  async inputComplete(binding:BrowserJobBinding,id:string){
+    this.sweep();const key=digest(id),input=this.inputs.get(key);
+    if(!input||input.jobId!==binding.jobId||input.state!=='taken'||!await this.allowed(binding))throw refused();
+    if(this.inputs.get(key)!==input||input.expiresAt<=this.now())throw refused();
+    this.inputs.delete(key);
+    await this.d.notice(binding,`Private entry completed for browser task ${binding.taskId??binding.jobId}. The browser resumed; reread the page before continuing. No submission or payment was made.`,`browser-input:${binding.jobId}:${key}`);
+  }
+  /** Call on boot and retry automatically. Enqueue and journal ack may crash in either order. */
+  recover():Promise<void>{
+    if(this.recovery)return this.recovery;
+    this.recovery=(async()=>{
+      for(const job of this.jobs.values()){
+        if(job.bootId===this.bootId||(job.state==='notified'||job.state==='finished'))continue;
+        job.state='interrupted';this.save();
+        try{
+          await this.d.notice(job.binding,`Browser task ${job.binding.taskId??job.binding.jobId} in chat ${job.binding.chatId}, requested by message ${job.binding.replyTo}, was interrupted by a bridge/server/browser-host restart. Lost: tabs, cookies/login, unfinished input, private handoffs and element refs. Any previous external effect has unknown outcome; check before retrying. Consumed approval tokens stay spent.`,`browser-restart:${job.binding.jobId}`);
+          job.state='notified';this.save();
+        }catch{/* Keep metadata for retry, including a crash after successful enqueue. */}
+      }
+    })().finally(()=>{this.recovery=undefined;});return this.recovery;
+  }
+  close(){this.closed=true;clearInterval(this.timer);for(const input of this.inputs.values())input.value?.fill(0);this.inputs.clear();}
+}

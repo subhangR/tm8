@@ -1,0 +1,35 @@
+Started: 2026-12-05T20:43:16.299Z
+Revision: 0d5834af9caeff46407540de7aba14f4580ea54b
+Mode: fake Page + real no-save HTTP/host/journal + bridge/outbox/WaConnection + fake socket
+tools/acceptance/vitest.config.ts (1:571) [33m[UNRESOLVED_IMPORT] [0mCould not resolve 'vitest/config' in tools/acceptance/vitest.config.ts
+ - Module not found, treating it as an external dependency in tools/acceptance/vitest.config.ts at 571..586
+
+failed to load config from /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/tools/acceptance/vitest.config.ts
+
+⎯⎯⎯⎯⎯⎯⎯ Startup Error ⎯⎯⎯⎯⎯⎯⎯⎯
+Error: Cannot find module 'vitest/config'
+Require stack:
+- /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/tools/acceptance/vitest.config.ts
+- /home/tm8/tm8/node_modules/.bun/vite@8.1.5+5c5975c2bd1e0d32/node_modules/vite/dist/node/chunks/node.js
+    at Function._resolveFilename (node:internal/modules/cjs/loader:1430:15)
+    at defaultResolveImpl (node:internal/modules/cjs/loader:1040:19)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1045:22)
+    at Function._load (node:internal/modules/cjs/loader:1216:25)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:254:19)
+    at Module.require (node:internal/modules/cjs/loader:1527:12)
+    at require (node:internal/modules/helpers:147:16)
+    at Object.<anonymous> (/home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/tools/acceptance/vitest.config.ts:1:33)
+    at Module._compile (node:internal/modules/cjs/loader:1781:14)
+    at _require.extensions.<computed> [as .js] (file:///home/tm8/tm8/node_modules/.bun/vite@8.1.5+5c5975c2bd1e0d32/node_modules/vite/dist/node/chunks/node.js:36190:42) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/tools/acceptance/vitest.config.ts',
+    '/home/tm8/tm8/node_modules/.bun/vite@8.1.5+5c5975c2bd1e0d32/node_modules/vite/dist/node/chunks/node.js'
+  ]
+}
+
+
+
+
+Finished: 2026-12-05T20:43:16.949Z
+Exit: 1

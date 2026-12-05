@@ -104,16 +104,13 @@ describe('WA browser acceptance (fixture only)',()=>{
     expect(flow.state).toBe('failed');expect(messages(h.publicMessages)).toContain('not available');expect(messages(h.publicMessages)).not.toContain('https://');
     expect(messages(h.publicMessages)).toContain('Do not send passwords or verification codes here');
   });
-  it('S06 exact displayed price, missing/replayed token and price changes stop payment',async()=>{
+  it('S06 read-only safe default refuses every payment without spending approvals',async()=>{
     const f=fixture();const consume=vi.fn(async()=>({ok:true as const,tokenId:'grant'}));f.options.verifier={consume};const {runtime}=await open(f);
-    const approval={summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD'};
-    const review=await runtime.callTool('browser_click',{target:'e3',approval});expect(review.isError).toBe(true);expect(JSON.stringify(review)).toContain('1200');expect(consume).not.toHaveBeenCalled();
-    f.body('Subtotal USD 12.00; Total USD 13.00');const ambiguous=await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fixture'}});expect(JSON.stringify(ambiguous)).toContain('ambiguous_price');expect(consume).not.toHaveBeenCalled();
-    f.body('Total USD 13.00');expect((await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fixture'}})).isError).toBe(true);expect(consume).not.toHaveBeenCalled();
-    f.body('Total USD 12.00');expect((await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fixture'}})).isError).not.toBe(true);
-    expect((await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fixture'}})).isError).toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);
-    consume.mockImplementationOnce(async()=>{f.body('Total USD 14.00');return{ok:true,tokenId:'grant-2'};});
-    expect((await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fixture_2'}})).isError).toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);
+    const approval={summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_fixture'};
+    for(const body of ['Total USD 12.00','Subtotal USD 12.00; Total USD 13.00','Total USD 14.00']){
+      f.body(body);expect(JSON.stringify(await runtime.callTool('browser_click',{target:'e3',approval}))).toContain('read_only');
+    }
+    expect(consume).not.toHaveBeenCalled();expect(f.pay.click).not.toHaveBeenCalled();
   });
   it('S07 CAPTCHA/OTP/login use private handoff and only trusted completion resumes',async()=>{
     for(const reason of ['captcha','otp','password'] as const){

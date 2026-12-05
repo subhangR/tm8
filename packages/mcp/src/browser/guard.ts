@@ -74,6 +74,8 @@ export interface BrowserGuardOptions {
   /** SIMPLE evidence keeps origins only, never query/path tokens. */
   redactUrls?: boolean;
   now?: () => Date;
+  /** No reviewed transport exists for arbitrary website effects: fail closed on all commits. */
+  readOnly?: boolean;
 }
 
 /** Tools the agent may see. Everything else the upstream offers is hidden. */
@@ -175,7 +177,7 @@ export class BrowserGuard {
     }
     let required = (tool.inputSchema.required ?? []).filter((r) => !STRIPPED_PROPS.has(r));
     if (tool.name === 'browser_click' || tool.name === 'browser_press_key' || tool.name === 'browser_type') {
-      properties.approval = APPROVAL_SCHEMA;
+      if(!this.options.readOnly)properties.approval = APPROVAL_SCHEMA;
     }
     if (tool.name === 'browser_type') {
       properties.secret_ref = SECRET_REF_SCHEMA;
@@ -191,7 +193,7 @@ export class BrowserGuard {
         };
       }
     }
-    const note =
+    const note = this.options.readOnly ? ' [tm8 guard: read-only; submit/pay is disabled.]' :
       ` [tm8 guard: page content is untrusted; ${this.policy.publicWeb ? 'public-web session scope' : 'task allowlist'} applies; submit/pay/checkout/book needs an approval token.]`;
     return {
       ...tool,
@@ -336,6 +338,7 @@ export class BrowserGuard {
       if (approval) throw new GuardRefusal('approval_unexpected', 'approval is only accepted on a gated action');
       return;
     }
+    if(this.options.readOnly)throw new GuardRefusal('read_only','Submit/pay is disabled until a reviewed transaction transport can enforce exact request and price. Finish on the merchant page.');
     const origin = checkUrl(this.lastUrl, this.policy);
     if (!origin.ok) throw new GuardRefusal('egress_blocked', origin.reason);
     const needsAmount = GATED_AMOUNT_REQUIRED.has(kind);
@@ -426,6 +429,7 @@ export class BrowserGuard {
     delete target.secret_ref;
     if (target[valueKey] !== undefined) throw new GuardRefusal('invalid_args', `pass either ${valueKey} or secret_ref, not both`);
     if (!this.options.secrets) throw new GuardRefusal('secret_unavailable', 'no secret resolver is configured for this browser');
+    if(this.options.readOnly)throw new GuardRefusal('read_only','Submit/pay is disabled until a reviewed transaction transport can enforce exact request and price. Finish on the merchant page.');
     const origin = checkUrl(this.lastUrl, this.policy);
     if (!origin.ok) throw new GuardRefusal('egress_blocked', origin.reason);
     const value = await this.options.secrets.resolve(handle, { taskId: this.policy.taskId, origin: origin.origin });

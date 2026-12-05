@@ -427,6 +427,15 @@ describe('outbound guard (D28)', () => {
     assert.equal(conn.allowlist.dropped.outboundRefused, 12)
   })
 
+  test('text delivery reuses one provider message id after a connector process restart', async () => {
+    const first=await connection(),second=await connection();
+    const frame={type:'send' as const,outboxId:'restart-notice-outbox',connectionId:CONN,conversationId:G1,text:'Browser task interrupted'};
+    await first.conn.send(frame);await second.conn.send(frame);
+    const options=(sock:FakeSocket)=>sock.calls.filter(c=>c.fn==='sendMessage').at(-1)!.args[2] as {messageId?:string};
+    const id=options(first.sock)?.messageId;assert.match(id??'',/^3EB0[A-F0-9]+$/);assert.equal(options(second.sock)?.messageId,id);
+    await second.conn.send({...frame,outboxId:'different-notice'});assert.notEqual(options(second.sock)?.messageId,id);
+  })
+
   test('the same frames to a connected group go out', async () => {
     const { conn, sock } = await connection()
     for (const f of frames(G1)) await run(conn, f)
