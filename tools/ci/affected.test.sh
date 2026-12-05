@@ -195,6 +195,10 @@ else
   expect "contract closure without the override" '["typecheck","server","cli","execution","ui","small"]'
 fi
 
+# Browse is classified narrowly; running its suite in CI remains workflow blocker X2.
+paths "$FIX" packages/browse/src/approval.ts; expect "browse source -> typecheck, small" '["typecheck","small"]'
+paths "$FIX" packages/browse/test/approval.test.ts; expect "browse fixture tests -> typecheck, small" '["typecheck","small"]'
+
 # ---- W3: mcp, prompt, pty-protocol run in test-small --------------------------------------
 # The label collapses at EMISSION only: the closure still runs over package dirs, so prompt
 # keeps its execution and ui dependents (edges from package deps, not from module names).

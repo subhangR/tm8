@@ -7,7 +7,7 @@ import type {
   BrowserLaunch,
   DisposableBrowser,
 } from "./driver.js";
-import { LIMITS } from "../config.js";
+import { LIMITS, browseMode, type BrowseMode } from "../config.js";
 import { refuse } from "../errors.js";
 /** Fixture-only launcher. Does not claim container isolation; live mode never selects this. */
 export class LocalDisposableDriver implements BrowserDriver {
@@ -15,12 +15,14 @@ export class LocalDisposableDriver implements BrowserDriver {
   #dirty = false;
   constructor(
     private options: {
+      mode?: BrowseMode;
       executablePath?: string;
       env?: Record<string, string>;
       scratchRoot?: string;
     } = {},
   ) {}
   async launch({ proxyServer }: BrowserLaunch): Promise<DisposableBrowser> {
+    if ((this.options.mode ?? browseMode()) !== "fixture") refuse("disabled");
     if (this.#dirty) refuse("isolation_unavailable");
     const proxy = new URL(proxyServer);
     if (
