@@ -1,16 +1,16 @@
 {
-  "at": "2026-12-05T21:27:48.014080+00:00",
+  "at": "2026-12-05T21:38:20.633981+00:00",
   "base": "bd6e73b8ab7b76653de6f10b5edc5fd98cf3eeb7",
   "tests": {
-    "passed": 274,
+    "passed": 275,
     "skipped": 1
   },
   "build": "pass",
   "testTypecheck": "pass",
   "sourceSha256": {
     "packages/contract/src/index.ts": "80ff5afd34f5fe761fa5329292360d99f0f7380a1903f7fe45130611e455a87b",
-    "packages/contract/src/payment-checkout.ts": "b411d45527262c791997eca096ca9708668f0b1a312fbdd39de5a4516701be49",
-    "packages/contract/test/payment-checkout.test.ts": "79bdb372b42bead27cad2234b78a785f5454f541fca07dc6020fe6f0510c649a",
+    "packages/contract/src/payment-checkout.ts": "4245b16035ff56537d3d3461bc6ebc787ccd3d699a85eceee90a7680e2ff09fb",
+    "packages/contract/test/payment-checkout.test.ts": "a29937c74ec4504a8bb43016fa0768a75685ba5e1a7ed56afeb9f92c78f0c4df",
     "packages/execution/src/spawn/general-browser.ts": "d2dec83de066f60f1a6477340ba89edfef3aa6b21563e8ac5ea8a75f2a206d13",
     "packages/execution/test/general-browser-manifest.test.ts": "9bb999bcb7bc4784593573ac14461a244b69b518cae1f71c1085c449b238931d",
     "packages/mcp/src/browser/payment-page.ts": "29973c26a010e2bfc2b8dd389b4f3888ecd32ab4db5225a147404bed994a487c",

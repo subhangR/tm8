@@ -21,7 +21,7 @@ export function checkedCheckout(raw:unknown):PaymentCheckout {
   if(!text(c.merchant,100))return fail('merchant');
   if(!text(c.checkoutId,100)||!/^[-A-Za-z0-9_.:]+$/.test(c.checkoutId))return fail('id');
   if(!Number.isSafeInteger(c.amountMinor)||c.amountMinor<0)return fail('final total');
-  if(typeof c.currency!=='string'||!new Set(['USD','INR','EUR','GBP','AED','QAR','SAR','SGD','JPY','AUD','CAD','CHF','OMR','KWD','BHD','KRW','VND','CLP','ISK','UGX','JOD','TND']).has(c.currency))return fail('currency');
+  if(typeof c.currency!=='string'||!new Set(['USD','INR','EUR','GBP','AED','QAR','SAR','SGD','JPY','AUD','CAD','CHF','OMR','KWD','BHD','KRW','VND','CLP','ISK','JOD','TND']).has(c.currency))return fail('currency');
   try {new Intl.NumberFormat('en',{style:'currency',currency:c.currency});}catch{return fail('currency');}
   if(!Array.isArray(c.items)||c.items.length<1||c.items.length>4||!c.items.every(i=>text(i,100)))return fail('item summary');
   try {

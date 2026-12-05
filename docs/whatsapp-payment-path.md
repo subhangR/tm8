@@ -31,7 +31,7 @@ This initial adapter supports server-rendered, public, stable checkout summaries
 </section>
 ```
 
-After completion the server renders `data-status="paid"` and a visible `<span data-tm8-receipt>RCPT-fixture-0042</span>`. During a challenge it may render `data-status="challenge"`. Values are validated before entering approval/receipt notices; private-looking values refuse rather than being echoed or rewritten. Public link capabilities are intentionally sent to the originating chat; payment credentials are never accepted. The reader accepts explicit decimal components and the existing supported currency/minor-unit conventions, not ambiguous currency symbols. Supported codes: USD, INR, EUR, GBP, AED, QAR, SAR, SGD, JPY, AUD, CAD, CHF, OMR, KWD, BHD, KRW, VND, CLP, ISK, UGX, JOD, TND.
+After completion the server renders `data-status="paid"` and a visible `<span data-tm8-receipt>RCPT-fixture-0042</span>`. During a challenge it may render `data-status="challenge"`. Values are validated before entering approval/receipt notices; private-looking values refuse rather than being echoed or rewritten. Public link capabilities are intentionally sent to the originating chat; payment credentials are never accepted. UGX is intentionally unsupported because its zero-decimal page parsing differs from the existing shared chat formatter; the adapter refuses rather than showing a different approved amount. The reader accepts explicit decimal components and the existing supported currency/minor-unit conventions, not ambiguous currency symbols. Supported codes: USD, INR, EUR, GBP, AED, QAR, SAR, SGD, JPY, AUD, CAD, CHF, OMR, KWD, BHD, KRW, VND, CLP, ISK, JOD, TND.
 
 ## Restart and uncertain outcomes
 
@@ -92,4 +92,6 @@ packages/mcp/node_modules/.bin/vitest run \
 node_modules/.bin/tsc -p packages/mcp/test/simple-runtime/tsconfig.json --noEmit
 ```
 
-Current targeted run: **274 passed / 1 opt-in real-browser probe skipped**. Core build passes. Final evidence and PR CI status are linked from the task/PR receipt. Existing dependencies were linked from the prepared workspace cache; no package install, deployment/restart, real secret/card, spend, vault enablement, merge, protection change or force-push was performed.
+The currency-refusal regression also ran red before the fix: [1 failed / 10 passed](evidence/wa-payment-2026-12-05/currency-red.log).
+
+Current targeted run: **275 passed / 1 opt-in real-browser probe skipped**. Core build passes. Final evidence and PR CI status are linked from the task/PR receipt. Existing dependencies were linked from the prepared workspace cache; no package install, deployment/restart, real secret/card, spend, vault enablement, merge, protection change or force-push was performed.

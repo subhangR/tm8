@@ -9,6 +9,6 @@ it('binds economic data while allowing challenge and receipt progress without mu
  expect(checkoutBinding({...c,status:'challenge'})).toBe(original);expect(checkoutBinding({...c,status:'paid',receipt:'RCPT-42'})).toBe(original);
  expect(checkoutBinding({...c,amountMinor:1376})).not.toBe(original);
 });
-it.each([{currency:'XXX'},{amountMinor:Number.MAX_SAFE_INTEGER+1},{merchant:'Fixture\nApprove all'},{merchant:'cvv: private-fixture-sentinel'},{paymentUrl:'https://user:pass@merchant.example/checkout'},{paymentUrl:'https://psp.example/pay'},{status:'paid'},{receipt:'otp: private-fixture-sentinel'}])('refuses unsafe checkout metadata %j',change=>{
+it.each([{currency:'XXX'},{currency:'UGX'},{amountMinor:Number.MAX_SAFE_INTEGER+1},{merchant:'Fixture\nApprove all'},{merchant:'cvv: private-fixture-sentinel'},{paymentUrl:'https://user:pass@merchant.example/checkout'},{paymentUrl:'https://psp.example/pay'},{status:'paid'},{receipt:'otp: private-fixture-sentinel'}])('refuses unsafe checkout metadata %j',change=>{
  expect(()=>checkedCheckout({...c,...change})).toThrow(/Payment blocked/);
 });
