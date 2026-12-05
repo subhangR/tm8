@@ -23,7 +23,7 @@ function fixture(){
   const launch=vi.fn(async()=>context);
   const dir=mkdtempSync(join(tmpdir(),'simple-browser-tests-'));dirs.push(dir);
   const options:SimpleBrowserRuntimeOptions={env:{TM8_BROWSER_SIMPLE:'1'},binding:{ownerId:'owner',sessionId:'session-12345678'},recorder:new StepRecorder(dir),launch:launch as any,resolve:async()=>[{address:'93.184.216.34',family:4}]};
-  return {options,page,context,launch,search,pass,pay,select,inputLocator,body:(text:string)=>{body=text;},dir};
+  return {options,page,context,launch,search,pass,pay,select,inputLocator,make,body:(text:string)=>{body=text;},dir};
 }
 async function navigate(f:ReturnType<typeof fixture>){const runtime=await createSimpleBrowserRuntime(f.options);const result=await runtime.callTool('browser_navigate',{url:'https://example.com/'});expect(result.isError).not.toBe(true);return runtime;}
 const policy={taskId:'session-12345678',allowedHosts:[],publicWeb:true};
@@ -61,6 +61,17 @@ describe('simple per-session runtime',()=>{
     expect((await runtime.callTool('browser_click',{target:'e1'})).isError).toBe(true);expect((await runtime.callTool('browser_click',{target:'button'})).isError).toBe(true);
     expect((await runtime.callTool('browser_evaluate',{code:'secret'})).isError).toBe(true);
     const route=f.context.route.mock.calls[0][1];f.options.resolve=async()=>[{address:'127.0.0.1',family:4}];const request={request:()=>({url:()=> 'https://public.example/'}),continue:vi.fn(),abort:vi.fn(async()=>{})};await route(request);expect(request.abort).toHaveBeenCalled();expect(request.continue).not.toHaveBeenCalled();await runtime.close();
+  });
+  it('gates unlabeled native submit controls while permitting explicit search forms',async()=>{
+    const f=fixture();const button=f.make('button','Continue',{type:'submit'});button.node.form={getAttribute:()=>null,querySelector:()=>null};
+    const runtime=await navigate(f);expect((await runtime.callTool('browser_click',{target:'e5'})).isError).toBe(true);expect(button.click).not.toHaveBeenCalled();
+    button.node.form.getAttribute=()=> 'search';
+    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(button.click).toHaveBeenCalledTimes(1);await runtime.close();
+  });
+  it('refuses cardholder and expiry autocomplete fields before recording',async()=>{
+    const f=fixture();const cardName=f.make('input','Name',{autocomplete:'cc-name'}),expiry=f.make('input','Expires',{autocomplete:'cc-exp'});const runtime=await navigate(f);const record=vi.spyOn(f.options.recorder,'write');
+    for(const target of ['e5','e6'])expect((await runtime.callTool('browser_type',{target,text:'ordinary text'})).isError).toBe(true);
+    expect(record).not.toHaveBeenCalled();expect(cardName.fill).not.toHaveBeenCalled();expect(expiry.fill).not.toHaveBeenCalled();await runtime.close();
   });
   it('refuses alternate activation keys and private URLs before recording',async()=>{
     const f=fixture();const runtime=await navigate(f);const record=vi.spyOn(f.options.recorder,'write');

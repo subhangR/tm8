@@ -20,7 +20,7 @@ export interface SimpleBrowserRuntimeOptions {
 }
 const INPUTS = 'input, textarea, select, [contenteditable]';
 const CONTROLS = 'a, button, input, textarea, select, [contenteditable], [role="button"], [role="link"]';
-const PRIVATE_FIELD = /(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|cc-number|cc-csc|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i;
+const PRIVATE_FIELD = /(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i;
 const names = ['browser_navigate','browser_snapshot','browser_click','browser_type','browser_select_option','browser_press_key','browser_take_screenshot','browser_close'];
 const failure = (): McpToolResult => ({ isError:true,content:[{type:'text',text:'Browser action refused or unavailable; private fields require a secure no-save handoff.'}] });
 
@@ -51,7 +51,7 @@ async function metadata(handle: ElementHandle): Promise<Meta> {
     const searchForm=form?.getAttribute('role')==='search'||Boolean(form?.querySelector('input[type=search]'));
     if(nativeSubmit&&!searchForm)name=`${name} (submit)`;
     const attrs=[type,el.getAttribute('name'),el.id,el.getAttribute('autocomplete'),name].join(' ');
-    const sensitive=type==='password'||/(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|cc-number|cc-csc|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i.test(attrs);
+    const sensitive=type==='password'||/(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i.test(attrs);
     const role=el.getAttribute('role')||(tag==='a'?'link':tag==='button'||type==='submit'||type==='button'?'button':tag==='select'?'combobox':type==='search'?'searchbox':input?'textbox':'generic');
     return {connected:el.isConnected,visible:el.getClientRects().length>0,role,name:name.trim().slice(0,500),sensitive,input};
   });
