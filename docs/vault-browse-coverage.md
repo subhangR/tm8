@@ -8,7 +8,7 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 
 | Owner | Stream | Task | Session |
 | --- | --- | --- | --- |
-| C0 | conversational layer (TOP PRIORITY) | `01a24533-dad4-7b33-895f-1103d0b4f86c` | not started (X6) |
+| C0 | conversational layer (TOP PRIORITY) | `01a24533-dad4-7b33-895f-1103d0b4f86c` | spawn `01a24534-5f5f` failed ENOSPC; respawn first once X6 clears |
 | A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | not started (X6) |
 | A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | not started (X6) |
 | A3 | CI proposal + operator runbook | `01a24534-039f-706e-a3b9-c20079aac603` | not started (X6) |
@@ -18,9 +18,9 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 | B4 | adversarial tests | `01a24533-fecd-7fc9-9588-68a2c4b7b46c` | not started (X6) |
 | B5 | phases C/D design | `01a24534-07db-7f44-adf7-5f3b1a977cc7` | not started (X6) |
 | MOTHER | coordination, blockers, Steel evaluation | `01a24523-8578-7e03-9196-0780243c34f6` | `01a24523-8ab4-7081-a316-1d78e4bea187` |
-| XCHK | final cross-check | to be created | — |
+| XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | not started |
 
-Last updated by the mother: 2026-12-05 08:05Z.
+Last updated by the mother: 2026-12-05 08:10Z.
 
 ## (a) Brief v2, MSG 1 to MSG 16 (vault, Phase A)
 
