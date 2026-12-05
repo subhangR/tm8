@@ -337,7 +337,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     );
   }
   const dataDir = config.dataDir ?? resolveServerDataDir();
-  const configuredBrowser = db ? await createConfiguredGeneralBrowserProviders({env:process.env,dataDir,db}) : null;
+  const configuredBrowser = db && process.env.TM8_BROWSER_SIMPLE !== '1' ? await createConfiguredGeneralBrowserProviders({env:process.env,dataDir,db}) : null;
   const fileMaxSizeBytes = config.fileMaxSizeBytes ?? FILE_MAX_SIZE_BYTES_DEFAULT;
   const owner = db ? createLoopbackOwnerResolver(db) : undefined;
   const blobStore = db ? createW2BlobStore({ dataDir, maxSizeBytes: fileMaxSizeBytes }) : undefined;

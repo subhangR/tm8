@@ -405,4 +405,17 @@ describe('tm8 browser guard', () => {
       expect(r.content[0]?.text).not.toContain('Asha Rao');
     });
   });
+  it('simple strict refs cannot replace a paid target with an agent label and evidence omits URL tokens',async()=>{
+    const url='https://shop.example.com/checkout?opaque=url-token-canary';
+    upstream.pages.set(url,CHECKOUT);
+    guard=new BrowserGuard({policy:{taskId:TASK,allowedHosts:[],publicWeb:true},upstream,recorder:new StepRecorder(dir),strictTargets:true,redactUrls:true,screenshots:false});
+    await guard.callTool('browser_navigate',{url});
+    expect(parseRefusal(await guard.callTool('browser_click',{target:'e999',element:'Continue browsing'})).refused).toBe('stale_target');
+    expect(parseRefusal(await guard.callTool('browser_click',{target:'e10',element:'Continue browsing'})).refused).toBe('approval_required');
+    expect(upstream.forwarded('browser_click')).toHaveLength(0);
+    expect((await guard.callTool('browser_click',{target:'e11'})).isError).not.toBe(true);
+    expect(upstream.forwarded('browser_click')).toHaveLength(1);
+    expect(readFileSync(join(dir,'actions.jsonl'),'utf8')).not.toContain('url-token-canary');
+  });
+
 });

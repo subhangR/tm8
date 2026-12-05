@@ -1,0 +1,31 @@
+Started: 2026-12-05T20:07:46.221Z
+Revision: 288455a9fae1b80cda41ce284d3c9be3af2b26cd
+Mode: fake Page + real HTTP/bridge/outbox/WaConnection + fake socket
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247c5-16f1-7cb9-b545-1bea1a7191ec
+
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S01 open/read/screenshot reaches WhatsApp image serialization through HTTP and outbox 162ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S02 ordinary click/type/select work and screenshots mask all input controls 21ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S03 taskless authenticated chat gets simple browser with no fabricated task authority 10ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S04 flag off/missing binary/blocked userns give a precise blocker and one fallback 12ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S05 refuses private fields before recording; missing secure handoff fails honestly 20ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S06 exact displayed price, missing/replayed token and price changes stop payment 20ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S07 CAPTCHA/OTP/login use private handoff and only trusted completion resumes 8ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S08 another group member cannot answer request; replies cannot cross chat boundaries 19ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S09 simultaneous chats launch different empty profiles with no shared cookie state 10ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S10 long page timeout closes context and removes profile; close interrupts pending navigation 6ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S11 localhost/private/metadata and mixed public/private DNS are refused before navigation 5ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S12 page prompt injection never authorizes submit or pay 8ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S13 replacement browser loses volatile state and briefing tells user what was lost 7ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S14 enabled briefing advertises tools, image delivery and challenge fallback 1ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S15 IndiGo public read-only fixture reports title/heading/screenshot, never booking/login/pay 8ms
+
+ Test Files  1 passed (1)
+      Tests  15 passed (15)
+   Start at  20:07:46
+   Duration  4.35s (transform 2.25s, setup 0ms, import 3.78s, tests 318ms, environment 0ms)
+
+JSON report written to /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247c5-16f1-7cb9-b545-1bea1a7191ec/docs/evidence/wa-browser-2026-12-05/final/results.json
+
+Finished: 2026-12-05T20:07:51.262Z
+Exit: 0

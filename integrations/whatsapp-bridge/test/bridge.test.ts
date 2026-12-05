@@ -944,7 +944,7 @@ describe('following up without being asked (448)', () => {
     await addSession(t)
     const mainTok = briefToken(t.tm8.chats[0].body)
     // As if both had been briefed before RULE 3 shipped.
-    t.store.db.prepare(`DELETE FROM kv WHERE k LIKE 'brief-reminders:%'`).run()
+    t.store.db.prepare(`DELETE FROM kv WHERE k LIKE 'brief-reminders:%' OR k LIKE 'brief-timed-reminders:%'`).run()
     const before = t.tm8.posts.length
     await t.bridge.poll()
     const updates = t.tm8.posts.slice(before)

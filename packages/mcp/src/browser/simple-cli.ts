@@ -1,0 +1,28 @@
+/** SIMPLE has no external lease service: normal authenticated harness admission owns this child. */
+import { isAbsolute } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
+import { BridgeCliApprovalVerifier } from './bridge-verifier.js';
+import { StepRecorder } from './step-log.js';
+import { serveGuardStdio } from './server.js';
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const validOwner=(raw:string|undefined):raw is string=>!!raw&&raw.length<=200&&!/\p{Cc}/u.test(raw)&&raw.trim().length>0;
+export function readSimpleLaunchEnv(env:NodeJS.ProcessEnv) {
+  if(env.TM8_BROWSER_SIMPLE!=='1'||!UUID.test(env.TM8_BROWSER_SESSION_ID??'')||!validOwner(env.TM8_BROWSER_OWNER_ID))throw new Error('Simple browser disabled or session configuration unavailable');
+  const taskId=env.TM8_BROWSER_TASK_ID;
+  const executablePath=env.TM8_BROWSER_EXECUTABLE_PATH;
+  if((taskId!==undefined&&!UUID.test(taskId))||(executablePath!==undefined&&(!isAbsolute(executablePath)||/[\0\r\n]/.test(executablePath))))throw new Error('Simple browser session configuration invalid');
+  return {binding:{sessionId:env.TM8_BROWSER_SESSION_ID!,ownerId:env.TM8_BROWSER_OWNER_ID!,...(taskId?{taskId}:{})},...(executablePath?{executablePath}:{})};
+}
+export async function serveSimpleBrowser(env:NodeJS.ProcessEnv,input:Readable,output:Writable):Promise<void> {
+  const config=readSimpleLaunchEnv(env);
+  const {createSimpleBrowserRuntime}=await import('./simple-runtime.js');
+  const recorder=new StepRecorder(mkdtempSync(join(tmpdir(),'tm8-simple-browser-')));
+  const runtime=await createSimpleBrowserRuntime({env,...config,recorder,
+    // A session identifier is not a fabricated task approval. Ordinary interaction needs no task.
+    ...(config.binding.taskId?{verifier:new BridgeCliApprovalVerifier(config.binding.taskId)}:{}),
+  });
+  try{await serveGuardStdio(runtime,input,output);}finally{await runtime.close();}
+}
