@@ -18,7 +18,7 @@ describe('simple public web and launch boundary',()=>{
   const env={TM8_BROWSER_SIMPLE:'1',TM8_BROWSER_SESSION_ID:session,TM8_BROWSER_OWNER_ID:owner};
   expect(readSimpleLaunchEnv({...env,TM8_BROWSER_OWNER_ID:'trusted-local-owner'}).binding.ownerId).toBe('trusted-local-owner');
   expect(readSimpleLaunchEnv(env)).toEqual({binding:{sessionId:session,ownerId:owner}});
-  for(const override of [{TM8_BROWSER_SIMPLE:'0'},{TM8_BROWSER_OWNER_ID:''},{TM8_BROWSER_TASK_ID:'unknown'},{TM8_BROWSER_EXECUTABLE_PATH:'relative/chrome'}])expect(()=>readSimpleLaunchEnv({...env,...override})).toThrow();
+  for(const override of [{TM8_BROWSER_SIMPLE:'0'},{TM8_BROWSER_OWNER_ID:''},{TM8_BROWSER_OWNER_ID:'owner\u0085'},{TM8_BROWSER_TASK_ID:'unknown'},{TM8_BROWSER_EXECUTABLE_PATH:'relative/chrome'}])expect(()=>readSimpleLaunchEnv({...env,...override})).toThrow();
   expect(readSimpleLaunchEnv({...env,TM8_BROWSER_EXECUTABLE_PATH:'/private/chrome'}).executablePath).toBe('/private/chrome');
  });
 });

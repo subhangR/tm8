@@ -8,7 +8,7 @@ import { BridgeCliApprovalVerifier } from './bridge-verifier.js';
 import { StepRecorder } from './step-log.js';
 import { serveGuardStdio } from './server.js';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const validOwner=(raw:string|undefined):raw is string=>!!raw&&raw.length<=200&&!/[\x00-\x1f\x7f]/.test(raw)&&raw.trim().length>0;
+const validOwner=(raw:string|undefined):raw is string=>!!raw&&raw.length<=200&&!/\p{Cc}/u.test(raw)&&raw.trim().length>0;
 export function readSimpleLaunchEnv(env:NodeJS.ProcessEnv) {
   if(env.TM8_BROWSER_SIMPLE!=='1'||!UUID.test(env.TM8_BROWSER_SESSION_ID??'')||!validOwner(env.TM8_BROWSER_OWNER_ID))throw new Error('Simple browser disabled or session configuration unavailable');
   const taskId=env.TM8_BROWSER_TASK_ID;
