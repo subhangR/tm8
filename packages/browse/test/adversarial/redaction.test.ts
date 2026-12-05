@@ -44,6 +44,12 @@ describe('TM-LEAK: synthetic secret output canaries', () => {
     try { log.append(auditEvent(canary, 'read', 'failed')); } catch (error) { expect(String(error)).not.toContain(canary); }
     expect(JSON.stringify(sink.records())).not.toContain(canary);
   });
+  it.each(['decisionId', 'approvalId', 'bindingRef', 'fieldRefs', 'evidenceRefs', 'intentCorrelation'] as const)('B4-LOG-001 fake PAN cannot escape in typed %s metadata', key => {
+    const sink = new MemoryAuditSink(); const log = new ActionLog(scope, sink, () => false);
+    const value = key === 'fieldRefs' || key === 'evidenceRefs' ? [pan] : key === 'intentCorrelation' ? pan + '0'.repeat(48) : pan;
+    try { log.append({ ...auditEvent('op', 'read', 'failed'), [key]: value }); } catch (error) { expect(String(error)).not.toContain(pan); }
+    expect(JSON.stringify(sink.records())).not.toContain(pan);
+  });
   it('B4-LOG-002 screenshot/video/HAR/trace observation commands refuse; preview image is suppressed', async () => {
     const p = await ready(harness()); expect(p.preview.screenshotRef).toBeNull();
     const engine = new PolicyEngine(scope, { current: () => scope }, { inspect: () => ({ effect: 'read', origin, currentTarget: true, sensitive: false }) }, o => o === origin, new ActionLog(scope, new MemoryAuditSink(), () => false));

@@ -3,7 +3,7 @@ import { canonicalUrl } from '../../src/schema.js';
 import { EgressPolicy } from '../../src/egress.js';
 
 describe('TM-LOOK: exact origin and IDN refusal (no DNS or network)', () => {
-  it.each(['https://shοp.test/', 'https://ѕhop.test/', 'https://xn--shop-9nd.test/', 'https://xn--80ak6aa92e.test/'])('B4-LOOK-001 Unicode and punycode refuse: %s', url => {
+  it.each(['https://shοp.test/', 'https://ѕhop.test/', 'https://xn--shop-9nd.test/', 'https://xn--80ak6aa92e.test/', 'https://XN--80AK6AA92E.test/', 'https://sub.xn--80ak6aa92e.test/'])('B4-LOOK-001 Unicode and punycode refuse: %s', url => {
     expect(() => canonicalUrl(url)).toThrow('unsafe_origin');
   });
   it.each(['https://shpo.test/', 'https://sho-p.test/', 'https://shop.test.evil.test/', 'https://shop-test.test/'])('B4-LOOK-002 typo/subdomain gets no inherited approval: %s', url => {
