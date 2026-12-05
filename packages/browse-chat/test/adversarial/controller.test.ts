@@ -65,3 +65,20 @@ describe('TM-LEAK: fake secret transcript and screenshot suppression', () => {
     expect(output.parts.filter(p => p.kind === 'image').every(p => p.kind === 'image' && p.image.startsWith('fixture://'))).toBe(true);
   });
 });
+
+describe('TM-LEAK / TM-JOB: malformed browser output fails closed', () => {
+  test.each(['label', 'reason', 'image'])('B4-LOG-001 hostile option %s cannot leak a fake secret to a message plan', async key => {
+    const f = fixture();
+    for (const option of f.item.recorded.options) option[key] = key === 'image' ? 'https://evil.test/4242424242424242' : 'password: FAKE_password_CANARY_7';
+    await expect(f.flow.start(f.item.transcript, FAKE_OWNER)).rejects.toThrow();
+    expect(JSON.stringify(f.emitted)).not.toContain('FAKE_password_CANARY_7');
+    expect(JSON.stringify(f.emitted)).not.toContain('4242424242424242'); expect(f.browser.commits).toHaveLength(0);
+  });
+  test('B4-JOB-001 empty option/preview fixtures cannot dispatch an action', async () => {
+    const empty = fixture(); empty.item.recorded.options.length = 0;
+    const output = await empty.flow.start(empty.item.transcript, FAKE_OWNER); expect(output.parts.some(p => p.purpose === 'status')).toBe(true); expect(empty.flow.approval).toBeUndefined(); expect(empty.browser.commits).toHaveLength(0);
+    const noPreview = fixture(); noPreview.item.recorded.previews.length = 0;
+    await noPreview.flow.start(noPreview.item.transcript, FAKE_OWNER);
+    await expect(noPreview.flow.handleUser('2', FAKE_OWNER)).rejects.toThrow(); expect(noPreview.browser.commits).toHaveLength(0);
+  });
+});
