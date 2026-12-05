@@ -76,29 +76,98 @@ describe('one-time values (L4 OneTimeValueSink shape)', () => {
 });
 
 describe('one-time credentials', () => {
-  it('works only for its task and its origin, and only once', () => {
+  it('gives each field its own handle, bound to the task and origin, single use', () => {
     const store = new OneTimeValueStore();
-    const { handle } = store.putCredential({ taskId: TASK, origin: 'https://Shop.Example:8443/login?x=1', username: 'synthetic-user', password: 'synthetic-pass' });
-    expect(store.take(handle, { taskId: TASK, origin: 'https://shop.example:8443' })).toEqual({
-      ok: true, kind: 'credential', origin: 'https://shop.example:8443', username: 'synthetic-user', password: 'synthetic-pass',
-    });
-    expect(store.take(handle, { taskId: TASK, origin: 'https://shop.example:8443' })).toEqual({ ok: false, reason: 'unknown' });
+    const { usernameHandle, passwordHandle } = store.putCredential({ taskId: TASK, origin: 'https://Shop.Example:8443/login?x=1', username: 'synthetic-user', password: 'synthetic-pass' });
+    expect(usernameHandle).not.toBe(passwordHandle);
+    expect(store.take(usernameHandle, { taskId: TASK, origin: 'https://shop.example:8443' })).toEqual({ ok: true, kind: 'username', value: 'synthetic-user' });
+    expect(store.take(passwordHandle, { taskId: TASK, origin: 'https://shop.example:8443/other' })).toEqual({ ok: true, kind: 'password', value: 'synthetic-pass' });
+    expect(store.take(passwordHandle, { taskId: TASK, origin: 'https://shop.example:8443' })).toEqual({ ok: false, reason: 'unknown' });
   });
 
   it('burns on a different origin, a lookalike, or no origin at all', () => {
     const store = new OneTimeValueStore();
     for (const origin of ['https://shop.example.evil.test', 'http://shop.example', 'https://shop.example:444', undefined, 'javascript:alert(1)']) {
-      const { handle } = store.putCredential({ taskId: TASK, origin: 'https://shop.example', username: 'u', password: 'p' });
-      expect(store.take(handle, { taskId: TASK, origin })).toEqual({ ok: false, reason: 'wrong_origin' });
-      expect(store.take(handle, { taskId: TASK, origin: 'https://shop.example' })).toEqual({ ok: false, reason: 'unknown' });
+      const { passwordHandle } = store.putCredential({ taskId: TASK, origin: 'https://shop.example', username: 'u', password: 'p' });
+      expect(store.take(passwordHandle, { taskId: TASK, origin })).toEqual({ ok: false, reason: 'wrong_origin' });
+      expect(store.take(passwordHandle, { taskId: TASK, origin: 'https://shop.example' })).toEqual({ ok: false, reason: 'unknown' });
     }
   });
 
-  it('refuses a non-http origin at put time', () => {
-    const store = new OneTimeValueStore();
+  it('refuses a non-http origin at put time, and leaves nothing behind when the password is refused', () => {
+    const store = new OneTimeValueStore({ maxValueBytes: 8 });
     expect(() => store.putCredential({ taskId: TASK, origin: 'file:///etc/passwd', username: 'u', password: 'p' })).toThrow(OneTimeValueError);
     expect(() => store.putCredential({ taskId: TASK, origin: 'not a url', username: 'u', password: 'p' })).toThrow(OneTimeValueError);
     expect(() => store.putCredential({ taskId: TASK, origin: 'https://a.example', username: '', password: 'p' })).toThrow(OneTimeValueError);
+    expect(() => store.putCredential({ taskId: TASK, origin: 'https://a.example', username: 'u', password: 'much-too-long' })).toThrow(OneTimeValueError);
+    expect(store.size).toBe(0);
+  });
+});
+
+describe('fill guard route', () => {
+  it('takes only through a live guard token, and the task comes from the token', async () => {
+    const store = new OneTimeValueStore();
+    const mine = store.issueGuardToken(TASK).token;
+    const theirs = store.issueGuardToken(OTHER).token;
+    const { passwordHandle } = store.putCredential({ taskId: TASK, origin: 'https://a.example', username: 'u', password: 'synthetic-pass' });
+    expect(store.takeAsGuard('tm8g_' + 'A'.repeat(43), passwordHandle, 'https://a.example')).toEqual({ ok: false, reason: 'bad_guard' });
+    expect(store.size).toBe(2);
+    expect(store.takeAsGuard(theirs, passwordHandle, 'https://a.example')).toEqual({ ok: false, reason: 'wrong_task' });
+    const { handle } = await store.put('123456', { askId: 'a', taskId: TASK, format: 'otp', ttlMs: 60_000 });
+    expect(store.takeAsGuard(mine, handle, 'https://anything.example')).toEqual({ ok: true, kind: 'otp', value: '123456' });
+  });
+
+  it('guard tokens expire and discardTask revokes them', () => {
+    let t = 0;
+    const store = new OneTimeValueStore({ now: () => t, guardTtlMs: 1000 });
+    const a = store.issueGuardToken(TASK).token;
+    expect(store.guardTask(a)).toBe(TASK);
+    t = 1000;
+    expect(store.guardTask(a)).toBeNull();
+    const b = store.issueGuardToken(TASK).token;
+    const c = store.issueGuardToken(OTHER).token;
+    store.discardTask(TASK);
+    expect(store.guardTask(b)).toBeNull();
+    expect(store.guardTask(c)).toBe(OTHER);
+  });
+
+  it('resolverFor implements the SecretResolver port and returns null on any refusal', async () => {
+    const store = new OneTimeValueStore();
+    const guard = store.issueGuardToken(TASK).token;
+    const resolver = store.resolverFor(guard);
+    const { usernameHandle, passwordHandle } = store.putCredential({ taskId: TASK, origin: 'https://a.example', username: 'synthetic-user', password: 'synthetic-pass' });
+    expect(await resolver.resolve(usernameHandle, { taskId: OTHER, origin: 'https://a.example' })).toBeNull();
+    expect(await resolver.resolve(usernameHandle, { taskId: TASK, origin: 'https://a.example' })).toBe('synthetic-user');
+    expect(await resolver.resolve(passwordHandle, { taskId: TASK, origin: 'https://b.example' })).toBeNull();
+    expect(await resolver.resolve(passwordHandle, { taskId: TASK, origin: 'https://a.example' })).toBeNull();
+  });
+
+  it('rate-limits takes per task without burning the entry', async () => {
+    let t = 0;
+    const store = new OneTimeValueStore({ now: () => t, takesPerMinute: 2 });
+    for (let i = 0; i < 2; i++) store.take('tm8o_' + 'B'.repeat(43), { taskId: TASK });
+    const { handle } = await store.put('9', { askId: 'a', taskId: TASK, format: 'otp', ttlMs: 600_000 });
+    expect(store.take(handle, { taskId: TASK })).toEqual({ ok: false, reason: 'rate_limited' });
+    expect(store.size).toBe(1);
+    t = 60_000;
+    expect(store.take(handle, { taskId: TASK })).toEqual({ ok: true, kind: 'otp', value: '9' });
+  });
+
+  it('audits every take with a handle id, task, origin and result, never the value or handle', async () => {
+    const events: unknown[] = [];
+    const store = new OneTimeValueStore({ audit: (e) => { events.push(e); throw new Error('audit sink down'); } });
+    const guard = store.issueGuardToken(TASK).token;
+    const { passwordHandle } = store.putCredential({ taskId: TASK, origin: 'https://a.example', username: 'u', password: 'synthetic-pass' });
+    expect(store.takeAsGuard(guard, passwordHandle, 'https://a.example').ok).toBe(true);
+    store.takeAsGuard('nope', passwordHandle, 'https://a.example');
+    expect(events).toEqual([
+      { handleId: expect.stringMatching(/^[0-9a-f]{16}$/), taskId: TASK, origin: 'https://a.example', result: 'ok' },
+      { handleId: expect.stringMatching(/^[0-9a-f]{16}$/), taskId: '', origin: 'https://a.example', result: 'bad_guard' },
+    ]);
+    const text = JSON.stringify(events);
+    expect(text).not.toContain('synthetic-pass');
+    expect(text).not.toContain(passwordHandle);
+    expect(text).not.toContain(guard);
   });
 });
 
@@ -139,7 +208,7 @@ describe('lifetime', () => {
     await store.put('1', { askId: 'a', taskId: TASK, format: 'otp', ttlMs: 60_000 });
     store.putCredential({ taskId: TASK, origin: 'https://a.example', username: 'u', password: 'p' });
     const keep = await store.put('2', { askId: 'b', taskId: OTHER, format: 'otp', ttlMs: 60_000 });
-    expect(store.discardTask(TASK)).toBe(2);
+    expect(store.discardTask(TASK)).toBe(3);
     expect(store.size).toBe(1);
     store.take(keep.handle, { taskId: OTHER });
     expect(clock.pending()).toBe(0);
