@@ -29,7 +29,7 @@ const usage = (message: string, hint?: string): CliError => new CliError(message
 const WAKES = ['directed', 'thread', 'all'] as const satisfies readonly BridgeWake[];
 
 // Flags shared by create and update; update adds the clears and the ceiling.
-const POLICY_OPTIONS = ['trigger', 'direction', 'outbound', 'who-may-trigger', 'voice', 'style', 'resume-report'];
+const POLICY_OPTIONS = ['trigger', 'direction', 'outbound', 'who-may-trigger', 'voice', 'style', 'resume-report', 'ask-reminders'];
 const SETTING_OPTIONS = [...POLICY_OPTIONS, 'teammate', 'purpose', 'quiet-hours', 'worker-posting', 'retention-days'];
 
 function argumentsCount(cmd: CommandContext, count: number): void {
@@ -62,6 +62,22 @@ export function parseQuietHours(raw: string | undefined): { start: string; end: 
   return { start, end };
 }
 
+/** `Asia/Dubai` → `{timezone}`; `{"timezone":…,"remindEveryMin":5}` → as given; `off` → null. */
+export function parseAskReminders(raw: string): BridgePolicy['askReminders'] {
+  const text = raw.trim();
+  if (text === 'off') return null;
+  if (text.startsWith('{')) {
+    let value: unknown;
+    try { value = JSON.parse(text); } catch { throw usage('--ask-reminders JSON does not parse'); }
+    if (!value || typeof value !== 'object' || typeof (value as { timezone?: unknown }).timezone !== 'string') {
+      throw usage('--ask-reminders JSON needs a "timezone"');
+    }
+    return value as NonNullable<BridgePolicy['askReminders']>;
+  }
+  if (!text) throw usage('--ask-reminders takes an IANA time zone (e.g. Asia/Dubai), a JSON object, or off');
+  return { timezone: text };
+}
+
 function policyPatch(cmd: CommandContext): Partial<BridgePolicy> | undefined {
   const policy: Partial<BridgePolicy> = {};
   const trigger = choice(cmd, 'trigger', ['mention', 'every', 'none'] as const); if (trigger) policy.trigger = trigger;
@@ -76,6 +92,10 @@ function policyPatch(cmd: CommandContext): Partial<BridgePolicy> | undefined {
     if (!report.trim()) throw usage('--resume-report takes an IANA time zone (e.g. Asia/Kolkata) or off');
     policy.resumeReport = report === 'off' ? null : { timezone: report.trim() };
   }
+  // 448: --ask-reminders <IANA time zone> turns automatic reminders of open asks on with the defaults;
+  // a JSON object sets the minutes too; off turns them off.
+  const reminders = cmd.options.value('ask-reminders');
+  if (reminders !== undefined) policy.askReminders = parseAskReminders(reminders);
   return Object.keys(policy).length ? policy : undefined;
 }
 
@@ -109,7 +129,7 @@ export function renderBridge(b: BridgeView | BridgeDetailView): string {
     `target: ${b.target.kind} ${b.target.id}${b.target.title ? ` "${b.target.title}"` : ''}`,
     `teammate: ${b.teammateId ?? 'none'} · connection ${b.connectionId} (${b.health.connection})`,
     `policy: trigger ${p.trigger} · direction ${p.direction} · outbound ${p.outbound} · who may trigger ${p.whoMayTrigger} · voice ${p.voice}` +
-      `${p.style ? ` · style "${p.style}"` : ''}${p.resumeReport ? ` · resume report (${p.resumeReport.timezone})` : ''}`,
+      `${p.style ? ` · style "${p.style}"` : ''}${p.resumeReport ? ` · resume report (${p.resumeReport.timezone})` : ''}${p.askReminders ? ` · ask reminders (${p.askReminders.timezone}${p.askReminders.remindEveryMin ? `, every ${p.askReminders.remindEveryMin}m` : ''})` : ''}`,
     `workers: posting ${b.workerPosting ? 'on' : 'off'} · wake ceiling ${b.workers.wake}` +
       `${b.quietHours ? ` · quiet ${b.quietHours.start}-${b.quietHours.end}` : ''}` +
       ` · retention ${b.retentionDays === null ? 'keep' : `${b.retentionDays}d`}`,
