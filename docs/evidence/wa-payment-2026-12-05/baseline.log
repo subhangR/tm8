@@ -107,4 +107,3 @@ TypeError: f.service.openPayment is not a function
       Tests  12 failed (12)
    Start at  21:10:47
    Duration  2.24s (transform 1.37s, setup 0ms, import 356ms, tests 180ms, environment 0ms)
-
