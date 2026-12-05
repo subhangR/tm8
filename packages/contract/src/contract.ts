@@ -8242,7 +8242,7 @@ export interface SessionFileChanges {
  */
 
 /** Deployment-configurable ceiling; grants carry the effective value. */
-export const FILE_MAX_SIZE_BYTES_DEFAULT = 512 * 1024 * 1024;
+export const FILE_MAX_SIZE_BYTES_DEFAULT = 1024 * 1024 * 1024;
 
 /** Blob checksums are SHA-256, lowercase hex. */
 export const SHA256_HEX_RE = /^[a-f0-9]{64}$/;

@@ -184,6 +184,13 @@ interface ApiKeyBackendRouting {
   readonly baseUrl: string;
   /** The variable carrying the key itself. */
   readonly keyVar: string;
+  /**
+   * The variable through which the tool sends extra request headers, used to
+   * tell a Headroom proxy which upstream to forward to. Null when the tool has
+   * no environment-only way to send a header, in which case a Headroom opt-in
+   * for this backend is refused rather than routed somewhere unintended.
+   */
+  readonly customHeadersVar: string | null;
 }
 
 // NOTE ON WHAT IS DELIBERATELY ABSENT HERE: the node-key suppression list.
@@ -227,6 +234,8 @@ const API_KEY_BACKEND_ROUTING = {
     // Anthropic-compatible endpoint authenticates, while the latter goes out as
     // the vendor-specific `x-api-key` header.
     keyVar: 'ANTHROPIC_AUTH_TOKEN',
+    // Claude Code reads newline-separated `Name: value` pairs from here.
+    customHeadersVar: 'ANTHROPIC_CUSTOM_HEADERS',
   },
   groq: {
     agentTool: 'codex',
@@ -235,6 +244,9 @@ const API_KEY_BACKEND_ROUTING = {
     baseUrlVar: 'OPENAI_BASE_URL',
     baseUrl: 'https://api.groq.com/openai/v1',
     keyVar: 'OPENAI_API_KEY',
+    // Codex takes extra headers only from `config.toml` provider tables, not
+    // from a plain environment variable, so there is no header seam here.
+    customHeadersVar: null,
   },
 } as const satisfies Record<ApiKeyCredentialProvider, ApiKeyBackendRouting>;
 
@@ -306,10 +318,138 @@ export function apiKeyBackendAgentTool(provider: ApiKeyCredentialProvider): stri
 export function apiKeyBackendEnv(
   provider: ApiKeyCredentialProvider,
   apiKey: string,
+  options: ApiKeyBackendEnvOptions = {},
 ): Record<string, string> {
   const routing = API_KEY_BACKEND_ROUTING[provider];
+  const headroom = options.headroomProxy;
+  if (!headroom?.enabled) {
+    return {
+      [routing.baseUrlVar]: routing.baseUrl,
+      [routing.keyVar]: apiKey,
+    };
+  }
+  const proxyUrl = parseHeadroomProxyUrl(headroom.proxyUrl);
+  if (routing.customHeadersVar === null) {
+    throw new HeadroomProxyConfigError(
+      `Headroom routing is not supported for ${provider}: ${routing.agentTool} `
+        + 'has no environment variable for the upstream header.',
+    );
+  }
   return {
-    [routing.baseUrlVar]: routing.baseUrl,
+    [routing.baseUrlVar]: proxyUrl,
     [routing.keyVar]: apiKey,
+    [routing.customHeadersVar]: appendHeadroomHeader(
+      options.baseEnv?.[routing.customHeadersVar],
+      `${HEADROOM_UPSTREAM_HEADER}: ${routing.baseUrl}`,
+    ),
   };
+}
+
+// ---------------------------------------------------------------------------
+// HEADROOM — an opt-in, per-credential context-compression proxy.
+// ---------------------------------------------------------------------------
+//
+// Headroom (headroomlabs-ai/headroom, read at 6a50f22c) is a local proxy that
+// compresses a request's context before forwarding it. A client points its
+// base URL at the proxy and names the real upstream in the
+// `x-headroom-base-url` request header; the proxy's `/v1/messages` route
+// forwards to `<that header>/v1/messages` (`headroom/providers/proxy_routes.py`).
+//
+// OFF UNLESS THE CREDENTIAL SAYS SO. The opt-in is an argument, carried per
+// credential by the caller; this module reads no environment variable and
+// keeps no state, so there is no global switch and one credential's opt-in
+// cannot leak into another's environment.
+//
+// FAILS CLOSED. An opted-in credential whose proxy URL is missing or malformed,
+// or whose tool cannot send the upstream header, throws. It never falls back to
+// the direct backend: a member who opted in must not get an uncompressed,
+// differently-billed session without being told.
+
+/** The request header that tells a Headroom proxy where to forward. */
+export const HEADROOM_UPSTREAM_HEADER = 'x-headroom-base-url';
+
+/** Hosts for which plain http is allowed: traffic never leaves the machine. */
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', '[::1]', 'localhost']);
+
+/** A credential's Headroom opt-in. `enabled: false` is the same as absent. */
+export interface HeadroomProxyOptIn {
+  readonly enabled: boolean;
+  /** The proxy's base URL, e.g. `http://127.0.0.1:8787`. Required when enabled. */
+  readonly proxyUrl?: string | null;
+}
+
+export interface ApiKeyBackendEnvOptions {
+  /** This credential's Headroom opt-in. Absent means direct to the vendor. */
+  readonly headroomProxy?: HeadroomProxyOptIn | null;
+  /**
+   * The environment the result will be merged into. Read only for the tool's
+   * custom-headers variable, so a member's own headers are kept, never
+   * overwritten. Never mutated.
+   */
+  readonly baseEnv?: Readonly<Record<string, string | undefined>>;
+}
+
+/**
+ * Appends the Headroom upstream line to a member's existing custom headers.
+ *
+ * A member who already names `x-headroom-base-url` themselves is refused:
+ * two values for the one header that picks the upstream is ambiguous, and
+ * either winner sends the request somewhere one of the two did not ask for.
+ */
+export function appendHeadroomHeader(existing: string | undefined, line: string): string {
+  const current = existing ?? '';
+  for (const header of current.split(/\r?\n/)) {
+    const name = header.split(':', 1)[0]?.trim().toLowerCase();
+    if (name === HEADROOM_UPSTREAM_HEADER) {
+      throw new HeadroomProxyConfigError(
+        `Custom headers already set ${HEADROOM_UPSTREAM_HEADER}; refusing to route through Headroom.`,
+      );
+    }
+  }
+  const trimmed = current.replace(/(\r?\n)+$/, '');
+  return trimmed === '' ? line : `${trimmed}\n${line}`;
+}
+
+/** An opted-in credential whose Headroom configuration cannot be honoured. */
+export class HeadroomProxyConfigError extends Error {
+  override readonly name = 'HeadroomProxyConfigError';
+}
+
+/**
+ * Validates a Headroom proxy URL and returns it without a trailing slash.
+ *
+ * Accepts only an absolute URL with no embedded credentials, query or
+ * fragment: anything else would either not reach a proxy or put a secret in a
+ * process environment that other tools print. Plain `http:` is accepted only
+ * for a loopback host; any other host must be `https:`, because the proxy
+ * receives the member's key in the clear.
+ */
+export function parseHeadroomProxyUrl(raw: string | null | undefined): string {
+  const value = raw?.trim() ?? '';
+  if (value === '') {
+    throw new HeadroomProxyConfigError('Headroom is enabled but no proxy URL is set.');
+  }
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new HeadroomProxyConfigError('Headroom proxy URL is not a valid URL.');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new HeadroomProxyConfigError('Headroom proxy URL must use http or https.');
+  }
+  if (url.protocol === 'http:' && !LOOPBACK_HOSTS.has(url.hostname)) {
+    throw new HeadroomProxyConfigError(
+      'Headroom proxy URL must use https unless the host is loopback.',
+    );
+  }
+  if (url.username !== '' || url.password !== '') {
+    throw new HeadroomProxyConfigError('Headroom proxy URL must not embed credentials.');
+  }
+  if (url.search !== '' || url.hash !== '') {
+    throw new HeadroomProxyConfigError(
+      'Headroom proxy URL must not carry a query or fragment.',
+    );
+  }
+  return url.href.replace(/\/+$/, '');
 }

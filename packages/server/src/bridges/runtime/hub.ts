@@ -35,6 +35,26 @@ import type { EventSink } from '../../events/ws-connection.js';
 import type { RequestIdentity } from '../../http/types.js';
 import { bridgesWorkerClaims } from '../outbox.js';
 
+
+/** How long a `mediaUpload` runtime gets to download a file (up to the node's file ceiling) before it uploads it. */
+const UPLOAD_WAIT_MS = 30 * 60_000;
+
+/**
+ * A runtime's raw `media-upload` (POST /v2/bridge-runtime/media-upload),
+ * handed by the route to the `fetchMedia` waiting on its request id. `stream`
+ * is the request body, `size` and `sha256` what the runtime declared (the
+ * blob store checks both); `done` answers the upload request once the bytes
+ * are stored, or refused.
+ */
+export interface MediaUpload {
+  readonly requestId: string;
+  readonly mime: string | null;
+  readonly size: number;
+  readonly sha256: string;
+  readonly stream: AsyncIterable<Uint8Array>;
+  done(error?: unknown): void;
+}
+
 export interface BridgeRuntimeConnectInput {
   readonly provider: RuntimeProvider;
   readonly connectionId: string;
@@ -278,9 +298,17 @@ export class BridgeRuntimeHub {
     return this.request(runtimeId, requestId, { type: 'conversation.list', requestId, connectionId }, timeoutMs) as Promise<ConversationsFrame>;
   }
 
+  /**
+   * Inbound media bytes. A runtime whose sheet says `mediaUpload` is asked to
+   * answer with a raw `media-upload` (any type and size up to `maxBytes`,
+   * streamed); it downloads the whole file first, so it gets UPLOAD_WAIT_MS.
+   * Any other runtime answers with a base64 `media` frame within `timeoutMs`.
+   */
   async fetchMedia(runtimeId: string, input: { requestId: string; connectionId: string; conversationId: string; handle: string; maxBytes: number },
-    timeoutMs = 60_000): Promise<MediaFrame> {
-    return this.request(runtimeId, input.requestId, { type: 'media.fetch', ...input }, timeoutMs) as Promise<MediaFrame>;
+    timeoutMs = 60_000): Promise<MediaFrame | MediaUpload> {
+    const upload = this.runtimes.get(runtimeId)?.capabilities?.mediaUpload === true;
+    return this.request(runtimeId, input.requestId, { type: 'media.fetch', ...input, ...(upload ? { upload: true } : {}) },
+      upload ? Math.max(timeoutMs, UPLOAD_WAIT_MS) : timeoutMs) as Promise<MediaFrame | MediaUpload>;
   }
 
   /** 426: make a group on the number (the bridge's /split). WhatsApp can take a while to answer. */

@@ -27,7 +27,7 @@ const usage = (message: string, hint?: string): CliError => new CliError(message
 const WAKES = ['directed', 'thread', 'all'] as const satisfies readonly BridgeWake[];
 
 // Flags shared by create and update; update adds the clears and the ceiling.
-const POLICY_OPTIONS = ['trigger', 'direction', 'outbound', 'who-may-trigger', 'voice', 'style'];
+const POLICY_OPTIONS = ['trigger', 'direction', 'outbound', 'who-may-trigger', 'voice', 'style', 'resume-report'];
 const SETTING_OPTIONS = [...POLICY_OPTIONS, 'teammate', 'purpose', 'quiet-hours', 'worker-posting', 'retention-days'];
 
 function argumentsCount(cmd: CommandContext, count: number): void {
@@ -68,6 +68,12 @@ function policyPatch(cmd: CommandContext): Partial<BridgePolicy> | undefined {
   const who = choice(cmd, 'who-may-trigger', ['linked', 'anyone'] as const); if (who) policy.whoMayTrigger = who;
   const voice = choice(cmd, 'voice', ['named', 'plain'] as const); if (voice) policy.voice = voice;
   const style = nullableText(cmd, 'style'); if (style !== undefined) policy.style = style;
+  // 447: --resume-report <IANA time zone> turns the resume report on (quiet hours read in that zone); off turns it off.
+  const report = cmd.options.value('resume-report');
+  if (report !== undefined) {
+    if (!report.trim()) throw usage('--resume-report takes an IANA time zone (e.g. Asia/Kolkata) or off');
+    policy.resumeReport = report === 'off' ? null : { timezone: report.trim() };
+  }
   return Object.keys(policy).length ? policy : undefined;
 }
 
@@ -101,7 +107,7 @@ export function renderBridge(b: BridgeView | BridgeDetailView): string {
     `target: ${b.target.kind} ${b.target.id}${b.target.title ? ` "${b.target.title}"` : ''}`,
     `teammate: ${b.teammateId ?? 'none'} · connection ${b.connectionId} (${b.health.connection})`,
     `policy: trigger ${p.trigger} · direction ${p.direction} · outbound ${p.outbound} · who may trigger ${p.whoMayTrigger} · voice ${p.voice}` +
-      `${p.style ? ` · style "${p.style}"` : ''}`,
+      `${p.style ? ` · style "${p.style}"` : ''}${p.resumeReport ? ` · resume report (${p.resumeReport.timezone})` : ''}`,
     `workers: posting ${b.workerPosting ? 'on' : 'off'} · wake ceiling ${b.workers.wake}` +
       `${b.quietHours ? ` · quiet ${b.quietHours.start}-${b.quietHours.end}` : ''}` +
       ` · retention ${b.retentionDays === null ? 'keep' : `${b.retentionDays}d`}`,

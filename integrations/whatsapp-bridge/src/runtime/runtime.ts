@@ -1,5 +1,7 @@
 // The WhatsApp connector runtime (§2.5, D7): every linked number on this node on one process, speaking the connector
 // protocol to tm8-server. It routes nothing and stores nothing but each number's sealed keys; the server owns the rest.
+import { randomUUID } from 'node:crypto'
+import { mkdir, rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { Readable } from 'node:stream'
 import { TooLargeError } from '../media.js'
@@ -12,6 +14,8 @@ import { parseStateKey } from './sealed-auth.js'
 export interface ServerLink {
   post<R extends RuntimeRoute>(route: R, frame: RuntimeFrames[R]): Promise<unknown>
   openMedia?(input: { outboxId: string; connectionId: string; fileEntityId: string }): Promise<Readable>
+  /** Inbound media bytes, raw, for a `media.fetch` with `upload: true`. */
+  uploadMedia?(input: { requestId: string; mime: string | null; size: number; sha256: string; file: string }): Promise<void>
 }
 
 export const HEARTBEAT_MS = 30_000
@@ -157,6 +161,19 @@ export class Runtime {
         return
       case 'media.fetch':
         try {
+          if (f.upload && this.o.link.uploadMedia) {
+            // Any type and size up to maxBytes: spooled to disk, then streamed raw, never whole in memory or base64.
+            const dir = path.join(this.o.dataDir, 'media-spool')
+            await mkdir(dir, { recursive: true, mode: 0o700 })
+            const file = path.join(dir, `${randomUUID()}.part`)
+            try {
+              const m = await c.fetchMediaToFile(f, file)
+              await this.o.link.uploadMedia({ requestId: f.requestId, ...m, file })
+            } finally {
+              await rm(file, { force: true })
+            }
+            return
+          }
           const m = await c.fetchMedia(f)
           await this.emit('media', { requestId: f.requestId, mime: m.mime, data: m.data.toString('base64') })
         } catch (e) {

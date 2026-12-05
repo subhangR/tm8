@@ -2,7 +2,11 @@
 // WebSocket at the node's single upgrade path, told apart by `?bridgeRuntime=<runtimeId>` (the PTY's `?sessionId` idiom).
 // Both carry the runtime's `bridge_runtime` bearer. Nothing is queued to disk: a frame that can't be delivered after
 // its retries is dropped and logged by route only, never by content.
+import fs from 'node:fs'
+import http from 'node:http'
+import https from 'node:https'
 import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import type { RuntimeFrames, RuntimeRoute, ServerFrame } from './protocol.js'
 import type { ServerLink } from './runtime.js'
 
@@ -53,6 +57,52 @@ export class HttpWsLink implements ServerLink {
           throw e
         }
         await new Promise((r) => setTimeout(r, delays[attempt]))
+      }
+    }
+  }
+
+  /**
+   * Inbound media bytes for a `media.fetch` with `upload: true`: the file streamed raw to
+   * POST /v2/bridge-runtime/media-upload, its size and sha256 in headers for the server to check. A fresh read of the
+   * file on each attempt; 5xx and no answer are retried like `post`, a 4xx (refused, too large, nobody waiting) is not.
+   */
+  async uploadMedia(input: { requestId: string; mime: string | null; size: number; sha256: string; file: string }): Promise<void> {
+    const url = new URL('/v2/bridge-runtime/media-upload', this.o.serverUrl)
+    url.searchParams.set('requestId', input.requestId)
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const req = (url.protocol === 'https:' ? https : http).request(url, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/octet-stream',
+              'content-length': String(input.size),
+              authorization: `Bearer ${this.o.token()}`,
+              'x-tm8-media-sha256': input.sha256,
+              ...(input.mime ? { 'x-tm8-media-mime': input.mime } : {}),
+            },
+          }, (res) => {
+            const parts: Buffer[] = []
+            res.on('data', (c: Buffer) => parts.push(c))
+            res.on('error', reject)
+            res.on('end', () => {
+              const status = res.statusCode ?? 0
+              if (status >= 200 && status < 300) resolve()
+              else reject(new HttpError(status, Buffer.concat(parts).toString('utf8')))
+            })
+          })
+          req.on('error', reject)
+          pipeline(fs.createReadStream(input.file), req).catch(reject)
+        })
+        return
+      } catch (e) {
+        const status = e instanceof HttpError ? e.status : 0
+        const retryable = status === 0 || status === 429 || status >= 500
+        if (!retryable || attempt >= RETRY_MS.length) {
+          this.o.log(`[link] media-upload not delivered: ${(e as Error).message}`)
+          throw e
+        }
+        await new Promise((r) => setTimeout(r, RETRY_MS[attempt]))
       }
     }
   }

@@ -223,19 +223,37 @@ interface Cursor { readonly id: string | null; readonly at: string | null }
 const CURSOR_AFTER = `($2::uuid is null or (m.created_at, m.entity_id) >
              (coalesce((select m2.created_at from public.messages m2 where m2.entity_id = $2::uuid), $3::timestamptz), $2::uuid))`;
 
-async function readLogAfter(q: Querier, anchorId: string, after: Cursor, limit: number): Promise<LogMessage[]> {
-  const rows = await q.query<LogRow>(
-    `select m.entity_id as id, m.created_at, m.author_id, left(m.body, ${READ_BODY}) as body, e.parent_id, m.root_message_id,
+const LOG_COLUMNS = `m.entity_id as id, m.created_at, m.author_id, left(m.body, ${READ_BODY}) as body, e.parent_id, m.root_message_id,
             o.direction, o.external_sender_id as sender,
             case when o.direction = 'in' then p.display_name end as participant
        from public.messages m
        join public.entities e on e.id = m.entity_id
        left join public.message_origins o on o.message_id = m.entity_id
-       left join public.bridge_participants p on p.bridge_id = o.bridge_id and p.external_id = o.external_sender_id
+       left join public.bridge_participants p on p.bridge_id = o.bridge_id and p.external_id = o.external_sender_id`;
+
+async function readLogAfter(q: Querier, anchorId: string, after: Cursor, limit: number): Promise<LogMessage[]> {
+  const rows = await q.query<LogRow>(
+    `select ${LOG_COLUMNS}
       where m.anchor_id = $1 and e.deleted_at is null
         and ${CURSOR_AFTER}
       order by m.created_at, m.entity_id
       limit $4`, [anchorId, after.id, after.at, limit]);
+  return toLogMessages(q, rows);
+}
+
+/** The newest `limit` log messages, oldest first (the resume report's window, 447). */
+export async function readLogTail(q: Querier, anchorId: string, limit: number): Promise<LogMessage[]> {
+  const rows = await q.query<LogRow>(
+    `select * from (
+       select ${LOG_COLUMNS}
+        where m.anchor_id = $1 and e.deleted_at is null
+        order by m.created_at desc, m.entity_id desc
+        limit $2) newest
+      order by created_at, id`, [anchorId, limit]);
+  return toLogMessages(q, rows);
+}
+
+async function toLogMessages(q: Querier, rows: LogRow[]): Promise<LogMessage[]> {
   const actors = await loadActors(q, [...new Set(rows.flatMap(r => (r.author_id ? [r.author_id] : [])))]);
   return rows.map(r => ({
     id: r.id, createdAt: iso(r.created_at),

@@ -41,8 +41,15 @@ export function applyAgentCredentialEnv(env: NodeJS.ProcessEnv, home: AgentCrede
   // `apiKey` is absent for every file-shaped provider, so this branch is
   // inert for them rather than conditional on a provider list that would need
   // maintaining in a third place.
+  //
+  // The Headroom opt-in travels on THIS home and nowhere else, so another
+  // credential on the same spawn path cannot inherit it. A bad opt-in throws
+  // here and the launch fails; it never falls back to the direct backend.
   if (isApiKeyCredentialProvider(home.provider) && home.apiKey) {
-    Object.assign(env, apiKeyBackendEnv(home.provider, home.apiKey));
+    Object.assign(env, apiKeyBackendEnv(home.provider, home.apiKey, {
+      headroomProxy: home.headroomProxy ?? null,
+      baseEnv: env,
+    }));
   }
 
   // A SPACE credential (design 01a0cfa8 §4), under the same law: every node

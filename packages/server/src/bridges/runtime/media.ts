@@ -19,10 +19,12 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 
+import { CollabError } from '@tm8/contract';
+
 import type { Db } from '../../db/types.js';
 import type { W2BlobStore } from '../../files/w2-blob-store.js';
 import { bridgesWorkerClaims } from '../outbox.js';
-import type { BridgeRuntimeHub } from './hub.js';
+import type { BridgeRuntimeHub, MediaUpload } from './hub.js';
 import type { Transcriber } from './transcribe.js';
 
 interface DueMedia {
@@ -48,9 +50,16 @@ export interface BridgeMediaFetcherOptions {
   readonly log?: (line: string) => void;
 }
 
-/** How long `settle` waits for the bytes themselves before it lets delivery go on. */
-const FETCH_WAIT_MS = 30_000;
+/**
+ * How long `settle` waits for the bytes themselves before it lets delivery go
+ * on: long enough for a document up to the 1 GiB ceiling to download, so the
+ * reader gets the file with the message rather than its placeholder alone.
+ * A failed fetch stops the wait at once (bridge_media_pending skips it).
+ */
+const FETCH_WAIT_MS = 600_000;
 const POLL_MS = 300;
+/** The most of an uploaded voice note kept in memory for its transcript. */
+const KEEP_FOR_TRANSCRIPT_BYTES = 64 * 1024 * 1024;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -84,7 +93,7 @@ export class BridgeMediaFetcher {
    * 442 §3: resolves once the message's media are attached (or failed, or
    * backing off after a failure) and its voice notes transcribed, or at
    * `timeoutMs`, whichever is first, so the delivery that follows carries the
-   * files and the words. The bytes get at most 30 seconds of that. Never throws.
+   * files and the words. The bytes get at most FETCH_WAIT_MS of that. Never throws.
    */
   async settle(messageId: string, timeoutMs: number): Promise<void> {
     const deadline = Date.now() + timeoutMs;
@@ -138,15 +147,18 @@ export class BridgeMediaFetcher {
       // Tracked from before the bytes arrive, so `settle` never finds the note
       // attached but not yet queued for transcription.
       this.track(item.messageId, attached.then(
-        (got) => (got ? this.transcribeQueued(item, got.bytes, got.mime) : undefined),
+        (got) => (got?.bytes ? this.transcribeQueued(item, got.bytes, got.mime) : undefined),
         () => undefined,
       ));
     }
     return attached.then((got) => got !== null);
   }
 
-  /** The bytes, stored and attached (442 §2: to the message and its copies); null when the fetch failed. */
-  private async fetchAndAttach(item: DueMedia): Promise<{ bytes: Buffer; mime: string | null } | null> {
+  /**
+   * The bytes, stored and attached (442 §2: to the message and its copies); null when the fetch failed. `bytes` is
+   * null for a large upload, which is streamed to the blob store and not kept in memory.
+   */
+  private async fetchAndAttach(item: DueMedia): Promise<{ bytes: Buffer | null; mime: string | null } | null> {
     const frame = await this.o.hub.fetchMedia(item.runtimeId, {
       requestId: randomUUID(),
       connectionId: item.connectionId,
@@ -154,6 +166,7 @@ export class BridgeMediaFetcher {
       handle: item.handle,
       maxBytes: this.o.maxBytes,
     });
+    if ('stream' in frame) return this.attachUpload(item, frame);
     if ('error' in frame) {
       // Too large, or a chat the runtime no longer serves: retrying cannot help.
       const final = frame.tooLarge === true || frame.error === 'unknown_connection' || frame.error === 'not_connected';
@@ -178,6 +191,48 @@ export class BridgeMediaFetcher {
     await this.o.db.rpc(bridgesWorkerClaims(), 'internal.bridge_media_attach',
       [item.messageId, item.idx, storagePath, bytes.length, sha256, mime]);
     return { bytes, mime };
+  }
+
+  /**
+   * A runtime's raw upload (any type, up to the file ceiling): streamed into
+   * the blob store, which checks the declared size and sha256, then attached.
+   * The upload request is answered either way. Too large is final; anything
+   * else (a cut stream, a checksum mismatch) is retried by the caller.
+   */
+  private async attachUpload(item: DueMedia, upload: MediaUpload): Promise<{ bytes: Buffer | null; mime: string | null } | null> {
+    if (upload.size > this.o.maxBytes) {
+      upload.done(new CollabError('payload_too_large', `media is ${upload.size} bytes, over the ${this.o.maxBytes} byte limit`));
+      await this.fail(item, 'too_large', false);
+      return null;
+    }
+    const mime = upload.mime ?? item.mime;
+    // A voice note is transcribed from memory; it is small. Nothing else is kept.
+    const keep = this.o.transcribe !== undefined && isVoice(item.kind, mime) && upload.size <= KEEP_FOR_TRANSCRIPT_BYTES;
+    const chunks: Buffer[] = [];
+    const stream = keep
+      ? (async function* () { for await (const c of upload.stream) { const b = Buffer.from(c); chunks.push(b); yield b; } })()
+      : upload.stream;
+    try {
+      const storagePath = this.o.blobStore.storagePath(item.spaceId, randomUUID());
+      await this.o.blobStore.writeUpload({
+        stream,
+        storagePath,
+        expectedSpaceId: item.spaceId,
+        expectedSizeBytes: upload.size,
+        expectedChecksumSha256: upload.sha256,
+      });
+      await this.o.db.rpc(bridgesWorkerClaims(), 'internal.bridge_media_attach',
+        [item.messageId, item.idx, storagePath, upload.size, upload.sha256, mime]);
+    } catch (err) {
+      upload.done(err);
+      if (err instanceof CollabError && err.code === 'payload_too_large') {
+        await this.fail(item, 'too_large', false);
+        return null;
+      }
+      throw err;
+    }
+    upload.done();
+    return { bytes: keep ? Buffer.concat(chunks) : null, mime };
   }
 
   /**

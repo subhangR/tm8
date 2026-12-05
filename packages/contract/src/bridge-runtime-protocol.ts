@@ -19,6 +19,10 @@
 //     threads (`inbound.thread`, `send.threadTs`); per-message voice (`send.voice`); edits and deletes on `inbound`;
 //     slash commands on `inbound.slashCommand`; `state.account` for the connected workspace; `failed.retryAfterSec`.
 //     Every v4 addition is optional, so a v3 WhatsApp runtime's frames still parse.
+// mediaUpload capability: a runtime whose sheet says `mediaUpload: true` is sent `media.fetch` with `upload: true` and
+//     answers with the raw bytes on POST /v2/bridge-runtime/media-upload (streamed, any type, up to `maxBytes`) instead
+//     of a whole-file base64 `media` frame, which the server's JSON body cap held to a few tens of MB. Errors still go
+//     in a `media` frame. Absent or false: the base64 frame, as before.
 export const PROTOCOL_VERSION = 4
 
 /** The providers a connector runtime can speak for. */
@@ -34,6 +38,7 @@ export const WHATSAPP_CAPABILITIES = {
   readReceipts: true,
   perUserVoice: false,
   history: 'none',
+  mediaUpload: true,
 } as const
 
 /**
@@ -51,6 +56,7 @@ export const SLACK_CAPABILITIES = {
   readReceipts: false,
   perUserVoice: true,
   history: 'full',
+  mediaUpload: false,
 } as const
 
 /** Either sheet, as the server holds it per runtime. */
@@ -319,7 +325,7 @@ export type ServerFrame =
   | { type: 'typing'; connectionId: string; conversationId: string; state: 'composing' | 'paused' }
   | { type: 'read'; connectionId: string; conversationId: string; messages: { externalMessageId: string; senderExternalId: string | null }[] }
   | { type: 'conversation.list'; requestId: string; connectionId: string }
-  | { type: 'media.fetch'; requestId: string; connectionId: string; conversationId: string; handle: string; maxBytes: number }
+  | { type: 'media.fetch'; requestId: string; connectionId: string; conversationId: string; handle: string; maxBytes: number; upload?: boolean }
   /**
    * Make a new group on the number with these people (JIDs) in it; the number is its admin. It is not on the allowlist
    * until the server connects it (a bridge), so nothing in it is read or sent before then. A source must be on the

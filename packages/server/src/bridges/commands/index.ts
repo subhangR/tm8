@@ -10,6 +10,7 @@ import { bridgesWorkerClaims, postBridgeNotice, reactBridgeMessage } from '../ou
 import { createBridgeCommandExecutor, type BridgeCommandExecutor } from './executor.js';
 import { createBridgeSessionKeeper, type BridgeSessionKeeper } from '../runtime/keeper.js';
 import { createBridgeThreadKeeper } from '../runtime/threads.js';
+import { createResumeReporter } from '../resume-report.js';
 import type { BridgeCommandPorts, BridgeGroupPort, BridgeGroupResult } from './ports.js';
 import type { BridgeRuntimeHub } from '../runtime/hub.js';
 import { CollabError, type GroupFrame } from '@tm8/contract';
@@ -91,9 +92,16 @@ export function createBridgeCommands(deps: {
     postNotice: postBridgeNotice,
     ...(deps.logger ? { log: (line: string) => deps.logger!.warn(line) } : {}),
   });
+  // 447: and, once after each server start, posts every opted-in group's resume report (held through quiet hours).
+  const log = deps.logger ? (line: string) => deps.logger!.warn(line) : undefined;
+  const reports = createResumeReporter({ db, postNotice: postBridgeNotice, ...(log ? { log } : {}) });
   const sweepCommands = executor.sweep.bind(executor);
   const sweepThreads = () => threads.sweepThreads();
-  executor.sweep = async () => (await sweepCommands()) + (await sweepThreads());
+  const sweepReports = () => reports.sweep().catch((err) => {
+    log?.(`[bridges] resume report sweep failed: ${(err as Error).message}`);
+    return 0;
+  });
+  executor.sweep = async () => (await sweepCommands()) + (await sweepThreads()) + (await sweepReports());
   return executor;
 }
 
@@ -109,6 +117,8 @@ export function createBridgeKeeper(deps: {
     spawnWorker: workers.spawnWorker,
     resumeWorker: workers.resumeWorker,
     postNotice: postBridgeNotice,
+    // 447: opted-in groups hear what is still open when their session restarts.
+    reports: createResumeReporter({ db: deps.db, postNotice: postBridgeNotice, ...(deps.log ? { log: deps.log } : {}) }),
     threads: createBridgeThreadKeeper({
       db: deps.db, spawnWorker: workers.spawnWorker, resumeWorker: workers.resumeWorker, postNotice: postBridgeNotice,
       ...(deps.log ? { log: deps.log } : {}),

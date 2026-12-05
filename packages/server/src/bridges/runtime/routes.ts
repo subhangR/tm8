@@ -31,7 +31,7 @@ import type { IdentityResolver, RequestIdentity } from '../../http/types.js';
 import { guardInboundFrame, type PasteGuard, type PasteKind } from '../../vault/paste-guard.js';
 import { postBridgeNotice } from '../outbox.js';
 import type { BridgeCommandHook } from './command-hook.js';
-import type { BridgeRuntimeHub } from './hub.js';
+import type { BridgeRuntimeHub, MediaUpload } from './hub.js';
 
 export const BRIDGE_RUNTIME_PATH_PREFIX = '/v2/bridge-runtime/';
 /**
@@ -39,7 +39,7 @@ export const BRIDGE_RUNTIME_PATH_PREFIX = '/v2/bridge-runtime/';
  * transcripts before it is delivered without them (442 §3). A late file is
  * still attached to the message and its copies when it arrives.
  */
-const MEDIA_SETTLE_MS = 180_000;
+const MEDIA_SETTLE_MS = 600_000;
 
 const ROUTES: readonly RuntimeRoute[] = [
   'hello', 'state', 'auth', 'conversations', 'conversation-state', 'inbound', 'sent', 'heartbeat', 'media', 'group', 'outbound-progress',
@@ -152,9 +152,9 @@ export function createBridgeRuntimeRoute(o: BridgeRuntimeRouteOptions): BridgeRu
   return async (req, res, { requestId }) => {
     const pathname = new URL(req.url ?? '/', 'http://tm8.invalid').pathname;
     if (req.method !== 'POST' || !pathname.startsWith(BRIDGE_RUNTIME_PATH_PREFIX)) return false;
-    const route = pathname.slice(BRIDGE_RUNTIME_PATH_PREFIX.length) as RuntimeRoute | 'outbound-media';
+    const route = pathname.slice(BRIDGE_RUNTIME_PATH_PREFIX.length) as RuntimeRoute | 'outbound-media' | 'media-upload';
     try {
-      if (route !== 'outbound-media' && !ROUTES.includes(route)) throw new CollabError('not_found', `no bridge runtime route ${route}`);
+      if (route !== 'outbound-media' && route !== 'media-upload' && !ROUTES.includes(route)) throw new CollabError('not_found', `no bridge runtime route ${route}`);
       const identity = await o.resolveIdentity(req.headers, {
         remoteAddress: req.socket.remoteAddress,
         disableAutoOwner: o.disableAutoOwner,
@@ -163,6 +163,11 @@ export function createBridgeRuntimeRoute(o: BridgeRuntimeRouteOptions): BridgeRu
       // Every other auth kind is refused here, the auto-owner included.
       if (identity.kind !== 'bearer' || identity.authKind !== 'bridge_runtime' || !identity.sessionId) {
         throw new CollabError('forbidden', 'only the bridge runtime may call the bridgeRuntime doors');
+      }
+      if (route === 'media-upload') {
+        await mediaUpload(o, req);
+        reply(res, 204, undefined, requestId);
+        return true;
       }
       const { value } = await readJsonBody(req, o.maxBodyBytes ?? 32 * 1024 * 1024);
       const frame = object(value, route);
@@ -185,6 +190,31 @@ export function createBridgeRuntimeRoute(o: BridgeRuntimeRouteOptions): BridgeRu
     }
     return true;
   };
+}
+
+const SHA256 = /^[0-9a-f]{64}$/;
+
+/**
+ * The raw bytes a `mediaUpload` runtime sends for a `media.fetch` with
+ * `upload: true`: handed to the fetch waiting on `?requestId`, answered once
+ * it has stored them (or refused them). Nobody waiting (the fetch timed out,
+ * or a forged id) is a 409, which the runtime does not retry.
+ */
+async function mediaUpload(o: BridgeRuntimeRouteOptions, req: IncomingMessage): Promise<void> {
+  const url = new URL(req.url ?? '/', 'http://tm8.invalid');
+  const id = url.searchParams.get('requestId') ?? '';
+  const size = Number(req.headers['content-length']);
+  const sha256 = String(req.headers['x-tm8-media-sha256'] ?? '').toLowerCase();
+  const mimeHeader = req.headers['x-tm8-media-mime'];
+  const mime = typeof mimeHeader === 'string' && mimeHeader.trim() ? mimeHeader.trim().slice(0, 200) : null;
+  if (!id) throw new CollabError('invalid_input', 'media-upload needs ?requestId');
+  if (!Number.isSafeInteger(size) || size <= 0) throw new CollabError('invalid_input', 'media-upload needs a positive content-length');
+  if (!SHA256.test(sha256)) throw new CollabError('invalid_input', 'media-upload needs x-tm8-media-sha256');
+  let done!: (error?: unknown) => void;
+  const stored = new Promise<void>((resolve, reject) => { done = (error) => (error ? reject(error) : resolve()); });
+  const upload: MediaUpload = { requestId: id, mime, size, sha256, stream: req, done };
+  if (!o.hub.settleRequest(id, upload)) throw new CollabError('conflict', 'no media fetch is waiting for this upload');
+  await stored;
 }
 
 async function handle(
