@@ -1,3 +1,4 @@
+import { prepareGeneralBrowserSurface, type GeneralBrowserLaunchProvider } from './general-browser.js';
 import {
   codexMcpHomeFor,
   isolateCodexMcpHome,
@@ -253,6 +254,8 @@ export type SessionLiveCause = 'spawn' | 'resume' | 'running' | 'idle';
 export type SessionLiveListener = (sessionId: string, cause: SessionLiveCause) => void | Promise<void>;
 
 export interface SpawnServiceOptions {
+  /** Trusted server composition; absent plus enabled flags fails closed. */
+  generalBrowserProvider?: GeneralBrowserLaunchProvider;
   /**
    * Resolves and durably authorizes exact connector references after runtime
    * token mint. It answers with `serverKey` on each selection — the tool prefix
@@ -825,9 +828,11 @@ export class SpawnService {
   private readonly sessionLiveListeners = new Set<SessionLiveListener>();
 
   private readonly mcpBindings: SpawnServiceOptions['mcpBindings'];
+  private readonly generalBrowserProvider: GeneralBrowserLaunchProvider | undefined;
 
   constructor(options: SpawnServiceOptions) {
     this.mcpBindings = options.mcpBindings;
+    this.generalBrowserProvider = options.generalBrowserProvider;
     this.graph = options.graph;
     this.pty = options.pty;
     this.baseUrl = options.baseUrl;
@@ -2258,10 +2263,15 @@ export class SpawnService {
           agentToken,
         )),
       ]);
+      launch.generalBrowser = await prepareGeneralBrowserSurface(this.generalBrowserProvider, auth, {
+        sessionId, spaceId: request.spaceId, teamMemberId: request.teamMemberId,
+        taskIds: context.tasks.map(task => task.id), cwd, resume: false,
+      }, this.env);
       if (mcpSelections !== undefined) launch.mcpSelections = mcpSelections;
       // The RESOLVED sources: auto that landed on the space is recorded as
       // `space` with its id, which is what 206's manifest writer turns into
       // the session_space_credentials row containment reads (D8).
+      credentials.launch.generalBrowser = launch.generalBrowser;
       const resolvedLaunch = mcpSelections !== undefined
         ? { ...credentials.launch, mcpSelections }
         : credentials.launch;
@@ -2327,6 +2337,7 @@ export class SpawnService {
         credentialHome ?? undefined,
         gitHubCredential ?? undefined,
         credentials.launch.credentialSources.github,
+        launch.generalBrowser,
       );
       Object.assign(env, harnessSurfaceEnv(launch));
       const envVarNames = Object.keys(env).sort();
@@ -3319,6 +3330,11 @@ export class SpawnService {
         targetIds: context.tasks.map(task => task.id), agentToken, resume: true,
       });
 
+      launch.generalBrowser = await prepareGeneralBrowserSurface(this.generalBrowserProvider, auth, {
+        sessionId, spaceId: info.spaceId, teamMemberId: info.teamMemberId,
+        taskIds: context.tasks.map(task => task.id), cwd, resume: true,
+      }, this.env);
+
       // NO --session-id on a resume invocation: the id is already Claude's, and
       // naming it twice (`--session-id` + `--resume`) is two flags to disagree.
       //
@@ -3341,6 +3357,7 @@ export class SpawnService {
       );
       spaceCredentialIds = credentials.spaceCredentialIds;
       const { credentialHome, gitHubCredential } = credentials;
+      credentials.launch.generalBrowser = launch.generalBrowser;
       await this.repointSpaceCredentials(auth, sessionId, credentials, recorded.unreadable);
       // R2 (session_credential_binding): re-entering `spawning` reset the binding to `pending`, which
       // cannot go `running`. Recorded from THIS run's resolution, after the
@@ -3401,6 +3418,7 @@ export class SpawnService {
         credentialHome ?? undefined,
         gitHubCredential ?? undefined,
         credentials.launch.credentialSources.github,
+        launch.generalBrowser,
       );
       Object.assign(env, harnessSurfaceEnv(launch));
       const envVarNames = Object.keys(env).sort();

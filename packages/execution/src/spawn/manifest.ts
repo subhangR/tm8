@@ -1,3 +1,4 @@
+import { type GeneralBrowserSurface } from './general-browser.js';
 import { buildManifestContext } from './context-audit.js';
 import { collapsedMemoryEntry, contextBudgetsFrom, contextIndexCandidates, contextIndexCaps, fitLaunchContextIndex, launchTaskSnapshots } from './context-index.js';
 import { computeEffectiveSkills } from './effective-skills.js';
@@ -262,6 +263,8 @@ function asAgentMode(value: string | null | undefined): AgentMode | null {
 
 /** The resolved launch posture — one persona, one request, three links. */
 export interface ResolvedLaunchConfig {
+  /** Trusted approved launch material only; never resolved from persona or task text. */
+  generalBrowser?: GeneralBrowserSurface | null;
   /**
    * Authorized references only; provider secrets never enter this object.
    *
@@ -1103,7 +1106,10 @@ export function buildAgentCommand(
     );
   }
 
-  if (raw !== 'claude') return raw;
+  if (raw !== 'claude') {
+    if (launch.generalBrowser) throw new SpawnError(`General browser blocked: MCP launch adapter unavailable for ${launch.agentTool}; use a configured Claude or Codex harness`, 'invalid_input');
+    return raw;
+  }
 
   const args: string[] = [];
   if (launch.permissionMode === 'bypassPermissions') {
@@ -1118,7 +1124,7 @@ export function buildAgentCommand(
   // (Claude Code takes a single `--settings`); each feature adds its own key.
   const settings: Record<string, unknown> = {};
   asMcpServers(launch.mcpServers);
-  args.push('--strict-mcp-config', '--mcp-config', shellQuote(JSON.stringify({mcpServers: connectorBridgeConfig(launch.mcpSelections)})));
+  args.push('--strict-mcp-config', '--mcp-config', shellQuote(JSON.stringify({mcpServers: agentMcpBridgeConfig(launch)})));
   if (launch.harnessSurface !== 'inherit') {
     // The Artifact half is env, not argv: see `harnessSurfaceEnv`. Resume
     // builds on this same base command, so these flags survive `--resume`.
@@ -1153,10 +1159,10 @@ export function buildCodexArgs(
   const args: string[] = [];
   asMcpServers(launch.mcpServers);
   args.push('-c', 'mcp_servers={}', '-c', 'features.apps=false', '-c', 'features.plugins=false');
-  for (const [name, config] of Object.entries(connectorBridgeConfig(launch.mcpSelections))) {
+  for (const [name, config] of Object.entries(agentMcpBridgeConfig(launch))) {
     args.push('-c', `mcp_servers.${name}.command=${JSON.stringify(config.command)}`);
     args.push('-c', `mcp_servers.${name}.args=${JSON.stringify(config.args)}`);
-    args.push('-c', `mcp_servers.${name}.env_vars=["TM8_AGENT_TOKEN","TM8_SESSION_ID","TM8_BASE_URL"]`);
+    args.push('-c', `mcp_servers.${name}.env_vars=${JSON.stringify(["TM8_AGENT_TOKEN", "TM8_SESSION_ID", "TM8_BASE_URL", ...(name === "browser" ? Object.keys(launch.generalBrowser?.descriptor.env ?? {}) : [])])}`);
   }
   if (launch.model) args.push('--model', launch.model);
 
@@ -1581,6 +1587,7 @@ export function composeEnv(
   gitHubCredential?: GitHubCredential,
   /** GitHub `member` fails closed against machine-wide gh/git fallback even with no row. */
   githubCredentialSource?: CredentialSource | null,
+  generalBrowser?: GeneralBrowserSurface | null,
 ): Record<string, string> {
   const env: Record<string, string> = {
     TM8_SESSION_ID: manifest.sessionId,
@@ -1593,6 +1600,11 @@ export function composeEnv(
     TM8_ACTOR_ID: manifest.agent.teamMemberId,
     TM8_TASK_IDS: manifest.tasks.map((t) => t.id).join(','),
   };
+  if (generalBrowser) {
+    for (const [key, value] of Object.entries(generalBrowser.descriptor.env)) {
+      if (key === 'TM8_GENERAL_BROWSER' || key === 'TM8_GENERAL_BROWSER_READONLY' || key.startsWith('TM8_BROWSER_')) env[key] = value;
+    }
+  }
   if (journalPath) env.TM8_JOURNAL_PATH = journalPath;
   if (agentToken) env.TM8_AGENT_TOKEN = agentToken;
 
@@ -2072,7 +2084,7 @@ export function composeManifest(input: ComposeManifestInput): Tm8Manifest {
       ? { sessionId: coordinatorSessionId, kind: resolveCoordinatorKind(context.parentKind) }
       : null,
     directive: null,
-    promptExtra: request.promptExtra?.trim() || null,
+    promptExtra: [request.promptExtra?.trim(), launch.generalBrowser?.instructions].filter(Boolean).join('\n\n') || null,
   });
   // The profile's budgets, each key replaced by this launch's override (§10 Q5.4).
   const budgets = input.contextIndex ? { ...contextBudgetsFrom(interactionProfile.snapshot), ...request.contextBudgets } : {};
@@ -2304,4 +2316,15 @@ export function connectorManifestRecord(
   const keys = assignMcpServerKeys(selections ?? []);
   return [...keys].map(([serverId, serverKey]) => ({ serverKey, serverId }))
     .sort((a, b) => (a.serverKey < b.serverKey ? -1 : a.serverKey > b.serverKey ? 1 : 0));
+}
+
+/** One approved descriptor map for worker harness command rendering. Values stay in private env. */
+export function agentMcpBridgeConfig(launch: Pick<ResolvedLaunchConfig, 'mcpSelections' | 'generalBrowser'>): Record<string, {command: string; args: string[]}> {
+  const configs = connectorBridgeConfig(launch.mcpSelections);
+  const browser = launch.generalBrowser?.descriptor;
+  if (browser) {
+    if (configs.browser) throw new Error('General browser blocked: MCP server key browser is already selected');
+    configs.browser = { command: browser.command, args: [...browser.args] };
+  }
+  return configs;
 }
