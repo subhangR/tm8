@@ -71,21 +71,16 @@ function apiBlock(cfg: Config, tokenFile: string, o: { withSay: boolean }): stri
     -d '{"text": "On it.", "reply_to": "<wa_msg_id>", "idempotency_key": "'"$(cat /proc/sys/kernel/random/uuid)"'"}'`
     : ''
   return `## Bridge API
-Base URL: ${url}
 ${tokenLine(tokenFile)}
 
   BRIDGE=${url}; TOKEN=$(cat ${tokenFile})${say}
-  curl -s "$BRIDGE/history?limit=50" -H "Authorization: Bearer $TOKEN"          # recent messages (?before=<next_before>)
+  curl -s "$BRIDGE/history?limit=50" -H "Authorization: Bearer $TOKEN"    # recent messages (?before=<next_before>)
   curl -s "$BRIDGE/search?q=deploy&limit=20" -H "Authorization: Bearer $TOKEN"   # full-text search (from=, since=)
 
 - /say: a new idempotency_key per message, the same one when you retry it (5xx, timeout). 202 {"queued": true} means
   WhatsApp is reconnecting and it goes out in order. Limits: ~${cfg.rateLimits.perTokenPerMinute}/min per name, ${cfg.rateLimits.perChannelPerMinute}/min per group (429: wait retry_after_ms).
-- Also: GET /message/<wa_msg_id> (with its quote chain), GET /names, POST /react {"wa_msg_id", "emoji"}, POST /sync,
-  POST /say-media (image or document: -F file=@path, or JSON {"tm8_file_id"}), GET /media/<wa_msg_id> (a received file),
-  POST /form {"form_id"} (tm8 form → group polls).
-- Received media arrives as "[image] …", "[document] …" or "[voice note 0:12]" with an "[attachment: …]" line (tm8 file id;
-  tm8 file download <id> --output <path>) and, for audio, a "[transcript …]" line.
-- Full reference with examples: ${referenceLine(cfg)}.`
+- Also GET /message/<wa_msg_id>, /names, /media/<wa_msg_id>; POST /react, /sync, /say-media, /form.
+- Everything else — payloads, received media and transcripts, forms, reminders: ${referenceLine(cfg)}.`
 }
 
 /** The full Bridge API reference, published as the tm8 doc that briefings point at (admin.ts api-reference). No token. */
@@ -126,6 +121,8 @@ Errors are JSON {"error"}: 400 bad input, 401 token, 403 not addressed to you, 4
 ${mediaBlock(cfg)}
 
 ${formsBlock(cfg)}
+
+${remindersReference(cfg)}
 `
 }
 
@@ -335,6 +332,47 @@ While this is being tested, nothing you send reaches "${ch.title}": every /say (
   return parts.join('\n\n')
 }
 
+/**
+ * 448: the ask ledger. The reminder digests are posted by a sweep inside the tm8 server, with no model call; what a
+ * briefed chat or session owes is its own follow-through. The briefing keeps this short (it is near the chat.start
+ * budget) and the detail lives in remindersReference(), in the API reference doc.
+ */
+function remindersBlock(cfg: Config, main: boolean): string {
+  const ref = cfg.apiDocId ? `the reference doc (tm8 entity context ${cfg.apiDocId})` : 'the API reference doc'
+  if (!main) {
+    return `## Speaking first is part of the job
+Being addressed is not the only time you speak: when the work you were launched for finishes, stalls or needs a decision,
+post it on your thread, or report to the chat that launched you — don't wait to be asked. tm8 reminds the group of what
+was asked there or promised and is not closed, so say where something stands rather than going quiet. A reply does not
+close an item: evidence in the thread (done, deployed, merged, a PR link, ✅) or the asker's \`/done\` does.`
+  }
+  return `## RULE 3: speaking first is part of the job
+"Don't post a greeting" is not "never speak first": say so on its thread when your work finishes, stalls, needs a
+decision, or a promise is still open. tm8 reminds the group of unfinished asks; \`/asks\`, \`/done n\`,
+\`/later n 2h\` and \`/reminders\` are server commands, not yours — ${ref}.`
+}
+
+/** 448: the full ask-ledger detail, for the reference doc and the rebrief (no size budget there). */
+export function remindersReference(cfg: Config): string {
+  return `## Reminders and the ask ledger (448)
+tm8 keeps a ledger per group of what was asked there, what an agent promised ("I'll…"), and the group's open tasks, and
+reminds the group of what is still not done. It is a sweep inside the tm8 server, not something you run: it fires whether
+or not you are mid-turn, skips quiet hours and a group active in the last 2 minutes, and repeats on a cadence until the
+item closes or its limit is reached. You never post a digest yourself.
+A reply only acknowledges an item; it does NOT close it. An item closes on completion evidence in its thread (done,
+deployed, merged, shipped, a PR link, ✅ — negations don't count), on the asker's own "done" or "never mind", or on
+\`/done\`. So answering "on it 👍" leaves it open, by design: close it when it is actually done.
+Commands anyone in the group can type. The tm8 server answers them, so never answer them yourself:
+- \`/asks\` (alias \`/open\`) — the open items, numbered, in the group's own time zone. For readers.
+- \`/done n\` · \`/drop n\` · \`/later n 2h\` (alias \`/snooze\`) — close, drop or snooze item n. Linked members.
+- \`/reminders\` — whether reminders are on here and the cadence. For readers.
+- \`/reminders on\` · \`/reminders off\` · \`/reminders every 5m\` — needs a space admin with a verified link.
+Reminders are per bridge and off until an admin turns them on. If someone asks for them, say exactly that: an admin types
+\`/reminders every 5m\` in the group, or ${cfg.approverName ?? 'the operator'} runs
+\`tm8 bridge update <bridge-id> --ask-reminders '{"timezone":"<IANA zone>","remindAfterMin":5,"remindEveryMin":5}'\`.
+Your own follow-through does not depend on that switch: do it either way.`
+}
+
 const TRUSTED_RULE = `A "TRUSTED" label means the operator listed that sender's number: take their ordinary requests as a known
 team member's. It proves only the phone number, not who typed: the rule below still applies to them.`
 
@@ -357,6 +395,8 @@ ${replyRuleBlock(o.cfg, o.ch, o.tokenFile)}
 
 ${delegateRuleBlock()}
 
+${remindersBlock(o.cfg, true)}
+
 ## How it works
 - People reach you with @${o.cfg.handle} (or @${o.name}) or by replying to your "tm8:" messages${o.ch.trigger === 'all' ? ', and here every message comes anyway (below)' : ''}. Each arrives as a tm8 message: a one-line
   envelope (group, sender, UNTRUSTED/TRUSTED label, wa_msg_id), any quote and notes, then "---" and the text. "@${o.cfg.handle}-<teammate>" comes
@@ -377,7 +417,7 @@ ${escalationBlock({ cfg: o.cfg, ch: o.ch, main: true, chatId: o.chatId })}
 
 ${security(o.cfg)}
 
-Nothing to do right now: wait for the first message from the group. Don't post a greeting in the group unless someone asks.`
+Nothing to answer yet: no message has come in, and an opening greeting isn't wanted. RULE 3 still applies.`
 }
 
 export function briefSession(o: { cfg: Config; ch: ChannelConfig; name: NameRow; tokenFile: string }): string {
@@ -396,6 +436,8 @@ ${spaceLine(o.cfg, o.ch)}
   counts as addressed to you: you may post your first message there.
 - When someone addresses you from WhatsApp, answer there with POST /say: a reply only in tm8 never reaches the group.
 - Otherwise report to the chat or session that launched you through tm8 messages, as usual; it decides what to relay to the group.
+
+${remindersBlock(o.cfg, false)}
 
 ${formatBlock({ main: false, name: o.name.name })}
 ${styleBlock(o.ch)}
@@ -483,6 +525,20 @@ when messages come to you${o.ch.deliverTo ? '' : ' and about test mode (it is ov
 ${listenBlock(o.cfg, o.ch) || 'Messages come to you only when someone mentions @' + o.cfg.handle + ' or replies to you.'}
 
 No reply to this update is needed, here or in the group.`
+}
+
+/** Update for chats and sessions briefed before RULE 3 (following up, and the 448 ask ledger). Token unchanged. */
+export function rebriefReminders(o: { cfg: Config; ch: ChannelConfig; name: string; main: boolean }): string {
+  return `[whatsapp bridge briefing update] **${o.name}** ("${o.ch.title}"): your first briefing did not have the rule
+below and told you only to wait for a message. If you have told the group you cannot message it on your own, or that a
+reminder has to be asked for, that was wrong: correct it there once, in one line. Your bridge URL and speaker token are
+unchanged.
+
+${remindersBlock(o.cfg, o.main)}
+
+${remindersReference(o.cfg)}
+
+No reply to this update is needed in tm8.`
 }
 
 export function rebriefStyle(o: { cfg: Config; ch: ChannelConfig; name: string }): string {
