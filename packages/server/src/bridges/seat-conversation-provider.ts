@@ -44,7 +44,7 @@ export function createSeatAgentConversations(d: SeatConversationProviderDeps): B
         return new SeatChangeFlow({ env: d.env, ownerId: context.memberId, taskId: context.taskId,
           browserSessionId: runtime.browserSessionId, origin: SEAT_ORIGIN, browser, bridge, approvalVerifier: d.asks,
           ...(privateCapture ? { handoff: privateCapture.port, handoffOrigin: privateCapture.origin } : {}),
-          now: d.now, discardTaskValues: () => values.discardTask(context.taskId),
+          now: d.now, discardTaskValues: () => { values.discardTask(context.taskId); },
           terminalNotice: async text => {
             if (!seatAgentEnabled(d.env) || !await bound()) return;
             const notice = await postBridgeNotice(d.db, { bridgeId: context.bridgeId, text,

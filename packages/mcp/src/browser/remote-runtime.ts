@@ -19,7 +19,7 @@ export interface RemoteContext {
   routeWebSocket(pattern: string, handler: (route: any) => void): Promise<void>;
   on(event: string, listener: (...args: any[]) => void): unknown;
 }
-export interface RemoteConnection { newContext(options: Record<string, unknown>): Promise<RemoteContext> }
+export interface RemoteConnection { close(): Promise<void>; newContext(options: Record<string, unknown>): Promise<RemoteContext> }
 export interface RemoteBrowserRuntimeOptions {
   env: NodeJS.ProcessEnv;
   binding: RemoteBrowserBinding;
@@ -46,13 +46,26 @@ function publicOrigin(raw: string): string {
 }
 export async function createRemoteBrowserRuntime(options: RemoteBrowserRuntimeOptions): Promise<UpstreamMcp & { close(): Promise<void> }> {
   let context: RemoteContext | undefined;
+  let connection: RemoteConnection | undefined;
+  let closing: Promise<void> | undefined;
   let closed = false;
   let tail = Promise.resolve();
   const binding = Object.freeze({ ...options.binding });
   const origins = new Set(options.publicOrigins.map(publicOrigin));
   const active = async () => !closed && options.env.TM8_GENERAL_BROWSER === '1'
     && options.env.TM8_GENERAL_BROWSER_READONLY === '1' && await options.authorizeBinding(binding);
-  const close = async () => { if (!closed) { closed = true; await context?.close(); } };
+  const close = async () => {
+    if (closing) return closing;
+    closed = true;
+    closing = (async () => {
+      let failed = false;
+      try { await context?.close(); } catch { failed = true; }
+      // connectOverCDP Browser.close disconnects this connection after owned context cleanup.
+      try { await connection?.close(); } catch { failed = true; }
+      if (failed) throw new Error('Remote browser cleanup unavailable');
+    })();
+    return closing;
+  };
   try {
     if (!binding.ownerId || !binding.sessionId || binding.taskId !== options.policy.taskId
       || options.publicEgressEnforced !== true || options.policy.storageStatePath || options.policy.allowDataUrls || !origins.size || !await active()) throw new Error();
@@ -66,7 +79,7 @@ export async function createRemoteBrowserRuntime(options: RemoteBrowserRuntimeOp
       const { chromium } = await import(moduleName);
       return chromium.connectOverCDP(url, opts);
     });
-    const browser = await connect(endpoint.href, { headers: { ...options.endpoint.headers }, timeout: 15000 });
+    const browser = connection = await connect(endpoint.href, { headers: { ...options.endpoint.headers }, timeout: 15000 });
     // Stock Steel exposes a default context. Never inspect, reuse or close it.
     const owned: RemoteContext = await browser.newContext({ acceptDownloads: false, serviceWorkers: 'block', permissions: [], javaScriptEnabled: false });
     context = owned;

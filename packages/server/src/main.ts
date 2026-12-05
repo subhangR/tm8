@@ -178,9 +178,13 @@ export type ChatBootstrapFactory = (ctx: {
   baseUrl: string;
   nodeId: string;
   onCleanupFailure?: ChatHarnessComposition['onCleanupFailure'];
+  generalBrowser?: ChatHarnessComposition['generalBrowser'];
 }) => ChatBootstrapOptions;
 
 export interface BootstrapOptions {
+  readonly generalBrowserProvider?: import('@tm8/execution').GeneralBrowserLaunchProvider;
+  /** Authenticated remote browser launch provider; absent stays off for every chat origin. */
+  readonly generalBrowser?: ChatHarnessComposition['generalBrowser'];
   /** Reviewed, authenticated fixture browser capability for every WhatsApp session. Absent stays off. */
   readonly browserConversations?: BridgeBrowserConversations;
   readonly config?: ServerConfig;
@@ -382,6 +386,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
    */
   const execution = db
     ? createExecutionRuntime({
+        generalBrowserProvider: opts.generalBrowserProvider,
         db,
         config,
         dataDir,
@@ -425,7 +430,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     db && opts.chat
       ? typeof opts.chat === 'function'
         ? opts.chat({ db, dataDir, baseUrl: `http://127.0.0.1:${config.port}`, nodeId: desktopNodeId(dataDir),
-            onCleanupFailure: chatCleanupRetries.schedule })
+            onCleanupFailure: chatCleanupRetries.schedule, generalBrowser: opts.generalBrowser })
         : opts.chat
       : undefined;
   // Lease-critical chat writes get their own two connections (see

@@ -38,6 +38,7 @@ import {
   PromptSettlementWaiter,
   readSessionTranscript,
   knownAgentConfigDirs,
+  type GeneralBrowserLaunchProvider,
   type SessionHomeFacts,
   type SessionHomeOwnerFacts,
   type SessionHomeRetention,
@@ -1956,6 +1957,7 @@ export function resolveTerminalCap(env: NodeJS.ProcessEnv = process.env): number
 }
 
 export interface ExecutionRuntimeDeps {
+  generalBrowserProvider?: GeneralBrowserLaunchProvider;
   db: Db;
   config: ServerConfig;
   logger?: Logger;
@@ -2103,6 +2105,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
 
   const mcpBindings = new McpSessionBindings(deps.db);
   spawnService = new SpawnService({
+    generalBrowserProvider: deps.generalBrowserProvider,
     mcpBindings: { bind: (auth, input) => mcpBindings.bind(auth as McpBindingClaims, input) },
     graph,
     pty,
@@ -2349,6 +2352,7 @@ export function registerExecutionHandlers(
   deps: {
     db: Db;
     pty: PtyHostService;
+    generalBrowserProvider?: GeneralBrowserLaunchProvider;
     config: ServerConfig;
     logger?: Logger;
     dataDir?: string;
@@ -2360,6 +2364,7 @@ export function registerExecutionHandlers(
   const worktrees = resolveWorktreeManager(deps.dataDir, deps.logger ?? createSpawnLogger());
   const mcpBindings = new McpSessionBindings(deps.db);
   const spawnService = new SpawnService({
+    generalBrowserProvider: deps.generalBrowserProvider,
     mcpBindings: { bind: (auth, input) => mcpBindings.bind(auth as McpBindingClaims, input) },
     graph,
     pty: deps.pty,

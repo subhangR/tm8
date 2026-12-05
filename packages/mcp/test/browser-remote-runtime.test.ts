@@ -33,7 +33,7 @@ describe('rootless remote read-only runtime', () => {
     expect(JSON.stringify(result)).toContain('untrusted_web_content');
     await runtime.close(); await runtime.close();
     expect(f.context.close).toHaveBeenCalledTimes(1);
-    expect(f.browser.contexts).not.toHaveBeenCalled(); expect(f.browser.close).not.toHaveBeenCalled();
+    expect(f.browser.contexts).not.toHaveBeenCalled(); expect(f.browser.close).toHaveBeenCalledTimes(1);
   });
   it('blocks mutation, raw input, credentials, queries, off-origin and recorder leaks', async () => {
     const f = fixture(); const record = vi.spyOn(f.options.recorder, 'write'); const runtime = await createRemoteBrowserRuntime(f.options);
@@ -56,4 +56,14 @@ describe('rootless remote read-only runtime', () => {
     }
     await runtime.close();
   });
+  it('disconnects even when context cleanup or setup fails', async () => {
+    const f=fixture(); f.context.close.mockRejectedValue(new Error('private diagnostic'));
+    const runtime=await createRemoteBrowserRuntime(f.options);
+    await expect(runtime.close()).rejects.toThrow('Remote browser cleanup unavailable');
+    expect(f.browser.close).toHaveBeenCalledTimes(1);
+    const g=fixture(); g.browser.newContext.mockRejectedValue(new Error('private diagnostic'));
+    await expect(createRemoteBrowserRuntime(g.options)).rejects.toThrow(/^Remote browser unavailable$/);
+    expect(g.browser.close).toHaveBeenCalledTimes(1);
+  });
+
 });

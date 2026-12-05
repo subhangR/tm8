@@ -1,6 +1,21 @@
 # WhatsApp seat-change agent requirements
 
-Status: requirements and implementation plan; draft, default off. Task: 01a246c9-b531-7592-879a-e4ee27edbc91. Owner: Tharak. This work authorizes fixture development, not live activation.
+Status: implementation and release requirements; default off; general live proof pending. Task: 01a246c9-b531-7592-879a-e4ee27edbc91. Owner: Tharak. This work authorizes development and independent review. Tharak alone merges, restarts and activates reviewed flags.
+
+## General browser is the primary deliverable (19:45 scope update)
+
+Every tm8 agent, task session and supported chat harness must have the same authorized browser capability regardless of domain or chat provider. WhatsApp must receive the result, safe screenshot, merchant-issued QR/link, and any choice/approval through its existing checked reply/file and bridge-ask routes. Seat change is one domain flow above this runtime. No hardcoded booking, bridge, owner, task or conversation grants authority.
+
+The selected architecture is Steel Browser on separate approved infrastructure, driven by a guarded Playwright-core CDP client. Production does not install or launch Chromium and needs no root for this connection. There is no local-browser fallback. The service requires an authenticated TLS gateway, enforced public DNS/egress policy, bounded leases and server-side cleanup. Rootless client operation does not establish rootless service provisioning. No service or infrastructure is started by this work.
+
+The implemented general staging capability exposes public HTTPS navigation, fenced snapshots, safe screenshots and close. It disables JavaScript and arbitrary actions; accounts, clicks, form entry, payment execution and secure capture are not implemented by that adapter. Existing fixture action contracts remain on the seat flow. This limitation is an explicit open requirement against the user's requested any-domain task completion; passing read-only tests does not satisfy general mutation readiness.
+
+Trusted launch composition must bind owner/session/task and approved hosts, pin private configuration bytes, and reauthorize the live service lease before every tool and network request. Both general flags default off. The approved profile/connector policy remains in force on spawn, resume and chat turns. Missing configuration produces one exact blocker and one actionable merchant/manual fallback, never a sequence of requests for secrets or root access.
+
+Passport/ID/card/OTP/password values must never be requested or consumed in chat. Retire legacy open one-time asks without consuming their values. Use only an existing authenticated task-scoped secure no-save capture link; if unavailable, say that this capture capability is missing. The no-save store alone is not a capture page. Do not enable vault access. A merchant payment QR/link may be returned after exact user approval when actually provided by the merchant; do not invent a payment service or claim a saved card exists.
+
+Release gate: a real approved non-airline read-only staging run against https://example.com/ must produce a guarded title/snapshot, PNG and receipt, with cleanup evidence. Mock Page/CDP tests are insufficient. No approved endpoint exists in the current evidence. Concrete image/ports/resources and the probe command are in [general-browser-runtime.md](general-browser-runtime.md). No new container, install, infrastructure or spend is authorized without Tharak's approval. Code and CI must pass independent review before READY FOR REVIEW; general readiness also requires this real proof.
+
 
 ## Goal and first request
 
@@ -46,7 +61,7 @@ Progress notices precede long work; avoid repeated “still working” spam. Exi
 
 ## Enablement matrix
 
-| Capability | This draft / tests | Live after explicit owner activation |
+| Capability | This implementation / tests | Live after explicit owner activation |
 | --- | --- | --- |
 | Requirements and C0 intent/questions | Enabled in fixture tests | Feature flag and reviewed bridge binding required |
 | Browser read/fill and seat-map extraction | Local synthetic fixture only, default off | Blocked until approved isolation, egress and real-site adapter are proven |
@@ -58,7 +73,7 @@ Progress notices precede long work; avoid repeated “still working” spam. Exi
 | Payments | User handoff simulation only; no agent Pay | No spend without Tharak's explicit yes for exact action; private user payment |
 | Vault / stored cards | Off | Off; outside this task |
 | Reminders/nudges | Existing ask lifecycle only | Existing configuration owner; no duplicate work |
-| Deploy / restart / merge | Never performed | Tharak decides separately; draft PR only |
+| Deploy / restart / merge | Never performed | READY FOR REVIEW after the stated gates; Tharak merges/restarts |
 
 Proposed wiring gates: `TM8_BROWSE_CHAT=1`, `TM8_WHATSAPP_SEAT_AGENT=1`, `TM8_BROWSE_MODE=fixture` and existing `TM8_BRIDGE_ASKS=1` all required for a fixture route. No new flag is set in shared configuration. Unknown values fail closed. The deliverable is real runtime plumbing exercised against a fixture, not a claim that today's host can safely access a real airline.
 
@@ -93,7 +108,7 @@ Validation must report actual command, count and fixture/browser mode. A fake po
 
 Current B1/B5 owner authentication, host sandbox and private observation isolation are incomplete. The existing Chromium driver refuses launch on hosts that cannot prove the namespace sandbox; keep this behavior. Airline selectors, seat geometry, session challenges, payment redirects and fee rules can change. Live origin/selectors must be reviewed against the current airline site only in a separately authorized session. Duplicate/uncertain mutations and stale prices are user-impacting risks; use fresh reviews, single-use tokens and read-only reconciliation. Screenshots can disclose booking information; prefer bounded redacted evidence. Sender binding alone is insufficient for private capture.
 
-A human must review the draft, fixture evidence, authorization/egress design, private UI and host proof before live activation. This build does not clear those gates. Do not promise this particular booking will be handled before departure until those prerequisites are met; send a clear blocked/handoff outcome so Tharak can handle it himself.
+A human must review the implementation, fixture evidence, authorization/egress design, private UI and host proof before live activation. This build does not clear those gates. Do not promise this particular booking will be handled before departure until those prerequisites are met; send a clear blocked/handoff outcome so Tharak can handle it himself.
 
 ## Milestone log
 
@@ -101,4 +116,19 @@ A human must review the draft, fixture evidence, authorization/egress design, pr
 - M1: requirements published to tm8 and draft PR before implementation.
 - M2: parallel, separate ownership for seat browser adapter and WhatsApp adapter; controller/integration owned by parent session.
 - M3: targeted fixture verification and safety review, exact evidence recorded on task.
-- M4: draft handoff, all flags off; no merge, deploy, restart or real airline interaction.
+- M4: fixture controller/browser/bridge composed with exact canonical approvals, all flags off.
+- M5: independent seat/privacy/reminders review; general remote read-only runtime, private CLI and channel-neutral launch integration.
+- M6: general real staging proof, final independent review and green CI remain release gates; no merge/deploy/restart/live airline interaction.
+
+
+## Additional general acceptance cases
+
+| Case | Trigger | Required outcome |
+| --- | --- | --- |
+| G01 | Both general flags absent or a trusted provider missing | No browser descriptor, connection or implicit local launch; a precise blocker if activation was requested |
+| G02 | Spawn, resume, Claude chat, Codex chat, WhatsApp-origin task | Fresh trusted owner/task/session host binding, existing connector authorization preserved, guarded tools and concise result guidance |
+| G03 | Changed private config, wrong owner/task/session/host or revoked lease | Refuse before CDP attach/tool/network dispatch; no credential in argv, prompt, errors or evidence |
+| G04 | POST, raw input, query credentials, off-origin request, WebSocket, download or private-input page | Refuse/suppress observation before recording; no secret or arbitrary file upload |
+| G05 | Context creation/cleanup fails, repeated close | Always disconnect owned connection; cleanup failure remains visible, never false success |
+| G06 | Approved real public non-airline staging site | Actual CDP snapshot/title and PNG receipt, bounded context and service lease teardown; record actual command/target/SHA and independent review |
+| G07 | Account input or merchant payment required | Only a proven secure no-save handoff or merchant QR/link; fresh exact approval, no chat capture/vault enablement or invented capability |
