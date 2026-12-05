@@ -35,6 +35,7 @@ export class BrowserSessions {
     if (this.#dirty) refuse("isolation_unavailable");
     assertCurrent(this.authority, scope);
     const key = this.#key(scope);
+    const born = this.now();
     if (this.#sessions.has(key) || this.#opening.has(key))
       refuse("outside_task");
     this.#cancelled.delete(key);
@@ -47,7 +48,8 @@ export class BrowserSessions {
     }
     try {
       assertCurrent(this.authority, scope);
-      if (this.#cancelled.has(key)) refuse("revoked");
+      if (this.#cancelled.has(key) || this.now() - born >= LIMITS.sessionMs)
+        refuse("revoked");
     } catch (e) {
       try {
         await this.revoke(scope);
@@ -63,7 +65,7 @@ export class BrowserSessions {
     this.#sessions.set(key, {
       browser,
       scope: structuredClone(scope),
-      born: this.now(),
+      born,
       used: this.now(),
     });
     this.#timer ??= setInterval(() => {

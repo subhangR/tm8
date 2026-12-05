@@ -185,3 +185,25 @@ describe("session cancellation during startup", () => {
     expect(launch).toHaveBeenCalledTimes(1);
   });
 });
+describe("startup counts toward hard lifetime", () => {
+  it("destroys a late startup rather than extending the twenty-minute deadline", async () => {
+    let now = 0;
+    let resolve!: (browser: DisposableBrowser) => void;
+    const browser = fakeBrowser();
+    const pending = new Promise<DisposableBrowser>((r) => {
+      resolve = r;
+    });
+    const service = new BrowserSessions(
+      { kind: "local-disposable", launch: () => pending },
+      { current: () => scope },
+      async () => {},
+      { TM8_BROWSE_MODE: "fixture" },
+      () => now,
+    );
+    const opening = service.open(scope, "fixture");
+    now = LIMITS.sessionMs;
+    resolve(browser);
+    await expect(opening).rejects.toThrow("revoked");
+    expect(browser.close).toHaveBeenCalledTimes(1);
+  });
+});
