@@ -1,3 +1,4 @@
+import { createConfiguredGeneralBrowserProviders } from './bridges/general-browser-provider.js';
 import { seatAgentEnabled } from '@tm8/contract';
 import type { BridgeBrowserConversations } from './bridges/browser-conversations.js';
 import { ToolRuntime } from './tools/runtime.js';
@@ -336,6 +337,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     );
   }
   const dataDir = config.dataDir ?? resolveServerDataDir();
+  const configuredBrowser = db ? await createConfiguredGeneralBrowserProviders({env:process.env,dataDir,db}) : null;
   const fileMaxSizeBytes = config.fileMaxSizeBytes ?? FILE_MAX_SIZE_BYTES_DEFAULT;
   const owner = db ? createLoopbackOwnerResolver(db) : undefined;
   const blobStore = db ? createW2BlobStore({ dataDir, maxSizeBytes: fileMaxSizeBytes }) : undefined;
@@ -386,7 +388,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
    */
   const execution = db
     ? createExecutionRuntime({
-        generalBrowserProvider: opts.generalBrowserProvider,
+        generalBrowserProvider: opts.generalBrowserProvider ?? configuredBrowser?.worker,
+        onBrowserSessionEnd: configuredBrowser?.releaseSession,
         db,
         config,
         dataDir,
@@ -430,7 +433,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     db && opts.chat
       ? typeof opts.chat === 'function'
         ? opts.chat({ db, dataDir, baseUrl: `http://127.0.0.1:${config.port}`, nodeId: desktopNodeId(dataDir),
-            onCleanupFailure: chatCleanupRetries.schedule, generalBrowser: opts.generalBrowser })
+            onCleanupFailure: chatCleanupRetries.schedule, generalBrowser: opts.generalBrowser ?? configuredBrowser?.chat })
         : opts.chat
       : undefined;
   // Lease-critical chat writes get their own two connections (see
@@ -1648,6 +1651,12 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     });
   }
 
+  if (configuredBrowser) {
+    const closeServer = server.close.bind(server);
+    (server as {close:FacadeServer['close']}).close = async () => {
+      try { await configuredBrowser.close(); } finally { await closeServer(); }
+    };
+  }
   if (opts.browserConversations) {
     const closeServer = server.close.bind(server);
     (server as { close: FacadeServer['close'] }).close = async () => {
