@@ -87,6 +87,7 @@ export function generalBrowserSurface(input: GeneralBrowserSurfaceInput): Genera
         TM8_BROWSER_CONFIG_PATH: input.configPath,
         TM8_BROWSER_CONFIG_SHA256: input.configSha256.toLowerCase(),
         TM8_BROWSER_TASK_ID: binding.taskId,
+        TM8_BROWSER_ALLOWED_HOSTS: JSON.stringify(binding.allowedHosts),
         TM8_BROWSER_SESSION_ID: binding.sessionId,
         TM8_BROWSER_OWNER_ID: binding.ownerId,
       },

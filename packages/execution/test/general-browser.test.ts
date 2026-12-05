@@ -37,6 +37,7 @@ describe('general browser launch boundary', () => {
     expect(JSON.stringify(surface.descriptor.args)).not.toContain(approved.configPath);
     expect(surface.instructions).not.toContain(approved.configPath);
     expect(surface.descriptor.env.TM8_BROWSER_TASK_ID).toBe(taskId);
+    expect(JSON.parse(surface.descriptor.env.TM8_BROWSER_ALLOWED_HOSTS!)).toEqual(binding.allowedHosts);
     expect(surface.descriptor.env.TM8_BROWSER_OWNER_ID).toBe(ownerId);
     const commandConfig = agentMcpBridgeConfig({ generalBrowser: surface });
     expect(commandConfig.browser.args).toEqual(surface.descriptor.args);
