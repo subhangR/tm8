@@ -44,6 +44,12 @@ proof is **BLOCKED-EXT (host root)**. The mother reports
 `uid_map`, which prevents Chromium's sandbox starting without host root support.
 B4 attributes that host diagnosis to the mother; it did not change host policy.
 
+After these runs, B4 merged B2 `ad2643bd9` via `60473b16c`. The delta from
+the tested B2 `e890993a7` contains only default-off configuration registry metadata
+(`c0870d1d3`) and B2 evidence documentation; `packages/browse/src` is identical.
+No test rerun or second browser launch was needed for that metadata/docs merge.
+B2 owns its separate 198/198 configuration-test receipt.
+
 ## Findings and owner reruns
 
 | Finding / B1 row | Repro / expected / initial actual | Owner fix | Independent rerun |
