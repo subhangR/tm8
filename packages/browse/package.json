@@ -8,11 +8,11 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "default": "./src/index.ts"
+      "default": "./dist/index.js"
     },
     "./contract": {
       "types": "./dist/contract.d.ts",
-      "default": "./src/contract.ts"
+      "default": "./dist/contract.js"
     }
   },
   "scripts": {
