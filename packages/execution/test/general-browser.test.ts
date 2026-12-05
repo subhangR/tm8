@@ -107,7 +107,10 @@ describe('session-scoped simple browser launch', () => {
     expect(generalBrowserSurface({ ...simple, taskIds: ['not-a-task'] })!.descriptor.env.TM8_BROWSER_TASK_ID).toBeUndefined();
   });
   it('rejects missing authenticated identity and unsafe executable paths', () => {
-    expect(() => generalBrowserSurface({ ...simple, ownerId: '' })).toThrow('authenticated session');
+    for (const invalid of ['', '   ', 'owner\nprivate', 'owner\x7f', 'a'.repeat(201)]) {
+      expect(() => generalBrowserSurface({ ...simple, ownerId: invalid })).toThrow('authenticated session');
+    }
+    expect(generalBrowserSurface({ ...simple, ownerId: 'local-owner' })!.descriptor.env.TM8_BROWSER_OWNER_ID).toBe('local-owner');
     expect(() => generalBrowserSurface({ ...simple, sessionId: '' })).toThrow('authenticated session');
     expect(() => generalBrowserSurface({ ...simple, env: { ...simple.env, TM8_BROWSER_EXECUTABLE_PATH: 'relative' } })).toThrow('absolute');
     expect(() => generalBrowserSurface({ ...simple, env: { ...simple.env, TM8_BROWSER_EXECUTABLE_PATH: '/a\nprivate' } })).toThrow('absolute');
@@ -122,6 +125,7 @@ describe('session-scoped simple browser launch', () => {
       expect(surface!.descriptor.env.TM8_BROWSER_OWNER_ID).toBe(ownerId);
       expect(surface!.descriptor.env.TM8_BROWSER_TASK_ID).toBeUndefined();
     }
+    expect((await prepareGeneralBrowserSurface(provider, { identityId: 'local-owner' }, context, simple.env))!.descriptor.env.TM8_BROWSER_OWNER_ID).toBe('local-owner');
     await expect(prepareGeneralBrowserSurface(provider, { actorId: ownerId }, context, simple.env)).rejects.toThrow('authenticated session');
     expect(generalBrowserSurface({ ...simple, env: { TM8_BROWSER_SIMPLE: 'true' } })).toBeNull();
   });
