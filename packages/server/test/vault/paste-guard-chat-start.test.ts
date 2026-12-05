@@ -87,7 +87,7 @@ describe('chat.start with the paste guard on', () => {
     expect(leaks(String(stored.body), github())).toBe(false);
     expect(stored.body).toBe(guard.redact(body).text);
     // The chat takes its default title from the redacted body: a title cut from the raw body could keep part of it.
-    expect(stored.title).toBeNull();
+    expect(stored.title).toBe('deploy with [redacted:github_token]');
     expect(String(stored.body).includes('[redacted:github_token]')).toBe(true);
     expect(result.warnings?.[0]?.code).toBe(VAULT_PASTE_WARNING_CODE);
     expect(leaks(JSON.stringify(result), github())).toBe(false);
