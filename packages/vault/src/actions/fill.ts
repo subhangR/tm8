@@ -6,7 +6,7 @@ import { normalizeOrigin } from '../origin/normalize.js';
 import { SecretMaterial } from '../secret-material.js';
 import type { FillOutcome, MaskedScreenshot } from '../types.js';
 import {
-  alert, approvalRequested, audit, consumeApproval, exactOrigin, hashIntent, liveGrants, liveItem,
+  alert, approvalRequested, audit, auditReservation, consumeApproval, exactOrigin, hashIntent, liveGrants, liveItem,
   lookalike, metadataText, originParams, refuseCanaryInput, replay, requestApproval, reserve,
   storedResult, transaction, usableApproval, useParams, type ActionIntent,
 } from './common.js';
@@ -61,26 +61,31 @@ export const fill: VaultHandler<'vault.fill'> = async (ctx, { params, input }) =
     const approvals = [originApproval, useApproval].filter((row): row is ApprovalRecord => row !== null);
     const secret = await tx.items.currentSecret(item.id);
     if (!secret) throw VaultError.reason('vault_unavailable');
-    const already = await reserve(tx, ctx, item, intent, { origin, submit: input.submit }, approvals[0]?.id ?? null);
+    const already = await reserve(tx, ctx, intent, approvals[0]?.id ?? null);
     if (already) return { result: storedResult('vault.fill', already) };
     if (constrained) {
       const result: VaultFillResult = { state: 'refused', operationId: input.operationId, itemId: item.id,
         code: 'grant_constraint', observedOrigin: null, screenshot: null };
       await tx.operations.complete(input.operationId, { state: 'refused', result });
+      await auditReservation(tx, ctx, item, intent, { origin, submit: input.submit });
       await audit(tx, ctx, 'fill.refused', item, { operationId: input.operationId, origin, code: result.code, attempted: false });
       return { result };
     }
     if (needOrigin || (needUse && useApproval === null)) {
       const kind = needOrigin ? 'new_origin' : 'use';
       const requested = await requestApproval(tx, ctx, item, kind, needOrigin ? originBound : useBound,
-        { purpose: input.purpose, lookalike: needOrigin ? lookalike(origin, item) : [], operationId: input.operationId });
+        { purpose: input.purpose, lookalike: needOrigin ? lookalike(origin, item) : [], operationId: input.operationId, deferAudit: true });
       const result: VaultFillResult = { state: 'approval_required', operationId: input.operationId, itemId: item.id,
         approvalId: requested.approval.id, approvalKind: kind, origin, lookalike: requested.approval.lookalike };
       await tx.operations.complete(input.operationId, { state: 'approval_required', result, approvalId: requested.approval.id });
+      await auditReservation(tx, ctx, item, intent, { origin, submit: input.submit });
+      if (requested.created) await audit(tx, ctx, 'approval.requested', item, { approvalId: requested.approval.id, kind, intentHash: requested.approval.intentHash });
       await audit(tx, ctx, 'fill.refused', item, { operationId: input.operationId, origin, code: 'approval_required', attempted: false });
       return { result, requested: requested.created ? requested.approval : undefined, item };
     }
-    for (const approval of approvals) await consumeApproval(tx, ctx, item, approval, input.operationId);
+    for (const approval of approvals) await consumeApproval(tx, ctx, item, approval, input.operationId, true);
+    await auditReservation(tx, ctx, item, intent, { origin, submit: input.submit });
+    for (const approval of approvals) await audit(tx, ctx, 'approval.consumed', item, { approvalId: approval.id, operationId: input.operationId });
     return { item, secret, origin };
   });
   if ('result' in prepared && prepared.result) {

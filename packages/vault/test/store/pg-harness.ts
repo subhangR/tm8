@@ -9,7 +9,7 @@ import { FixedClock, T0 } from '../support/kit.js';
 import type { StoreHarness } from '../support/store-conformance.js';
 
 const run = promisify(execFile);
-export const PG_REASON = 'TM8_VAULT_PG_URL is unset; requires an isolated PG16 scratch cluster on 127.0.0.1:55400-55499';
+export const PG_REASON = 'TM8_VAULT_PG_URL is unset; requires an isolated PG16 scratch cluster on 127.0.0.1:55400-55499 or 55531-55537';
 export const PG_ENABLED = Boolean(process.env.TM8_VAULT_PG_URL);
 // Review F06: on a GitHub runner the database security suites are a release gate. Without a
 // scratch cluster they fail to load there, instead of warning and skipping.
@@ -27,7 +27,7 @@ export const ENSURE_APP_ROLE = "do $$ begin if not exists (select 1 from pg_role
 
 export function scratchUrl(): URL {
   const url = new URL(process.env.TM8_VAULT_PG_URL!);
-  if (url.hostname !== '127.0.0.1' || !/^554\d\d$/.test(url.port) || !['postgres:','postgresql:'].includes(url.protocol)) {
+  if (url.hostname !== '127.0.0.1' || !/^(554\d\d|5553[1-7])$/.test(url.port) || !['postgres:','postgresql:'].includes(url.protocol)) {
     throw new Error('vault pg tests: unsafe scratch database address');
   }
   return url;

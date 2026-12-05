@@ -1,5 +1,9 @@
 # Secure Vault: deploy, verify and roll back
 
+See [operator procedures](RUNBOOK-OPERATIONS.md) for proposed rotation, restore,
+audit review and host-separation procedures, including their open implementation
+and verification requirements.
+
 Open this runbook before deploying a tm8 build that contains the Secure Vault
 (task `01a1fa87`), before rolling one back, and before anyone turns the vault on.
 The isolated browser worker has its own runbook: [fill-worker/README.md](fill-worker/README.md).

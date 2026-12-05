@@ -1,0 +1,144 @@
+# When to use: review/adopt the proposed vault security gate after workflow authorization.
+# Summary: hosted-runner PG16, browser, permissions, migrations, generated and leak gates.
+# PROPOSAL ONLY. Do not install under .github/workflows with the current token.
+# 2026-12-05 gh auth status: scopes 'gist', 'read:org', 'repo'; workflow absent.
+# Uses hosted ephemeral runners only. Never execute this job on the production host.
+# Before activation: pin reviewed action SHAs, agree runner/browser downloads, run
+# once on a draft PR, and add this result to the repository's stable merge gate.
+name: vault-security
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vault-security-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  vault-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tm8
+          POSTGRES_PASSWORD: fixture-only-ci-password
+          POSTGRES_DB: postgres
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U tm8 -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      CI: 'true'
+      # The test harness refuses ports outside its explicit scratch range.
+      TM8_VAULT_PG_URL: postgres://tm8:fixture-only-ci-password@127.0.0.1:55432/postgres
+      TM8_MIGRATION_DATABASE_URL: postgres://tm8:fixture-only-ci-password@127.0.0.1:55432/postgres
+      TM8_VAULT_BROWSER_E2E: '1'
+      PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright
+      TMPDIR: /dev/shm
+      # No vault mode/paste guard or cloud credentials are injected at job scope.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/tm8-setup
+        # The clean migration gate must create its own roles, without pre-creation.
+        with:
+          postgres: 'false'
+      - name: Prepare isolated evidence directory
+        run: mkdir -p "$RUNNER_TEMP/vault-evidence"
+      - name: Require PG16 client tools and matching Chromium
+        run: |
+          set -euo pipefail
+          # pg-harness.ts invokes this exact path. Fail instead of silently skipping.
+          test -x /usr/lib/postgresql/16/bin/pg_dump
+          /usr/lib/postgresql/16/bin/pg_dump --version | grep -E ' 16\.'
+          psql "$TM8_VAULT_PG_URL" -Atc 'show server_version_num' | grep -E '^16[0-9]{4}$'
+          # FUTURE HOSTED CI ONLY: downloads matching playwright-core 1.58.2.
+          # No browser or image was downloaded while writing this proposal.
+          bunx --package playwright@1.58.2 playwright install --with-deps chromium
+      - name: Require exactly the two vault migration additions
+        env:
+          # Use the target branch commit; never interpolate a PR-controlled branch name.
+          BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+        run: |
+          set -euo pipefail
+          # Compare the PR base snapshot, excluding unrelated target-branch work.
+          # Require A, so editing/renaming an already-applied migration fails too.
+          git diff --name-status --no-renames "$BASE_SHA" HEAD -- db/migrations > "$RUNNER_TEMP/vault-evidence/migration-delta.txt"
+          printf 'A\tdb/migrations/450_vault_store.sql\nA\tdb/migrations/451_vault_alert_notifications.sql\n' > "$RUNNER_TEMP/vault-expected-delta"
+          diff -u "$RUNNER_TEMP/vault-expected-delta" "$RUNNER_TEMP/vault-evidence/migration-delta.txt"
+          # This is an incremental #1514 gate. After merge it must be redesigned
+          # around the release's recorded predecessor, not weakened to accept empty.
+      - name: Clean migration apply and identity checks (including 450/451)
+        run: |
+          set -euo pipefail
+          bash tools/ci/migrations-check.sh > "$RUNNER_TEMP/vault-evidence/migrations.log" 2>&1
+      - name: Build dependencies and vault
+        run: |
+          set -euo pipefail
+          bunx tsc -b packages/vault > "$RUNNER_TEMP/vault-evidence/build.log" 2>&1
+      - name: Check generated contract evidence
+        working-directory: tools/conformance
+        run: |
+          set -euo pipefail
+          bun run check:generated > "$RUNNER_TEMP/vault-evidence/generated.log" 2>&1
+      - name: Run complete vault suite including browser E2E and DB permissions
+        working-directory: packages/vault
+        run: |
+          set -euo pipefail
+          # These are INCLUDED in this single full suite, not repeated suites:
+          # test/browser (real Chromium, worker teardown, broker SIGKILL + leak scan)
+          # test/store/postgres-security, postgres-role-guard, postgres-auth-lock,
+          # postgres-approval-lock, postgres-migration, postgres-failures, postgres
+          # test/broker/main (real pg_dump restore + retained-anchor refusal)
+          # test/actions/restore (grant + one-use replay), store/deletion-ledger
+          bun run test --maxWorkers=2 --reporter=default --reporter=json \
+            --outputFile.json="$RUNNER_TEMP/vault-evidence/vault.json" \
+            > "$RUNNER_TEMP/vault-evidence/vault.log" 2>&1
+      - name: Enforce executed security suites and zero skipped tests
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p = Path(os.environ['RUNNER_TEMP']) / 'vault-evidence/vault.json'
+          r = json.loads(p.read_text())
+          assert r['success'] is True and r['numPassedTests'] > 0
+          assert r.get('numPendingTests', 0) == 0 and r.get('numTodoTests', 0) == 0
+          suites = r['testResults']
+          for name in ('browser/browser.test.ts', 'browser/worker.test.ts',
+                       'browser/broker-kill.test.ts', 'store/postgres-security.test.ts',
+                       'store/postgres-role-guard.test.ts', 'store/postgres-migration.test.ts',
+                       'store/postgres.test.ts', 'broker/main.test.ts', 'actions/restore.test.ts'):
+              matches = [s for s in suites if s['name'].replace('\\', '/').endswith('/' + name)]
+              assert len(matches) == 1 and matches[0]['status'] == 'passed', name
+              tests = matches[0]['assertionResults']
+              assert tests and all(t['status'] == 'passed' for t in tests), name
+          print('Executed vault security suites: PASS; zero skipped/todo tests')
+          PY
+      - name: Scan logs and every proposed artifact, including on failed test runs
+        id: leak_scan
+        if: always()
+        run: |
+          set -euo pipefail
+          # No raw test output is streamed to the Actions console. Do not cat it
+          # on failure: assertions may contain the very value under investigation.
+          # This scans all files eligible for upload. Test-local crash/profile
+          # bytes are also scanned before cleanup by worker/broker-kill tests.
+          python3 deploy/vault/ci/scan-output.py --self-test
+          python3 deploy/vault/ci/scan-output.py "$RUNNER_TEMP/vault-evidence"
+      - name: Upload scanned evidence only
+        if: always() && steps.leak_scan.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vault-security-${{ github.run_id }}
+          path: ${{ runner.temp }}/vault-evidence/
+          if-no-files-found: error
+          retention-days: 3
+      # Never upload node_modules, SQL dumps, tmpfs browser profiles, captures,
+      # core files, credentials, or unscanned files. No pull_request_target/secrets.
