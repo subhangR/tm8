@@ -8,7 +8,7 @@ import { canonicalJson } from '../intent/hash.js';
 import { SecretMaterial } from '../secret-material.js';
 import { EgressRefusal, type ApiRequestSpec, type ApiResponseOutcome, type BrokerPolicy } from '../types.js';
 import {
-  alert, approvalRequested, audit, consumeApproval, hashIntent, liveGrants, liveItem,
+  alert, approvalRequested, audit, auditReservation, consumeApproval, hashIntent, liveGrants, liveItem,
   metadataText, refuseCanaryInput, replay, requestApproval, reserve, storedResult,
   transaction, usableApproval, useParams, type ActionIntent,
 } from './common.js';
@@ -77,26 +77,30 @@ export const callApi: VaultHandler<'vault.callApi'> = async (ctx, { params, inpu
     if (parsed) metadataText(ctx, parsed.path);
     const needUse = eligible !== null && eligible.length > 0 && eligible.every((grant) => grant.constraints.requireApprovalPerUse);
     const approval = needUse && code === null ? await usableApproval(tx, item.id, 'use', bound) : null;
-    const already = await reserve(tx, ctx, item, intent, { method: input.request.method,
-      policyVersion: policy?.version ?? null }, approval?.id ?? null);
+    const already = await reserve(tx, ctx, intent, approval?.id ?? null);
     if (already) return { result: storedResult('vault.callApi', already) };
     if (code !== null) {
       const result: VaultCallApiResult = { state: 'refused', operationId: input.operationId, itemId: item.id, code };
       await tx.operations.complete(input.operationId, { state: 'refused', result });
+      await auditReservation(tx, ctx, item, intent, { method: input.request.method, policyVersion: policy?.version ?? null });
       await audit(tx, ctx, 'api.refused', item, { operationId: input.operationId, code });
       return { result, item, refused: true };
     }
     if (needUse && approval === null) {
-      const requested = await requestApproval(tx, ctx, item, 'use', bound, { purpose: input.purpose, operationId: input.operationId });
+      const requested = await requestApproval(tx, ctx, item, 'use', bound, { purpose: input.purpose, operationId: input.operationId, deferAudit: true });
       const result: VaultCallApiResult = { state: 'approval_required', operationId: input.operationId, itemId: item.id,
         approvalId: requested.approval.id, approvalKind: 'use' };
       await tx.operations.complete(input.operationId, { state: 'approval_required', result, approvalId: requested.approval.id });
+      await auditReservation(tx, ctx, item, intent, { method: input.request.method, policyVersion: policy?.version ?? null });
+      if (requested.created) await audit(tx, ctx, 'approval.requested', item, { approvalId: requested.approval.id, kind: 'use', intentHash: requested.approval.intentHash });
       await audit(tx, ctx, 'api.refused', item, { operationId: input.operationId, code: 'approval_required' });
       return { result, item, requested: requested.created ? requested.approval : undefined };
     }
     const secret = await tx.items.currentSecret(item.id);
     if (!secret || !policy) throw VaultError.reason('vault_unavailable');
-    if (approval) await consumeApproval(tx, ctx, item, approval, input.operationId);
+    if (approval) await consumeApproval(tx, ctx, item, approval, input.operationId, true);
+    await auditReservation(tx, ctx, item, intent, { method: input.request.method, policyVersion: policy.version });
+    if (approval) await audit(tx, ctx, 'approval.consumed', item, { approvalId: approval.id, operationId: input.operationId });
     return { item, secret, policy };
   });
   if ('result' in prepared && prepared.result) {
