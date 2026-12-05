@@ -121,9 +121,9 @@ export class WaConnection implements WaPort {
     return this.sock
   }
 
-  async sendText(jid: string, text: string, quoted?: { key: WaKey; message: unknown }) {
+  async sendText(jid: string, text: string, quoted?: { key: WaKey; message: unknown }, messageId?: string) {
     const sock = this.guard(jid)
-    const sent = await sock.sendMessage(jid, { text: withBridgeMark(text) }, this.quoteOpt(quoted))
+    const sent = await sock.sendMessage(jid, { text: withBridgeMark(text) }, { ...this.quoteOpt(quoted), ...(messageId ? { messageId } : {}) })
     if (!sent?.key.id) throw new Error('send returned no message id')
     return { id: sent.key.id, key: sent.key as WaKey, message: toJsonSafe(sent.message) }
   }

@@ -63,5 +63,10 @@
       ],
       "mainChatId": null
     }
-  ]
+  ],
+  "timedReminders": {
+    "enabled": false,
+    "timezone": "Asia/Dubai",
+    "userTimezones": {}
+  }
 }

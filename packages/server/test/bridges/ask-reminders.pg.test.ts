@@ -168,6 +168,33 @@ describe('448: bridge ask reminders', () => {
     expect(venue.id).toBeTruthy();
   });
 
+  it('A14 proactively nudges a pending group task without another inbound request', async () => {
+    await patchPolicy({ askReminders: { timezone: 'Asia/Dubai', remindAfterMin: 5, remindEveryMin: 5 } });
+    const task = randomUUID();
+    await owner(`insert into public.entities(id, space_id, kind, created_by) values ($1,$2,'task',$3)`, [task, spaceId, ownerMember]);
+    await owner("insert into public.tasks(entity_id,title,work_status) values($1,'Ship timed reminders','working')", [task]);
+    await scratch.transaction(async c => {
+      await c.query('set local role tm8_graph_owner');
+      await c.query("select internal.w1_set_writer('entity_recorder')");
+      await c.query(`insert into public.edges(space_id,src_id,dst_id,type,props,created_by)
+        values($1,$2,$3,'authored_from',$5::jsonb,$4)`, [spaceId, task, bridge, ownerMember, JSON.stringify({
+        bridgeId: bridge, origins: [{ messageId: null, providerMessageId: 'a14-task', sender: { memberId: ownerMember },
+          command: '/task', inherited: false, viaSessionId: null, depth: 0 }],
+      })]);
+    });
+    // No inbound(), no agent turn: only the real server sweeper and its DB ledger/outbox.
+    let clock = later(120);
+    const job = createAskReminder({ db, postNotice: postBridgeNotice, now: () => clock, everySweep: true });
+    await job.sweep(); // discovers the task at t=120
+    const before = (await notices()).length;
+    clock = later(126);
+    expect(await job.sweep()).toBe(1);
+    const after = await notices();
+    expect(after).toHaveLength(before + 1);
+    expect(after.at(-1)).toContain('Task "Ship timed reminders (working)"');
+    expect(await job.sweep()).toBe(0);
+  });
+
   it('only a space admin switches it; off stops the sweep', async () => {
     await expect(db.rpc(worker(), 'bridge_set_ask_reminders', [bridge, null])).rejects.toThrow();
     const r = await db.tx(human(), q => q.rpc<{ askReminders: unknown }>('bridge_set_ask_reminders', [bridge, JSON.stringify({ timezone: 'UTC', remindEveryMin: 10 })]));
