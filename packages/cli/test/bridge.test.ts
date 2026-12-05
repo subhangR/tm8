@@ -171,6 +171,13 @@ describe('tm8 bridge (B0a)', () => {
     expect(requests.at(-1)!.body).toMatchObject({ expectedVersion: 3, patch: { workerWake: 'thread', policy: { style: null } } });
   });
 
+  it('447: --resume-report takes a time zone or off', async () => {
+    expect(await run(['bridge', 'update', BRIDGE, '--expect-version', '3', '--resume-report', 'Asia/Kolkata'])).toBe(0);
+    expect(requests.at(-1)!.body).toMatchObject({ patch: { policy: { resumeReport: { timezone: 'Asia/Kolkata' } } } });
+    expect(await run(['bridge', 'update', BRIDGE, '--expect-version', '3', '--resume-report', 'off'])).toBe(0);
+    expect(requests.at(-1)!.body).toMatchObject({ patch: { policy: { resumeReport: null } } });
+  });
+
   it('pause, retarget and remove are versioned', async () => {
     expect(await run(['bridge', 'pause', BRIDGE, '--expect-version', '3'])).toBe(0);
     expect(requests.at(-1)).toMatchObject({ method: 'POST', path: `/v2/bridges/${BRIDGE}/pause`, body: { expectedVersion: 3 } });

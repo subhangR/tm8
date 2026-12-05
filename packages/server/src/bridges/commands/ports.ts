@@ -111,7 +111,7 @@ export interface BridgeCommandPorts {
   readonly db: Db;
   /** Claims for the executor's server-only doors: bridgesWorkerClaims() ('bridges.runtime'). */
   readonly executorClaims: () => Promise<DbClaims>;
-  postNotice(db: Db, input: BridgeNoticeInput): Promise<{ messageId: string; delivery: BridgeDeliveryResult }>;
+  postNotice(db: Db, input: BridgeNoticeInput): Promise<{ messageId: string; delivery: BridgeDeliveryResult; replayed?: true }>;
   react?(db: Db, input: { bridgeId: string; messageId: string; emoji: string; idempotencyKey?: string }): Promise<BridgeDeliveryResult>;
   /** pending -> running (or a stale running row); false when settled or held fresh. */
   claim(messageId: string): Promise<boolean>;
