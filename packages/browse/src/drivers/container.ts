@@ -6,6 +6,7 @@ import type {
   DisposableBrowser,
 } from "./driver.js";
 import { refuse } from "../errors.js";
+import { browseMode, type BrowseMode } from "../config.js";
 export interface DockerCli {
   run(args: readonly string[]): Promise<string>;
 }
@@ -51,8 +52,10 @@ export class ContainerDriver implements BrowserDriver {
     private docker: DockerCli,
     private isolation: ContainerIsolation,
     private now = Date.now,
+    private mode: BrowseMode = browseMode(),
   ) {}
   async launch(_options: BrowserLaunch): Promise<DisposableBrowser> {
+    if (this.mode !== "fixture") refuse("disabled");
     if (this.#dirty) refuse("isolation_unavailable");
     const i = this.isolation;
     if (

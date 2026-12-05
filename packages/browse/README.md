@@ -48,3 +48,8 @@ TM8_BROWSE_BROWSER_TEST=1 TM8_BROWSE_EXECUTABLE=/path/to/already-cached/browser 
 No image/browser download, container build/run, deployment, service restart or
 real merchant request is part of this task. Audit and gate memory stores are
 explicit fixture implementations; they cannot authorize live actions.
+
+CI classification maps this workspace to `small`. The existing workflow does not
+run the browse package tests or its dedicated typecheck yet; adding those stages
+requires workflow scope (program blocker X2). Local targeted receipts are the
+current evidence. The root build/typecheck scripts include browse for local builds.

@@ -24,6 +24,7 @@ describe("local driver boundary without launching browser", () => {
       c2 = context();
     mocks.launch.mockResolvedValueOnce(c1).mockResolvedValueOnce(c2);
     const driver = new LocalDisposableDriver({
+      mode: "fixture",
       env: {
         FAKE_SECRET_CANARY: "do-not-inherit",
         LD_LIBRARY_PATH: "/fake/libs",
@@ -58,7 +59,7 @@ describe("local driver boundary without launching browser", () => {
   });
   it("sandbox failure removes profile and never retries with weaker flags", async () => {
     mocks.launch.mockRejectedValue(Error("sandbox failed FAKE_SECRET_CANARY"));
-    const driver = new LocalDisposableDriver();
+    const driver = new LocalDisposableDriver({ mode: "fixture" });
     await expect(
       driver.launch({
         scope,
@@ -70,11 +71,24 @@ describe("local driver boundary without launching browser", () => {
   });
   it("no launch without mandatory loopback fixture policy proxy", async () => {
     await expect(
-      new LocalDisposableDriver().launch({
+      new LocalDisposableDriver({ mode: "fixture" }).launch({
         scope,
         proxyServer: "http://public.example:8080",
       }),
     ).rejects.toThrow("isolation_unavailable");
+    expect(mocks.launch).not.toHaveBeenCalled();
+  });
+});
+
+describe("driver flag", () => {
+  it("off refuses before Playwright", async () => {
+    mocks.launch.mockReset();
+    await expect(
+      new LocalDisposableDriver({ mode: "off" }).launch({
+        scope,
+        proxyServer: "http://fixture:fake@127.0.0.1:12345",
+      }),
+    ).rejects.toThrow("disabled");
     expect(mocks.launch).not.toHaveBeenCalled();
   });
 });

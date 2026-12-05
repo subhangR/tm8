@@ -50,6 +50,7 @@ browserDescribe("local disposable browser fixture", () => {
       new FixtureTransport(new Map([[origin, "http://127.0.0.1:" + a.port]])),
     );
     const driver = new LocalDisposableDriver({
+      mode: "fixture",
       executablePath: process.env.TM8_BROWSE_EXECUTABLE,
       env: {
         LD_LIBRARY_PATH:

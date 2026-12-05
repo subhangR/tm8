@@ -99,7 +99,7 @@ describe("container driver: mocked Docker only", () => {
       connect: vi.fn(async () => browser),
     };
     return {
-      driver: new ContainerDriver(cli, isolation, () => 1000),
+      driver: new ContainerDriver(cli, isolation, () => 1000, "fixture"),
       cli,
       isolation,
       browser,
