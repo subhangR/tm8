@@ -1,0 +1,17 @@
+PASS total
+PASS merchant
+PASS action-swap
+PASS action-id
+PASS document
+PASS body-digest
+PASS cross-taskId
+PASS cross-sessionId
+PASS cross-ownerId
+PASS cross-jobId
+PASS intent-hash
+PASS expiry
+PASS replay-and-consumed-reuse
+PASS race-double-JS-request
+PASS outbound-body-action-swap
+PASS crash-unknown-no-retry
+16 pass; 0 bypasses. In-process fake-owner fixture ports; no browser/host/durable crash claim.

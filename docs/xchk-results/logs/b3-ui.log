@@ -1,0 +1,12 @@
+9:51:10 AM [vite] warning: `esbuild` option was specified by "vite:react-babel" plugin. This option is deprecated, please use `oxc` instead.
+9:51:10 AM [vite] warning: `optimizeDeps.esbuildOptions` option was specified by "vite:react-babel" plugin. This option is deprecated, please use `optimizeDeps.rolldownOptions` instead.
+Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored. The following esbuild options were set: `{ jsx: 'automatic', jsxImportSource: undefined }`
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24597-e8cd-7628-8560-1eaedad8cd8d/packages/tm8-ui
+
+
+ Test Files  1 passed (1)
+      Tests  7 passed (7)
+   Start at  09:51:10
+   Duration  2.21s (transform 168ms, setup 242ms, import 166ms, tests 379ms, environment 1.13s)
+

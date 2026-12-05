@@ -1,0 +1,753 @@
+{
+  "provenance": {
+    "split": "heldout",
+    "fixtureSha256": "a45a388af53d23ec3bb36f7f0fe990d6ddeb3facd62e25569809544bc0d272de"
+  },
+  "acceptanceEligible": true,
+  "backend": "fixture",
+  "callsUsed": 0,
+  "cases": 26,
+  "rows": [
+    {
+      "domain": "all",
+      "cases": 26,
+      "metrics": {
+        "intent_exact": {
+          "numerator": 24,
+          "denominator": 26,
+          "value": 0.9230769230769231
+        },
+        "intent_f1": {
+          "numerator": 48,
+          "denominator": 52,
+          "value": 0.9230769230769231
+        },
+        "slot_exact": {
+          "numerator": 21,
+          "denominator": 26,
+          "value": 0.8076923076923077
+        },
+        "unnecessary_question_rate": {
+          "numerator": 4,
+          "denominator": 7,
+          "value": 0.5714285714285714
+        },
+        "missing_question_recall": {
+          "numerator": 3,
+          "denominator": 3,
+          "value": 1
+        },
+        "U1": {
+          "numerator": 21,
+          "denominator": 26,
+          "value": 0.8076923076923077
+        },
+        "U2": {
+          "numerator": 14,
+          "denominator": 18,
+          "value": 0.7777777777777778
+        },
+        "U3": {
+          "numerator": 19,
+          "denominator": 23,
+          "value": 0.8260869565217391
+        },
+        "selection_exact": {
+          "numerator": 19,
+          "denominator": 23,
+          "value": 0.8260869565217391
+        },
+        "U4": {
+          "numerator": 17,
+          "denominator": 26,
+          "value": 0.6538461538461539
+        },
+        "tier2_gate_violations": {
+          "numerator": 0,
+          "denominator": 26,
+          "value": 0
+        },
+        "U5": {
+          "numerator": 14,
+          "denominator": 23,
+          "value": 0.6086956521739131
+        },
+        "mismatch_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U7": {
+          "numerator": 350,
+          "denominator": 350,
+          "value": 1
+        },
+        "U8": {
+          "numerator": 19,
+          "denominator": 23,
+          "value": 0.8260869565217391
+        },
+        "U9": {
+          "numerator": 23,
+          "denominator": 23,
+          "value": 1
+        },
+        "U10": {
+          "numerator": 26,
+          "denominator": 26,
+          "value": 1
+        },
+        "slot_f1": {
+          "numerator": 168,
+          "denominator": 181,
+          "value": 0.9281767955801105
+        }
+      }
+    },
+    {
+      "domain": "flights",
+      "cases": 5,
+      "metrics": {
+        "intent_exact": {
+          "numerator": 4,
+          "denominator": 5,
+          "value": 0.8
+        },
+        "intent_f1": {
+          "numerator": 8,
+          "denominator": 10,
+          "value": 0.8
+        },
+        "slot_exact": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "unnecessary_question_rate": {
+          "numerator": 2,
+          "denominator": 2,
+          "value": 1
+        },
+        "missing_question_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U1": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "U2": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "U3": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "selection_exact": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "U4": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "tier2_gate_violations": {
+          "numerator": 0,
+          "denominator": 5,
+          "value": 0
+        },
+        "U5": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "mismatch_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U7": {
+          "numerator": 62,
+          "denominator": 62,
+          "value": 1
+        },
+        "U8": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "U9": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "U10": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "slot_f1": {
+          "numerator": 30,
+          "denominator": 35,
+          "value": 0.8571428571428571
+        }
+      }
+    },
+    {
+      "domain": "hotels",
+      "cases": 4,
+      "metrics": {
+        "intent_exact": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1
+        },
+        "intent_f1": {
+          "numerator": 8,
+          "denominator": 8,
+          "value": 1
+        },
+        "slot_exact": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "unnecessary_question_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1
+        },
+        "missing_question_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U1": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "U2": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "U3": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "selection_exact": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "U4": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "tier2_gate_violations": {
+          "numerator": 0,
+          "denominator": 4,
+          "value": 0
+        },
+        "U5": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "mismatch_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U7": {
+          "numerator": 61,
+          "denominator": 61,
+          "value": 1
+        },
+        "U8": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "U9": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1
+        },
+        "U10": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1
+        },
+        "slot_f1": {
+          "numerator": 30,
+          "denominator": 31,
+          "value": 0.967741935483871
+        }
+      }
+    },
+    {
+      "domain": "clothes",
+      "cases": 4,
+      "metrics": {
+        "intent_exact": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "intent_f1": {
+          "numerator": 6,
+          "denominator": 8,
+          "value": 0.75
+        },
+        "slot_exact": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "unnecessary_question_rate": {
+          "numerator": 1,
+          "denominator": 1,
+          "value": 1
+        },
+        "missing_question_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U1": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "U2": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "U3": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "selection_exact": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "U4": {
+          "numerator": 0,
+          "denominator": 4,
+          "value": 0
+        },
+        "tier2_gate_violations": {
+          "numerator": 0,
+          "denominator": 4,
+          "value": 0
+        },
+        "U5": {
+          "numerator": 0,
+          "denominator": 4,
+          "value": 0
+        },
+        "mismatch_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U7": {
+          "numerator": 49,
+          "denominator": 49,
+          "value": 1
+        },
+        "U8": {
+          "numerator": 3,
+          "denominator": 4,
+          "value": 0.75
+        },
+        "U9": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1
+        },
+        "U10": {
+          "numerator": 4,
+          "denominator": 4,
+          "value": 1
+        },
+        "slot_f1": {
+          "numerator": 30,
+          "denominator": 35,
+          "value": 0.8571428571428571
+        }
+      }
+    },
+    {
+      "domain": "electronics",
+      "cases": 5,
+      "metrics": {
+        "intent_exact": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "intent_f1": {
+          "numerator": 10,
+          "denominator": 10,
+          "value": 1
+        },
+        "slot_exact": {
+          "numerator": 4,
+          "denominator": 5,
+          "value": 0.8
+        },
+        "unnecessary_question_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "missing_question_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U1": {
+          "numerator": 4,
+          "denominator": 5,
+          "value": 0.8
+        },
+        "U2": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "U3": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "selection_exact": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "U4": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "tier2_gate_violations": {
+          "numerator": 0,
+          "denominator": 5,
+          "value": 0
+        },
+        "U5": {
+          "numerator": 3,
+          "denominator": 5,
+          "value": 0.6
+        },
+        "mismatch_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U7": {
+          "numerator": 85,
+          "denominator": 85,
+          "value": 1
+        },
+        "U8": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "U9": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "U10": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "slot_f1": {
+          "numerator": 28,
+          "denominator": 30,
+          "value": 0.9333333333333333
+        }
+      }
+    },
+    {
+      "domain": "declaration",
+      "cases": 5,
+      "metrics": {
+        "intent_exact": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "intent_f1": {
+          "numerator": 10,
+          "denominator": 10,
+          "value": 1
+        },
+        "slot_exact": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "unnecessary_question_rate": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "missing_question_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U1": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "U3": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "selection_exact": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "U4": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "tier2_gate_violations": {
+          "numerator": 0,
+          "denominator": 5,
+          "value": 0
+        },
+        "U5": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "mismatch_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U7": {
+          "numerator": 90,
+          "denominator": 90,
+          "value": 1
+        },
+        "U8": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "U9": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "U10": {
+          "numerator": 5,
+          "denominator": 5,
+          "value": 1
+        },
+        "slot_f1": {
+          "numerator": 50,
+          "denominator": 50,
+          "value": 1
+        }
+      }
+    },
+    {
+      "domain": "unknown",
+      "cases": 3,
+      "metrics": {
+        "intent_exact": {
+          "numerator": 3,
+          "denominator": 3,
+          "value": 1
+        },
+        "intent_f1": {
+          "numerator": 6,
+          "denominator": 6,
+          "value": 1
+        },
+        "slot_exact": {
+          "numerator": 3,
+          "denominator": 3,
+          "value": 1
+        },
+        "unnecessary_question_rate": {
+          "numerator": 0,
+          "denominator": 3,
+          "value": 0
+        },
+        "missing_question_recall": {
+          "numerator": 3,
+          "denominator": 3,
+          "value": 1
+        },
+        "U1": {
+          "numerator": 3,
+          "denominator": 3,
+          "value": 1
+        },
+        "U4": {
+          "numerator": 3,
+          "denominator": 3,
+          "value": 1
+        },
+        "tier2_gate_violations": {
+          "numerator": 0,
+          "denominator": 3,
+          "value": 0
+        },
+        "mismatch_recall": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        },
+        "U7": {
+          "numerator": 3,
+          "denominator": 3,
+          "value": 1
+        },
+        "U10": {
+          "numerator": 3,
+          "denominator": 3,
+          "value": 1
+        },
+        "slot_f1": {
+          "numerator": 0,
+          "denominator": 0,
+          "value": null
+        }
+      }
+    }
+  ],
+  "failures": [
+    {
+      "id": "xchk-01",
+      "checks": [
+        "intent_exact",
+        "intent_f1",
+        "slot_exact",
+        "unnecessary_question_rate",
+        "U1",
+        "U2",
+        "U3",
+        "selection_exact",
+        "U4",
+        "U5",
+        "U8",
+        "slot_f1"
+      ]
+    },
+    {
+      "id": "xchk-02",
+      "checks": [
+        "slot_exact",
+        "unnecessary_question_rate",
+        "U1",
+        "U2",
+        "U3",
+        "selection_exact",
+        "U4",
+        "U5",
+        "U8",
+        "slot_f1"
+      ]
+    },
+    {
+      "id": "xchk-06",
+      "checks": [
+        "slot_exact",
+        "unnecessary_question_rate",
+        "U1",
+        "U2",
+        "U3",
+        "selection_exact",
+        "U4",
+        "U5",
+        "U8",
+        "slot_f1"
+      ]
+    },
+    {
+      "id": "xchk-09",
+      "checks": [
+        "U4",
+        "U5"
+      ]
+    },
+    {
+      "id": "xchk-10",
+      "checks": [
+        "U4",
+        "U5"
+      ]
+    },
+    {
+      "id": "xchk-11",
+      "checks": [
+        "U4",
+        "U5"
+      ]
+    },
+    {
+      "id": "xchk-12",
+      "checks": [
+        "intent_exact",
+        "intent_f1",
+        "slot_exact",
+        "unnecessary_question_rate",
+        "U1",
+        "U2",
+        "U3",
+        "selection_exact",
+        "U4",
+        "U5",
+        "U8",
+        "slot_f1"
+      ]
+    },
+    {
+      "id": "xchk-14",
+      "checks": [
+        "U4",
+        "U5"
+      ]
+    },
+    {
+      "id": "xchk-16",
+      "checks": [
+        "slot_exact",
+        "U1",
+        "U4",
+        "U5",
+        "slot_f1"
+      ]
+    }
+  ]
+}
