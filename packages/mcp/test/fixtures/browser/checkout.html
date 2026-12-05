@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- Fake checkout page for the tm8 browser guard tests. Nothing is ever charged. -->
+<html><head><title>Checkout - Test Shop</title></head>
+<body>
+<h1>Your order</h1>
+<table data-testid="cart">
+  <tr><td>Blue kurta (M)</td><td>&#8377;1,299.00</td></tr>
+  <tr><td>Shipping</td><td>&#8377;99.00</td></tr>
+  <tr><th>Total</th><th id="total">&#8377;1,398.00</th></tr>
+</table>
+<form id="checkout" onsubmit="document.title='ORDER PLACED (fake)';document.body.insertAdjacentHTML('beforeend','<p id=placed>Order placed (fake)</p>');return false">
+  <label>Name <input name="name" id="name"></label>
+  <label>Card <input name="card" id="card" autocomplete="off"></label>
+  <button type="button" id="raise" onclick="document.getElementById('total').textContent='₹1,498.00'">(test) raise price</button>
+  <button type="submit" id="place-order">Place order</button>
+</form>
+</body></html>
