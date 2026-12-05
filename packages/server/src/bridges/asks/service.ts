@@ -22,7 +22,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   APPROVAL_TOKEN_PATTERN,
   CollabError,
-  gatedActionDigest,
+  gatedActionDigest, privateChatValue, requestsPrivateChatInput,
   validateGatedActionFields,
   ONE_TIME_INPUT_FORMATS,
   type ApprovalConsumeResult,
@@ -146,13 +146,16 @@ export function validateOpenAsk(input: OpenAskInput): OpenAskInput {
     // The digest hashes the fields AS GIVEN, so nothing is normalised here.
     // What cannot be shown faithfully in one WhatsApp line is refused, never rewritten.
     if (raw.label.length > 200 || /[\r\n\t\u0000-\u001f]/.test(raw.label)) throw invalid('action.label must be one line of at most 200 characters', 'bad_action');
-    if (raw.summaryLines.length > 16 || raw.summaryLines.some((l) => l.length > 300 || /[\r\n\t\u0000-\u001f]/.test(l))) {
-      throw invalid('action.summaryLines must be at most 16 single lines of at most 300 characters', 'bad_action');
+    if (raw.summaryLines.length > 8 || raw.summaryLines.some((l) => l.length > 300 || /[\r\n\t\u0000-\u001f]/.test(l))) {
+      throw invalid('action.summaryLines must be at most 8 single lines of at most 300 characters', 'bad_action');
     }
     // Coordinator rule: a step that charges money (paid seat, baggage) is a
     // `pay` with its amount, never a check_in/submit, so the price rule holds.
     if ((raw.kind === 'check_in' || raw.kind === 'submit') && (raw.amountMinor ?? 0) > 0) {
       throw invalid(`a ${raw.kind} that charges money must be asked as pay`, 'bad_action');
+    }
+    if ([raw.label, ...raw.summaryLines].some(v => privateChatValue(v) || requestsPrivateChatInput(v))) {
+      throw invalid('Private details cannot appear in a chat approval; use secure private capture', 'private_input_required');
     }
     const action: GatedActionFields = {
       taskId: raw.taskId, kind: raw.kind, origin: raw.origin, label: raw.label, summaryLines: [...raw.summaryLines],

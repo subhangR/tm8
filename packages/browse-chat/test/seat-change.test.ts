@@ -6,7 +6,7 @@ const now = 1_800_000_000_000;
 const token = 'tm8a_' + 'a'.repeat(43);
 function fixture(price = 0) {
   const sent: SeatMessage[] = [];
-  const calls = { inspect: 0, review: 0, confirm: 0, receipt: 0, close: 0, cancel: 0, discarded: 0, consumed: 0, choice: 0, approve: 0, revoked: 0 };
+  const calls = { pnrs: [] as string[], inspect: 0, review: 0, confirm: 0, receipt: 0, close: 0, cancel: 0, discarded: 0, consumed: 0, choice: 0, approve: 0, revoked: 0 };
   const booking: SeatBooking = { pnr: 'zYx123', passenger: 'Ada Finch', leg: 'FX100', departureDate: '2027-01-02', departureTime: '23:40', seats: [
     { id: '12A', label: '12A', position: 'window', available: true, amountMinor: price, currency: 'INR', restrictions: [] },
     { id: '12B', label: '12B', position: 'middle', available: true, amountMinor: 0, currency: 'INR', restrictions: [] },
@@ -18,7 +18,7 @@ function fixture(price = 0) {
   } });
   let latest: SeatReview;
   const browser: SeatBrowserPort = {
-    async inspect(r) { calls.inspect++; return !r.surname ? { kind: 'missing', field: 'surname', prompt: 'What surname is on the booking?' } : { kind: 'booking', booking: structuredClone(booking) }; },
+    async inspect(r) { calls.pnrs.push(r.pnr); calls.inspect++; return !r.surname ? { kind: 'missing', field: 'surname', prompt: 'What surname is on the booking?' } : { kind: 'booking', booking: structuredClone(booking) }; },
     async review() { calls.review++; latest = review(); return structuredClone(latest); },
     async confirmFree() { calls.confirm++; },
     async receipt() { calls.receipt++; return { pnr: booking.pnr, passenger: booking.passenger, leg: booking.leg, seat: '12A', references: [{ label: 'Confirmation', value: 'rEf-00x' }] }; },
@@ -59,7 +59,7 @@ describe('existing-booking seat conversation', () => {
   test('asks missing PNR once without normalizing it', async () => {
     const f = fixture(); const flow = f.flow(); await flow.start('Get a window seat; surname: Finch');
     expect(f.calls.inspect).toBe(0); await flow.handleUser('zYx123');
-    expect(flow.requirements?.pnr).toBe('zYx123'); expect(flow.state).toBe('completed');
+    expect(f.calls.pnrs[0]).toBe('zYx123'); expect(flow.requirements).toBeUndefined(); expect(flow.state).toBe('completed');
   });
   test('does not turn a provided first name into surname', async () => {
     const f = fixture(); f.config.known = { passenger: 'Ada Finch' }; const flow = f.flow();
@@ -157,4 +157,19 @@ describe('existing-booking seat conversation', () => {
     for (const key of Object.keys(env())) { const f = fixture(); delete (f.config.env as Record<string,string>)[key]; expect(() => f.flow()).toThrow('disabled'); }
     const f = fixture(); f.config.origin = 'https://real-airline.example'; expect(() => f.flow()).toThrow('fixture');
   });
+  test('initial private input and secret-shaped known values never reach browser', async () => {
+    const f=fixture(); const flow=f.flow(); await flow.start('Get a window seat on booking zYx123; surname: password: synthetic-only');
+    expect(f.calls.inspect).toBe(0); expect(flow.requirements).toBeUndefined();
+    f.config.known={surname:'passport: Z7654321'}; expect(()=>f.flow()).toThrow('fixture');
+  });
+  test('payment handoff cancellation remains unknown and clears task references', async () => {
+    const f=fixture(65000); f.handoff(); const flow=f.flow(); await flow.start(request); await flow.cancel();
+    expect(flow.state).toBe('unknown'); expect(flow.requirements).toBeUndefined(); expect(text(f.sent)).toContain('may already be in progress');
+  });
+  test('private handoff link is never sent to the ordinary chat', async () => {
+    const f=fixture(65000); const privateMessages:SeatMessage[]=[]; f.handoff(); f.bridge.sendPrivate=async m=>{privateMessages.push(...m);};
+    const flow=f.flow(); await flow.start(request); expect(text(f.sent)).not.toContain('https://'); expect(text(privateMessages)).toContain('https://private.invalid');
+    await flow.cancel();
+  });
+
 });

@@ -27,6 +27,8 @@ export interface BridgeBrowserConversations {
   /** Short admission await only; browser work/asks continue outside the inbound HTTP request. */
   accept(messageId: string): Promise<boolean>;
   close(): Promise<void>;
+  /** Trusted private-UI callback only, never called from a WhatsApp text turn. */
+  resume(context: BrowserConversationContext, completion: SeatHandoffCompletion): Promise<void>;
 }
 export interface BrowserConversationDeps {
   env: Readonly<Record<string, string | undefined>>;
@@ -103,6 +105,13 @@ export function createBrowserConversations(d: BrowserConversationDeps): BridgeBr
           return true;
         } finally { starting.delete(id); }
       } finally { admissions.delete(messageId); }
+    },
+    async resume(context, completion) {
+      const entry = entries.get(key(context));
+      if (closed || !seatAgentEnabled(d.env) || !entry || entry.expiresAt <= now()
+        || context.identityId !== entry.context.identityId || !await d.authorize(entry.context)) throw new Error('Invalid browser completion');
+      await entry.flow.resume(completion);
+      if (terminal.has(entry.flow.state)) entries.delete(key(context));
     },
     async close() {
       closed = true; clearInterval(timer);

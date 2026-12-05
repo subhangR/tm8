@@ -62,3 +62,5 @@ export * from './vault.js';
 export * from './upload-recovery.js';
 
 export * from "./seat-change.js";
+
+export * from "./private-input.js";

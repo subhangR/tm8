@@ -1,6 +1,6 @@
 import { secretShaped } from './understand.js';
 import {
-  APPROVAL_TOKEN_PATTERN, formatMinorAmount, gatedActionDigest, seatAgentEnabled,
+  APPROVAL_TOKEN_PATTERN, privateChatValue, formatMinorAmount, gatedActionDigest, seatAgentEnabled,
   validateGatedActionFields,
   type ApprovalTokenVerifier, type SeatBooking, type SeatBridgePort, type SeatBrowserPort,
   type SeatHandoffCompletion, type SeatHandoffGrant, type SeatHandoffPort, type SeatMessage,
@@ -68,7 +68,7 @@ export class SeatChangeFlow {
   constructor(private readonly config: SeatFlowConfig) {
     if (!seatAgentEnabled(config.env)) throw new Error('Seat agent is disabled');
     if (![config.ownerId, config.taskId, config.browserSessionId].every(v => clean(v, 128))
-      || !fixtureOrigin(config.origin)) throw new Error('Invalid fixture seat context');
+      || !fixtureOrigin(config.origin) || [config.known?.surname,config.known?.passenger,config.known?.leg].some(v => v !== undefined && (secretShaped(v) || privateChatValue(v)))) throw new Error('Invalid fixture seat context');
   }
   get state(): SeatFlowState { return this._state; }
   get requirements(): SeatRequest | undefined { return this.request ? copy(this.request) : undefined; }
@@ -93,6 +93,7 @@ export class SeatChangeFlow {
   async start(text: string): Promise<void> {
     if (this.started) throw new Error('Seat flow already started');
     this.started = true;
+    if (secretShaped(text) || privateChatValue(text)) { await this.text('Do not send private details here. Use a secure private no-save link.'); return; }
     this.request = parseSeatRequest(text, this.config.known) ?? undefined;
     if (!this.request) { await this.text('I can help change a window seat on an existing booking. Please include the booking reference.'); return; }
     if (!this.request.pnr) { this.pendingField = 'pnr'; await this.text('What is the booking reference?'); return; }
@@ -101,7 +102,7 @@ export class SeatChangeFlow {
   }
   async handleUser(text: string): Promise<void> {
     if (/^(cancel|stop|no)$/i.test(text.trim())) return this.cancel();
-    if (secretShaped(text)) { await this.text('Do not send passwords or verification codes here. Use your private browser.'); return; }
+    if (secretShaped(text) || privateChatValue(text)) { await this.text('Do not send passwords or verification codes here. Use your private browser.'); return; }
     if (terminal.has(this._state) || this._state === 'awaiting_handoff' || this.busy) return;
     if (!this.active()) return this.cancel();
     if (!this.request) {
@@ -111,7 +112,7 @@ export class SeatChangeFlow {
     }
     if (this.pendingField) {
       const field = this.pendingField;
-      const value = text.trim();
+      const value = field === 'pnr' ? /^(?:(?:pnr|booking reference)\s*:?\s*)?([a-zA-Z0-9]{6})$/i.exec(text.trim())?.[1] ?? '' : text.trim();
       if (!clean(value, 100) || (field === 'pnr' && !/^[a-zA-Z0-9]{6}$/.test(value))) {
         await this.text('Please check that detail and reply again.'); return;
       }
@@ -202,7 +203,7 @@ export class SeatChangeFlow {
       || validateGatedActionFields(a).length || a.taskId !== this.config.taskId || a.origin !== this.config.origin
       || a.kind !== (seat.amountMinor > 0 ? 'pay' : 'check_in')
       || a.amountMinor !== seat.amountMinor || a.currency !== seat.currency
-      || !clean(a.label) || a.summaryLines.length > 20 || !a.summaryLines.every(v => clean(v, 500))) throw new Error('Review mismatch');
+      || !clean(a.label) || a.summaryLines.length > 8 || !a.summaryLines.every(v => clean(v, 300))) throw new Error('Review mismatch');
     // Required exact identity lines prevent a caption or unrelated amount from masquerading as the review.
     const required = [`Booking: ${booking.pnr}`, `Passenger: ${booking.passenger}`, `Flight: ${booking.leg}`,
       `Departure: ${booking.departureDate} ${booking.departureTime}`, `Seat: ${seat.label}`];
@@ -227,6 +228,7 @@ export class SeatChangeFlow {
     this.usedHandoffs.add(grant.id); this.handoffGrant = copy(grant);
     await this.text(`Please complete ${reason === 'otp' ? 'verification' : reason} in your private browser. Do not send passwords or verification codes here.`);
     if (!this.active()) return;
+    if (reason === 'payment') this.effectStarted = true; // owner may act as soon as the private link is delivered
     await this.config.bridge.sendPrivate!([{ kind: 'text', text: `Open your private browser: ${grant.url}` }]);
   }
   /** Trusted callback only. WhatsApp text never calls this method. */
@@ -280,6 +282,7 @@ export class SeatChangeFlow {
   private close(): Promise<void> {
     this.cleanup ??= (async () => {
       this.pendingReview = undefined; this.handoffGrant = undefined;
+      this.request = undefined; this.booking = undefined; this.pendingField = undefined;
       const results = await Promise.allSettled([
         this.config.bridge.cancel(), this.config.browser.close(),
         Promise.resolve().then(() => this.config.discardTaskValues()),

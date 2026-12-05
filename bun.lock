@@ -19,6 +19,7 @@
       "name": "@tm8/browse",
       "version": "0.1.0",
       "dependencies": {
+        "@tm8/contract": "workspace:*",
         "playwright-core": "1.58.2",
         "zod": "^3.23.0",
       },
@@ -32,6 +33,9 @@
     "packages/browse-chat": {
       "name": "@tm8/browse-chat",
       "version": "0.1.0",
+      "dependencies": {
+        "@tm8/contract": "workspace:*",
+      },
       "devDependencies": {
         "@types/node": "^20.14.0",
         "typescript": "^5.5.0",
@@ -147,6 +151,8 @@
       "name": "@tm8/server",
       "version": "0.1.0",
       "dependencies": {
+        "@tm8/browse": "workspace:*",
+        "@tm8/browse-chat": "workspace:*",
         "@iarna/toml": "^2.2.5",
         "@tm8/contract": "workspace:*",
         "@tm8/execution": "workspace:*",
