@@ -22,7 +22,7 @@ printf '%s\n' "$target" > review/a2/results/final-target.txt
 if ! test -f node_modules/.bun/node-pty@1.1.0/node_modules/node-pty/build/Release/pty.node; then
   # Rebuild this lane's optional native dependency with installed headers; no download.
   (cd node_modules/.bun/node-pty@1.1.0/node_modules/node-pty &&
-    node /usr/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js rebuild --nodedir=/usr --jobs=2) > review/a2/results/native-build.log 2>&1
+    node /usr/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js rebuild --nodedir=/usr --devdir=/dev/shm/a2-pg/node-gyp --jobs=2) > review/a2/results/native-build.log 2>&1
 fi
 node node_modules/typescript/bin/tsc -b packages/vault packages/server > review/a2/results/final-build.log 2>&1
 result=0

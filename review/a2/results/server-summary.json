@@ -1,0 +1,806 @@
+{
+  "reviewedHeadAtReceipt": "ab113a6a83759b6c8b003667db145fe8e2b99eeb",
+  "counts": {
+    "numTotalTests": 185,
+    "numPassedTests": 185,
+    "numFailedTests": 0,
+    "numPendingTests": 0
+  },
+  "files": [
+    {
+      "file": "packages/server/test/vault/boundary-probe.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "the boundary probe (F03), checked without being run is a plain file: not executable, with no interpreter line",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run gets exactly the static checks this test expects",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check checks_table",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check counts",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check detail_formats",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check error_names",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check imports",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check metadata",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check module_attributes",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check names",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check object_attributes",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check parses",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check pinned_calls",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check pinned_functions",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check positive_control",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check ptrace",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check reads",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check refusals",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check top_level",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run runs the design's 23 checks in its order, with K1, P1 and D1 as the positive control",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run looks for the groups, container sockets and vault sockets the relay and the broker use",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run asks the metadata server for the service account's email only, and seizes rather than attaches",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe imports only the standard library, at the top, and has no way to execute code",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard lets through a script that only reads its stdin and writes its stdout",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that executes code it compiled, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that builds a function from a code object, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that starts a process, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that loads a library, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that reads a file it was not given, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that writes a file, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that opens a socket, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that sends a signal, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that removes a file, before it does",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/capture-page.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "vault capture page claims /vault/capture and everything under it, so the SPA fallback never sees a capture link",
+          "status": "passed"
+        },
+        {
+          "name": "vault capture page with the vault off answers 404 under the page headers, reads no file, and allows only GET and HEAD",
+          "status": "passed"
+        },
+        {
+          "name": "vault capture page serves the document for every page path, and as assets only capture.css and the import closure of capture.js",
+          "status": "passed"
+        },
+        {
+          "name": "vault capture page refuses to start with the vault on and the page incomplete",
+          "status": "passed"
+        },
+        {
+          "name": "vault capture page serves the built page from the installed @tm8/vault, under the headers the page itself declares",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/paste-guard-chat-start.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "chat.start with the paste guard on hands start_chat the redacted opening message and no title when the message lost a secret, and answers the paste warning",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start with the paste guard on hands start_chat a redacted title over a clean opening message",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start with the paste guard on a clean start is passed through unchanged and warns nobody",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start with the paste guard on refuses an opening message that cannot fit once redacted, before it touches anything",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start with the paste guard off (the default) hands start_chat the text as sent and answers no warning",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/paste-guard.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends messages.post stores the redacted text and answers the paste warning first",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends messages.edit refuses a secret-shaped edit and the message keeps its text; a clean edit still saves",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends a bridged person's message is stored redacted, with one notice in the chat; the same frame again adds none",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends a provider edit that adds a secret is stored redacted, with its own notice",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends nothing a person sent is in any table, any data-directory file or any line the server logged",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends an agent's post is not scanned: the guard is for people (plan \u00a710), and this pins that boundary",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD unset (the default): nothing changes the same node stores what it is sent, warns nobody and posts no notice",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/paste-guard.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "TM8_VAULT_PASTE_GUARD is off unless it says on, and reads whether the vault runs from TM8_VAULT_MODE",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD refuses to boot on any other value",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a github_token, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a aws_access_key, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a private_key, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a jwt, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a card_number, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a connection_string, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts an AWS secret key next to its access key",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts an AWS secret key in a secret-named assignment, one that begins with a slash included",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: password is <value>",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a quoted value of six or more",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: password=<value with a digit>",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a quoted passphrase with spaces",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: twenty or more letters",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a value in another script with a digit",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a $-leading value that is not a variable",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a JSON field",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a secret value: api_key = \"<value>\"",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a secret value: an exported token",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a secret value: a YAML secret",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a signed URL's signature, and only the signature",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts every secret in one message, and lists each kind once in order",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts answers the same text the same way, so a retried post replays the same body",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"The password is optional for guests.\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password is required\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"the password is wrong, try again\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"Your password is 8 characters long.\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password is 90-day rotated\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: hidden.\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"the password is changeme on a fresh install, so \" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"Set the password to your own value.\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: string\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"`password?: string | null`\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token: SecretStr\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password=<your password>\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = ******\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"secret: xxx\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = os.getenv(\\\"DB_PASSWORD\\\")\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = config.db.password\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: process.env.DB_PASSWORD\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = os.environ['DB_PASSWORD']\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: DB_PASSWORD\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"api_key: ${API_KEY}\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"secret = ${{ secrets.DEPLOY_TOKEN }}\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: {{ .Values.db.password }}\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = %DB_PASSWORD%\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token: [REDACTED]\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token_url = https://auth.example.com/oauth/token\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"secret_file: /etc/tm8/vault/relay.key\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token_path = /var/lib/tm8/secrets/tokens/relay/k\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"secret_name: projects/p1/secrets/db-password\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"api_key: short1\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token = abcdefghijklmnopqrstuvwxyz\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"aB3dE7gH9kL2mN4pQ6rS8tU0vW5xY1z\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"commit 3f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39 \" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"see 01a1fac1-d7f0-7219-9e24-77ac6f4daad8 and pac\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"sha256-CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJC\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"\u0c2a\u0c3e\u0c38\u0c4d\u200c\u0c35\u0c30\u0c4d\u0c21\u0c4d \u0c2e\u0c30\u0c4d\u0c1a\u0c3f\u0c2a\u0c4b\u0c2f\u0c3e\u0c28\u0c41, \u0c2e\u0c33\u0c4d\u0c33\u0c40 \u0c2a\u0c02\u0c2a\u0c02\u0c21\u0c3f\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"\u092a\u093e\u0938\u0935\u0930\u094d\u0921 \u092c\u0926\u0932 \u0926\u093f\u092f\u093e \u0939\u0948\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves the empty text alone",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: limits compacts the markers when the labelled ones would not fit, and says when even those do not",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: limits scans a full-length adversarial body in well under a second",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it says warns that the secret is exposed anyway, names the kinds, and points at the capture link and tier a",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it says never offers the capture link where the vault does not run",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it says refuses an edit and a message that will not fit, as invalid input naming the reason and the kinds",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it says tells a bridged chat the message is still with the provider",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start returns the input itself and no warning when nothing is secret-shaped",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start redacts a title over a clean opening message, and keeps it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start drops the title sent when the opening message loses a secret, so a title cut from it keeps no part",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start redacting a 240-character cut on its own misses the part of a fine-grained token it keeps (why the title is dropped)",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start drops a title its markers push past the limit, so the chat titles itself from the redacted body",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start refuses a start whose redacted message would not fit",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages redacts a person's body, slash command text and media captions",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages redacts a caption on a media message with no text, which the store would take as its body",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages reads the captions of a frame that came without a body, against its contract",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages redacts an edit the same way",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages leaves a bot's message, a deletion and clean text as they are",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/relay-boundary.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "parseAgentRunAs: TM8_VAULT_AGENT_RUN_AS (review F03, D5; the owner picks the variant, D2) reads each of the three forms as a closed interval of host uids, trimmed and frozen",
+          "status": "passed"
+        },
+        {
+          "name": "parseAgentRunAs: TM8_VAULT_AGENT_RUN_AS (review F03, D5; the owner picks the variant, D2) refuses root, (uid_t)-1, a reversed range and every other spelling, so a typo never passes",
+          "status": "passed"
+        },
+        {
+          "name": "parseAgentRunAs: TM8_VAULT_AGENT_RUN_AS (review F03, D5; the owner picks the variant, D2) unset or blank is undefined: production refuses that, and the other modes then check nothing more",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host a hardened host passes under each variant, and only the account files and /proc are read, never a key file",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R1: agents may not run as this server, and no file the relay reads may be an agent's",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R2: the path is canonical, and neither the file nor any directory up to / can be replaced by an agent, a group or others",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R3: this server is in no docker group and can connect to no container daemon",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R4: agents are in no forbidden group and no group of this server, by private gid, passwd primary gid or membership",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R5: Yama is on, and agents cannot list or read this process in /proc",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R6: this process may not dump core, and no core_pattern pipe ignores that limit",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host collects every failure in check order, and VaultBoundaryError lists them all under the first one's knob",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates accepts a leaf client certificate that matches its key, inside its validity, with one CA certificate",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates refuses a key that is not an unencrypted PEM private key, and then claims no mismatch",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates refuses a certificate that is not one, does not match the key, or is a CA",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates refuses a certificate outside its validity period, by the clock it is given",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates the CA file holds exactly one PEM block, and it is a CA certificate",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates collects failures across the three files, and no rule carries PEM content",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/relay-broker.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "vault owner flow through the real relay and the real broker process (F04) refuses a human-only command unless the relay attests the browser origin, and the node still refuses a foreign one first",
+          "status": "passed"
+        },
+        {
+          "name": "vault owner flow through the real relay and the real broker process (F04) runs owner registration, sign-in, capture and approval end to end through the relay and the broker",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/relay-config.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "vaultRelayConfigFromEnv is off by default, and off reads nothing else",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv refuses any mode it does not know",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv a socket target is absolute, never in production, never alongside a URL, and one of the two is required",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv a URL target is a bare https origin with the three TLS files, the key owner-only",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv production requires TM8_VAULT_AGENT_RUN_AS, runs the boundary checks, and is still refused before any key file is opened (review F03)",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv the signing key is a required, owner-only, regular PKCS#8 Ed25519 file, and a refusal never echoes it",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv review F03, R7: a malformed retired-key list refuses in every mode, before any key file is opened",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv review F03, R7: refuses a signing key or a TLS client key on the list, naming the file knob and never the fingerprint",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv review F03, R7: with a non-empty list, a TLS client key that cannot be parsed cannot be shown not retired, so it refuses",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv the timeout is whole milliseconds from 10 s to 10 min, 190 s by default",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv returns a frozen config holding a key object, not the PEM",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot a malformed value refuses in every mode but off, before any file is checked",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot without the knob, outside production, the host is never consulted and boot is unchanged",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot a hardened host is accepted over the socket and over mutual TLS, and the checks read /etc and /proc, never a key file",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot with the knob, a host that fails is refused in every mode, every failure named, and no key content in the message",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot R2 on real files: a link, a \"..\" or a group-writable directory is refused, a sticky directory is not",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot R8 at boot: a leaf client certificate that matches its key, inside its validity, and a CA file of one CA certificate",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot R7 runs before R8: a retired key is named even when the TLS files would fail R8",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact claims /v2/vault and everything under it, nothing else",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact with the vault off answers every admitted call 503 vault_disabled, retryable, under the relay headers",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact admits only a signed-in member or agent: no auto-owner, no link or bridge credential, no anonymous caller",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact a read-only tool token cannot send a vault command",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact answers an unknown method, path or parameter 404 and an over-long query 414, and logs no caller",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/relay.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "vault relay on a real node refuses a request with no credential before any vault decision: 401, nothing reaches the broker",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node admits a member of one space: the broker verifies the attestation and sees the member, the space and no tm8 credential",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node grants no cross-origin use: a preflight and a foreign Origin are refused at the node before the broker, and nothing grants CORS (C3)",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node a member of two spaces names one: none is space_required, a space they are not in is space_forbidden, a malformed one invalid_space",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node an agent is attributed to its launching member and its own work session, and cannot leave its pinned space",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node attests the Origin the server accepted for a browser session only, and never forwards the raw header (F04)",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node forwards only the two vault cookies and passes back only Set-Cookie in the broker exact shape, and no broker header that grants CORS or relaxes one (C3)",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node strips the alerts header and writes each alert to its member inbox, once per burst, never for a non-member",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node 451 accepts exactly the broker alert kinds, for an active member of the space only",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node answers an unknown route 404 and an over-long query 414 without contacting the broker",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node caps and types bodies before the broker, and forwards the exact bytes it signed",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node passes back the status, a numeric Retry-After and nothing else of the broker headers",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node maps a dropped connection, a non-JSON answer and a stalled broker to 503 vault_unavailable",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node cuts the broker request when the client goes away",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node serves the capture page under its own CSP: the document, only its built modules, GET and HEAD only",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "reviewedProductTarget": "3d821f536356332b52a4ce09f27c07b93a8fa586"
+}
