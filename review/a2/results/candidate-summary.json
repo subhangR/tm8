@@ -1,0 +1,73 @@
+{
+  "reviewedHeadAtReceipt": "614a3136b8677a68f4c3e67e2d8cbbe221b39dd0",
+  "counts": {
+    "numTotalTests": 11,
+    "numPassedTests": 11,
+    "numFailedTests": 0,
+    "numPendingTests": 0
+  },
+  "files": [
+    {
+      "file": "review/a2/approval-execution.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL A2-02 unregistered origin creates an approval on the real PG store",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL two concurrent consumes execute once; executed operation replays original outcome, new operation needs approval",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL execution rechecks bound_params against the saved intent hash after approval",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL a corrupted intent_hash cannot authorize execution",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL another member, item or origin cannot borrow the approval",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL expired approval refuses; standing approval registers the origin; grant revocation stops the next operation",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL startup marks a durable interrupted operation UNKNOWN and retry never invokes the driver",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "review/a2/audit-api-disclosure.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "A2-01 global audit metadata disclosure through member APIs different-space owner sees three foreign events in audit.list chain and audit.verify checkpoint, with no event rows",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "review/a2/crypto-probes.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "A2 independent envelope and KDF probes A2-03 K1 to K2 rewrap preserves ciphertext/nonce and still decrypts with item-owner-version AAD",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent envelope and KDF probes 128 encryptions use 128 fresh DEKs and nonces; item/owner/version transplant and wrong KMS all fail",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent envelope and KDF probes benchmarks Argon2id 64MiB/t3/p1, random 128-bit salts; correct code verifies and wrong code refuses",
+          "status": "passed"
+        }
+      ]
+    }
+  ]
+}

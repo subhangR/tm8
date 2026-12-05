@@ -38,6 +38,7 @@ bash review/a2/run.sh ../../review/a2/db-permissions.test.ts
 bash review/a2/run.sh ../../review/a2/approval-execution.test.ts
 bash review/a2/run.sh ../../review/a2/crypto-probes.test.ts
 bash review/a2/server.sh # server vault boundary + paste-guard suites, heavy lock
+bash review/a2/final.sh <frozen-sha> # rebuild + full vault + server-vault, one heavy lock
 bash review/a2/cluster.sh stop # remove only this review's scratch cluster
 ```
 
@@ -60,6 +61,21 @@ the intended behavior; multiple failures may be manifestations of that one issue
 `crypto-probes.test.ts` runs 128 envelope encryptions, transplant attempts,
 wrong-KMS attempts and three salted Argon2id generation/verification cycles.
 Only benchmark timings and parameter metadata are retained, never codes or DEKs.
+It also checks K1-to-K2 rewrap without changing value ciphertext/nonce and verifies
+the exported helper wipes the unwrapped DEK on destination success and failure.
+
+`audit-api-disclosure.test.ts` characterizes A2-01 through both real PG-backed
+member handlers: an unrelated owner's own session sees global sequence/hash and
+checkpoint metadata with an empty event list. A passing characterization means
+the disclosure remains present, not that the security finding is fixed.
+
+`final.sh` verifies that the source tree outside `review/a2` exactly matches the
+named target before and after execution. It rebuilds a missing `node-pty` addon
+only inside this lane with the installed npm node-gyp, compiler and matching
+Node 22 headers (`--nodedir=/usr`, no downloads). The normal install script had
+failed because node-gyp was not on PATH; ignoring install scripts left the addon
+missing and prevented server PG tests loading. No server check is counted as
+executed until the dependency loads and its assertions actually run.
 
 See `findings.md` and the linked tm8 findings doc for the SHA, per-area verdict,
 brief MSG 14 tests 1–18 / MSG 2 threats 1–8, open findings and exact receipts.

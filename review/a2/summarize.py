@@ -21,5 +21,9 @@ output = {
     'counts': {key: report[key] for key in ['numTotalTests', 'numPassedTests', 'numFailedTests', 'numPendingTests']},
     'files': files,
 }
+if len(sys.argv) > 3:
+    sha = subprocess.check_output(['git', 'rev-parse', sys.argv[3]], text=True).strip()
+    subprocess.run(['git', 'diff', '--exit-code', sha, '--', '.', ':!review/a2'], check=True)
+    output['reviewedProductTarget'] = sha
 target.write_text(json.dumps(output, indent=2) + '\n')
 print(json.dumps({'counts': output['counts'], 'files': len(files), 'failed': [f['file'] for f in files if f['status'] != 'passed']}))

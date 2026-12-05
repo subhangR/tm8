@@ -20,6 +20,16 @@ was not used as execution evidence.
 No code fix has been made by A2. A1 was notified immediately of A2-02. Each fix
 needs an exact re-frozen SHA and rerun of its repro plus affected approval suites.
 
+Candidate re-verification on **3d821f536356332b52a4ce09f27c07b93a8fa586**:
+A2-02 independent PG approval file **8/8**, including fill/API request,
+consumption, replay, cross-member/item/origin, expiry, standing use, revocation,
+binding corruption and UNKNOWN recovery. A2-03 independent crypto file
+**4/4**, including manual K1-to-K2 rewrap, helper success/failure DEK wiping,
+transplants and fresh-key/nonce/KDF probes. A2-01 API characterization **1/1**
+still confirms disclosure. Product source outside `review/a2` was diffed
+against the named target and is identical. A2-02/A2-03 are provisionally
+verified pending the final frozen-SHA receipt; A2-01 is OPEN.
+
 A2-01 also has an **authenticated owner API** path, confirmed by execution:
 `bash review/a2/run.sh ../../review/a2/audit-api-disclosure.test.ts` passes
 as a disclosure characterization. A member of another space with their own

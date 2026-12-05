@@ -10,8 +10,9 @@ export default defineConfig({
     enforce: 'pre',
     transform(code, id) {
       if (!id.endsWith('/test/store/pg-harness.ts')) return;
-      const original = '/^554\\d\\d$/';
-      if (!code.includes(original)) throw new Error('A2 adapter: reviewed PG guard changed; inspect before running');
+      const originals = ['/^554\\d\\d$/', '/^(554\\d\\d|5553[1-7])$/'];
+      const original = originals.find((guard) => code.includes(guard));
+      if (!original) throw new Error('A2 adapter: reviewed PG guard changed; inspect before running');
       return code.replace(original, '/^55532$/');
     },
   }],

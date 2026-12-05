@@ -2,11 +2,38 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { SecretMaterial } from '../../packages/vault/src/secret-material.js';
-import { encryptSecretVersion, decryptSecretVersion, dekAad } from '../../packages/vault/src/crypto/aead.js';
+import { encryptSecretVersion, decryptSecretVersion, dekAad, rewrapSecretVersion } from '../../packages/vault/src/crypto/aead.js';
 import { LocalDevKms, type KmsProvider } from '../../packages/vault/src/crypto/kms.js';
 import { CODE_ARGON2, newCode, findCode } from '../../packages/vault/src/owner-auth/codes.js';
 
 describe('A2 independent envelope and KDF probes', () => {
+  it('A2-03 exported rewrap helper wipes the unwrapped DEK on destination success and failure', async () => {
+    for (const fail of [false, true]) {
+      const source = LocalDevKms.ephemeral(), destination = LocalDevKms.ephemeral();
+      let observed: Buffer | undefined;
+      const witnessedSource: KmsProvider = { kind: source.kind, productionGrade: false, activeKekId: source.activeKekId,
+        health: () => source.health(), wrap: (key, aad) => source.wrap(key, aad),
+        unwrap: async (record, aad) => { observed = await source.unwrap(record, aad); return observed; } };
+      const target: KmsProvider = { kind: destination.kind, productionGrade: false, activeKekId: destination.activeKekId,
+        health: () => destination.health(), unwrap: (record, aad) => destination.unwrap(record, aad),
+        wrap: async (key, aad) => { if (fail) throw new Error('synthetic KMS unavailable'); return destination.wrap(key, aad); } };
+      const parts = { itemId: randomUUID(), ownerId: randomUUID(), version: 1 };
+      const material = SecretMaterial.fromUtf8('synthetic A2 helper probe');
+      try {
+        const record = await encryptSecretVersion(source, material, parts);
+        if (fail) await expect(rewrapSecretVersion(witnessedSource, target, record, parts)).rejects.toThrow('synthetic KMS unavailable');
+        else {
+          const rotated = await rewrapSecretVersion(witnessedSource, target, record, parts);
+          expect(rotated.ciphertext.equals(record.ciphertext)).toBe(true);
+          expect(rotated.nonce.equals(record.nonce)).toBe(true);
+          const opened = await decryptSecretVersion(destination, rotated, parts);
+          try { expect(opened.equals(material)).toBe(true); } finally { opened.dispose(); }
+        }
+        expect(observed?.length).toBe(32);
+        expect(observed?.every((byte) => byte === 0)).toBe(true);
+      } finally { material.dispose(); observed?.fill(0); }
+    }
+  });
   it('A2-03 K1 to K2 rewrap preserves ciphertext/nonce and still decrypts with item-owner-version AAD', async () => {
     const source = LocalDevKms.ephemeral(), destination = LocalDevKms.ephemeral();
     const parts = { itemId: randomUUID(), ownerId: randomUUID(), version: 1 };

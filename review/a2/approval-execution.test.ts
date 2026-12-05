@@ -5,7 +5,7 @@ import { markUnknownOperations } from '../../packages/vault/src/actions/handlers
 import { hashIntent, originParams, requestApproval } from '../../packages/vault/src/actions/common.js';
 import { pgHarness, type PgHarness } from '../../packages/vault/test/store/pg-harness.js';
 import { otherCaller, scopeOf, testCaller } from '../../packages/vault/test/support/kit.js';
-import { approve, fillInput, harness, invoke, login, NEW_ORIGIN, ORIGIN, share } from '../../packages/vault/test/actions/fixtures.js';
+import { apiInput, apiKey, approve, fillInput, harness, invoke, login, NEW_ORIGIN, ORIGIN, share } from '../../packages/vault/test/actions/fixtures.js';
 
 const opened: PgHarness[] = [];
 afterEach(async () => { for (const h of opened.splice(0)) await h.dispose(); });
@@ -30,6 +30,22 @@ async function pending(h: Awaited<ReturnType<typeof setup>>, itemId: string) {
 }
 
 describe('A2 independent approval execution probes on PostgreSQL', () => {
+  it('PG API per-use approval binds the request, consumes once and replays without another execution', async () => {
+    const h = await setup(), item = await apiKey(h.broker), input = apiInput();
+    await share(h.broker, item.id, otherCaller, { origins: null, hosts: null, requireApprovalPerUse: true });
+    const pending = await invoke(h.broker, 'vault.callApi', { itemId: item.id }, input, { caller: otherCaller });
+    if (pending.data.state !== 'approval_required') throw new Error('A2 expected API per-use approval');
+    await approve(h.broker, pending.data.approvalId);
+    const use = { ...input, operationId: randomUUID() };
+    const done = await invoke(h.broker, 'vault.callApi', { itemId: item.id }, use, { caller: otherCaller });
+    expect(done.data.state).toBe('done');
+    const replayed = await invoke(h.broker, 'vault.callApi', { itemId: item.id }, use, { caller: otherCaller });
+    // The operation ledger retains outcome metadata, withholding API bodies on replay.
+    expect(replayed.data).toMatchObject({ state: 'done', operationId: use.operationId, itemId: item.id,
+      response: { status: 200, body: { kind: 'withheld', reason: 'replayed' } } });
+    expect((await invoke(h.broker, 'vault.callApi', { itemId: item.id }, { ...use, operationId: randomUUID() }, { caller: otherCaller })).data.state).toBe('approval_required');
+    expect(h.execute).toHaveBeenCalledTimes(1);
+  });
   it('A2-02 unregistered origin creates an approval on the real PG store', async () => {
     const h = await setup(), item = await login(h.broker);
     const result = await invoke(h.broker, 'vault.fill', { itemId: item.id }, fillInput({ origin: NEW_ORIGIN }));
