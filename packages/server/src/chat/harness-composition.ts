@@ -62,6 +62,8 @@ export interface ChatGeneralBrowserPreparation {
 export interface ChatHarnessComposition extends ChatCredentialResolverOptions {
   readonly baseUrl: string;
   readonly generalBrowser?: ChatGeneralBrowserPreparation;
+  /** Trusted node switches only; never sourced from chat text or persona configuration. */
+  readonly browserEnv?: Readonly<Record<string, string | undefined>>;
   readonly registry: HarnessRegistry;
   readonly credentialPreparation?: ChatCredentialPreparationPort;
   readonly mcpBindings?: Pick<McpSessionBindings, 'bind' | 'authorize'>;
@@ -161,8 +163,13 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
         sessionId: input.chatId, spaceId: input.spaceId, teamMemberId: input.teammateId,
         agentToken: grant.token, resume: true,
       });
-      browserLease = await options.generalBrowser?.prepare(input, owner, fence, selections) ?? null;
-      const browserSurface = browserLease ? generalBrowserSurface({
+      const browserEnv = options.browserEnv ?? process.env;
+      const simpleBrowser = browserEnv.TM8_BROWSER_SIMPLE === '1';
+      browserLease = simpleBrowser ? null : await options.generalBrowser?.prepare(input, owner, fence, selections) ?? null;
+      const browserSurface = simpleBrowser ? generalBrowserSurface({
+        env: browserEnv, sessionId: input.chatId, taskIds: [],
+        ownerId: input.requesterIdentityId, cwd: input.cwd,
+      }) : browserLease ? generalBrowserSurface({
         ...browserLease.config, sessionId:input.chatId, taskIds:browserLease.config.binding ? [browserLease.config.binding.taskId] : [],
         ownerId:input.requesterIdentityId, cwd:input.cwd,
       }) : null;
@@ -193,7 +200,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       const instructionText = [chatSystemPrompt(input),browserSurface?.instructions].filter(Boolean).join('\n\n');
       const capabilityDescriptor = {
         harness: route.harness, nativeTools, allowedTools,
-        browser: browserSurface ? {binding:browserLease?.config.binding,configSha256:browserLease?.config.configSha256} : null,
+        browser: browserSurface ? {mode:simpleBrowser?'simple':'approved',binding:browserLease?.config.binding,configSha256:browserLease?.config.configSha256} : null,
         selections: selections.map((s: McpSelection) => ({ serverId: s.serverId, credentialId: s.credentialId ?? null })),
         // This existing node plugin is a Claude plugin; do not claim Codex loaded it.
         skillsPluginDir: route.harness === 'claude' ? options.skillsPluginDir ?? null : null,
