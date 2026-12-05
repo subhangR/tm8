@@ -9,18 +9,18 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 | Owner | Stream | Task | Session |
 | --- | --- | --- | --- |
 | C0 | conversational layer (TOP PRIORITY) | `01a24533-dad4-7b33-895f-1103d0b4f86c`; fixes `01a2459e-c5da-7c9e-ae24-453005d886a6` | `01a24546-be74-753a-858c-424c81c06e21` live (#1535 merged 14:32 +04 as `1d9a6b599`; fixes in draft #1540 @`db3deb830`) |
-| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live (full matrix at `927b1383b`; freeze pending) |
-| A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | `01a24547-3ebe-76f1-a586-641fe210358d` live (exact-head verdict after the freeze) |
+| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live, task in_review (#1514 frozen @`28ceb0d79`, report `01a245cf`) |
+| A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | `01a24547-3ebe-76f1-a586-641fe210358d` live (exact-head run at `28ceb0d79`) |
 | A3 | CI proposal + operator runbook | `01a24534-039f-706e-a3b9-c20079aac603` | `01a2454e-9606-7a65-a47a-7d47d8cc9dd0` done |
 | B1 | browse-safety design + threat model | `01a24533-ecfc-7646-9146-50420f47a65a` | `01a24547-5033-7cec-abd7-fd227f55bf0d` done (#1533 merged 14:01 +04) |
-| B2 | browser runtime MVP | `01a24533-f30a-7eb6-a82a-c13ae4c3c04e` | `01a24558-60c0-73d2-b6df-2adc7c30199b` completed; task blocked on ac2, host root (X3) (#1537 @`4000b7bef` after the 14:36 train merge; CI re-running) |
+| B2 | browser runtime MVP | `01a24533-f30a-7eb6-a82a-c13ae4c3c04e` | `01a24558-60c0-73d2-b6df-2adc7c30199b` completed; task blocked on ac2, host root (X3) (#1537 @`4000b7bef`; CI attempt 2 running) |
 | B3 | form fill + preview + user loop | `01a24533-f98b-7426-88e4-de5218237de4` | `01a2455b-33e1-76dd-87cf-bcb8a11c9220` in_review (#1538 @`45b51630c` after the 14:36 train merge) |
-| B4 | adversarial tests | `01a24533-fecd-7fc9-9588-68a2c4b7b46c` | `01a24570-9606-7137-98a4-807bc0315aa8` live, task in_review (#1539) |
+| B4 | adversarial tests | `01a24533-fecd-7fc9-9588-68a2c4b7b46c` | `01a24570-9606-7137-98a4-807bc0315aa8` live, task in_review (#1539 @`38f065293`) |
 | B5 | phases C/D design | `01a24534-07db-7f44-adf7-5f3b1a977cc7` | `01a2454e-a9e8-74ae-9207-1a74c314f243` done (#1534 merged 14:01 +04) |
 | MOTHER | coordination, blockers, Steel evaluation | `01a24523-8578-7e03-9196-0780243c34f6` | `01a24523-8ab4-7081-a316-1d78e4bea187` |
-| XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | `01a24597-e9df-7134-ac3f-77cf3940cdfd` live: B/C phase done, vault phase waits for A1's freeze; verdict doc `01a245a2-0664` |
+| XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | `01a24597-e9df-7134-ac3f-77cf3940cdfd` live: verdict doc `01a245a2-0664` v7; vault phase queued behind A2 |
 
-Last updated by the mother: 2026-12-05 10:41Z.
+Last updated by the mother: 2026-12-05 10:56Z.
 
 ## (a) Brief v2, MSG 1 to MSG 16 (vault, Phase A)
 
@@ -139,20 +139,20 @@ Repair branch `tm8/vault-review-remediation-01a1fe01` @ `c2bf0a9dc` (24 commits 
 
 | ID | Item | Owner | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| B-1 | #1514 head contains all 24 repair commits + current main, merge/fast-forward only | A1 | #1514 @`28ceb0d79` (14:17): a main-checkout sweep merged main `bfe967789` (two docs files, identical to main) onto A1's `eed81fd9a`, which is `927b1383b` plus the stale title test fix (+6/-4, test only). Implementation tree equals `eed81fd9a`; vault and deploy trees equal `3d821f536` | WIP (A1's matrix finishing; freeze receipt pending) |
-| B-2 | Frozen SHA + test report doc (vault 58 files, server, tm8-ui, contract, conformance, migrations 450/451 delta, typecheck) | A1 | A1 full table running under the heavy lock (UI suite at 13:17 +04) | WIP |
-| B-3 | Browser suite real count vs the brief's 29 | A1 | 29 = 22 + 6 + 1 of 78 (A1 count, confirmed at the freeze) | WIP |
-| B-4 | PR body says 'MSG 14 has 20 acceptance tests'; brief v2 has 18. Reconcile against plan doc `01a1fab7` §6 and fix the PR body | A1 | — | OPEN |
-| B-5 | #1513 dependency: #1514 stays draft until #1513 merges; the `packages/contract/src/index.ts` conflict must be resolved without force-push, then catalog pins regenerated | A1 | — | OPEN |
-| B-6 | F01 audit gate checks the checkpoint the sink keeps; production anchors only off-host on a GCS bucket with locked retention (`dff239563`, `62957000d`) | A1 | — | OPEN |
-| B-7 | F02 connector policies take vetted operations only; no multiplexers; generic mode shown as weaker; per-use approval binds connector+policy by version+digest; canary/filter escapes (`8fb87d3ba`, `6466c409f`, `ac3e9dcb4`, `6bd9bd992`, `7c8f506c3`, `dbda459f5`, `377ac9c63`) | A1 | — | OPEN |
-| B-8 | F03 pinned relay cert; relay refuses production while agents can read its keys; retired relay keys refused; agent-boundary boot checks R1-R8, B2, B3; boundary probe shipped unrun (`67f5c4f41`, `03ade8701`, `8f24c4eec`, `3df6f9f80`) | A1 | — | OPEN |
-| B-9 | F04 the relay carries the validated browser origin inside the signed attestation; suite race fixed (`9ddf87315`, `aa9ae32de`) | A1 | — | OPEN |
-| B-10 | F05 KMS and token responses wiped; refuse a host that dumps or swaps broker memory; runtime property pinned (`ed013f369`, `be8ea6069`) | A1 | — | OPEN |
-| B-11 | F06 store, browser and conformance suites cannot skip on CI (`698442933`) | A1 | — | OPEN |
-| B-11a | Addendum 2 C1 pg_temp searched last (`737e539fc`); C2 agent rate budgets, Argon2id share (`9544b1a4e`, `d4f42ea01`); C3 framing, CORS, headers (`6afce22ac`); C4 zod issue budget (`ce8d5004d`); C6 strict UTF-8 text, import preview size (`4a38671b5`) | A1 | — | OPEN |
-| B-11b | Addendum 2 **C5: no repair commit cites it**. Establish whether it is fixed, not applicable, or open | A1 | — | OPEN |
-| B-11c | A2 independently re-verifies F01-F06 and C1-C6 at A1's frozen SHA (one verdict per finding) | A2 | A2 final at #1514 @`3d821f536`: vault 2082/2082, server 185/185; verdict doc `01a24552` | WIP (verdict after A1 freeze) |
+| B-1 | #1514 head contains all 24 repair commits + current main, merge/fast-forward only | A1 | #1514 FROZEN @`28ceb0d79` (14:46 +04, A1 receipt doc `01a245cf`): the 24 repair commits, the 3 published follow-ups, A3 and #1513 (`05faad33a`) are ancestors; main up to `bfe967789` is merged (merges only, no force-push). Main after #1535 (`1d9a6b599`) is deferred to one A1 integration merge after #1537-#1539 (affected.sh conflict) | PARTIAL (frozen; current-main integration deferred) |
+| B-2 | Frozen SHA + test report doc (vault 58 files, server, tm8-ui, contract, conformance, migrations 450/451 delta, typecheck) | A1 | frozen `28ceb0d79`; A1 receipt doc `01a245cf`: vault 2062/2062 in 76 files (not the brief's 58), 0 skips; UI 9710, CLI 2593, contract 684, capture page 81, conformance 14; broad server 2294 at `927b1383b` plus the fixed title test 5/5; typecheck and check:generated pass; migrations exactly 450 + 451 over main's 448 (384 files); CI 14/14. Mother checked the tree proof and the inventory sum | CLOSED (A1 evidence; independent reruns: B-11c, Z-1) |
+| B-3 | Browser suite real count vs the brief's 29 | A1 | 29 = `browser.test.ts` 22 + `worker.test.ts` 6 + `broker-kill.test.ts` 1, of 78 browser cases in 8 files, 78/78 (receipt doc `01a245cf` § Browser count) | CLOSED |
+| B-4 | PR body says 'MSG 14 has 20 acceptance tests'; brief v2 has 18. Reconcile against plan doc `01a1fab7` §6 and fix the PR body | A1 | PR body at `28ceb0d79` no longer states a MSG 14 count (no 'MSG 14' or 'acceptance test' text, mother 14:55); it carries the SHA, repair list, test table and gates (receipt doc `01a245cf`) | CLOSED (claim removed) |
+| B-5 | #1513 dependency: #1514 stays draft until #1513 merges; the `packages/contract/src/index.ts` conflict must be resolved without force-push, then catalog pins regenerated | A1 | #1513 merged by its owner as `05faad33a`, an ancestor of `28ceb0d79`; contract export conflict resolved by merge (`7f1778e7b`); #1514 stays draft | CLOSED |
+| B-6 | F01 audit gate checks the checkpoint the sink keeps; production anchors only off-host on a GCS bucket with locked retention (`dff239563`, `62957000d`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`) | CLOSED (A1; A2 re-verify: B-11c) |
+| B-7 | F02 connector policies take vetted operations only; no multiplexers; generic mode shown as weaker; per-use approval binds connector+policy by version+digest; canary/filter escapes (`8fb87d3ba`, `6466c409f`, `ac3e9dcb4`, `6bd9bd992`, `7c8f506c3`, `dbda459f5`, `377ac9c63`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`) | CLOSED (A1; A2 re-verify: B-11c) |
+| B-8 | F03 pinned relay cert; relay refuses production while agents can read its keys; retired relay keys refused; agent-boundary boot checks R1-R8, B2, B3; boundary probe shipped unrun (`67f5c4f41`, `03ade8701`, `8f24c4eec`, `3df6f9f80`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`) | CLOSED (A1; A2 re-verify: B-11c) |
+| B-9 | F04 the relay carries the validated browser origin inside the signed attestation; suite race fixed (`9ddf87315`, `aa9ae32de`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`) | CLOSED (A1; A2 re-verify: B-11c) |
+| B-10 | F05 KMS and token responses wiped; refuse a host that dumps or swaps broker memory; runtime property pinned (`ed013f369`, `be8ea6069`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`) | CLOSED (A1; A2 re-verify: B-11c) |
+| B-11 | F06 store, browser and conformance suites cannot skip on CI (`698442933`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`) | CLOSED (A1; A2 re-verify: B-11c) |
+| B-11a | Addendum 2 C1 pg_temp searched last (`737e539fc`); C2 agent rate budgets, Argon2id share (`9544b1a4e`, `d4f42ea01`); C3 framing, CORS, headers (`6afce22ac`); C4 zod issue budget (`ce8d5004d`); C6 strict UTF-8 text, import preview size (`4a38671b5`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`) | CLOSED (A1; A2 re-verify: B-11c) |
+| B-11b | Addendum 2 **C5: no repair commit cites it**. Establish whether it is fixed, not applicable, or open | A1 | not addressed in A1's receipt doc `01a245cf`; asked A1 14:55 | OPEN |
+| B-11c | A2 independently re-verifies F01-F06 and C1-C6 at A1's frozen SHA (one verdict per finding) | A2 | A2 final at #1514 @`3d821f536`: vault 2082/2082, server 185/185; verdict doc `01a24552`; exact-head run at `28ceb0d79` started 14:48 under the heavy lock | WIP (A2 exact-head run) |
 | B-12 | Broker process separation on the host (separate user/unit, no agent read of keys): steps listed, not executed | A3 | — | OPEN (execution BLOCKED-EXT X3) |
 | B-13 | Backup/restore drill procedure (tombstones, grants, approvals not revived) | A3 | `deploy/vault/RUNBOOK-OPERATIONS.md` at `3d821f536` (A3), § Backup and restore drill | DESIGN-ONLY |
 | B-14 | Key rotation runbook: KEK, DEK, relay mTLS certs, retired relay keys, checkpoint signing key | A3 | `deploy/vault/RUNBOOK-OPERATIONS.md` at `3d821f536` (A3), § Key rotation | DESIGN-ONLY (the KEK path depends on B-20) |
@@ -160,11 +160,11 @@ Repair branch `tm8/vault-review-remediation-01a1fe01` @ `c2bf0a9dc` (24 commits 
 | B-16 | CI proposal that runs packages/vault (held commit `1735249d5`, blocker `01a1fc7a`); nothing pushed under .github/workflows | A3 | `deploy/vault/ci/vault-security.yml.proposal` + `deploy/vault/RUNBOOK-OPERATIONS.md` at `3d821f536` (A3), § CI proposal | DESIGN-ONLY (push BLOCKED-EXT X2) |
 | B-17 | Production-mode prerequisites written down (review gate, gcp-kms, GCS locked retention, mTLS pin, dedicated role, `TM8_VAULT_SPEND=false`, relay refusal today) | A3 | `deploy/vault/README.md` §5-§6 at `3d821f536` | DESIGN-ONLY |
 | B-18 | Vault follow-ups from session `01a2451f` (G-C6-6, G-C2-8, G-C6-1 part): integration and owner | MOTHER | pushed as PR #1529 (07:51Z, stacked on #1515); A1 merged `ee71589bd` `95d103ea4` `b188e156f` into #1514 at `f4ceaee22` before the hold arrived; mother kept it (12:20 +04). Session owner still unconfirmed | PARTIAL: merged, owner unconfirmed |
-| B-19 | Flag stays off: TM8_VAULT_MODE and TM8_VAULT_PASTE_GUARD default off; no deploy | A1 | — | OPEN |
-| B-20 | KEK rotation: `valueAad` binds the mutable `kekId` (crypto/aead.ts:65/128/144), so a rewrap breaks every stored value; KMS has no rewrap API. Fix: immutable AAD + rewrap path + K1->K2 test. Found by A3, confirmed in code by mother | A1 | partial fix, doc `01a2455c` | OPEN (partial) |
+| B-19 | Flag stays off: TM8_VAULT_MODE and TM8_VAULT_PASTE_GUARD default off; no deploy | A1 | `packages/server/src/vault/config.ts:117` `TM8_VAULT_MODE ?? 'off'` and `:297` `TM8_VAULT_PASTE_GUARD ?? 'off'` at `28ceb0d79`; PR draft; nothing deployed | CLOSED |
+| B-20 | KEK rotation: `valueAad` binds the mutable `kekId` (crypto/aead.ts:65/128/144), so a rewrap breaks every stored value; KMS has no rewrap API. Fix: immutable AAD + rewrap path + K1->K2 test. Found by A3, confirmed in code by mother | A1 | fixed at the crypto primitive in `c76f1da5b` (ancestor of `28ceb0d79`): immutable value AAD, `rewrapSecretVersion`, K1->K2 test; A2 crypto 4/4. Bulk rotation, CAS, mixed-key routing and the restart drill: root follow-up `01a2455c-b414` | PARTIAL (primitive fixed; follow-up 01a2455c) |
 | B-21 | A2-01: members can read global audit metadata (audit_head seq/hash, checkpoints_read, audit.list/verify). Contract question for the owner | A1 | A2 repro on `c2bf0a9dc`: a stranger sees +3 events and the latest ts/hash with 0 visible rows. Contract decision for the owner; listed in readiness doc `01a2456d` | OPEN |
-| B-22 | A2-02 HIGH: `vault.fill` on an unbound origin returns vault_unavailable instead of approval_required on real Postgres (lock ordering); fix with a PG-backed regression | A1 | fixed in #1514; A2 re-verified (doc `01a24552`) | CLOSED (A2-verified) |
-| B-23 | MSG5 E says the broker writes nothing to disk, but it keeps a metadata ledger on disk. Fix it, or state the exception in the runbook | A1 | — | OPEN |
+| B-22 | A2-02 HIGH: `vault.fill` on an unbound origin returns vault_unavailable instead of approval_required on real Postgres (lock ordering); fix with a PG-backed regression | A1 | fixed in #1514; A2 re-verified (doc `01a24552`); fix `970fe455a` is an ancestor of `28ceb0d79` | CLOSED (A2-verified) |
+| B-23 | MSG5 E says the broker writes nothing to disk, but it keeps a metadata ledger on disk. Fix it, or state the exception in the runbook | A1 | not addressed in A1's receipt doc `01a245cf`; asked A1 14:55 | OPEN |
 
 ## (c) Threat model
 
@@ -317,7 +317,7 @@ A separate session that wrote no code and no earlier review, on PG port 55537.
 
 | ID | Item | Owner | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| Z-1 | Re-walk every row above; every CLOSED row has evidence that resolves (commit, test, doc) | XCHK | verdict doc `01a245a2-0664` (in progress): all 209 rows walked at `50882aee4` | WIP (refresh at the new canonical SHA) |
+| Z-1 | Re-walk every row above; every CLOSED row has evidence that resolves (commit, test, doc) | XCHK | verdict doc `01a245a2-0664` v7: all 210 rows walked at `e139d3a45`; vault phase at `28ceb0d79` queued behind A2 | WIP (vault phase) |
 | Z-2 | Re-run the vault, browse and browse-chat suites at the frozen and final SHAs | XCHK | B/C done: C0 60/60; B2 129, B3 195, B4 296 pass, browser launches refused (fails closed); chat 88/88; logs `f0eb2a609`. Vault waits for A1's freeze | WIP |
 | Z-3 | Try to break the vault approval gates and the browse Tier-2 gate; report every success | XCHK | 16 probes against B2's browse gate, 0 bypasses (the chat layer's evidence is C0-9); vault approval probes after the freeze | WIP |
 | Z-5 | Blind C0 holdout: write 20+ eval items in C0's schema before reading C0's parser, run C0's scorer on them, report scores per U-criterion | XCHK | 26 cases frozen at `2e8252524`, scored at `9ddc5b7c4`; qualified categories on C0's task (`01a2459c-3ad4`, `01a2459c-3eac`); scores in the U table | CLOSED |
