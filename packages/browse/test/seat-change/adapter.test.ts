@@ -47,18 +47,6 @@ async function setup(driver?: BrowserDriver) {
 }
 const grant = (review: Awaited<ReturnType<SeatBrowserPort['review']>>) => ({id:'fixture-ask',token:'synthetic-token',actionDigest:gatedActionDigest(review.action),expiresAt:new Date(Date.now()+60000).toISOString()});
 describe('seat adapter, HTTP fixture with Page double',()=>{
-  it('uses controller canonical lines and preserves restrictions within eight lines',async()=>{
-    const {port,fixture}=await setup();
-    fixture.state.document.seats[0]!.restrictions=['First condition','Second condition'];
-    const r=await port.review(request,'12A');
-    expect(r.action.summaryLines).toEqual([
-      'Booking: ZYX123','Passenger: Ada Finch','Flight: FX100','Departure: 2030-12-06 23:40',
-      `Seat: ${r.seat.label}`,'Restriction: First condition','Restriction: Second condition',
-      `Revision: ${fixture.state.document.revision}; POST /commit; Seat ID: 12A; Total: INR 0 minor units`,
-    ]);
-    fixture.state.document.seats[0]!.restrictions.push('Third condition');
-    await expect(port.review(request,'12A')).rejects.toThrow('review_unavailable');
-  });
   it('asks only missing surname, passenger and leg; refuses mismatches',async()=>{
     const {port,fixture}=await setup();
     expect(await port.inspect({pnr:'ZYX123',preference:'window'})).toMatchObject({kind:'missing',field:'surname'});

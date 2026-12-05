@@ -66,11 +66,9 @@ export async function createSeatFixtureBrowser(options: SeatFixtureOptions): Pro
     if (result.kind !== 'booking') throw Error('review_unavailable');
     const seat = d.seats.find(s => s.id === seatId);
     if (!seat || !seat.available || seat.position !== 'window') throw Error('seat_unavailable');
-    // Preserve every restriction verbatim within the bridge's eight-line ceiling.
-    if (seat.restrictions.length > 2) throw Error('review_unavailable');
     const { seats: _, ...booking } = result.booking;
     return { booking, seat, action: { taskId: scope.taskId, kind: seat.amountMinor === 0 ? 'check_in' : 'pay', origin: SEAT_ORIGIN, label: seat.amountMinor === 0 ? 'Confirm seat' : 'Pay', amountMinor: seat.amountMinor, currency: seat.currency, summaryLines: [
-      `Booking: ${booking.pnr}`, `Passenger: ${booking.passenger}`, `Flight: ${booking.leg}`, `Departure: ${booking.departureDate} ${booking.departureTime}`, `Seat: ${seat.label}`, ...(seat.restrictions.length ? seat.restrictions.map(text => `Restriction: ${text}`) : ['Restriction: None']), `Revision: ${d.revision}; POST /commit; Seat ID: ${seat.id}; Total: ${seat.currency} ${seat.amountMinor} minor units`,
+      `Booking: ${booking.pnr}`, `Passenger: ${booking.passenger}`, `Flight: ${booking.leg}`, `Departure: ${booking.departureDate} ${booking.departureTime}`, `Seat: ${seat.label}`, `Seat ID: ${seat.id}`, ...seat.restrictions.map(v => `Restriction: ${v}`), `Total ${seat.currency} ${seat.amountMinor} minor units`, 'POST /commit', `Revision ${d.revision}`,
     ] } };
   }
   return {
