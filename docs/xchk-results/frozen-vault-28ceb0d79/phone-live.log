@@ -1,0 +1,26 @@
+11:06:50 AM [vite] warning: `esbuild` option was specified by "vite:react-babel" plugin. This option is deprecated, please use `oxc` instead.
+11:06:50 AM [vite] warning: `optimizeDeps.esbuildOptions` option was specified by "vite:react-babel" plugin. This option is deprecated, please use `optimizeDeps.rolldownOptions` instead.
+Both esbuild and oxc options were set. oxc options will be used and esbuild options will be ignored. The following esbuild options were set: `{ jsx: 'automatic', jsxImportSource: undefined }`
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24597-e8cd-7628-8560-1eaedad8cd8d/packages/tm8-ui
+
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+ ✓ src/tab-workspace/view/phone-live.test.tsx (18 tests) 9706ms
+     ✓ the first time, shows the task command and runs nothing until Start  506ms
+     ✓ once confirmed, starts at once; Android restarts as Android; closing ends the terminal  909ms
+     ✓ writes and runs the viewer's cases in the phone: the words go in as one base64 line, only when asked  453ms
+     ✓ explore & deep test sends an empty line, which the runner takes as "explore on your own"  511ms
+     ✓ runs the task's install command and sends the file only when the runner asks, as base64 lines  504ms
+     ✓ paces a big build so no second carries more than the server takes, and says how long is left  5463ms
+     ✓ stops, instead of queueing the rest, when the connection drops mid-build  449ms
+     ✓ runs the task's live-web command and sends the repo and cases as one base64 line when asked  459ms
+
+ Test Files  1 passed (1)
+      Tests  18 passed (18)
+   Start at  11:06:51
+   Duration  28.34s (transform 13.56s, setup 235ms, import 16.99s, tests 9.71s, environment 1.16s)
+
+JSON report written to /data/tm8-xchk-01a24597/phone-live.json

@@ -1,0 +1,298 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24597-e8cd-7628-8560-1eaedad8cd8d/packages/vault
+
+ ✓ test/egress/operations.test.ts (262 tests) 400ms
+{"at":"2026-12-05T10:59:42.056Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.059Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.063Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.063Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.065Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.066Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.068Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.069Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.071Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.072Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.074Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.075Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.077Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.078Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.080Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.080Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.082Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.083Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.085Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.086Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.088Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.089Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.090Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.091Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.093Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.093Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.095Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.096Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.097Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.098Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.100Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.100Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.102Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.102Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.104Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.105Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.107Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.107Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.109Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.110Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.112Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.112Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.114Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.114Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.116Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.116Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.118Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.118Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.120Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.121Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.122Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.123Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.125Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.125Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.127Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.127Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.129Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.129Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.131Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.131Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.133Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.134Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.137Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.137Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.139Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.140Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.142Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.143Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.145Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.146Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.148Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.149Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.150Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.151Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.152Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.153Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.156Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.156Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.158Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.159Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.161Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.161Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.163Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.163Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.165Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.165Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.206Z","event":"vault_broker_host_memory","ok":true,"failures":[],"coreFilter":0,"coreLimit":{"soft":"0","hard":"0"},"corePattern":"file","swapAreas":0,"swapMax":"0"}
+{"at":"2026-12-05T10:59:42.206Z","event":"vault_broker_host_boundary","ok":true,"failures":[],"dockerGroup":false,"containerSockets":[]}
+{"at":"2026-12-05T10:59:42.207Z","event":"vault_broker_host_memory","ok":true,"failures":[],"coreFilter":0,"coreLimit":{"soft":"0","hard":"0"},"corePattern":"file","swapAreas":0,"swapMax":"0"}
+{"at":"2026-12-05T10:59:42.208Z","event":"vault_broker_host_boundary","ok":true,"failures":[],"dockerGroup":false,"containerSockets":[]}
+{"at":"2026-12-05T10:59:42.233Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.234Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.235Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.235Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+{"at":"2026-12-05T10:59:42.237Z","event":"vault_broker_host_memory","ok":false,"failures":["core_limit","core_pattern","swap_limit"],"coreFilter":0,"coreLimit":{"soft":"0","hard":"unlimited"},"corePattern":"pipe","swapAreas":1,"swapMax":"max"}
+{"at":"2026-12-05T10:59:42.238Z","event":"vault_broker_host_boundary","ok":false,"failures":["docker_group","container_socket"],"dockerGroup":true,"containerSockets":["/run/docker.sock","/var/run/docker.sock"]}
+ ✓ test/broker/main.test.ts (83 tests) 5076ms
+     ✓ starts pre_review on an owner-only socket, answers attested calls and carries alerts only on them  454ms
+     ✓ reports a login that belongs to the broker role only as dedicated  319ms
+     ✓ review F01: a database restored to before the newest retained checkpoint is refused at start, though its own receipts agree  1376ms
+     ✓ replays the ledger file before the socket binds: a grant a restore revived is revoked again, and a damaged line stops the start  414ms
+       ✓ refuses any database login but a dedicated broker role, then serves only the pinned relay certificate over mTLS  706ms
+       ✓ review F01: refuses a checkpoint bucket with no retention policy, an unlocked one, or one it cannot read, and never writes one  590ms
+       ✓ review F01: a signed checkpoint the bucket retains beyond the database is a rollback; one signed by another key is invalid  534ms
+ ✓ test/owner-auth/owner-auth.test.ts (38 tests) 73822ms
+     ✓ consumes enrollment only at finish, rejects reuse and refuses enrollment after the first passkey  3082ms
+     ✓ checks enrollment expiry both at begin and after an abandoned begin  1557ms
+     ✓ rejects registration with wrong origin, burns its challenge, and preserves its enrollment code  1428ms
+     ✓ rejects registration with wrong RP ID, burns its challenge, and preserves its enrollment code  1441ms
+     ✓ rejects registration with missing UV, burns its challenge, and preserves its enrollment code  1530ms
+     ✓ rejects registration with missing UP, burns its challenge, and preserves its enrollment code  1626ms
+     ✓ rejects registration with cross origin, burns its challenge, and preserves its enrollment code  1755ms
+     ✓ rejects expired registration challenges uniformly  976ms
+     ✓ recovery consumes once at finish, ends every session, and preserves existing passkeys  7709ms
+     ✓ regenerating codes invalidates every unused code and every pending registration that used one  12060ms
+     ✓ recovery codes retain their lifetime after years without use  6550ms
+     ✓ hashes once for matching, absent, malformed, used and expired prefixes with uniform code_invalid  3997ms
+     ✓ requires exactly one authorization, a live owner session and a correctly bound step-up  1090ms
+     ✓ refuses an added passkey after different session and consumes its registration challenge  1273ms
+     ✓ refuses an added passkey after revoked session and consumes its registration challenge  945ms
+     ✓ refuses an added passkey after expired session and consumes its registration challenge  1115ms
+     ✓ refuses an added passkey after revoked passkey and consumes its registration challenge  892ms
+     ✓ CLI injects the store and writes exactly one line once  528ms
+     ✓ audit outages roll back code consumption and passkey insertion, without restoring a consumed ceremony  958ms
+     ✓ covers all 11 operations with real ES256 signatures and scans every repository call  6032ms
+     ✓ uniformly rejects sign-in with wrong origin and burns the challenge  918ms
+     ✓ uniformly rejects sign-in with wrong RP ID and burns the challenge  932ms
+     ✓ uniformly rejects sign-in with UV absent and burns the challenge  1004ms
+     ✓ uniformly rejects sign-in with UP absent and burns the challenge  1038ms
+     ✓ uniformly rejects sign-in with cross origin and burns the challenge  1001ms
+     ✓ uniformly rejects unknown credentials, bad signatures, replay and expired challenges  1135ms
+     ✓ applies counter rules after verifying signatures, and audits regressions  920ms
+     ✓ allows authenticators that consistently report a zero counter  916ms
+     ✓ requires passkeys, and distinguishes missing proof from every invalid proof  1089ms
+     ✓ binds the action, path and actual body, embeds the hash, and ignores only transport fields  867ms
+     ✓ commits step-up outcomes even if the subsequent action rolls back  887ms
+     ✓ expires step-up challenges, and exactly one concurrent use can verify  909ms
+     ✓ rotates every refresh, detects reuse and commits family revocation before returning an error  1048ms
+     ✓ enforces access TTL and absolute refresh family TTL  1086ms
+     ✓ ends the refresh family when the browser has already discarded its expired access cookie  1234ms
+     ✓ rejects another member cookie and cross-member passkey/session IDs without disclosing rows  1115ms
+     ✓ guards the last passkey, and revocation kills access and refresh tokens  1157ms
+ ✓ test/store/postgres-security.test.ts (15 tests) 4993ms
+     ✓ concurrent appends serialize on the head; a SQL tamper and a missing tail are detected at their first seq (15)  344ms
+     ✓ a pg_dump with KMS absent contains no plaintext or unwrapped DEK; its encrypted rows cannot decrypt (14)  500ms
+     ✓ a real dump restore plus FileDeletionLedger replay revives nothing and audits the replay (17)  524ms
+     ✓ a real dump restore plus FileDeletionLedger replay revives no revoked grant and no consumed approval (17)  818ms
+     ✓ all item-related repos give strangers the same result for existing and missing ids, in SQL and through repos (19)  435ms
+ ✓ test/broker/runtime.test.ts (62 tests) 1699ms
+     ✓ caps ordinary and import bodies with room for base64url expansion  353ms
+     ✓ requires an attested allowed origin for every human-only command, and never trusts a raw Origin header (F04)  312ms
+ ✓ test/actions/api.test.ts (19 tests) 189ms
+ ✓ test/egress/egress.test.ts (163 tests) 446ms
+ ✓ test/import/parser.test.ts (42 tests) 1033ms
+     ✓ enforces 10,000 data rows for CSV and JSON, including skipped rows  488ms
+     ✓ refuses an export with more importable rows than one commit takes  404ms
+ ✓ test/audit/gate.test.ts (22 tests) 115ms
+ ✓ test/relay/attestation.test.ts (19 tests) 276ms
+ ✓ test/egress/canary-decoding.test.ts (70 tests) 1503ms
+ ✓ test/broker/config.test.ts (32 tests) 119ms
+ ✓ test/broker/handlers.test.ts (13 tests) 421ms
+ ✓ test/gcp/kms.test.ts (57 tests) 903ms
+ ✓ test/gcp/gcs.test.ts (82 tests) 3149ms
+     ✓ a listing too long to finish is an outage, not a guess at the newest head  2282ms
+ ✓ test/browser/broker-kill.test.ts (1 test) 6638ms
+     ✓ 13: a broker SIGKILLed mid-fill leaves no canary in logs, traces, crash artifacts or the database, and its restart reports the fill unknown  6619ms
+ ✓ test/gcp/signer.test.ts (44 tests) 710ms
+ ✓ test/broker/capture.test.ts (12 tests) 384ms
+ ✓ test/actions/spend.test.ts (15 tests) 765ms
+     ✓ source guard: all shipped processor objects are disabled and no class implements a payment processor  622ms
+ ✓ test/browser/browser.test.ts (22 tests) 21337ms
+     ✓ 2: exact-origin fill succeeds with opaque black masks covering both fields  845ms
+     ✓ 2: username fallback and form submission use the checked form  819ms
+     ✓ uses same-form controls and requestSubmit when needed: /associated  799ms
+     ✓ uses same-form controls and requestSubmit when needed: /no-button  853ms
+     ✓ refuses an off-origin submitter override before filling  368ms
+     ✓ refuses an iframe-only password  367ms
+     ✓ 6: refuses /cross-action before password input  594ms
+     ✓ 6: refuses /javascript-action before password input  349ms
+     ✓ 6: refuses /data-action before password input  336ms
+     ✓ rechecks the form action after the username input event  392ms
+     ✓ blocks off-origin main-frame navigation during fill  10227ms
+     ✓ blocks raw password exfiltration without returning it  501ms
+     ✓ blocks url password exfiltration without returning it  439ms
+     ✓ blocks base64 password exfiltration without returning it  453ms
+     ✓ blocks json password exfiltration without returning it  416ms
+     ✓ reports an allowed off-origin GET redirect after the checked submit  703ms
+     ✓ does not forward the credential body through a 307 redirect chain  691ms
+     ✓ 7: browser process tree has no TCP listener or debug port; extensions and API access are blocked; its cookies die with the fill  1722ms
+ ✓ test/canary/decoding.test.ts (40 tests) 6449ms
+     ✓ each view equals the decoder it models: the WHATWG algorithm, and Node's byte fallback  417ms
+     ✓ every receiver reads the raw text or one of the views the matcher reads  1015ms
+     ✓ maps each decoded character to the whole sequence it came from, and the spans tile the source  3482ms
+     ✓ matches exactly when some receiver reads a plain decoy  457ms
+     ✓ matches exactly when some receiver reads a decoy with + and a space  448ms
+     ✓ matches exactly when some receiver reads a minted API key decoy  542ms
+ ✓ test/filter/decoding.test.ts (63 tests) 2387ms
+     ✓ hands over the provider key to no receiver, and changes nothing no receiver reads as it  1156ms
+     ✓ hands over a key with + and a space to no receiver, and changes nothing no receiver reads as it  1084ms
+ ✓ test/actions/fill.test.ts (15 tests) 166ms
+ ✓ test/capture.test.ts (46 tests) 125ms
+ ✓ test/broker/alerts.test.ts (39 tests) 326ms
+ ✓ test/crypto.test.ts (19 tests) 52ms
+ ✓ test/audit/checkpointer.test.ts (9 tests) 296ms
+ ✓ test/actions/approvals.test.ts (15 tests) 249ms
+ ✓ test/paste/measured-gaps.test.ts (58 tests) 806ms
+ ✓ test/browser/worker.test.ts (6 tests) 30892ms
+     ✓ serves distinct correlated health and fill responses on a mode-0660 socket  3778ms
+     ✓ runs only one fill at a time and enforces the hard fill deadline  5401ms
+     ✓ kills a wedged browser at the hard deadline and removes its profile  10671ms
+     ✓ kills the browser of a fill child that died on its own, found by its profile, and removes the profile  4153ms
+     ✓ kills a wedged browser when its worker dies mid-fill, and removes its profile  3492ms
+     ✓ 13: SIGKILL mid-fill leaves no canary in output, runtime/profile files or any core file  3376ms
+ ✓ test/broker/mtls.test.ts (9 tests) 1702ms
+ ✓ test/actions/operations.test.ts (11 tests) 125ms
+ ✓ test/paste/detector.test.ts (46 tests) 448ms
+ ✓ test/audit/chain.test.ts (18 tests) 40ms
+ ✓ test/gcp/no-retention-writes.test.ts (35 tests) 717ms
+     ✓ scans every file in vault src and allows only the one health GET and parsed read  685ms
+ ✓ test/egress/bounded-body.test.ts (11 tests) 964ms
+ ✓ test/bounded-parse.test.ts (10 tests) 193ms
+ ✓ test/actions/restore.test.ts (5 tests) 130ms
+ ✓ test/store/sql-sweep.test.ts (9 tests) 29ms
+ ✓ test/egress/transport.test.ts (8 tests) 1363ms
+ ✓ test/filter/filter.test.ts (44 tests) 106ms
+ ✓ test/store/deletion-ledger.test.ts (6 tests) 155ms
+ ✓ test/browser/production-entry.test.ts (8 tests) 6917ms
+     ✓ uses sandbox flags and keeps failed probes unready  1667ms
+     ✓ refuses CLI mode --no-sandbox by fixed name  770ms
+     ✓ refuses CLI mode --single-process by fixed name  702ms
+     ✓ refuses CLI mode --fill-child by fixed name  740ms
+     ✓ refuses production environment switch TM8_VAULT_FILL_TEST_NO_SANDBOX without printing its value  753ms
+     ✓ refuses production environment switch TM8_VAULT_FILL_TEST_SINGLE_PROCESS without printing its value  783ms
+     ✓ refuses production environment switch TM8_VAULT_BROWSER_E2E without printing its value  798ms
+     ✓ refuses flags appended to a socket path  699ms
+ ✓ test/browser/protocol.test.ts (15 tests) 67ms
+ ✓ test/store/postgres-role-guard.test.ts (10 tests) 1647ms
+     ✓ applies cleanly over safe roles another database already made  377ms
+ ✓ test/broker/catalog.test.ts (105 tests) 1240ms
+ ✓ test/browser/profile-export.test.ts (3 tests) 206ms
+ ✓ test/store/postgres-migration.test.ts (1 test) 504ms
+     ✓ up, committed down, up: the down removes only the vault, and the re-applied store works and stays closed to tm8_app  502ms
+ ✓ test/gcp/token.test.ts (27 tests) 412ms
+ ✓ test/actions/audit-and-canary.test.ts (18 tests) 119ms
+ ✓ test/broker/host-boundary.test.ts (7 tests) 21ms
+ ✓ test/actions/approval-postgres.test.ts (3 tests) 1300ms
+     ✓ requests and consumes a one-use origin approval, replays idempotently and requests again  466ms
+     ✓ consumes both origin and per-use approvals before appending the audit chain  412ms
+     ✓ requests and consumes a per-use API approval before executing the request  418ms
+ ✓ test/import/no-temp-files.test.ts (2 tests) 332ms
+     ✓ reaches the parser, the capture envelope and the handlers, and loads only reviewed packages  327ms
+ ✓ test/relay/retired-keys.test.ts (18 tests) 174ms
+ ✓ test/broker/host-memory.test.ts (21 tests) 23ms
+ ✓ test/broker/deploy-defaults.test.ts (5 tests) 29ms
+ ✓ test/origin.test.ts (33 tests) 34ms
+ ✓ test/canary/canary.test.ts (8 tests) 307ms
+ ✓ test/store/postgres-failures.test.ts (3 tests) 685ms
+ ✓ test/broker/labels.test.ts (6 tests) 280ms
+ ✓ test/store/postgres-auth-lock.test.ts (2 tests) 824ms
+     ✓ a second real connection blocks on countActive until a different passkey revocation commits  443ms
+     ✓ two concurrent first-passkey enrollments serialize the count and create in one transaction  379ms
+ ✓ test/broker/retired-keys.test.ts (2 tests) 41ms
+ ✓ test/gcp/base64.test.ts (4 tests) 2169ms
+     ✓ accepts exactly what the re-encoding check accepted, over every possible final group  2114ms
+ ✓ test/store/postgres-approval-lock.test.ts (1 test) 550ms
+     ✓ the second connection blocks at item discovery and reuses the first pending approval  544ms
+ ✓ test/relay/host-identity.test.ts (3 tests) 18ms
+ ✓ test/gcp/redirect.test.ts (11 tests) 211ms
+ ✓ test/store/memory.test.ts (47 tests) 272ms
+ ✓ test/browser/policy.test.ts (20 tests) 25ms
+ ✓ test/gcp/body-chunks.test.ts (2 tests) 131ms
+ ✓ test/ci-gate.test.ts (4 tests) 800ms
+     ✓ on a runner, the browser suites refuse to load without TM8_VAULT_BROWSER_E2E=1  507ms
+ ✓ test/browser/chromium-flags.test.ts (3 tests) 13ms
+ ✓ test/broker/bounded-input.test.ts (2 tests) 80ms
+ ✓ test/intent.test.ts (11 tests) 12ms
+ ✓ test/gcp/crc32c.test.ts (8 tests) 8ms
+ ✓ test/store/sql-identifier.test.ts (11 tests) 14ms
+ ✓ test/store/postgres.test.ts (43 tests) 11483ms
+       ✓ a member grant shows the item to that member only, until it is revoked or expires  304ms
+       ✓ a tombstone deletes the secret, revokes grants, expires open approvals and mirrors the ledger  323ms
+       ✓ test 17: restoring a backup never revives a deleted item  541ms
+       ✓ forceRevoke and forceConsume run in the ledger scope only, apply once, and refuse a line that names another item  348ms
+       ✓ test 17: restoring a backup never revives a revoked grant or a consumed approval  530ms
+       ✓ runs pending -> approved -> consumed for the requester, decided by the owner only  323ms
+       ✓ spend details belong to spend approvals only, and one spend request per approval  304ms
+       ✓ fillFailureStreak counts every caller's attempted refusals for one origin, back to the last attempted done  626ms
+
+ Test Files  76 passed (76)
+      Tests  2062 passed (2062)
+   Start at  10:59:35
+   Duration  257.09s (transform 6.91s, setup 0ms, import 35.10s, tests 202.65s, environment 15ms)
+
+JSON report written to /data/tm8-xchk-01a24597/vault-suite.json

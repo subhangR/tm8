@@ -1,0 +1,31 @@
+{
+  "target": "28ceb0d798bb1157264c373c082db776c4ae3ab6",
+  "checklist": "17d849c77",
+  "postgresPort": 55537,
+  "vault": {
+    "passed": 2062,
+    "failed": 0,
+    "skipped": 0,
+    "files": 76,
+    "seconds": 257.09
+  },
+  "capturePage": {
+    "passed": 81,
+    "failed": 0,
+    "files": 5,
+    "seconds": 14.49
+  },
+  "independentVaultProbes": {
+    "passed": 8,
+    "failed": 0,
+    "bypasses": 0,
+    "initialHarnessErrors": 2
+  },
+  "phoneLive": {
+    "passed": 18,
+    "failed": 0,
+    "seconds": 28.34
+  },
+  "releaseVerdict": "OPEN: no production security PASS",
+  "productChanges": false
+}

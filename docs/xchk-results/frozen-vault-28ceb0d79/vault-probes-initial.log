@@ -1,0 +1,42 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24597-e8cd-7628-8560-1eaedad8cd8d
+
+ ❯ ../../../../../../data/tm8-xchk-01a24597/vault-probes.test.ts (8 tests | 2 failed) 2781ms
+     ✓ replay + consumed approval reuse + no standing origin growth  432ms
+     ✓ intent_hash mismatch prevents approval 256ms
+     × cross-member cannot decide or consume owner-scoped approval 246ms
+     ✓ expiry prevents consumption 295ms
+     ✓ 16 racing operations consume one approval once  902ms
+     ✓ operation-ID replay rejects changed submit or purpose 244ms
+     × crash reservation becomes UNKNOWN and replay never calls driver 200ms
+     ✓ audit failure before reservation prevents effect 199ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ../../../../../../data/tm8-xchk-01a24597/vault-probes.test.ts > XCHK independently assembled PG approval attacks > cross-member cannot decide or consume owner-scoped approval
+TypeError: actorOf is not a function
+ ❯ ../../../../../../data/tm8-xchk-01a24597/vault-probes.test.ts:17:345
+
+ ❯ packages/vault/src/store/postgres.ts:62:64
+ ❯ PgVaultStore.transaction packages/vault/src/store/postgres.ts:62:48
+ ❯ ../../../../../../data/tm8-xchk-01a24597/vault-probes.test.ts:17:102
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ../../../../../../data/tm8-xchk-01a24597/vault-probes.test.ts > XCHK independently assembled PG approval attacks > crash reservation becomes UNKNOWN and replay never calls driver
+TypeError: actorOf is not a function
+ ❯ ../../../../../../data/tm8-xchk-01a24597/vault-probes.test.ts:21:372
+
+ ❯ packages/vault/src/store/postgres.ts:62:64
+ ❯ PgVaultStore.transaction packages/vault/src/store/postgres.ts:62:48
+ ❯ ../../../../../../data/tm8-xchk-01a24597/vault-probes.test.ts:21:105
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 6 passed (8)
+   Start at  11:04:20
+   Duration  6.87s (transform 3.29s, setup 0ms, import 3.86s, tests 2.78s, environment 0ms)
+
+JSON report written to /data/tm8-xchk-01a24597/vault-probes.json

@@ -1,0 +1,17 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24597-e8cd-7628-8560-1eaedad8cd8d/packages/vault/capture-page
+
+ ✓ test/import.test.ts (16 tests) 2811ms
+     ✓ begins with an optional format, seals locally, zeroes bytes, previews and commits exact rows  391ms
+     ✓ clears override fields on a commit error and keeps cancel available  305ms
+ ✓ test/capture.test.ts (30 tests) 2264ms
+ ✓ test/assets-auth.test.ts (17 tests) 606ms
+ ✓ test/seal.test.ts (15 tests) 113ms
+ ✓ test/import-copy.test.ts (3 tests) 10ms
+
+ Test Files  5 passed (5)
+      Tests  81 passed (81)
+   Start at  11:04:18
+   Duration  14.49s (transform 2.72s, setup 0ms, import 7.29s, tests 5.80s, environment 1ms)
+
+JSON report written to /data/tm8-xchk-01a24597/capture-suite.json

@@ -1,0 +1,14 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24597-e8cd-7628-8560-1eaedad8cd8d
+
+ ✓ ../../../../../../data/tm8-xchk-01a24597/vault-probes.test.ts (8 tests) 2777ms
+     ✓ replay + consumed approval reuse + no standing origin growth  474ms
+     ✓ expiry prevents consumption  308ms
+     ✓ 16 racing operations consume one approval once  809ms
+
+ Test Files  1 passed (1)
+      Tests  8 passed (8)
+   Start at  11:07:11
+   Duration  6.01s (transform 2.53s, setup 0ms, import 3.04s, tests 2.78s, environment 0ms)
+
+JSON report written to /data/tm8-xchk-01a24597/vault-probes.json
