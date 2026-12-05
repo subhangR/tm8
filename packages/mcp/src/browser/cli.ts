@@ -56,12 +56,18 @@ async function main(argv: string[]): Promise<number> {
     for (const f of result.failed) process.stderr.write(`  ${f.file}: ${f.stderr}\n`);
     return result.failed.length ? 1 : 0;
   }
+  if (command === 'serve-simple') {
+    if (Object.keys(flags).length) throw new Error('serve-simple accepts trusted session configuration only');
+    const { serveSimpleBrowser } = await import('./simple-cli.js');
+    await serveSimpleBrowser(process.env, process.stdin, process.stdout);
+    return 0;
+  }
   if (command === 'serve-remote') {
     if (Object.keys(flags).length) throw new Error('serve-remote accepts trusted configuration only');
     await serveRemoteBrowser(process.env, process.stdin, process.stdout);
     return 0;
   }
-  if (command !== 'serve') throw new Error('usage: tm8-browser-guard serve-remote|serve|publish …');
+  if (command !== 'serve') throw new Error('usage: tm8-browser-guard serve-simple|serve-remote|serve|publish …');
   if (!flags.task || !flags.allow) throw new Error('serve needs --task and --allow');
   const policy = normalisePolicy({
     taskId: flags.task,

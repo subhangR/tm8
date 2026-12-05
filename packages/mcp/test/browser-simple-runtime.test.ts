@@ -11,19 +11,20 @@ function fixture(){
   const nodes:any[]=[];
   const make=(tag:string,name:string,attrs:Record<string,string>={})=>{
     const node:any={tagName:tag.toUpperCase(),textContent:tag==='button'?name:'',id:'',isContentEditable:false,isConnected:true,labels:[],value:'',getClientRects:()=>[{}],getAttribute:(key:string)=>key==='aria-label'?name:attrs[key]??null,ownerDocument:{getElementById:()=>null}};
-    const handle:any={node,evaluate:vi.fn(async(fn:any,arg:any)=>fn(node,Array.isArray(arg)?arg.map(h=>h.node??h):arg)),click:vi.fn(async()=>{}),fill:vi.fn(async(value:string)=>{node.value=value;}),press:vi.fn(async()=>{}),selectOption:vi.fn(async(values:string[])=>{node.value=values[0];})};
+    const handle:any={node,dispose:vi.fn(async()=>{}),evaluate:vi.fn(async(fn:any,arg:any)=>fn(node,Array.isArray(arg)?arg.map(h=>h.node??h):arg)),click:vi.fn(async()=>{}),fill:vi.fn(async(value:string)=>{node.value=value;}),press:vi.fn(async()=>{}),selectOption:vi.fn(async(values:string[])=>{node.value=values[0];})};
     nodes.push(handle);return handle;
   };
   const search=make('input','Search'),pass=make('input','Password',{type:'password'}),pay=make('button','Pay now'),select=make('select','Seat preference');
   pass.node.value='private-page-canary';
-  let body='Example checkout USD 12.00';
+  let body='Example checkout USD 12.00';let title='Example';
+  const bodyLocator={evaluate:async()=>body};
   const inputLocator={evaluateAll:vi.fn(async()=>nodes.filter(h=>['INPUT','SELECT','TEXTAREA'].includes(h.node.tagName)).map(h=>h.node.value))};
-  const page:any={goto:vi.fn(async(u:string)=>{url=u;}),url:()=>url,title:async()=> 'Example',locator:(selector:string)=>selector==='body'?{evaluate:async()=>body}:selector.startsWith('a,')?{elementHandles:async()=>nodes.filter(h=>h.node.isConnected)}:inputLocator,screenshot:vi.fn(async()=>Buffer.from('png')),on:vi.fn(),close:vi.fn(async()=>{})};
+  const page:any={goto:vi.fn(async(u:string)=>{url=u;}),url:()=>url,title:async()=>title,locator:(selector:string)=>selector==='body'?bodyLocator:selector.startsWith('a,')?{elementHandles:async()=>nodes.filter(h=>h.node.isConnected)}:inputLocator,screenshot:vi.fn(async()=>Buffer.from('png')),on:vi.fn(),close:vi.fn(async()=>{})};
   const context:any={pages:()=>[page],newPage:async()=>page,on:vi.fn(),route:vi.fn(async()=>{}),routeWebSocket:vi.fn(async()=>{}),close:vi.fn(async()=>{})};
   const launch=vi.fn(async()=>context);
   const dir=mkdtempSync(join(tmpdir(),'simple-browser-tests-'));dirs.push(dir);
   const options:SimpleBrowserRuntimeOptions={env:{TM8_BROWSER_SIMPLE:'1'},binding:{ownerId:'owner',sessionId:'session-12345678'},recorder:new StepRecorder(dir),launch:launch as any,resolve:async()=>[{address:'93.184.216.34',family:4}]};
-  return {options,page,context,launch,search,pass,pay,select,inputLocator,make,body:(text:string)=>{body=text;},dir};
+  return {options,page,context,launch,search,pass,pay,select,inputLocator,bodyLocator,title:(text:string)=>{title=text;},make,body:(text:string)=>{body=text;},dir};
 }
 async function navigate(f:ReturnType<typeof fixture>){const runtime=await createSimpleBrowserRuntime(f.options);const result=await runtime.callTool('browser_navigate',{url:'https://example.com/'});expect(result.isError).not.toBe(true);return runtime;}
 const policy={taskId:'session-12345678',allowedHosts:[],publicWeb:true};
@@ -48,6 +49,18 @@ describe('simple per-session runtime',()=>{
     expect(readFileSync(join(f.dir,'actions.jsonl'),'utf8')).not.toContain('window seats');
     await runtime.callTool('browser_take_screenshot',{});expect(f.page.screenshot).toHaveBeenCalledWith({type:'png',mask:[f.inputLocator]});await runtime.close();
   });
+  it('hides private page text and titles, masks the whole body and returns an uploadable masked file',async()=>{
+    const f=fixture();const runtime=await navigate(f);f.body('Passport number\nA1234567');f.title('OTP: 123456');
+    const snapshot=JSON.stringify(await runtime.callTool('browser_snapshot',{}));expect(snapshot).not.toContain('A1234567');expect(snapshot).not.toContain('123456');
+    const screenshot=await runtime.callTool('browser_take_screenshot',{});expect(f.page.screenshot).toHaveBeenLastCalledWith({type:'png',mask:[f.bodyLocator]});
+    expect(JSON.stringify(screenshot)).toContain('Masked screenshot file:');expect(readFileSync(join(f.dir,'actions.jsonl'),'utf8')).not.toContain('A1234567');await runtime.close();
+  });
+  it('refuses private-labelled controls before recording and never exposes redirected URL paths',async()=>{
+    const f=fixture();const button=f.make('button','Pay card 4111 1111 1111 1111');const runtime=await navigate(f);const record=vi.spyOn(f.options.recorder,'write');
+    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).toBe(true);expect(button.click).not.toHaveBeenCalled();expect(record).not.toHaveBeenCalled();
+    f.page.goto.mockImplementation(async()=>{});f.page.url=()=> 'https://example.com/private-path-canary';
+    expect(JSON.stringify(await runtime.callTool('browser_snapshot',{}))).not.toContain('private-path-canary');await runtime.close();
+  });
   it('takes a fresh DOM snapshot before payment and requires exact approved price',async()=>{
     const f=fixture();const consume=vi.fn(async()=>({ok:true as const,tokenId:'approved'}));f.options.verifier={consume};const runtime=await navigate(f);
     const first=await runtime.callTool('browser_click',{target:'e3'});expect(first.isError).toBe(true);expect(JSON.stringify(first)).toContain('approval_required');expect(f.pay.click).not.toHaveBeenCalled();
@@ -55,6 +68,13 @@ describe('simple per-session runtime',()=>{
     expect((await runtime.callTool('browser_click',{target:'e3',approval})).isError).toBe(true);expect(consume).not.toHaveBeenCalled();
     const allowed=await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fake'}});expect(allowed.isError).not.toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);expect(consume).toHaveBeenCalledTimes(1);
     expect((await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fake'}})).isError).toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);await runtime.close();
+  });
+  it('gates implicit Enter submissions and refuses page changes during approval consumption',async()=>{
+    const f=fixture();f.pay.node.isConnected=false;const runtime=await navigate(f);
+    expect((await runtime.callTool('browser_type',{target:'e1',text:'ordinary value',submit:true})).isError).toBe(true);expect(f.search.press).not.toHaveBeenCalled();await runtime.close();
+    const g=fixture();g.options.verifier={consume:vi.fn(async()=>{g.body('Example checkout USD 99.00');return {ok:true as const,tokenId:'race'};})};const paid=await navigate(g);
+    const approval={summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_race'};
+    expect(JSON.stringify(await paid.callTool('browser_click',{target:'e3',approval}))).toContain('approval_stale');expect(g.pay.click).not.toHaveBeenCalled();await paid.close();
   });
   it('refuses stale/selector refs, arbitrary tools and private network resolutions',async()=>{
     const f=fixture();const runtime=await navigate(f);f.search.node.isConnected=false;
