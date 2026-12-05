@@ -76,3 +76,11 @@ Reviewed trusted worker spawn/resume preparation and both chat harness launch pa
 The docs explicitly preserve public staging-only scope, external public-DNS/egress attestation and the missing actual CDP proof. This code review finds no additional blocking code defect in the reviewed scope. **No general READY FOR REVIEW or launch verdict is issued:** the user's required actual real non-airline staging-browser proof is still blocked on an approved endpoint. Account access, active writes/payments and private capture are not established by this runtime.
 
 Reproduction: existing dependencies only; run Vitest with temporary `/tmp/final-review-{execution,server,mcp}.config.mjs` configs selecting the above suites and aliasing contract/integrations/execution/mcp/prompt/jev to source in the frozen parent checkout. Cleanup checks use `/tmp/final-review-cleanup.config.mjs` against `/tmp/readonly-review-941478555`. No install, browser launch, real message, restart, deploy, flag change or account access occurred.
+
+## Final CI follow-up at e0435b90c
+
+Independently diff-reviewed `e0435b90c750298ef25e9c2754c2fc80f189c479` against `941478555`. There are no changes under `packages/`; the runtime/CLI/config/launch code verdict and passing tests above therefore remain applicable. The follow-up restores active workflow/check catalog entries, preserves the proposed browser gates as `docs/general-browser-ci-wiring.patch`, and corrects the runtime documentation. The preserved patch exactly matches the diff restoring the reviewed workflow/check changes.
+
+The active pipeline does not run the standalone browse/browse-chat suites. Those gates require the documented owner-authorized patch and subsequent CI run; local passing results do not substitute for active CI coverage. Unified-diff context blank lines produce whitespace diagnostics inside the stored patch; these are patch context, not a runtime code finding. No additional tests were needed for this documentation/CI-only follow-up after confirming package source is unchanged.
+
+Final independent **code review complete** for the scope above; no unresolved blocking code finding established. Actual approved non-airline staging-browser evidence remains missing, so no general READY FOR REVIEW or launch claim is made. Parent owns final task acceptance/status decisions and infrastructure next steps.
