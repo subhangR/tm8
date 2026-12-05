@@ -34,4 +34,13 @@ describe('what will be submitted preview', () => {
       const h2 = harness(); h2.current.total = total; await expect(ready(h2)).rejects.toThrow();
     }
   });
+  it('refuses secret-shaped option labels/values before preview or question rendering', async () => {
+    const h = harness(); h.current.fields[2]!.options[0]!.label = 'FAKE_SECRET_CANARY';
+    await expect(ready(h)).rejects.toThrow('sensitive_field');
+  });
+  it('shows the successful checkbox value and explicitly marks unchecked controls as not submitted', async () => {
+    const h = harness(); expect((await ready(h)).preview.fields[4]!.displayValue).toBe('on');
+    h.current.fields[4]!.required = false; h.current.fields[4]!.value = 'false';
+    expect((await ready(h)).preview.fields[4]!.displayValue).toBe('false (not submitted)');
+  });
 });

@@ -87,4 +87,11 @@ describe('B2 approval-gate-only confirmation', () => {
     const h = harness(); const first = await ready(h); await ready(h);
     await expect(h.session.apply(first.planId, first.preview.previewId)).rejects.toThrow('stale_preview');
   });
+  it('GET fills can be previewed but cannot obtain this POST adapter approval', async () => {
+    const h = harness(); h.current.method = 'GET'; h.current.submitters[0]!.method = 'GET';
+    const plan = await ready(h); const g = approvalHarness(h);
+    await h.session.apply(plan.planId, plan.preview.previewId);
+    await expect(h.session.requestApproval(plan.planId, plan.preview.previewId, g.bridge)).rejects.toThrow('unsupported');
+    expect(g.request).not.toHaveBeenCalled();
+  });
 });

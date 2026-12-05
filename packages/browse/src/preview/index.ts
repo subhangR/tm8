@@ -1,5 +1,5 @@
 import type { FillPlan, Preview } from '../contract.js';
-import { digest, equal, fail, MAX_AGE_MS, validateSnapshot, type FormSnapshot } from '../forms/model.js';
+import { digest, equal, fail, MAX_AGE_MS, secretShaped, validateSnapshot, type FormSnapshot } from '../forms/model.js';
 
 /** Only this redacted value may be returned to a planner/chat/log renderer. */
 export function buildPreview(plan: FillPlan, snapshot: FormSnapshot, previewId: string, now: number): Preview {
@@ -12,7 +12,7 @@ export function buildPreview(plan: FillPlan, snapshot: FormSnapshot, previewId: 
     fields: snapshot.fields.map(field => {
       const planned = plan.fields.find(f => f.fieldRef === field.fieldRef);
       const value = planned?.value ?? field.value;
-      const redacted = field.classification !== 'public' || field.inputKind === 'text';
+      const redacted = field.classification !== 'public' || field.inputKind === 'text' || secretShaped(value);
       return { fieldRef: field.fieldRef, label: field.label,
         displayValue: redacted ? '[masked]' : field.inputKind === 'checkbox'
           ? value === 'true' ? field.checkboxValue! : 'false (not submitted)' : value,

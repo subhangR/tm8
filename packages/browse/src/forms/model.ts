@@ -10,6 +10,10 @@ export class FormError extends Error {
 export function fail(code: FormError['code']): never { throw new FormError(code); }
 export const newId = (): string => randomUUID();
 export const MAX_AGE_MS = 300_000;
+export function secretShaped(value: string): boolean {
+  return /password|passcode|one.time.code|api.?key|secret|token|canary|\b(?:otp|cvv|cvc)\b/i.test(value)
+    || /(?:\d[ -]?){13,19}/.test(value);
+}
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value !== null && typeof value === 'object') {
@@ -84,11 +88,15 @@ export function validateSnapshot(snapshot: FormSnapshot): void {
     if (!field.fieldRef || !field.name || refs.has(field.fieldRef) || names.has(field.name)) fail('unsupported');
     refs.add(field.fieldRef); names.add(field.name);
     if (field.sensitive) fail('sensitive_field');
+    if (secretShaped(field.label)) fail('sensitive_field');
     if (field.inputKind === 'checkbox' && !['on', 'true', 'yes', '1'].includes(field.checkboxValue ?? '')) fail('unsupported');
     if (field.hidden || field.disabled || field.readOnly || field.covered || field.unsupported) fail('unsupported');
     if (!['text', 'select', 'checkbox', 'date'].includes(field.inputKind)
       || !['public', 'synthetic_personal'].includes(field.classification) || field.options.length > 200) fail('unsupported');
-    for (const option of field.options) { text(option.value); text(option.label, 256); }
+    for (const option of field.options) {
+      text(option.value); text(option.label, 256);
+      if (secretShaped(option.value) || secretShaped(option.label)) fail('sensitive_field');
+    }
     if (new Set(field.options.map(o => o.value)).size !== field.options.length) fail('unsupported');
   }
   for (const button of snapshot.submitters) {
