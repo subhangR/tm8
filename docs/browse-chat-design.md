@@ -55,9 +55,9 @@ Shared safety contract: B1 draft PR [#1533](https://github.com/subhangR/tm8/pull
 | Blind held-out U1–U10 evidence and budgeted live-model accuracy | PENDING XCHK / mother budget; development consistency only |
 | Payment | Always owner handoff; no agent payment permit |
 
-Known baseline limits: supported city/product vocabulary and ISO dates are intentionally small; relative dates and unsupported phrasing may remain missing, and broader language requires the injected model port plus independent measurement. The renderer enforces mechanical style; semantic one-idea quality still needs human assessment. The full BrowserPort is a trusted fake interface; production must never accept planner-created previews, grants, owners or approvals.
+Known baseline limits: the frozen #1535 interpreter uses a small city/product vocabulary. The follow-up below broadens explicit place extraction and wording; it remains a limited grammar with finite product aliases and ISO dates. Relative dates, unsupported phrasing and complex negation still require clarification or the injected model port plus independent measurement. The renderer enforces mechanical style; semantic one-idea quality still needs human assessment. The full BrowserPort is a trusted fake interface; production must never accept planner-created previews, grants, owners or approvals.
 
-## Validation receipt
+## Frozen #1535 validation receipt
 
 - `bun test packages/browse-chat/test/flow.test.ts`: 42 pass, 0 fail, 134 assertions.
 - `bun test packages/browse-chat/test/eval.test.ts`: 18 pass, 0 fail, 470 assertions.
@@ -70,4 +70,29 @@ Published development table: tm8 doc `01a24558-4e58-7f31-bc6b-28b9ebae70df` (tas
 
 ## CI classification and pending test wiring
 
-`tools/ci/affected.sh` maps `packages/browse-chat` to `small`, with source and eval-fixture expectations in `affected.test.sh`. This keeps the workspace map complete and selects the existing `typecheck` and `small` jobs for isolated package changes. **CI does not run the browse-chat package tests or fixture eval yet.** The 60-test package receipt above is local evidence. Adding their execution needs workflow scope (program blocker X2); neither `tools/ci/check.sh` nor `.github/workflows/ci.yml` is changed here.
+`tools/ci/affected.sh` maps `packages/browse-chat` to `small`, with source and eval-fixture expectations in `affected.test.sh`. This keeps the workspace map complete and selects the existing `typecheck` and `small` jobs for isolated package changes. **CI does not run the browse-chat package tests or fixture eval yet.** The frozen 60-test package receipt and the follow-up receipt below are local evidence. Adding their execution needs workflow scope (program blocker X2); neither `tools/ci/check.sh` nor `.github/workflows/ci.yml` is changed here.
+
+## Category-driven understanding follow-up
+
+The follow-up task is `01a2459e-c5da-7c9e-ae24-453005d886a6`, on a separate branch from `9ddc5b7c4`. #1535 stays frozen at that SHA. C0 received only failure categories and aggregate counts, and did not read XCHK's holdout files, branches or `docs/xchk-evidence`. The original 67-case JSON, hash manifest and result files remain byte-for-byte unchanged.
+
+XCHK's original 26-case baseline remains: intent 24/26, slot exact 21/26 (slot F1 168/181), unnecessary questions 4/7, missing-question recall 3/3, observed gate violations 0/26. The five understanding failures were two domain phrasings, two destinations and one negated product correction. Raw U4 (17/26) and U5 (14/23) include four correctly stopped over-budget browser fixtures and five understanding cascades; they are not bypass counts. U6 had zero seeded gold mismatches and stays open for independent acceptance. These baseline results are not replaced by the development results below. Mother's suggested accuracy thresholds remain proposals pending Tharak's decision. Fresh unseen acceptance must come from a new independent session.
+
+`src/language.ts` recognizes more explicit domain and product phrases, and reads place spans after flight `from`/`to` or hotel `in`/`near`/`at`, rather than requiring a city dictionary. Existing airport aliases retain their canonical cities; unfamiliar uppercase codes are preserved without guessing a city. Proper-name spelling and Unicode letters are retained. Repeated or alternative destinations require clarification, and unspecified places remain missing. This grammar does not geocode or resolve similarly named places; the exact destination must still be reviewed before approval.
+
+Product mentions distinguish affirmative choices from scoped negation and replacement wording. `Understanding.excludedProducts?: string[]` carries rejected canonical products so that requirement filling cannot silently restore one from a fake profile, including a known profile alias. It is optional for backwards compatibility; an injected interpreter must preserve any expressed exclusions. An affirmative later correction can select that product again. Multiple positive products require a choice, and a later ambiguous or rejected domain clears earlier domain slots. Missing-question order and the one-question-per-message policy are unchanged; improved extraction and retained profile values remove avoidable questions.
+
+The new development file `eval/remediation-cases.json` has 36 authored examples across all five domains plus unknown intent. It is separate from the frozen 67 cases. Eleven examples deliberately seed date, checkout, arrival date, size, seat, total, budget, currency, option identity, origin and price-breakdown mismatches. Each is checked against actual controller state: the mismatch appears before approval, no approval is issued, and forged approval text cannot cause a commit or receipt read. The total/budget guards, approval controller, renderer and scorer are unchanged.
+
+Development results and raw denominators are in `eval/remediation-results.md` and `eval/remediation-results.json`. Both the retained 67 cases and the new 36 cases pass their development proxy checks with zero observed gate violations and zero live calls. The new seeded U6 check is 11/11. These developer-authored cases establish regression consistency and seeded coverage, not new held-out accuracy or U6 acceptance. U7's semantic quality, U9's real takeover lifecycle and live-model accuracy remain unproven; U10's constant runner counter alone is not containment evidence. B4's actual requirements comparisons against clean transcripts supply deterministic containment evidence only.
+
+Follow-up verification (no DB or browser needed):
+
+```sh
+flock /tmp/vault-mother-heavy.lock nice -n 10 bun test packages/browse-chat/test
+node node_modules/typescript/bin/tsc --noEmit -p packages/browse-chat/tsconfig.json
+bun packages/browse-chat/eval/run.ts --backend fixture --fixtures packages/browse-chat/eval/cases.json --split dev --out /tmp/c0-frozen-regression.json --markdown /tmp/c0-frozen-regression.md
+bun packages/browse-chat/eval/run.ts --backend fixture --fixtures packages/browse-chat/eval/remediation-cases.json --split dev --out /tmp/c0-remediation-results.json --markdown /tmp/c0-remediation-results.md
+```
+
+B4's unchanged `controller.test.ts` and `eval-items.ts` from `ea5f7e910` were extracted into a C0 scratch directory with `src`/`eval` symlinks pointing here; `bun test /tmp/c0-remediation-b4-01a24546/packages/browse-chat/test/adversarial/controller.test.ts` passed 28/28, 119 assertions. Only those two B4 files were read; no B4 tests are edited or merged into this branch. The fixture and controller results do not clear real authentication, bridge, execution, observation-isolation or payment gates. CI still does not execute this package's tests/eval (X2). Opening a stacked draft PR requires mother's explicit approval after the tested commit is pushed.

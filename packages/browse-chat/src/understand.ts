@@ -1,47 +1,37 @@
 import { QUESTIONS, REQUIRED, SLOT_KEYS, validateUnderstanding, type Domain, type FakeProfile, type Question, type Requirement, type SlotKey, type Slots, type Turn, type Understanding } from './schema.js';
 
-const CITY = '(?:Dubai|DXB|Mumbai|BOM|Delhi|DEL|London|LHR|Paris|CDG|Goa|GOI|Bengaluru|BLR|Singapore|SIN|Abu Dhabi|AUH)';
-const canonicalCity = (s: string): string => ({ dxb: 'Dubai', bom: 'Mumbai', del: 'Delhi', lhr: 'London', cdg: 'Paris', goi: 'Goa', blr: 'Bengaluru', sin: 'Singapore', auh: 'Abu Dhabi' }[s.toLowerCase()] ?? s.replace(/\b\w/g, c => c.toUpperCase()));
-const PRODUCTS: Array<[RegExp, string, Domain]> = [
-  [/\b(?:t-?shirts?)\b/i, 't-shirt', 'clothes'], [/\bjeans\b/i, 'jeans', 'clothes'],
-  [/\b(?:trainers?|sneakers?)\b/i, 'sneakers', 'clothes'], [/\bdress(?:es)?\b/i, 'dress', 'clothes'],
-  [/\bjackets?\b/i, 'jacket', 'clothes'], [/\blaptops?\b/i, 'laptop', 'electronics'],
-  [/\b(?:phones?|mobiles?)\b/i, 'phone', 'electronics'], [/\bheadphones?\b/i, 'headphones', 'electronics'],
-  [/\bmonitors?\b/i, 'monitor', 'electronics'], [/\btablets?\b/i, 'tablet', 'electronics'],
-];
+import { inferDomain, normalizePlace, readLocations, readProducts } from './language.js';
+
 export function secretShaped(text: string): boolean {
   return /\b(?:otp|one.time (?:code|password)|password|cvv|api[_ -]?key)\s*(?:is|:|=)\s*\S+/i.test(text)
     || /\b(?:sk|ghp)_[a-z0-9]{12,}\b/i.test(text)
     || /\b(?:\d[ -]?){13,19}\b/.test(text);
-}
-function domainOf(text: string): Domain {
-  if (/\b(?:declaration|air suvidha|travel form)\b/i.test(text)) return 'declaration';
-  if (/\b(?:hotel|room|stay|check.in|check.out)\b/i.test(text)) return 'hotels';
-  if (/\b(?:flight|fly|flying|one.way|return trip)\b/i.test(text)) return 'flights';
-  for (const [pattern, , domain] of PRODUCTS) if (pattern.test(text)) return domain;
-  if (/\b(?:clothes|clothing)\b/i.test(text)) return 'clothes';
-  if (/\belectronics\b/i.test(text)) return 'electronics';
-  return 'unknown';
 }
 /** Small, deterministic fixture baseline. Unrecognized/relative dates stay missing. */
 export function interpret(transcript: readonly Turn[]): Understanding {
   let domain: Domain = 'unknown';
   let slots: Slots = {};
   const conflicts = new Set<SlotKey>();
+  const excludedProducts = new Set<string>();
   for (const turn of transcript) {
     if (turn.role !== 'user' || secretShaped(turn.text)) continue;
     const text = turn.text;
-    const nextDomain = domainOf(text);
+    const products = readProducts(text);
+    const reading = inferDomain(text, products);
+    const nextDomain = reading.domain;
+    if (reading.ambiguous || (nextDomain === 'unknown' && reading.rejected.includes(domain))) {
+      domain = 'unknown'; slots = {}; conflicts.clear();
+    }
     if (nextDomain !== 'unknown' && nextDomain !== domain) {
       domain = nextDomain; slots = {}; conflicts.clear();
     }
     const found: Slots = {};
     const set = (key: SlotKey, value: string | number) => { found[key] = value; };
-    const from = new RegExp(`\\bfrom (${CITY})\\b`, 'i').exec(text);
-    const to = new RegExp(`\\b(?:to|in|near) (${CITY})\\b`, 'i').exec(text);
-    if (from && domain === 'flights') set('origin', canonicalCity(from[1]!));
-    if (to && (domain === 'flights' || domain === 'hotels')) set('destination', canonicalCity(to[1]!));
-    for (const [pattern, product, productDomain] of PRODUCTS) if (productDomain === domain && pattern.test(text)) set('product', product);
+    const locations = readLocations(text, domain);
+    Object.assign(found, locations.slots);
+    for (const rejected of products.rejected) excludedProducts.add(rejected);
+    if (products.selected?.domain === domain) { set('product', products.selected.product); excludedProducts.delete(products.selected.product); }
+    if (typeof slots.product === 'string' && excludedProducts.has(slots.product)) delete slots.product;
     const dates = [...text.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].map(m => m[0]);
     const labelledDate = /\b(?:departureDate|returnDate|checkIn|checkOut|arrivalDate):/i.test(text);
     if (!labelledDate && domain === 'flights' && dates[0]) {
@@ -80,16 +70,22 @@ export function interpret(transcript: readonly Turn[]): Understanding {
     // Explicit allowlisted corrections, e.g. “returnDate: 2027-02-10”. Never accept arbitrary fields.
     for (const key of SLOT_KEYS) {
       const match = new RegExp(`\\b${key}:\\s*([^;\\n]+)`, 'i').exec(text);
-      if (match) set(key, ['budgetMinor', 'travellers', 'guests', 'quantity'].includes(key) ? Number(match[1]) : match[1]!.trim());
+      if (match) {
+        if (key === 'product' && products.mentions.length) continue;
+        const value = ['origin', 'destination'].includes(key) ? normalizePlace(match[1]!) : match[1]!.trim();
+        if (value !== undefined) set(key, ['budgetMinor', 'travellers', 'guests', 'quantity'].includes(key) ? Number(value) : value);
+      }
     }
     // Conflicting alternatives in the same message are choices, not defaults.
     for (const key of Object.keys(found) as SlotKey[]) conflicts.delete(key);
+    for (const key of locations.conflicts) { conflicts.add(key); delete slots[key]; delete found[key]; }
+    if (products.ambiguous) { conflicts.add('product'); delete slots.product; delete found.product; }
     if (domain === 'clothes' && /\bsize\s+\w+\s+(?:or|and)\s+\w+\b/i.test(text)) conflicts.add('size');
     if (domain === 'flights' && /\b(?:on\s+)?\d{4}-\d{2}-\d{2}\s+or\s+\d{4}-\d{2}-\d{2}/i.test(text)) { conflicts.add('departureDate'); delete found.returnDate; }
     if (/\b(?:under|budget)\s+(?:[A-Z]{3}\s+)?\d+(?:\.\d+)?\s+or\s+(?:[A-Z]{3}\s+)?\d+/i.test(text)) conflicts.add('budgetMinor');
     slots = { ...slots, ...found };
   }
-  return validateUnderstanding({ domain, slots, conflicts: [...conflicts] });
+  return validateUnderstanding({ domain, slots, conflicts: [...conflicts], ...(excludedProducts.size ? { excludedProducts: [...excludedProducts] } : {}) });
 }
 function validSlot(key: SlotKey, value: unknown): value is string | number {
   if (['budgetMinor', 'travellers', 'guests', 'quantity'].includes(key)) return typeof value === 'number' && Number.isSafeInteger(value) && value >= (key === 'budgetMinor' ? 0 : 1);
@@ -105,7 +101,8 @@ export function requirements(understanding: Understanding, profile: FakeProfile)
   const sources: Requirement['sources'] = {};
   const defaults = u.domain === 'unknown' ? {} : profile.defaults[u.domain] ?? {};
   for (const key of SLOT_KEYS) {
-    if (validSlot(key, defaults[key])) { slots[key] = defaults[key]; sources[key] = 'profile'; }
+    const defaultProduct = key === 'product' ? readProducts(String(defaults[key])).selected?.product ?? String(defaults[key]) : undefined;
+    if (validSlot(key, defaults[key]) && !(defaultProduct && u.excludedProducts?.includes(defaultProduct))) { slots[key] = defaults[key]; sources[key] = 'profile'; }
     if (Object.hasOwn(u.slots, key)) {
       delete slots[key]; delete sources[key];
       if (validSlot(key, u.slots[key])) { slots[key] = u.slots[key]; sources[key] = 'user'; }
