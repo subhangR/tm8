@@ -1,5 +1,7 @@
 # Independent WhatsApp browser and seat-agent review
 
+Latest code review: local frozen `941478555018d6a652b29a54e6fa0aea5a68da8a`; cleanup finding resolved, no new blocking code defect established in reviewed scope. Real-CDP/staging proof remains absent. See final follow-up below; earlier unresolved transport/cleanup notes describe earlier SHAs.
+
 Seat/privacy review: `4f8c2e28aa47879ca6b499385d64f5d9ad0045d0`. Reminders review: `520e8f35e2606341b998630f1577da5155992996` (#1548), separately; it is not an ancestor of the seat head. No implementation was modified.
 
 ## Verdict and evidence limits
@@ -39,7 +41,7 @@ Server command: `node packages/server/node_modules/vitest/vitest.mjs run --confi
 
 Reminders: archive the exact SHA's `integrations/whatsapp-bridge`, link existing `/home/tm8/prod-data/wa-bridge/node_modules`, run `tsx --test test/*.test.ts` and `tsc -p . --noEmit` inside that isolated directory. The 227-test run on seat-head bridge files was only a dependency smoke check; the reminders verdict uses the separate 230-test exact-SHA run.
 
-## Follow-up: read-only remote runtime at 7fd7b5954
+## Historical follow-up: read-only remote runtime at 7fd7b5954
 
 Reviewed `7fd7b5954012e070edde2795ef4036fc2e14a4e7` independently of the seat head. Five existing runtime tests and one temporary independent failure-characterization test passed against an isolated archive of that exact SHA. No endpoint was contacted. The passing characterization confirms the defect below; it is not a passing safety requirement.
 
@@ -52,3 +54,25 @@ CDP transport is not disposed by this API, including failures after connect. Its
 `publicEgressEnforced: true` is a trusted operator attestation; route filters do not enforce DNS pinning or browser-process/background egress. The documented external gateway, public-address restrictions, per-owner/task/session authorization, TTL and process-death cleanup remain infrastructure prerequisites, untested here. No approved endpoint or real-service proof exists in this review. Final frozen integration SHA remains pending.
 
 Reproduction runner: archive the exact SHA's mcp/contract/integrations directories and root tsconfig, link existing dependencies, alias the archived contract/integrations sources in a temporary Vitest config, then run `packages/mcp/test/browser-remote-runtime.test.ts` with the failure-characterization case appended only in `/tmp`. Six cases passed. Temporary resolver/tsconfig setup failures were corrected before execution; they are not product test failures.
+
+
+## Final local integration follow-up at 941478555
+
+Reviewed local frozen `941478555018d6a652b29a54e6fa0aea5a68da8a`. The parent checkout `/home/tm8/seat-agent` was clean and at that SHA before and after the test runs. Parent reports the push was rejected due to workflow-token scope; this review does not claim that the SHA is published remotely. Any follow-up CI or runtime commit is outside this exact verdict until its diff is checked.
+
+**The P2 cleanup finding is resolved.** Runtime cleanup caches the cleanup promise separately from the closed/refusal state, preserves rejection across repeated/concurrent calls, attempts owned-context cleanup and CDP disconnect even if one fails, and disconnects after context creation/setup failure. Independent tests verified repeated/concurrent failure remains visible, disconnect failure remains visible after successful context cleanup, and route-setup failure closes both resources with scrubbed diagnostics. Client cleanup still does not prove remote service destruction; gateway TTL/process-death cleanup remains external.
+
+Independent verification:
+
+- 92 execution tests passed across general-browser, general-browser-manifest, general-browser-service, Claude/Codex harness adapter and harness-surface suites (6 files). This broader selection includes the requested harness coverage. It tests descriptor/config propagation and authorization boundaries, not a real model process browsing a site.
+- 16 chat harness composition tests passed, including trusted browser capability wiring for both Claude and Codex, retained connector authorization, revalidation and lease release.
+- 49 MCP browser tests passed across five browser suites, including configuration, runtime, canonical bridge verifier and existing guard behavior.
+- Isolated archive of the exact frozen SHA: 6 existing runtime cases plus 3 independent cleanup failure cases passed. The additional cases were appended only to the temporary archive; no implementation was edited.
+
+Reviewed the owner-only O_NOFOLLOW config file, pinned SHA-256, exact owner/session/task binding, expiry, host containment, credential-free CDP URL, same-service HTTPS authorization URL, redirect refusal, bounded authorization response, live exact-binding lease response and per-call/request authorization. Bridge approval redemption uses existing canonical token/digest semantics over CLI stdin. No active write tool is exposed. GET remains safe only for an approved read-only staging target. The CLI rejects model-supplied configuration flags and rechecks trusted configuration before remote attach and live authorization.
+
+Reviewed trusted worker spawn/resume preparation and both chat harness launch paths. Existing profile/connector admission remains ahead of capability preparation; binding and config are supplied by trusted providers, never inferred from chat text. The default bootstrap has no approved remote provider/lease by itself. Injection points and passing doubles do not establish a deployed authorization gateway or working approved endpoint. No endpoint credential or real service was accessed during this review.
+
+The docs explicitly preserve public staging-only scope, external public-DNS/egress attestation and the missing actual CDP proof. This code review finds no additional blocking code defect in the reviewed scope. **No general READY FOR REVIEW or launch verdict is issued:** the user's required actual real non-airline staging-browser proof is still blocked on an approved endpoint. Account access, active writes/payments and private capture are not established by this runtime.
+
+Reproduction: existing dependencies only; run Vitest with temporary `/tmp/final-review-{execution,server,mcp}.config.mjs` configs selecting the above suites and aliasing contract/integrations/execution/mcp/prompt/jev to source in the frozen parent checkout. Cleanup checks use `/tmp/final-review-cleanup.config.mjs` against `/tmp/readonly-review-941478555`. No install, browser launch, real message, restart, deploy, flag change or account access occurred.
