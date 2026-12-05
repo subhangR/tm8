@@ -1,28 +1,28 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:cc8c4c54cf88a7a21c32d103c16b26421bf5e96fa54c7491b70f030bf9d84a98",
+  "catalogDigest": "sha256:3c52fd747a34ef6759dd4489564b12257017f7387165802ed3878b7d853506ef",
   "catalog": {
-    "total": 434,
-    "v1": 432,
+    "total": 437,
+    "v1": 435,
     "reserved": 2,
-    "http": 432,
+    "http": 435,
     "ws": 1,
-    "registerableV1Http": 430,
+    "registerableV1Http": 433,
     "methods": {
-      "GET": 144,
-      "POST": 218,
+      "GET": 145,
+      "POST": 220,
       "PATCH": 25,
       "DELETE": 23,
       "PUT": 22,
       "WS": 2
     },
     "kinds": {
-      "read": 151,
-      "command": 281,
+      "read": 152,
+      "command": 283,
       "stream": 2
     },
-    "uniqueNames": 434,
-    "uniqueBindings": 433
+    "uniqueNames": 437,
+    "uniqueBindings": 436
   },
   "reservedOperations": [
     "search.query",
@@ -582,6 +582,27 @@
         "operation": "bridges.work.start",
         "method": "POST",
         "path": "/v2/bridges/:bridgeId/work",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "bridges.asks.open",
+        "method": "POST",
+        "path": "/v2/bridges/:bridgeId/asks",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "bridges.asks.get",
+        "method": "GET",
+        "path": "/v2/bridge-asks/:askId",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "bridges.asks.consume",
+        "method": "POST",
+        "path": "/v2/bridge-asks/consume",
         "status": "registered",
         "source": "server-router"
       },
@@ -3442,7 +3463,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 402
+    "unimplementedV1Http": 405
   },
   "schemas": {
     "additive": {
@@ -4508,6 +4529,57 @@
           "bridges",
           "work",
           "start"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "bridges.asks.open",
+        "noun": "bridge",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/bridges.asks.open",
+        "intentTags": [
+          "bridges",
+          "asks",
+          "open"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "bridges.asks.get",
+        "noun": "bridge",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/bridges.asks.get",
+        "intentTags": [
+          "bridges",
+          "asks",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "bridges.asks.consume",
+        "noun": "bridge",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/bridges.asks.consume",
+        "intentTags": [
+          "bridges",
+          "asks",
+          "consume"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,

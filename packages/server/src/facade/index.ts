@@ -111,11 +111,14 @@ import { DisabledRemoteInvokeForwarder, type RemoteInvokeForwarder } from '../re
 import { registerVoiceHandlers } from './handlers/voice.js';
 import { registerChatHandlers, type ChatHandlerDeps } from '../chat/handlers.js';
 import type { BridgeCommandHook } from '../bridges/runtime/command-hook.js';
+import type { BridgeAsks } from '../bridges/asks/service.js';
 
 export interface RegisterFacadeHandlersDeps {
   readonly tools?: ToolRuntime;
   /** Bridges B1b-4: the command executor main.ts builds once; it becomes `FacadeDeps.bridgeCommands`. */
   readonly bridgeCommands?: BridgeCommandHook;
+  /** L4 bridge asks; becomes `FacadeDeps.bridgeAsks`. */
+  readonly bridgeAsks?: BridgeAsks;
   /**
    * Loops PR2: the executor port `loops.runNow` fires through and
    * `loops.runs.stop` stops through — the SAME instance the scheduler job
@@ -245,6 +248,7 @@ export function registerFacadeHandlers(
     owner: deps.owner ?? createLoopbackOwnerResolver(deps.db),
     remoteInvokeForwarder: deps.remoteInvokeForwarder ?? new DisabledRemoteInvokeForwarder(),
     ...(deps.bridgeCommands ? { bridgeCommands: deps.bridgeCommands } : {}),
+    ...(deps.bridgeAsks ? { bridgeAsks: deps.bridgeAsks } : {}),
   };
 
   /**

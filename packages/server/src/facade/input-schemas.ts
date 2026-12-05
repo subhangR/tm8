@@ -5,6 +5,7 @@ import {
   BridgeHandoverOfferInputSchema, BridgeHandoverSettleInputSchema,
   BridgeInviteParticipantSchema, BridgeLinkBeginInputSchema, BridgeLinkRevokeInputSchema,
   BridgeMemoryProposalResolveInputSchema, BridgeParticipantUpdateInputSchema, BridgeWorkStartInputSchema,
+  BridgeAskOpenInputSchema, BridgeAskConsumeInputSchema,
   LabelArchiveInputSchema, LabelCreateInputSchema, LabelUpdateInputSchema,
   LoopCreateInputSchema, LoopUpdateInputSchema, LoopEnableInputSchema, LoopDisableInputSchema, LoopPauseInputSchema,
   LoopResumeInputSchema, LoopRunNowInputSchema, LoopRunStopInputSchema, LoopSchedulePreviewInputSchema,
@@ -301,6 +302,8 @@ export const INPUT_SCHEMAS: Partial<Record<OperationName, ZodTypeAny>> = {
   'bridges.handover.decline': BridgeHandoverSettleInputSchema,
   'bridges.handover.withdraw': BridgeHandoverSettleInputSchema,
   'bridges.work.start': BridgeWorkStartInputSchema,
+  'bridges.asks.open': BridgeAskOpenInputSchema,
+  'bridges.asks.consume': BridgeAskConsumeInputSchema,
   'bridges.memories.proposals.resolve': BridgeMemoryProposalResolveInputSchema,
   // B3 (417): the caller's own links.
   'bridges.links.begin': BridgeLinkBeginInputSchema,

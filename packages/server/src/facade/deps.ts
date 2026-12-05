@@ -10,6 +10,7 @@ import type { Db } from '../db/types.js';
 import type { ServerConfig } from '../http/config.js';
 import type { LoopbackOwner } from '../identity/loopback.js';
 import type { RemoteInvokeForwarder } from '../remote/forwarder.js';
+import type { BridgeAsks } from '../bridges/asks/service.js';
 import type { BridgeCommandHook } from '../bridges/runtime/command-hook.js';
 
 export interface FacadeDeps {
@@ -29,4 +30,6 @@ export interface FacadeDeps {
    * Absent: nothing a group sends is a command.
    */
   readonly bridgeCommands?: BridgeCommandHook;
+  /** L4 bridge asks (448). main.ts builds it only with TM8_BRIDGE_ASKS=1; absent, the ask ops refuse. */
+  readonly bridgeAsks?: BridgeAsks;
 }

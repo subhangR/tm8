@@ -26,6 +26,7 @@ import {
   validateGatedActionFields,
   ONE_TIME_INPUT_FORMATS,
   type ApprovalConsumeResult,
+  type BridgeAskView,
   type ApprovalTokenVerifier,
   type GatedActionFields,
   type OneTimeInputFormat,
@@ -61,21 +62,8 @@ export interface OpenAskInput {
     | { kind: 'one_time_input'; prompt: string; format: OneTimeInputFormat };
 }
 
-/** What the asker sees. Never a one-time value; the token only for an approved, unspent ask. */
-export interface AskView {
-  id: string;
-  kind: AskRow['kind'];
-  status: AskRow['status'];
-  bridgeId: string;
-  taskId: string | null;
-  expiresAt: string;
-  noticeMessageId: string | null;
-  delivery: 'pending' | 'refused' | null;
-  optionId?: string;
-  grant?: { id: string; token: string; actionDigest: string; expiresAt: string };
-  tokenSpent?: boolean;
-  secretRef?: { kind: 'secret-ref'; handle: string };
-}
+/** What the asker sees (the contract's BridgeAskView). */
+export type AskView = BridgeAskView;
 
 /** The inbound door's seam (routes.ts). Called inside the inbound transaction. */
 export interface BridgeInboundInterceptor {

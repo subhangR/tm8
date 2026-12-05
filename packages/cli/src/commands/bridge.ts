@@ -13,11 +13,13 @@ import {
   type BridgeWake, type BridgeIdentityLink, type BridgeLinkCode, type BridgeLinksList, type BridgeProvider,
   type BridgeMemoryProposal, type BridgeMemoryProposalListResult, type BridgeParticipant,
   type BridgeParticipantListResult, type BridgeParticipantUpdateResult, type BridgeWorkStartResult,
+  type ApprovalConsumeResult, type BridgeAskView,
   BRIDGE_MEMORY_PROPOSAL_STATUSES,
 } from '@tm8/contract';
 import { requireSpace, type CliContext } from '../context.js';
 import { CliError, EXIT_OK, EXIT_RETRYABLE, EXIT_USAGE, type ExitCode } from '../exit.js';
 import { observedInvoke } from '../discovery/observe.js';
+import { readJsonSource, readTextSource } from '../args.js';
 import type { CommandContext, CommandModule } from '../run.js';
 import { assertKnownOptions, enumOption, requireArg } from './entity.js';
 import { client, mutation } from './tool.js';
@@ -564,6 +566,60 @@ async function bridgeWork(cmd: CommandContext): Promise<ExitCode> {
   return EXIT_OK;
 }
 
+function renderAsk(a: BridgeAskView): string {
+  return [
+    `ask ${a.id} · ${a.kind} · ${a.status} · expires ${a.expiresAt}`,
+    ...(a.delivery === 'refused' ? ['the bridge refused the notice: nobody was asked'] : []),
+    ...(a.optionId ? [`chosen: ${a.optionId}`] : []),
+    ...(a.grant ? [`approved once: token ${a.grant.token} (until ${a.grant.expiresAt}; pass it to the browser guard, it is spent on use)`] : []),
+    ...(a.tokenSpent ? ['the approval token was spent'] : []),
+    ...(a.secretRef ? [`one-time value held as ${a.secretRef.handle} (never shown)`] : []),
+  ].join('\n');
+}
+
+/** `tm8 bridge ask open` (L4, 448): ask a linked member to choose, approve one exact action, or give a one-time value. */
+async function bridgeAskOpen(cmd: CommandContext): Promise<ExitCode> {
+  assertKnownOptions(cmd, ['input', 'mutation-id']); argumentsCount(cmd, 1);
+  const source = cmd.options.value('input');
+  if (!source) throw usage('--input <@file|-> is required: {"approverMemberId","taskId","ask":{...}}');
+  const parsed = await readJsonSource(source);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw usage('--input must contain an object');
+  const result = await observedInvoke<BridgeAskView>(client(cmd), 'bridges.asks.open', {
+    params: { bridgeId: requireArg(cmd, 0, '<bridge-id>') },
+    body: { ...mutation(cmd), ...(parsed as Record<string, unknown>) },
+  });
+  cmd.out.data(result, renderAsk);
+  return EXIT_OK;
+}
+
+async function bridgeAskGet(cmd: CommandContext): Promise<ExitCode> {
+  assertKnownOptions(cmd, []); argumentsCount(cmd, 1);
+  const result = await observedInvoke<BridgeAskView>(client(cmd), 'bridges.asks.get', { params: { askId: requireArg(cmd, 0, '<ask-id>') } });
+  cmd.out.data(result, renderAsk);
+  return EXIT_OK;
+}
+
+/** `tm8 bridge ask consume`: spend an approval token on exactly (task, digest). The token is read from a file or stdin, never argv. */
+async function bridgeAskConsume(cmd: CommandContext): Promise<ExitCode> {
+  assertKnownOptions(cmd, ['token', 'task', 'digest', 'mutation-id']); argumentsCount(cmd, 0);
+  const source = cmd.options.value('token');
+  if (!source || (!source.startsWith('@') && source !== '-')) throw usage('--token takes @file or - (stdin); never the token itself');
+  const taskId = cmd.options.value('task');
+  const digest = cmd.options.value('digest');
+  if (!taskId || !digest) throw usage('--task <task-id> and --digest <sha256> are required');
+  const token = (await readTextSource(source)).trim();
+  const result = await observedInvoke<ApprovalConsumeResult>(client(cmd), 'bridges.asks.consume', {
+    body: { ...mutation(cmd), token, taskId, digest },
+  });
+  cmd.out.data(result, r => r.ok ? `spent: approved once (${r.tokenId})` : `refused: ${r.reason}`);
+  return consumeExit(result);
+}
+
+function consumeExit(r: ApprovalConsumeResult): ExitCode {
+  if (!r.ok) throw new CliError(`approval refused: ${r.reason}`, EXIT_USAGE);
+  return EXIT_OK;
+}
+
 async function bridgeConversations(cmd: CommandContext): Promise<ExitCode> {
   assertKnownOptions(cmd, []); argumentsCount(cmd, 1);
   const page = await observedInvoke<BridgeConversationListResult>(client(cmd), 'bridges.conversations.list', {
@@ -780,6 +836,9 @@ export const BRIDGE_COMMANDS: CommandModule[] = [
   { path: ['bridge', 'log'], run: bridgeLog },
   { path: ['bridge', 'listen'], run: bridgeListen },
   { path: ['bridge', 'work'], run: bridgeWork },
+  { path: ['bridge', 'ask', 'open'], run: bridgeAskOpen },
+  { path: ['bridge', 'ask', 'get'], run: bridgeAskGet },
+  { path: ['bridge', 'ask', 'consume'], run: bridgeAskConsume },
   { path: ['bridge', 'proposals'], run: bridgeProposals },
   { path: ['bridge', 'proposal', 'resolve'], run: bridgeProposalResolve },
   { path: ['bridge', 'link', 'begin'], run: bridgeLinkBegin },

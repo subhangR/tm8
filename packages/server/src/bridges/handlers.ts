@@ -30,7 +30,9 @@ import {
   type BridgeParticipant, type BridgeParticipantListResult, type BridgeParticipantUpdateResult,
   BridgeConversationCreateInputSchema, bridgeParticipantJid, type BridgeConversationCreateInput,
   type BridgeConversationCreateResult, BridgeGroupForkInputSchema, type BridgeGroupForkResult,
+  BridgeAskOpenInputSchema, BridgeAskConsumeInputSchema, type ApprovalConsumeResult, type BridgeAskView,
 } from '@tm8/contract';
+import type { BridgeAsks, OpenAskInput } from './asks/service.js';
 import { randomUUID } from 'node:crypto';
 import type { BridgeRuntimeLink, ConnectionAuthRelay } from './connection-auth.js';
 import type { FacadeDeps } from '../facade/deps.js';
@@ -47,6 +49,18 @@ import type { RequestContext } from '../http/types.js';
 const iso = (value: Date | string | null): string | null => (value === null ? null : new Date(value).toISOString());
 
 /** The route names the target; a repeated body ID must agree with it. */
+function identityOf(claims: { identityId?: string | undefined }): string {
+  if (!claims.identityId) throw new CollabError('unauthenticated', 'authentication is required');
+  return claims.identityId;
+}
+
+function asksOrRefuse(asks: BridgeAsks | undefined, operation: string): BridgeAsks {
+  if (!asks) {
+    throw new CollabError('not_implemented', `${operation} is off on this node: bridge asks need TM8_BRIDGE_ASKS=1`, { details: { reason: 'bridge_asks_disabled' } });
+  }
+  return asks;
+}
+
 function routeId(ctx: RequestContext, field: 'spaceId' | 'bridgeId' | 'connectionId' | 'handoverId'): string {
   const id = requireUuidParam(ctx, field);
   const bodyId = (ctx.body as Record<string, unknown> | undefined)?.[field];
@@ -711,6 +725,32 @@ export function registerBridgeHandlers(registry: HandlerRegistry, deps: FacadeDe
       }
       const claims = claimsFor(await deps.owner(), ctx, commandEnvelope(ctx));
       return starter.workStart(claims, { ...input, bridgeId });
+    },
+    // L4 (448): bridge asks. Off unless main.ts built the service (TM8_BRIDGE_ASKS=1).
+    'bridges.asks.open': async (ctx): Promise<{ kind: 'json'; status: number; data: BridgeAskView }> => {
+      const input = BridgeAskOpenInputSchema.parse(ctx.body);
+      const bridgeId = routeId(ctx, 'bridgeId');
+      const asks = asksOrRefuse(deps.bridgeAsks, 'bridges.asks.open');
+      const claims = claimsFor(await deps.owner(), ctx, commandEnvelope(ctx));
+      // The caller must see the bridge (RLS); the approver is checked in SQL (448).
+      await deps.db.tx(claims, q => loadBridgeView(q, bridgeId));
+      const { clientMutationId: _m, actorId: _a, ...ask } = input;
+      const view = await asks.open(identityOf(claims), { ...ask, bridgeId } as OpenAskInput);
+      return { kind: 'json', status: 201, data: view };
+    },
+    'bridges.asks.get': async (ctx): Promise<BridgeAskView> => {
+      const askId = requireUuidParam(ctx, 'askId');
+      // Off: no ask can exist, so none is found (not a stub 501; the open is the 501).
+      if (!deps.bridgeAsks) throw new CollabError('not_found', 'ask not found');
+      return deps.bridgeAsks.get(identityOf(claimsFor(await deps.owner(), ctx)), askId);
+    },
+    // The token is the capability; the consume is bound to (taskId, digest) and
+    // spends it at most once. A wrong task or action does not spend it.
+    'bridges.asks.consume': async (ctx): Promise<ApprovalConsumeResult> => {
+      const input = BridgeAskConsumeInputSchema.parse(ctx.body);
+      const asks = asksOrRefuse(deps.bridgeAsks, 'bridges.asks.consume');
+      claimsFor(await deps.owner(), ctx, commandEnvelope(ctx));
+      return asks.consume(input.token, { taskId: input.taskId, digest: input.digest });
     },
     // B3 (417, §4.6): the caller's own links. Begin and revoke are human-only
     // here and in SQL; an agent can neither mint a proof of its owner nor end one.

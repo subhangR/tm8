@@ -28,6 +28,7 @@ import type { Db, DbClaims } from '../../db/types.js';
 import { readJsonBody } from '../../http/body.js';
 import { sendWireError } from '../../http/errors.js';
 import type { IdentityResolver, RequestIdentity } from '../../http/types.js';
+import type { BridgeInboundInterceptor, BridgeInterception } from '../asks/service.js';
 import type { BridgeCommandHook } from './command-hook.js';
 import type { BridgeRuntimeHub, MediaUpload } from './hub.js';
 
@@ -57,6 +58,12 @@ export interface BridgeRuntimeRouteOptions {
   readonly blobStore?: Pick<W2BlobStore, 'openRead'>;
   /** B1b-4's executor. Absent: nothing is a command. */
   readonly commands?: () => BridgeCommandHook | undefined;
+  /**
+   * L4 bridge asks (448), on only with TM8_BRIDGE_ASKS. A reply that answers
+   * an ask is stored with the interceptor's body (a one-time value: a hidden
+   * placeholder, its media dropped and never fetched) and is never routed.
+   */
+  readonly asks?: () => BridgeInboundInterceptor | undefined;
   readonly connectionAuth?: BridgeConnectionAuthPort;
   /** Delivers a stored inbound message to its session target and its directed workers (413 §5). */
   readonly deliver?: (messageId: string) => Promise<unknown>;
@@ -271,26 +278,51 @@ async function inbound(
   // definitively no longer backs (a guest, external, another workspace, another
   // email) is revoked; unknown (no team info, no email) leaves it as it is.
   const person = typeof frame.sender?.externalId === 'string' && frame.sender.bot !== true;
-  const stored: InboundFrame = frame.sender && 'email' in frame.sender
+  const withoutEmail: InboundFrame = frame.sender && 'email' in frame.sender
     ? { ...frame, sender: { ...frame.sender, email: null } } : frame;
+  let stored = withoutEmail;
   const hook = o.commands?.();
+  const asks = o.asks?.();
+  let interception: BridgeInterception | null = null;
   const result = await o.db.tx(claims, async (q) => {
     if (person) await q.rpc('bridge_runtime_sender_email', [JSON.stringify(frame)]);
+    stored = withoutEmail;
+    interception = null;
     let command = false;
-    // A bot or app (Slack `bot: true`) never runs a command (review #1505, finding 1).
-    if (hook && frame.sender?.externalId && frame.sender.bot !== true && typeof frame.body === 'string' && frame.body.length > 0) {
+    const text = typeof frame.body === 'string' ? frame.body : '';
+    const hasMedia = Array.isArray(frame.media) && frame.media.length > 0;
+    // A bot or app (Slack `bot: true`) never runs a command (review #1505, finding 1) nor answers an ask.
+    const senderId = typeof frame.sender?.externalId === 'string' && frame.sender.externalId !== '' && frame.sender.bot !== true
+      ? frame.sender.externalId : null;
+    if (senderId !== null && ((hook && text.length > 0) || (asks && (text.length > 0 || hasMedia)))) {
       const bridgeId = await q.rpc<string | null>('bridge_runtime_bridge_for', [frame.connectionId, frame.conversationId]);
-      if (bridgeId) {
-        command = await hook.detect(frame.body, {
-          q,
-          bridgeId,
-          senderExternalId: frame.sender.externalId,
-          replyToExternalMessageId: frame.replyTo?.externalMessageId ?? null,
-        });
+      const ctx = {
+        q,
+        bridgeId: bridgeId ?? '',
+        senderExternalId: senderId,
+        replyToExternalMessageId: frame.replyTo?.externalMessageId ?? null,
+      };
+      if (bridgeId && asks) {
+        interception = await asks.intercept(text, { ...ctx, hasMedia });
+        if (interception) {
+          const i: BridgeInterception = interception;
+          stored = { ...stored, body: i.body, ...(i.dropMedia ? { media: [], kind: 'text' as const } : {}) };
+          // Stored, never routed: the command flag keeps it out of the chat
+          // and the session, and the executor settles it as no command.
+          command = true;
+        }
+      }
+      if (bridgeId && hook && !interception && text.length > 0) {
+        command = await hook.detect(text, ctx);
       }
     }
     return q.rpc<InboundResult>('bridge_runtime_inbound', [JSON.stringify(stored), command]);
   });
+  const answered = interception as BridgeInterception | null;
+  if (answered && result.status === 'stored') {
+    void answered.afterCommit(result.messageId ?? null)
+      .catch((err) => o.log?.(`[bridges] ask acknowledgement failed: ${(err as Error).message}`));
+  }
   if (result.status === 'stored' && result.command && result.messageId && hook) {
     const messageId = result.messageId;
     void hook.run(messageId).catch((err) => o.log?.(`[bridges] command ${messageId} failed: ${(err as Error).message}`));
@@ -298,7 +330,7 @@ async function inbound(
   // 442 §3: a message with media reaches its readers once its files are
   // attached and its voice notes transcribed, so the photo and the words are
   // in what they read. Bounded by MEDIA_SETTLE_MS; the HTTP answer never waits.
-  const withMedia = result.status === 'stored' && Array.isArray(frame.media) && frame.media.length > 0;
+  const withMedia = result.status === 'stored' && Array.isArray(stored.media) && stored.media.length > 0;
   let settled: Promise<void> = Promise.resolve();
   if (withMedia && o.media?.settle && result.messageId) settled = o.media.settle(result.messageId, MEDIA_SETTLE_MS);
   else if (withMedia) void o.media?.kick();

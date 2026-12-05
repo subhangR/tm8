@@ -124,6 +124,8 @@ import { readTm8SessionCookie } from './http/session-cookie.js';
 import { BridgeRuntimeHub, isBridgeRuntimeUpgrade } from './bridges/runtime/hub.js';
 import { bridgeGroupPort, createBridgeCommands, createBridgeKeeper } from './bridges/commands/index.js';
 import { createBridgeRuntimeRoute } from './bridges/runtime/routes.js';
+import { createBridgeAsks } from './bridges/asks/service.js';
+import { createMemoryOneTimeSink } from './bridges/asks/sink.js';
 import { BridgeRuntimeSupervisor } from './bridges/runtime/supervisor.js';
 import { slackRuntimePlan } from './bridges/runtime/slack-runtime.js';
 import { REPO_ROOT } from './configs/locate.js';
@@ -570,6 +572,18 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
    */
   // 426: set once the runtime hub below exists; the group port reads it per command.
   let bridgeHubRef: BridgeRuntimeHub | undefined;
+  /**
+   * L4 bridge asks (448): choices, single-use approval tokens and hidden
+   * one-time values over a bridge. Off unless TM8_BRIDGE_ASKS=1. The sink is
+   * memory-only until L2's one-time values store (PR #1527) replaces it.
+   */
+  const bridgeAsks = db && process.env.TM8_BRIDGE_ASKS === '1'
+    ? createBridgeAsks({ db, sink: createMemoryOneTimeSink(), log: (line) => console.warn(line) })
+    : undefined;
+  if (bridgeAsks) {
+    const sweep = setInterval(() => { void bridgeAsks.expire().catch((err) => console.warn(`[bridge asks] expire failed: ${(err as Error).message}`)); }, 60_000);
+    sweep.unref();
+  }
   const bridgeCommandExecutor = db && execution
     ? createBridgeCommands({
         db,
@@ -620,6 +634,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       bridges: { connectionAuth: bridgeConnectionAuth, runtime: lazyRuntimeLink(() => bridgeHub) },
       // The same instance as the `bridgeCommands` slot below.
       ...(bridgeCommandExecutor ? { bridgeCommands: bridgeCommandExecutor } : {}),
+      ...(bridgeAsks ? { bridgeAsks } : {}),
       ...(loopExecutor ? { loops: { executor: loopExecutor } } : {}),
       mcp: {
         dataDir,
@@ -996,6 +1011,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         // B1b-7: the auth door relays the QR, the state door settles it (B1b-5's relay).
         connectionAuth: bridgeConnectionAuth,
         commands: () => bridgeCommands,
+        asks: () => bridgeAsks,
         ...(bridgeMedia ? { media: bridgeMedia } : {}),
         ...(bridgeDeliver ? { deliver: bridgeDeliver } : {}),
         ...(bridgeKeeper ? { keepSession: (bridgeId: string, messageId: string) => bridgeKeeper.ensure(bridgeId, messageId) } : {}),
