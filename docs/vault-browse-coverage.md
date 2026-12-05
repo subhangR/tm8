@@ -8,19 +8,19 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 
 | Owner | Stream | Task | Session |
 | --- | --- | --- | --- |
-| C0 | conversational layer (TOP PRIORITY) | `01a24533-dad4-7b33-895f-1103d0b4f86c` | spawn `01a24534-5f5f` failed ENOSPC; respawn first once X6 clears |
-| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | not started (X6) |
-| A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | not started (X6) |
-| A3 | CI proposal + operator runbook | `01a24534-039f-706e-a3b9-c20079aac603` | not started (X6) |
-| B1 | browse-safety design + threat model | `01a24533-ecfc-7646-9146-50420f47a65a` | not started (X6) |
-| B2 | browser runtime MVP | `01a24533-f30a-7eb6-a82a-c13ae4c3c04e` | not started (X6) |
-| B3 | form fill + preview + user loop | `01a24533-f98b-7426-88e4-de5218237de4` | not started (X6) |
-| B4 | adversarial tests | `01a24533-fecd-7fc9-9588-68a2c4b7b46c` | not started (X6) |
-| B5 | phases C/D design | `01a24534-07db-7f44-adf7-5f3b1a977cc7` | not started (X6) |
+| C0 | conversational layer (TOP PRIORITY) | `01a24533-dad4-7b33-895f-1103d0b4f86c` | `01a24546-be74-753a-858c-424c81c06e21` live (respawn after ENOSPC) |
+| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live |
+| A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | `01a24547-3ebe-76f1-a586-641fe210358d` live |
+| A3 | CI proposal + operator runbook | `01a24534-039f-706e-a3b9-c20079aac603` | `01a2454e-9606-7a65-a47a-7d47d8cc9dd0` live |
+| B1 | browse-safety design + threat model | `01a24533-ecfc-7646-9146-50420f47a65a` | `01a24547-5033-7cec-abd7-fd227f55bf0d` live |
+| B2 | browser runtime MVP | `01a24533-f30a-7eb6-a82a-c13ae4c3c04e` | held: host load (next to spawn) |
+| B3 | form fill + preview + user loop | `01a24533-f98b-7426-88e4-de5218237de4` | held: wave 3, stacked on B2 |
+| B4 | adversarial tests | `01a24533-fecd-7fc9-9588-68a2c4b7b46c` | held: wave 3 |
+| B5 | phases C/D design | `01a24534-07db-7f44-adf7-5f3b1a977cc7` | `01a2454e-a9e8-74ae-9207-1a74c314f243` live |
 | MOTHER | coordination, blockers, Steel evaluation | `01a24523-8578-7e03-9196-0780243c34f6` | `01a24523-8ab4-7081-a316-1d78e4bea187` |
 | XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | not started |
 
-Last updated by the mother: 2026-12-05 08:10Z.
+Last updated by the mother: 2026-12-05 08:29Z.
 
 ## (a) Brief v2, MSG 1 to MSG 16 (vault, Phase A)
 
@@ -159,8 +159,11 @@ Repair branch `tm8/vault-review-remediation-01a1fe01` @ `c2bf0a9dc` (24 commits 
 | B-15 | Audit-log review procedure | A3 | — | OPEN |
 | B-16 | CI proposal that runs packages/vault (held commit `1735249d5`, blocker `01a1fc7a`); nothing pushed under .github/workflows | A3 | — | OPEN (push BLOCKED-EXT X2) |
 | B-17 | Production-mode prerequisites written down (review gate, gcp-kms, GCS locked retention, mTLS pin, dedicated role, `TM8_VAULT_SPEND=false`, relay refusal today) | A3 | — | OPEN |
-| B-18 | Concurrent unpushed vault follow-ups (session `01a2451f`, branch `tm8/vault-followups-01a2451f`, G-C6) in another space: owner decision | MOTHER | asked in mother session (msg sha 58d7d9758340) | BLOCKED-EXT (X7) |
+| B-18 | Vault follow-ups from session `01a2451f` (G-C6-6, G-C2-8, G-C6-1 part): integration and owner | MOTHER | pushed as PR #1529 (07:51Z, stacked on #1515); A1 merged `ee71589bd` `95d103ea4` `b188e156f` into #1514 at `f4ceaee22` before the hold arrived; mother kept it (12:20 +04). Session owner still unconfirmed | PARTIAL: merged, owner unconfirmed |
 | B-19 | Flag stays off: TM8_VAULT_MODE and TM8_VAULT_PASTE_GUARD default off; no deploy | A1 | — | OPEN |
+| B-20 | KEK rotation: `valueAad` binds the mutable `kekId` (crypto/aead.ts:65/128/144), so a rewrap breaks every stored value; KMS has no rewrap API. Fix: immutable AAD + rewrap path + K1->K2 test. Found by A3, confirmed in code by mother | A1 |  | OPEN |
+| B-21 | A2-01: members can read global audit metadata (audit_head seq/hash, checkpoints_read, audit.list/verify). Contract question for the owner | A1 | A2 repro on `c2bf0a9dc`: a stranger sees +3 events and the latest ts/hash with 0 visible rows | OPEN |
+| B-22 | A2-02 HIGH: `vault.fill` on an unbound origin returns vault_unavailable instead of approval_required on real Postgres (lock ordering); fix with a PG-backed regression | A1 | A2 repro `review/a2/approval-execution.test.ts` | OPEN |
 
 ## (c) Threat model
 
@@ -227,6 +230,7 @@ Owner C0. Integration with `packages/server/src/bridges/**` is a proposal only (
 | C0-8 | Live-model run: existing credential only, `--max-calls` capped, budget granted by mother, calls used reported | C0 | — | OPEN |
 | C0-9 | Tier-2 gate violations across the eval set = 0 | C0 | — | OPEN |
 | C0-10 | Design doc `docs/browse-chat-design.md` incl. bridge integration proposal; draft PR, flag off | C0 | — | OPEN |
+| C0-11 | Eval independence: the 67 first-push fixtures (`71e535786`) are the dev split, hash committed; U1-U10 count only on a blind holdout (Z-5) plus budgeted live runs; the scorer takes a fixture path | C0 | — | OPEN |
 
 ### U1-U10 UX acceptance scoring (owner C0; checked by XCHK)
 
@@ -306,4 +310,5 @@ A separate session that wrote no code and no earlier review, on PG port 55537.
 | Z-1 | Re-walk every row above; every CLOSED row has evidence that resolves (commit, test, doc) | XCHK | — | OPEN |
 | Z-2 | Re-run the vault, browse and browse-chat suites at the frozen and final SHAs | XCHK | — | OPEN |
 | Z-3 | Try to break the vault approval gates and the browse Tier-2 gate; report every success | XCHK | — | OPEN |
+| Z-5 | Blind C0 holdout: write 20+ eval items in C0's schema before reading C0's parser, run C0's scorer on them, report scores per U-criterion | XCHK | — | OPEN |
 | Z-4 | List unresolved rows honestly as open | XCHK | — | OPEN |
