@@ -20,6 +20,8 @@ export interface SeatFlowConfig {
   handoffOrigin?: string;
   discardTaskValues: () => void | Promise<void>;
   now?: () => number;
+  /** Checked terminal notice path independent of an already-closed ask session. */
+  terminalNotice?: (text: string) => Promise<void>;
   known?: Partial<SeatRequest>;
 }
 const copy = <T>(v: T): T => structuredClone(v);
@@ -266,11 +268,14 @@ export class SeatChangeFlow {
     if (terminal.has(this._state)) return;
     this.revoked = true; this.handoffGrant = undefined;
     this._state = this.effectStarted ? 'unknown' : 'cancelled';
-    await this.close();
-    await this.text(this.effectStarted ? 'Stopped. An action may already be in progress; check the booking before trying again.' : 'Cancelled. I will not submit anything further.');
+    const message = this.effectStarted ? 'Stopped. An action may already be in progress; check the booking before trying again.' : 'Cancelled. I will not submit anything further.';
+    try { await (this.config.terminalNotice ? this.config.terminalNotice(message) : this.text(message)); }
+    finally { await this.close(); }
   }
   private async fail(message: string): Promise<void> {
-    this._state = 'failed'; await this.close(); await this.text(message);
+    this._state = 'failed';
+    try { await (this.config.terminalNotice ? this.config.terminalNotice(message) : this.text(message)); }
+    finally { await this.close(); }
   }
   private close(): Promise<void> {
     this.cleanup ??= (async () => {

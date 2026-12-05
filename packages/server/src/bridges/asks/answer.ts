@@ -99,8 +99,8 @@ export function parseAnswer(ask: Pick<AskRow, 'kind' | 'options' | 'inputFormat'
     if (NO.has(lower)) return { kind: 'decline' };
     return { kind: 'invalid' };
   }
-  const value = readOneTimeValue(ask.inputFormat ?? 'text', text);
-  return value === null ? { kind: 'invalid' } : { kind: 'value', value };
+  // One-time private capture has no chat parser. Legacy asks cannot consume values.
+  return { kind: 'invalid' };
 }
 
 const FORMAT_LABEL: Readonly<Record<OneTimeInputFormat, string>> = {
@@ -141,11 +141,7 @@ export function renderAsk(ask: AskRow, now: number = Date.now()): string {
     lines.push(`Reply to this message with YES to approve once, or NO. Expires in ${mins} min.`);
     return lines.join('\n');
   }
-  const label = formatLabel(ask.inputFormat ?? 'text');
-  return [
-    `🔒 ${oneLine(ask.prompt, 500)}`,
-    `Reply to this message with the ${label}. It goes straight to this one task, is never saved, and your reply is hidden in tm8. You can delete it from this chat afterwards. (${mins} min)`,
-  ].join('\n');
+  return 'Do not send private details here. This step needs a secure private no-save link before it can continue.';
 }
 
 /** What tm8 stores in place of a one-time reply. Never the value. */

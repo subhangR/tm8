@@ -13,6 +13,6 @@ export interface BrowserLaunch {
   proxyServer: string;
 }
 export interface BrowserDriver {
-  readonly kind: "local-disposable" | "container";
+  readonly kind: "local-disposable" | "container" | "remote-cdp";
   launch(options: BrowserLaunch): Promise<DisposableBrowser>;
 }
