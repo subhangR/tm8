@@ -67,12 +67,19 @@ declare -A MODULE_OF=(
   [packages/integrations]=small
   [packages/contract]=small
   [packages/jev]=small
+  # Browse selects the small lane; its package suite awaits workflow scope (X2).
+  [packages/browse]=small
   [tools/conformance]=small
   # mcp, prompt, pty-protocol: src-only suites, run inside test-small (CI split W3). The
   # closure still runs over the PACKAGE, so their dependents are unchanged by this label.
   [packages/mcp]=small
   [packages/prompt]=small
   [packages/pty-protocol]=small
+  # Secure Vault (task 01a1fa87): its suites, the capture page's included, belong to
+  # test-small. The closure still reaches packages/server, which depends on @tm8/vault.
+  [packages/vault]=small
+  # Standalone browse-chat classification; package-test wiring awaits workflow scope (X2).
+  [packages/browse-chat]=small
   # The Electron shell (bun run desktop): no suite of its own and no @tm8/* edges — it
   # forks packages/server/dist, which the server module already tests.
   [apps/desktop]=
