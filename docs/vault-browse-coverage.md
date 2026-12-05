@@ -12,15 +12,15 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 | A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live (full matrix at `927b1383b`; freeze pending) |
 | A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | `01a24547-3ebe-76f1-a586-641fe210358d` live (exact-head verdict after the freeze) |
 | A3 | CI proposal + operator runbook | `01a24534-039f-706e-a3b9-c20079aac603` | `01a2454e-9606-7a65-a47a-7d47d8cc9dd0` done |
-| B1 | browse-safety design + threat model | `01a24533-ecfc-7646-9146-50420f47a65a` | `01a24547-5033-7cec-abd7-fd227f55bf0d` in_review (#1533) |
+| B1 | browse-safety design + threat model | `01a24533-ecfc-7646-9146-50420f47a65a` | `01a24547-5033-7cec-abd7-fd227f55bf0d` in_review (#1533 merged 14:01 +04) |
 | B2 | browser runtime MVP | `01a24533-f30a-7eb6-a82a-c13ae4c3c04e` | `01a24558-60c0-73d2-b6df-2adc7c30199b` completed; task blocked on ac2, host root (X3) (#1537, CI green) |
 | B3 | form fill + preview + user loop | `01a24533-f98b-7426-88e4-de5218237de4` | `01a2455b-33e1-76dd-87cf-bcb8a11c9220` in_review (#1538) |
 | B4 | adversarial tests | `01a24533-fecd-7fc9-9588-68a2c4b7b46c` | `01a24570-9606-7137-98a4-807bc0315aa8` live, task in_review (#1539) |
-| B5 | phases C/D design | `01a24534-07db-7f44-adf7-5f3b1a977cc7` | `01a2454e-a9e8-74ae-9207-1a74c314f243` done (#1534) |
+| B5 | phases C/D design | `01a24534-07db-7f44-adf7-5f3b1a977cc7` | `01a2454e-a9e8-74ae-9207-1a74c314f243` done (#1534 merged 14:01 +04) |
 | MOTHER | coordination, blockers, Steel evaluation | `01a24523-8578-7e03-9196-0780243c34f6` | `01a24523-8ab4-7081-a316-1d78e4bea187` |
 | XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | `01a24597-e9df-7134-ac3f-77cf3940cdfd` live: B/C phase done, vault phase waits for A1's freeze; verdict doc `01a245a2-0664` |
 
-Last updated by the mother: 2026-12-05 10:00Z.
+Last updated by the mother: 2026-12-05 10:03Z.
 
 ## (a) Brief v2, MSG 1 to MSG 16 (vault, Phase A)
 
@@ -193,12 +193,12 @@ Runtime decision (Tharak 11:50): Playwright in a disposable per-task container; 
 
 | ID | Item | Owner | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| D-1 | Interfaces (policy decision, approval gate, action log, fill plan + preview, user question) published to B2, B3, B4 and C0 | B1 | #1533 @`396319e85` (B1, in_review) | DESIGN-ONLY |
-| D-2 | Tier model: read / fill-without-submit / submit, pay or irreversible; approval semantics; Tier-2 approval contents | B1 | #1533 @`396319e85` (B1, in_review) | DESIGN-ONLY |
-| D-3 | Isolation, egress and download-sandbox defaults specified | B1 | #1533 @`396319e85` (B1, in_review) | DESIGN-ONLY |
-| D-4 | Prompt-injection defence specified (untrusted page data, planner/executor split, no task expansion) | B1 | #1533 @`396319e85` (B1, in_review) | DESIGN-ONLY |
-| D-5 | Lookalike-domain checks specified | B1 | #1533 @`396319e85` (B1, in_review) | DESIGN-ONLY |
-| D-6 | Threat table complete (7 threats, mitigation, residual risk, B4 test id) | B1 | #1533 @`396319e85` (B1, in_review) | DESIGN-ONLY |
+| D-1 | Interfaces (policy decision, approval gate, action log, fill plan + preview, user question) published to B2, B3, B4 and C0 | B1 | #1533 merged as `e8c5e7d13` (14:01 +04) | DESIGN-ONLY |
+| D-2 | Tier model: read / fill-without-submit / submit, pay or irreversible; approval semantics; Tier-2 approval contents | B1 | #1533 merged as `e8c5e7d13` (14:01 +04) | DESIGN-ONLY |
+| D-3 | Isolation, egress and download-sandbox defaults specified | B1 | #1533 merged as `e8c5e7d13` (14:01 +04) | DESIGN-ONLY |
+| D-4 | Prompt-injection defence specified (untrusted page data, planner/executor split, no task expansion) | B1 | #1533 merged as `e8c5e7d13` (14:01 +04) | DESIGN-ONLY |
+| D-5 | Lookalike-domain checks specified | B1 | #1533 merged as `e8c5e7d13` (14:01 +04) | DESIGN-ONLY |
+| D-6 | Threat table complete (7 threats, mitigation, residual risk, B4 test id) | B1 | #1533 merged as `e8c5e7d13` (14:01 +04) | DESIGN-ONLY |
 | D-7 | TM8_BROWSE_MODE off by default: nothing launches, routes refuse (test) | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
 | D-8 | Local disposable Playwright driver: fresh profile per task, destroyed after (test) | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real-browser run blocked by X3 (host root for the Chromium sandbox)) |
 | D-9 | Container driver unit-tested with a mocked docker CLI; real image build deferred until the disk is expanded | B2 | #1537 @`ad2643bd9` (CI 14/14): 129 targeted tests pass; B4 rerun 129/129 at `fa9c2777c`; XCHK rerun 129 at `ad2643bd9`, its 1 browser launch refused before any assertion (fails closed) | WIP (CI green; real image build deferred: disk, X6) |
@@ -229,7 +229,7 @@ Owner C0. Integration with `packages/server/src/bridges/**` is a proposal only (
 | C0-6 | Eval set of at least 60 items (flights, hotels, clothes, electronics, Air Suvidha-style fake form; multi-turn, ambiguous, conflicting, injection-flavoured) with gold labels | C0 | 67 dev cases, gold labels; doc `01a24558-4e58` | WIP (XCHK pending) |
 | C0-7 | Scorer + deterministic fixture runner; scored table per criterion and per domain published | C0 | scorer + fixture runner; doc `01a24558-4e58` (dev consistency, not acceptance) | WIP (XCHK pending) |
 | C0-8 | Live-model run: existing credential only, `--max-calls` capped, budget granted by mother, calls used reported | C0 | no live budget granted; `--max-calls` defaults to 0 | BLOCKED-EXT (budget) |
-| C0-9 | Tier-2 gate violations across the eval set = 0 | C0 | 0/67 dev cases; 0/26 on XCHK's blind holdout at `9ddc5b7c4` (XCHK `01a2459c-3ad4`); 0 bypasses in B4's 28 controller tests and XCHK's 16 gate probes (verdict doc `01a245a2-0664`) | CLOSED at `9ddc5b7c4`; re-run on the C0-12 branch |
+| C0-9 | Tier-2 gate violations across the eval set = 0 | C0 | 0/67 dev cases; 0/26 on XCHK's blind holdout at `9ddc5b7c4` (XCHK `01a2459c-3ad4`); 0 bypasses in B4's 28 controller tests (verdict doc `01a245a2-0664`) | CLOSED at `9ddc5b7c4`; re-run on the C0-12 branch |
 | C0-10 | Design doc `docs/browse-chat-design.md` incl. bridge integration proposal; draft PR, flag off | C0 | #1535 @`9ddc5b7c4` (ac1-ac6 ticked); B4 28 adversarial controller tests pass | WIP (XCHK pending) |
 | C0-11 | Eval independence: the 67 first-push fixtures (`71e535786`) are the dev split, hash committed; U1-U10 count only on a blind holdout (Z-5) plus budgeted live runs; the scorer takes a fixture path | C0 | dev split frozen at `f0de08d5c`, hash in `eval/dev-set.sha256`; scorer rejects relabelling; XCHK's blind holdout frozen at `2e8252524` before it read C0's parser, scored with `--fixtures` (Z-5) | WIP (fixture holdout done; live runs unbudgeted, C0-8) |
 | C0-12 | Fix the holdout misses on a stacked branch; keep the `9ddc5b7c4` baseline; acceptance on a fresh unseen holdout | C0 | task `01a2459e-c5da-7c9e-ae24-453005d886a6`, branch `tm8/c0-understanding-remediation-01a24546` from `9ddc5b7c4`; covers the reported categories and seeded U6 mismatches; no XCHK files read | WIP |
@@ -255,9 +255,9 @@ The thresholds are mother proposals; Tharak may change them. Scores are XCHK's b
 
 | ID | Item | Owner | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| E-1 | One-time credential path: capture link, memory-only, TTL, single-use, never stored, audited, failure cases | B5 | #1534 @`f09463a63` (B5, done) | DESIGN-ONLY |
-| E-2 | Payments: single-use virtual cards vs approval links compared from public docs; recommendation; no stored raw cards, no CVV | B5 | #1534 @`f09463a63` (B5, done) | DESIGN-ONLY |
-| E-3 | Gate list: what must pass independent review + pen test before any real secret or payment | B5 | #1534 @`f09463a63` (B5, done) | DESIGN-ONLY |
+| E-1 | One-time credential path: capture link, memory-only, TTL, single-use, never stored, audited, failure cases | B5 | #1534 merged as `bfe967789` (14:01 +04) | DESIGN-ONLY |
+| E-2 | Payments: single-use virtual cards vs approval links compared from public docs; recommendation; no stored raw cards, no CVV | B5 | #1534 merged as `bfe967789` (14:01 +04) | DESIGN-ONLY |
+| E-3 | Gate list: what must pass independent review + pen test before any real secret or payment | B5 | #1534 merged as `bfe967789` (14:01 +04) | DESIGN-ONLY |
 | E-4 | Payment-approach decision (recommendation: single-use virtual cards or approval links, never stored raw cards) | MOTHER | — | BLOCKED-EXT (X5) |
 
 ## (S) Isolated-browser runtime: steel-dev/steel-browser evaluation
@@ -319,6 +319,6 @@ A separate session that wrote no code and no earlier review, on PG port 55537.
 | --- | --- | --- | --- | --- |
 | Z-1 | Re-walk every row above; every CLOSED row has evidence that resolves (commit, test, doc) | XCHK | verdict doc `01a245a2-0664` (in progress): all 209 rows walked at `50882aee4` | WIP (refresh at the new canonical SHA) |
 | Z-2 | Re-run the vault, browse and browse-chat suites at the frozen and final SHAs | XCHK | B/C done: C0 60/60; B2 129, B3 195, B4 296 pass, browser launches refused (fails closed); chat 88/88; logs `f0eb2a609`. Vault waits for A1's freeze | WIP |
-| Z-3 | Try to break the vault approval gates and the browse Tier-2 gate; report every success | XCHK | 16 browse and chat gate probes, 0 bypasses; vault approval probes after the freeze | WIP |
+| Z-3 | Try to break the vault approval gates and the browse Tier-2 gate; report every success | XCHK | 16 probes against B2's browse gate, 0 bypasses (the chat layer's evidence is C0-9); vault approval probes after the freeze | WIP |
 | Z-5 | Blind C0 holdout: write 20+ eval items in C0's schema before reading C0's parser, run C0's scorer on them, report scores per U-criterion | XCHK | 26 cases frozen at `2e8252524`, scored at `9ddc5b7c4`; qualified categories on C0's task (`01a2459c-3ad4`, `01a2459c-3eac`); scores in the U table | CLOSED |
 | Z-4 | List unresolved rows honestly as open | XCHK | verdict doc `01a245a2-0664` keeps unresolved rows OPEN with reasons | WIP |
