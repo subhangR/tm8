@@ -132,6 +132,12 @@ export const OPERATIONS = [
   { name: 'labels.archive', method: 'POST', path: '/v2/labels/:labelId/archive', kind: 'command', status: 'v1' },
   // v2 §4.3: the agent's door to /work — the same server path, handles, provenance and announcement.
   { name: 'bridges.work.start', method: 'POST', path: '/v2/bridges/:bridgeId/work', kind: 'command', status: 'v1' },
+  // L4 (448): an agent asks a linked member to choose, to approve one exact gated
+  // action (a single-use token L3's browser guard consumes) or to give a one-time
+  // value that tm8 hides and never stores. Off unless TM8_BRIDGE_ASKS=1 (501).
+  { name: 'bridges.asks.open', method: 'POST', path: '/v2/bridges/:bridgeId/asks', kind: 'command', status: 'v1' },
+  { name: 'bridges.asks.get', method: 'GET', path: '/v2/bridge-asks/:askId', kind: 'read', status: 'v1' },
+  { name: 'bridges.asks.consume', method: 'POST', path: '/v2/bridge-asks/consume', kind: 'command', status: 'v1' },
   // D83 (432): the session a bridge lands on forks its group into a new one on the
   // same number, bridged to a new session. Not humanOnly: the owner's agentGroups
   // opt-in, the source roster and rate limits are the guards (supersedes D28 here).

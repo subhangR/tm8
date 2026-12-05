@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import {
   BridgeConnectionOfferInputSchema, BridgeConnectionRemoveInputSchema, BridgeConnectionWithdrawInputSchema,
+  BridgeAskConsumeInputSchema, BridgeAskOpenInputSchema,
   BridgeConversationCreateInputSchema, BridgeGroupForkInputSchema, BridgeWorkStartInputSchema,
   type BridgeConnectionAuthFrame, type BridgeConnectionView, type BridgeDetailView,
 } from '@tm8/contract';
@@ -57,6 +58,10 @@ const PEOPLE = [
     member: null, link: null, you: false },
 ];
 
+// L4 (448): a bridge ask as bridges.asks.open answers it.
+const ASK = { id: CHAT, kind: 'choice', status: 'open', bridgeId: BRIDGE, taskId: null, expiresAt: '2026-12-05T09:00:00.000Z', noticeMessageId: CHAT, delivery: 'pending' };
+const DIGEST = 'a'.repeat(64);
+
 let server: Server;
 let requests: Array<{ method: string; path: string; query: URLSearchParams; body: Record<string, any> }> = [];
 let stdout = '', stderr = '';
@@ -93,6 +98,9 @@ beforeAll(async () => {
       else if (url.pathname.endsWith('/invites')) data = { id: CHAT, code: 'inv_abc', role: 'member', maxUses: 1, uses: 0, expiresAt: null, revoked: false };
       else if (url.pathname.endsWith('/participants')) data = { bridgeId: BRIDGE, spaceId: SPACE, admin: false, items: PEOPLE };
       else if (url.pathname.includes('/participants/')) data = { bridgeId: BRIDGE, externalId: decodeURIComponent(url.pathname.split('/').pop()!), changed: true, participant: { ...PEOPLE[1], muted: body.patch?.muted ?? false } };
+      else if (url.pathname.endsWith('/asks')) data = ASK;
+      else if (url.pathname === '/v2/bridge-asks/consume') data = body.digest === DIGEST ? { ok: true, tokenId: CHAT } : { ok: false, reason: 'wrong_action' };
+      else if (url.pathname.startsWith('/v2/bridge-asks/')) data = { ...ASK, kind: 'one_time_input', status: 'answered', secretRef: { kind: 'secret-ref', handle: 'otv_abc' } };
       else if (url.pathname.endsWith('/log')) data = { bridgeId: BRIDGE, logAnchorId: BRIDGE, items: [], lastMessageId: null, more: false };
       res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ data, requestId: 'test' }));
     });
@@ -403,6 +411,29 @@ describe('tm8 bridge connection (B1b-5)', () => {
     expect(await run(['bridge', 'conversations'])).toBe(2);
   });
 
+  it('ask open/get/consume (L4, 448): the token comes from a file, never argv, and a refusal fails the command', async () => {
+    const input = join(mkdtempSync(join(tmpdir(), 'tm8-ask-')), 'ask.json');
+    writeFileSync(input, JSON.stringify({ approverMemberId: ACCOUNT, ask: { kind: 'choice', prompt: 'Which?', options: [{ label: 'A' }, { label: 'B' }] } }));
+    expect(await run(['bridge', 'ask', 'open', BRIDGE, '--input', `@${input}`]), stderr).toBe(0);
+    expect(requests.at(-1)).toMatchObject({ method: 'POST', path: `/v2/bridges/${BRIDGE}/asks`, body: { approverMemberId: ACCOUNT, ask: { kind: 'choice' } } });
+    expect(stdout).toContain(`ask ${CHAT} · choice · open`);
+    expect(await run(['bridge', 'ask', 'get', CHAT])).toBe(0);
+    expect(requests.at(-1)).toMatchObject({ method: 'GET', path: `/v2/bridge-asks/${CHAT}` });
+    expect(stdout).toContain('one-time value held as otv_abc (never shown)');
+
+    const token = `tm8a_${'B'.repeat(43)}`;
+    expect(await run(['bridge', 'ask', 'consume', '--token', token, '--task', CHAT, '--digest', DIGEST])).toBe(2);
+    expect(stderr).toMatch(/never the token itself/);
+    expect(requests.some(r => r.path === '/v2/bridge-asks/consume')).toBe(false);
+    const file = join(mkdtempSync(join(tmpdir(), 'tm8-tok-')), 'token');
+    writeFileSync(file, `${token}\n`, { mode: 0o600 });
+    expect(await run(['bridge', 'ask', 'consume', '--token', `@${file}`, '--task', CHAT, '--digest', DIGEST])).toBe(0);
+    expect(requests.at(-1)).toMatchObject({ method: 'POST', path: '/v2/bridge-asks/consume', body: { token, taskId: CHAT, digest: DIGEST } });
+    expect(stdout).toContain(`spent: approved once (${CHAT})`);
+    expect(await run(['bridge', 'ask', 'consume', '--token', `@${file}`, '--task', CHAT, '--digest', 'b'.repeat(64)])).toBe(2);
+    expect(stderr).toMatch(/approval refused: wrong_action/);
+  });
+
   // An agent run always has an actor, and the CLI's mutation envelope carries it
   // as `actorId`; the server validates each body against these strict schemas
   // before it checks who is asking, so a schema without the envelope turned an
@@ -420,6 +451,12 @@ describe('tm8 bridge connection (B1b-5)', () => {
         [['bridge', 'connection', 'withdraw', CONNECTION], BridgeConnectionWithdrawInputSchema],
         [['bridge', 'connection', 'remove', CONNECTION], BridgeConnectionRemoveInputSchema],
       ];
+      const askInput = join(mkdtempSync(join(tmpdir(), 'tm8-ask-')), 'ask.json');
+      writeFileSync(askInput, JSON.stringify({ approverMemberId: ACCOUNT, ask: { kind: 'choice', prompt: 'Which?', options: [{ label: 'A' }, { label: 'B' }] } }));
+      cases.push([['bridge', 'ask', 'open', BRIDGE, '--input', `@${askInput}`], BridgeAskOpenInputSchema]);
+      const tokenFile = join(mkdtempSync(join(tmpdir(), 'tm8-tok-')), 'token');
+      writeFileSync(tokenFile, `tm8a_${'A'.repeat(43)}\n`, { mode: 0o600 });
+      cases.push([['bridge', 'ask', 'consume', '--token', `@${tokenFile}`, '--task', CHAT, '--digest', DIGEST], BridgeAskConsumeInputSchema]);
       for (const [argv, schema] of cases) {
         expect(await run(argv), `${argv.join(' ')}: ${stderr}`).toBe(0);
         const body = requests.at(-1)!.body;

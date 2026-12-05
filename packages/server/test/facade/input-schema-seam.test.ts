@@ -310,6 +310,8 @@ const CONTRACT_IDENTITY_ONLY_OPERATIONS: readonly string[] = [
   'bridges.participants.update', // Bridges P (420)
   'bridges.conversations.create', // a new group, bridged with bridges.create's own settings schema
   'bridges.groups.fork', // D83 (432): /split for an agent, unannotated like bridges.work.start
+  'bridges.asks.open', // L4 (448): unannotated like bridges.work.start
+  'bridges.asks.consume', // L4 (448)
   'loops.create',
   'loops.update',
   'loops.enable',
@@ -485,6 +487,8 @@ describe('INPUT_SCHEMAS field parity with the contract types', () => {
       'labels.update': contract.LabelUpdateInputSchema,
       'labels.archive': contract.LabelArchiveInputSchema,
       'bridges.work.start': contract.BridgeWorkStartInputSchema,
+      'bridges.asks.open': contract.BridgeAskOpenInputSchema,
+      'bridges.asks.consume': contract.BridgeAskConsumeInputSchema,
       'bridges.memories.proposals.resolve': contract.BridgeMemoryProposalResolveInputSchema,
       'bridges.links.begin': contract.BridgeLinkBeginInputSchema,
       'bridges.links.revoke': contract.BridgeLinkRevokeInputSchema,
