@@ -67,8 +67,8 @@ The runner refuses the host's production PostgreSQL port 5442.
 - Timed reminders default off, consistent with #1536. The operator opts in once with
   `timedReminders.enabled=true` globally or per channel. Each accepted request is then
   armed immediately. No live configuration was changed by this work.
-- Default zone is Asia/Dubai; configured channel and requester JID overrides are tested.
-- The existing server ask ledger remains the separate opt-in pending-task nudge path.
+- Owner test fixtures explicitly choose Asia/Dubai. Omitted/auto now resolves per user, with no implicit city; see [daily validation](DAILY-FOLLOW-UPS-VALIDATION.md).
+- The standalone bridge now supports daily pending-work digests through the same config block (`followUps.enabled`). The independent server ledger is optional.
   This change does not silently enable it or add a duplicate standalone task ledger.
 - The dedicated 15s timed tick needs the standalone bridge process running. Downtime
   catches up on restart; no model turn or member activation is needed.

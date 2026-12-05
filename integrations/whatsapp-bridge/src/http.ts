@@ -90,6 +90,8 @@ export function handler(bridge: Bridge) {
           const r = await bridge.sayMedia(auth, await readSayMedia(req, bridge.cfg.media.maxBytes))
           return send(r.status, r.body)
         }
+        case 'POST /follow-ups':
+          return send(200, bridge.followUps.request(auth.ch, await readJson(req)))
         case 'POST /reminders':
           return send(200, bridge.reminders.request(auth.ch, await readJson(req)))
         case 'POST /form': {

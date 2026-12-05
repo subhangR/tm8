@@ -153,6 +153,24 @@ export type RouteRow = {
 export type ChannelRow = { id: string; main_chat_id: string | null; epoch: number; pending_mutation_id: string | null }
 
 const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS user_timezones (
+    channel_id TEXT NOT NULL, person TEXT NOT NULL, timezone TEXT, asked INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (channel_id, person)
+  );
+  CREATE TABLE IF NOT EXISTS follow_up_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT NOT NULL, source_key TEXT NOT NULL,
+    source_message_id TEXT NOT NULL, parent_id TEXT, requester_key TEXT NOT NULL, requester_alt TEXT,
+    requester_name TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL, snoozed_until INTEGER,
+    last_day TEXT, reconfirmed_at INTEGER, timed_id INTEGER,
+    UNIQUE(channel_id, source_key)
+  );
+  CREATE INDEX IF NOT EXISTS follow_up_open ON follow_up_items(channel_id, status);
+  CREATE TABLE IF NOT EXISTS follow_up_days (
+    channel_id TEXT NOT NULL, day TEXT NOT NULL, outbox_id INTEGER NOT NULL,
+    PRIMARY KEY(channel_id, day)
+  );
+
   CREATE TABLE IF NOT EXISTS timed_reminders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     channel_id TEXT NOT NULL,
@@ -599,9 +617,9 @@ export class Store {
   queued(): OutboxRow[] {
     return this.db.prepare(`SELECT * FROM outbox_v1 WHERE status = 'queued' ORDER BY id`).all() as OutboxRow[]
   }
-  /** Idempotency keys live 24 h; after that a repeat key is a new message. */
+  /** Ordinary API keys live 24h. Durable scheduler keys must survive offline days/restarts. */
   expireIdempotencyKeys() {
-    this.db.prepare(`UPDATE outbox_v1 SET idempotency_key = NULL WHERE idempotency_key IS NOT NULL AND created_at < ?`).run(this.now() - 24 * 3600_000)
+    this.db.prepare(`UPDATE outbox_v1 SET idempotency_key = NULL WHERE idempotency_key IS NOT NULL AND created_at < ? AND idempotency_key NOT LIKE 'timed-reminder:%' AND idempotency_key NOT LIKE 'follow-up:%' AND idempotency_key NOT LIKE 'timezone-question:%'`).run(this.now() - 24 * 3600_000)
   }
 
   // ---- routes ----

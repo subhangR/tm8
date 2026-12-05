@@ -65,7 +65,7 @@ if (allowLink || listGroups) await new Promise(() => {})
 
 bridge.resumeTranscriptions()
 // This timer is independent of tm8 polling and of inbound WhatsApp traffic.
-const reminderTick = () => void bridge.reminders.tick().catch((e) => bridge.log(`[reminders] ${e.message}`))
+const reminderTick = () => void (async () => { await bridge.reminders.tick(); await bridge.followUps.tick() })().catch((e) => bridge.log(`[reminders] ${e.message}`))
 reminderTick()
 setInterval(reminderTick, 15_000)
 

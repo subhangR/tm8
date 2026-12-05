@@ -66,6 +66,7 @@ export class TimedReminders {
   request(ch: ChannelConfig, body: Request): Result {
     const source = this.source(ch, body?.source_message_id)
     const cfg = timedReminderConfig(this.bridge.cfg, ch)
+    this.bridge.timezones.refresh(ch)
     const action = body.action ?? 'create'
     if (action === 'list') {
       const rows = this.rows(ch, source)
@@ -100,13 +101,15 @@ export class TimedReminders {
       const now = this.bridge.now()
       if (action === 'cancel') {
         // SQLite serializes this with tick(). Cancel pending sends as well as future occurrences.
+        this.bridge.followUps.cancelTimed(ch, row!.id)
         this.cancelPending(row!)
         db.prepare("UPDATE timed_reminders SET status = 'cancelled', updated_at = ? WHERE id = ?").run(now, row!.id)
         return save({ id: row!.id, armed: false, text: `Reminder #${row!.id} cancelled; nothing is armed for it. A message already sent cannot be recalled.` })
       }
       if (!cfg.enabled) return { armed: false, text: 'Nothing is armed: timed reminders are off here. The operator must set timedReminders.enabled=true in bridge config.' }
       if (row && row.status !== 'active') return { armed: false, text: `Reminder #${row.id} is ${row.status}; create a new reminder instead.` }
-      const timezone = row?.timezone ?? cfg.userTimezones[source.sender_jid ?? ''] ?? cfg.userTimezones[source.sender_alt_jid ?? ''] ?? cfg.timezone
+      const timezone = this.bridge.timezones.resolve(ch, source.sender_jid, source.sender_alt_jid)
+      if (!timezone) return { armed: false, text: this.bridge.timezones.question(ch, source.sender_jid, source.sender_alt_jid) ?? 'Timezone still unknown; nothing new is armed.' }
       if (typeof body.when !== 'string') throw new HttpError(400, 'when is required; nothing is armed')
       const plan = planReminder(body.when, timezone, now)
       if ('question' in plan) return { armed: !!row, text: `Nothing changed; ${row ? 'the existing reminder is still armed. ' : 'nothing is armed. '}${plan.question}` }
@@ -127,6 +130,7 @@ export class TimedReminders {
           .run(ch.id, requester, (source.sender_name ?? 'Requester').replace(/\s+/g, ' ').slice(0, 80), source.wa_msg_id, key,
             text, timezone, JSON.stringify(plan.schedule), plan.due, now, now).lastInsertRowid)
       }
+      this.bridge.followUps.trackTimed(ch, id, source, text)
       const daily = plan.schedule.kind === 'daily' ? ' every day; next' : ''
       this.bridge.log(`[reminders] #${id} armed at ${new Date(plan.due).toISOString()} (${timezone})`)
       return save({ id, armed: true, due_at: new Date(plan.due).toISOString(), timezone,
@@ -150,7 +154,7 @@ export class TimedReminders {
     if (!command || (!text.startsWith('/') && !addressed && ch.trigger !== 'all' && ch.jid.endsWith('@g.us'))) return false
     try {
       const result = this.request(ch, { ...command, source_message_id: message.id, idempotency_key: `inbound:${message.id}` })
-      await this.bridge.sendBridge(ch, result.text, message.id)
+      if (result.text !== 'Timezone still unknown; nothing new is armed.') await this.bridge.sendBridge(ch, result.text, message.id)
     } catch (err) {
       if (!(err instanceof HttpError)) throw err
       await this.bridge.sendBridge(ch, err.message, message.id)
@@ -162,6 +166,7 @@ export class TimedReminders {
   async tick(): Promise<number> {
     const b = this.bridge, now = b.now(), queued: number[] = []
     b.store.db.transaction(() => {
+      for (const ch of b.cfg.channels) if (timedReminderConfig(b.cfg, ch).enabled) b.timezones.refresh(ch)
       const due = b.store.db.prepare("SELECT * FROM timed_reminders WHERE status = 'active' AND next_due <= ? ORDER BY next_due, id LIMIT 100").all(now) as TimedReminderRow[]
       for (const row of due) {
         const ch = b.channelOf(row.channel_id)

@@ -26,6 +26,8 @@ import {
 } from './media.js'
 import type { MediaRow, MessageRow, NameRow, OutboxMedia, OutboxPoll, OutboxRow, Store } from './store.js'
 import { Forms } from './forms.js'
+import { FollowUps } from './follow-ups.js'
+import { UserTimezones, zoneStatement } from './timezones.js'
 import { TimedReminders } from './reminders.js'
 import { reminderWhen } from './reminder-time.js'
 import type { ChatMessage, EntityContext, Teammate, Tm8Factory, Tm8Port } from './tm8.js'
@@ -177,6 +179,8 @@ export class Bridge {
   private sttChain: Promise<unknown> = Promise.resolve()
   transcriber: Transcriber
   media: MediaDir
+  followUps: FollowUps
+  timezones: UserTimezones
   reminders: TimedReminders
   /** tm8 forms in the group: polls, numbered questions, answers back into tm8 (forms.ts). */
   forms: Forms
@@ -199,6 +203,8 @@ export class Bridge {
     this.media = new MediaDir(o.mediaDir ?? path.join(os.tmpdir(), 'wa-bridge-media'))
     this.transcriber = o.transcriber ?? new NoneTranscriber()
     this.forms = new Forms(this)
+    this.timezones = new UserTimezones(this)
+    this.followUps = new FollowUps(this)
     this.reminders = new TimedReminders(this)
     // A transcription cut off by a restart is started again (resumeTranscriptions).
     store.db.prepare(`UPDATE media SET transcript_status = NULL WHERE transcript_status = 'pending'`).run()
@@ -348,6 +354,13 @@ export class Bridge {
     }
     if (!this.senderAllowed(ch, m)) return
 
+    const zone = zoneStatement(m.text.replace(new RegExp(`^@${this.cfg.handle}\\s+`, 'i'), ''))
+    if (zone && timedReminderConfig(this.cfg, ch).enabled) {
+      const answer = zone === 'unknown' ? this.timezones.question(ch, m.senderJid, m.senderAltJid) : this.timezones.set(ch, this.store.getMessage(m.id)!, zone)
+      if (answer) await this.sendBridge(ch, answer, m.id)
+      return
+    }
+    if (await this.followUps.onInbound(ch, m)) return
     if (await this.reminders.onInbound(ch, m)) return
 
     const cmd = parseCommand(m.text)
@@ -358,6 +371,7 @@ export class Bridge {
 
     const targets = this.resolveTargets(ch, m)
     if (targets === 'none') return
+    this.followUps.observeInbound(ch, m)
     if (!this.tm8For(ch).configured()) return this.replyNotConfigured(ch, m)
     if (targets === 'no-main') {
       void this.ensureMainChat(ch)
@@ -978,6 +992,7 @@ export class Bridge {
   private markRemindersBrief(name: string) {
     this.store.setKv(`brief-reminders:${name}`, new Date(this.now()).toISOString())
     this.store.setKv(`brief-timed-reminders:${name}`, new Date(this.now()).toISOString())
+    this.store.setKv(`brief-daily-follow-ups:${name}`, new Date(this.now()).toISOString())
   }
 
   /**
@@ -988,7 +1003,7 @@ export class Bridge {
   async rebriefFollowUp(ch: ChannelConfig): Promise<string[]> {
     const done: string[] = []
     for (const n of this.store.namesIn(ch.id)) {
-      if (n.status !== 'live' || !n.briefed_at || this.store.getKv(`brief-timed-reminders:${n.name}`)) continue
+      if (n.status !== 'live' || !n.briefed_at || (this.store.getKv(`brief-timed-reminders:${n.name}`) && this.store.getKv(`brief-daily-follow-ups:${n.name}`))) continue
       await this.tm8For(ch).post(
         n.entity_id,
         rebriefReminders({ cfg: this.cfg, ch, name: n.name, main: n.kind === 'chat' }),
@@ -1385,12 +1400,16 @@ export class Bridge {
     return name
   }
 
+  requeueOutbox(id: number) {
+    this.store.db.prepare("UPDATE outbox_v1 SET status = 'queued' WHERE id = ? AND status = 'failed'").run(id)
+    this.sendAttempts.delete(id)
+  }
+
   private sayResult(row: OutboxRow, duplicate: boolean) {
     if (row.status === 'sent') return { status: 200, body: { wa_msg_id: row.wa_msg_id, duplicate } }
     if (row.status === 'failed') {
       // A retry of a failed send re-queues it with the same key.
-      this.store.db.prepare(`UPDATE outbox_v1 SET status = 'queued' WHERE id = ?`).run(row.id)
-      this.sendAttempts.delete(row.id)
+      this.requeueOutbox(row.id)
       if (this.wa.connected()) void this.flushQueue()
     }
     return { status: 202, body: { queued: true, idempotency_key: row.idempotency_key, duplicate } }
@@ -1494,17 +1513,19 @@ export class Bridge {
       const row = this.store.getOutbox(id)
       if (!row || row.status !== 'queued') return
       if (!this.wa.connected()) return
+      const followUp = row.name === BRIDGE && row.idempotency_key?.startsWith('follow-up:')
+      if (followUp && (!this.channelOf(row.channel_id) || !this.followUps.canDeliver(this.channelById(row.channel_id)))) return
       const timed = row.name === BRIDGE && row.idempotency_key?.startsWith('timed-reminder:')
       if (timed && !this.channelOf(row.channel_id)) return
       const ch = this.channelById(row.channel_id)
       if (timed && !timedReminderConfig(this.cfg, ch).enabled) return
       let messageId: string | undefined
-      if (timed) {
+      if (timed || followUp) {
         // A stable provider ID also covers send accepted / process died before markSent.
         const key = `timed-provider-id:${row.id}`
         messageId = this.store.getKv(key) ?? crypto.randomBytes(20).toString('hex').toUpperCase()
         this.store.setKv(key, messageId)
-        const due = Number(row.idempotency_key!.split(':').at(-1))
+        const due = timed ? Number(row.idempotency_key!.split(':').at(-1)) : NaN
         if (this.now() - due >= 60_000 && !row.text.includes('(was due ')) {
           const reminder = this.store.db.prepare('SELECT timezone FROM timed_reminders WHERE id = ?').get(Number(row.idempotency_key!.split(':')[1])) as { timezone: string } | undefined
           if (reminder) {
@@ -1542,13 +1563,17 @@ export class Bridge {
           this.log(`[out ${ch.id}] quoting ${row.reply_to} failed (${(e as Error).message}); sending unquoted`)
           return send()
         })
-        this.store.markSent(row.id, sent.id, JSON.stringify(sent.message ?? null))
+        this.store.db.transaction(() => {
+          this.store.markSent(row.id, sent.id, JSON.stringify(sent.message ?? null))
+          if (followUp) this.followUps.delivered(ch, row.id)
+        })()
         this.store.formMessageSent(row.id, sent.id)
         this.store.upsertBridgeMessage({
           wa_msg_id: sent.id, channel_id: ch.id, chat_jid: out.jid, sender_jid: [...this.ownJids][0] ?? null, sender_alt_jid: null,
           sender_name: row.name, text: logText, quoted_wa_msg_id: row.reply_to, ts: Math.floor(this.now() / 1000), from_me: 1,
           by_name: row.name, key_json: JSON.stringify(sent.key), message_json: JSON.stringify(sent.message ?? null),
         })
+        if (row.name !== BRIDGE) this.followUps.observeAgent(ch, sent.id, row.text, row.reply_to, row.name)
         if (media) this.recordSentMedia(row.id, ch.id, sent.id, media, row.text)
         this.sendAttempts.delete(row.id)
         this.log(`[out ${ch.id}${out === ch ? '' : ` → ${out.id}`}] ${sent.id}: ${logText.slice(0, 200)}`)

@@ -18,6 +18,7 @@ function fixture() {
   let time = START
   const t = setup({ now: () => time })
   t.cfg.timedReminders.enabled = true
+  t.cfg.timedReminders.timezone = 'Asia/Dubai'
   const ch = t.cfg.channels[1]
   ch.trigger = 'all'
   const advance = (ms: number) => { time += ms }
@@ -103,7 +104,7 @@ test('A06 edit changes due time and content, leaving no old occurrence', async (
 test('A07 restart survival uses a reopened on-disk SQLite database', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-reminder-restart-'))
   let time = START
-  const cfg = parseConfig({ ownerJids: [OWNER], timedReminders: { enabled: true }, channels: [{ id: 'team', jid: GROUP, title: 'Team', trigger: 'all' }] }, dir)
+  const cfg = parseConfig({ ownerJids: [OWNER], timedReminders: { enabled: true, timezone: 'Asia/Dubai' }, channels: [{ id: 'team', jid: GROUP, title: 'Team', trigger: 'all' }] }, dir)
   const file = path.join(dir, 'bridge.sqlite')
   let store = new Store(file, () => time)
   const wa = new FakeWa(), tm8 = new FakeTm8()

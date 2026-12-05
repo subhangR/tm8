@@ -726,13 +726,12 @@ loop or manual per-reminder enable:
 ```json
 "timedReminders": {
   "enabled": true,
-  "timezone": "Asia/Dubai",
-  "userTimezones": { "919000000001@s.whatsapp.net": "Europe/London" }
+  "followUps": { "enabled": true }
 }
 ```
 
 A channel may override the same fields under its own `timedReminders` key. User PN or LID
-zones override the channel zone. When disabled, requests say nothing is armed; stored
+zones apply to that requester. Omitted timezone (or "auto") learns per-user zones; an explicit channel IANA zone is only an owner fallback. Unknown or multi-zone phone countries ask once; there is no implicit city. When disabled, requests say nothing is armed; stored
 schedules and queued sends wait until the feature is enabled again. This PR does not
 change any running configuration or restart a bridge.
 
@@ -780,11 +779,18 @@ Local tests prove one occurrence/outbox row and the same provider ID across retr
 actual recipient delivery and WhatsApp's handling of repeated IDs require a live provider
 check, which was outside this no-spend/no-deploy task.
 
-Pending-task digests remain the separate, opt-in **server** ask ledger (#1536):
-`/reminders on` or `bridge update --ask-reminders` there. The standalone timed scheduler
-does not turn that policy on or substitute for it. Existing chats/sessions get the new
-instructions exactly once via the versioned rebrief marker; newly briefed agents see
-whether this channel's timed feature is enabled and must confirm the returned state.
+Daily pending-work digests run in the standalone bridge when `followUps.enabled` is true in
+that same block. Asks, agent promises and timed work remain open until done/dropped;
+firing an alarm does not finish the work. Reply `done <id>`, `drop <id>`, `snooze <id> 1d`,
+or `/asks`. There is no count/age expiry; after 30 days it asks once "still wanted?".
+The server's independent ask ledger is not needed for this standalone path.
+
+Users set `/tz Europe/London` or say "I'm in London"; learned settings survive restart.
+Unambiguous phone-country zones are a fallback, never opaque LIDs or multi-zone countries.
+Travel keeps recurring wall-clock times and one-time UTC instants; the confirmation gives
+the new local times. Existing chats/sessions receive these instructions once through a
+new versioned rebrief marker. See [DAILY-FOLLOW-UPS-VALIDATION.md](DAILY-FOLLOW-UPS-VALIDATION.md)
+for the daily behavior, timezone precedence and PASS/FAIL matrix.
 
 See [TIMED-REMINDERS-VALIDATION.md](TIMED-REMINDERS-VALIDATION.md) for the acceptance
 matrix, commands, timestamped implementation log and test boundaries.
