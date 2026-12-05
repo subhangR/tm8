@@ -328,3 +328,21 @@ test('F24 failed provider sends do not silently stop open work: one retry round 
   assert.equal(t.digest().length, 1); assert.equal(new Set(ids).size, 1)
   await t.bridge.followUps.tick(); assert.equal(t.digest().length, 1)
 })
+
+test('F25 send receipt and promise ledger commit together before message-log failures', async () => {
+  const t = fixture(), source = await t.send('please check build')
+  const auth = t.bridge.authenticate(`Bearer ${t.bridge.issueToken('test-agent', t.ch.id)}`)
+  t.store.upsertBridgeMessage = () => { throw new Error('simulated interruption after send receipt') }
+  await t.bridge.say(auth, { text: "I'll send the report", reply_to: source.id, idempotency_key: 'durable-promise' })
+  assert.equal((t.store.db.prepare("SELECT count(*) AS n FROM follow_up_items WHERE kind = 'promise'").get() as any).n, 1)
+})
+
+test('F26 unrecognised travel asks once, blocks new local-time schedules and pauses recurring alarms', async () => {
+  const t = fixture(); await t.send('/remind every day 9am to walk')
+  await t.send("I'm in an unknown city"); await t.send("I'm in an unknown city")
+  assert.equal(t.wa.sent.filter(m => m.text.includes('Which timezone')).length, 1)
+  await t.send('/remind tomorrow 9am to new task')
+  assert.equal((t.store.db.prepare('SELECT count(*) AS n FROM timed_reminders').get() as any).n, 1)
+  t.advance(DAY); assert.equal(await t.bridge.reminders.tick(), 0)
+  await t.send('/tz Europe/London'); assert.equal(await t.bridge.reminders.tick(), 1)
+})

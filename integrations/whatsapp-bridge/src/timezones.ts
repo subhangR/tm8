@@ -40,6 +40,7 @@ export class UserTimezones {
     const db = this.b.store.db, cfg = timedReminderConfig(this.b.cfg, ch), ids = [person, alt].filter((x): x is string => !!x)
     for (const id of ids) {
       const saved = db.prepare('SELECT timezone FROM user_timezones WHERE channel_id = ? AND person = ?').get(ch.id, id) as { timezone: string | null } | undefined
+      if (saved?.timezone === 'unknown') return null
       if (saved?.timezone) return saved.timezone
     }
     for (const id of ids) if (cfg.userTimezones[id]) return cfg.userTimezones[id]
@@ -55,6 +56,15 @@ export class UserTimezones {
       const asked = ids.some(id => (db.prepare('SELECT asked FROM user_timezones WHERE channel_id = ? AND person = ?').get(ch.id, id) as { asked: number } | undefined)?.asked)
       for (const id of ids) db.prepare('INSERT INTO user_timezones(channel_id, person, asked) VALUES (?, ?, 1) ON CONFLICT(channel_id, person) DO UPDATE SET asked = 1').run(ch.id, id)
       return asked ? null : 'Which timezone are you in? Reply /tz Europe/London (or your IANA timezone). Nothing new is armed until it is known.'
+    })()
+  }
+  /** A new location that cannot be resolved outranks the old setting and phone-country fallback. */
+  unknown(ch: ChannelConfig, person: string | null, alt: string | null): string | null {
+    const db = this.b.store.db, ids = [person, alt].filter((id): id is string => !!id)
+    return db.transaction(() => {
+      const pending = ids.some(id => (db.prepare('SELECT timezone FROM user_timezones WHERE channel_id = ? AND person = ?').get(ch.id, id) as { timezone: string | null } | undefined)?.timezone === 'unknown')
+      for (const id of ids) db.prepare("INSERT INTO user_timezones(channel_id, person, timezone) VALUES (?, ?, 'unknown') ON CONFLICT(channel_id, person) DO UPDATE SET timezone = 'unknown', asked = CASE WHEN ? THEN asked ELSE 0 END").run(ch.id, id, pending ? 1 : 0)
+      return this.question(ch, person, alt)
     })()
   }
   private move(row: TimedReminderRow, zone: string): number {

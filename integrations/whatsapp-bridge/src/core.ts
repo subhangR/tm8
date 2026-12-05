@@ -356,7 +356,7 @@ export class Bridge {
 
     const zone = zoneStatement(m.text.replace(new RegExp(`^@${this.cfg.handle}\\s+`, 'i'), ''))
     if (zone && timedReminderConfig(this.cfg, ch).enabled) {
-      const answer = zone === 'unknown' ? this.timezones.question(ch, m.senderJid, m.senderAltJid) : this.timezones.set(ch, this.store.getMessage(m.id)!, zone)
+      const answer = zone === 'unknown' ? this.timezones.unknown(ch, m.senderJid, m.senderAltJid) : this.timezones.set(ch, this.store.getMessage(m.id)!, zone)
       if (answer) await this.sendBridge(ch, answer, m.id)
       return
     }
@@ -1566,6 +1566,7 @@ export class Bridge {
         this.store.db.transaction(() => {
           this.store.markSent(row.id, sent.id, JSON.stringify(sent.message ?? null))
           if (followUp) this.followUps.delivered(ch, row.id)
+          if (row.name !== BRIDGE) this.followUps.observeAgent(ch, sent.id, row.text, row.reply_to, row.name)
         })()
         this.store.formMessageSent(row.id, sent.id)
         this.store.upsertBridgeMessage({
@@ -1573,7 +1574,6 @@ export class Bridge {
           sender_name: row.name, text: logText, quoted_wa_msg_id: row.reply_to, ts: Math.floor(this.now() / 1000), from_me: 1,
           by_name: row.name, key_json: JSON.stringify(sent.key), message_json: JSON.stringify(sent.message ?? null),
         })
-        if (row.name !== BRIDGE) this.followUps.observeAgent(ch, sent.id, row.text, row.reply_to, row.name)
         if (media) this.recordSentMedia(row.id, ch.id, sent.id, media, row.text)
         this.sendAttempts.delete(row.id)
         this.log(`[out ${ch.id}${out === ch ? '' : ` → ${out.id}`}] ${sent.id}: ${logText.slice(0, 200)}`)

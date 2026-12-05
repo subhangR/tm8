@@ -55,10 +55,12 @@ export class TimedReminders {
   private describe(row: TimedReminderRow): { armed: boolean; text: string; delivery: string } {
     const outbox = row.last_outbox_id ? this.bridge.store.getOutbox(row.last_outbox_id) : undefined
     const enabled = timedReminderConfig(this.bridge.cfg, this.bridge.channelById(row.channel_id)).enabled
-    const state = row.status === 'active' ? enabled ? 'armed' : 'blocked — timed reminders are off here' : row.status
+    const source = this.bridge.store.getMessage(row.source_message_id)
+    const unresolved = (JSON.parse(row.schedule_json) as ReminderSchedule).kind === 'daily' && !this.bridge.timezones.resolve(this.bridge.channelById(row.channel_id), row.requester_key, source?.sender_alt_jid ?? null)
+    const state = row.status === 'active' ? enabled ? unresolved ? 'blocked — timezone needed' : 'armed' : 'blocked — timed reminders are off here' : row.status
     const delivery = outbox?.status === 'failed' ? 'blocked — delivery failed; not delivered' : outbox?.status === 'queued' ? 'queued — not delivered yet' : outbox?.status === 'sent' ? 'sent' : 'not due yet'
     const daily = (JSON.parse(row.schedule_json) as ReminderSchedule).kind === 'daily' ? ' · every day' : ''
-    return { armed: row.status === 'active' && enabled, delivery,
+    return { armed: row.status === 'active' && enabled && !unresolved, delivery,
       text: `#${row.id} ${state}: ${row.text} · ${reminderWhen(row.next_due, row.timezone)}${daily} · ${delivery}` }
   }
 
@@ -173,6 +175,8 @@ export class TimedReminders {
         if (!ch || !timedReminderConfig(b.cfg, ch).enabled) continue
         if (b.takeSendSlot('bridge-reminders', ch.id)) continue // leave due; never drop a reminder
         const schedule = JSON.parse(row.schedule_json) as ReminderSchedule
+        const source = b.store.getMessage(row.source_message_id)
+        if (schedule.kind === 'daily' && !b.timezones.resolve(ch, row.requester_key, source?.sender_alt_jid ?? null)) continue
         const pending = row.last_outbox_id ? b.store.getOutbox(row.last_outbox_id) : undefined
         if (schedule.kind === 'daily' && pending && pending.status !== 'sent') {
           // An offline or blocked bridge owes one catch-up, not a daily backlog.

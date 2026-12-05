@@ -34,7 +34,7 @@ Resolution within the chat:
 
 The country allowlist covers +971, +91, +44, +49, +33, +65, +81, +82, +94 and +977. Other countries are supported through an explicit IANA zone; +1, Brazil (+55), Russia (+7), Australia (+61), unknown numbers and opaque LIDs never get a guessed zone. The location parser recognises a conservative set of cities; unrecognised locations request an IANA setting rather than geocoding or spending money. A phone number is a fallback, never evidence of current travel.
 
-`/tz` saves the user's setting in SQLite and confirms all active reminders in that chat. Future recurring alarms keep their wall-clock hour/minute in the new zone; one-time alarms retain the same UTC instant and show the new local time. Already-due alarms keep their due instant. New requests use the new zone immediately. Explicit DST gaps/folds ask for a different time; recurring schedules skip nonexistent days and use the first occurrence of a repeated hour.
+`/tz` saves the user's setting in SQLite and confirms all active reminders in that chat. Future recurring alarms keep their wall-clock hour/minute in the new zone; one-time alarms retain the same UTC instant and show the new local time. Already-due alarms keep their due instant. New requests use the new zone immediately. An unrecognised travel location overrides the old/country fallback, asks once and blocks new local-time scheduling; recurring alarms pause until the zone is resolved. Absolute one-time instants remain unchanged. Explicit DST gaps/folds ask for a different time; recurring schedules skip nonexistent days and use the first occurrence of a repeated hour.
 
 ## Validation (injected clock; no live WhatsApp or secrets)
 
@@ -65,8 +65,10 @@ Tests were written before implementation; the baseline had 7 failing new bridge 
 | Ordinary chatter does not set timezone; unknown location asks once | PASS | F22 |
 | Routine key cleanup preserves offline timed/digest keys | PASS | F23 |
 | Failed provider send retries next day with same ID; work stays open | PASS | F24 |
+| Sent promises commit with send receipt, before message-log writes | PASS | F25 |
+| Unrecognised travel asks once and blocks local-time scheduling until resolved | PASS | F26 |
 | Legacy server: no expiry after 90d/300 reminders; reconfirms once | PASS | `ask-reminders.pg.test.ts` + pure suite — 28 passed |
-| Bridge typecheck and complete regression suite | PASS | `npm --prefix integrations/whatsapp-bridge run typecheck`, `npm --prefix integrations/whatsapp-bridge test` — 276 passed |
+| Bridge typecheck and complete regression suite | PASS | `npm --prefix integrations/whatsapp-bridge run typecheck`, `npm --prefix integrations/whatsapp-bridge test` — 278 passed |
 | Core TypeScript build | PASS | `bun run typecheck:core` |
 | CI path routing | PASS | `bash tools/ci/affected.test.sh` (107 assertions) |
 
