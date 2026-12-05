@@ -708,3 +708,83 @@ capability (Slack) answers with the old base64 `media` frame, which the
 server's 32 MB JSON body cap limits. The runtime posts to the server on
 loopback, so no proxy body cap applies; it needs free disk in its data dir for
 the largest file in flight.
+
+
+### Timed reminders
+
+The standalone bridge accepts `/remind at 10:30pm to check the oven`, `/remind in 20 min`,
+`/remind every day 9am`, `/remind list`, `/remind cancel 3` and
+`/remind edit 3 tomorrow 8am`. Addressed natural requests work too (`@tm8 remind me…`);
+1:1 requests need no mention. The sender must be allowed in that configured channel.
+Any configured group or 1:1 is supported; a 1:1 must explicitly allow its remote sender
+in `allowedSenders` (the default still allows only the owner).
+
+Like #1536's ask reminders, this feature defaults **off**. The operator opts in once in
+`config.json`; each successful request then persists and arms immediately, with no member,
+loop or manual per-reminder enable:
+
+```json
+"timedReminders": {
+  "enabled": true,
+  "timezone": "Asia/Dubai",
+  "userTimezones": { "919000000001@s.whatsapp.net": "Europe/London" }
+}
+```
+
+A channel may override the same fields under its own `timedReminders` key. User PN or LID
+zones override the channel zone. When disabled, requests say nothing is armed; stored
+schedules and queued sends wait until the feature is enabled again. This PR does not
+change any running configuration or restart a bridge.
+
+The speaker-token API is `POST /reminders` with JSON:
+
+```json
+{
+  "source_message_id": "<inbound wa_msg_id in the speaker's channel>",
+  "when": "tomorrow 8am",
+  "text": "check the oven",
+  "idempotency_key": "<unique request key, reused on retries>"
+}
+```
+
+The source fixes the requester and the token fixes the destination. No member identity
+or destination can be supplied. Responses include `armed`, `text`, `id`, `due_at` and
+`timezone`. `action: "list"` needs only the source; `action: "cancel"` also needs `id` and
+a new idempotency key; `action: "edit"` additionally takes `when` and optional `text`.
+Reusing a mutation key reports the current reminder state, so retrying a cancelled
+creation never falsely says it is armed. An invalid edit leaves the existing schedule
+armed and says so.
+
+Times without a date use the next occurrence; if today's time passed, the confirmation
+names tomorrow's full date. Explicit `today` in the past asks a question. Bare 9 or 10:30
+asks AM/PM before creating anything; 09:00, 22:30, 9am and 10:30pm are explicit. DST gaps
+and folds ask for another time. Daily schedules keep their wall-clock time across DST;
+nonexistent daily occurrences are skipped and a repeated hour fires only at its first
+occurrence.
+
+A dedicated 15-second sweep runs independently of inbound traffic and tm8 polling. SQLite
+commits an occurrence's outbox row and schedule advancement together. A restart reads
+the same database. A late reminder names the original due date/time/zone. Missed daily
+occurrences coalesce to one catch-up, including when the bridge stayed running while
+WhatsApp was disconnected. Rate limits leave a reminder due instead of dropping it.
+Cancellation or edit removes queued/failed occurrences; an already in-flight send cannot
+be recalled. List output distinguishes armed, completed, cancelled, queued and failed.
+
+Delivery uses the same durable outbox as `/say`. The Baileys linked-device adapter has
+no Business/Cloud API template/window enforcement in its code, so a chat quiet for more
+than 24 hours still gets a normal send attempt. There is no approved-template fallback.
+If WhatsApp refuses (including a window error), the queue retries, then marks the row
+failed after five attempts; `/remind list` reports **blocked — not delivered**. Stable
+persisted provider message IDs are reused even if the process loses an acknowledgement.
+Local tests prove one occurrence/outbox row and the same provider ID across retries;
+actual recipient delivery and WhatsApp's handling of repeated IDs require a live provider
+check, which was outside this no-spend/no-deploy task.
+
+Pending-task digests remain the separate, opt-in **server** ask ledger (#1536):
+`/reminders on` or `bridge update --ask-reminders` there. The standalone timed scheduler
+does not turn that policy on or substitute for it. Existing chats/sessions get the new
+instructions exactly once via the versioned rebrief marker; newly briefed agents see
+whether this channel's timed feature is enabled and must confirm the returned state.
+
+See [TIMED-REMINDERS-VALIDATION.md](TIMED-REMINDERS-VALIDATION.md) for the acceptance
+matrix, commands, timestamped implementation log and test boundaries.

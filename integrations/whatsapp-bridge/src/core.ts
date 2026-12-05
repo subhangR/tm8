@@ -4,7 +4,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { allowedSenders, channelTm8, trustedSenders, type ChannelConfig, type Config, autoReacts } from './config.js'
+import { allowedSenders, channelTm8, trustedSenders, timedReminderConfig, type ChannelConfig, type Config, autoReacts } from './config.js'
 import {
   IMAGE_MIMES,
   MAX_IMAGE_BYTES,
@@ -26,6 +26,8 @@ import {
 } from './media.js'
 import type { MediaRow, MessageRow, NameRow, OutboxMedia, OutboxPoll, OutboxRow, Store } from './store.js'
 import { Forms } from './forms.js'
+import { TimedReminders } from './reminders.js'
+import { reminderWhen } from './reminder-time.js'
 import type { ChatMessage, EntityContext, Teammate, Tm8Factory, Tm8Port } from './tm8.js'
 import {
   MAIN_PREFIX,
@@ -58,7 +60,7 @@ export type WaKey = { remoteJid?: string | null; id?: string | null; fromMe?: bo
 export interface WaPort {
   connected(): boolean
   /** Only ever called with a configured channel JID; the adapter refuses anything else too. */
-  sendText(jid: string, text: string, quoted?: { key: WaKey; message: unknown }): Promise<{ id: string; key: WaKey; message: unknown }>
+  sendText(jid: string, text: string, quoted?: { key: WaKey; message: unknown }, messageId?: string): Promise<{ id: string; key: WaKey; message: unknown }>
   react(jid: string, key: WaKey, emoji: string): Promise<void>
   /** Send an image or document. `message` comes back JSON-safe (buffers as {type: 'Buffer', data: base64}). */
   sendMedia(
@@ -175,6 +177,7 @@ export class Bridge {
   private sttChain: Promise<unknown> = Promise.resolve()
   transcriber: Transcriber
   media: MediaDir
+  reminders: TimedReminders
   /** tm8 forms in the group: polls, numbered questions, answers back into tm8 (forms.ts). */
   forms: Forms
   /** Speaker token files (<name>.token, 0600); agents read theirs, briefings only name the path. */
@@ -196,6 +199,7 @@ export class Bridge {
     this.media = new MediaDir(o.mediaDir ?? path.join(os.tmpdir(), 'wa-bridge-media'))
     this.transcriber = o.transcriber ?? new NoneTranscriber()
     this.forms = new Forms(this)
+    this.reminders = new TimedReminders(this)
     // A transcription cut off by a restart is started again (resumeTranscriptions).
     store.db.prepare(`UPDATE media SET transcript_status = NULL WHERE transcript_status = 'pending'`).run()
     const now = this.now
@@ -208,7 +212,7 @@ export class Bridge {
     }
     // With a self chat the owner's number is ours. A bridge on another number (no self chat, the owner is a group member)
     // learns its JIDs on connect; seeding the owner there would treat the owner's messages and @mentions as the bridge's.
-    if (cfg.channels.some((c) => !c.jid.endsWith('@g.us'))) for (const j of cfg.ownerJids) this.ownJids.add(j)
+    if (cfg.channels.some((c) => cfg.ownerJids.includes(c.jid))) for (const j of cfg.ownerJids) this.ownJids.add(j)
   }
 
   now = () => (this.o.now ?? Date.now)()
@@ -343,6 +347,8 @@ export class Bridge {
       return
     }
     if (!this.senderAllowed(ch, m)) return
+
+    if (await this.reminders.onInbound(ch, m)) return
 
     const cmd = parseCommand(m.text)
     if (cmd) {
@@ -971,6 +977,7 @@ export class Bridge {
   /** The name was briefed with RULE 3 (following up, and the ask ledger), so it never needs that rebrief. */
   private markRemindersBrief(name: string) {
     this.store.setKv(`brief-reminders:${name}`, new Date(this.now()).toISOString())
+    this.store.setKv(`brief-timed-reminders:${name}`, new Date(this.now()).toISOString())
   }
 
   /**
@@ -981,7 +988,7 @@ export class Bridge {
   async rebriefFollowUp(ch: ChannelConfig): Promise<string[]> {
     const done: string[] = []
     for (const n of this.store.namesIn(ch.id)) {
-      if (n.status !== 'live' || !n.briefed_at || this.store.getKv(`brief-reminders:${n.name}`)) continue
+      if (n.status !== 'live' || !n.briefed_at || this.store.getKv(`brief-timed-reminders:${n.name}`)) continue
       await this.tm8For(ch).post(
         n.entity_id,
         rebriefReminders({ cfg: this.cfg, ch, name: n.name, main: n.kind === 'chat' }),
@@ -1487,7 +1494,25 @@ export class Bridge {
       const row = this.store.getOutbox(id)
       if (!row || row.status !== 'queued') return
       if (!this.wa.connected()) return
+      const timed = row.name === BRIDGE && row.idempotency_key?.startsWith('timed-reminder:')
+      if (timed && !this.channelOf(row.channel_id)) return
       const ch = this.channelById(row.channel_id)
+      if (timed && !timedReminderConfig(this.cfg, ch).enabled) return
+      let messageId: string | undefined
+      if (timed) {
+        // A stable provider ID also covers send accepted / process died before markSent.
+        const key = `timed-provider-id:${row.id}`
+        messageId = this.store.getKv(key) ?? crypto.randomBytes(20).toString('hex').toUpperCase()
+        this.store.setKv(key, messageId)
+        const due = Number(row.idempotency_key!.split(':').at(-1))
+        if (this.now() - due >= 60_000 && !row.text.includes('(was due ')) {
+          const reminder = this.store.db.prepare('SELECT timezone FROM timed_reminders WHERE id = ?').get(Number(row.idempotency_key!.split(':')[1])) as { timezone: string } | undefined
+          if (reminder) {
+            row.text += ` (was due ${reminderWhen(due, reminder.timezone)})`
+            this.store.db.prepare('UPDATE outbox_v1 SET text = ? WHERE id = ?').run(row.text, row.id)
+          }
+        }
+      }
       // Shadow mode: the row belongs to ch, but goes out in ch.deliverTo's chat, tagged with ch's title and unquoted.
       const out = ch.deliverTo ? this.channelById(ch.deliverTo) : ch
       this.assertSendable(out.jid)
@@ -1511,7 +1536,7 @@ export class Bridge {
             ? this.wa.sendPoll(out.jid, poll)
             : media
               ? this.wa.sendMedia(out.jid, { kind: media.kind, data: this.media.read(media.path), mime: media.mime, fileName: media.file_name, caption: text }, q)
-              : this.wa.sendText(out.jid, text, q)
+              : this.wa.sendText(out.jid, text, q, messageId)
         const sent = await send(quoted).catch((e) => {
           if (!quoted) throw e
           this.log(`[out ${ch.id}] quoting ${row.reply_to} failed (${(e as Error).message}); sending unquoted`)

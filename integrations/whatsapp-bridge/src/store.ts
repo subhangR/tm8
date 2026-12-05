@@ -153,6 +153,31 @@ export type RouteRow = {
 export type ChannelRow = { id: string; main_chat_id: string | null; epoch: number; pending_mutation_id: string | null }
 
 const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS timed_reminders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    channel_id TEXT NOT NULL,
+    requester_key TEXT NOT NULL,
+    requester_name TEXT NOT NULL,
+    source_message_id TEXT NOT NULL,
+    mutation_key TEXT NOT NULL,
+    text TEXT NOT NULL,
+    timezone TEXT NOT NULL,
+    schedule_json TEXT NOT NULL,
+    next_due INTEGER NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL CHECK (status IN ('active', 'completed', 'cancelled')),
+    last_outbox_id INTEGER,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (channel_id, mutation_key)
+  );
+  CREATE INDEX IF NOT EXISTS timed_reminders_due ON timed_reminders(status, next_due);
+  CREATE TABLE IF NOT EXISTS timed_reminder_mutations (
+    channel_id TEXT NOT NULL,
+    mutation_key TEXT NOT NULL,
+    result_json TEXT NOT NULL,
+    PRIMARY KEY (channel_id, mutation_key)
+  );
   CREATE TABLE IF NOT EXISTS messages (
     wa_msg_id TEXT PRIMARY KEY,
     chat_jid TEXT NOT NULL,
