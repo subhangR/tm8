@@ -3,7 +3,7 @@ import { secretShaped } from './understand.js';
 export const MAX_PART_LENGTH = 360;
 export function money(value: Money): string {
   if (!Number.isSafeInteger(value.minor) || value.minor < 0 || !/^(AED|USD|GBP|EUR|INR)$/.test(value.currency)) throw new Error('Invalid exact money');
-  return `${value.currency} ${(value.minor / 100).toFixed(2)}`;
+  return `${value.currency} ${Math.floor(value.minor / 100)}.${String(value.minor % 100).padStart(2, '0')}`;
 }
 export function display(value: string): string {
   if (!value || value.length > 160 || /[\x00-\x1f\x7f]/.test(value) || secretShaped(value)) throw new Error('Unsafe display data');
@@ -56,6 +56,7 @@ export function styleViolations(part: MessagePart): string[] {
   if (part.kind === 'image' && (!value.startsWith(`${part.optionNumber}. `) || !/\b(?:AED|USD|GBP|EUR|INR) \d+\.\d{2}\b/.test(value) || !part.image)) failures.push('caption');
   if (value.includes('\n')) failures.push('multiple-ideas');
   if (!['option','question','recommendation','choice','detail','total','approval','mismatch','receipt','handoff','handoff-link','progress','status','secret-warning'].includes(part.purpose)) failures.push('purpose');
-  if (/\b(?:send|type|paste|reply with)\b[^.!?]{0,40}\b(?:otp|password|verification code)\b/i.test(value) && !/Do not send passwords or verification codes here\./.test(value)) failures.push('secret-request');
+  const requests = value.replace(/Do not send passwords or verification codes here\./g, '');
+  if (/\b(?:send|type|paste|reply with|tell|share|provide)\b[^.!?]{0,40}\b(?:otp|password|verification code)\b/i.test(requests)) failures.push('secret-request');
   return failures;
 }

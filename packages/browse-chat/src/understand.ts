@@ -43,9 +43,16 @@ export function interpret(transcript: readonly Turn[]): Understanding {
     if (to && (domain === 'flights' || domain === 'hotels')) set('destination', canonicalCity(to[1]!));
     for (const [pattern, product, productDomain] of PRODUCTS) if (productDomain === domain && pattern.test(text)) set('product', product);
     const dates = [...text.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].map(m => m[0]);
-    if (domain === 'flights' && dates[0]) { set('departureDate', dates[0]); if (dates[1]) set('returnDate', dates[1]); }
-    if (domain === 'hotels' && dates[0]) { set('checkIn', dates[0]); if (dates[1]) set('checkOut', dates[1]); }
-    if (domain === 'declaration' && dates[0]) set('arrivalDate', dates[0]);
+    const labelledDate = /\b(?:departureDate|returnDate|checkIn|checkOut|arrivalDate):/i.test(text);
+    if (!labelledDate && domain === 'flights' && dates[0]) {
+      if (dates.length === 1 && /\breturn(?:ing| date)?\s+(?:on\s+)?\d{4}/i.test(text)) set('returnDate', dates[0]);
+      else { set('departureDate', dates[0]); if (dates[1]) set('returnDate', dates[1]); }
+    }
+    if (!labelledDate && domain === 'hotels' && dates[0]) {
+      if (dates.length === 1 && /\bcheck.out\s+(?:on\s+)?\d{4}/i.test(text)) set('checkOut', dates[0]);
+      else { set('checkIn', dates[0]); if (dates[1]) set('checkOut', dates[1]); }
+    }
+    if (!labelledDate && domain === 'declaration' && dates[0]) set('arrivalDate', dates[0]);
     const currency = /\b(AED|USD|EUR|GBP|INR)\b/i.exec(text)?.[1]?.toUpperCase();
     if (currency) set('currency', currency);
     const budget = /(?:under|below|budget(?: of| is)?|up to|max)\s*(?:(?:AED|USD|EUR|GBP|INR)\s*)?(\d+(?:\.\d{1,2})?)\b/i.exec(text)

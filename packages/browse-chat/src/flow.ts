@@ -1,5 +1,5 @@
-import { SLOT_KEYS, isEnabled, type ActionPreview, type Approval, type BrowserPort, type FakeProfile, type HandoffReason, type MessagePlan, type Mismatch, type Option, type Receipt, type Requirement, type SlotKey, type TakeoverGrant, type Turn } from './schema.js';
-import { neededQuestions, secretShaped, understand } from './understand.js';
+import { SLOT_KEYS, isEnabled, type ActionPreview, type Approval, type BrowserPort, type FakeProfile, type HandoffReason, type MessagePlan, type Mismatch, type Option, type Receipt, type Requirement, type SlotKey, type TakeoverGrant, type Turn, type Understanding } from './schema.js';
+import { neededQuestions, secretShaped, requirements, interpret } from './understand.js';
 import * as render from './render.js';
 export type FlowState = 'collecting' | 'choosing' | 'reviewing' | 'awaiting_approval' | 'awaiting_handoff' | 'executing' | 'completed' | 'unknown' | 'cancelled';
 export interface UserEnvelope { actorId: string; senderId: string; conversationId: string; channel: 'dm' | 'group' }
@@ -8,6 +8,8 @@ export interface FlowConfig {
   ownerId: string; ownerDm: { senderId: string; conversationId: string }; now: () => number; taskId: string; browserSessionId: string; fakeProfile: FakeProfile; browser: BrowserPort;
   /** Trusted server-generated unique identifier, not model output. */
   newId: () => string;
+  /** Trusted model adapter returns only the validated understanding, no execution tools. */
+  interpret?: (transcript: readonly Turn[]) => Understanding;
   /** Called before long awaits. The adapter must persist/enqueue before returning. */
   emit?: (plan: MessagePlan) => void;
 }
@@ -58,7 +60,9 @@ export class BrowseChatFlow {
   private takeover?: TakeoverGrant;
   private paymentPreview?: ActionPreview;
   private busy = false;
+  private revoked = false;
   private usedIds = new Set<string>();
+  private usedGrantIds = new Set<string>();
   private _flags: Mismatch[] = [];
   constructor(private readonly config: FlowConfig) {
     if (!isEnabled(config.env)) throw new Error('Browse chat is disabled');
@@ -90,13 +94,13 @@ export class BrowseChatFlow {
   async handleUser(text: string, author: UserEnvelope): Promise<MessagePlan> {
     this.owner(author);
     if (secretShaped(text)) return this.secretWarning();
-    if (this.busy) return render.plan(render.text('status', 'I’m still checking that action. Please wait for the result.'));
     if (this._state === 'unknown') return render.plan(render.text('status', 'The result is uncertain. Please check the secure browser before doing this again.'));
     if (this._state === 'completed' || this._state === 'cancelled') return render.plan(render.text('status', 'This task is closed. Start a new request when you are ready.'));
     if (/^(?:cancel|stop|no)$/i.test(text.trim())) {
-      this.pending = undefined; this.takeover = undefined; this.paymentPreview = undefined; this._state = 'cancelled';
-      return render.plan(render.text('status', 'Cancelled. Nothing else will be submitted.'));
+      this.revoked = true; this.pending = undefined; this.takeover = undefined; this.paymentPreview = undefined; this._state = 'cancelled';
+      return render.plan(render.text('status', this.busy ? 'Cancellation requested. An action may already be in progress; I’ll report its result.' : 'Cancelled. Nothing else will be submitted.'));
     }
+    if (this.busy) return render.plan(render.text('status', 'I’m still checking that action. Please wait for the result.'));
     if (this._state === 'awaiting_handoff') return render.plan(render.text('status', 'Please finish in your private browser. I’ll resume when it confirms completion.'));
     if (this._state === 'awaiting_approval') {
       const pending = this.pending!;
@@ -123,13 +127,14 @@ export class BrowseChatFlow {
   }
   private async refresh(): Promise<MessagePlan> {
     this.pending = undefined; this.selected = undefined; this.options = []; this._flags = [];
-    this.requirement = understand(this.transcript, this.config.fakeProfile);
+    this.requirement = requirements((this.config.interpret ?? interpret)(this.transcript), this.config.fakeProfile);
     const qs = neededQuestions(this.requirement);
     if (qs.length) { this._state = 'collecting'; return render.question(qs[0]!); }
     this.busy = true;
     try {
       this.config.emit?.(render.progress());
       const options = await this.config.browser.search(copy(this.requirement));
+      if (this.revoked) return render.plan(render.text('status', 'Cancelled before any submission.'));
       this.options = copy(options.slice(0, 3));
       if (!this.options.length) { this._state = 'collecting'; return render.plan(render.text('status', 'I couldn’t find a match. Would you like to change your requirements?')); }
       if (new Set(this.options.map(o => o.id)).size !== this.options.length) throw new Error('Duplicate option ids');
@@ -143,6 +148,7 @@ export class BrowseChatFlow {
     this.busy = true;
     try {
       const p = copy(await this.config.browser.preview(copy(this.selected!), copy(this.requirement!)));
+      if (this.revoked) return render.plan(render.text('status', 'Cancelled before any submission.'));
       render.money(p.total);
       this._flags = mismatchFlags(p, this.requirement!, this.selected!);
       if (this._flags.length) { this._state = 'reviewing'; this.pending = undefined; return render.preview(p, this._flags); }
@@ -161,6 +167,7 @@ export class BrowseChatFlow {
     this.busy = true; this._state = 'executing'; this.pending = undefined; // consume before first await
     try {
       const current = copy(await this.config.browser.preview(copy(this.selected!), copy(this.requirement!)));
+      if (this.revoked) return render.plan(render.text('status', 'Cancelled before any submission.'));
       if (this.config.now() >= pending.approval.expiresAt) {
         this._state = 'reviewing'; return render.plan(render.text('status', 'That approval has expired. Please ask for a fresh preview.'));
       }
@@ -188,7 +195,8 @@ export class BrowseChatFlow {
     if (this.busy || ['completed','cancelled','unknown'].includes(this._state)) throw new Error('Cannot pause this task');
     const now = this.config.now();
     const url = new URL(grant.url);
-    if (grant.ownerId !== author.actorId || grant.taskId !== this.config.taskId || grant.browserSessionId !== this.config.browserSessionId || grant.ownerAuthenticated !== true || grant.singleUse !== true || grant.expiresAt <= now || grant.expiresAt > now + 600_000 || url.protocol !== 'https:' || !url.hostname.endsWith('.invalid') || url.username || url.password || grant.url.length > 240 || !['otp','password','captcha','payment'].includes(grant.reason)) throw new Error('Invalid owner-bound takeover grant');
+    if (this.usedGrantIds.has(grant.id) || (this.paymentPreview && grant.reason !== 'payment') || grant.ownerId !== author.actorId || grant.taskId !== this.config.taskId || grant.browserSessionId !== this.config.browserSessionId || grant.ownerAuthenticated !== true || grant.singleUse !== true || grant.expiresAt <= now || grant.expiresAt > now + 300_000 || url.protocol !== 'https:' || !url.hostname.endsWith('.invalid') || url.username || url.password || grant.url.length > 240 || !['otp','password','captcha','payment'].includes(grant.reason)) throw new Error('Invalid owner-bound takeover grant');
+    this.usedGrantIds.add(grant.id);
     this.pending = undefined; this.takeover = copy(grant); this._state = 'awaiting_handoff';
     return render.handoff(grant);
   }
