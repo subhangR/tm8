@@ -4,7 +4,6 @@ import { openSync, closeSync, fstatSync, readFileSync, constants } from 'node:fs
 import { isAbsolute } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { BridgeCliApprovalVerifier } from './bridge-verifier.js';
-import { createLocalBrowserRuntime } from './local-runtime.js';
 import { createRemoteBrowserRuntime, type RemoteBrowserBinding, type RemoteBrowserRuntimeOptions } from './remote-runtime.js';
 import { hostAllowed, normalisePolicy } from './policy.js';
 import { serveGuardStdio } from './server.js';
@@ -104,7 +103,7 @@ export async function serveRemoteBrowser(env: NodeJS.ProcessEnv, input: Readable
   };
   const runtime = config.transport === 'remote'
     ? await createRemoteBrowserRuntime({...common,endpoint:config.endpoint})
-    : await createLocalBrowserRuntime({...common,...config.local!});
+    : await (await import('./local-runtime.js')).createLocalBrowserRuntime({...common,...config.local!});
   try { await serveGuardStdio(runtime,input,output); }
   finally { await runtime.close(); }
 }
