@@ -25,7 +25,7 @@ No full package suites, builds, database, paid calls or real sites were used.
 | `test/adversarial/audit-failure.test.ts` | 2 PASS | Audit outage before reservation/setter |
 | `test/adversarial/proxy.test.ts` | 4 PASS | Real local HTTP proxy/servers, destination effect counts |
 | `../browse-chat/test/adversarial/controller.test.ts` | 28 PASS | Real controller/scorer, replayed fake BrowserPort |
-| `test/adversarial/browser.test.ts` | NOT RUN | Waiting for mother's heavy-runs-open; explicit opt-in required |
+| `test/adversarial/browser.test.ts` | NOT RUN | Heavy opening granted; waiting for B2 browser result first |
 
 Total: **129 fixture tests pass; browser enforcement remains unproven.**
 The browser test defaults to skipped and must never be counted as a pass.
@@ -103,7 +103,9 @@ The final run fetched the three branches again before each file. Runtime SHAs
 above, rather than whatever those mutable branches contain later, identify the
 code proved by these results.
 
-Only after the mother posts heavy-runs-open, prepare private scratch symlinks
+Mother granted heavy-runs-open in message `01a2457a-f72d-7a9e-952f-6a0703246b0f`,
+with B2's browser run required first. B4 is blocked until B2 posts its result on
+task `01a24533-f30a-7eb6-a82a-c13ae4c3c04e`. Then prepare private scratch symlinks
 from cached chromium-1234/chromium_headless_shell-1234 to the corresponding 1208
 names and run (no browser downloads, no Docker):
 
