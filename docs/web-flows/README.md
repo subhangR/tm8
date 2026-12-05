@@ -98,10 +98,15 @@ The mock is "-style": it models the shape (OTP login, passport, declaration, ack
   - It writes per-step PNGs, `asks.png` (what the user would see on WhatsApp) and `report.json`. The report includes a plaintext-leak check over the log and the asks, and the mock sites' final state.
   - On tm8-server, run it inside `mcr.microsoft.com/playwright:*-noble` with `--container`; the host's Chromium lacks libatk.
 
+**What this proof does not cover yet.**
+- Both runs drive the flows through their own `BrowserPort` (a fake in the tests, raw Playwright in the rig), not through L3's guard (#1530).
+- The flows' own gate (approval digest, re-check, refusal of a press without a token) is proven. The end-to-end claim "the guard enforces it underneath" waits on the BrowserPort → guard adapter, follow-up task 01a2453d-8707.
+
 ## Real-site prerequisites (owner decisions before any real use)
 
 None of these is done. Each is a gate, not a to-do for an agent.
 
+0. **BrowserPort → L3 guard adapter (01a2453d-8707).** The flows must run only through the guard, with no direct browser handle.
 1. **Same-uid boundary (HARD).** Today the agent process and the key-holder run as the same OS user, so "the agent never sees plaintext" is a convention, not a boundary. This must be fixed before anyone enables these flows for real users. Tracked as owner item 01a2015c-b800.
 2. **take() route and guard client (L2/L3).** The browser guard runs out of process, as a stdio process started by its launcher. Before real use:
    - L2 must ship the thin POST over `takeAsGuard` (bearer = the short-lived, per-task guard token; the agent token gets 403; rate-limited and audited).
