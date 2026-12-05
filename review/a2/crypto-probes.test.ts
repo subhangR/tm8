@@ -2,11 +2,30 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { SecretMaterial } from '../../packages/vault/src/secret-material.js';
-import { encryptSecretVersion, decryptSecretVersion } from '../../packages/vault/src/crypto/aead.js';
+import { encryptSecretVersion, decryptSecretVersion, dekAad } from '../../packages/vault/src/crypto/aead.js';
 import { LocalDevKms, type KmsProvider } from '../../packages/vault/src/crypto/kms.js';
 import { CODE_ARGON2, newCode, findCode } from '../../packages/vault/src/owner-auth/codes.js';
 
 describe('A2 independent envelope and KDF probes', () => {
+  it('A2-03 K1 to K2 rewrap preserves ciphertext/nonce and still decrypts with item-owner-version AAD', async () => {
+    const source = LocalDevKms.ephemeral(), destination = LocalDevKms.ephemeral();
+    const parts = { itemId: randomUUID(), ownerId: randomUUID(), version: 1 };
+    const material = SecretMaterial.fromUtf8(['synthetic-rewrap', randomUUID()].join('-'));
+    let dek: Buffer | undefined;
+    try {
+      const record = await encryptSecretVersion(source, material, parts);
+      dek = await source.unwrap({ kekId: record.kekId, ciphertext: record.wrappedDek }, dekAad(parts));
+      const wrapped = await destination.wrap(dek, dekAad(parts));
+      const rotated = { ...record, kekId: wrapped.kekId, wrappedDek: wrapped.ciphertext };
+      expect(rotated.kekId).not.toBe(record.kekId);
+      expect(rotated.ciphertext.equals(record.ciphertext)).toBe(true);
+      expect(rotated.nonce.equals(record.nonce)).toBe(true);
+      const opened = await decryptSecretVersion(destination, rotated, parts);
+      try { expect(opened.equals(material)).toBe(true); } finally { opened.dispose(); }
+      for (const changed of [{ ...parts, itemId: randomUUID() }, { ...parts, ownerId: randomUUID() }, { ...parts, version: 2 }])
+        await expect(decryptSecretVersion(destination, rotated, changed)).rejects.toThrow();
+    } finally { dek?.fill(0); material.dispose(); }
+  });
   it('128 encryptions use 128 fresh DEKs and nonces; item/owner/version transplant and wrong KMS all fail', async () => {
     const kms = LocalDevKms.ephemeral(), keys = new Set<string>(), nonces = new Set<string>();
     const witness: KmsProvider = { kind: 'test-fake', productionGrade: false, activeKekId: kms.activeKekId,

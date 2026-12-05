@@ -15,9 +15,20 @@ was not used as execution evidence.
 | --- | --- | --- | --- | --- | --- |
 | A2-01 | Medium, OPEN (admitted disclosure) | PostgreSQL `vault.audit_head` | `bash review/a2/run.sh ../../review/a2/db-permissions.test.ts -t A2-01` | Foreign members should learn no other tenants' activity. A stranger in a different space sees an exact **+3** sequence increase after three victim events, latest timestamp and changed global hash, while `vault.audit_events` returns zero rows. This is aggregate traffic/timing disclosure, not event contents. Requires a broker-role SQL session; `tm8_app` has no vault access. | MSG 2 threats 3/7; MSG 14 tests 12/15; runbook §6 |
 | A2-02 | High, OPEN (functional security-gate failure; fails closed) | PG-backed fill / approval / advisory lock ordering | `bash review/a2/run.sh ../../review/a2/approval-execution.test.ts -t A2-02` | Unregistered-origin fill should persist a pending approval and answer `approval_required`, without invoking the driver. Actual: `VaultError(reason=vault_unavailable)`; transaction rolls back. The PG store refuses an advisory key first acquired after the audit append. `reserve` appends audit before request/consume paths acquire their item/approval row locks. Memory-backed action suites do not exercise this composition. Initial complete probe file had 5 failures / 7 tests; two isolated tests (binding tamper and UNKNOWN recovery) passed. | MSG 11; MSG 14 tests 3/4/5/11/12; MSG 2 threats 4/5 |
+| A2-03 | High, fix pending independent verification | KEK rewrap / value AAD | `bash review/a2/run.sh ../../review/a2/crypto-probes.test.ts -t A2-03` | Rewrap from K1 to K2 should preserve ciphertext/nonce and decrypt. Actual on repair baseline: unwrap DEK with K1, wrap with K2, replace only wrapped key and `kekId` -> `decrypt_failed`, because value AAD contains mutable KEK identity. A3 first identified the design issue; A2 reproduced it by execution. A1 fix is c76f1da5b. | MSG 4 rotation, MSG 14 tests 14/17, MSG 2 threat 6 |
 
 No code fix has been made by A2. A1 was notified immediately of A2-02. Each fix
 needs an exact re-frozen SHA and rerun of its repro plus affected approval suites.
+
+A2-01 also has an **authenticated owner API** path, confirmed by execution:
+`bash review/a2/run.sh ../../review/a2/audit-api-disclosure.test.ts` passes
+as a disclosure characterization. A member of another space with their own
+owner session sees `vault.audit.list.chain.headSeq` increase by three, the
+global head hash, and `vault.audit.verify` global `checkedThroughSeq`, hash,
+checkpoint sequence/time/sink/anchored fields. Their event list is empty.
+Broker SQL also exposes the complete checkpoint row including key ID/location.
+Restricting `audit_head` alone would leave these surfaces. Mother elected to
+keep A2-01 open for the first freeze; this does not close the finding.
 
 ## Evidence and explicit limits
 
@@ -42,8 +53,16 @@ needs an exact re-frozen SHA and rerun of its repro plus affected approval suite
 - Server boundary/config/paste unit checks: **118/118**, synthetic host views
   for R1–R6/R8, real throwaway TLS certificates for R8, R7/B2 in retired-key
   suites. Passing a synthetic host view does not prove the real host boundary.
-- Full vault suites, server database integration, browser kill/canary scan,
-  and exact frozen-SHA rerun are still pending in this provisional edition.
+- Full repair-head vault run: **2068 passed / 5 failed / 2073**, 78 files,
+  **zero skips**, 154.91 seconds. All five failures are in A2's independent
+  PG approval file; all **2057 shipped vault cases passed**, including 78
+  browser-directory cases (29 actual Chromium cases: browser 22, worker 6,
+  broker-kill 1). The broker-kill scan covers both broker processes' and
+  worker's complete output, tmpfs files, user crash artifacts, database dump,
+  replay reply, and raw/base64/base64url/hex/UTF-16 needle controls.
+- Broker mTLS 9/9, host memory 21/21, broker boundary 7/7, unsafe-role migration
+  guard 10/10, PG security 15/15, PG store conformance 43/43 all passed.
+- Server database integration and exact frozen-SHA rerun are pending.
 
 ## Open release evidence / design deviations
 
