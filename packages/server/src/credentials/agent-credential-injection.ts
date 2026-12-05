@@ -64,6 +64,8 @@ import { credentialConfigDir, credentialHomeDir } from './agent-credential-home.
 
 interface CredentialIndexRow {
   provider: string;
+  /** 446: NULL = Headroom off. Absent from rows written before 446. */
+  headroom_proxy_url?: string | null;
 }
 
 export interface DbAgentCredentialHomeOptions {
@@ -197,7 +199,7 @@ export class DbAgentCredentialHome implements AgentCredentialHomePort {
 
     const rows = await this.db.query<CredentialIndexRow>(
       claims,
-      `select provider
+      `select provider, headroom_proxy_url
          from public.account_agent_credentials
         where provider = $1
           and status = 'active'`,
@@ -208,7 +210,8 @@ export class DbAgentCredentialHome implements AgentCredentialHomePort {
     // never silently fall back to the node's identity — which is the lie this
     // whole build exists to stop telling, produced at the exact moment the
     // member is least able to notice it.
-    if (!rows.some((row) => row.provider === provider)) return null;
+    const row = rows.find((r) => r.provider === provider);
+    if (!row) return null;
 
     const homeDir = credentialHomeDir(this.dataDir, claims.identityId);
     const configDir = credentialConfigDir(this.dataDir, claims.identityId, provider);
@@ -257,7 +260,11 @@ export class DbAgentCredentialHome implements AgentCredentialHomePort {
       // The inconsistency is logged by `readApiKey` rather than swallowed,
       // because nothing else in the system will notice it.
       if (apiKey === null) return { provider, homeDir, configDir };
-      return { provider, homeDir, configDir, apiKey };
+      // 446: the Headroom opt-in is THIS row's, carried on THIS home only.
+      // Validated at spawn, where a bad value fails the launch closed.
+      const proxyUrl = row.headroom_proxy_url ?? null;
+      if (proxyUrl === null) return { provider, homeDir, configDir, apiKey };
+      return { provider, homeDir, configDir, apiKey, headroomProxy: { enabled: true, proxyUrl } };
     }
 
     return { provider, homeDir, configDir };
