@@ -95,3 +95,35 @@ export function generalBrowserSurface(input: GeneralBrowserSurfaceInput): Genera
     allowedTool: 'mcp__browser__*',
   };
 }
+
+export interface GeneralBrowserLaunchContext {
+  readonly sessionId: string;
+  readonly spaceId: string;
+  readonly teamMemberId: string;
+  readonly taskIds: readonly string[];
+  readonly cwd: string;
+  readonly resume: boolean;
+}
+
+/** Server composition owns authorization, profile checks, config issuance and expiry.
+ * It must not derive authority from model text or a caller-supplied approval boolean.
+ * The CLI independently reauthorizes every call; this provider issues no action approval.
+ */
+export type GeneralBrowserLaunchProvider = (
+  auth: unknown,
+  context: GeneralBrowserLaunchContext,
+) => Promise<Pick<GeneralBrowserSurfaceInput, 'ownerId' | 'binding' | 'configPath' | 'configSha256' | 'cliPath'> | null>;
+
+/** Called afresh on both spawn and resume with graph-resolved task/session context. */
+export async function prepareGeneralBrowserSurface(
+  provider: GeneralBrowserLaunchProvider | undefined,
+  auth: unknown,
+  context: GeneralBrowserLaunchContext,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<GeneralBrowserSurface | null> {
+  if (env.TM8_GENERAL_BROWSER !== '1' || env.TM8_GENERAL_BROWSER_READONLY !== '1') return null;
+  if (!provider) throw new Error('General browser blocked: trusted launch authorization provider is not configured');
+  const approved = await provider(auth, context);
+  if (!approved) throw new Error('General browser blocked: approved remote configuration is unavailable for this session/task');
+  return generalBrowserSurface({ ...approved, env, sessionId: context.sessionId, taskIds: context.taskIds, cwd: context.cwd });
+}
