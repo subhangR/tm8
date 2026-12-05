@@ -13,14 +13,18 @@
  * ac6: the watchdog job raises the fyi and reacts ⚠️ through the outbox.
  * 431: an image posted in tm8 leaves as an image (`media`), captioned with the text.
  */
-import { mkdtemp, mkdir, open } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdtemp, mkdir, open, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { OPERATIONS, TM8_CLIENT_HEADER, TM8_CLIENT_HEADER_VALUE, type AllowlistFrame, type ServerFrame } from '@tm8/contract';
+import { OPERATIONS, TM8_CLIENT_HEADER, TM8_CLIENT_HEADER_VALUE, WHATSAPP_CAPABILITIES, type AllowlistFrame, type ServerFrame } from '@tm8/contract';
+
+// The WhatsApp runtime's own uploader, so the large-file test drives the server with the bytes and headers it really sends.
+import { HttpWsLink } from '../../../../integrations/whatsapp-bridge/src/runtime/link.js';
 
 import { createDb } from '../../src/db/client.js';
 import { createW2BlobStore } from '../../src/files/w2-blob-store.js';
@@ -161,6 +165,8 @@ afterAll(async () => {
   await server?.db?.end();
   await db?.end();
   await database?.destroy();
+  // The blobs stored here include a 150 MB zip; leave nothing behind in the temp dir.
+  if (dataDir) await rm(dataDir, { recursive: true, force: true });
 });
 
 describe('the bridge_runtime session reaches its doors and nothing else (ac2, ac8)', () => {
@@ -333,6 +339,84 @@ describe('a message end to end (ac1, ac10, ac6)', () => {
     const edge = await database.query(`select 1 from public.edges where src_id = $1 and dst_id = $2 and type = 'attached_to'`,
       [fileId, r.body.messageId]);
     expect(edge).toHaveLength(1);
+  });
+
+  it('a 150 MB zip from WhatsApp is streamed by the runtime, attached, and downloads intact (mediaUpload)', async () => {
+    const { frames } = await runtimeSocket('wa-big');
+    await call('/v2/bridge-runtime/hello', runtimeToken, { provider: 'whatsapp', version: 4, runtimeId: 'wa-big', capabilities: WHATSAPP_CAPABILITIES });
+    // A real zip (one stored entry of random bytes) written in 1 MiB pieces: nothing here holds it whole.
+    const zipPath = join(dataDir, 'big-upload.zip');
+    const MiB = 1024 * 1024, entry = 150 * MiB, name = Buffer.from('payload.bin');
+    const fh = await open(zipPath, 'w');
+    const crc = { v: 0xffffffff };
+    const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+    const header = (sig: number, extra: Buffer) => { const b = Buffer.alloc(4); b.writeUInt32LE(sig); return Buffer.concat([b, extra]); };
+    const local = header(0x04034b50, Buffer.alloc(26));
+    local.writeUInt16LE(10, 4); local.writeUInt32LE(entry, 18); local.writeUInt32LE(entry, 22); local.writeUInt16LE(name.length, 26);
+    // The CRC is patched in after the data, so the local header is written last.
+    await fh.write(Buffer.alloc(local.length + name.length));
+    for (let done = 0; done < entry; done += MiB) {
+      const chunk = randomBytes(MiB);
+      for (const byte of chunk) crc.v = table[(crc.v ^ byte) & 0xff]! ^ (crc.v >>> 8);
+      await fh.write(chunk);
+    }
+    const crc32 = (crc.v ^ 0xffffffff) >>> 0;
+    local.writeUInt32LE(crc32, 14);
+    await fh.write(Buffer.concat([local, name]), 0, local.length + name.length, 0);
+    const central = header(0x02014b50, Buffer.alloc(42));
+    central.writeUInt16LE(20, 4); central.writeUInt16LE(10, 6); central.writeUInt32LE(crc32, 16);
+    central.writeUInt32LE(entry, 20); central.writeUInt32LE(entry, 24); central.writeUInt16LE(name.length, 28);
+    const centralAt = local.length + name.length + entry;
+    const end = header(0x06054b50, Buffer.alloc(18));
+    end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10); end.writeUInt32LE(central.length + name.length, 12); end.writeUInt32LE(centralAt, 16);
+    await fh.write(Buffer.concat([central, name, end]), 0, central.length + name.length + end.length, centralAt);
+    await fh.close();
+    const size = (await stat(zipPath)).size;
+    expect(size).toBeGreaterThan(100 * 1000 * 1000);
+    const sha256 = await new Promise<string>((resolve, reject) => {
+      const h = createHash('sha256');
+      createReadStream(zipPath).on('data', (c) => h.update(c)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
+    });
+
+    const r = await call('/v2/bridge-runtime/inbound', runtimeToken, {
+      connectionId: connection, conversationId: GROUP, externalMessageId: '3EB0BIGZIP1',
+      sender: { externalId: '919800000001@s.whatsapp.net', altId: null, name: 'Rahul', fromMe: false },
+      body: 'the build artefacts', kind: 'media', replyTo: null, mentions: [], ts: 1_790_000_350,
+      media: [{ kind: 'document', mime: 'application/zip', fileName: 'artefacts.zip', caption: null, size, handle: 'HANDLE-BIG' }],
+    });
+    expect(r.body).toMatchObject({ status: 'stored' });
+    const fetchFrame = await until(() => frames.find((f): f is Extract<ServerFrame, { type: 'media.fetch' }> =>
+      f.type === 'media.fetch' && f.handle === 'HANDLE-BIG'));
+    // The server asks this runtime for a raw upload, with the node's file ceiling (1 GiB by default) as the limit.
+    expect(fetchFrame).toMatchObject({ upload: true, maxBytes: 1024 * 1024 * 1024 });
+    const link = new HttpWsLink({ serverUrl: server.url, runtimeId: 'wa-big', token: () => runtimeToken, log: () => {},
+      onOpen: async () => {}, onFrame: async () => {} });
+    const startedAt = Date.now();
+    await link.uploadMedia({ requestId: fetchFrame.requestId, mime: 'application/zip', size, sha256, file: zipPath });
+    const uploadMs = Date.now() - startedAt;
+
+    let rows: { attachments: { fileEntityId: string; name: string; mime: string }[] }[] = [];
+    for (let i = 0; i < 100; i++) {
+      rows = await database.query('select attachments from public.messages where entity_id = $1', [r.body.messageId]);
+      if (rows[0]?.attachments.length) break;
+      await new Promise((res) => setTimeout(res, 100));
+    }
+    expect(rows[0]!.attachments).toEqual([expect.objectContaining({ name: 'artefacts.zip', mime: 'application/zip' })]);
+    const fileId = rows[0]!.attachments[0]!.fileEntityId;
+    const [file] = await database.query<{ size_bytes: string; checksum_sha256: string }>(
+      'select size_bytes, checksum_sha256 from public.files where entity_id = $1', [fileId]);
+    expect(file).toMatchObject({ size_bytes: String(size), checksum_sha256: sha256 });
+
+    // A reader gets the same bytes back through files.download (what `tm8 file download` calls).
+    const res = await fetch(new URL(`/v2/files/${fileId}/download`, server.url), {
+      headers: { [TM8_CLIENT_HEADER]: TM8_CLIENT_HEADER_VALUE, authorization: `Bearer ${browserToken}` } });
+    expect(res.status).toBe(200);
+    const back = createHash('sha256');
+    let backSize = 0;
+    for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) { back.update(c); backSize += c.length; }
+    expect({ size: backSize, sha256: back.digest('hex') }).toEqual({ size, sha256 });
+    console.log(`[e2e] ${size} byte zip: upload ${uploadMs} ms, file ${fileId}, sha256 ${sha256}`);
+    await rm(zipPath, { force: true });
   });
 
   it('a multi-megabyte image leaves intact with its caption; a second file is named (431)', async () => {
