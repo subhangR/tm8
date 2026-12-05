@@ -94,3 +94,64 @@ it('persists metadata with entity events, preserves equips across missing/reappe
   expect(unchanged).toEqual({ space_id: spaceId, version: current.version });
   await expect(db.rpc({ identityId: 'outsider' }, 'mark_skill_references_missing', [spaceId, [id], new Date().toISOString()])).rejects.toThrow();
 });
+it('restores a soft-deleted reference when its file is scanned again, keeping its id, edges and version history', async () => {
+  const skillDir = join(root, '.agents/skills/revived'); await mkdir(skillDir, { recursive: true });
+  const path = join(skillDir, 'SKILL.md');
+  await writeFile(path, '---\nname: revived\ndescription: Deleted then rescanned\n---\nBODY');
+  const claims = { identityId, actorId: memberId };
+  const context = { roots: { projects: [{ id: randomUUID(), workingDir: root }], homes: [], codexAdminDir: join(root, 'admin') }, store: skillScanStore(db, claims, spaceId) };
+  expect((await scanSkills(context)).errors).toEqual([]);
+  const id = (await database.query<{ entity_id: string }>('select entity_id from public.skills where space_id=$1 and source_path=$2', [spaceId, path]))[0]!.entity_id;
+  await database.transaction(async q => { await q.query('set local role tm8_graph_owner'); await q.query("insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'equips',$4)", [spaceId, teammateId, id, memberId]); });
+  await db.rpc(claims, 'delete_entity', [id, memberId, randomUUID()]);
+  const deleted = (await database.query<{ version: number; deleted: boolean }>('select version, deleted_at is not null as deleted from public.entities where id=$1', [id]))[0]!;
+  expect(deleted.deleted).toBe(true);
+  // Before 445 this scan failed with "entity <id> not found" on every run, forever.
+  expect((await scanSkills(context)).errors).toEqual([]);
+  const after = (await database.query<{ id: string; version: number; deleted: boolean; missing: boolean }>(
+    'select e.id, e.version, e.deleted_at is not null as deleted, s.missing from public.skills s join public.entities e on e.id=s.entity_id where s.space_id=$1 and s.source_path=$2', [spaceId, path]))[0]!;
+  expect(after).toMatchObject({ id, deleted: false, missing: false });
+  expect(after.version).toBeGreaterThan(deleted.version);
+  expect(await database.query("select id from public.activity where entity_id=$1 and verb='restored'", [id])).toHaveLength(1);
+  expect(await database.query("select id from public.edges where dst_id=$1 and type='equips'", [id])).toHaveLength(1);
+  // A repeat scan of a live reference does not restore again.
+  expect((await scanSkills({ ...context, store: skillScanStore(db, claims, spaceId) })).errors).toEqual([]);
+  expect(await database.query("select id from public.activity where entity_id=$1 and verb='restored'", [id])).toHaveLength(1);
+});
+it('restores a rescanned child skill as a root when its parent stays soft-deleted', async () => {
+  const claims = { identityId, actorId: memberId };
+  const files: Record<string, string> = {};
+  for (const name of ['nest-parent', 'nest-child']) {
+    const dir = join(root, '.agents/skills', name); await mkdir(dir, { recursive: true });
+    files[name] = join(dir, 'SKILL.md');
+    await writeFile(files[name]!, `---\nname: ${name}\ndescription: Nesting\n---\nBODY`);
+  }
+  const context = { roots: { projects: [{ id: randomUUID(), workingDir: root }], homes: [], codexAdminDir: join(root, 'admin') }, store: skillScanStore(db, claims, spaceId) };
+  expect((await scanSkills(context)).errors).toEqual([]);
+  const idOf = async (path: string) => (await database.query<{ entity_id: string }>('select entity_id from public.skills where space_id=$1 and source_path=$2', [spaceId, path]))[0]!.entity_id;
+  const parentId = await idOf(files['nest-parent']!); const childId = await idOf(files['nest-child']!);
+  const version = (await database.query<{ version: number }>('select version from public.entities where id=$1', [childId]))[0]!.version;
+  await db.rpc(claims, 'move_entity', [childId, parentId, 1, version, memberId, randomUUID()]);
+  // Deleting the parent cascades to the child.
+  await db.rpc(claims, 'delete_entity', [parentId, memberId, randomUUID()]);
+  const state = async (id: string) => (await database.query<{ deleted: boolean; parent_id: string | null }>('select deleted_at is not null as deleted, parent_id from public.entities where id=$1', [id]))[0]!;
+  expect(await state(childId)).toEqual({ deleted: true, parent_id: parentId });
+  const before = (await database.query<{ version: number }>('select version from public.entities where id=$1', [childId]))[0]!.version;
+  // Only the child's file is still on disk.
+  await rm(join(root, '.agents/skills/nest-parent'), { recursive: true });
+  expect((await scanSkills({ ...context, store: skillScanStore(db, claims, spaceId) })).errors).toEqual([]);
+  expect(await state(childId)).toEqual({ deleted: false, parent_id: null });
+  expect((await state(parentId)).deleted).toBe(true);
+  const restored = await database.query<{ summary: Record<string, unknown> }>("select summary from public.activity where entity_id=$1 and verb='restored'", [childId]);
+  expect(restored).toHaveLength(1);
+  expect(restored[0]!.summary).toMatchObject({ kind: 'skill', scan: true, detached_from: parentId });
+  // The detach is recorded like a move: version bump, snapshot, 'moved' activity.
+  const after = (await database.query<{ version: number }>('select version from public.entities where id=$1', [childId]))[0]!.version;
+  expect(after).toBeGreaterThan(before);
+  const snapshots = await database.query<{ version: number }>(
+    "select version from public.entity_versions where entity_id=$1 and version>$2 and snapshot->'entity'->'parent_id' = 'null'::jsonb", [childId, before]);
+  expect(snapshots).toHaveLength(1);
+  const moved = await database.query<{ summary: Record<string, unknown> }>("select summary from public.activity where entity_id=$1 and verb='moved' and summary->>'scan'='true'", [childId]);
+  expect(moved).toHaveLength(1);
+  expect(moved[0]!.summary).toEqual({ fromParentId: parentId, toParentId: null, scan: true });
+});
