@@ -67,3 +67,7 @@ Known baseline limits: supported city/product vocabulary and ISO dates are inten
 - `git diff --check`: pass. The queued combined suite was cancelled while waiting for the shared heavy lock; both individual files were then verified under the program's single-file exception. No other lane's lock/process was touched.
 
 Published development table: tm8 doc `01a24558-4e58-7f31-bc6b-28b9ebae70df` (task produces doc). The 100% dev proxy values are not U1–U10 acceptance scores; independent held-out and budgeted live evidence remains open.
+
+## CI classification and pending test wiring
+
+`tools/ci/affected.sh` maps `packages/browse-chat` to `small`, with source and eval-fixture expectations in `affected.test.sh`. This keeps the workspace map complete and selects the existing `typecheck` and `small` jobs for isolated package changes. **CI does not run the browse-chat package tests or fixture eval yet.** The 60-test package receipt above is local evidence. Adding their execution needs workflow scope (program blocker X2); neither `tools/ci/check.sh` nor `.github/workflows/ci.yml` is changed here.
