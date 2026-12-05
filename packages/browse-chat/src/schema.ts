@@ -19,7 +19,7 @@ export interface FakeProfile {
   defaults: Partial<Record<KnownDomain, Slots>>;
 }
 export interface Turn { role: 'user' | 'page' | 'assistant'; text: string }
-export interface Understanding { domain: Domain; slots: Slots; conflicts: SlotKey[] }
+export interface Understanding { domain: Domain; slots: Slots; conflicts: SlotKey[]; excludedProducts?: string[] }
 export interface Question { slot: SlotKey | 'domain'; text: string }
 export const REQUIRED: Record<Domain, readonly SlotKey[]> = {
   flights: ['origin', 'destination', 'departureDate', 'travellers'],
@@ -84,10 +84,11 @@ export function validateUnderstanding(value: unknown): Understanding {
   if (!value || typeof value !== 'object') throw new Error('Invalid understanding');
   const v = value as Record<string, unknown>;
   if (!DOMAINS.includes(v.domain as Domain) || !v.slots || typeof v.slots !== 'object' || Array.isArray(v.slots) || !Array.isArray(v.conflicts)) throw new Error('Invalid understanding');
-  if (Object.keys(v).some(k => !['domain', 'slots', 'conflicts'].includes(k))) throw new Error('Unexpected understanding field');
+  if (Object.keys(v).some(k => !['domain', 'slots', 'conflicts', 'excludedProducts'].includes(k))) throw new Error('Unexpected understanding field');
   for (const [k, item] of Object.entries(v.slots)) {
     if (!SLOT_KEYS.includes(k as SlotKey) || !['string', 'number'].includes(typeof item) || (typeof item === 'number' && !Number.isFinite(item)) || String(item).length > 160) throw new Error('Invalid slot');
   }
   if (v.conflicts.some(k => !SLOT_KEYS.includes(k as SlotKey))) throw new Error('Invalid conflict');
-  return { domain: v.domain as Domain, slots: { ...v.slots }, conflicts: [...v.conflicts] } as Understanding;
+  if (v.excludedProducts !== undefined && (!Array.isArray(v.excludedProducts) || v.excludedProducts.length > 20 || v.excludedProducts.some(p => typeof p !== 'string' || !p.trim() || p.length > 160))) throw new Error('Invalid excluded products');
+  return { domain: v.domain as Domain, slots: { ...v.slots }, conflicts: [...v.conflicts], ...(v.excludedProducts ? { excludedProducts: [...v.excludedProducts as string[]] } : {}) } as Understanding;
 }
