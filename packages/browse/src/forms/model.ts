@@ -28,6 +28,10 @@ export const equal = (a: unknown, b: unknown): boolean => canonical(a) === canon
 export function text(value: unknown, max = 8192): asserts value is string {
   if (typeof value !== 'string' || Buffer.byteLength(value) > max || /[\u0000-\u001f\u007f\ud800-\udfff]/u.test(value)) fail('unsupported');
 }
+export function reference(value: unknown): asserts value is string {
+  text(value, 128);
+  if (!/^[A-Za-z0-9_:.-]+$/.test(value) || secretShaped(value)) fail('unsupported');
+}
 export function fixtureUrl(value: string): URL {
   text(value, 4096);
   let url: URL;
@@ -40,8 +44,7 @@ export function fixtureUrl(value: string): URL {
 export function validateScope(scope: Scope): void {
   if (Object.keys(scope).sort().join(',') !== 'jobId,ownerId,policyVersion,sessionId,taskId') fail('outside_task');
   for (const key of ['ownerId', 'taskId', 'sessionId', 'jobId'] as const) {
-    text(scope[key], 128);
-    if (!scope[key] || !/^[A-Za-z0-9_:.-]+$/.test(scope[key])) fail('outside_task');
+    reference(scope[key]);
   }
   if (!Number.isSafeInteger(scope.policyVersion) || scope.policyVersion < 1) fail('outside_task');
 }
@@ -76,6 +79,9 @@ export interface FillGuards {
 }
 export function validateSnapshot(snapshot: FormSnapshot): void {
   const origin = fixtureUrl(snapshot.actionUrl).origin;
+  reference(snapshot.target.documentId);
+  if (snapshot.target.formRef !== null) reference(snapshot.target.formRef);
+  if (snapshot.target.elementRef !== null) reference(snapshot.target.elementRef);
   if (origin !== snapshot.topOrigin || origin !== snapshot.target.frameOrigin || !snapshot.target.formRef
     || !snapshot.target.documentId || !Number.isSafeInteger(snapshot.target.documentVersion)
     || snapshot.target.documentVersion < 1) fail('unsupported');
@@ -84,7 +90,7 @@ export function validateSnapshot(snapshot: FormSnapshot): void {
   const refs = new Set<string>();
   const names = new Set<string>();
   for (const field of snapshot.fields) {
-    text(field.fieldRef, 128); text(field.name, 128); text(field.label, 256); text(field.value);
+    reference(field.fieldRef); text(field.name, 128); text(field.label, 256); text(field.value);
     if (!field.fieldRef || !field.name || refs.has(field.fieldRef) || names.has(field.name)) fail('unsupported');
     refs.add(field.fieldRef); names.add(field.name);
     if (field.sensitive) fail('sensitive_field');
