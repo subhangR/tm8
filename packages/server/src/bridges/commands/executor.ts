@@ -34,10 +34,12 @@ import {
 } from '@tm8/contract';
 import type { Db, DbClaims, Querier } from '../../db/types.js';
 import {
-  isConfirmText, parseBridgeCommand, parseDuration, parsePeople, parseSplit, parseWorkItems, parseWorkerRef, stripTail, titleOf,
+  isConfirmText, parseBridgeCommand, parseDuration, parseItemNumbers, parseLater, parsePeople, parseReminders, parseSplit,
+  parseWorkItems, parseWorkerRef, stripTail, titleOf,
   type BridgeVerb, type ParsedBridgeCommand, type PersonRef, type WorkItem, type WorkerRef,
 } from './parse.js';
 import { proposeBridgeMemory } from '../memory-proposals.js';
+import { DEFAULT_SETTINGS, createAskReminder, itemLine, settingsOf, type LiveItem } from '../ask-reminders.js';
 import type {
   BridgeCommandDetectContext, BridgeCommandHook, BridgeCommandInput, BridgeCommandOrigin, BridgeCommandPorts, BridgeGroupResult,
   BridgeWorkStarter,
@@ -69,6 +71,9 @@ export const VERB_TIER: Readonly<Record<BridgeVerb, 'everyone' | 'reader' | 'lin
   // 426 made these admin-only; Subhang widened them to any linked member of
   // the group, a verified link or an admin's assertion alike (supersedes the 426 tier).
   split: 'linked', invite: 'linked',
+  // 448: anyone who may read the group sees what is open; a member closes or
+  // snoozes an item; /reminders shows to readers and changes only for an admin (checked at the branch).
+  asks: 'reader', reminders: 'reader', done: 'linked', drop: 'linked', later: 'linked',
 };
 
 const LIVE_SESSION = new Set(['spawning', 'running', 'idle']);
@@ -182,6 +187,16 @@ function named(row: { title: string; handle: string | null }): string {
 
 function hhmm(now: Date): string {
   return `${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')} UTC`;
+}
+
+/** 448: a time in the group's own zone ("14:33 GMT+4"); UTC when the zone is unknown or unreadable. */
+function hhmmIn(at: Date, timeZone: string | null): string {
+  if (!timeZone || timeZone === 'UTC') return hhmm(at);
+  try {
+    return new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }).format(at);
+  } catch {
+    return hhmm(at);
+  }
 }
 
 export interface BridgeCommandExecutor extends BridgeCommandHook, BridgeWorkStarter {
@@ -306,7 +321,12 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     }
     if (cmd.sender.reader && (t === '' || t.startsWith('work') || t.startsWith('task') || t.startsWith('doc'))) {
       lines.push('/workers [all] · /status <worker> — what is running');
-      lines.push('/tasks [open] · /docs [artifacts|drawings] — what this group made');
+      lines.push('/tasks [open] · /docs · /asks — what this group made, and what is still open');
+    }
+    if (cmd.sender.reader && (t.startsWith('ask') || t.startsWith('remind') || t.startsWith('done') || t.startsWith('later'))) {
+      lines.push('/asks — what was asked or promised here and is not done');
+      lines.push('/done 3 · /drop 3 · /later 3 2h — close, drop or snooze item 3');
+      lines.push('/reminders [on|off|every 4h] — automatic reminders here (admin to change)');
     }
     if (cmd.sender.memberId && cmd.bridge.targetKind !== 'channel' && (t === '' || t.startsWith('new') || t.startsWith('session'))) {
       lines.push('/new session — start a fresh session for this group; @tm8 goes there');
@@ -753,6 +773,86 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     };
   }
 
+  // ---------------------------------------------------------------- 448: asks and reminders
+  interface ReminderSettingsRow { askReminders: unknown; resumeTimezone: string | null }
+
+  async function reminderSettings(cmd: Command): Promise<ReminderSettingsRow> {
+    return (await ports.db.rpc<ReminderSettingsRow | null>(await ports.executorClaims(), 'bridge_ask_reminders_settings', [cmd.input.bridgeId]))
+      ?? { askReminders: null, resumeTimezone: null };
+  }
+
+  /** /asks: fold the group's log now, then list the live items. */
+  const zoneOf = (row: ReminderSettingsRow) => settingsOf(row.askReminders)?.timezone ?? row.resumeTimezone;
+
+  async function asks(cmd: Command): Promise<Answer> {
+    const row = await reminderSettings(cmd);
+    const settings = settingsOf(row.askReminders) ?? { ...DEFAULT_SETTINGS, timezone: row.resumeTimezone ?? 'UTC' };
+    const reminder = createAskReminder({ db: ports.db, postNotice: ports.postNotice, now, everySweep: true });
+    let live: LiveItem[] = await reminder.syncBridge(cmd.input.bridgeId, settings);
+    if (live.length === 0) live = await ports.db.rpc<LiveItem[]>(await ports.executorClaims(), 'bridge_items_list', [cmd.input.bridgeId]);
+    const at = now();
+    const off = row.askReminders ? '' : '\n(automatic reminders are off here — an admin can /reminders on)';
+    if (live.length === 0) return { text: `nothing open here 🎉${off}` };
+    const shown = live.slice(0, MAX_LIST_LINES);
+    const lines = shown.map(i => itemLine(i, at) + (i.snoozedUntil && new Date(i.snoozedUntil) > at ? ` (snoozed until ${hhmmIn(new Date(i.snoozedUntil), zoneOf(row))})` : ''));
+    const more = live.length - shown.length;
+    return {
+      text: [`Still open here (${live.length}):`, ...lines, ...(more > 0 ? [`…and ${more} more`] : []), `/done n · /drop n · /later n 2h${off}`].join('\n'),
+    };
+  }
+
+  async function setItems(cmd: Command, nos: number[], action: 'done' | 'dropped' | 'later', until: Date | null): Promise<number[]> {
+    return ports.db.rpc<number[]>(await ports.executorClaims(), 'bridge_items_set_state',
+      [cmd.input.bridgeId, nos, action, until ? until.toISOString() : null, cmd.sender.displayName || 'a member']);
+  }
+
+  const listNos = (nos: readonly number[]) => nos.map(n => `${n}`).join(', ');
+
+  async function doneOrDrop(cmd: Command, args: string, action: 'done' | 'dropped'): Promise<Answer> {
+    requireLinked(cmd);
+    const verb = action === 'done' ? 'done' : 'drop';
+    const nos = parseItemNumbers(args);
+    if (!nos) throw new Refusal(`usage: /${verb} 3 (the number from /asks or a reminder)`);
+    const changed = await setItems(cmd, nos, action, null);
+    const missed = nos.filter(n => !changed.includes(n));
+    if (changed.length === 0) return { text: `no open item ${listNos(nos)} here — /asks to see the numbers` };
+    const word = action === 'done' ? 'done ✅' : 'dropped';
+    return { text: `${listNos(changed)} ${word}${missed.length ? ` (${listNos(missed)} not open)` : ''}` };
+  }
+
+  async function later(cmd: Command, args: string): Promise<Answer> {
+    requireLinked(cmd);
+    const parsed = parseLater(args);
+    if (!parsed) throw new Refusal('usage: /later 3 2h (30m, 4h, 1d; at most a week)');
+    const until = new Date(now().getTime() + parsed.ms);
+    const changed = await setItems(cmd, parsed.nos, 'later', until);
+    if (changed.length === 0) return { text: `no open item ${listNos(parsed.nos)} here — /asks to see the numbers` };
+    return { text: `${listNos(changed)} snoozed until ${hhmmIn(until, zoneOf(await reminderSettings(cmd)))}; I'll remind again then` };
+  }
+
+  function describeReminders(raw: unknown): string {
+    const s = settingsOf(raw);
+    if (!s) return 'automatic reminders are off here';
+    const every = (m: number) => (m % 1440 === 0 ? `${m / 1440}d` : m % 60 === 0 ? `${m / 60}h` : `${m}m`);
+    return `automatic reminders are on: first after ${every(s.remindAfterMin)} (promises ${every(s.commitmentsAfterMin)}), then every ${every(s.remindEveryMin)}, at most ${s.maxReminders}× per item · ${s.timezone}`;
+  }
+
+  async function reminders(cmd: Command, args: string): Promise<Answer> {
+    const arg = parseReminders(args);
+    if (!arg) throw new Refusal('usage: /reminders · /reminders on · /reminders off · /reminders every 4h (at least 5m)');
+    const row = await reminderSettings(cmd);
+    if (arg.kind === 'show') return { text: `${describeReminders(row.askReminders)}` };
+    const claims = requireAdminTier(cmd);
+    const current = (row.askReminders && typeof row.askReminders === 'object' ? row.askReminders : null) as Record<string, unknown> | null;
+    const timezone = (current?.timezone as string | undefined) ?? row.resumeTimezone ?? 'UTC';
+    let value: Record<string, unknown> | null;
+    if (arg.kind === 'off') value = null;
+    else if (arg.kind === 'on') value = current ?? { timezone };
+    else value = { ...(current ?? { timezone }), remindAfterMin: arg.minutes, remindEveryMin: arg.minutes, commitmentsAfterMin: arg.minutes };
+    await ports.db.rpc(claims, 'bridge_set_ask_reminders', [cmd.input.bridgeId, value === null ? null : JSON.stringify(value)]);
+    return { text: describeReminders(value) };
+  }
+
   async function mute(cmd: Command, args: string): Promise<Answer> {
     const claims = requireAdminTier(cmd);
     const ms = parseDuration(args);
@@ -1097,6 +1197,11 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
       case 'tell': return tell(cmd, parsed.args, parsed.body);
       case 'split': return split(cmd, parsed.args, parsed.body);
       case 'invite': return invite(cmd, parsed.args, parsed.body);
+      case 'asks': return asks(cmd);
+      case 'done': return doneOrDrop(cmd, parsed.args, 'done');
+      case 'drop': return doneOrDrop(cmd, parsed.args, 'dropped');
+      case 'later': return later(cmd, parsed.args);
+      case 'reminders': return reminders(cmd, parsed.args);
     }
   }
 
