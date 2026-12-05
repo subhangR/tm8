@@ -68,4 +68,10 @@ describe('Tier1 fill without submit', () => {
     await expect(h.session.apply(plan.planId, plan.preview.previewId)).rejects.toThrow('outside_task');
     expect(h.adapter.write).not.toHaveBeenCalled();
   });
+  it.each(['4242424242424242', 'FAKE_password_CANARY_7'])('rejects secret-shaped operation reference before policy/audit: %s', async operationId => {
+    const h = harness();
+    await expect(h.session.plan(operationId, fakeProfile)).rejects.toThrow('unsupported');
+    expect(h.guards.authorize).not.toHaveBeenCalled(); expect(h.guards.audit).not.toHaveBeenCalled();
+    expect(h.adapter.read).not.toHaveBeenCalled();
+  });
 });

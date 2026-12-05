@@ -1,7 +1,7 @@
 import type { ApprovalView, FillPlan, Preview, Scope, Target, UserAnswer, UserQuestion } from '../contract.js';
 import { ChoiceLoop, type FixtureOwner, type QuestionCopy } from '../interaction/index.js';
 import { buildPreview, verifyPreview } from '../preview/index.js';
-import { digest, equal, fail, FormError, MAX_AGE_MS, newId, text, validateScope, validateSnapshot, validateValue,
+import { digest, equal, fail, FormError, MAX_AGE_MS, newId, reference, text, validateScope, validateSnapshot, validateValue,
   type FillGuards, type FormAdapter, type FormSnapshot } from './model.js';
 
 export type { FormAdapter, FormSnapshot, DetectedField, FillGuards } from './model.js';
@@ -33,6 +33,7 @@ export class FormSession {
   }
   private async read(operationId: string): Promise<FormSnapshot> {
     if (this.closed) fail('outside_task');
+    reference(operationId);
     let snapshot: FormSnapshot;
     try {
       await this.guards.authorize(this.scope, operationId, this.target);
@@ -44,7 +45,7 @@ export class FormSession {
   }
   async plan(operationId: string, profile: SyntheticProfile, taskIntentRevision = 1): Promise<PlanResult> {
     this.plans.clear();
-    text(operationId, 128);
+    reference(operationId);
     if (!operationId || Object.keys(profile).sort().join(',') !== 'kind,values'
       || profile.kind !== 'synthetic_fixture' || !profile.values || Array.isArray(profile.values)
       || typeof profile.values !== 'object' || Object.keys(profile.values).length > 200
