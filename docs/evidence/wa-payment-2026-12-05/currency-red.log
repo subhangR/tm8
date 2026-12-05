@@ -1,0 +1,27 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24809-2a2a-7d10-a63a-9b31c0717748
+
+ ❯ packages/contract/test/payment-checkout.test.ts (11 tests | 1 failed) 36ms
+   × refuses unsafe checkout metadata {"currency":"UGX"} 5ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/contract/test/payment-checkout.test.ts > refuses unsafe checkout metadata {"currency":"UGX"}
+AssertionError: expected [Function] to throw an error
+
+- Expected:
+null
+
++ Received:
+undefined
+
+ ❯ packages/contract/test/payment-checkout.test.ts:13:48
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 10 passed (11)
+   Start at  21:37:29
+   Duration  733ms (transform 333ms, setup 0ms, import 412ms, tests 36ms, environment 0ms)

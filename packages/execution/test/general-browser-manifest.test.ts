@@ -43,3 +43,9 @@ describe('general browser worker manifest hooks', () => {
     expect(buildAgentCommand({ ...launch, generalBrowser: undefined }, { TM8_AGENT_CMD: agentTool })).toBe(agentTool);
   });
 });
+
+it('simple-mode briefing describes the implemented approval, handoff, receipt and challenge path',()=>{
+ const simple=generalBrowserSurface({env:{TM8_BROWSER_SIMPLE:'1'},sessionId,ownerId,taskIds:[]})!;
+ for(const text of ['browser_payment','action=review','action=handoff','action=receipt','5-minute expiry','3DS/OTP/CAPTCHA','masked screenshot file','never auto-retry'])expect(simple.instructions).toContain(text);
+ expect(simple.instructions).not.toContain('submit/pay is disabled until a reviewed transaction transport exists');
+});

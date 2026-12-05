@@ -1,5 +1,23 @@
 {
-  "extends":"../../../../tsconfig.base.json",
-  "compilerOptions":{"rootDir":"../../../..","noEmit":true,"composite":false,"types":["node"],"lib":["ES2022","DOM","DOM.Iterable"]},
-  "include":["../../src/browser/simple-runtime.ts","../browser-simple-runtime.test.ts"]
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "../../../..",
+    "noEmit": true,
+    "composite": false,
+    "types": [
+      "node"
+    ],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ]
+  },
+  "include": [
+    "../../src/browser/simple-runtime.ts",
+    "../browser-simple-runtime.test.ts",
+    "../browser-payment*.test.ts",
+    "../../../server/test/browser/payment*.test.ts",
+    "../../../server/test/browser/capture-origin.test.ts"
+  ]
 }

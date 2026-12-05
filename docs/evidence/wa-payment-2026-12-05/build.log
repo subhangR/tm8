@@ -1,0 +1,1 @@
+$ tsc -b packages/browse packages/contract packages/jev packages/prompt packages/server packages/execution packages/cli packages/mcp tools/conformance && chmod +x packages/cli/dist/index.js packages/mcp/dist/cli.js && ln -sf index.js packages/cli/dist/tm8

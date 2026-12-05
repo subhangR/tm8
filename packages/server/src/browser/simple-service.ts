@@ -2,11 +2,12 @@
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import {PaymentHandoffs,type PaymentAsker} from './payment-service.js';
 
 export interface BrowserJobBinding {
   jobId:string; spaceId?:string; ownerId:string; chatId:string; replyTo:string; memberId:string; bridgeId?:string; taskId?:string;
 }
-interface Job { binding:BrowserJobBinding; bootId:string; state:'active'|'interrupted'|'notified'|'finished'; startedAt:number }
+interface Job { binding:BrowserJobBinding; bootId:string; state:'active'|'interrupted'|'notified'|'finished'; startedAt:number; paymentHandoff?:boolean }
 interface Input { captureKey:string; jobId:string; expiresAt:number; state:'open'|'submitted'|'taken'; value?:Buffer }
 export interface BrowserSimpleServiceOptions {
   file:string; captureOrigin?:string;
@@ -15,6 +16,7 @@ export interface BrowserSimpleServiceOptions {
   /** Must durably enqueue through an idempotent outbox, using key unchanged across retries. */
   notice(binding:BrowserJobBinding,text:string,key:string):Promise<void>;
   now?:()=>number;
+  payments?:PaymentAsker;
 }
 const digest=(id:string)=>createHash('sha256').update(id).digest('hex');
 const same=(a:BrowserJobBinding,b:BrowserJobBinding)=>a.spaceId===b.spaceId&&a.ownerId===b.ownerId&&a.chatId===b.chatId&&a.replyTo===b.replyTo&&a.memberId===b.memberId&&a.bridgeId===b.bridgeId&&a.taskId===b.taskId;
@@ -27,10 +29,12 @@ export class BrowserSimpleService {
   private readonly inputs=new Map<string,Input>();
   private readonly now:()=>number;
   private closed=false;
+  private readonly payments:PaymentHandoffs;
   private recovery?:Promise<void>;
   private readonly timer:NodeJS.Timeout;
   constructor(private readonly d:BrowserSimpleServiceOptions){
     this.now=d.now??Date.now;
+    this.payments=new PaymentHandoffs({asker:d.payments,now:this.now,allowed:b=>this.allowed(b),notice:d.notice,mark:b=>{const job=this.jobs.get(b.jobId);if(!job)throw refused();job.paymentHandoff=true;this.save();}});
     if(d.captureOrigin){const u=new URL(d.captureOrigin);if(u.protocol!=='https:'||u.origin!==d.captureOrigin||u.username||u.password)throw new Error('Invalid browser capture origin');}
     mkdirSync(dirname(d.file),{recursive:true,mode:0o700});
     this.jobs=new Map(existsSync(d.file)?JSON.parse(readFileSync(d.file,'utf8')) as Array<[string,Job]>:[]);
@@ -52,7 +56,10 @@ export class BrowserSimpleService {
     // A shared chat's unfinished task stays with its original requester, including across child processes.
     if([...this.jobs.values()].some(j=>j.state==='active'&&j.binding.chatId===binding.chatId&&j.binding.ownerId!==binding.ownerId))throw refused();
     if(this.jobs.size>=10000)throw new Error('Browser restart journal capacity reached');
-    this.jobs.set(binding.jobId,{binding:{...binding},bootId:this.bootId,state:'active',startedAt:this.now()});this.save();
+    // One active browser per chat: a replacement child invalidates the old capabilities even
+    // if the host process itself stayed up. Preserve its uncertain-payment notice for retry.
+    for(const job of this.jobs.values())if(job.state==='active'&&job.binding.chatId===binding.chatId){job.state='interrupted';job.bootId='browser-child-replaced';this.payments.forget(job.binding);}
+    this.jobs.set(binding.jobId,{binding:{...binding},bootId:this.bootId,state:'active',startedAt:this.now()});this.save();await this.recover();
   }
   async allowed(binding:BrowserJobBinding){
     const job=this.jobs.get(binding.jobId);
@@ -75,6 +82,7 @@ export class BrowserSimpleService {
   }
   async finish(binding:BrowserJobBinding){
     const job=this.jobs.get(binding.jobId);if(!job||!same(job.binding,binding))throw refused();
+    this.payments.forget(binding);
     for(const [key,input]of this.inputs)if(input.jobId===binding.jobId){input.value?.fill(0);this.inputs.delete(key);}
     // Cleanup must not acknowledge a restart notice that has not reached the outbox.
     if(job.bootId===this.bootId&&job.state==='active')job.state='finished';
@@ -113,19 +121,22 @@ export class BrowserSimpleService {
     this.inputs.delete(key);
     await this.d.notice(binding,`Private entry completed for browser task ${binding.taskId??binding.jobId}. The browser resumed; reread the page before continuing. No submission or payment was made.`,`browser-input:${binding.jobId}:${key}`);
   }
+  openPayment(b:BrowserJobBinding,checkout:unknown){return this.payments.open(b,checkout);}
+  releasePayment(b:BrowserJobBinding,id:string,checkout:unknown){return this.payments.release(b,id,checkout);}
+  paymentReceipt(b:BrowserJobBinding,id:string,checkout:unknown){return this.payments.receipt(b,id,checkout);}
   /** Call on boot and retry automatically. Enqueue and journal ack may crash in either order. */
   recover():Promise<void>{
     if(this.recovery)return this.recovery;
     this.recovery=(async()=>{
       for(const job of this.jobs.values()){
         if(job.bootId===this.bootId||(job.state==='notified'||job.state==='finished'))continue;
-        job.state='interrupted';this.save();
+        job.state='interrupted';this.payments.forget(job.binding);this.save();
         try{
-          await this.d.notice(job.binding,`Browser task ${job.binding.taskId??job.binding.jobId} in chat ${job.binding.chatId}, requested by message ${job.binding.replyTo}, was interrupted by a bridge/server/browser-host restart. Lost: tabs, cookies/login, unfinished input, private handoffs and element refs. Any previous external effect has unknown outcome; check before retrying. Consumed approval tokens stay spent.`,`browser-restart:${job.binding.jobId}`);
+          await this.d.notice(job.binding,`Browser task ${job.binding.taskId??job.binding.jobId} in chat ${job.binding.chatId}, requested by message ${job.binding.replyTo}, was interrupted by a bridge/server/browser-host restart or replacement browser child. Lost: tabs, cookies/login, unfinished input, private handoffs and element refs. Any previous external effect has unknown outcome; check before retrying. Consumed approval tokens stay spent.${job.paymentHandoff?' A payment link was handed off or delivery was uncertain: you may have been charged if you completed it. Verify the merchant checkout/order history, receipt and bank/PSP statement; never automatically retry a submit.':' This browser did not submit any payment.'}`,`browser-restart:${job.binding.jobId}`);
           job.state='notified';this.save();
         }catch{/* Keep metadata for retry, including a crash after successful enqueue. */}
       }
     })().finally(()=>{this.recovery=undefined;});return this.recovery;
   }
-  close(){this.closed=true;clearInterval(this.timer);for(const input of this.inputs.values())input.value?.fill(0);this.inputs.clear();}
+  close(){this.closed=true;clearInterval(this.timer);for(const input of this.inputs.values())input.value?.fill(0);this.inputs.clear();this.payments.close();}
 }

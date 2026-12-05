@@ -131,7 +131,7 @@ export function renderAsk(ask: AskRow, now: number = Date.now()): string {
   const mins = minutesLeft(ask.expiresAt, now);
   if (ask.kind === 'choice') {
     const lines = (ask.options ?? []).map((o, i) => `${i + 1}. ${oneLine(o.label, 120)}${o.detail ? ` — ${oneLine(o.detail, 200)}` : ''}`);
-    return [`❓ ${oneLine(ask.prompt, 500)}`, ...lines, `Reply to this message with the number (${mins} min).`].join('\n');
+    return [`❓ ${oneLine(ask.prompt, 1000)}`, ...lines, `Reply to this message with the number (${mins} min).`].join('\n');
   }
   if (ask.kind === 'approval') {
     const a = ask.action!;
