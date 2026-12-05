@@ -26,6 +26,7 @@ import {
 } from '../src/spawn/manifest.js';
 import type { SpawnContext, SpawnRequest } from '../src/spawn/types.js';
 import { DEFAULT_PROMPT_VERSION } from '@tm8/prompt';
+import { CODEX_EFFORTS, launchModel } from '@tm8/contract';
 
 function context(overrides: Partial<SpawnContext['teamMember']> = {}): SpawnContext {
   return {
@@ -601,6 +602,18 @@ describe('buildAgentCommand', () => {
       expect(command).toContain(`-c 'model_reasoning_effort="${reasoningEffort}"'`);
     },
   );
+
+  // GPT-6.1 Terra and GPT-6 Luna reach the terminal by their exact Codex slugs
+  // (the ids `codex debug models` lists on Codex 0.161.0), with the catalog's
+  // own effort stops — never `ultra`, which the catalog does not offer them.
+  it.each(['gpt-6.1-terra', 'gpt-6-luna'] as const)('launches %s in Codex by its exact id', (model) => {
+    expect(launchModel(model)).toMatchObject({ provider: 'openai', agentTool: 'codex', efforts: CODEX_EFFORTS });
+    expect(resolveLaunchConfig({ ...base, reasoningEffort: 'max' }, context({ model, agentTool: 'claude-code' }), {}))
+      .toMatchObject({ model, agentTool: 'codex', reasoningEffort: 'max' });
+    const command = buildAgentCommand({ ...launch, agentTool: 'codex', model, reasoningEffort: 'xhigh' }, {});
+    expect(command).toContain(`--model '${model}'`);
+    expect(command).toContain(`-c 'model_reasoning_effort="xhigh"'`);
+  });
 
   it('builds the exact Codex argv for every posture before shell joining', () => {
     const codexLaunch = { ...launch, agentTool: 'codex', model: 'gpt-5.6-sol' };
