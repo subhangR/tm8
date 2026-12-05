@@ -9,7 +9,7 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 | Owner | Stream | Task | Session |
 | --- | --- | --- | --- |
 | C0 | conversational layer (TOP PRIORITY) | `01a24533-dad4-7b33-895f-1103d0b4f86c`; fixes `01a2459e-c5da-7c9e-ae24-453005d886a6` | `01a24546-be74-753a-858c-424c81c06e21` live (#1535 merged 14:32 +04 as `1d9a6b599`; fixes in draft #1540 @`db3deb830`) |
-| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live; task blocked 4/5 (#1514 frozen @`28ceb0d79`, report `01a245cf`; waits on the A2-01 decision and the integration merge after #1537-#1539) |
+| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live; task blocked 4/5 (#1514 frozen @`28ceb0d79`, report `01a245cf`; head `ff141021a` since the 15:25 train merge, vault tree identical; waits on the A2-01 decision and the integration merge after #1537-#1539) |
 | A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | `01a24547-3ebe-76f1-a586-641fe210358d` done; task complete (final doc `01a24552` v5 at `28ceb0d79`) |
 | A3 | CI proposal + operator runbook | `01a24534-039f-706e-a3b9-c20079aac603` | `01a2454e-9606-7a65-a47a-7d47d8cc9dd0` done |
 | B1 | browse-safety design + threat model | `01a24533-ecfc-7646-9146-50420f47a65a` | `01a24547-5033-7cec-abd7-fd227f55bf0d` done (#1533 merged 14:01 +04) |
@@ -20,7 +20,7 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 | MOTHER | coordination, blockers, Steel evaluation | `01a24523-8578-7e03-9196-0780243c34f6` | `01a24523-8ab4-7081-a316-1d78e4bea187` |
 | XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | `01a24597-e9df-7134-ac3f-77cf3940cdfd` done; task complete 4/4 (verdict doc `01a245a2` v9 at `17d849c77`; raw evidence `760756884`) |
 
-Last updated by the mother: 2026-12-05 11:18Z.
+Last updated by the mother: 2026-12-05 11:49Z.
 
 ## (a) Brief v2, MSG 1 to MSG 16 (vault, Phase A)
 
@@ -139,7 +139,7 @@ Repair branch `tm8/vault-review-remediation-01a1fe01` @ `c2bf0a9dc` (24 commits 
 
 | ID | Item | Owner | Evidence | Status |
 | --- | --- | --- | --- | --- |
-| B-1 | #1514 head contains all 24 repair commits + current main, merge/fast-forward only | A1 | #1514 FROZEN @`28ceb0d79` (14:46 +04, A1 receipt doc `01a245cf`): the 24 repair commits, the 3 published follow-ups, A3 and #1513 (`05faad33a`) are ancestors; main up to `bfe967789` is merged (merges only, no force-push). Main after #1535 (`1d9a6b599`) is deferred to one A1 integration merge after #1537-#1539 (affected.sh conflict) | PARTIAL (frozen; current-main integration deferred) |
+| B-1 | #1514 head contains all 24 repair commits + current main, merge/fast-forward only | A1 | #1514 FROZEN @`28ceb0d79` (14:46 +04, A1 receipt doc `01a245cf`): the 24 repair commits, the 3 published follow-ups, A3 and #1513 (`05faad33a`) are ancestors; main up to `bfe967789` is merged (merges only, no force-push). At 15:25 +04 the main-checkout train merged main after #1535 (`1d9a6b599`) as `ff141021a`: bun.lock, `tools/ci/affected.sh` and its test resolved as unions; packages/vault, deploy, packages/server and packages/contract identical to `28ceb0d79`; every other changed path equals main (mother tree proof 15:49); CI 14/14 green (15:44 +04). One more integration merge follows #1537-#1539; the owner picks one writer (train or A1) | PARTIAL (contains main `1d9a6b599` at `ff141021a`; one more integration merge after #1537-#1539) |
 | B-2 | Frozen SHA + test report doc (vault 58 files, server, tm8-ui, contract, conformance, migrations 450/451 delta, typecheck) | A1 | frozen `28ceb0d79`; A1 receipt doc `01a245cf`: vault 2062/2062 in 76 files (not the brief's 58), 0 skips; UI 9710, CLI 2593, contract 684, capture page 81, conformance 14; broad server 2294 at `927b1383b` plus the fixed title test 5/5; typecheck and check:generated pass; migrations exactly 450 + 451 over main's 448 (384 files); CI 14/14. Mother checked the tree proof and the inventory sum; independent vault reruns at `28ceb0d79`: A2 2082 = 2062 + its 20 review-only probes (B-11c); XCHK 2062/2062 (Z-1) | CLOSED (A1 evidence; independent reruns: B-11c, Z-1) |
 | B-3 | Browser suite real count vs the brief's 29 | A1 | 29 = `browser.test.ts` 22 + `worker.test.ts` 6 + `broker-kill.test.ts` 1, of 78 browser cases in 8 files, 78/78 (receipt doc `01a245cf` § Browser count) | CLOSED |
 | B-4 | PR body says 'MSG 14 has 20 acceptance tests'; brief v2 has 18. Reconcile against plan doc `01a1fab7` §6 and fix the PR body | A1 | PR body at `28ceb0d79` no longer states a MSG 14 count (no 'MSG 14' or 'acceptance test' text, mother 14:55); it carries the SHA, repair list, test table and gates (receipt doc `01a245cf`) | CLOSED (claim removed) |
