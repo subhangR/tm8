@@ -26,7 +26,14 @@ no live input can select that exception. Local driver tests require that proxy.
 Chromium sandbox, blocked service workers/downloads/permissions, no inherited
 credentials, at most three pages and no captures. BrowserSessions enforces 20-minute
 hard/5-minute idle lifetimes, revokes network on teardown and blocks a worker after
-cleanup failure. This local driver proves fixture behavior, not host isolation.
+cleanup failure. Its mocked tests cover fixture behavior. The sandboxed cached-
+Chromium fixture attempt on this host at e890993a7 refused with
+`isolation_unavailable` during launch (one failed test, zero passed). No
+unsandboxed retry was attempted; real-browser lifecycle and isolation proof
+remain BLOCKED-EXT (host root). The coordinator confirmed that this host's
+AppArmor restriction on unprivileged user namespaces prevents the required
+Chromium sandbox from starting. The launch refusal is evidence of failing
+closed, not a successful browser lifecycle or isolation test.
 
 `ContainerDriver` requires a preloaded pinned image, reviewed seccomp profile,
 operator-attested proxy-only internal network, private worker pipe and independent
