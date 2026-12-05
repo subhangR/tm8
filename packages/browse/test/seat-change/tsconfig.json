@@ -9,5 +9,5 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "paths": { "@tm8/contract": ["packages/browse/test/seat-change/contract.ts"] }
   },
-  "include": ["../../src/seat-change/**/*.ts", "../../fixtures/seat-change/**/*.ts", "./adapter.test.ts"]
+  "include": ["../../src/seat-change/**/*.ts", "../../fixtures/seat-change/**/*.ts", "./*.test.ts"]
 }
