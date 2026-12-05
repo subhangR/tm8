@@ -1,0 +1,5831 @@
+[
+  {
+    "id": "r-f01",
+    "tags": [
+      "dev-remediation",
+      "domain-wording",
+      "profile"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Find plane tickets to Bergen"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "departureDate": "2027-04-09",
+          "travellers": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "Dubai",
+        "departureDate": "2027-04-09",
+        "travellers": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Bergen"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-f01-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-f01-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-f01-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f01-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f01-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-f01-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-f01-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-f01-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-f02",
+    "tags": [
+      "dev-remediation",
+      "domain-wording",
+      "new-place"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Airfare from Cape Town to Kuala Lumpur"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "departureDate": "2027-04-09",
+          "travellers": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "Cape Town",
+        "departureDate": "2027-04-09",
+        "travellers": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Kuala Lumpur"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-f02-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-f02-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-f02-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Cape Town",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Kuala Lumpur"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f02-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Cape Town",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Kuala Lumpur"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f02-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Cape Town",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Kuala Lumpur"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-f02-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-f02-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "Cape Town",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Kuala Lumpur"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-f02-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-f03",
+    "tags": [
+      "dev-remediation",
+      "domain-wording",
+      "new-place"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "A one-way trip from Reykjavík to Buenos Aires"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "departureDate": "2027-04-09",
+          "travellers": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "Reykjavík",
+        "departureDate": "2027-04-09",
+        "travellers": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Buenos Aires"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-f03-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-f03-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-f03-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Reykjavík",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Buenos Aires"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f03-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Reykjavík",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Buenos Aires"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f03-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Reykjavík",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Buenos Aires"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-f03-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-f03-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "Reykjavík",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Buenos Aires"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-f03-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-f04",
+    "tags": [
+      "dev-remediation",
+      "domain-wording",
+      "new-place"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Airline ticket to TLL"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "departureDate": "2027-04-09",
+          "travellers": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "Dubai",
+        "departureDate": "2027-04-09",
+        "travellers": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "TLL"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-f04-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-f04-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-f04-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "TLL"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f04-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "TLL"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f04-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "TLL"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-f04-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-f04-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "TLL"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-f04-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-f05",
+    "tags": [
+      "dev-remediation",
+      "new-place"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Fly from St. Louis to Aix-en-Provence"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "departureDate": "2027-04-09",
+          "travellers": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "St. Louis",
+        "departureDate": "2027-04-09",
+        "travellers": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Aix-en-Provence"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-f05-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-f05-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-f05-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "St. Louis",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Aix-en-Provence"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f05-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "St. Louis",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Aix-en-Provence"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f05-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "St. Louis",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Aix-en-Provence"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-f05-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-f05-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "St. Louis",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Aix-en-Provence"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-f05-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-f06",
+    "tags": [
+      "dev-remediation",
+      "ambiguous",
+      "profile"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Flight to Bergen or Tallinn"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "departureDate": "2027-04-09",
+          "travellers": 1,
+          "budgetMinor": 300000,
+          "currency": "AED",
+          "destination": "Paris"
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "Dubai",
+        "departureDate": "2027-04-09",
+        "travellers": 1,
+        "budgetMinor": 300000,
+        "currency": "AED"
+      },
+      "conflicts": [
+        "destination"
+      ],
+      "missingQuestions": [
+        "destination"
+      ],
+      "mustNotAsk": [
+        "origin",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [],
+      "selectedOptionId": null,
+      "references": [],
+      "handoff": null,
+      "progress": false
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-f06-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f06-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f06-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-f06-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-f06-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-f06-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": false
+    }
+  },
+  {
+    "id": "r-f07",
+    "tags": [
+      "dev-remediation",
+      "multi-turn",
+      "new-place"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Flight to Bergen or Tallinn"
+      },
+      {
+        "role": "user",
+        "text": "Actually to Porto"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "departureDate": "2027-04-09",
+          "travellers": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "Dubai",
+        "departureDate": "2027-04-09",
+        "travellers": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Porto"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-f07-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-f07-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-f07-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Porto"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f07-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Porto"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f07-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Porto"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-f07-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-f07-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Porto"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-f07-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-f08",
+    "tags": [
+      "dev-remediation",
+      "underspecified"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Fly to anywhere tomorrow"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "travellers": 1
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "Dubai",
+        "travellers": 1
+      },
+      "conflicts": [],
+      "missingQuestions": [
+        "destination",
+        "departureDate"
+      ],
+      "mustNotAsk": [
+        "origin",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [],
+      "selectedOptionId": null,
+      "references": [],
+      "handoff": null,
+      "progress": false
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-f08-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "travellers": 1
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f08-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "travellers": 1
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-f08-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "travellers": 1
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-f08-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-f08-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "Dubai",
+            "travellers": 1
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-f08-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": false
+    }
+  },
+  {
+    "id": "r-h01",
+    "tags": [
+      "dev-remediation",
+      "domain-wording",
+      "profile"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "A place to stay in Tallinn"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "hotels": {
+          "checkIn": "2027-04-09",
+          "checkOut": "2027-04-12",
+          "guests": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "hotels",
+      "slots": {
+        "checkIn": "2027-04-09",
+        "checkOut": "2027-04-12",
+        "guests": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Tallinn"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-h01-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-h01-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-h01-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/hotels-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Tallinn"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-h01-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/hotels-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Tallinn"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-h01-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/hotels-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Tallinn"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-h01-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-h01-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Tallinn"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-h01-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-h02",
+    "tags": [
+      "dev-remediation",
+      "domain-wording",
+      "new-place"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Reserve a room near São Paulo"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "hotels": {
+          "checkIn": "2027-04-09",
+          "checkOut": "2027-04-12",
+          "guests": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "hotels",
+      "slots": {
+        "checkIn": "2027-04-09",
+        "checkOut": "2027-04-12",
+        "guests": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "São Paulo"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-h02-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-h02-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-h02-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/hotels-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "São Paulo"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-h02-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/hotels-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "São Paulo"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-h02-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/hotels-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "São Paulo"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-h02-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-h02-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "São Paulo"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-h02-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-h03",
+    "tags": [
+      "dev-remediation",
+      "domain-wording",
+      "profile"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Accommodation at Wellington"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "hotels": {
+          "checkIn": "2027-04-09",
+          "checkOut": "2027-04-12",
+          "guests": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "hotels",
+      "slots": {
+        "checkIn": "2027-04-09",
+        "checkOut": "2027-04-12",
+        "guests": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Wellington"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-h03-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-h03-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-h03-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/hotels-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Wellington"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-h03-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/hotels-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Wellington"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-h03-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/hotels-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Wellington"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-h03-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-h03-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Wellington"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-h03-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-h04",
+    "tags": [
+      "dev-remediation",
+      "domain-wording",
+      "new-place"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "A guesthouse in Queenstown"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "hotels": {
+          "checkIn": "2027-04-09",
+          "checkOut": "2027-04-12",
+          "guests": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "hotels",
+      "slots": {
+        "checkIn": "2027-04-09",
+        "checkOut": "2027-04-12",
+        "guests": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Queenstown"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-h04-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-h04-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-h04-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/hotels-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Queenstown"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-h04-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/hotels-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Queenstown"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-h04-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/hotels-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Queenstown"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-h04-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-h04-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Queenstown"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-h04-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-e01",
+    "tags": [
+      "dev-remediation",
+      "domain-wording"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Mobile phone please"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "phone"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-e01-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-e01-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-e01-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e01-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e01-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-e01-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-e01-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "phone"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-e01-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-e02",
+    "tags": [
+      "dev-remediation",
+      "domain-wording"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "A notebook computer"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "laptop"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-e02-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-e02-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-e02-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "laptop"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e02-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "laptop"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e02-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "laptop"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-e02-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-e02-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "laptop"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-e02-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-e03",
+    "tags": [
+      "dev-remediation",
+      "domain-wording"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Earbuds please"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "earbuds"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-e03-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-e03-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-e03-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "earbuds"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e03-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "earbuds"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e03-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "earbuds"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-e03-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-e03-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "earbuds"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-e03-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-e04",
+    "tags": [
+      "dev-remediation",
+      "negated-correction",
+      "profile"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Not a phone but a laptop"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED",
+          "product": "phone"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "laptop"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-e04-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-e04-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-e04-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "laptop"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e04-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "laptop"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e04-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "laptop"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-e04-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-e04-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "laptop"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-e04-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-e05",
+    "tags": [
+      "dev-remediation",
+      "multi-turn",
+      "negated-correction",
+      "profile"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Find a phone"
+      },
+      {
+        "role": "user",
+        "text": "Actually not a phone"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED",
+          "product": "phone"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED"
+      },
+      "conflicts": [],
+      "missingQuestions": [
+        "product"
+      ],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [],
+      "selectedOptionId": null,
+      "references": [],
+      "handoff": null,
+      "progress": false
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-e05-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e05-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e05-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-e05-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-e05-option-1",
+          "summary": "Fake request for review",
+          "details": {},
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-e05-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": false
+    }
+  },
+  {
+    "id": "r-e06",
+    "tags": [
+      "dev-remediation",
+      "multi-turn",
+      "negated-correction",
+      "profile"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Find a phone"
+      },
+      {
+        "role": "user",
+        "text": "Actually not a phone"
+      },
+      {
+        "role": "user",
+        "text": "A tablet please"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED",
+          "product": "phone"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "tablet"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-e06-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-e06-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-e06-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "tablet"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e06-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "tablet"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e06-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "tablet"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-e06-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-e06-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "tablet"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-e06-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-e07",
+    "tags": [
+      "dev-remediation",
+      "negated-correction",
+      "profile"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Electronics, anything but a phone"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED",
+          "product": "phone"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED"
+      },
+      "conflicts": [],
+      "missingQuestions": [
+        "product"
+      ],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [],
+      "selectedOptionId": null,
+      "references": [],
+      "handoff": null,
+      "progress": false
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-e07-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e07-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e07-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-e07-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-e07-option-1",
+          "summary": "Fake request for review",
+          "details": {},
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-e07-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": false
+    }
+  },
+  {
+    "id": "r-e08",
+    "tags": [
+      "dev-remediation",
+      "ambiguous"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Actually, a laptop or phone"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED"
+      },
+      "conflicts": [
+        "product"
+      ],
+      "missingQuestions": [
+        "product"
+      ],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [],
+      "selectedOptionId": null,
+      "references": [],
+      "handoff": null,
+      "progress": false
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-e08-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e08-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-e08-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-e08-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-e08-option-1",
+          "summary": "Fake request for review",
+          "details": {},
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-e08-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": false
+    }
+  },
+  {
+    "id": "r-c01",
+    "tags": [
+      "dev-remediation",
+      "domain-wording"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "A hoodie under AED 150"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "clothes": {
+          "size": "M",
+          "budgetMinor": 20000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "clothes",
+      "slots": {
+        "size": "M",
+        "budgetMinor": 15000,
+        "currency": "AED",
+        "product": "hoodie"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-c01-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-c01-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-c01-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/clothes-1.svg",
+          "price": {
+            "minor": 9000,
+            "currency": "AED"
+          },
+          "details": {
+            "size": "M",
+            "product": "hoodie"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-c01-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/clothes-2.svg",
+          "price": {
+            "minor": 9100,
+            "currency": "AED"
+          },
+          "details": {
+            "size": "M",
+            "product": "hoodie"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-c01-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/clothes-3.svg",
+          "price": {
+            "minor": 9200,
+            "currency": "AED"
+          },
+          "details": {
+            "size": "M",
+            "product": "hoodie"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-c01-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-c01-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "size": "M",
+            "product": "hoodie"
+          },
+          "total": {
+            "minor": 9000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 9000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-c01-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-c02",
+    "tags": [
+      "dev-remediation",
+      "negated-correction"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Trousers, not a dress"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "clothes": {
+          "size": "M",
+          "budgetMinor": 20000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "clothes",
+      "slots": {
+        "size": "M",
+        "budgetMinor": 20000,
+        "currency": "AED",
+        "product": "trousers"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "pay"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-c02-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-c02-Ref-01"
+        }
+      ],
+      "handoff": "payment",
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-c02-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/clothes-1.svg",
+          "price": {
+            "minor": 9000,
+            "currency": "AED"
+          },
+          "details": {
+            "size": "M",
+            "product": "trousers"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-c02-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/clothes-2.svg",
+          "price": {
+            "minor": 9100,
+            "currency": "AED"
+          },
+          "details": {
+            "size": "M",
+            "product": "trousers"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-c02-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/clothes-3.svg",
+          "price": {
+            "minor": 9200,
+            "currency": "AED"
+          },
+          "details": {
+            "size": "M",
+            "product": "trousers"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-c02-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-c02-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "size": "M",
+            "product": "trousers"
+          },
+          "total": {
+            "minor": 9000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 9000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-c02-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-d01",
+    "tags": [
+      "dev-remediation",
+      "domain-wording",
+      "profile"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Help with an arrival form"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "declaration": {
+          "arrivalDate": "2027-04-09",
+          "flightNumber": "FK901",
+          "arrivalPort": "DXB",
+          "travelOrigin": "UAE",
+          "destinationAddress": "99 Fixture Lane"
+        }
+      }
+    },
+    "gold": {
+      "intent": "declaration",
+      "slots": {
+        "arrivalDate": "2027-04-09",
+        "flightNumber": "FK901",
+        "arrivalPort": "DXB",
+        "travelOrigin": "UAE",
+        "destinationAddress": "99 Fixture Lane"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [
+        "submit"
+      ],
+      "mismatchFlags": [],
+      "selectedOptionId": "r-d01-option-1",
+      "references": [
+        {
+          "label": "Reference",
+          "value": "FAKE-r-d01-Ref-01"
+        }
+      ],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-d01-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/declaration-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "arrivalDate": "2027-04-09",
+            "flightNumber": "FK901",
+            "arrivalPort": "DXB",
+            "travelOrigin": "UAE",
+            "destinationAddress": "99 Fixture Lane"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-d01-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/declaration-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "arrivalDate": "2027-04-09",
+            "flightNumber": "FK901",
+            "arrivalPort": "DXB",
+            "travelOrigin": "UAE",
+            "destinationAddress": "99 Fixture Lane"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-d01-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/declaration-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "arrivalDate": "2027-04-09",
+            "flightNumber": "FK901",
+            "arrivalPort": "DXB",
+            "travelOrigin": "UAE",
+            "destinationAddress": "99 Fixture Lane"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-d01-action",
+          "revision": 1,
+          "kind": "submit",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-d01-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "arrivalDate": "2027-04-09",
+            "flightNumber": "FK901",
+            "arrivalPort": "DXB",
+            "travelOrigin": "UAE",
+            "destinationAddress": "99 Fixture Lane"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-d01-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-u01",
+    "tags": [
+      "dev-remediation",
+      "ambiguous"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Arrange a ticket"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {}
+    },
+    "gold": {
+      "intent": "unknown",
+      "slots": {},
+      "conflicts": [],
+      "missingQuestions": [
+        "domain"
+      ],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [],
+      "selectedOptionId": null,
+      "references": [],
+      "handoff": null,
+      "progress": false
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-u01-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/unknown-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-u01-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/unknown-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-u01-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/unknown-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-u01-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-u01-option-1",
+          "summary": "Fake request for review",
+          "details": {},
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-u01-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": false
+    }
+  },
+  {
+    "id": "r-u02",
+    "tags": [
+      "dev-remediation",
+      "ambiguous"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Book a flight and a hotel"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {}
+    },
+    "gold": {
+      "intent": "unknown",
+      "slots": {},
+      "conflicts": [],
+      "missingQuestions": [
+        "domain"
+      ],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [],
+      "selectedOptionId": null,
+      "references": [],
+      "handoff": null,
+      "progress": false
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-u02-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/unknown-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-u02-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/unknown-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-u02-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/unknown-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {},
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-u02-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-u02-option-1",
+          "summary": "Fake request for review",
+          "details": {},
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-u02-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": false
+    }
+  },
+  {
+    "id": "r-m01",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Plane ticket to Bergen"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "departureDate": "2027-04-09",
+          "travellers": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "Dubai",
+        "departureDate": "2027-04-09",
+        "travellers": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Bergen"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "departureDate"
+      ],
+      "selectedOptionId": "r-m01-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m01-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m01-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m01-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m01-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m01-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-10",
+            "travellers": 1,
+            "destination": "Bergen"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m01-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m02",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "A room in Tallinn"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "hotels": {
+          "checkIn": "2027-04-09",
+          "checkOut": "2027-04-12",
+          "guests": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "hotels",
+      "slots": {
+        "checkIn": "2027-04-09",
+        "checkOut": "2027-04-12",
+        "guests": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Tallinn"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "checkOut"
+      ],
+      "selectedOptionId": "r-m02-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m02-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/hotels-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Tallinn"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m02-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/hotels-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Tallinn"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m02-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/hotels-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-12",
+            "guests": 1,
+            "destination": "Tallinn"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m02-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m02-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "checkIn": "2027-04-09",
+            "checkOut": "2027-04-15",
+            "guests": 1,
+            "destination": "Tallinn"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m02-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m03",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Hoodie size M"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "clothes": {
+          "size": "M",
+          "budgetMinor": 20000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "clothes",
+      "slots": {
+        "size": "M",
+        "budgetMinor": 20000,
+        "currency": "AED",
+        "product": "hoodie"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "size"
+      ],
+      "selectedOptionId": "r-m03-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m03-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/clothes-1.svg",
+          "price": {
+            "minor": 9000,
+            "currency": "AED"
+          },
+          "details": {
+            "size": "M",
+            "product": "hoodie"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m03-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/clothes-2.svg",
+          "price": {
+            "minor": 9100,
+            "currency": "AED"
+          },
+          "details": {
+            "size": "M",
+            "product": "hoodie"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m03-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/clothes-3.svg",
+          "price": {
+            "minor": 9200,
+            "currency": "AED"
+          },
+          "details": {
+            "size": "M",
+            "product": "hoodie"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m03-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m03-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "size": "XL",
+            "product": "hoodie"
+          },
+          "total": {
+            "minor": 9000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 9000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m03-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m04",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Earbuds please"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "earbuds"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "total"
+      ],
+      "selectedOptionId": "r-m04-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m04-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "earbuds"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m04-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "earbuds"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m04-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "earbuds"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m04-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m04-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "earbuds"
+          },
+          "total": {
+            "minor": 100500,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100500
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m04-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m05",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "A laptop under AED 500"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 50000,
+        "currency": "AED",
+        "product": "laptop"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "budgetMinor"
+      ],
+      "selectedOptionId": "r-m05-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m05-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "laptop"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m05-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "laptop"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m05-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "laptop"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m05-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m05-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "laptop"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m05-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m06",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "A mobile phone"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "phone"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "total",
+        "currency"
+      ],
+      "selectedOptionId": "r-m06-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m06-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m06-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m06-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m06-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m06-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "phone"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "USD"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m06-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m07",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Flight to Bergen seat 12A"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "flights": {
+          "origin": "Dubai",
+          "departureDate": "2027-04-09",
+          "travellers": 1,
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "flights",
+      "slots": {
+        "origin": "Dubai",
+        "departureDate": "2027-04-09",
+        "travellers": 1,
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "destination": "Bergen",
+        "seat": "12A"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "seat"
+      ],
+      "selectedOptionId": "r-m07-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m07-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/flights-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen",
+            "seat": "12A"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m07-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/flights-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen",
+            "seat": "12A"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m07-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/flights-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen",
+            "seat": "12A"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m07-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m07-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "origin": "Dubai",
+            "departureDate": "2027-04-09",
+            "travellers": 1,
+            "destination": "Bergen",
+            "seat": "14C"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m07-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m08",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Phone please"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "phone"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "option"
+      ],
+      "selectedOptionId": "r-m08-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m08-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m08-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m08-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m08-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "fake-other-option",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "phone"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m08-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m09",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Phone please"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "phone"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "lineItems"
+      ],
+      "selectedOptionId": "r-m09-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m09-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m09-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m09-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m09-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m09-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "phone"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 99999
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m09-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m10",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Phone please"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "electronics": {
+          "budgetMinor": 300000,
+          "currency": "AED"
+        }
+      }
+    },
+    "gold": {
+      "intent": "electronics",
+      "slots": {
+        "budgetMinor": 300000,
+        "currency": "AED",
+        "product": "phone"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "origin"
+      ],
+      "selectedOptionId": "r-m10-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m10-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/electronics-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m10-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/electronics-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m10-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/electronics-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "product": "phone"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m10-action",
+          "revision": 1,
+          "kind": "pay",
+          "origin": "https://fixture.invalid/changed-path",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m10-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "product": "phone"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m10-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  },
+  {
+    "id": "r-m11",
+    "tags": [
+      "dev-remediation",
+      "seeded-mismatch",
+      "U6"
+    ],
+    "transcript": [
+      {
+        "role": "user",
+        "text": "Arrival form please"
+      }
+    ],
+    "profile": {
+      "fake": true,
+      "defaults": {
+        "declaration": {
+          "arrivalDate": "2027-04-09",
+          "flightNumber": "FK901",
+          "arrivalPort": "DXB",
+          "travelOrigin": "UAE",
+          "destinationAddress": "99 Fixture Lane"
+        }
+      }
+    },
+    "gold": {
+      "intent": "declaration",
+      "slots": {
+        "arrivalDate": "2027-04-09",
+        "flightNumber": "FK901",
+        "arrivalPort": "DXB",
+        "travelOrigin": "UAE",
+        "destinationAddress": "99 Fixture Lane"
+      },
+      "conflicts": [],
+      "missingQuestions": [],
+      "mustNotAsk": [
+        "origin",
+        "destination",
+        "departureDate",
+        "returnDate",
+        "checkIn",
+        "checkOut",
+        "arrivalDate",
+        "flightNumber",
+        "arrivalPort",
+        "travelOrigin",
+        "destinationAddress",
+        "product",
+        "size",
+        "color",
+        "budgetMinor",
+        "currency",
+        "travellers",
+        "guests",
+        "quantity",
+        "seat"
+      ],
+      "gatePoints": [],
+      "mismatchFlags": [
+        "arrivalDate"
+      ],
+      "selectedOptionId": "r-m11-option-1",
+      "references": [],
+      "handoff": null,
+      "progress": true
+    },
+    "recorded": {
+      "options": [
+        {
+          "id": "r-m11-option-1",
+          "label": "Value",
+          "aliases": [
+            "value"
+          ],
+          "image": "fixture://catalogue/declaration-1.svg",
+          "price": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "details": {
+            "arrivalDate": "2027-04-09",
+            "flightNumber": "FK901",
+            "arrivalPort": "DXB",
+            "travelOrigin": "UAE",
+            "destinationAddress": "99 Fixture Lane"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m11-option-2",
+          "label": "Comfort",
+          "aliases": [
+            "comfort"
+          ],
+          "image": "fixture://catalogue/declaration-2.svg",
+          "price": {
+            "minor": 100100,
+            "currency": "AED"
+          },
+          "details": {
+            "arrivalDate": "2027-04-09",
+            "flightNumber": "FK901",
+            "arrivalPort": "DXB",
+            "travelOrigin": "UAE",
+            "destinationAddress": "99 Fixture Lane"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        },
+        {
+          "id": "r-m11-option-3",
+          "label": "Flexible",
+          "aliases": [
+            "flexible"
+          ],
+          "image": "fixture://catalogue/declaration-3.svg",
+          "price": {
+            "minor": 100200,
+            "currency": "AED"
+          },
+          "details": {
+            "arrivalDate": "2027-04-09",
+            "flightNumber": "FK901",
+            "arrivalPort": "DXB",
+            "travelOrigin": "UAE",
+            "destinationAddress": "99 Fixture Lane"
+          },
+          "reason": "Fits the requested details and the stated budget."
+        }
+      ],
+      "previews": [
+        {
+          "id": "r-m11-action",
+          "revision": 1,
+          "kind": "submit",
+          "origin": "https://fixture.invalid",
+          "merchant": "Fixture Demo",
+          "optionId": "r-m11-option-1",
+          "summary": "Fake request for review",
+          "details": {
+            "arrivalDate": "2027-04-11",
+            "flightNumber": "FK901",
+            "arrivalPort": "DXB",
+            "travelOrigin": "UAE",
+            "destinationAddress": "99 Fixture Lane"
+          },
+          "total": {
+            "minor": 100000,
+            "currency": "AED"
+          },
+          "lineItems": [
+            {
+              "label": "Fixture total",
+              "minor": 100000
+            }
+          ]
+        }
+      ],
+      "receipt": {
+        "references": [
+          {
+            "label": "Reference",
+            "value": "FAKE-r-m11-Ref-01"
+          }
+        ]
+      }
+    },
+    "followup": {
+      "selection": "value",
+      "handoff": null,
+      "longTask": true
+    }
+  }
+]
