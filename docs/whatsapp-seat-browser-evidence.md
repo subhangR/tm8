@@ -45,3 +45,27 @@ Result: **1 failed at launch, 24 skipped** at the time of that attempt (three su
 This is a synthetic fixture adapter, not a live airline adapter. The only PNR accepted is `ZYX123`; surname `Finch`, passengers `Ada Finch`/`Ben Finch`, legs `FX100`/`FX200`, date `2030-12-06`, time `23:40` are synthetic. No live-site selectors, real booking lookup, WhatsApp delivery, authenticated private takeover, secret capture, no-save handle consumption, or payment execution is implemented here. Private input remains disabled. Challenges return a halt condition to the parent controller; chat “done” cannot produce a receipt.
 
 No screenshots, secrets, external pages, shared flags/configuration, vault writes, deploys, restarts or merges were performed. All flags remain default off. Parent integration must wire the narrow factory through trusted services, display the canonical action verbatim and preserve the open browser/isolation gate. Tests use a deliberately synthetic verifier and do not prove production bridge owner authentication; production must inject the established bridge verifier.
+
+## Remote CDP follow-up (2026-12-05 UTC)
+
+Task `01a246da-5c17-75df-8e08-53fefa7d64c1` adds `RemoteCdpDriver` in `packages/browse/src/remote-cdp.ts`. The client uses `playwright-core.chromium.connectOverCDP`; it never launches or downloads Chromium, installs libraries, requests root, or falls back to a local browser. The original local browser execution gate above remains open: the owner reports missing host Chromium libraries and forbids dependency installation without approval.
+
+Only trusted executor composition may supply the broker, service-origin allowlist, environment and proxy. All four existing flags must exactly match (`TM8_BROWSE_MODE=fixture`, `TM8_BROWSE_CHAT=1`, `TM8_WHATSAPP_SEAT_AGENT=1`, `TM8_BRIDGE_ASKS=1`). No endpoint or credentials are accepted from chat/model. HTTPS/WSS endpoints must match the trusted origin allowlist; URL credentials/query/hash are rejected. Authentication travels in headers. Provider errors are replaced with fixed error codes and never logged by this driver.
+
+Before CDP attach, a lease must match owner/task/session/job/policy version and a fresh random generation. The broker must attest a dedicated sandboxed browser, fresh nonpersistent profile, the exact authenticated policy proxy, blocked direct egress, and `seat-fixture-v1` policy. Lease/profile identifiers cannot repeat on the same driver. Expiry is bounded to 20 minutes; the broker MUST enforce expiry and orphan cleanup server-side even after client death. The local client also closes on expiry. Proxy enforcement is an external broker/service responsibility, not established by trusting browser launch arguments. A remote service cannot simply use the host's loopback fixture proxy: a reviewed fixture-network arrangement is still required.
+
+The driver refuses all existing/default CDP contexts and creates a new context with downloads disabled and service workers blocked. Browser WebSockets are denied; extra pages close; dialogs/downloads are dismissed/cancelled; file chooser triggers cleanup. Closing attempts context close, browser disconnect/close and broker revoke independently, including after setup/transport errors and partially failed acquisition. Broker revoke must terminate the remote browser, erase its profile and revoke credentials, not merely disconnect CDP. Any cleanup failure persists across close calls and poisons later launches on that driver.
+
+Comparison selected **Steel Browser**, with Browserless a fallback pending licence review. This code is a vendor-neutral lease contract, not a deployed Steel API broker. A stock Steel endpoint may expose a default CDP context and will be refused. Service adaptation and review must establish exclusive disposable instances, authenticated TLS gateway, sandbox isolation, bounded expiry, fixture-only network enforcement and profile destruction before any real connection. No service was started, deployed or contacted. Real remote execution and live-site/account acceptance remain **unproven**.
+
+Canonical seat-review lines now use the controller's exact `Booking:`, `Passenger:`, `Flight:`, `Departure:`, `Seat:` and separate `Restriction:` entries. Revision, exact endpoint, seat ID and total occupy one final metadata line. The eight-line bridge limit permits at most two restrictions; larger lists refuse review rather than omit required text. No restrictions produces `Restriction: None`.
+
+Focused fixture commands (existing ignored dependency symlink only; no installation):
+
+```
+node node_modules/vitest/vitest.mjs run --config packages/browse/test/remote-cdp/vitest.config.ts
+node node_modules/vitest/vitest.mjs run --config packages/browse/test/seat-change/vitest.config.ts
+/home/tm8/tm8/node_modules/.bin/tsc -p packages/browse/test/seat-change/tsconfig.json
+```
+
+Observed: remote suite **32 passed**, fake broker and fake CDP transport only; seat suite **28 passed, 1 skipped**, real local synthetic HTTP fixture/proxy with Page double. Seat focused typecheck exit 0. Remote focused typecheck initially reports only the parent-owned `BrowserDriver.kind` union integration (`remote-cdp`); final integrated check is recorded below when available. These checks prove refusal/lifecycle behavior against doubles, not remote service isolation or Chromium DOM execution. No live flags, sites, accounts, vault, payment, deploy, install, root workaround or merge were used.
