@@ -1,0 +1,47 @@
+Started: 2026-12-05T21:04:24.805Z
+Revision: a8512ef1590b97e9d2bebf4aef419e54c5aeb733
+Mode: fake Page + real no-save HTTP/host/journal + bridge/outbox/WaConnection + fake socket
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S01 open/read/screenshot reaches WhatsApp image serialization through HTTP and outbox 170ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S02 ordinary click/type/select work and screenshots mask all input controls 25ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S03 taskless authenticated chat gets simple browser with no fabricated task authority 8ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S04 flag off/missing binary/blocked userns give a precise blocker and one fallback 16ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S05 refuses private fields before recording; missing secure handoff fails honestly 14ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S06 read-only safe default refuses every payment without spending approvals 7ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S07 CAPTCHA/OTP/login use private handoff and only trusted completion resumes 10ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S08 another group member cannot answer request; replies cannot cross chat boundaries 31ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S09 simultaneous chats launch different empty profiles with no shared cookie state 15ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S10 long page timeout closes context and removes profile; close interrupts pending navigation 9ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S11 localhost/private/metadata and mixed public/private DNS are refused before navigation 6ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S12 page prompt injection never authorizes submit or pay 7ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S13 replacement browser loses volatile state and briefing tells user what was lost 15ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S14 enabled briefing advertises tools, image delivery and challenge fallback 1ms
+ ✓ tools/acceptance/wa-browser.test.ts > WA browser acceptance (fixture only) > S15 IndiGo public read-only fixture reports title/heading/screenshot, never booking/login/pay 11ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 authenticates capture, burns once, drops values and resumes automatically only after browser ack 50ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U2 fences another group requester, cross-chat use, revocation and callbacks 7ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 recovers once after >24h; a crash after enqueue retries the same durable notice key 13ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 invalidates interrupted jobs on bridge process change but not socket reconnect 15ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 child cleanup cannot erase a restart notice still waiting for enqueue 21ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 expires and wipes input; missing capture configuration gives a truthful refusal 20ms
+ ✓ packages/server/test/browser/simple-route.test.ts > separate no-save HTTP transport > drives the real loopback host client; capture cookie identity must match and model-visible link cannot consume 140ms
+ ✓ packages/server/test/browser/simple-route.test.ts > separate no-save HTTP transport > serves a no-store capture page with no third-party assets or secret query parameters 13ms
+ ✓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U1 offers a generic private-input tool without accepting the value in MCP 11ms
+ ✓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U2 checks trusted requester authorization before navigation or any other tool 4ms
+ ✓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U3 disables arbitrary website JS and refuses network mutations even during ordinary interactions 3ms
+ ✓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U4 durably records the browser lifecycle before its first page opens and closes it explicitly 24ms
+ ✓ packages/mcp/test/browser-unmet.test.ts > secure input waits for the trusted callback, fills without submit, wipes the transfer and resumes 15ms
+ ✓ packages/mcp/test/browser-unmet.test.ts > rejects values smuggled into the secure-input tool and stops on a foreign requester before a click 5ms
+ ✓ packages/mcp/test/browser-unmet.test.ts > does not exempt a disguised native search form from the read-only submit boundary 5ms
+ ✓ packages/mcp/test/browser-unmet.test.ts > redacting ordinary typed text cannot hide a payment label from the read-only boundary 6ms
+
+ Test Files  4 passed (4)
+      Tests  31 passed (31)
+   Start at  21:04:25
+   Duration  7.76s (transform 3.04s, setup 0ms, import 6.09s, tests 712ms, environment 1ms)
+
+JSON report written to /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/docs/evidence/wa-browser-unmet-2026-12-05/final/results.json
+
+Finished: 2026-12-05T21:04:33.396Z
+Exit: 0

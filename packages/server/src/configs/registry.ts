@@ -110,6 +110,9 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_ALLOWED_HOSTNAMES', group: 'Network & access', summary: 'Extra Host header names accepted (comma-separated).', default: null, definedIn: CONFIG },
   { name: 'TM8_ALLOWED_ORIGINS', group: 'Network & access', summary: 'Extra browser origins accepted (comma-separated).', default: null, definedIn: CONFIG },
   { name: 'TM8_NODE_MODE', group: 'Network & access', summary: 'single: a loopback caller is the owner. multi: everyone signs in.', default: 'single', definedIn: CONFIG },
+  { name: 'TM8_BROWSER_SIMPLE', group: 'Network & access', summary: 'Set to 1 for the sandboxed local browser in authenticated WhatsApp runtime chats. Requires the requester/restart host; website JavaScript and transactions are disabled. Legacy or unbound sessions refuse.', default: 'off', definedIn: 'packages/execution/src/spawn/general-browser.ts' },
+  { name: 'TM8_BROWSER_CAPTURE_ORIGIN', group: 'Network & access', summary: 'Optional no-save entry origin for the browser requester. Must exactly match the existing HTTPS TM8_PUBLIC_ORIGIN; otherwise capture remains unavailable. Requires a signed-in requester browser session.', default: null, definedIn: 'packages/server/src/main.ts' },
+  { name: 'TM8_BROWSER_EXECUTABLE_PATH', group: 'Network & access', summary: 'Optional absolute matching Chromium executable path for SIMPLE browser mode. Unset uses the pinned playwright-core executable path.', default: null, definedIn: 'packages/mcp/src/browser/simple-cli.ts' },
   { name: 'TM8_GENERAL_BROWSER_NODE_CONFIG', group: 'Network & access', summary: 'Absolute owner-only node config for the approved remote lease broker. Read only with both general browser flags on; broker credentials never enter agent descriptors.', default: null, definedIn: 'packages/server/src/bridges/general-browser-provider.ts', secret: true },
   { name: 'TM8_GENERAL_BROWSER', group: 'Network & access', summary: 'Set to 1 to permit the trusted remote browser capability provider. Requires the read-only flag and authenticated scoped configuration; no local Chromium fallback.', default: 'off', definedIn: 'packages/execution/src/spawn/general-browser.ts' },
   { name: 'TM8_GENERAL_BROWSER_READONLY', group: 'Network & access', summary: 'Set to 1 with TM8_GENERAL_BROWSER for approved public HTTPS navigation, snapshots and screenshots. Input and mutation tools remain unavailable.', default: 'off', definedIn: 'packages/execution/src/spawn/general-browser.ts' },
@@ -277,6 +280,8 @@ export const CLI_ENV: readonly EnvKnob[] = [
  * completeness test accepts a read of one of these without a registry entry.
  */
 export const NOT_CONFIG_ENV: Readonly<Record<string, string>> = {
+  TM8_BROWSER_HOST_URL: 'private loopback requester/restart endpoint supplied by the authenticated browser launcher, not a node setting',
+  TM8_BROWSER_HOST_TOKEN: 'scoped runtime bearer supplied by the authenticated browser launcher; never a user-facing configuration value',
   TM8_BROWSER_CONFIG_PATH: 'private config file path issued by the trusted browser launch provider',
   TM8_BROWSER_CONFIG_SHA256: 'config byte digest pinned by the trusted browser launch provider',
   TM8_BROWSER_TASK_ID: 'exact graph task bound by the trusted browser launch provider',

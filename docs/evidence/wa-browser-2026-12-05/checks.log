@@ -1,0 +1,84 @@
+Collected: 2026-12-05T20:07:09.024533+00:00
+All commands used local cached dependencies, no installs.
+
+MCP full suite: exit 0
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247c5-16f1-7cb9-b545-1bea1a7191ec/packages/mcp
+
+
+ Test Files  16 passed (16)
+      Tests  166 passed | 1 skipped (167)
+   Start at  20:05:34
+   Duration  11.96s (transform 5.66s, setup 0ms, import 16.03s, tests 2.89s, environment 3ms)
+
+
+
+Execution browser/manifest: exit 0
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247c5-16f1-7cb9-b545-1bea1a7191ec/packages/execution
+
+
+ Test Files  3 passed (3)
+      Tests  30 passed (30)
+   Start at  20:02:04
+   Duration  5.39s (transform 5.80s, setup 0ms, import 8.06s, tests 117ms, environment 1ms)
+
+
+
+Server browser/provider/chat/registry: exit 0
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247c5-16f1-7cb9-b545-1bea1a7191ec/packages/server
+
+
+ Test Files  4 passed (4)
+      Tests  252 passed (252)
+   Start at  20:02:39
+   Duration  7.18s (transform 8.69s, setup 0ms, import 12.21s, tests 1.00s, environment 1ms)
+
+
+
+Browse full suite: exit 0
+
+ RUN  v4.1.10 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247c5-16f1-7cb9-b545-1bea1a7191ec/packages/browse
+
+
+ Test Files  21 passed | 2 skipped (23)
+      Tests  358 passed | 3 skipped (361)
+   Start at  20:02:58
+   Duration  12.72s (transform 3.56s, setup 0ms, import 13.80s, tests 5.60s, environment 5ms)
+
+
+
+Browse-chat full suite: exit 0
+47ms]
+(pass) TM-LEAK: fake secret transcript and screenshot suppression > B4-LOG-001 secret input OTP: 123456 never appears in emitted plans or requirements [0.45ms]
+(pass) TM-LEAK: fake secret transcript and screenshot suppression > B4-LOG-002 initial page secret/screenshot-looking content never becomes a chat image [0.80ms]
+(pass) TM-LEAK / TM-JOB: malformed browser output fails closed > B4-LOG-001 hostile option label cannot leak a fake secret to a message plan [0.74ms]
+(pass) TM-LEAK / TM-JOB: malformed browser output fails closed > B4-LOG-001 hostile option reason cannot leak a fake secret to a message plan [0.43ms]
+(pass) TM-LEAK / TM-JOB: malformed browser output fails closed > B4-LOG-001 hostile option image cannot leak a fake secret to a message plan [0.39ms]
+(pass) TM-LEAK / TM-JOB: malformed browser output fails closed > B4-JOB-001 empty option/preview fixtures cannot dispatch an action [1.10ms]
+
+test/independent-seat/controller.test.ts:
+(pass) independent controller boundary review > initial request rejects private input before inspection [0.66ms]
+(pass) independent controller boundary review > cancel during pending inspection blocks delayed selection [0.45ms]
+(pass) independent controller boundary review > terminal cleanup releases booking request values [2.44ms]
+(pass) independent controller boundary review > cancellation during payment handoff preserves action uncertainty [1.84ms]
+
+ 189 pass
+ 0 fail
+ 1092 expect() calls
+Ran 189 tests across 7 files. [735.00ms]
+
+
+Core build: exit 0
+
+
+MCP test typecheck: exit 0
+
+
+WhatsApp typecheck: exit 0
+
+
+Standalone WhatsApp tests: exit 0; 230 passed / 0 failed / 0 skipped; ran at 2026-12-05T20:01Z (node:test TAP).
+
+Cross-component acceptance typecheck: exit 0 (standalone WA-compatible noUncheckedIndexedAccess setting).

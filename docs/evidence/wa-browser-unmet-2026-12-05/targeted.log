@@ -1,0 +1,8 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+
+ Test Files  23 passed (23)
+      Tests  237 passed | 1 skipped (238)
+   Start at  20:56:34
+   Duration  15.96s (transform 10.60s, setup 0ms, import 23.14s, tests 2.88s, environment 4ms)

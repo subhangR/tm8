@@ -623,6 +623,22 @@ describe('the outbox (§2.3, §2.7, ac1, ac4, ac5)', () => {
     expect(f2.map(f => f.frame['conversationId'])).not.toContain(STRANGER);
   });
 
+  it('browser restart notice retries a rate-limit refusal on the same message and refuses retargeted destinations', async () => {
+    await owner('delete from public.bridge_outbox where connection_id=$1',[connection]);
+    for(let i=0;i<30;i++)await enqueue(gaming,'member');
+    const r=await inbound(frame({conversationId:GROUP_B,body:'/help'}),true);
+    const args=[gaming,chatB,'Browser task interrupted. Lost tabs and input.',r.messageId,`browser-restart:${randomUUID()}`];
+    const first=await worker<{messageId:string;delivery:{status:string}}>('internal.browser_post_notice',args);
+    expect(first.delivery.status).toBe('refused');
+    await owner('delete from public.bridge_outbox where connection_id=$1',[connection]);
+    const second=await worker<{messageId:string;delivery:{status:string}}>('internal.browser_post_notice',args);
+    const third=await worker<{messageId:string;delivery:{status:string}}>('internal.browser_post_notice',args);
+    expect(second.messageId).toBe(first.messageId);expect(third.messageId).toBe(first.messageId);expect(second.delivery.status).toBe('pending');
+    const rows=await owner<{n:number}>('select count(*)::int as n from public.bridge_outbox where message_id=$1',[first.messageId]);expect(rows[0]!.n).toBe(1);
+    await expect(worker('internal.browser_post_notice',[gaming,chatA,'Wrong chat',r.messageId,`browser-restart:${randomUUID()}`])).rejects.toThrow();
+    await owner('delete from public.bridge_outbox where connection_id=$1',[connection]);
+  });
+
   it('a notice is authored by the bridge, signed tm8:, idempotent on its key', async () => {
     const r = await inbound(frame({ body: '/help' }), true);
     const first = await worker<{ messageId: string; delivery: { status: string } }>('internal.bridge_post_notice',

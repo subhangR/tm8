@@ -71,6 +71,8 @@ export interface BridgeRuntimeRouteOptions {
   /** Optional default-off browser routing, admitted only from a committed inbound message. */
   readonly browserConversations?: () => BridgeBrowserConversations | undefined;
   readonly connectionAuth?: BridgeConnectionAuthPort;
+  /** Verified process nonce distinguishes a reconnect from a connector restart. */
+  readonly browserRuntimeHello?: (runtimeId:string,bootId:string,connectionIds:string[])=>Promise<void>;
   /** Delivers a stored inbound message to its session target and its directed workers (413 §5). */
   readonly deliver?: (messageId: string) => Promise<unknown>;
   /**
@@ -239,6 +241,7 @@ async function handle(
       const hello = frame as unknown as HelloFrame;
       const raw = await o.db.rpc<{ connections: { connectionId: string; allowlist: HelloReply['connections'][number]['allowlist'] }[] }>(
         claims, 'bridge_runtime_hello', [JSON.stringify(hello)]);
+      if(hello.provider==='whatsapp'&&typeof hello.bootId==='string'&&/^[a-f0-9-]{36}$/i.test(hello.bootId))await o.browserRuntimeHello?.(hello.runtimeId,hello.bootId,raw.connections.map(c=>c.connectionId));
       o.hub.noteHello(hello.runtimeId, hello.provider, hello.version, hello.capabilities);
       const connections = await Promise.all(raw.connections.map(async (c) => ({
         connectionId: c.connectionId, stateKey: await o.hub.stateKey(c.connectionId), allowlist: c.allowlist,

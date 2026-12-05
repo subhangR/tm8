@@ -1,0 +1,45 @@
+TAP version 13
+# Subtest: outbound guard (D28)
+    # Subtest: text delivery reuses one provider message id after a connector process restart
+    not ok 1 - text delivery reuses one provider message id after a connector process restart
+      ---
+      duration_ms: 79.493604
+      type: 'test'
+      location: '/home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/integrations/whatsapp-bridge/test/runtime.test.ts:430:3'
+      failureType: 'testCodeFailure'
+      error: |-
+        The input did not match the regular expression /^3EB0[A-F0-9]+$/. Input:
+
+        ''
+
+      code: 'ERR_ASSERTION'
+      name: 'AssertionError'
+      expected:
+      actual: ''
+      operator: 'match'
+      stack: |-
+        TestContext.<anonymous> (/home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/integrations/whatsapp-bridge/test/runtime.test.ts:435:52)
+        async Test.run (node:internal/test_runner/test:1054:7)
+        async Promise.all (index 1)
+        async Suite.run (node:internal/test_runner/test:1442:7)
+        async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+      ...
+    1..1
+not ok 1 - outbound guard (D28)
+  ---
+  duration_ms: 81.608628
+  type: 'suite'
+  location: '/home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/integrations/whatsapp-bridge/test/runtime.test.ts:398:1'
+  failureType: 'subtestsFailed'
+  error: '1 subtest failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+1..1
+# tests 1
+# suites 1
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1672.200916

@@ -1,0 +1,39 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ ↓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U1 offers a generic private-input tool without accepting the value in MCP
+ ↓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U2 checks trusted requester authorization before navigation or any other tool
+ ↓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U3 disables arbitrary website JS and refuses network mutations even during ordinary interactions
+ ↓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U4 durably records the browser lifecycle before its first page opens and closes it explicitly
+ ↓ packages/mcp/test/browser-unmet.test.ts > secure input waits for the trusted callback, fills without submit, wipes the transfer and resumes
+ ↓ packages/mcp/test/browser-unmet.test.ts > rejects values smuggled into the secure-input tool and stops on a foreign requester before a click
+ ↓ packages/mcp/test/browser-unmet.test.ts > does not exempt a disguised native search form from the read-only submit boundary
+ × packages/mcp/test/browser-unmet.test.ts > redacting ordinary typed text cannot hide a payment label from the read-only boundary 67ms
+   → expected undefined to be true // Object.is equality
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/mcp/test/browser-unmet.test.ts > redacting ordinary typed text cannot hide a payment label from the read-only boundary
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ packages/mcp/test/browser-unmet.test.ts:71:75
+     69|   const f=fixture();const runtime=await createSimpleBrowserRuntime(f.o…
+     70|   await runtime.callTool('browser_type',{target:'e1',text:'Pay now'});
+     71|   expect((await runtime.callTool('browser_click',{target:'e3'})).isErr…
+       |                                                                           ^
+     72| });
+     73|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 7 skipped (8)
+   Start at  20:55:54
+   Duration  3.90s (transform 2.50s, setup 0ms, import 3.56s, tests 70ms, environment 0ms)

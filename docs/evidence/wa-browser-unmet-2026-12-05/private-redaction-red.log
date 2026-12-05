@@ -1,0 +1,33 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ ↓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U1 offers a generic private-input tool without accepting the value in MCP
+ ↓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U2 checks trusted requester authorization before navigation or any other tool
+ ↓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U3 disables arbitrary website JS and refuses network mutations even during ordinary interactions
+ ↓ packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U4 durably records the browser lifecycle before its first page opens and closes it explicitly
+ × packages/mcp/test/browser-unmet.test.ts > secure input waits for the trusted callback, fills without submit, wipes the transfer and resumes 55ms
+   → expected undefined to be true // Object.is equality
+ ↓ packages/mcp/test/browser-unmet.test.ts > rejects values smuggled into the secure-input tool and stops on a foreign requester before a click
+ ↓ packages/mcp/test/browser-unmet.test.ts > does not exempt a disguised native search form from the read-only submit boundary
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/mcp/test/browser-unmet.test.ts > secure input waits for the trusted callback, fills without submit, wipes the transfer and resumes
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ packages/mcp/test/browser-unmet.test.ts:49:75
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 6 skipped (7)
+   Start at  20:55:19
+   Duration  3.48s (transform 2.16s, setup 0ms, import 3.16s, tests 58ms, environment 0ms)
