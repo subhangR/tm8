@@ -68,7 +68,7 @@ export async function createSeatFixtureBrowser(options: SeatFixtureOptions): Pro
     if (!seat || !seat.available || seat.position !== 'window') throw Error('seat_unavailable');
     const { seats: _, ...booking } = result.booking;
     return { booking, seat, action: { taskId: scope.taskId, kind: seat.amountMinor === 0 ? 'check_in' : 'pay', origin: SEAT_ORIGIN, label: seat.amountMinor === 0 ? 'Confirm seat' : 'Pay', amountMinor: seat.amountMinor, currency: seat.currency, summaryLines: [
-      `PNR ${booking.pnr}`, `Passenger ${booking.passenger}`, `Leg ${booking.leg}`, `${booking.departureDate} ${booking.departureTime}`, `Seat ${seat.label} (${seat.id})`, ...seat.restrictions.map(v => `Restriction ${v}`), `Total ${seat.currency} ${seat.amountMinor} minor units`, 'POST /commit', `Revision ${d.revision}`,
+      `Booking: ${booking.pnr}`, `Passenger: ${booking.passenger}`, `Flight: ${booking.leg}`, `Departure: ${booking.departureDate} ${booking.departureTime}`, `Seat: ${seat.label}`, `Seat ID: ${seat.id}`, ...seat.restrictions.map(v => `Restriction: ${v}`), `Total ${seat.currency} ${seat.amountMinor} minor units`, 'POST /commit', `Revision ${d.revision}`,
     ] } };
   }
   return {

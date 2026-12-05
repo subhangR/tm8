@@ -63,6 +63,7 @@ describe('seat adapter, HTTP fixture with Page double',()=>{
   it('requires canonical approval, consumes once, exact receipt is read-only',async()=>{
     const {port,fixture,calls}=await setup(); const review=await port.review(request,'12A');
     expect(review.action).toMatchObject({kind:'check_in',origin:SEAT_ORIGIN,amountMinor:0,currency:'INR'});
+    expect(review.action.summaryLines).toEqual(expect.arrayContaining(['Booking: ZYX123', 'Passenger: Ada Finch', 'Flight: FX100', 'Departure: 2030-12-06 23:40', 'Seat: 12A', 'Restriction: No extra legroom']));
     expect(await port.receipt(review)).toBeNull(); expect(fixture.state.attempts).toBe(0);
     await port.confirmFree(review,grant(review)); expect(calls()).toBe(1); expect(fixture.state.effects).toBe(1);
     expect(await port.receipt(review)).toEqual({pnr:'ZYX123',passenger:'Ada Finch',leg:'FX100',seat:'12A',references:[{label:'Fixture reference',value:'Fx-Receipt-aB09'}]});
