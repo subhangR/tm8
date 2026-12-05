@@ -49,7 +49,7 @@ import {
   whatsappText,
   type Command,
 } from './text.js'
-import { briefMainChat, briefSession, envelope, rebriefTokenFile } from './briefing.js'
+import { briefMainChat, briefSession, envelope, rebriefReminders, rebriefTokenFile } from './briefing.js'
 import { readTokenFile, tokenFilePath, writeTokenFile } from './tokens.js'
 import { NoneTranscriber, TooLongError, transcribeTimeoutMs, type Transcriber } from './transcribe.js'
 
@@ -867,6 +867,7 @@ export class Bridge {
         await c.port.post(ch.mainChatId, briefMainChat({ cfg: this.cfg, ch, name, tokenFile: this.tokenFileFor(name), chatId: ch.mainChatId }), crypto.randomUUID())
         this.store.markBriefed(name)
         this.markTokenFile(name)
+        this.markRemindersBrief(name)
         this.log(`[main] ${ch.id}: using configured main chat ${ch.mainChatId} as ${name}`)
         return
       }
@@ -926,6 +927,7 @@ export class Bridge {
       this.store.addToken(hashToken(token), p.name, ch.id)
       this.store.markBriefed(p.name)
       this.markTokenFile(p.name)
+      this.markRemindersBrief(p.name)
       this.store.setMainChat(ch.id, chatId, p.name)
       this.store.db.prepare(`DELETE FROM kv WHERE k = ?`).run(pendingKey)
     })()
@@ -964,6 +966,32 @@ export class Bridge {
   /** The name was briefed with a token file (so it never needs the token-file rotation). */
   private markTokenFile(name: string) {
     this.store.setKv(`token-file:${name}`, new Date(this.now()).toISOString())
+  }
+
+  /** The name was briefed with RULE 3 (following up, and the ask ledger), so it never needs that rebrief. */
+  private markRemindersBrief(name: string) {
+    this.store.setKv(`brief-reminders:${name}`, new Date(this.now()).toISOString())
+  }
+
+  /**
+   * Names briefed before RULE 3 (448) were told only to wait for a message and know nothing of the ask ledger, so they
+   * tell the group they cannot follow up on their own. Post the update once per live name; a failed post is tried again
+   * next poll. Returns the names re-briefed.
+   */
+  async rebriefFollowUp(ch: ChannelConfig): Promise<string[]> {
+    const done: string[] = []
+    for (const n of this.store.namesIn(ch.id)) {
+      if (n.status !== 'live' || !n.briefed_at || this.store.getKv(`brief-reminders:${n.name}`)) continue
+      await this.tm8For(ch).post(
+        n.entity_id,
+        rebriefReminders({ cfg: this.cfg, ch, name: n.name, main: n.kind === 'chat' }),
+        crypto.randomUUID(),
+      )
+      this.markRemindersBrief(n.name)
+      this.log(`[names] re-briefed ${n.name} with RULE 3 (following up, and the ask ledger)`)
+      done.push(n.name)
+    }
+    return done
   }
 
   /**
@@ -1040,6 +1068,7 @@ export class Bridge {
         await this.ensureMainChat(ch)
         const mainFailed = this.channelPoll.get(ch.id)
         await this.rotatePostedTokens(ch)
+        await this.rebriefFollowUp(ch)
         const main = this.mainName(ch)
         for (const ep of this.store.epochs(ch.id)) {
           const ctx = await c.port.context(ep.chat_id)
@@ -1110,6 +1139,7 @@ export class Bridge {
       await this.tm8For(ch).post(n.entity_id, briefSession({ cfg: this.cfg, ch, name: n, tokenFile: this.tokenFileFor(n.name) }), crypto.randomUUID())
       this.store.markBriefed(n.name)
       this.markTokenFile(n.name)
+      this.markRemindersBrief(n.name)
       this.log(`[names] briefed ${n.name}`)
     } catch (e) {
       this.store.revokeTokens(n.name)
