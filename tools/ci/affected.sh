@@ -67,6 +67,8 @@ declare -A MODULE_OF=(
   [packages/integrations]=small
   [packages/contract]=small
   [packages/jev]=small
+  # Browse selects the small lane; its package suite awaits workflow scope (X2).
+  [packages/browse]=small
   [tools/conformance]=small
   # mcp, prompt, pty-protocol: src-only suites, run inside test-small (CI split W3). The
   # closure still runs over the PACKAGE, so their dependents are unchanged by this label.

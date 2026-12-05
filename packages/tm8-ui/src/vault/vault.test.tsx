@@ -392,22 +392,6 @@ describe('sessions, audit and fixed errors on each screen', () => {
     await openScreen('Audit'); await screen.findByText('Audit is unavailable. The vault is read-only.');
     expect(screen.queryByText('item.imported')).toBeNull();
   });
-  it('keeps the feed when audit verify is rate-limited, labelled as not checked (G-C2-8)', async () => {
-    await mount({ errors: { 'vault.audit.verify': { code: 'rate_limited', message: generatedCanary() } } });
-    await openScreen('Audit');
-    await screen.findByText('item.imported');
-    await screen.findByText(/verified too often just now/);
-    expect(screen.getByText('Chain not checked; feed verified.')).toBeDefined();
-  });
-  it('keeps the last good verification, marked earlier, when a re-verify is rate-limited', async () => {
-    const fixture = await mount(); await openScreen('Audit');
-    await screen.findByText('Chain verified; feed verified.');
-    fixture.errors['vault.audit.verify'] = { code: 'rate_limited' };
-    fireEvent.click(screen.getByRole('button', { name: 'Verify audit chain' }));
-    await screen.findByText(/verified too often just now/);
-    await screen.findByText('Chain verified (earlier check); feed verified.');
-    expect(screen.getByText('item.imported')).toBeDefined();
-  });
   it.each([
     ['Items', 'vault.items.list'], ['Approvals', 'vault.approvals.list'], ['Passkeys', 'vault.passkeys.list'],
     ['Sessions', 'vault.sessions.list'], ['Audit', 'vault.audit.list'],

@@ -1,3 +1,4 @@
+import { browseRoute, isBrowsePath } from '../browse/routes.js';
 /**
  * The request pipeline — the frame every W2 handler runs inside.
  *
@@ -335,6 +336,8 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
 
       const decision = checkTransport(method, req.headers, config);
       if (decision.refusal) throw fail(decision.refusal.code, decision.refusal.message);
+
+      if (isBrowsePath(pathname)) { browseRoute(req, res); return; }
 
       if (pathname === '/health') {
         // Unenveloped on purpose: `/health` is not a catalog operation, so it

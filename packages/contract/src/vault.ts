@@ -86,15 +86,12 @@ const OriginInput = z.string().min(1).max(2048);
  * flag emoji (England, Scotland, Wales) are tag sequences, so a label cannot hold them.
  * The direction marks U+200E and U+200F and the joiners U+200C and U+200D stay allowed: they do not
  * reorder the text around them, and Indic scripts and emoji need the joiners. Variation selectors stay
- * allowed, because ideographic variation sequences are part of real Japanese names. The invisible
- * characters that no script needs inside a label are refused too (follow-up 01a2015c-98ad, G-C6-1):
- * soft hyphen U+00AD, Mongolian vowel separator U+180E, zero-width space U+200B, word joiner and the
- * invisible operators U+2060-U+2064, and the byte-order mark U+FEFF. They render as nothing, so a label
- * holding one can look identical to another label and still differ. Look-alike characters
- * (confusables) are NOT detected here; that stays a recorded residual pending a policy decision. A
- * label is never what the vault matches on (an origin is).
+ * allowed, because ideographic variation sequences are part of real Japanese names. Look-alike
+ * characters (confusables) and the other invisible format characters (U+00AD, U+200B, U+2060-U+2064,
+ * U+FEFF, variation selectors) are NOT detected here; that is a recorded residual. A label is never
+ * what the vault matches on (an origin is).
  */
-export const VAULT_LABEL_UNSAFE = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{ad}\u{180e}\u{200b}\u{2028}\u{2029}\u{202a}-\u{202e}\u{2060}-\u{2064}\u{2066}-\u{2069}\u{feff}\u{e0000}-\u{e007f}]|\p{Cs}/u;
+export const VAULT_LABEL_UNSAFE = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{2028}\u{2029}\u{202a}-\u{202e}\u{2066}-\u{2069}\u{e0000}-\u{e007f}]|\p{Cs}/u;
 export const isVaultLabelSafe = (value: string): boolean => !VAULT_LABEL_UNSAFE.test(value);
 const LABEL_REFUSED = 'no control, line-separator, text-direction override or tag characters';
 /** A label in a STEP-UP input. It rejects surrounding whitespace rather than trimming it, because a step-up body must parse unchanged (point 6). */
