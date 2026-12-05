@@ -300,3 +300,5 @@ revoke all on function public.bridge_asks_expire() from public;
 grant execute on function public.bridge_asks_expire() to tm8_app;
 
 reset role;
+
+analyze public.bridge_asks;
