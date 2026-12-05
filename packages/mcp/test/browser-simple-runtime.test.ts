@@ -69,6 +69,11 @@ describe('simple per-session runtime',()=>{
     const allowed=await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fake'}});expect(allowed.isError).not.toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);expect(consume).toHaveBeenCalledTimes(1);
     expect((await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fake'}})).isError).toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);await runtime.close();
   });
+  it('refuses action when the fresh review fails instead of using a previous ordinary label',async()=>{
+    const f=fixture();const button=f.make('button','Continue');const runtime=await navigate(f);
+    button.node.getAttribute=(key:string)=>key==='aria-label'?'Pay now':null;f.page.title=async()=>{throw new Error('observation unavailable');};
+    expect(JSON.stringify(await runtime.callTool('browser_click',{target:'e5'}))).toContain('review_unavailable');expect(button.click).not.toHaveBeenCalled();await runtime.close();
+  });
   it('gates implicit Enter submissions and refuses page changes during approval consumption',async()=>{
     const f=fixture();f.pay.node.isConnected=false;const runtime=await navigate(f);
     expect((await runtime.callTool('browser_type',{target:'e1',text:'ordinary value',submit:true})).isError).toBe(true);expect(f.search.press).not.toHaveBeenCalled();await runtime.close();

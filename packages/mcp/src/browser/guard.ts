@@ -320,6 +320,7 @@ export class BrowserGuard {
     classify: () => { kind: GatedKind | null; label: string },
   ): Promise<void> {
     const fresh = await this.upstream.callTool('browser_snapshot', {});
+    if(this.options.strictTargets&&(fresh.isError||snapshotOf(textOf(fresh))===undefined))throw new GuardRefusal('review_unavailable','A fresh page snapshot is required before this action');
     const pageText = this.learnFrom(fresh);
     if(this.options.strictTargets && record.tool==='browser_click') {
       const target=String(record.args.target??'');
