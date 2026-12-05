@@ -1,8 +1,8 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { ActionLogRecord, Scope } from "./contract.js";
 import { correlation } from "./canonical.js";
-import { idSchema, parse, scopeSchema } from "./schema.js";
+import { canonicalUrl, idSchema, parse, scopeSchema } from "./schema.js";
 import { refuse } from "./errors.js";
 export const reasonSchema = z.enum([
   "outside_task",
@@ -79,9 +79,20 @@ export class MemoryAuditSink implements AuditSink {
     return structuredClone(this.#records);
   }
 }
+/** Best-effort content defense in depth; live adapters must still mint/verify opaque references. */
+function secretShapedReference(value: string): boolean {
+  return (
+    /password|passwd|secret|canary|(?:^|[_:.-])(?:otp|cvv|cvc|api[_-]?key|access[_-]?token)(?:$|[_:.-])/i.test(
+      value,
+    ) ||
+    /(?:\d[._:-]?){12,}\d/.test(value) ||
+    /^\d{4,}$/.test(value)
+  );
+}
 export class ActionLog {
   #sequence = 0;
   #key = randomBytes(32);
+  #correlations = new Set<string>();
   constructor(
     private scope: Scope,
     private sink: AuditSink,
@@ -89,20 +100,63 @@ export class ActionLog {
     private now = Date.now,
   ) {
     parse(scopeSchema, scope);
+    if (
+      [
+        scope.ownerId,
+        scope.taskId,
+        scope.sessionId,
+        scope.jobId,
+        String(scope.policyVersion),
+      ].some(secretShapedReference)
+    )
+      refuse("audit_unavailable");
+    this.scope = structuredClone(scope);
   }
   correlate(hash: `sha256:${string}` | string): string {
-    return correlation(hash, this.#key);
+    const value = correlation(hash, this.#key);
+    this.#correlations.add(value);
+    return value;
+  }
+  #reference(value: string): string {
+    return secretShapedReference(value)
+      ? "ref:" +
+          createHmac("sha256", this.#key)
+            .update("tm8.browse.audit.reference.v1\n")
+            .update(value)
+            .digest("hex")
+      : value;
+  }
+  #origin(value: string | null): string | null {
+    if (!value || !this.approvedOrigin(value) || secretShapedReference(value))
+      return null;
+    try {
+      const parsed = canonicalUrl(value, value.startsWith("http:"));
+      return parsed.origin === value ? value : null;
+    } catch {
+      return null;
+    }
   }
   append(input: AuditEvent): void {
     try {
       const event = parse(eventSchema, input);
       // Never retain attacker-controlled paths, subdomains or raw error messages.
-      const origin =
-        event.origin && this.approvedOrigin(event.origin) ? event.origin : null;
-      if (origin && new URL(origin).origin !== origin)
-        refuse("audit_unavailable");
+      const origin = this.#origin(event.origin);
       const record: ActionLogRecord = {
         ...event,
+        operationId: this.#reference(event.operationId),
+        decisionId:
+          event.decisionId === null ? null : this.#reference(event.decisionId),
+        approvalId:
+          event.approvalId === null ? null : this.#reference(event.approvalId),
+        bindingRef:
+          event.bindingRef === null ? null : this.#reference(event.bindingRef),
+        fieldRefs: event.fieldRefs.map((ref) => this.#reference(ref)),
+        evidenceRefs: event.evidenceRefs.map((ref) => this.#reference(ref)),
+        intentCorrelation:
+          event.intentCorrelation !== null &&
+          this.#correlations.has(event.intentCorrelation)
+            ? event.intentCorrelation
+            : null,
         origin,
         schemaVersion: 1,
         eventId: randomUUID(),
