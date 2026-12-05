@@ -22,7 +22,8 @@
     "playwright-core": "1.58.2",
     "tinyglobby": "^0.2.17",
     "undici": "^7.29.1",
-    "@tm8/integrations": "workspace:*"
+    "@tm8/integrations": "workspace:*",
+    "@tm8/browse": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

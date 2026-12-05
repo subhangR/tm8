@@ -35,6 +35,10 @@ export interface RemoteBrowserRuntimeOptions {
   publicEgressEnforced: true;
   connect?: (url: string, options: { headers: Record<string, string>; timeout: number }) => Promise<RemoteConnection>;
 }
+/** Shared guarded surface for trusted local and CDP transports. */
+export type ReadonlyBrowserRuntimeOptions = Omit<RemoteBrowserRuntimeOptions, 'endpoint' | 'connect'> & {
+  createContext(): Promise<{ context: RemoteContext; close(): Promise<void> }>;
+};
 const names = ['browser_navigate', 'browser_snapshot', 'browser_take_screenshot', 'browser_close'];
 const failure = (): McpToolResult => ({ isError: true, content: [{ type: 'text', text: 'Remote browser refused or unavailable' }] });
 function publicOrigin(raw: string): string {
@@ -44,9 +48,9 @@ function publicOrigin(raw: string): string {
     || /\.(?:localhost|local|internal|test|invalid)$/i.test(u.hostname)) throw new Error('Invalid public origin');
   return u.origin;
 }
-export async function createRemoteBrowserRuntime(options: RemoteBrowserRuntimeOptions): Promise<UpstreamMcp & { close(): Promise<void> }> {
+export async function createReadonlyBrowserRuntime(options: ReadonlyBrowserRuntimeOptions): Promise<UpstreamMcp & { close(): Promise<void> }> {
   let context: RemoteContext | undefined;
-  let connection: RemoteConnection | undefined;
+  let dispose: (() => Promise<void>) | undefined;
   let closing: Promise<void> | undefined;
   let closed = false;
   let tail = Promise.resolve();
@@ -61,7 +65,7 @@ export async function createRemoteBrowserRuntime(options: RemoteBrowserRuntimeOp
       let failed = false;
       try { await context?.close(); } catch { failed = true; }
       // connectOverCDP Browser.close disconnects this connection after owned context cleanup.
-      try { await connection?.close(); } catch { failed = true; }
+      try { await dispose?.(); } catch { failed = true; }
       if (failed) throw new Error('Remote browser cleanup unavailable');
     })();
     return closing;
@@ -69,20 +73,9 @@ export async function createRemoteBrowserRuntime(options: RemoteBrowserRuntimeOp
   try {
     if (!binding.ownerId || !binding.sessionId || binding.taskId !== options.policy.taskId
       || options.publicEgressEnforced !== true || options.policy.storageStatePath || options.policy.allowDataUrls || !origins.size || !await active()) throw new Error();
-    const endpoint = new URL(options.endpoint.url);
-    if (!['https:', 'wss:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash
-      || !options.endpoint.allowedOrigins.includes(endpoint.origin)
-      || Object.entries(options.endpoint.headers).some(([k,v]) => !k || !v || /[\r\n]/.test(k + v))) throw new Error();
-    const connect = options.connect ?? (async (url, opts) => {
-      // Existing dependency only: never install browsers or launch a local fallback.
-      const moduleName = 'playwright-core';
-      const { chromium } = await import(moduleName);
-      return chromium.connectOverCDP(url, opts);
-    });
-    const browser = connection = await connect(endpoint.href, { headers: { ...options.endpoint.headers }, timeout: 15000 });
-    // Stock Steel exposes a default context. Never inspect, reuse or close it.
-    const owned: RemoteContext = await browser.newContext({ acceptDownloads: false, serviceWorkers: 'block', permissions: [], javaScriptEnabled: false });
-    context = owned;
+    const lease = await options.createContext();
+    dispose = lease.close;
+    const owned = context = lease.context;
     const allowed = (raw: string) => {
       try { const u = new URL(raw); return !u.username && !u.password && !u.search && !u.hash && origins.has(u.origin); } catch { return false; }
     };
@@ -142,4 +135,28 @@ export async function createRemoteBrowserRuntime(options: RemoteBrowserRuntimeOp
     await close().catch(() => {});
     throw new Error('Remote browser unavailable');
   }
+}
+
+/** Remote alternative: validation and disposal happen before shared tool admission. */
+export async function createRemoteBrowserRuntime(options: RemoteBrowserRuntimeOptions): Promise<UpstreamMcp & { close(): Promise<void> }> {
+  return createReadonlyBrowserRuntime({ ...options, async createContext() {
+    const endpoint = new URL(options.endpoint.url);
+    if (!['https:', 'wss:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash
+      || !options.endpoint.allowedOrigins.includes(endpoint.origin)
+      || Object.entries(options.endpoint.headers).some(([k,v]) => !k || !v || /[\r\n]/.test(k + v))) throw new Error();
+    const connect = options.connect ?? (async (url, opts) => {
+      const moduleName = 'playwright-core';
+      const { chromium } = await import(moduleName);
+      return chromium.connectOverCDP(url, opts);
+    });
+    const connection = await connect(endpoint.href, { headers: { ...options.endpoint.headers }, timeout: 15000 });
+    try {
+      // Never inspect or reuse the service default context.
+      const context = await connection.newContext({ acceptDownloads: false, serviceWorkers: 'block', permissions: [], javaScriptEnabled: false });
+      return { context, close: () => connection.close() };
+    } catch {
+      await connection.close().catch(() => {});
+      throw new Error('Remote browser unavailable');
+    }
+  }});
 }

@@ -119,6 +119,7 @@
         "tm8-mcp": "./dist/cli.js",
       },
       "dependencies": {
+        "@tm8/browse": "workspace:*",
         "@tm8/contract": "workspace:*",
         "@tm8/integrations": "workspace:*",
         "playwright-core": "1.58.2",

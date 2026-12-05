@@ -69,3 +69,9 @@ node node_modules/vitest/vitest.mjs run --config packages/browse/test/seat-chang
 ```
 
 Observed: remote suite **32 passed**, fake broker and fake CDP transport only; seat suite **27 passed, 1 skipped**, real local synthetic HTTP fixture/proxy with Page double. Seat focused typecheck exit 0. Remote focused typecheck exit 0 using the parent-owned `BrowserDriver.kind` union (`remote-cdp`) from `feat/whatsapp-seat-agent`; the union change belongs to parent integration. These checks prove refusal/lifecycle behavior against doubles, not remote service isolation or Chromium DOM execution. No live flags, sites, accounts, vault, payment, deploy, install, root workaround or merge were used.
+
+## Local general-runtime follow-up (2026-12-05)
+
+Tharak requested guarded local Chromium as the default, with remote CDP retained explicitly. The existing local launcher remains sandboxed (`chromiumSandbox:true`), fresh-profile-only and authenticated-proxy-only. Its separate public-readonly mode checks both general flags and disables JavaScript. The shared general guard still refuses input, accounts and mutation calls.
+
+A second actual launch attempt before any navigation returned `isolation_unavailable`; no sandbox bypass or install was attempted. Pinned Playwright1.58.2 expects a missing `chromium-1208` binary. An existing `chromium-1234` cache entry is a different browser revision; `ldd` reports missing ATK/AT-SPI, CUPS, ALSA, GBM, Cairo/Pango and X11 libraries. Successful local browser execution and version compatibility are unproven. The one owner command and separate user-namespace prerequisite are in general-browser-runtime.md. No real booking or payment was touched.

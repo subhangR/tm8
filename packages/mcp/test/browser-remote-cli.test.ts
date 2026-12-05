@@ -9,7 +9,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir,{recursive:true,f
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(),'remote-config-test-')); dirs.push(dir);
   const binding = {taskId:'task-12345',sessionId:'session-12345',ownerId:'owner-12345'};
-  const config: RemoteLaunchConfig = {binding,expiresAt:new Date(Date.now()+600_000).toISOString(),endpoint:{url:'wss://browser.example/cdp',headers:{Authorization:'synthetic-only'},allowedOrigins:['wss://browser.example']},publicOrigins:['https://example.com'],publicEgressEnforced:true,authorization:{url:'https://browser.example/authorize',headers:{Authorization:'synthetic-only'}}};
+  const config: RemoteLaunchConfig = {transport:'remote',binding,expiresAt:new Date(Date.now()+600_000).toISOString(),endpoint:{url:'wss://browser.example/cdp',headers:{Authorization:'synthetic-only'},allowedOrigins:['wss://browser.example']},publicOrigins:['https://example.com'],publicEgressEnforced:true,authorization:{url:'https://browser.example/authorize',headers:{Authorization:'synthetic-only'}}};
   const path=join(dir,'config.json'); const text=JSON.stringify(config); writeFileSync(path,text,{mode:0o600});
   const env={TM8_BROWSER_ALLOWED_HOSTS:JSON.stringify(['example.com']),TM8_GENERAL_BROWSER:'1',TM8_GENERAL_BROWSER_READONLY:'1',TM8_BROWSER_CONFIG_PATH:path,TM8_BROWSER_CONFIG_SHA256:createHash('sha256').update(text).digest('hex'),TM8_BROWSER_TASK_ID:binding.taskId,TM8_BROWSER_SESSION_ID:binding.sessionId,TM8_BROWSER_OWNER_ID:binding.ownerId};
   return {dir,path,env,config};
@@ -22,6 +22,15 @@ describe('trusted remote launch boundary',() => {
     expect(() => readRemoteLaunchConfig({...f.env,TM8_BROWSER_ALLOWED_HOSTS:JSON.stringify(['other.example'])})).toThrow(/blocked/);
     chmodSync(f.path,0o644); expect(() => readRemoteLaunchConfig(f.env)).toThrow(/blocked/);
     chmodSync(f.path,0o600); writeFileSync(f.path,'{}'); expect(() => readRemoteLaunchConfig(f.env)).toThrow(/blocked/);
+  });
+  it('defaults to local only with a protected authenticated proxy configuration',() => {
+    const f=fixture(); delete f.config.transport;
+    const save=()=>{const text=JSON.stringify(f.config);writeFileSync(f.path,text);f.env.TM8_BROWSER_CONFIG_SHA256=createHash('sha256').update(text).digest('hex');};
+    save(); expect(()=>readRemoteLaunchConfig(f.env)).toThrow(/blocked/);
+    f.config.local={proxyServer:'http://user:synthetic@127.0.0.1:43210'};save();expect(readRemoteLaunchConfig(f.env).transport).toBeUndefined();
+    for(const proxyServer of ['http://127.0.0.1:43210','http://user:synthetic@other.example:43210']) {
+      f.config.local={proxyServer};save();expect(()=>readRemoteLaunchConfig(f.env)).toThrow(/blocked/);
+    }
   });
   it('rejects symlinks, expiration and external authorization endpoints',() => {
     const f=fixture(); symlinkSync(f.path,join(f.dir,'link'));

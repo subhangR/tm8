@@ -304,6 +304,13 @@ async function inbound(
   // and is never a new turn: no command, no routing, no wake, no delivery.
   if ((frame.edit !== undefined && frame.edit !== null) || frame.deleted === true) {
     const changed = await o.db.rpc<InboundResult>(claims, 'bridge_runtime_inbound_change', [JSON.stringify(frame)]);
+    if (privateInput.hidden && changed.status === 'edited' && changed.bridgeId && changed.messageId) {
+      void postBridgeNotice(o.db, { bridgeId: changed.bridgeId,
+        text: PRIVATE_INPUT_NOTICE + ' Your original message may still exist with your chat provider.',
+        replyToMessageId: changed.messageId,
+        idempotencyKey: `private-input:${changed.messageId}:edit:${frame.edit?.editedAt ?? 0}`,
+      }).catch(() => o.log?.('[bridges] private-input notice failed'));
+    }
     if (guarded && guarded.kinds.length > 0 && changed.status === 'edited') {
       pasteNotice(o, changed, guarded.kinds, `${frame.externalMessageId}:edit:${frame.edit?.editedAt ?? 0}`);
     }

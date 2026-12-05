@@ -4,6 +4,7 @@ import { openSync, closeSync, fstatSync, readFileSync, constants } from 'node:fs
 import { isAbsolute } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { BridgeCliApprovalVerifier } from './bridge-verifier.js';
+import { createLocalBrowserRuntime } from './local-runtime.js';
 import { createRemoteBrowserRuntime, type RemoteBrowserBinding, type RemoteBrowserRuntimeOptions } from './remote-runtime.js';
 import { hostAllowed, normalisePolicy } from './policy.js';
 import { serveGuardStdio } from './server.js';
@@ -14,6 +15,9 @@ import { join } from 'node:path';
 
 export interface RemoteLaunchConfig {
   binding: RemoteBrowserBinding;
+  /** Absent means guarded local; remote must be explicitly selected. */
+  transport?: 'local' | 'remote';
+  local?: { proxyServer: string; executablePath?: string; scratchRoot?: string };
   expiresAt: string;
   endpoint: RemoteBrowserRuntimeOptions['endpoint'];
   publicOrigins: string[];
@@ -48,6 +52,14 @@ export function readRemoteLaunchConfig(env: NodeJS.ProcessEnv, now = Date.now())
     if (!Array.isArray(hosts) || hosts.some(h => typeof h !== 'string')) throw blocked();
     const hostPolicy = normalisePolicy({taskId:b.taskId,allowedHosts:hosts});
     if (config.publicOrigins.some(raw => !hostAllowed(new URL(raw).hostname,hostPolicy.allowedHosts))) throw blocked();
+    if (config.transport !== undefined && !['local','remote'].includes(config.transport)) throw blocked();
+    if (config.transport !== 'remote') {
+      const proxy = new URL(config.local?.proxyServer ?? '');
+      if (proxy.protocol !== 'http:' || proxy.hostname !== '127.0.0.1' || !proxy.port || !proxy.username || !proxy.password
+        || proxy.pathname !== '/' || proxy.search || proxy.hash
+        || (config.local?.executablePath !== undefined && !isAbsolute(config.local.executablePath))
+        || (config.local?.scratchRoot !== undefined && !isAbsolute(config.local.scratchRoot))) throw blocked();
+    }
     const endpoint = new URL(config.endpoint.url), auth = new URL(config.authorization.url);
     const endpointHttpsOrigin = endpoint.origin.replace(/^wss:/, 'https:');
     if (!['https:','wss:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash
@@ -85,11 +97,14 @@ export async function serveRemoteBrowser(env: NodeJS.ProcessEnv, input: Readable
   const config = readRemoteLaunchConfig(env);
   const policy = normalisePolicy({ taskId:config.binding.taskId, allowedHosts:config.publicOrigins.map(raw => new URL(raw).hostname) });
   const recorder = new StepRecorder(mkdtempSync(join(tmpdir(),'tm8-remote-browser-')));
-  const runtime = await createRemoteBrowserRuntime({
-    env, binding:config.binding, policy, recorder, endpoint:config.endpoint,
+  const common = {
+    env, binding:config.binding, policy, recorder,
     publicOrigins:config.publicOrigins, publicEgressEnforced:config.publicEgressEnforced,
     authorizeBinding:remoteBindingAuthorizer(env,config), verifier:new BridgeCliApprovalVerifier(config.binding.taskId),
-  });
+  };
+  const runtime = config.transport === 'remote'
+    ? await createRemoteBrowserRuntime({...common,endpoint:config.endpoint})
+    : await createLocalBrowserRuntime({...common,...config.local!});
   try { await serveGuardStdio(runtime,input,output); }
   finally { await runtime.close(); }
 }

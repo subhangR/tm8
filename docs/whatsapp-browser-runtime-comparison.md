@@ -1,3 +1,5 @@
+> Owner update (2026-12-05 20:37): Tharak selected guarded **local Chromium as the default**, retaining this remote Steel/CDP comparison as an alternative. See [current runtime and prerequisites](general-browser-runtime.md). The local launcher still fails on this host: pinned browser revision is absent and another cached binary lacks libraries. No successful browser proof or real seat flow is claimed. The comparison below records the earlier remote decision and remains useful if the local prerequisites cannot be cleared.
+
 # WhatsApp browser runtime: revised committed comparison
 
 Checked **2026-12-05 UTC**. Revision task `01a246d9-e265-7b44-bc1c-e18cc40cf135`. This supersedes the local Chromium recommendation in `df2ce744a` / PR #1546. Tharak reports missing `libatk`/`libgbm` prevent production Chromium launch; system dependency installation requires owner approval and is outside this work. Research used official public documentation. No candidate was installed, launched or benchmarked; no real accounts or bookings were accessed.

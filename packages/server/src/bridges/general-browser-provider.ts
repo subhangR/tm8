@@ -10,12 +10,13 @@ import type { Db, DbClaims } from '../db/types.js';
 
 interface Binding { ownerId:string; sessionId:string; taskId:string }
 interface LeaseConfig {
-  binding:Binding; expiresAt:string;
+  binding:Binding; expiresAt:string; transport?:'local'|'remote';
+  local?:{proxyServer:string;executablePath?:string;scratchRoot?:string};
   endpoint:{url:string;headers:Record<string,string>;allowedOrigins:string[]};
   authorization:{url:string;headers:Record<string,string>};
   publicOrigins:string[]; publicEgressEnforced:true;
 }
-interface NodeConfig { brokerUrl:string; brokerHeaders:Record<string,string>; serviceOrigins:string[]; publicOrigins:string[] }
+interface NodeConfig { transport?:'local'|'remote'; brokerUrl:string; brokerHeaders:Record<string,string>; serviceOrigins:string[]; publicOrigins:string[] }
 interface Lease { config:Pick<GeneralBrowserSurfaceInput,'env'|'binding'|'configPath'|'configSha256'>; release():Promise<void>; revalidate():Promise<void> }
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const refused=()=>new Error('General browser blocked: approved lease service or task authorization unavailable');
@@ -33,6 +34,7 @@ async function readNodeConfig(path:string):Promise<NodeConfig> {
   try {
     const s=await fd.stat();if(!s.isFile()||s.size>16384||(s.mode&0o077)!==0||s.uid!==process.getuid?.())throw refused();
     const c=JSON.parse(await fd.readFile('utf8')) as NodeConfig;
+    if(c.transport!==undefined&&!['local','remote'].includes(c.transport))throw refused();
     tls(c.brokerUrl);if(!headers(c.brokerHeaders)||!Array.isArray(c.serviceOrigins)||!c.serviceOrigins.length)throw refused();
     c.serviceOrigins=c.serviceOrigins.map(raw=>{const u=new URL(raw);if(!['https:','wss:'].includes(u.protocol)||u.origin!==raw||u.username||u.password)throw refused();return u.origin;});
     c.publicOrigins=origins(c.publicOrigins);return c;
@@ -79,15 +81,28 @@ export async function createConfiguredGeneralBrowserProviders(options:{env:NodeJ
         if(released)return;if(inFlight)return inFlight;
         inFlight=(async()=>{
           // Burn the local capability before independent remote revoke. Failure stays retryable.
-          await localRoot.release();
-          const result=await jsonRequest(request,node.brokerUrl,node.brokerHeaders,{operation:'revoke',leaseId,...(binding?{binding}:{})}) as {ok?:boolean};
-          if(result.ok!==true)throw refused();released=true;clearTimeout(timer);leases.delete(leaseId);
+          let failed=false;
+          try { await localRoot.release(); } catch { failed=true; }
+          try {
+            const result=await jsonRequest(request,node.brokerUrl,node.brokerHeaders,{operation:'revoke',leaseId,...(binding?{binding}:{})}) as {ok?:boolean};
+            if(result.ok!==true)failed=true;
+          } catch { failed=true; }
+          if(failed)throw refused();
+          released=true;clearTimeout(timer);leases.delete(leaseId);
         })().finally(()=>{inFlight=undefined;});return inFlight;
       };
       leases.set(leaseId,{sessionId,release});
       try {
-        const response=await jsonRequest(request,node.brokerUrl,node.brokerHeaders,{operation:'acquire',leaseId,source:{ownerId:claims.identityId,spaceId,sessionId,taskIds:tasks},publicOrigins:node.publicOrigins,ttlSeconds:1200}) as {leaseId?:string;config?:LeaseConfig};
+        const response=await jsonRequest(request,node.brokerUrl,node.brokerHeaders,{operation:'acquire',leaseId,source:{ownerId:claims.identityId,spaceId,sessionId,taskIds:tasks},transport:node.transport??'local',publicOrigins:node.publicOrigins,ttlSeconds:1200}) as {leaseId?:string;config?:LeaseConfig};
         const c=response.config;binding=c?.binding;
+        if(c) {
+          if((c.transport??'local')!==(node.transport??'local'))throw refused();
+          if(c.transport!=='remote') {
+            const proxy=new URL(c.local?.proxyServer??'');
+            if(proxy.protocol!=='http:'||proxy.hostname!=='127.0.0.1'||!proxy.port||!proxy.username||!proxy.password||proxy.pathname!=='/'||proxy.search||proxy.hash
+              ||(c.local?.executablePath!==undefined&&!isAbsolute(c.local.executablePath))||(c.local?.scratchRoot!==undefined&&!isAbsolute(c.local.scratchRoot)))throw refused();
+          }
+        }
         if(closed || response.leaseId!==leaseId || !c || !binding || binding.ownerId!==claims.identityId||binding.sessionId!==sessionId||!tasks.includes(binding.taskId)
           || c.publicEgressEnforced!==true||Date.parse(c.expiresAt)<=Date.now()||!Number.isFinite(Date.parse(c.expiresAt))||Date.parse(c.expiresAt)>Date.now()+1200000
           || !headers(c.endpoint?.headers)||!headers(c.authorization?.headers))throw refused();
