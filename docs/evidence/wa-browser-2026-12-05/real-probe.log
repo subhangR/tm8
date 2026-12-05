@@ -1,0 +1,5 @@
+Started: 2026-12-05T20:02:59.146073+00:00
+Command: TM8_BROWSER_SIMPLE=1 node tools/rigs/browser-simple-probe.mjs
+BLOCKED/FAIL: Browser unavailable: Chromium executable is missing. No page was opened. Open the requested public site in your own browser; an operator must restore the browser prerequisite.
+Finished: 2026-12-05T20:03:00.332836+00:00
+Exit: 1

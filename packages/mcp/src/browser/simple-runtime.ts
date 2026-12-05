@@ -25,6 +25,20 @@ const PRIVATE_FIELD = /(?:password|passwd|passcode|passport|national.?id|aadhaar
 const privatePageContent=(text:string)=>privateChatValue(text)||PRIVATE_FIELD.test(text);
 const names = ['browser_navigate','browser_snapshot','browser_click','browser_type','browser_select_option','browser_press_key','browser_take_screenshot','browser_close'];
 const failure = (): McpToolResult => ({ isError:true,content:[{type:'text',text:'Browser action refused or unavailable; private fields require a secure no-save handoff.'}] });
+const unavailable = (text: string): McpToolResult => ({isError:true,content:[{type:'text',text}]});
+
+/** Report known launch categories without reflecting Chromium's private arguments or logs. */
+function launchFailure(error: unknown): string {
+  const message=error instanceof Error?error.message:'';
+  const reason=/executable.*(?:doesn.t exist|does not exist|not found)|ENOENT/i.test(message)
+    ? 'Chromium executable is missing'
+    : /error while loading shared libraries|missing dependencies|Host system is missing/i.test(message)
+      ? 'Chromium system libraries are missing'
+      : /sandbox|user.?namespace|operation not permitted|EPERM/i.test(message)
+        ? 'Chromium sandbox/user namespaces are blocked'
+        : 'Chromium launch failed (cause not identified)';
+  return `Browser unavailable: ${reason}. No page was opened. Open the requested public site in your own browser; an operator must restore the browser prerequisite.`;
+}
 
 /** DNS preflight is best effort: Chromium resolves again, so this is not network isolation. */
 export async function checkPublicDestination(raw: string, policy: BrowserTaskPolicy, resolve?: HostResolver): Promise<boolean> {
@@ -61,7 +75,7 @@ async function metadata(handle: ElementHandle): Promise<Meta> {
 
 export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOptions): Promise<UpstreamMcp & {close():Promise<void>}> {
   if(options.env.TM8_BROWSER_SIMPLE!=='1'||!options.binding.ownerId||!options.binding.sessionId
-    ||(options.executablePath&&!isAbsolute(options.executablePath))) throw new Error('Simple browser disabled or unavailable');
+    ||(options.executablePath&&!isAbsolute(options.executablePath))) throw new Error('Simple browser disabled or unavailable: TM8_BROWSER_SIMPLE=1 and authenticated session configuration are required. Open the public site in your own browser.');
   const taskId=options.binding.taskId??options.binding.sessionId;
   const policy:BrowserTaskPolicy={taskId,allowedHosts:[],publicWeb:true};
   let context:BrowserContext|undefined;
@@ -178,7 +192,14 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             return {content:[{type:'image',data:shot.toString('base64'),mimeType:'image/png'},...(screenshotPath?[{type:'text' as const,text:`Masked screenshot file: ${screenshotPath}`}]:[])]};
           }
           return await observations();
-        }catch{return failure();}
+        }catch(error){
+          if(error instanceof Error&&error.name==='TimeoutError'){
+            let cleanup='The disposable browser was closed and its profile deleted.';
+            try{await close();}catch{cleanup='Browser cleanup failed; an operator must check the disposable process and profile.';}
+            return unavailable(`Browser action timed out. ${cleanup} Completion of any action is unknown; check the site before retrying. Open the public site in your own browser.`);
+          }
+          return failure();
+        }
       },
     };
     const guard=new BrowserGuard({policy,upstream,recorder:options.recorder,...(options.verifier?{verifier:options.verifier}:{}),strictTargets:true,redactUrls:true,screenshots:true});
@@ -208,9 +229,12 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
         });
         tail=run.then(()=>{},()=>{});return run;
       },
-      async close(){await tail;await close();},
+      // Close first so a navigation in flight is interrupted rather than delaying cleanup.
+      async close(){await close();await tail;},
     };
-  }catch{
-    await close().catch(()=>{});throw new Error('Simple browser launch unavailable; Chromium dependencies, executable and sandbox user namespaces must be available');
+  }catch(error){
+    let cleanup='';
+    try{await close();}catch{cleanup=' Cleanup failed; an operator must check the disposable process and profile.';}
+    throw new Error(launchFailure(error)+cleanup);
   }
 }

@@ -1,0 +1,13 @@
+{
+  "startedAt": "2026-12-05T20:07:40.465Z",
+  "finishedAt": "2026-12-05T20:07:46.148Z",
+  "revision": "288455a9fae1b80cda41ce284d3c9be3af2b26cd",
+  "sources": {
+    "packages/mcp/src/browser/simple-runtime.ts": "d2f926fcda4aab3fdd5e54ab0aedb57b81b3aa928a29b4d6ab3921141b9bb003",
+    "packages/mcp/src/browser/guard.ts": "34eab11e61da87f6e9163c3127ad228f5fed466ffbcb39df9f5df5d691ae1d34",
+    "packages/execution/src/spawn/general-browser.ts": "2e5aa9167b9c2aaad44989fc3fc977a608815e9745b715a00a9e768f00578e1f",
+    "tools/acceptance/wa-browser.test.ts": "5a637764accc4115ff192a42bd87a59ef348993eee8bb7a19b8d6d1c74b1ff05"
+  },
+  "scope": "fixture-only",
+  "exitCode": 1
+}

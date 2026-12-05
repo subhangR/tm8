@@ -358,6 +358,10 @@ export class BrowserGuard {
     };
     record.approval = { kind, digest: '', result: 'pending' };
     if (needsAmount) {
+      if (this.options.strictTargets && new Set(onPage.map(a => `${a.currency}:${a.amountMinor}`)).size > 1) {
+        record.approval.result = 'ambiguous_price';
+        throw new GuardRefusal('ambiguous_price', 'Multiple different amounts are visible, so the exact payable total is not established. Do not submit; finish on the merchant page.', { amountsOnPage: onPage });
+      }
       if (onPage.length === 0) {
         record.approval.result = 'no_price_on_page';
         throw new GuardRefusal('no_price_on_page', `no readable price on this page, so a ${kind} cannot be approved here. Escalate to the user.`);
