@@ -4,8 +4,9 @@ import type { Db, DbClaims } from '../db/types.js';
 import type { RequestIdentity, IdentityResolver } from '../http/types.js';
 import { bridgesWorkerClaims } from '../bridges/outbox.js';
 import { BrowserSimpleService, type BrowserJobBinding } from './simple-service.js';
+import type {BridgeAsks} from '../bridges/asks/service.js';
 import { createSimpleBrowserRoute } from './simple-route.js';
-export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;resolveIdentity:IdentityResolver;captureOrigin?:string}){
+export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;resolveIdentity:IdentityResolver;captureOrigin?:string;asks?:BridgeAsks}){
   const {db}=options;
   const claims=(identity:RequestIdentity):DbClaims=>({identityId:identity.identityId,authKind:identity.authKind,authSessionId:identity.sessionId,sessionSpaceId:identity.sessionSpaceId,viaLinkId:identity.viaLinkId});
   async function binding(identity:RequestIdentity,jobId:string):Promise<BrowserJobBinding|null>{
@@ -26,6 +27,17 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
     const row=rows[0];return row?{...row,jobId}:null;
   }
   const service:BrowserSimpleService=new BrowserSimpleService({file:join(options.dataDir,'browser-simple','jobs.json'),captureOrigin:options.captureOrigin,
+    ...(options.asks?{payments:{
+      async ask(b:BrowserJobBinding,prompt:string,ttlSeconds:number){
+        if(!b.bridgeId)throw new Error('Payment blocked: WhatsApp bridge unavailable.');
+        return options.asks!.open(b.ownerId,{bridgeId:b.bridgeId,approverMemberId:b.memberId,ttlSeconds,ask:{kind:'choice',prompt,options:[{id:'approve',label:'Approve this payment-link handoff once'},{id:'decline',label:'Decline'}]}});
+      },
+      async answer(b:BrowserJobBinding,id:string):Promise<'pending'|'approve'|'decline'>{
+        const a=await options.asks!.get(b.ownerId,id);
+        if(a.bridgeId!==b.bridgeId)return 'decline';
+        return a.status==='open'?'pending':a.status==='answered'&&a.optionId==='approve'?'approve':'decline';
+      },
+    }}:{}),
     async authorize(b):Promise<boolean>{
       if(!b.bridgeId||!service.bridgeReady(b.bridgeId))return false;
       // Independent current-inbound check: the configuring identity/session alone is not authority.

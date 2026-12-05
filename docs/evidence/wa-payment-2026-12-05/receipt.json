@@ -1,0 +1,35 @@
+{
+  "at": "2026-12-05T21:27:48.014080+00:00",
+  "base": "bd6e73b8ab7b76653de6f10b5edc5fd98cf3eeb7",
+  "tests": {
+    "passed": 274,
+    "skipped": 1
+  },
+  "build": "pass",
+  "testTypecheck": "pass",
+  "sourceSha256": {
+    "packages/contract/src/index.ts": "80ff5afd34f5fe761fa5329292360d99f0f7380a1903f7fe45130611e455a87b",
+    "packages/contract/src/payment-checkout.ts": "b411d45527262c791997eca096ca9708668f0b1a312fbdd39de5a4516701be49",
+    "packages/contract/test/payment-checkout.test.ts": "79bdb372b42bead27cad2234b78a785f5454f541fca07dc6020fe6f0510c649a",
+    "packages/execution/src/spawn/general-browser.ts": "d2dec83de066f60f1a6477340ba89edfef3aa6b21563e8ac5ea8a75f2a206d13",
+    "packages/execution/test/general-browser-manifest.test.ts": "9bb999bcb7bc4784593573ac14461a244b69b518cae1f71c1085c449b238931d",
+    "packages/mcp/src/browser/payment-page.ts": "29973c26a010e2bfc2b8dd389b4f3888ecd32ab4db5225a147404bed994a487c",
+    "packages/mcp/src/browser/simple-host.ts": "3133506a4a653153948f3be8aa73e436317f2add2305a98d261fcffad2032b94",
+    "packages/mcp/src/browser/simple-runtime.ts": "a744ee7ff3f61bb7ac1136a6ab92ccc3804ef15d8cb79586b0f9aab907515c63",
+    "packages/mcp/test/browser-payment-flow.test.ts": "afac697f2a3485917f69d81b47d4384927d65b6d1239c5c0f30299f8a9d01353",
+    "packages/mcp/test/browser-payment.test.ts": "619a415866234cbea09c46529936d1ad89aac23ac912a9edf5dfe36ab6881e9b",
+    "packages/mcp/test/simple-runtime/tsconfig.json": "ad1370e3f26b94e1607412119790358f29662c7e1ddddaefc0893098edc14d0c",
+    "packages/server/src/bridges/asks/answer.ts": "dd434c053fa5340f863c25e9225a0833b480769f37d1bbccf842fd3d14b01f6c",
+    "packages/server/src/browser/capture-origin.ts": "83a5c46e11507e5525918df292a3ed9559e4fa4a006f7ff25b05e0ad3986c171",
+    "packages/server/src/browser/configured-simple.ts": "5db3121a74dc99df4199c2427efe6b3bd98b472120176a6eb72b7200144341fc",
+    "packages/server/src/browser/payment-service.ts": "3de8e61d9893305a81f06043391ec0ef84fc4ab687d24db83fbd43530b35d87e",
+    "packages/server/src/browser/simple-route.ts": "0adfbc3771bd442329b4b1a74fb186932eca3a8b149ea41cf17fdfd833f05ac0",
+    "packages/server/src/browser/simple-service.ts": "81586e7c991569cbd55a89f609dcddf2c495bdb6f346552500245f0bd13c7d6c",
+    "packages/server/src/main.ts": "0629677a14ee7cb1962f9d86351cbdb7767c38e41e80cc1c2ca2521940db8ea7",
+    "packages/server/test/bridges/asks/answer.test.ts": "dd0940e68a8a90b5a57011dece1b3e4e1b56d233650cd3c0f55b93440a6626f3",
+    "packages/server/test/browser/capture-origin.test.ts": "ea67e53baa9cbc516d5ea41865949694e6b21c7338121aa8c95b94f594d51f4c",
+    "packages/server/test/browser/payment-configured.test.ts": "680b18664a36d046245ea697784883fdb855b1fc9b8a63c19078aefb891bbc7f",
+    "packages/server/test/browser/payment.test.ts": "54e6fe412eb2fa64e37f875a7ee03a9b3c11583ab9c6985d2a8876dc828ab238"
+  },
+  "scope": "Fake Page/Chromium, fake merchant/PSP, real loopback host HTTP. No live payment/browser/WhatsApp acceptance."
+}

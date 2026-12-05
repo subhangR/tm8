@@ -37,12 +37,15 @@ export function createSimpleBrowserRoute(d:SimpleBrowserRouteOptions){
         return true;
       }
       if(identity.authKind!=='agent_runtime'||identity.apiScope==='read')return send(403,{error:'Runtime required'}),true;
-      const {value}=await readJsonBody(req,4096);const input=value as Record<string,unknown>;
+      const {value}=await readJsonBody(req,8192);const input=value as Record<string,unknown>;
       if(!input||typeof input.jobId!=='string'||!UUID.test(input.jobId))throw new Error();
       const binding=input.operation==='finish'&&identity.identityId&&identity.runtimeChatId?d.service.bindingForRuntime(input.jobId,identity.identityId,identity.runtimeChatId):await d.binding(identity,input.jobId);if(!binding)throw new Error();
       if(input.operation==='start'){await d.service.start(binding);send(200,{ok:true});}
       else if(input.operation==='finish'){await d.service.finish(binding);send(200,{ok:true});}
       else if(input.operation==='authorize')send(200,{ok:await d.service.allowed(binding)});
+      else if(input.operation==='payment-open')send(200,await d.service.openPayment(binding,input.checkout));
+      else if(input.operation==='payment-release'&&typeof input.id==='string')send(200,await d.service.releasePayment(binding,input.id,input.checkout));
+      else if(input.operation==='payment-receipt'&&typeof input.id==='string')send(200,await d.service.paymentReceipt(binding,input.id,input.checkout));
       else if(input.operation==='input-open'&&typeof input.origin==='string'&&input.purpose==='private-field')send(200,await d.service.openInput(binding,input.origin));
       else if(input.operation==='input-take'&&typeof input.id==='string'){
         const secret=await d.service.takeInput(binding,input.id);
@@ -50,7 +53,7 @@ export function createSimpleBrowserRoute(d:SimpleBrowserRouteOptions){
       }
       else if(input.operation==='input-complete'&&typeof input.id==='string'){await d.service.inputComplete(binding,input.id);send(200,{ok:true});}
       else throw new Error();
-    }catch{if(!res.headersSent)send(403,{error:'Browser requester, input or session unavailable'});else res.destroy();}
+    }catch(error){const message=error instanceof Error&&/^Payment (blocked|receipt blocked):/.test(error.message)?error.message:'Browser requester, input or session unavailable';if(!res.headersSent)send(403,{error:message});else res.destroy();}
     return true;
   };
 }
