@@ -16,8 +16,9 @@ trusted. Neither an owner nor an administrator gets a reveal/export capability.
 
 This supplements [README](README.md); that file remains authoritative for shipped
 knobs and boot refusals. References below describe the A3 base
-`3d08e6f57d9450a6d61bfb661cde3958fc4a650e` on PR #1514's head. Reconcile A1's
-final integration SHA with these procedures before using them.
+`3d08e6f57d9450a6d61bfb661cde3958fc4a650e` on PR #1514's head, with the KEK
+section reconciled to repair `c76f1da5b474602d858007fa33ddeaa5582cc920`. Reconcile
+A1's final integration SHA with these procedures before using them.
 
 | Procedure | Brief | README cross-reference |
 | --- | --- | --- |
@@ -45,36 +46,60 @@ permissions; an agent identity has none of the keys or administrative credential
 
 ## Key rotation
 
-### KMS KEK: re-wrap DEKs only (design; not an available maintenance command)
+### KMS KEK: re-wrap DEKs only (primitive shipped; batch operation still design)
 
 The intended MSG 4 operation changes only each DEK's wrapping and KEK reference.
 It must not decrypt/re-encrypt the stored secret payload, change its DEK, revive a
 tombstone, or roll a security version backward. KEKs remain inside managed KMS;
 a wrapping operation can transiently expose a DEK only inside the trusted broker.
 
-**Implementation prerequisite at the A3 base:**
-`packages/vault/src/crypto/aead.ts:valueAad` includes `record.kekId` in the value's
-GCM AAD, and `gcp/kms.ts:unwrap` accepts only the configured active key ID. Simply
-changing a stored `kekId` during re-wrap breaks value authentication; changing to
-a different KMS CryptoKey also needs mixed-key routing. There is no shipped batch
-rewrap command. A1 has been notified. Do not fabricate an SQL-only rotation or use
-full value re-encryption as an unreported substitute.
+**Implemented in repair `c76f1da5b`:**
+`packages/vault/src/crypto/aead.ts:valueAad` now binds only immutable item, owner
+and value version. `rewrapSecretVersion(source, destination, record, parts)` is an
+exported crypto primitive: unwrap the existing DEK with the source provider,
+wrap that same DEK with the destination, return a new envelope with changed
+`kekId`/`wrappedDek`, copy the unchanged nonce/ciphertext, and wipe the owned DEK
+in `finally`, including destination-wrap failure. The primitive never opens the
+secret payload or persists the result. A1 reports crypto **19/19** passing,
+including K1→K2 value read, unchanged payload bytes, owner/version binding and
+failure-buffer wiping; A3 inspected the change but did not rerun that suite.
 
-Before this procedure becomes executable, require a reviewed versioned format
-that keeps the value AAD's immutable identity across wrapping changes (and reads
-old records), a maintenance API with explicit authorization, bounded DEK handling,
-mixed-version reads, compare-and-swap on the current row, metadata-only audit and
-restart-safe progress. Legacy AAD compatibility must have its own migration design.
-KMS automatic rotation within the same CryptoKey name is separate from migrating
-stored wrappers; old KMS versions still protect old wrappers until re-wrapped.
+The old base bound mutable `kekId` into value AAD and could not support this
+rewrap. The repair deliberately changes that pre-launch format: the program has
+no real ciphertext, so the owner selected no compatibility migration. Recreate
+old synthetic fixtures rather than implying old-format ciphertext is readable.
+Any unexpected existing ciphertext requires an explicit compatibility decision
+before use; never rewrite its wrapping metadata blindly.
+
+**Operational prerequisite still open:** no bulk admin command, authorized
+maintenance API, durable batch journal or compare-and-swap persistence drill ships
+with this primitive. `gcp/kms.ts:unwrap` still accepts only its instance's configured
+active CryptoKey ID; migrating between distinct keys needs correctly selected
+source/destination providers and mixed-key reads until migration completes. Require
+reviewed authorization, bounded DEK handling, CAS on the original envelope and
+item/value version, deletion exclusion, metadata-only audit and restart-safe
+progress before scheduling a real batch. Compute outside the write transaction;
+then perform the comparison, replacement and audit together in one transaction:
+
+```text
+read current item/version and source envelope
+candidate = await rewrapSecretVersion(sourceProvider, destinationProvider, envelope, parts)
+compare current active item/version and complete envelope to the original snapshot
+if unchanged: atomically replace only kekId/wrappedDek and append metadata audit
+otherwise: discard candidate, reread; never overwrite an item update or tombstone
+```
+
+This is the persistence design, not an existing CLI or SQL script. KMS automatic
+rotation within the same CryptoKey name is separate from migrating stored
+wrappers; old KMS versions still protect old wrappers until re-wrapped.
 
 1. Custodian records old/new KEK references, retention/backup dependencies and an
    independently verified checkpoint. Keep old decrypt capability while any live
    row or retained backup requires it. Do not destroy or disable a version yet.
-2. In a fake-data fixture, prove old-format reads, new-format reads, updates during
-   rotation, deleted-item exclusion, wrong-owner AAD rejection and KMS outage
+2. In a fake-data fixture, prove source-KEK and destination-KEK reads, updates
+   during rotation, deleted-item exclusion, wrong-owner AAD rejection and KMS outage
    refusal. A paused/resumed batch must neither skip nor duplicate committed rows.
-3. After the implementation and an approved change window exist, switch new wraps
+3. After the batch integration and an approved change window exist, switch new wraps
    to the approved version, with both required unwrap routes available. Process
    small batches: unwrap DEK with original `dekAad(item, owner, version)`, wrap the
    same DEK under the new KEK, atomically replace wrapping metadata if unchanged,
@@ -97,8 +122,8 @@ KMS errors fail capture/use closed, with no plaintext queue (MSG 13.5).
 ### DEK: every item value update
 
 `encryptSecretVersion` already generates a random 32-byte DEK and a fresh 12-byte
-AES-GCM nonce for each value version. The AAD binds item, owner and version (plus
-the current-format key identity). Use the owner's write-only capture/update flow;
+AES-GCM nonce for each value version. The repaired AAD binds item, owner and value
+version independently of the wrapping KEK identity. Use the owner's write-only capture/update flow;
 if the upstream credential was exposed, rotate it at its source first (MSG 9).
 A metadata-only edit is not a value update and must not be described as DEK rotation.
 
