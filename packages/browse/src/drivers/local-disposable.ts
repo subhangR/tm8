@@ -9,20 +9,26 @@ import type {
 } from "./driver.js";
 import { LIMITS, browseMode, type BrowseMode } from "../config.js";
 import { refuse } from "../errors.js";
-/** Fixture-only launcher. Does not claim container isolation; live mode never selects this. */
+/** Disposable sandboxed launcher. Public read-only use also requires the guarded runtime and inspecting proxy. */
 export class LocalDisposableDriver implements BrowserDriver {
   readonly kind = "local-disposable" as const;
   #dirty = false;
   constructor(
     private options: {
-      mode?: BrowseMode;
+      mode?: BrowseMode | "public-readonly";
+      /** Trusted runtime flags, kept separate from the sanitized Chromium environment. */
+      runtimeEnv?: NodeJS.ProcessEnv;
       executablePath?: string;
       env?: Record<string, string>;
       scratchRoot?: string;
     } = {},
   ) {}
   async launch({ proxyServer }: BrowserLaunch): Promise<DisposableBrowser> {
-    if ((this.options.mode ?? browseMode()) !== "fixture") refuse("disabled");
+    const mode = this.options.mode ?? browseMode();
+    const publicReadonly = mode === "public-readonly";
+    if (mode !== "fixture" && !(publicReadonly
+      && this.options.runtimeEnv?.TM8_GENERAL_BROWSER === "1"
+      && this.options.runtimeEnv?.TM8_GENERAL_BROWSER_READONLY === "1")) refuse("disabled");
     if (this.#dirty) refuse("isolation_unavailable");
     const proxy = new URL(proxyServer);
     if (
@@ -90,6 +96,7 @@ export class LocalDisposableDriver implements BrowserDriver {
         permissions: [],
         ignoreHTTPSErrors: false,
         viewport: { width: 1024, height: 768 },
+        ...(publicReadonly ? { javaScriptEnabled: false } : {}),
       });
       const active = context;
       const teardown = async () => {
