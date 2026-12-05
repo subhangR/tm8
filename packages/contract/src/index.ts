@@ -55,3 +55,5 @@ export * from './loops.js';
 export * from './bridges.js';
 export * from './bridge-runtime-protocol.js';
 export * from './labels.js';
+export * from './gated-action.js';
+export * from './bridge-asks.js';
