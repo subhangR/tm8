@@ -6,7 +6,7 @@ The browser supports navigation, snapshots, clicks, non-sensitive typing, select
 
 ## Merge and server checklist
 
-1. Merge independent reminders #1548, then #1545, then this stacked Simple Mode PR. #1545 already contains the selected work from #1546, #1547, #1549 and #1550–#1553; do not merge those branches again. Tharak merges and deploys; this task does neither.
+1. Merge independent reminders #1548, then merge #1545 using **Create a merge commit** (do not squash). Retarget #1554 from `feat/whatsapp-seat-agent` to `main` after #1545 lands, then merge #1554 using **Create a merge commit**. A squash merge of #1545 creates conflicts in seven files on this stacked branch; preserving its history avoids those conflicts. #1545 already contains the selected work from #1546, #1547, #1549 and #1550–#1553; do not merge those branches again. Tharak merges and deploys; this task does neither.
 2. Deploy the merged source through the existing operator checkout, staging first and then prod: `./deploy/utho/deploy.sh staging main` and `./deploy/utho/deploy.sh prod main`. These existing scripts build, migrate and restart the selected environment, with the normal production confirmation. Canonical production checkout is `/opt/tm8/prod`, service `tm8-prod`, health port `17777`.
 3. On the server, install the browser matching the pinned `playwright-core@1.58.2`, **as tm8**, using the deployed package's CLI:
 
@@ -63,7 +63,7 @@ The browser supports navigation, snapshots, clicks, non-sensitive typing, select
 
    Verify the reply contains observed page information and an actual image attachment, not a claimed success or only a local path. A CAPTCHA or site refusal should produce the exact blocker and the airline link as fallback. Example Domain proof does not establish IndiGo compatibility or a real seat change. No real booking was used in tests.
 
-One-line operator checklist: **merge #1548 → #1545 → Simple PR; deploy/build; install pinned Chromium + missing OS dependencies; approve namespace change only if needed; run Example Domain probe; set the two env values; restart tm8-prod; check health; send the read-only WhatsApp prompt and verify its image.**
+One-line operator checklist: **merge #1548 → #1545 with a merge commit → retarget #1554 to main → #1554 with a merge commit; deploy/build; install pinned Chromium + missing OS dependencies; approve namespace change only if needed; run Example Domain probe; set the two env values; restart tm8-prod; check health; send the read-only WhatsApp prompt and verify its image.**
 
 ## Privacy, approvals and practical limits
 
