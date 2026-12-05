@@ -52,3 +52,36 @@ describe('general browser launch boundary', () => {
       'Do not enable a vault', 'exact missing capability', 'read-only', 'Writes, authenticated account access']) expect(GENERAL_BROWSER_INSTRUCTIONS).toContain(text);
   });
 });
+
+describe('trusted worker launch provider', () => {
+  const context = { sessionId, spaceId: 'space-1', teamMemberId: ownerId, taskIds: [taskId], cwd: '/tmp', resume: false };
+  it('does not call a provider while flags are off', async () => {
+    const { prepareGeneralBrowserSurface } = await import('../src/spawn/general-browser.js');
+    let called = false;
+    expect(await prepareGeneralBrowserSurface(async () => { called = true; throw new Error('must not run'); }, {}, context, {})).toBeNull();
+    expect(called).toBe(false);
+  });
+  it('fails closed when enabled but no trusted composition exists or authorization is unavailable', async () => {
+    const { prepareGeneralBrowserSurface } = await import('../src/spawn/general-browser.js');
+    await expect(prepareGeneralBrowserSurface(undefined, {}, context, flags)).rejects.toThrow('trusted launch authorization provider');
+    await expect(prepareGeneralBrowserSurface(async () => null, {}, context, flags)).rejects.toThrow('approved remote configuration is unavailable');
+    await expect(prepareGeneralBrowserSurface(async () => { throw new Error('profile refused'); }, {}, context, flags)).rejects.toThrow('profile refused');
+  });
+  it('passes trusted auth and fresh initial/resume context and validates the returned binding', async () => {
+    const { prepareGeneralBrowserSurface } = await import('../src/spawn/general-browser.js');
+    const auth = { identity: 'trusted' };
+    const seen: boolean[] = [];
+    for (const resume of [false, true]) {
+      const surface = await prepareGeneralBrowserSurface(async (actualAuth, actualContext) => {
+        expect(actualAuth).toBe(auth);
+        expect(actualContext).toEqual({ ...context, resume });
+        seen.push(actualContext.resume);
+        return { ownerId, binding, configPath: approved.configPath, configSha256: approved.configSha256 };
+      }, auth, { ...context, resume }, flags);
+      expect(surface?.descriptor.env.TM8_BROWSER_SESSION_ID).toBe(sessionId);
+    }
+    expect(seen).toEqual([false, true]);
+    await expect(prepareGeneralBrowserSurface(async () => ({ ownerId, binding: { ...binding, sessionId: taskId },
+      configPath: approved.configPath, configSha256: approved.configSha256 }), auth, context, flags)).rejects.toThrow('session/task binding');
+  });
+});
