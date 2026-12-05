@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Local travel declaration fixture</title>
+<body>
+<h1>Fake travel declaration</h1>
+<p>Local test fixture inspired by a travel declaration. No official branding or real data. No network submission is installed.</p>
+<form id="declaration" data-fixture="only" onsubmit="event.preventDefault()">
+<label>Arrival date <input name="arrivalDate" type="date" required></label>
+<label>Flight number <input name="flightNumber" placeholder="FX101" required></label>
+<label>Arrival airport <input name="arrivalPort" placeholder="DEL" required></label>
+<label>Travelling from <input name="travelOrigin" placeholder="UAE" required></label>
+<label>Fake destination address <input name="destinationAddress" placeholder="Fixture Hotel, Test Road" required></label>
+<button type="button" id="preview">Preview only</button>
+<button type="submit" disabled>Submission disabled in this fixture</button>
+</form>
+</body></html>
