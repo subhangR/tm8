@@ -9,7 +9,7 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 | Owner | Stream | Task | Session |
 | --- | --- | --- | --- |
 | C0 | conversational layer (TOP PRIORITY) | `01a24533-dad4-7b33-895f-1103d0b4f86c`; fixes `01a2459e-c5da-7c9e-ae24-453005d886a6` | `01a24546-be74-753a-858c-424c81c06e21` live (#1535 merged 14:32 +04 as `1d9a6b599`; fixes in draft #1540 @`db3deb830`) |
-| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live; task working 4/5 in tm8 (#1514 frozen @`28ceb0d79`, report `01a245cf`; ac5 waits on the A2-01 decision) |
+| A1 | #1514 repair landing + frozen SHA | `01a24533-e018-7192-b052-6de316a60185` | `01a24546-e8b0-7101-a4f8-6e43923d47eb` live; task blocked 4/5 (#1514 frozen @`28ceb0d79`, report `01a245cf`; waits on the A2-01 decision and the integration merge after #1537-#1539) |
 | A2 | independent execution review (no fixing) | `01a24533-e678-7d90-8fd7-f941767cb85d` | `01a24547-3ebe-76f1-a586-641fe210358d` done; task complete (final doc `01a24552` v5 at `28ceb0d79`) |
 | A3 | CI proposal + operator runbook | `01a24534-039f-706e-a3b9-c20079aac603` | `01a2454e-9606-7a65-a47a-7d47d8cc9dd0` done |
 | B1 | browse-safety design + threat model | `01a24533-ecfc-7646-9146-50420f47a65a` | `01a24547-5033-7cec-abd7-fd227f55bf0d` done (#1533 merged 14:01 +04) |
@@ -20,7 +20,7 @@ Status values: OPEN, WIP, CLOSED, DESIGN-ONLY (closed by a design doc, no code),
 | MOTHER | coordination, blockers, Steel evaluation | `01a24523-8578-7e03-9196-0780243c34f6` | `01a24523-8ab4-7081-a316-1d78e4bea187` |
 | XCHK | final cross-check (spawned last) | `01a24540-59d8-7ac7-b017-619b277eca38` | `01a24597-e9df-7134-ac3f-77cf3940cdfd` done; task complete 4/4 (verdict doc `01a245a2` v9 at `17d849c77`; raw evidence `760756884`) |
 
-Last updated by the mother: 2026-12-05 11:15Z.
+Last updated by the mother: 2026-12-05 11:17Z.
 
 ## (a) Brief v2, MSG 1 to MSG 16 (vault, Phase A)
 
@@ -151,7 +151,7 @@ Repair branch `tm8/vault-review-remediation-01a1fe01` @ `c2bf0a9dc` (24 commits 
 | B-10 | F05 KMS and token responses wiped; refuse a host that dumps or swaps broker memory; runtime property pinned (`ed013f369`, `be8ea6069`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`); A2 v5: PASS owned-buffer and host-refusal controls; literal locked memory OPEN (A-5.4) | CLOSED code (A2 PASS); locked memory OPEN |
 | B-11 | F06 store, browser and conformance suites cannot skip on CI (`698442933`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`); A2 v5: PASS guard code; the vault CI workflow is not activated | CLOSED code (A2 PASS); workflow activation OPEN (X2) |
 | B-11a | Addendum 2 C1 pg_temp searched last (`737e539fc`); C2 agent rate budgets, Argon2id share (`9544b1a4e`, `d4f42ea01`); C3 framing, CORS, headers (`6afce22ac`); C4 zod issue budget (`ce8d5004d`); C6 strict UTF-8 text, import preview size (`4a38671b5`) | A1 | all cited commits are ancestors of `28ceb0d79` (mother, merge-base); vault 2062/2062 at the frozen tree (receipt doc `01a245cf`); A2 v5: C1, C2, C3, C4 and C6 PASS | CLOSED (A2 PASS) |
-| B-11b | Addendum 2 **C5: no repair commit cites it**. Establish whether it is fixed, not applicable, or open | A1 | not addressed in A1's receipt doc `01a245cf`; asked A1 14:55; A2 v5: OPEN, NOT VERIFIED; mother found no source text in the frozen tree, its commit messages or tm8 entity queries (15:00) | OPEN (source not found) |
+| B-11b | Addendum 2 **C5: no repair commit cites it**. Establish whether it is fixed, not applicable, or open | A1 | not addressed in A1's receipt doc `01a245cf`; asked A1 14:55; A2 v5: OPEN, NOT VERIFIED; mother found no source text in the frozen tree, its commit messages or tm8 entity queries (15:00); A1 15:17 (message `01a245ec`): none found in the 16-MSG brief (it has no addendum), the 24 repair commit bodies, the repair-branch and frozen vault, deploy and server-vault tests, or the reachable vault and deploy history. Not claimed fixed or not applicable | OPEN (source not found) |
 | B-11c | A2 independently re-verifies F01-F06 and C1-C6 at A1's frozen SHA (one verdict per finding) | A2 | A2 final doc `01a24552` v5 at `28ceb0d79`, one verdict per finding (F01-F06, C1-C6); review commit `2bdb27043`; A2 task complete | CLOSED |
 | B-12 | Broker process separation on the host (separate user/unit, no agent read of keys): steps listed, not executed | A3 | — | OPEN (execution BLOCKED-EXT X3) |
 | B-13 | Backup/restore drill procedure (tombstones, grants, approvals not revived) | A3 | `deploy/vault/RUNBOOK-OPERATIONS.md` at `3d821f536` (A3), § Backup and restore drill | DESIGN-ONLY |
