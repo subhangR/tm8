@@ -47,6 +47,8 @@ browser('TM-AUTOFILL / TM-SESS: sandboxed local browser and independently enforc
       });
       expect(effects).toBe(0);
       await adapter.close();
+      await Promise.all([first.page.waitForNavigation().catch(() => {}), first.page.evaluate(() => document.querySelector('form')!.submit()).catch(() => {})]);
+      expect(effects).toBe(0);
       await first.page.goto(origin + '/redirect').catch(() => {});
       expect(offsite).toBe(0); expect(effects).toBe(0);
       const oldProfile = first.profilePath; await first.close(); await expect(access(oldProfile)).rejects.toThrow();
