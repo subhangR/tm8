@@ -152,6 +152,8 @@ create table public.bridge_items (
 create index bridge_items_live on public.bridge_items (bridge_id) where state in ('open', 'acknowledged');
 alter table public.bridge_items enable row level security;
 -- No policy and no grant: read and written only through the definer doors.
+-- Planner stats from the start (test/db/never-analyzed-tables.pg.test.ts).
+analyze public.bridge_items;
 
 create or replace function internal.bridge_item_rank(s text) returns integer
 language sql immutable as $$
