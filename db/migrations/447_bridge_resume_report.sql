@@ -116,3 +116,5 @@ end
 $$;
 revoke all on function public.bridge_resume_report_due(timestamptz) from public;
 grant execute on function public.bridge_resume_report_due(timestamptz) to tm8_app;
+
+reset role;

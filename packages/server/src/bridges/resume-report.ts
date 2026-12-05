@@ -174,7 +174,7 @@ export function createResumeReporter(o: {
     return o.db.tx(claims, q => readOpenItems(q, bridgeId, now(), except));
   }
 
-  async function claimsFor(bridgeId: string): Promise<DbClaims | null> {
+  async function actingClaims(bridgeId: string): Promise<DbClaims | null> {
     const ctx = await o.db.rpc<ManagedContext | null>(bridgesWorkerClaims('bridges.resume-report'), 'bridge_managed_context', [bridgeId]);
     return ctx?.actingIdentityId
       ? { identityId: ctx.actingIdentityId, nodeAdmin: false, requestId: `bridge-resume-report:${bridgeId}` }
@@ -207,7 +207,7 @@ export function createResumeReporter(o: {
         const tries = owed.get(d.bridgeId);
         if (tries === undefined || d.quiet) continue;
         try {
-          const claims = await claimsFor(d.bridgeId);
+          const claims = await actingClaims(d.bridgeId);
           const items = claims ? await read(d.bridgeId, claims, null) : null;
           const text = items ? renderReport(items, now()) : null;
           if (items && text) {
