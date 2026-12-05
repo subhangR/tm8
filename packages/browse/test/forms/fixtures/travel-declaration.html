@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>FAKE travel declaration fixture</title>
+<body>
+  <h1>FAKE travel declaration — local test only</h1>
+  <p>Modelled on travel declaration workflows such as Air Suvidha. No affiliation or real data.</p>
+  <form action="http://travel.test/declaration" method="post">
+    <label>Full name <input name="name" required value="FAKE Traveller"></label>
+    <label>Departure date <input type="date" name="date" required></label>
+    <label>Seat <select name="seat" required><option value="">Choose</option><option value="window">Window</option><option value="aisle">Aisle</option></select></label>
+    <label>Size <select name="size" required><option value="">Choose</option><option value="small">Small</option><option value="large">Large</option></select></label>
+    <label>Declaration <input type="checkbox" name="declaration" required checked></label>
+    <label>Optional note <textarea name="note">FAKE unchanged note</textarea></label>
+    <output data-fixture-total="0" data-currency="INR" data-exponent="2">INR 0.00</output>
+    <button type="submit">Submit FAKE declaration</button>
+  </form>
+</body></html>
