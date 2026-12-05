@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { VaultInput } from '@tm8/contract';
 import { actorOf, type AgentActionOp, type VaultCaller, type VaultHandler, type VaultPathParams } from '../../src/core-types.js';
-import { fakeStepUpProof, newLogin, otherCaller, scopeOf, testCaller, testSecret } from '../support/kit.js';
+import { fakeStepUpProof, newApiKey, newLogin, otherCaller, scopeOf, testCaller, testSecret } from '../support/kit.js';
 import { PG_ENABLED, pgHarness, type PgHarness } from '../store/pg-harness.js';
-import { fillInput, handlers, harness, NEW_ORIGIN, ORIGIN } from './fixtures.js';
+import { apiInput, fillInput, handlers, harness, NEW_ORIGIN, ORIGIN, policyInput } from './fixtures.js';
 
 describe.skipIf(!PG_ENABLED)('Postgres approval action transactions (A2-02)', () => {
   let pg: PgHarness;
@@ -65,5 +65,25 @@ describe.skipIf(!PG_ENABLED)('Postgres approval action transactions (A2-02)', ()
       expect((await call('vault.approvals.get', { approvalId: id }, {})).data.state).toBe('consumed');
     }
     expect(kit.fill).toHaveBeenCalledTimes(1);
+  });
+
+  it('requests and consumes a per-use API approval before executing the request', async () => {
+    const item = newApiKey();
+    const secret = await testSecret(kit.broker.components.kms, { id: item.id, ownerMemberId: testCaller.memberId }, 1,
+      JSON.stringify({ key: 'test-only approval API material' }));
+    await pg.store.transaction(scopeOf(testCaller), async (tx) => {
+      const created = await tx.items.create(item, secret);
+      await tx.policies.set(item.id, created.version, policyInput, actorOf(testCaller));
+      await tx.grants.create({ id: randomUUID(), itemId: item.id, granteeKind: 'member', granteeId: otherCaller.memberId,
+        constraints: { origins: null, hosts: null, requireApprovalPerUse: true }, expiresAt: null, createdBy: actorOf(testCaller) });
+    });
+    const input = apiInput();
+    const { data: requested } = await call('vault.callApi', { itemId: item.id }, input, otherCaller);
+    if (requested.state !== 'approval_required') throw new Error('expected API approval');
+    expect(kit.execute).not.toHaveBeenCalled();
+    await approve(requested.approvalId);
+    expect((await call('vault.callApi', { itemId: item.id }, { ...input, operationId: randomUUID() }, otherCaller)).data.state).toBe('done');
+    expect(kit.execute).toHaveBeenCalledTimes(1);
+    expect((await call('vault.callApi', { itemId: item.id }, { ...input, operationId: randomUUID() }, otherCaller)).data.state).toBe('approval_required');
   });
 });
