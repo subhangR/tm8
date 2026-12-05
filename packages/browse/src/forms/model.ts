@@ -36,8 +36,12 @@ export function fixtureUrl(value: string): URL {
   text(value, 4096);
   let url: URL;
   try { url = new URL(value); } catch { return fail('unsupported'); }
+  // Action paths are displayed verbatim in detailed previews. Only static ASCII
+  // fixture paths are supported; refuse secret-shaped values and encoded aliases.
+  if (secretShaped(url.hostname) || secretShaped(url.pathname)) fail('sensitive_field');
   if (url.protocol !== 'http:' || url.port || url.username || url.password || url.search || url.hash
     || !/^[a-z0-9-]+\.test$/.test(url.hostname) || url.hostname.includes('xn--')
+    || !/^\/[A-Za-z0-9/_.-]*$/.test(url.pathname)
     || value !== url.href) fail('unsupported');
   return url;
 }

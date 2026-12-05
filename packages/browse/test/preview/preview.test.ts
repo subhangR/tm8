@@ -43,4 +43,11 @@ describe('what will be submitted preview', () => {
     h.current.fields[4]!.required = false; h.current.fields[4]!.value = 'false';
     expect((await ready(h)).preview.fields[4]!.displayValue).toBe('false (not submitted)');
   });
+  it.each(['4242424242424242', 'FAKE_password_CANARY_7', '%34%32%34%32%34%32%34%32%34%32%34%32%34%32%34%32',
+    'FAKE%5Fpassword%5FCANARY%5F7'])('refuses sensitive or encoded action paths before preview: %s', async path => {
+    const h = harness(); h.current.actionUrl = `http://travel.test/${path}`;
+    h.current.submitters[0]!.actionUrl = h.current.actionUrl;
+    await expect(ready(h)).rejects.toThrow();
+    expect(h.adapter.write).not.toHaveBeenCalled(); expect(h.guards.audit).not.toHaveBeenCalled();
+  });
 });

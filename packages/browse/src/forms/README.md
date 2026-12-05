@@ -29,6 +29,8 @@ disabled, read-only, covered, secret/file/ID controls, duplicate names, multiple
 selects, unknown controls and named/overridden submitters refuse. A reviewed
 fixture spec is required for every field. Text and synthetic personal values are
 always masked before a preview leaves this module; screenshots are withheld.
+Form actions use static ASCII fixture paths; secret-shaped paths/hosts and encoded
+path aliases refuse before preview rendering. Query strings and fragments refuse.
 Checkbox previews and bindings use the actual successful-control value (`on`,
 `true`, `yes` or `1`); unchecked controls are explicitly marked as not submitted.
 
