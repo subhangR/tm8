@@ -75,8 +75,23 @@ export interface BridgePolicy {
    * which are read in `timezone`, an IANA name such as 'Asia/Kolkata').
    */
   resumeReport?: BridgeResumeReport | null;
+  /**
+   * 448: ask reminders. Absent or null = off. On, the group is reminded, without anyone asking, of what was
+   * asked there (or promised by an agent) and is not done yet, in one digest through the outbox (quiet hours in
+   * `timezone`). Minutes default to 240 first / 1440 repeat / 120 for promises, at most 3 reminders per item.
+   */
+  askReminders?: BridgeAskReminders | null;
 }
 export interface BridgeResumeReport { timezone: string }
+export interface BridgeAskReminders {
+  timezone: string;
+  remindAfterMin?: number;
+  remindEveryMin?: number;
+  commitmentsAfterMin?: number;
+  maxReminders?: number;
+  maxAgeDays?: number;
+  digestMaxItems?: number;
+}
 export type BridgeThreadMode = 'off' | 'mention' | 'every';
 export const BRIDGE_THREAD_MODES = ['off', 'mention', 'every'] as const;
 
@@ -670,6 +685,17 @@ export const BridgeWakeSchema = z.enum(['directed', 'thread', 'all']);
 export const BridgeResumeReportSchema: z.ZodType<BridgeResumeReport> = z.object({
   timezone: z.string().min(1).max(64),
 }).strict();
+const Minutes = z.number().int().min(5).max(10080);
+/** 448: the server checks the time zone and repeats these bounds. */
+export const BridgeAskRemindersSchema: z.ZodType<BridgeAskReminders> = z.object({
+  timezone: z.string().min(1).max(64),
+  remindAfterMin: Minutes.optional(),
+  remindEveryMin: Minutes.optional(),
+  commitmentsAfterMin: Minutes.optional(),
+  maxReminders: z.number().int().min(1).max(20).optional(),
+  maxAgeDays: z.number().int().min(1).max(60).optional(),
+  digestMaxItems: z.number().int().min(1).max(20).optional(),
+}).strict();
 export const BridgePolicySchema: z.ZodType<BridgePolicy> = z.object({
   trigger: z.enum(['mention', 'every', 'none']),
   direction: z.enum(['both', 'in', 'out']),
@@ -679,6 +705,7 @@ export const BridgePolicySchema: z.ZodType<BridgePolicy> = z.object({
   style: OneLine(BRIDGE_STYLE_MAX).nullable(),
   threadMode: z.enum(BRIDGE_THREAD_MODES).optional(),
   resumeReport: BridgeResumeReportSchema.nullable().optional(),
+  askReminders: BridgeAskRemindersSchema.nullable().optional(),
 }).strict();
 const BridgePolicyPatchSchema = z.object({
   trigger: z.enum(['mention', 'every', 'none']).optional(),
@@ -689,6 +716,7 @@ const BridgePolicyPatchSchema = z.object({
   style: OneLine(BRIDGE_STYLE_MAX).nullable().optional(),
   threadMode: z.enum(BRIDGE_THREAD_MODES).optional(),
   resumeReport: BridgeResumeReportSchema.nullable().optional(),
+  askReminders: BridgeAskRemindersSchema.nullable().optional(),
 }).strict();
 const QuietHoursSchema = z.object({ start: Hhmm, end: Hhmm }).strict()
   .refine(q => q.start !== q.end, 'start and end must differ');

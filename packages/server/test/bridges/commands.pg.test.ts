@@ -1058,3 +1058,45 @@ describe('/split and /invite (426): the bridge makes and fills groups on its num
     expect((await command('owner', '/invite everyone')).reply!.text).toMatch(/name who to add/);
   });
 });
+
+describe('448: /asks /done /drop /later /reminders', () => {
+  const seed = (no: number, text: string) => asOwner(c => c.query(
+    `insert into public.bridge_items(bridge_id, source_key, kind, author_name, excerpt, state, short_no, asked_at)
+     values ($1, $2, 'ask', 'Rahul', $3, 'open', $4, now() - interval '1 hour')`, [bridgeId, `msg:${randomUUID()}`, text, no]));
+
+  it('/reminders: anyone who may read sees it; only a verified admin changes it', async () => {
+    expect((await command('rahul', '/reminders')).reply!.text).toBe('automatic reminders are off here');
+    expect((await command('rahul', '/reminders on')).reply!.text).toMatch(/needs a space admin/);
+    expect((await command('maya', '/reminders on')).reply!.text).toMatch(/verified link/);
+    expect((await command('owner', '/reminders every 1m')).reply!.text).toMatch(/^usage: \/reminders/);
+    expect((await command('owner', '/reminders every 5m')).reply!.text)
+      .toBe('automatic reminders are on: first after 5m (promises 5m), then every 5m, at most 3× per item · UTC');
+    const [row] = (await asOwner(c => c.query(`select policy -> 'askReminders' v from public.bridges where entity_id = $1`, [bridgeId]))).rows;
+    expect(row.v).toEqual({ timezone: 'UTC', remindAfterMin: 5, remindEveryMin: 5, commitmentsAfterMin: 5 });
+    expect((await command('owner', '/reminders off')).reply!.text).toBe('automatic reminders are off here');
+  });
+
+  it('/asks lists open items; /done, /drop and /later act by number; guests may not close', async () => {
+    await seed(901, 'please rotate the staging keys');
+    await seed(902, 'can you renew the cert');
+    await seed(903, 'write the runbook');
+    const listed = (await command('rahul', '/asks')).reply!.text;
+    expect(listed).toMatch(/^Still open here \(\d+\):/);
+    expect(listed).toContain('901. Rahul, 1h ago: "please rotate the staging keys"');
+    expect(listed).toContain('automatic reminders are off here');
+    expect((await command('guest', '/done 901')).reply!.text).toMatch(/^link your number first/);
+    expect((await command('rahul', '/done 901 999')).reply!.text).toBe('901 done ✅ (999 not open)');
+    expect((await command('rahul', '/done 901')).reply!.text).toMatch(/^no open item 901 here/);
+    expect((await command('rahul', '/drop 902')).reply!.text).toBe('902 dropped');
+    expect((await command('rahul', '/later 903')).reply!.text).toMatch(/^usage: \/later 3 2h/);
+    expect((await command('rahul', '/later 903 2h')).reply!.text).toMatch(/^903 snoozed until \d\d:\d\d UTC; I'll remind again then$/);
+    const rows = (await asOwner(c => c.query(
+      'select short_no, state, closed_by, snoozed_until is not null snoozed from public.bridge_items where bridge_id = $1 and short_no between 901 and 903 order by short_no', [bridgeId]))).rows;
+    expect(rows).toEqual([
+      { short_no: 901, state: 'done', closed_by: expect.any(String), snoozed: false },
+      { short_no: 902, state: 'dropped', closed_by: expect.any(String), snoozed: false },
+      { short_no: 903, state: 'open', closed_by: null, snoozed: true },
+    ]);
+    expect((await command('rahul', '/asks')).reply!.text).toMatch(/903\. .*\(snoozed until \d\d:\d\d UTC\)/);
+  });
+});
