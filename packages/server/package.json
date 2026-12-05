@@ -19,7 +19,9 @@
     "yaml": "^2.9.1",
     "zod": "^3.23.0",
     "@tm8/integrations": "workspace:*",
-    "@tm8/vault": "workspace:*"
+    "@tm8/vault": "workspace:*",
+    "@tm8/browse": "workspace:*",
+    "@tm8/browse-chat": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

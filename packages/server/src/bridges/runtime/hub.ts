@@ -34,6 +34,7 @@ import { createWsServer, type WsServer } from '../../events/ws-server.js';
 import type { EventSink } from '../../events/ws-connection.js';
 import type { RequestIdentity } from '../../http/types.js';
 import { bridgesWorkerClaims } from '../outbox.js';
+import { guardPrivateOutbound } from '../private-input.js';
 
 
 /** How long a `mediaUpload` runtime gets to download a file (up to the node's file ceiling) before it uploads it. */
@@ -373,7 +374,7 @@ export class BridgeRuntimeHub {
   private send(runtimeId: string, frame: ServerFrame): void {
     const link = this.runtimes.get(runtimeId);
     if (!link || !link.sink.isOpen) throw new CollabError('upstream_unavailable', 'the bridge runtime is not connected');
-    link.sink.send(JSON.stringify(frame));
+    link.sink.send(JSON.stringify(guardPrivateOutbound(frame)));
   }
 
   /** Coalesced: a pump in flight runs once more when it finishes. */

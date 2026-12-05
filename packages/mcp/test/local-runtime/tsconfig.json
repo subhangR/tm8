@@ -1,0 +1,12 @@
+{
+  "extends":"../../../../tsconfig.base.json",
+  "compilerOptions":{
+    "rootDir":"../../../..",
+    "baseUrl":"../../../..",
+    "noEmit":true,
+    "composite":false,
+    "types":["node"],
+    "paths":{"@tm8/browse":["packages/browse/src/drivers/local-disposable.ts"]}
+  },
+  "include":["../../src/browser/local-runtime.ts","../browser-local-runtime.test.ts"]
+}

@@ -249,41 +249,24 @@ describe('ac1: approval tokens are single-use, action-bound and expiring', () =>
   });
 });
 
-describe('ac2: a one-time value is handed over and never stored', () => {
-  it('hides the linked member\'s reply, drops its media, and keeps only a handle', async () => {
-    const opened = await open({ taskId: task, ask: { kind: 'one_time_input', prompt: 'OTP from your bank (test)', format: 'otp' } });
-    expect(opened.status, JSON.stringify(opened.json)).toBe(201);
-    const ext = await deliver(opened.json.noticeMessageId);
-
-    // A guest answering the request is hidden too: it may hold a value.
-    const guest = await inbound(GUEST_PHONE, '111 222', { replyTo: ext });
-    expect(guest).toMatchObject({ command: true, stored: { body: HIDDEN_LATE_BODY } });
-    expect((await get(opened.json.id)).json.status).toBe('open');
-
-    const answer = await inbound(OWNER_PHONE, '482 913', { replyTo: ext, media: true });
-    expect(answer).toMatchObject({ status: 'stored', command: true, stored: { body: HIDDEN_BODY, media: 0 } });
-    const view = (await get(opened.json.id)).json;
-    expect(view).toMatchObject({ status: 'answered', secretRef: { kind: 'secret-ref' } });
-    expect(view.secretRef.handle).toMatch(/^otv_/);
-    expect(JSON.stringify(view)).not.toMatch(/482 ?913/);
-
-    // A late reply to the closed request is hidden and not used.
-    expect((await inbound(OWNER_PHONE, '555 666', { replyTo: ext })).stored.body).toBe(HIDDEN_LATE_BODY);
-
-    // Nowhere in the database: messages, origins, asks.
-    for (const value of ['482913', '482 913', '111 222', '555 666']) {
+describe('private details require secure capture, never chat', () => {
+  it('refuses every one-time chat ask before a notice or handle is created', async () => {
+    for (const format of ['otp', 'cvv', 'passport_number', 'id_number', 'date', 'text']) {
+      const opened = await open({ taskId: task, ask: { kind: 'one_time_input', prompt: 'Synthetic private input', format } });
+      expect(opened.status).toBe(400);
+      expect(opened.json.error.details.reason).toBe('private_input_required');
+    }
+  });
+  it('masks unsolicited private pastes and media, never returns a handle', async () => {
+    for (const value of ['OTP: 654321', 'Z7654321']) {
+      const answer = await inbound(OWNER_PHONE, value, { media: true });
+      expect(answer.command).toBe(true);
+      expect(answer.stored.media).toBe(0);
+      expect(answer.stored.body).not.toContain(value);
       const [hit] = await sql<{ n: number }>(
         `select (select count(*) from public.messages where body like '%' || $1 || '%')
               + (select count(*) from public.bridge_asks a where to_jsonb(a)::text like '%' || $1 || '%')::int as n`, [value]);
-      expect(Number(hit!.n), value).toBe(0);
+      expect(Number(hit!.n)).toBe(0);
     }
-  });
-
-  it('an unquoted passport number is ordinary text, never swallowed', async () => {
-    const opened = await open({ taskId: task, ask: { kind: 'one_time_input', prompt: 'Passport number (test)', format: 'passport_number' } });
-    const plain = await inbound(OWNER_PHONE, 'Z1234567');
-    expect(plain.command).toBe(false);
-    expect((await get(opened.json.id)).json.status).toBe('open');
-    await sql("update public.bridge_asks set status = 'cancelled' where id = $1", [opened.json.id]);
   });
 });

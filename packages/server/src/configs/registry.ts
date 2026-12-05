@@ -110,6 +110,13 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_ALLOWED_HOSTNAMES', group: 'Network & access', summary: 'Extra Host header names accepted (comma-separated).', default: null, definedIn: CONFIG },
   { name: 'TM8_ALLOWED_ORIGINS', group: 'Network & access', summary: 'Extra browser origins accepted (comma-separated).', default: null, definedIn: CONFIG },
   { name: 'TM8_NODE_MODE', group: 'Network & access', summary: 'single: a loopback caller is the owner. multi: everyone signs in.', default: 'single', definedIn: CONFIG },
+  { name: 'TM8_BROWSER_SIMPLE', group: 'Network & access', summary: 'Set to 1 for direct local interactive browser capability in authorized agent sessions, including chats without tasks. No broker/proxy/config-file dependency; Chromium sandbox remains mandatory.', default: 'off', definedIn: 'packages/execution/src/spawn/general-browser.ts' },
+  { name: 'TM8_BROWSER_EXECUTABLE_PATH', group: 'Network & access', summary: 'Optional absolute matching Chromium executable path for SIMPLE browser mode. Unset uses the pinned playwright-core executable path.', default: null, definedIn: 'packages/mcp/src/browser/simple-cli.ts' },
+  { name: 'TM8_GENERAL_BROWSER_NODE_CONFIG', group: 'Network & access', summary: 'Absolute owner-only node config for the approved remote lease broker. Read only with both general browser flags on; broker credentials never enter agent descriptors.', default: null, definedIn: 'packages/server/src/bridges/general-browser-provider.ts', secret: true },
+  { name: 'TM8_GENERAL_BROWSER', group: 'Network & access', summary: 'Set to 1 to permit the trusted remote browser capability provider. Requires the read-only flag and authenticated scoped configuration; no local Chromium fallback.', default: 'off', definedIn: 'packages/execution/src/spawn/general-browser.ts' },
+  { name: 'TM8_GENERAL_BROWSER_READONLY', group: 'Network & access', summary: 'Set to 1 with TM8_GENERAL_BROWSER for approved public HTTPS navigation, snapshots and screenshots. Input and mutation tools remain unavailable.', default: 'off', definedIn: 'packages/execution/src/spawn/general-browser.ts' },
+  { name: 'TM8_BROWSE_CHAT', group: 'Network & access', summary: 'Set to 1 with all seat fixture gates to permit the browsing conversation controller; not live activation.', default: 'off', definedIn: 'packages/contract/src/seat-change.ts' },
+  { name: 'TM8_WHATSAPP_SEAT_AGENT', group: 'Network & access', summary: 'Set to 1 with browsing, fixture mode and bridge asks for the authenticated WhatsApp seat fixture provider. No airline account access.', default: 'off', definedIn: 'packages/contract/src/seat-change.ts' },
   { name: 'TM8_BROWSE_MODE', group: 'Network & access', summary: 'off disables browsing. fixture permits local synthetic tests; server routes refuse until owner authentication is available.', default: 'off', definedIn: 'packages/server/src/browse/routes.ts' },
   { name: 'TM8_REMOTE_SPACE_LINKS', group: 'Network & access', summary: 'W9c: space links across servers. On: a link to a space on another server forwards spaceLinks.invoke over HTTPS, spaceLinks.inbound.grant works, and this node answers /link/v1/claim|invoke|revoke. Off (default): today\'s behaviour, remote links refuse space_link_remote_disabled. Read once at boot.', default: 'off', definedIn: CONFIG },
   { name: 'TM8_REMOTE_SPACE_LINKS_ALLOW_LOOPBACK', group: 'Network & access', summary: 'DEV ONLY. Lets the remote-link client reach a server whose base URL is plain http(s) on a loopback address, so two servers on one machine can link. Every other target still goes through the SSRF-guarded HTTPS client.', default: 'off', definedIn: CONFIG },
@@ -208,7 +215,7 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_BRIDGE_RUNTIME_TOKEN_FILE', group: 'Bridges', summary: 'File the node writes the connector runtime\'s bridge_runtime bearer to (0600) and keeps fresh; set it to mint at boot.', default: null, definedIn: MAIN },
   { name: 'TM8_BRIDGE_RUNTIME_COMMAND', group: 'Bridges', summary: 'JSON argv of the connector runtime to start and supervise; unset, the deployment runs it.', default: null, definedIn: MAIN },
   { name: 'TM8_BRIDGE_RUNTIME_LABEL', group: 'Bridges', summary: 'Label of the runtime\'s session; one live token per label.', default: 'whatsapp-runtime', definedIn: MAIN },
-  { name: 'TM8_BRIDGE_ASKS', group: 'Bridges', summary: 'Set to 1 to let agents ask a bridged member to choose, approve one exact action (a single-use token) or give a one-time value hidden from tm8 (448). Off by default.', default: null, definedIn: MAIN },
+  { name: 'TM8_BRIDGE_ASKS', group: 'Bridges', summary: 'Set to 1 to let agents ask a bridged member to choose, approve one exact action (a single-use token) through the existing bridge contract. Private one-time input in chat is disabled; secure capture requires a separate verified link. Off by default.', default: null, definedIn: MAIN },
   { name: 'TM8_BRIDGE_RUNTIME_CWD', group: 'Bridges', summary: 'Working directory the supervised runtime command starts in.', default: null, definedIn: MAIN },
   { name: 'TM8_SLACK_RUNTIME', group: 'Bridges', summary: 'Set to 1 to run and supervise the Slack connector runtime from this checkout (integrations/slack-bridge, `node --import tsx src/runtime-main.ts`); needs `npm ci` in that directory once.', default: null, definedIn: SLACK_RUNTIME },
   { name: 'TM8_SLACK_RUNTIME_TOKEN_FILE', group: 'Bridges', summary: 'File the node writes the Slack runtime\'s bridge_runtime bearer to and keeps fresh. Set alone, the deployment runs the runtime (a container) and the node only mints. Keep it in a directory of its own: a container mounts that directory, since each mint replaces the file.', default: '<TM8_DATA_DIR>/bridges/slack-runtime-secrets/runtime.token', definedIn: SLACK_RUNTIME },
@@ -272,6 +279,13 @@ export const CLI_ENV: readonly EnvKnob[] = [
  * completeness test accepts a read of one of these without a registry entry.
  */
 export const NOT_CONFIG_ENV: Readonly<Record<string, string>> = {
+  TM8_BROWSER_CONFIG_PATH: 'private config file path issued by the trusted browser launch provider',
+  TM8_BROWSER_CONFIG_SHA256: 'config byte digest pinned by the trusted browser launch provider',
+  TM8_BROWSER_TASK_ID: 'exact graph task bound by the trusted browser launch provider',
+  TM8_BROWSER_SESSION_ID: 'exact session bound by the trusted browser launch provider',
+  TM8_BROWSER_OWNER_ID: 'authenticated owner bound by the trusted browser launch provider',
+  TM8_BROWSER_ALLOWED_HOSTS: 'approved host policy pinned by the trusted browser launch provider',
+
   TM8_CHAT_ID: 'set by tm8 on each chat thread for the connector bridge',
   TM8_SESSION_ID: 'set by tm8 on each spawned session',
   TM8_AGENT_TOKEN: 'set by tm8 on each spawned session',

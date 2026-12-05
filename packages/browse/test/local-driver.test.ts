@@ -92,3 +92,38 @@ describe("driver flag", () => {
     expect(mocks.launch).not.toHaveBeenCalled();
   });
 });
+
+
+describe("public read-only local driver", () => {
+  beforeEach(() => mocks.launch.mockReset());
+  it("requires both flags and keeps them out of Chromium environment", async () => {
+    for (const runtimeEnv of [{}, { TM8_GENERAL_BROWSER: "1" }, { TM8_GENERAL_BROWSER_READONLY: "1" }]) {
+      const driver = new LocalDisposableDriver({ mode: "public-readonly", runtimeEnv });
+      await expect(driver.launch({ scope, proxyServer: "http://fixture:fake@127.0.0.1:12345" })).rejects.toThrow("disabled");
+    }
+    expect(mocks.launch).not.toHaveBeenCalled();
+    const c = context(); mocks.launch.mockResolvedValue(c);
+    const driver = new LocalDisposableDriver({ mode: "public-readonly", runtimeEnv: { TM8_GENERAL_BROWSER: "1", TM8_GENERAL_BROWSER_READONLY: "1", PRIVATE_CANARY: "private" } });
+    const browser = await driver.launch({ scope, proxyServer: "http://fixture:fake@127.0.0.1:12345" });
+    const options = mocks.launch.mock.calls[0]![1];
+    expect(options).toMatchObject({ chromiumSandbox: true, javaScriptEnabled: false, acceptDownloads: false, serviceWorkers: "block", permissions: [], proxy: { server: "http://127.0.0.1:12345", username: "fixture", password: "fake", bypass: "<-loopback>" } });
+    expect(options.env).not.toHaveProperty("TM8_GENERAL_BROWSER");
+    expect(options.env).not.toHaveProperty("PRIVATE_CANARY");
+    expect(options.args).not.toContain("--no-sandbox");
+    await browser.close();
+    await expect(access(browser.profilePath)).rejects.toThrow();
+  });
+  it("never starts public read-only Chromium without authenticated loopback proxy", async () => {
+    for (const proxyServer of ["http://127.0.0.1:12345", "http://user:pass@proxy.example.com:12345", "https://user:pass@127.0.0.1:12345"]) {
+      await expect(new LocalDisposableDriver({ mode: "public-readonly", runtimeEnv: { TM8_GENERAL_BROWSER: "1", TM8_GENERAL_BROWSER_READONLY: "1" } }).launch({ scope, proxyServer })).rejects.toThrow("isolation_unavailable");
+    }
+    expect(mocks.launch).not.toHaveBeenCalled();
+  });
+  it("rechecks mutable runtime flags before each launch", async () => {
+    const runtimeEnv = { TM8_GENERAL_BROWSER: "1", TM8_GENERAL_BROWSER_READONLY: "1" };
+    const driver = new LocalDisposableDriver({ mode: "public-readonly", runtimeEnv });
+    runtimeEnv.TM8_GENERAL_BROWSER = "0";
+    await expect(driver.launch({ scope, proxyServer: "http://fixture:fake@127.0.0.1:12345" })).rejects.toThrow("disabled");
+    expect(mocks.launch).not.toHaveBeenCalled();
+  });
+});

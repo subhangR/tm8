@@ -1,0 +1,74 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 84fe65e14..3642e27b1 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -156,7 +156,7 @@ jobs:
+       - name: Typecheck
+         run: >-
+           bash tools/ci/check.sh --only
+-          typecheck:packages/contract,typecheck:packages/prompt,typecheck:packages/pty-protocol,typecheck:packages/jev,typecheck:packages/mcp,typecheck:packages/server,typecheck:packages/execution,typecheck:packages/cli,typecheck:tools/conformance,typecheck:packages/tm8-ui
++          typecheck:packages/contract,typecheck:packages/prompt,typecheck:packages/pty-protocol,typecheck:packages/jev,typecheck:packages/mcp,typecheck:packages/browse,typecheck:packages/browse-chat,typecheck:packages/server,typecheck:packages/execution,typecheck:packages/cli,typecheck:tools/conformance,typecheck:packages/tm8-ui
+ 
+   test-server:
+     name: test-server (${{ matrix.shard }}/4)
+@@ -313,14 +313,14 @@ jobs:
+     steps:
+       - uses: actions/checkout@v4
+       - uses: ./.github/actions/tm8-setup
+-      # Builds: packages/contract, packages/jev, tools/conformance. mcp, prompt and
++      # Builds: packages/contract, packages/jev, tools/conformance; browser suites use source imports. mcp, prompt and
+       # pty-protocol are src-only suites (CI split W3): mcp's tests need only the contract
+       # dist built here; prompt's and pty-protocol's import no workspace package. All three
+       # are typechecked in the typecheck job.
+       - name: Gate
+         run: >-
+           bash tools/ci/check.sh --only
+-          typecheck:packages/integrations,typecheck:packages/contract,typecheck:packages/jev,typecheck:tools/conformance,test:packages/integrations,test:packages/contract,test:packages/jev,test:tools/conformance,test:packages/mcp,test:packages/prompt,test:packages/pty-protocol
++          typecheck:packages/integrations,typecheck:packages/contract,typecheck:packages/jev,typecheck:tools/conformance,test:packages/integrations,test:packages/contract,test:packages/jev,test:tools/conformance,test:packages/mcp,test:packages/browse,test:packages/browse-chat,test:packages/prompt,test:packages/pty-protocol
+       - uses: actions/upload-artifact@v4
+         if: always()
+         with:
+diff --git a/tools/ci/check.sh b/tools/ci/check.sh
+index 7c8663484..2b1af5622 100755
+--- a/tools/ci/check.sh
++++ b/tools/ci/check.sh
+@@ -89,6 +89,8 @@ TSC_PROJECTS=(
+   # and a project absent from this list is a dist CI never builds — every
+   # cli integration suite then dies at server start, masking real reds.
+   packages/mcp
++  packages/browse
++  packages/browse-chat
+   packages/server
+   packages/execution
+   packages/cli
+@@ -96,6 +98,8 @@ TSC_PROJECTS=(
+ )
+ UI_PROJECT=packages/tm8-ui
+ TEST_PACKAGES=(
++  packages/browse
++  packages/browse-chat
+   packages/integrations
+   packages/contract
+   # packages/jev is the Launch Advisor's Jev client (wire, client, rank, model,
+@@ -225,7 +229,7 @@ run_tests() {
+   # bun appends script args to the script's LAST command, so tools/conformance's
+   # `check:generated && vitest run ...` hands them to vitest, not check:generated.
+   local args=("${TEST_ARGS[@]+"${TEST_ARGS[@]}"}")
+-  if [ -n "${VITEST_JSON_DIR:-}" ]; then
++  if [ -n "${VITEST_JSON_DIR:-}" ] && [[ "$(test_script_of "$pkg")" == *vitest* ]]; then
+     local report="$VITEST_JSON_DIR/${pkg//\//-}${SHARD:+.shard-${SHARD/\//-}}.json"
+     args+=(--reporter=default --reporter=json "--outputFile.json=$report")
+   fi
+@@ -383,7 +387,11 @@ for project in "${TSC_PROJECTS[@]}"; do
+     skip_or_fail "typecheck:$project" "typecheck $project" "no tsconfig.json yet"
+     continue
+   fi
+-  run_stage "typecheck $project" ./node_modules/.bin/tsc -b "$project"
++  if [ "$project" = packages/browse-chat ]; then
++    run_stage "typecheck $project" ./node_modules/.bin/tsc -b "$project/tsconfig.build.json"
++  else
++    run_stage "typecheck $project" ./node_modules/.bin/tsc -b "$project"
++  fi
+ done
+ 
+ # THE UI — the only UI package in this repo since 2026-09-15, when the Astryx

@@ -55,7 +55,7 @@ describe('parseAnswer', () => {
   });
 
   it('one-time values are normalised per format and anything else is invalid', () => {
-    expect(parseAnswer({ kind: 'one_time_input', inputFormat: 'otp' }, '123 456')).toEqual({ kind: 'value', value: '123456' });
+    expect(parseAnswer({ kind: 'one_time_input', inputFormat: 'otp' }, '123 456')).toEqual({ kind: 'invalid' });
     expect(parseAnswer({ kind: 'one_time_input', inputFormat: 'otp' }, 'abc')).toEqual({ kind: 'invalid' });
     expect(readOneTimeValue('cvv', '12')).toBeNull();
     expect(readOneTimeValue('cvv', '123')).toBe('123');
@@ -84,9 +84,10 @@ describe('renderAsk', () => {
     expect(text).toMatch(/YES to approve once, or NO\. Expires in 15 min\.$/);
   });
 
-  it('a one-time request says it is hidden and not saved', () => {
+  it('a legacy one-time request refuses chat input', () => {
     const text = renderAsk(row({ kind: 'one_time_input', prompt: 'OTP from your bank', inputFormat: 'otp' }), NOW);
-    expect(text).toMatch(/^🔒 OTP from your bank\nReply to this message with the one-time code\. .*never saved.*hidden in tm8/);
+    expect(text).toContain('secure private no-save link');
+    expect(text).not.toContain('Reply to this message');
     expect(HIDDEN_BODY).not.toMatch(/\d/);
   });
 });
