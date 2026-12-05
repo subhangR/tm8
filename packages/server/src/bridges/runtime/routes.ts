@@ -29,6 +29,7 @@ import { readJsonBody } from '../../http/body.js';
 import { sendWireError } from '../../http/errors.js';
 import type { IdentityResolver, RequestIdentity } from '../../http/types.js';
 import type { BridgeInboundInterceptor, BridgeInterception } from '../asks/service.js';
+import type { BridgeBrowserConversations } from '../browser-conversations.js';
 import { guardInboundFrame, type PasteGuard, type PasteKind } from '../../vault/paste-guard.js';
 import { postBridgeNotice } from '../outbox.js';
 import type { BridgeCommandHook } from './command-hook.js';
@@ -66,6 +67,8 @@ export interface BridgeRuntimeRouteOptions {
    * placeholder, its media dropped and never fetched) and is never routed.
    */
   readonly asks?: () => BridgeInboundInterceptor | undefined;
+  /** Optional default-off browser routing, admitted only from a committed inbound message. */
+  readonly browserConversations?: () => BridgeBrowserConversations | undefined;
   readonly connectionAuth?: BridgeConnectionAuthPort;
   /** Delivers a stored inbound message to its session target and its directed workers (413 §5). */
   readonly deliver?: (messageId: string) => Promise<unknown>;
@@ -371,12 +374,20 @@ async function inbound(
   let settled: Promise<void> = Promise.resolve();
   if (withMedia && o.media?.settle && result.messageId) settled = o.media.settle(result.messageId, MEDIA_SETTLE_MS);
   else if (withMedia) void o.media?.kick();
-  if (result.status === 'stored' && result.wakeChat) {
+  // Browser routing never sees hidden ask replies, commands, bots, refused or duplicate frames.
+  // It admits quickly; long browser work and user asks run outside this HTTP request.
+  const browserHandled = result.status === 'stored' && !result.command && !answered && person
+    && !(guarded && guarded.kinds.length > 0) && !!result.messageId && !!o.browserConversations
+    ? await o.browserConversations()?.accept(result.messageId!).catch(() => {
+        o.log?.('[bridges] browser request admission failed'); return false;
+      }) ?? false
+    : false;
+  if (result.status === 'stored' && !browserHandled && result.wakeChat) {
     const wake = result.wakeChat;
     if (withMedia) void settled.then(() => o.wakeChat?.(wake.chatId, wake.identityId));
     else o.wakeChat?.(wake.chatId, wake.identityId);
   }
-  if (result.status === 'stored' && !result.command && result.messageId && o.deliver) {
+  if (result.status === 'stored' && !browserHandled && !result.command && result.messageId && o.deliver) {
     const messageId = result.messageId;
     const deliver = o.deliver;
     // R11: a session that stopped is resumed (or replaced) first, so the copy

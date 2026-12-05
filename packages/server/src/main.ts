@@ -1,3 +1,5 @@
+import { seatAgentEnabled } from '@tm8/contract';
+import type { BridgeBrowserConversations } from './bridges/browser-conversations.js';
 import { ToolRuntime } from './tools/runtime.js';
 import { McpSessionBindings } from './mcp/session-bindings.js';
 import type { McpEndpointRoute } from './mcp/endpoint.js';
@@ -179,6 +181,8 @@ export type ChatBootstrapFactory = (ctx: {
 }) => ChatBootstrapOptions;
 
 export interface BootstrapOptions {
+  /** Reviewed, authenticated fixture browser capability for every WhatsApp session. Absent stays off. */
+  readonly browserConversations?: BridgeBrowserConversations;
   readonly config?: ServerConfig;
   /** Provider runtime block or factory; absent stays 501. */
   readonly chat?: ChatBootstrapOptions | ChatBootstrapFactory;
@@ -1026,6 +1030,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         connectionAuth: bridgeConnectionAuth,
         commands: () => bridgeCommands,
         asks: () => bridgeAsks,
+        ...(seatAgentEnabled(process.env) && opts.browserConversations
+          ? { browserConversations: () => opts.browserConversations } : {}),
         ...(bridgeMedia ? { media: bridgeMedia } : {}),
         ...(bridgeDeliver ? { deliver: bridgeDeliver } : {}),
         ...(bridgeKeeper ? { keepSession: (bridgeId: string, messageId: string) => bridgeKeeper.ensure(bridgeId, messageId) } : {}),
@@ -1637,6 +1643,13 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     });
   }
 
+  if (opts.browserConversations) {
+    const closeServer = server.close.bind(server);
+    (server as { close: FacadeServer['close'] }).close = async () => {
+      try { await opts.browserConversations!.close(); }
+      finally { await closeServer(); }
+    };
+  }
   return { server, subscriptions, events, url, db, delivery, preview, scheduler, execution, claimUrl, stopBridgeRuntimes };
 }
 
