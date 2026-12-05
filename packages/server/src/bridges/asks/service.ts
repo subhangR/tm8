@@ -22,7 +22,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   APPROVAL_TOKEN_PATTERN,
   CollabError,
-  gatedActionDigest,
+  gatedActionDigest, privateChatValue, requestsPrivateChatInput,
   validateGatedActionFields,
   ONE_TIME_INPUT_FORMATS,
   type ApprovalConsumeResult,
@@ -154,6 +154,9 @@ export function validateOpenAsk(input: OpenAskInput): OpenAskInput {
     if ((raw.kind === 'check_in' || raw.kind === 'submit') && (raw.amountMinor ?? 0) > 0) {
       throw invalid(`a ${raw.kind} that charges money must be asked as pay`, 'bad_action');
     }
+    if ([raw.label, ...raw.summaryLines].some(v => privateChatValue(v) || requestsPrivateChatInput(v))) {
+      throw invalid('Private details cannot appear in a chat approval; use secure private capture', 'private_input_required');
+    }
     const action: GatedActionFields = {
       taskId: raw.taskId, kind: raw.kind, origin: raw.origin, label: raw.label, summaryLines: [...raw.summaryLines],
       ...(raw.amountMinor !== undefined ? { amountMinor: raw.amountMinor, currency: raw.currency } : {}),
@@ -173,7 +176,7 @@ export function validateOpenAsk(input: OpenAskInput): OpenAskInput {
     if (!a.prompt?.trim() || a.prompt.length > 500) throw invalid('prompt must be 1..500 characters', 'bad_prompt');
     if (!ONE_TIME_INPUT_FORMATS.includes(a.format)) throw invalid('unknown one-time format', 'bad_format');
     if (!input.taskId) throw invalid('a one-time input names the task that will use it', 'wrong_task');
-    return { ...input, ttlSeconds: ttl, ask: { kind: 'one_time_input', prompt: a.prompt.trim(), format: a.format } };
+    throw invalid('Private details require an authenticated no-save capture link; chat input is disabled', 'private_input_required');
   }
   throw invalid('ask.kind must be choice, approval or one_time_input', 'bad_kind');
 }
@@ -195,9 +198,7 @@ export function createBridgeAsks(deps: BridgeAsksDeps): BridgeAsks {
       expiresAt: row.expiresAt, noticeMessageId: row.noticeMessageId ?? null, delivery: deliveries.get(row.id) ?? null,
     };
     if (row.kind === 'choice' && row.status === 'answered' && row.answer?.optionId) out.optionId = row.answer.optionId;
-    if (row.kind === 'one_time_input' && row.status === 'answered' && row.answer?.handle) {
-      out.secretRef = { kind: 'secret-ref', handle: row.answer.handle };
-    }
+    // Legacy chat one-time handles are never exposed; private capture owns new values.
     if (row.kind === 'approval' && row.status === 'answered') {
       out.tokenSpent = row.tokenSpent === true;
       const held = tokens.get(row.id);
@@ -310,33 +311,21 @@ export function createBridgeAsks(deps: BridgeAsksDeps): BridgeAsks {
       } else {
         return null;
       }
+      if (ask.kind === 'one_time_input') {
+        // Retire legacy open asks without accepting a value or calling the sink.
+        await ctx.q.rpc('bridge_ask_settle', [ask.id, 'declined', null, null, null]);
+        const legacy = ask;
+        return { body: HIDDEN_LATE_BODY, dropMedia: true,
+          afterCommit: mid => acknowledge(legacy, mid, 'Do not send private details here. This step needs a secure private no-save link; the chat reply was not used and may still exist with your chat provider.', 'private-input-disabled') };
+      }
       const parsed = parseAnswer(ask, text);
-      if (!quoted) {
-        // Unquoted: only a well-formed answer to the sender's ONE open ask,
-        // and for a one-time value only a distinctive format.
-        if (parsed.kind === 'invalid') return null;
-        if (ask.kind === 'one_time_input' && !UNQUOTED_FORMATS.includes(ask.inputFormat ?? 'text')) return null;
-      }
+      if (!quoted && parsed.kind === 'invalid') return null;
       const row = ask;
-      if (parsed.kind === 'invalid') {
-        if (row.kind !== 'one_time_input') return null;
-        // A quoted reply to a one-time ask that does not fit: hide it, ask again.
-        return {
-          body: HIDDEN_LATE_BODY,
-          dropMedia: true,
-          afterCommit: (mid) => acknowledge(row, mid, `That did not look like a ${formatLabel(row.inputFormat ?? 'text')}. Reply to the request again.`, `retry:${mid ?? randomUUID()}`),
-        };
-      }
+      if (parsed.kind === 'invalid') return null;
 
       let settled: AskRow | null = null;
       let token: string | null = null;
-      if (parsed.kind === 'value') {
-        const { handle } = await deps.sink.put(parsed.value, {
-          askId: row.id, taskId: row.taskId!, format: row.inputFormat ?? 'text', ttlMs: ONE_TIME_VALUE_TTL_MS,
-        });
-        settled = await ctx.q.rpc<AskRow | null>('bridge_ask_settle', [row.id, 'answered', JSON.stringify({ handle }), null, null]);
-        if (!settled) (deps.sink as { discard?: (h: string) => void }).discard?.(handle);
-      } else if (parsed.kind === 'choice' && row.kind === 'choice') {
+      if (parsed.kind === 'choice' && row.kind === 'choice') {
         settled = await ctx.q.rpc<AskRow | null>('bridge_ask_settle', [row.id, 'answered', JSON.stringify({ optionId: parsed.optionId }), null, null]);
       } else if (parsed.kind === 'approve' && row.kind === 'approval') {
         token = mintToken();
@@ -345,14 +334,14 @@ export function createBridgeAsks(deps: BridgeAsksDeps): BridgeAsks {
         settled = await ctx.q.rpc<AskRow | null>('bridge_ask_settle', [row.id, 'declined', null, null, null]);
       }
       if (!settled) {
-        return row.kind === 'one_time_input' ? { body: HIDDEN_LATE_BODY, dropMedia: true, afterCommit: async () => undefined } : null;
+        return null;
       }
       const final = settled;
       const plain = token;
       return {
         // A choice or a yes/no is not sensitive: the person's words are kept.
-        body: final.kind === 'one_time_input' ? HIDDEN_BODY : text,
-        dropMedia: final.kind === 'one_time_input',
+        body: text,
+        dropMedia: false,
         afterCommit: async (mid) => {
           if (plain && final.tokenExpiresAt) tokens.set(final.id, { token: plain, expiresAt: Date.parse(final.tokenExpiresAt) });
           await acknowledge(final, mid, settleText(final), 'settled');

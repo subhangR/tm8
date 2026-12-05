@@ -114,13 +114,13 @@ const live = (p: Partial<LiveItem>): LiveItem => ({
 
 describe('selectDue', () => {
   const now = new Date(at(300)); // 5h after at(0)
-  it('first reminder after remindAfter (promises sooner), repeats after remindEvery, stops at the limit', () => {
+  it('first reminder after remindAfter (promises sooner), repeats after remindEvery, continues beyond the old limit', () => {
     expect(selectDue([live({ askedAt: at(100) })], S, now)).toHaveLength(0); // 200m < 240m
     expect(selectDue([live({ askedAt: at(0) })], S, now)).toHaveLength(1);
     expect(selectDue([live({ kind: 'commitment', askedAt: at(170) })], S, now)).toHaveLength(1); // 130m ≥ 120m
     expect(selectDue([live({ remindedAt: at(0), remindCount: 1 })], S, now)).toHaveLength(0); // 300m < 1440m
     expect(selectDue([live({ remindedAt: at(0), remindCount: 1 })], { ...S, remindEveryMin: 5 }, now)).toHaveLength(1);
-    expect(selectDue([live({ remindedAt: at(0), remindCount: 3 })], { ...S, remindEveryMin: 5 }, now)).toHaveLength(0);
+    expect(selectDue([live({ remindedAt: at(0), remindCount: 300 })], { ...S, remindEveryMin: 5 }, now)).toHaveLength(1);
     expect(selectDue([live({ silenced: true })], S, now)).toHaveLength(0);
   });
   it('a snoozed item waits; once the snooze ends it is due', () => {
@@ -134,7 +134,7 @@ describe('renderDigest', () => {
   it('nothing due, no digest', () => {
     expect(renderDigest([], S, now)).toBeNull();
   });
-  it('tasks, then promises, then asks; numbered; capped; last reminder marked', () => {
+  it('tasks, then promises, then asks; numbered; capped; no last reminder', () => {
     const items = [
       live({ no: 4, askedAt: at(0), excerpt: 'delete it and clear space' }),
       live({ no: 2, kind: 'commitment', authorName: 'Opus', askedAt: at(60), excerpt: "I'll confirm the zip arrived" }),
@@ -146,11 +146,17 @@ describe('renderDigest', () => {
       '7. Task "Ship reminders (working)" (Opus)',
       '2. 🤝 Opus promised, 4h ago: "I\'ll confirm the zip arrived"',
       '4. Tharak, 5h ago: "delete it and clear space"',
-      '5. Tharak, 5h ago: "test every 5 mins" (acknowledged, not done) — last reminder',
+      '5. Tharak, 5h ago: "test every 5 mins" (acknowledged, not done)',
       'Reply /done 7 · /later 7 2h · /asks for all',
     ].join('\n'));
     const capped = renderDigest(items, { ...S, digestMaxItems: 2 }, now)!;
     expect(capped).toContain('…and 2 more (/asks)');
+  });
+  it('old items ask still wanted once and remain eligible indefinitely', () => {
+    const item = live({ askedAt: at(-31 * 1440), remindCount: 300 });
+    expect(renderDigest([item], S, now)).toContain('still wanted?');
+    expect(renderDigest([{ ...item, reconfirmedAt: at(0) }], S, now)).not.toContain('still wanted?');
+    expect(selectDue([item], S, now)).toHaveLength(1);
   });
   it('the notice key changes with each reminder round, not with the clock', () => {
     const a = [live({ id: 'x', remindCount: 0 })];

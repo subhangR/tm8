@@ -171,12 +171,12 @@ paths "$FIX" packages/cli/src/x.ts;          expect "cli -> execution, ui" '["ty
 paths "$FIX" packages/execution/src/x.ts;    expect "execution -> server, cli, ui (+conformance via server)" '["typecheck","server","cli","execution","ui","small"]'
 paths "$FIX" packages/prompt/src/x.ts;       expect "prompt -> execution, cli, server, ui (+conformance via server)" '["typecheck","server","cli","execution","ui","small"]'
 paths "$FIX" packages/pty-protocol/src/x.ts; expect "pty-protocol -> ui (workspace: edge, not @tm8/; runs in small)" '["typecheck","ui","small"]'
-paths "$FIX" packages/browse-chat/src/x.ts; expect "browse-chat source -> small classification (package-test wiring pending)" '["typecheck","small"]'
-paths "$FIX" packages/browse-chat/eval/cases.json; expect "browse-chat eval fixtures -> small classification" '["typecheck","small"]'
+paths "$FIX" packages/browse-chat/src/x.ts; expect "browse-chat source -> small classification" '["typecheck","server","cli","small"]'
+paths "$FIX" packages/browse-chat/eval/cases.json; expect "browse-chat eval fixtures -> small classification" '["typecheck","server","cli","small"]'
 paths "$FIX" packages/tm8-ui/src/x.tsx;      expect "tm8-ui -> ui only" '["typecheck","ui"]'
 paths "$FIX" tools/conformance/src/x.ts;     expect "conformance -> server, cli" '["typecheck","server","cli","small"]'
 paths "$FIX" deploy/nginx/site.conf;         expect "deploy -> server" '["typecheck","server"]'
-paths "$FIX" integrations/whatsapp-bridge/src/core.ts; expect "integrations -> typecheck only" '["typecheck"]'
+paths "$FIX" integrations/whatsapp-bridge/src/core.ts; expect "WhatsApp bridge -> small" '["typecheck","small"]'
 paths "$FIX" integrations/slack-bridge/src/runtime/connection.ts; expect "integrations/slack-bridge -> server (the server suite runs the runtime)" '["typecheck","server"]'
 paths "$FIX" integrations/slack-bridge/slack-app-manifest.yaml; expect "the Slack manifest -> server (slack-manifest.test.ts pins it)" '["typecheck","server"]'
 paths "$FIX" integrations/slack-bridge-old/x.ts; expect "a sibling sharing the prefix is not slack-bridge -> typecheck only" '["typecheck"]'
@@ -200,8 +200,8 @@ else
 fi
 
 # Browse is classified narrowly; running its suite in CI remains workflow blocker X2.
-paths "$FIX" packages/browse/src/approval.ts; expect "browse source -> typecheck, small" '["typecheck","small"]'
-paths "$FIX" packages/browse/test/approval.test.ts; expect "browse fixture tests -> typecheck, small" '["typecheck","small"]'
+paths "$FIX" packages/browse/src/approval.ts; expect "browse source -> typecheck, small" '["typecheck","server","cli","small"]'
+paths "$FIX" packages/browse/test/approval.test.ts; expect "browse fixture tests -> typecheck, small" '["typecheck","server","cli","small"]'
 
 # ---- W3: mcp, prompt, pty-protocol run in test-small --------------------------------------
 # The label collapses at EMISSION only: the closure still runs over package dirs, so prompt

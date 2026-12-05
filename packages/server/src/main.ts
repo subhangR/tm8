@@ -1,3 +1,6 @@
+import { createConfiguredGeneralBrowserProviders } from './bridges/general-browser-provider.js';
+import { seatAgentEnabled } from '@tm8/contract';
+import type { BridgeBrowserConversations } from './bridges/browser-conversations.js';
 import { ToolRuntime } from './tools/runtime.js';
 import { McpSessionBindings } from './mcp/session-bindings.js';
 import type { McpEndpointRoute } from './mcp/endpoint.js';
@@ -176,9 +179,15 @@ export type ChatBootstrapFactory = (ctx: {
   baseUrl: string;
   nodeId: string;
   onCleanupFailure?: ChatHarnessComposition['onCleanupFailure'];
+  generalBrowser?: ChatHarnessComposition['generalBrowser'];
 }) => ChatBootstrapOptions;
 
 export interface BootstrapOptions {
+  readonly generalBrowserProvider?: import('@tm8/execution').GeneralBrowserLaunchProvider;
+  /** Authenticated remote browser launch provider; absent stays off for every chat origin. */
+  readonly generalBrowser?: ChatHarnessComposition['generalBrowser'];
+  /** Reviewed, authenticated fixture browser capability for every WhatsApp session. Absent stays off. */
+  readonly browserConversations?: BridgeBrowserConversations;
   readonly config?: ServerConfig;
   /** Provider runtime block or factory; absent stays 501. */
   readonly chat?: ChatBootstrapOptions | ChatBootstrapFactory;
@@ -328,6 +337,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     );
   }
   const dataDir = config.dataDir ?? resolveServerDataDir();
+  const configuredBrowser = db && process.env.TM8_BROWSER_SIMPLE !== '1' ? await createConfiguredGeneralBrowserProviders({env:process.env,dataDir,db}) : null;
   const fileMaxSizeBytes = config.fileMaxSizeBytes ?? FILE_MAX_SIZE_BYTES_DEFAULT;
   const owner = db ? createLoopbackOwnerResolver(db) : undefined;
   const blobStore = db ? createW2BlobStore({ dataDir, maxSizeBytes: fileMaxSizeBytes }) : undefined;
@@ -378,6 +388,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
    */
   const execution = db
     ? createExecutionRuntime({
+        generalBrowserProvider: opts.generalBrowserProvider ?? configuredBrowser?.worker,
+        onBrowserSessionEnd: configuredBrowser?.releaseSession,
         db,
         config,
         dataDir,
@@ -421,7 +433,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     db && opts.chat
       ? typeof opts.chat === 'function'
         ? opts.chat({ db, dataDir, baseUrl: `http://127.0.0.1:${config.port}`, nodeId: desktopNodeId(dataDir),
-            onCleanupFailure: chatCleanupRetries.schedule })
+            onCleanupFailure: chatCleanupRetries.schedule, generalBrowser: opts.generalBrowser ?? configuredBrowser?.chat })
         : opts.chat
       : undefined;
   // Lease-critical chat writes get their own two connections (see
@@ -1026,6 +1038,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         connectionAuth: bridgeConnectionAuth,
         commands: () => bridgeCommands,
         asks: () => bridgeAsks,
+        ...(seatAgentEnabled(process.env) && opts.browserConversations
+          ? { browserConversations: () => opts.browserConversations } : {}),
         ...(bridgeMedia ? { media: bridgeMedia } : {}),
         ...(bridgeDeliver ? { deliver: bridgeDeliver } : {}),
         ...(bridgeKeeper ? { keepSession: (bridgeId: string, messageId: string) => bridgeKeeper.ensure(bridgeId, messageId) } : {}),
@@ -1637,6 +1651,19 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     });
   }
 
+  if (configuredBrowser) {
+    const closeServer = server.close.bind(server);
+    (server as {close:FacadeServer['close']}).close = async () => {
+      try { await configuredBrowser.close(); } finally { await closeServer(); }
+    };
+  }
+  if (opts.browserConversations) {
+    const closeServer = server.close.bind(server);
+    (server as { close: FacadeServer['close'] }).close = async () => {
+      try { await opts.browserConversations!.close(); }
+      finally { await closeServer(); }
+    };
+  }
   return { server, subscriptions, events, url, db, delivery, preview, scheduler, execution, claimUrl, stopBridgeRuntimes };
 }
 

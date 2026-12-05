@@ -51,6 +51,7 @@ export type ChannelTm8 = { spaceId: string; tokenFile: string; defaultTeammate: 
 
 export type TimedReminderConfig = {
   enabled: boolean
+  followUps?: { enabled: boolean; reconfirmAfterDays?: number; quietStart?: number; quietEnd?: number }
   timezone: string
   /** Sender PN or LID → IANA timezone. Explicit per-user overrides. */
   userTimezones: Record<string, string>
@@ -119,7 +120,7 @@ export type TranscriptionConfig = {
 }
 
 export const DEFAULTS: Omit<Config, 'channels' | 'ownerJids' | 'trustedSenders'> = {
-  timedReminders: { enabled: false, timezone: 'Asia/Dubai', userTimezones: {} },
+  timedReminders: { enabled: false, timezone: 'auto', userTimezones: {} },
   handle: 'tm8',
   http: { host: '127.0.0.1', port: 8787, publicUrl: 'http://127.0.0.1:8787' },
   tm8: {
@@ -306,7 +307,14 @@ function checkTimedReminders(v: TimedReminderConfig, where: string) {
     try { new Intl.DateTimeFormat('en', { timeZone: zone }).format() }
     catch { throw new Error(`${where}: invalid timezone ${zone}`) }
   }
-  checkZone(v.timezone)
+  if (v.timezone !== 'auto') checkZone(v.timezone)
+  if (v.followUps !== undefined) {
+    if (!v.followUps || typeof v.followUps.enabled !== 'boolean') throw new Error(`${where}.followUps.enabled must be boolean`)
+    for (const [key, value] of Object.entries(v.followUps)) {
+      if (key === 'enabled') continue
+      if (!['reconfirmAfterDays', 'quietStart', 'quietEnd'].includes(key) || !Number.isInteger(value) || Number(value) < 0 || Number(value) > (key === 'reconfirmAfterDays' ? 3650 : 23)) throw new Error(`${where}.followUps.${key} is invalid`)
+    }
+  }
   if (!v.userTimezones || typeof v.userTimezones !== 'object' || Array.isArray(v.userTimezones)) throw new Error(`${where}.userTimezones must map sender JIDs to zones`)
   for (const [jid, zone] of Object.entries(v.userTimezones)) {
     if (!SENDER_JID_RE.test(jid)) throw new Error(`${where}: invalid sender JID`)

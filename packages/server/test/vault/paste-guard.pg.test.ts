@@ -7,7 +7,7 @@
  *  - messages.post stores `[redacted:<kind>]` and answers the vault_paste_redacted warning first;
  *  - messages.edit refuses a secret-shaped edit, the message keeps its text, and a clean edit still saves;
  *  - a bridged person's message is stored redacted with one notice threaded on it in the chat (queued in
- *    the outbox); the same frame again adds no second notice; a provider edit is redacted with its own;
+ *    the outbox); the same frame again adds no second notice; a provider password edit is refused by the always-on private-input guard with its own notice;
  *  - NO TABLE in the database, no file in the data directory and no line the server logged holds any value
  *    a person sent: a request ledger or a stored frame keeping the raw text fails here, not only the body;
  *  - an agent's post is not scanned (a known limit, plan §10), pinned so that changing it is a decision;
@@ -25,13 +25,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { TM8_CLIENT_HEADER, TM8_CLIENT_HEADER_VALUE, VAULT_PASTE_WARNING_CODE } from '@tm8/contract';
 
+import { PRIVATE_INPUT_HIDDEN, PRIVATE_INPUT_NOTICE } from '../../src/bridges/private-input.js';
 import { createDb } from '../../src/db/client.js';
 import type { Db } from '../../src/db/types.js';
 import { loadConfig } from '../../src/http/config.js';
 import { formatToken, generateSecret, hashToken } from '../../src/identity/crypto.js';
 import { issueAgentRuntimeSession, issueBridgeRuntimeSession } from '../../src/identity/pg-auth.js';
 import { bootstrap, type BootstrappedServer } from '../../src/main.js';
-import { createPasteGuard, type PasteKind } from '../../src/vault/paste-guard.js';
+import { createPasteGuard } from '../../src/vault/paste-guard.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from '../db/w1-pg.js';
 
 vi.setConfig({ testTimeout: 180_000, hookTimeout: 300_000 });
@@ -255,7 +256,7 @@ describe('TM8_VAULT_PASTE_GUARD=on: what a person sends', () => {
     expect(await noticeCount(`vault-paste:${bridge}:3EB0PASTE1`)).toBe(1);
   });
 
-  it('a provider edit that adds a secret is stored redacted, with its own notice', async () => {
+  it('a provider password edit is hidden without consuming it and queues one private-input notice', async () => {
     const first = await call('/v2/bridge-runtime/inbound', runtimeToken, frame('3EB0PASTE2', 'deploying staging now'));
     expect(first.body).toMatchObject({ status: 'stored' });
     expect(await noticeCount(`vault-paste:${bridge}:3EB0PASTE2`)).toBe(0);
@@ -265,11 +266,14 @@ describe('TM8_VAULT_PASTE_GUARD=on: what a person sends', () => {
     sent.push(passwordWord());
     expect(changed.body).toMatchObject({ status: 'edited', messageId: first.body.messageId });
     const stored = await bodyOf(first.body.messageId);
-    expect(stored).toBe(expected.redact(text).text);
-    expect(stored.includes('[redacted:password_assignment]')).toBe(true);
-    const kinds: PasteKind[] = ['password_assignment'];
-    const notice = await noticeFor(`vault-paste:${bridge}:3EB0PASTE2:edit:1790000300`);
-    expect(await bodyOf(notice.message_id)).toBe(expected.bridgeNotice(kinds));
+    expect(stored).toBe(PRIVATE_INPUT_HIDDEN);
+    expect(leaks(stored, passwordWord())).toBe(false);
+    const noticeKey = `private-input:${first.body.messageId}:edit:1790000300`;
+    const notice = await noticeFor(noticeKey);
+    expect(await bodyOf(notice.message_id)).toBe(PRIVATE_INPUT_NOTICE + ' Your original message may still exist with your chat provider.');
+    await call('/v2/bridge-runtime/inbound', runtimeToken,
+      frame('3EB0PASTE2', text, { edit: { editedAt: 1_790_000_300 } }));
+    expect(await noticeCount(noticeKey)).toBe(1);
   });
 
   it('nothing a person sent is in any table, any data-directory file or any line the server logged', async () => {

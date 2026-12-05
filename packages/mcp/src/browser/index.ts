@@ -6,3 +6,5 @@ export * from './publish.js';
 export * from './server.js';
 export * from './step-log.js';
 export * from './upstream.js';
+export * from './remote-runtime.js';
+export * from './bridge-verifier.js';
