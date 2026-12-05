@@ -1,0 +1,70 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ × packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 authenticates capture, burns once, drops values and resumes automatically only after browser ack 17ms
+   → Cannot find module '/packages/server/src/browser/simple-service.js' imported from /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/packages/server/test/browser/simple-service.test.ts
+ × packages/server/test/browser/simple-service.test.ts > generic browser host service > U2 fences another group requester, cross-chat use, revocation and callbacks 5ms
+   → Cannot find module '/packages/server/src/browser/simple-service.js' imported from /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/packages/server/test/browser/simple-service.test.ts
+ × packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 recovers once after >24h; a crash after enqueue retries the same durable notice key 3ms
+   → Cannot find module '/packages/server/src/browser/simple-service.js' imported from /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/packages/server/test/browser/simple-service.test.ts
+ × packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 expires and wipes input; missing capture configuration gives a truthful refusal 3ms
+   → Cannot find module '/packages/server/src/browser/simple-service.js' imported from /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/packages/server/test/browser/simple-service.test.ts
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 authenticates capture, burns once, drops values and resumes automatically only after browser ack
+Error: Cannot find module '/packages/server/src/browser/simple-service.js' imported from /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/packages/server/test/browser/simple-service.test.ts
+ ❯ packages/server/test/browser/simple-service.test.ts:18:34
+     16| describe('generic browser host service',()=>{
+     17|   it('U1 authenticates capture, burns once, drops values and resumes a…
+     18|     const {BrowserSimpleService}=await load();const f=setup();const s=…
+       |                                  ^
+     19|     const h=await s.openInput(f.binding,'https://merchant.example.com'…
+     20|     expect(h.url).toMatch(/^https:\/\/capture.example.com\/browser-inp…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_MODULE_NOT_FOUND' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  packages/server/test/browser/simple-service.test.ts > generic browser host service > U2 fences another group requester, cross-chat use, revocation and callbacks
+Error: Cannot find module '/packages/server/src/browser/simple-service.js' imported from /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/packages/server/test/browser/simple-service.test.ts
+ ❯ packages/server/test/browser/simple-service.test.ts:31:34
+     29|   });
+     30|   it('U2 fences another group requester, cross-chat use, revocation an…
+     31|     const {BrowserSimpleService}=await load();const f=setup();const s=…
+       |                                  ^
+     32|     for(const change of [{ownerId:'other'},{chatId:'other'},{replyTo:'…
+     33|     f.setAllowed(false);expect(await s.allowed(f.binding)).toBe(false)…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_MODULE_NOT_FOUND' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 recovers once after >24h; a crash after enqueue retries the same durable notice key
+Error: Cannot find module '/packages/server/src/browser/simple-service.js' imported from /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/packages/server/test/browser/simple-service.test.ts
+ ❯ packages/server/test/browser/simple-service.test.ts:36:34
+     34|   });
+     35|   it('U4 recovers once after >24h; a crash after enqueue retries the s…
+     36|     const {BrowserSimpleService}=await load();const f=setup();const fi…
+       |                                  ^
+     37|     f.setTime(49*3600000);let fail=true;const delivered=new Map<string…
+     38|     const notice=vi.fn(async(_b:unknown,text:string,key:string)=>{deli…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_MODULE_NOT_FOUND' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 expires and wipes input; missing capture configuration gives a truthful refusal
+Error: Cannot find module '/packages/server/src/browser/simple-service.js' imported from /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7/packages/server/test/browser/simple-service.test.ts
+ ❯ packages/server/test/browser/simple-service.test.ts:46:34
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+Serialized Error: { code: 'ERR_MODULE_NOT_FOUND' }
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  20:27:18
+   Duration  329ms (transform 59ms, setup 0ms, import 81ms, tests 30ms, environment 0ms)

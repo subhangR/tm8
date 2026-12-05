@@ -1,0 +1,76 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ × packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U1 offers a generic private-input tool without accepting the value in MCP 12ms
+   → expected undefined to be defined
+ × packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U2 checks trusted requester authorization before navigation or any other tool 21ms
+   → expected undefined to be true // Object.is equality
+ × packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U3 disables arbitrary website JS and refuses network mutations even during ordinary interactions 4ms
+   → expected true to be false // Object.is equality
+ × packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U4 durably records the browser lifecycle before its first page opens and closes it explicitly 6ms
+   → expected "vi.fn()" to be called 1 times, but got 0 times
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U1 offers a generic private-input tool without accepting the value in MCP
+AssertionError: expected undefined to be defined
+ ❯ packages/mcp/test/browser-unmet.test.ts:8:93
+      6|   it('U1 offers a generic private-input tool without accepting the val…
+      7|     const f=fixture(); const r=await createSimpleBrowserRuntime(f.opti…
+      8|     try { const t=(await r.listTools()).find(t=>t.name==='browser_secu…
+       |                                                                                             ^
+      9|     finally { await r.close(); }
+     10|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U2 checks trusted requester authorization before navigation or any other tool
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ packages/mcp/test/browser-unmet.test.ts:15:95
+     13|     Object.assign(f.options,{host:{authorize}});
+     14|     const r=await createSimpleBrowserRuntime(f.options);
+     15|     try { expect((await r.callTool('browser_navigate',{url:'https://ex…
+       |                                                                                               ^
+     16|     finally { await r.close(); }
+     17|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U3 disables arbitrary website JS and refuses network mutations even during ordinary interactions
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ packages/mcp/test/browser-unmet.test.ts:21:68
+     19|     const f=fixture(); const r=await createSimpleBrowserRuntime(f.opti…
+     20|     try {
+     21|       expect((f.launch.mock.calls[0] as any)[1].javaScriptEnabled).toB…
+       |                                                                    ^
+     22|       const route=f.context.route.mock.calls[0]![1] as any;
+     23|       const req={request:()=>({url:()=> 'https://example.com/pay',meth…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  packages/mcp/test/browser-unmet.test.ts > WA browser unmet boundaries > U4 durably records the browser lifecycle before its first page opens and closes it explicitly
+AssertionError: expected "vi.fn()" to be called 1 times, but got 0 times
+ ❯ packages/mcp/test/browser-unmet.test.ts:31:92
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  20:25:42
+   Duration  3.93s (transform 2.61s, setup 0ms, import 3.64s, tests 45ms, environment 0ms)

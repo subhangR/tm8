@@ -22,6 +22,7 @@ export const HEARTBEAT_MS = 30_000
 const CONNECTION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export class Runtime {
+  private readonly bootId=randomUUID()
   readonly connections = new Map<string, RuntimeConnection>()
   private receipts = new Map<string, { externalMessageId: string; message: unknown }>()
   private outbound = new Map<string, Promise<void>>()
@@ -67,7 +68,7 @@ export class Runtime {
    * socket opens so nothing is read before the list is known. Called on start and on every reconnect to the server.
    */
   async hello(): Promise<void> {
-    const reply = (await this.o.link.post('hello', { provider: 'whatsapp', version: PROTOCOL_VERSION, runtimeId: this.o.runtimeId, capabilities: WHATSAPP_CAPABILITIES })) as HelloReply
+    const reply = (await this.o.link.post('hello', { provider: 'whatsapp', version: PROTOCOL_VERSION, runtimeId: this.o.runtimeId, bootId:this.bootId, capabilities: WHATSAPP_CAPABILITIES })) as HelloReply
     const wanted = new Set<string>()
     for (const r of reply?.connections ?? []) {
       wanted.add(r.connectionId)

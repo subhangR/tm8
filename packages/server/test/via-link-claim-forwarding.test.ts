@@ -53,6 +53,8 @@ describe('via_link claim forwarding (256, W7p)', () => {
   it('names the exact set of files that set the space pin', () => {
     // A new builder lands here first, so it is looked at rather than passed.
     expect(builders).toEqual([
+      // The browser host preserves both pins while resolving its verified runtime requester.
+      'browser/configured-simple.ts',
       // Generation launch checks reconstruct runtime claims from the verified bearer read.
       'chat/fenced-turn.ts',
       'chat/harness-composition.ts',

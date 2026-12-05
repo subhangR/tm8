@@ -126,6 +126,8 @@ export interface FacadeServerOptions {
    * and read their own body. Dispatched before `readJsonBody`.
    */
   readonly bridgeRuntimeRoute?: BridgeRuntimeRoute;
+  /** Private browser entry bypasses the catalog body/audit path. */
+  readonly simpleBrowserRoute?: (req:IncomingMessage,res:ServerResponse)=>Promise<boolean>;
   /**
    * §7.1 / G14: the remote MCP endpoint, `POST /mcp`. Not a catalog operation —
    * it speaks JSON-RPC, not the DEV-6 envelope — and it resolves its own bearer,
@@ -507,6 +509,7 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
 
       // 398: the runtime's frames. The route resolves its own bearer (the only
       // place a bridge_runtime session is admitted) and reads its own body.
+      if (opts.simpleBrowserRoute && await opts.simpleBrowserRoute(req,res)) return;
       if (method === 'POST' && pathname.startsWith(BRIDGE_RUNTIME_PATH_PREFIX) && opts.bridgeRuntimeRoute) {
         if (await opts.bridgeRuntimeRoute(req, res, { requestId })) return;
       }

@@ -391,7 +391,10 @@ export class RuntimeConnection {
             ? { image: source!, mimetype: f.media.mime, caption: withBridgeMark(f.media.caption) }
             : { document: source!, mimetype: f.media.mime, fileName: f.media.fileName, caption: withBridgeMark(f.media.caption) }
           : { text: withBridgeMark(f.text ?? '') }
-      const sent = await sock.sendMessage(f.conversationId, content, f.poll ? undefined : quoted)
+      // Text outbox ids survive bridge/server restarts. Reusing the provider id also
+      // covers a crash after WhatsApp accepted a notice but before tm8 got its ack.
+      const messageId=!f.poll&&!f.media?'3EB0'+createHash('sha256').update(JSON.stringify([f.connectionId,f.conversationId,f.outboxId])).digest('hex').toUpperCase().slice(0,18):undefined
+      const sent = await sock.sendMessage(f.conversationId, content, f.poll ? undefined : {...quoted,...(messageId?{messageId}:{})})
       if (!sent?.key.id) throw new Error('send returned no message id')
       this.remember(sent.key.id, sent.message)
       // toJsonSafe keeps a poll's messageSecret (the vote key) as base64, so the server's copy can open votes later.

@@ -383,7 +383,8 @@ describe('simple browser in unattached chat sessions', () => {
     const browser = material.mcpServers.find(server => server.name === 'browser')!;
     expect(browser.args.at(-1)).toBe('serve-simple');
     expect(browser.env).toEqual({ TM8_BROWSER_SIMPLE: '1', TM8_BROWSER_SESSION_ID: CHAT,
-      TM8_BROWSER_OWNER_ID: identity, TM8_BROWSER_EXECUTABLE_PATH: '/opt/chromium' });
+      TM8_BROWSER_OWNER_ID: identity, TM8_BROWSER_EXECUTABLE_PATH: '/opt/chromium',
+      TM8_BROWSER_HOST_URL:r.options.baseUrl,TM8_BROWSER_HOST_TOKEN:expect.any(String) });
     expect(prepare).not.toHaveBeenCalled();
     expect(r.bind).toHaveBeenCalledOnce();
     expect(r.authorize).toHaveBeenCalled();

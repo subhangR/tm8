@@ -1,3 +1,4 @@
+import { createConfiguredSimpleBrowser } from './browser/configured-simple.js';
 import { createConfiguredGeneralBrowserProviders } from './bridges/general-browser-provider.js';
 import { seatAgentEnabled } from '@tm8/contract';
 import type { BridgeBrowserConversations } from './bridges/browser-conversations.js';
@@ -1027,6 +1028,9 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   const bridgeKeeper = db && execution
     ? createBridgeKeeper({ db, spawnService: execution.spawnService, log: (line) => console.warn(line) })
     : undefined;
+  const simpleBrowser = db && identityResolver && process.env.TM8_BROWSER_SIMPLE==='1'
+    ? createConfiguredSimpleBrowser({db,dataDir,resolveIdentity:identityResolver,captureOrigin:process.env.TM8_BROWSER_CAPTURE_ORIGIN===config.publicOrigin&&config.publicOrigin?.startsWith('https:')?config.publicOrigin:undefined}) : undefined;
+  await simpleBrowser?.service.recover();
   const bridgeRuntimeRoute = db && bridgeHub
     ? createBridgeRuntimeRoute({
         db,
@@ -1036,6 +1040,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         ...(blobStore ? { blobStore } : {}),
         // B1b-7: the auth door relays the QR, the state door settles it (B1b-5's relay).
         connectionAuth: bridgeConnectionAuth,
+        ...(simpleBrowser&&db?{browserRuntimeHello:async(runtimeId:string,bootId:string,connectionIds:string[])=>{
+          const rows=await db.query<{id:string}>({backgroundJob:'bridges.runtime'},'select entity_id as id from public.bridges where connection_id=any($1::uuid[]) and ended_at is null',[connectionIds]);
+          await simpleBrowser.service.bridgeHello(runtimeId,bootId,rows.map(r=>r.id));
+        }}:{}),
         commands: () => bridgeCommands,
         asks: () => bridgeAsks,
         ...(seatAgentEnabled(process.env) && opts.browserConversations
@@ -1154,6 +1162,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     ...(clipboardUpload ? { clipboardUploadRoute: clipboardUpload } : {}),
     ...(voiceWebhook ? { voiceWebhookRoute: voiceWebhook } : {}),
     ...(bridgeRuntimeRoute ? { bridgeRuntimeRoute } : {}),
+    ...(simpleBrowser ? {simpleBrowserRoute:simpleBrowser.route} : {}),
     ...(mcpEndpointRoute ? { mcpEndpointRoute } : {}),
     ...(remoteSpaceLinkRoute ? { remoteSpaceLinkRoute } : {}),
     ...(remoteServerProxy ? { remoteServerProxy } : {}),
@@ -1164,7 +1173,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   });
 
   server.http.once('close', () => {
-    chatCleanupRetries.stop(); chat?.stopRecoverySweep();
+    chatCleanupRetries.stop(); chat?.stopRecoverySweep();simpleBrowser?.service.close();
     void chatLeaseDb?.end().catch(() => undefined);
   });
   const { url } = await server.listen();

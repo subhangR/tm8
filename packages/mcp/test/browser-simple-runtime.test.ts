@@ -10,11 +10,11 @@ afterEach(()=>{for(const dir of dirs.splice(0))rmSync(dir,{recursive:true,force:
 async function navigate(f:ReturnType<typeof fixture>){const runtime=await createSimpleBrowserRuntime(f.options);const result=await runtime.callTool('browser_navigate',{url:'https://example.com/'});expect(result.isError).not.toBe(true);return runtime;}
 const policy={taskId:'session-12345678',allowedHosts:[],publicWeb:true};
 describe('simple per-session runtime',()=>{
-  it('defaults off, launches a fresh sandboxed JS context without proxy, and removes the profile',async()=>{
+  it('defaults off, launches a fresh sandboxed context with scripts disabled without proxy, and removes the profile',async()=>{
     const f=fixture();f.options.env={};await expect(createSimpleBrowserRuntime(f.options)).rejects.toThrow('disabled');expect(f.launch).not.toHaveBeenCalled();
     f.options.env.TM8_BROWSER_SIMPLE='1';const runtime=await navigate(f);
     const [profile,launch]=f.launch.mock.calls[0] as any;
-    expect(launch).toMatchObject({chromiumSandbox:true,javaScriptEnabled:true,acceptDownloads:false,serviceWorkers:'block',permissions:[]});
+    expect(launch).toMatchObject({chromiumSandbox:true,javaScriptEnabled:false,acceptDownloads:false,serviceWorkers:'block',permissions:[]});
     expect(launch.proxy).toBeUndefined();expect(launch.storageState).toBeUndefined();expect(launch.args).not.toContain('--no-sandbox');expect(existsSync(profile)).toBe(true);
     expect(Object.keys(launch.env).sort()).toEqual(['HOME','PATH']);await runtime.close();await runtime.close();expect(f.context.close).toHaveBeenCalledTimes(1);expect(existsSync(profile)).toBe(false);
   });
@@ -42,31 +42,29 @@ describe('simple per-session runtime',()=>{
     f.page.goto.mockImplementation(async()=>{});f.page.url=()=> 'https://example.com/private-path-canary';
     expect(JSON.stringify(await runtime.callTool('browser_snapshot',{}))).not.toContain('private-path-canary');await runtime.close();
   });
-  it('takes a fresh DOM snapshot before payment and requires exact approved price',async()=>{
+  it('keeps commits disabled even with an exact-price single-use approval',async()=>{
     const f=fixture();const consume=vi.fn(async()=>({ok:true as const,tokenId:'approved'}));f.options.verifier={consume};const runtime=await navigate(f);
-    const first=await runtime.callTool('browser_click',{target:'e3'});expect(first.isError).toBe(true);expect(JSON.stringify(first)).toContain('approval_required');expect(f.pay.click).not.toHaveBeenCalled();
-    const approval={summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD'};
-    expect((await runtime.callTool('browser_click',{target:'e3',approval})).isError).toBe(true);expect(consume).not.toHaveBeenCalled();
-    const allowed=await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fake'}});expect(allowed.isError).not.toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);expect(consume).toHaveBeenCalledTimes(1);
-    expect((await runtime.callTool('browser_click',{target:'e3',approval:{...approval,token:'tm8a_fake'}})).isError).toBe(true);expect(f.pay.click).toHaveBeenCalledTimes(1);await runtime.close();
+    const approval={summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_fake'};
+    for(const args of [{target:'e3'},{target:'e3',approval}])expect(JSON.stringify(await runtime.callTool('browser_click',args))).toContain('read_only');
+    expect(consume).not.toHaveBeenCalled();expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
   });
-  it('refuses ambiguous payable totals before consuming approval',async()=>{
+  it('refuses even ambiguous payable totals in read-only mode before consuming approval',async()=>{
     const f=fixture();const consume=vi.fn(async()=>({ok:true as const,tokenId:'approved'}));f.options.verifier={consume};const runtime=await navigate(f);
     f.body('Subtotal USD 12.00; Total USD 13.00');
     const result=await runtime.callTool('browser_click',{target:'e3',approval:{summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_fixture'}});
-    expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('ambiguous_price');expect(consume).not.toHaveBeenCalled();expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
+    expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('read_only');expect(consume).not.toHaveBeenCalled();expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
   });
-  it('refuses action when the fresh review fails instead of using a previous ordinary label',async()=>{
+  it('refuses a live commit label even when a fresh review cannot be read',async()=>{
     const f=fixture();const button=f.make('button','Continue');const runtime=await navigate(f);
     button.node.getAttribute=(key:string)=>key==='aria-label'?'Pay now':null;f.page.title=async()=>{throw new Error('observation unavailable');};
-    expect(JSON.stringify(await runtime.callTool('browser_click',{target:'e5'}))).toContain('review_unavailable');expect(button.click).not.toHaveBeenCalled();await runtime.close();
+    expect(JSON.stringify(await runtime.callTool('browser_click',{target:'e5'}))).toContain('read_only');expect(button.click).not.toHaveBeenCalled();await runtime.close();
   });
-  it('gates implicit Enter submissions and refuses page changes during approval consumption',async()=>{
+  it('gates implicit Enter submissions and does not consume approvals in read-only mode',async()=>{
     const f=fixture();f.pay.node.isConnected=false;const runtime=await navigate(f);
     expect((await runtime.callTool('browser_type',{target:'e1',text:'ordinary value',submit:true})).isError).toBe(true);expect(f.search.press).not.toHaveBeenCalled();await runtime.close();
     const g=fixture();g.options.verifier={consume:vi.fn(async()=>{g.body('Example checkout USD 99.00');return {ok:true as const,tokenId:'race'};})};const paid=await navigate(g);
     const approval={summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_race'};
-    expect(JSON.stringify(await paid.callTool('browser_click',{target:'e3',approval}))).toContain('approval_stale');expect(g.pay.click).not.toHaveBeenCalled();await paid.close();
+    expect(JSON.stringify(await paid.callTool('browser_click',{target:'e3',approval}))).toContain('read_only');expect(g.pay.click).not.toHaveBeenCalled();await paid.close();
   });
   it('refuses stale/selector refs, arbitrary tools and private network resolutions',async()=>{
     const f=fixture();const runtime=await navigate(f);f.search.node.isConnected=false;
@@ -74,11 +72,11 @@ describe('simple per-session runtime',()=>{
     expect((await runtime.callTool('browser_evaluate',{code:'secret'})).isError).toBe(true);
     const route=f.context.route.mock.calls[0][1];f.options.resolve=async()=>[{address:'127.0.0.1',family:4}];const request={request:()=>({url:()=> 'https://public.example/'}),continue:vi.fn(),abort:vi.fn(async()=>{})};await route(request);expect(request.abort).toHaveBeenCalled();expect(request.continue).not.toHaveBeenCalled();await runtime.close();
   });
-  it('gates unlabeled native submit controls while permitting explicit search forms',async()=>{
+  it('refuses unlabeled native submit controls including explicit search forms',async()=>{
     const f=fixture();const button=f.make('button','Continue',{type:'submit'});button.node.form={getAttribute:()=>null,querySelector:()=>null};
     const runtime=await navigate(f);expect((await runtime.callTool('browser_click',{target:'e5'})).isError).toBe(true);expect(button.click).not.toHaveBeenCalled();
     button.node.form.getAttribute=()=> 'search';
-    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(button.click).toHaveBeenCalledTimes(1);await runtime.close();
+    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).toBe(true);expect(button.click).not.toHaveBeenCalled();await runtime.close();
   });
   it('refuses cardholder and expiry autocomplete fields before recording',async()=>{
     const f=fixture();const cardName=f.make('input','Name',{autocomplete:'cc-name'}),expiry=f.make('input','Expires',{autocomplete:'cc-exp'});const runtime=await navigate(f);const record=vi.spyOn(f.options.recorder,'write');

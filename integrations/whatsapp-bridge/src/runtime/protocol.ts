@@ -105,7 +105,7 @@ export type MediaRef = {
 // ---------------------------------------------------------------------------------------------------------------
 
 export type HelloFrame =
-  | { provider: 'whatsapp'; version: number; runtimeId: string; capabilities: typeof WHATSAPP_CAPABILITIES }
+  | { provider: 'whatsapp'; version: number; runtimeId: string; bootId?: string; capabilities: typeof WHATSAPP_CAPABILITIES }
   | { provider: 'slack'; version: number; runtimeId: string; capabilities: typeof SLACK_CAPABILITIES }
 
 /** The server's answer to `hello`: the connections this runtime runs and each one's allowlist. */

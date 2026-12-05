@@ -167,7 +167,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       const simpleBrowser = browserEnv.TM8_BROWSER_SIMPLE === '1';
       browserLease = simpleBrowser ? null : await options.generalBrowser?.prepare(input, owner, fence, selections) ?? null;
       const browserSurface = simpleBrowser ? generalBrowserSurface({
-        env: browserEnv, sessionId: input.chatId, taskIds: [],
+        env: {...browserEnv,TM8_BROWSER_HOST_URL:options.baseUrl,TM8_BROWSER_HOST_TOKEN:grant.token}, sessionId: input.chatId, taskIds: [],
         ownerId: input.requesterIdentityId, cwd: input.cwd,
       }) : browserLease ? generalBrowserSurface({
         ...browserLease.config, sessionId:input.chatId, taskIds:browserLease.config.binding ? [browserLease.config.binding.taskId] : [],

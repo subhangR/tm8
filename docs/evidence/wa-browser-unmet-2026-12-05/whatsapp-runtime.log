@@ -1,0 +1,449 @@
+TAP version 13
+# Subtest: groups (the bridge makes and fills groups)
+    # Subtest: group.create makes a group with the people, leaves the number out of its own list, and links whoever needs an invite
+    ok 1 - group.create makes a group with the people, leaves the number out of its own list, and links whoever needs an invite
+      ---
+      duration_ms: 106.181784
+      type: 'test'
+      ...
+    # Subtest: a split of a standalone group still uses groupCreate
+    ok 2 - a split of a standalone group still uses groupCreate
+      ---
+      duration_ms: 17.63561
+      type: 'test'
+      ...
+    # Subtest: a community split checks the parent's admin by PN/LID/phoneNumber ({"id":"911111111111@s.whatsapp.net","admin":"admin"})
+    ok 3 - a community split checks the parent's admin by PN/LID/phoneNumber ({"id":"911111111111@s.whatsapp.net","admin":"admin"})
+      ---
+      duration_ms: 22.551385
+      type: 'test'
+      ...
+    # Subtest: a community split checks the parent's admin by PN/LID/phoneNumber ({"id":"55555555555555@lid","admin":"superadmin"})
+    ok 4 - a community split checks the parent's admin by PN/LID/phoneNumber ({"id":"55555555555555@lid","admin":"superadmin"})
+      ---
+      duration_ms: 25.792905
+      type: 'test'
+      ...
+    # Subtest: a community split checks the parent's admin by PN/LID/phoneNumber ({"id":"other@lid","phoneNumber":"911111111111:7@s.whatsapp.net","admin":"admin"})
+    ok 5 - a community split checks the parent's admin by PN/LID/phoneNumber ({"id":"other@lid","phoneNumber":"911111111111:7@s.whatsapp.net","admin":"admin"})
+      ---
+      duration_ms: 22.057818
+      type: 'test'
+      ...
+    # Subtest: a non-admin or absent linked number is refused before any creation ([{"id":"911111111111@s.whatsapp.net","admin":null},{"id":"922222222222@s.whatsapp.net","admin":"admin"}])
+    ok 6 - a non-admin or absent linked number is refused before any creation ([{"id":"911111111111@s.whatsapp.net","admin":null},{"id":"922222222222@s.whatsapp.net","admin":"admin"}])
+      ---
+      duration_ms: 20.070855
+      type: 'test'
+      ...
+    # Subtest: a non-admin or absent linked number is refused before any creation ([{"id":"922222222222@s.whatsapp.net","admin":"superadmin"}])
+    ok 7 - a non-admin or absent linked number is refused before any creation ([{"id":"922222222222@s.whatsapp.net","admin":"superadmin"}])
+      ---
+      duration_ms: 20.1962
+      type: 'test'
+      ...
+    # Subtest: a community create reject refuses without standalone fallback and reports uncertain/partial creation
+    ok 8 - a community create reject refuses without standalone fallback and reports uncertain/partial creation
+      ---
+      duration_ms: 19.286663
+      type: 'test'
+      ...
+    # Subtest: a community create null refuses without standalone fallback and reports uncertain/partial creation
+    ok 9 - a community create null refuses without standalone fallback and reports uncertain/partial creation
+      ---
+      duration_ms: 20.64805
+      type: 'test'
+      ...
+    # Subtest: a community create unlinked refuses without standalone fallback and reports uncertain/partial creation
+    ok 10 - a community create unlinked refuses without standalone fallback and reports uncertain/partial creation
+      ---
+      duration_ms: 25.039509
+      type: 'test'
+      ...
+    # Subtest: a split refuses an off-list source before metadata is read
+    ok 11 - a split refuses an off-list source before metadata is read
+      ---
+      duration_ms: 36.666602
+      type: 'test'
+      ...
+    # Subtest: group.add adds to a connected group only, and reports each person
+    ok 12 - group.add adds to a connected group only, and reports each person
+      ---
+      duration_ms: 15.049121
+      type: 'test'
+      ...
+    1..12
+ok 1 - groups (the bridge makes and fills groups)
+  ---
+  duration_ms: 356.084013
+  type: 'suite'
+  ...
+# Subtest: allowlist
+    # Subtest: allows nothing before the first list, then exactly the list
+    ok 1 - allows nothing before the first list, then exactly the list
+      ---
+      duration_ms: 0.346601
+      type: 'test'
+      ...
+    # Subtest: an older version is ignored on every path, an equal one applies, removal is reported
+    ok 2 - an older version is ignored on every path, an equal one applies, removal is reported
+      ---
+      duration_ms: 0.34054
+      type: 'test'
+      ...
+    # Subtest: a DM on the list is never honoured; only groups and the number's own self chat
+    ok 3 - a DM on the list is never honoured; only groups and the number's own self chat
+      ---
+      duration_ms: 0.532901
+      type: 'test'
+      ...
+    # Subtest: a connected self chat never makes an unconnected group match
+    ok 4 - a connected self chat never makes an unconnected group match
+      ---
+      duration_ms: 0.228389
+      type: 'test'
+      ...
+    # Subtest: device parts are stripped; a connected self chat matches under PN or LID
+    ok 5 - device parts are stripped; a connected self chat matches under PN or LID
+      ---
+      duration_ms: 0.212199
+      type: 'test'
+      ...
+    # Subtest: shouldIgnoreJid: off-list stanzas are ignored and counted; the device's own JIDs never are
+    ok 6 - shouldIgnoreJid: off-list stanzas are ignored and counted; the device's own JIDs never are
+      ---
+      duration_ms: 0.245271
+      type: 'test'
+      ...
+    1..6
+ok 2 - allowlist
+  ---
+  duration_ms: 2.332693
+  type: 'suite'
+  ...
+# Subtest: inbound: only connected conversations are forwarded (D28)
+    # Subtest: the socket is configured to read and announce nothing beyond the list
+    ok 1 - the socket is configured to read and announce nothing beyond the list
+      ---
+      duration_ms: 15.558298
+      type: 'test'
+      ...
+    # Subtest: a message, a poll update and a DM from off the list are dropped unread, counted, never forwarded
+    ok 2 - a message, a poll update and a DM from off the list are dropped unread, counted, never forwarded
+      ---
+      duration_ms: 10.809837
+      type: 'test'
+      ...
+    # Subtest: a connected group's text arrives as an inbound frame
+    ok 3 - a connected group's text arrives as an inbound frame
+      ---
+      duration_ms: 12.957502
+      type: 'test'
+      ...
+    # Subtest: a reaction and media in a connected group carry their parts; media gets a fetch handle
+    ok 4 - a reaction and media in a connected group carry their parts; media gets a fetch handle
+      ---
+      duration_ms: 10.037346
+      type: 'test'
+      ...
+    # Subtest: a poll vote from a connected group is forwarded sealed when the poll is not held
+    ok 5 - a poll vote from a connected group is forwarded sealed when the poll is not held
+      ---
+      duration_ms: 15.513414
+      type: 'test'
+      ...
+    # Subtest: pausing a group takes it off the list at once: its next message is dropped
+    ok 6 - pausing a group takes it off the list at once: its next message is dropped
+      ---
+      duration_ms: 24.945643
+      type: 'test'
+      ...
+    # Subtest: an unconnected self chat is dropped; a connected one arrives under either own JID
+    ok 7 - an unconnected self chat is dropped; a connected one arrives under either own JID
+      ---
+      duration_ms: 32.401811
+      type: 'test'
+      ...
+    1..7
+ok 3 - inbound: only connected conversations are forwarded (D28)
+  ---
+  duration_ms: 123.127418
+  type: 'suite'
+  ...
+# Subtest: outbound guard (D28)
+    # Subtest: text, media, polls, reactions, typing and read receipts to an unconnected chat are refused before the socket
+    ok 1 - text, media, polls, reactions, typing and read receipts to an unconnected chat are refused before the socket
+      ---
+      duration_ms: 14.816705
+      type: 'test'
+      ...
+    # Subtest: text delivery reuses one provider message id after a connector process restart
+    ok 2 - text delivery reuses one provider message id after a connector process restart
+      ---
+      duration_ms: 24.440184
+      type: 'test'
+      ...
+    # Subtest: the same frames to a connected group go out
+    ok 3 - the same frames to a connected group go out
+      ---
+      duration_ms: 15.490652
+      type: 'test'
+      ...
+    # Subtest: a media handle forged to point at another chat is refused
+    ok 4 - a media handle forged to point at another chat is refused
+      ---
+      duration_ms: 21.688213
+      type: 'test'
+      ...
+    1..4
+ok 4 - outbound guard (D28)
+  ---
+  duration_ms: 77.036491
+  type: 'suite'
+  ...
+# Subtest: admins-only groups
+    # Subtest: a group only admins post in is reported once and refuses posts but not reactions or receipts
+    ok 1 - a group only admins post in is reported once and refuses posts but not reactions or receipts
+      ---
+      duration_ms: 11.457274
+      type: 'test'
+      ...
+    # Subtest: posting rights are only looked up for connected groups
+    ok 2 - posting rights are only looked up for connected groups
+      ---
+      duration_ms: 9.303949
+      type: 'test'
+      ...
+    1..2
+ok 5 - admins-only groups
+  ---
+  duration_ms: 21.034746
+  type: 'suite'
+  ...
+# Subtest: the live group list
+    # Subtest: lists groups with posting rights and the self chat, skips communities, stores nothing
+    ok 1 - lists groups with posting rights and the self chat, skips communities, stores nothing
+      ---
+      duration_ms: 20.652959
+      type: 'test'
+      ...
+    1..1
+ok 6 - the live group list
+  ---
+  duration_ms: 20.903168
+  type: 'suite'
+  ...
+# Subtest: sealed keys
+    # Subtest: round-trips, holds no plaintext, refuses the wrong key
+    ok 1 - round-trips, holds no plaintext, refuses the wrong key
+      ---
+      duration_ms: 17.342139
+      type: 'test'
+      ...
+    1..1
+ok 7 - sealed keys
+  ---
+  duration_ms: 17.696274
+  type: 'suite'
+  ...
+# Subtest: runtime
+    # Subtest: hello applies each connection's allowlist before its socket starts; both numbers run on one runtime
+    ok 1 - hello applies each connection's allowlist before its socket starts; both numbers run on one runtime
+      ---
+      duration_ms: 32.548776
+      type: 'test'
+      ...
+    # Subtest: a send to an unconnected chat settles failed_permanent not_connected and never reaches WhatsApp
+    ok 2 - a send to an unconnected chat settles failed_permanent not_connected and never reaches WhatsApp
+      ---
+      duration_ms: 16.761308
+      type: 'test'
+      ...
+# (node:611982) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+    # Subtest: a lost success acknowledgement replays the receipt without sending again
+    ok 3 - a lost success acknowledgement replays the receipt without sending again
+      ---
+      duration_ms: 13.743188
+      type: 'test'
+      ...
+    # Subtest: renews the outbox lease while a provider upload is active
+    ok 4 - renews the outbox lease while a provider upload is active
+      ---
+      duration_ms: 13.005672
+      type: 'test'
+      ...
+    # Subtest: an allowlist frame replaces the list; a stale one does not
+    ok 5 - an allowlist frame replaces the list; a stale one does not
+      ---
+      duration_ms: 13.252697
+      type: 'test'
+      ...
+    # Subtest: the QR goes to the server as an auth frame and is never written to disk
+    ok 6 - the QR goes to the server as an auth frame and is never written to disk
+      ---
+      duration_ms: 88.54452
+      type: 'test'
+      ...
+    # Subtest: the heartbeat carries status and counters only
+    ok 7 - the heartbeat carries status and counters only
+      ---
+      duration_ms: 12.618045
+      type: 'test'
+      ...
+    # Subtest: conversation.list and unknown connections answer instead of hanging
+    ok 8 - conversation.list and unknown connections answer instead of hanging
+      ---
+      duration_ms: 12.633844
+      type: 'test'
+      ...
+    # Subtest: the runtime answers group frames on the group route, and unknown connections with an error
+    ok 9 - the runtime answers group frames on the group route, and unknown connections with an error
+      ---
+      duration_ms: 0.847362
+      type: 'test'
+      ...
+    # Subtest: community refusal codes and names survive the runtime group route
+    ok 10 - community refusal codes and names survive the runtime group route
+      ---
+      duration_ms: 17.772568
+      type: 'test'
+      ...
+    # Subtest: a connection id that is not a uuid is refused (it names a directory)
+    ok 11 - a connection id that is not a uuid is refused (it names a directory)
+      ---
+      duration_ms: 0.525737
+      type: 'test'
+      ...
+    # Subtest: failures map to the outbox words
+    ok 12 - failures map to the outbox words
+      ---
+      duration_ms: 0.408567
+      type: 'test'
+      ...
+    1..12
+ok 8 - runtime
+  ---
+  duration_ms: 224.229409
+  type: 'suite'
+  ...
+# Subtest: streamed outbound attachments
+    # Subtest: a document beyond the former 100 MiB ceiling reaches the provider as a bounded stream
+    ok 1 - a document beyond the former 100 MiB ceiling reaches the provider as a bounded stream
+      ---
+      duration_ms: 36.786628
+      type: 'test'
+      ...
+    # Subtest: image streams close on provider rejection and retain the provider error
+    ok 2 - image streams close on provider rejection and retain the provider error
+      ---
+      duration_ms: 11.647391
+      type: 'test'
+      ...
+    1..2
+ok 9 - streamed outbound attachments
+  ---
+  duration_ms: 48.869777
+  type: 'suite'
+  ...
+# Subtest: server link
+    # Subtest: destroying an unread attachment stream cancels its HTTP response
+    ok 1 - destroying an unread attachment stream cancels its HTTP response
+      ---
+      duration_ms: 83.00837
+      type: 'test'
+      ...
+    # Subtest: an interrupted attachment HTTP body stays retryable and closes its stream
+    ok 2 - an interrupted attachment HTTP body stays retryable and closes its stream
+      ---
+      duration_ms: 20.355059
+      type: 'test'
+      ...
+    # Subtest: attachment HTTP bodies stream with the bearer and outbox scope
+    ok 3 - attachment HTTP bodies stream with the bearer and outbox scope
+      ---
+      duration_ms: 535.118388
+      type: 'test'
+      ...
+    # Subtest: frames go up as POST /v2/bridge-runtime/<route> with the bearer; 5xx is retried, 4xx is not
+    ok 4 - frames go up as POST /v2/bridge-runtime/<route> with the bearer; 5xx is retried, 4xx is not
+      ---
+      duration_ms: 1021.636183
+      type: 'test'
+      ...
+    1..4
+ok 10 - server link
+  ---
+  duration_ms: 1660.695615
+  type: 'suite'
+  ...
+# Subtest: review round 1
+    # Subtest: a connection stopped during its reconnect backoff never comes back
+    ok 1 - a connection stopped during its reconnect backoff never comes back
+      ---
+      duration_ms: 70.281933
+      type: 'test'
+      ...
+    # Subtest: a connection stopped during the relink wait never comes back
+    ok 2 - a connection stopped during the relink wait never comes back
+      ---
+      duration_ms: 1265.622626
+      type: 'test'
+      ...
+    # Subtest: removing a number with its socket down still wipes its sealed keys
+    ok 3 - removing a number with its socket down still wipes its sealed keys
+      ---
+      duration_ms: 16.613961
+      type: 'test'
+      ...
+    # Subtest: the number's own JIDs are open from its keys, before the socket opens
+    ok 4 - the number's own JIDs are open from its keys, before the socket opens
+      ---
+      duration_ms: 12.170784
+      type: 'test'
+      ...
+    # Subtest: a self-chat media handle under the LID is fetchable when the bridge lists the PN
+    ok 5 - a self-chat media handle under the LID is fetchable when the bridge lists the PN
+      ---
+      duration_ms: 14.238749
+      type: 'test'
+      ...
+    # Subtest: a late hello reply cannot undo a pause pushed meanwhile
+    ok 6 - a late hello reply cannot undo a pause pushed meanwhile
+      ---
+      duration_ms: 8.835408
+      type: 'test'
+      ...
+    # Subtest: an allowlist pushed before its connect is held and wins over the older list inside connect
+    ok 7 - an allowlist pushed before its connect is held and wins over the older list inside connect
+      ---
+      duration_ms: 9.053428
+      type: 'test'
+      ...
+    # Subtest: Baileys never logs below warn
+    ok 8 - Baileys never logs below warn
+      ---
+      duration_ms: 0.275929
+      type: 'test'
+      ...
+    # Subtest: sealed writes are atomic: no temp files left, a stale temp is cleared on open
+    ok 9 - sealed writes are atomic: no temp files left, a stale temp is cleared on open
+      ---
+      duration_ms: 45.505427
+      type: 'test'
+      ...
+    1..9
+ok 11 - review round 1
+  ---
+  duration_ms: 1443.628829
+  type: 'suite'
+  ...
+1..11
+# tests 60
+# suites 11
+# pass 60
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4897.685187
