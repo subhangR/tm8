@@ -5,15 +5,22 @@
   "type": "module",
   "description": "Flag-off browsing conversation controller, message plans and deterministic evals; no bridge side effects.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
   },
   "scripts": {
     "test": "bun test test",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "eval": "bun eval/run.ts"
+    "eval": "bun eval/run.ts",
+    "build": "tsc -b"
   },
   "devDependencies": {
     "typescript": "^5.5.0",
     "@types/node": "^20.14.0"
+  },
+  "dependencies": {
+    "@tm8/contract": "workspace:*"
   }
 }

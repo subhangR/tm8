@@ -82,6 +82,8 @@ export type SeatMessage =
 export interface SeatChoice { id: string; label: string; detail: string }
 export interface SeatBridgePort {
   send(messages: SeatMessage[]): Promise<void>;
+  /** Verified owner DM only; absent means no private handoff delivery. Never falls back to a group. */
+  sendPrivate?(messages: SeatMessage[]): Promise<void>;
   choose(prompt: string, options: SeatChoice[]): Promise<string | null>;
   approve(action: GatedActionFields): Promise<ApprovalGrant | null>;
   cancel(): Promise<void>;
