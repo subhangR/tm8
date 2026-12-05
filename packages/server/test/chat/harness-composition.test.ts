@@ -365,3 +365,41 @@ describe('trusted general browser in every chat harness', () => {
     await prepared.launch.release();await prepared.launch.release();expect(release).toHaveBeenCalledOnce();
   });
 });
+
+
+describe('simple browser in unattached chat sessions', () => {
+  for (const harness of ['claude', 'codex'] as const) it(`admits ${harness} after existing authorization without a task or broker`, async () => {
+    const r = await rig();
+    const identity = '019f0000-0000-7000-8000-000000000499';
+    const prepare = vi.fn(async () => { throw new Error('broker must not run'); });
+    const resolve = createChatPreparedLaunchResolver({ ...r.options,
+      browserEnv: { TM8_BROWSER_SIMPLE: '1', TM8_BROWSER_EXECUTABLE_PATH: '/opt/chromium' },
+      generalBrowser: { prepare } });
+    const prepared = await resolve({ ...input, requesterIdentityId: identity,
+      agentTool: harness === 'claude' ? 'claude-code' : 'codex',
+      provider: harness === 'claude' ? 'anthropic' : 'openai',
+      model: harness === 'claude' ? 'claude-opus-5' : input.model }, owner, fence);
+    const material = await prepared.launch.materialize();
+    const browser = material.mcpServers.find(server => server.name === 'browser')!;
+    expect(browser.args.at(-1)).toBe('serve-simple');
+    expect(browser.env).toEqual({ TM8_BROWSER_SIMPLE: '1', TM8_BROWSER_SESSION_ID: CHAT,
+      TM8_BROWSER_OWNER_ID: identity, TM8_BROWSER_EXECUTABLE_PATH: '/opt/chromium' });
+    expect(prepare).not.toHaveBeenCalled();
+    expect(r.bind).toHaveBeenCalledOnce();
+    expect(r.authorize).toHaveBeenCalled();
+    expect(material.allowedTools).toContain('mcp__browser__*');
+    expect(material.instructionText).toContain('A session scope is not task approval');
+    expect(JSON.stringify(browser)).not.toContain(KEY);
+    r.state.revoked = true;
+    await expect(prepared.revalidate()).rejects.toThrow('authorization is no longer available');
+    await prepared.launch.release();
+  });
+  it('preserves model admission before any simple-browser launch or runtime grant', async () => {
+    const r = await rig();
+    const resolve = createChatPreparedLaunchResolver({ ...r.options, browserEnv: { TM8_BROWSER_SIMPLE: '1' },
+      requiredCapabilities: ['imageInputs'] });
+    await expect(resolve(input, owner, fence)).rejects.toThrow('imageInputs');
+    expect(r.rpc).not.toHaveBeenCalled();
+    expect(r.bind).not.toHaveBeenCalled();
+  });
+});
