@@ -122,7 +122,7 @@ export function lookalike(origin: string, item: ItemRecord): ApprovalRecord['loo
 
 export async function requestApproval(
   tx: VaultTx, ctx: HandlerContext, item: ItemRecord, kind: ApprovalKind,
-  boundParams: Record<string, AuditParam>, options: Partial<Pick<NewApproval, 'purpose' | 'lookalike' | 'spend' | 'operationId'>> = {},
+  boundParams: Record<string, AuditParam>, options: Partial<Pick<NewApproval, 'purpose' | 'lookalike' | 'spend' | 'operationId'>> & { deferAudit?: boolean } = {},
 ): Promise<{ approval: ApprovalRecord; created: boolean }> {
   const pending = await findMatchingApproval(tx, ctx.caller.memberId, item.id, kind, boundParams, 'pending');
   if (pending) return { approval: pending, created: false };
@@ -133,7 +133,7 @@ export async function requestApproval(
     intentHash: hash, boundParams: bound, requestedBy: actionActor(ctx), purpose: options.purpose ?? null,
     lookalike: options.lookalike ?? [], spend: options.spend ?? null, operationId: options.operationId ?? null,
     expiresAt });
-  await audit(tx, ctx, 'approval.requested', item, { approvalId: approval.id, kind, intentHash: hash });
+  if (!options.deferAudit) await audit(tx, ctx, 'approval.requested', item, { approvalId: approval.id, kind, intentHash: hash });
   return { approval, created: true };
 }
 
@@ -172,7 +172,7 @@ export async function usableApproval(tx: VaultTx, itemId: string, kind: Approval
   return findMatchingApproval(tx, requester, itemId, kind, boundParams, 'approved');
 }
 
-export async function consumeApproval(tx: VaultTx, ctx: HandlerContext, item: ItemRecord, approval: ApprovalRecord, operationId: string): Promise<void> {
+export async function consumeApproval(tx: VaultTx, ctx: HandlerContext, item: ItemRecord, approval: ApprovalRecord, operationId: string, deferAudit = false): Promise<void> {
   let consumed: ApprovalRecord;
   try { consumed = await tx.approvals.consume(approval.id, operationId); } catch (error) {
     if (error instanceof StoreStateError) throw VaultError.reason('approval_not_pending');
@@ -182,7 +182,7 @@ export async function consumeApproval(tx: VaultTx, ctx: HandlerContext, item: It
   // (test 17). A failed append rolls the transaction back and the fill, call or spend never runs.
   await ctx.components.deletionLedger.appendRevocation({ kind: 'approval_consumed', approvalId: consumed.id, itemId: item.id,
     spaceId: item.spaceId, ownerMemberId: item.ownerMemberId, operationId, consumedAt: consumed.consumedAt ?? tx.now });
-  await audit(tx, ctx, 'approval.consumed', item, { approvalId: approval.id, operationId });
+  if (!deferAudit) await audit(tx, ctx, 'approval.consumed', item, { approvalId: approval.id, operationId });
 }
 
 export interface ActionIntent {
@@ -201,13 +201,19 @@ export function replay(operation: OperationRecord, intent: ActionIntent, spaceId
   return operation;
 }
 
-export async function reserve(tx: VaultTx, ctx: HandlerContext, item: ItemRecord, intent: ActionIntent,
-  params: Record<string, AuditParam>, approvalId: string | null): Promise<OperationRecord | null> {
+export async function reserve(tx: VaultTx, ctx: HandlerContext, intent: ActionIntent,
+  approvalId: string | null): Promise<OperationRecord | null> {
   const reserved = await tx.operations.reserve({ ...intent, actor: actionActor(ctx), approvalId });
   if (!reserved.created) return replay(reserved.operation, intent, ctx.caller.spaceId);
+  return null;
+}
+
+/** Finish all repository mutations before the audit head is locked. PostgreSQL refuses
+ * acquiring a new logical row lock after an append, to prevent lock-order deadlocks. */
+export async function auditReservation(tx: VaultTx, ctx: HandlerContext, item: ItemRecord, intent: ActionIntent,
+  params: Record<string, AuditParam>): Promise<void> {
   await audit(tx, ctx, `${auditKind(intent.kind)}.started`, item, { operationId: intent.operationId,
     intentHash: intent.intentHash, ...params });
-  return null;
 }
 
 export function auditKind(kind: OperationKind): 'fill' | 'api' | 'spend' {

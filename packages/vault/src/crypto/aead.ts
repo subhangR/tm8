@@ -12,7 +12,7 @@ import type { KmsProvider, WrappedDek } from './kms.js';
  * - The DEK is wrapped by the KMS KEK and zeroized. Postgres stores only
  *   `wrapped_dek`, `nonce`, `ciphertext` and the ids, so a stolen DB or backup
  *   without the KMS yields nothing (acceptance test 14).
- * - AAD binds the ciphertext to item, owner, version and KEK id. A row
+ * - AAD binds the ciphertext to item, owner and version. A row
  *   swapped between items, owners or versions fails authentication instead of
  *   decrypting to the wrong secret. The DEK wrap uses a DIFFERENT prefix, so a
  *   wrapped DEK can never stand in for a value ciphertext or the reverse.
@@ -55,14 +55,13 @@ function checkVersion(version: number): number {
   return version;
 }
 
-export function valueAad(parts: VaultAadParts, kekId: string): Buffer {
+export function valueAad(parts: VaultAadParts): Buffer {
   return Buffer.from(
     [
       VALUE_AAD_PREFIX,
       checkPart('itemId', parts.itemId),
       checkPart('ownerId', parts.ownerId),
       String(checkVersion(parts.version)),
-      checkPart('kekId', kekId),
     ].join('|'),
     'utf8',
   );
@@ -125,7 +124,7 @@ export async function encryptSecretVersion(
   const dek = randomBytes(DEK_BYTES);
   try {
     const wrapped: WrappedDek = await kms.wrap(dek, dekAad(parts));
-    const { nonce, ciphertext } = plaintext.use((bytes) => sealWithKey(dek, bytes, valueAad(parts, wrapped.kekId)));
+    const { nonce, ciphertext } = plaintext.use((bytes) => sealWithKey(dek, bytes, valueAad(parts)));
     return { suite: VAULT_CIPHER_SUITE, kekId: wrapped.kekId, wrappedDek: wrapped.ciphertext, nonce, ciphertext };
   } finally {
     zeroize(dek);
@@ -141,7 +140,28 @@ export async function decryptSecretVersion(
   if (record.suite !== VAULT_CIPHER_SUITE) throw new VaultCryptoError('invalid_record', 'unknown cipher suite');
   const dek = await kms.unwrap({ kekId: record.kekId, ciphertext: record.wrappedDek }, dekAad(parts));
   try {
-    return SecretMaterial.adopt(openWithKey(dek, record.nonce, record.ciphertext, valueAad(parts, record.kekId)));
+    return SecretMaterial.adopt(openWithKey(dek, record.nonce, record.ciphertext, valueAad(parts)));
+  } finally {
+    zeroize(dek);
+  }
+}
+
+/** Rewrap the DEK under the destination KEK without opening or rewriting the value.
+ * Persist the returned envelope with a compare-and-swap against the source envelope;
+ * keep the source KEK available until every stored envelope and backup has rotated. */
+export async function rewrapSecretVersion(
+  source: KmsProvider,
+  destination: KmsProvider,
+  record: EncryptedSecretVersion,
+  parts: VaultAadParts,
+): Promise<EncryptedSecretVersion> {
+  if (record.suite !== VAULT_CIPHER_SUITE) throw new VaultCryptoError('invalid_record', 'unknown cipher suite');
+  const aad = dekAad(parts);
+  const dek = await source.unwrap({ kekId: record.kekId, ciphertext: record.wrappedDek }, aad);
+  try {
+    const wrapped = await destination.wrap(dek, aad);
+    return { ...record, kekId: wrapped.kekId, wrappedDek: wrapped.ciphertext,
+      nonce: Buffer.from(record.nonce), ciphertext: Buffer.from(record.ciphertext) };
   } finally {
     zeroize(dek);
   }

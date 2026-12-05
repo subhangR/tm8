@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { CollabError, getOperation, VAULT_PASTE_WARNING_CODE, type StartChatInput, type StartChatResult } from '@tm8/contract';
+import { CollabError, getOperation, shortIntentTitle, VAULT_PASTE_WARNING_CODE, type StartChatInput, type StartChatResult } from '@tm8/contract';
 
 vi.mock('../../src/facade/entity-read.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/facade/entity-read.js')>()),
@@ -78,7 +78,7 @@ const startArgs = (calls: { name: string; args: unknown[] }[]) => {
 describe('chat.start with the paste guard on', () => {
   const guard = createPasteGuard({ vaultAvailable: true });
 
-  it('hands start_chat the redacted opening message and no title when the message lost a secret, and answers the paste warning', async () => {
+  it('hands start_chat the redacted opening message and a safe derived title when the message lost a secret, and answers the paste warning', async () => {
     const { calls, facade, chat } = fakes();
     const body = `deploy with ${github()}`, title = `key ${github()}`;
     const result = await startHandler(facade, chat, guard)({ body, title });
@@ -86,8 +86,10 @@ describe('chat.start with the paste guard on', () => {
     // Booleans first: a failing equality would print the value it received.
     expect(leaks(String(stored.body), github())).toBe(false);
     expect(stored.body).toBe(guard.redact(body).text);
-    // The chat takes its default title from the redacted body: a title cut from the raw body could keep part of it.
-    expect(stored.title).toBe('deploy with [redacted:github_token]');
+    // #1513 derives a title in the handler. It must use the redacted body, never the raw input.
+    expect(leaks(stored.title, github())).toBe(false);
+    expect(stored.title).toBe(shortIntentTitle(guard.redact(body).text, 'New chat'));
+    expect(stored.title).not.toBe(guard.redact(title).text);
     expect(String(stored.body).includes('[redacted:github_token]')).toBe(true);
     expect(result.warnings?.[0]?.code).toBe(VAULT_PASTE_WARNING_CODE);
     expect(leaks(JSON.stringify(result), github())).toBe(false);

@@ -6,7 +6,7 @@ import {
 } from '../core-types.js';
 import { intentHash } from '../intent/hash.js';
 import {
-  approvalRequested, approvalView, audit, consumeApproval, hashIntent, liveGrants, liveItem, metadataText,
+  approvalRequested, approvalView, audit, auditReservation, consumeApproval, hashIntent, liveGrants, liveItem, metadataText,
   refuseCanaryInput, replay, requestApproval, reserve, storedResult, storeTransaction, transaction, type ActionIntent,
 } from './common.js';
 
@@ -142,16 +142,18 @@ export const executeSpend: VaultHandler<'vault.spend.execute'> = async (ctx, { p
     if (state === 'consumed' || current.consumedAt !== null || (request && request.executedAt !== null)) code = 'approval_consumed';
     else if (state !== 'approved' || current.kind !== 'spend' || !current.oneUse) code = 'approval_not_approved';
     else if (!request || !boundSpend(current, request)) code = 'amount_mismatch';
-    const already = await reserve(tx, ctx, item, intent, { approvalId: current.id,
-      intentHash: hash }, current.id);
+    const already = await reserve(tx, ctx, intent, current.id);
     if (already) return { result: storedResult('vault.spend.execute', already) };
     if (code !== null) {
       const result: SpendResult = { state: 'refused', operationId: input.operationId, approvalId: current.id, code };
       await tx.operations.complete(input.operationId, { state: 'refused', result });
+      await auditReservation(tx, ctx, item, intent, { approvalId: current.id, intentHash: hash });
       await audit(tx, ctx, 'spend.refused', item, { operationId: input.operationId, approvalId: current.id, code });
       return { result };
     }
-    await consumeApproval(tx, ctx, item, current, input.operationId);
+    await consumeApproval(tx, ctx, item, current, input.operationId, true);
+    await auditReservation(tx, ctx, item, intent, { approvalId: current.id, intentHash: hash });
+    await audit(tx, ctx, 'approval.consumed', item, { approvalId: current.id, operationId: input.operationId });
     return { item, request: request! };
   });
   if ('result' in prepared && prepared.result) return { data: prepared.result };

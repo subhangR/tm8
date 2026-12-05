@@ -9,6 +9,7 @@ import {
   CaptureSealError,
   decryptSecretVersion,
   encryptSecretVersion,
+  rewrapSecretVersion,
   KmsRefusedError,
   KmsUnavailableError,
   LocalDevKms,
@@ -24,6 +25,48 @@ const CANARY = 'tm8-canary-value-7f3a9c';
 const parts = { itemId: 'item-1', ownerId: 'owner-1', version: 1 };
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+describe('KEK rotation without value re-encryption (A3)', () => {
+  it('rewraps K1 to K2 with unchanged ciphertext and nonce, preserving item/owner/version binding', async () => {
+    const k1 = LocalDevKms.ephemeral();
+    const k2 = LocalDevKms.ephemeral();
+    const secret = SecretMaterial.fromUtf8('test-only rotation value');
+    try {
+      const original = await encryptSecretVersion(k1, secret, parts);
+      const unwrap = vi.spyOn(k1, 'unwrap');
+      const rotated = await rewrapSecretVersion(k1, k2, original, parts);
+      expect(rotated.kekId).toBe(k2.activeKekId);
+      expect(rotated.kekId).not.toBe(original.kekId);
+      expect(rotated.ciphertext).toEqual(original.ciphertext);
+      expect(rotated.nonce).toEqual(original.nonce);
+      expect(rotated.wrappedDek).not.toEqual(original.wrappedDek);
+      expect((await unwrap.mock.results[0]!.value).every((byte: number) => byte === 0)).toBe(true);
+      const opened = await decryptSecretVersion(k2, rotated, parts);
+      try { expect(opened.use((bytes) => bytes.toString('utf8'))).toBe('test-only rotation value'); }
+      finally { opened.dispose(); }
+      await expect(decryptSecretVersion(k1, rotated, parts)).rejects.toBeInstanceOf(KmsRefusedError);
+      for (const changed of [{ ...parts, itemId: 'different-item' }, { ...parts, ownerId: 'different-owner' }, { ...parts, version: 2 }]) {
+        await expect(decryptSecretVersion(k2, rotated, changed)).rejects.toBeInstanceOf(KmsRefusedError);
+      }
+      // The source remains readable until the operator persists the CAS update.
+      const before = await decryptSecretVersion(k1, original, parts);
+      before.dispose();
+    } finally { secret.dispose(); k1.destroyForTest(); k2.destroyForTest(); }
+  });
+
+  it('wipes the unwrapped DEK when the destination wrap fails', async () => {
+    const k1 = LocalDevKms.ephemeral();
+    const k2 = LocalDevKms.ephemeral();
+    const secret = SecretMaterial.fromUtf8('test-only failed rotation');
+    try {
+      const record = await encryptSecretVersion(k1, secret, parts);
+      const unwrap = vi.spyOn(k1, 'unwrap');
+      vi.spyOn(k2, 'wrap').mockRejectedValue(new KmsUnavailableError('test-only unavailable'));
+      await expect(rewrapSecretVersion(k1, k2, record, parts)).rejects.toBeInstanceOf(KmsUnavailableError);
+      expect((await unwrap.mock.results[0]!.value).every((byte: number) => byte === 0)).toBe(true);
+    } finally { secret.dispose(); k1.destroyForTest(); k2.destroyForTest(); }
+  });
+});
 
 describe('SecretMaterial', () => {
   it('never serializes its value', () => {
