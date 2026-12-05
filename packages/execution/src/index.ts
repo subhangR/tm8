@@ -127,3 +127,5 @@ export * from './containers/index.js';
 export { connectorBridgeConfig } from './spawn/manifest.js';
 
 export * from './tool/index.js';
+
+export { generalBrowserSurface, validateGeneralBrowserBinding, GENERAL_BROWSER_INSTRUCTIONS, type GeneralBrowserBinding, type GeneralBrowserSurfaceInput, type GeneralBrowserSurface } from './spawn/general-browser.js';
