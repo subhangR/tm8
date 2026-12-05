@@ -2,11 +2,11 @@ import { z } from 'zod';
 import { isIP } from 'node:net';
 import { refuse } from './errors.js';
 const text = (max = 8192) => z.string().max(max).refine(v => Buffer.byteLength(v) <= max && !/[\u0000-\u0008\u000b-\u001f\u007f\ud800-\udfff]/u.test(v), 'invalid text');
-export const idSchema = text(128).min(1).regex(/^[A-Za-z0-9_:.-]+$/);
+export const idSchema = text(128).refine(v=>/^[A-Za-z0-9_:.-]+$/.test(v));
 export const digestSchema = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 export const revisionSchema = z.number().int().positive().safe();
 export function canonicalUrl(value: string, fixture = false): URL {
-  if (Buffer.byteLength(value) > 4096 || /[\\\s\u0000-\u001f\u007f]/u.test(value) || /%(?:00|0[ad]|5c)/i.test(value)) refuse('unsafe_origin');
+  if (!/^https?:\/\//.test(value) || /[^\x00-\x7f%]/.test(value.split('/')[2]??'') || /%/.test(value.split('/')[2]??'') || Buffer.byteLength(value) > 4096 || /[\\\s\u0000-\u001f\u007f]/u.test(value) || /%(?:00|0[ad]|5c)/i.test(value)) refuse('unsafe_origin');
   let u: URL; try { u = new URL(value); } catch { refuse('unsafe_origin'); }
   if (u.username || u.password || u.hostname.endsWith('.') || u.hash || u.port || isIP(u.hostname.replace(/^\[|\]$/g, ''))) refuse('unsafe_origin');
   if (fixture ? !(u.protocol === 'http:' && /^[a-z0-9-]+\.test$/.test(u.hostname)) : u.protocol !== 'https:') refuse('unsafe_origin');
@@ -23,7 +23,7 @@ const currencies: Record<string, number> = {USD:2,EUR:2,GBP:2,AED:2,INR:2,JPY:0,
 export const moneySchema = z.object({minorUnits:z.string().regex(/^(0|[1-9][0-9]{0,23})$/),currency:z.string(),exponent:z.number().int()}).strict().refine(m => currencies[m.currency] === m.exponent, 'unsupported currency/exponent');
 const arr = <T extends z.ZodTypeAny>(t:T) => z.array(t).max(200);
 const item = z.object({itemRef:idSchema,description:text(),variant:text(),quantity:revisionSchema,unitPrice:moneySchema,lineTotal:moneySchema}).strict();
-const delivery = z.object({recipient:text(),addressLines:arr(text()),locality:text(),region:text(),postalCode:text(),countryCode:text(2).regex(/^[A-Z]{2}$/),method:text(),expectedWindow:text()}).strict();
+const delivery = z.object({recipient:text(),addressLines:arr(text()),locality:text(),region:text(),postalCode:text(),countryCode:text(2).refine(v=>/^[A-Z]{2}$/.test(v)),method:text(),expectedWindow:text()}).strict();
 const traveller = z.object({travellerRef:idSchema,fullName:text(),category:z.enum(['adult','child','infant'])}).strict();
 const journey = z.object({serviceRef:text(),from:text(),to:text(),startsAt:text(),endsAt:text(),timeZone:text(),cabinOrRoom:text(),fareOrRate:text(),cancellationTerms:text()}).strict();
 export const actionPayloadSchema = z.object({actionId:idSchema,actionRevision:revisionSchema,taskIntentRevision:revisionSchema,optionId:idSchema.nullable(),kind:z.enum(['submit','book','pay']),merchant:z.object({displayName:text(),origin:text(4096)}).strict(),items:arr(item),total:moneySchema,subtotal:moneySchema,taxes:moneySchema,fees:moneySchema,discounts:moneySchema,delivery:delivery.nullable(),travellers:arr(traveller),journeys:arr(journey),contact:z.object({name:text(),email:text(),phone:text()}).strict().nullable(),formFields:arr(z.object({fieldRef:idSchema,label:text(),value:text()}).strict()),terms:arr(text()),form:z.object({target:targetSchema,actionUrl:text(4096),method:z.enum(['GET','POST']),semanticPayloadDigest:digestSchema,requestTemplateDigest:digestSchema}).strict(),previewId:idSchema,previewDigest:digestSchema}).strict().superRefine((a,ctx) => {

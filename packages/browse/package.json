@@ -17,7 +17,7 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "test": "vitest run --maxWorkers=2"
+    "test": "vitest run"
   },
   "dependencies": {
     "playwright-core": "1.58.2",

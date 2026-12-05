@@ -6,6 +6,7 @@ import tls from 'node:tls';
 import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { canonicalUrl } from './schema.js';
 import { digest } from './canonical.js';
+import type { ActionPayload } from './contract.js';
 import { LIMITS } from './config.js';
 import { refuse } from './errors.js';
 const denied=new BlockList();
@@ -40,6 +41,11 @@ export class EgressPolicy {
     this.#validate(request,'commit');if(expiresAt>this.now()+LIMITS.permitMs||expiresAt<=this.now()||this.#permits.has(executionId))refuse('approval_mismatch');
     this.#permits.set(executionId,{digest:digest(request),expiresAt});
   }
+  reserveAction(action:ActionPayload,request:OutboundRequest,executionId:string,expiresAt:number):void {
+    if(action.kind==='pay')refuse('handoff_required');
+    if(request.url!==action.form.actionUrl || request.method!==action.form.method || digest(request)!==action.form.requestTemplateDigest || digest(request.body)!==action.form.semanticPayloadDigest)refuse('approval_mismatch');
+    this.reserve(request,executionId,expiresAt);
+  }
   #validate(request:OutboundRequest,effect?:'read'|'commit'):RequestRule {
     if(this.#revoked)refuse('revoked');const u=canonicalUrl(request.url,this.fixture);if(!this.allowed(u.origin))refuse('origin_not_allowed');
     const rule=this.rules.find(r=>r.origin===u.origin&&r.path===u.pathname&&r.method===request.method&&(!effect||r.effect===effect));
@@ -73,7 +79,7 @@ export class PinnedHttpsTransport implements Transport {
     });
   }
 }
-async function collect(res:IncomingMessage):Promise<OutboundResponse>{const chunks:Buffer[]=[];let size=0;for await(const chunk of res){const b=Buffer.from(chunk);if((size+=b.length)>2*1024*1024){res.destroy();refuse('unsupported');}chunks.push(b);}const headers:Record<string,string>={};for(const key of ['content-type','location']){const value=res.headers[key];if(typeof value==='string')headers[key]=value;}return {status:res.statusCode??502,headers,body:Buffer.concat(chunks)};}
+async function collect(res:IncomingMessage):Promise<OutboundResponse>{const chunks:Buffer[]=[];let size=0;for await(const chunk of res){const b=Buffer.from(chunk);if((size+=b.length)>2*1024*1024){res.destroy();refuse('unsupported');}chunks.push(b);}const headers:Record<string,string>={};for(const key of ['content-type','location','content-disposition']){const value=res.headers[key];if(typeof value==='string')headers[key]=value;}return {status:res.statusCode??502,headers,body:Buffer.concat(chunks)};}
 /** Explicit local fake-site transport. Registered destinations must be test-process loopback listeners. */
 export class FixtureTransport implements Transport {
   constructor(private fixtures:ReadonlyMap<string,string>) {for(const [origin,target]of fixtures){canonicalUrl(origin,true);const u=new URL(target);if(u.protocol!=='http:'||u.hostname!=='127.0.0.1'||!u.port||u.pathname!=='/'||u.search||u.hash||u.username||u.password)refuse('invalid_input');}}
@@ -90,7 +96,7 @@ export async function startFixtureProxy(policy:EgressPolicy,transport:FixtureTra
       let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>256*1024)refuse('unsupported');}
       const request:OutboundRequest={url:req.url??'',method:req.method,body,contentType:typeof req.headers['content-type']==='string'?req.headers['content-type']:null};
       policy.authorize(request);const result=await transport.send(request);if(result.status>=300&&result.status<400)policy.redirect();
-      if(result.headers['content-type']?.includes('application/octet-stream')||req.headers['content-disposition'])refuse('unsupported');
+      if(result.headers['content-type']?.includes('application/octet-stream')||result.headers['content-disposition'])refuse('unsupported');
       res.writeHead(result.status,{...result.headers,'cache-control':'no-store','x-content-type-options':'nosniff'});res.end(result.body);
     }catch{res.writeHead(403,{'content-type':'text/plain','cache-control':'no-store'});res.end('browse_refused');}
   });

@@ -35,6 +35,8 @@ export class ApprovalGate {
   }
   request(input:unknown):ApprovalView {
     this.#current();const req:ApprovalRequest=parse(approvalRequestSchema,input);
+    const priorId=this.#operations.get(req.operationId);
+    if(priorId){const prior=this.#get(priorId);if(['denied','expired','consumed'].includes(prior.record.state)){if(prior.intentId!==req.intentId||prior.record.binding.purpose!==req.purpose||!equal(prior.record.binding.origin,req.proposedOrigin))refuse('approval_mismatch');return this.#view(prior);}}
     let action:ActionPayload|null=null;let origin:OriginPayload|null=null;
     if(req.purpose==='action') {if(!req.intentId || req.proposedOrigin!==null)refuse('invalid_input');action=this.#fresh(this.executor.intent(req.intentId));}
     else {if(req.intentId!==null || !req.proposedOrigin)refuse('invalid_input');origin=req.proposedOrigin;if(canonicalUrl(origin.origin,this.fixture).origin!==origin.origin)refuse('unsafe_origin');}
@@ -71,10 +73,10 @@ export class ApprovalGate {
     let actual:ActionPayload|null=null;
     if(b.action){actual=this.#fresh(this.executor.actual(b.action.actionId));if(!equal(actual,b.action))refuse('approval_mismatch');if(actual.kind==='pay')refuse('handoff_required');if(!this.executor.policyAllows(actual))refuse('revoked');}
     const executionId=randomUUID();const result:ExecutionResult={executionId,operationId:req.operationId,outcome:'reserved',resultRef:null,reason:null};
-    this.log.append({...auditEvent(req.operationId,b.purpose,'consumed'),tier:b.action?2:null,decisionId:req.decisionId,approvalId:req.approvalId,intentCorrelation:this.log.correlate(req.intentHash)});
+    this.log.append({...auditEvent(req.operationId,b.action?.kind??'origin','consumed'),tier:b.action?2:null,decisionId:req.decisionId,approvalId:req.approvalId,intentCorrelation:this.log.correlate(req.intentHash)});
     // Reserve and consume synchronously before allowing network. No await/CAS race in this fixture store.
     e.record.state='consumed';e.record.executionId=executionId;e.record.consumedAt=new Date(this.now()).toISOString();e.result=result;
-    try {if(actual)this.executor.reserve(structuredClone(actual),executionId,this.now()+LIMITS.permitMs);else if(b.origin)this.executor.allowOrigin(structuredClone(b.origin),req.approvalId);}catch{e.result={...result,outcome:'unknown',reason:'unsupported'};refuse('unsupported');}
+    try {if(actual)this.executor.reserve(structuredClone(actual),executionId,this.now()+LIMITS.permitMs);else if(b.origin){this.executor.allowOrigin(structuredClone(b.origin),req.approvalId);this.revoke();}}catch{e.result={...result,outcome:'unknown',reason:'unsupported'};refuse('unsupported');}
     return structuredClone(e.result);
   }
   finish(operationId:string,outcome:'succeeded'|'failed'|'unknown',resultRef:string|null):ExecutionResult {
