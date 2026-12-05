@@ -68,4 +68,3 @@ Serialized Error: { code: 'ERR_MODULE_NOT_FOUND' }
       Tests  4 failed (4)
    Start at  20:27:18
    Duration  329ms (transform 59ms, setup 0ms, import 81ms, tests 30ms, environment 0ms)
-

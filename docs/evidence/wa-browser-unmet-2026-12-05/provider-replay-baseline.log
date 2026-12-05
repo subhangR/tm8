@@ -9,9 +9,9 @@ TAP version 13
       failureType: 'testCodeFailure'
       error: |-
         The input did not match the regular expression /^3EB0[A-F0-9]+$/. Input:
-        
+
         ''
-        
+
       code: 'ERR_ASSERTION'
       name: 'AssertionError'
       expected:

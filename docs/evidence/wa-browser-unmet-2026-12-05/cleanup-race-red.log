@@ -28,4 +28,3 @@ AssertionError: expected "vi.fn()" to be called 2 times, but got 1 times
       Tests  1 failed | 5 skipped (6)
    Start at  20:47:45
    Duration  563ms (transform 200ms, setup 0ms, import 148ms, tests 144ms, environment 0ms)
-

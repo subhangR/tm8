@@ -242,7 +242,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               })();
               return {content:[{type:'text',text:'Private entry completed through the authenticated no-save link. Task resumed; reread the page. No submit or payment was performed.'}]};
             }
-            if(name==='browser_type'&&args.submit===true)return {isError:true,content:[{type:'text',text:'Type without submit first, then use browser_press_key Enter so approval reviews the resulting form and current total.'}]};
+            if(name==='browser_type'&&args.submit===true)return {isError:true,content:[{type:'text',text:'Read-only browser: type without submit. Native form submission and Enter are disabled.'}]};
             const approval=args.approval as {summary_lines?:unknown}|undefined;
             if(approval?.summary_lines&&(!Array.isArray(approval.summary_lines)||approval.summary_lines.some(value=>typeof value!=='string'||privateChatValue(value))))return failure();
             if(name==='browser_navigate'){

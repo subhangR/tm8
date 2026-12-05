@@ -15,3 +15,5 @@
 Decisions shipped: scripts disabled and transactions refused; no raw entry in MCP; capture off unless the trusted HTTPS origin is explicitly configured; legacy sessions without verified inbound requester authority fail closed. Open choices for Tharak are in the PR body and acceptance report. Source hashes and exact execution times are in `final/receipt.json` and `final/run.log`.
 
 - 20:47 — Review found child cleanup could acknowledge an interrupted job before enqueue succeeded. Added a failing race regression (`cleanup-race-red.log`); cleanup now retains interrupted metadata until the stable notice is queued. Final combined coverage is 30 cases.
+
+- 2026-12-05T20:52:17+00:00 — Opened ready-for-review PR #1557 stacked directly on #1555. Final targeted suite: 236 passed / 1 opt-in probe skipped. Refreshed source-hash receipt; core build passes. First hosted migration application passed. Full CI is pending.

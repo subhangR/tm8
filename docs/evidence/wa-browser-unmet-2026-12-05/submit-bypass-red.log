@@ -36,4 +36,3 @@ undefined
       Tests  1 failed | 6 skipped (7)
    Start at  20:45:09
    Duration  3.40s (transform 2.05s, setup 0ms, import 3.13s, tests 56ms, environment 0ms)
-
