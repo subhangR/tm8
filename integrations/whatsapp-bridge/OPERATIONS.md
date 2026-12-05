@@ -665,7 +665,7 @@ a caption-only success.
 There is no bridge document-size ceiling. WhatsApp documents support up to 2 GB
 ([provider documentation](https://www.whatsapp.com/messaging)); provider errors
 remain authoritative. Images above the existing 16 MiB inline-image threshold
-use the document path. The separate tm8 upload policy defaults to 512 MiB:
+use the document path. The separate tm8 upload policy defaults to 1 GiB:
 set `TM8_FILE_MAX_SIZE_BYTES=2000000000` (or the operator's desired policy) to
 admit uploads through the provider's documented document limit. This change
 does not alter that node-wide policy; it removes the old redundant 512 MiB
@@ -688,3 +688,23 @@ restoring transport can deliver both. Verify an image and PDF in the authorized
 test group, check `message delivery` for `sent`, and use the same mutation id for
 replays. The implementation tests use isolated scratch databases and a simulated
 WhatsApp socket; they do not constitute a live WhatsApp delivery check.
+
+## Inbound attachments: raw media upload
+
+A runtime whose capability sheet says `mediaUpload: true` (WhatsApp) is sent
+`media.fetch` with `upload: true`. It downloads the file from WhatsApp to a
+0600 spool file under `<dataDir>/media-spool` (removed afterwards, success or
+not), then POSTs the raw bytes to `/v2/bridge-runtime/media-upload?requestId=…`
+with its runtime bearer, `content-length`, `x-tm8-media-sha256` and
+`x-tm8-media-mime`. The server streams the body into the blob store, which
+re-checks the size and checksum, and attaches the file to the message and its
+copies. Nothing is held whole in memory or base64-encoded, so any type up to
+the node's file ceiling (`TM8_FILE_MAX_SIZE_BYTES`, 1 GiB by default) arrives;
+over the ceiling the runtime stops downloading and the message says too large.
+The runtime gets 30 minutes to download before the server stops waiting, and a
+message waits up to 10 minutes for its files before it is delivered with the
+placeholder; a file that lands later is still attached. A runtime without the
+capability (Slack) answers with the old base64 `media` frame, which the
+server's 32 MB JSON body cap limits. The runtime posts to the server on
+loopback, so no proxy body cap applies; it needs free disk in its data dir for
+the largest file in flight.

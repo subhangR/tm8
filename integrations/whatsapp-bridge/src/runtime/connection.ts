@@ -1,4 +1,8 @@
+import { createHash } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import type { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 // One linked WhatsApp number on the runtime: its Baileys socket, its allowlist, and nothing stored but sealed keys.
 // Inbound: a stanza from a conversation off the allowlist is acked undecrypted (Baileys' shouldIgnoreJid), and anything
 // that still reaches `messages.upsert` from off the list is dropped before a single field past its JID is read.
@@ -413,8 +417,8 @@ export class RuntimeConnection {
     await sock.readMessages(f.messages.map((m) => ({ remoteJid: f.conversationId, id: m.externalMessageId, participant: m.senderExternalId ?? undefined, fromMe: false })))
   }
 
-  /** Media bytes for a handle this runtime issued, only from a connected conversation. */
-  async fetchMedia(f: Extract<ServerFrame, { type: 'media.fetch' }>): Promise<{ mime: string | null; data: Buffer }> {
+  /** The download stream for a handle this runtime issued, only from a connected conversation. */
+  private async openInboundMedia(f: Extract<ServerFrame, { type: 'media.fetch' }>): Promise<{ mime: string | null; stream: Readable }> {
     this.guard(f.conversationId, 'media.fetch')
     const parsed = JSON.parse(Buffer.from(f.handle, 'base64url').toString('utf8'), BufferJSON.reviver) as WAMessage
     // A handle names its own chat; one forged to point elsewhere is refused like any other off-list frame.
@@ -428,6 +432,12 @@ export class RuntimeConnection {
       logger: this.logger,
       reuploadRequest: (m) => (this.sock && this.open ? this.sock.updateMediaMessage(m) : Promise.reject(new Error('WhatsApp is not connected'))),
     })
+    return { mime: mediaOf(message)?.mime ?? null, stream: stream as unknown as Readable }
+  }
+
+  /** Media bytes in memory (the base64 `media` frame, for a server without `media-upload`). */
+  async fetchMedia(f: Extract<ServerFrame, { type: 'media.fetch' }>): Promise<{ mime: string | null; data: Buffer }> {
+    const { mime, stream } = await this.openInboundMedia(f)
     const chunks: Buffer[] = []
     let total = 0
     for await (const c of stream) {
@@ -438,7 +448,32 @@ export class RuntimeConnection {
       }
       chunks.push(c as Buffer)
     }
-    return { mime: mediaOf(message)?.mime ?? null, data: Buffer.concat(chunks) }
+    return { mime, data: Buffer.concat(chunks) }
+  }
+
+  /**
+   * Media bytes to a file at `file`, any type, up to `maxBytes`, never whole in memory: the size and sha256 the server
+   * checks the upload against. The file is removed on failure.
+   */
+  async fetchMediaToFile(f: Extract<ServerFrame, { type: 'media.fetch' }>, file: string): Promise<{ mime: string | null; size: number; sha256: string }> {
+    const { mime, stream } = await this.openInboundMedia(f)
+    const hash = createHash('sha256')
+    let size = 0
+    const out = createWriteStream(file, { flags: 'wx', mode: 0o600 })
+    try {
+      await pipeline(stream, async function* (source: AsyncIterable<Buffer>) {
+        for await (const c of source) {
+          size += c.length
+          if (size > f.maxBytes) throw new TooLargeError(size, f.maxBytes)
+          hash.update(c)
+          yield c
+        }
+      }, out)
+    } catch (e) {
+      await rm(file, { force: true })
+      throw e
+    }
+    return { mime, size, sha256: hash.digest('hex') }
   }
 
   // ------------------------------------------------------------------------------------------------------------

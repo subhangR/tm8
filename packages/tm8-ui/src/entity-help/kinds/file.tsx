@@ -69,7 +69,7 @@ export const FILE_HELP: KindHelpModule = {
           <p>
             A slot is reserved against a declared size and SHA-256 and lives for fifteen minutes. Completion re-reads
             the staged bytes and refuses a mismatch, so a half-sent or corrupted upload never becomes a file. The size
-            ceiling is a deployment setting, 512 MiB by default, and every grant carries the effective value.
+            ceiling is a deployment setting, 1 GiB by default, and every grant carries the effective value.
           </p>
         ),
       },
