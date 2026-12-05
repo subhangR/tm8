@@ -1,0 +1,11 @@
+{
+  "extends": "../../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "baseUrl": "../../../../../",
+    "paths": { "@tm8/contract": ["packages/contract/src/index.ts"] },
+    "types": ["node"]
+  },
+  "files": ["../../../src/bridges/seat-agent/index.ts", "adapter.test.ts"]
+}
