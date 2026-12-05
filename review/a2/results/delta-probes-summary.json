@@ -1,0 +1,116 @@
+{
+  "reviewedHeadAtReceipt": "38dda05a30b74fba5dfe85de79cc26539db22537",
+  "counts": {
+    "numTotalTests": 20,
+    "numPassedTests": 20,
+    "numFailedTests": 0,
+    "numPendingTests": 0
+  },
+  "files": [
+    {
+      "file": "review/a2/approval-execution.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL PG API per-use approval binds the request, consumes once and replays without another execution",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL A2-02 unregistered origin creates an approval on the real PG store",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL two concurrent consumes execute once; executed operation replays original outcome, new operation needs approval",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL execution rechecks bound_params against the saved intent hash after approval",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL a corrupted intent_hash cannot authorize execution",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL another member, item or origin cannot borrow the approval",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL expired approval refuses; standing approval registers the origin; grant revocation stops the next operation",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent approval execution probes on PostgreSQL startup marks a durable interrupted operation UNKNOWN and retry never invokes the driver",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "review/a2/audit-api-disclosure.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "A2-01 global audit metadata disclosure through member APIs different-space owner sees three foreign events in audit.list chain and audit.verify checkpoint, with no event rows",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "review/a2/crypto-probes.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "A2 independent envelope and KDF probes A2-03 exported rewrap helper wipes the unwrapped DEK on destination success and failure",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent envelope and KDF probes A2-03 K1 to K2 rewrap preserves ciphertext/nonce and still decrypts with item-owner-version AAD",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent envelope and KDF probes 128 encryptions use 128 fresh DEKs and nonces; item/owner/version transplant and wrong KMS all fail",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent envelope and KDF probes benchmarks Argon2id 64MiB/t3/p1, random 128-bit salts; correct code verifies and wrong code refuses",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "review/a2/db-permissions.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "A2 independent DB probes after full migrations through 451 applied 450 and 451; every vault role has exactly safe attributes",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent DB probes after full migrations through 451 tm8_app cannot reach vault via schema, relation, column, sequence or function, after 451",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent DB probes after full migrations through 451 every 450/451 security definer pins pg_temp last",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent DB probes after full migrations through 451 17 populated member-data tables hide all foreign rows, including same-space stranger and another space",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent DB probes after full migrations through 451 session_hashes inaccessible directly; intended definer works",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent DB probes after full migrations through 451 audit UPDATE/DELETE/TRUNCATE refuse as broker, schema owner and superuser",
+          "status": "passed"
+        },
+        {
+          "name": "A2 independent DB probes after full migrations through 451 A2-01 quantifies admitted audit_head cross-tenant leak: exact +3 and newest timestamp/hash",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "reviewedProductTarget": "28ceb0d798bb1157264c373c082db776c4ae3ab6"
+}

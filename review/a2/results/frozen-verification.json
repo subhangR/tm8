@@ -1,0 +1,80 @@
+{
+  "frozenProductTarget": "28ceb0d798bb1157264c373c082db776c4ae3ab6",
+  "reviewHeadAtVerification": "38dda05a30b74fba5dfe85de79cc26539db22537",
+  "unchangedVaultTree": "5be42bbd7008c9f29eb49409fc9d059170f1a884",
+  "carriedFullSuite": {
+    "source": "3d821f536356332b52a4ce09f27c07b93a8fa586",
+    "passed": 2082,
+    "failed": 0,
+    "skipped": 0,
+    "files": 80,
+    "seconds": 143.98,
+    "shipped": 2062,
+    "independent": 20
+  },
+  "productDiffOutsideReviewEmpty": true,
+  "checks": {
+    "build": "PASS",
+    "server": "PASS",
+    "contract": "PASS",
+    "generated": "PASS",
+    "conformance": "PASS",
+    "migrations": "PASS",
+    "probes": "PASS",
+    "typecheck": "PASS"
+  },
+  "executedAtFrozenHead": [
+    {
+      "check": "server",
+      "passed": 653,
+      "failed": 0,
+      "skipped": 0,
+      "todo": 0,
+      "files": 50,
+      "durationSeconds": 342.91
+    },
+    {
+      "check": "contract",
+      "passed": 684,
+      "failed": 0,
+      "skipped": 0,
+      "todo": 0,
+      "files": 39,
+      "durationSeconds": 15.11
+    },
+    {
+      "check": "conformance",
+      "passed": 14,
+      "failed": 0,
+      "skipped": 0,
+      "todo": 0,
+      "files": 2,
+      "durationSeconds": 6.49
+    },
+    {
+      "check": "probes",
+      "passed": 20,
+      "failed": 0,
+      "skipped": 0,
+      "todo": 0,
+      "files": 4,
+      "durationSeconds": 8.03
+    }
+  ],
+  "migrations": {
+    "sqlFiles": 384,
+    "identityReadersAllowlisted": 330
+  },
+  "findings": {
+    "A2-01": "OPEN: SQL and member API global audit metadata disclosure",
+    "A2-02": "VERIFIED: PG approval mutation/audit ordering",
+    "A2-03": "VERIFIED primitive: immutable AAD and K1-to-K2 rewrap; operational rotation open"
+  },
+  "releaseVerdict": "FAIL: open disclosure and unmet deployment/design gates",
+  "openCoverage": {
+    "B-23": "Literal no-disk-write guarantee unmet; runbook exception documented; implementation OPEN",
+    "C5": "OPEN / NOT VERIFIED: source text and repair evidence not established"
+  },
+  "findingsDoc": "01a24552-28b2-7468-a23b-dfde9c4a1a32",
+  "scratchCleanup": "PG16 55532 stopped; /dev/shm/a2-pg removed after final execution"
+}

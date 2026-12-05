@@ -6,9 +6,9 @@
     "hashLength": 32
   },
   "hashMilliseconds": [
-    613,
-    570,
-    497
+    548,
+    561,
+    488
   ],
   "hardwareScope": "this review host under concurrent workload; not a staging performance guarantee"
 }

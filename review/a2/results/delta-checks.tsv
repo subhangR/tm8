@@ -1,0 +1,8 @@
+build	PASS
+server	PASS
+contract	PASS
+generated	PASS
+conformance	PASS
+migrations	PASS
+probes	PASS
+typecheck	PASS

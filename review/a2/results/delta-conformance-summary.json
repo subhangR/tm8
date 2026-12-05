@@ -1,0 +1,80 @@
+{
+  "reviewedHeadAtReceipt": "38dda05a30b74fba5dfe85de79cc26539db22537",
+  "counts": {
+    "numTotalTests": 14,
+    "numPassedTests": 14,
+    "numFailedTests": 0,
+    "numPendingTests": 0
+  },
+  "files": [
+    {
+      "file": "tools/conformance/test/foundation/stub-honesty.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "W1 stub route and honesty oracle recognizes all 165 HTTP catalog bindings as 501, never 404",
+          "status": "passed"
+        },
+        {
+          "name": "W1 stub route and honesty oracle keeps the two reserved operations honest and unknown routes distinct",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "tools/conformance/test/foundation/w1-foundations.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "W1.C generated catalog and reachability foundations derives exact current catalog, router, status, method, and kind accounting",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations keeps implementation accounting honest at 28 handlers and 36 actual input bindings",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations reproduces the frozen W1 registry boundary from an immutable checked-in snapshot",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations represents A16 as POST plus path, with read only in the kind field",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations provides strict request/result schema reachability for A01-A20 and every frozen amendment",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations keeps prompt internal-only, reserved help honest, and WS durability unclaimed",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations is total over 29 core kinds, c:* fallback, and the ui_template negative sentinel",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations fails closed on unknown operation, kind, and schema dispositions",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations names the shared A03/A20 settings-revision race without claiming DB execution",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations binds migration dispositions to the frozen W1.B 015 inventory",
+          "status": "passed"
+        },
+        {
+          "name": "W1.C generated catalog and reachability foundations commits deterministic generated evidence and detects staleness byte-for-byte",
+          "status": "passed"
+        },
+        {
+          "name": "W2.C01 current mounted registry inventory proves the exact I03 tranche-v3 handler and input-schema boundary from current source",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "reviewedProductTarget": "28ceb0d798bb1157264c373c082db776c4ae3ab6"
+}

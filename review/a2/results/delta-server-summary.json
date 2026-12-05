@@ -1,0 +1,2924 @@
+{
+  "reviewedHeadAtReceipt": "38dda05a30b74fba5dfe85de79cc26539db22537",
+  "counts": {
+    "numTotalTests": 653,
+    "numPassedTests": 653,
+    "numFailedTests": 0,
+    "numPendingTests": 0
+  },
+  "files": [
+    {
+      "file": "packages/server/test/launch-access.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "work-session connector account projection uses recorded resolved pins and a metadata allowlist, with emails masked",
+          "status": "passed"
+        },
+        {
+          "name": "work-session connector account projection counts unreadable connectors without disclosing or looking up their accounts",
+          "status": "passed"
+        },
+        {
+          "name": "work-session connector account projection does not disclose an unreadable or mismatched account: { accounts: [] }",
+          "status": "passed"
+        },
+        {
+          "name": "work-session connector account projection does not disclose an unreadable or mismatched account: { failMetadata: true }",
+          "status": "passed"
+        },
+        {
+          "name": "work-session connector account projection does not disclose an unreadable or mismatched account: { accounts: [ { id: '33333333-3333-4333-8333-333333333333', serverId: '44444444-4444-4444-8444-444444444444' } ] }",
+          "status": "passed"
+        },
+        {
+          "name": "work-session connector account projection distinguishes unrecorded bindings from a recorded empty selection",
+          "status": "passed"
+        },
+        {
+          "name": "work-session connector account projection keeps projection failures separate from recorded launch posture: { failSelections: true }",
+          "status": "passed"
+        },
+        {
+          "name": "work-session connector account projection keeps projection failures separate from recorded launch posture: { selections: [ { serverId: '22222222-2222-4222-8222-222222222222', token: 'FORBIDDEN' } ] }",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/ask-reminders.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "448: bridge ask reminders the policy takes {timezone, ...} or null and refuses anything else",
+          "status": "passed"
+        },
+        {
+          "name": "448: bridge ask reminders the due door lists opted-in bridges, only for the bridges worker",
+          "status": "passed"
+        },
+        {
+          "name": "448: bridge ask reminders a live conversation is not interrupted; then one digest names what is open",
+          "status": "passed"
+        },
+        {
+          "name": "448: bridge ask reminders a reply acknowledges a request but does not close it; a threaded \"done\" closes it",
+          "status": "passed"
+        },
+        {
+          "name": "448: bridge ask reminders repeats every remindEvery (the sweeps above sent round 2), the last one marked, then silence",
+          "status": "passed"
+        },
+        {
+          "name": "448: bridge ask reminders closed by a member, it stays closed across re-folds; /later snoozes",
+          "status": "passed"
+        },
+        {
+          "name": "448: bridge ask reminders only a space admin switches it; off stops the sweep",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/ask-reminders.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "what is tracked requests, imperative or polite, are asks; chatter is not",
+          "status": "passed"
+        },
+        {
+          "name": "what is tracked agent promises are commitments",
+          "status": "passed"
+        },
+        {
+          "name": "what is tracked completion evidence, with a negation guard",
+          "status": "passed"
+        },
+        {
+          "name": "what is tracked a command is never an item",
+          "status": "passed"
+        },
+        {
+          "name": "the fold a reply acknowledges a request but does not close it; threaded evidence does",
+          "status": "passed"
+        },
+        {
+          "name": "the fold unthreaded evidence does not close an ask (it could be about anything)",
+          "status": "passed"
+        },
+        {
+          "name": "the fold a plain question is closed by any answer from someone else, not by its author",
+          "status": "passed"
+        },
+        {
+          "name": "the fold the author closes or drops their own ask",
+          "status": "passed"
+        },
+        {
+          "name": "the fold an agent promise is a commitment, closed by evidence in the same thread",
+          "status": "passed"
+        },
+        {
+          "name": "the fold the bridge's own notices neither open nor close items",
+          "status": "passed"
+        },
+        {
+          "name": "the fold group tasks: pulled is open, others acknowledged",
+          "status": "passed"
+        },
+        {
+          "name": "selectDue first reminder after remindAfter (promises sooner), repeats after remindEvery, stops at the limit",
+          "status": "passed"
+        },
+        {
+          "name": "selectDue a snoozed item waits; once the snooze ends it is due",
+          "status": "passed"
+        },
+        {
+          "name": "renderDigest nothing due, no digest",
+          "status": "passed"
+        },
+        {
+          "name": "renderDigest tasks, then promises, then asks; numbered; capped; last reminder marked",
+          "status": "passed"
+        },
+        {
+          "name": "renderDigest the notice key changes with each reminder round, not with the clock",
+          "status": "passed"
+        },
+        {
+          "name": "settings and commands settingsOf fills defaults and refuses a missing zone",
+          "status": "passed"
+        },
+        {
+          "name": "settings and commands parses /asks /done /drop /later /reminders",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-connections-allowlist.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "#1427 ac5: a withdraw reaches the runtime withdrawing the offer pushes an allowlist without the group, with a higher version, within 5 s",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-connections-ops.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "bridges.connections.begin (\u00a72.5, \u00a77.3 item 8) relays the pairing code to the begin caller's own socket only, and stores it nowhere",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.begin (\u00a72.5, \u00a77.3 item 8) a settled connection takes no more auth frames",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.begin (\u00a72.5, \u00a77.3 item 8) is human-only, and relinks only the caller's own connection",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.offer, withdraw and list (\u00a72.5, \u00a73.4) the owner offers the connection to a space they are a member of",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.offer, withdraw and list (\u00a72.5, \u00a73.4) refuses another member, and an agent",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.offer, withdraw and list (\u00a72.5, \u00a73.4) withdraw revokes the space credential",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-connections-wiring.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "begin is wired to the hub and the auth door (B1b-7) begin answers connecting, the runtime gets connect, and the code reaches the caller's own socket",
+          "status": "passed"
+        },
+        {
+          "name": "#1427 ac5: a withdraw reaches the runtime withdrawing the offer pushes an allowlist without the group, with a higher version, within 5 s",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.conversations.list (B1b-7 ac3) asks the runtime live and answers its items",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.remove (B1b-7 ac2) ends every bridge on the connection, revokes its offers and logs the device out",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-delivery.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "directed delivery to workers (413 \u00a75 with 399) an un-directed message wakes no worker; @handle delivers with origin directed=\"true\" and an unread count (ac1)",
+          "status": "passed"
+        },
+        {
+          "name": "directed delivery to workers (413 \u00a75 with 399) the directed delivery adds the bridge origin (D30): the next doc carries it; a redelivery adds none (ac2)",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-group-create.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "who may make a group (D28) refuses an agent, even one acting for the number's owner, and asks the runtime nothing",
+          "status": "passed"
+        },
+        {
+          "name": "who may make a group (D28) refuses an agent whose body names its actor, as the CLI sends it, as forbidden",
+          "status": "passed"
+        },
+        {
+          "name": "who may make a group (D28) refuses another member: only the number's owner makes groups on it",
+          "status": "passed"
+        },
+        {
+          "name": "who may make a group (D28) refuses a participant that is not a phone number, before asking the runtime",
+          "status": "passed"
+        },
+        {
+          "name": "who may make a group (D28) meets a bridge refusal before the group is made, and the preflight leaves no bridge behind",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.conversations.create always bridges: refuses a call with no bridge, or with neither a target nor a teammate",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.conversations.create with no target, starts a session for the teammate and bridges the group to it; a retry starts nothing new",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.conversations.create with no target, a refusal makes no group and stops the session it started",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.conversations.create makes the group and bridges it to a chat with a teammate in one call; a retry makes no second group",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-group-fork.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "who may fork (ac1) refuses while the number's owner has not turned agentGroups on, and makes nothing",
+          "status": "passed"
+        },
+        {
+          "name": "who may fork (ac1) only the owner, a human, turns agentGroups on",
+          "status": "passed"
+        },
+        {
+          "name": "who may fork (ac1) refuses a session the bridge does not land on, and a human with no session",
+          "status": "passed"
+        },
+        {
+          "name": "who may be added (ac2) refuses anyone not in the source group, before anything is made",
+          "status": "passed"
+        },
+        {
+          "name": "who may be added (ac2) takes a name, a +number and the masked id the participants list shows",
+          "status": "passed"
+        },
+        {
+          "name": "the fork (ac3, ac4) announces, makes the group, briefs and bridges a new session that follows_up the forker; a retry makes nothing new",
+          "status": "passed"
+        },
+        {
+          "name": "the fork (ac3, ac4) refuses a fourth fork of one group within the hour, with nothing written",
+          "status": "passed"
+        },
+        {
+          "name": "forking a community group follows the source community and reports it on both creation and replay",
+          "status": "passed"
+        },
+        {
+          "name": "forking a community group returns a clear not_community_admin error, releases the rate reservation, and creates no group/session",
+          "status": "passed"
+        },
+        {
+          "name": "forking a community group returns a clear community_create_failed error, releases the rate reservation, and creates no group/session",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-handover.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "H1. offer refuses a member who neither owns the number nor admins the space, and the owner's agent",
+          "status": "passed"
+        },
+        {
+          "name": "H1. offer the owner's offer gives the receiver an attention item naming the accept",
+          "status": "passed"
+        },
+        {
+          "name": "H2. accept: the receiving number's owner, and only with the group on that number refuses Chen and Bina's agent; B not in the group refuses not_in_group and nothing moves",
+          "status": "passed"
+        },
+        {
+          "name": "H3. decline and withdraw decline is the receiver's; it settles the offer and clears the item; withdraw likewise",
+          "status": "passed"
+        },
+        {
+          "name": "H4. accept moves the bridge in one write keeps the bridge, swaps both allowlists, re-addresses the queued post and leaves the in-flight one",
+          "status": "passed"
+        },
+        {
+          "name": "H5. the guards still hold outside an accept connection and credential stay fixed on any other write; resume on a withdrawn credential is still refused",
+          "status": "passed"
+        },
+        {
+          "name": "H5. the guards still hold outside an accept #1443's owner_not_member arm (carried in 411's restatement): the NEW number's owner left, resume is refused",
+          "status": "passed"
+        },
+        {
+          "name": "H6. D56: degraded tells the admins and names the hand-over; nothing moves by itself B logged out: the space admins (not B's owner) get an fyi; linked again clears it",
+          "status": "passed"
+        },
+        {
+          "name": "H6. D56: degraded tells the admins and names the hand-over; nothing moves by itself the watchdog's silent-runtime path raises the same admin item",
+          "status": "passed"
+        },
+        {
+          "name": "H7. review fixes F1: logged_out -> connecting -> linked clears the admins' items",
+          "status": "passed"
+        },
+        {
+          "name": "H7. review fixes F3: a hand-over of one bridge keeps the owner's D19 item while another still rides the old number",
+          "status": "passed"
+        },
+        {
+          "name": "H7. review fixes F2: an outbox insert racing an accept waits for it and rides the committed connection",
+          "status": "passed"
+        },
+        {
+          "name": "H8. the session pin (227): a session pinned to another space learns nothing about this space's offers receiving: pinned elsewhere is not_found, with no id of the group; unpinned, the receiver reads it",
+          "status": "passed"
+        },
+        {
+          "name": "H8. the session pin (227): a session pinned to another space learns nothing about this space's offers offer: pinned elsewhere is refused as not a member, not with the bridge's state (an offer is open: handover_pending)",
+          "status": "passed"
+        },
+        {
+          "name": "H8. the session pin (227): a session pinned to another space learns nothing about this space's offers accept: pinned elsewhere is refused as not a member, not with the offer's status (withdrawn)",
+          "status": "passed"
+        },
+        {
+          "name": "H8. the session pin (227): a session pinned to another space learns nothing about this space's offers decline and withdraw: pinned elsewhere are refused as not a member, not with the offer's status",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-managed-sessions.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "425: bridges manage their session R1: direction \"out\" logs the message but routes and delivers nothing",
+          "status": "passed"
+        },
+        {
+          "name": "425: bridges manage their session R8: the view says when the session target has stopped",
+          "status": "passed"
+        },
+        {
+          "name": "425: bridges manage their session R11: a stopped session is resumed before delivery, and the group is told",
+          "status": "passed"
+        },
+        {
+          "name": "425: bridges manage their session R11: when resume fails, a new session is started, the bridge moves to it and the copy follows",
+          "status": "passed"
+        },
+        {
+          "name": "425: bridges manage their session R11: only the bridges worker may read the managed context or move a bridge onto a session it started",
+          "status": "passed"
+        },
+        {
+          "name": "425: bridges manage their session R3: a chat or session bridge cannot be moved onto a channel (its log would change)",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-participants.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "bridges.participants.list (D50) a member sees the resolver's trust words over masked ids, and no link internals",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.list (D50) an admin sees ids in full, alternates included",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.list (D50) an agent session in the space may read the roster",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.update (D52; the one core, coordinator ruling) an admin mutes and unmutes; the answer carries the row, and a repeat changes nothing",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.update (D52; the one core, coordinator ruling) asserts who a guest is, refuses another member over that assertion, then revokes it",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.update (D52; the one core, coordinator ruling) (1) refuses link_conflict when a verified link names someone else",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.update (D52; the one core, coordinator ruling) (2) asserting the same person as their verified link is a no-op",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.update (D52; the one core, coordinator ruling) (3) revoking an admin assertion is allowed beside a verified link, and ends only the assertion",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.update (D52; the one core, coordinator ruling) (4) needs no participant row to assert; mute does",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.update (D52; the one core, coordinator ruling) refuses a member of another space, a member who left, and an address that is not a person",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.participants.update (D52; the one core, coordinator ruling) is an admin's and a human's: a plain member and an agent are refused",
+          "status": "passed"
+        },
+        {
+          "name": "cross-space: one space's admin and assertions never reach another an admin of another space cannot touch this bridge",
+          "status": "passed"
+        },
+        {
+          "name": "cross-space: one space's admin and assertions never reach another an admin of both, pinned to A, cannot write B through an A session",
+          "status": "passed"
+        },
+        {
+          "name": "cross-space: one space's admin and assertions never reach another asserting a member of another space is refused",
+          "status": "passed"
+        },
+        {
+          "name": "cross-space: one space's admin and assertions never reach another an assertion in A does not count in B's bridge, on the same number",
+          "status": "passed"
+        },
+        {
+          "name": "cross-space: one space's admin and assertions never reach another the activity row names the participant masked",
+          "status": "passed"
+        },
+        {
+          "name": "cross-space: one space's admin and assertions never reach another a stale assertion can be revoked after the real owner links the number (review F2)",
+          "status": "passed"
+        },
+        {
+          "name": "alternate ids: a participant row reaches its other address (review r2 F4) an assertion made on the phone (as the import does) is revocable from the roster row keyed by the LID",
+          "status": "passed"
+        },
+        {
+          "name": "alternate ids: a participant row reaches its other address (review r2 F4) asserting the row id while its alternate is verified as someone else is link_conflict",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-runtime-server.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "the bridge_runtime session reaches its doors and nothing else (ac2, ac8) answers hello with each connection, a 32-byte stateKey and an allowlist",
+          "status": "passed"
+        },
+        {
+          "name": "the bridge_runtime session reaches its doors and nothing else (ac2, ac8) every catalog operation refuses it forbidden, messages.post included",
+          "status": "passed"
+        },
+        {
+          "name": "the bridge_runtime session reaches its doors and nothing else (ac2, ac8) the events socket refuses it; only the ?bridgeRuntime socket admits it",
+          "status": "passed"
+        },
+        {
+          "name": "the bridge_runtime session reaches its doors and nothing else (ac2, ac8) the owner's own session list keeps its human sessions and never shows the runtime's (398 replaces list_auth_sessions)",
+          "status": "passed"
+        },
+        {
+          "name": "the bridge_runtime session reaches its doors and nothing else (ac2, ac8) the doors refuse a human session",
+          "status": "passed"
+        },
+        {
+          "name": "the push socket, the allowlist and a restart (ac4, ac7) pausing the bridge pushes a list without the group, with a higher version, within 5 s",
+          "status": "passed"
+        },
+        {
+          "name": "the push socket, the allowlist and a restart (ac4, ac7) after a server restart the next allowlist version is higher than the last one sent (D35)",
+          "status": "passed"
+        },
+        {
+          "name": "a message end to end (ac1, ac10, ac6) @tm8 is stored on the bridge as the participant, starts a turn, and the answer leaves signed and settles sent",
+          "status": "passed"
+        },
+        {
+          "name": "a message end to end (ac1, ac10, ac6) messages.post on a paused bridge stores the message and answers bridge_paused (ac10)",
+          "status": "passed"
+        },
+        {
+          "name": "a message end to end (ac1, ac10, ac6) inbound media becomes a file entity attached to the log message (B1b-8, \u00a72.3 step 3)",
+          "status": "passed"
+        },
+        {
+          "name": "a message end to end (ac1, ac10, ac6) a 150 MB zip from WhatsApp is streamed by the runtime, attached, and downloads intact (mediaUpload)",
+          "status": "passed"
+        },
+        {
+          "name": "a message end to end (ac1, ac10, ac6) a multi-megabyte image leaves intact with its caption; a second file is named (431)",
+          "status": "passed"
+        },
+        {
+          "name": "a message end to end (ac1, ac10, ac6) retries a report-sized PDF on the same outbox row and keeps text flowing",
+          "status": "passed"
+        },
+        {
+          "name": "a message end to end (ac1, ac10, ac6) streams a provider-sized 2 GB document with bounded chunks and a small control frame",
+          "status": "passed"
+        },
+        {
+          "name": "a message end to end (ac1, ac10, ac6) the watchdog job marks a silent runtime degraded with one fyi, and reacts \u26a0\ufe0f on a failed turn (ac6)",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-slack-e2e.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack 1. begin with pasted tokens: the runtime checks them with auth.test and the connection goes linked with its account",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack 2. offered to a space, a channel bridge on a session target defaults to threadMode mention; the runtime gets the allowlist",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack 3. an @mention from an email-linked member starts a thread session, a child of the target",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack 5. a progress reaction lands on the mention in Slack before any reply (427: \ud83d\udce8 once tm8 acts on it)",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack 4. the thread session replies: chat.postMessage into the thread (thread_ts = root ts) with the session as username and no prefix",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack 6 + 9. a thread reply routes to that session (\ud83d\udce8 on it); its answer survives a 429 (Retry-After honoured, then retried)",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack files: a Slack file in the thread reaches the session as an attachment; a tm8 file goes up into the thread",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack 7. an edit and a delete in Slack are mirrored into tm8",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack 8. /tm8 status <worker> arrives as a slash command and is answered in the channel (not in a thread)",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack a guest and a Slack Connect user with a member's verified email are NOT auto-linked; their @mention starts nothing",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack 4b. a member's reply from tm8 goes into the thread with her name and her https avatar as icon_url",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack a second connection with the same app tokens never takes over; the first stays linked and keeps delivering",
+          "status": "passed"
+        },
+        {
+          "name": "Slack end to end: real server + real slack-bridge runtime + fake Slack no token is in any table, log line or runtime log",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-slack-runtime.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "begin with pasted tokens (lane A ac1) the restart window: a Slack begin before the Slack runtime's hello answers offline and reaches no runtime (review finding 4)",
+          "status": "passed"
+        },
+        {
+          "name": "begin with pasted tokens (lane A ac1) refuses a malformed token without echoing it",
+          "status": "passed"
+        },
+        {
+          "name": "begin with pasted tokens (lane A ac1) a new Slack connection needs credential, refused before any SQL runs",
+          "status": "passed"
+        },
+        {
+          "name": "begin with pasted tokens (lane A ac1) connects on the Slack runtime only, with the credential on the connect frame and in no answer",
+          "status": "passed"
+        },
+        {
+          "name": "begin with pasted tokens (lane A ac1) one live connection per Slack app: a second begin on the same app is refused, naming the first (duplicate-app ruling)",
+          "status": "passed"
+        },
+        {
+          "name": "begin with pasted tokens (lane A ac1) a WhatsApp begin reaches the WhatsApp runtime only (mixed runtimes)",
+          "status": "passed"
+        },
+        {
+          "name": "state.account (lane A ac2) a runtime holding no tokens answers logged_out no_credential, accepted without a database error",
+          "status": "passed"
+        },
+        {
+          "name": "state.account (lane A ac2) bad tokens: logged_out with Slack's error code as detail; a long detail is cut, never breaks the list",
+          "status": "passed"
+        },
+        {
+          "name": "state.account (lane A ac2) linked: the workspace is kept and shown; the bot is the connection's self id",
+          "status": "passed"
+        },
+        {
+          "name": "state.account (lane A ac2) a WhatsApp state frame still records the number's own ids (398's door, restated in 443)",
+          "status": "passed"
+        },
+        {
+          "name": "state.account (lane A ac2) a runtime's late 'connecting' never demotes a settled connection (frames race; lane G's twin)",
+          "status": "passed"
+        },
+        {
+          "name": "state.account (lane A ac2) an org-wide Enterprise Grid install is known by its org",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) the channel is bridged and its allowlist goes to the Slack runtime",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) inbound text: the sender is auto-linked by Slack email, and the mention of the bot triggers",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) email links only a full member of the connection's own install (review finding 2)",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) on an org-wide Grid install a sibling workspace of the same org links",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) an automatic revoke never blocks a later auto-link; an admin's revoke does (review finding 3)",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) unknown team info keeps an existing email link and makes none; only a definitive answer revokes (delta ruling 3)",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) a bot never links, and a non-matching email stays a guest",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) the bot is never the owner: its own post comes back a guest, unrouted, never a command (review finding 1)",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) a thread reply threads under its root in the log",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) an edit updates the stored copies and routes nothing",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) a delete tombstones the copies (shown in the log), scrubs the event log, routes nothing (review finding 6)",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) deleting a routed message withdraws the chat turn still queued on it",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) the answer leaves on the Slack socket with voice and threadTs and no prefix; a 429 waits Retry-After; the retry settles sent",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) a member with an https avatar posts: voice carries it; one bad row fails alone and the queue goes on (lane G)",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) slack_not_connected holds the row (no attempt spent, never permanent) until the connection is linked again",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) an email-linked (asserted) member is refused admin-tier commands and may use member-tier ones (review finding 2)",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) a Slack outbox row holds no quoted text: reactions and answers carry the ts only (coordinator ruling)",
+          "status": "passed"
+        },
+        {
+          "name": "a Slack channel end to end (lane A ac3) a renamed channel renames the bridge's conversation",
+          "status": "passed"
+        },
+        {
+          "name": "the tokens and the email are nowhere (lane A ac1) no log line, and no row in any table, holds a token; the Slack email is not stored",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-slack-threads.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "444: Slack thread mode a new Slack bridge defaults to threadMode mention; the policy patch changes it; other providers may not set it",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode mention: a top-level @mention starts its own session, a child of the target, anchored on the root ts",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode mention: an unmentioned top-level message, or a guest's mention, starts nothing",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a thread reply goes to the thread session alone, never the target, even when it mentions the bot",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a thread start honours the policy: none on trigger \"none\" or direction \"in\"",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a guest's thread reply reaches the thread session only where anyone may trigger",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a bot is never a trigger, even where anyone may trigger (#1505 review finding 1)",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode outbox: replies go into the thread; a thread session's own post goes into its thread; a slash command answer does not",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a thread reply resumes nothing on a bridge that does not trigger or cannot post",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a reply to a stopped thread session resumes it before delivery",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode idle: a thread session waiting 2h with nothing in its thread is stopped; the next reply resumes it",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode idle sweep: threads it cannot stop never starve the rest; deleted sessions are skipped; a manual resume un-marks",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode idle sweep: un-marking resumed sessions reads the running sessions, not every stopped thread",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode idle sweep: bounded by its time budget; threads of a removed bridge are pruned once their session stops",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode every: any top-level message starts a session; a start the server missed is made by the sweep with the root in its brief",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode off: the channel behaves like a WhatsApp group; a mention reaches the target, and no thread starts",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode only the bridges worker may read or bind a thread",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a session that replaces one whose resume failed is told the root and the thread so far",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a chat target starts top-level thread sessions (no parent)",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a tm8 channel target: thread mode is off by default, and mention or every is refused",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode wiring: the command executor's sweep runs the thread sweep, and the keeper starts threads, through the real worker port",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode a message deleted in Slack leaves no text in its thread sessions: title, manifest, brief",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode titles drop Slack mention markup",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode 444: /tm8 slash commands /tm8 work starts a worker and answers in the channel",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode 444: /tm8 slash commands /tm8 status answers",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode 444: /tm8 slash commands /tm8 link with a wrong code is answered, from a guest",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode 444: /tm8 slash commands /tm8 whoami names a Slack email match as such, not as an admin's assertion",
+          "status": "passed"
+        },
+        {
+          "name": "444: Slack thread mode 444: /tm8 slash commands a top-level slash command never starts a thread, even in every mode",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-thread-posture.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "444: a thread session does not inherit the target session posture keeps the parent link, but launches on the persona posture as a worker, like /work",
+          "status": "passed"
+        },
+        {
+          "name": "444: a thread session does not inherit the target session posture runs as a worker even when the persona is a coordinated worker, so it never reports to the target",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridge-worker-e2e.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "a worker in the group, end to end through the real server (B1b-8 ac1, ac7) directed in, signed reply out quoting the right message, a reply to the worker re-directs it, and one handle in two groups",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/bridges-ops.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "bridges.create (item 13, D25, D28) the connection owner creates a bridge; the view parses as BridgeFacts",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.create (item 13, D25, D28) refuses a target chat that already has a bridge: 409 target_has_bridge",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.create (item 13, D25, D28) refuses a space admin who does not own the connection",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.create (item 13, D25, D28) refuses an agent before SQL (humanOnly)",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.create (item 13, D25, D28) the generic entities.create refuses the kind",
+          "status": "passed"
+        },
+        {
+          "name": "reads and settings list carries name and purpose; get adds recent posters",
+          "status": "passed"
+        },
+        {
+          "name": "reads and settings update, pause and resume move the version and the derived status",
+          "status": "passed"
+        },
+        {
+          "name": "reads and settings retarget refuses a bridged chat and moves to a free one",
+          "status": "passed"
+        },
+        {
+          "name": "a worker session on the bridge (D21, D23) claims one handle, idempotently",
+          "status": "passed"
+        },
+        {
+          "name": "a worker session on the bridge (D21, D23) listens at most at the bridge ceiling",
+          "status": "passed"
+        },
+        {
+          "name": "a worker session on the bridge (D21, D23) reads the log with its own cursor",
+          "status": "passed"
+        },
+        {
+          "name": "the newest page and scroll-back (bridges.log.read --latest / --before) --latest answers the newest page, oldest first within it, and never the phone number",
+          "status": "passed"
+        },
+        {
+          "name": "the newest page and scroll-back (bridges.log.read --latest / --before) --before pages back to the start of the log, where olderCursor is null",
+          "status": "passed"
+        },
+        {
+          "name": "the newest page and scroll-back (bridges.log.read --latest / --before) --latest and --before never move the session cursor",
+          "status": "passed"
+        },
+        {
+          "name": "the newest page and scroll-back (bridges.log.read --latest / --before) pages at the boundaries: an empty page, exactly n, n+1",
+          "status": "passed"
+        },
+        {
+          "name": "the newest page and scroll-back (bridges.log.read --latest / --before) takes one way to choose the page, and a before on this log",
+          "status": "passed"
+        },
+        {
+          "name": "the newest page and scroll-back (bridges.log.read --latest / --before) is stable under equal timestamps: ties break by id, with no row lost or repeated",
+          "status": "passed"
+        },
+        {
+          "name": "/remember proposals (Bridges R, 416: D29, D62) any session lists them; canDecide is the caller's own",
+          "status": "passed"
+        },
+        {
+          "name": "/remember proposals (Bridges R, 416: D29, D62) an agent cannot resolve one (humanOnly); a human linked member accepts it into a memory",
+          "status": "passed"
+        },
+        {
+          "name": "B3 links (417, \u00a74.6, D58-D60) begin answers the code once, to a human; the list shows its expiry, never the code",
+          "status": "passed"
+        },
+        {
+          "name": "B3 links (417, \u00a74.6, D58-D60) a redeemed code shows as a link; an agent cannot revoke it; its human can",
+          "status": "passed"
+        },
+        {
+          "name": "B3 links (417, \u00a74.6, D58-D60) spaces.invites.create pins a participant; more than one use is refused",
+          "status": "passed"
+        },
+        {
+          "name": "remove (human-only) an agent is refused; a human leaves the tombstone",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/command-parse.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "what is a command (\u00a74.2) \"/work fix login\" -> work",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"!work fix login\" -> work",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/WORK fix login\" -> work",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"   /help   \" -> help",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/help?\" -> help",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/whoami please\" -> whoami",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/workers.\" -> workers",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/w\" -> workers",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/jobs\" -> workers",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/cancel keen-otter\" -> stop",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/s keen-otter\" -> status",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/?\" -> help",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/commands\" -> help",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/tasks open\" -> tasks",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/docs artifacts\" -> docs",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/link TM8-4F7K\" -> link",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/mute 1h\" -> mute",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/who\" -> who",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/bridge\" -> bridge",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/start #2\" -> start",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/retry keen-otter\" -> retry",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/result keen-otter\" -> result",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/tell keen-otter the logs are in #ops\" -> tell",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"\\n\\n/task write the notes\" -> task",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"can you /stop it\" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/home/user/file.txt\" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"https://example.com/work\" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"\" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"   \" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/\" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) \"/stop keen-otter\u2063\u2064\u2063\" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "what is a command (\u00a74.2) strips trailing punctuation and polite tails from the arguments",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /stp keen-otter gets a did-you-mean with the arguments kept",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /wrok -> did you mean /work",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /wrokers -> did you mean /workers",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /stauts -> did you mean /status",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /hlep -> did you mean /help",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /tsak -> did you mean /task",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /jbos -> did you mean /jobs",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) a word far from every verb gets no suggestion, still a command",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /remind is a later verb: planned, not a did-you-mean",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /loops is a later verb: planned, not a did-you-mean",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /forget is a later verb: planned, not a did-you-mean",
+          "status": "passed"
+        },
+        {
+          "name": "unknown and planned words are answered, never routed (\u00a74.2) /queue is a later verb: planned, not a did-you-mean",
+          "status": "passed"
+        },
+        {
+          "name": "/remember (Bridges R, D29) is a verb now, its text the rest of the line and the lines under it",
+          "status": "passed"
+        },
+        {
+          "name": "/work items (\u00a74.3) one item per following line, bullets and numbering dropped",
+          "status": "passed"
+        },
+        {
+          "name": "/work items (\u00a74.3) on one line, items split on ;",
+          "status": "passed"
+        },
+        {
+          "name": "/work items (\u00a74.3) command-line options apply to every item, line options win",
+          "status": "passed"
+        },
+        {
+          "name": "/work items (\u00a74.3) unknown options on the command line are answered, not ignored; on an item line they stay text",
+          "status": "passed"
+        },
+        {
+          "name": "/work items (\u00a74.3) a bad effort and x<n> races are refused with a reason",
+          "status": "passed"
+        },
+        {
+          "name": "/work items (\u00a74.3) nothing to do is refused",
+          "status": "passed"
+        },
+        {
+          "name": "worker references (\u00a74.2) \"keen-otter\"",
+          "status": "passed"
+        },
+        {
+          "name": "worker references (\u00a74.2) \"@keen-otter\"",
+          "status": "passed"
+        },
+        {
+          "name": "worker references (\u00a74.2) \"keen otter\"",
+          "status": "passed"
+        },
+        {
+          "name": "worker references (\u00a74.2) \"#2\"",
+          "status": "passed"
+        },
+        {
+          "name": "worker references (\u00a74.2) \"2\"",
+          "status": "passed"
+        },
+        {
+          "name": "worker references (\u00a74.2) \"all\"",
+          "status": "passed"
+        },
+        {
+          "name": "worker references (\u00a74.2) \"MINE\"",
+          "status": "passed"
+        },
+        {
+          "name": "worker references (\u00a74.2) \"login fix\"",
+          "status": "passed"
+        },
+        {
+          "name": "worker references (\u00a74.2) an empty reference is none",
+          "status": "passed"
+        },
+        {
+          "name": "durations (/mute) \"30m\" -> 1800000",
+          "status": "passed"
+        },
+        {
+          "name": "durations (/mute) \"1h\" -> 3600000",
+          "status": "passed"
+        },
+        {
+          "name": "durations (/mute) \"1h30m\" -> 5400000",
+          "status": "passed"
+        },
+        {
+          "name": "durations (/mute) \"2 days\" -> 172800000",
+          "status": "passed"
+        },
+        {
+          "name": "durations (/mute) \"2d\" -> 172800000",
+          "status": "passed"
+        },
+        {
+          "name": "durations (/mute) \"8d\" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "durations (/mute) \"soon\" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "durations (/mute) \"0m\" -> null",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"YES\" confirms",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"yes\" confirms",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"y\" confirms",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"Ok\" confirms",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"okay!\" confirms",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"yes please\" confirms",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"yes but not now\" does not",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"no\" does not",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"yesterday\" does not",
+          "status": "passed"
+        },
+        {
+          "name": "confirm bodies (\u00a74.6) \"/yes\" does not",
+          "status": "passed"
+        },
+        {
+          "name": "426: /split and /invite people reads mentions, +numbers, everyone and names separated by commas or \"and\"",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/commands-wiring.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "ac6: main.ts injects the command executor an inbound /help from a linked number is executed, settled done and answered through the outbox",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/commands.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "\u00a78: /work from a linked member (ac1) three lines \u2192 one parent, three children, three workers with handles, one reply within 2 s",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a78: redelivery, refusals, did-you-mean, guests, routing (ac2, ac4) redelivering the same message creates nothing new: run() again, and execute() after a crash mid-run",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a78: redelivery, refusals, did-you-mean, guests, routing (ac2, ac4) /task run twice is one result (ac4)",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a78: redelivery, refusals, did-you-mean, guests, routing (ac2, ac4) /stop run twice is one result (ac4)",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a78: redelivery, refusals, did-you-mean, guests, routing (ac2, ac4) /stop of another member's worker by a non-admin is refused with a reason",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a78: redelivery, refusals, did-you-mean, guests, routing (ac2, ac4) /stp gets a did-you-mean",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a78: redelivery, refusals, did-you-mean, guests, routing (ac2, ac4) a guest's /work gets \"link your number first\", and creates nothing",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a78: redelivery, refusals, did-you-mean, guests, routing (ac2, ac4) no command text reaches the target chat as a message",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a77.3 item 11: /tasks and /docs read the provenance edges (ac3) /tasks lists the child tasks; /docs lists the doc, also after it moves",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 admin tier is structural (ac5) /stop all: a linked admin may, an asserted admin and a guest may not",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 admin tier is structural (ac5) /stop <other>: a linked admin may, an asserted admin and a guest may not",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 admin tier is structural (ac5) /mute 1h: a linked admin may, an asserted admin and a guest may not",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 admin tier is structural (ac5) /unmute: a linked admin may, an asserted admin and a guest may not",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once /work over 3 items asks; detect admits only the sender's YES quoting it; YES starts them; a second YES does nothing",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once F1: a YES whose run dies after the take re-runs to the same command; workers start once",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once F2: a /stop whose run died after the stop re-runs to a blocked task with the note",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once F5: a later /stop does not re-note or re-list a worker an earlier /stop ended",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once a fault settles back to pending; the retry succeeds with one effect",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once B1b-6 /start #n: a worker on an existing task from this group, once",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once B1b-6 /retry: resumes an ended worker; when it cannot, a new launch on its task, once",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once B1b-6 /result: the latest report, at most 10 lines, never secret-shaped; guests read space-visible ones",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once B1b-6 /tell: directs the message to a live worker (origin /tell, answerer); unknown handles are answered",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once B1b-6: when 398 fails a command after its attempts, the group is told once",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once B1b-6 bridges.work.start: the /work path as the caller, announced, idempotent on the mutation id",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once F4: a /work re-run does not count its own workers against the live cap",
+          "status": "passed"
+        },
+        {
+          "name": "\u00a74.6 confirms: YES quoting the notice, same sender, once the doors refuse any caller but the bridges worker",
+          "status": "passed"
+        },
+        {
+          "name": "/remember (Bridges R, 416: D29, D61) from a linked member: one proposal, never a memory, one inbox item; a re-run adds none",
+          "status": "passed"
+        },
+        {
+          "name": "/remember (Bridges R, 416: D29, D61) nothing sent from the group accepts one: a YES quoting the notice, /remember accept",
+          "status": "passed"
+        },
+        {
+          "name": "/remember (Bridges R, 416: D29, D61) an asserted member proposes as asserted; a guest and a credential value are refused, and nothing is stored",
+          "status": "passed"
+        },
+        {
+          "name": "the rest of the slice /whoami, /help and /link answer per tier",
+          "status": "passed"
+        },
+        {
+          "name": "the rest of the slice /link TM8-\u2026 (B3, D58/D59): a guest number links to the code's identity; a failed try burns a live code",
+          "status": "passed"
+        },
+        {
+          "name": "the rest of the slice /status names one worker; unknown and planned verbs are answered",
+          "status": "passed"
+        },
+        {
+          "name": "the rest of the slice /who and /bridge describe the group",
+          "status": "passed"
+        },
+        {
+          "name": "the rest of the slice /mute twice is one mute (ac4)",
+          "status": "passed"
+        },
+        {
+          "name": "the rest of the slice the per-sender rate limit answers once, then stays silent",
+          "status": "passed"
+        },
+        {
+          "name": "428: a bridge with no teammate runs /work as its session's teammate the session's persona answers; with none, the refusal names the syntax and a real teammate",
+          "status": "passed"
+        },
+        {
+          "name": "/new (R11, 425): the bridge starts its own session and moves to it a guest may not; a bare /new or /new chat on a chat bridge says where a chat is started",
+          "status": "passed"
+        },
+        {
+          "name": "/new (R11, 425): the bridge starts its own session and moves to it a linked member starts a session with no task; the bridge targets it, and /new again moves on",
+          "status": "passed"
+        },
+        {
+          "name": "/split and /invite (426): the bridge makes and fills groups on its number a guest is refused with how to link, and nothing is made",
+          "status": "passed"
+        },
+        {
+          "name": "/split and /invite (426): the bridge makes and fills groups on its number a linked member may, whether the link is verified or an admin's assertion",
+          "status": "passed"
+        },
+        {
+          "name": "/split and /invite (426): the bridge makes and fills groups on its number /split makes a group with the sender and the people named, and connects it on its own session",
+          "status": "passed"
+        },
+        {
+          "name": "/split and /invite (426): the bridge makes and fills groups on its number the split doors and bridge_runtime_of refuse a member, an admin and an agent",
+          "status": "passed"
+        },
+        {
+          "name": "/split and /invite (426): the bridge makes and fills groups on its number /split reports its community and preserves it when replayed",
+          "status": "passed"
+        },
+        {
+          "name": "/split and /invite (426): the bridge makes and fills groups on its number /split answers not_community_admin without creating a group, spawning a session, or retrying",
+          "status": "passed"
+        },
+        {
+          "name": "/split and /invite (426): the bridge makes and fills groups on its number /split answers community_create_failed without creating a group, spawning a session, or retrying",
+          "status": "passed"
+        },
+        {
+          "name": "/split and /invite (426): the bridge makes and fills groups on its number /split refuses a name nobody here has, before anything is made",
+          "status": "passed"
+        },
+        {
+          "name": "/split and /invite (426): the bridge makes and fills groups on its number /invite adds people to this group and hands out the invite link to those who need it",
+          "status": "passed"
+        },
+        {
+          "name": "448: /asks /done /drop /later /reminders /reminders: anyone who may read sees it; only a verified admin changes it",
+          "status": "passed"
+        },
+        {
+          "name": "448: /asks /done /drop /later /reminders /asks lists open items; /done, /drop and /later act by number; guests may not close",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/hub-connect-claims.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "BridgeRuntimeHub.connect binds the runtime under the caller's own claims and never the backgroundJob claim",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/hub-disconnect.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "BridgeRuntimeHub.disconnect a socket closing mid-loop does not reject the call; the runtimes that got the frame count",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub.disconnect answers false when every send fails, and when no runtime is open",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub.disconnect sends only to the holding runtime when it is open",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/hub-group-create.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "community group creation through hub and command port forwards the source group and returns the community",
+          "status": "passed"
+        },
+        {
+          "name": "community group creation through hub and command port preserves not_community_admin, community details and partial group id without automatic retry",
+          "status": "passed"
+        },
+        {
+          "name": "community group creation through hub and command port preserves community_create_failed, community details and partial group id without automatic retry",
+          "status": "passed"
+        },
+        {
+          "name": "community group creation through hub and command port refuses a split on an older runtime before sending anything, while plain creation still works",
+          "status": "passed"
+        },
+        {
+          "name": "community group creation through hub and command port reports an unconfirmed split after a lost runtime answer so the caller does not automatically retry creation",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/hub-outbound-media.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "BridgeRuntimeHub streamed outbound media references a.png without a whole-file frame ceiling",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub streamed outbound media references r.pdf without a whole-file frame ceiling",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub streamed outbound media references huge.png without a whole-file frame ceiling",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub streamed outbound media names further attachments while preserving one receipt per outbox row",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub streamed outbound media leaves text frames unchanged",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub streamed outbound media does not dispatch to an old runtime that cannot consume file references",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/hub-providers.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "BridgeRuntimeHub provider routing never routes a Slack connection to the WhatsApp runtime, even when it is the only one",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub provider routing routes each provider to its own runtime and puts the credential on Slack's connect only",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub provider routing never takes a runtime that has not said hello yet (the restart window), for either provider",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub provider routing a reconnect while connect awaits: the credential reaches no socket, and begin answers offline (delta review 1)",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub provider routing refuses group.create and group.add on a Slack runtime without asking it",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub capability sheet skips typing and read where the sheet says false, and keeps them where it says true",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub capability sheet a runtime that sent no sheet gets the author as a prefix, never an unattributed reply",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeRuntimeHub capability sheet sends threadTs and voice only where the sheet has native threads and perUserVoice",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/link-code-text.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "linkCodeText \"TM8-ABCDEF\" -> \"TM8-ABCDEF\"",
+          "status": "passed"
+        },
+        {
+          "name": "linkCodeText \"TM8-ABCDEF please\" -> \"TM8-ABCDEF\"",
+          "status": "passed"
+        },
+        {
+          "name": "linkCodeText \"TM8 ABCDEF\" -> \"TM8 ABCDEF\"",
+          "status": "passed"
+        },
+        {
+          "name": "linkCodeText \"TM8\u2013ABCDEF\" -> \"TM8\u2013ABCDEF\"",
+          "status": "passed"
+        },
+        {
+          "name": "linkCodeText \"tm8 \u2013 abc def thanks\" -> \"tm8 \u2013 abc def\"",
+          "status": "passed"
+        },
+        {
+          "name": "linkCodeText \"ABCDEF\" -> \"ABCDEF\"",
+          "status": "passed"
+        },
+        {
+          "name": "linkCodeText \"TM8-ABCDEF from my phone\" -> \"TM8-ABCDEF\"",
+          "status": "passed"
+        },
+        {
+          "name": "linkCodeText \"TM8-ABCDEFG\" -> \"TM8-ABCDEFG\"",
+          "status": "passed"
+        },
+        {
+          "name": "linkCodeText \"\" -> \"\"",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/media-transcribe.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "BridgeMediaFetcher.settle (442 \u00a73) resolves only after the voice note is attached and its transcript recorded",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeMediaFetcher.settle (442 \u00a73) records a failed transcription with its reason and still resolves",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeMediaFetcher.settle (442 \u00a73) runs one transcription at a time",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeMediaFetcher.settle (442 \u00a73) gives up at its timeout while a transcription is still running",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeMediaFetcher.settle (442 \u00a73) does not transcribe a photo, and without a transcriber a voice note keeps its file only",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeMediaFetcher.settle (442 \u00a73) hears an audio file sent as a document",
+          "status": "passed"
+        },
+        {
+          "name": "the local transcriber (transcribe.ts) passes the audio on stdin as \"-\" and reads the JSON it prints",
+          "status": "passed"
+        },
+        {
+          "name": "the local transcriber (transcribe.ts) turns exit 3, other exits and output that is not its JSON into reasons",
+          "status": "passed"
+        },
+        {
+          "name": "the local transcriber (transcribe.ts) at its timeout fails at once and kills what the program started",
+          "status": "passed"
+        },
+        {
+          "name": "the local transcriber (transcribe.ts) is found by TM8_TRANSCRIBE_BIN, on PATH, or in ~/.local/bin; set but empty turns it off",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/media-upload.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "inbound media upload (any type, up to the file ceiling) stores a 40 MB zip, over the old 32 MB JSON cap, byte for byte, and attaches it",
+          "status": "passed"
+        },
+        {
+          "name": "inbound media upload (any type, up to the file ceiling) refuses a file over the ceiling with 413 and records it as too large, not to be retried",
+          "status": "passed"
+        },
+        {
+          "name": "inbound media upload (any type, up to the file ceiling) refuses bytes that do not match the declared sha256 and leaves the fetch to be retried",
+          "status": "passed"
+        },
+        {
+          "name": "inbound media upload (any type, up to the file ceiling) answers 409 to an upload nobody is waiting for",
+          "status": "passed"
+        },
+        {
+          "name": "inbound media upload (any type, up to the file ceiling) still asks a runtime without mediaUpload for the base64 frame",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/resume-report.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "447: the bridge resume report the policy takes {timezone} or null and refuses anything else",
+          "status": "passed"
+        },
+        {
+          "name": "447: the bridge resume report the due door lists opted-in bridges, with quiet hours read in the bridge's zone, and only for the bridges worker",
+          "status": "passed"
+        },
+        {
+          "name": "447: the bridge resume report boot sweep: nothing open, nothing posted",
+          "status": "passed"
+        },
+        {
+          "name": "447: the bridge resume report boot sweep: held through quiet hours, then one short notice; never the same list twice, across restarts",
+          "status": "passed"
+        },
+        {
+          "name": "447: the bridge resume report keeper: a list already posted is not repeated; the group gets the plain notice",
+          "status": "passed"
+        },
+        {
+          "name": "447: the bridge resume report keeper: resumed, with something new open: ONE notice, the lead plus the list, without the waking message",
+          "status": "passed"
+        },
+        {
+          "name": "447: the bridge resume report keeper: replaced, the new session's brief carries the list as data",
+          "status": "passed"
+        },
+        {
+          "name": "447: the bridge resume report off: the keeper posts its plain notice and the brief is empty",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/resume-report.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "selectOpenItems keeps unanswered asks and drops answered ones, our own notices, commands, old asks and the waking message",
+          "status": "passed"
+        },
+        {
+          "name": "selectOpenItems a bridge notice in an ask's thread does not answer it",
+          "status": "passed"
+        },
+        {
+          "name": "selectOpenItems a self-close by the asker closes the ask",
+          "status": "passed"
+        },
+        {
+          "name": "renderReport nothing open: nothing to post",
+          "status": "passed"
+        },
+        {
+          "name": "renderReport is short: tasks first, then the newest asks, at most five lines and a count of the rest",
+          "status": "passed"
+        },
+        {
+          "name": "renderReport a restart notice keeps the keeper's own words as its lead",
+          "status": "passed"
+        },
+        {
+          "name": "renderReport the brief names ids and marks the quotes as data",
+          "status": "passed"
+        },
+        {
+          "name": "reportDigest the same list gives the same key, whatever the order and the time",
+          "status": "passed"
+        },
+        {
+          "name": "reportDigest a new ask, a closed ask or a task status change gives a new key",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/slack-manifest.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "slack app manifest asks for exactly the design \u00a74 bot scopes, no user scopes and no optional im:*",
+          "status": "passed"
+        },
+        {
+          "name": "slack app manifest subscribes to the design \u00a74 bot events and their private-channel twins",
+          "status": "passed"
+        },
+        {
+          "name": "slack app manifest is Socket Mode, Grid-installable and without token rotation",
+          "status": "passed"
+        },
+        {
+          "name": "slack app manifest is the tm8 bot with a /tm8 command, inside Slack's field limits",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/slack-on-flag.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "the on/off rule for TM8_SLACK_RUNTIME is the same in the server, deploy.sh and doctor",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/slack-runtime-plan.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "slackRuntimePlan runs nothing unless asked",
+          "status": "passed"
+        },
+        {
+          "name": "slackRuntimePlan TM8_SLACK_RUNTIME=1 runs the checkout runtime with its own label, token file and state dir",
+          "status": "passed"
+        },
+        {
+          "name": "slackRuntimePlan honours the overrides and passes the runtime-only variables through",
+          "status": "passed"
+        },
+        {
+          "name": "slackRuntimePlan expands a leading ~ and refuses a relative path instead of resolving it under the server cwd",
+          "status": "passed"
+        },
+        {
+          "name": "slackRuntimePlan a token file alone mints for a runtime the deployment runs",
+          "status": "passed"
+        },
+        {
+          "name": "slackRuntimePlan a custom command wins and needs no checkout",
+          "status": "passed"
+        },
+        {
+          "name": "slackRuntimePlan names the fix instead of crash-looping when the runtime or its deps are missing",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/slack-runtime-supervisor.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "TM8_SLACK_RUNTIME=1 (the laptop path of SETUP.md) starts the runtime in its directory with its token file and state dir, and its hello is answered",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_SLACK_RUNTIME=1 (the laptop path of SETUP.md) holds one live session per label, Slack beside WhatsApp",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_SLACK_RUNTIME=1 (the laptop path of SETUP.md) stopBridgeRuntimes kills the runtime at once, while the server is still open, and does not restart it",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_SLACK_RUNTIME=1 (the laptop path of SETUP.md) closing the server removes its exit backstop listener",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/summary.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "bridge rolling summary (S) a chat with no bridge gets no group record",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary (S) 2,000 messages: the group record stays within budget and still names open asks; the fold is stored",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary (S) below the threshold nothing folds; past it the fold moves on from its cursor",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary (S) a store from a stale cursor never moves the summary backwards",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary (S) members see the summary and who is on what on bridges.get (D74)",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary (S) a deleted cursor message still leaves the newer log reachable",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary (S) a summary under another policy is folded again from the start and replaced",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/bridges/summary.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "bridge rolling summary detects asks and leaves chatter alone",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary ignores links when detecting asks",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary closes an ask on another member's reply in its thread, not on the asker's own follow-up",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary never opens an ask from an outbound message",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary refreshes on the message threshold and on the byte threshold",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary S (\u00a77.3): 2,000 messages keep the chat context within budget and the summary still names open asks",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary keeps the group record within a small budget by trimming the tail before the asks",
+          "status": "passed"
+        },
+        {
+          "name": "bridge rolling summary is deterministic: the same log folds to the same summary",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/chat/start-title.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "chat.start title contract derives the default for undefined while persisting the complete body",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start title contract derives the default for null while persisting the complete body",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start title contract derives the default for \"   \" while persisting the complete body",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start title contract preserves an explicit chosen name and does not schedule a later rename",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/boundary-probe.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "the boundary probe (F03), checked without being run is a plain file: not executable, with no interpreter line",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run gets exactly the static checks this test expects",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check checks_table",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check counts",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check detail_formats",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check error_names",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check imports",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check metadata",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check module_attributes",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check names",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check object_attributes",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check parses",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check pinned_calls",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check pinned_functions",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check positive_control",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check ptrace",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check reads",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check refusals",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run passes the static check top_level",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run runs the design's 23 checks in its order, with K1, P1 and D1 as the positive control",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run looks for the groups, container sockets and vault sockets the relay and the broker use",
+          "status": "passed"
+        },
+        {
+          "name": "the boundary probe (F03), checked without being run asks the metadata server for the service account's email only, and seizes rather than attaches",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe imports only the standard library, at the top, and has no way to execute code",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard lets through a script that only reads its stdin and writes its stdout",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that executes code it compiled, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that builds a function from a code object, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that starts a process, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that loads a library, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that reads a file it was not given, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that writes a file, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that opens a socket, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that sends a signal, before it does",
+          "status": "passed"
+        },
+        {
+          "name": "the checker cannot run the probe the guard ends a script that removes a file, before it does",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/capture-page.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "vault capture page claims /vault/capture and everything under it, so the SPA fallback never sees a capture link",
+          "status": "passed"
+        },
+        {
+          "name": "vault capture page with the vault off answers 404 under the page headers, reads no file, and allows only GET and HEAD",
+          "status": "passed"
+        },
+        {
+          "name": "vault capture page serves the document for every page path, and as assets only capture.css and the import closure of capture.js",
+          "status": "passed"
+        },
+        {
+          "name": "vault capture page refuses to start with the vault on and the page incomplete",
+          "status": "passed"
+        },
+        {
+          "name": "vault capture page serves the built page from the installed @tm8/vault, under the headers the page itself declares",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/paste-guard-chat-start.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "chat.start with the paste guard on hands start_chat the redacted opening message and a safe derived title when the message lost a secret, and answers the paste warning",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start with the paste guard on hands start_chat a redacted title over a clean opening message",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start with the paste guard on a clean start is passed through unchanged and warns nobody",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start with the paste guard on refuses an opening message that cannot fit once redacted, before it touches anything",
+          "status": "passed"
+        },
+        {
+          "name": "chat.start with the paste guard off (the default) hands start_chat the text as sent and answers no warning",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/paste-guard.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends messages.post stores the redacted text and answers the paste warning first",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends messages.edit refuses a secret-shaped edit and the message keeps its text; a clean edit still saves",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends a bridged person's message is stored redacted, with one notice in the chat; the same frame again adds none",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends a provider edit that adds a secret is stored redacted, with its own notice",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends nothing a person sent is in any table, any data-directory file or any line the server logged",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD=on: what a person sends an agent's post is not scanned: the guard is for people (plan \u00a710), and this pins that boundary",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD unset (the default): nothing changes the same node stores what it is sent, warns nobody and posts no notice",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/paste-guard.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "TM8_VAULT_PASTE_GUARD is off unless it says on, and reads whether the vault runs from TM8_VAULT_MODE",
+          "status": "passed"
+        },
+        {
+          "name": "TM8_VAULT_PASTE_GUARD refuses to boot on any other value",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a github_token, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a aws_access_key, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a private_key, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a jwt, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a card_number, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts always redacts a connection_string, and keeps the words around it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts an AWS secret key next to its access key",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts an AWS secret key in a secret-named assignment, one that begins with a slash included",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: password is <value>",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a quoted value of six or more",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: password=<value with a digit>",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a quoted passphrase with spaces",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: twenty or more letters",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a value in another script with a digit",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a $-leading value that is not a variable",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a password: a JSON field",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a secret value: api_key = \"<value>\"",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a secret value: an exported token",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a secret value: a YAML secret",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts a signed URL's signature, and only the signature",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts redacts every secret in one message, and lists each kind once in order",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it redacts answers the same text the same way, so a retried post replays the same body",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"The password is optional for guests.\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password is required\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"the password is wrong, try again\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"Your password is 8 characters long.\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password is 90-day rotated\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: hidden.\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"the password is changeme on a fresh install, so \" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"Set the password to your own value.\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: string\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"`password?: string | null`\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token: SecretStr\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password=<your password>\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = ******\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"secret: xxx\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = os.getenv(\\\"DB_PASSWORD\\\")\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = config.db.password\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: process.env.DB_PASSWORD\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = os.environ['DB_PASSWORD']\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: DB_PASSWORD\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"api_key: ${API_KEY}\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"secret = ${{ secrets.DEPLOY_TOKEN }}\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password: {{ .Values.db.password }}\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"password = %DB_PASSWORD%\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token: [REDACTED]\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token_url = https://auth.example.com/oauth/token\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"secret_file: /etc/tm8/vault/relay.key\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token_path = /var/lib/tm8/secrets/tokens/relay/k\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"secret_name: projects/p1/secrets/db-password\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"api_key: short1\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"token = abcdefghijklmnopqrstuvwxyz\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"aB3dE7gH9kL2mN4pQ6rS8tU0vW5xY1z\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"commit 3f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39 \" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"see 01a1fac1-d7f0-7219-9e24-77ac6f4daad8 and pac\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"sha256-CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJC\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"\u0c2a\u0c3e\u0c38\u0c4d\u200c\u0c35\u0c30\u0c4d\u0c21\u0c4d \u0c2e\u0c30\u0c4d\u0c1a\u0c3f\u0c2a\u0c4b\u0c2f\u0c3e\u0c28\u0c41, \u0c2e\u0c33\u0c4d\u0c33\u0c40 \u0c2a\u0c02\u0c2a\u0c02\u0c21\u0c3f\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves \"\u092a\u093e\u0938\u0935\u0930\u094d\u0921 \u092c\u0926\u0932 \u0926\u093f\u092f\u093e \u0939\u0948\" as it is",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it leaves alone leaves the empty text alone",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: limits compacts the markers when the labelled ones would not fit, and says when even those do not",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: limits scans a full-length adversarial body in well under a second",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it says warns that the secret is exposed anyway, names the kinds, and points at the capture link and tier a",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it says never offers the capture link where the vault does not run",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it says refuses an edit and a message that will not fit, as invalid input naming the reason and the kinds",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: what it says tells a bridged chat the message is still with the provider",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start returns the input itself and no warning when nothing is secret-shaped",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start redacts a title over a clean opening message, and keeps it",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start drops the title sent when the opening message loses a secret, so a title cut from it keeps no part",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start redacting a 240-character cut on its own misses the part of a fine-grained token it keeps (why the title is dropped)",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start drops a title its markers push past the limit, so the chat titles itself from the redacted body",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: chat.start refuses a start whose redacted message would not fit",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages redacts a person's body, slash command text and media captions",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages redacts a caption on a media message with no text, which the store would take as its body",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages reads the captions of a frame that came without a body, against its contract",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages redacts an edit the same way",
+          "status": "passed"
+        },
+        {
+          "name": "paste guard: bridged messages leaves a bot's message, a deletion and clean text as they are",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/relay-boundary.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "parseAgentRunAs: TM8_VAULT_AGENT_RUN_AS (review F03, D5; the owner picks the variant, D2) reads each of the three forms as a closed interval of host uids, trimmed and frozen",
+          "status": "passed"
+        },
+        {
+          "name": "parseAgentRunAs: TM8_VAULT_AGENT_RUN_AS (review F03, D5; the owner picks the variant, D2) refuses root, (uid_t)-1, a reversed range and every other spelling, so a typo never passes",
+          "status": "passed"
+        },
+        {
+          "name": "parseAgentRunAs: TM8_VAULT_AGENT_RUN_AS (review F03, D5; the owner picks the variant, D2) unset or blank is undefined: production refuses that, and the other modes then check nothing more",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host a hardened host passes under each variant, and only the account files and /proc are read, never a key file",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R1: agents may not run as this server, and no file the relay reads may be an agent's",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R2: the path is canonical, and neither the file nor any directory up to / can be replaced by an agent, a group or others",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R3: this server is in no docker group and can connect to no container daemon",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R4: agents are in no forbidden group and no group of this server, by private gid, passwd primary gid or membership",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R5: Yama is on, and agents cannot list or read this process in /proc",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host R6: this process may not dump core, and no core_pattern pipe ignores that limit",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayBoundary, R1 to R6, on a synthetic host collects every failure in check order, and VaultBoundaryError lists them all under the first one's knob",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates accepts a leaf client certificate that matches its key, inside its validity, with one CA certificate",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates refuses a key that is not an unencrypted PEM private key, and then claims no mismatch",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates refuses a certificate that is not one, does not match the key, or is a CA",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates refuses a certificate outside its validity period, by the clock it is given",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates the CA file holds exactly one PEM block, and it is a CA certificate",
+          "status": "passed"
+        },
+        {
+          "name": "checkRelayTlsMaterial, R8, on throwaway certificates collects failures across the three files, and no rule carries PEM content",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/relay-broker.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "vault owner flow through the real relay and the real broker process (F04) refuses a human-only command unless the relay attests the browser origin, and the node still refuses a foreign one first",
+          "status": "passed"
+        },
+        {
+          "name": "vault owner flow through the real relay and the real broker process (F04) runs owner registration, sign-in, capture and approval end to end through the relay and the broker",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/relay-config.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "vaultRelayConfigFromEnv is off by default, and off reads nothing else",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv refuses any mode it does not know",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv a socket target is absolute, never in production, never alongside a URL, and one of the two is required",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv a URL target is a bare https origin with the three TLS files, the key owner-only",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv production requires TM8_VAULT_AGENT_RUN_AS, runs the boundary checks, and is still refused before any key file is opened (review F03)",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv the signing key is a required, owner-only, regular PKCS#8 Ed25519 file, and a refusal never echoes it",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv review F03, R7: a malformed retired-key list refuses in every mode, before any key file is opened",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv review F03, R7: refuses a signing key or a TLS client key on the list, naming the file knob and never the fingerprint",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv review F03, R7: with a non-empty list, a TLS client key that cannot be parsed cannot be shown not retired, so it refuses",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv the timeout is whole milliseconds from 10 s to 10 min, 190 s by default",
+          "status": "passed"
+        },
+        {
+          "name": "vaultRelayConfigFromEnv returns a frozen config holding a key object, not the PEM",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot a malformed value refuses in every mode but off, before any file is checked",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot without the knob, outside production, the host is never consulted and boot is unchanged",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot a hardened host is accepted over the socket and over mutual TLS, and the checks read /etc and /proc, never a key file",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot with the knob, a host that fails is refused in every mode, every failure named, and no key content in the message",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot R2 on real files: a link, a \"..\" or a group-writable directory is refused, a sticky directory is not",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot R8 at boot: a leaf client certificate that matches its key, inside its validity, and a CA file of one CA certificate",
+          "status": "passed"
+        },
+        {
+          "name": "review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot R7 runs before R8: a retired key is named even when the TLS files would fail R8",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact claims /v2/vault and everything under it, nothing else",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact with the vault off answers every admitted call 503 vault_disabled, retryable, under the relay headers",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact admits only a signed-in member or agent: no auto-owner, no link or bridge credential, no anonymous caller",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact a read-only tool token cannot send a vault command",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay refusals before any broker contact answers an unknown method, path or parameter 404 and an over-long query 414, and logs no caller",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/vault/relay.pg.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "vault relay on a real node refuses a request with no credential before any vault decision: 401, nothing reaches the broker",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node admits a member of one space: the broker verifies the attestation and sees the member, the space and no tm8 credential",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node grants no cross-origin use: a preflight and a foreign Origin are refused at the node before the broker, and nothing grants CORS (C3)",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node a member of two spaces names one: none is space_required, a space they are not in is space_forbidden, a malformed one invalid_space",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node an agent is attributed to its launching member and its own work session, and cannot leave its pinned space",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node attests the Origin the server accepted for a browser session only, and never forwards the raw header (F04)",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node forwards only the two vault cookies and passes back only Set-Cookie in the broker exact shape, and no broker header that grants CORS or relaxes one (C3)",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node strips the alerts header and writes each alert to its member inbox, once per burst, never for a non-member",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node 451 accepts exactly the broker alert kinds, for an active member of the space only",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node answers an unknown route 404 and an over-long query 414 without contacting the broker",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node caps and types bodies before the broker, and forwards the exact bytes it signed",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node passes back the status, a numeric Retry-After and nothing else of the broker headers",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node maps a dropped connection, a non-JSON answer and a stalled broker to 503 vault_unavailable",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node cuts the broker request when the client goes away",
+          "status": "passed"
+        },
+        {
+          "name": "vault relay on a real node serves the capture page under its own CSP: the document, only its built modules, GET and HEAD only",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/w2/files.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "W2.G07 file facade and blob store registers exactly the four v1 file operations and leaves bridge.fetchBlob reserved",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 file facade and blob store accepts and echoes an effective ceiling above the default and refuses a smaller configured ceiling",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 file facade and blob store creates one frozen grant whose client filename is never a path component",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 file facade and blob store streams bytes to a contained server-generated path and removes every failed staging artifact",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 file facade and blob store returns exact authorized download bytes with checksum, length, nosniff, and conservative disposition",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 file facade and blob store answers conditional and single-range downloads without buffering, and refuses metadata drift",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 file facade and blob store aborts unfinished storage idempotently while completed slots retain their file bytes",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 raw upload route seam preserves bytes when settlement receipt is lost (committed=true) and resumes safely",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 raw upload route seam preserves bytes when settlement receipt is lost (committed=false) and resumes safely",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 raw upload route seam authenticates the grant and preserves bytes when settlement reports staged",
+          "status": "passed"
+        },
+        {
+          "name": "W2.G07 raw upload route seam authenticates the grant and preserves bytes when settlement reports completed",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/server/test/w5/surface/sweep.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations ISOLATION: drives an ephemeral port and a scratch database, never :4610",
+          "status": "passed"
+        },
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations sweeps exactly the 136 v1 non-WS operations, derived from the catalog",
+          "status": "passed"
+        },
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations INSTRUMENT: measures src/, not the stale dist/ build",
+          "status": "passed"
+        },
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations applies the FULL migration chain, enumerated rather than hand-listed",
+          "status": "passed"
+        },
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations INSTRUMENT: no generated body was rejected by its own schema",
+          "status": "passed"
+        },
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations CONTROL: server.ts:166 rejects a schema-invalid body on the very operation it accepted a valid one for",
+          "status": "passed"
+        },
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations CROSS-CHECK: no response came from a PRE-HANDLER emission site",
+          "status": "passed"
+        },
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations CROSS-CHECK: no response in the sweep carries the :166 rejection literal",
+          "status": "passed"
+        },
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations confirms all 98 are MOUNTED \u2014 no 501 is attributable to the router",
+          "status": "passed"
+        },
+        {
+          "name": "W5.C schema-valid stub sweep \u2014 all 98 v1 non-WS operations pins the exact set of operations answering 501 FROM THE HANDLER",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "reviewedProductTarget": "28ceb0d798bb1157264c373c082db776c4ae3ab6"
+}

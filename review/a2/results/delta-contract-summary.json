@@ -1,0 +1,2982 @@
+{
+  "reviewedHeadAtReceipt": "38dda05a30b74fba5dfe85de79cc26539db22537",
+  "counts": {
+    "numTotalTests": 684,
+    "numPassedTests": 684,
+    "numFailedTests": 0,
+    "numPendingTests": 0
+  },
+  "files": [
+    {
+      "file": "packages/contract/test/agent-readable.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "isAgentReadableMime accepts the wildcard families a model ingests natively",
+          "status": "passed"
+        },
+        {
+          "name": "isAgentReadableMime accepts documents: pdf, office, opendocument, rtf",
+          "status": "passed"
+        },
+        {
+          "name": "isAgentReadableMime accepts structured-text suffix conventions wherever they appear",
+          "status": "passed"
+        },
+        {
+          "name": "isAgentReadableMime is case-insensitive and ignores parameters",
+          "status": "passed"
+        },
+        {
+          "name": "isAgentReadableMime refuses archives, executables and unknown binaries",
+          "status": "passed"
+        },
+        {
+          "name": "isAgentReadableFile believes a declared MIME over any filename",
+          "status": "passed"
+        },
+        {
+          "name": "isAgentReadableFile falls back to a known text extension only when the MIME is absent",
+          "status": "passed"
+        },
+        {
+          "name": "isAgentReadableFile refuses a bare unknown or missing extension rather than guessing",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/artifact-manifest.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "manifest strictness (\u00a74.4 test 1) accepts a valid two-file manifest",
+          "status": "passed"
+        },
+        {
+          "name": "manifest strictness (\u00a74.4 test 1) rejects an unknown key at the top level",
+          "status": "passed"
+        },
+        {
+          "name": "manifest strictness (\u00a74.4 test 1) rejects an unknown key inside a file entry",
+          "status": "passed"
+        },
+        {
+          "name": "manifest vocabulary (\u00a74.4 test 2) names no provider/model/agent/prompt/generator/storage concept",
+          "status": "passed"
+        },
+        {
+          "name": "canonicalisation and hashing (\u00a74.1) hashes deterministically and independent of input key order",
+          "status": "passed"
+        },
+        {
+          "name": "canonicalisation and hashing (\u00a74.1) produces the known SHA-256 of its JCS bytes",
+          "status": "passed"
+        },
+        {
+          "name": "canonicalisation and hashing (\u00a74.1) exposes the frozen media-type allowlist",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected rejects parent traversal (../x)",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected rejects absolute (/x)",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected rejects empty segment (a//b)",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected rejects dotfile segment (.hidden)",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected rejects backslash (a\\b)",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected rejects non-NFC path",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected rejects a case-fold duplicate (A.js vs a.js)",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected rejects an unsorted files array",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected rejects an entrypoint that is not one of the files",
+          "status": "passed"
+        },
+        {
+          "name": "path rules (\u00a74.2) \u2014 each is rejected round-trips a valid manifest through parseArtifactManifest",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/attention-v2.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "attentionRequests.list row still validates a row from the current server (every v2 field is optional)",
+          "status": "passed"
+        },
+        {
+          "name": "attentionRequests.list row carries the chapter 1 fields, with a chat or work session as the source",
+          "status": "passed"
+        },
+        {
+          "name": "attentionRequests.list row rejects an unknown level",
+          "status": "passed"
+        },
+        {
+          "name": "attentionRequests.create input needs only reason; points is an override, derived from level when omitted",
+          "status": "passed"
+        },
+        {
+          "name": "attentionRequests.create input accepts level, actionType and assigneeId",
+          "status": "passed"
+        },
+        {
+          "name": "attentionRequests.create input never takes sourceSessionId from the client: the server stamps it (F1a)",
+          "status": "passed"
+        },
+        {
+          "name": "attentionRequests.create input never takes sourceWorkSessionId from the client: the server stamps it (F1a)",
+          "status": "passed"
+        },
+        {
+          "name": "attentionRequests.create input never takes origin from the client: the server stamps it (F1a)",
+          "status": "passed"
+        },
+        {
+          "name": "attentionRequests.create input never takes signalKey from the client: the server stamps it (F1a)",
+          "status": "passed"
+        },
+        {
+          "name": "the v2 commands resolveEntity takes an optional client batch id, and the result echoes it",
+          "status": "passed"
+        },
+        {
+          "name": "the v2 commands markSeen and unresolve take only the command context",
+          "status": "passed"
+        },
+        {
+          "name": "the v2 commands withdraw takes an optional expectedVersion",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/bridge-runtime-protocol.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "bridge runtime protocol (D35) finds the WhatsApp mirror at least",
+          "status": "passed"
+        },
+        {
+          "name": "bridge runtime protocol (D35) the runtime mirror /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24547-3da9-70b1-a471-609e38d24538/integrations/slack-bridge/src/runtime/protocol.ts is byte-identical to the canonical module",
+          "status": "passed"
+        },
+        {
+          "name": "bridge runtime protocol (D35) the runtime mirror /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24547-3da9-70b1-a471-609e38d24538/integrations/whatsapp-bridge/src/runtime/protocol.ts is byte-identical to the canonical module",
+          "status": "passed"
+        },
+        {
+          "name": "bridge runtime protocol (D35) is exported from @tm8/contract",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/bridges-slack.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "bridges.connections.begin for Slack takes both tokens for a new Slack connection",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.begin for Slack trims a pasted trailing newline or space",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.begin for Slack refuses a new Slack connection without tokens",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.begin for Slack lets a relink (connectionId) omit the tokens or rotate them",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.begin for Slack refuses swapped, degenerate or foreign tokens",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.begin for Slack keeps credential to Slack and authFlow to WhatsApp",
+          "status": "passed"
+        },
+        {
+          "name": "bridges.connections.begin for Slack never echoes a token in a refusal",
+          "status": "passed"
+        },
+        {
+          "name": "policy.threadMode is optional and one of off | mention | every",
+          "status": "passed"
+        },
+        {
+          "name": "the connection view carries the Slack account and the runtime detail, both optional",
+          "status": "passed"
+        },
+        {
+          "name": "the connection view refuses an account without isEnterpriseInstall",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/bridges.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "the bridge kind is a core kind in Talk, created only with `bridge create`",
+          "status": "passed"
+        },
+        {
+          "name": "the bridge kind the state arm is the derived facts, strict",
+          "status": "passed"
+        },
+        {
+          "name": "ActorSummary (\u00a73.7) a guest is authored by the bridge, with the participant on via",
+          "status": "passed"
+        },
+        {
+          "name": "ActorSummary (\u00a73.7) a linked participant is the member, via the bridge; a session via stays valid",
+          "status": "passed"
+        },
+        {
+          "name": "input schemas create takes a partial policy and refuses unknown fields",
+          "status": "passed"
+        },
+        {
+          "name": "input schemas purpose and style are one line; quiet hours are distinct HH:MM",
+          "status": "passed"
+        },
+        {
+          "name": "input schemas update names at least one field and carries the version guard",
+          "status": "passed"
+        },
+        {
+          "name": "input schemas a handle title is at most four words; listen takes the three levels",
+          "status": "passed"
+        },
+        {
+          "name": "catalog (\u00a73.4) carries the twelve rows B1 needs, B1b-5's four connection rows (421), B3's three link rows, and the People tab's two (Bridges P, 420)",
+          "status": "passed"
+        },
+        {
+          "name": "catalog (\u00a73.4) create, retarget, remove, the participant write, the connection writes, the link begin and revoke, and the memory proposal decision are human-only; the session doors are not",
+          "status": "passed"
+        },
+        {
+          "name": "catalog (\u00a73.4) the connection auth frame carries exactly one of a QR and a pairing code",
+          "status": "passed"
+        },
+        {
+          "name": "catalog (\u00a73.4) whatsapp is a server-only credential provider with the connection shape",
+          "status": "passed"
+        },
+        {
+          "name": "auth session listing kinds (395/398 fix-forward) a bridge_runtime listing row validates, beside the existing kinds",
+          "status": "passed"
+        },
+        {
+          "name": "link inputs (B3, 417) begin takes a known provider; an invite pins a bridge id and an external id; the code shape is TM8-",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeParticipantUpdateInputSchema (D52) takes a mute, an assertion and a revocation (memberId null)",
+          "status": "passed"
+        },
+        {
+          "name": "BridgeParticipantUpdateInputSchema (D52) refuses an empty patch and an unknown field",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/chat-runtime.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "chat configuration and public runtime boundaries remembers provider pins across a model switch without replacing the default",
+          "status": "passed"
+        },
+        {
+          "name": "chat configuration and public runtime boundaries remembers an unpinned provider choice and updates only the default for unseen providers",
+          "status": "passed"
+        },
+        {
+          "name": "chat configuration and public runtime boundaries derives credential providers from catalog models and never accepts a client provider override",
+          "status": "passed"
+        },
+        {
+          "name": "chat configuration and public runtime boundaries accepts corrected text snapshots with item attribution without changing legacy text parts",
+          "status": "passed"
+        },
+        {
+          "name": "chat configuration and public runtime boundaries keeps current and desired configurations separate and refuses private launch evidence",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/chat.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "TM8 Chat v1 contract spends exactly one catalog operation on creating a chat and its first turn",
+          "status": "passed"
+        },
+        {
+          "name": "TM8 Chat v1 contract will not create a chat with no opening turn",
+          "status": "passed"
+        },
+        {
+          "name": "TM8 Chat v1 contract refuses a workdir mode and project id that disagree",
+          "status": "passed"
+        },
+        {
+          "name": "TM8 Chat v1 contract accepts Explain as a durable chat mode, on the input and on the row",
+          "status": "passed"
+        },
+        {
+          "name": "TM8 Chat v1 contract carries the runtime and the queue as INDEPENDENT axes",
+          "status": "passed"
+        },
+        {
+          "name": "TM8 Chat v1 contract carries canSetModel as a per-viewer boolean or not at all, never an id or a null",
+          "status": "passed"
+        },
+        {
+          "name": "TM8 Chat v1 contract accepts exactly the seven ordered C1 message-part kinds",
+          "status": "passed"
+        },
+        {
+          "name": "TM8 Chat v1 contract keys the turn frames on the CHAT, and keeps absent cost absent",
+          "status": "passed"
+        },
+        {
+          "name": "TM8 Chat v1 contract carries a context reading as its own frame, in the transcript reading shape",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/collection-tree.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "collections.query tree option takes depth 1 or 2 and an optional perParent from 1 to 200",
+          "status": "passed"
+        },
+        {
+          "name": "collections.query tree option refuses a depth outside 1..2, saying how many levels it reads",
+          "status": "passed"
+        },
+        {
+          "name": "collections.query tree option refuses a perParent that is not an integer from 1 to 200",
+          "status": "passed"
+        },
+        {
+          "name": "collections.query tree option is strict: an unknown key inside tree is a typo, not a no-op",
+          "status": "passed"
+        },
+        {
+          "name": "collections.query tree option graph.query refuses tree instead of ignoring it",
+          "status": "passed"
+        },
+        {
+          "name": "collections.query tree option a result carries one or two levels, each saying whether the bound cut it",
+          "status": "passed"
+        },
+        {
+          "name": "collections.query tree option a level holds at most 200 rows",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/containers.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "containers \u2014 the kind itself is a core kind but is NOT creatable through entities.create",
+          "status": "passed"
+        },
+        {
+          "name": "containers \u2014 the kind itself carries all 24 catalog rows, every one v1",
+          "status": "passed"
+        },
+        {
+          "name": "containers \u2014 the kind itself declares containers.stream as an alias of the existing socket, not a second mount",
+          "status": "passed"
+        },
+        {
+          "name": "containers \u2014 the kind itself orders isolation classes weakest to strongest, because the policy COMPARES them",
+          "status": "passed"
+        },
+        {
+          "name": "containers \u2014 the kind itself pins the three vocabularies the status machine and the surfaces depend on",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses GITHUB_TOKEN",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses GH_TOKEN",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses ANTHROPIC_API_KEY",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses OPENAI_API_KEY",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses TM8_AGENT_TOKEN",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses MY_SECRET",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses SECRET_SAUCE",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses DB_PASSWORD",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses PASSWORD",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses AWS_ACCESS_KEY",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses STRIPE_API_KEY",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses SSH_PRIVATE_KEY",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses SOME_CREDENTIALS",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses AUTH_HEADER",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses BEARER_TOKEN",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract is case-insensitive \u2014 a lowercase secret is still a secret",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract names the offending KEY and never echoes its VALUE",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract still admits ordinary env vars",
+          "status": "passed"
+        },
+        {
+          "name": "secret-looking env keys are refused, by name, at the contract refuses a secret key arriving through containers.create, not just the bare spec",
+          "status": "passed"
+        },
+        {
+          "name": "the secret-key predicate is at least as broad as 177's door refuses every key the door would refuse by substring \u2014 the seven that used to slip",
+          "status": "passed"
+        },
+        {
+          "name": "the secret-key predicate is at least as broad as 177's door still refuses real secrets, and still accepts ordinary vars",
+          "status": "passed"
+        },
+        {
+          "name": "the secret-key predicate is at least as broad as 177's door the corpus is conserved and its groups are disjoint",
+          "status": "passed"
+        },
+        {
+          "name": "the secret-key predicate is at least as broad as 177's door is case-insensitive over the widened terms too",
+          "status": "passed"
+        },
+        {
+          "name": "spec bounds accepts the documented range and refuses either side of it",
+          "status": "passed"
+        },
+        {
+          "name": "spec bounds bounds ports to the real port space and caps how many",
+          "status": "passed"
+        },
+        {
+          "name": "spec bounds requires a guest mount path to be ABSOLUTE",
+          "status": "passed"
+        },
+        {
+          "name": "spec bounds keeps the host path on the INPUT side and off the READ side (R5)",
+          "status": "passed"
+        },
+        {
+          "name": "spec bounds is strict \u2014 an unknown member is a typo, not a no-op",
+          "status": "passed"
+        },
+        {
+          "name": "spec bounds bounds the lifecycle numbers and lets ttl be an explicit null",
+          "status": "passed"
+        },
+        {
+          "name": "which inputs demand expectedVersion demands it on the lifecycle verbs, update, expose and pool",
+          "status": "passed"
+        },
+        {
+          "name": "which inputs demand expectedVersion does NOT accept it on create, attach or terminal.start",
+          "status": "passed"
+        },
+        {
+          "name": "the narrow unions that are easy to widen by accident refuses attaching to `terminal` \u2014 that verb is containers.terminal.start",
+          "status": "passed"
+        },
+        {
+          "name": "the narrow unions that are easy to widen by accident keeps the two share vocabularies apart",
+          "status": "passed"
+        },
+        {
+          "name": "the narrow unions that are easy to widen by accident accepts confirmUntrusted only as literal true \u2014 `false` must not read as consent",
+          "status": "passed"
+        },
+        {
+          "name": "EntityState / EntityContent carry a container arm \u2014 and every other kind accepts a container state payload",
+          "status": "passed"
+        },
+        {
+          "name": "EntityState / EntityContent carry a container arm \u2014 and every other kind accepts a container content payload",
+          "status": "passed"
+        },
+        {
+          "name": "EntityState / EntityContent carry a container arm \u2014 and every other kind REFUSES a runtimeRef smuggled into content (R5)",
+          "status": "passed"
+        },
+        {
+          "name": "EntityState / EntityContent carry a container arm \u2014 and every other kind REFUSES a host path in a read-side mount (R5)",
+          "status": "passed"
+        },
+        {
+          "name": "EntityState / EntityContent carry a container arm \u2014 and every other kind accepts a surfaceDetail with NO screen key \u2014 it is partial",
+          "status": "passed"
+        },
+        {
+          "name": "EntityState / EntityContent carry a container arm \u2014 and every other kind every CoreEntityKind has an arm in BOTH unions",
+          "status": "passed"
+        },
+        {
+          "name": "EntityCapabilities carries the six container verbs accepts a capability payload carrying all six",
+          "status": "passed"
+        },
+        {
+          "name": "EntityCapabilities carries the six container verbs accepts each of the six on its own, so one missing member cannot hide",
+          "status": "passed"
+        },
+        {
+          "name": "EntityCapabilities carries the six container verbs DISPROOF: the schema is genuinely strict, so the six passing means something",
+          "status": "passed"
+        },
+        {
+          "name": "EntityCapabilities carries the six container verbs keeps all six OPTIONAL \u2014 a non-container entity sends none of them",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/contract.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "error taxonomy (DEV-8) maps the closed code set to the normative HTTP statuses",
+          "status": "passed"
+        },
+        {
+          "name": "error taxonomy (DEV-8) not_community_admin is a non-retryable permission refusal",
+          "status": "passed"
+        },
+        {
+          "name": "error taxonomy (DEV-8) limit_exceeded (AM-2 \u00a74 governance) is 429 and retryable by default",
+          "status": "passed"
+        },
+        {
+          "name": "error taxonomy (DEV-8) CollabError carries code/status/requestId/retryable",
+          "status": "passed"
+        },
+        {
+          "name": "error taxonomy (DEV-8) wire error bodies validate (and unknown codes are rejected)",
+          "status": "passed"
+        },
+        {
+          "name": "keyset cursors (DEV-5) round-trips a keyset",
+          "status": "passed"
+        },
+        {
+          "name": "keyset cursors (DEV-5) rejects offset-shaped, malformed, and wrong-version cursors with invalid_cursor",
+          "status": "passed"
+        },
+        {
+          "name": "operation catalog has unique names, and unique method+path bindings among the rows that MOUNT",
+          "status": "passed"
+        },
+        {
+          "name": "operation catalog every alias names a real operation, shares its exact binding, and is not mounted",
+          "status": "passed"
+        },
+        {
+          "name": "operation catalog mounts every operation exactly once except the declared aliases",
+          "status": "passed"
+        },
+        {
+          "name": "operation catalog carries the execution.* family (R16) and the entityKinds family (T-L4)",
+          "status": "passed"
+        },
+        {
+          "name": "operation catalog carries the projects.* and files.* families (AM-2 \u00a71/\u00a72) as v1",
+          "status": "passed"
+        },
+        {
+          "name": "operation catalog reserved slots: search, bridge.fetchBlob, and the held-back folderUploads lifecycle",
+          "status": "passed"
+        },
+        {
+          "name": "operation catalog bindPath substitutes params and refuses missing ones",
+          "status": "passed"
+        },
+        {
+          "name": "operation catalog bindPath refuses a dot-segment param that would resolve to another route",
+          "status": "passed"
+        },
+        {
+          "name": "DTO schemas admits Cursor as the sixth credential provider and keeps the provider vocabulary closed",
+          "status": "passed"
+        },
+        {
+          "name": "DTO schemas accepts a canonical task summary and rejects drift",
+          "status": "passed"
+        },
+        {
+          "name": "DTO schemas accepts work_session, collection, and custom-kind states (tm8 extensions)",
+          "status": "passed"
+        },
+        {
+          "name": "DTO schemas A21/A22: liveness is strict, sessionStatus filters alone, and the kind-disjoint pair is refused",
+          "status": "passed"
+        },
+        {
+          "name": "DTO schemas validates recursive message views with nested replies",
+          "status": "passed"
+        },
+        {
+          "name": "DTO schemas preserves the optional message redaction timestamp without breaking legacy views",
+          "status": "passed"
+        },
+        {
+          "name": "DTO schemas validates WorkspaceEvent unions with the AM-2 \u00a73 envelope + clientMutationId threading (DEV-9)",
+          "status": "passed"
+        },
+        {
+          "name": "DTO schemas CommandResult requires patches",
+          "status": "passed"
+        },
+        {
+          "name": "command input schemas (DEF-1/2/3 conventions) rejects unknown fields, closed-enum violations, and wrong types",
+          "status": "passed"
+        },
+        {
+          "name": "command input schemas (DEF-1/2/3 conventions) createEntity refuses message/member/work_session kinds (DEV-1 + R16)",
+          "status": "passed"
+        },
+        {
+          "name": "command input schemas (DEF-1/2/3 conventions) execution.spawn validates persona + mode enums and the typed project/workdir (AM-2 \u00a71)",
+          "status": "passed"
+        },
+        {
+          "name": "command input schemas (DEF-1/2/3 conventions) I1: the launch contract never accepts an account id, in any spelling",
+          "status": "passed"
+        },
+        {
+          "name": "command input schemas (DEF-1/2/3 conventions) project resources + inputs validate (AM-2 \u00a71)",
+          "status": "passed"
+        },
+        {
+          "name": "command input schemas (DEF-1/2/3 conventions) file upload init enforces sha-256 checksums and positive sizes (AM-2 \u00a72)",
+          "status": "passed"
+        },
+        {
+          "name": "command input schemas (DEF-1/2/3 conventions) actor summaries validate",
+          "status": "passed"
+        },
+        {
+          "name": "launch v3 lane C shapes trims newTask titles and bounds them 1..200",
+          "status": "passed"
+        },
+        {
+          "name": "launch v3 lane C shapes validates the results and the dispatchers read",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/credential-card-only.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "W10d a4: a credential entity is its card only state: the card parses, and its keys are exactly the allow-list",
+          "status": "passed"
+        },
+        {
+          "name": "W10d a4: a credential entity is its card only state: every side-table field is refused",
+          "status": "passed"
+        },
+        {
+          "name": "W10d a4: a credential entity is its card only content: the card parses, and its keys are exactly the allow-list",
+          "status": "passed"
+        },
+        {
+          "name": "W10d a4: a credential entity is its card only content: every side-table field is refused",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/direct-story-spawn.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "direct story spawn input accepts a direct story with an optional parent",
+          "status": "passed"
+        },
+        {
+          "name": "direct story spawn input rejects explicit task options alongside a story: {\"taskIds\":[]}",
+          "status": "passed"
+        },
+        {
+          "name": "direct story spawn input rejects explicit task options alongside a story: {\"taskIds\":[\"11111111-1111-4111-8111-111111111111\"]}",
+          "status": "passed"
+        },
+        {
+          "name": "direct story spawn input rejects explicit task options alongside a story: {\"newTask\":{\"title\":\"Work\"}}",
+          "status": "passed"
+        },
+        {
+          "name": "direct story spawn input rejects explicit task options alongside a story: {\"forceNewTask\":false}",
+          "status": "passed"
+        },
+        {
+          "name": "direct story spawn input rejects explicit task options alongside a story: {\"forceNewTask\":true}",
+          "status": "passed"
+        },
+        {
+          "name": "direct story spawn input rejects client-provided inheritance provenance",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/excerpt.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "stripMarkdown \u2014 block markers drops ATX heading markers, keeping the heading text",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 block markers leaves a bare # that is not a heading alone",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 block markers drops bullet, ordered and task-list markers",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 block markers drops blockquote markers, however deeply nested",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 block markers drops fence delimiters but keeps the code between them",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 block markers drops thematic breaks and setext underlines",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 block markers keeps table cell text and drops only the pipes and the delimiter row",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 inline markup unwraps emphasis, strong and strikethrough",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 inline markup does not treat arithmetic or snake_case as emphasis",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 inline markup unwraps inline code",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 inline markup keeps link and image text, discarding the target",
+          "status": "passed"
+        },
+        {
+          "name": "stripMarkdown \u2014 inline markup resolves backslash escapes, which were markup too",
+          "status": "passed"
+        },
+        {
+          "name": "plainExcerpt flattens to a single line",
+          "status": "passed"
+        },
+        {
+          "name": "plainExcerpt strips before truncating, so the cap is spent on words",
+          "status": "passed"
+        },
+        {
+          "name": "plainExcerpt caps at max characters INCLUDING the ellipsis",
+          "status": "passed"
+        },
+        {
+          "name": "plainExcerpt does not truncate a body that already fits",
+          "status": "passed"
+        },
+        {
+          "name": "plainExcerpt falls back to the flattened original when a body is nothing but markup",
+          "status": "passed"
+        },
+        {
+          "name": "plainExcerpt is empty only for an empty body",
+          "status": "passed"
+        },
+        {
+          "name": "plainExcerpt agrees between the server cap and the CLI cap on the same body",
+          "status": "passed"
+        },
+        {
+          "name": "plainExcerpt never cuts an emoji in half at the cap",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/forms.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "FORM_QUESTION_TYPES every registry type brings parity cases: a config case and an answer case",
+          "status": "passed"
+        },
+        {
+          "name": "FORM_QUESTION_TYPES keys each entry by its own type, and every example is valid",
+          "status": "passed"
+        },
+        {
+          "name": "FORM_QUESTION_TYPES is the only place in the contract that names a question type",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture minimal valid",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture every question answered validly",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture nothing answered, final",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture nothing answered, draft",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture null is unanswered",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture null in a draft",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture answers is an array",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture answers is a string",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture an answer that is not an object",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture an answer that is an array",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture unknown key",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture unknown key in a draft",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture single: not an option",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture single: value and other",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture single: value not a string",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture single: empty object",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture single: write-in not allowed",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture single: write-in blank",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture single: write-in too long",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture single: write-in at the limit",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture single: write-in allowed by default",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: nothing selected, required",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: nothing selected, draft",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: nothing selected, optional",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: too many",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: duplicates",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: not an option",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: not an option AND too many",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: write-in not allowed",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: write-in only",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: write-in allowed by default",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: write-in blank",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: values not an array",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: values missing",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: a value not a string",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture multi: extra key",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: too long",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: at the limit",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: five emoji are five characters",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: six emoji are too long",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: blank, required",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: blank, draft",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: NBSP is not blank",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: newline inside",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: pattern matches",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: pattern mismatch",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: pattern must match the whole text",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: text not a string",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture short: extra key",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture long: too short",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture long: too long",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture long: at the max",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture long: blank, optional",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture scale: above range",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture scale: below range",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture scale: zero-based",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture scale: top of 0-10",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture scale: not an integer",
+          "status": "passed"
+        },
+        {
+          "name": "validateFormAnswers \u2014 the shared parity fixture scale: a string",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: minimal",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: everything",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: one option",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: 51 options",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: duplicate values",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: two recommended",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: unknown key",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: bad display",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: allowOther not boolean",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: option unknown key",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: empty label",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: option help too long",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: options missing",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture single: config not an object",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture multi: several recommended",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture multi: bounds",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture multi: min above max",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture multi: max zero",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture multi: min fractional",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture short: minimal",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture short: everything",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture short: maxLength 501",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture short: bad pattern",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture short: empty pattern",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture short: placeholder too long",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture long: minimal",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture long: bounds",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture long: min above max",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture long: min above the default max",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture long: maxLength 20001",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture scale: default",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture scale: 0-10 with labels",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture scale: min 2",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture scale: max 11",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture scale: max 1",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture scale: label too long",
+          "status": "passed"
+        },
+        {
+          "name": "formQuestionConfigIssues \u2014 the shared parity fixture unknown type",
+          "status": "passed"
+        },
+        {
+          "name": "FormQuestionSchema parses a question through its type entry and applies config defaults",
+          "status": "passed"
+        },
+        {
+          "name": "FormQuestionSchema refuses an unknown type, naming the known ones",
+          "status": "passed"
+        },
+        {
+          "name": "FormQuestionSchema reports a config problem under config",
+          "status": "passed"
+        },
+        {
+          "name": "FormQuestionSchema refuses a bad key",
+          "status": "passed"
+        },
+        {
+          "name": "FormSettingsSchema (\u00a73.3) defaults: per_member, humans, amend allowed, resume, 60 points",
+          "status": "passed"
+        },
+        {
+          "name": "FormSettingsSchema (\u00a73.3) is strict and bounded",
+          "status": "passed"
+        },
+        {
+          "name": "FormSpecSchema (forms.create input, \u00a76) accepts a full spec and fills defaults",
+          "status": "passed"
+        },
+        {
+          "name": "FormSpecSchema (forms.create input, \u00a76) refuses duplicate question keys and dangling sections",
+          "status": "passed"
+        },
+        {
+          "name": "FormAnswersSchema is a map of question key to an answer object or null",
+          "status": "passed"
+        },
+        {
+          "name": "answer equality multi_choice compares selections as a set",
+          "status": "passed"
+        },
+        {
+          "name": "answer equality others default to canonical deep-equal; absent equals only absent",
+          "status": "passed"
+        },
+        {
+          "name": "renderFormResponseText (\u00a77.2) renders key and value for every answer",
+          "status": "passed"
+        },
+        {
+          "name": "renderFormResponseText (\u00a77.2) a resubmission lists changed answers first, then the full set",
+          "status": "passed"
+        },
+        {
+          "name": "renderFormResponseText (\u00a77.2) says so when nothing changed, and marks unanswered questions",
+          "status": "passed"
+        },
+        {
+          "name": "form error codes in the closed taxonomy (\u00a76) map to their HTTP statuses",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/intent-title.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "automatic intent titles labels \"Hi, could you please help me fix the login bug in Safari? More detail follows.\" from intent",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles labels \"I would like you to add upload retries. Preserve the complete file.\" from intent",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles labels \"I'd like to review task access visibility\\nKeep all role details.\" from intent",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles labels \"## Please fix `upload_task.ts` retries.\\n\\nPreserve this paragraph.\" from intent",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles labels \"Compare [Vue](https://vuejs.org) and **React** for our next app\" from intent",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles labels \"Why is the terminal blank? It renders after resize.\" from intent",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles labels \"Fix the login bug in the new Safari version\" from intent",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles labels \"\u77ed\u3044\u4f1a\u8a71\u306e\u30bf\u30a4\u30c8\u30eb\u3092\u4f5c\u308b\u3002\u5b8c\u5168\u306a\u4f9d\u983c\u6587\u3092\u6b8b\u3059\" from intent",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles labels \"Ship it!\" from intent",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles bounds labels by words and Unicode characters, including long identifiers",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles uses an intentional fallback for \"\"",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles uses an intentional fallback for \"  \\n\\t \"",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles uses an intentional fallback for \"!!!\"",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles uses an intentional fallback for \"\ud83d\ude42\"",
+          "status": "passed"
+        },
+        {
+          "name": "automatic intent titles keeps short labels without rewriting the source",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/kind-alias.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "the design -> craft kind alias maps design to craft and passes everything else through",
+          "status": "passed"
+        },
+        {
+          "name": "the design -> craft kind alias every kind input accepts design and parses it as craft",
+          "status": "passed"
+        },
+        {
+          "name": "the design -> craft kind alias is deprecated with a removal date 90 days after the rename",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/launch-suggest.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "launch.suggest catalog row is a v1 POST command under the space",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestInputSchema accepts the minimal body and every optional field",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestInputSchema accepts the clientMutationId the facade injects when the command ledger is off",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestInputSchema takes rankForSuggestedTeammate as a boolean (Decision 7)",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestInputSchema is strict: an unknown key is refused, not ignored",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestInputSchema requires a non-empty groups array",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestInputSchema refuses a repeated group, which would ask and bill Jev twice",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestInputSchema refuses an unknown group and non-uuid ids",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestResultSchema names the teammate the strip was ranked for: a uuid or null, never absent (Decision 7)",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestResultSchema accepts every group status",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestResultSchema refuses a failure reason outside the JevFailure vocabulary",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestResultSchema keeps a ranked score on the 0..3 scale",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestResultSchema \u2014 the budget fill (design 01a0d348 \u00a710 Q5) carries why a row is unticked, in a closed vocabulary",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestResultSchema \u2014 the budget fill (design 01a0d348 \u00a710 Q5) requires promptBytes, default and the header on every ranked row",
+          "status": "passed"
+        },
+        {
+          "name": "LaunchSuggestResultSchema \u2014 the budget fill (design 01a0d348 \u00a710 Q5) says whether the launch renders <context_index>",
+          "status": "passed"
+        },
+        {
+          "name": "ExecutionSpawnInputSchema \u2014 contextBudgets, the per-launch override accepts any subset of the four budgets, and refuses one past 32 KiB or an unknown key",
+          "status": "passed"
+        },
+        {
+          "name": "ExecutionSpawnInputSchema \u2014 selection and jevRunId accepts selection and jevRunId, and a launch with neither",
+          "status": "passed"
+        },
+        {
+          "name": "ExecutionSpawnInputSchema \u2014 selection and jevRunId refuses selection together with memoryIds, and says why in words",
+          "status": "passed"
+        },
+        {
+          "name": "ExecutionSpawnInputSchema \u2014 selection and jevRunId bounds every group at one ceiling, SPAWN_SELECTION_GROUP_LIMIT (240)",
+          "status": "passed"
+        },
+        {
+          "name": "ExecutionSpawnInputSchema \u2014 selection and jevRunId makes every group optional, but refuses a selection naming none",
+          "status": "passed"
+        },
+        {
+          "name": "ExecutionSpawnInputSchema \u2014 selection and jevRunId is strict inside selection and wants uuids",
+          "status": "passed"
+        },
+        {
+          "name": "ExecutionSpawnInputSchema \u2014 selection and jevRunId keeps refusing selection together with the additive memoryIds, whichever groups it names",
+          "status": "passed"
+        },
+        {
+          "name": "ExecutionSpawnInputSchema \u2014 selection and jevRunId takes a closed, per-group selectionReasons enum, only for groups the selection omits",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/mcp-catalog.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "the launch catalog parses whole, with unique ids and logo slugs",
+          "status": "passed"
+        },
+        {
+          "name": "the launch catalog includes the launch providers and an extensible catalog beyond them",
+          "status": "passed"
+        },
+        {
+          "name": "the launch catalog separates Figma API credentials and identity from the approved remote MCP client",
+          "status": "passed"
+        },
+        {
+          "name": "the launch catalog serves the three Google cards as first-party, at the host's own identity URL",
+          "status": "passed"
+        },
+        {
+          "name": "the launch catalog keeps every remote definition inert, catalog-tagged and gate-closed",
+          "status": "passed"
+        },
+        {
+          "name": "the launch catalog refuses an entry whose definition contradicts it",
+          "status": "passed"
+        },
+        {
+          "name": "the launch catalog carries a preregistered client secret variable on the ENTRY, never in the definition",
+          "status": "passed"
+        },
+        {
+          "name": "the launch catalog gives every entry a server key the model can read",
+          "status": "passed"
+        },
+        {
+          "name": "the launch catalog requests provider scopes needed for repository writes and conversation creation",
+          "status": "passed"
+        },
+        {
+          "name": "the launch catalog accepts larger provider scope sets while retaining a finite bound",
+          "status": "passed"
+        },
+        {
+          "name": "what a member may request admits an inert https connector",
+          "status": "passed"
+        },
+        {
+          "name": "what a member may request refuses everything only an administrator may set",
+          "status": "passed"
+        },
+        {
+          "name": "what a member may request refuses a custom request that claims a catalog identity",
+          "status": "passed"
+        },
+        {
+          "name": "what a member may request answers a malformed URL with a validation failure, never a thrown TypeError",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/mcp-import.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "Claude configuration translates the global and per-project blocks together",
+          "status": "passed"
+        },
+        {
+          "name": "Claude configuration keeps every literal token out of every definition",
+          "status": "passed"
+        },
+        {
+          "name": "Claude configuration turns a bearer header into a declared slot and hands the value back out of band",
+          "status": "passed"
+        },
+        {
+          "name": "Claude configuration maps a known OAuth host with no credential of its own to an OAuth connector",
+          "status": "passed"
+        },
+        {
+          "name": "Claude configuration registers sse at the same URL and flags a private address",
+          "status": "passed"
+        },
+        {
+          "name": "Claude configuration declares one credential header and says which others it dropped",
+          "status": "passed"
+        },
+        {
+          "name": "Claude configuration carries a stdio command verbatim and marks it as code that needs trust",
+          "status": "passed"
+        },
+        {
+          "name": "Claude configuration declares a shell-expansion env slot without inventing a value for it",
+          "status": "passed"
+        },
+        {
+          "name": "Claude configuration reads a project .mcp.json through the same entry point",
+          "status": "passed"
+        },
+        {
+          "name": "Codex configuration reads only the mcp_servers tables out of a full config.toml",
+          "status": "passed"
+        },
+        {
+          "name": "Codex configuration keeps every literal token out of every definition",
+          "status": "passed"
+        },
+        {
+          "name": "Codex configuration declares the stdio env slot that carried the token",
+          "status": "passed"
+        },
+        {
+          "name": "Codex configuration turns bearer_token_env_var into a declared header with no value",
+          "status": "passed"
+        },
+        {
+          "name": "Codex configuration carries http_headers and the source\u2019s disabled state",
+          "status": "passed"
+        },
+        {
+          "name": "refusals and problems names a server it cannot represent instead of dropping it silently",
+          "status": "passed"
+        },
+        {
+          "name": "refusals and problems refuses a document with no server table at all",
+          "status": "passed"
+        },
+        {
+          "name": "refusals and problems folds harness names into legal connector names and keeps them unique",
+          "status": "passed"
+        },
+        {
+          "name": "refusals and problems drops a header or env name tm8 cannot declare",
+          "status": "passed"
+        },
+        {
+          "name": "refusals and problems matches a provider host only on a label boundary",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a credential flag followed by a value",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a credential flag in = form",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a fine-grained GitHub pat",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a docker env assignment",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a bare Slack token",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a bare Notion token",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a legacy Notion integration secret",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a bare Figma token",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a long high-entropy argument nobody labelled",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a credential flag whose name only hints at it",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path leaves the shapes a normal config uses alone",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path refuses a token in the URL path and keeps an ordinary path",
+          "status": "passed"
+        },
+        {
+          "name": "a literal credential in an argv or a URL path describes where the credential is without ever repeating it",
+          "status": "passed"
+        },
+        {
+          "name": "planning against what the space already has dedupes by endpoint and argv, not by name",
+          "status": "passed"
+        },
+        {
+          "name": "planning against what the space already has spots the same endpoint twice within one import",
+          "status": "passed"
+        },
+        {
+          "name": "planning against what the space already has renames a candidate whose name the Space already uses",
+          "status": "passed"
+        },
+        {
+          "name": "planning against what the space already has keys stdio connectors on the whole argv",
+          "status": "passed"
+        },
+        {
+          "name": "one shared decision step for the CLI and the UI skips and reports rather than refusing, and renames around an existing name",
+          "status": "passed"
+        },
+        {
+          "name": "one shared decision step for the CLI and the UI registers the local command once trust is given",
+          "status": "passed"
+        },
+        {
+          "name": "one shared decision step for the CLI and the UI honours the per-import ceiling instead of letting the Server refuse the batch",
+          "status": "passed"
+        },
+        {
+          "name": "the Codex TOML reader reads the value forms a config file uses",
+          "status": "passed"
+        },
+        {
+          "name": "the Codex TOML reader never reads a table header out of a string body",
+          "status": "passed"
+        },
+        {
+          "name": "the Codex TOML reader returns nothing for a config with no connectors, and refuses what it cannot parse",
+          "status": "passed"
+        },
+        {
+          "name": "the Codex TOML reader keeps an array of tables and a later sub-table apart",
+          "status": "passed"
+        },
+        {
+          "name": "detects the dialect from the text",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/mcp.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "MCP metadata boundary preserves standard provider tool metadata when recording connector health",
+          "status": "passed"
+        },
+        {
+          "name": "MCP metadata boundary admits a public definition and state",
+          "status": "passed"
+        },
+        {
+          "name": "MCP metadata boundary rejects literal secrets, reserved names and malformed transport combinations",
+          "status": "passed"
+        },
+        {
+          "name": "MCP metadata boundary requires declared API key destinations",
+          "status": "passed"
+        },
+        {
+          "name": "MCP metadata boundary keeps mcp outside launching-provider selection",
+          "status": "passed"
+        },
+        {
+          "name": "MCP metadata boundary preserves explicit empty selection and refuses duplicate servers",
+          "status": "passed"
+        },
+        {
+          "name": "MCP metadata boundary round-trips definition-change readiness as a public status",
+          "status": "passed"
+        },
+        {
+          "name": "validates OAuth denial and issuer-bound success callbacks",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) derives the effective key the way the database does",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) names bridge entries by server key, so the model reads mcp__gmail__\u2026",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) keeps the opaque name for a selection no resolver named",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) resolves a collision by ascending serverId, not by selection order",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) never hands a loser a name another connector asked for",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) refuses to name a bridge entry tm8, which is the launcher\u2019s own entry",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) truncates an over-long key to 32, and still separates two that differ past the cut",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) never leaves a truncated key, or a collision stem, ending in an underscore",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) refuses a key that would forge a tool prefix, in Zod and at naming time",
+          "status": "passed"
+        },
+        {
+          "name": "readable connector server keys (\u00a74.2, G8) rejects a malformed key rather than passing it into argv",
+          "status": "passed"
+        },
+        {
+          "name": "a connector tool as a real MCP server lists it accepts the spec-added fields and strips keys tm8 does not know",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/meta.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "meta.get catalog row is a v1 read at GET /v2/meta, open to every caller",
+          "status": "passed"
+        },
+        {
+          "name": "MetaGetResultSchema parses the five fields",
+          "status": "passed"
+        },
+        {
+          "name": "MetaGetResultSchema refuses a digest that is not lowercase hex SHA-256, and a missing field",
+          "status": "passed"
+        },
+        {
+          "name": "MetaGetResultSchema still parses the answer of a NEWER node: unknown fields and unknown operation names",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/orchestration.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "vocabulary pins the canonical set and every type maps to a registered edge, same direction",
+          "status": "passed"
+        },
+        {
+          "name": "vocabulary the orchestrator creates tasks and their outputs only; teammates, people and skills are confirmed by the human",
+          "status": "passed"
+        },
+        {
+          "name": "vocabulary orders flow by the DATA, not by the stored direction (consumes/depends_on rank dst first)",
+          "status": "passed"
+        },
+        {
+          "name": "vocabulary normalises spelling and folds aliases, reversing where the alias reads the other way",
+          "status": "passed"
+        },
+        {
+          "name": "reading nodes ref \u21d4 reference; spec kept alongside ref \u21d4 materialized",
+          "status": "passed"
+        },
+        {
+          "name": "graphEdgeKeys \u2014 stable across edits is src:dst:type, suffixing only true duplicates in array order",
+          "status": "passed"
+        },
+        {
+          "name": "graphEdgeKeys \u2014 stable across edits inserting an edge early re-keys nothing after it",
+          "status": "passed"
+        },
+        {
+          "name": "graphEdgeKeys \u2014 stable across edits a finding keeps naming the same edge after an unrelated insert",
+          "status": "passed"
+        },
+        {
+          "name": "applyGraphLinks \u2014 the materialize write-back sets ref on named nodes, keeps spec and every other member, touches nothing else",
+          "status": "passed"
+        },
+        {
+          "name": "applyGraphLinks \u2014 the materialize write-back keeps a key-less node addressable by pinning its derived key as id",
+          "status": "passed"
+        },
+        {
+          "name": "applyGraphLinks \u2014 the materialize write-back names unknown keys and non-entity-id values instead of guessing",
+          "status": "passed"
+        },
+        {
+          "name": "checkGraphCoherence a coherent plan has no findings",
+          "status": "passed"
+        },
+        {
+          "name": "checkGraphCoherence never throws on garbage \u2014 lean by law",
+          "status": "passed"
+        },
+        {
+          "name": "checkGraphCoherence reports every gap in a broken plan, errors first",
+          "status": "passed"
+        },
+        {
+          "name": "checkGraphCoherence a cycle through data flow counts too (produce \u2190 consume \u2190 depends)",
+          "status": "passed"
+        },
+        {
+          "name": "checkGraphCoherence nudges an alias toward the canonical sentence without calling it unknown",
+          "status": "passed"
+        },
+        {
+          "name": "checkGraphCoherence judges references only when their kind is known, and never flags their plan gaps",
+          "status": "passed"
+        },
+        {
+          "name": "checkGraphCoherence is deterministic and handles ~100 nodes well inside a read budget",
+          "status": "passed"
+        },
+        {
+          "name": "checkGraphCoherence survives a 2 000-deep chain without blowing the stack",
+          "status": "passed"
+        },
+        {
+          "name": "node mentions \u2014 one spelling for UI, prompt and transcript formats the composer link form and round-trips through both parsers, escapes included",
+          "status": "passed"
+        },
+        {
+          "name": "node mentions \u2014 one spelling for UI, prompt and transcript refuses what is not a node link",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/project-folder-upload.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "client-machine project folder upload contract names a distinct init / complete / abort lifecycle",
+          "status": "passed"
+        },
+        {
+          "name": "client-machine project folder upload contract accepts only relative POSIX manifest paths and permits empty files/directories",
+          "status": "passed"
+        },
+        {
+          "name": "client-machine project folder upload contract publishes bounded grants and a project/root confirmation",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/project-home.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "the home default for a project working directory turns a project name into one safe folder name",
+          "status": "passed"
+        },
+        {
+          "name": "the home default for a project working directory shows the default as ~/<dir>, or nothing when the name gives no folder",
+          "status": "passed"
+        },
+        {
+          "name": "the home default for a project working directory expands only a leading ~ or ~/",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/server-connections.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "ServerConnection schemas accepts the local named-route shape",
+          "status": "passed"
+        },
+        {
+          "name": "ServerConnection schemas rejects credentials, paths, uppercase names, and unknown fields",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/session-connector-accounts.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "additive launch connector metadata contract accepts old launch records without account metadata",
+          "status": "passed"
+        },
+        {
+          "name": "additive launch connector metadata contract accepts allowlisted account metadata and explained unavailable states",
+          "status": "passed"
+        },
+        {
+          "name": "additive launch connector metadata contract refuses an unexpected token field on account metadata",
+          "status": "passed"
+        },
+        {
+          "name": "additive launch connector metadata contract refuses an unexpected secret field on account metadata",
+          "status": "passed"
+        },
+        {
+          "name": "additive launch connector metadata contract refuses an unexpected refreshToken field on account metadata",
+          "status": "passed"
+        },
+        {
+          "name": "additive launch connector metadata contract refuses an unexpected keyHint field on account metadata",
+          "status": "passed"
+        },
+        {
+          "name": "additive launch connector metadata contract refuses an unexpected fingerprint field on account metadata",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/story-node-counts.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "StoryNode.counts is optional: a node from an older server or a fixture carries none",
+          "status": "passed"
+        },
+        {
+          "name": "StoryNode.counts accepts non-negative integer tallies",
+          "status": "passed"
+        },
+        {
+          "name": "StoryNode.counts rejects {\"messages\":-1,\"pendingAttention\":0}",
+          "status": "passed"
+        },
+        {
+          "name": "StoryNode.counts rejects {\"messages\":1.5,\"pendingAttention\":0}",
+          "status": "passed"
+        },
+        {
+          "name": "StoryNode.counts rejects {\"messages\":1}",
+          "status": "passed"
+        },
+        {
+          "name": "StoryNode.counts rejects {\"messages\":1,\"pendingAttention\":0,\"extra\":1}",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/style-css.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "decodeCssEscapes decodes hex escapes (with their optional trailing space) and char escapes",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 kept, scoped and re-emitted prefixes every selector with .cv2-root and re-emits canonically",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 kept, scoped and re-emitted leaves an already-scoped selector alone",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 kept, scoped and re-emitted keeps @media and @supports, scoped inside",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 kept, scoped and re-emitted keeps allowed functions and !important",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 kept, scoped and re-emitted keeps empty content, a colour background and font smoothing",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 kept, scoped and re-emitted ignores comments, including ones holding braces",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 kept, scoped and re-emitted is idempotent on its own output",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops plain url()",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops url() spelt with a hex escape",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops url() spelt with a spaced hex escape",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops image-set()",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops attr()",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops expression()",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops javascript:",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a function outside the allow-list",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops var() of a non-token",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops position",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops z-index",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops transform",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops display",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops pointer-events",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops filter",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops cursor",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops other -webkit-*",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops custom properties (they belong in vars)",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops content with text",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a background image via keywords",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops quotes outside fonts and content",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching body",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching html",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching :root",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching dialog",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching [data-shell]",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching .auth-*",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching .account-menu",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching a sibling of the app root",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching an escaped brace in a selector",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a selector reaching too many compounds",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops the at-rule @import",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops the at-rule @import spelt with an escape",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops the at-rule @font-face",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops the at-rule @keyframes",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops the at-rule @namespace",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops a rule with nested rules inside it",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops the whole field when it does not parse",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused drops the whole field over 16 KiB",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused never lets markup through",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused keeps the good declarations of a rule and drops the bad ones",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused caps rules at 200 and declarations at 20",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeStyleCss \u2014 refused treats empty, null and non-string input as absent",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/style.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "resolveStyle \u2014 fixed point on the built-ins 'builtin:atelier-light' resolves to its own table with no warnings",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 fixed point on the built-ins 'builtin:atelier-dark' resolves to its own table with no warnings",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 fixed point on the built-ins every built-in carries every registry key and nothing else",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 fixed point on the built-ins uses BUILTIN_STYLES and STYLE_REGISTRY by default",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 overlay and per-key validation overlays a set key and leaves every other key at the foundation",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 overlay and per-key validation drops an unknown key with an unknown-key warning",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 overlay and per-key validation keeps the foundation value for an invalid value and warns",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 overlay and per-key validation refuses url() and friends in any value, including through a colour function",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 overlay and per-key validation clamps out-of-range values, warns, and reports them in clamped",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 overlay and per-key validation accepts each kind in its grammar",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 overlay and per-key validation refuses a value of the wrong kind",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 alias one hop keeps a valid alias as var() in the sheet and resolves it for xterm",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 alias one hop derives from an aliased brand and paper",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 alias one hop treats the foundation's own var() values the same way (dark --pn-x-hairline-soft)",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 alias one hop does not chain two hops, regardless of key order",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 derived values derives --pn-brand-rgb from --pn-brand",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 derived values derives darkish from the resolved paper, not the foundation",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 always-dark ramp is the dark built-in exactly, from either built-in",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 always-dark ramp takes the sibling for surface keys and the style for everything else",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 always-dark ramp is null when --pn-term-chrome is follow",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 xterm mapping maps the built-in to today's terminal: palette from --pn-x-term-*, options from --pn-term-*",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 xterm mapping a numeric font size overrides the device",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 css, lint, hash, robustness sanitizes css into the resolved output",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 css, lint, hash, robustness warns on low contrast and never refuses",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 css, lint, hash, robustness hash is sha256:, stable, and moves with any resolved change",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 css, lint, hash, robustness ignores how the document reached the same output",
+          "status": "passed"
+        },
+        {
+          "name": "resolveStyle \u2014 css, lint, hash, robustness falls back to a built-in for an unknown foundation and never throws on nonsense",
+          "status": "passed"
+        },
+        {
+          "name": "normalizeStyleDoc \u2014 the stored form stores clamped values, drops unknown and invalid keys, sanitizes css",
+          "status": "passed"
+        },
+        {
+          "name": "normalizeStyleDoc \u2014 the stored form keeps an alias as written (resolve resolves it)",
+          "status": "passed"
+        },
+        {
+          "name": "normalizeStyleDoc \u2014 the stored form is idempotent",
+          "status": "passed"
+        },
+        {
+          "name": "refs parses and formats every kind, round-trip",
+          "status": "passed"
+        },
+        {
+          "name": "refs rejects anything else",
+          "status": "passed"
+        },
+        {
+          "name": "StyleDocSchema (\u00a78.1) accepts a minimal document and defaults css to null",
+          "status": "passed"
+        },
+        {
+          "name": "StyleDocSchema (\u00a78.1) keeps unknown but well-formed keys (resolve drops them, \u00a710.4)",
+          "status": "passed"
+        },
+        {
+          "name": "StyleDocSchema (\u00a78.1) rejects a newer schemaVersion",
+          "status": "passed"
+        },
+        {
+          "name": "StyleDocSchema (\u00a78.1) rejects an unknown built-in",
+          "status": "passed"
+        },
+        {
+          "name": "StyleDocSchema (\u00a78.1) rejects a user style as foundation",
+          "status": "passed"
+        },
+        {
+          "name": "StyleDocSchema (\u00a78.1) rejects a non --pn key",
+          "status": "passed"
+        },
+        {
+          "name": "StyleDocSchema (\u00a78.1) rejects layers (the Phase 1 shape)",
+          "status": "passed"
+        },
+        {
+          "name": "StyleDocSchema (\u00a78.1) rejects css over 16 KiB",
+          "status": "passed"
+        },
+        {
+          "name": "StyleDocSchema (\u00a78.1) rejects more than 200 vars",
+          "status": "passed"
+        },
+        {
+          "name": "exportStyle json/set is the document as stored",
+          "status": "passed"
+        },
+        {
+          "name": "exportStyle json/all is the full resolved table",
+          "status": "passed"
+        },
+        {
+          "name": "exportStyle css carries the foundation marker, the vars block and the css",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle round-trips a stored document through exportStyle (css)",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle round-trips a stored document through exportStyle (json)",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle imports an all-keys export to a document that resolves identically",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle defaults css without the marker to Atelier Light",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle normalizes what it imports: clamps, drops, sanitizes",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle never throws on garbage",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle rejects a document from a newer schema",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle always yields a StyleDocSchema-valid document (css export)",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle always yields a StyleDocSchema-valid document (json export)",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle always yields a StyleDocSchema-valid document (bad keys)",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle always yields a StyleDocSchema-valid document (hostile css)",
+          "status": "passed"
+        },
+        {
+          "name": "importStyle always yields a StyleDocSchema-valid document (garbage)",
+          "status": "passed"
+        },
+        {
+          "name": "styleSheetText claims light roots in light and dark roots in dark, always-dark rule second",
+          "status": "passed"
+        },
+        {
+          "name": "styleSheetText declares every key, and emits one rule when chrome follows",
+          "status": "passed"
+        },
+        {
+          "name": "migrateStyleDoc is the identity at v1",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/tool-starters.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "TOOL_STARTERS is exactly what examples/tools holds, byte for byte",
+          "status": "passed"
+        },
+        {
+          "name": "TOOL_STARTERS includes every example directory, and the four the design names",
+          "status": "passed"
+        },
+        {
+          "name": "TOOL_STARTERS reads the source of the runtime it declares",
+          "status": "passed"
+        },
+        {
+          "name": "TOOL_STARTERS gives every starter a valid definition and a selection header",
+          "status": "passed"
+        },
+        {
+          "name": "TOOL_STARTERS hands out definitions that share nothing with the module data",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/tools.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "stored tool interface admits the tool kind and both terminal session kinds",
+          "status": "passed"
+        },
+        {
+          "name": "stored tool interface rejects literal secret defaults and undeclared fields",
+          "status": "passed"
+        },
+        {
+          "name": "stored tool interface rejects reserved and ambiguous environment and flag mappings",
+          "status": "passed"
+        },
+        {
+          "name": "stored tool interface refuses inputs that overwrite runtime control variables",
+          "status": "passed"
+        },
+        {
+          "name": "stored tool interface enforces numeric and enum defaults and values",
+          "status": "passed"
+        },
+        {
+          "name": "stored tool interface measures source bytes and bounds the number of declared inputs",
+          "status": "passed"
+        },
+        {
+          "name": "stored tool interface binds a credential reference or receives a new secret with exactly one form",
+          "status": "passed"
+        },
+        {
+          "name": "stored tool interface defaults CLI and agent launches to closing the PTY and preserves a UI override",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/upload-recovery.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "replay-safe upload recovery uses bounded exponential backoff and the same operation",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery stops after four attempts and preserves the original failure",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery does not retry permanent invalid_input even if flagged",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery does not retry permanent forbidden even if flagged",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery does not retry permanent unauthenticated even if flagged",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery does not retry permanent payload_too_large even if flagged",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery does not retry permanent limit_exceeded even if flagged",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery does not retry permanent version_conflict even if flagged",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery respects server Retry-After and pauses when the wait exceeds its budget",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery cancels backoff without another attempt",
+          "status": "passed"
+        },
+        {
+          "name": "replay-safe upload recovery keeps unknown errors and explicit non-retryable refusals out of recovery",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/vault.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "the vault operation table has 40 reserved operations, uniquely named and mounted under /v2/vault",
+          "status": "passed"
+        },
+        {
+          "name": "the vault operation table has no reveal, export or decrypt door (R1)",
+          "status": "passed"
+        },
+        {
+          "name": "the vault operation table puts every non-member door behind a human session",
+          "status": "passed"
+        },
+        {
+          "name": "the vault operation table needs a step-up for every owner_step_up door, and every step-up action takes a proof",
+          "status": "passed"
+        },
+        {
+          "name": "the vault operation table maps every operation to exactly one input and one output schema",
+          "status": "passed"
+        },
+        {
+          "name": "the vault operation table never repeats a path parameter in the body",
+          "status": "passed"
+        },
+        {
+          "name": "vault outputs carry no secret value (acceptance test 1, contract half) has no free-text field under a secret-sounding name, outside the two reviewed exceptions",
+          "status": "passed"
+        },
+        {
+          "name": "vault outputs carry no secret value (acceptance test 1, contract half) has no free-text output field that is missing from the reviewed inventory",
+          "status": "passed"
+        },
+        {
+          "name": "vault outputs carry no secret value (acceptance test 1, contract half) rejects a smuggled field: every output object is strict",
+          "status": "passed"
+        },
+        {
+          "name": "vault outputs carry no secret value (acceptance test 1, contract half) refuses an item view that carries a password",
+          "status": "passed"
+        },
+        {
+          "name": "vault inputs are strict everywhere",
+          "status": "passed"
+        },
+        {
+          "name": "vault inputs never transform a value in a step-up action, so a bound assertion cannot drift",
+          "status": "passed"
+        },
+        {
+          "name": "vault inputs refuse surrounding whitespace in a step-up label rather than trimming it",
+          "status": "passed"
+        },
+        {
+          "name": "vault inputs take exactly one passkey-registration authorization",
+          "status": "passed"
+        },
+        {
+          "name": "vault inputs need a step-up to approve, but not to deny",
+          "status": "passed"
+        },
+        {
+          "name": "vault inputs tie itemId to replace-captures only",
+          "status": "passed"
+        },
+        {
+          "name": "vault inputs refuse an actorId or workSessionId in every vault body (no acting as someone else)",
+          "status": "passed"
+        },
+        {
+          "name": "the capture envelope matches packages/vault capture/seal.ts byte lengths accepts a real P-256 capture public key and refuses one that carries a private scalar",
+          "status": "passed"
+        },
+        {
+          "name": "the capture envelope matches packages/vault capture/seal.ts byte lengths accepts the smallest well-formed envelope and refuses a short ephemeral key",
+          "status": "passed"
+        },
+        {
+          "name": "vaultStepUpBoundParams drops the proof and the mutation id, and namespaces path params",
+          "status": "passed"
+        },
+        {
+          "name": "vaultStepUpBoundParams refuses a body key that would shadow a path parameter",
+          "status": "passed"
+        },
+        {
+          "name": "error reasons are unique and include the v1 spend-off reason",
+          "status": "passed"
+        },
+        {
+          "name": "vault labels people read (review addendum 2, C6) refuses controls, separators, bidi embeddings, overrides and isolates, tag characters and lone surrogates",
+          "status": "passed"
+        },
+        {
+          "name": "vault labels people read (review addendum 2, C6) refuses text hidden in tag characters, and records that subdivision flags are refused with it",
+          "status": "passed"
+        },
+        {
+          "name": "vault labels people read (review addendum 2, C6) accepts the neighbours of every refused range, direction marks, joiners, pairs and non-Latin scripts",
+          "status": "passed"
+        },
+        {
+          "name": "vault labels people read (review addendum 2, C6) spells its pattern in ASCII only, with the flags the capture page copies",
+          "status": "passed"
+        },
+        {
+          "name": "vault labels people read (review addendum 2, C6) applies to every input that names an item, a capture link, a passkey or an import row",
+          "status": "passed"
+        },
+        {
+          "name": "vault labels people read (review addendum 2, C6) caps one import commit at VAULT_MAX_IMPORT_ITEMS rows",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/w1-amendment.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "W1 adopted catalog target adds exactly A01-A21 in dossier order with exact bindings and kinds",
+          "status": "passed"
+        },
+        {
+          "name": "W1 adopted catalog target reconciles the additive 156-row target without changing reserved honesty",
+          "status": "passed"
+        },
+        {
+          "name": "Session-resume amendment (2026-07-31) \u2014 one row inside the execution family adds exactly execution.resume, bound to the entity-command shape, beside its family",
+          "status": "passed"
+        },
+        {
+          "name": "Voice channels amendment (2026-07-31 plan) \u2014 additive, does not touch the W1 tail adds exactly voice.token.create ahead of the frozen A01-A21 tail",
+          "status": "passed"
+        },
+        {
+          "name": "Artifacts amendment (TM8-ARTIFACTS-DESIGN \u00a78.1) \u2014 six contiguous rows appends exactly the six artifact operations after the A01-A21 tail",
+          "status": "passed"
+        },
+        {
+          "name": "W1 frozen-row schema amendments adds project, interaction_profile, and (voice plan) voice_channel to the core-kind registry",
+          "status": "passed"
+        },
+        {
+          "name": "W1 frozen-row schema amendments accepts canonical message batches and normalizes deprecated anchorId",
+          "status": "passed"
+        },
+        {
+          "name": "W1 frozen-row schema amendments accepts a server-routed session reply and refuses caller-supplied reply routing",
+          "status": "passed"
+        },
+        {
+          "name": "W1 frozen-row schema amendments requires a declared conversation origin to belong to the message batch",
+          "status": "passed"
+        },
+        {
+          "name": "W1 frozen-row schema amendments accepts the scratch/profile spawn delta and rejects drift",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/w1-strict-schemas.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "W1 strict additive command and query schemas enforces the exact menu/default-channel shapes and bounds",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict additive command and query schemas enforces exact project, handoff, attachment, feed, and context inputs",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict additive command and query schemas requires command mutation identities but keeps preview as a mutation-free POST read",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict additive command and query schemas pins only concrete feed scopes and explicit-only provider capture",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict additive command and query schemas admits the safe work-session Chat projection without exposing agent policy",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict additive command and query schemas uses the shared Space settings revision for A20 input and result",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict frozen-row amendments adds atomic initial connections and a flat typed connection query",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict frozen-row amendments requires optimistic versions for edit/delete and exact attachment targets on upload completion",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict frozen-row amendments adds optional explicit project IDs to PR/commit linking",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict frozen-row amendments uses discriminated inbox recipients without allowing reads to mutate",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict frozen-row amendments keeps all new result envelopes strict",
+          "status": "passed"
+        },
+        {
+          "name": "W1 strict frozen-row amendments rejects unknown keys in nested menu/profile/inbox object arms",
+          "status": "passed"
+        },
+        {
+          "name": "W1 closed errors and durable events admits the dossier conflict code and strict typed details",
+          "status": "passed"
+        },
+        {
+          "name": "W1 closed errors and durable events keeps ErrorDetails.reason open while closing the approved new reason registry",
+          "status": "passed"
+        },
+        {
+          "name": "W1 closed errors and durable events validates strict A20 default-update events with the durable Space envelope",
+          "status": "passed"
+        },
+        {
+          "name": "W1 closed errors and durable events accepts every adopted durable event variant and rejects envelope drift",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/workspace-file-tabs.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "workspace.files.open opens a kept file tab right after the active tab and activates it",
+          "status": "passed"
+        },
+        {
+          "name": "workspace.files.open a preview open replaces the one preview tab; a kept tab is never replaced",
+          "status": "passed"
+        },
+        {
+          "name": "workspace.files.open a keep open of the previewed file pins it; the next preview then opens a new tab",
+          "status": "passed"
+        },
+        {
+          "name": "workspace.files.open re-opening an open file focuses the existing tab (a preview open never un-pins it)",
+          "status": "passed"
+        },
+        {
+          "name": "workspace.files.open keys tabs on (project, path): the same path in two projects is two tabs",
+          "status": "passed"
+        },
+        {
+          "name": "workspace.files.open file tabs are visible under every scope",
+          "status": "passed"
+        },
+        {
+          "name": "workspace.files.open closes and moves like any tab",
+          "status": "passed"
+        },
+        {
+          "name": "workspace.files.open rejects malformed args",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeWorkspaceState file tabs keeps a valid file tab, coercing preview to a boolean",
+          "status": "passed"
+        },
+        {
+          "name": "sanitizeWorkspaceState file tabs drops a file tab missing its projectId or path, or with a bad path",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/workspace-rail-lifted.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "workspace.rail.set lifted stores lifted with the pins, de-duplicated, and keeps it across other patches",
+          "status": "passed"
+        },
+        {
+          "name": "workspace.rail.set lifted rejects a lifted that is not a list of kind ids",
+          "status": "passed"
+        },
+        {
+          "name": "workspace.rail.set lifted survives the stored-state sanitizer; an old stored rail without it stays without it",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "file": "packages/contract/test/workspace-remote-commands.test.ts",
+      "status": "passed",
+      "tests": [
+        {
+          "name": "workspace remote commands every command is remote-nameable or remote-forbidden",
+          "status": "passed"
+        },
+        {
+          "name": "workspace remote commands names nothing the workspace does not know",
+          "status": "passed"
+        },
+        {
+          "name": "workspace remote commands workspace.command accepts workspace.files.open",
+          "status": "passed"
+        },
+        {
+          "name": "workspace remote commands an agent workspace.files.open opens a kept tab, then focuses it",
+          "status": "passed"
+        },
+        {
+          "name": "workspace remote commands workspace.rail.set stays the human\u2019s: not nameable, and refused from remote",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "reviewedProductTarget": "28ceb0d798bb1157264c373c082db776c4ae3ab6"
+}
