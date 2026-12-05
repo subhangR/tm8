@@ -24,6 +24,8 @@ export const BRIDGE_VERBS = [
   'split', 'invite',
   // Bridges R (416, D29): a proposal, accepted only in tm8.
   'remember',
+  // 448: the ask ledger and its reminders.
+  'asks', 'done', 'drop', 'later', 'reminders',
 ] as const;
 export type BridgeVerb = (typeof BRIDGE_VERBS)[number];
 
@@ -43,6 +45,7 @@ const ALIASES: Readonly<Record<string, BridgeVerb>> = {
   '?': 'help', commands: 'help',
   group: 'split', newgroup: 'split',
   add: 'invite',
+  open: 'asks', pending: 'asks', snooze: 'later',
 };
 
 /** Options inline on a `/work` line (§4.3). `x<n>` is recognised and refused (Q5). */
@@ -286,4 +289,43 @@ export function parseSplit(args: string, body: readonly string[]): { name: strin
   const name = stripTail(at >= 0 ? args.slice(0, at) : args).replace(/^["“']|["”']$/g, '').trim();
   const peopleText = [at >= 0 ? args.slice(at).replace(/^\s+with\s+/i, '') : '', ...body].join('\n');
   return { name, people: parsePeople(peopleText) };
+}
+
+/** `/done 3`, `/drop 2 5`, `/done #3, #4` → [3] / [2, 5] / [3, 4]; null when unreadable. */
+export function parseItemNumbers(text: string): number[] | null {
+  const t = stripTail(text).trim();
+  if (t === '' || !/^(#?\d{1,5}[\s,]*)+$/.test(t)) return null;
+  const nos = [...new Set([...t.matchAll(/\d{1,5}/g)].map(m => Number(m[0])))].filter(n => n > 0);
+  return nos.length > 0 && nos.length <= 20 ? nos : null;
+}
+
+/** `/later 3 2h` → { nos: [3], ms }; null when unreadable. */
+export function parseLater(text: string): { nos: number[]; ms: number } | null {
+  const t = stripTail(text).trim();
+  const m = /^((?:#?\d{1,5}[\s,]*)+?)\s+(\S+(?:\s*\S+)?)$/.exec(t);
+  if (!m) return null;
+  const nos = parseItemNumbers(m[1]!);
+  const ms = parseDuration(m[2]!);
+  return nos && ms !== null ? { nos, ms } : null;
+}
+
+/** `/reminders`, `/reminders on`, `/reminders off`, `/reminders every 5m`. */
+export type RemindersArg =
+  | { kind: 'show' }
+  | { kind: 'on' }
+  | { kind: 'off' }
+  | { kind: 'every'; minutes: number };
+
+export function parseReminders(text: string): RemindersArg | null {
+  const t = stripTail(text).toLowerCase().trim();
+  if (t === '' || t === 'status') return { kind: 'show' };
+  if (t === 'on' || t === 'enable') return { kind: 'on' };
+  if (t === 'off' || t === 'disable' || t === 'stop') return { kind: 'off' };
+  const every = /^every\s+(.+)$/.exec(t);
+  if (every) {
+    const ms = parseDuration(every[1]!);
+    if (ms === null || ms < 5 * 60_000) return null;
+    return { kind: 'every', minutes: Math.round(ms / 60_000) };
+  }
+  return null;
 }
