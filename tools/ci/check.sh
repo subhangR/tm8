@@ -89,8 +89,6 @@ TSC_PROJECTS=(
   # and a project absent from this list is a dist CI never builds — every
   # cli integration suite then dies at server start, masking real reds.
   packages/mcp
-  packages/browse
-  packages/browse-chat
   packages/server
   packages/execution
   packages/cli
@@ -98,8 +96,6 @@ TSC_PROJECTS=(
 )
 UI_PROJECT=packages/tm8-ui
 TEST_PACKAGES=(
-  packages/browse
-  packages/browse-chat
   packages/integrations
   packages/contract
   # packages/jev is the Launch Advisor's Jev client (wire, client, rank, model,
@@ -229,7 +225,7 @@ run_tests() {
   # bun appends script args to the script's LAST command, so tools/conformance's
   # `check:generated && vitest run ...` hands them to vitest, not check:generated.
   local args=("${TEST_ARGS[@]+"${TEST_ARGS[@]}"}")
-  if [ -n "${VITEST_JSON_DIR:-}" ] && [[ "$(test_script_of "$pkg")" == *vitest* ]]; then
+  if [ -n "${VITEST_JSON_DIR:-}" ]; then
     local report="$VITEST_JSON_DIR/${pkg//\//-}${SHARD:+.shard-${SHARD/\//-}}.json"
     args+=(--reporter=default --reporter=json "--outputFile.json=$report")
   fi
@@ -387,11 +383,7 @@ for project in "${TSC_PROJECTS[@]}"; do
     skip_or_fail "typecheck:$project" "typecheck $project" "no tsconfig.json yet"
     continue
   fi
-  if [ "$project" = packages/browse-chat ]; then
-    run_stage "typecheck $project" ./node_modules/.bin/tsc -b "$project/tsconfig.build.json"
-  else
-    run_stage "typecheck $project" ./node_modules/.bin/tsc -b "$project"
-  fi
+  run_stage "typecheck $project" ./node_modules/.bin/tsc -b "$project"
 done
 
 # THE UI — the only UI package in this repo since 2026-09-15, when the Astryx

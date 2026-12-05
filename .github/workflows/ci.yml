@@ -156,7 +156,7 @@ jobs:
       - name: Typecheck
         run: >-
           bash tools/ci/check.sh --only
-          typecheck:packages/contract,typecheck:packages/prompt,typecheck:packages/pty-protocol,typecheck:packages/jev,typecheck:packages/mcp,typecheck:packages/browse,typecheck:packages/browse-chat,typecheck:packages/server,typecheck:packages/execution,typecheck:packages/cli,typecheck:tools/conformance,typecheck:packages/tm8-ui
+          typecheck:packages/contract,typecheck:packages/prompt,typecheck:packages/pty-protocol,typecheck:packages/jev,typecheck:packages/mcp,typecheck:packages/server,typecheck:packages/execution,typecheck:packages/cli,typecheck:tools/conformance,typecheck:packages/tm8-ui
 
   test-server:
     name: test-server (${{ matrix.shard }}/4)
@@ -313,14 +313,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/tm8-setup
-      # Builds: packages/contract, packages/jev, tools/conformance; browser suites use source imports. mcp, prompt and
+      # Builds: packages/contract, packages/jev, tools/conformance. mcp, prompt and
       # pty-protocol are src-only suites (CI split W3): mcp's tests need only the contract
       # dist built here; prompt's and pty-protocol's import no workspace package. All three
       # are typechecked in the typecheck job.
       - name: Gate
         run: >-
           bash tools/ci/check.sh --only
-          typecheck:packages/integrations,typecheck:packages/contract,typecheck:packages/jev,typecheck:tools/conformance,test:packages/integrations,test:packages/contract,test:packages/jev,test:tools/conformance,test:packages/mcp,test:packages/browse,test:packages/browse-chat,test:packages/prompt,test:packages/pty-protocol
+          typecheck:packages/integrations,typecheck:packages/contract,typecheck:packages/jev,typecheck:tools/conformance,test:packages/integrations,test:packages/contract,test:packages/jev,test:tools/conformance,test:packages/mcp,test:packages/prompt,test:packages/pty-protocol
       - uses: actions/upload-artifact@v4
         if: always()
         with:
