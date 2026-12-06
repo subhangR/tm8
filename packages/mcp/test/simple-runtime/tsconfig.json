@@ -1,0 +1,5 @@
+{
+  "extends":"../../../../tsconfig.base.json",
+  "compilerOptions":{"rootDir":"../../../..","noEmit":true,"composite":false,"types":["node"],"lib":["ES2022","DOM","DOM.Iterable"]},
+  "include":["../../src/browser/simple-runtime.ts","../browser-simple-runtime.test.ts"]
+}

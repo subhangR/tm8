@@ -3,9 +3,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 export type ChannelConfig = {
+  /** Per-channel timed reminders; requests arm immediately when this feature is enabled. */
+  timedReminders?: Partial<TimedReminderConfig>
   /** Short stable id, used in names (`<id>-main`) and the envelope. */
   id: string
-  /** The chat JID we send to: a group (`…@g.us`) or our own number for the self chat. */
+  /** The chat JID we send to: a configured group (`…@g.us`) or 1:1 (`…@s.whatsapp.net`). */
   jid: string
   /** Other JIDs the same chat arrives under (the self chat also arrives as our LID). */
   altJids?: string[]
@@ -47,7 +49,16 @@ export type ChannelTm8Override = { spaceId?: string; tokenFile?: string; default
 /** A channel's effective tm8 settings: its own `tm8` block over the global one. */
 export type ChannelTm8 = { spaceId: string; tokenFile: string; defaultTeammate: string; defaultModel: string }
 
+export type TimedReminderConfig = {
+  enabled: boolean
+  followUps?: { enabled: boolean; reconfirmAfterDays?: number; quietStart?: number; quietEnd?: number }
+  timezone: string
+  /** Sender PN or LID → IANA timezone. Explicit per-user overrides. */
+  userTimezones: Record<string, string>
+}
+
 export type Config = {
+  timedReminders: TimedReminderConfig
   pairingPhone?: string
   ownerJids: string[]
   /**
@@ -109,6 +120,7 @@ export type TranscriptionConfig = {
 }
 
 export const DEFAULTS: Omit<Config, 'channels' | 'ownerJids' | 'trustedSenders'> = {
+  timedReminders: { enabled: false, timezone: 'auto', userTimezones: {} },
   handle: 'tm8',
   http: { host: '127.0.0.1', port: 8787, publicUrl: 'http://127.0.0.1:8787' },
   tm8: {
@@ -211,10 +223,12 @@ export function parseConfig(raw: any, root: string): Config {
     media: { ...DEFAULTS.media, ...raw?.media },
     transcription: { ...DEFAULTS.transcription, ...raw?.transcription },
     forms: { ...DEFAULTS.forms, ...raw?.forms },
+    timedReminders: { ...DEFAULTS.timedReminders, ...raw?.timedReminders, userTimezones: raw?.timedReminders?.userTimezones ?? {} },
     ownerJids: raw?.ownerJids ?? [],
     trustedSenders: checkTrustedSenders(raw?.trustedSenders, 'trustedSenders'),
     channels: raw?.channels ?? [],
   }
+  checkTimedReminders(cfg.timedReminders, 'timedReminders')
   if (!raw?.http?.publicUrl) cfg.http.publicUrl = `http://${cfg.http.host}:${cfg.http.port}`
   cfg.tm8.tokenFile = path.resolve(root, cfg.tm8.tokenFile)
   if (!Number.isFinite(cfg.forms.submitDelaySeconds) || cfg.forms.submitDelaySeconds < 0 || cfg.forms.submitDelaySeconds > 3600) {
@@ -239,9 +253,7 @@ export function parseConfig(raw: any, root: string): Config {
     if (seen.has(ch.id)) throw new Error(`duplicate channel id ${ch.id}`)
     seen.add(ch.id)
     if (!/@(g\.us|s\.whatsapp\.net)$/.test(ch.jid)) throw new Error(`channel ${ch.id}: jid must be a group or a user JID`)
-    if (!ch.jid.endsWith('@g.us') && !cfg.ownerJids.includes(ch.jid)) {
-      throw new Error(`channel ${ch.id}: a non-group channel must be our own number (the self chat)`)
-    }
+    if (ch.timedReminders !== undefined) checkTimedReminders({ ...cfg.timedReminders, ...ch.timedReminders }, `channel ${ch.id}: timedReminders`)
     if (ch.trustedSenders !== undefined) ch.trustedSenders = checkTrustedSenders(ch.trustedSenders, `channel ${ch.id}: trustedSenders`)
     checkChannelTm8(ch, root)
     checkStyle(ch)
@@ -286,4 +298,30 @@ export function trustedSenders(cfg: Config, ch: ChannelConfig): Set<string> {
     else out.add(s)
   }
   return out
+}
+
+function checkTimedReminders(v: TimedReminderConfig, where: string) {
+  if (typeof v.enabled !== 'boolean') throw new Error(`${where}.enabled must be boolean`)
+  const checkZone = (zone: unknown) => {
+    if (typeof zone !== 'string' || !zone) throw new Error(`${where}: expected an IANA timezone`)
+    try { new Intl.DateTimeFormat('en', { timeZone: zone }).format() }
+    catch { throw new Error(`${where}: invalid timezone ${zone}`) }
+  }
+  if (v.timezone !== 'auto') checkZone(v.timezone)
+  if (v.followUps !== undefined) {
+    if (!v.followUps || typeof v.followUps.enabled !== 'boolean') throw new Error(`${where}.followUps.enabled must be boolean`)
+    for (const [key, value] of Object.entries(v.followUps)) {
+      if (key === 'enabled') continue
+      if (!['reconfirmAfterDays', 'quietStart', 'quietEnd'].includes(key) || !Number.isInteger(value) || Number(value) < 0 || Number(value) > (key === 'reconfirmAfterDays' ? 3650 : 23)) throw new Error(`${where}.followUps.${key} is invalid`)
+    }
+  }
+  if (!v.userTimezones || typeof v.userTimezones !== 'object' || Array.isArray(v.userTimezones)) throw new Error(`${where}.userTimezones must map sender JIDs to zones`)
+  for (const [jid, zone] of Object.entries(v.userTimezones)) {
+    if (!SENDER_JID_RE.test(jid)) throw new Error(`${where}: invalid sender JID`)
+    checkZone(zone)
+  }
+}
+
+export function timedReminderConfig(cfg: Config, ch: ChannelConfig): TimedReminderConfig {
+  return { ...cfg.timedReminders, ...ch.timedReminders }
 }

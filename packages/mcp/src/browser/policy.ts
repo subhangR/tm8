@@ -1,3 +1,4 @@
+import { BlockList, isIP } from 'node:net';
 /**
  * Per-task browser policy: which hosts the browser may reach, whether it may share cookies,
  * and where its evidence (step screenshots + action log) goes.
@@ -19,6 +20,8 @@ export interface BrowserTaskPolicy {
    * list both to allow both). Lowercase DNS names; no scheme, port, path or IP literal.
    */
   allowedHosts: string[];
+  /** Trusted SIMPLE-mode public web capability; never a model tool argument. */
+  publicWeb?: boolean;
   /**
    * Cookies/logins from an earlier run. Off by default: every task starts with an empty
    * profile. When the user opts in this is the path of a Playwright storage-state file.
@@ -37,7 +40,7 @@ export function normalisePolicy(input: BrowserTaskPolicy): BrowserTaskPolicy {
   if (!input.taskId || !/^[0-9a-zA-Z-]{8,64}$/.test(input.taskId)) {
     throw new PolicyError('policy.taskId must be a tm8 task id');
   }
-  if (!Array.isArray(input.allowedHosts) || input.allowedHosts.length === 0) {
+  if (!Array.isArray(input.allowedHosts) || (input.allowedHosts.length === 0 && input.publicWeb !== true)) {
     throw new PolicyError('policy.allowedHosts must list at least one host; there is no allow-all');
   }
   const allowedHosts = input.allowedHosts.map((raw) => {
@@ -76,6 +79,10 @@ export function checkUrl(url: string, policy: BrowserTaskPolicy): UrlVerdict {
     return { ok: false, reason: `scheme ${parsed.protocol} is not allowed` };
   }
   if (parsed.username || parsed.password) return { ok: false, reason: 'URLs with embedded credentials are not allowed' };
+  if (policy.publicWeb === true) {
+    if (!isPublicWebHost(parsed.hostname)) return { ok: false, reason: 'private or non-public destination is not allowed' };
+    return { ok: true, origin: parsed.origin.toLowerCase() };
+  }
   if (!hostAllowed(parsed.hostname, policy.allowedHosts)) {
     return { ok: false, reason: `host ${parsed.hostname} is not on this task's allowlist` };
   }
@@ -96,4 +103,18 @@ export function chromiumEgressArgs(policy: BrowserTaskPolicy): string[] {
     `--proxy-bypass-list=${bypass}`,
     `--host-resolver-rules=MAP * ~NOTFOUND, ${exclude}`,
   ];
+}
+
+const PRIVATE_WEB = new BlockList();
+for (const [address,bits] of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],['169.254.0.0',16],['172.16.0.0',12],['192.0.0.0',24],['192.0.2.0',24],['192.168.0.0',16],['198.18.0.0',15],['198.51.100.0',24],['203.0.113.0',24],['224.0.0.0',4],['240.0.0.0',4]] as const) PRIVATE_WEB.addSubnet(address,bits,'ipv4');
+const PUBLIC_V6 = new BlockList(); PUBLIC_V6.addSubnet('2000::',3,'ipv6');
+for (const [address,bits] of [['2001::',23],['2001:db8::',32],['2002::',16],['3fff::',20]] as const) PRIVATE_WEB.addSubnet(address,bits,'ipv6');
+/** Lexical check only; SIMPLE runtime additionally checks DNS answers on each request. */
+export function isPublicWebHost(raw: string): boolean {
+  const host=raw.toLowerCase().replace(/^\[|\]$/g,'').replace(/\.$/,'');
+  const family=isIP(host);
+  if(family===4)return !PRIVATE_WEB.check(host,'ipv4');
+  if(family===6)return PUBLIC_V6.check(host,'ipv6')&&!PRIVATE_WEB.check(host,'ipv6');
+  return host.length<=253 && host.split('.').length>=2 && host.split('.').every(label=>HOST_LABEL.test(label))
+    && !/(?:^|\.)(localhost|local|internal|test|invalid|onion)$/.test(host);
 }

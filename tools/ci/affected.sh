@@ -85,7 +85,8 @@ declare -A MODULE_OF=(
   [apps/desktop]=
   # Standalone services outside the bun workspace, each with its own npm lockfile and
   # Docker build (integrations/whatsapp-bridge). Nothing in the workspace imports them,
-  # and their suites (node:test via tsx) run in their own directories, not in CI.
+  # WhatsApp runs its npm typecheck/node:test suite in test-small.
+  [integrations/whatsapp-bridge]=small
   [integrations]=
   # Except the Slack runtime: the server suite runs it for real (the supervisor and
   # end-to-end tests start integrations/slack-bridge) and pins its app manifest
@@ -97,7 +98,7 @@ declare -A MODULE_OF=(
   [db]=migrations
   [db/migrations]=migrations
 )
-PSEUDO_NODES=(db/migrations db deploy integrations/slack-bridge integrations)   # longest prefix first
+PSEUDO_NODES=(db/migrations db deploy integrations/whatsapp-bridge integrations/slack-bridge integrations)   # longest prefix first
 
 # One hop, applied after the closure. Evidence is the §3 table.
 declare -A EXTRA_EDGES=(
