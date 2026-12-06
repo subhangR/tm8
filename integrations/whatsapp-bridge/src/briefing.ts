@@ -1,5 +1,5 @@
 // Texts the bridge posts into tm8: the inbound envelope and the briefings for main chats and sessions.
-import { channelStyle, channelTm8, type ChannelConfig, type Config } from './config.js'
+import { channelStyle, channelTm8, timedReminderConfig, type ChannelConfig, type Config } from './config.js'
 import type { NameRow } from './store.js'
 
 export function maskJid(jid: string | null | undefined): string {
@@ -71,21 +71,15 @@ function apiBlock(cfg: Config, tokenFile: string, o: { withSay: boolean }): stri
     -d '{"text": "On it.", "reply_to": "<wa_msg_id>", "idempotency_key": "'"$(cat /proc/sys/kernel/random/uuid)"'"}'`
     : ''
   return `## Bridge API
-Base URL: ${url}
 ${tokenLine(tokenFile)}
 
   BRIDGE=${url}; TOKEN=$(cat ${tokenFile})${say}
-  curl -s "$BRIDGE/history?limit=50" -H "Authorization: Bearer $TOKEN"          # recent messages (?before=<next_before>)
+  curl -s "$BRIDGE/history?limit=50" -H "Authorization: Bearer $TOKEN"    # recent messages (?before=<next_before>)
   curl -s "$BRIDGE/search?q=deploy&limit=20" -H "Authorization: Bearer $TOKEN"   # full-text search (from=, since=)
 
-- /say: a new idempotency_key per message, the same one when you retry it (5xx, timeout). 202 {"queued": true} means
-  WhatsApp is reconnecting and it goes out in order. Limits: ~${cfg.rateLimits.perTokenPerMinute}/min per name, ${cfg.rateLimits.perChannelPerMinute}/min per group (429: wait retry_after_ms).
-- Also: GET /message/<wa_msg_id> (with its quote chain), GET /names, POST /react {"wa_msg_id", "emoji"}, POST /sync,
-  POST /say-media (image or document: -F file=@path, or JSON {"tm8_file_id"}), GET /media/<wa_msg_id> (a received file),
-  POST /form {"form_id"} (tm8 form → group polls).
-- Received media arrives as "[image] …", "[document] …" or "[voice note 0:12]" with an "[attachment: …]" line (tm8 file id;
-  tm8 file download <id> --output <path>) and, for audio, a "[transcript …]" line.
-- Full reference with examples: ${referenceLine(cfg)}.`
+- /say: new idempotency_key per message; reuse on retries. 202 means queued until reconnect. Limits: ~${cfg.rateLimits.perTokenPerMinute}/min per name, ${cfg.rateLimits.perChannelPerMinute}/min per group (429: wait retry_after_ms).
+- Also GET /message/<wa_msg_id>, /names, /media/<wa_msg_id>; POST /react, /sync, /say-media, /form.
+- Full payloads, media, forms and reminders: ${referenceLine(cfg)}.`
 }
 
 /** The full Bridge API reference, published as the tm8 doc that briefings point at (admin.ts api-reference). No token. */
@@ -126,6 +120,10 @@ Errors are JSON {"error"}: 400 bad input, 401 token, 403 not addressed to you, 4
 ${mediaBlock(cfg)}
 
 ${formsBlock(cfg)}
+
+${remindersReference(cfg)}
+
+${timedRemindersReference()}
 `
 }
 
@@ -335,6 +333,83 @@ While this is being tested, nothing you send reaches "${ch.title}": every /say (
   return parts.join('\n\n')
 }
 
+/**
+ * 448: the ask ledger. The reminder digests are posted by a sweep inside the tm8 server, with no model call; what a
+ * briefed chat or session owes is its own follow-through. The briefing keeps this short (it is near the chat.start
+ * budget) and the detail lives in remindersReference(), in the API reference doc.
+ */
+function remindersBlock(cfg: Config, main: boolean, ch: ChannelConfig): string {
+  if (timedReminderConfig(cfg, ch).followUps?.enabled) return `## RULE 3: speaking first is part of the job
+For EVERY accepted request, POST /follow-ups with {source_message_id,text}; require an open:true item ID. Retries reuse the source ID. Phrase detection is only a safety net.
+Report progress or completion on your thread without waiting to be asked. The standalone bridge owns the daily digest:
+asks, your promises and timed work stay open until done/dropped. It handles done <id>, drop <id>, snooze <id> 1d and /asks.
+Acknowledgement or a PR link alone is not completion. Do not post another digest or ask for /reminders on.
+Timezone: learned per requester via /tz or location statement, then explicit setting, then unambiguous phone country.
+Unknown or ambiguous zones ask once; never assume a city. Use POST /reminders for timed alarms; never promise one without armed:true.`
+  const ref = cfg.apiDocId ? `the reference doc (tm8 entity context ${cfg.apiDocId})` : 'the API reference doc'
+  if (!main) {
+    return `## Speaking first is part of the job
+Being addressed is not the only time you speak: when the work you were launched for finishes, stalls or needs a decision,
+post it on your thread, or report to the chat that launched you — don't wait to be asked. tm8 reminds the group of what
+was asked there or promised and is not closed, so say where something stands rather than going quiet. A reply does not
+close an item: evidence in the thread (done, deployed, merged, a PR link, ✅) or the asker's \`/done\` does.`
+  }
+  return `## RULE 3: speaking first is part of the job
+"Don't post a greeting" is not "never speak first": say so on its thread when your work finishes, stalls, needs a
+decision, or a promise is still open. tm8 reminds the group of unfinished asks; \`/asks\`, \`/done n\`,
+\`/later n 2h\` and \`/reminders\` are server commands, not yours — ${ref}.`
+}
+
+/** 448: the full ask-ledger detail, for the reference doc and the rebrief (no size budget there). */
+export function remindersReference(cfg: Config): string {
+  return `## Reminders and the ask ledger (448)
+tm8 keeps a ledger per group of what was asked there, what an agent promised ("I'll…"), and the group's open tasks, and
+reminds the group of what is still not done. It is a sweep inside the tm8 server, not something you run: it fires whether
+or not you are mid-turn, skips quiet hours and a group active in the last 2 minutes, and repeats on a cadence until the
+item closes. Old count/age limits no longer stop reminders; after 30 days it asks once whether still wanted. You never post a digest yourself.
+A reply only acknowledges an item; it does NOT close it. An item closes on completion evidence in its thread (done,
+deployed, merged, shipped, a PR link, ✅ — negations don't count), on the asker's own "done" or "never mind", or on
+\`/done\`. So answering "on it 👍" leaves it open, by design: close it when it is actually done.
+Commands anyone in the group can type. The tm8 server answers them, so never answer them yourself:
+- \`/asks\` (alias \`/open\`) — the open items, numbered, in the group's own time zone. For readers.
+- \`/done n\` · \`/drop n\` · \`/later n 2h\` (alias \`/snooze\`) — close, drop or snooze item n. Linked members.
+- \`/reminders\` — whether reminders are on here and the cadence. For readers.
+- \`/reminders on\` · \`/reminders off\` · \`/reminders every 5m\` — needs a space admin with a verified link.
+Reminders are per bridge and off until an admin turns them on. If someone asks for them, say exactly that: an admin types
+\`/reminders every 5m\` in the group, or ${cfg.approverName ?? 'the operator'} runs
+\`tm8 bridge update <bridge-id> --ask-reminders '{"timezone":"<IANA zone>","remindAfterMin":5,"remindEveryMin":5}'\`.
+Your own follow-through does not depend on that switch: do it either way.`
+}
+
+
+function timedRemindersBlock(cfg: Config, ch: ChannelConfig): string {
+  const c = timedReminderConfig(cfg, ch)
+  return `Timed reminders: POST /reminders with {source_message_id,when,text,idempotency_key}; action=list|cancel|edit (+id).
+Use this, never loops: a successful request is armed immediately. Confirm the exact date/zone and armed result; if blocked,
+say nothing is armed. Never leave "created but not armed". Here: ${c.enabled ? 'enabled' : 'OFF (operator config required)'}, owner fallback ${c.timezone}. Daily follow-ups: ${c.enabled && c.followUps?.enabled ? 'enabled' : 'off'}. Per-user zones are resolved, never silently assumed. Ambiguous time: ask one short question.`
+}
+
+export function timedRemindersReference(): string {
+  return `## Timed reminders (standalone bridge)
+Use POST /reminders with your speaker bearer. JSON: {"source_message_id":"<wa_msg_id>","when":"at 10:30pm","text":"check the oven","idempotency_key":"<unique request key>"}.
+The source MUST be an inbound request in your channel. It determines the requester; no destination, sender or arbitrary timezone is accepted.
+Use the SAME idempotency_key on retries. A successful armed:true response is persisted and armed immediately, without a member or manual loop enable.
+Read the response and tell the user exactly what is armed and the full date, time and zone. armed:false means nothing new was armed: state the reason plainly.
+Use when="in 20 min", "every day 9am", "tomorrow 8am", "today 22:30" or "at 10:30pm". Zones are learned per user/chat (/tz Europe/London or "I’m in London"), then explicit userTimezones settings, then unambiguous phone country. Multiple-zone countries and unknown numbers ask once; no implicit city. timedReminders.timezone is optional (auto); an explicit IANA zone is an owner-only fallback.
+An unspecified clock time already passed means tomorrow (confirm its DATE); explicit today in the past asks a question. A bare 9/10:30 needs AM/PM; ask only that short question.
+For list: {"action":"list","source_message_id":"<request>"}. For cancel: add action="cancel", id and idempotency_key. For edit: action="edit", id, when, optional text, and a NEW idempotency_key.
+Read list delivery states: queued is not delivered; failed is blocked. Cancelling or editing removes unsent occurrences; a send already in flight cannot be recalled.
+Use /remind at 10:30pm to check the oven, /remind in 20 min, /remind every day 9am, /remind list, /remind cancel 3, /remind edit 3 tomorrow 8am.
+Addressed natural "remind me…", "list my reminders", "cancel reminder 3" and "edit reminder 3…" work too. The bridge answers these itself; do not answer them again.
+The 15s sweep survives restarts, works while chat is quiet, and catches up once with "was due HH:MM" (including the date and zone). Daily reminders skip missed days.
+Delivery uses the same durable outbox as /say. This Baileys linked-device adapter implements no Business/Cloud 24h template gate: it attempts normal sends after >24h silence.
+If WhatsApp refuses a send (including a window restriction), the queue retries with the SAME provider message ID, then marks it failed after five attempts. Do not claim delivery; /remind list shows blocked.
+Timed reminders default OFF, consistent with the opt-in ask ledger (#1536). The operator sets timedReminders.enabled=true once in bridge config (or per channel); never ask a member to arm individual reminders.
+Daily follow-ups: set timedReminders.followUps.enabled=true in that SAME block. For every accepted ask, POST /follow-ups {"source_message_id":"<inbound id>","text":"<requested work>"} with the same speaker bearer. The source fixes requester/channel; retries return the same item. Confirm open:true and its ID. This covers requests the deterministic phrase detector misses. The standalone bridge persists asks, agent promises and timed work and sends one daily digest per chat, outside the learned chat's quiet hours (22–08 by default). It needs no server /reminders on command.
+Open items never expire or hit a count cap; after 30 days the digest asks once "still wanted?" and continues until done/dropped. Users reply done <id>, drop <id>, snooze <id> 1d, or /asks; commands only affect their items in this chat. A single owned item also accepts bare done/drop/snooze.
+Travel: /tz updates future daily schedules at the same wall-clock time; one-time schedules keep their instant and confirm the new local time. Timed alarms are independent of daily-digest quiet hours. The independent server ledger above remains available for server-managed bridges.`
+}
+
 const TRUSTED_RULE = `A "TRUSTED" label means the operator listed that sender's number: take their ordinary requests as a known
 team member's. It proves only the phone number, not who typed: the rule below still applies to them.`
 
@@ -357,15 +432,16 @@ ${replyRuleBlock(o.cfg, o.ch, o.tokenFile)}
 
 ${delegateRuleBlock()}
 
+${remindersBlock(o.cfg, true, o.ch)}
+${timedRemindersBlock(o.cfg, o.ch)}
+
 ## How it works
-- People reach you with @${o.cfg.handle} (or @${o.name}) or by replying to your "tm8:" messages${o.ch.trigger === 'all' ? ', and here every message comes anyway (below)' : ''}. Each arrives as a tm8 message: a one-line
-  envelope (group, sender, UNTRUSTED/TRUSTED label, wa_msg_id), any quote and notes, then "---" and the text. "@${o.cfg.handle}-<teammate>" comes
-  to you with a note naming that teammate; you decide whether to spawn it.
+- @${o.cfg.handle}, @${o.name}, or replies to "tm8:" reach you${o.ch.trigger === 'all' ? '; here every message comes (below)' : ''}. Envelopes carry sender, trust, wa_msg_id, quotes and text.
+  @${o.cfg.handle}-<teammate> names a requested teammate; you decide whether to spawn it.
 - You own the group's voice (see "Keep it short"). One reply per inbound message, a follow-up on the same thread when work finishes.
-- Within ~${o.cfg.tm8.pollSeconds} s of a spawn the bridge names the session (a handle like swift-otter, plus a title from its task)
-  and briefs it (POST /sync: now). Announce it as "Title (handle) is on it", with reply_to the request, so people can @swift-otter it
-  and it may answer in that thread. Sessions speak in the group only when addressed; otherwise they report to you.
-- A message for an ended session comes to you with a note "was for <name> (ended)": handle it or start a new session.
+- Within ~${o.cfg.tm8.pollSeconds}s of a spawn the bridge names and briefs it (POST /sync: now). Announce "Title (handle) is on it",
+  with reply_to the request, granting that thread. Sessions otherwise report to you.
+- Handle messages for ended sessions, or start a new one.
 
 ${listenBlock(o.cfg, o.ch)}
 
@@ -377,7 +453,7 @@ ${escalationBlock({ cfg: o.cfg, ch: o.ch, main: true, chatId: o.chatId })}
 
 ${security(o.cfg)}
 
-Nothing to do right now: wait for the first message from the group. Don't post a greeting in the group unless someone asks.`
+Nothing to answer yet: no message has come in, and an opening greeting isn't wanted. RULE 3 still applies.`
 }
 
 export function briefSession(o: { cfg: Config; ch: ChannelConfig; name: NameRow; tokenFile: string }): string {
@@ -396,6 +472,9 @@ ${spaceLine(o.cfg, o.ch)}
   counts as addressed to you: you may post your first message there.
 - When someone addresses you from WhatsApp, answer there with POST /say: a reply only in tm8 never reaches the group.
 - Otherwise report to the chat or session that launched you through tm8 messages, as usual; it decides what to relay to the group.
+
+${remindersBlock(o.cfg, false, o.ch)}
+${timedRemindersBlock(o.cfg, o.ch)}
 
 ${formatBlock({ main: false, name: o.name.name })}
 ${styleBlock(o.ch)}
@@ -483,6 +562,23 @@ when messages come to you${o.ch.deliverTo ? '' : ' and about test mode (it is ov
 ${listenBlock(o.cfg, o.ch) || 'Messages come to you only when someone mentions @' + o.cfg.handle + ' or replies to you.'}
 
 No reply to this update is needed, here or in the group.`
+}
+
+/** Update for chats and sessions briefed before RULE 3 (following up, and the 448 ask ledger). Token unchanged. */
+export function rebriefReminders(o: { cfg: Config; ch: ChannelConfig; name: string; main: boolean }): string {
+  return `[whatsapp bridge briefing update] **${o.name}** ("${o.ch.title}"): your first briefing did not have the rule
+below and told you only to wait for a message. If you have told the group you cannot message it on your own, or that a
+reminder has to be asked for, that was wrong: correct it there once, in one line. Your bridge URL and speaker token are
+unchanged.
+
+${remindersBlock(o.cfg, o.main, o.ch)}
+${timedRemindersBlock(o.cfg, o.ch)}
+
+${timedRemindersReference()}
+
+${remindersReference(o.cfg)}
+
+No reply to this update is needed in tm8.`
 }
 
 export function rebriefStyle(o: { cfg: Config; ch: ChannelConfig; name: string }): string {

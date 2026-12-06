@@ -64,6 +64,10 @@ await waRef.conn.start()
 if (allowLink || listGroups) await new Promise(() => {})
 
 bridge.resumeTranscriptions()
+// This timer is independent of tm8 polling and of inbound WhatsApp traffic.
+const reminderTick = () => void (async () => { await bridge.reminders.tick(); await bridge.followUps.tick() })().catch((e) => bridge.log(`[reminders] ${e.message}`))
+reminderTick()
+setInterval(reminderTick, 15_000)
 
 // Every tick polls each channel's space; a channel without a token is skipped (and logged once) without holding up the rest.
 const pollTick = () => void bridge.poll()

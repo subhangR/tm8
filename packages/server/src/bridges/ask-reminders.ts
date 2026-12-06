@@ -46,13 +46,15 @@ export interface AskReminderSettings {
   readonly remindAfterMin: number;
   readonly remindEveryMin: number;
   readonly commitmentsAfterMin: number;
+  /** Legacy accepted setting; never a stopping limit. */
   readonly maxReminders: number;
+  /** Reconfirmation age in days; never an expiry. */
   readonly maxAgeDays: number;
   readonly digestMaxItems: number;
 }
 
 export const DEFAULT_SETTINGS: Omit<AskReminderSettings, 'timezone'> = {
-  remindAfterMin: 240, remindEveryMin: 1440, commitmentsAfterMin: 120, maxReminders: 3, maxAgeDays: 14, digestMaxItems: 6,
+  remindAfterMin: 240, remindEveryMin: 1440, commitmentsAfterMin: 120, maxReminders: 3, maxAgeDays: 30, digestMaxItems: 6,
 };
 
 export function settingsOf(raw: unknown): AskReminderSettings | null {
@@ -201,6 +203,7 @@ export interface LiveItem {
   readonly askedAt: string;
   readonly remindedAt: string | null;
   readonly remindCount: number;
+  readonly reconfirmedAt?: string | null;
   readonly silenced: boolean;
   readonly snoozedUntil: string | null;
 }
@@ -209,7 +212,7 @@ export interface LiveItem {
 export function selectDue(items: readonly LiveItem[], s: AskReminderSettings, now: Date): LiveItem[] {
   const t = now.getTime();
   return items.filter((i) => {
-    if (i.silenced || i.remindCount >= s.maxReminders) return false;
+    if (i.silenced) return false;
     if (i.snoozedUntil && Date.parse(i.snoozedUntil) > t) return false;
     if (i.remindedAt === null) {
       // A snooze that ended counts as "due now".
@@ -250,7 +253,7 @@ export function renderDigest(due: readonly LiveItem[], s: AskReminderSettings, n
   if (due.length === 0) return null;
   const sorted = [...due].sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.askedAt.localeCompare(b.askedAt) || a.no - b.no);
   const named = sorted.slice(0, s.digestMaxItems);
-  const lines = named.map(i => `${itemLine(i, now)}${i.remindCount + 1 >= s.maxReminders ? ' — last reminder' : ''}`);
+  const lines = named.map(i => `${itemLine(i, now)}${!i.reconfirmedAt && now.getTime() - Date.parse(i.askedAt) >= s.maxAgeDays * 86400_000 ? ' — still wanted?' : ''}`);
   const more = sorted.length - named.length;
   const first = named[0]!.no;
   return [
@@ -338,7 +341,7 @@ export function createAskReminder(o: {
           const sorted = [...dueItems].sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || a.askedAt.localeCompare(b.askedAt) || a.no - b.no);
           const named = sorted.slice(0, settings.digestMaxItems);
           const result = await o.postNotice(o.db, { bridgeId: d.bridgeId, text, idempotencyKey: digestKey(d.bridgeId, named) });
-          await o.db.rpc(worker(), 'bridge_items_mark_reminded', [d.bridgeId, named.map(i => i.id), settings.maxReminders, at.toISOString()]);
+          await o.db.rpc(worker(), 'bridge_items_mark_reminded', [d.bridgeId, named.map(i => i.id), settings.maxAgeDays, at.toISOString()]);
           if (!(result as { replayed?: boolean } | null)?.replayed) posted += 1;
         } catch (err) {
           o.log?.(`[bridges] ${d.bridgeId}: ask reminders failed: ${(err as Error).message}`);
