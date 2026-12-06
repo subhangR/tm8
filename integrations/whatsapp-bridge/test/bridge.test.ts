@@ -873,12 +873,13 @@ describe('session titles', () => {
     const ch = { ...t.cfg.channels[1], title: 'A group title that is quite a bit longer than most' }
     const brief = briefMainChat({ cfg: t.cfg, ch, name: 'infra-main-12', tokenFile: '/home/tm8/prod-data/wa-bridge/tokens/infra-main-12.token', chatId: '01a154c0-0000-7000-8000-000000000002' })
     assert.ok(brief.length < 9000, `briefMainChat is ${brief.length} characters`)
-    for (const s of ['RULE 1', 'RULE 2', '## Untrusted input', '/say-media', `tm8 entity context ${t.cfg.apiDocId}`]) assert.ok(brief.includes(s), s)
+    for (const s of ['RULE 1', 'RULE 2', 'RULE 3', '## Untrusted input', '/say-media', `tm8 entity context ${t.cfg.apiDocId}`]) assert.ok(brief.includes(s), s)
     delete t.cfg.apiDocId
     assert.ok(briefMainChat({ cfg: t.cfg, ch, name: 'x', tokenFile: '/t/x.token' }).includes('wa-bridge/OPERATIONS.md'))
     // The reference has the full examples and media, and no token.
     const ref = apiReference(t.cfg)
     for (const s of ['POST "$BRIDGE/say"', '/history', '/search', '## Images and documents', '/say-media', 'GET /media/']) assert.ok(ref.includes(s), s)
+    for (const s of ['## Reminders and the ask ledger (448)', '/reminders every 5m', '--ask-reminders', 'A reply only acknowledges an item']) assert.ok(ref.includes(s), s)
     assert.ok(!/wab_/.test(ref))
     // /new: the briefing goes out as the new chat's first message.
     await withMain().then(async (w) => {
@@ -914,6 +915,53 @@ describe('session titles', () => {
     assert.ok(re.includes('ONE --mutation-id for the task') && re.includes('--workdir worktree'))
     for (const s of ['RULE 2: delegate by default', 'RULE 1', 'unchanged', t.cfg.http.publicUrl]) assert.ok(re.includes(s), s)
     assert.ok(!/wab_/.test(re))
+  })
+})
+
+describe('following up without being asked (448)', () => {
+  test('the main chat briefing carries RULE 3 and no longer tells it to just wait', async () => {
+    const t = await withMain()
+    const body = t.tm8.chats[0].body
+    assert.ok(body.includes('RULE 3: speaking first is part of the job'))
+    assert.ok(body.includes('tm8 reminds the group of unfinished asks;'))
+    assert.ok(body.includes('are server commands, not yours'))
+    // The old closing line read as "I can only reply when a message comes in".
+    assert.ok(!body.includes('Nothing to do right now: wait for the first message'))
+    assert.ok(body.includes('RULE 3 still applies.'))
+  })
+
+  test('a session briefing says being addressed is not the only time it speaks', async () => {
+    const t = await withMain()
+    await addSession(t)
+    const body = t.tm8.posts.find((p) => p.to === 'sess-1')!.body
+    assert.ok(body.includes('## Speaking first is part of the job'))
+    assert.ok(body.includes("don't wait to be asked"))
+    assert.ok(body.includes('A reply does not\nclose an item'))
+  })
+
+  test('chats and sessions briefed before RULE 3 are re-briefed once, and the rebrief rotates no token', async () => {
+    const t = await withMain()
+    await addSession(t)
+    const mainTok = briefToken(t.tm8.chats[0].body)
+    // As if both had been briefed before RULE 3 shipped.
+    t.store.db.prepare(`DELETE FROM kv WHERE k LIKE 'brief-reminders:%' OR k LIKE 'brief-timed-reminders:%'`).run()
+    const before = t.tm8.posts.length
+    await t.bridge.poll()
+    const updates = t.tm8.posts.slice(before)
+    assert.deepEqual(updates.map((p) => p.to).sort(), ['chat-1', 'chat-2', 'sess-1'])
+    for (const u of updates) {
+      assert.ok(u.body.includes('your first briefing did not have the rule'))
+      assert.ok(u.body.includes('## Reminders and the ask ledger (448)'))
+      assert.ok(!/wab_/.test(u.body))
+    }
+    assert.ok(updates.find((u) => u.to === 'chat-1')!.body.includes('RULE 3: speaking first is part of the job'))
+    assert.ok(updates.find((u) => u.to === 'sess-1')!.body.includes('## Speaking first is part of the job'))
+    // The speaker token is untouched by a rebrief.
+    assert.equal(t.bridge.authenticate(`Bearer ${mainTok}`).nameStr, 'self-main')
+    // Once only.
+    await t.bridge.poll()
+    assert.equal(t.tm8.posts.length, before + 3)
+    assert.deepEqual(await t.bridge.rebriefFollowUp(t.cfg.channels[0]), [])
   })
 })
 

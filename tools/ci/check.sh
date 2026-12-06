@@ -474,6 +474,16 @@ for pkg in "${TEST_PACKAGES[@]}"; do
   fi
 done
 
+# The standalone WhatsApp bridge is outside the Bun workspace. test-small already
+# selects packages/integrations; couple its npm suite here so that lane checks both.
+if selected "test:packages/integrations"; then
+  if [ -n "${CI:-}" ] || [ "$DO_INSTALL" -eq 1 ] || [ ! -x integrations/whatsapp-bridge/node_modules/.bin/tsx ]; then
+    run_stage "install WhatsApp bridge (npm lockfile)" npm --prefix integrations/whatsapp-bridge ci
+  fi
+  run_stage "typecheck WhatsApp bridge" npm --prefix integrations/whatsapp-bridge run typecheck
+  run_stage "test WhatsApp bridge" npm --prefix integrations/whatsapp-bridge test
+fi
+
 # --- 4. migrations ----------------------------------------------------------
 if [ "$ONLY_SET" -eq 1 ] && [ "$FAST" -eq 1 ]; then
   skip "migrations" "not selected by --only"
