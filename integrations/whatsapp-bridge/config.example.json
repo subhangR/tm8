@@ -63,5 +63,10 @@
       ],
       "mainChatId": null
     }
-  ]
+  ],
+  "timedReminders": {
+    "enabled": false,
+    "followUps": { "enabled": false },
+    "userTimezones": {}
+  }
 }

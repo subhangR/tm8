@@ -6,7 +6,7 @@
  *   - the due door lists opted-in bridges, only for the bridges worker;
  *   - a sweep folds the log into bridge_items and posts one digest; a reply
  *     acknowledges but does not close a request; threaded evidence closes it;
- *   - repeats follow remindEvery, stop at maxReminders, and never repeat a round;
+ *   - repeats follow remindEvery, continue beyond maxReminders, and never repeat a round;
  *   - /done-style closes stick across re-folds; /later snoozes;
  *   - only a space admin switches it (bridge_set_ask_reminders).
  */
@@ -143,16 +143,18 @@ describe('448: bridge ask reminders', () => {
     expect((await items())[0]).toMatchObject({ state: 'done' });
   });
 
-  it('repeats every remindEvery (the sweeps above sent round 2), the last one marked, then silence', async () => {
+  it('repeats beyond the old count limit without silence or a last reminder', async () => {
     const all = await notices();
     expect(all).toHaveLength(2);
     const text = all.at(-1)!;
     expect(text).toMatch(/^⏰ Still open here \(2\):/);
     expect(text).toContain('(acknowledged, not done)');
-    expect(text).toMatch(/2\. Ravi, \d+m ago: "Please book the venue for the offsite" — last reminder/);
-    expect((await items())[1]).toMatchObject({ remind_count: 2, silenced: true });
-    expect(await reminder(40).sweep()).toBe(0);
-    expect(await notices()).toHaveLength(2);
+    expect(text).toMatch(/2\. Ravi, \d+m ago: "Please book the venue for the offsite"/);
+    expect((await items())[1]).toMatchObject({ remind_count: 2, silenced: false });
+    expect(await reminder(40).sweep()).toBe(1);
+    expect(await notices()).toHaveLength(3);
+    expect((await notices()).at(-1)).not.toContain('last reminder');
+    await db.rpc(worker(), 'bridge_items_set_state', [bridge, [2], 'done', null, 'Tharak', new Date().toISOString()]);
   });
 
   it('closed by a member, it stays closed across re-folds; /later snoozes', async () => {
@@ -166,6 +168,52 @@ describe('448: bridge ask reminders', () => {
     await reminder(61).sweep();
     expect((await items()).find(i => i.short_no === zip.no)).toMatchObject({ state: 'done' });
     expect(venue.id).toBeTruthy();
+  });
+
+  it('A14 proactively nudges a pending group task without another inbound request', async () => {
+    await patchPolicy({ askReminders: { timezone: 'Asia/Dubai', remindAfterMin: 5, remindEveryMin: 5 } });
+    const task = randomUUID();
+    await owner(`insert into public.entities(id, space_id, kind, created_by) values ($1,$2,'task',$3)`, [task, spaceId, ownerMember]);
+    await owner("insert into public.tasks(entity_id,title,work_status) values($1,'Ship timed reminders','working')", [task]);
+    await scratch.transaction(async c => {
+      await c.query('set local role tm8_graph_owner');
+      await c.query("select internal.w1_set_writer('entity_recorder')");
+      await c.query(`insert into public.edges(space_id,src_id,dst_id,type,props,created_by)
+        values($1,$2,$3,'authored_from',$5::jsonb,$4)`, [spaceId, task, bridge, ownerMember, JSON.stringify({
+        bridgeId: bridge, origins: [{ messageId: null, providerMessageId: 'a14-task', sender: { memberId: ownerMember },
+          command: '/task', inherited: false, viaSessionId: null, depth: 0 }],
+      })]);
+    });
+    // No inbound(), no agent turn: only the real server sweeper and its DB ledger/outbox.
+    let clock = later(120);
+    const job = createAskReminder({ db, postNotice: postBridgeNotice, now: () => clock, everySweep: true });
+    await job.sweep(); // discovers the task at t=120
+    const before = (await notices()).length;
+    clock = later(126);
+    expect(await job.sweep()).toBe(1);
+    const after = await notices();
+    expect(after).toHaveLength(before + 1);
+    expect(after.at(-1)).toContain('Task "Ship timed reminders (working)"');
+    expect(await job.sweep()).toBe(0);
+  });
+
+  it('no expiry after 90 days; reconfirms once and continues past hundreds of reminders', async () => {
+    const source = await inbound('please verify the long-running follow-up');
+    const job = reminder(300);
+    await job.sweep();
+    await owner(`update public.bridge_items set asked_at = now() - interval '90 days',
+      remind_count = 300, reminded_at = null where bridge_id = $1 and message_id = $2`, [bridge, source.id]);
+    const before = (await notices()).length;
+    await reminder(310).sweep();
+    expect((await notices()).length).toBe(before + 1);
+    expect((await notices()).at(-1)).toContain('still wanted?');
+    const live = await db.rpc<LiveItem[]>(worker(), 'bridge_items_list', [bridge]);
+    const item = live.find(i => i.excerpt.includes('long-running'))!;
+    expect(item).toMatchObject({ state: 'open', silenced: false, remindCount: 301 });
+    expect(item.reconfirmedAt).toBeTruthy();
+    await reminder(320).sweep();
+    expect((await notices()).at(-1)).not.toContain('still wanted?');
+    expect((await db.rpc<LiveItem[]>(worker(), 'bridge_items_list', [bridge])).find(i => i.id === item.id)!.remindCount).toBe(302);
   });
 
   it('only a space admin switches it; off stops the sweep', async () => {

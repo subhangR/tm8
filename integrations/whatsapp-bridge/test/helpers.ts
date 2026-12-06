@@ -26,10 +26,10 @@ export class FakeWa implements WaPort {
   connected() {
     return this.up
   }
-  async sendText(jid: string, text: string, quoted?: { key: WaKey; message: unknown }) {
+  async sendText(jid: string, text: string, quoted?: { key: WaKey; message: unknown }, messageId?: string) {
     if (!this.up) throw new Error('down')
-    const id = `OUT${++this.n}`
-    this.sent.push({ jid, text, quoted: quoted?.key.id ?? undefined, id })
+    const id = messageId ?? `OUT${++this.n}`
+    if (!messageId || !this.sent.some(m => m.id === messageId)) this.sent.push({ jid, text, quoted: quoted?.key.id ?? undefined, id })
     return { id, key: { remoteJid: jid, id, fromMe: true }, message: { conversation: text } }
   }
   async react(jid: string, key: WaKey, emoji: string) {
