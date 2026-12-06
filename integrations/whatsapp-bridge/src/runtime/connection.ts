@@ -95,6 +95,8 @@ export class RuntimeConnection {
       socketFactory?: SocketFactory
       logLevel?: string
       openMedia?: (input: { outboxId: string; connectionId: string; fileEntityId: string }) => Promise<Readable>
+      /** Sees each connected-conversation frame too (runtime reminders); its failures never hold up the server's copy. */
+      observe?: (frame: InboundFrame) => Promise<unknown>
     },
   ) {
     // Baileys logs stanza attributes, nodes and whole group lists at info and below, off-list JIDs included, before
@@ -266,7 +268,10 @@ export class RuntimeConnection {
       return
     }
     const frame = this.toInbound(msg)
-    if (frame) await this.o.emit('inbound', frame)
+    if (!frame) return
+    const observed = this.o.observe?.(frame).catch((e) => this.o.log(`[wa ${this.connectionId}] reminders: ${(e as Error).message}`))
+    await this.o.emit('inbound', frame)
+    await observed
   }
 
   toInbound(msg: WAMessage): InboundFrame | null {

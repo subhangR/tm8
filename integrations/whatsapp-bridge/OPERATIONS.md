@@ -779,6 +779,34 @@ Local tests prove one occurrence/outbox row and the same provider ID across retr
 actual recipient delivery and WhatsApp's handling of repeated IDs require a live provider
 check, which was outside this no-spend/no-deploy task.
 
+#### On the connector runtime (prod: `src/runtime-main.ts`)
+
+Prod runs only the runtime, which never reads `config.json`. Reminders and follow-ups
+run there through `src/runtime/reminders.ts`: the same TimedReminders/FollowUps code
+over a per-connection SQLite file (`<dataDir>/reminders/<connectionId>.sqlite`), sending
+through the runtime's existing WhatsApp connection (allowlist guard applies; no second
+login). One 15-second ticker in `runtime-main.ts` runs reminders, then follow-ups.
+
+Switch it on by writing `<WA_RUNTIME_DATA_DIR>/reminders.json` (default dir
+`integrations/whatsapp-bridge/runtime-data`; `WA_RUNTIME_REMINDERS_CONFIG` overrides the
+path, but no env change is needed). No file, or `enabled: false`, is **off**: no store is
+opened and no message is recorded. The file is re-read when it changes, so on/off needs
+no restart; a broken file is logged and the previous settings stay.
+
+```json
+{ "connections": { "<bridge connectionId>": {
+  "ownerJids": ["<owner PN>@s.whatsapp.net"],
+  "timedReminders": { "enabled": true, "timezone": "Asia/Kolkata", "followUps": { "enabled": true } },
+  "channels": [{ "id": "infra", "jid": "<conversation id the server connected>@g.us", "title": "Infra",
+                 "allowedSenders": ["everyone"] }]
+} } }
+```
+
+Limits on the runtime path: the server still routes the same message to agents (so an
+agent may also answer a `/remind`); there is no `POST /reminders` or `/follow-ups` HTTP
+API; follow-ups see asks and timed reminders but not agent replies (close items with
+`done <id>` / `drop <id>`). Text only: no media, polls or reactions.
+
 Daily pending-work digests run in the standalone bridge when `followUps.enabled` is true in
 that same block. Asks, agent promises and timed work remain open until done/dropped;
 firing an alarm does not finish the work. Reply `done <id>`, `drop <id>`, `snooze <id> 1d`,
