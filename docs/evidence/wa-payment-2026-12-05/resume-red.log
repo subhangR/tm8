@@ -1,0 +1,47 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24809-2a2a-7d10-a63a-9b31c0717748
+
+ ❯ packages/mcp/test/browser-payment-flow.test.ts (4 tests | 2 failed) 265ms
+   × P8 read-only checkout → chat approval → single link → fake PSP/3DS → verbatim receipt + masked screenshot 140ms
+   × P10 page injection and model-supplied approval/secret arguments cannot authorize handoff 55ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/mcp/test/browser-payment-flow.test.ts > P8 read-only checkout → chat approval → single link → fake PSP/3DS → verbatim receipt + masked screenshot
+AssertionError: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ packages/mcp/test/browser-payment-flow.test.ts:61:57
+     59|  for(const value of ['13.75 USD','Fixture Books','cart-42','1 × Fixtur…
+     60|  let resumed=false;const handoff=f.runtime.callTool('browser_payment',…
+     61|  await new Promise(r=>setTimeout(r,30));expect(resumed).toBe(false);ex…
+       |                                                         ^
+     62|  f.approve();expect((await handoff).isError).not.toBe(true);expect(f.n…
+     63|  expect(f.submits()).toBe(0);expect((f.f.launch.mock.calls[0] as any)[…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  packages/mcp/test/browser-payment-flow.test.ts > P10 page injection and model-supplied approval/secret arguments cannot authorize handoff
+AssertionError: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ packages/mcp/test/browser-payment-flow.test.ts:83:230
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 2 passed (4)
+   Start at  21:23:13
+   Duration  3.89s (transform 2.44s, setup 0ms, import 3.36s, tests 265ms, environment 0ms)
