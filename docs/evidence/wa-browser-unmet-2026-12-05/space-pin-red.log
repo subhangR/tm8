@@ -1,0 +1,33 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ × packages/server/test/browser/simple-route.test.ts > separate no-save HTTP transport > drives the real loopback host client; capture cookie identity must match and model-visible link cannot consume 107ms
+   → expected 200 to be 403 // Object.is equality
+ ✓ packages/server/test/browser/simple-route.test.ts > separate no-save HTTP transport > serves a no-store capture page with no third-party assets or secret query parameters 31ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/server/test/browser/simple-route.test.ts > separate no-save HTTP transport > drives the real loopback host client; capture cookie identity must match and model-visible link cannot consume
+AssertionError: expected 200 to be 403 // Object.is equality
+
+- Expected
++ Received
+
+- 403
++ 200
+
+ ❯ packages/server/test/browser/simple-route.test.ts:39:82
+     37|     expect((await f.submit('human',capture,'no-save-fixture-sentinel',…
+     38|     expect((await f.submit('runtime',capture,'no-save-fixture-sentinel…
+     39|     expect((await f.submit('pinned',capture,'no-save-fixture-sentinel'…
+       |                                                                                  ^
+     40|     expect((await f.submit('human',capture,'no-save-fixture-sentinel')…
+     41|     expect((await f.submit('human',capture,'second')).status).toBe(403…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  21:02:39
+   Duration  2.67s (transform 1.90s, setup 0ms, import 2.29s, tests 141ms, environment 0ms)

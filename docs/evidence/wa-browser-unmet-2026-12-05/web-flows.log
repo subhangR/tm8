@@ -1,0 +1,34 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ ✓ packages/execution/test/web-flows.test.ts > privacy assertions distinguish public identifiers from standalone short secret tokens 24ms
+ ✓ packages/execution/test/web-flows.test.ts > flight search + booking > books the flight the user picked, after an approval bound to the exact total, and fetches the e-ticket 187ms
+ ✓ packages/execution/test/web-flows.test.ts > flight search + booking > never relays or follows injected text from a result page 47ms
+ ✓ packages/execution/test/web-flows.test.ts > flight search + booking > declined: stops before Pay; nothing is booked and no payment request is sent 20ms
+ ✓ packages/execution/test/web-flows.test.ts > flight search + booking > price changes after approval: re-read catches it, nothing is paid, user is asked again 19ms
+ ✓ packages/execution/test/web-flows.test.ts > flight search + booking > user cancels at the options step: no passenger data is entered 8ms
+ ✓ packages/execution/test/web-flows.test.ts > the runtime gate (stand-in for L3 + L4 redeem) > refuses a committing button pressed with click(), a reused token, and a token for another action 84ms
+ ✓ packages/execution/test/web-flows.test.ts > the runtime gate (stand-in for L3 + L4 redeem) > refuses to approve a pay/checkout/book action with no readable price 2ms
+ ✓ packages/execution/test/web-flows.test.ts > the runtime gate (stand-in for L3 + L4 redeem) > a stand-in L4 refuses an ask whose digest does not match the fields shown 2ms
+ ✓ packages/execution/test/web-flows.test.ts > hotel booking > books the hotel and room the user picked 35ms
+ ✓ packages/execution/test/web-flows.test.ts > hotel booking > lets the user pick a pricier hotel and a refundable room 33ms
+ ✓ packages/execution/test/web-flows.test.ts > web check-in, seats, boarding pass, e-ticket > checks in with free seats the user picked and returns boarding passes and tickets 101ms
+ ✓ packages/execution/test/web-flows.test.ts > web check-in, seats, boarding pass, e-ticket > a paid seat carries its fee into the approval and asks for the CVV only after approval 70ms
+ ✓ packages/execution/test/web-flows.test.ts > web check-in, seats, boarding pass, e-ticket > stops when the user does not confirm the dangerous-goods declaration 58ms
+ ✓ packages/execution/test/web-flows.test.ts > web check-in, seats, boarding pass, e-ticket > wrong last name: the site error surfaces as site_error 44ms
+ ✓ packages/execution/test/web-flows.test.ts > Air Suvidha-style arrival declaration > signs in with an OTP, fills the form, gets approval for the masked summary and submits 32ms
+ ✓ packages/execution/test/web-flows.test.ts > Air Suvidha-style arrival declaration > never submits a declaration the user did not make 14ms
+ ✓ packages/execution/test/web-flows.test.ts > retail search, compare and order > compares in-stock offers across shops, signs in with the saved login, and places the order the user approved 51ms
+ ✓ packages/execution/test/web-flows.test.ts > retail search, compare and order > clothing: asks for a size when the requested one is not offered, and checks out as guest without a saved login 45ms
+ ✓ packages/execution/test/web-flows.test.ts > retail search, compare and order > a cheaper price after approval still counts as a change and is re-asked 34ms
+ ✓ packages/execution/test/web-flows.test.ts > payment without card numbers (PCI ruling) > a wrong bank OTP takes no money and books nothing 28ms
+ ✓ packages/execution/test/web-flows.test.ts > payment without card numbers (PCI ruling) > no flow ever asks for a card number or expiry 34ms
+ ✓ packages/execution/test/web-flows.test.ts > core helpers > parses money and masks values 2ms
+ ✓ packages/execution/test/web-flows.test.ts > core helpers > fits a summary into the contract line limit without losing lines 1ms
+ ✓ packages/execution/test/web-flows.test.ts > core helpers > clamps lines to what L4 can show faithfully (no control chars, <= 300 chars) 1ms
+ ✓ packages/execution/test/web-flows.test.ts > core helpers > html matcher handles descendant and attribute selectors 1ms
+
+ Test Files  1 passed (1)
+      Tests  26 passed (26)
+   Start at  20:59:38
+   Duration  3.94s (transform 2.32s, setup 0ms, import 2.76s, tests 981ms, environment 0ms)

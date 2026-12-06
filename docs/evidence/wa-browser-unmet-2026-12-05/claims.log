@@ -1,0 +1,19 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ ✓ packages/server/test/via-link-claim-forwarding.test.ts > via_link claim forwarding (256, W7p) > names the exact set of files that set the space pin 3ms
+ ✓ packages/server/test/via-link-claim-forwarding.test.ts > via_link claim forwarding (256, W7p) > every one of them forwards viaLinkId, or is exempt with a reason 2ms
+ ✓ packages/server/test/via-link-claim-forwarding.test.ts > via_link claim forwarding (256, W7p) > every exemption is still a builder (a stale exemption hides nothing) 0ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 authenticates capture, burns once, drops values and resumes automatically only after browser ack 237ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U2 fences another group requester, cross-chat use, revocation and callbacks 6ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 recovers once after >24h; a crash after enqueue retries the same durable notice key 22ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 invalidates interrupted jobs on bridge process change but not socket reconnect 18ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 child cleanup cannot erase a restart notice still waiting for enqueue 24ms
+ ✓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 expires and wipes input; missing capture configuration gives a truthful refusal 12ms
+ ✓ packages/server/test/browser/simple-route.test.ts > separate no-save HTTP transport > drives the real loopback host client; capture cookie identity must match and model-visible link cannot consume 112ms
+ ✓ packages/server/test/browser/simple-route.test.ts > separate no-save HTTP transport > serves a no-store capture page with no third-party assets or secret query parameters 13ms
+
+ Test Files  3 passed (3)
+      Tests  11 passed (11)
+   Start at  21:04:34
+   Duration  2.92s (transform 2.46s, setup 0ms, import 2.86s, tests 465ms, environment 0ms)

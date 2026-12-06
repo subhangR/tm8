@@ -1,0 +1,30 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a247dd-b496-7691-a8ee-0e6d7b919de7
+
+ ↓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 authenticates capture, burns once, drops values and resumes automatically only after browser ack
+ ↓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U2 fences another group requester, cross-chat use, revocation and callbacks
+ ↓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 recovers once after >24h; a crash after enqueue retries the same durable notice key
+ ↓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 invalidates interrupted jobs on bridge process change but not socket reconnect
+ × packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 child cleanup cannot erase a restart notice still waiting for enqueue 141ms
+   → expected "vi.fn()" to be called 2 times, but got 1 times
+ ↓ packages/server/test/browser/simple-service.test.ts > generic browser host service > U1 expires and wipes input; missing capture configuration gives a truthful refusal
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/server/test/browser/simple-service.test.ts > generic browser host service > U4 child cleanup cannot erase a restart notice still waiting for enqueue
+AssertionError: expected "vi.fn()" to be called 2 times, but got 1 times
+ ❯ packages/server/test/browser/simple-service.test.ts:57:20
+     55|     const s=new BrowserSimpleService({...f.options,notice});await s.br…
+     56|     await s.bridgeHello('runtime','b',['bridge']);await s.finish(f.bin…
+     57|     expect(notice).toHaveBeenCalledTimes(2);expect(readFileSync(f.opti…
+       |                    ^
+     58|   });
+     59|   it('U1 expires and wipes input; missing capture configuration gives …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 5 skipped (6)
+   Start at  20:47:45
+   Duration  563ms (transform 200ms, setup 0ms, import 148ms, tests 144ms, environment 0ms)
