@@ -9,6 +9,16 @@ export interface SimpleBrowserRouteOptions {
   binding(identity:RequestIdentity,jobId:string):Promise<BrowserJobBinding|null>;
 }
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+/**
+ * What a SESSION-scoped job may do: look at pages, and nothing that needs a
+ * human. Payment handoff and private no-save entry both work by messaging the
+ * requester on their WhatsApp bridge and waiting for them to act; a spawned
+ * worker has no requester chat, so there is no one to approve, no one to type
+ * the secret, and no one to warn afterwards. Refusing here, on the binding's
+ * own shape, keeps that explicit instead of leaving it to a `!b.bridgeId`
+ * throw deeper in the service.
+ */
+const SESSION_SCOPED_OPERATIONS=new Set(['start','authorize','finish']);
 const headers={ 'cache-control':'no-store, max-age=0', 'pragma':'no-cache', 'referrer-policy':'no-referrer', 'x-content-type-options':'nosniff', 'content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'" };
 // Capability lives in the fragment, then is removed from browser history. Identity is the existing HttpOnly session cookie.
 const page=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Private browser entry</title><h1>Private browser entry</h1><p>Sign in to tm8 in another tab as the person who requested this task. Enter only the requested value. This one-time entry is not saved to chat or the task log.</p><form autocomplete="off"><label>Private value <input id="value" type="password" autocomplete="off" required maxlength="4096"></label><button>Use once and resume</button></form><p id="status" role="status"></p><script>const id=location.hash.slice(1);history.replaceState(null,'','/browser-input');document.querySelector('form').onsubmit=async e=>{e.preventDefault();const input=document.getElementById('value'),status=document.getElementById('status');const value=input.value;input.value='';try{const r=await fetch('/browser-input/submit',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','x-tm8-client':'browser-private-entry'},body:JSON.stringify({id,value}),cache:'no-store',redirect:'error'});status.textContent=r.ok?'Entry sent. Your browser task resumes automatically. Close this tab.':'Entry refused or expired. Sign in as the requester and ask for a new link.';if(r.ok)document.querySelector('form').remove();}catch{status.textContent='Entry unavailable. Ask for a new link.'}};</script>`;
@@ -36,10 +46,19 @@ export function createSimpleBrowserRoute(d:SimpleBrowserRouteOptions){
         }finally{raw?.fill(0);}
         return true;
       }
-      if(identity.authKind!=='agent_runtime'||identity.apiScope==='read')return send(403,{error:'Runtime required'}),true;
+      // `agent_runtime` is a chat turn; `agent` is a spawned work session. Both are
+      // agents acting for a human, and neither is trusted here: the binding resolver
+      // below still has to find a live requester (a running chat turn, or a live work
+      // session) before any job exists. A read-scoped credential never browses.
+      if((identity.authKind!=='agent_runtime'&&identity.authKind!=='agent')||identity.apiScope==='read')return send(403,{error:'Runtime required'}),true;
       const {value}=await readJsonBody(req,8192);const input=value as Record<string,unknown>;
       if(!input||typeof input.jobId!=='string'||!UUID.test(input.jobId))throw new Error();
-      const binding=input.operation==='finish'&&identity.identityId&&identity.runtimeChatId?d.service.bindingForRuntime(input.jobId,identity.identityId,identity.runtimeChatId):await d.binding(identity,input.jobId);if(!binding)throw new Error();
+      const teardown=input.operation==='finish'&&identity.identityId;
+      const binding=teardown&&identity.runtimeChatId?d.service.bindingForRuntime(input.jobId,identity.identityId!,identity.runtimeChatId)
+        :teardown&&identity.workSessionId?d.service.bindingForSession(input.jobId,identity.identityId!,identity.workSessionId)
+        :await d.binding(identity,input.jobId);if(!binding)throw new Error();
+      if(!binding.chatId&&!SESSION_SCOPED_OPERATIONS.has(String(input.operation)))
+        return send(403,{error:'Browser payment and private entry need a requester chat; this is a spawned session'}),true;
       if(input.operation==='start'){await d.service.start(binding);send(200,{ok:true});}
       else if(input.operation==='finish'){await d.service.finish(binding);send(200,{ok:true});}
       else if(input.operation==='authorize')send(200,{ok:await d.service.allowed(binding)});

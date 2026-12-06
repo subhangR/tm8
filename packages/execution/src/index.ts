@@ -130,4 +130,4 @@ export * from './tool/index.js';
 
 export { generalBrowserSurface, validateGeneralBrowserBinding, GENERAL_BROWSER_INSTRUCTIONS, type GeneralBrowserBinding, type GeneralBrowserSurfaceInput, type GeneralBrowserSurface } from './spawn/general-browser.js';
 
-export { prepareGeneralBrowserSurface, type GeneralBrowserLaunchProvider, type GeneralBrowserLaunchContext } from './spawn/general-browser.js';
+export { prepareGeneralBrowserSurface, simpleBrowserHostEnv, type GeneralBrowserLaunchProvider, type GeneralBrowserLaunchContext, type SimpleBrowserHostGrant } from './spawn/general-browser.js';

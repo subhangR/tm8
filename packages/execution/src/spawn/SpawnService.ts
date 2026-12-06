@@ -2263,10 +2263,18 @@ export class SpawnService {
           agentToken,
         )),
       ]);
+      // The simple browser's MCP child calls BACK into this server, so it needs
+      // the loopback origin and a credential — exactly what the chat path hands
+      // its own child. `agentToken` is this session's own grant, minted above;
+      // there is no node-wide browser token for a launch to inherit, which is
+      // why the pair is passed rather than read from `this.env`.
       launch.generalBrowser = await prepareGeneralBrowserSurface(this.generalBrowserProvider, auth, {
         sessionId, spaceId: request.spaceId, teamMemberId: request.teamMemberId,
         taskIds: context.tasks.map(task => task.id), cwd, resume: false,
-      }, this.env);
+      }, this.env, { baseUrl: this.baseUrl, token: agentToken });
+      if (this.env.TM8_BROWSER_SIMPLE === '1' && !launch.generalBrowser) {
+        this.logger?.warn?.('SpawnService: simple browser is enabled but this node has no usable loopback host grant — the session gets no browser tool', { sessionId, baseUrl: this.baseUrl });
+      }
       if (mcpSelections !== undefined) launch.mcpSelections = mcpSelections;
       // The RESOLVED sources: auto that landed on the space is recorded as
       // `space` with its id, which is what 206's manifest writer turns into
@@ -3330,10 +3338,15 @@ export class SpawnService {
         targetIds: context.tasks.map(task => task.id), agentToken, resume: true,
       });
 
+      // Same pair on resume, with the credential this resume just minted: a
+      // restored conversation gets a browser that connects, or none at all.
       launch.generalBrowser = await prepareGeneralBrowserSurface(this.generalBrowserProvider, auth, {
         sessionId, spaceId: info.spaceId, teamMemberId: info.teamMemberId,
         taskIds: context.tasks.map(task => task.id), cwd, resume: true,
-      }, this.env);
+      }, this.env, { baseUrl: this.baseUrl, token: agentToken });
+      if (this.env.TM8_BROWSER_SIMPLE === '1' && !launch.generalBrowser) {
+        this.logger?.warn?.('SpawnService: simple browser is enabled but this node has no usable loopback host grant — the resumed session gets no browser tool', { sessionId, baseUrl: this.baseUrl });
+      }
 
       // NO --session-id on a resume invocation: the id is already Claude's, and
       // naming it twice (`--session-id` + `--resume`) is two flags to disagree.

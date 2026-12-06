@@ -9,8 +9,32 @@ import { createSimpleBrowserRoute } from './simple-route.js';
 export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;resolveIdentity:IdentityResolver;captureOrigin?:string;asks?:BridgeAsks}){
   const {db}=options;
   const claims=(identity:RequestIdentity):DbClaims=>({identityId:identity.identityId,authKind:identity.authKind,authSessionId:identity.sessionId,sessionSpaceId:identity.sessionSpaceId,viaLinkId:identity.viaLinkId});
+  /**
+   * A SPAWNED WORK SESSION's requester. There is no chat turn behind it, so the
+   * thing that must be live is the session itself: the credential already binds
+   * identity to `work_session_id` on the verified auth row (migration 303), and
+   * a resumed session re-mints, revoking the old token — so identity resolution
+   * upstream already handles revocation. What is left to check here is that the
+   * session has not exited, which is what makes the capability end with the run.
+   *
+   * No chat, no bridge and no member: the binding is deliberately narrower than
+   * the chat one, and `simple-route` refuses payment and private-entry for a
+   * binding shaped like this.
+   */
+  async function sessionBinding(identity:RequestIdentity,jobId:string):Promise<BrowserJobBinding|null>{
+    const rows=await db.query<{spaceId:string}>(claims(identity),`
+      select e.space_id as "spaceId"
+        from public.work_sessions ws
+        join public.entities e on e.id=ws.entity_id and e.deleted_at is null
+       where ws.entity_id=$1 and ws.status in ('spawning','running','idle')
+       limit 1`,[identity.workSessionId]);
+    const row=rows[0];
+    return row?{jobId,spaceId:row.spaceId,ownerId:identity.identityId!,workSessionId:identity.workSessionId!}:null;
+  }
   async function binding(identity:RequestIdentity,jobId:string):Promise<BrowserJobBinding|null>{
-    if(identity.authKind!=='agent_runtime'||!identity.identityId||!identity.runtimeChatId||!identity.sessionId||identity.viaLinkId)return null;
+    if(!identity.identityId||!identity.sessionId||identity.viaLinkId)return null;
+    if(identity.authKind==='agent'&&identity.workSessionId)return sessionBinding(identity,jobId);
+    if(identity.authKind!=='agent_runtime'||!identity.runtimeChatId)return null;
     const rows=await db.query<Omit<BrowserJobBinding,'jobId'>>(claims(identity),`
       select b.space_id as "spaceId",m.identity_id as "ownerId",t.chat_id as "chatId",t.user_message_id as "replyTo",
              m.entity_id as "memberId",b.entity_id as "bridgeId"
@@ -29,7 +53,9 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
   const service:BrowserSimpleService=new BrowserSimpleService({file:join(options.dataDir,'browser-simple','jobs.json'),captureOrigin:options.captureOrigin,
     ...(options.asks?{payments:{
       async ask(b:BrowserJobBinding,prompt:string,ttlSeconds:number){
-        if(!b.bridgeId)throw new Error('Payment blocked: WhatsApp bridge unavailable.');
+        // No approver member means no human to approve: a session-scoped job is
+        // already refused at the route, and this is the second lock on the same door.
+        if(!b.bridgeId||!b.memberId)throw new Error('Payment blocked: WhatsApp bridge unavailable.');
         return options.asks!.open(b.ownerId,{bridgeId:b.bridgeId,approverMemberId:b.memberId,ttlSeconds,ask:{kind:'choice',prompt,options:[{id:'approve',label:'Approve this payment-link handoff once'},{id:'decline',label:'Decline'}]}});
       },
       async answer(b:BrowserJobBinding,id:string):Promise<'pending'|'approve'|'decline'>{
@@ -39,6 +65,18 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
       },
     }}:{}),
     async authorize(b):Promise<boolean>{
+      // A session-scoped job stays authorised exactly as long as its session runs.
+      // Re-read it on every call rather than trusting the binding we stored, so a
+      // session that exits loses its browser on the very next navigation.
+      if(b.workSessionId){
+        if(b.chatId||b.bridgeId)return false;
+        const live=await db.query<{ok:boolean}>({identityId:b.ownerId,sessionSpaceId:b.spaceId},`
+          select true as ok from public.work_sessions ws
+            join public.entities e on e.id=ws.entity_id and e.deleted_at is null
+           where ws.entity_id=$1 and e.space_id is not distinct from $2
+             and ws.status in ('spawning','running','idle')`,[b.workSessionId,b.spaceId??null]);
+        return live[0]?.ok===true;
+      }
       if(!b.bridgeId||!service.bridgeReady(b.bridgeId))return false;
       // Independent current-inbound check: the configuring identity/session alone is not authority.
       const rows=await db.query<{ok:boolean}>({identityId:b.ownerId,sessionSpaceId:b.spaceId},`

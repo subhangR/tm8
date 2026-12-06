@@ -5,9 +5,22 @@ import { dirname } from 'node:path';
 import {PaymentHandoffs,type PaymentAsker} from './payment-service.js';
 
 export interface BrowserJobBinding {
-  jobId:string; spaceId?:string; ownerId:string; chatId:string; replyTo:string; memberId:string; bridgeId?:string; taskId?:string;
+  jobId:string; spaceId?:string; ownerId:string;
+  /** Chat-scoped job: the requester's chat, the message that asked and the bridge that can answer them. */
+  chatId?:string; replyTo?:string; memberId?:string; bridgeId?:string;
+  /** Session-scoped job: a spawned work session browsing with no requester chat behind it. Mutually exclusive with `chatId`. */
+  workSessionId?:string;
+  taskId?:string;
 }
-interface Job { binding:BrowserJobBinding; bootId:string; state:'active'|'interrupted'|'notified'|'finished'; startedAt:number; paymentHandoff?:boolean }
+/**
+ * One browser at a time per REQUESTER, and a requester is either a chat or a
+ * spawned work session. Keying the exclusivity on `chatId` alone would make
+ * every session-scoped job (all with `chatId === undefined`) collide with every
+ * other one, so a second spawned agent would silently interrupt the first.
+ */
+const scopeOf=(b:BrowserJobBinding)=>b.chatId?`chat:${b.chatId}`:`work-session:${b.workSessionId}`;
+/** `unroutable`: interrupted, but there is no requester chat to post the notice to, so the obligation is discharged rather than retried forever. */
+interface Job { binding:BrowserJobBinding; bootId:string; state:'active'|'interrupted'|'notified'|'finished'|'unroutable'; startedAt:number; paymentHandoff?:boolean }
 interface Input { captureKey:string; jobId:string; expiresAt:number; state:'open'|'submitted'|'taken'; value?:Buffer }
 export interface BrowserSimpleServiceOptions {
   file:string; captureOrigin?:string;
@@ -19,7 +32,7 @@ export interface BrowserSimpleServiceOptions {
   payments?:PaymentAsker;
 }
 const digest=(id:string)=>createHash('sha256').update(id).digest('hex');
-const same=(a:BrowserJobBinding,b:BrowserJobBinding)=>a.spaceId===b.spaceId&&a.ownerId===b.ownerId&&a.chatId===b.chatId&&a.replyTo===b.replyTo&&a.memberId===b.memberId&&a.bridgeId===b.bridgeId&&a.taskId===b.taskId;
+const same=(a:BrowserJobBinding,b:BrowserJobBinding)=>a.spaceId===b.spaceId&&a.ownerId===b.ownerId&&a.chatId===b.chatId&&a.replyTo===b.replyTo&&a.memberId===b.memberId&&a.bridgeId===b.bridgeId&&a.workSessionId===b.workSessionId&&a.taskId===b.taskId;
 const refused=()=>new Error('Browser requester, input or session is unavailable');
 export class BrowserSimpleService {
   private readonly bootId=randomUUID();
@@ -54,11 +67,12 @@ export class BrowserSimpleService {
     const old=this.jobs.get(binding.jobId);
     if(old){if(old.bootId===this.bootId&&old.state==='active'&&same(old.binding,binding))return;throw refused();}
     // A shared chat's unfinished task stays with its original requester, including across child processes.
-    if([...this.jobs.values()].some(j=>j.state==='active'&&j.binding.chatId===binding.chatId&&j.binding.ownerId!==binding.ownerId))throw refused();
+    const scope=scopeOf(binding);
+    if([...this.jobs.values()].some(j=>j.state==='active'&&scopeOf(j.binding)===scope&&j.binding.ownerId!==binding.ownerId))throw refused();
     if(this.jobs.size>=10000)throw new Error('Browser restart journal capacity reached');
     // One active browser per chat: a replacement child invalidates the old capabilities even
     // if the host process itself stayed up. Preserve its uncertain-payment notice for retry.
-    for(const job of this.jobs.values())if(job.state==='active'&&job.binding.chatId===binding.chatId){job.state='interrupted';job.bootId='browser-child-replaced';this.payments.forget(job.binding);}
+    for(const job of this.jobs.values())if(job.state==='active'&&scopeOf(job.binding)===scope){job.state='interrupted';job.bootId='browser-child-replaced';this.payments.forget(job.binding);}
     this.jobs.set(binding.jobId,{binding:{...binding},bootId:this.bootId,state:'active',startedAt:this.now()});this.save();await this.recover();
   }
   async allowed(binding:BrowserJobBinding){
@@ -68,6 +82,15 @@ export class BrowserSimpleService {
   }
   bindingForRuntime(jobId:string,ownerId:string,chatId:string):BrowserJobBinding|null{
     const b=this.jobs.get(jobId)?.binding;return b&&b.ownerId===ownerId&&b.chatId===chatId?{...b}:null;
+  }
+  /**
+   * The `finish` counterpart for a spawned session, for the same reason the chat
+   * one exists: teardown must still work once the session is no longer live and
+   * `authorize` would refuse. It proves nothing beyond "this credential's own
+   * session owns this job", which is all releasing a browser needs.
+   */
+  bindingForSession(jobId:string,ownerId:string,workSessionId:string):BrowserJobBinding|null{
+    const b=this.jobs.get(jobId)?.binding;return b&&b.ownerId===ownerId&&b.workSessionId===workSessionId?{...b}:null;
   }
   bridgeReady(bridgeId:string){return this.readyBridges.has(bridgeId);}
   async bridgeHello(runtimeId:string,bootId:string,bridgeIds:readonly string[]){
@@ -129,8 +152,13 @@ export class BrowserSimpleService {
     if(this.recovery)return this.recovery;
     this.recovery=(async()=>{
       for(const job of this.jobs.values()){
-        if(job.bootId===this.bootId||(job.state==='notified'||job.state==='finished'))continue;
+        if(job.bootId===this.bootId||(job.state==='notified'||job.state==='finished'||job.state==='unroutable'))continue;
         job.state='interrupted';this.payments.forget(job.binding);this.save();
+        // A session-scoped job has no chat and no bridge: there is nobody to post
+        // the restart notice to. The spawned agent learns its browser is gone from
+        // the tool error on its next call. Retrying a notice with no route forever
+        // would be the only other option, so record it and stop.
+        if(!job.binding.chatId){job.state='unroutable';this.save();continue;}
         try{
           await this.d.notice(job.binding,`Browser task ${job.binding.taskId??job.binding.jobId} in chat ${job.binding.chatId}, requested by message ${job.binding.replyTo}, was interrupted by a bridge/server/browser-host restart or replacement browser child. Lost: tabs, cookies/login, unfinished input, private handoffs and element refs. Any previous external effect has unknown outcome; check before retrying. Consumed approval tokens stay spent.${job.paymentHandoff?' A payment link was handed off or delivery was uncertain: you may have been charged if you completed it. Verify the merchant checkout/order history, receipt and bank/PSP statement; never automatically retry a submit.':' This browser did not submit any payment.'}`,`browser-restart:${job.binding.jobId}`);
           job.state='notified';this.save();
