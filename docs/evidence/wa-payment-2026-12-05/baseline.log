@@ -1,0 +1,109 @@
+
+ RUN  v4.1.11 /home/tm8/prod-data/worktrees/01a146a1-2caa-7850-92b2-f427ed57f85a/01a24809-2a2a-7d10-a63a-9b31c0717748
+
+ ❯ packages/server/test/browser/payment.test.ts (12 tests | 12 failed) 180ms
+   × P1 displays the final taxed total and item/cart/merchant binding through the trusted chat asker 39ms
+   × P2 refuses pending approval; consumes a fresh grant once before releasing the merchant link 13ms
+   × P3 invalidates any live checkout change {"amountMinor":1376} 5ms
+   × P3 invalidates any live checkout change {"currency":"EUR"} 4ms
+   × P3 invalidates any live checkout change {"merchant":"Other"} 7ms
+   × P3 invalidates any live checkout change {"checkoutId":"cart-43"} 8ms
+   × P3 invalidates any live checkout change {"origin":"https://other.example","paymentUrl":"https://other.example/checkout/cart-42"} 61ms
+   × P3 invalidates any live checkout change {"items":["2 × Fixture book"]} 8ms
+   × P3 invalidates any live checkout change {"paymentUrl":"https://merchant.example/checkout/other"} 9ms
+   × P4 binds requester/chat/job and expiry, including concurrent attempts 10ms
+   × P5 restart never retries a submit and states that a handed-off payment may have charged 8ms
+   × P6 accepts only a same-checkout paid receipt and sends its exact confirmation text 4ms
+ ❯ packages/mcp/test/browser-payment.test.ts (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/mcp/test/browser-payment.test.ts [ packages/mcp/test/browser-payment.test.ts ]
+Error: Failed to resolve entry for package "@tm8/contract". The package may have incorrect main/module/exports specified in its package.json.
+ ❯ packages/mcp/src/browser/simple-runtime.ts:6:1
+      4| import { isAbsolute, join } from 'node:path';
+      5| import { chromium, type BrowserContext, type ElementHandle } from 'pla…
+      6| import { privateChatValue } from '@tm8/contract';
+       | ^
+      7| import { resolvePublicAddresses, type HostResolver } from '@tm8/integr…
+      8| import { classifyControl } from './approval.js';
+ ❯ packages/mcp/test/browser-payment.test.ts:3:1
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 12 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/server/test/browser/payment.test.ts > P1 displays the final taxed total and item/cart/merchant binding through the trusted chat asker
+TypeError: f.service.openPayment is not a function
+ ❯ packages/server/test/browser/payment.test.ts:19:80
+     17| }
+     18| it('P1 displays the final taxed total and item/cart/merchant binding t…
+     19|  const f=setup();await f.service.start(f.binding);const opened=await f…
+       |                                                                                ^
+     20|  expect(opened.id).toBeTruthy();expect(f.ask).toHaveBeenCalledWith(f.b…
+     21|  const prompt=f.ask.mock.calls[0]![1] as string;for(const value of ['F…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  packages/server/test/browser/payment.test.ts > P2 refuses pending approval; consumes a fresh grant once before releasing the merchant link
+TypeError: f.service.openPayment is not a function
+ ❯ packages/server/test/browser/payment.test.ts:25:75
+     23| });
+     24| it('P2 refuses pending approval; consumes a fresh grant once before re…
+     25|  const f=setup();await f.service.start(f.binding);const h=await f.serv…
+       |                                                                           ^
+     26|  expect(await f.service.releasePayment(f.binding,h.id,checkout)).toEqu…
+     27|  f.approve();expect(await f.service.releasePayment(f.binding,h.id,chec…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  packages/server/test/browser/payment.test.ts > P3 invalidates any live checkout change {"amountMinor":1376}
+ FAIL  packages/server/test/browser/payment.test.ts > P3 invalidates any live checkout change {"currency":"EUR"}
+ FAIL  packages/server/test/browser/payment.test.ts > P3 invalidates any live checkout change {"merchant":"Other"}
+ FAIL  packages/server/test/browser/payment.test.ts > P3 invalidates any live checkout change {"checkoutId":"cart-43"}
+ FAIL  packages/server/test/browser/payment.test.ts > P3 invalidates any live checkout change {"origin":"https://other.example","paymentUrl":"https://other.example/checkout/cart-42"}
+ FAIL  packages/server/test/browser/payment.test.ts > P3 invalidates any live checkout change {"items":["2 × Fixture book"]}
+ FAIL  packages/server/test/browser/payment.test.ts > P3 invalidates any live checkout change {"paymentUrl":"https://merchant.example/checkout/other"}
+TypeError: f.service.openPayment is not a function
+ ❯ packages/server/test/browser/payment.test.ts:32:75
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  packages/server/test/browser/payment.test.ts > P4 binds requester/chat/job and expiry, including concurrent attempts
+TypeError: f.service.openPayment is not a function
+ ❯ packages/server/test/browser/payment.test.ts:37:75
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  packages/server/test/browser/payment.test.ts > P5 restart never retries a submit and states that a handed-off payment may have charged
+TypeError: f.service.openPayment is not a function
+ ❯ packages/server/test/browser/payment.test.ts:43:75
+     41| });
+     42| it('P5 restart never retries a submit and states that a handed-off pay…
+     43|  const f=setup();await f.service.start(f.binding);const h=await f.serv…
+       |                                                                           ^
+     44|  const restarted=new BrowserSimpleService(f.options);services.push(res…
+     45|  expect(f.notice.mock.calls.at(-1)![1]).toMatch(/may have been charged…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  packages/server/test/browser/payment.test.ts > P6 accepts only a same-checkout paid receipt and sends its exact confirmation text
+TypeError: f.service.openPayment is not a function
+ ❯ packages/server/test/browser/payment.test.ts:50:75
+     48| });
+     49| it('P6 accepts only a same-checkout paid receipt and sends its exact c…
+     50|  const f=setup();await f.service.start(f.binding);const h=await f.serv…
+       |                                                                           ^
+     51|  await expect(f.service.paymentReceipt(f.binding,h.id,{...checkout,sta…
+     52|  await f.service.paymentReceipt(f.binding,h.id,{...checkout,status:'pa…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  12 failed (12)
+   Start at  21:10:47
+   Duration  2.24s (transform 1.37s, setup 0ms, import 356ms, tests 180ms, environment 0ms)

@@ -145,3 +145,10 @@ describe('the memory one-time sink', () => {
     expect(sink.size()).toBe(0);
   });
 });
+
+it('renders the entire permitted choice prompt so a payment-link approval cannot lose its final total',()=>{
+  const prompt=`${'Item summary '.repeat(45)} FINAL total: 13.75 USD`;
+  expect(prompt.length).toBeGreaterThan(500);expect(prompt.length).toBeLessThan(1000);
+  const text=renderAsk(row({prompt,options:[{id:'approve',label:'Approve once'},{id:'decline',label:'Decline'}]}),NOW);
+  expect(text).toContain(prompt.replace(/\s+/g,' '));expect(text).toContain('13.75 USD');
+});

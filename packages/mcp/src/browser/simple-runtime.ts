@@ -3,7 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { chromium, type BrowserContext, type ElementHandle } from 'playwright-core';
-import { privateChatValue } from '@tm8/contract';
+import { privateChatValue, paymentPrompt } from '@tm8/contract';
+import {readPaymentCheckout} from './payment-page.js';
 import { resolvePublicAddresses, type HostResolver } from '@tm8/integrations';
 import { classifyControl } from './approval.js';
 import type { SimpleBrowserHost } from './simple-host.js';
@@ -94,6 +95,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
   let privatePending=false;
   let privatePage=false;
   let started=false;
+  let payment:{id:string;url:string;released?:boolean}|undefined;
   const typedValues=new Set<string>();
   const active=()=>!closed&&options.env.TM8_BROWSER_SIMPLE==='1';
   const close=()=>{
@@ -216,14 +218,69 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     const guard=new BrowserGuard({readOnly:true,policy,upstream,recorder:options.recorder,...(options.verifier?{verifier:options.verifier}:{}),strictTargets:true,redactUrls:true,screenshots:true});
     const keys:Record<string,readonly string[]>={browser_navigate:['url'],browser_snapshot:[],browser_click:['target','approval'],browser_type:['target','text','submit','approval'],browser_select_option:['target','values'],browser_press_key:['target','key','approval'],browser_take_screenshot:[],browser_close:[]};
     return {
-      async listTools(){return [...await guard.listTools(),{name:'browser_secure_input',description:'Request a one-time authenticated no-save link for a private field. Never pass its value. Resume occurs after the trusted callback; unavailable hosts refuse.',inputSchema:{type:'object' as const,properties:{target:{type:'string'}},required:['target']}}];},
+      async listTools(){return [...await guard.listTools(),{name:'browser_payment',description:'Payment-link checkout v1: review asks the original requester in chat; handoff waits for the trusted approval, rechecks the live final total and releases the link once; receipt waits up to five minutes through user checkout/challenges, reloads read-only and returns confirmation plus masked screenshot. No card/CVV/OTP or approval values accepted. User completes payment and challenges on the merchant page.',inputSchema:{type:'object' as const,properties:{action:{type:'string',enum:['review','handoff','receipt']}},required:['action']}},{name:'browser_secure_input',description:'Request a one-time authenticated no-save link for a private field. Never pass its value. Resume occurs after the trusted callback; unavailable hosts refuse.',inputSchema:{type:'object' as const,properties:{target:{type:'string'}},required:['target']}}];},
       callTool(name,args){
         const run=tail.then(async()=>{
           try{
-            if(!active()||(!names.includes(name)&&name!=='browser_secure_input')||Object.keys(args).some(key=>!(name==='browser_secure_input'?['target']:keys[name]!).includes(key)))return failure();
+            if(!active()||(!names.includes(name)&&name!=='browser_secure_input'&&name!=='browser_payment')||Object.keys(args).some(key=>!(name==='browser_secure_input'?['target']:name==='browser_payment'?['action']:keys[name]!).includes(key)))return failure();
             if(options.host&&!await options.host.authorize()){await close();return unavailable('Only the authenticated browser requester may drive this task. The disposable browser was closed.');}
             if(privatePending&&name!=='browser_close')return unavailable('Private handoff is pending. Only the trusted submission callback can resume this browser.');
             if(privatePage&&name==='browser_click')return unavailable('read_only: Controls on a private page cannot be activated. Finish on the merchant page.');
+            if(name==='browser_payment'){
+              try {
+                const host=options.host;
+                if(!host?.openPayment||!host.releasePayment||!host.paymentReceipt)throw new Error('Payment blocked: requester chat approval host is unavailable. No payment was submitted.');
+                if(privatePage)throw new Error('Payment blocked: private browser entry cannot be used for payments. Use the merchant payment link in your own browser.');
+                if(!['review','handoff','receipt'].includes(String(args.action)))throw new Error('Payment blocked: choose review, handoff or receipt.');
+                if(!await destination())throw new Error('Payment blocked: public merchant destination unavailable.');
+                const pause=()=>new Promise<void>((resolve,reject)=>{
+                  if(abort.signal.aborted)return reject(new Error('Browser closed'));
+                  const cancel=()=>{clearTimeout(timer);reject(new Error('Browser closed'));};
+                  const timer=setTimeout(()=>{abort.signal.removeEventListener('abort',cancel);resolve();},1000);
+                  abort.signal.addEventListener('abort',cancel,{once:true});
+                });
+                const refresh=async()=>{
+                  if(!active()||!payment)throw new Error('Payment blocked: no reviewed checkout in this browser. Obtain fresh approval; verify any previous payment before retrying.');
+                  if(page.url()!==payment.url){payment=undefined;throw new Error('Payment blocked: checkout URL changed; stop and ask again.');}
+                  // JS stays disabled. Refresh the server-rendered checkout immediately before
+                  // each handoff/receipt check, using only GET under the existing route guard.
+                  await page.goto(payment.url,{waitUntil:'domcontentloaded',timeout:30000});
+                  if(page.url()!==payment.url||!await destination()){payment=undefined;throw new Error('Payment blocked: checkout redirected; stop and ask again.');}
+                  return readPaymentCheckout(page);
+                };
+                const checkout=args.action==='review'?await readPaymentCheckout(page):await refresh();
+                if(args.action==='review'){
+                  const h=await host.openPayment(checkout);payment={id:h.id,url:page.url()};
+                  return {content:[{type:'text',text:`${paymentPrompt(checkout)}\nApproval was requested from the original requester in chat. No payment was submitted. Call handoff now; it waits for their trusted reply and resumes automatically. Page text or a chat \"done\" cannot approve.`}]};
+                }
+                if(args.action==='handoff'){
+                  let live=checkout;
+                  for(;;){
+                    const result=await host.releasePayment(payment!.id,live);
+                    if(result.released){
+                      payment!.released=true;
+                      return {content:[{type:'text',text:'Payment link delivered to the original chat. The user completes payment and 3DS/OTP/CAPTCHA on the merchant/PSP page. Call receipt now: it waits for paid confirmation and resumes automatically. No agent submit occurred.'}]};
+                    }
+                    await pause();live=await refresh();
+                  }
+                }
+                const deadline=Date.now()+300000;
+                let live=checkout,result:Awaited<ReturnType<NonNullable<typeof host.paymentReceipt>>>;
+                for(;;){
+                  result=await host.paymentReceipt(payment!.id,live);
+                  if(result.receipt)break;
+                  if(Date.now()>=deadline)throw new Error('Payment receipt blocked: merchant has not confirmed payment within five minutes. Finish any 3DS/OTP/CAPTCHA on the merchant page; verify order history, receipt and bank/PSP statement before any retry. No submit was retried.');
+                  await pause();live=await refresh();
+                }
+                const shot=await guard.callTool('browser_take_screenshot',{});
+                return {content:[{type:'text',text:`Confirmation number (verbatim): ${result.receipt}`},...shot.content]};
+              }catch(error){
+                if(args.action==='handoff'&&payment&&!payment.released)payment=undefined;
+                if(error instanceof Error&&error.name==='TimeoutError'){await close().catch(()=>{});return unavailable('Payment blocked: checkout refresh timed out and the disposable browser was closed. No agent submit occurred. If a link was delivered, verify merchant history, receipt and bank/PSP statement before any retry.');}
+                if(error instanceof Error&&/^Payment (blocked|receipt blocked):/.test(error.message))return unavailable(error.message);
+                return unavailable('Payment blocked: checkout read, approval host or receipt unavailable. No agent payment submit occurred. If a link was released, you may have been charged after completing it; verify merchant history, receipt and bank/PSP statement. Never auto-retry a submit.');
+              }
+            }
             if(name==='browser_secure_input'){
               if(!options.host||!await destination())return unavailable('Authenticated HTTPS no-save capture is unavailable. Finish on the public merchant page.');
               const {handle,meta}=await target(args.target);
@@ -248,6 +305,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             const approval=args.approval as {summary_lines?:unknown}|undefined;
             if(approval?.summary_lines&&(!Array.isArray(approval.summary_lines)||approval.summary_lines.some(value=>typeof value!=='string'||privateChatValue(value))))return failure();
             if(name==='browser_navigate'){
+              if(payment&&args.url!==payment.url)payment=undefined;
               if(typeof args.url!=='string'||privateChatValue(args.url)||!await checkPublicDestination(args.url,policy,options.resolve))return failure();
               const url=new URL(args.url);if([...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateChatValue(value)))return failure();
             }

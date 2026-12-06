@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import type {PaymentCheckout} from '@tm8/contract';
 
 /** Host-only capabilities. No secret value or identity assertion is accepted from MCP arguments. */
 export interface SimpleBrowserHost {
+  openPayment?(checkout:PaymentCheckout):Promise<{id:string}>;
+  releasePayment?(id:string,checkout:PaymentCheckout):Promise<{pending?:boolean;released?:boolean}>;
+  paymentReceipt?(id:string,checkout:PaymentCheckout):Promise<{pending?:boolean;challenge?:boolean;receipt?:string}>;
   start(): Promise<void>;
   authorize(): Promise<boolean>;
   finish(): Promise<void>;
@@ -19,10 +23,13 @@ export function simpleBrowserHost(env: NodeJS.ProcessEnv): SimpleBrowserHost {
   const jobId=randomUUID();
   async function call(operation:string,input:Record<string,unknown>={},signal?:AbortSignal):Promise<any>{
     const response=await fetch(new URL('/v2/browser-simple',base),{method:'POST',headers:{authorization:`Bearer ${token}`,'content-type':'application/json'},body:JSON.stringify({operation,jobId,...input}),redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000)});
-    if(!response.ok)throw new Error('Browser host refused or unavailable');
+    if(!response.ok){const body=await response.json().catch(()=>null) as {error?:unknown}|null;throw new Error(typeof body?.error==='string'&&/^Payment (blocked|receipt blocked):/.test(body.error)?body.error:'Browser host refused or unavailable');}
     return response.json();
   }
   return {
+    openPayment:checkout=>call('payment-open',{checkout}),
+    releasePayment:(id,checkout)=>call('payment-release',{id,checkout}),
+    paymentReceipt:(id,checkout)=>call('payment-receipt',{id,checkout}),
     async start(){await call('start');},
     async authorize(){try{return (await call('authorize')).ok===true;}catch{return false;}},
     async finish(){await call('finish');},

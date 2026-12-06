@@ -1,3 +1,4 @@
+import {browserCaptureOrigin} from './browser/capture-origin.js';
 import { createConfiguredSimpleBrowser } from './browser/configured-simple.js';
 import { createConfiguredGeneralBrowserProviders } from './bridges/general-browser-provider.js';
 import { seatAgentEnabled } from '@tm8/contract';
@@ -1029,7 +1030,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     ? createBridgeKeeper({ db, spawnService: execution.spawnService, log: (line) => console.warn(line) })
     : undefined;
   const simpleBrowser = db && identityResolver && process.env.TM8_BROWSER_SIMPLE==='1'
-    ? createConfiguredSimpleBrowser({db,dataDir,resolveIdentity:identityResolver,captureOrigin:process.env.TM8_BROWSER_CAPTURE_ORIGIN===config.publicOrigin&&config.publicOrigin?.startsWith('https:')?config.publicOrigin:undefined}) : undefined;
+    ? createConfiguredSimpleBrowser({db,dataDir,resolveIdentity:identityResolver,asks:bridgeAsks,captureOrigin:browserCaptureOrigin(process.env.TM8_PUBLIC_ORIGIN,process.env.TM8_BROWSER_CAPTURE_ORIGIN,message=>console.warn(message))}) : undefined;
   await simpleBrowser?.service.recover();
   const bridgeRuntimeRoute = db && bridgeHub
     ? createBridgeRuntimeRoute({
