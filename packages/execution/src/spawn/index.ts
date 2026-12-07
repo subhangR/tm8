@@ -95,6 +95,33 @@ export {
   type AgentCredentialHomePort,
   type AgentCredentialProvider,
 } from './agent-credentials.js';
+// Review F03: the ONE structural fact the server's vault gate reads to decide whether
+// TM8_VAULT_MODE=production may boot — do agent sessions run as a separate host uid?
+export {
+  AGENT_LAUNCHER_KNOB,
+  AGENT_RUN_AS_KNOB,
+  AGENT_SUDO_KNOB,
+  DEFAULT_AGENT_LAUNCHER,
+  DEFAULT_AGENT_SUDO,
+  RESTORED_ENV_NAMES,
+  agentIsolationFact,
+  agentLaunchArgv,
+  agentLauncherPath,
+  agentSudoPath,
+  agentUidForSession,
+  agentWorkdirRefusal,
+  parseAgentRunAs,
+  resolveAgentIsolation,
+  systemAgentIsolationHost,
+  verifyAgentIsolation,
+  type AgentIsolation,
+  type AgentIsolationFact,
+  type AgentIsolationHost,
+  type AgentIsolationProbe,
+  type AgentLaunchArgv,
+  type AgentRunAs,
+  type AgentRunAsPlan,
+} from './agent-isolation.js';
 export { emptySweep, SpawnError } from './types.js';
 export { DISPATCHER_ROSTER_READ_MAX, TOOL_INDEX_FETCH, TOOL_INDEX_READ_MAX } from './context-index.js';
 export {
