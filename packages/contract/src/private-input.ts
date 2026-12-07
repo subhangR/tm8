@@ -2,10 +2,10 @@
 export const PRIVATE_INPUT_NOTICE = 'Do not send passport, ID, card details, passwords or verification codes here. This step needs a secure private no-save link before it can continue.';
 export const PRIVATE_INPUT_HIDDEN = '🔒 private details refused in chat (hidden, not used)';
 // A value handed over, not a document named: "the Card is for foreign passport holders" mentions
-// the field, "passport: Z7654321" discloses it. A disclosed identifier always carries a digit;
-// only password-style fields have arbitrary word values.
-const VALUE = /\b(?:passport(?:\s*(?:number|no\.?))?|(?:national\s+)?id\s*(?:number|no\.?)|aadhaar|aadhar|pan|card(?:\s*number)?|cvv|cvc|otp|verification\s*code)\s*(?:is|:|=|-)\s*(?=\S*\d)\S+/i;
-const SECRET_VALUE = /\b(?:passwords?|passcodes?)\s*(?:is|:|=|-)\s*\S+/i;
+// the field, "passport: Z7654321" discloses it. An identifier that was handed over carries a
+// digit, so require one. A code or password can be any word, so those keep the any-token rule.
+const ID_VALUE = /\b(?:passport(?:\s*(?:number|no\.?))?|(?:national\s+)?id\s*(?:number|no\.?)|aadhaar|aadhar|pan|card(?:\s*number)?)\s*(?:is|:|=|-)\s*(?=\S*\d)\S+/i;
+const CODE_VALUE = /\b(?:cvv|cvc|otp|verification\s*code|passwords?|passcodes?)\s*(?:is|:|=|-)\s*\S+/i;
 /**
  * A calendar date written with dashes (2027-01-20, 20-01-2027) has the digit shape of a one-time
  * code but is ordinary booking data: travel, check-in and show dates. Only a VALID date counts
@@ -19,7 +19,7 @@ function dashDate(text: string): boolean {
   return y >= 1900 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31;
 }
 export function privateChatValue(text: string): boolean {
-  return VALUE.test(text) || SECRET_VALUE.test(text) || (/^\s*\d(?:[ -]?\d){3,9}\s*$/.test(text) && !dashDate(text))
+  return ID_VALUE.test(text) || CODE_VALUE.test(text) || (/^\s*\d(?:[ -]?\d){3,9}\s*$/.test(text) && !dashDate(text))
     || /\b(?:\d[ -]?){13,19}\b/.test(text)
     || /^\s*[a-z]\d{7}\s*$/i.test(text) || /^\s*[a-z]{5}\d{4}[a-z]\s*$/i.test(text);
 }
@@ -37,6 +37,7 @@ export function privateValueShape(text: string): boolean {
   // prose, not secrets. A labelled code needs is/:/= and a digit in the value; a password needs :/=.
   return LABELLED_CODE.test(text) || LABELLED_PASSWORD.test(text) || /^\s*[a-z]\d{7}\s*$/i.test(text) || /^\s*[a-z]{5}\d{4}[a-z]\s*$/i.test(text);
 }
+
 // The private thing is the VALUE, not the word. "Full name (as on passport)" names a document
 // to copy a public detail from; "your passport number" names the secret itself. Only the second
 // is a private-chat request, so every document term here carries its value qualifier.
