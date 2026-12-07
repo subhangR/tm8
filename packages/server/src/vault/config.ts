@@ -19,15 +19,21 @@
  * and unreadable by group and others. That stops other local users, but not
  * a process running as the same user.
  *
- * PRODUCTION IS REFUSED (review F03). This server starts agent sessions,
- * terminals and tools as its own user (packages/execution: no spawn sets
- * another uid), so they can read the relay's signing key, its TLS key and
- * this process. A key they can read lets an agent sign as any member. So
- * production refuses here, before any key file is opened, and only a change
- * to this code lifts it: once agents run outside the relay's reach and the
- * staging forgery test has passed (deploy/vault/README.md, "Relay key
- * isolation"). dev and
- * pre_review hold synthetic test secrets only.
+ * THE PRODUCTION GATE (review F03, agent-isolation.ts). Production used to be refused outright
+ * here: this server started agent sessions, terminals and tools as its own user, so they could
+ * read the relay's signing key, its TLS key and this process, and a key an agent can read lets it
+ * sign as any member. That blanket refusal is now a gate, and it stands where the refusal stood —
+ * before any key file is opened, after R1 to R6. Production boots only when all three pass:
+ *   G1  the spawner reports that it runs agent processes outside this server's uid, on exactly the
+ *       range TM8_VAULT_AGENT_RUN_AS names. The report is injected, and the default reports
+ *       nothing enforced, so a boot that wires no spawner refuses.
+ *   G2  TM8_VAULT_RETIRED_KEY_SHA256 names at least one key: the keys a dev or pre_review relay
+ *       held were agent-readable and have to be rotated and listed.
+ *   G3  TM8_VAULT_PRODUCTION_ATTESTATION records the staging reach probe and cross-member forgery
+ *       test. It is an operator attestation that this code cannot verify, and is logged, not trusted.
+ * R1 to R8 are NOT the gate on their own: they are this process's reads of its own host and prove
+ * facts about the uid range, never that an agent lands in it. dev and pre_review are unchanged and
+ * hold synthetic test secrets only.
  *
  * THE AGENT BOUNDARY (review F03, design doc 01a1fe13 section 4, D5).
  * TM8_VAULT_AGENT_RUN_AS names where agent sessions run: one uid, a uid range,
@@ -37,9 +43,10 @@
  * checks the host before it opens a key file (R1 to R6) and its TLS material
  * once read (R8), and refuses on any failure, listing them all. Without it,
  * dev and pre_review check nothing more than before. Order: the knob, every
- * file's metadata (stat, no read), R1 to R6, the production refusal, the
- * reads, R7, R8. A pass is not the boundary: the spawner does not read the
- * knob yet, and only the staging probe shows where agents really run.
+ * file's metadata (stat, no read), R1 to R6, the production gate, the
+ * reads, R7, R8. A pass is not the boundary: these checks constrain the uid
+ * range, and what puts an agent inside it is the spawner, which G1 asks and
+ * the staging probe confirms.
  *
  * RETIRED KEYS (review F03, check R7). Every key a pre_review relay held is
  * treated as exposed. TM8_VAULT_RETIRED_KEY_SHA256 lists their fingerprints
@@ -54,7 +61,10 @@ import { isAbsolute } from 'node:path';
 import { MAX_RETIRED_KEYS, loadAttestationPrivateKey, parseRetiredKeys, publicKeySha256 } from '@tm8/vault/relay';
 
 import {
-  AGENT_RUN_AS_KNOB, checkRelayBoundary, checkRelayTlsMaterial, parseAgentRunAs, systemHostView,
+  checkProductionGate, unenforcedAgentIsolation, type AgentIsolationProbe, type GateFailure,
+} from './agent-isolation.js';
+import {
+  AGENT_RUN_AS_KNOB, checkRelayBoundary, checkRelayTlsMaterial, parseAgentRunAs, systemHostView, type AgentRunAs,
   type BoundaryFailure, type VaultHostView,
 } from './boundary.js';
 
@@ -111,9 +121,38 @@ export class VaultBoundaryError extends VaultRelayConfigError {
   }
 }
 
+/**
+ * The production gate refused (agent-isolation.ts, G1 to G3). Separate from
+ * {@link VaultBoundaryError} so an operator can tell the two halves apart: the boundary is a fact
+ * about this host, the gate is whether production may be entered at all. Lists every failure.
+ */
+export class VaultProductionGateError extends VaultRelayConfigError {
+  readonly failures: readonly GateFailure[];
+
+  constructor(failures: readonly GateFailure[]) {
+    const first = failures[0];
+    if (first === undefined) throw new TypeError('VaultProductionGateError needs a failure');
+    super(first.knob, first.rule, `vault relay: production is refused (review F03 production gate): ${failures
+      .map((failure) => `${failure.check} ${failure.knob} ${failure.rule}`).join('; ')}`);
+    this.name = 'VaultProductionGateError';
+    this.failures = Object.freeze([...failures]);
+  }
+}
+
 interface CheckedFile { readonly knob: string; readonly path: string }
 
-export function vaultRelayConfigFromEnv(env: NodeJS.ProcessEnv = process.env, host: VaultHostView = systemHostView): VaultRelayConfig | null {
+export function vaultRelayConfigFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+  host: VaultHostView = systemHostView,
+  /**
+   * Where the spawner will actually run agent processes (agent-isolation.ts). The default reports
+   * nothing enforced, so a caller that wires no probe cannot boot production. main.ts is still on
+   * that default, by design: wiring it is one argument once @tm8/execution's `agentIsolationFact`
+   * is on main (spawner PR #1567), and until then production refuses here, which is the intended
+   * outcome and not a gap. Read only in production, after R1 to R6 have passed.
+   */
+  isolation: AgentIsolationProbe = unenforcedAgentIsolation,
+): VaultRelayConfig | null {
   const mode = (env.TM8_VAULT_MODE ?? 'off').trim();
   if (!(VAULT_RELAY_MODES as readonly string[]).includes(mode)) {
     throw new VaultRelayConfigError('TM8_VAULT_MODE', 'must be off, dev, pre_review or production');
@@ -142,9 +181,15 @@ export function vaultRelayConfigFromEnv(env: NodeJS.ProcessEnv = process.env, ho
     throw new VaultRelayConfigError(AGENT_RUN_AS_KNOB,
       'must be uid:<uid>, uids:<first>-<last> or gvisor:<first>-<last>, in decimal uids from 1 to 4294967294 (review F03)');
   }
-  if (runAs === undefined && mode === 'production') {
-    throw new VaultRelayConfigError(AGENT_RUN_AS_KNOB,
-      'is required in production (review F03): name the uid, uid range or gVisor sandbox agent sessions run as, apart from this server');
+  // Production requires the knob, and carries it forward narrowed: the gate below compares it with
+  // where the spawner says agents really run, and a `production` that skipped this is impossible.
+  let productionRunAs: AgentRunAs | null = null;
+  if (mode === 'production') {
+    if (runAs === undefined) {
+      throw new VaultRelayConfigError(AGENT_RUN_AS_KNOB,
+        'is required in production (review F03): name the uid, uid range or gVisor sandbox agent sessions run as, apart from this server');
+    }
+    productionRunAs = runAs;
   }
 
   // Each file's metadata first: stat, which opens nothing. The reads wait until the boundary and
@@ -171,10 +216,11 @@ export function vaultRelayConfigFromEnv(env: NodeJS.ProcessEnv = process.env, ho
     if (failures.length > 0) throw new VaultBoundaryError(failures);
   }
 
-  // Review F03: before any key file is opened (the checks above stat, never open). See THE SIGNING KEY above.
-  if (mode === 'production') {
-    throw new VaultRelayConfigError('TM8_VAULT_MODE', 'production is refused (review F03): this server runs agent sessions, '
-      + 'terminals and tools as its own user, so they could read the relay keys (deploy/vault/README.md)');
+  // Review F03, the production gate (G1 to G3): before any key file is opened (the checks above
+  // stat, never open), and only once R1 to R6 have passed. See THE PRODUCTION GATE above.
+  if (productionRunAs !== null) {
+    const failures = checkProductionGate(env, productionRunAs, retiredKeys, isolation(env));
+    if (failures.length > 0) throw new VaultProductionGateError(failures);
   }
 
   let broker: VaultBrokerTarget;
@@ -201,8 +247,8 @@ export function vaultRelayConfigFromEnv(env: NodeJS.ProcessEnv = process.env, ho
     } finally {
       pem.fill(0);
     }
-    // Review F03, R7. Production does not get here while the refusal above stands; dev and
-    // pre_review do. No fingerprint is printed: the message names the file's knob only.
+    // Review F03, R7. Production reaches this only through the gate above, which also requires the
+    // list to be non-empty (G2). No fingerprint is printed: the message names the file's knob only.
     if (retiredKeys.size > 0) {
       if (retiredKeys.has(publicKeySha256(privateKey))) {
         throw new VaultRelayConfigError('TM8_VAULT_RELAY_PRIVATE_KEY_FILE', 'is a retired key (TM8_VAULT_RETIRED_KEY_SHA256, review F03 R7)');
