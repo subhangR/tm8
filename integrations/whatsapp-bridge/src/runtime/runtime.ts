@@ -7,7 +7,7 @@ import type { Readable } from 'node:stream'
 import { TooLargeError } from '../media.js'
 import { OutboundRefused } from './allowlist.js'
 import { GroupCreationRefused, RuntimeConnection, type Emit, type SocketFactory } from './connection.js'
-import { PROTOCOL_VERSION, WHATSAPP_CAPABILITIES, type HeartbeatFrame, type AllowlistFrame, type HelloReply, type RuntimeFrames, type RuntimeRoute, type ServerFrame } from './protocol.js'
+import { PROTOCOL_VERSION, WHATSAPP_CAPABILITIES, type HeartbeatFrame, type AllowlistFrame, type InboundFrame, type HelloReply, type RuntimeFrames, type RuntimeRoute, type ServerFrame } from './protocol.js'
 import { parseStateKey } from './sealed-auth.js'
 
 /** How the runtime reaches the server; `post` answers with the server's JSON reply. */
@@ -33,7 +33,11 @@ export class Runtime {
   private pendingAllowlists = new Map<string, AllowlistFrame>()
 
   constructor(
-    private o: { runtimeId: string; dataDir: string; link: ServerLink; log: (m: string) => void; socketFactory?: SocketFactory; logLevel?: string },
+    private o: {
+      runtimeId: string; dataDir: string; link: ServerLink; log: (m: string) => void; socketFactory?: SocketFactory; logLevel?: string
+      /** Runtime reminders (runtime/reminders.ts): sees inbound frames from connected conversations only. */
+      onInbound?: (frame: InboundFrame) => Promise<unknown>
+    },
   ) {}
 
   private emit: Emit = (route, frame) => this.o.link.post(route, frame)
@@ -50,6 +54,7 @@ export class Runtime {
         authFlow,
         socketFactory: this.o.socketFactory,
         logLevel: this.o.logLevel,
+        observe: this.o.onInbound,
         openMedia: (input) => {
           if (!this.o.link.openMedia) throw new Error('runtime attachment streaming is unavailable')
           return this.o.link.openMedia(input)
