@@ -1,0 +1,104 @@
+# tm8 Secure Vault broker (task 01a25228; deploy/vault/README.md section 5).
+#
+# NOT INSTALLED OR ENABLED BY ANY SCRIPT. An operator copies this to
+# /etc/systemd/system/, fills the drop-in below and starts it by hand. The broker
+# exits 0 without opening a database, a KMS, a file or a socket while
+# TM8_VAULT_MODE is off, so an enabled unit with no drop-in is inert.
+#
+# WHY THESE SETTINGS. Each one is checked by the broker at start in production and
+# refuses the start when it is missing (packages/vault/src/broker/host-memory.ts and
+# host-boundary.ts):
+#   LimitCORE=0        core_limit   - RLIMIT_CORE soft and hard must read 0
+#   MemorySwapMax=0    swap_limit   - cgroup v2 memory.swap.max must be 0
+#   no ProcSubset=pid               - it hides /proc/sys/kernel/core_pattern and
+#                                     /proc/swaps, so the checks fail closed
+#   not in group docker, no container socket reachable (check B3)
+#
+# LISTENERS. Loopback and the Unix socket only, never 0.0.0.0. The broker binds
+# exactly what TM8_VAULT_BROKER_MTLS_LISTEN says and does NOT itself refuse a
+# routable address (listenAddress() in packages/vault/src/broker/main.js parses
+# host:port and nothing more), so that one line is the only thing keeping the
+# listener off the network. Keep the host firewall closed on its port as well.
+#
+# No IPAddressDeny=any here. It would be a second stop on the listener, but a
+# production broker must reach Cloud KMS and GCS (TM8_VAULT_KMS_KIND=gcp-kms,
+# TM8_VAULT_AUDIT_SINK=gcs), and IPAddressAllow cannot name those by hostname.
+# Egress belongs in the host firewall, not in this unit.
+#
+# SOCKET DIRECTORY. The broker refuses to start unless its socket directory is
+# exactly 0700 and owned by its own uid, so RuntimeDirectory makes it; never point
+# it at /run/tm8-vault, which the fill worker shares at 2770.
+
+[Unit]
+Description=tm8 Secure Vault broker
+Documentation=file:/opt/tm8/prod/deploy/vault/README.md
+After=network-online.target postgresql@16-prod.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tm8-vault-broker
+Group=tm8-vault-broker
+SupplementaryGroups=tm8-vault
+WorkingDirectory=/opt/tm8/prod
+ExecStart=/usr/bin/node /opt/tm8/prod/packages/vault/dist/broker/main.js
+
+# Everything that names a mode, a key, a database or a bucket lives in the
+# drop-in, which the operator writes: see tm8-vault-broker.env.example. With no
+# drop-in the broker starts, logs vault_broker_off and exits 0.
+Environment=NODE_ENV=production
+Environment=TM8_VAULT_BROKER_SOCKET=/run/tm8-vault-broker/broker.sock
+Environment=TM8_VAULT_FILL_SOCKET=/run/tm8-vault/fill.sock
+
+RuntimeDirectory=tm8-vault-broker
+RuntimeDirectoryMode=0700
+
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=20
+UMask=0077
+
+# Checked at start in production; see the header.
+LimitCORE=0
+MemorySwapMax=0
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# The socket directory (RuntimeDirectory, above) and the state directory that
+# holds TM8_VAULT_DELETION_LEDGER. No checkpoint directory: production refuses a
+# file sink and anchors to GCS (review F01). ProtectSystem=strict already makes
+# /etc read-only, so the key directory needs no line of its own.
+StateDirectory=tm8-vault-broker
+StateDirectoryMode=0700
+
+# AF_INET/AF_INET6 for the loopback mTLS listener and for KMS and GCS egress;
+# AF_NETLINK because glibc name resolution enumerates interfaces over it.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+# Hides other uids' /proc/<pid>. This is NOT ProcSubset=pid, which would hide
+# /proc/sys/kernel/core_pattern and /proc/swaps and fail the start checks closed.
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=no
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+TasksMax=256
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
