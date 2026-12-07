@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GENERAL_BROWSER_INSTRUCTIONS, generalBrowserSurface, validateGeneralBrowserBinding } from '../src/spawn/general-browser.js';
+import { GENERAL_BROWSER_INSTRUCTIONS, generalBrowserSurface, simpleBrowserHostEnv, validateGeneralBrowserBinding } from '../src/spawn/general-browser.js';
 import { agentMcpBridgeConfig } from '../src/spawn/manifest.js';
 const sessionId = '01a246e7-403b-7d0d-b189-d2d8787aab19';
 const taskId = '01a246e6-8a2c-7ad5-9867-b28abe0af1d6';
@@ -7,6 +7,8 @@ const ownerId = '01a11b8e-721f-7b16-ae22-511d67c7af70';
 const binding = { sessionId, taskId, ownerId, allowedHosts: ['merchant.example'] };
 const flags = { TM8_GENERAL_BROWSER: '1', TM8_GENERAL_BROWSER_READONLY: '1' };
 const approved = { env: flags, sessionId, ownerId, taskIds: [taskId], binding, configPath: '/private/approved-browser.json', configSha256: 'a'.repeat(64) };
+/** Shaped like a real work-session credential, so a leak into argv or prompts is visible. */
+const grant = { baseUrl: 'http://127.0.0.1:17777', token: 'tm8a_01a246e7403b7d0db189d2d8787aab19deadbeef' };
 
 describe('general browser launch boundary', () => {
   it.each([undefined, {}, { TM8_GENERAL_BROWSER: '1' }, { TM8_GENERAL_BROWSER_READONLY: '1' }, { ...flags, TM8_GENERAL_BROWSER: 'true' }])('is off unless both switches are exactly enabled', env => {
@@ -121,12 +123,78 @@ describe('session-scoped simple browser launch', () => {
     const provider = async () => { throw new Error('broker must not run'); };
     const context = { sessionId, spaceId: 'space', teamMemberId: taskId, taskIds: [], cwd: '/tmp', resume: false };
     for (const resume of [false, true]) {
-      const surface = await prepareGeneralBrowserSurface(provider, { identityId: ownerId }, { ...context, resume }, simple.env);
+      const surface = await prepareGeneralBrowserSurface(provider, { identityId: ownerId }, { ...context, resume }, simple.env, grant);
       expect(surface!.descriptor.env.TM8_BROWSER_OWNER_ID).toBe(ownerId);
       expect(surface!.descriptor.env.TM8_BROWSER_TASK_ID).toBeUndefined();
     }
-    expect((await prepareGeneralBrowserSurface(provider, { identityId: 'local-owner' }, context, simple.env))!.descriptor.env.TM8_BROWSER_OWNER_ID).toBe('local-owner');
-    await expect(prepareGeneralBrowserSurface(provider, { actorId: ownerId }, context, simple.env)).rejects.toThrow('authenticated session');
+    expect((await prepareGeneralBrowserSurface(provider, { identityId: 'local-owner' }, context, simple.env, grant))!.descriptor.env.TM8_BROWSER_OWNER_ID).toBe('local-owner');
+    await expect(prepareGeneralBrowserSurface(provider, { actorId: ownerId }, context, simple.env, grant)).rejects.toThrow('authenticated session');
     expect(generalBrowserSurface({ ...simple, env: { TM8_BROWSER_SIMPLE: 'true' } })).toBeNull();
+  });
+});
+
+/**
+ * Regression cover for the Dec 6 defect: a spawned session composed the simple
+ * browser descriptor with no host pair, so `serve-simple` exited at start
+ * (`simple-host.ts`) and the only symptom the model saw was the MCP server
+ * closing its connection.
+ */
+describe('spawned-session simple browser host grant', () => {
+  const simple = { env: { TM8_BROWSER_SIMPLE: '1' }, sessionId, ownerId, taskIds: [] };
+  const context = { sessionId, spaceId: 'space', teamMemberId: taskId, taskIds: [], cwd: '/tmp', resume: false };
+  const provider = async () => { throw new Error('broker must not run'); };
+
+  it('accepts only the loopback grammar the child itself enforces', () => {
+    expect(simpleBrowserHostEnv(grant)).toEqual({
+      TM8_BROWSER_HOST_URL: 'http://127.0.0.1:17777', TM8_BROWSER_HOST_TOKEN: grant.token,
+    });
+    // A trailing slash is normalised away, because the child rejects any pathname but '/'.
+    expect(simpleBrowserHostEnv({ ...grant, baseUrl: 'http://127.0.0.1:17777/' })!.TM8_BROWSER_HOST_URL)
+      .toBe('http://127.0.0.1:17777');
+    for (const baseUrl of ['', 'not a url', 'http://127.0.0.1', 'https://127.0.0.1:17777',
+      'http://localhost:17777', 'http://10.0.0.1:17777', 'http://[::1]:17777',
+      'http://user:pw@127.0.0.1:17777', 'http://127.0.0.1:17777/v2', 'http://127.0.0.1:17777/?a=1',
+      'http://127.0.0.1:17777/#f']) {
+      expect(simpleBrowserHostEnv({ ...grant, baseUrl }), baseUrl).toBeNull();
+    }
+    for (const token of ['', ' ', 'tok en', 'tok\nen', 'tok\u0000en']) {
+      expect(simpleBrowserHostEnv({ ...grant, token }), JSON.stringify(token)).toBeNull();
+    }
+    expect(simpleBrowserHostEnv(undefined)).toBeNull();
+  });
+
+  it('hands the spawned child the host URL and this session\'s own token on spawn and resume', async () => {
+    const { prepareGeneralBrowserSurface } = await import('../src/spawn/general-browser.js');
+    for (const resume of [false, true]) {
+      const surface = await prepareGeneralBrowserSurface(
+        provider, { identityId: ownerId }, { ...context, resume }, simple.env, grant)!;
+      expect(surface!.descriptor.args.at(-1)).toBe('serve-simple');
+      expect(surface!.descriptor.env.TM8_BROWSER_HOST_URL).toBe('http://127.0.0.1:17777');
+      expect(surface!.descriptor.env.TM8_BROWSER_HOST_TOKEN).toBe(grant.token);
+      // The token travels in the child's env only: never argv, never the model's instructions.
+      expect(JSON.stringify(surface!.descriptor.args)).not.toContain(grant.token);
+      expect(surface!.instructions).not.toContain(grant.token);
+    }
+  });
+
+  it('omits the capability rather than spawning a child that exits at start', async () => {
+    const { prepareGeneralBrowserSurface } = await import('../src/spawn/general-browser.js');
+    expect(await prepareGeneralBrowserSurface(provider, { identityId: ownerId }, context, simple.env))
+      .toBeNull();
+    for (const bad of [{ ...grant, token: '' }, { ...grant, baseUrl: 'http://evil.example:80' },
+      { ...grant, baseUrl: 'http://0.0.0.0:17777' }]) {
+      expect(await prepareGeneralBrowserSurface(provider, { identityId: ownerId }, context, simple.env, bad))
+        .toBeNull();
+    }
+  });
+
+  it('never carries a grant into the approved remote mode or while simple mode is off', async () => {
+    const { prepareGeneralBrowserSurface } = await import('../src/spawn/general-browser.js');
+    expect(await prepareGeneralBrowserSurface(provider, { identityId: ownerId }, context, {}, grant)).toBeNull();
+    const remote = await prepareGeneralBrowserSurface(
+      async () => ({ ownerId, binding, configPath: approved.configPath, configSha256: approved.configSha256 }),
+      { identityId: ownerId }, { ...context, taskIds: [taskId] }, flags, grant);
+    expect(Object.keys(remote!.descriptor.env)).not.toContain('TM8_BROWSER_HOST_TOKEN');
+    expect(JSON.stringify(remote)).not.toContain(grant.token);
   });
 });

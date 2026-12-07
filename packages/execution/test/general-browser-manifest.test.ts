@@ -49,3 +49,53 @@ it('simple-mode briefing describes the implemented approval, handoff, receipt an
  for(const text of ['browser_payment','action=review','action=handoff','action=receipt','5-minute expiry','3DS/OTP/CAPTCHA','masked screenshot file','never auto-retry'])expect(simple.instructions).toContain(text);
  expect(simple.instructions).not.toContain('submit/pay is disabled until a reviewed transaction transport exists');
 });
+
+describe('simple-mode host grant reaches the MCP child and nothing else', () => {
+  // A credential-shaped value, so a leak into the manifest trips the same redactor
+  // the DB guard mirrors (secret-redaction.ts) and this test sees it.
+  const token = 'tm8a_01a246e7403b7d0db189d2d8787aab19deadbeef';
+  const simple = generalBrowserSurface({
+    env: { TM8_BROWSER_SIMPLE: '1', TM8_BROWSER_HOST_URL: 'http://127.0.0.1:17777', TM8_BROWSER_HOST_TOKEN: token },
+    sessionId, ownerId, taskIds: [],
+  })!;
+
+  it('carries the host pair into the session environment the child inherits', () => {
+    // The spawn path puts no `env` on the mcp-config it writes to argv
+    // (`agentMcpBridgeConfig`), so the child reads these by INHERITANCE from the
+    // PTY environment. That makes this copy the whole delivery mechanism.
+    const launch = { ...resolveLaunchConfig(request, context, {}), generalBrowser: simple };
+    const manifest = composeManifest({ sessionId, request, context, launch, command: buildAgentCommand(launch, {}),
+      workdir: { mode: 'project', path: '/tmp' }, baseUrl: 'http://127.0.0.1:17777' });
+    const env = composeEnv(manifest, '/private/manifest.json', 'http://127.0.0.1:17777', {}, undefined, token,
+      undefined, undefined, undefined, simple);
+    expect(env.TM8_BROWSER_HOST_URL).toBe('http://127.0.0.1:17777');
+    expect(env.TM8_BROWSER_HOST_TOKEN).toBe(token);
+    // The same credential the agent already holds, not a second or wider one.
+    expect(env.TM8_BROWSER_HOST_TOKEN).toBe(env.TM8_AGENT_TOKEN);
+  });
+
+  it('keeps the token out of the manifest, the argv and the model-visible prompt', () => {
+    const launch = { ...resolveLaunchConfig(request, context, {}), generalBrowser: simple };
+    const command = buildAgentCommand(launch, {});
+    const manifest = composeManifest({ sessionId, request, context, launch, command,
+      workdir: { mode: 'project', path: '/tmp' }, baseUrl: 'http://127.0.0.1:17777' });
+    expect(command).toContain('serve-simple');
+    expect(command).not.toContain(token);
+    expect(JSON.stringify(manifest)).not.toContain(token);
+    expect(manifest.promptExtra ?? '').not.toContain(token);
+    // Codex passes env by NAME; a value there would land in the recorded argv.
+    const codex = buildCodexArgs({ ...launch, agentTool: 'codex' });
+    expect(codex.some(arg => arg.includes('TM8_BROWSER_HOST_TOKEN'))).toBe(true);
+    expect(codex.some(arg => arg.includes(token))).toBe(false);
+  });
+
+  it('never lets an ambient host pair reach a session whose browser is off', () => {
+    const launch = resolveLaunchConfig(request, context, {});
+    const manifest = composeManifest({ sessionId, request, context, launch, command: buildAgentCommand(launch, {}),
+      workdir: { mode: 'project', path: '/tmp' }, baseUrl: 'http://127.0.0.1:17777' });
+    const env = composeEnv(manifest, '/private/manifest.json', 'http://127.0.0.1:17777',
+      { TM8_BROWSER_HOST_URL: 'http://127.0.0.1:9', TM8_BROWSER_HOST_TOKEN: 'ambient-token' });
+    expect(env.TM8_BROWSER_HOST_URL).toBeUndefined();
+    expect(env.TM8_BROWSER_HOST_TOKEN).toBeUndefined();
+  });
+});

@@ -12,7 +12,7 @@ interface Grant {binding:string;checkout:string;askId:string;expiresAt:number;st
 export class PaymentHandoffs {
   private readonly grants=new Map<string,Grant>();
   constructor(private readonly d:{asker?:PaymentAsker;now:()=>number;allowed:(b:BrowserJobBinding)=>Promise<boolean>;mark:(b:BrowserJobBinding)=>void;notice:(b:BrowserJobBinding,text:string,key:string)=>Promise<void>}){}
-  private binding(b:BrowserJobBinding){return JSON.stringify([b.jobId,b.spaceId,b.ownerId,b.memberId,b.chatId,b.replyTo,b.bridgeId]);}
+  private binding(b:BrowserJobBinding){return JSON.stringify([b.jobId,b.spaceId,b.ownerId,b.memberId,b.chatId,b.replyTo,b.bridgeId,b.workSessionId]);}
   async open(b:BrowserJobBinding,raw:unknown){
     if(!this.d.asker)throw new Error('Payment blocked: requester chat approval is unavailable (TM8_BRIDGE_ASKS). No payment was submitted.');
     if(!await this.d.allowed(b))throw new Error('Payment blocked: original requester/chat is no longer authorized.');

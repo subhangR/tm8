@@ -137,6 +137,51 @@ export function generalBrowserSurface(input: GeneralBrowserSurfaceInput): Genera
   };
 }
 
+/**
+ * The loopback host the simple browser's MCP child calls back into, plus the
+ * credential it presents.
+ *
+ * WHY THIS IS A PARAMETER AND NOT READ FROM `env`. The chat path mints a
+ * per-chat runtime grant and hands the pair to the child
+ * (`harness-composition.ts`). The spawn path has the same two facts available —
+ * the launch boundary's own base URL and the credential
+ * `issueWorkSessionAgentToken` just minted for THIS session — but they are
+ * per-launch values, so they cannot live in the server's process environment.
+ * Passing them explicitly is what keeps the token session-scoped: there is no
+ * node-wide `TM8_BROWSER_HOST_TOKEN` for a launch to pick up.
+ */
+export interface SimpleBrowserHostGrant {
+  /** The launch boundary's own loopback origin, e.g. `http://127.0.0.1:17777`. */
+  readonly baseUrl: string;
+  /** This session's own credential. Never a shared or node-wide token. */
+  readonly token: string;
+}
+
+/**
+ * Translate a host grant into the two env vars the child reads, refusing
+ * anything `simpleBrowserHost` would refuse.
+ *
+ * The grammar is deliberately a copy of the child's own guard
+ * (`packages/mcp/src/browser/simple-host.ts`): loopback http, an explicit
+ * port, no credentials, no path, no query. Checking it HERE is the difference
+ * between a node that omits the capability and a node that spawns a child
+ * which exits at start — the second is what the model sees as the MCP server
+ * closing its connection, with no reason anywhere near the cause.
+ */
+export function simpleBrowserHostEnv(
+  grant: SimpleBrowserHostGrant | undefined,
+): { TM8_BROWSER_HOST_URL: string; TM8_BROWSER_HOST_TOKEN: string } | null {
+  if (!grant || typeof grant.baseUrl !== 'string' || typeof grant.token !== 'string') return null;
+  if (!grant.token || /[\s\0]/.test(grant.token)) return null;
+  let base: URL;
+  try { base = new URL(grant.baseUrl); } catch { return null; }
+  if (base.protocol !== 'http:' || base.hostname !== '127.0.0.1' || !base.port
+    || base.username || base.password || base.pathname !== '/' || base.search || base.hash) return null;
+  // `origin` drops a trailing slash the child's `pathname !== '/'` check would keep,
+  // so the value handed over is exactly the one the child accepts.
+  return { TM8_BROWSER_HOST_URL: base.origin, TM8_BROWSER_HOST_TOKEN: grant.token };
+}
+
 export interface GeneralBrowserLaunchContext {
   readonly sessionId: string;
   readonly spaceId: string;
@@ -161,11 +206,20 @@ export async function prepareGeneralBrowserSurface(
   auth: unknown,
   context: GeneralBrowserLaunchContext,
   env: Readonly<Record<string, string | undefined>>,
+  /** Per-launch, never ambient. Absent means the capability is absent. */
+  hostGrant?: SimpleBrowserHostGrant,
 ): Promise<GeneralBrowserSurface | null> {
   if (env.TM8_BROWSER_SIMPLE === '1') {
+    // No grant, no capability. Composing the descriptor anyway is what produced
+    // the Dec 6 defect: `serve-simple` refuses to start without the host pair
+    // (`simple-host.ts`), so the model got a browser server that died in its
+    // own boot and reported only 'Connection closed'. Omitting the surface
+    // leaves a session with no browser tool, which is at least truthful.
+    const host = simpleBrowserHostEnv(hostGrant);
+    if (!host) return null;
     const ownerId = auth && typeof auth === 'object' && 'identityId' in auth
       && typeof auth.identityId === 'string' ? auth.identityId : '';
-    return generalBrowserSurface({ env, ownerId, sessionId: context.sessionId,
+    return generalBrowserSurface({ env: { ...env, ...host }, ownerId, sessionId: context.sessionId,
       taskIds: context.taskIds, cwd: context.cwd });
   }
   if (env.TM8_GENERAL_BROWSER !== '1' || env.TM8_GENERAL_BROWSER_READONLY !== '1') return null;
