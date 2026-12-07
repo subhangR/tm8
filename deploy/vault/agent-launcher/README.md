@@ -136,6 +136,13 @@ usually need a change on a host shaped like today's are `docker` group membershi
 `hidepid=invisible` on `/proc` (R5), `LimitCORE=0` on the unit and a `kernel.core_pattern` that does
 not pipe (R6). Those belong to the host-hardening task, not this one.
 
+**DO NOT SET THE KNOB ON A HOST THAT HAS NOT HAD THEM FIXED YET.** Part 2 measured R3, R5 and R6
+FAILING on today's prod shape — `tm8` is in the `docker` group, which R3 refuses outright — and the
+relay's boot checks run **whenever the knob names where agents run**, not only in production mode.
+So setting `TM8_VAULT_AGENT_RUN_AS` there stops the relay booting in every mode. Steps 1-4 of this
+file are safe to run first and change nothing on their own; the knob goes last, after the host
+facts pass and after the owner's decision D1.
+
 ## Verification — observed, not assumed
 
 Run all of it. Each step prints what it actually saw.
