@@ -61,7 +61,7 @@ describe('private details never use chat capture', () => {
     expect(requestsPrivateChatInput('Open your private browser: https://private.invalid/capture')).toBe(false);
     expect(guardPrivateOutbound({ type: 'typing', connectionId: 'c', conversationId: 'g', state: 'composing' })).toMatchObject({ type: 'typing' });
   });
-  for (const value of ['OTP: 654321','passport: Z7654321','1234 5678 9012 3456','Z7654321','ABCDE1234F']) it(`masks synthetic private paste: ${value}`, () => {
+  for (const value of ['OTP: 654321','passport: Z7654321','1234 5678 9012 3456','Z7654321','ABCDE1234F','cvv: private-fixture-sentinel','password: correcthorse','card number is 4111 1111 1111 1111']) it(`masks synthetic private paste: ${value}`, () => {
     expect(privateChatValue(value)).toBe(true);
     const f = { sender: { externalId: 'member-1', bot: false }, body: value, kind: 'text', media: [] } as unknown as InboundFrame;
     expect(guardPrivateInbound(f).frame.body).toBe(PRIVATE_INPUT_HIDDEN);
@@ -72,6 +72,8 @@ describe('private details never use chat capture', () => {
   });
   it('leaves booking refs and seat choices intact', () => {
     for (const text of ['Get a window seat on booking ZYX123', '12A', '1', 'Finch']) expect(privateChatValue(text)).toBe(false);
+    // A named document is not a disclosed number: an identifier handed over carries a digit.
+    for (const text of ['The e-Arrival Card is for foreign passport holders.', 'Your passport is valid for 2 years.', 'The passport number is required at the airport.']) expect(privateChatValue(text)).toBe(false);
   });
   it('retires a legacy open ask without invoking the one-time sink', async () => {
     let puts=0; const rpc:string[]=[];
