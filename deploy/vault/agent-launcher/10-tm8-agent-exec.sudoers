@@ -1,0 +1,24 @@
+# /etc/sudoers.d/10-tm8-agent-exec — root:root 0440. Review F03, design doc 01a1fe13 §4.
+#
+# The ONE door the tm8 server has to change uid. Replace tm8 with the server's account and 60000
+# with TM8_VAULT_AGENT_RUN_AS's uid; for uids:<first>-<last>, list every uid in the Runas_Spec
+# (sudoers has no uid ranges) — see README.md, which generates it.
+#
+# WHAT THIS GRANTS, EXACTLY: the server may run /usr/local/lib/tm8/tm8-agent-exec, and nothing else,
+# as uid 60000, and nothing else. uid 60000 is NOT root and is in no group the server is in, so this
+# is a sideways move into the agent identity — the capability being granted on purpose — and never a
+# step towards root. The Runas_Spec is what pins the uid; the helper holds no privilege at all.
+Cmnd_Alias TM8_AGENT_EXEC = /usr/local/lib/tm8/tm8-agent-exec
+
+# use_pty: sudo allocates a pty FOR THE AGENT UID and relays bytes, window size and exit status
+#   through the one node-pty already holds. Without it the child inherits a pty slave owned by the
+#   server's uid, and every TUI agent that re-opens /dev/tty dies with EACCES and no output.
+# !pam_session, !pam_setcred: no PAM session per spawn. Lanes are spawned in bursts.
+# If visudo rejects any option on your sudo build, drop that option and re-check; only use_pty
+# changes behaviour the spawner depends on.
+Defaults!TM8_AGENT_EXEC use_pty, !pam_session, !pam_setcred
+
+# SETENV is what lets --preserve-env=<names> carry the manifest's curated environment across sudo.
+# The spawner passes NAMES on argv and never values. PATH is restored by the helper's --set, because
+# secure_path replaces it regardless.
+tm8 ALL=(#60000) NOPASSWD:SETENV: TM8_AGENT_EXEC

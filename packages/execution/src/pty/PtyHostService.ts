@@ -1,6 +1,12 @@
 import * as pty from 'node-pty';
 import type { IPty } from 'node-pty';
 import { randomUUID } from 'node:crypto';
+import {
+  agentLaunchArgv,
+  agentWorkdirRefusal,
+  resolveAgentIsolation,
+  type AgentIsolation,
+} from '../spawn/agent-isolation.js';
 import { OutputBuffer, type ReplaySlice } from './OutputBuffer.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
 import type {
@@ -445,6 +451,13 @@ export class PtyHostService {
   private readonly coalesceMaxBytes: number;
   private readonly outputCapBytes: number;
   private readonly defaultShell?: string;
+  /**
+   * Where agent sessions run, resolved ONCE (review F03). `null` is today's behaviour: one
+   * `pty.spawn(shell, ['-c', command])` as this process's own uid.
+   */
+  private readonly agentIsolation: AgentIsolation | null;
+  /** `uid\0cwd` pairs the launcher has already proven it can read and write. Successes only. */
+  private readonly workdirProbed = new Set<string>();
 
   /**
    * Per-INSTANCE boot nonce for stream epochs (#151). Minted once when the
@@ -481,6 +494,35 @@ export class PtyHostService {
     this.coalesceMaxBytes = options.coalesceMaxBytes ?? DEFAULT_SEND_COALESCE_MAX_BYTES;
     this.outputCapBytes = options.outputCapBytes ?? 1024 * 1024;
     this.defaultShell = options.defaultShell;
+    // Omitted means "read the host". `resolveAgentIsolation` THROWS when the knob is set and cannot
+    // be enforced, and that is the point: a server asked to isolate agents and unable to must not
+    // boot and run them as itself. An explicit `null` turns it off for tests and the harness.
+    this.agentIsolation = options.agentIsolation === undefined
+      ? resolveAgentIsolation()
+      : options.agentIsolation;
+    if (this.agentIsolation !== null) {
+      this.logger.info('PtyHostService: agent sessions run as a separate uid', {
+        variant: this.agentIsolation.runAs.variant,
+        first: this.agentIsolation.runAs.first,
+        last: this.agentIsolation.runAs.last,
+        launcher: this.agentIsolation.launcher,
+      });
+    }
+  }
+
+  /**
+   * REFUSE A SPAWN THE AGENT UID COULD NOT SURVIVE. A worktree the agent cannot enter is the silent
+   * failure this whole layer could otherwise introduce: the PTY starts, the shell dies in tens of
+   * milliseconds, the row says `running`, and both `exit_code` and `error` are NULL. So the launcher
+   * is asked — as the agent uid, in that directory — before any process exists, and the spawn is
+   * refused by name if the answer is no. One exec per new (uid, cwd); successes are remembered.
+   */
+  private assertAgentCanUseWorkdir(isolation: AgentIsolation, uid: number, cwd: string): void {
+    const key = `${String(uid)}\0${cwd}`;
+    if (this.workdirProbed.has(key)) return;
+    const refusal = agentWorkdirRefusal(isolation, uid, cwd);
+    if (refusal !== null) throw new Error(`PtyHostService: ${refusal}`);
+    this.workdirProbed.add(key);
   }
 
   /** Mint the next opaque stream epoch: a per-instance boot nonce (restart
@@ -511,7 +553,16 @@ export class PtyHostService {
       v && v > 0 ? Math.min(v, 1000) : fallback;
     const initialCols = clampDim(cols, DEFAULT_COLS);
     const initialRows = clampDim(rows, DEFAULT_ROWS);
-    const proc = pty.spawn(shell, ['-c', command], {
+    // Review F03: with TM8_VAULT_AGENT_RUN_AS set, the child execs through the root-owned launcher
+    // as an agent uid instead of as this process. Unset, `launch` is exactly `shell -c command`.
+    const launch = agentLaunchArgv({ isolation: this.agentIsolation, sessionId, shell, command, env });
+    if (this.agentIsolation !== null && launch.uid !== null) {
+      this.assertAgentCanUseWorkdir(this.agentIsolation, launch.uid, cwd);
+      this.logger.info('PtyHostService: spawning session as agent uid', {
+        sessionId, uid: launch.uid, cwd,
+      });
+    }
+    const proc = pty.spawn(launch.file, launch.args, {
       name: 'xterm-256color',
       cols: initialCols,
       rows: initialRows,
