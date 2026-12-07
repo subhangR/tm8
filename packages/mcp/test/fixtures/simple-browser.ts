@@ -19,7 +19,9 @@ export function fixture(){
   let body='Example checkout USD 12.00';let title='Example';
   const bodyLocator={evaluate:async()=>body};
   const inputLocator={evaluateAll:vi.fn(async()=>nodes.filter(h=>['INPUT','SELECT','TEXTAREA'].includes(h.node.tagName)).map(h=>h.node.value))};
-  const page:any={goto:vi.fn(async(u:string)=>{url=u;}),url:()=>url,title:async()=>title,locator:(selector:string)=>selector==='body'?bodyLocator:selector.startsWith('a,')?{elementHandles:async()=>nodes.filter(h=>h.node.isConnected)}:inputLocator,screenshot:vi.fn(async()=>Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5xkAAAAASUVORK5CYII=', 'base64')),on:vi.fn(),close:vi.fn(async()=>{})};
+  const page:any={goto:vi.fn(async(u:string)=>{url=u;}),url:()=>url,title:async()=>title,locator:(selector:string)=>selector==='body'?bodyLocator:selector.startsWith('a,')?{elementHandles:async()=>nodes.filter(h=>h.node.isConnected)}:inputLocator,screenshot:vi.fn(async()=>Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5xkAAAAASUVORK5CYII=', 'base64')),on:vi.fn(),close:vi.fn(async()=>{}),
+    // JavaScript runs in SIMPLE mode, so the runtime waits for a script-rendered page to settle.
+    waitForLoadState:vi.fn(async()=>{})};
   const context:any={pages:()=>[page],newPage:async()=>page,on:vi.fn(),route:vi.fn(async()=>{}),routeWebSocket:vi.fn(async()=>{}),close:vi.fn(async()=>{})};
   const launch=vi.fn(async()=>context);
   const dir=mkdtempSync(join(tmpdir(),'simple-browser-tests-'));dirs.push(dir);

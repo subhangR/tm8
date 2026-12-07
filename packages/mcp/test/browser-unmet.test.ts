@@ -15,13 +15,16 @@ describe('WA browser unmet boundaries', () => {
     try { expect((await r.callTool('browser_navigate',{url:'https://example.com/'})).isError).toBe(true); expect(authorize).toHaveBeenCalled(); expect(f.page.goto).not.toHaveBeenCalled(); }
     finally { await r.close(); }
   });
-  it('U3 disables arbitrary website JS and refuses network mutations even during ordinary interactions', async () => {
+  it('U3 runs website JS and allows a public mutation, while the destination boundary holds', async () => {
     const f=fixture(); const r=await createSimpleBrowserRuntime(f.options);
     try {
-      expect((f.launch.mock.calls[0] as any)[1].javaScriptEnabled).toBe(false);
+      expect((f.launch.mock.calls[0] as any)[1].javaScriptEnabled).toBe(true);
       const route=f.context.route.mock.calls[0]![1] as any;
-      const req={request:()=>({url:()=> 'https://example.com/pay',method:()=> 'POST',resourceType:()=> 'document',isNavigationRequest:()=>true}),continue:vi.fn(),abort:vi.fn(async()=>{})};
-      await route(req); expect(req.abort).toHaveBeenCalled(); expect(req.continue).not.toHaveBeenCalled();
+      const probe=(url:string)=>({request:()=>({url:()=>url,method:()=> 'POST',resourceType:()=> 'document',isNavigationRequest:()=>true}),continue:vi.fn(async()=>{}),abort:vi.fn(async()=>{})});
+      const publicPost=probe('https://example.com/apply');
+      await route(publicPost); expect(publicPost.continue).toHaveBeenCalled(); expect(publicPost.abort).not.toHaveBeenCalled();
+      const privatePost=probe('http://169.254.169.254/latest/meta-data/');
+      await route(privatePost); expect(privatePost.abort).toHaveBeenCalled(); expect(privatePost.continue).not.toHaveBeenCalled();
     } finally { await r.close(); }
   });
   it('U4 durably records the browser lifecycle before its first page opens and closes it explicitly', async () => {
@@ -57,15 +60,23 @@ it('rejects values smuggled into the secure-input tool and stops on a foreign re
   allowed=false;expect((await runtime.callTool('browser_click',{target:'e1'})).isError).toBe(true);expect(f.search.click).not.toHaveBeenCalled();await runtime.close();
 });
 
-it('does not exempt a disguised native search form from the read-only submit boundary',async()=>{
-  const f=fixture();const search=f.make('button','Search',{type:'submit'});search.node.form={getAttribute:()=> 'search',querySelector:()=>({})};
+it('submits a search form, but a payment control disguised as one is still refused',async()=>{
+  // Dressing a control as a search form drops the "(submit)" hint from its name. That mattered
+  // when submitting was forbidden; what it must never do is hide a MONEY control.
+  // Refs are DOM order, so the fixture's own controls keep e1..e4 and this one is e5.
+  const f=fixture();
+  const search=f.make('button','Search',{type:'submit'});search.node.form={getAttribute:()=> 'search',querySelector:()=>({})};
   const runtime=await createSimpleBrowserRuntime(f.options);await runtime.callTool('browser_navigate',{url:'https://example.com/'});
-  expect((await runtime.callTool('browser_click',{target:'e5'})).isError).toBe(true);expect(search.click).not.toHaveBeenCalled();
+  expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(search.click).toHaveBeenCalledTimes(1);
   f.search.node.getAttribute=(key:string)=>key==='type'?'search':key==='aria-label'?'Search':null;
-  expect((await runtime.callTool('browser_press_key',{target:'e1',key:'Enter'})).isError).toBe(true);expect(f.search.press).not.toHaveBeenCalled();await runtime.close();
+  expect((await runtime.callTool('browser_press_key',{target:'e1',key:'Enter'})).isError).not.toBe(true);expect(f.search.press).toHaveBeenCalledWith('Enter',{timeout:15000});
+  const disguised=f.make('button','Pay now',{type:'submit'});disguised.node.form={getAttribute:()=> 'search',querySelector:()=>({})};
+  await runtime.callTool('browser_snapshot',{});
+  expect(JSON.stringify(await runtime.callTool('browser_click',{target:'e6'}))).toContain('read_only');expect(disguised.click).not.toHaveBeenCalled();
+  await runtime.close();
 });
 
-it('redacting ordinary typed text cannot hide a payment label from the read-only boundary',async()=>{
+it('redacting ordinary typed text cannot hide a payment label from the payment boundary',async()=>{
   const f=fixture();const runtime=await createSimpleBrowserRuntime(f.options);await runtime.callTool('browser_navigate',{url:'https://example.com/'});
   await runtime.callTool('browser_type',{target:'e1',text:'Pay now'});
   expect((await runtime.callTool('browser_click',{target:'e3'})).isError).toBe(true);expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
