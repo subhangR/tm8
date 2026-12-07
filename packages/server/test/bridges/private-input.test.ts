@@ -3,6 +3,18 @@ import type { InboundFrame, ServerFrame } from '@tm8/contract';
 import { guardPrivateInbound, guardPrivateOutbound, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '../../src/bridges/private-input.js';
 import { createBridgeAsks, validateOpenAsk } from '../../src/bridges/asks/service.js';
 import type { Db, Querier } from '../../src/db/types.js';
+/** Verbatim agent reply from prod message 01a25292-8c97-7ad0-a5ce-118372189301 (2026-12-07T22:14Z). */
+const AIR_SUVIDHA_REPLY = [
+  "Sure. Quick note first: Air Suvidha was the old COVID-era form and has been discontinued. The form for arrivals in India now is the e-Arrival Card (indianvisaonline.gov.in/earrival), which is for foreign passport holders. Customs declarations go through the ATITHI app. Is the e-Arrival Card the one you need?",
+  "",
+  "If yes, please send:",
+  "- Full name (as on passport), nationality, date of birth, gender",
+  "- Flight number, arrival date and arrival airport in India",
+  "- Address in India, email, mobile number, and an emergency contact",
+  "- Anyone else travelling with you (I can add them as members)",
+  "",
+  "Please DON'T send your passport number here. I'll send you a secure one-time link for it. The site also has a CAPTCHA, so I'll pass that step to you.",
+].join('\n');
 const base = { bridgeId: '11111111-1111-4111-8111-111111111111', approverMemberId: '22222222-2222-4222-8222-222222222222', taskId: '33333333-3333-4333-8333-333333333333' };
 describe('private details never use chat capture', () => {
   for (const format of ['otp','cvv','passport_number','id_number','date','text'] as const) it(`refuses ${format} one-time chat ask`, () => {
@@ -13,12 +25,43 @@ describe('private details never use chat capture', () => {
     const frame: ServerFrame = { type: 'send', outboxId: 'o', connectionId: 'c', conversationId: 'g', text: prompt };
     expect(guardPrivateOutbound(frame)).toEqual({ ...frame, text: PRIVATE_INPUT_NOTICE });
   });
+  it('lets the real e-Arrival reply through: document descriptors and a safety note are not a request', () => {
+    expect(requestsPrivateChatInput(AIR_SUVIDHA_REPLY)).toBe(false);
+    expect(privateChatValue(AIR_SUVIDHA_REPLY)).toBe(false);
+    const frame: ServerFrame = { type: 'send', outboxId: 'o', connectionId: 'c', conversationId: 'g', text: AIR_SUVIDHA_REPLY };
+    expect(guardPrivateOutbound(frame)).toEqual(frame);
+  });
+  for (const allowed of [
+    'Full name (as on passport), nationality, date of birth',
+    'Please send your full name as it appears on your passport.',
+    "Please DON'T send your passport number here. I'll send you a secure one-time link for it.",
+    'The e-Arrival Card is for foreign passport holders.',
+    'Bring your passport and boarding pass to the counter.',
+    'Do not share your OTP with anyone, including me.',
+  ]) it(`allows descriptor or safety text: ${allowed.slice(0, 48)}`, () => {
+    expect(requestsPrivateChatInput(allowed)).toBe(false);
+    const frame: ServerFrame = { type: 'send', outboxId: 'o', connectionId: 'c', conversationId: 'g', text: allowed };
+    expect(guardPrivateOutbound(frame)).toEqual(frame);
+  });
+  for (const prompt of [
+    'Full name (as on passport), nationality — and please send your passport number too.',
+    "What's your OTP?",
+    'I need your card number to finish the booking.',
+    'Card details:',
+    'Please upload a photo of your passport.',
+    'Please send:\n- Full name\n- Passport number\n- Date of birth',
+    "Please DON'T send your card number here. Actually, just send your CVV.",
+  ]) it(`still blocks a request for the value itself: ${prompt.slice(0, 48)}`, () => {
+    expect(requestsPrivateChatInput(prompt)).toBe(true);
+    const frame: ServerFrame = { type: 'send', outboxId: 'o', connectionId: 'c', conversationId: 'g', text: prompt };
+    expect(guardPrivateOutbound(frame)).toEqual({ ...frame, text: PRIVATE_INPUT_NOTICE });
+  });
   it('allows private handoff link instructions and warnings without claiming an available link', () => {
     expect(requestsPrivateChatInput(PRIVATE_INPUT_NOTICE)).toBe(false);
     expect(requestsPrivateChatInput('Open your private browser: https://private.invalid/capture')).toBe(false);
     expect(guardPrivateOutbound({ type: 'typing', connectionId: 'c', conversationId: 'g', state: 'composing' })).toMatchObject({ type: 'typing' });
   });
-  for (const value of ['OTP: 654321','passport: Z7654321','1234 5678 9012 3456','Z7654321','ABCDE1234F']) it(`masks synthetic private paste: ${value}`, () => {
+  for (const value of ['OTP: 654321','passport: Z7654321','1234 5678 9012 3456','Z7654321','ABCDE1234F','cvv: private-fixture-sentinel','password: correcthorse','card number is 4111 1111 1111 1111']) it(`masks synthetic private paste: ${value}`, () => {
     expect(privateChatValue(value)).toBe(true);
     const f = { sender: { externalId: 'member-1', bot: false }, body: value, kind: 'text', media: [] } as unknown as InboundFrame;
     expect(guardPrivateInbound(f).frame.body).toBe(PRIVATE_INPUT_HIDDEN);
@@ -29,6 +72,8 @@ describe('private details never use chat capture', () => {
   });
   it('leaves booking refs and seat choices intact', () => {
     for (const text of ['Get a window seat on booking ZYX123', '12A', '1', 'Finch']) expect(privateChatValue(text)).toBe(false);
+    // A named document is not a disclosed number: an identifier handed over carries a digit.
+    for (const text of ['The e-Arrival Card is for foreign passport holders.', 'Your passport is valid for 2 years.', 'The passport number is required at the airport.']) expect(privateChatValue(text)).toBe(false);
   });
   it('retires a legacy open ask without invoking the one-time sink', async () => {
     let puts=0; const rpc:string[]=[];
