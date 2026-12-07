@@ -4,6 +4,27 @@ This follow-up to #1545 makes ordinary public browsing available to authenticate
 
 The browser supports navigation, snapshots, clicks, non-sensitive typing, selection, keyboard navigation and masked screenshots with JavaScript enabled. It exposes host-held element refs, not arbitrary selectors, JavaScript evaluation, network readers, uploads or downloaded files. Safe screenshot results include a local file path for the existing file-upload/chat-attachment pipeline. Sending a path alone does not deliver an image to WhatsApp.
 
+## Full mode (owner decision, 2026-12-07)
+
+Website JavaScript now runs (`javaScriptEnabled: true`) and the request filter no longer limits
+methods or resource types: scripts, XHR/fetch and POST all go through. What every request still
+passes is `checkPublicDestination` - the lexical host check plus the DNS-answer check - and
+`host.authorize()`, memoised for a second so a script-heavy page does not mean one authorize
+round-trip per subresource. Loopback, private, link-local, carrier-NAT and cloud-metadata
+destinations are refused, including the page's own `fetch`.
+
+Submitting is free: `BrowserGuard` is constructed with `freeKinds: ['submit']`, so a native submit
+control or Enter in a form needs no approval token. Everything else `classifyControl` recognises -
+pay, checkout, book, check-in - stays gated, and in SIMPLE mode `readOnly` refuses gated actions
+outright, pointing the agent at `browser_payment`. The sentence below about gated implicit Enter
+describes the pre-full-mode behaviour and no longer applies to ordinary submission.
+
+Unchanged: the secure no-save handoff for passport/ID, card, password and OTP, whole-page masking
+once a private entry has happened (proven against real Chromium while the site's own script echoes
+the field back into page text), the payment-link flow where the user pays in their own browser,
+`chromiumSandbox`, `acceptDownloads: false`, blocked service workers, a fresh empty profile per
+child, and requester binding. WebSocket routing is not intercepted and dialogs are still dismissed.
+
 ## Merge and server checklist
 
 1. Merge independent reminders #1548, then merge #1545 using **Create a merge commit** (do not squash). Retarget #1554 from `feat/whatsapp-seat-agent` to `main` after #1545 lands, then merge #1554 using **Create a merge commit**. A squash merge of #1545 creates conflicts in seven files on this stacked branch; preserving its history avoids those conflicts. #1545 already contains the selected work from #1546, #1547, #1549 and #1550–#1553; do not merge those branches again. Tharak merges and deploys; this task does neither.

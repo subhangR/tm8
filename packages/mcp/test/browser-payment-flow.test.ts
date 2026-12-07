@@ -60,7 +60,7 @@ it('P8 read-only checkout → chat approval → single link → fake PSP/3DS →
  let resumed=false;const handoff=f.runtime.callTool('browser_payment',{action:'handoff'}).then(result=>{resumed=true;return result;});
  await new Promise(r=>setTimeout(r,30));expect(resumed).toBe(false);expect(f.notices).toHaveLength(0);
  f.approve();expect((await handoff).isError).not.toBe(true);expect(f.notices.at(-1)).toContain('https://merchant.example/checkout/cart-42');
- expect(f.submits()).toBe(0);expect((f.f.launch.mock.calls[0] as any)[1].javaScriptEnabled).toBe(false);
+ expect(f.submits()).toBe(0);expect((f.f.launch.mock.calls[0] as any)[1].javaScriptEnabled).toBe(true);
  expect((await f.runtime.callTool('browser_payment',{action:'handoff'})).isError).toBe(true);
  // The user acts in their own merchant/PSP browser. The agent never sends this POST.
  await fetch(`${f.base}/fake-psp/complete`,{method:'POST'});

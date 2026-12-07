@@ -1,9 +1,23 @@
-/** Per-session local browser. The guard owns approvals; this transport never accepts secrets. */
+/**
+ * Per-session local browser. The guard owns approvals; this transport never accepts secrets.
+ *
+ * FULL MODE (owner decision 2026-12-07). Website JavaScript RUNS and the agent fills and submits
+ * ordinary forms freely, with no per-submit approval: the previous script-less, GET-only browser
+ * loaded script-rendered pages (the e-Arrival form) blank, so the capability was unusable.
+ * What did NOT change, and must not:
+ *  - every request, of every method and resource type, is still checked against
+ *    `checkPublicDestination` and the authenticated requester host before it leaves;
+ *  - private fields (passport/ID, card, password, OTP) are still entered only through the
+ *    authenticated no-save handoff, and a page that took one is masked whole from then on;
+ *  - paying, checking out, booking and checking in are still not agent actions: `browser_payment`
+ *    delivers a merchant link and the user completes payment in their own browser;
+ *  - Chromium keeps its sandbox, a fresh empty profile per child, no downloads and no secrets.
+ */
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { chromium, type BrowserContext, type ElementHandle } from 'playwright-core';
-import { privateChatValue, paymentPrompt } from '@tm8/contract';
+import { privateChatValue, paymentPrompt, type GatedKind } from '@tm8/contract';
 import {readPaymentCheckout} from './payment-page.js';
 import { resolvePublicAddresses, type HostResolver } from '@tm8/integrations';
 import { classifyControl } from './approval.js';
@@ -28,6 +42,13 @@ const CONTROLS = 'a, button, input, textarea, select, [contenteditable], [role="
 const PRIVATE_FIELD = /(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i;
 // Private page labels are conservative: suppress even when the value lacks chat punctuation.
 const privatePageContent=(text:string)=>privateChatValue(text)||PRIVATE_FIELD.test(text);
+/**
+ * The control kinds an agent may activate on its own (owner decision 2026-12-07: forms are
+ * submitted freely). Everything else `classifyControl` recognises -- pay, checkout, book,
+ * check_in -- stays with the payment-link flow and is refused here and again in the guard.
+ */
+const FREE_KINDS: readonly GatedKind[] = ['submit'];
+const MONEY_REFUSAL = 'read_only: Paying, checking out, booking and checking in are not agent actions. Use browser_payment: it asks the original requester in chat and delivers the merchant link so they pay in their own browser. Ordinary form submission is allowed.';
 const names = ['browser_navigate','browser_snapshot','browser_click','browser_type','browser_select_option','browser_press_key','browser_take_screenshot','browser_close'];
 const failure = (): McpToolResult => ({ isError:true,content:[{type:'text',text:'Browser action refused or unavailable; private fields require a secure no-save handoff.'}] });
 const unavailable = (text: string): McpToolResult => ({isError:true,content:[{type:'text',text}]});
@@ -116,14 +137,27 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     profile=await mkdtemp(join(tmpdir(),'tm8-simple-browser-'));
     context=await (options.launch??chromium.launchPersistentContext.bind(chromium))(profile,{
       executablePath:options.executablePath??chromium.executablePath(),
-      headless:true,chromiumSandbox:true,javaScriptEnabled:false,
+      headless:true,chromiumSandbox:true,javaScriptEnabled:true,
       acceptDownloads:false,serviceWorkers:'block',permissions:[],ignoreHTTPSErrors:false,
       env:{PATH:process.env.PATH??'/usr/bin:/bin',HOME:profile},
       args:['--disable-background-networking','--disable-component-update','--disable-sync','--disable-extensions','--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
     });
     const owned=context;
+    // Scripts, XHR/fetch and form POSTs are allowed; the DESTINATION check is not. Every request,
+    // whatever its method or resource type, still has to be a public internet address (no
+    // loopback, private, CGNAT, link-local or cloud-metadata host) and the requester binding
+    // still has to hold. A script-rendered page fires hundreds of these, so the per-request
+    // authorization is memoised for a second rather than becoming a loopback request storm;
+    // every TOOL call re-authorizes unconditionally, so a revoked requester is caught there.
+    let authorized:{at:number;ok:Promise<boolean>}|undefined;
+    const authorizeRequest=async()=>{
+      if(!options.host)return true;
+      const now=Date.now();
+      if(!authorized||now-authorized.at>1000)authorized={at:now,ok:options.host.authorize().catch(()=>false)};
+      return authorized.ok;
+    };
     await owned.route('**/*',async route=>{
-      try{if(active()&&route.request().method()==='GET'&&['document','stylesheet','image','font'].includes(route.request().resourceType())&&(!options.host||await options.host.authorize())&&await checkPublicDestination(route.request().url(),policy,options.resolve))await route.continue();else await route.abort();}catch{await route.abort().catch(()=>{});}
+      try{if(active()&&await authorizeRequest()&&await checkPublicDestination(route.request().url(),policy,options.resolve))await route.continue();else await route.abort();}catch{await route.abort().catch(()=>{});}
     });
     await owned.routeWebSocket('**/*',route=>route.close());
     const page=owned.pages()[0]??await owned.newPage();
@@ -132,6 +166,17 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     page.on('dialog',dialog=>{void dialog.dismiss().catch(()=>{});});
     page.on('filechooser',()=>{void close().catch(()=>{});});
     const destination=async()=>active()&&await checkPublicDestination(page.url(),policy,options.resolve);
+    /**
+     * JS runs now, so a page's controls may appear only after its scripts have. Give them a
+     * bounded chance before observing. Best effort by construction: every failure is swallowed
+     * here so a quiet page never reaches the caller's timeout path, and the snapshot that
+     * follows -- not this wait -- is what the agent is told.
+     */
+    const settle=async()=>{
+      for(const state of ['domcontentloaded','networkidle'] as const){
+        try{await page.waitForLoadState(state,{timeout:5000});}catch{}
+      }
+    };
     const target=async(raw:unknown)=>{
       if(typeof raw!=='string'||!/^e\d+$/.test(raw))throw new Error();
       const handle=refs.get(raw);if(!handle)throw new Error();
@@ -170,19 +215,19 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       return {content:[{type:'text',text:`- Page URL: ${safeUrl.origin}/\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageContent(text)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
     };
     const upstream:UpstreamMcp={
-      async listTools(){return names.map(name=>({name,description:'Read-only local browser; private input requires authenticated handoff; submit/pay is disabled.',inputSchema:{type:'object' as const,properties:name==='browser_navigate'?{url:{type:'string'}}:name==='browser_type'?{target:{type:'string'},text:{type:'string'},submit:{type:'boolean'}}:name==='browser_select_option'?{target:{type:'string'},values:{type:'array',items:{type:'string'}}}:name==='browser_press_key'?{target:{type:'string'},key:{type:'string'}}:name==='browser_click'?{target:{type:'string'}}:{}}}));},
+      async listTools(){return names.map(name=>({name,description:'Local sandboxed browser with website JavaScript enabled: open public sites, fill forms and submit them freely, no per-action approval. Private fields (passport/ID, card, password, OTP) require the authenticated no-save handoff. Paying, checking out and booking are not agent actions: use browser_payment.',inputSchema:{type:'object' as const,properties:name==='browser_navigate'?{url:{type:'string'}}:name==='browser_type'?{target:{type:'string'},text:{type:'string'},submit:{type:'boolean'}}:name==='browser_select_option'?{target:{type:'string'},values:{type:'array',items:{type:'string'}}}:name==='browser_press_key'?{target:{type:'string'},key:{type:'string'}}:name==='browser_click'?{target:{type:'string'}}:{}}}));},
       async callTool(name,args){
         try{
           if(!active())return failure();
           if(name==='browser_close'){await close();return{content:[]};}
           if(name==='browser_navigate'){
             if(typeof args.url!=='string'||!await checkPublicDestination(args.url,policy,options.resolve))return failure();
-            refs.clear();await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});
+            refs.clear();await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});await settle();
           }else if(!await destination())return failure();
-          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure();await handle.click({timeout:15000});}
+          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure();await handle.click({timeout:15000});await settle();}
           if(name==='browser_type'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!meta.input||typeof args.text!=='string'||privateChatValue(args.text))return failure();
-            typedValues.add(args.text);await handle.fill(args.text,{timeout:15000});if(args.submit===true)await handle.press('Enter',{timeout:15000});
+            typedValues.add(args.text);await handle.fill(args.text,{timeout:15000});if(args.submit===true){await handle.press('Enter',{timeout:15000});await settle();}
           }
           if(name==='browser_select_option'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!Array.isArray(args.values)||!args.values.every(v=>typeof v==='string'&&!privateChatValue(v)))return failure();
@@ -191,7 +236,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           if(name==='browser_press_key'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||typeof args.key!=='string'||!/^((Control|Meta|Alt|Shift)\+)*(Enter|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Backspace|Delete|Space)$/.test(args.key)
               ||(args.key.endsWith('Enter')&&args.key!=='Enter')||(args.key.endsWith('Space')&&meta.role==='button'))return failure();
-            await handle.press(args.key,{timeout:15000});
+            await handle.press(args.key,{timeout:15000});await settle();
           }
           if(!await destination())return failure();
           if(name==='browser_take_screenshot'){
@@ -215,7 +260,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
         }
       },
     };
-    const guard=new BrowserGuard({readOnly:true,policy,upstream,recorder:options.recorder,...(options.verifier?{verifier:options.verifier}:{}),strictTargets:true,redactUrls:true,screenshots:true});
+    const guard=new BrowserGuard({readOnly:true,freeKinds:FREE_KINDS,policy,upstream,recorder:options.recorder,...(options.verifier?{verifier:options.verifier}:{}),strictTargets:true,redactUrls:true,screenshots:true});
     const keys:Record<string,readonly string[]>={browser_navigate:['url'],browser_snapshot:[],browser_click:['target','approval'],browser_type:['target','text','submit','approval'],browser_select_option:['target','values'],browser_press_key:['target','key','approval'],browser_take_screenshot:[],browser_close:[]};
     return {
       async listTools(){return [...await guard.listTools(),{name:'browser_payment',description:'Payment-link checkout v1: review asks the original requester in chat; handoff waits for the trusted approval, rechecks the live final total and releases the link once; receipt waits up to five minutes through user checkout/challenges, reloads read-only and returns confirmation plus masked screenshot. No card/CVV/OTP or approval values accepted. User completes payment and challenges on the merchant page.',inputSchema:{type:'object' as const,properties:{action:{type:'string',enum:['review','handoff','receipt']}},required:['action']}},{name:'browser_secure_input',description:'Request a one-time authenticated no-save link for a private field. Never pass its value. Resume occurs after the trusted callback; unavailable hosts refuse.',inputSchema:{type:'object' as const,properties:{target:{type:'string'}},required:['target']}}];},
@@ -242,8 +287,9 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
                 const refresh=async()=>{
                   if(!active()||!payment)throw new Error('Payment blocked: no reviewed checkout in this browser. Obtain fresh approval; verify any previous payment before retrying.');
                   if(page.url()!==payment.url){payment=undefined;throw new Error('Payment blocked: checkout URL changed; stop and ask again.');}
-                  // JS stays disabled. Refresh the server-rendered checkout immediately before
-                  // each handoff/receipt check, using only GET under the existing route guard.
+                  // Refresh the checkout immediately before each handoff/receipt check, with a
+                  // plain navigation under the existing route guard. The agent never submits on a
+                  // checkout: the only thing that leaves here is the merchant link to the user.
                   await page.goto(payment.url,{waitUntil:'domcontentloaded',timeout:30000});
                   if(page.url()!==payment.url||!await destination()){payment=undefined;throw new Error('Payment blocked: checkout redirected; stop and ask again.');}
                   return readPaymentCheckout(page);
@@ -293,7 +339,9 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
                 try{
                   value=await options.host!.takeInput(handoff.id,abort.signal);
                   if(!active()||!await options.host!.authorize()||new URL(page.url()).origin!==origin||!(await metadata(handle)).sensitive)throw new Error();
-                  // JS is disabled; no input handlers run. Never submit or press a key here.
+                  // JS runs now, so the site's own input handlers see this value exactly as they
+                  // would for the user. Never submit or press a key here, and `privatePage` is
+                  // already set, so no page text, control label or screenshot leaves unmasked.
                   await handle.fill(value.toString('utf8'),{timeout:15000});
                   privatePending=false;
                   await options.host!.inputComplete(handoff.id);
@@ -301,7 +349,6 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               })();
               return {content:[{type:'text',text:'Private entry completed through the authenticated no-save link. Task resumed; reread the page. No submit or payment was performed.'}]};
             }
-            if(name==='browser_type'&&args.submit===true)return {isError:true,content:[{type:'text',text:'Read-only browser: type without submit. Native form submission and Enter are disabled.'}]};
             const approval=args.approval as {summary_lines?:unknown}|undefined;
             if(approval?.summary_lines&&(!Array.isArray(approval.summary_lines)||approval.summary_lines.some(value=>typeof value!=='string'||privateChatValue(value))))return failure();
             if(name==='browser_navigate'){
@@ -309,10 +356,17 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               if(typeof args.url!=='string'||privateChatValue(args.url)||!await checkPublicDestination(args.url,policy,options.resolve))return failure();
               const url=new URL(args.url);if([...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateChatValue(value)))return failure();
             }
-            if(name==='browser_click'){const {meta}=await target(args.target);if(meta.submit||classifyControl(meta.name))return unavailable('read_only: Submit/pay is disabled, including native search forms.');if(meta.sensitive||privatePageContent(meta.name))return failure();}
+            // A native submit button is an ordinary control now. A control that commits MONEY is
+            // not: that stays with browser_payment, so the user pays on the merchant page. The
+            // guard re-classifies on its own fresh snapshot, so this is the first of two checks.
+            if(name==='browser_click'){const {meta}=await target(args.target);const kind=classifyControl(meta.name);if(kind&&!FREE_KINDS.includes(kind))return unavailable(MONEY_REFUSAL);if(meta.sensitive||privatePageContent(meta.name))return failure();}
             if(['browser_type','browser_select_option','browser_press_key'].includes(name)){
               const {meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||PRIVATE_FIELD.test(String(args.element??'')))return failure();
-              if(name==='browser_press_key'&&args.key==='Enter')return unavailable('Read-only browser: Enter submission is disabled.');
+              // Enter submits, and submitting is allowed; the guard still classifies the form's
+              // own controls, so Enter on a page that can take money is refused there. Modifier
+              // +Enter and Space-on-a-button are still refused: they activate a control WITHOUT
+              // going through browser_click's classification, which is the only way a pay button
+              // could be pressed without being read.
               if(name==='browser_press_key'&&typeof args.key==='string'&&((args.key.endsWith('Enter')&&args.key!=='Enter')||(args.key.endsWith('Space')&&meta.role==='button')))return failure();
               const values=name==='browser_type'?[args.text]:name==='browser_select_option'?args.values:[args.key];
               if(!Array.isArray(values)||!values.every(value=>typeof value==='string'&&!privateChatValue(value)))return failure();
