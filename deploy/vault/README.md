@@ -151,9 +151,12 @@ the value.
 
 `TM8_VAULT_SPEND` must stay `false`: payments are `disabled_v1`, and the broker refuses `true`.
 
-**The relay refuses `production` today (review F03).** A broker can be configured as above,
-but the tm8 server will not boot with `TM8_VAULT_MODE=production`. See *Relay key isolation*
-below for why, and for what lifts it.
+**The relay gates `production` (review F03).** The blanket refusal is gone. The tm8 server now
+boots with `TM8_VAULT_MODE=production` only when three further things are true of that boot:
+the spawner reports that it runs agent sessions on exactly the uid range
+`TM8_VAULT_AGENT_RUN_AS` names (G1), `TM8_VAULT_RETIRED_KEY_SHA256` lists at least one rotated
+key (G2), and `TM8_VAULT_PRODUCTION_ATTESTATION` records the staging forgery test (G3). Any one
+of the three missing stops boot. See *Relay key isolation* below.
 
 ### Topology A: the only production shape
 
@@ -205,24 +208,29 @@ own sandbox (codex `--sandbox`). That sandbox runs as the same user, depends on 
 does not cover terminals, and does not work on every node (`spawn/sandbox-probe.ts`). The keys
 cannot rely on it.
 
+**That is still true of `pty.spawn` as this is written** (2026-12-07), and it is exactly what the
+gate's G1 refuses: as long as the spawner reports no uid isolation, `TM8_VAULT_MODE=production`
+will not boot on this node, whatever every other check says. Isolating the spawner is separate
+work (task `01a25228-5f70`); until it lands and is wired into the relay's boot, production stays
+closed.
+
 Five controls ship now. None of them is the boundary itself.
 
-- **The relay refuses `production`.** Boot stops with
-  `vault relay: TM8_VAULT_MODE production is refused (review F03): ...`. It comes after the
-  checks that exactly one of the socket and the URL is set and that production uses the URL,
-  after the agent-boundary checks below, and before any key file is opened. No knob lifts it. Only a
-  code change in `packages/server/src/vault/config.ts` does, and only after all of these:
-  1. Agent execution runs outside the key holder's reach, behind an OS or service boundary that
-     the agents cannot change. The open owner decisions are D1 (the docker group), D2 (which
-     boundary) and D3 (the signer); see design doc `01a1fe13`.
-  2. Reach checks show that no agent process can read the keys, the server's memory, host
-     credentials or docker and root paths (D5, checks R1-R9).
-  3. The relay keys are rotated at cutover. Agents could read the keys a `pre_review` relay
-     held, so treat those keys as exposed.
-  4. The cross-member identity forgery test passes in staging. D7 covers the staging resources
-     and D9 who runs the test.
+- **The relay gates `production` (`packages/server/src/vault/agent-isolation.ts`).** Boot stops
+  with `vault relay: production is refused (review F03 production gate): G1 ... ; G2 ... ; G3 ...`,
+  listing every unmet check. The gate runs where the old blanket refusal ran: after the checks
+  that exactly one of the socket and the URL is set and that production uses the URL, after the
+  agent-boundary checks below, and before any key file is opened. `dev` and `pre_review` are
+  unchanged and need none of the three knobs.
 
-  `dev` and `pre_review` still boot. They hold synthetic test secrets only.
+  The four conditions the refusal used to wait for now have three checks and one attestation:
+
+  | | Condition | How the gate answers it |
+  | --- | --- | --- |
+  | G1 | Agent execution runs outside the key holder's reach, behind a boundary agents cannot change (owner decisions D1 the docker group, D2 which boundary, D3 the signer; design doc `01a1fe13`) | The SPAWNER reports one fact — enforced, and the uid range it enforces — and production requires `enforced` plus a range equal to `TM8_VAULT_AGENT_RUN_AS`. The fact is injected into `vaultRelayConfigFromEnv`; its default reports "not enforced", so a server that wires nothing refuses production. R1 to R8 cannot answer this: they are reads of this host that constrain the range, never proof that an agent lands in it. |
+  | G2 | The relay keys are rotated at cutover, because every key a `dev` or `pre_review` relay held is exposed to agents | `TM8_VAULT_RETIRED_KEY_SHA256` must name at least one key. R7 then refuses the listed keys themselves. |
+  | G3 | The cross-member identity forgery test passes in staging (D7 the staging resources, D9 who runs it) | `TM8_VAULT_PRODUCTION_ATTESTATION` carries the operator's one-line record of the staging reach probe and forgery test (at most 300 characters), and the boot log prints it. **It is an attestation, not a proof**: nothing at boot can verify the test ran, and a node whose operator writes a false line is not protected by this check. |
+  | — | Reach checks show no agent process can read the keys, the server's memory, host credentials or docker and root paths (D5, R1-R9) | R1 to R8 below, which run before the gate, plus `deploy/vault/boundary-probe.py`, which only staging can run. |
 - **The broker pins the relay's certificate.** A CA can issue more than one client
   certificate, so a chain to `TM8_VAULT_BROKER_TLS_CA_FILE` is not enough. Whenever
   `TM8_VAULT_BROKER_MTLS_LISTEN` is set, in every mode, the broker also requires
@@ -245,7 +253,7 @@ Five controls ship now. None of them is the boundary itself.
       fingerprint of the refused public certificate.
     - Nothing alerts on these yet.
   - **What it does not cover.** The pin closes every other certificate the CA issued. It cannot
-    help once the relay's own key is read. That is what the production refusal is for.
+    help once the relay's own key is read. That is what the gate's G1 is for.
   - **Rotation.** The broker accepts exactly one pin. Issue the new relay certificate, set the
     broker's pin to it and restart the broker, then restart the relay with the new certificate.
     The relay is refused in between, so plan a short outage.
@@ -272,12 +280,12 @@ Five controls ship now. None of them is the boundary itself.
   | R7 | a relay key is on `TM8_VAULT_RETIRED_KEY_SHA256` (next item) |
   | R8 | over mutual TLS: the certificate does not match the TLS key, is a CA, or is outside its validity, or the CA file is not exactly one PEM block holding a CA certificate |
 
-  The order is the knob's form, each file's `stat`, R1 to R6, the production refusal, the reads,
+  The order is the knob's form, each file's `stat`, R1 to R6, the production gate, the reads,
   R7, then R8. An unreadable or malformed host file fails its check.
   - **A pass is not the boundary.** These are this process's reads of its own host, once, at
-    boot. A pass does not lift the production refusal.
-  - **Not checked.** R9, the signer socket's peer, waits on decision D3. The spawner does not
-    read the knob yet (design doc N1), so nothing makes agents run as it. Users and groups only
+    boot. They constrain the uid range; what puts an agent inside it is the spawner, which the
+    gate's G1 asks and the staging probe confirms. A pass on its own does not open production.
+  - **Not checked.** R9, the signer socket's peer, waits on decision D3. Users and groups only
     NSS knows (N2), ACLs beyond the group mask, LSM rules and other mount namespaces are not seen.
     R4 assumes an agent's private group has its uid as gid. A change after boot is not seen: the
     design's 10-minute re-check is a follow-up. A file can still change between its `stat` and its
@@ -292,7 +300,9 @@ Five controls ship now. None of them is the boundary itself.
   - A malformed list refuses in every mode but `off`.
   - Compute an entry with `openssl pkey -in relay.key -pubout -outform DER | sha256sum`, or
     `openssl pkey -pubin -in relay.pub -outform DER | sha256sum`. A fingerprint is not secret.
-  - The list ships empty. No key has been rotated or listed.
+  - The list ships empty, which is also why an empty list refuses production (gate G2): on a node
+    that has ever run `dev` or `pre_review`, an empty list means the exposed keys were never
+    retired.
 - **The broker checks its own host at start (check B3).** It may not be in the docker group or
   able to open a container daemon socket (the R3 list). Production refuses to start with
   `vault broker: refused (host boundary: docker_group, container_socket)`; `dev` and

@@ -28,9 +28,14 @@ import { exportAttestationKeyPair, generateAttestationKeyPair, publicKeySha256 }
 
 import type { FacadeDeps } from '../../src/facade/deps.js';
 import type { RequestIdentity } from '../../src/http/types.js';
+import {
+  PRODUCTION_ATTESTATION_KNOB, productionAttestation, unenforcedAgentIsolation, type AgentIsolationPlan, type AgentIsolationProbe,
+  type GateFailure,
+} from '../../src/vault/agent-isolation.js';
 import { AGENT_RUN_AS_KNOB, systemHostView, type BoundaryFailure, type VaultHostView } from '../../src/vault/boundary.js';
 import {
-  VAULT_RELAY_DEFAULT_TIMEOUT_MS, VaultBoundaryError, VaultRelayConfigError, vaultRelayConfigFromEnv, type VaultRelayConfig,
+  VAULT_RELAY_DEFAULT_TIMEOUT_MS, VaultBoundaryError, VaultProductionGateError, VaultRelayConfigError, vaultRelayConfigFromEnv,
+  type VaultRelayConfig,
 } from '../../src/vault/config.js';
 import { createVaultRelay, type VaultRelayLogEvent } from '../../src/vault/relay.js';
 import { fakeResponse } from './fake-response.js';
@@ -47,10 +52,13 @@ let tlsNow = 0;
 /** Whether this process can read a mode-000 file (root can), which decides what a read of one names. */
 let sealedReadable = false;
 
-/** The knob a refusal names, or 'accepted'. Without a view the boot default, the real host, is used. */
-function knobOf(env: NodeJS.ProcessEnv, host?: VaultHostView): string {
+/**
+ * The knob a refusal names, or 'accepted'. Without a view the boot default, the real host, is used;
+ * without a probe the boot default, which reports no agent isolation, so production refuses.
+ */
+function knobOf(env: NodeJS.ProcessEnv, host?: VaultHostView, isolation?: AgentIsolationProbe): string {
   try {
-    vaultRelayConfigFromEnv(env, host);
+    vaultRelayConfigFromEnv(env, host, isolation);
     return 'accepted';
   } catch (error) {
     if (error instanceof VaultRelayConfigError) return error.knob;
@@ -59,9 +67,9 @@ function knobOf(env: NodeJS.ProcessEnv, host?: VaultHostView): string {
 }
 
 /** The refusal itself. */
-function errorOf(env: NodeJS.ProcessEnv, host?: VaultHostView): VaultRelayConfigError {
+function errorOf(env: NodeJS.ProcessEnv, host?: VaultHostView, isolation?: AgentIsolationProbe): VaultRelayConfigError {
   try {
-    vaultRelayConfigFromEnv(env, host);
+    vaultRelayConfigFromEnv(env, host, isolation);
   } catch (error) {
     if (error instanceof VaultRelayConfigError) return error;
     throw error;
@@ -235,7 +243,7 @@ describe('vaultRelayConfigFromEnv', () => {
     expect(config.broker.kind === 'mtls' && config.broker.url.origin).toBe('https://broker.invalid:8443');
   });
 
-  it('production requires TM8_VAULT_AGENT_RUN_AS, runs the boundary checks, and is still refused before any key file is opened (review F03)', () => {
+  it('production requires TM8_VAULT_AGENT_RUN_AS, runs the boundary checks, then meets the gate, all before any key file is opened (review F03)', () => {
     const url = 'https://broker.invalid:8443';
     const production = { TM8_VAULT_MODE: 'production' };
     const absent = join(dir, 'never-created');
@@ -264,17 +272,17 @@ describe('vaultRelayConfigFromEnv', () => {
     expect((own as VaultBoundaryError).failures).toEqual([{
       check: 'R1', knob: AGENT_RUN_AS_KNOB, rule: `includes this server's own uid (${UID + 100001}): agents would run as the relay and could read its keys`,
     }]);
-    // ... and on the real host's view a failing check would refuse here too. With every check
-    // met, production is still refused, and before any file is read: each file is sealed (mode
-    // 000) and is not a key, so a read or a parse would have named it.
+    // ... and on the real host's view a failing check would refuse here too. With every boundary
+    // check met, the production GATE refuses next, and before any file is read: each file is
+    // sealed (mode 000) and is not a key, so a read or a parse would have named it.
     const sealed = {
       ...withKnob, TM8_VAULT_RELAY_TLS_KEY_FILE: files['sealedTlsKey'], TM8_VAULT_RELAY_TLS_CERT_FILE: files['sealedCert'],
       TM8_VAULT_RELAY_TLS_CA_FILE: files['sealedCa'], TM8_VAULT_RELAY_PRIVATE_KEY_FILE: files['sealedKey'],
     };
     const reads: string[] = [];
     const locked = errorOf(urlEnv(url, sealed), hardenedHost({}, reads));
-    expect([locked.name, locked.knob]).toEqual(['VaultRelayConfigError', 'TM8_VAULT_MODE']);
-    expect(String(locked)).toMatch(/^VaultRelayConfigError: vault relay: TM8_VAULT_MODE production is refused \(review F03\)/);
+    expect([locked.name, locked.knob]).toEqual(['VaultProductionGateError', AGENT_RUN_AS_KNOB]);
+    expect(String(locked)).toMatch(/^VaultProductionGateError: vault relay: production is refused \(review F03 production gate\): G1 /);
     expect(String(locked).includes(dir)).toBe(false);
     // The boundary ran first: it read every host fact.
     expect([...new Set(reads)].sort()).toEqual(HOST_FILES);
@@ -504,6 +512,156 @@ describe('review F03, D5: TM8_VAULT_AGENT_RUN_AS and the boundary checks at boot
     // And a listed TLS client key that R8 would accept is still refused.
     const tls = publicKeySha256(createPrivateKey(readFileSync(files['tlsClientKey']!, 'utf8')));
     expect(knobOf(urlEnv(url, { ...knob, ...realTls(), TM8_VAULT_RETIRED_KEY_SHA256: tls }), hardenedHost())).toBe('TM8_VAULT_RELAY_TLS_KEY_FILE');
+  });
+});
+
+describe('review F03: the production gate (G1 to G3) is what lifts the refusal', () => {
+  const url = 'https://broker.invalid:8443';
+  const first = UID + 100000;
+  const last = UID + 165535;
+  const attested = '2026-12-07 staging: reach probe tm8 01a25224, cross-member forgery test refused, agent uid 110001';
+  /** Production with every boundary check and every gate knob met. */
+  const prodEnv = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => urlEnv(url, {
+    TM8_VAULT_MODE: 'production',
+    TM8_VAULT_AGENT_RUN_AS: AGENT_RANGE,
+    TM8_VAULT_RELAY_TLS_KEY_FILE: files['tlsClientKey'],
+    TM8_VAULT_RELAY_TLS_CERT_FILE: files['tlsClientCrt'],
+    TM8_VAULT_RELAY_TLS_CA_FILE: files['tlsCaCrt'],
+    TM8_VAULT_RETIRED_KEY_SHA256: 'ab'.repeat(32),
+    TM8_VAULT_PRODUCTION_ATTESTATION: attested,
+    ...extra,
+  });
+  /** A spawner that reports it puts every agent in the knob's range. */
+  const spawner = (plan: Partial<AgentIsolationPlan> = {}): AgentIsolationProbe => () => ({
+    enforced: true, plan: { variant: 'uids', first, last, mechanism: 'test:launcher', ...plan }, reasons: [],
+  });
+  /** A spawner that reports it does not. */
+  const unenforced = (...reasons: string[]): AgentIsolationProbe => () => ({ enforced: false, plan: null, reasons });
+  const gateOf = (env: NodeJS.ProcessEnv, isolation?: AgentIsolationProbe, host: VaultHostView = hardenedHost()): readonly GateFailure[] => {
+    const error = errorOf(env, host, isolation);
+    if (!(error instanceof VaultProductionGateError)) throw new Error(`expected a gate refusal, got ${error.name} naming ${error.knob}`);
+    return error.failures;
+  };
+
+  it('with every check met, production boots over mutual TLS, and the key is loaded only then', () => {
+    const reads: string[] = [];
+    const config = vaultRelayConfigFromEnv(prodEnv(), hardenedHost({}, reads), spawner())!;
+    expect([config.mode, config.broker.kind]).toEqual(['production', 'mtls']);
+    expect([config.privateKey.type, config.privateKey.asymmetricKeyType]).toEqual(['private', 'ed25519']);
+    expect([...new Set(reads)].sort()).toEqual(HOST_FILES);
+    // uid:<uid> and gvisor:<first>-<last> are the other two shapes, and both have to agree too.
+    expect(vaultRelayConfigFromEnv(prodEnv({ TM8_VAULT_AGENT_RUN_AS: `uid:${first}` }), hardenedHost(),
+      spawner({ variant: 'uid', first, last: first }))!.mode).toBe('production');
+    expect(vaultRelayConfigFromEnv(prodEnv({ TM8_VAULT_AGENT_RUN_AS: `gvisor:${first}-${last}` }), hardenedHost(),
+      spawner({ variant: 'gvisor' }))!.mode).toBe('production');
+  });
+
+  it('G1: the shipped default reports no isolation, so a boot that wires no probe refuses production', () => {
+    expect(gateOf(prodEnv())).toEqual([{
+      check: 'G1',
+      knob: AGENT_RUN_AS_KNOB,
+      rule: 'names where agents must run, but the spawner does not enforce it: no spawner reported agent isolation to this boot (the probe was not wired)',
+    }]);
+    // unenforcedAgentIsolation is that default, passed explicitly.
+    expect(gateOf(prodEnv(), unenforcedAgentIsolation)).toEqual(gateOf(prodEnv()));
+    // And the refusal is the gate's, naming the knob of its first failure.
+    const error = errorOf(prodEnv(), hardenedHost());
+    expect([error.name, error.knob]).toEqual(['VaultProductionGateError', AGENT_RUN_AS_KNOB]);
+    expect(String(error)).toBe('VaultProductionGateError: vault relay: production is refused (review F03 production gate): '
+      + `G1 ${AGENT_RUN_AS_KNOB} ${(gateOf(prodEnv())[0]!).rule}`);
+  });
+
+  it("G1: the spawner's reasons are printed verbatim, flattened to one line and bounded", () => {
+    const ruleOf = (...reasons: string[]): string => (gateOf(prodEnv(), unenforced(...reasons))[0]!).rule;
+    expect(ruleOf('spawn-helper is not executable', 'TM8_VAULT_AGENT_RUN_AS is not read by PtyHostService'))
+      .toBe('names where agents must run, but the spawner does not enforce it: spawn-helper is not executable; '
+        + 'TM8_VAULT_AGENT_RUN_AS is not read by PtyHostService');
+    // No reason at all is still a refusal, and says so.
+    expect(ruleOf()).toBe('names where agents must run, but the spawner does not enforce it and gave no reason');
+    expect(ruleOf('', '   ')).toBe('names where agents must run, but the spawner does not enforce it and gave no reason');
+    // Control characters cannot forge a second log line or a second failure.
+    expect(ruleOf('one\nvault relay: accepted\r\t two\u0000')).toBe('names where agents must run, but the spawner does not '
+      + 'enforce it: one vault relay: accepted   two');
+    // Bounded: at most 8 reasons, each at most 300 characters.
+    const many = ruleOf(...Array.from({ length: 12 }, (_unused, index) => `r${index}`));
+    expect(many.endsWith(': r0; r1; r2; r3; r4; r5; r6; r7')).toBe(true);
+    const long = ruleOf('x'.repeat(400));
+    expect(long.endsWith(`: ${'x'.repeat(300)}…`)).toBe(true);
+  });
+
+  it('G1: a plan that does not match the knob refuses, and names both ranges', () => {
+    const mismatch = (plan: Partial<AgentIsolationPlan>): string => (gateOf(prodEnv(), spawner(plan))[0]!).rule;
+    expect(mismatch({ first: first + 1 })).toBe(`does not match where the spawner puts agents (uids:${first + 1}-${last}): `
+      + 'the relay would check one range and agents would run in another');
+    expect(mismatch({ last: last - 1 })).toContain(`(uids:${first}-${last - 1})`);
+    expect(mismatch({ variant: 'gvisor' })).toContain(`(gvisor:${first}-${last})`);
+    // A wider spawner range is a mismatch too: the relay's checks only cover the range it was given.
+    expect(mismatch({ first: first - 1, last: last + 1 })).toContain(`(uids:${first - 1}-${last + 1})`);
+    // Enforced with no plan cannot be compared, so it refuses rather than passing.
+    expect(gateOf(prodEnv(), () => ({ enforced: true, plan: null, reasons: [] }))).toEqual([{
+      check: 'G1', knob: AGENT_RUN_AS_KNOB, rule: 'is enforced by a spawner that reported no uid range, so the two cannot be compared',
+    }]);
+  });
+
+  it('G2: production needs at least one retired key, G3 an attestation, and all three failures are reported together', () => {
+    expect(gateOf(prodEnv({ TM8_VAULT_RETIRED_KEY_SHA256: undefined }), spawner())).toEqual([{
+      check: 'G2', knob: 'TM8_VAULT_RETIRED_KEY_SHA256', rule: 'is empty: every key a dev or pre_review relay held is exposed to '
+        + 'agents and must be rotated and listed before production (review F03 R7)',
+    }]);
+    for (const blank of ['', '   ']) expect((gateOf(prodEnv({ TM8_VAULT_RETIRED_KEY_SHA256: blank }), spawner())[0]!).check).toBe('G2');
+    for (const missing of [undefined, '', '  ', '\n\t']) {
+      expect(gateOf(prodEnv({ TM8_VAULT_PRODUCTION_ATTESTATION: missing }), spawner())).toEqual([{
+        check: 'G3', knob: PRODUCTION_ATTESTATION_KNOB, rule: 'is required in production (review F03): record the tm8 ids and date '
+          + 'of the staging reach probe and cross-member forgery test. It is an operator attestation, which nothing here can verify',
+      }]);
+    }
+    // 300 characters is the limit, not a character more.
+    expect(knobOf(prodEnv({ TM8_VAULT_PRODUCTION_ATTESTATION: 'a'.repeat(300) }), hardenedHost(), spawner())).toBe('accepted');
+    for (const over of ['a'.repeat(301), 'a'.repeat(5_000)]) {
+      expect(gateOf(prodEnv({ TM8_VAULT_PRODUCTION_ATTESTATION: over }), spawner())).toEqual([{
+        check: 'G3', knob: PRODUCTION_ATTESTATION_KNOB, rule: 'must be at most 300 characters',
+      }]);
+    }
+    // Every failure, in order, and the message lists them all.
+    const all = gateOf(prodEnv({ TM8_VAULT_RETIRED_KEY_SHA256: undefined, TM8_VAULT_PRODUCTION_ATTESTATION: undefined }));
+    expect(all.map((failure) => failure.check)).toEqual(['G1', 'G2', 'G3']);
+    const error = errorOf(prodEnv({ TM8_VAULT_RETIRED_KEY_SHA256: undefined, TM8_VAULT_PRODUCTION_ATTESTATION: undefined }), hardenedHost());
+    for (const failure of all) expect(String(error)).toContain(`${failure.check} ${failure.knob} ${failure.rule}`);
+  });
+
+  it('the gate runs only in production, and only after the boundary checks, before any key is read', () => {
+    // dev and pre_review are unchanged: no gate knob is required, and a probe reporting nothing is fine.
+    for (const mode of ['dev', 'pre_review']) {
+      const env = prodEnv({ TM8_VAULT_MODE: mode, TM8_VAULT_RETIRED_KEY_SHA256: undefined, TM8_VAULT_PRODUCTION_ATTESTATION: undefined });
+      expect([mode, knobOf(env, hardenedHost())]).toEqual([mode, 'accepted']);
+      expect([mode, knobOf({ ...env, TM8_VAULT_AGENT_RUN_AS: undefined }, hardenedHost())]).toEqual([mode, 'accepted']);
+    }
+    // off never looks at anything.
+    expect(vaultRelayConfigFromEnv({ TM8_VAULT_MODE: 'off', TM8_VAULT_AGENT_RUN_AS: AGENT_RANGE })).toBeNull();
+    // Production without the knob refuses before the gate, naming the knob itself.
+    const noKnob = errorOf(prodEnv({ TM8_VAULT_AGENT_RUN_AS: undefined }), hardenedHost(), spawner());
+    expect([noKnob.name, noKnob.knob]).toEqual(['VaultRelayConfigError', AGENT_RUN_AS_KNOB]);
+    expect(noKnob.message).toBe(`vault relay: ${AGENT_RUN_AS_KNOB} is required in production (review F03): name the uid, uid range `
+      + 'or gVisor sandbox agent sessions run as, apart from this server');
+    // A boundary failure is reported before the gate, even with every gate knob unset.
+    const bad = errorOf(prodEnv({ TM8_VAULT_RETIRED_KEY_SHA256: undefined, TM8_VAULT_PRODUCTION_ATTESTATION: undefined }),
+      hardenedHost({ uid: first + 1 }));
+    expect([bad.name, (bad as VaultBoundaryError).failures.map((failure) => failure.check)]).toEqual(['VaultBoundaryError', ['R1']]);
+    // And a gate refusal opens no key file: the files are sealed (mode 000) and are not keys.
+    const sealedGate = errorOf(prodEnv({
+      TM8_VAULT_RELAY_TLS_KEY_FILE: files['sealedTlsKey'], TM8_VAULT_RELAY_TLS_CERT_FILE: files['sealedCert'],
+      TM8_VAULT_RELAY_TLS_CA_FILE: files['sealedCa'], TM8_VAULT_RELAY_PRIVATE_KEY_FILE: files['sealedKey'],
+      TM8_VAULT_PRODUCTION_ATTESTATION: undefined,
+    }), hardenedHost(), spawner());
+    expect([sealedGate.name, sealedGate.knob]).toEqual(['VaultProductionGateError', PRODUCTION_ATTESTATION_KNOB]);
+  });
+
+  it('productionAttestation is what the boot log prints: one bounded printable line, or null', () => {
+    expect(productionAttestation(prodEnv())).toBe(attested);
+    for (const unset of [undefined, '', '  ', '\n']) expect(productionAttestation({ TM8_VAULT_PRODUCTION_ATTESTATION: unset })).toBeNull();
+    expect(productionAttestation({ TM8_VAULT_PRODUCTION_ATTESTATION: ' probe 01a2\n forgery 01a3\t' })).toBe('probe 01a2  forgery 01a3');
+    expect(productionAttestation({ TM8_VAULT_PRODUCTION_ATTESTATION: 'x'.repeat(400) })).toBe(`${'x'.repeat(300)}…`);
+    expect(productionAttestation({})).toBeNull();
   });
 });
 
