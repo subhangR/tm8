@@ -54,6 +54,8 @@ it.skipIf(!hasChromium)('reports a covered control as not done, keeps the browse
   const covered = await runtime.callTool('browser_click', { target: dates });
   expect(covered.isError).toBe(true);
   expect(JSON.stringify(covered.content)).toContain('Nothing was clicked');
+  // It names what is on top, so the agent knows what to close.
+  expect(JSON.stringify(covered.content)).toContain('covered by: \\"Dismiss sign-in info');
   // Still the same browser, and the covered button was NOT pressed.
   const still = String((await runtime.callTool('browser_snapshot', {})).content[0]!.text);
   expect(still).toContain('calendar closed');

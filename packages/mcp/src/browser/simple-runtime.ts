@@ -72,7 +72,7 @@ const PAGE_TEXT=(body:HTMLElement)=>{
  * check_in -- stays with the payment-link flow and is refused here and again in the guard.
  */
 /** Thrown by the trial-click check: the control could not be acted on and NOTHING was done. */
-class NotActionable extends Error {}
+class NotActionable extends Error { constructor(readonly cover?:string){super();} }
 const NOT_ACTIONABLE='Not done: that control is covered (often by a sign-in or cookie pop-up) or not ready yet. Nothing was clicked or typed. Take a snapshot, close the pop-up (for example a Dismiss, Close or Accept button), then retry.';
 const FREE_KINDS: readonly GatedKind[] = ['submit'];
 const MONEY_REFUSAL = 'read_only: Paying, checking out, booking and checking in are not agent actions. Use browser_payment: it asks the original requester in chat and delivers the merchant link so they pay in their own browser. Ordinary form submission is allowed.';
@@ -261,7 +261,18 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
      */
     const ready=async(handle:ElementHandle)=>{
       try{await handle.click({trial:true,timeout:8000});}
-      catch(error){if(error instanceof Error&&error.name==='TimeoutError')throw new NotActionable();throw error;}
+      catch(error){
+        if(!(error instanceof Error&&error.name==='TimeoutError'))throw error;
+        // Name what sits on top of the control, so the agent knows what to close. Only a short visible
+        // label is read, and it goes through the same private-label check as every control name.
+        const cover=await handle.evaluate(el=>{
+          const r=(el as Element).getBoundingClientRect();const top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          if(!top||(el as Element).contains(top))return '';
+          const box=top.closest('[role=dialog],[aria-modal=true],[role=alertdialog],[role=listbox],[role=grid],[aria-label]')??top;
+          return (box.getAttribute('aria-label')||box.getAttribute('title')||(box.textContent??'')).replace(/\s+/g,' ').trim().slice(0,60);
+        }).catch(()=>'');
+        throw new NotActionable(cover&&!privatePageContent(cover)?cover:undefined);
+      }
     };
     const target=async(raw:unknown)=>{
       if(typeof raw!=='string'||!/^e\d+$/.test(raw))throw new StaleRef();
@@ -305,7 +316,15 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           if(name==='browser_close'){await close();return{content:[]};}
           if(name==='browser_navigate'){
             if(typeof args.url!=='string'||!await checkPublicDestination(args.url,policy,options.resolve))return failure(REASON.destination);
-            refs.clear();await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});await settle();
+            refs.clear();
+            // Loading a page has no side effect, so ONE retry on a transient network error is safe.
+            // Sites that refuse automated browsers (HTTP/2 resets, blocks) are not retried.
+            try{await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});}
+            catch(error){
+              if(!(error instanceof Error&&/net::ERR_(TIMED_OUT|NETWORK_CHANGED|INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|EMPTY_RESPONSE)/.test(error.message)))throw error;
+              await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});
+            }
+            await settle();
           }else if(!await destination())return failure();
           if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure(REASON.privateValue);// A new-tab link is followed by address, not clicked, so a pop-up over it does not matter.
             const href=await newTabHref(handle);
@@ -339,7 +358,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           }
           return await observations();
         }catch(error){
-          if(error instanceof NotActionable)return unavailable(NOT_ACTIONABLE);
+          if(error instanceof NotActionable)return unavailable(error.cover?`${NOT_ACTIONABLE} It is covered by: "${clean(error.cover,[...typedValues])}".`:NOT_ACTIONABLE);
           if(error instanceof Error&&error.name==='TimeoutError'){
             let cleanup='The disposable browser was closed and its profile deleted.';
             try{await close();}catch{cleanup='Browser cleanup failed; an operator must check the disposable process and profile.';}
