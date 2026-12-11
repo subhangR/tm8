@@ -106,7 +106,8 @@ async function metadata(handle: ElementHandle): Promise<Meta> {
   });
 }
 
-export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOptions): Promise<UpstreamMcp & {close():Promise<void>}> {
+export type SimpleBrowserRuntime=UpstreamMcp&{close():Promise<void>;isClosed():boolean};
+export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOptions): Promise<SimpleBrowserRuntime> {
   if(options.env.TM8_BROWSER_SIMPLE!=='1'||!options.binding.ownerId||!options.binding.sessionId
     ||(options.executablePath&&!isAbsolute(options.executablePath))) throw new Error('Simple browser disabled or unavailable: TM8_BROWSER_SIMPLE=1 and authenticated session configuration are required. Open the public site in your own browser.');
   const taskId=options.binding.taskId??options.binding.sessionId;
@@ -391,10 +392,53 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       },
       // Close first so a navigation in flight is interrupted rather than delaying cleanup.
       async close(){await close();await tail;},
+      isClosed(){return closed;},
     };
   }catch(error){
     let cleanup='';
     try{await close();}catch{cleanup=' Cleanup failed; an operator must check the disposable process and profile.';}
     throw new Error(launchFailure(error)+cleanup);
   }
+}
+
+/** Most fresh browsers one serving process will start after the first one closes. */
+export const MAX_BROWSER_RESTARTS=10;
+/**
+ * A closed simple browser stays closed: that is its disposal guarantee. What USED to follow was
+ * that one `browser_close` (or a timeout, a file chooser, a revoked requester) left the whole
+ * session without a browser, every later call refused. This wrapper keeps the guarantee and
+ * removes that dead end: once the current browser has closed, the next tool call starts a NEW
+ * one through `createSimpleBrowserRuntime` -- a fresh empty profile, no cookies, refs, typed
+ * values, private-page or payment state carried over, and the host's start() authorization run
+ * again under a NEW job id (the server replaces the chat's previous browser job), so a requester
+ * the host now refuses gets no browser. `browser_close` itself never
+ * starts one. Restarts are capped per serving process.
+ */
+export async function createRestartingSimpleBrowserRuntime(options: SimpleBrowserRuntimeOptions,
+  create:(options:SimpleBrowserRuntimeOptions)=>Promise<SimpleBrowserRuntime>=createSimpleBrowserRuntime,
+  maxRestarts=MAX_BROWSER_RESTARTS,
+  /** A new host client per browser: the server journals one job per jobId and never restarts a finished one. */
+  freshHost?:()=>NonNullable<SimpleBrowserRuntimeOptions['host']>): Promise<UpstreamMcp&{close():Promise<void>}> {
+  let current=await create(options);
+  let restarts=0;
+  let shut=false;
+  let tail:Promise<unknown>=Promise.resolve();
+  const unavailableNow=(text:string)=>({isError:true,content:[{type:'text' as const,text}]});
+  return {
+    listTools(){return current.listTools();},
+    callTool(name,args){
+      const run=tail.then(async()=>{
+        if(!shut&&current.isClosed()&&name!=='browser_close'){
+          if(restarts>=maxRestarts)return unavailableNow('Browser unavailable: the restart limit for this session was reached. Open the public site in your own browser.');
+          restarts++;
+          try{await current.close();}catch{/* the old browser already reported its own cleanup state */}
+          try{current=await create(freshHost?{...options,host:freshHost()}:options);}
+          catch(error){return unavailableNow(error instanceof Error?error.message:'Browser unavailable. Open the public site in your own browser.');}
+        }
+        return current.callTool(name,args);
+      });
+      tail=run.then(()=>{},()=>{});return run;
+    },
+    async close(){shut=true;await tail;await current.close();},
+  };
 }
