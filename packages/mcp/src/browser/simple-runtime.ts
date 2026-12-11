@@ -77,7 +77,22 @@ const NOT_ACTIONABLE='Not done: that control is covered (often by a sign-in or c
 const FREE_KINDS: readonly GatedKind[] = ['submit'];
 const MONEY_REFUSAL = 'read_only: Paying, checking out, booking and checking in are not agent actions. Use browser_payment: it asks the original requester in chat and delivers the merchant link so they pay in their own browser. Ordinary form submission is allowed.';
 const names = ['browser_navigate','browser_snapshot','browser_click','browser_type','browser_select_option','browser_press_key','browser_take_screenshot','browser_close'];
-const failure = (): McpToolResult => ({ isError:true,content:[{type:'text',text:'Browser action refused or unavailable; private fields require a secure no-save handoff.'}] });
+/**
+ * Every refusal used to read "private fields require a secure no-save handoff", whatever the cause,
+ * so neither the agent nor the user could tell a blocked site from a stale ref or a safety refusal
+ * (found live, 2026-12-11). Reasons are fixed strings plus, for a load failure, Chromium's net::ERR
+ * code only: never page text, URLs or values.
+ */
+const REASON={
+  generic:'Browser action refused or unavailable; private fields require a secure no-save handoff.',
+  destination:'Refused: that address is not on the public internet or failed the safety check. Nothing was opened.',
+  privateValue:'Refused: that field or value looks private (password, card, ID, OTP). Nothing was typed. Ask the user to use the secure no-save link (browser_secure_input).',
+  stale:'Not done: that element reference is stale or no longer visible. Take a new snapshot and use the new ref.',
+} as const;
+const failure = (reason:string=REASON.generic): McpToolResult => ({ isError:true,content:[{type:'text',text:reason}] });
+const loadFailure=(code:string)=>failure(`The site did not load (${code}). ${/HTTP2_PROTOCOL|CONNECTION_(RESET|CLOSED|REFUSED)|BLOCKED|ACCESS_DENIED/.test(code)?'This site appears to block automated browsers; do not retry repeatedly. Try another site, or send the user the link to open themselves.':'Check the address or try again once.'}`);
+/** target() refusal: the ref no longer points at a visible, connected element. */
+class StaleRef extends Error {}
 const unavailable = (text: string): McpToolResult => ({isError:true,content:[{type:'text',text}]});
 
 /** Report known launch categories without reflecting Chromium's private arguments or logs. */
@@ -195,7 +210,34 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     });
     await owned.routeWebSocket('**/*',route=>route.close());
     const page=owned.pages()[0]??await owned.newPage();
-    owned.on('page',other=>{if(other!==page)void other.close().catch(()=>{});});
+    /**
+     * One tab only, still. But a link that opens a NEW tab (target=_blank: Booking.com's hotel cards)
+     * used to be lost: the tab was closed and the agent stayed where it was. Its address is now kept,
+     * the tab closed, and the click that opened it continues in the agent's own tab after the same
+     * public-destination check (found live, 2026-12-11).
+     */
+    let popup:Promise<string|undefined>|undefined;
+    owned.on('page',other=>{
+      if(other===page)return;
+      popup=(async()=>{
+        // A new tab starts at about:blank; its real address exists once its first navigation commits.
+        try{await other.waitForURL(url=>url.href!=='about:blank',{waitUntil:'commit',timeout:5000}).catch(()=>{});const url=other.url();return url&&url!=='about:blank'?url:undefined;}
+        finally{await other.close().catch(()=>{});}
+      })();
+    });
+    /**
+     * A plain link that opens another tab is followed in this tab instead: same address, same
+     * public-destination check, no second tab (deterministic; the popup event can arrive late).
+     */
+    const newTabHref=async(handle:ElementHandle)=>handle.evaluate(el=>{
+      const a=(el as Element).closest('a');const target=a?.getAttribute('target')??'';
+      return a&&target&&!['_self','_top','_parent'].includes(target)&&/^https?:/i.test((a as HTMLAnchorElement).href)?(a as HTMLAnchorElement).href:'';
+    }).catch(()=>'');
+    const followPopup=async()=>{
+      const pending=popup;popup=undefined;
+      const url=pending?await pending:undefined;
+      if(url&&await checkPublicDestination(url,policy,options.resolve)){refs.clear();await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});await settle();}
+    };
     page.on('download',download=>{void download.cancel().catch(()=>{});});
     page.on('dialog',dialog=>{void dialog.dismiss().catch(()=>{});});
     page.on('filechooser',()=>{void close().catch(()=>{});});
@@ -222,9 +264,9 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       catch(error){if(error instanceof Error&&error.name==='TimeoutError')throw new NotActionable();throw error;}
     };
     const target=async(raw:unknown)=>{
-      if(typeof raw!=='string'||!/^e\d+$/.test(raw))throw new Error();
-      const handle=refs.get(raw);if(!handle)throw new Error();
-      const meta=await metadata(handle);if(!meta.connected||!meta.visible)throw new Error();
+      if(typeof raw!=='string'||!/^e\d+$/.test(raw))throw new StaleRef();
+      const handle=refs.get(raw);if(!handle)throw new StaleRef();
+      const meta=await metadata(handle);if(!meta.connected||!meta.visible)throw new StaleRef();
       return {handle,meta};
     };
     const observations=async()=>{
@@ -262,10 +304,12 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           if(!active())return failure();
           if(name==='browser_close'){await close();return{content:[]};}
           if(name==='browser_navigate'){
-            if(typeof args.url!=='string'||!await checkPublicDestination(args.url,policy,options.resolve))return failure();
+            if(typeof args.url!=='string'||!await checkPublicDestination(args.url,policy,options.resolve))return failure(REASON.destination);
             refs.clear();await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});await settle();
           }else if(!await destination())return failure();
-          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure();await ready(handle);await handle.click({timeout:15000});await settle();}
+          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure(REASON.privateValue);await ready(handle);const href=await newTabHref(handle);
+            if(href){if(!await checkPublicDestination(href,policy,options.resolve))return failure(REASON.destination);refs.clear();await page.goto(href,{waitUntil:'domcontentloaded',timeout:30000});await settle();}
+            else{await handle.click({timeout:15000});await settle();await followPopup();}}
           if(name==='browser_type'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!meta.input||typeof args.text!=='string'||privateChatValue(args.text))return failure();
             typedValues.add(args.text);await ready(handle);await handle.fill(args.text,{timeout:15000});if(args.submit===true){await handle.press('Enter',{timeout:15000});await settle();}
@@ -300,6 +344,9 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             try{await close();}catch{cleanup='Browser cleanup failed; an operator must check the disposable process and profile.';}
             return unavailable(`Browser action timed out. ${cleanup} Completion of any action is unknown; check the site before retrying. Open the public site in your own browser.`);
           }
+          if(error instanceof StaleRef)return failure(REASON.stale);
+          const code=error instanceof Error?/net::ERR_[A-Z0-9_]+/.exec(error.message)?.[0]:undefined;
+          if(code)return loadFailure(code);
           return failure();
         }
       },
@@ -397,15 +444,15 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             if(approval?.summary_lines&&(!Array.isArray(approval.summary_lines)||approval.summary_lines.some(value=>typeof value!=='string'||privateChatValue(value))))return failure();
             if(name==='browser_navigate'){
               if(payment&&args.url!==payment.url)payment=undefined;
-              if(typeof args.url!=='string'||privateChatValue(args.url)||!await checkPublicDestination(args.url,policy,options.resolve))return failure();
-              const url=new URL(args.url);if([...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateChatValue(value)))return failure();
+              if(typeof args.url!=='string'||privateChatValue(args.url))return failure(REASON.privateValue);if(!await checkPublicDestination(args.url,policy,options.resolve))return failure(REASON.destination);
+              const url=new URL(args.url);if([...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateChatValue(value)))return failure(REASON.privateValue);
             }
             // A native submit button is an ordinary control now. A control that commits MONEY is
             // not: that stays with browser_payment, so the user pays on the merchant page. The
             // guard re-classifies on its own fresh snapshot, so this is the first of two checks.
             if(name==='browser_click'){const {meta}=await target(args.target);const kind=classifyControl(meta.name);if(kind&&!FREE_KINDS.includes(kind))return unavailable(MONEY_REFUSAL);if(meta.sensitive||privatePageContent(meta.name))return failure();}
             if(['browser_type','browser_select_option','browser_press_key'].includes(name)){
-              const {meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||PRIVATE_FIELD.test(String(args.element??'')))return failure();
+              const {meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||PRIVATE_FIELD.test(String(args.element??'')))return failure(REASON.privateValue);
               // Enter submits, and submitting is allowed; the guard still classifies the form's
               // own controls, so Enter on a page that can take money is refused there. Modifier
               // +Enter and Space-on-a-button are still refused: they activate a control WITHOUT
@@ -413,10 +460,10 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               // could be pressed without being read.
               if(name==='browser_press_key'&&typeof args.key==='string'&&((args.key.endsWith('Enter')&&args.key!=='Enter')||(args.key.endsWith('Space')&&meta.role==='button')))return failure();
               const values=name==='browser_type'?[args.text]:name==='browser_select_option'?args.values:[args.key];
-              if(!Array.isArray(values)||!values.every(value=>typeof value==='string'&&!privateChatValue(value)))return failure();
+              if(!Array.isArray(values)||!values.every(value=>typeof value==='string'&&!privateChatValue(value)))return failure(REASON.privateValue);
             }
             return await guard.callTool(name,args);
-          }catch{return failure();}
+          }catch(error){return failure(error instanceof StaleRef?REASON.stale:undefined);}
         });
         tail=run.then(()=>{},()=>{});return run;
       },
