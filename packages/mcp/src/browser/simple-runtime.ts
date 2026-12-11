@@ -73,9 +73,15 @@ export async function checkPublicDestination(raw: string, policy: BrowserTaskPol
   if (!checkUrl(raw,policy).ok) return false;
   try { await resolvePublicAddresses(new URL(raw), resolve ? {resolve} : {}); return true; } catch { return false; }
 }
+const MIN_SCRUB=3;
+/** Inputs whose value is page-defined, not typed: never a user secret, so never a scrub term. */
+const NON_TEXT_INPUTS=new Set(['checkbox','radio','hidden','submit','button','reset','image','range','color','file']);
 function clean(raw: string, values: readonly string[]): string {
   let text=raw;
-  for(const value of [...values].filter(Boolean).sort((a,b)=>b.length-a.length)) text=text.split(value).join('[input hidden]');
+  // Values shorter than MIN_SCRUB characters are not scrubbed: a page's checkbox default "on" or a
+  // select's "en" would otherwise be cut out of every word that contains it ("Champi[input hidden]ship").
+  // Private fields never reach here as plain values: they go through the no-save handoff.
+  for(const value of [...values].filter(v=>v.length>=MIN_SCRUB).sort((a,b)=>b.length-a.length)) text=text.split(value).join('[input hidden]');
   return text.replace(/\b(?:\d[ -]?){13,19}\b/g,'[private details hidden]')
     .replace(/\b(?:password|passport(?: number)?|cvv|cvc|otp|verification code)\s*(?:is|:|=)\s*\S+/gi,'[private details hidden]');
 }
@@ -185,8 +191,9 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     };
     const observations=async()=>{
       // Values are used only for scrubbing, never included in observations or step arguments.
-      const values=await page.locator(INPUTS).evaluateAll(elements=>elements.map(element=>
-        element instanceof HTMLInputElement||element instanceof HTMLTextAreaElement||element instanceof HTMLSelectElement ? element.value : element.textContent??''));
+      const values=await page.locator(INPUTS).evaluateAll((elements,nonText:string[])=>elements.map(element=>
+        element instanceof HTMLInputElement ? (nonText.includes(element.type.toLowerCase()) ? '' : element.value)
+          : element instanceof HTMLTextAreaElement||element instanceof HTMLSelectElement ? element.value : element.textContent??'',),[...NON_TEXT_INPUTS]);
       if(values.length>1000||values.some(value=>value.length>65536))throw new Error();
       const hidden=[...typedValues,...values];
       const text=await page.locator('body').evaluate(body=>{
@@ -240,7 +247,13 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           }
           if(!await destination())return failure();
           if(name==='browser_take_screenshot'){
-            const bodyText=await page.locator('body').evaluate(body=>body.textContent??'');
+            // Judge the page by its visible text, as the snapshot does: script, style and template source
+            // often mention "password" or "otp" and used to blank the whole screenshot of ordinary pages.
+            const bodyText=await page.locator('body').evaluate(body=>{
+              const copy=body.cloneNode(true) as HTMLElement;
+              for(const element of copy.querySelectorAll('input,textarea,select,[contenteditable],script,style,noscript,template,iframe'))element.remove();
+              return copy.textContent??'';
+            });
             const shot=await page.screenshot({type:'png',mask:[page.locator(privatePage||privatePageContent(bodyText)?'body':INPUTS)]});
             // A filename can only be supplied internally by BrowserGuard, never the model.
             let screenshotPath:string|undefined;
