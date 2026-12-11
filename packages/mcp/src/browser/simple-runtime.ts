@@ -38,15 +38,42 @@ export interface SimpleBrowserRuntimeOptions {
   resolve?: HostResolver;
 }
 const INPUTS = 'input, textarea, select, [contenteditable]';
-const CONTROLS = 'a, button, input, textarea, select, [contenteditable], [role="button"], [role="link"]';
+/**
+ * Interactive ARIA widgets are controls too: a date picker's days (role=checkbox/gridcell/option),
+ * tabs, menu items, radios and switches were invisible to the agent, so no date could be picked on
+ * Booking.com (found live, 2026-12-11). They pass the same private-label and money checks as buttons.
+ */
+const CONTROLS = 'a, button, input, textarea, select, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="gridcell"][tabindex], [role="treeitem"], [role="combobox"]';
 const PRIVATE_FIELD = /(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i;
 // Private page labels are conservative: suppress even when the value lacks chat punctuation.
 const privatePageContent=(text:string)=>privateChatValue(text)||PRIVATE_FIELD.test(text);
+/**
+ * Page TEXT is prose, not field names: the short codes need word boundaries there, or "Show less"
+ * followed by a reviewer called "Natasha" reads as "ssN" and blanks the whole page (found live on
+ * Booking.com, 2026-12-11). Field names and labels keep PRIVATE_FIELD's substring match ("user_ssn").
+ */
+const PRIVATE_TEXT=/(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|\bssn\b|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|\bcvv\b|\bcvc\b|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i;
+/**
+ * A private VALUE is judged per text node: joining a page's separate numbers (calendar days,
+ * prices, counts) used to manufacture a "card number" out of text that never contained one.
+ */
+const privatePageText=(page:{text:string;parts:string[]})=>PRIVATE_TEXT.test(page.text)||page.parts.some(part=>privateChatValue(part));
+/** Visible page prose: inputs, scripts and styles removed; text nodes kept apart for value checks. */
+const PAGE_TEXT=(body:HTMLElement)=>{
+  const copy=body.cloneNode(true) as HTMLElement;
+  for(const element of copy.querySelectorAll('input,textarea,select,[contenteditable],script,style,noscript,template,iframe'))element.remove();
+  const parts:string[]=[];const walker=document.createTreeWalker(copy,NodeFilter.SHOW_TEXT);
+  for(let node=walker.nextNode();node&&parts.length<20000;node=walker.nextNode()){const value=(node.textContent??'').trim();if(value)parts.push(value.slice(0,200));}
+  return {text:(copy.textContent??'').slice(0,50000),parts};
+};
 /**
  * The control kinds an agent may activate on its own (owner decision 2026-12-07: forms are
  * submitted freely). Everything else `classifyControl` recognises -- pay, checkout, book,
  * check_in -- stays with the payment-link flow and is refused here and again in the guard.
  */
+/** Thrown by the trial-click check: the control could not be acted on and NOTHING was done. */
+class NotActionable extends Error {}
+const NOT_ACTIONABLE='Not done: that control is covered (often by a sign-in or cookie pop-up) or not ready yet. Nothing was clicked or typed. Take a snapshot, close the pop-up (for example a Dismiss, Close or Accept button), then retry.';
 const FREE_KINDS: readonly GatedKind[] = ['submit'];
 const MONEY_REFUSAL = 'read_only: Paying, checking out, booking and checking in are not agent actions. Use browser_payment: it asks the original requester in chat and delivers the merchant link so they pay in their own browser. Ordinary form submission is allowed.';
 const names = ['browser_navigate','browser_snapshot','browser_click','browser_type','browser_select_option','browser_press_key','browser_take_screenshot','browser_close'];
@@ -101,7 +128,7 @@ async function metadata(handle: ElementHandle): Promise<Meta> {
     if(nativeSubmit&&!searchForm)name=`${name} (submit)`;
     const attrs=[type,el.getAttribute('name'),el.id,el.getAttribute('autocomplete'),name].join(' ');
     const sensitive=type==='password'||/(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i.test(attrs);
-    const role=el.getAttribute('role')||(tag==='a'?'link':tag==='button'||type==='submit'||type==='button'?'button':tag==='select'?'combobox':type==='search'?'searchbox':input?'textbox':'generic');
+    const role=el.getAttribute('role')||(tag==='a'?'link':tag==='button'||type==='submit'||type==='button'?'button':tag==='select'?'combobox':type==='search'?'searchbox':type==='checkbox'||type==='radio'?type:input?'textbox':'generic');
     return {connected:el.isConnected,visible:el.getClientRects().length>0,role,name:name.trim().slice(0,500),sensitive,input,submit:nativeSubmit};
   });
 }
@@ -184,6 +211,16 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
         try{await page.waitForLoadState(state,{timeout:5000});}catch{}
       }
     };
+    /**
+     * Actionability first, with Playwright's TRIAL click: it waits for the control to be visible,
+     * stable and not covered, and performs NO click. A timeout here means nothing happened (typically
+     * a sign-in or cookie pop-up over the page), so it is reported as retryable and the browser stays
+     * open. Only a timeout during the real action, whose outcome is unknown, still disposes of it.
+     */
+    const ready=async(handle:ElementHandle)=>{
+      try{await handle.click({trial:true,timeout:8000});}
+      catch(error){if(error instanceof Error&&error.name==='TimeoutError')throw new NotActionable();throw error;}
+    };
     const target=async(raw:unknown)=>{
       if(typeof raw!=='string'||!/^e\d+$/.test(raw))throw new Error();
       const handle=refs.get(raw);if(!handle)throw new Error();
@@ -197,11 +234,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           : element instanceof HTMLTextAreaElement||element instanceof HTMLSelectElement ? element.value : element.textContent??'',),[...NON_TEXT_INPUTS]);
       if(values.length>1000||values.some(value=>value.length>65536))throw new Error();
       const hidden=[...typedValues,...values];
-      const text=await page.locator('body').evaluate(body=>{
-        const copy=body.cloneNode(true) as HTMLElement;
-        for(const element of copy.querySelectorAll('input,textarea,select,[contenteditable],script,style,noscript,template,iframe'))element.remove();
-        return (copy.textContent??'').slice(0,50000);
-      });
+      const pageText=await page.locator('body').evaluate(PAGE_TEXT);const text=pageText.text;
       const previous:Array<[string,ElementHandle]>=[];
       for(const [ref,handle]of refs){try{if((await metadata(handle)).connected)previous.push([ref,handle]);}catch{}}
       const handles=(await page.locator(CONTROLS).elementHandles()).slice(0,300);
@@ -220,7 +253,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       for(const handle of new Set([...previous.map(([,handle])=>handle),...handles]))if(!retained.has(handle))await handle.dispose().catch(()=>{});
       const safeUrl=new URL(page.url());
       const title=await page.title();
-      return {content:[{type:'text',text:`- Page URL: ${safeUrl.origin}/\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageContent(text)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
+      return {content:[{type:'text',text:`- Page URL: ${safeUrl.origin}/\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageText(pageText)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
     };
     const upstream:UpstreamMcp={
       async listTools(){return names.map(name=>({name,description:'Local sandboxed browser with website JavaScript enabled: open public sites, fill forms and submit them freely, no per-action approval. Private fields (passport/ID, card, password, OTP) require the authenticated no-save handoff. Paying, checking out and booking are not agent actions: use browser_payment.',inputSchema:{type:'object' as const,properties:name==='browser_navigate'?{url:{type:'string'}}:name==='browser_type'?{target:{type:'string'},text:{type:'string'},submit:{type:'boolean'}}:name==='browser_select_option'?{target:{type:'string'},values:{type:'array',items:{type:'string'}}}:name==='browser_press_key'?{target:{type:'string'},key:{type:'string'}}:name==='browser_click'?{target:{type:'string'}}:{}}}));},
@@ -232,10 +265,10 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             if(typeof args.url!=='string'||!await checkPublicDestination(args.url,policy,options.resolve))return failure();
             refs.clear();await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});await settle();
           }else if(!await destination())return failure();
-          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure();await handle.click({timeout:15000});await settle();}
+          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure();await ready(handle);await handle.click({timeout:15000});await settle();}
           if(name==='browser_type'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!meta.input||typeof args.text!=='string'||privateChatValue(args.text))return failure();
-            typedValues.add(args.text);await handle.fill(args.text,{timeout:15000});if(args.submit===true){await handle.press('Enter',{timeout:15000});await settle();}
+            typedValues.add(args.text);await ready(handle);await handle.fill(args.text,{timeout:15000});if(args.submit===true){await handle.press('Enter',{timeout:15000});await settle();}
           }
           if(name==='browser_select_option'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!Array.isArray(args.values)||!args.values.every(v=>typeof v==='string'&&!privateChatValue(v)))return failure();
@@ -250,12 +283,8 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           if(name==='browser_take_screenshot'){
             // Judge the page by its visible text, as the snapshot does: script, style and template source
             // often mention "password" or "otp" and used to blank the whole screenshot of ordinary pages.
-            const bodyText=await page.locator('body').evaluate(body=>{
-              const copy=body.cloneNode(true) as HTMLElement;
-              for(const element of copy.querySelectorAll('input,textarea,select,[contenteditable],script,style,noscript,template,iframe'))element.remove();
-              return copy.textContent??'';
-            });
-            const shot=await page.screenshot({type:'png',mask:[page.locator(privatePage||privatePageContent(bodyText)?'body':INPUTS)]});
+            const pageText=await page.locator('body').evaluate(PAGE_TEXT);
+            const shot=await page.screenshot({type:'png',mask:[page.locator(privatePage||privatePageText(pageText)?'body':INPUTS)]});
             // A filename can only be supplied internally by BrowserGuard, never the model.
             let screenshotPath:string|undefined;
             if(typeof args.filename==='string'&&/^\/out\/steps\/step-\d+\.png$/.test(args.filename)){
@@ -265,6 +294,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           }
           return await observations();
         }catch(error){
+          if(error instanceof NotActionable)return unavailable(NOT_ACTIONABLE);
           if(error instanceof Error&&error.name==='TimeoutError'){
             let cleanup='The disposable browser was closed and its profile deleted.';
             try{await close();}catch{cleanup='Browser cleanup failed; an operator must check the disposable process and profile.';}

@@ -38,6 +38,12 @@ const pages: Record<string, string> = {
     <script>/* password reset and otp helpers live in this bundle */ var helper = 'verification code';</script>
     <style>.otp-box { display: none }</style>
   </body></html>`,
+  '/reviews': `<!doctype html><html><body>
+    <div><button>Show less</button><span>N</span><span>Natasha</span><span>Netherlands</span></div>
+    <table><tr>${Array.from({length:31},(_,i)=>`<td>${i+1}</td>`).join('')}</tr></table>
+    <p>Hotel review: lovely stay</p></body></html>`,
+  '/card': `<!doctype html><html><body><p>Saved card</p><span>4111 1111 1111 1111</span></body></html>`,
+  '/ssn': `<!doctype html><html><body><p>Enter your SSN to continue</p></body></html>`,
   '/login': `<!doctype html><html><body><p>Enter your account password to continue</p><input aria-label="Notes"></body></html>`,
 };
 
@@ -116,4 +122,20 @@ it.skipIf(!hasChromium)('still masks a page whose visible text asks for a passwo
   // A typed value of 3+ characters is still scrubbed wherever the page echoes it.
   expect(after).toContain('[input hidden] registration is open');
   expect(after).not.toContain('Championship');
+});
+
+it.skipIf(!hasChromium)('does not read words or separate numbers as private, but still masks a real card number or SSN request', async () => {
+  const masks: string[] = [];
+  const runtime = await runtimeFor(await serve(), masks);
+  const reviews = await runtime.callTool('browser_navigate', { url: `http://${HOST}/reviews` });
+  // "Show less" + "Natasha" is not an SSN, and calendar days 1..31 are not a card number.
+  expect(String(reviews.content[0]!.text)).toContain('Hotel review: lovely stay');
+  await runtime.callTool('browser_take_screenshot', {});
+  expect(masks.at(-1)).not.toMatch(/locator\('body'\)$/);
+  for (const path of ['/card', '/ssn']) {
+    const opened = await runtime.callTool('browser_navigate', { url: `http://${HOST}${path}` });
+    expect(String(opened.content[0]!.text), path).toContain('[private page content hidden]');
+    await runtime.callTool('browser_take_screenshot', {});
+    expect(masks.at(-1), path).toMatch(/locator\('body'\)$/);
+  }
 });

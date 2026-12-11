@@ -17,7 +17,8 @@ export function fixture(){
   const search=make('input','Search'),pass=make('input','Password',{type:'password'}),pay=make('button','Pay now'),select=make('select','Seat preference');
   pass.node.value='private-page-canary';
   let body='Example checkout USD 12.00';let title='Example';
-  const bodyLocator={evaluate:async()=>body};
+  // The runtime reads visible page text as {text, parts} (text nodes kept apart for value checks).
+  const bodyLocator={evaluate:async()=>({text:body,parts:body.split(/\n+/).map(part=>part.trim()).filter(Boolean)})};
   const inputLocator={evaluateAll:vi.fn(async()=>nodes.filter(h=>['INPUT','SELECT','TEXTAREA'].includes(h.node.tagName)).map(h=>h.node.value))};
   const page:any={goto:vi.fn(async(u:string)=>{url=u;}),url:()=>url,title:async()=>title,locator:(selector:string)=>selector==='body'?bodyLocator:selector.startsWith('a,')?{elementHandles:async()=>nodes.filter(h=>h.node.isConnected)}:inputLocator,screenshot:vi.fn(async()=>Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5xkAAAAASUVORK5CYII=', 'base64')),on:vi.fn(),close:vi.fn(async()=>{}),
     // JavaScript runs in SIMPLE mode, so the runtime waits for a script-rendered page to settle.
