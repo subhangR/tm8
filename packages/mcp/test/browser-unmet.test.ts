@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fixture } from './fixtures/simple-browser.js';
 import { createSimpleBrowserRuntime } from '../src/browser/simple-runtime.js';
+/** Real clicks only: the runtime's actionability check is a {trial:true} click that does nothing. */
+const realClicks=(fn:any)=>fn.mock.calls.filter((call:any[])=>!call[0]?.trial).length;
 
 describe('WA browser unmet boundaries', () => {
   it('U1 offers a generic private-input tool without accepting the value in MCP', async () => {
@@ -67,7 +69,7 @@ it('submits a search form, but a payment control disguised as one is still refus
   const f=fixture();
   const search=f.make('button','Search',{type:'submit'});search.node.form={getAttribute:()=> 'search',querySelector:()=>({})};
   const runtime=await createSimpleBrowserRuntime(f.options);await runtime.callTool('browser_navigate',{url:'https://example.com/'});
-  expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(search.click).toHaveBeenCalledTimes(1);
+  expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(realClicks(search.click)).toBe(1);
   f.search.node.getAttribute=(key:string)=>key==='type'?'search':key==='aria-label'?'Search':null;
   expect((await runtime.callTool('browser_press_key',{target:'e1',key:'Enter'})).isError).not.toBe(true);expect(f.search.press).toHaveBeenCalledWith('Enter',{timeout:15000});
   const disguised=f.make('button','Pay now',{type:'submit'});disguised.node.form={getAttribute:()=> 'search',querySelector:()=>({})};

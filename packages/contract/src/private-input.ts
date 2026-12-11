@@ -3,8 +3,20 @@ export const PRIVATE_INPUT_NOTICE = 'Do not send passport, ID, card details, pas
 export const PRIVATE_INPUT_HIDDEN = '🔒 private details refused in chat (hidden, not used)';
 const FIELD = /\b(?:passport(?:\s*(?:number|no\.?|details))?|(?:national\s+)?id\s*(?:number|no\.?|details)|aadhaar|aadhar|pan\s*(?:number|card)|card\s*(?:number|details)|cvv|cvc|otp|one[- ]time\s*(?:code|password)|verification\s*code|password)\b/i;
 const VALUE = /\b(?:passport(?:\s*(?:number|no\.?))?|(?:national\s+)?id\s*(?:number|no\.?)|aadhaar|aadhar|pan|card(?:\s*number)?|cvv|cvc|otp|verification\s*code|password)\s*(?:is|:|=|-)\s*\S+/i;
+/**
+ * A calendar date written with dashes (2027-01-20, 20-01-2027) has the digit shape of a one-time
+ * code but is ordinary booking data: travel, check-in and show dates. Only a VALID date counts
+ * (year 1900-2100, month 1-12, day 1-31); bare digit runs ("20270120", "654321") stay private.
+ */
+function dashDate(text: string): boolean {
+  const m = /^\s*(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})-(\d{1,2})-(\d{4}))\s*$/.exec(text);
+  if (!m) return false;
+  const [year, month, day] = m[1] ? [m[1], m[2], m[3]] : [m[6], m[5], m[4]];
+  const y = Number(year), mo = Number(month), d = Number(day);
+  return y >= 1900 && y <= 2100 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31;
+}
 export function privateChatValue(text: string): boolean {
-  return VALUE.test(text) || /^\s*\d(?:[ -]?\d){3,9}\s*$/.test(text)
+  return VALUE.test(text) || (/^\s*\d(?:[ -]?\d){3,9}\s*$/.test(text) && !dashDate(text))
     || /\b(?:\d[ -]?){13,19}\b/.test(text)
     || /^\s*[a-z]\d{7}\s*$/i.test(text) || /^\s*[a-z]{5}\d{4}[a-z]\s*$/i.test(text);
 }

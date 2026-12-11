@@ -30,6 +30,10 @@ describe('private details never use chat capture', () => {
   it('leaves booking refs and seat choices intact', () => {
     for (const text of ['Get a window seat on booking ZYX123', '12A', '1', 'Finch']) expect(privateChatValue(text)).toBe(false);
   });
+  it('leaves travel and show dates intact but still treats bare digit codes as private', () => {
+    for (const text of ['2027-01-20', '2027-1-5', '20-01-2027', '5-1-2027']) expect(privateChatValue(text)).toBe(false);
+    for (const text of ['654321', '20270120', '1234-5678', '2027-13-01', '2027-01-40', '3000-01-01', '12-34-56']) expect(privateChatValue(text)).toBe(true);
+  });
   it('retires a legacy open ask without invoking the one-time sink', async () => {
     let puts=0; const rpc:string[]=[];
     const row={ id:'ask-1', bridgeId:base.bridgeId, kind:'one_time_input', inputFormat:'passport_number', mayAnswer:true, status:'open', taskId:base.taskId, requestedByIdentityId:'identity-1', approverMemberId:base.approverMemberId, prompt:'old request', expiresAt:'2030-01-01T00:00:00Z' };
