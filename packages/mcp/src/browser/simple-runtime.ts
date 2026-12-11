@@ -307,9 +307,10 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             if(typeof args.url!=='string'||!await checkPublicDestination(args.url,policy,options.resolve))return failure(REASON.destination);
             refs.clear();await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});await settle();
           }else if(!await destination())return failure();
-          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure(REASON.privateValue);await ready(handle);const href=await newTabHref(handle);
+          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure(REASON.privateValue);// A new-tab link is followed by address, not clicked, so a pop-up over it does not matter.
+            const href=await newTabHref(handle);
             if(href){if(!await checkPublicDestination(href,policy,options.resolve))return failure(REASON.destination);refs.clear();await page.goto(href,{waitUntil:'domcontentloaded',timeout:30000});await settle();}
-            else{await handle.click({timeout:15000});await settle();await followPopup();}}
+            else{await ready(handle);await handle.click({timeout:15000});await settle();await followPopup();}}
           if(name==='browser_type'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!meta.input||typeof args.text!=='string'||privateChatValue(args.text))return failure();
             typedValues.add(args.text);await ready(handle);await handle.fill(args.text,{timeout:15000});if(args.submit===true){await handle.press('Enter',{timeout:15000});await settle();}
