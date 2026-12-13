@@ -15,8 +15,8 @@ import { LAUNCH_DEFAULTS, LAUNCH_REFERENCE_CANDIDATES } from '../views/launch-fi
 import { LaunchComposerPopup, type LaunchComposerPopupProps } from './LaunchComposerPopup';
 
 export const TEAMMATES = [
-  { id: 'tm-forge', label: 'forge', agentTool: 'claude-code', model: 'claude-sonnet-5' },
-  { id: 'tm-scout', label: 'scout', agentTool: 'claude-code', model: 'claude-opus-5' },
+  { id: 'tm-forge', label: 'forge', agentTool: 'claude-code', model: 'claude-sonnet-5-5' },
+  { id: 'tm-scout', label: 'scout', agentTool: 'claude-code', model: 'claude-opus-5-5' },
 ];
 export const PROJECTS: readonly LaunchProjectOption[] = [{ projectId: 'pj-a' as ProjectId, name: 'tm8-ui', trusted: true }];
 

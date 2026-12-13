@@ -67,7 +67,7 @@ it('refuses an incomplete add WITH THE REASON on screen', () => {
 
 it('HIDES a built-in — the row stays, marked, with a way back', () => {
   renderSection();
-  fireEvent.click(screen.getByLabelText('Hide Claude Opus 5'));
+  fireEvent.click(screen.getByLabelText('Hide Claude Opus 5.5'));
 
   // Still rendered (so it can be restored), but marked and out of the picker.
   const row = screen.getByTestId('model-row-claude-opus-5-5');
@@ -75,7 +75,7 @@ it('HIDES a built-in — the row stays, marked, with a way back', () => {
   expect(within(row).getByText('hidden')).toBeTruthy();
   expect(modelsFor('claude-code').map((m) => m.id)).not.toContain('claude-opus-5-5');
 
-  fireEvent.click(screen.getByLabelText('Reset Claude Opus 5'));
+  fireEvent.click(screen.getByLabelText('Reset Claude Opus 5.5'));
   expect(modelsFor('claude-code').map((m) => m.id)).toContain('claude-opus-5-5');
 });
 
@@ -87,8 +87,8 @@ it('offers DELETE for a custom model and HIDE for a built-in — never the same 
 
   expect(screen.getByLabelText('Delete Mine One')).toBeTruthy();
   expect(screen.queryByLabelText('Hide Mine One')).toBeNull();
-  expect(screen.getByLabelText('Hide Claude Opus 5')).toBeTruthy();
-  expect(screen.queryByLabelText('Delete Claude Opus 5')).toBeNull();
+  expect(screen.getByLabelText('Hide Claude Opus 5.5')).toBeTruthy();
+  expect(screen.queryByLabelText('Delete Claude Opus 5.5')).toBeNull();
 
   fireEvent.click(screen.getByLabelText('Delete Mine One'));
   expect(screen.queryByTestId('model-row-mine-1')).toBeNull();
@@ -96,7 +96,7 @@ it('offers DELETE for a custom model and HIDE for a built-in — never the same 
 
 it('edits a label and marks the built-in as edited', () => {
   renderSection();
-  fireEvent.click(screen.getByLabelText('Edit Claude Opus 5'));
+  fireEvent.click(screen.getByLabelText('Edit Claude Opus 5.5'));
   fireEvent.change(screen.getByLabelText('Label for claude-opus-5-5'), { target: { value: 'Opus (mine)' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -110,7 +110,7 @@ it('reset-all appears only once there is something to reset, and clears everythi
   renderSection();
   expect(screen.queryByTestId('models-reset-all')).toBeNull();
 
-  fireEvent.click(screen.getByLabelText('Hide Claude Opus 5'));
+  fireEvent.click(screen.getByLabelText('Hide Claude Opus 5.5'));
   fireEvent.click(screen.getByTestId('models-reset-all'));
 
   expect(screen.queryByTestId('models-reset-all')).toBeNull();
@@ -165,7 +165,7 @@ it('draws list rows with its OWN class, never `.set-card`', () => {
   // The id is the machine string and gets the mono slot; the human label does
   // not — it was in `.set-kv__k`, a 96px uppercase FIELD-NAME slot.
   expect(row.querySelector('.set-models__id')?.textContent).toBe('claude-opus-5-5');
-  expect(row.querySelector('.set-models__label')?.textContent).toBe('Claude Opus 5');
+  expect(row.querySelector('.set-models__label')?.textContent).toBe('Claude Opus 5.5');
   expect(row.querySelector('.set-kv__k')).toBeNull();
 });
 

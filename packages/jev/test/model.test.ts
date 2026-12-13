@@ -76,7 +76,7 @@ describe('policy floors — Jev gets no vote', () => {
 
   it('promotes long context > .6 to frontier on the 1M model', () => {
     const v = decide({ ...base, needsLongContext: 0.61 });
-    expect(v).toMatchObject({ tier: 'frontier', model: 'claude-opus-5[1m]', effort: 'max' });
+    expect(v).toMatchObject({ tier: 'frontier', model: 'claude-opus-5-5[1m]', effort: 'max' });
   });
 
   it('does not promote long context of exactly .6, nor a coin flip', () => {

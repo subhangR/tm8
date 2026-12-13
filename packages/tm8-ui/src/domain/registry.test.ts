@@ -929,7 +929,7 @@ describe('D44 — the launch flow is declared as DATA on the verb', () => {
     const projects = [
       { projectId: 'p-1', name: 'vendor-import', trusted: false, untrustedReason: UNTRUSTED_REASON },
     ];
-    const base = defaultConfigFor({ id: 'tm-1', agentTool: 'claude-code', model: 'claude-sonnet-5' });
+    const base = defaultConfigFor({ id: 'tm-1', agentTool: 'claude-code', model: 'claude-sonnet-5-5' });
     const onUntrusted = { ...base, target: { kind: 'project' as const, projectId: 'p-1' } };
     const refusal = canLaunch(onUntrusted, { projects });
     expect(refusal).toEqual({ ok: false, reason: UNTRUSTED_REASON });
@@ -938,7 +938,7 @@ describe('D44 — the launch flow is declared as DATA on the verb', () => {
   });
 
   it('refuses on exhausted capacity and names the numbers', () => {
-    const config = defaultConfigFor({ id: 'tm-1', agentTool: 'claude-code', model: 'claude-sonnet-5' });
+    const config = defaultConfigFor({ id: 'tm-1', agentTool: 'claude-code', model: 'claude-sonnet-5-5' });
     const verdict = canLaunch(config, { projects: [], capacity: { slotsFree: 0, slotsTotal: 4 } });
     expect(verdict.ok).toBe(false);
     if (!verdict.ok) expect(verdict.reason).toContain('0 of 4');

@@ -24,7 +24,7 @@ describe('the spawn payload', () => {
     expect(input.taskIds).toEqual(['task-9']);
     expect(input.title).toBe('Wire the launch flow');
     expect(input.teamMemberId).toBe('tm-forge');
-    expect(input.model).toBe('claude-sonnet-5');
+    expect(input.model).toBe('claude-sonnet-5-5');
     expect(input.mode).toBe('worker');
     expect(input.reasoningEffort).toBe('high');
     expect(input.accessMode).toBeUndefined();
