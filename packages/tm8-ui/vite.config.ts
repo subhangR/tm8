@@ -54,6 +54,9 @@ const target = process.env.TM8_SERVER_ORIGIN ?? 'http://127.0.0.1:4610';
  *     register nothing.
  */
 export default defineConfig({
+  // esbuild's syntax minifier can drop a local declaration while lowering
+  // the logical assignment in xterm 6's DECRQM handler for older browsers.
+  esbuild: { minifySyntax: false },
   plugins: [
     react(),
     /**

@@ -929,7 +929,7 @@ describe('D44 — the launch flow is declared as DATA on the verb', () => {
     const projects = [
       { projectId: 'p-1', name: 'vendor-import', trusted: false, untrustedReason: UNTRUSTED_REASON },
     ];
-    const base = defaultConfigFor({ id: 'tm-1', agentTool: 'claude-code', model: 'claude-sonnet-5' });
+    const base = defaultConfigFor({ id: 'tm-1', agentTool: 'claude-code', model: 'claude-sonnet-5-5' });
     const onUntrusted = { ...base, target: { kind: 'project' as const, projectId: 'p-1' } };
     const refusal = canLaunch(onUntrusted, { projects });
     expect(refusal).toEqual({ ok: false, reason: UNTRUSTED_REASON });
@@ -938,7 +938,7 @@ describe('D44 — the launch flow is declared as DATA on the verb', () => {
   });
 
   it('refuses on exhausted capacity and names the numbers', () => {
-    const config = defaultConfigFor({ id: 'tm-1', agentTool: 'claude-code', model: 'claude-sonnet-5' });
+    const config = defaultConfigFor({ id: 'tm-1', agentTool: 'claude-code', model: 'claude-sonnet-5-5' });
     const verdict = canLaunch(config, { projects: [], capacity: { slotsFree: 0, slotsTotal: 4 } });
     expect(verdict.ok).toBe(false);
     if (!verdict.ok) expect(verdict.reason).toContain('0 of 4');
@@ -1084,13 +1084,13 @@ describe('D44 — the launch flow is declared as DATA on the verb', () => {
 
   it('offers the concrete launch model identifiers requested by the node', () => {
     expect(modelsFor('claude-code')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'claude-opus-5', label: 'Claude Opus 5' }),
-      expect.objectContaining({ id: 'claude-fable-5', label: 'Claude Fable 5' }),
-      expect.objectContaining({ id: 'claude-sonnet-5', label: 'Claude Sonnet 5' }),
+      expect.objectContaining({ id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }),
+      expect.objectContaining({ id: 'claude-fable-5-2', label: 'Claude Fable 5.2' }),
+      expect.objectContaining({ id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' }),
     ]));
     expect(modelsFor('codex')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'gpt-5.6-sol', label: 'OpenAI GPT 5.6' }),
-      expect.objectContaining({ id: 'gpt-5.6-terra', label: 'OpenAI GPT 5.6 Terra' }),
+      expect.objectContaining({ id: 'gpt-6.2-sol', label: 'OpenAI GPT 6.2 Sol' }),
+      expect.objectContaining({ id: 'gpt-6.3-astra', label: 'OpenAI GPT 6.3 Astra' }),
     ]));
   });
 });

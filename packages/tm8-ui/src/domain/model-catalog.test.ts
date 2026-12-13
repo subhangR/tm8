@@ -51,14 +51,14 @@ describe('defaults', () => {
   it('groups by agent tool the way the picker asks for them', () => {
     const claude = catalogModelsFor(NODE, 'claude-code').map((m) => m.model);
     const codex = catalogModelsFor(NODE, 'codex').map((m) => m.model);
-    expect(claude).toContain('claude-sonnet-5-5');
-    expect(claude).toContain('claude-haiku-5-5');
-    expect(codex).toContain('gpt-6.1-sol');
-    expect(codex).toContain('gpt-5.6-sol');
-    expect(codex).toContain('gpt-6-astra');
-    expect(codex).toContain('gpt-6.1-terra');
-    expect(codex).toContain('gpt-6-luna');
-    expect(codex).not.toContain('claude-opus-5');
+    expect(claude).toEqual([
+      'claude-opus-5-5', 'claude-opus-5-5[1m]', 'claude-fable-5-2', 'claude-fable-5-2[1m]',
+      'claude-sonnet-5-5', 'claude-haiku-5-5', 'kimi-k3', 'kimi-k2.6',
+    ]);
+    expect(codex).toEqual([
+      'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol',
+      'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile',
+    ]);
     expect(catalogModelsFor(NODE, null)).toEqual([]);
   });
 });
@@ -81,7 +81,7 @@ describe('adding', () => {
   it('refuses with a REASON, never a silent no-op', () => {
     expect(addCustomModel(NODE, { model: '  ', label: 'x', agentTool: 'claude-code' })).toMatch(/model id is required/i);
     expect(addCustomModel(NODE, { model: 'x', label: ' ', agentTool: 'claude-code' })).toMatch(/label is required/i);
-    expect(addCustomModel(NODE, { model: 'claude-opus-5', label: 'dup', agentTool: 'claude-code' })).toMatch(/already a built-in/i);
+    expect(addCustomModel(NODE, { model: 'claude-opus-5-5', label: 'dup', agentTool: 'claude-code' })).toMatch(/already a built-in/i);
     addCustomModel(NODE, { model: 'dup-1', label: 'a', agentTool: 'codex' });
     expect(addCustomModel(NODE, { model: 'dup-1', label: 'b', agentTool: 'codex' })).toMatch(/already been added/i);
   });
@@ -89,19 +89,19 @@ describe('adding', () => {
 
 describe('editing and hiding built-ins', () => {
   it('applies a label edit and marks it overridden', () => {
-    expect(editModel(NODE, 'claude-opus-5', { label: 'Opus (mine)' })).toBeNull();
-    const row = modelCatalog(NODE).find((m) => m.model === 'claude-opus-5');
+    expect(editModel(NODE, 'claude-opus-5-5', { label: 'Opus (mine)' })).toBeNull();
+    const row = modelCatalog(NODE).find((m) => m.model === 'claude-opus-5-5');
     expect(row).toMatchObject({ label: 'Opus (mine)', builtIn: true, overridden: true });
   });
 
   it('HIDES a built-in rather than deleting it, and reset restores it', () => {
-    removeModel(NODE, 'claude-opus-5');
-    expect(isModelHidden(NODE, 'claude-opus-5')).toBe(true);
-    expect(modelCatalog(NODE).map((m) => m.model)).not.toContain('claude-opus-5');
+    removeModel(NODE, 'claude-opus-5-5');
+    expect(isModelHidden(NODE, 'claude-opus-5-5')).toBe(true);
+    expect(modelCatalog(NODE).map((m) => m.model)).not.toContain('claude-opus-5-5');
     // still listed for the settings screen, which must offer to restore it
-    expect(modelCatalog(NODE, true).map((m) => m.model)).toContain('claude-opus-5');
-    resetModel(NODE, 'claude-opus-5');
-    expect(modelCatalog(NODE).map((m) => m.model)).toContain('claude-opus-5');
+    expect(modelCatalog(NODE, true).map((m) => m.model)).toContain('claude-opus-5-5');
+    resetModel(NODE, 'claude-opus-5-5');
+    expect(modelCatalog(NODE).map((m) => m.model)).toContain('claude-opus-5-5');
   });
 
   it('DELETES a custom model for real', () => {
@@ -113,7 +113,7 @@ describe('editing and hiding built-ins', () => {
 
 describe('only the delta is stored', () => {
   it('does not copy built-ins into storage', () => {
-    editModel(NODE, 'claude-opus-5', { label: 'Renamed' });
+    editModel(NODE, 'claude-opus-5-5', { label: 'Renamed' });
     const raw = localStorage.getItem('tm8.model-catalog.v1.local') ?? '';
     expect(raw).toContain('Renamed');
     // the OTHER built-ins must not have been snapshotted
@@ -123,7 +123,7 @@ describe('only the delta is stored', () => {
 
   it('clears storage entirely when the last change is reset', () => {
     addCustomModel(NODE, { model: 'tmp', label: 'T', agentTool: 'codex' });
-    editModel(NODE, 'claude-opus-5', { label: 'X' });
+    editModel(NODE, 'claude-opus-5-5', { label: 'X' });
     expect(localChangeCount(NODE)).toBe(2);
     resetModelCatalog(NODE);
     expect(localStorage.getItem('tm8.model-catalog.v1.local')).toBeNull();

@@ -396,11 +396,11 @@ describe('the sheet anatomy (T5-5 / D51)', () => {
   it('exposes and submits a concrete model choice in Full Options', () => {
     const onLaunch = vi.fn();
     const { getByTestId, getByText } = renderSheet({ onLaunch });
-    fireEvent.change(getByTestId('launch-model'), { target: { value: 'claude-opus-5' } });
+    fireEvent.change(getByTestId('launch-model'), { target: { value: 'claude-opus-5-5' } });
     fireEvent.click(getByText('Launch ▸'));
     expect(onLaunch).toHaveBeenCalledWith(expect.objectContaining({
       agentToolId: 'claude-code',
-      model: 'claude-opus-5',
+      model: 'claude-opus-5-5',
       target: { kind: 'project', projectId: 'pj-tm8ui' },
     }));
   });
@@ -408,11 +408,11 @@ describe('the sheet anatomy (T5-5 / D51)', () => {
   it.each(['low', 'medium', 'high', 'xhigh', 'max', 'ultra'])(
     'launches Astra with %s effort', (reasoningEffort) => {
       const onLaunch = vi.fn();
-      const teammate = { ...LAUNCH_TEAMMATES[0]!, agentTool: 'codex', model: 'gpt-6-astra' };
+      const teammate = { ...LAUNCH_TEAMMATES[0]!, agentTool: 'codex', model: 'gpt-6.3-astra' };
       const { getByTestId, getByText } = renderSheet({ teammates: [teammate], onLaunch });
       fireEvent.change(getByTestId('launch-reasoning-effort'), { target: { value: reasoningEffort } });
       fireEvent.click(getByText('Launch ▸'));
-      expect(onLaunch.mock.calls[0]?.[0]).toMatchObject({ model: 'gpt-6-astra', reasoningEffort });
+      expect(onLaunch.mock.calls[0]?.[0]).toMatchObject({ model: 'gpt-6.3-astra', reasoningEffort });
     },
   );
 
@@ -797,7 +797,7 @@ describe('Dispatch hands off the subject and cannot smuggle a configuration', ()
     // Configure the sheet as fully as the surface allows first — a teammate
     // other than the default, a model, and a removed default memory.
     fireEvent.click(getByText('scout'));
-    fireEvent.change(getByTestId('launch-model'), { target: { value: 'claude-opus-5' } });
+    fireEvent.change(getByTestId('launch-model'), { target: { value: 'claude-opus-5-5' } });
     await waitFor(() => expect(getByTestId('lsel-toggle-memories').textContent).toMatch(/1 default/));
     fireEvent.click(getByTestId('lsel-toggle-memories'));
     fireEvent.click(getByTestId('lsel-row-memories-ent-mem-tokens'));

@@ -71,7 +71,7 @@ export async function ensureDefaultTeammates(
   // that never had one.
   const smoke = rows.find((row) => row.name === 'Smoke Agent' && !row.deleted);
   if (smoke && (smoke.model === null || smoke.agent_tool === null)) {
-    await updateTeammate(q, smoke, 'claude-sonnet-5', 'claude-code', spaceId);
+    await updateTeammate(q, smoke, 'claude-sonnet-5-5', 'claude-code', spaceId);
     updated += 1;
   }
 
@@ -239,7 +239,7 @@ export const DISPATCHER_SEED_NAME = HOUSE_TEAMMATE_NAMES.dispatcher;
 export const DREAMER_SEED_NAME = HOUSE_TEAMMATE_NAMES.dreamer;
 export const DREAMER_LOOP_TITLE = 'Dreamer daily sweep';
 
-const DREAMER_MODEL = LAUNCH_MODEL_CATALOG[0]?.model ?? 'claude-opus-5';
+const DREAMER_MODEL = LAUNCH_MODEL_CATALOG[0]?.model ?? 'claude-opus-5-5';
 const DREAMER_AGENT_TOOL = LAUNCH_MODEL_CATALOG[0]?.agentTool ?? 'claude';
 
 /** The instruction each firing carries. Short: the persona is the real brief. */
@@ -387,7 +387,7 @@ const HOUSE_TEAMMATES: readonly HouseTeammate[] = [
   { key: 'worker', role: 'Worker', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: WORKER_PERSONA },
   { key: 'coordinator', role: 'Coordinator', mode: 'coordinator', model: TOP_MODEL, agentTool: 'claude-code', persona: COORDINATOR_PERSONA },
   { key: 'reviewer', role: 'Reviewer', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: REVIEWER_PERSONA },
-  { key: 'helper', role: 'Helper', mode: 'worker', model: 'claude-sonnet-5', agentTool: 'claude-code', persona: HELPER_PERSONA },
+  { key: 'helper', role: 'Helper', mode: 'worker', model: 'claude-sonnet-5-5', agentTool: 'claude-code', persona: HELPER_PERSONA },
   { key: 'teammateManager', role: 'Teammate Manager', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: TEAMMATE_MANAGER_PERSONA },
   { key: 'graphArchitect', role: 'Graph Architect', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: GRAPH_ARCHITECT_PERSONA },
   { key: 'crafter', role: 'Crafter', mode: 'worker', model: TOP_MODEL, agentTool: 'claude-code', persona: CRAFTER_PERSONA },

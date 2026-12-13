@@ -175,7 +175,7 @@ describe('launch resource bootstrap', () => {
       teammatesUpdated: 0,
       teammatesRetired: 0,
     });
-    expect(db.row('Smoke Agent')).toMatchObject({ model: 'claude-sonnet-5', agent_tool: 'claude-code' });
+    expect(db.row('Smoke Agent')).toMatchObject({ model: 'claude-sonnet-5-5', agent_tool: 'claude-code' });
     expect(createdNames(db)).toEqual(Object.values(HOUSE_TEAMMATE_NAMES));
     expect(db.row('Worker')).toMatchObject({ model: 'claude-opus-5-5[1m]', agent_tool: 'claude-code' });
     // W11 (234): the folder is granted to exactly one space, once — a second

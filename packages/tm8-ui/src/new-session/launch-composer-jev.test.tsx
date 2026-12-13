@@ -116,7 +116,7 @@ describe('asking', () => {
   });
 
   it('the model waits in the model menu until clicked', async () => {
-    const view = setup({ model: okGroup({ tier: 'deep', model: 'claude-opus-5', agentTool: 'claude-code', effort: 'max', need: 2.4, workKind: 'design', reasons: ['Cross-package change.'] }) });
+    const view = setup({ model: okGroup({ tier: 'deep', model: 'claude-opus-5-5', agentTool: 'claude-code', effort: 'max', need: 2.4, workKind: 'design', reasons: ['Cross-package change.'] }) });
     await view.ask();
     expect(view.getByTestId('nsx-model').textContent).toContain('✦');
     fireEvent.click(view.getByTestId('lcd3-jev'));
@@ -127,7 +127,7 @@ describe('asking', () => {
     expect(row.textContent).toContain('Cross-package change.');
     fireEvent.click(row);
     const input = await view.spawn();
-    expect(input.model).toBe('claude-opus-5');
+    expect(input.model).toBe('claude-opus-5-5');
     expect(input.reasoningEffort).toBe('max');
   });
 

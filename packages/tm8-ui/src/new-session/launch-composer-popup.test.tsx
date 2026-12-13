@@ -24,7 +24,7 @@ describe('the spawn payload', () => {
     expect(input.taskIds).toEqual(['task-9']);
     expect(input.title).toBe('Wire the launch flow');
     expect(input.teamMemberId).toBe('tm-forge');
-    expect(input.model).toBe('claude-sonnet-5');
+    expect(input.model).toBe('claude-sonnet-5-5');
     expect(input.mode).toBe('worker');
     expect(input.reasoningEffort).toBe('high');
     expect(input.accessMode).toBeUndefined();
@@ -87,16 +87,16 @@ describe('the model menu', () => {
     const view = renderPopup();
     fireEvent.click(view.getByTestId('nsx-model'));
     const menu = view.getByTestId('nsx-model-menu');
-    expect(menu.textContent).toContain('OpenAI GPT 6 Astra');
+    expect(menu.textContent).toContain('OpenAI GPT 6.3 Astra');
     expect(menu.querySelectorAll('[role="menuitemradio"]')).toHaveLength(LAUNCH_MODEL_CATALOG.length);
   });
 
   it('carries the picked model’s OWN tool into the spawn, across the vendor line', async () => {
     const view = renderPopup();
     fireEvent.click(view.getByTestId('nsx-model'));
-    fireEvent.click(view.getByText('OpenAI GPT 6 Astra'));
+    fireEvent.click(view.getByText('OpenAI GPT 6.3 Astra'));
     const input = await view.spawn();
-    expect(input.model).toBe('gpt-6-astra');
+    expect(input.model).toBe('gpt-6.3-astra');
     expect(input.agentTool).toBe('codex');
   });
 });
