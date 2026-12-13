@@ -1084,13 +1084,13 @@ describe('D44 — the launch flow is declared as DATA on the verb', () => {
 
   it('offers the concrete launch model identifiers requested by the node', () => {
     expect(modelsFor('claude-code')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'claude-opus-5', label: 'Claude Opus 5' }),
-      expect.objectContaining({ id: 'claude-fable-5', label: 'Claude Fable 5' }),
-      expect.objectContaining({ id: 'claude-sonnet-5', label: 'Claude Sonnet 5' }),
+      expect.objectContaining({ id: 'claude-opus-5-5', label: 'Claude Opus 5.5' }),
+      expect.objectContaining({ id: 'claude-fable-5-2', label: 'Claude Fable 5.2' }),
+      expect.objectContaining({ id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' }),
     ]));
     expect(modelsFor('codex')).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: 'gpt-5.6-sol', label: 'OpenAI GPT 5.6' }),
-      expect.objectContaining({ id: 'gpt-5.6-terra', label: 'OpenAI GPT 5.6 Terra' }),
+      expect.objectContaining({ id: 'gpt-6.2-sol', label: 'OpenAI GPT 6.2 Sol' }),
+      expect.objectContaining({ id: 'gpt-6.3-astra', label: 'OpenAI GPT 6.3 Astra' }),
     ]));
   });
 });

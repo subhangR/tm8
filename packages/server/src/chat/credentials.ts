@@ -12,7 +12,7 @@ import {
   type ResolvedLaunchConfig,
   type SpaceCredentialPort,
 } from '@tm8/execution';
-import { launchModel } from '@tm8/contract';
+import { sessionModel } from '@tm8/contract';
 import { join } from 'node:path';
 import type { Db, DbClaims } from '../db/types.js';
 import { DbAgentCredentialHome } from '../credentials/agent-credential-injection.js';
@@ -40,9 +40,9 @@ export interface ChatCredentialRoute {
   readonly catalogProvider: string;
 }
 
-/** Provider authority is the admitted catalog, never the request's provider text. */
+/** Provider authority is the model catalog, never the request's provider text. */
 export function chatCredentialRoute(input: { model: string; agentTool: string }): ChatCredentialRoute {
-  const entry = launchModel(input.model);
+  const entry = sessionModel(input.model);
   const native = agentCredentialProviderFor(input.agentTool);
   if (!entry || entry.agentTool !== input.agentTool || (native !== 'anthropic' && native !== 'openai')) {
     throw new SpawnError('The selected model and chat harness are not an admitted combination', 'invalid_input');

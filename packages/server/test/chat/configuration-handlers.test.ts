@@ -49,15 +49,15 @@ function rig({ refused = false, conflict = false, unsupportedHarness = false } =
 describe('atomic chat configuration handler', () => {
   it('switches harness and effort using the target provider remembered pin, without resetting the current runtime', async () => {
     const test = rig();
-    const result = await test.run({ model: 'gpt-6.1-sol', reasoningEffort: 'xhigh', expectedConfigRevision: 7, clientMutationId: 'switch' });
-    expect(result).toMatchObject({ chatId: CHAT, model: 'gpt-6.1-sol', provider: 'openai', agentTool: 'codex',
+    const result = await test.run({ model: 'gpt-6.2-sol', reasoningEffort: 'xhigh', expectedConfigRevision: 7, clientMutationId: 'switch' });
+    expect(result).toMatchObject({ chatId: CHAT, model: 'gpt-6.2-sol', provider: 'openai', agentTool: 'codex',
       reasoningEffort: 'xhigh', credentialSelection: { source: 'space', credentialId: PIN_B },
       configRevision: 8, appliesAt: 'next_claim' });
     expect(result).not.toHaveProperty('_requestHash');
-    expect(test.validate).toHaveBeenCalledWith(expect.objectContaining({ model: 'gpt-6.1-sol', agentTool: 'codex',
+    expect(test.validate).toHaveBeenCalledWith(expect.objectContaining({ model: 'gpt-6.2-sol', agentTool: 'codex',
       credentialSelection: { source: 'space', credentialId: PIN_B } }));
     expect(test.rpc).toHaveBeenCalledTimes(1);
-    expect(test.admit).toHaveBeenCalledWith({ model: 'gpt-6.1-sol', reasoningEffort: 'xhigh' });
+    expect(test.admit).toHaveBeenCalledWith({ model: 'gpt-6.2-sol', reasoningEffort: 'xhigh' });
     expect(test.rpc.mock.calls[0]![1][1]).toBe(7);
     const target = JSON.parse(test.rpc.mock.calls[0]![1][2] as string);
     expect(target.credentialIntent.byProvider.anthropic).toEqual({ source: 'space', credentialId: PIN_A });
@@ -66,7 +66,7 @@ describe('atomic chat configuration handler', () => {
 
   it('replaces the target credential atomically and retains the other provider pin', async () => {
     const test = rig();
-    const result = await test.run({ model: 'gpt-6.1-sol', reasoningEffort: null, credentialSelection: { source: 'node' } });
+    const result = await test.run({ model: 'gpt-6.2-sol', reasoningEffort: null, credentialSelection: { source: 'node' } });
     expect(result).toMatchObject({ reasoningEffort: null, credentialSelection: { source: 'node' }, credentialIntent: {
       defaultChoice: { source: 'node' }, byProvider: { anthropic: { source: 'space', credentialId: PIN_A }, openai: { source: 'node' } },
     } });
@@ -74,7 +74,7 @@ describe('atomic chat configuration handler', () => {
 
   it('refuses an unavailable explicit credential before any settings write', async () => {
     const test = rig({ refused: true });
-    await expect(test.run({ model: 'gpt-6.1-sol', credentialSelection: { source: 'space', credentialId: PIN_A } }))
+    await expect(test.run({ model: 'gpt-6.2-sol', credentialSelection: { source: 'space', credentialId: PIN_A } }))
       .rejects.toMatchObject({ code: 'forbidden' });
     expect(test.rpc).not.toHaveBeenCalled();
     expect(test.row.config_revision).toBe(7);
@@ -82,7 +82,7 @@ describe('atomic chat configuration handler', () => {
 
   it('rejects an unsupported effort before reading credentials or writing settings', async () => {
     const test = rig();
-    await expect(test.run({ model: 'gpt-6.1-sol', reasoningEffort: 'ultra' })).rejects.toMatchObject({ code: 'invalid_input' });
+    await expect(test.run({ model: 'claude-sonnet-5-5', reasoningEffort: 'ultra' })).rejects.toMatchObject({ code: 'invalid_input' });
     expect(test.query).not.toHaveBeenCalled();
     expect(test.validate).not.toHaveBeenCalled();
     expect(test.rpc).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe('atomic chat configuration handler', () => {
 
   it('preserves the caller revision and exposes a conflict rather than a partial update', async () => {
     const test = rig({ conflict: true });
-    await expect(test.run({ model: 'gpt-6.1-sol', expectedConfigRevision: 5, clientMutationId: 'same-mutation' }))
+    await expect(test.run({ model: 'gpt-6.2-sol', expectedConfigRevision: 5, clientMutationId: 'same-mutation' }))
       .rejects.toMatchObject({ code: 'version_conflict' });
     expect(test.rpc.mock.calls[0]![1][1]).toBe(5);
     expect(test.rpc.mock.calls[0]![1][3]).toBe('same-mutation');
@@ -99,7 +99,7 @@ describe('atomic chat configuration handler', () => {
 
   it('refuses unsupported harness capabilities before credential resolution or a write', async () => {
     const test = rig({ unsupportedHarness: true });
-    await expect(test.run({ model: 'gpt-6.1-sol' })).rejects.toMatchObject({ code: 'invalid_input' });
+    await expect(test.run({ model: 'gpt-6.2-sol' })).rejects.toMatchObject({ code: 'invalid_input' });
     expect(test.validate).not.toHaveBeenCalled();
     expect(test.rpc).not.toHaveBeenCalled();
   });

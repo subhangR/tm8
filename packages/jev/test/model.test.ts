@@ -45,7 +45,7 @@ describe('the ladder', () => {
 
 describe('tier from the composite', () => {
   it('puts shallow, narrow, harmless work on economy', () => {
-    expect(decide(base)).toMatchObject({ tier: 'economy', model: 'claude-haiku-4-5-20251001', effort: 'medium' });
+    expect(decide(base)).toMatchObject({ tier: 'economy', model: 'claude-haiku-5-5', effort: 'medium' });
   });
 
   it('climbs as the axes rise: need = 0.45d + 0.30b + 0.25r, cut at 0.8 / 1.6 / 2.3', () => {
@@ -88,7 +88,7 @@ describe('policy floors — Jev gets no vote', () => {
 describe('the codex gate', () => {
   it('opens when codex is chosen at top-2 mass > .6', () => {
     const v = decide({ ...base, harnessFit: 'codex', harnessTopTwo: 0.61 });
-    expect(v).toMatchObject({ agentTool: 'codex', model: 'gpt-5.6-luna' });
+    expect(v).toMatchObject({ agentTool: 'codex', model: 'gpt-6.2-sol' });
     expect(v.reasons.at(-1)).toContain('harness_fit=codex');
   });
 

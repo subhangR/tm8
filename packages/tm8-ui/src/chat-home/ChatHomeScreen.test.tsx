@@ -20,8 +20,8 @@ const MODELS: ChatModelOption[] = [
     agentTool: 'claude-code',
   },
   {
-    model: 'gpt-5.6-sol',
-    label: 'GPT 5.6 Sol',
+    model: 'gpt-6.2-sol',
+    label: 'GPT 6.2 Sol',
     provider: 'OpenAI',
     agentTool: 'codex',
   },
@@ -80,7 +80,7 @@ describe('Chat Home', () => {
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} />);
     fireEvent.click(await view.findByRole('button', { name: /new chat/i }));
     fireEvent.click(view.getByLabelText('Chat model'));
-    fireEvent.click(view.getByTestId('tch-model-gpt-5.6-sol'));
+    fireEvent.click(view.getByTestId('tch-model-gpt-6.2-sol'));
     fireEvent.click(view.getByRole('button', { name: 'Add to this turn' }));
     // This fixture has no MCP port: Codex must reach the same selection
     // component and its real availability state, rather than a harness ban.
@@ -278,10 +278,10 @@ describe('Chat Home', () => {
 
     fireEvent.click(view.getByLabelText('Chat model'));
     // Both harnesses are admitted by the shared chat registry.
-    const codexRow = view.getByTestId('tch-model-gpt-5.6-sol');
+    const codexRow = view.getByTestId('tch-model-gpt-6.2-sol');
     expect(codexRow.getAttribute('aria-disabled')).toBeNull();
     fireEvent.click(codexRow);
-    expect(view.getByLabelText('Chat model').textContent).toContain('GPT 5.6');
+    expect(view.getByLabelText('Chat model').textContent).toContain('GPT 6.2');
     fireEvent.click(view.getByTestId('tch-model-claude-sonnet-4-5'));
     fireEvent.click(view.getByTestId('tch-settings'));
     fireEvent.click(view.getByTestId('tch-settings-worker'));

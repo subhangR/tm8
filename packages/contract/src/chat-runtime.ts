@@ -1,5 +1,5 @@
 import type { ChatCredentialSelection, EntityId } from './contract.js';
-import { launchModel, type LaunchModelEffort } from './launch-models.js';
+import { sessionModel, type LaunchModelEffort } from './launch-models.js';
 
 /** Credential provider differs from the catalog's inference vendor for Kimi. */
 export type ChatCredentialProvider = 'anthropic' | 'openai' | 'kimi' | 'groq';
@@ -10,7 +10,7 @@ export interface ChatCredentialIntent {
 }
 
 export function chatCredentialProviderForModel(model: string): ChatCredentialProvider | null {
-  const entry = launchModel(model);
+  const entry = sessionModel(model);
   if (!entry) return null;
   return entry.provider === 'moonshot' ? 'kimi' : entry.provider;
 }

@@ -31,7 +31,7 @@ function rig() {
   const run = (input: Partial<StartChatInput> = {}) => registry.get(op.name)!({
     op, opName: op.name, params: {}, query: new URLSearchParams(),
     body: {
-      spaceId: 'space', teammateId: 'teammate', model: 'gpt-6.1-sol',
+      spaceId: 'space', teammateId: 'teammate', model: 'gpt-6.2-sol',
       mode: 'build', workdirMode: 'project', projectId: 'project',
       body: 'Please fix the login bug in the new Safari version.\n\n  - retain every reproduction step',
       clientMutationId: 'same-chat-start', ...input,

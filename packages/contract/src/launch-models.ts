@@ -10,7 +10,7 @@
  * Reasoning-effort stops a model accepts, in ascending order.
  *
  * Claude Code takes `--effort low|medium|high|max`; Codex takes
- * `-c model_reasoning_effort=` with `xhigh` in between and, for GPT-6 Astra,
+ * `-c model_reasoning_effort=` with `xhigh` in between and, for supported models,
  * `ultra` on top. The composer's model popover renders its effort dial over
  * THIS list and disables the control with a reason for a model whose list is
  * empty — so a stop the tool would reject is never offered at compose time.
@@ -51,22 +51,6 @@ export interface LaunchModelCatalogEntry {
 
 export const LAUNCH_MODEL_CATALOG = [
   {
-    model: 'claude-opus-5',
-    label: 'Claude Opus 5',
-    provider: 'anthropic',
-    agentTool: 'claude-code',
-    note: 'Anthropic model via Claude Code',
-    efforts: CLAUDE_CODE_EFFORTS,
-  },
-  {
-    model: 'claude-opus-5[1m]',
-    label: 'Claude Opus 5 (1M)',
-    provider: 'anthropic',
-    agentTool: 'claude-code',
-    note: '1M-context variant via Claude Code',
-    efforts: CLAUDE_CODE_EFFORTS,
-  },
-  {
     model: 'claude-opus-5-5',
     label: 'Claude Opus 5.5',
     provider: 'anthropic',
@@ -80,38 +64,6 @@ export const LAUNCH_MODEL_CATALOG = [
     provider: 'anthropic',
     agentTool: 'claude-code',
     note: '1M-context variant via Claude Code',
-    efforts: CLAUDE_CODE_EFFORTS,
-  },
-  {
-    model: 'claude-fable-5',
-    label: 'Claude Fable 5',
-    provider: 'anthropic',
-    agentTool: 'claude-code',
-    note: 'Anthropic model via Claude Code',
-    efforts: CLAUDE_CODE_EFFORTS,
-  },
-  {
-    model: 'claude-fable-5[1m]',
-    label: 'Claude Fable 5 (1M)',
-    provider: 'anthropic',
-    agentTool: 'claude-code',
-    note: '1M-context variant via Claude Code',
-    efforts: CLAUDE_CODE_EFFORTS,
-  },
-  {
-    model: 'claude-fable-5-1',
-    label: 'Claude Fable 5.1',
-    provider: 'anthropic',
-    agentTool: 'claude-code',
-    note: 'Anthropic model via Claude Code — needs Claude Code 2.1.251 or newer',
-    efforts: CLAUDE_CODE_EFFORTS,
-  },
-  {
-    model: 'claude-fable-5-1[1m]',
-    label: 'Claude Fable 5.1 (1M)',
-    provider: 'anthropic',
-    agentTool: 'claude-code',
-    note: '1M-context variant via Claude Code — needs Claude Code 2.1.251 or newer',
     efforts: CLAUDE_CODE_EFFORTS,
   },
   {
@@ -131,94 +83,11 @@ export const LAUNCH_MODEL_CATALOG = [
     efforts: CLAUDE_CODE_EFFORTS,
   },
   {
-    model: 'gpt-6-astra',
-    label: 'OpenAI GPT 6 Astra',
-    provider: 'openai',
-    agentTool: 'codex',
-    note: 'GPT-6 Astra via Codex CLI — low, medium, high, xhigh, max and ultra effort',
-    efforts: CODEX_ULTRA_EFFORTS,
-  },
-  {
-    model: 'gpt-6.1-sol',
-    label: 'OpenAI GPT 6.1 Sol',
-    provider: 'openai',
-    agentTool: 'codex',
-    note: 'Near-Astra coding model via Codex CLI',
-    efforts: CODEX_EFFORTS,
-  },
-  // GPT-6.1 Terra and GPT-6 Luna (added 2026-12-05). Both are in the catalog
-  // the installed Codex CLI (0.161.0) renders with `codex debug models`, with
-  // visibility `list`; OpenAI's Codex docs say Terra needs Codex CLI 0.159.0+.
-  // Codex lists `ultra` for Terra, but OpenAI's API page stops at `max`, so
-  // these two keep `CODEX_EFFORTS`, the same as GPT-6.1 Sol.
-  //
-  // GPT-6.2 ASTRA AND GPT-6.2 SOL ARE DELIBERATELY ABSENT. OpenAI lists them
-  // (`gpt-6.2-astra`, `gpt-6.2-sol`) and says they work in the Codex CLI, but
-  // the catalog Codex 0.161.0 receives does not include either one. A row the
-  // terminal's Codex does not know would be offered in the picker and fail on
-  // launch. Add them once `codex debug models` on the node lists them.
-  {
-    model: 'gpt-6.1-terra',
-    label: 'OpenAI GPT 6.1 Terra',
-    provider: 'openai',
-    agentTool: 'codex',
-    note: 'Fast, efficient model for visual reasoning and computer use via Codex CLI — needs Codex CLI 0.159.0 or newer',
-    efforts: CODEX_EFFORTS,
-  },
-  {
-    model: 'gpt-6-luna',
-    label: 'OpenAI GPT 6 Luna',
-    provider: 'openai',
-    agentTool: 'codex',
-    note: 'Fast, low-cost model for focused, high-volume tasks via Codex CLI',
-    efforts: CODEX_EFFORTS,
-  },
-  {
-    model: 'gpt-5.6-sol',
-    label: 'OpenAI GPT 5.6',
-    provider: 'openai',
-    agentTool: 'codex',
-    note: 'Sol coding variant via Codex CLI',
-    efforts: CODEX_EFFORTS,
-  },
-  {
-    model: 'gpt-5.6-terra',
-    label: 'OpenAI GPT 5.6 Terra',
-    provider: 'openai',
-    agentTool: 'codex',
-    note: 'Balanced coding variant via Codex CLI',
-    efforts: CODEX_EFFORTS,
-  },
-  {
-    model: 'gpt-5.6-luna',
-    label: 'OpenAI GPT 5.6 Luna',
-    provider: 'openai',
-    agentTool: 'codex',
-    note: 'Lowest-cost coding variant via Codex CLI',
-    efforts: CODEX_EFFORTS,
-  },
-  {
-    model: 'claude-sonnet-5',
-    label: 'Claude Sonnet 5',
-    provider: 'anthropic',
-    agentTool: 'claude-code',
-    note: 'Anthropic model via Claude Code',
-    efforts: CLAUDE_CODE_EFFORTS,
-  },
-  {
     model: 'claude-sonnet-5-5',
     label: 'Claude Sonnet 5.5',
     provider: 'anthropic',
     agentTool: 'claude-code',
     note: '1M-context Anthropic model via Claude Code',
-    efforts: CLAUDE_CODE_EFFORTS,
-  },
-  {
-    model: 'claude-haiku-4-5-20251001',
-    label: 'Claude Haiku 4.5',
-    provider: 'anthropic',
-    agentTool: 'claude-code',
-    note: 'Version-pinned fast Anthropic model via Claude Code',
     efforts: CLAUDE_CODE_EFFORTS,
   },
   {
@@ -228,6 +97,30 @@ export const LAUNCH_MODEL_CATALOG = [
     agentTool: 'claude-code',
     note: 'Fast 1M-context Anthropic model via Claude Code',
     efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'gpt-6.3-astra',
+    label: 'OpenAI GPT 6.3 Astra',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'GPT-6.3 Astra via Codex CLI',
+    efforts: CODEX_ULTRA_EFFORTS,
+  },
+  {
+    model: 'gpt-6.2-astra',
+    label: 'OpenAI GPT 6.2 Astra',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'GPT-6.2 Astra via Codex CLI',
+    efforts: CODEX_ULTRA_EFFORTS,
+  },
+  {
+    model: 'gpt-6.2-sol',
+    label: 'OpenAI GPT 6.2 Sol',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'GPT-6.2 Sol via Codex CLI',
+    efforts: CODEX_ULTRA_EFFORTS,
   },
 
   // ---------------------------------------------------------------------
@@ -346,10 +239,138 @@ export const LAUNCH_MODEL_CATALOG = [
 ] as const satisfies readonly LaunchModelCatalogEntry[];
 
 /** Effort stops for a catalog model; `[]` for a model the catalog does not know. */
+// Model metadata for sessions and chats created before these options were retired.
+const RETIRED_LAUNCH_MODELS = [
+  {
+    model: 'claude-opus-5',
+    label: 'Claude Opus 5',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: 'Anthropic model via Claude Code',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'claude-opus-5[1m]',
+    label: 'Claude Opus 5 (1M)',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: '1M-context variant via Claude Code',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'claude-fable-5',
+    label: 'Claude Fable 5',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: 'Anthropic model via Claude Code',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'claude-fable-5[1m]',
+    label: 'Claude Fable 5 (1M)',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: '1M-context variant via Claude Code',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'claude-fable-5-1',
+    label: 'Claude Fable 5.1',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: 'Anthropic model via Claude Code — needs Claude Code 2.1.251 or newer',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'claude-fable-5-1[1m]',
+    label: 'Claude Fable 5.1 (1M)',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: '1M-context variant via Claude Code — needs Claude Code 2.1.251 or newer',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'gpt-6-astra',
+    label: 'OpenAI GPT 6 Astra',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'GPT-6 Astra via Codex CLI — low, medium, high, xhigh, max and ultra effort',
+    efforts: CODEX_ULTRA_EFFORTS,
+  },
+  {
+    model: 'gpt-6.1-sol',
+    label: 'OpenAI GPT 6.1 Sol',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Near-Astra coding model via Codex CLI',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'gpt-6.1-terra',
+    label: 'OpenAI GPT 6.1 Terra',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Fast, efficient model for visual reasoning and computer use via Codex CLI — needs Codex CLI 0.159.0 or newer',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'gpt-6-luna',
+    label: 'OpenAI GPT 6 Luna',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Fast, low-cost model for focused, high-volume tasks via Codex CLI',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'gpt-5.6-sol',
+    label: 'OpenAI GPT 5.6',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Sol coding variant via Codex CLI',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'gpt-5.6-terra',
+    label: 'OpenAI GPT 5.6 Terra',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Balanced coding variant via Codex CLI',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'gpt-5.6-luna',
+    label: 'OpenAI GPT 5.6 Luna',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Lowest-cost coding variant via Codex CLI',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'claude-sonnet-5',
+    label: 'Claude Sonnet 5',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: 'Anthropic model via Claude Code',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'claude-haiku-4-5-20251001',
+    label: 'Claude Haiku 4.5',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: 'Version-pinned fast Anthropic model via Claude Code',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+] as const satisfies readonly LaunchModelCatalogEntry[];
+
 export function launchModelEfforts(model: string | null | undefined): readonly LaunchModelEffort[] {
-  return launchModel(model)?.efforts ?? [];
+  return sessionModel(model)?.efforts ?? [];
 }
 
 export function launchModel(model: string | null | undefined): LaunchModelCatalogEntry | undefined {
   return LAUNCH_MODEL_CATALOG.find((entry) => entry.model === model);
+}
+
+export function sessionModel(model: string | null | undefined): LaunchModelCatalogEntry | undefined {
+  return launchModel(model) ?? RETIRED_LAUNCH_MODELS.find((entry) => entry.model === model);
 }
