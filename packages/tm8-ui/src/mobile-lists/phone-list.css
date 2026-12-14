@@ -122,6 +122,21 @@
 .pl[data-labelled] :is(.pl-st, .pl-pr--hot) {
   color: var(--pn-ink);
 }
+/* The list heading already identifies tasks. Use the glyph column for the
+   title and keep the status, priority and assignee on the second line. */
+.pl[data-labelled] .pl-r > .pl-g--task {
+  display: none;
+}
+.pl[data-labelled] .pl-item::after {
+  left: 16px;
+}
+.pl[data-labelled] :is(.pl-t, .pl-kr__t) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 .pl-srch {
   display: flex;
@@ -246,7 +261,7 @@
 }
 .pl-r:active,
 .pl-r--prs {
-  background: var(--pn-hover);
+  background: var(--pn-active);
 }
 .pl-r--prs {
   transform: scale(0.985);

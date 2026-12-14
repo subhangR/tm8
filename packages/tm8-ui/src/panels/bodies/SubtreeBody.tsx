@@ -874,8 +874,12 @@ function DescriptionEditor({
     const node = textarea.current;
     if (!node) return;
     node.style.height = '0px';
-    node.style.height = `${Math.max(node.scrollHeight, 72)}px`;
+    node.style.height = `${node.scrollHeight}px`;
   }, [value, showEditor]);
+
+  useLayoutEffect(() => {
+    if (editing) textarea.current?.focus();
+  }, [editing]);
 
   return (
     /* `data-attachment-drophost`: this body opts its description block in as

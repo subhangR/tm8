@@ -4,11 +4,14 @@
  * bootstrap → claim binding → SECURITY DEFINER RPC → envelope) with the least
  * possible surface of its own. If this works, the plumbing works.
  */
-import type {
-  IdentityGetResult,
-  IdentityProfileUpdateInput,
-  IdentityProfileView,
-  StylePrefsGetResult,
+import {
+  CollabError,
+  isHumanAuthKind,
+  type IdentityGetResult,
+  type IdentityProfileContacts,
+  type IdentityProfileUpdateInput,
+  type IdentityProfileView,
+  type StylePrefsGetResult,
 } from '@tm8/contract';
 
 import type { OperationHandler } from '../../http/types.js';
@@ -16,7 +19,7 @@ import type { FacadeDeps } from '../deps.js';
 import { claimsFor, commandEnvelope } from '../context.js';
 
 /** What `current_identity` returns; the server adds the node facts. */
-type CurrentIdentityJson = Omit<IdentityGetResult, 'spaceSessions' | 'stylePrefs'>;
+type CurrentIdentityJson = Omit<IdentityGetResult, 'spaceSessions' | 'stylePrefs' | 'contacts'>;
 
 export function identityGet(deps: FacadeDeps): OperationHandler {
   return async (ctx) => {
@@ -36,6 +39,11 @@ export function identityGet(deps: FacadeDeps): OperationHandler {
       spaceSessions: deps.config.spaceSessions ?? 'agents',
       stylePrefs: prefs,
     };
+    // Only settings opts in. Boot reads, agent sessions and linked clients
+    // never receive the human's contacts, even when they share an identity.
+    if (ctx.query.get('includeContacts') === 'true' && isHumanAuthKind(claims.authKind)) {
+      result.contacts = await deps.db.rpc<IdentityProfileContacts>(claims, 'get_identity_profile_contacts');
+    }
     return result;
   };
 }
@@ -54,15 +62,20 @@ export function identityProfileUpdate(deps: FacadeDeps): OperationHandler {
     const owner = await deps.owner();
     const envelope = commandEnvelope(ctx);
     const body = ctx.body as IdentityProfileUpdateInput;
+    const claims = claimsFor(owner, ctx, { clientMutationId: envelope.clientMutationId });
+    if (body.contacts !== undefined && !isHumanAuthKind(claims.authKind)) {
+      throw new CollabError('forbidden', 'Private contact details require a human session.');
+    }
     return deps.db.rpc<IdentityProfileView>(
-      claimsFor(owner, ctx, { clientMutationId: envelope.clientMutationId }),
-      'update_identity_profile',
+      claims,
+      body.contacts === undefined ? 'update_identity_profile' : 'update_identity_profile_with_contacts',
       [
         body.displayName ?? null,
         body.avatar ?? null,
         body.email ?? null,
         body.globalId ?? null,
         envelope.clientMutationId ?? null,
+        ...(body.contacts === undefined ? [] : [body.contacts]),
       ],
     );
   };

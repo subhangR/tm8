@@ -283,6 +283,20 @@ describe('the description is written in place', () => {
     expect(within(block).queryByTestId('doc-save-word')).toBeNull();
   });
 
+  it('keeps focus in the description when switching between markdown and rich text', () => {
+    mount(withDescription('Some text'));
+    const rich = screen.getByTestId('doc-rich');
+    expect(document.activeElement).not.toBe(rich);
+    act(() => rich.focus());
+    fireEvent.click(screen.getByTestId('task-description-source'));
+    const source = screen.getByTestId('doc-source');
+    expect(document.activeElement).toBe(source);
+    expect((source as HTMLTextAreaElement).value).toBe('Some text');
+    fireEvent.click(screen.getByTestId('task-description-rich'));
+    expect(document.activeElement).toBe(screen.getByTestId('doc-rich'));
+    expect(editorOf().getMarkdown()).toBe('Some text');
+  });
+
   it('saves a pause after typing, through patchTask, with the description alone', async () => {
     vi.useFakeTimers();
     const { patchTask } = mount(withDescription('old words'));

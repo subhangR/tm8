@@ -65,6 +65,7 @@ const IDENTITY: IdentityView = {
   displayName: 'Ada Osei',
   avatar: null,
   email: null,
+  contacts: {},
   globalId: null,
   isNodeAdmin: false,
   isOwner: true,
@@ -218,12 +219,16 @@ const LIVE_VERBS = [
   /^.+ allows .+$/,
   /^Save workflow for /,
   /^remove workflow for /,
-  // Your profile (067): the nav row plus the FOUR live controls — live
-  // because `identity.profile.update` is a real executor in seam.commands
-  // (Amendment 4), the first write this surface has ever been allowed.
+  // Profile and private contacts save through identity.profile.update.
+  // Discard resets the local draft.
   /^Profile$/,
   /^Display name$/,
   /^Avatar URL$/,
+  /^Email$/,
+  /^Phone$/,
+  /^LinkedIn$/,
+  /^GitHub$/,
+  /^Discard$/,
   /^Global id$/,
   /^Save profile$/,
   // Models: the nav row plus every control in the section. Live for a DIFFERENT

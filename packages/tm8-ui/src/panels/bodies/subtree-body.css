@@ -132,6 +132,7 @@
 
 /* --- task description editor --------------------------------------------- */
 .cv2-root .sb-description {
+  --sb-editor-min: clamp(160px, 24svh, 240px);
   display: flex;
   flex-direction: column;
   gap: var(--pn-space-2);
@@ -155,7 +156,7 @@
 .cv2-root .sb-description__input {
   display: block;
   width: 100%;
-  min-height: 72px;
+  min-height: var(--sb-editor-min);
   box-sizing: border-box;
   resize: none;
   overflow: hidden;
@@ -165,7 +166,7 @@
   background: var(--pn-card);
   color: var(--pn-ink-2);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: var(--pn-fs-body);
   line-height: 1.55;
   outline: none;
 }
@@ -643,7 +644,7 @@
 .cv2-root .sb-main .de-rich__doc p.is-editor-empty:first-child::before {
   color: var(--pn-ink-2);
 }
-.cv2-root .sb-main :is(.de-rich__doc, .sb-criterion__input, .sb-criterion__tool, .sb-description__input):focus-visible {
+.cv2-root .sb-main :is(.sb-criterion__input, .sb-criterion__tool):focus-visible {
   outline: 2px solid var(--pn-brand-2);
   outline-offset: 1px;
 }
@@ -789,7 +790,7 @@
 .cv2-root[data-shell='mobile'] .sb-main :is(.sb-details__head, .pn-fold__head, .pn-emptytoggle, .pn-task-access__refresh, .pn-task-access__link) {
   min-height: var(--mobile-touch-min);
 }
-.cv2-root[data-shell='mobile'] .sb-main .sb-description__input {
+.cv2-root[data-shell='mobile'] .sb-description :is(.sb-description__input, .de-rich__doc, .de-source__area) {
   font-size: 16px;
 }
 /* Keep the input's full touch target. The check itself sits on the text grid. */
@@ -889,7 +890,7 @@
   cursor: default;
 }
 
-/* Keep a one-line description compact. The editor grows with its contents. */
+/* Size the editable surface itself so the entire writing area takes a click. */
 .cv2-root .sb-description--rich .sb-description__head {
   justify-content: flex-start;
   min-height: 28px;
@@ -903,8 +904,26 @@
 .cv2-root .sb-description--rich .de-rich__body {
   overflow: visible;
 }
-.cv2-root .sb-description--rich .de-rich__doc {
-  min-height: 52px;
+.cv2-root .sb-description--rich .de-rich__doc,
+.cv2-root .sb-description--rich .de-source__area {
+  min-height: var(--sb-editor-min);
+  box-sizing: border-box;
+}
+.cv2-root .sb-description--rich .de-source__area {
+  width: 100%;
+  flex: auto;
+  resize: vertical;
+  font-size: var(--pn-fs-sm);
+}
+.cv2-root[data-shell='mobile'] .sb-description--rich .de-source__area {
+  min-height: 240px;
+}
+.cv2-root .sb-description--rich :is(.de-rich__doc[contenteditable='true'], .de-source__area:read-write) {
+  cursor: text;
+}
+.cv2-root .sb-description--rich :is(.de-rich__doc, .de-source__area):focus-visible {
+  outline: 2px solid var(--pn-ink-3);
+  outline-offset: 1px;
 }
 .cv2-root .sb-description__note {
   margin: 0;

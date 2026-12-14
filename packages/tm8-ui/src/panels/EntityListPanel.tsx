@@ -5220,9 +5220,12 @@ export function Tile({
   const signalAvatar = signalIsAvatar(signalSpec) && avatar != null && view.shows('avatar');
   const urgent = isUrgent(row);
 
-  /* rowLead="icon": one leading icon replaces the chevron and the status mark. */
+  /* A task leaf only needs its status. Keep the larger kind icon as the
+     disclosure target wherever there are children to open. */
   const leadMode = props.rowLead === 'icon';
-  const leadIcon = (
+  const leadIcon = controlCard && childCount === 0 ? (
+    <MaestroStatusGlyph tone={statusTone} hollow={statusHollow} streaming={streaming} />
+  ) : (
     <ToneKindIcon
       kind={row.kind}
       tone={statusWord ? statusTone : null}

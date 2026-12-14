@@ -10,7 +10,7 @@
  * pick carries its own tool; a session subject is continued, read-only.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, waitFor } from '@testing-library/react';
+import { fireEvent, waitFor, within } from '@testing-library/react';
 import { LAUNCH_MODEL_CATALOG } from '@tm8/contract';
 
 import { renderPopup } from './launch-test-kit';
@@ -93,14 +93,17 @@ describe('the spawn payload', () => {
 });
 
 describe('the model menu', () => {
-  it.each(['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol'])(
-    'sends %s and Codex from task and session launch', async (model) => {
+  it.each([
+    'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol', 'grok-4.7', 'grok-4.6',
+    'gemini-4-hydrogen-medium', 'gemini-4-neon-medium', 'gemini-4-carbon-medium', 'kimi-k3', 'kimi-k2.6',
+  ])(
+    'sends %s and its catalog tool from task and session launch', async (model) => {
       const entry = LAUNCH_MODEL_CATALOG.find((candidate) => candidate.model === model)!;
       for (const kind of ['task', 'work_session']) {
         const view = renderPopup({ subject: { id: 'subject-1', title: 'Work', kind } });
         fireEvent.click(view.getByTestId('nsx-model'));
-        fireEvent.click(view.getByText(entry.label));
-        expect(await view.spawn()).toMatchObject({ model, agentTool: 'codex', taskIds: ['subject-1'] });
+        fireEvent.click(within(view.getByTestId('nsx-model-menu')).getByText(entry.label));
+        expect(await view.spawn()).toMatchObject({ model, agentTool: entry.agentTool, taskIds: ['subject-1'] });
         view.unmount();
       }
     },
