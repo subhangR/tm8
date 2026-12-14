@@ -192,7 +192,8 @@ describe('the add-bridge wizard', () => {
     expect(port.create).toHaveBeenCalledWith(SPACE, expect.objectContaining({ targetId: chatLaunchPlan.id, teammateId: teamMemberForge.id }));
   });
 
-  it('lands in a NEW chat, started as the chosen teammate and model at Create', async () => {
+  it.each(['claude-sonnet-5', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol'])(
+    'lands in a NEW chat with the chosen teammate and model %s at Create', async (model) => {
     const t = wizardPort();
     const startChat = vi.fn(async () => 'ent-chat-new');
     const create = vi.fn(async (spaceId: string, input: Parameters<typeof t.client.create>[1]) =>
@@ -211,12 +212,14 @@ describe('the add-bridge wizard', () => {
     const runsAs = await screen.findByLabelText('Runs as');
     await waitFor(() => expect(within(runsAs).getAllByRole('option')).toHaveLength(2));
     fireEvent.change(runsAs, { target: { value: teamMemberScout.id } });
-    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-sonnet-5' } });
+    const modelPicker = screen.getByLabelText('Model') as HTMLSelectElement;
+    expect(Array.from(modelPicker.options).map((option) => option.value)).toContain(model);
+    fireEvent.change(modelPicker, { target: { value: model } });
     expect(startChat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Create bridge' }));
     await screen.findByTestId('wizard-step-test');
     expect(startChat).toHaveBeenCalledWith(SPACE, expect.objectContaining({
-      teammateId: teamMemberScout.id, model: 'claude-sonnet-5', title: 'Release 1.4 (WhatsApp)',
+      teammateId: teamMemberScout.id, model, title: 'Release 1.4 (WhatsApp)',
       body: expect.stringContaining('"Release 1.4"'),
     }));
     expect(create).toHaveBeenCalledWith(SPACE, expect.objectContaining({ targetId: 'ent-chat-new' }));

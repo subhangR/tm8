@@ -46,8 +46,8 @@ type Step = 1 | 2 | 3 | 4;
 export const NEW_SESSION = '__new_session__';
 /** The *New chat* choice in the target picker: started at Create, as the chosen teammate and model. */
 export const NEW_CHAT = '__new_chat__';
-/** Models a new chat can run on: the contract catalog's Claude Code entries. */
-const CHAT_MODELS = LAUNCH_MODEL_CATALOG.filter((m) => m.agentTool === 'claude-code');
+/** Bridged chats support the same model catalog as chats opened directly. */
+const CHAT_MODELS = LAUNCH_MODEL_CATALOG;
 const DEFAULT_CHAT_MODEL = (CHAT_MODELS.find((m) => m.model === 'claude-opus-5-5') ?? CHAT_MODELS[0])?.model ?? '';
 const LIVE_SESSION = new Set(['spawning', 'running', 'idle']);
 
