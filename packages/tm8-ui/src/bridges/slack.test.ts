@@ -156,7 +156,7 @@ describe('why Slack refused the tokens', () => {
     ['token_revoked', /revoked in Slack/i],
     ['token_expired', /have expired/i],
     ['app_uninstalled', /uninstalled from the workspace/i],
-    ['app_already_connected', /already connected through another tm8 connection/i],
+    ['app_already_connected', /already connected through another sadhan connection/i],
     ['removed', /was removed/i],
   ])('%s says what to do', (detail, words) => {
     expect(slackRefusalWords(detail)).toMatch(words);

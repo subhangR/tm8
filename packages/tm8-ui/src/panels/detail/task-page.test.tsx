@@ -112,6 +112,19 @@ const withDescription = (description: string): EntityDetail => ({
 });
 
 describe('the two-column page', () => {
+  it('opens on the task definition, with subtasks discoverable below it', () => {
+    const { view } = mount();
+    const main = screen.getByTestId('subtree-main');
+    const description = within(main).getByRole('heading', { name: 'Description' });
+    const criteria = within(main).getByRole('button', { name: /Acceptance criteria/ });
+    const subtasks = within(main).getByRole('button', { name: /Subtasks/ });
+    expect(description.compareDocumentPosition(criteria) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(criteria.compareDocumentPosition(subtasks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(criteria.getAttribute('aria-expanded')).toBe('true');
+    expect(criteria.textContent).toContain('1/2');
+    expect(view.getAllByTestId('acceptance-text')[0]?.tagName).toBe('TEXTAREA');
+  });
+
   it('draws a main column and a properties rail, and no band above the body', () => {
     mount();
     const body = screen.getByTestId('subtree-body');
@@ -268,6 +281,20 @@ describe('the description is written in place', () => {
     expect(block.getAttribute('data-stance')).toBe('reading');
     expect(screen.queryByTestId('task-description-stance')).toBeNull();
     expect(within(block).queryByTestId('doc-save-word')).toBeNull();
+  });
+
+  it('keeps focus in the description when switching between markdown and rich text', () => {
+    mount(withDescription('Some text'));
+    const rich = screen.getByTestId('doc-rich');
+    expect(document.activeElement).not.toBe(rich);
+    act(() => rich.focus());
+    fireEvent.click(screen.getByTestId('task-description-source'));
+    const source = screen.getByTestId('doc-source');
+    expect(document.activeElement).toBe(source);
+    expect((source as HTMLTextAreaElement).value).toBe('Some text');
+    fireEvent.click(screen.getByTestId('task-description-rich'));
+    expect(document.activeElement).toBe(screen.getByTestId('doc-rich'));
+    expect(editorOf().getMarkdown()).toBe('Some text');
   });
 
   it('saves a pause after typing, through patchTask, with the description alone', async () => {

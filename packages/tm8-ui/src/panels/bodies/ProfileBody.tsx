@@ -197,7 +197,7 @@ export function ProfileBody({
     >
       {blocks.map((block, i) => (
         <ProfileBlock
-          key={`${block.block}:${i}`}
+          key={`${detail.id}:${block.block}:${i}`}
           detail={detail}
           block={block}
           livenessOf={livenessOf}
@@ -279,17 +279,6 @@ function ProfileBlock({
   })();
   if (!body) return null;
 
-  /**
-   * The eyebrow carries a COUNT when the block asks for one — T0-4 line 481
-   * draws `EQUIPPED · 2`, and the count is of the same list the block renders,
-   * so the two can never disagree.
-   *
-   * NO DIVIDER between profile blocks: the oracle draws these as plain
-   * gap-separated regions (lines 418–445), and the hairline rule agrees —
-   * `--pn-line` bounds a COMPONENT, and these are regions inside one body, not
-   * components. `.pn-section`'s bottom rule would be a hairline the canvas
-   * does not draw.
-   */
   /* An edge-backed block counts its EDGES, a content-backed one counts its
      list. Same rule either way — the count is of the very thing the block
      draws below it, so the two can never disagree. */
@@ -298,6 +287,16 @@ function ProfileBlock({
       ? (typeof params.edgeType === 'string' ? edgesOf(detail, params) : summariesOf(detail, params)).length
       : null;
   const label = block.label != null && count != null ? `${block.label} · ${count}` : block.label;
+
+  // Keep interactive lists mounted when folded so drafts and selections survive.
+  if (label && ['memory-set', 'org-tree', 'session-rows', 'peer-rows'].includes(block.block)) {
+    return (
+      <details className="pn-profile__fold" data-testid={`block-${block.block}`} open={block.block === 'session-rows'}>
+        <summary>{label}</summary>
+        <div className="pn-profile__block">{body}</div>
+      </details>
+    );
+  }
 
   return (
     <section className="pn-profile__block" data-testid={`block-${block.block}`}>

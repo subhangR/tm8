@@ -23,9 +23,9 @@
 import { useEffect, useState } from 'react';
 
 export type AvatarProvenance = 'human' | 'agent';
-export type AvatarSize = 15 | 20 | 22 | 32;
+export type AvatarSize = 15 | 20 | 22 | 32 | 48;
 
-const FONT: Record<AvatarSize, number> = { 15: 9, 20: 9, 22: 10, 32: 14 };
+const FONT: Record<AvatarSize, number> = { 15: 9, 20: 9, 22: 10, 32: 14, 48: 20 };
 const TONE_COUNT = 6;
 
 /** Stable across JS engines because every operation is explicitly 32-bit. */

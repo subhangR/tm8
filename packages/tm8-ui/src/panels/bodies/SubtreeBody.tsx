@@ -159,17 +159,13 @@ export interface SubtreeBodyProps {
    * not one of its runs.
    */
   stripEdgeIds?: ReadonlySet<string>;
-  /**
-   * `panel.layout`, handed down: `'two-column'` draws the writing in a main
-   * column and the properties in a rail beside it (task 01a1163a). Absent ⇒
-   * the stacked body, unchanged.
-   */
-  layout?: 'two-column';
+  /** Both pages fold their properties. Pinned panels keep the stacked body. */
+  layout?: 'two-column' | 'phone';
   /**
    * The rail's live controls — the host's `EntityControlStrip`, built where
    * the `ControlHost` is in hand. Opaque here for the reason `gitSection` is:
    * this body is presentational and the strip is registry-driven already.
-   * Read only in the two-column layout.
+   * The phone passes its existing chip band here.
    */
   rail?: ReactNode;
   /**
@@ -229,6 +225,7 @@ export function SubtreeBody({
   descriptionSlot,
 }: SubtreeBodyProps) {
   const twoColumn = layout === 'two-column';
+  const page = layout != null;
   /* Read by the page's CSS: a self-fetching section (GIT) that cannot join
      the fold registry marks itself empty, and the stylesheet follows this. */
   const revealedEmpties = useEmptySectionsRevealed();
@@ -306,7 +303,7 @@ export function SubtreeBody({
       draft={criteriaDraft}
       onChange={onCriteriaChange}
       unavailableReason={criteriaUnavailableReason}
-      authoring={twoColumn}
+      layout={layout}
     />
   );
   const rest = (
@@ -316,6 +313,7 @@ export function SubtreeBody({
         childWork={childWork}
         onOpenEntity={onOpenEntity}
         onAddChild={onAddChild}
+        page={page}
       />
       {gitSection ? (
         /*
@@ -330,14 +328,11 @@ export function SubtreeBody({
         </CollapsibleSection>
       ) : null}
       {accessSection ? (
-        <CollapsibleSection id="access" label="ACCESS" empty={false} defaultOpen>
+        <CollapsibleSection id="access" label="Access" empty={false}>
           {accessSection}
         </CollapsibleSection>
       ) : null}
-      {/* RUNS FOLLOW THE WORK on the two-column page (mockup r6): the main
-          column reads as the task's definition first — what, done-when, the
-          pieces — and then its history. The stacked body keeps them high. */}
-      {twoColumn ? runsStrip : null}
+      {page ? runsStrip : null}
       {memorySet ? (
         <CollapsibleSection
           id="memories"
@@ -411,30 +406,45 @@ export function SubtreeBody({
    * need the right panel … hide it under some option that opens"). The rail
    * squeezed the messages into the middle of the pane; a `Details` row now
    * carries a one-line summary of the same facts and opens them in place. It
-   * sits at the BOTTOM of the page, after the messages (task 01a164e5): the
-   * page opens on the writing, not on its bookkeeping. The host's live controls, the grid's facts and the
-   * relations are drawn exactly as before, only folded: kept MOUNTED while
-   * closed, so an open picker or a half-typed estimate survives a toggle.
+   * sits after messages on desktop (task 01a164e5). On phones it follows
+   * acceptance so the state and assignee controls stay close to the work.
+   * The controls stay mounted so a half-typed estimate survives a toggle.
    *
    * The name `two-column` is the registry's and is kept: it still means "the
    * workspace page layout", and renaming a registry value is a migration this
    * change does not need.
    */
-  if (twoColumn) {
+  if (page) {
+    const config = getKind(detail.kind);
+    const category = config.list.categories?.find((tab) => tab.id === detail.category);
+    const properties = (
+      <DetailsDisclosure detail={detail}>
+        {rail ?? null}
+        <MetaGrid detail={detail} onOpenEntity={onOpenEntity} variant="rail" onPointsChange={onPointsChange} />
+        {railTail ?? null}
+      </DetailsDisclosure>
+    );
     return (
       <div
-        className="pn-body sb-body sb-body--two-column"
-        id="tabpanel-content"
-        role="tabpanel"
-        aria-labelledby="tab-content"
+        className={twoColumn ? 'pn-body sb-body sb-body--two-column' : 'pn-body sb-body'}
+        role="region"
+        aria-label={detail.title}
         data-testid="subtree-body"
-        data-layout="two-column"
+        data-layout={layout}
         data-empties={revealedEmpties ? 'shown' : 'hidden'}
       >
         <div className="sb-layout">
           <div className="sb-main" data-testid="subtree-main">
+            {category ? (
+              <div className="sb-path">
+                {config.labelPlural}
+                <span aria-hidden>/</span>
+                {category.label}
+              </div>
+            ) : null}
             {description}
             {acceptance}
+            {twoColumn ? null : properties}
             {rest}
             {activity ? (
               /* Messages read from the top, oldest first, like the rest of the
@@ -446,11 +456,7 @@ export function SubtreeBody({
               </section>
             ) : null}
           </div>
-          <DetailsDisclosure detail={detail}>
-            {rail ?? null}
-            <MetaGrid detail={detail} onOpenEntity={onOpenEntity} variant="rail" onPointsChange={onPointsChange} />
-            {railTail ?? null}
-          </DetailsDisclosure>
+          {twoColumn ? properties : null}
         </div>
       </div>
     );
@@ -868,8 +874,12 @@ function DescriptionEditor({
     const node = textarea.current;
     if (!node) return;
     node.style.height = '0px';
-    node.style.height = `${Math.max(node.scrollHeight, 72)}px`;
+    node.style.height = `${node.scrollHeight}px`;
   }, [value, showEditor]);
+
+  useLayoutEffect(() => {
+    if (editing) textarea.current?.focus();
+  }, [editing]);
 
   return (
     /* `data-attachment-drophost`: this body opts its description block in as
@@ -877,7 +887,7 @@ function DescriptionEditor({
        a body class name, so it stays agnostic of its host's anatomy. */
     <div className="sb-description" data-testid="task-description-editor" data-attachment-drophost="">
       <div className="sb-description__head">
-        <span className="sb-description__label">Description</span>
+        <h2 className="sb-description__label">Description</h2>
         <StanceControl
           editing={showEditor}
           // Nothing to leave the editor FOR while the text is empty, so the
@@ -965,7 +975,7 @@ function AcceptanceSection({
   draft,
   onChange,
   unavailableReason,
-  authoring = false,
+  layout,
 }: {
   detail: EntityDetail;
   draft?: readonly AcceptanceCriterion[];
@@ -977,7 +987,7 @@ function AcceptanceSection({
    * Falls back to the tick-only rows whenever the list is not editable, so a
    * refusal still renders through the honesty vocabulary below.
    */
-  authoring?: boolean;
+  layout?: SubtreeBodyProps['layout'];
 }) {
   const content = detail.content as unknown as Record<string, unknown>;
   const persisted = content.acceptanceCriteria;
@@ -999,33 +1009,22 @@ function AcceptanceSection({
    */
   const editable = onChange != null && unavailableReason == null;
 
-  if (authoring && editable) {
-    return (
-      <CollapsibleSection
-        id="acceptance"
-        label="ACCEPTANCE"
-        count={`${completed}/${criteria.length}`}
-        /* A writable checklist is never "empty": its add row is the
-           invitation, and the page is where criteria get written. */
-        empty={false}
-        defaultOpen
-        testId="acceptance-section"
-      >
-        <CriteriaEditor key={detail.id} criteria={criteria} onChange={onChange} />
-      </CollapsibleSection>
-    );
-  }
+  // The page always explains what done means, including the first add row.
+  // Stacked panels group an unused checklist with their other empty sections.
+  const hideEmpty = layout == null && criteria.length === 0;
 
   return (
     <CollapsibleSection
       id="acceptance"
-      label="ACCEPTANCE"
-      count={`${completed}/${criteria.length}`}
-      empty={criteria.length === 0}
-      defaultOpen={criteria.length > 0}
+      label="Acceptance criteria"
+      count={criteria.length > 0 ? `${completed}/${criteria.length}` : undefined}
+      empty={hideEmpty}
+      defaultOpen={!hideEmpty}
       testId="acceptance-section"
     >
-      {criteria.length === 0 ? (
+      {layout === 'two-column' && editable ? (
+        <CriteriaEditor key={detail.id} criteria={criteria} onChange={onChange} />
+      ) : criteria.length === 0 ? (
         <p className="pn-section__empty">No acceptance criteria on this yet.</p>
       ) : (
         <div className="sb-rows">
@@ -1116,7 +1115,7 @@ function CriteriaEditor({
   onChange: (next: AcceptanceCriterion[]) => void;
 }) {
   const [adding, setAdding] = useState('');
-  const rows = useRef<(HTMLInputElement | null)[]>([]);
+  const rows = useRef<(HTMLTextAreaElement | null)[]>([]);
   const focusRow = (index: number) => {
     // After the write re-renders the list in its new order.
     requestAnimationFrame(() => rows.current[index]?.focus());
@@ -1179,7 +1178,7 @@ function CriteriaEditor({
             <button
               type="button"
               className="sb-criterion__tool"
-              aria-label="Move up"
+              aria-label={`Move up: ${criterion.text}`}
               title="Move up (Alt+↑)"
               disabled={index === 0}
               onClick={() => move(index, -1)}
@@ -1189,7 +1188,7 @@ function CriteriaEditor({
             <button
               type="button"
               className="sb-criterion__tool"
-              aria-label="Move down"
+              aria-label={`Move down: ${criterion.text}`}
               title="Move down (Alt+↓)"
               disabled={index === criteria.length - 1}
               onClick={() => move(index, 1)}
@@ -1244,13 +1243,14 @@ function CriterionText({
 }: {
   text: string;
   done: boolean;
-  inputRef: (el: HTMLInputElement | null) => void;
+  inputRef: (el: HTMLTextAreaElement | null) => void;
   onCommit: (text: string) => void;
   onMove: (by: -1 | 1) => void;
 }) {
   const [draft, setDraft] = useState(text);
   return (
-    <input
+    <textarea
+      rows={1}
       ref={inputRef}
       className={done ? 'sb-criterion__input sb-criterion__text--done' : 'sb-criterion__input'}
       aria-label="Criterion"
@@ -1259,6 +1259,7 @@ function CriterionText({
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => onCommit(draft)}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
         if (event.key === 'Enter') {
           event.preventDefault();
           event.currentTarget.blur();
@@ -1319,11 +1320,13 @@ function SubtreeSection({
   childWork,
   onOpenEntity,
   onAddChild,
+  page,
 }: {
   detail: EntityDetail;
   childWork: readonly EntitySummary[];
   onOpenEntity?: (id: string) => void;
   onAddChild?: () => void;
+  page: boolean;
 }) {
   const total = detail.hierarchy.children.total;
   const config = getKind(detail.kind);
@@ -1336,12 +1339,10 @@ function SubtreeSection({
   return (
     <CollapsibleSection
       id="subtree"
-      label="SUBTREE"
+      label={page ? 'Subtasks' : 'SUBTREE'}
       count={childWork.length}
-      /* No rows AND a live add affordance ⇒ empty (the affordance survives
-         behind the reveal). A refused add affordance keeps the fold visible:
-         hiding it would hide the refusal's reason. */
-      empty={childWork.length === 0 && addChildLive}
+      /* Keep the first subtask action and any refusal easy to find. */
+      empty={!page && childWork.length === 0 && addChildLive}
       defaultOpen={childWork.length > 0}
       testId="subtree-section"
     >

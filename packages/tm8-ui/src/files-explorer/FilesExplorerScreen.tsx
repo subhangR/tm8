@@ -14,6 +14,8 @@
  * the one state this screen never draws.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { KIND_ART, VIEW_ART } from '../domain/kind-art';
+import { VectorIcon } from '../kit/VectorIcon';
 import type {
   ExplorerEntry,
   ExplorerListing,
@@ -32,6 +34,10 @@ import {
   type ConflictChoice,
   type PickedFile,
 } from './picker';
+
+const downloadIcon = ['M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 10.5v3h11v-3'];
+const renameIcon = ['M10 3.5 12 1.5l2.5 2.5-9 9-3.5.9.9-3.5zM10 3.5 12.5 6'];
+const trashIcon = ['M2 4h12M6 4V2h4v2M3.5 4l.7 10h7.6l.7-10M6.5 7v4M9.5 7v4'];
 
 export type ExplorerMode = 'list' | 'tree' | 'gallery';
 
@@ -531,6 +537,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
       <li key={`${entry.type}:${entry.path}`} className="fx-row" data-entry-type={entry.type}>
         {entry.type === 'dir' ? (
           <button type="button" className="fx-name fx-dir" onClick={() => setPath(entry.path)}>
+            <VectorIcon paths={KIND_ART.project} size={18} />
             {entry.name}
           </button>
         ) : (
@@ -540,6 +547,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
             onClick={() => setPreview(entry)}
             aria-label={`Preview ${entry.name}`}
           >
+            <VectorIcon paths={KIND_ART.doc} size={18} />
             {entry.name}
           </button>
         )}
@@ -547,7 +555,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
         <span className="fx-acts">
           {href ? (
             <a className="fx-act" href={href} download={entry.name} aria-label={`Download ${entry.name}`}>
-              ↓
+              <VectorIcon paths={downloadIcon} />
             </a>
           ) : entry.type === 'file' && port.readBytes ? (
             // A project file has no URL (§4.4): its bytes come back as a DTO
@@ -559,7 +567,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
               aria-label={`Download ${entry.name}`}
               onClick={() => void downloadEntryBytes(entry)}
             >
-              ↓
+              <VectorIcon paths={downloadIcon} />
             </button>
           ) : null}
           {entry.type === 'dir' && archiveHrefFor(entry) ? (
@@ -569,7 +577,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
               aria-label={`Download ${entry.name} as a zip archive`}
               title="Download as zip"
             >
-              🗜
+              <VectorIcon paths={downloadIcon} />
             </a>
           ) : null}
           {!trashTab && entry.entityId && port.rename ? (
@@ -582,7 +590,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
                 setRenameValue(entry.name);
               }}
             >
-              ✎
+              <VectorIcon paths={renameIcon} />
             </button>
           ) : null}
           {!trashTab && entry.entityId && port.trash ? (
@@ -592,7 +600,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
               aria-label={`Move ${entry.name} to trash`}
               onClick={() => void act('Trash', () => port.trash!(entry))}
             >
-              🗑
+              <VectorIcon paths={trashIcon} />
             </button>
           ) : null}
           {trashTab && entry.entityId && port.restore ? (
@@ -675,7 +683,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
                     <img className="fx-thumb" src={href} alt="" />
                   ) : (
                     <span className="fx-thumb fx-thumb-none" aria-hidden="true">
-                      {entry.type === 'dir' ? '📁' : '⬚'}
+                      <VectorIcon paths={entry.type === 'dir' ? KIND_ART.project : KIND_ART.doc} size={36} />
                     </span>
                   )}
                   <span className="fx-tile-name">{entry.name}</span>
@@ -742,9 +750,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
                   setTrashTab(false);
                 }}
               >
-                <span className="fx-root-kind" aria-hidden="true">
-                  {root.kind === 'library' ? '▤' : '⌦'}
-                </span>
+                <VectorIcon paths={root.kind === 'library' ? VIEW_ART.files : KIND_ART.project} size={18} />
                 {root.label}
               </button>
             </li>
@@ -764,7 +770,7 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
               ? 'Use “Import folder” to bring a local folder in as a linked project, '
               : ''}
             {port.importFolder ? 'or link ' : 'Link '}an existing one from the CLI:{' '}
-            <code className="fx-code">tm8 project link &lt;project-id&gt; --space &lt;space&gt;</code>.
+            <code className="fx-code">sadhan project link &lt;project-id&gt; --space &lt;space&gt;</code>.
           </p>
         ) : null}
       </aside>
@@ -807,40 +813,6 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
               </span>
             ))}
           </nav>
-          <input
-            className="fx-filter"
-            type="search"
-            value={filter}
-            placeholder="Filter this folder…"
-            aria-label="Filter this folder by name"
-            onChange={(e) => setFilter(e.currentTarget.value)}
-          />
-          <div className="fx-tools" role="group" aria-label="Sort">
-            {(['name', 'size', 'modified'] as const).map((key) => (
-              <button
-                key={key}
-                type="button"
-                className="fx-tool"
-                aria-pressed={sort === key}
-                onClick={() => setSort(key)}
-              >
-                {key}
-              </button>
-            ))}
-          </div>
-          <div className="fx-tools" role="group" aria-label="Layout">
-            {(['list', 'tree', 'gallery'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                className="fx-tool"
-                aria-pressed={mode === m}
-                onClick={() => setMode(m)}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
           {activeRoot?.kind === 'library' ? (
             <div className="fx-tools" role="group" aria-label="Library tabs">
               <button
@@ -861,9 +833,9 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
               </button>
             </div>
           ) : null}
-          <div className="fx-tools">
+          <div className="fx-tools fx-actions">
             {upload ? (
-              <button type="button" className="fx-tool" onClick={() => fileInputRef.current?.click()}>
+              <button type="button" className="fx-tool fx-upload" onClick={() => fileInputRef.current?.click()}>
                 Upload files
               </button>
             ) : null}
@@ -908,6 +880,42 @@ export function FilesExplorerScreen({ port, onNotice }: FilesExplorerScreenProps
             ) : null}
           </div>
         </header>
+        <div className="fx-bar fx-options">
+          <input
+            className="fx-filter"
+            type="search"
+            value={filter}
+            placeholder="Filter this folder…"
+            aria-label="Filter this folder by name"
+            onChange={(e) => setFilter(e.currentTarget.value)}
+          />
+          <div className="fx-tools" role="group" aria-label="Sort">
+            {(['name', 'size', 'modified'] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                className="fx-tool"
+                aria-pressed={sort === key}
+                onClick={() => setSort(key)}
+              >
+                {key}
+              </button>
+            ))}
+          </div>
+          <div className="fx-tools" role="group" aria-label="Layout">
+            {(['list', 'tree', 'gallery'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                className="fx-tool"
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {truncated ? (
           <p className="fx-note" data-testid="fx-truncated">

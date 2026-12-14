@@ -69,9 +69,9 @@ const START_REASONS: readonly [RegExp, string][] = [
   [/^OAuth resource binding mismatch/, "the connector URL doesn't match the one the provider advertises"],
   [/^OAuth discovery failed/, "the provider's sign-in settings couldn't be read"],
   [/^OAuth issuer (refused|mismatch)/, "the provider's issuer doesn't match the connector"],
-  [/^OAuth (issuer or )?PKCE unsupported/, "the provider doesn't support the PKCE method tm8 requires"],
-  [/^OAuth (registration )?endpoint refused/, "the provider named an address tm8 won't use"],
-  [/^OAuth client authentication (unsupported|unavailable)/, "tm8 can't authenticate to the provider's token endpoint"],
+  [/^OAuth (issuer or )?PKCE unsupported/, "the provider doesn't support the PKCE method sadhan requires"],
+  [/^OAuth (registration )?endpoint refused/, "the provider named an address sadhan won't use"],
+  [/^OAuth client authentication (unsupported|unavailable)/, "sadhan can't authenticate to the provider's token endpoint"],
 ];
 
 function messageOf(error: unknown): string {
@@ -93,7 +93,7 @@ export function connectFailure(error: unknown, context: { name: string; admin: b
   if (!context.admin || failure.status === 'provider_blocked' || !/loopback address/.test(messageOf(error))) return failure;
   return {
     ...failure,
-    adminHint: `tm8 is asking ${context.name} to redirect back to a loopback address. Some providers require a public HTTPS redirect. Set TM8_PUBLIC_ORIGIN to this server's public HTTPS origin and restart tm8, then register its /mcp/oauth/callback with the provider.`,
+    adminHint: `sadhan is asking ${context.name} to redirect back to a loopback address. Some providers require a public HTTPS redirect. Set TM8_PUBLIC_ORIGIN to this server's public HTTPS origin and restart sadhan, then register its /mcp/oauth/callback with the provider.`,
     copyable: 'TM8_PUBLIC_ORIGIN',
     settings: true,
   };
@@ -113,7 +113,7 @@ function classify(error: unknown, context: { name: string; admin: boolean }): Co
     : { ...base, message: `An administrator needs to finish setting up ${name}.`, retry: false };
 
   if (/^OAuth client setup required:/.test(raw)) {
-    return adminSetup(`${name} needs this tm8 server’s own OAuth client configured before sign-in can start.`);
+    return adminSetup(`${name} needs this sadhan server’s own OAuth client configured before sign-in can start.`);
   }
   // An admin changed the connector mid-flow. The state was already spent, so
   // the only way forward is a fresh Connect.
@@ -141,7 +141,7 @@ function classify(error: unknown, context: { name: string; admin: boolean }): Co
   if (/^OAuth client registration rejected by provider/.test(raw)) {
     return {
       ...base, status: 'provider_blocked', retry: false, settings: true,
-      message: `${name} hasn't approved tm8 as an MCP client yet.`,
+      message: `${name} hasn't approved sadhan as an MCP client yet.`,
       ...(admin ? { adminHint: `Add a pre-registered app in ${name}'s connector settings: create an app with the provider and put its Client ID on the connector.` } : {}),
     };
   }
@@ -150,23 +150,23 @@ function classify(error: unknown, context: { name: string; admin: boolean }): Co
     return adminSetup(`${name} needs a pre-registered app. Add its Client ID to the connector, and the matching client secret to this server's environment.`);
   }
   if (/^OAuth client registration (failed|unsupported)/.test(raw)) {
-    return { ...base, message: `tm8 couldn't register itself with ${name}.`, retry: true, settings: true, ...(admin ? { adminHint: 'Create an app with the provider and set its Client ID on the connector.' } : {}) };
+    return { ...base, message: `sadhan couldn't register itself with ${name}.`, retry: true, settings: true, ...(admin ? { adminHint: 'Create an app with the provider and set its Client ID on the connector.' } : {}) };
   }
   // The connector names a client secret the server does not hold. The variable
   // NAME is configuration, so the admin gets it with a copy button.
   const secretEnv = /^OAuth client secret is not configured on this server: set (TM8_[A-Z0-9_]+)/.exec(raw);
   if (secretEnv) {
-    return adminSetup(`${name} needs its OAuth client secret in this server's environment. Set ${secretEnv[1]} and restart tm8.`, secretEnv[1]);
+    return adminSetup(`${name} needs its OAuth client secret in this server's environment. Set ${secretEnv[1]} and restart sadhan.`, secretEnv[1]);
   }
   if (/^OAuth client secret requires a client id/.test(raw)) {
     return adminSetup(`${name} has a client secret configured but no Client ID. Add the Client ID to the connector.`);
   }
   // §8.1: the node has no Google OAuth client, so no Google connector can connect.
   if (/^Google connectors are not configured on this server/.test(raw)) {
-    return adminSetup('Google connectors need an OAuth client on this server. Set TM8_GOOGLE_OAUTH_CLIENT_ID and TM8_MCP_CLIENT_SECRET_GOOGLE, then restart tm8.', 'TM8_GOOGLE_OAUTH_CLIENT_ID');
+    return adminSetup('Google connectors need an OAuth client on this server. Set TM8_GOOGLE_OAUTH_CLIENT_ID and TM8_MCP_CLIENT_SECRET_GOOGLE, then restart sadhan.', 'TM8_GOOGLE_OAUTH_CLIENT_ID');
   }
   if (/^First-party connector unavailable/.test(raw)) {
-    return { ...base, message: `${name} isn't available on this tm8 server.`, retry: false };
+    return { ...base, message: `${name} isn't available on this sadhan server.`, retry: false };
   }
   if (/^OAuth connector required/.test(raw)) {
     return { ...base, message: `${name} doesn't sign in with OAuth. Connect it with an API key instead.`, retry: false };
@@ -183,7 +183,7 @@ function classify(error: unknown, context: { name: string; admin: boolean }): Co
     return { ...base, message: `You can't connect an account for ${name}.`, retry: false };
   }
   if (code === 'unauthenticated') {
-    return { ...base, message: 'Sign in to tm8 again, then connect.', retry: false };
+    return { ...base, message: 'Sign in to sadhan again, then connect.', retry: false };
   }
   return { ...base, message: `Couldn't start sign-in with ${name}. Try again.`, retry: true };
 }

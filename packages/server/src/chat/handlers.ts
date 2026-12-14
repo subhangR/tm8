@@ -61,7 +61,7 @@ interface ChatDesiredRow {
 
 function admittedModel(id: string, effort?: LaunchModelEffort | null) {
   const model = launchModel(id);
-  if (!model || !['claude-code', 'codex'].includes(model.agentTool)) {
+  if (!model) {
     throw new CollabError('invalid_input', `unsupported chat model: ${id}`);
   }
   if (effort != null && !model.efforts.includes(effort)) {
@@ -85,9 +85,10 @@ function intentOf(row: ChatDesiredRow): ChatCredentialIntent {
   if (row.credential_intent) return row.credential_intent;
   const selection = row.credential_selection ?? { source: 'auto' as const };
   const provider = chatCredentialProviderForModel(row.model);
+  if (provider) return withChatCredentialChoice({ defaultChoice: { source: 'auto' }, byProvider: {} }, provider, selection);
   return {
     defaultChoice: { source: selection.credentialId ? 'auto' : selection.source },
-    byProvider: provider ? { [provider]: selection } : {},
+    byProvider: {},
   };
 }
 

@@ -65,14 +65,14 @@ describe('Settings → Bridges', () => {
     expect(degraded.textContent).toContain('degraded: The runtime has not checked in for 4 minutes');
   });
 
-  it('reads the accounts off the bridges, under Accounts & secrets, with the secrets slot', async () => {
+  it('lists connected accounts and explains how the list is built', async () => {
     const { views } = await renderSection();
-    expect(screen.getByText('Accounts & secrets')).toBeTruthy();
+    expect(screen.getByText('Connected accounts')).toBeTruthy();
     const rows = connectionRowsOf(views);
     expect(rows).toHaveLength(2);
     expect(rows.find((r) => r.provider === 'whatsapp')?.bridges).toBe(2);
     expect(within(screen.getByTestId('bridges-connections')).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByText('coming soon — tracked in the Resources task')).toBeTruthy();
+    expect(screen.getByText('These accounts have bridges in this space.')).toBeTruthy();
   });
 
   it('draws Add bridge disabled with the unserved operation, and live once it is served', async () => {

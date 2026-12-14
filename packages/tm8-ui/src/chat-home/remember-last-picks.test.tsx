@@ -146,6 +146,23 @@ describe('a new chat starts on the last chosen mode and model', () => {
     expect(modelOf(view)).toContain('Sonnet 4.5');
   });
 
+  it('resets search and restores only the current member’s model and effort when switching in place', async () => {
+    const { port } = createChatHomeFixturePort();
+    const view = await newChat(port, { viewerId: 'member-a' });
+    const switchTo = (viewerId: string) => view.rerender(
+      <ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} coldStart="composer" viewerId={viewerId} />,
+    );
+    pickOpus(view, 'max');
+    fireEvent.change(view.getByLabelText('Search models'), { target: { value: 'opus' } });
+    switchTo('member-b');
+    expect(view.queryByLabelText('Search models')).toBeNull();
+    expect(modelOf(view)).toContain('Sonnet 4.5');
+    expect(modelOf(view)).not.toContain('Max');
+    switchTo('member-a');
+    expect(modelOf(view)).toContain('Opus 4.1');
+    expect(modelOf(view)).toContain('Max');
+  });
+
   it('falls back to the first listed model when the remembered one is no longer offered', async () => {
     const first = await newChat(createChatHomeFixturePort().port);
     pickOpus(first);

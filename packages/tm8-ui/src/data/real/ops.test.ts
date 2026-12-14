@@ -18,6 +18,14 @@ function harness(reply: unknown = {}): { ops: ReturnType<typeof createOps>; f: F
   return { ops, f };
 }
 
+it('only requests private contact fields on an explicit settings read', async () => {
+  const { ops, f } = harness();
+  await ops.identity();
+  expect(f.last().url).toBe('/v2/identity');
+  await ops.identity({ includeContacts: true });
+  expect(f.last().url).toBe('/v2/identity?includeContacts=true');
+});
+
 describe('ops: execution.liveness — catalog row A21 (Delta 2, dd41e89)', () => {
   it('the canary retired honestly: the row EXISTS and the catalog owns the path', () => {
     // This test spent its first life asserting the row's ABSENCE (the scheduled

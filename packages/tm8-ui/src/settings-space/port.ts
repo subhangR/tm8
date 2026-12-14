@@ -404,7 +404,7 @@ export function settingsPortFromSeam(seam: Seam, spaceId: SpaceId, opts: Setting
     },
 
     loadIdentity() {
-      return seam.identity();
+      return seam.identity({ includeContacts: true });
     },
 
     updateProfile(input) {

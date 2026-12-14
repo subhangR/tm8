@@ -46,7 +46,7 @@ export function ImportMcpJson({ busy, onImport }: {
   const importable = (rows ?? []).filter(row => row.definition && picked.has(row.key));
   const needsTrust = importable.some(row => row.transport === 'stdio');
   return <div className="mcp-import">
-    <p>Connectors in the Claude app or a <code>.mcp.json</code> file aren&rsquo;t used by tm8 chats or sessions, whatever the harness. Import them here, then connect an account to each one.</p>
+    <p>Connectors in the Claude app or a <code>.mcp.json</code> file aren&rsquo;t used by sadhan chats or sessions, whatever the harness. Import them here, then connect an account to each one.</p>
     <label className="mcp-import__field">MCP configuration JSON
       <textarea value={text} onChange={e => preview(e.target.value)} placeholder={'{"mcpServers": {}}'} spellCheck={false} />
     </label>
@@ -84,7 +84,7 @@ export function ImportMcpJson({ busy, onImport }: {
           </tr>)}
         </tbody>
       </table>
-      {needsTrust && <label><span><input type="checkbox" checked={trustLocal} onChange={e => setTrustLocal(e.target.checked)} /> I trust the local commands I ticked to run code on the tm8 host.</span></label>}
+      {needsTrust && <label><span><input type="checkbox" checked={trustLocal} onChange={e => setTrustLocal(e.target.checked)} /> I trust the local commands I ticked to run code on the sadhan host.</span></label>}
       <p className="mcp-note">Imported connectors arrive unapproved and with no account. Keys and tokens in the file are left behind.</p>
       <div className="mcp-actions">
         <button type="button" disabled={busy || importable.length === 0 || (needsTrust && !trustLocal)}

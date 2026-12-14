@@ -33,10 +33,11 @@ describe('the credentials port against a real seam', () => {
       'openai',
       'github',
       'gemini',
+      'antigravity',
       'hermes',
       'cursor',
       'kimi',
-      'groq',
+      'grok',
     ]);
     expect(status.providers.find((provider) => provider.provider === 'cursor')).toMatchObject({
       connected: true,
@@ -47,7 +48,7 @@ describe('the credentials port against a real seam', () => {
   });
 
   it('carries the routing disclosure through the seam, from both ends', async () => {
-    // The fixture scripts kimi CONNECTED and groq not, so one card is stating a
+    // The fixture scripts kimi CONNECTED and grok not, so one card is stating a
     // current fact and the other is describing a consequence. A seam that
     // dropped `routing` would leave the member guessing whether Kimi moved
     // their Claude sessions — which is the one thing this field exists to answer.
@@ -64,7 +65,7 @@ describe('the credentials port against a real seam', () => {
     // card carries no routing.
     expect(routingOf.get('anthropic')).toBeNull();
     // Not connected, and still saying what Connect would do.
-    expect(routingOf.get('groq')?.active).toBe(false);
+    expect(routingOf.get('grok')?.active).toBe(false);
     // A provider that redirects nothing says nothing.
     expect(routingOf.get('github')).toBeNull();
   });

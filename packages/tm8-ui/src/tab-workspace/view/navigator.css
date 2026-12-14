@@ -277,10 +277,6 @@
   left: 0;
 }
 
-/* The current kind's 3×20 brand bar sits flush to the column's left edge. */
-.tws-nav .tws-nav-row[aria-current='true']::before {
-  left: calc(var(--pn-space-2) * -1);
-}
 /* §4: the title truncates first; the count never does. */
 .tws-nav .tws-nav-row .tws-rail-count {
   padding-right: var(--pn-space-1);

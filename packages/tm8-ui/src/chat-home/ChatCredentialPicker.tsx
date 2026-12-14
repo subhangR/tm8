@@ -27,6 +27,7 @@ export function ChatCredentialPicker({ port, spaceId, model, value, onChange, di
     let live = true;
     setCredentials([]);
     setNote(null);
+    if (backendKeyOnly) return;
     const load = () => {
       void portRef.current.credentialOptions?.(spaceId, model).then(
         rows => { if (live) { setCredentials(rows); setNote(null); } },
@@ -36,18 +37,21 @@ export function ChatCredentialPicker({ port, spaceId, model, value, onChange, di
     load();
     window.addEventListener('focus', load);
     return () => { live = false; window.removeEventListener('focus', load); };
-  }, [spaceId, model]);
-  const reason = backendKeyOnly ? 'This model requires your own connected provider key' : undefined;
+  }, [spaceId, model, backendKeyOnly]);
   const options: ComposerSelectOption[] = [
-    { id: 'auto', label: 'Auto', hint: 'Your default → connected login → space default → allowed server login' },
-    { id: 'member', label: 'Mine', hint: 'Use my connected account; refuse if unavailable' },
-    { id: 'space', label: 'Space default', hint: 'Use this space’s default model credential', disabledReason: reason },
-    { id: 'node', label: 'Server', hint: 'Use the server’s account, when policy allows', disabledReason: reason },
-    ...credentials.map(row => ({ id: `space:${row.id}`, label: row.label, group: 'Space credentials', disabledReason: reason })),
+    { id: 'auto', label: 'Auto', hint: backendKeyOnly ? 'Your connected login' : 'Your default → connected login → space default → allowed server login' },
+    { id: 'member', label: 'Mine', hint: 'Always use my connected account' },
   ];
-  // A saved reference remains visible if it is later revoked or unreadable.
-  if (value.credentialId && !credentials.some(row => row.id === value.credentialId)) {
-    options.push({ id: credentialValue(value), label: 'Selected space credential', disabledReason: 'Unavailable or no longer accessible' });
+  if (!backendKeyOnly) {
+    options.push(
+      { id: 'space', label: 'Space default', hint: 'Use this space’s default model credential' },
+      { id: 'node', label: 'Server', hint: 'Use the server’s account, when policy allows' },
+      ...credentials.map(row => ({ id: `space:${row.id}`, label: row.label, group: 'Space credentials' })),
+    );
+    // Keep a saved reference visible if it was later revoked.
+    if (value.credentialId && !credentials.some(row => row.id === value.credentialId)) {
+      options.push({ id: credentialValue(value), label: 'Selected space credential', disabledReason: 'Unavailable or no longer accessible' });
+    }
   }
   if (inline) {
     return (

@@ -81,7 +81,7 @@ describe('what counts as set up', () => {
   });
 
   it('one agent tool is enough — it does not matter which', () => {
-    for (const provider of ['anthropic', 'openai', 'gemini', 'cursor'] as const) {
+    for (const provider of ['anthropic', 'openai', 'antigravity', 'cursor'] as const) {
       const state = credentialSetupState(
         status([connection('anthropic'), connected(provider), connected('github', 'octocat')]),
       );
@@ -113,7 +113,7 @@ describe('an unmeasured provider is neither connected nor a missing step', () =>
 
   it('does NOT count an absent binary as connected', () => {
     const state = credentialSetupState(
-      status([connection('hermes', { status: 'unavailable' }), connected('github', 'octocat')]),
+      status([connection('antigravity', { status: 'unavailable' }), connected('github', 'octocat')]),
     );
     expect(state.agents[0]!.unavailable).toBe(true);
     expect(state.complete).toBe(false);
@@ -276,7 +276,7 @@ describe('the account-menu nudge names what is actually missing', () => {
     const mixed = credentialSetupState(
       status([
         connection('anthropic', { status: 'unavailable' }),
-        connection('hermes', { status: 'unavailable' }),
+        connection('antigravity', { status: 'unavailable' }),
         connection('openai'),
         connected('github', 'octocat'),
       ]),
@@ -288,7 +288,7 @@ describe('the account-menu nudge names what is actually missing', () => {
 
 /* A BACKEND IS NOT A TOOL.
  *
- * Kimi and Groq supply a key to someone else's binary — `claude` and `codex`
+ * Kimi and Grok supply a key to someone else's binary — `claude` and `codex`
  * respectively — and supply no binary of their own. Counting a connected Kimi
  * as "an agent tool is set up" on a node with no `claude` would show a member
  * a green tick and then fail every session they start, which is the exact
@@ -328,25 +328,25 @@ describe('an API-key backend borrows the binary it displaces', () => {
     expect(state.complete).toBe(true);
   });
 
-  it('is judged per backend — Groq borrows codex, not claude', () => {
+  it('is judged per backend — Grok borrows codex, not claude', () => {
     const state = credentialSetupState(
       status([
         connection('anthropic', { status: 'unavailable' }),
         connection('openai'),
         backend('kimi', 'anthropic', 'claude-code'),
-        backend('groq', 'openai', 'codex'),
+        backend('grok', 'openai', 'codex'),
         connected('github', 'octocat'),
       ]),
     );
     const by = new Map(state.agents.map((a) => [a.provider, a]));
     expect(by.get('kimi')?.borrowsMissingBinary).toBe(true);
-    expect(by.get('groq')?.borrowsMissingBinary).toBe(false);
+    expect(by.get('grok')?.borrowsMissingBinary).toBe(false);
     // One working backend is enough, exactly as one working vendor login is.
     expect(state.hasAgent).toBe(true);
   });
 
   /* The nudge branch this created. `agents.every(a => a.unavailable)` can never
-     be true once kimi and groq exist, because their measured binary is `node`
+     be true once kimi and grok exist, because their measured binary is `node`
      and `node` is never absent — so without the second branch the "nothing is
      installed" sentence would silently retire on every node. */
   it('still says nothing is installed when every remaining agent borrows a missing binary', () => {
@@ -355,7 +355,7 @@ describe('an API-key backend borrows the binary it displaces', () => {
         connection('anthropic', { status: 'unavailable' }),
         connection('openai', { status: 'unavailable' }),
         backend('kimi', 'anthropic', 'claude-code'),
-        backend('groq', 'openai', 'codex'),
+        backend('grok', 'openai', 'codex'),
         connected('github', 'octocat'),
       ]),
     );

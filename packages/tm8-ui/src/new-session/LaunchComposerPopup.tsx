@@ -227,7 +227,7 @@ const IN_FULL_REFUSAL =
 
 const TEAMMATES_UNSENT = 'Not sent yet — the node can’t take teammates in a launch’s selection (coming with selection.teammateIds).';
 
-const NO_KEY_WORDS = 'Jev is off — no key. Add your TypeSafe key in Settings → Agent credentials.';
+const NO_KEY_WORDS = 'Jev is off — no key. Add your TypeSafe key in Settings → Agent logins.';
 
 const groupOf = (row: { kind: string }): SpawnSelectionGroup => (
   row.kind === 'memory' ? 'memories' : row.kind === 'skill' ? 'skills' : 'references'
@@ -1042,14 +1042,24 @@ export function LaunchComposerPopup({
     || bind.plugins !== null
     || Object.keys(contextBudgets).length > 0;
 
-  const heading = `${verbLabel ?? 'Run'} configuration`;
+  const activeVerb = verb === (mode ?? 'worker') && verbLabel
+    ? verbLabel
+    : VERBS.find((option) => option.id === verb)?.label;
+  const heading = `${activeVerb ?? 'Run'} configuration`;
 
   /* Portalled out of the trigger's subtree so the scrim covers the whole
      shell — see `useOverlayHost`. */
   if (!overlay.host) return <span ref={overlay.marker} hidden />;
 
   return createPortal(
-    <div className="nsx-popup nsx-popup--card" role="dialog" aria-modal="true" aria-label={heading} data-testid="launch-quick-config">
+    <div
+      className="nsx-popup nsx-popup--card"
+      role="dialog"
+      aria-modal="true"
+      aria-label={heading}
+      aria-description={subject.title}
+      data-testid="launch-quick-config"
+    >
       <LaunchCardV3
         scrim
         onAdvancedOpen={wantPlugins}

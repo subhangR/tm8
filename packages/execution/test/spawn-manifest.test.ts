@@ -54,6 +54,35 @@ function context(overrides: Partial<SpawnContext['teamMember']> = {}): SpawnCont
 
 const base: SpawnRequest = { spaceId: 'space-1', teamMemberId: 'tm-1' };
 
+describe('Antigravity session launch', () => {
+  const launch = (accessMode: NonNullable<SpawnRequest['accessMode']>) => resolveLaunchConfig({
+    ...base, model: 'gemini-4-hydrogen-medium', reasoningEffort: 'xhigh', accessMode,
+  }, context(), {});
+
+  it('routes catalog models to agy and gives its TUI the briefing once', () => {
+    const resolved = launch('safe');
+    expect(resolved.agentTool).toBe('antigravity');
+    expect(agentToolForModel('gemini-2.5-pro')).toBe('gemini');
+    expect(supportsPositionalPrompt(resolved, {})).toBe(true);
+    const command = buildAgentCommand(resolved, {}, { antigravityCwd: '/test/project' });
+    expect(command).toContain("agy '--model' 'gemini-4-hydrogen-xhigh'");
+    expect(command).toContain('"toolPermission":"request-review"');
+    expect(command).toContain('"trustedWorkspaces":["/test/project"]');
+    expect(command).not.toContain('--dangerously-skip-permissions');
+    expect(withAgentPrompt(command, { system: 'System instructions', task: 'The task' }, resolved, {}))
+      .toBe(`${command} --prompt-interactive 'System instructions\n\nThe task'`);
+  });
+
+  it.each([
+    ['auto', "'--sandbox' '--mode' 'auto'"],
+    ['acceptEdits', "'--sandbox' '--mode' 'accept-edits'"],
+    ['plan', "'--sandbox' '--mode' 'plan'"],
+    ['fullAccess', "'--dangerously-skip-permissions'"],
+  ] as const)('maps %s to the vendor permission flags', (mode, flags) => {
+    expect(buildAgentCommand(launch(mode), {})).toContain(flags);
+  });
+});
+
 describe('resolveLaunchConfig', () => {
   it('names the link of the chain that chose the access mode', () => {
     const inherited = { accessMode: 'fullAccess' as const, permissionMode: 'bypassPermissions' as const };
@@ -296,11 +325,13 @@ describe('resolveLaunchConfig', () => {
       anthropic: null,
       openai: null,
       gemini: null,
+      antigravity: null,
       hermes: null,
       cursor: null,
       github: null,
       kimi: null,
       groq: null,
+      grok: null,
     });
 
     expect(resolveLaunchConfig({
@@ -315,11 +346,13 @@ describe('resolveLaunchConfig', () => {
       anthropic: 'node',
       openai: null,
       gemini: 'member',
+      antigravity: null,
       hermes: null,
       cursor: 'node',
       github: 'member',
       kimi: null,
       groq: null,
+      grok: null,
     });
 
     // A new provider-specific choice overrides only its own legacy/global arm.
@@ -331,11 +364,13 @@ describe('resolveLaunchConfig', () => {
       anthropic: 'node',
       openai: 'node',
       gemini: 'node',
+      antigravity: 'node',
       hermes: 'node',
       cursor: 'node',
       github: 'member',
       kimi: 'node',
       groq: 'node',
+      grok: 'node',
     });
 
     // Existing manifests remain inheritable: their one source fans out only
@@ -349,11 +384,13 @@ describe('resolveLaunchConfig', () => {
       anthropic: 'member',
       openai: 'member',
       gemini: 'member',
+      antigravity: 'member',
       hermes: 'member',
       cursor: 'member',
       github: 'node',
       kimi: 'member',
       groq: 'member',
+      grok: 'member',
     });
   });
 
@@ -603,6 +640,23 @@ describe('buildAgentCommand', () => {
       expect(command).toContain(`-c 'model_reasoning_effort="${reasoningEffort}"'`);
     },
   );
+
+  it.each(['grok-4.7', 'grok-4.6'] as const)('keeps %s on the named Responses provider on launch and resume', model => {
+    const resolved = resolveLaunchConfig({ ...base, reasoningEffort: 'xhigh' }, context({ model, agentTool: 'claude-code' }), {});
+    expect(resolved).toMatchObject({ model, agentTool: 'codex' });
+    const command = buildAgentCommand(resolved, {});
+    for (const invocation of [command, withAgentResume(command, 'instructions', resolved, 'native-id', {})]) {
+      expect(invocation).toContain(`--model '${model}'`);
+      expect(invocation).toContain('model_provider="grok"');
+      expect(invocation).toContain('model_providers.grok.base_url="https://api.x.ai/v1"');
+      expect(invocation).toContain('model_providers.grok.env_key="XAI_API_KEY"');
+      expect(invocation).toContain('model_providers.grok.wire_api="responses"');
+      expect(invocation).toContain('model_providers.grok.requires_openai_auth=false');
+      expect(invocation).toContain('model_providers.grok.supports_websockets=false');
+    }
+    expect(buildAgentCommand({ ...resolved, model: 'gpt-6-astra' }, {})).not.toContain('model_providers.grok');
+    expect(() => buildAgentCommand({ ...resolved, reasoningEffort: 'max' }, {})).toThrow(/does not support reasoning effort/);
+  });
 
   // A GPT pick overrides an inherited Claude tool and reaches Codex with its
   // exact id and the catalog's supported effort stops.

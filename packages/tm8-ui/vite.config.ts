@@ -77,7 +77,7 @@ export default defineConfig({
         '/icons/icon-maskable-512.png',
         '/icons/apple-touch-icon-180.png',
         '/favicon.ico',
-        '/tm8-mark.png',
+        '/sadhan.svg',
         '/fonts/HankenGrotesk-400-latin.woff2',
         '/fonts/HankenGrotesk-600-latin.woff2',
       ],

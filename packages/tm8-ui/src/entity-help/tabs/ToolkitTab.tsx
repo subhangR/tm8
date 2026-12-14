@@ -22,7 +22,7 @@ function CommandCard({ row }: { row: CommandDiscovery }) {
   return (
     <article className="eh-cmd" data-testid="toolkit-command" data-command={row.command}>
       <div className="eh-cmd__head">
-        <code className="eh-cmd__path">tm8 {row.command}</code>
+        <code className="eh-cmd__path">sadhan {row.command}</code>
         <span className="eh-cmd__effect" title={`side effect: ${row.sideEffect}`}>
           {row.sideEffect}
         </span>
@@ -49,7 +49,7 @@ function CommandCard({ row }: { row: CommandDiscovery }) {
             </ul>
           ) : null}
           {row.examples.length > 0 ? (
-            <pre className="eh-cmd__examples">{row.examples.map((example) => `tm8 ${example.replace(/^tm8 /, '')}`).join('\n')}</pre>
+            <pre className="eh-cmd__examples">{row.examples.map((example) => `sadhan ${example.replace(/^tm8 /, '')}`).join('\n')}</pre>
           ) : null}
         </div>
       ) : null}
@@ -84,7 +84,7 @@ export function ToolkitTab({ page }: { page: HelpPage }) {
           ) : null}
           {scene.unresolved.length > 0 ? (
             <p className="eh-unresolved" role="note">
-              Not in this build’s catalog: {scene.unresolved.map((path) => `tm8 ${path}`).join(', ')}.
+              Not in this build’s catalog: {scene.unresolved.map((path) => `sadhan ${path}`).join(', ')}.
             </p>
           ) : null}
         </Reveal>

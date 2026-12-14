@@ -245,7 +245,7 @@ describe('the toolkit reads the live catalog', () => {
     const tick = commandByPath('task tick')!;
     const card = within(dialogOf(view)).getByTestId('entity-help-toolkit').querySelector('[data-command="task tick"]')!;
     expect(card.textContent).toContain(tick.summary);
-    expect(card.querySelector('.eh-cmd__syntax')?.textContent).toBe(`tm8 ${tick.syntax.replace(/^tm8 /, '')}`);
+    expect(card.querySelector('.eh-cmd__syntax')?.textContent).toBe(`sadhan ${tick.syntax.replace(/^tm8 /, '')}`);
   });
 
   /**
@@ -270,7 +270,7 @@ describe('the toolkit reads the live catalog', () => {
       for (const path of scene.commands) if (!paths.has(path)) problems.push(`${where}/${scene.title}: unknown command ${path}`);
       for (const line of scene.demo ?? []) {
         if (line.startsWith('#')) continue;
-        if (!line.startsWith('tm8 ') || !knownPath(line.slice(4))) problems.push(`${where}/${scene.title}: demo line is not a known tm8 command: ${line}`);
+        if (!line.startsWith('sadhan ') || !knownPath(line.slice('sadhan '.length))) problems.push(`${where}/${scene.title}: demo line is not a known sadhan command: ${line}`);
       }
     }
     const relations = kindBound ? relationsOf(module.kind) : null;
@@ -317,7 +317,7 @@ describe('the toolkit reads the live catalog', () => {
         intro: null,
         nouns: ['no-such-noun'],
         commands: ['task no-such-verb'],
-        scenes: [{ title: 'x', narrative: null, commands: ['entity get'], demo: ['tm8 nothing here', 'ls -la'] }],
+        scenes: [{ title: 'x', narrative: null, commands: ['entity get'], demo: ['sadhan nothing here', 'ls -la'] }],
       },
       constellation: { intro: null, notes: { no_such_edge: 'x', 'assigned_to:incoming': 'x' }, spotlight: ['loop', 'c:nope'] },
     };
@@ -333,7 +333,7 @@ describe('motion', () => {
     try {
       const rich = render(
         <MotionProvider reduced={false}>
-          <TypedTerminal lines={['# hi', 'tm8 entity context <id>']} speed={1} lineGap={1} delay={1} />
+          <TypedTerminal lines={['# hi', 'sadhan entity context <id>']} speed={1} lineGap={1} delay={1} />
         </MotionProvider>,
       );
       const richScreen = rich.container.querySelector('.eh-term__screen')!;
@@ -343,17 +343,17 @@ describe('motion', () => {
         vi.advanceTimersByTime(200);
       });
       expect(rich.container.querySelector('.eh-term')?.getAttribute('data-typed')).toBe('complete');
-      expect(richScreen.textContent).toContain('tm8 entity context <id>');
+      expect(richScreen.textContent).toContain('sadhan entity context <id>');
       /* The screen reader copy was whole from the first frame. */
-      expect(rich.container.querySelector('.eh-sr-only')?.textContent).toBe('# hi\ntm8 entity context <id>');
+      expect(rich.container.querySelector('.eh-sr-only')?.textContent).toBe('# hi\nsadhan entity context <id>');
 
       const still = render(
         <MotionProvider reduced>
-          <TypedTerminal lines={['tm8 entity get <id>']} />
+          <TypedTerminal lines={['sadhan entity get <id>']} />
         </MotionProvider>,
       );
       expect(still.container.querySelector('.eh-term')?.getAttribute('data-typed')).toBe('complete');
-      expect(still.container.querySelector('.eh-term__screen')?.textContent).toContain('tm8 entity get <id>');
+      expect(still.container.querySelector('.eh-term__screen')?.textContent).toContain('sadhan entity get <id>');
       expect(still.container.querySelector('.eh-term__replay')).toBeNull();
     } finally {
       vi.useRealTimers();

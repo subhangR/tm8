@@ -373,8 +373,9 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
   return {
     // -- reads ---------------------------------------------------------------
 
-    identity(): Promise<IdentityView> {
-      return http.call<IdentityView>('identity.get');
+    identity(options?: { includeContacts?: boolean }): Promise<IdentityView> {
+      return http.call<IdentityView>('identity.get',
+        options?.includeContacts ? { query: { includeContacts: 'true' } } : undefined);
     },
 
     /**

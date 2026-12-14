@@ -31,6 +31,7 @@
  * settings CARD is drawn with and had just gained `flex: 1` and a 1080px
  * `max-width` underneath this section. `models.css` carries the measurements.
  */
+import { SettingInfo } from './SettingInfo';
 import { useCallback, useMemo, useState } from 'react';
 import {
   KNOWN_AGENT_TOOLS,
@@ -65,6 +66,12 @@ export function ModelsSection({ nodeKey, heading }: ModelsSectionProps) {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
 
+  const [query, setQuery] = useState('');
+  const [hiddenOnly, setHiddenOnly] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const search = query.toLowerCase().trim();
+
   void tick;
   const all = modelCatalog(nodeKey, true);
   const changes = localChangeCount(nodeKey);
@@ -86,13 +93,24 @@ export function ModelsSection({ nodeKey, heading }: ModelsSectionProps) {
    */
   const groups = useMemo(() => {
     const known = new Set<string>(KNOWN_AGENT_TOOLS);
+    // A model may use another vendor's CLI as transport. Name its actual
+    // inference service in the list so members know which login it uses.
+    const services = [
+      { provider: 'grok', label: 'Grok · xAI' },
+      { provider: 'moonshot', label: 'Kimi · Moonshot AI' },
+    ];
+    const separate = (entry: CatalogModel) => entry.builtIn && services.some((s) => s.provider === entry.provider);
     const out: { tool: string; label: string; rows: CatalogModel[]; unknown: boolean }[] =
       KNOWN_AGENT_TOOLS.map((tool) => ({
         tool,
         label: agentTool(tool)?.label ?? tool,
-        rows: all.filter((entry) => entry.agentTool === tool),
+        rows: all.filter((entry) => entry.agentTool === tool && !separate(entry)),
         unknown: false,
       }));
+    for (const { provider, label } of services) {
+      const rows = all.filter((entry) => entry.builtIn && entry.provider === provider);
+      if (rows.length) out.push({ tool: provider, label, rows, unknown: false });
+    }
     const seen = new Set<string>();
     for (const entry of all) {
       if (known.has(entry.agentTool) || seen.has(entry.agentTool)) continue;
@@ -106,6 +124,12 @@ export function ModelsSection({ nodeKey, heading }: ModelsSectionProps) {
     }
     return out;
   }, [all]);
+
+  const matches = groups.map(group => ({
+    ...group,
+    rows: group.rows.filter(entry => (!hiddenOnly || isModelHidden(nodeKey, entry.model)) &&
+      [group.label, entry.provider, entry.label, entry.model].some(value => value.toLowerCase().includes(search))),
+  })).filter(group => group.rows.length > 0);
 
   const rowProps = (entry: CatalogModel) => ({
     entry,
@@ -146,42 +170,59 @@ export function ModelsSection({ nodeKey, heading }: ModelsSectionProps) {
               refresh();
             }}
           >
-            {`reset all (${changes})`}
+            {`Reset all (${changes})`}
           </button>
         ) : null
       }
     >
-      {/* THE SCOPE, FIRST AND PLAINLY. */}
       <div className="set-models__scope" data-testid="models-scope">
-        <span className="set-models__scope-head">Stored in this browser</span>
-        <p className="set-models__scope-body">
-          These models are stored in THIS BROWSER. They change what the launch picker offers here —
-          they are not shared with your teammates, your other devices, or the CLI, and clearing site
-          data removes them. The built-in list ships with the node.
-        </p>
-        <div className="set-models__node" data-testid="models-node">
-          <span>catalog for node</span>
-          <span className="set-models__node-key">{nodeKey || LOCAL_NODE}</span>
-          {nodeKey !== LOCAL_NODE ? (
-            <>
-              <span className="set-models__node-dot">·</span>
-              <span>a named server — not this browser&rsquo;s own node</span>
-            </>
-          ) : null}
-          <span className="set-models__node-dot">·</span>
-          <span data-testid="models-change-count">
-            {changes === 0 ? 'no local changes' : `${changes} local change${changes === 1 ? '' : 's'}`}
-          </span>
+        <div>
+          <strong>Stored in this browser</strong>
+          <SettingInfo label="About model storage">
+            These changes are not shared. Clearing site data removes them. Hide a built-in model to remove it
+            from the picker, or reset it to bring it back.
+          </SettingInfo>
+          <div className="set-models__node" data-testid="models-node">
+            {nodeKey && nodeKey !== LOCAL_NODE ? 'Catalog for named server ' : 'Catalog for '}
+            <strong>{nodeKey || LOCAL_NODE}</strong>
+            {' · '}
+            <span data-testid="models-change-count">
+              {changes === 0 ? 'no local changes' : `${changes} local change${changes === 1 ? '' : 's'}`}
+            </span>
+          </div>
         </div>
+        <button className="set-models__new" type="button" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          {adding ? 'Close' : '+ Add a custom model'}
+        </button>
       </div>
+      <div hidden={!adding}>
+        <AddModelForm onAdd={input => {
+          const result = addCustomModel(nodeKey, input);
+          act(result);
+          if (result !== null) return false;
+          setQuery('');
+          setHiddenOnly(false);
+          setAdding(false);
+          setExpanded(prev => [...new Set([...prev, input.agentTool])]);
+          return true;
+        }} />
+      </div>
+      {all.length > 0 && (
+        <div className="set-models__toolbar">
+          <input className="set-field" type="search" aria-label="Search models" placeholder="Search by provider, model or ID"
+            value={query} onChange={event => setQuery(event.currentTarget.value)} />
+          <label>
+            <input type="checkbox" aria-label="Hidden only" checked={hiddenOnly} onChange={event => setHiddenOnly(event.currentTarget.checked)} />
+            Hidden only
+          </label>
+        </div>
+      )}
 
       {refusal ? (
         <p className="set-models__refusal" role="alert" data-testid="models-refusal">
           {refusal}
         </p>
       ) : null}
-
-      <AddModelForm onAdd={(input) => act(addCustomModel(nodeKey, input))} />
 
       {all.length === 0 ? (
         <SectionAbsent
@@ -190,32 +231,39 @@ export function ModelsSection({ nodeKey, heading }: ModelsSectionProps) {
           why="the built-in catalog is empty and this browser has added none — the launch picker will have nothing to offer until a model is added above"
         />
       ) : (
-        groups.map((group) => (
-          <section
+        matches.length === 0 ? (
+          <p className="set-models__group-why" role="status">
+            {hiddenOnly && !search ? 'No hidden models.' : 'No matching models.'}
+          </p>
+        ) : matches.map(group => (
+          <details
             key={group.tool}
             className="set-models__group"
+            open={!!search || hiddenOnly || expanded.includes(group.tool)}
+            onToggle={event => {
+              if (search || hiddenOnly) return;
+              const isOpen = event.currentTarget.open;
+              setExpanded(prev => prev.includes(group.tool) === isOpen ? prev :
+                isOpen ? [...prev, group.tool] : prev.filter(key => key !== group.tool));
+            }}
             data-testid={`models-group-${group.tool}`}
           >
-            <div className="set-models__group-head">
-              <span className="set-eyebrow">{group.label}</span>
+            <summary className="set-models__group-head">
+              <span>{group.label}</span>
               <span className="set-models__count">
                 {group.rows.length === 1 ? '1 model' : `${group.rows.length} models`}
               </span>
-            </div>
-            {group.unknown ? (
+              <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none">
+                <path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </summary>
+            {group.unknown && (
               <p className="set-models__group-why">
-                This UI does not know how to build a launch command for {group.tool}; the node may
-                still accept it.
+                This UI does not know how to build a launch command for {group.tool}. The node may still accept it.
               </p>
-            ) : null}
-            {group.rows.length === 0 ? (
-              <p className="set-models__group-why" data-testid={`models-empty-${group.tool}`}>
-                No models are offered for this tool. Add one above, or reset a hidden built-in.
-              </p>
-            ) : (
-              group.rows.map((entry) => <ModelRow key={entry.model} {...rowProps(entry)} />)
             )}
-          </section>
+            {group.rows.map(entry => <ModelRow key={entry.model} {...rowProps(entry)} />)}
+          </details>
         ))
       )}
     </SectionFrame>
@@ -290,9 +338,11 @@ function ModelRow({
       data-hidden={hidden ? 'true' : undefined}
     >
       <div className="set-models__ident">
-        <span className="set-models__label">{entry.label}</span>
+        <div className="set-models__name">
+          <span className="set-models__label">{entry.label}</span>
+          {entry.note && <SettingInfo label={`About ${entry.label}`}>{entry.note}</SettingInfo>}
+        </div>
         <span className="set-models__id">{entry.model}</span>
-        {entry.note ? <span className="set-models__note">{entry.note}</span> : null}
       </div>
       <div className="set-models__marks">
         {entry.builtIn ? null : <span className="set-chip set-chip--sm">custom</span>}
@@ -301,11 +351,11 @@ function ModelRow({
       </div>
       <div className="set-models__acts">
         <button type="button" className="set-ghost" onClick={onEdit} aria-label={`Edit ${entry.label}`}>
-          edit
+          Edit
         </button>
         {hidden || entry.overridden ? (
           <button type="button" className="set-ghost" onClick={onReset} aria-label={`Reset ${entry.label}`}>
-            reset
+            Reset
           </button>
         ) : null}
         {hidden ? null : (
@@ -322,7 +372,7 @@ function ModelRow({
                 : 'Deletes it from this browser.'
             }
           >
-            {entry.builtIn ? 'hide' : 'delete'}
+            {entry.builtIn ? 'Hide' : 'Delete'}
           </button>
         )}
       </div>
@@ -333,7 +383,7 @@ function ModelRow({
 function AddModelForm({
   onAdd,
 }: {
-  onAdd: (input: { model: string; label: string; agentTool: string; note?: string }) => void;
+  onAdd: (input: { model: string; label: string; agentTool: string; note?: string }) => boolean;
 }) {
   const [model, setModel] = useState('');
   const [label, setLabel] = useState('');
@@ -387,7 +437,7 @@ function AddModelForm({
           className="set-add set-models__add-submit"
           data-testid="models-add-submit"
           onClick={() => {
-            onAdd({ model, label, agentTool: tool });
+            if (!onAdd({ model, label, agentTool: tool })) return;
             setModel('');
             setLabel('');
           }}
@@ -396,8 +446,7 @@ function AddModelForm({
         </button>
       </div>
       <p className="set-models__add-hint">
-        The id is the string passed to the agent CLI; the picker shows the label. Adding a model
-        here does not check that the node can run it.
+        Use the exact ID your agent accepts. Adding a model doesn’t verify availability.
       </p>
     </div>
   );

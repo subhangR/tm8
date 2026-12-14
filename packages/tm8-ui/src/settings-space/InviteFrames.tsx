@@ -315,8 +315,7 @@ export function InvitesPanel({
               brass. The working state looked worse than the refused one. */}
           <div className="set-invites__submit">
             <span className="set-invites__caution">
-              anyone holding the link can join as {role} until it is used up or revoked — send it the
-              way you would send a password
+              Anyone with this link can join as {role}. Share it privately.
             </span>
             <span className="set-invites__go">
               {onCreate ? (
@@ -357,7 +356,7 @@ export function InvitesPanel({
           <span className="set-invites__lockedHead">The invite list has not been read.</span>
           <span className="set-invites__lockedWhy">
             this is an unread, not a measured empty — listing invites needs admin in this space. Ask
-            an admin or the owner to list them, or run <code>tm8 space invite list</code> with an
+            an admin or the owner to list them, or run <code>sadhan space invite list</code> with an
             account that has it.
           </span>
         </div>
@@ -367,7 +366,7 @@ export function InvitesPanel({
             <div className="set-invites__empty" data-testid="invites-none-active">
               <span className="set-absent__head">No live invitations.</span>
               <span className="set-absent__why">
-                the list was read and carries none — create one above to invite somebody
+                Create a link to invite someone to this space.
               </span>
             </div>
           ) : live.length === 0 ? (
@@ -376,7 +375,7 @@ export function InvitesPanel({
             <div className="set-invites__empty" data-testid="invites-none-live">
               <span className="set-absent__head">No live invitations.</span>
               <span className="set-absent__why">
-                every invitation this space has minted is used up or revoked — create one above
+                All invitations have been used up or revoked.
               </span>
             </div>
           ) : (

@@ -110,11 +110,14 @@ export function mergeChatTurnFrame(
 
   const turn = turns[index]!;
   if (frame.type === 'chat.turn.delta') {
-    if (turn.parts.some((part) => part.seq === frame.seq)) return detail;
-    turns[index] = {
-      ...turn,
-      parts: [...turn.parts, { ...frame.part, seq: frame.seq }].sort((a, b) => a.seq - b.seq),
-    };
+    // The usual socket path is ordered. Only replay and gap recovery need
+    // duplicate detection and sorting.
+    const last = turn.parts[turn.parts.length - 1];
+    const append = !last || frame.seq > last.seq;
+    if (!append && turn.parts.some((part) => part.seq === frame.seq)) return detail;
+    const parts = [...turn.parts, { ...frame.part, seq: frame.seq }];
+    if (!append) parts.sort((a, b) => a.seq - b.seq);
+    turns[index] = { ...turn, parts };
     return {
       ...detail,
       summary: { ...detail.summary, state: 'streaming' },

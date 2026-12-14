@@ -73,10 +73,11 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  min-height: 32px;
-  padding: 4px 12px;
+  min-height: 36px;
+  padding: 8px 12px;
+  background: var(--pn-surface);
   border-bottom: 1px solid var(--pn-line);
-  font-size: 11.5px;
+  font: 12px/1.5 var(--pn-ui);
   color: var(--pn-ink-2);
 }
 
@@ -127,8 +128,12 @@
   color: var(--pn-ink);
 }
 
+.cv2-root .de-title:focus-visible {
+  box-shadow: 0 2px var(--pn-info);
+}
+
 .cv2-root .de-title::placeholder {
-  color: var(--pn-ink-4);
+  color: var(--pn-ink-3);
 }
 
 /* --- Write ⇄ Preview (F1b line 82-85) -------------------------------------
@@ -148,10 +153,9 @@
   border: 0;
   background: none;
   cursor: pointer;
-  font-family: var(--pn-mono);
-  font-size: 9.5px;
-  padding: 3px 10px;
-  color: var(--pn-ink-3);
+  font: 12px/1.5 var(--pn-ui);
+  padding: 6px 12px;
+  color: var(--pn-ink-2);
 }
 
 .cv2-root .de-stance__opt + .de-stance__opt {
@@ -163,8 +167,8 @@
 }
 
 .cv2-root .de-stance__opt[aria-pressed='true'] {
-  background: var(--pn-active);
-  color: var(--pn-ink);
+  background: var(--pn-info-soft);
+  color: var(--pn-info);
   font-weight: 600;
 }
 
@@ -174,11 +178,9 @@
 .cv2-root .de-btn {
   appearance: none;
   cursor: pointer;
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  border-radius: 6px;
-  padding: 2px 9px;
+  font: 600 12px/1.5 var(--pn-ui);
+  border-radius: 8px;
+  padding: 5px 10px;
   flex: none;
 }
 
@@ -206,6 +208,17 @@
   height: 36px;
 }
 
+.cv2-root .rs-bar .de-btn--icon:first-child,
+.cv2-root .rs-bar--slotted .de-btn.de-btn--primary {
+  background: var(--pn-info-soft);
+  color: var(--pn-info);
+}
+
+.cv2-root :is(.de-btn, .de-stance__opt):focus-visible {
+  outline: 2px solid var(--pn-ink);
+  outline-offset: -2px;
+}
+
 .cv2-root .de-btn--quiet {
   color: var(--pn-ink-2);
   background: var(--pn-card);
@@ -217,13 +230,13 @@
 }
 
 .cv2-root .de-btn--primary {
-  color: var(--pn-brand-2);
-  background: var(--pn-brand-soft);
-  border: 1px solid rgba(var(--pn-brand-rgb), 0.35);
+  color: var(--pn-card);
+  background: var(--pn-info);
+  border: 1px solid transparent;
 }
 
 .cv2-root .de-btn--primary:hover:not(:disabled) {
-  background: rgba(var(--pn-brand-rgb), 0.2);
+  background: color-mix(in srgb, var(--pn-info) 85%, var(--pn-ink));
 }
 
 /* Nothing staged. Not a refusal — so not the disabled-with-reason treatment —
@@ -803,6 +816,10 @@
   padding: 12px;
   outline: none;
   box-sizing: border-box;
+}
+
+.cv2-root[data-shell='mobile'] .de-rich__doc.rd-md {
+  font-size: 16px;
 }
 
 .cv2-root .de-rich__doc p.is-editor-empty:first-child::before {

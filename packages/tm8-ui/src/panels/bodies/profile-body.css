@@ -604,3 +604,53 @@
 .cv2-root .pn-membership__option:hover {
   background: var(--pn-hover, rgba(127, 127, 127, 0.12));
 }
+
+/* Profile pages share a readable column with the file viewer. The tab panel
+   remains the scroll owner, even when it sits in a narrow split view. */
+.cv2-root .pn-body:is(.pn-profile,.pn-file) {
+  padding: clamp(14px, 2.6vw, 32px);
+  gap: 16px;
+}
+.cv2-root .pn-body:is(.pn-profile,.pn-file) > * {
+  flex: none;
+  width: min(100%, 820px);
+  align-self: center;
+  box-sizing: border-box;
+  min-width: 0;
+}
+.cv2-root .pn-profile__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  padding: 16px;
+  gap: 16px;
+  border-radius: 12px;
+  background: var(--pn-surface);
+}
+.cv2-root .pn-profile__cell-key { display: block; margin-bottom: 4px; font: 500 12px/1.5 var(--pn-ui); }
+.cv2-root .pn-profile__cell-value, .cv2-root .pn-profile__cell-value .pn-profile__mono {
+  font: 500 13px/1.5 var(--pn-ui); overflow-wrap: anywhere; color: var(--pn-ink);
+}
+.cv2-root .pn-profile__livework { flex-wrap: wrap; padding: 12px 0; border: none; }
+.cv2-root .pn-profile__fold, .cv2-root .pn-file > .pn-section {
+  border: 1px solid var(--pn-line-2);
+  border-radius: 12px;
+  padding: 0 16px;
+}
+.cv2-root .pn-profile__fold summary {
+  padding: 15px 0;
+  font: 600 14px/1.4 var(--pn-ui);
+  text-transform: lowercase;
+  cursor: pointer;
+}
+.cv2-root .pn-profile__fold summary::first-letter { text-transform: uppercase; }
+.cv2-root .pn-profile__fold summary::marker { color: var(--pn-ink-3); }
+.cv2-root .pn-profile__fold .pn-profile__block { padding-bottom: 14px; }
+.cv2-root .pn-file > .pn-section { padding-block: 16px; gap: 12px; }
+.cv2-root .pn-file .pn-preview { align-items: center; gap: 12px; }
+.cv2-root .pn-file .pn-preview__box { border: none; background: var(--pn-surface); min-height: 144px; }
+.cv2-root .pn-file .pn-preview__label { font: 13px/1.5 var(--pn-ui); color: var(--pn-ink-2); }
+.cv2-root .pn-file .pn-preview .pn-btn { min-height: 36px; padding-inline: 14px; align-self: end; }
+.cv2-root .pn-file .kit-eyebrow, .cv2-root .pn-profile .sk-equip__head .kit-eyebrow {
+  font: 600 14px/1.4 var(--pn-ui); letter-spacing: normal; color: var(--pn-ink); text-transform: lowercase;
+}
+.cv2-root .pn-file .kit-eyebrow::first-letter,
+.cv2-root .pn-profile .sk-equip__head .kit-eyebrow::first-letter { text-transform: uppercase; }

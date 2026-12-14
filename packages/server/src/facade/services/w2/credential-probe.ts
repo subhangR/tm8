@@ -57,11 +57,16 @@ import { homedir, userInfo } from 'node:os';
 import { readFile } from 'node:fs/promises';
 
 import {
+  ANTIGRAVITY_BINARY,
+  ANTIGRAVITY_INSTALL,
+  ANTIGRAVITY_STATUS_ARGS,
+  ANTIGRAVITY_TOKEN_FILE,
   API_KEY_FILENAME,
   API_KEY_PROVIDER_DISPLAY_NAME,
   API_KEY_PROVIDER_VERIFY_URL,
   composeCredentialEnv,
   CREDENTIAL_LOGIN_COMMANDS,
+  hasAntigravityToken,
   isApiKeyCredentialProvider,
   type ApiKeyCredentialProvider,
   type CredentialProvider,
@@ -85,25 +90,30 @@ const CREDENTIAL_PROBE_SPECS = {
     command: ['claude', 'auth', 'status'],
     credentialFile: null,
     install:
-      'Install Claude Code with `npm install -g @anthropic-ai/claude-code`, then make its bin directory available to tm8.',
+      'Install Claude Code with `npm install -g @anthropic-ai/claude-code`, then make its bin directory available to sadhan.',
   },
   openai: {
     command: ['codex', 'login', 'status'],
     credentialFile: null,
     install:
-      'Install Codex with `npm install -g @openai/codex`, then make its bin directory available to tm8.',
+      'Install Codex with `npm install -g @openai/codex`, then make its bin directory available to sadhan.',
   },
   github: {
     command: ['gh', 'auth', 'status'],
     credentialFile: null,
     install:
-      'Install GitHub CLI with your operating system package manager, then make `gh` available to tm8.',
+      'Install GitHub CLI with your operating system package manager, then make `gh` available to sadhan.',
   },
   gemini: {
     command: null,
     credentialFile: ['.gemini', 'oauth_creds.json'],
     install:
-      'Install Gemini CLI with `npm install -g @google/gemini-cli`, then make its bin directory available to tm8.',
+      'Install Gemini CLI with `npm install -g @google/gemini-cli`, then make its bin directory available to sadhan.',
+  },
+  antigravity: {
+    command: [ANTIGRAVITY_BINARY, ...ANTIGRAVITY_STATUS_ARGS],
+    credentialFile: ANTIGRAVITY_TOKEN_FILE,
+    install: ANTIGRAVITY_INSTALL,
   },
   hermes: {
     command: null,
@@ -112,13 +122,13 @@ const CREDENTIAL_PROBE_SPECS = {
     // a guessed status verb this is independently verifiable without running
     // the absent CLI, and gives the operator an actionable installation path.
     install:
-      'Install Hermes Agent from https://hermes-agent.nousresearch.com/docs/getting-started/quickstart/ and make its `hermes` binary available to tm8.',
+      'Install Hermes Agent from https://hermes-agent.nousresearch.com/docs/getting-started/quickstart/ and make its `hermes` binary available to sadhan.',
   },
   cursor: {
     command: ['cursor-agent', 'status', '--format', 'json'],
     credentialFile: ['.cursor', 'cli-config.json'],
     install:
-      'Install Cursor Agent with `curl https://cursor.com/install -fsS | bash`, then make its `cursor-agent` binary available to tm8.',
+      'Install Cursor Agent with `curl https://cursor.com/install -fsS | bash`, then make its `cursor-agent` binary available to sadhan.',
   },
   // THE API-KEY PROVIDERS. `command: null` for the same reason as Gemini — no
   // vendor status verb exists — but the resemblance ends there, and the
@@ -141,13 +151,18 @@ const CREDENTIAL_PROBE_SPECS = {
     command: null,
     credentialFile: ['kimi', 'api-key'],
     install:
-      "Kimi needs no vendor CLI — tm8 stores the API key itself. This message means tm8's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
+      "Kimi needs no vendor CLI — sadhan stores the API key itself. This message means sadhan's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
   },
   groq: {
     command: null,
     credentialFile: ['groq', 'api-key'],
     install:
-      "Groq needs no vendor CLI — tm8 stores the API key itself. This message means tm8's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
+      "Groq needs no vendor CLI — sadhan stores the API key itself. This message means sadhan's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
+  },
+  grok: {
+    command: null,
+    credentialFile: ['grok', API_KEY_FILENAME],
+    install: 'Grok uses the sadhan key prompt. Make Node available on the login terminal PATH.',
   },
 } as const satisfies Record<
   CredentialProvider,
@@ -369,7 +384,7 @@ export function measureCredentialBinary(input: {
   return measureCredentialBinaryInEnv({
     provider: input.provider,
     env,
-    cwd: input.homeDir,
+    cwd: env['HOME'] ?? input.homeDir,
     ...(input.resolveBinary ? { resolveBinary: input.resolveBinary } : {}),
   });
 }
@@ -761,6 +776,7 @@ async function readApiKeyProbe(
     const response = await fetch(API_KEY_PROVIDER_VERIFY_URL[provider], {
       method: 'GET',
       headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+      redirect: 'error',
       signal: controller.signal,
     });
 
@@ -931,7 +947,8 @@ function readCursorProbe(outcome: CommandOutcome): ProbeResult {
  */
 export async function runCredentialProbe(input: RunCredentialProbeInput): Promise<ProbeResult> {
   const run = input.run ?? execFileRunner;
-  const { provider, env, cwd } = input;
+  const { provider, env } = input;
+  const cwd = provider === 'antigravity' ? env['HOME'] ?? input.cwd : input.cwd;
 
   if (provider === 'github') assertNoGitHubTokenEnv(env);
 
@@ -954,6 +971,17 @@ export async function runCredentialProbe(input: RunCredentialProbeInput): Promis
 
   if (isApiKeyCredentialProvider(provider)) return readApiKeyProbe(provider, env);
   if (provider === 'gemini') return readGeminiProbe(env);
+  if (provider === 'antigravity') {
+    if (!env['HOME'] || !(await hasAntigravityToken(env['HOME']))) {
+      return negativeProbe(provider, 'stale', 'No OAuth login was saved in the isolated Antigravity profile.');
+    }
+    const outcome = await run([binary.resolvedPath ?? ANTIGRAVITY_BINARY, ...ANTIGRAVITY_STATUS_ARGS], { env, cwd });
+    if (outcome.exitCode !== 0) {
+      return negativeProbe(provider, 'stale', 'Antigravity did not verify the saved Google login. Reconnect it and try again.');
+    }
+    const email = outcome.stdout.match(/^\s*(?:signed|logged) in as:?\s+([^\s@]+@[^\s@]+)\s*$/im)?.[1] ?? null;
+    return { provider, connected: true, status: 'active', login: email, authMethod: 'oauth', detail: null };
+  }
   if (provider === 'hermes') {
     return negativeProbe(
       provider,

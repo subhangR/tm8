@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { CollabError } from '@tm8/contract';
-import { applyAgentCredentialEnv, harnessFailure, type AgentCredentialHome } from '@tm8/execution';
+import { ANTIGRAVITY_TOKEN_FILE, applyAgentCredentialEnv, harnessFailure, type AgentCredentialHome } from '@tm8/execution';
 import {
   createChatCredentialResolver, type ChatCredentialBinding,
   type ChatCredentialResolverOptions, type ResolvedChatCredential,
@@ -63,12 +63,18 @@ export class ChatLaunchDirectory {
     } catch (error) { await anchor.close(); throw error; }
   }
 
-  async write(name: string, value: string): Promise<string> {
-    if (this.released || !/^[A-Za-z0-9_.-]{1,128}$/.test(name) || name.includes('..') || name === '.') {
+  async write(name: string, value: string, subdirs: readonly string[] = []): Promise<string> {
+    if (this.released || [...subdirs, name].some(part => !/^[A-Za-z0-9_.-]{1,128}$/.test(part)
+      || part.includes('..') || part === '.')) {
       throw new CollabError('invalid_input', 'Invalid private launch file');
     }
     await this.assertOwned();
-    const path = join(this.path, name);
+    let dir = this.path;
+    for (const part of subdirs) {
+      dir = join(dir, part);
+      await privateDirectory(dir);
+    }
+    const path = join(dir, name);
     const handle = await open(path, 'wx', 0o600);
     try { await handle.writeFile(value); await handle.sync(); }
     finally { await handle.close(); }
@@ -176,12 +182,23 @@ export function createChatCredentialPreparation(options: ChatCredentialResolverO
         // Reuse vendor filenames only, never history/settings/plugins from an account home.
         const provider = selected.binding.route.nativeProvider;
         const home = selected.credentialHome;
-        const key = home?.space?.apiKey ?? home?.apiKey
+        const key = provider === 'antigravity' ? undefined : home?.space?.apiKey ?? home?.apiKey
           ?? (selected.binding.source === 'node'
             ? selected.env[provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'] : undefined);
-        if (key) {
+        if (provider === 'antigravity') {
+          stage = 'snapshot';
+          if (!home || home.provider !== provider || home.space) throw new Error('Missing member Antigravity profile');
+          const [gemini, cli, filename] = ANTIGRAVITY_TOKEN_FILE;
+          const sourceConfig = join(await realpath(home.configDir), gemini, cli);
+          if (await realpath(sourceConfig) !== sourceConfig) throw new Error('Unsafe Antigravity credential path');
+          const material = await readAuthFile(sourceConfig, filename);
+          await directory.write(filename, material, [gemini, cli]);
+        } else if (key) {
           if (provider === 'openai') {
-            await directory.write('auth.json', JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: key }));
+            // The named Grok provider consumes XAI_API_KEY directly from its child environment.
+            if (home?.provider !== 'grok') {
+              await directory.write('auth.json', JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: key }));
+            }
           } else {
             await directory.write('.claude.json', JSON.stringify({ hasCompletedOnboarding: true,
               customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] } }));

@@ -132,7 +132,7 @@ const CONTAINER = phrase('container', 'Working in a container', 'Worked in a con
 const FORM = phrase('form', 'Creating a form', 'Created a form', (n) => `Created ${n} forms`);
 const PRESENTATION = phrase('present', 'Preparing a presentation', 'Prepared a presentation', (n) => `Prepared ${n} presentations`);
 const OVERVIEW = phrase('overview', 'Reading the space overview', 'Read the space overview', (n) => `Read the space overview ${n} times`);
-const GUIDE = phrase('guide', 'Looking up what tm8 can do', 'Looked up what tm8 can do', (n) => `Looked up what tm8 can do ${n} times`);
+const GUIDE = phrase('guide', 'Looking up what sadhan can do', 'Looked up what sadhan can do', (n) => `Looked up what sadhan can do ${n} times`);
 /** D6: anything unclassified. Never the tool's name. */
 const OTHER = phrase('other', 'Working', 'Did a step', (n) => `Did ${n} steps`);
 

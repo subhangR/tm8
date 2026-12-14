@@ -10,6 +10,7 @@ import { useDismissable } from '../useDismissable';
 import { isDarkSurface, reportShownSurface, useShownSurface } from './sessionSurfaceShown';
 import { SessionLaunching, useSessionLaunching } from './SessionLaunching';
 import type { BootingSession } from '../../launch-handoff';
+import './work-session-content.css';
 import './work-session-content-phone.css';
 
 const PREFERENCE_PREFIX = 'tm8:work-session-surface:v1';
@@ -351,25 +352,28 @@ export function WorkSessionContent({
   const tabSurfaces = inStrip ? surfaces.filter((s) => STRIP_PINNED.includes(s)) : surfaces;
   const moreSurfaces = inStrip ? surfaces.filter((s) => !STRIP_PINNED.includes(s)) : [];
 
-  // Roving tabindex over the surface list — the arrow keys walk whatever chips
-  // are shown rather than a hardcoded pair.
+  // Include the overflow trigger in the same keyboard path as the visible
+  // tabs. Focusing it leaves the pane intact until a menu item is chosen.
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const current = event.currentTarget.dataset.surface as ContentSurface;
-    const index = tabSurfaces.indexOf(current);
-    if (index === -1) return;
-    let next: ContentSurface | null = null;
-    if (event.key === 'ArrowLeft') {
-      next = tabSurfaces[(index - 1 + tabSurfaces.length) % tabSurfaces.length] ?? null;
-    } else if (event.key === 'ArrowRight') {
-      next = tabSurfaces[(index + 1) % tabSurfaces.length] ?? null;
+    const list = event.currentTarget.closest('[role="tablist"]');
+    if (!list) return;
+    const items = [...list.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const index = items.indexOf(event.currentTarget);
+    let target: HTMLButtonElement | undefined;
+    if (event.key === 'ArrowLeft' || (inStrip && event.key === 'ArrowUp')) {
+      target = items[(index - 1 + items.length) % items.length];
+    } else if (event.key === 'ArrowRight' || (inStrip && event.key === 'ArrowDown')) {
+      target = items[(index + 1) % items.length];
     } else if (event.key === 'Home') {
-      next = tabSurfaces[0] ?? null;
+      target = items[0];
     } else if (event.key === 'End') {
-      next = tabSurfaces[tabSurfaces.length - 1] ?? null;
+      target = items[items.length - 1];
     }
-    if (!next) return;
+    if (!target) return;
     event.preventDefault();
-    select(next, true);
+    const next = target.dataset.surface as ContentSurface | undefined;
+    if (next) select(next, true);
+    else target.focus();
   };
 
   const tabId = (s: ContentSurface) => `${id}-${s}-tab`;
@@ -441,11 +445,17 @@ export function WorkSessionContent({
       /* The name goes on the BUTTON, not on the svg: the mark is decorative
          shorthand, so `getByRole('tab', { name: 'Git' })` keeps working and a
          screen reader hears the word exactly as it did before. */
-      {...(ridesPanelBar ? { 'aria-label': SURFACE_LABEL[s], title: SURFACE_LABEL[s] } : {})}
+      aria-label={SURFACE_LABEL[s]}
+      title={ridesPanelBar || oneSurface ? SURFACE_LABEL[s] : undefined}
       onClick={() => select(s)}
       onKeyDown={onTabKeyDown}
     >
-      {ridesPanelBar ? <VectorIcon paths={SURFACE_ART[s]} size={14} /> : SURFACE_LABEL[s]}
+      {ridesPanelBar ? <VectorIcon paths={SURFACE_ART[s]} size={14} /> : (
+        <>
+          {oneSurface && <VectorIcon paths={SURFACE_ART[s]} size={16} />}
+          <span>{SURFACE_LABEL[s]}</span>
+        </>
+      )}
     </button>
   ));
   if (moreSurfaces.length > 0) {
@@ -456,6 +466,7 @@ export function WorkSessionContent({
         current={surface}
         tabId={tabId}
         panelId={panelId}
+        onTabKeyDown={onTabKeyDown}
         onSelect={(s) => select(s)}
       />,
     );
@@ -489,7 +500,7 @@ export function WorkSessionContent({
           aria-expanded={!immersive}
           onClick={() => setImmersive((value) => !value)}
         >
-          {immersive ? '☰' : '⤢'}
+          <VectorIcon paths={immersive ? ['M2 4h12M2 8h12M2 12h12'] : ['M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4']} size={18} />
         </button>
         {/* THE HEADER'S ‹, REDRAWN HERE. Immersive hides the frame header so
             the terminal keeps its height, and a pushed page without ‹ is a
@@ -591,6 +602,7 @@ export function WorkSessionContent({
       <div
         className={ridesPanelBar ? 'pn-surface-switch pn-surface-switch--bar' : 'pn-surface-switch'}
         role="tablist"
+        aria-orientation={inStrip ? 'vertical' : 'horizontal'}
         aria-label="Work session surface"
         data-testid="work-session-surface-switch"
         data-arrangement={ridesPanelBar ? 'panel-bar' : 'own-row'}
@@ -703,6 +715,15 @@ export function WorkSessionContent({
             unlike Debug/Git/Graph: its own poll already stops on a session that
             is not live, so unmounting would buy nothing and would cost the
             reader their scroll position on every switch. */}
+        {ridesPanelBar && transcriptMounted && (
+          <div className="pn-session-reader">
+            <h3>{SURFACE_LABEL.transcript}</h3>
+            <button type="button" onClick={() => select('terminal', true)}>
+              <VectorIcon paths={SURFACE_ART.terminal} size={15} />
+              Open terminal
+            </button>
+          </div>
+        )}
         {transcriptMounted ? transcript : null}
       </div>
       {/*
@@ -888,12 +909,14 @@ function writePreference(key: string, surface: ContentSurface): void {
 function MoreViews({
   surfaces,
   current,
+  onTabKeyDown,
   tabId,
   panelId,
   onSelect,
 }: {
   surfaces: readonly ContentSurface[];
   current: ContentSurface;
+  onTabKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   tabId: (s: ContentSurface) => string;
   panelId: (s: ContentSurface) => string;
   onSelect: (s: ContentSurface) => void;
@@ -907,7 +930,9 @@ function MoreViews({
     if (root.current?.contains(document.activeElement)) trigger.current?.focus();
   });
   useEffect(() => {
-    if (open) root.current?.querySelector<HTMLButtonElement>('[aria-checked="true"], [role="menuitemradio"]')?.focus();
+    if (!open) return;
+    const checked = root.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]');
+    (checked ?? root.current?.querySelector<HTMLButtonElement>('[role="menuitemradio"]'))?.focus();
   }, [open]);
   const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
@@ -933,6 +958,7 @@ function MoreViews({
         aria-label={label}
         title={label}
         tabIndex={shown ? 0 : -1}
+        onKeyDown={onTabKeyDown}
         onClick={() => setOpen((was) => !was)}
       >
         <VectorIcon paths={shown ? SURFACE_ART[shown] : MORE_VIEWS_ART} size={14} />

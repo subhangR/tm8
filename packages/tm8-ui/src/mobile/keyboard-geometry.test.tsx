@@ -47,10 +47,9 @@ describe('the dock', () => {
 });
 
 describe('the hero collapses with the keyboard up (A5)', () => {
-  it('hides the mark and the caption', () => {
+  it('hides the caption, with no logo competing for keyboard space', () => {
     expect(block(`${UP} .tch-welcome p`)).toMatch(/display:\s*none;/);
-    /* `important`: RibbonMark's inline `display: block` beats a plain rule. */
-    expect(block(`${UP} .tch-welcome__mark`)).toMatch(/display:\s*none !important;/);
+    expect(readFileSync(join(process.cwd(), 'src/chat-home/ChatHomeScreen.tsx'), 'utf8')).not.toContain('tch-welcome__mark');
   });
 
   it('turns the h1 into one muted 17px line', () => {

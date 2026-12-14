@@ -57,12 +57,8 @@
 // override pinned to `configDir`; `null` records that the latter guarantee does
 // not exist rather than implying every provider is isolated in the same way.
 //
-// Kimi and Groq are `null` for a DIFFERENT reason, and the shared value hides
-// the difference, so it is written here. For those two there is no vendor CLI
-// whose storage could need redirecting: tm8's own paste harness writes the
-// credential, and it writes it where it is told. Their isolation is therefore
-// not weaker than Anthropic's — it is the same per-identity directory, reached
-// without having to persuade someone else's binary to use it.
+// The paste harness for Kimi, Groq and Grok writes directly to the per-identity
+// directory, so those providers also need no config-directory override.
 //
 // THE TWO PROVIDER-SPECIFIC BEHAVIOUR FLAGS. Utho's installed gh 2.62.0 asks
 // `Authenticate Git with your GitHub credentials? (Y/n)` even when `--web`,
@@ -82,36 +78,37 @@
 // behaviour is changed.
 
 import { withAgentBinDirs } from '../spawn/manifest.js';
+import { antigravityHomeEnv } from './antigravity.js';
 
 /**
  * The vendors a Tier B login terminal can authenticate against.
  *
- * Six of them run a VENDOR login command. `kimi` and `groq` run a tm8-owned
- * paste prompt instead, because neither vendor ships one — see
- * `api-key-credentials.ts`, which holds the measurement and every fact specific
- * to those two. They are members of this union rather than a parallel one so
- * that the session, probe, sweep and close machinery treats all eight
- * identically; only the login command and the probe differ.
+ * Kimi, Groq and Grok run a tm8 paste prompt. They use the same login session,
+ * probe, sweep and close machinery as the vendor CLI providers.
  */
 export type CredentialProvider =
   | 'anthropic'
   | 'openai'
   | 'github'
   | 'gemini'
+  | 'antigravity'
   | 'hermes'
   | 'cursor'
   | 'kimi'
-  | 'groq';
+  | 'groq'
+  | 'grok';
 
 export const CREDENTIAL_PROVIDERS: readonly CredentialProvider[] = [
   'anthropic',
   'openai',
   'github',
   'gemini',
+  'antigravity',
   'hermes',
   'cursor',
   'kimi',
   'groq',
+  'grok',
 ];
 
 /**
@@ -129,14 +126,13 @@ export const CREDENTIAL_CONFIG_DIR_VAR = {
   openai: 'CODEX_HOME',
   github: 'GH_CONFIG_DIR',
   gemini: null,
+  antigravity: null,
   hermes: null,
   cursor: null,
-  // No vendor CLI exists for these two, so there is no vendor-documented
-  // variable to redirect. Their credential is written by tm8's own paste
-  // harness, directly into `configDir`, which the harness receives as `HOME`
-  // plus the provider name rather than through an override.
+  // The paste harness writes each key under HOME in its provider directory.
   kimi: null,
   groq: null,
+  grok: null,
 } as const satisfies Record<CredentialProvider, string | null>;
 
 /** Provider-only process behaviour, kept in one table so keys and values agree. */
@@ -145,6 +141,7 @@ const CREDENTIAL_BEHAVIOR_ENV = {
   openai: {},
   github: { GH_PROMPT_DISABLED: '1' },
   gemini: {},
+  antigravity: {},
   hermes: {},
   cursor: { NO_OPEN_BROWSER: '1' },
   // The paste harness opens no browser and shells out to nothing, so it needs
@@ -153,6 +150,7 @@ const CREDENTIAL_BEHAVIOR_ENV = {
   // secret is CAPTURED, never where one is injected.
   kimi: {},
   groq: {},
+  grok: {},
 } as const satisfies Record<CredentialProvider, Readonly<Record<string, string>>>;
 
 /**
@@ -176,6 +174,9 @@ export const CREDENTIAL_ENV_BASE_KEYS = [
 /** The complete, exact key set for a given provider's login terminal. */
 export function credentialEnvKeys(provider: CredentialProvider): string[] {
   const configDirVar = CREDENTIAL_CONFIG_DIR_VAR[provider];
+  if (provider === 'antigravity') {
+    return [...new Set([...CREDENTIAL_ENV_BASE_KEYS, ...Object.keys(antigravityHomeEnv('/profile'))])].sort();
+  }
   return [
     ...CREDENTIAL_ENV_BASE_KEYS,
     ...(configDirVar === null ? [] : [configDirVar]),
@@ -254,6 +255,7 @@ export function composeCredentialEnv(input: ComposeCredentialEnvInput): Record<s
   // The selected provider's headless-PTY remedy, or no extra behaviour at all.
   // The header records the measured reason for each admitted key.
   Object.assign(env, CREDENTIAL_BEHAVIOR_ENV[provider]);
+  if (provider === 'antigravity') Object.assign(env, antigravityHomeEnv(configDir));
 
   return env;
 }

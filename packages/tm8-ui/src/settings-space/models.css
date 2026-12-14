@@ -1,94 +1,3 @@
-/* ===========================================================================
-   MODELS — the launch catalog section's own stylesheet.
-
-   OWNED BY THE MODELS LANE (SECTION-CONTRACT.md §5). Imported from
-   `ModelsSection.tsx`, not from `index.ts`, so eleven parallel lanes never meet
-   in one file. Every class is `.set-models__*` for the same reason: a bare
-   `.row` collides, and this section reused `.set-card` — the class the whole
-   settings CARD is drawn with — for its list rows until 2026-08-16.
-
-   WHY THIS FILE EXISTS AT ALL, i.e. what was measured wrong (real Chrome,
-   1508x882 and 900x600, §8 harness):
-
-   1. Rows were `.set-card`. That class had just gained `flex: 1`,
-      `max-width: 1080px` and `margin-inline: auto` in the frame pass, so a
-      LIST ROW was carrying the geometry of the page card. It also brings
-      `border + radius + box-shadow` and NO padding, so twelve rows stacked as
-      twelve shadowed boxes with their controls flush against the border.
-   2. `.set-card` is `display: flex` with the initial `align-items: stretch`.
-      On a row whose id wrapped to five lines the `custom` chip stretched with
-      it: measured 72px tall for an 11px pill. Rows here are `center`.
-   3. The human LABEL was rendered in `.set-kv__k` — the field-NAME slot: mono,
-      uppercase, letter-spaced, and hard-capped at 96px. "Opus 4.8 via a
-      cross-region inference profile in us-east-1" came out as five lines of
-      shouting mono. A label is data, not a field name. It is body type now,
-      and the mono treatment moved to the thing that is actually a machine
-      string: the model id.
-   4. The scope banner — the one fact on this screen a reader cannot afford to
-      miss, that these writes touch ONE BROWSER — was `.set-absent__why`: 9px
-      mono in `--pn-ink-4`, the faintest type on the page, i.e. a footnote.
-
-   TOKENS ONLY (§6): `src/hex-ban.test.ts` walks this file.
-   =========================================================================== */
-
-/* --- the scope banner ---------------------------------------------------- */
-
-/* Not `.set-state__banner--info`: that one is the menu editor's furniture and
-   is sized for a 280px column. This is the section's opening statement and is
-   drawn at the measure. The brass edge is deliberate — brass is this canvas's
-   "you are about to change something" colour, and the something here is
-   invisible to everyone but the person reading it. */
-.set-models__scope {
-  background: var(--pn-brand-soft);
-  border: 1px solid rgba(var(--pn-brand-rgb), 0.3);
-  border-radius: var(--pn-r-md);
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.set-models__scope-head {
-  font-family: var(--pn-mono);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--pn-brand-2);
-  text-transform: uppercase;
-}
-.set-models__scope-body {
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--pn-ink-2);
-  text-wrap: pretty;
-}
-
-/* The per-node key, stated rather than implied. The catalog is keyed by node,
-   so a host pointed at a named Server edits THAT node's list — and until this
-   row existed the screen gave a reader no way to tell which one they were
-   looking at. */
-.set-models__node {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  font-family: var(--pn-mono);
-  font-size: 9.5px;
-  color: var(--pn-ink-3);
-  padding-top: 1px;
-}
-.set-models__node-key {
-  font-weight: 600;
-  color: var(--pn-brand-2);
-  background: var(--pn-card);
-  border: 1px solid rgba(var(--pn-brand-rgb), 0.35);
-  border-radius: var(--pn-r-xs);
-  padding: 1px 6px;
-  /* A node key is a free string and can be a URL. */
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-.set-models__node-dot { color: var(--pn-ink-4); }
-
 /* --- the refusal --------------------------------------------------------- */
 
 /* Beside the act, in the block colour, at readable size. It was `.set-absent__head`
@@ -139,12 +48,10 @@
 .set-models__add-field--label { flex: 2 1 160px; }
 .set-models__add-field--tool { flex: 1 1 130px; }
 .set-models__add-label {
-  font-family: var(--pn-mono);
-  font-size: 9px;
+  font-family: var(--pn-ui);
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--pn-ink-4);
-  text-transform: uppercase;
+  color: var(--pn-ink-2);
 }
 /* `.set-field` is `display: flex` — correct for the div it was written for,
    inert-to-harmful on a real `<input>`, which cannot be a flex container and
@@ -152,90 +59,11 @@
 .set-models__add-input { width: 100%; min-width: 0; box-sizing: border-box; }
 .set-models__add-submit { align-self: flex-end; margin-bottom: 1px; }
 .set-models__add-hint {
-  font-family: var(--pn-mono);
-  font-size: 9px;
+  font-family: var(--pn-ui);
+  font-size: 12px;
   line-height: 1.5;
-  color: var(--pn-ink-4);
+  color: var(--pn-ink-2);
 }
-
-/* --- a tool group -------------------------------------------------------- */
-
-.set-models__group { margin-top: 20px; }
-.set-models__group-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding-bottom: 3px;
-  border-bottom: 1px solid var(--pn-line);
-}
-.set-models__count {
-  font-family: var(--pn-mono);
-  font-size: 9px;
-  color: var(--pn-ink-4);
-}
-.set-models__group-why {
-  font-family: var(--pn-mono);
-  font-size: 9px;
-  line-height: 1.5;
-  color: var(--pn-ink-4);
-  padding-top: 6px;
-}
-
-/* --- a model row --------------------------------------------------------- */
-
-/* Flex-WRAP rather than a grid with fixed tracks: the action cluster drops to
-   its own line when the identity column cannot hold its 260px basis, which is
-   what keeps every control reachable at 900x600 without a media query the card
-   could not answer anyway (the card's width is not the viewport's). */
-.set-models__row {
-  display: flex;
-  flex-wrap: wrap;
-  /* `center`, not the initial `stretch` — see note 2 at the top of this file. */
-  align-items: center;
-  gap: 6px 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--pn-x-hairline-soft);
-}
-.set-models__row:last-child { border-bottom: 0; }
-
-.set-models__ident {
-  flex: 1 1 260px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.set-models__label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--pn-ink);
-  overflow-wrap: anywhere;
-}
-/* THE machine string. `anywhere` because a model id is routinely an ARN or a
-   Bedrock inference profile with no space in 100 characters, and the
-   alternative to wrapping it is `overflow: hidden` eating its tail — which is
-   the half a reader needs to tell two profiles apart. */
-.set-models__id {
-  font-family: var(--pn-mono);
-  font-size: 10px;
-  line-height: 1.4;
-  color: var(--pn-ink-3);
-  overflow-wrap: anywhere;
-}
-.set-models__note {
-  font-size: 10.5px;
-  line-height: 1.4;
-  color: var(--pn-ink-4);
-  overflow-wrap: anywhere;
-}
-
-.set-models__marks { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
-.set-models__acts { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-left: auto; }
-
-/* Hidden reads as withdrawn, not as broken: the row keeps full contrast on its
-   marks and buttons (they are the way back) and dims only the identity. */
-.set-models__row--hidden .set-models__ident { opacity: 0.5; }
-.set-models__row--hidden .set-models__label { text-decoration: line-through; }
 
 /* --- the inline editor --------------------------------------------------- */
 
@@ -250,8 +78,8 @@
   background: var(--pn-card);
 }
 .set-models__edit-id {
-  font-family: var(--pn-mono);
-  font-size: 9.5px;
+  font-family: var(--pn-ui);
+  font-size: 12px;
   color: var(--pn-ink-3);
   overflow-wrap: anywhere;
 }
@@ -262,3 +90,41 @@
 }
 .set-models__edit-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 200px; }
 .set-models__edit-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.set-models__scope, .set-models__toolbar, .set-models__group-head, .set-models__row,
+.set-models__name, .set-models__acts, .set-models__marks, .set-models__toolbar label {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0;
+}
+.set-models__scope { justify-content: space-between; gap: 12px; font-size: 14px; }
+.set-models__node, .set-models__count, .set-models__group-why {
+  font-size: 12px; font-weight: 400; line-height: 1.5; color: var(--pn-ink-2); overflow-wrap: anywhere;
+}
+.set-models__new {
+  padding: 8px 14px; border: 0; border-radius: 9px; background: var(--pn-brand); color: var(--pn-card);
+  font: 500 13px/1.5 var(--pn-ui); cursor: pointer;
+}
+.set-models__new:hover { background: var(--pn-brand-2); }
+.set-models__toolbar { margin: 24px 0 16px; gap: 14px; }
+.set-models__toolbar label { font-size: 13px; cursor: pointer; }
+.set-models__toolbar input[type='checkbox'] { accent-color: var(--pn-brand); width: 16px; height: 16px; margin: 0; }
+.set-models__toolbar input[type='search'] {
+  flex: 1 1 220px; width: auto; min-width: 0; font-size: 13px; padding: 10px 12px;
+  background: var(--pn-surface); color: var(--pn-ink); border: 1px solid var(--pn-line-2);
+}
+.set-models__group { margin-block: 10px; border: 1px solid var(--pn-line-2); border-radius: 12px; }
+.set-models__group-head { cursor: pointer; font: 600 14px/1.5 var(--pn-ui); padding: 16px; border-radius: inherit; list-style: none; }
+.set-models__group-head::-webkit-details-marker { display: none; }
+.set-models__group-head:hover { background: var(--pn-surface); }
+.set-models__group-head span:first-child { flex: 1; overflow-wrap: anywhere; }
+.set-models__group-head svg { color: var(--pn-ink-3); }
+.set-models__group[open] > summary svg { transform: rotate(90deg); }
+.set-models__group-why { padding: 12px 16px; }
+.set-models__row { margin-inline: 16px; padding: 10px 0; border-top: 1px solid var(--pn-line); }
+.set-models__ident { flex: 1 1 180px; min-width: 0; }
+.set-models__name { gap: 4px; }
+.set-models__label { font-size: 13px; font-weight: 550; overflow-wrap: anywhere; }
+.set-models__id { display: block; font: 11px/1.5 var(--pn-mono); color: var(--pn-ink-3); overflow-wrap: anywhere; }
+.set-models__marks:empty { display: none; }
+.set-models__acts { margin-inline-start: auto; }
+.set-models__acts .set-ghost { font-size: 12px; min-height: 32px; padding-inline: 12px; }
+.set-models__row--hidden .set-models__label { text-decoration: line-through; }

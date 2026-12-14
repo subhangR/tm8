@@ -624,7 +624,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
 
     const sessionId = stringField(event, 'session_id');
     if (sessionId && sessionId !== state.input.nativeSessionId) {
-      this.failActiveTurn(state, 'native_session_mismatch', 'Claude emitted a different native session than TM8 selected');
+      this.failActiveTurn(state, 'native_session_mismatch', 'Claude emitted a different native session than sadhan selected');
       return;
     }
     const type = stringField(event, 'type');
@@ -659,7 +659,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
       this.failActiveTurn(
         state,
         'native_session_mismatch',
-        'Claude initialized a different native session than TM8 pre-minted',
+        'Claude initialized a different native session than sadhan pre-minted',
       );
     }
   }

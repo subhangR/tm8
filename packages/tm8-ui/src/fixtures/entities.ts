@@ -450,7 +450,7 @@ export const sessionLive = summary({
      spawn and a host-level test can follow from ledger row to terminal. */
   id: '019f0000-0000-7000-8000-000000000031',
   kind: 'work_session',
-  title: 'forge · tm8-ui kit',
+  title: 'forge · sadhan UI kit',
   parentId: taskGuideLines.id,
   activityAt: T.recent,
   updatedAt: T.recent,
@@ -1019,7 +1019,7 @@ export const bridgeRahul = summary({
   createdBy: noor,
   state: bridgeState({
     conversation: { externalId: '+91 ···· 0001', kind: 'dm', title: 'Rahul', memberCount: 2 },
-    target: { kind: 'work_session', id: '019f0000-0000-7000-8000-000000000031', title: 'forge · tm8-ui kit' },
+    target: { kind: 'work_session', id: '019f0000-0000-7000-8000-000000000031', title: 'forge · sadhan UI kit' },
     status: 'degraded',
     health: {
       connection: 'offline', lastInboundAt: T.old, lastOutboundAt: T.old, queued: 3, failed24h: 1,

@@ -5,6 +5,7 @@ import { ChatHomeScreen } from './ChatHomeScreen';
 import { ChatCredentialPicker } from './ChatCredentialPicker';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './fixtures';
 import type { ChatCredentialSelection } from '@tm8/contract';
+import { modelCatalog } from '../domain/model-catalog';
 
 afterEach(cleanup);
 
@@ -66,5 +67,50 @@ it('lists named space credentials and prevents backend models from choosing a se
   expect(changed).toHaveBeenCalledWith({ source: 'space', credentialId: SPACE });
   view.rerender(<ChatCredentialPicker port={port} spaceId={SPACE} value={{ source: 'auto' }} onChange={changed} disabled={false} backendKeyOnly />);
   fireEvent.click(view.getByLabelText('Chat credentials'));
-  expect(view.getByTestId('tch-credentials-node').getAttribute('aria-disabled')).toBe('true');
+  expect(view.queryByTestId('tch-credentials-node')).toBeNull();
+  expect(view.queryByTestId('tch-credentials-space')).toBeNull();
+  expect(view.queryByText('Shared account')).toBeNull();
+  expect(view.getByTestId('tch-credentials-member')).toBeTruthy();
+});
+
+it.each([
+  ['kimi-k3', 'Moonshot', 'claude-code'],
+  ['grok-4.7', 'Grok', 'codex'],
+  ['gemini-4-hydrogen-medium', 'Antigravity', 'antigravity'],
+])('shows only personal credentials for %s without loading shared accounts', async (model, provider, agentTool) => {
+  const { port } = createChatHomeFixturePort([]);
+  const credentialOptions = vi.fn(async () => []);
+  const view = render(<ChatHomeScreen port={{ ...port, credentialOptions }} spaceId={SPACE}
+    models={[{ model, provider, label: provider, agentTool }]} />);
+  await view.findByTestId('tch-model');
+  fireEvent.click(view.getByTestId('tch-settings'));
+  fireEvent.click(view.getByTestId('tch-credentials'));
+  expect(view.getByTestId('tch-credentials-auto')).toBeTruthy();
+  expect(view.getByTestId('tch-credentials-member')).toBeTruthy();
+  expect(view.queryByTestId('tch-credentials-node')).toBeNull();
+  expect(view.queryByTestId('tch-credentials-space')).toBeNull();
+  expect(credentialOptions).not.toHaveBeenCalled();
+});
+
+it.each([
+  'grok-4.7', 'grok-4.6', 'gemini-4-hydrogen-medium', 'gemini-4-neon-medium',
+  'gemini-4-carbon-medium', 'kimi-k3', 'kimi-k2.6',
+])('starts a new chat on %s with its own automatic credential choice', async (model) => {
+  const { port } = createChatHomeFixturePort([]);
+  const create = vi.fn(port.startThread.create);
+  const view = render(<ChatHomeScreen port={{ ...port, startThread: { ...port.startThread, create } }}
+    spaceId={SPACE} models={modelCatalog('local')} newChatSeed={{ model: 'gpt-6-astra' }} />);
+  await view.findByTestId('tch-model');
+  chooseCredential(view, 'node');
+  expect(credentialOf(view)).toBe('Server');
+
+  fireEvent.click(view.getByLabelText('Chat model'));
+  fireEvent.click(view.getByTestId(`tch-model-${model}`));
+  expect(credentialOf(view)).toBe('Auto');
+  const composer = view.getByLabelText('Message the chat agent');
+  fireEvent.change(composer, { target: { value: 'Use this model for a new chat.' } });
+  fireEvent.keyDown(composer, { key: 'Enter' });
+  await waitFor(() => expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    model, credentialSelection: { source: 'auto' },
+  })));
 });

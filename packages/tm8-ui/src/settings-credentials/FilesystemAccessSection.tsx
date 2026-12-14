@@ -32,7 +32,7 @@ export const NO_GRANT_TEXT =
   'No folder on this node is granted to you. Ask a node admin to grant you a folder path here (Settings → Filesystem access).';
 
 export const BROWSE_IN_SPACE_TEXT =
-  'From inside a space, folder browsing only shows folders granted to you, and node admin rights do not apply. Type the folder path instead, or use tm8 node path-grant add.';
+  'From inside a space, folder browsing only shows folders granted to you, and node admin rights do not apply. Type the folder path instead, or use sadhan node path-grant add.';
 
 export interface FilesystemAccessSectionProps {
   port: FilesystemAccessPort | null;
@@ -67,7 +67,7 @@ export function FilesystemAccessSection({ port, heading = 'Filesystem access' }:
       <SectionFrame title={heading}>
         <SectionAbsent
           head="Filesystem access is not available here."
-          why="This view has no tm8 node behind it to grant folders on."
+          why="This view has no sadhan node behind it to grant folders on."
           testId="fs-access-absent"
         />
       </SectionFrame>

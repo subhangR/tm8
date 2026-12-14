@@ -24,7 +24,7 @@ import { CredentialsSection, credentialsPortFromSeam, credentialsSharePortFromSe
  * that flex row, not by anything inside `settings.css`. A harness that mounted
  * the shell in a plain full-width div would reproduce nothing.
  *
- * Usage: /settings-dev.html  (?section=credentials opens Agent credentials,
+ * Usage: /settings-dev.html  (?section=credentials opens Agent logins,
  * with the fixture's TypeSafe service key block; ?theme=light for light;
  * ?stacked=1 draws the phone arrangement, opening on the list unless
  * ?section= names one)

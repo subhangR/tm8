@@ -114,7 +114,7 @@ export function McpOAuthCallback({ callback, complete, opener, view }: {
 
   return <main className="cv2-root mcp-connect-handoff" data-theme={theme === 'dark' ? 'dark' : undefined}>
     <section className="mcp-connect-handoff__card" aria-labelledby="connect-heading">
-      <span className="mcp-connect-handoff__brand">tm8</span>
+      <span className="mcp-connect-handoff__brand">sadhan</span>
       <span className="mcp-connect-handoff__indicator" data-phase={phase} aria-hidden="true">{phase === 'failed' ? '!' : phase === 'done' ? '✓' : ''}</span>
       <h1 id="connect-heading">{phase === 'failed' ? 'Let’s reconnect your account' : phase === 'done' ? 'Account connected' : 'Connecting your account'}</h1>
       {phase === 'pending' && <p role="status">Finishing sign-in. You’ll be back in Connect Apps shortly.</p>}

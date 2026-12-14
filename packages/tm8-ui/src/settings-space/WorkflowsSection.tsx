@@ -253,10 +253,8 @@ export function WorkflowsSection({
           third of the section's scroll height, and a sentence a reader has
           already skipped four times is not a sentence that is being read. */}
       <span className="set-prose set-workflows__intro">
-        Each {WORKFLOW_AXIS} value below can narrow which statuses its tasks may be moved to. A task
-        re-typed outside its vocabulary is flagged off-workflow — never rewritten. Statuses are shown
-        in lifecycle order, numbered 1–{vocabulary.length}: a vocabulary is a set, not a transition
-        chain, so any allowed status can be moved to from any other.
+        Choose the statuses allowed for each task {WORKFLOW_AXIS}. Changes flag existing tasks that fall outside a rule.
+        You can move between any of the allowed statuses.
       </span>
       <div className="set-workflows__list">
         {declared.map((value) =>
@@ -315,24 +313,19 @@ function WorkflowRow({
   const inert = standing !== 'declared';
 
   return (
-    <div
+    <details
       className={`set-workflows__row${inert ? ' set-workflows__row--inert' : ''}`}
       data-testid="workflow-row"
       data-standing={standing}
     >
-      <div className="set-workflows__head">
+      <summary className="set-workflows__head">
         <span className="set-workflows__name">{typeValue}</span>
-        <span
-          className={`set-workflows__pill set-workflows__pill--${rule === null ? 'unruled' : 'ruled'}`}
-        >
-          {rule === null ? 'no rule' : 'narrowed'}
-        </span>
         <span className="set-workflows__summary" data-testid="workflow-summary">
           {rule === null
             ? 'no rule — all statuses allowed'
             : `allows ${storedStatuses.length} of ${vocabulary.length}`}
         </span>
-        <div className="set-workflows__grow" />
+        <span className="set-workflows__grow" />
         {standing === 'inert' ? (
           <span className="set-workflows__pill set-workflows__pill--inert">
             not a declared {WORKFLOW_AXIS} value — this rule is inert until the value returns
@@ -343,130 +336,132 @@ function WorkflowRow({
             the {WORKFLOW_AXIS} axis is unread — whether this rule is in force is not knowable here
           </span>
         ) : null}
-      </div>
+      </summary>
+      <div className="set-workflows__editor">
 
       {/* THE ORDER, for the vocabulary as it stands. `·` and not `→`: 132 has no
           transition matrix, and an arrow would draw one. */}
-      <span className="set-workflows__path" data-testid="workflow-path">
-        {statuses.map((id, i) => (
-          <span key={id}>
-            {i > 0 ? <span className="set-workflows__path-sep">·</span> : null}
-            {vocabulary.find((s) => s.id === id)?.label ?? id}
-          </span>
-        ))}
-      </span>
+        <span className="set-workflows__path" data-testid="workflow-path">
+          {statuses.map((id, i) => (
+            <span key={id}>
+              {i > 0 ? <span className="set-workflows__path-sep">·</span> : null}
+              {vocabulary.find((s) => s.id === id)?.label ?? id}
+            </span>
+          ))}
+        </span>
 
-      <fieldset className="set-workflows__groups">
-        <div className="set-workflows__group">
-          <span className="set-workflows__legend">Always allowed — the schema's three</span>
-          <div className="set-workflows__boxes">
-            {structural.map((status) => {
-              /* The schema's reason, at the control: 132's check constraint
-                 requires these three in every vocabulary — creation writes
-                 open, the spawn door writes working, complete writes done —
-                 so no space can author them out. On BOTH nodes deliberately:
-                 on the label so the whole chip is the tooltip target now that
-                 it is one, and on the input because a disabled checkbox is
-                 where a reader looks for why it is disabled. */
-              const why = `${status.label} is structural — every workflow must keep open, working and done`;
-              return (
-                <label
-                  key={status.id}
-                  className="set-workflows__box set-workflows__box--locked"
-                  title={why}
-                >
-                  <span className="set-workflows__ord">{ordinalOf(vocabulary, status.id)}</span>
-                  <input
-                    type="checkbox"
-                    checked
-                    disabled
-                    aria-label={`${status.label} is structural for ${typeValue}`}
+        <fieldset className="set-workflows__groups">
+          <div className="set-workflows__group">
+            <span className="set-workflows__legend">Always allowed</span>
+            <div className="set-workflows__boxes">
+              {structural.map((status) => {
+                /* The schema's reason, at the control: 132's check constraint
+                   requires these three in every vocabulary — creation writes
+                   open, the spawn door writes working, complete writes done —
+                   so no space can author them out. On BOTH nodes deliberately:
+                   on the label so the whole chip is the tooltip target now that
+                   it is one, and on the input because a disabled checkbox is
+                   where a reader looks for why it is disabled. */
+                const why = `${status.label} is structural — every workflow must keep open, working and done`;
+                return (
+                  <label
+                    key={status.id}
+                    className="set-workflows__box set-workflows__box--locked"
                     title={why}
-                  />
-                  {status.label}
-                </label>
-              );
-            })}
+                  >
+                    <span className="set-workflows__ord">{ordinalOf(vocabulary, status.id)}</span>
+                    <input
+                      type="checkbox"
+                      checked
+                      disabled
+                      aria-label={`${status.label} is structural for ${typeValue}`}
+                      title={why}
+                    />
+                    {status.label}
+                  </label>
+                );
+              })}
+            </div>
           </div>
-        </div>
 
-        <div className="set-workflows__group">
-          <span className="set-workflows__legend">This type may also be moved to</span>
-          <div className="set-workflows__boxes">
-            {narrowable.map((status) => {
-              const on = checked.includes(status.id);
-              return (
-                <label
-                  key={status.id}
-                  className={[
-                    'set-workflows__box',
-                    on ? 'set-workflows__box--on' : '',
-                    busy ? 'set-workflows__box--disabled' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                >
-                  <span className="set-workflows__ord">{ordinalOf(vocabulary, status.id)}</span>
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    disabled={busy}
-                    aria-label={`${typeValue} allows ${status.label}`}
-                    onChange={(e) =>
-                      setChecked((prior) =>
-                        e.target.checked ? [...prior, status.id] : prior.filter((v) => v !== status.id),
-                      )
-                    }
-                  />
-                  {status.label}
-                </label>
-              );
-            })}
+          <div className="set-workflows__group">
+            <span className="set-workflows__legend">This type may also be moved to</span>
+            <div className="set-workflows__boxes">
+              {narrowable.map((status) => {
+                const on = checked.includes(status.id);
+                return (
+                  <label
+                    key={status.id}
+                    className={[
+                      'set-workflows__box',
+                      on ? 'set-workflows__box--on' : '',
+                      busy ? 'set-workflows__box--disabled' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
+                    <span className="set-workflows__ord">{ordinalOf(vocabulary, status.id)}</span>
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      disabled={busy}
+                      aria-label={`${typeValue} allows ${status.label}`}
+                      onChange={(e) =>
+                        setChecked((prior) =>
+                          e.target.checked ? [...prior, status.id] : prior.filter((v) => v !== status.id),
+                        )
+                      }
+                    />
+                    {status.label}
+                  </label>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      </fieldset>
+        </fieldset>
 
-      <div className="set-workflows__acts">
-        <button
-          type="button"
-          className="set-chip set-workflows__save"
-          data-testid="workflow-save"
-          disabled={busy || !dirty}
-          title={
-            dirty
-              ? undefined
-              : `${typeValue} already allows exactly these statuses — nothing to save`
-          }
-          onClick={() => onSave(statuses)}
-        >
-          {/* `Save workflow for <value>` and not a shorter `Save changes`: the
-              shell's own sweep (`settings.test.tsx` LIVE_VERBS) allows this
-              section exactly `/^Save workflow for /` and `/^remove workflow
-              for /`, and that file is shared by twelve lanes — a nicer label
-              here is not worth a rename in a file none of us owns. The
-              create-vs-update distinction is carried by the `no rule` pill and
-              the stamp instead, which is where it reads better anyway. */}
-          {busy ? 'Working…' : `Save workflow for ${typeValue}`}
-        </button>
-        {rule !== null ? (
+        <div className="set-workflows__acts">
           <button
             type="button"
-            className="set-ghost set-workflows__remove"
-            data-testid="workflow-delete"
-            disabled={busy}
-            onClick={() => onDelete(rule.id)}
+            className="set-chip set-workflows__save"
+            data-testid="workflow-save"
+            disabled={busy || !dirty}
+            title={
+              dirty
+                ? undefined
+                : `${typeValue} already allows exactly these statuses — nothing to save`
+            }
+            onClick={() => onSave(statuses)}
           >
-            {`remove workflow for ${typeValue}`}
+            {/* `Save workflow for <value>` and not a shorter `Save changes`: the
+                shell's own sweep (`settings.test.tsx` LIVE_VERBS) allows this
+                section exactly `/^Save workflow for /` and `/^remove workflow
+                for /`, and that file is shared by twelve lanes — a nicer label
+                here is not worth a rename in a file none of us owns. The
+                create-vs-update distinction is carried by the `no rule` pill and
+                the stamp instead, which is where it reads better anyway. */}
+            {busy ? 'Working…' : `Save workflow for ${typeValue}`}
           </button>
-        ) : null}
+          {rule !== null ? (
+            <button
+              type="button"
+              className="set-ghost set-workflows__remove"
+              data-testid="workflow-delete"
+              disabled={busy}
+              onClick={() => onDelete(rule.id)}
+            >
+              {`remove workflow for ${typeValue}`}
+            </button>
+          ) : null}
+        </div>
+        <span className="set-workflows__stamp">
+          {rule === null
+            ? `saving narrows which statuses ${typeValue} tasks can be moved to; the server refuses anything else`
+            : /* 132's own comment, at the control: deleting is widen-back. */
+              `removing this rule widens ${typeValue} back to every status — never data loss, no task changes`}
+        </span>
       </div>
-      <span className="set-workflows__stamp">
-        {rule === null
-          ? `saving narrows which statuses ${typeValue} tasks can be moved to; the server refuses anything else`
-          : /* 132's own comment, at the control: deleting is widen-back. */
-            `removing this rule widens ${typeValue} back to every status — never data loss, no task changes`}
-      </span>
-    </div>
+    </details>
   );
 }
 

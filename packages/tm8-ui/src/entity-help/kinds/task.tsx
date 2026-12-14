@@ -33,7 +33,7 @@ function TheGate() {
         </div>
 
         <p className="ehs-task__refusal ehs-in" style={at(150)}>
-          <code>tm8 task transition … done</code>
+          <code>sadhan task transition … done</code>
           <span className="ehs-chip ehs-chip--block">refused · use the complete command</span>
         </p>
 
@@ -60,7 +60,7 @@ function TheGate() {
 
         <div className="ehs-task__finish">
           <code className="ehs-task__cmd ehs-in" style={at(2800)}>
-            tm8 task complete … --by &lt;actor&gt;
+            sadhan task complete … --by &lt;actor&gt;
           </code>
           <span className="ehs-task__stamp" style={at(3050)}>
             Done
@@ -87,7 +87,7 @@ export const TASK_HELP: KindHelpModule = {
     opening: (
       <>
         <p>
-          A <strong>task</strong> is the unit of work in tm8. It has a title, a status, the people and sessions on it,
+          A <strong>task</strong> is the unit of work in sadhan. It has a title, a status, the people and sessions on it,
           and, when it is ready to be proved, a list of acceptance criteria. Almost everything else points back at
           tasks: a session works <em>on</em> one, a pull request is <em>tracked</em> by one, and a memory is{' '}
           <em>remembered</em> by one so the next agent starts out knowing it.
@@ -106,7 +106,7 @@ export const TASK_HELP: KindHelpModule = {
         body: (
           <>
             <p>
-              <code>tm8 task complete</code> is the only operation that may write done.{' '}
+              <code>sadhan task complete</code> is the only operation that may write done.{' '}
               <code>task transition … done</code> is refused by name. Two checks guard every move into done. Every
               acceptance criterion must be ticked, and if the task opted into the <code>pr_merged</code> gate, it must
               have a tracked pull request that has merged with green CI. When they pass, the completer is recorded as a{' '}
@@ -155,7 +155,7 @@ export const TASK_HELP: KindHelpModule = {
         title: 'A task remembers what it touched',
         body: (
           <p>
-            Linking a pull request or a commit with <code>tm8 task link-pr</code> or <code>link-commit</code> makes the
+            Linking a pull request or a commit with <code>sadhan task link-pr</code> or <code>link-commit</code> makes the
             task <em>track</em> it. From then on its state, CI and mergeability are polled for you, which is what the
             gate reads. Memories the task <em>remembers</em> are handed to every session spawned on it, and the skills
             it <em>equips</em> ride into their manifests. The task becomes the briefing.
@@ -177,7 +177,7 @@ export const TASK_HELP: KindHelpModule = {
       <p>
         Working a task from a terminal is a loop of orient, act, prove. The writes that decide the outcome (tick, gate,
         complete) carry the version you read, so two agents racing on one task produce a version conflict rather than
-        a silent overwrite. <code>tm8 entity context</code> returns both the version and the exact tick command, so
+        a silent overwrite. <code>sadhan entity context</code> returns both the version and the exact tick command, so
         the first read hands you the last write.
       </p>
     ),
@@ -187,25 +187,25 @@ export const TASK_HELP: KindHelpModule = {
         narrative: (
           <p>
             One bounded call returns the summary, the hierarchy, recent messages, the acceptance criteria with their
-            ids, and the actions you may take with the current version. <code>tm8 action list</code> answers the
+            ids, and the actions you may take with the current version. <code>sadhan action list</code> answers the
             narrower question of what you are allowed to do right now.
           </p>
         ),
         commands: ['entity context', 'action list'],
-        demo: ['# the acceptance section carries criterion ids and the tick command', 'tm8 entity context <task-id>', 'tm8 action list --for <task-id>'],
+        demo: ['# the acceptance section carries criterion ids and the tick command', 'sadhan entity context <task-id>', 'sadhan action list --for <task-id>'],
       },
       {
         title: 'Move it along',
         narrative: (
           <p>
-            <code>tm8 task transition</code> moves a task anywhere short of done, using the contract&rsquo;s exact
+            <code>sadhan task transition</code> moves a task anywhere short of done, using the contract&rsquo;s exact
             spellings (<code>in_review</code>, not &ldquo;in review&rdquo;). The server owns the timestamp, so lifecycle
-            history cannot be backdated. <code>tm8 task axis</code> files the task along the Space&rsquo;s own
+            history cannot be backdated. <code>sadhan task axis</code> files the task along the Space&rsquo;s own
             taxonomies. An axis value outside the declared list is refused.
           </p>
         ),
         commands: ['task transition', 'task axis', 'space task-axis list'],
-        demo: ['tm8 task transition <task-id> working', 'tm8 space task-axis list', 'tm8 task axis <task-id> type bug'],
+        demo: ['sadhan task transition <task-id> working', 'sadhan space task-axis list', 'sadhan task axis <task-id> type bug'],
       },
       {
         title: 'Prove it, then finish it',
@@ -218,10 +218,10 @@ export const TASK_HELP: KindHelpModule = {
         ),
         commands: ['task tick', 'task link-pr', 'task link-commit', 'task gate', 'task complete'],
         demo: [
-          'tm8 task tick <task-id> build smoke notes --expect-version 7',
-          'tm8 task link-pr <task-id> https://github.com/org/repo/pull/412',
-          'tm8 task gate <task-id> pr_merged --expect-version 8',
-          'tm8 task complete <task-id> --expect-version 9 --by <actor-id>',
+          'sadhan task tick <task-id> build smoke notes --expect-version 7',
+          'sadhan task link-pr <task-id> https://github.com/org/repo/pull/412',
+          'sadhan task gate <task-id> pr_merged --expect-version 8',
+          'sadhan task complete <task-id> --expect-version 9 --by <actor-id>',
         ],
       },
       {
@@ -235,10 +235,10 @@ export const TASK_HELP: KindHelpModule = {
         ),
         commands: ['task import-issue', 'session spawn', 'session dispatch'],
         demo: [
-          'tm8 task import-issue https://github.com/org/repo/issues/88',
-          'tm8 session spawn --teammate <team-member-id> --task <task-id> --workdir worktree',
+          'sadhan task import-issue https://github.com/org/repo/issues/88',
+          'sadhan session spawn --teammate <team-member-id> --task <task-id> --workdir worktree',
           '# or let the dispatcher choose',
-          'tm8 session dispatch <task-id> --note "needs someone who knows the CLI"',
+          'sadhan session dispatch <task-id> --note "needs someone who knows the CLI"',
         ],
       },
     ],

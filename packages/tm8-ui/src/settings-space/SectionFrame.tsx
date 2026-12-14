@@ -98,7 +98,7 @@ export function SectionFrame({
   return (
     <section className="set-section" data-scope={scope ?? undefined}>
       <div className="set-section__head">
-        <span className="set-section__title">{title}</span>
+        <h2 className="set-section__title">{title}</h2>
         {scope ? (
           <span className="set-scope-chip" data-scope={scope} data-testid="section-scope" title={`Changes here affect: ${SETTINGS_SCOPE_CHIP[scope].toLowerCase()}`}>
             {SETTINGS_SCOPE_CHIP[scope]}

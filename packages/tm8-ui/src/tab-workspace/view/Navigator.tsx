@@ -52,7 +52,7 @@ import { getRailStore, workspacePinnedKinds } from '../runtime/railStore';
 import { useCustomKindsVersion } from '../../data/custom-kinds';
 import { useShellFrame } from './context';
 import { RAIL_COLLAPSE_ART, RAIL_EXPAND_ART } from './railArt';
-import { RailAttention, RailUser } from './RailStatus';
+import { RailAttention, RailSettings, RailUser } from './RailStatus';
 import {
   KindButton,
   RailTip,
@@ -568,6 +568,7 @@ function NavFooter({
     <div className="tws-nav-footer tws-rail-bottom" role="group" aria-label="Navigator controls">
       <RailAttention expanded={!collapsed} />
       <div className="tws-nav-footer__end">
+        <RailSettings expanded={false} />
         <RailUser expanded={false} />
         <RailTip label={label} shortcut="⌘\">
           <button

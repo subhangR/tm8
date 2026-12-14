@@ -20,7 +20,7 @@ import type { World } from './world';
 import {
   MINIMAP_HZ, MINIMAP_SIZE, headingOf, minimapModel, minimapSignature, pickTarget,
   type MinimapDot, type MinimapModel,
-} from './minimap';
+} from './minimap-model';
 import './story-game-minimap.css';
 
 export interface MinimapProps {

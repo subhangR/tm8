@@ -30,7 +30,7 @@ import type {
   SpawnSelectionDefaultReason,
   SpawnSelectionGroup,
 } from '@tm8/contract';
-import { LAUNCH_MODEL_CATALOG, SPAWN_SELECTION_GROUP_LIMIT, shortIntentTitle } from '@tm8/contract';
+import { chatCredentialProviderForModel, LAUNCH_MODEL_CATALOG, SPAWN_SELECTION_GROUP_LIMIT, shortIntentTitle } from '@tm8/contract';
 import { BYTE_BUDGETS, contextBudgetOverrun } from '@tm8/prompt';
 import { catalogModelsFor } from './model-catalog';
 import { MEMORY_IDS_MAX } from './memory';
@@ -71,6 +71,13 @@ export const AGENT_TOOLS: readonly AgentToolDef[] = [
     label: 'Codex',
     models: LAUNCH_MODEL_CATALOG
       .filter((entry) => entry.agentTool === 'codex')
+      .map((entry) => ({ id: entry.model, label: entry.label, note: entry.note })),
+  },
+  {
+    id: 'antigravity',
+    label: 'Antigravity',
+    models: LAUNCH_MODEL_CATALOG
+      .filter((entry) => entry.agentTool === 'antigravity')
       .map((entry) => ({ id: entry.model, label: entry.label, note: entry.note })),
   },
 ];
@@ -846,8 +853,7 @@ export type LaunchCredentialSource = 'member' | 'space' | 'node';
 export const AGENT_CREDENTIAL_PROVIDER: Readonly<Partial<Record<string, CredentialProviderName>>> = {
   'claude-code': 'anthropic',
   codex: 'openai',
-  gemini: 'gemini',
-  hermes: 'hermes',
+  antigravity: 'antigravity',
   cursor: 'cursor',
 };
 
@@ -864,7 +870,18 @@ export const CREDENTIAL_PROVIDER_LABEL: Record<CredentialProviderName, string> =
   cursor: 'Cursor',
   kimi: 'Moonshot AI',
   groq: 'Groq',
+  grok: 'xAI',
+  antigravity: 'Antigravity',
 };
+
+/** Models served with a personal login only must never inherit a tool's
+ * Anthropic/OpenAI source choice, even when they use the same binary. */
+export function personalModelLogin(model: string | null | undefined) {
+  const provider = model ? chatCredentialProviderForModel(model) : null;
+  return provider === 'kimi' || provider === 'grok' || provider === 'groq' || provider === 'antigravity'
+    ? CREDENTIAL_PROVIDER_LABEL[provider]
+    : null;
+}
 
 /**
  * The effort words, spelled once. `xhigh` renders as prose rather than as the

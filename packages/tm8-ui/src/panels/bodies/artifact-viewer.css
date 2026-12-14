@@ -1,0 +1,66 @@
+/* The same controls can live in the compact panel bar, workspace strip or
+   fullscreen viewer. Only the in-place group owns its padding and height. */
+.cv2-root .pn-preview--viewer > .pn-preview__chrome {
+  background: var(--pn-surface);
+  border-radius: 10px;
+  padding: 6px;
+  gap: 4px;
+}
+
+.cv2-root .pn-preview--viewer .pn-preview__revpick {
+  margin-right: auto;
+  font: 500 12px/1.5 var(--pn-ui);
+  background: var(--pn-card);
+  padding: 6px 10px;
+}
+
+.cv2-root .pn-preview__chrome .pn-btn--mark {
+  color: var(--pn-ink-2);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.cv2-root .pn-preview--viewer .pn-btn--mark {
+  inline-size: 32px;
+  block-size: 32px;
+}
+
+.cv2-root .pn-preview__chrome .pn-btn--mark:hover:not(:disabled) {
+  background: var(--pn-hover);
+  color: var(--pn-ink);
+}
+
+.cv2-root .pn-preview__chrome .pn-btn--mark[aria-pressed='true'],
+.cv2-root .pn-preview__chrome .pn-preview__newrev {
+  background: var(--pn-info-soft);
+  color: var(--pn-info);
+  font-family: var(--pn-ui);
+}
+
+.cv2-root .pn-preview__chrome :is(button, a, select, [role="button"]):focus-visible {
+  outline: 2px solid var(--pn-info);
+  outline-offset: -2px;
+}
+
+.cv2-root .pn-preview--viewer .pn-preview__frame,
+.cv2-root .pn-preview--viewer .pn-preview__box {
+  box-sizing: border-box;
+  border-radius: 12px;
+}
+
+.cv2-root .pn-preview--viewer .pn-preview__box {
+  height: auto;
+  min-height: 150px;
+  background: var(--pn-surface);
+  border-style: solid;
+  padding: 20px;
+}
+
+.cv2-root .pn-preview--viewer .pn-preview__label {
+  max-width: 52ch;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--pn-ink-2);
+  font: 13px/1.5 var(--pn-ui);
+}

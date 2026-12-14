@@ -26,6 +26,7 @@
  */
 import {
   contextIndexMinEntries,
+  LAUNCH_MODEL_CATALOG,
   SPAWN_SELECTION_GROUP_LIMIT,
   type ContextIndexBudgetGroup,
   type LaunchDefaultItem,
@@ -52,7 +53,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Matches no entity: the loaders then answer only from the task side. */
 const NO_TEAMMATE = '00000000-0000-0000-0000-000000000000';
 
-const AGENT_TOOLS = new Set(['claude-code', 'codex']);
+const AGENT_TOOLS: ReadonlySet<string> = new Set(LAUNCH_MODEL_CATALOG.map(entry => entry.agentTool));
 
 /** A default as read, before the profile decides what it costs. */
 type Draft = Omit<LaunchDefaultItem, 'title' | 'headerText' | 'headerSource' | 'promptBytes'> & {
@@ -179,7 +180,7 @@ export function registerLaunchDefaultsHandler(registry: HandlerRegistry, deps: F
     let agentTool = read.teammateTool ?? 'claude-code';
     if (rawTool) {
       if (AGENT_TOOLS.has(rawTool)) agentTool = rawTool;
-      else warnings.push(`agentTool ${rawTool} is not claude-code or codex, so skills are measured for ${agentTool}.`);
+      else warnings.push(`Skills are measured for ${agentTool} because agentTool ${rawTool} is unsupported.`);
     }
     let interactionProfileId: string | null = null;
     if (rawProfile) {

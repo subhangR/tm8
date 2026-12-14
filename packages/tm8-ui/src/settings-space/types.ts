@@ -100,7 +100,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
      beside it because the two state OPPOSITE scopes at their tops: Models is
      this browser, Chat defaults is the whole space. */
   { id: 'chat-defaults', label: 'Chat defaults', heading: 'Chat defaults' },
-  /* Agent credentials — the viewer's OWN logins, built in
+  /* Agent logins — the viewer's OWN logins, built in
      `settings-credentials/` and injected through `sections`. It sits beside
      Models because both answer "what can I launch with", and directly after it
      because a model you cannot authenticate against is not a thing you can
@@ -108,11 +108,11 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
      unsupplied section renders the shell's honest not-mounted state rather
      than a blank pane. */
   { id: 'connectors', label: 'Connect Apps', heading: 'Connect Apps', externallyOwned: true },
-  { id: 'credentials', label: 'Agent logins', heading: 'Agent credentials', externallyOwned: true },
+  { id: 'credentials', label: 'Agent logins', heading: 'Agent logins', externallyOwned: true },
   /* §10.7 / D9 — the tokens an EXTERNAL MCP client (Claude Desktop, Cursor)
      presents on this node's `/mcp` endpoint to act as the viewer. Directly
      after their own logins because it answers the mirror question: those are
-     what tm8 signs in to for you, this is what signs in to tm8 as you. Built
+     what sadhan signs in to for you, this is what signs in to sadhan as you. Built
      in `settings-mcp-tokens/` and injected through `sections`. */
   { id: 'mcp-tokens', label: 'MCP tokens', heading: 'MCP tokens', externallyOwned: true },
   /* Secure Vault (task 01a1fa87): the viewer's own vault items in this space,

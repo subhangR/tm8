@@ -67,7 +67,7 @@ export const TEMPLATE_HELP: KindHelpModule = {
         title: 'Orient',
         narrative: <p>Why the first read is a context call and not a full get.</p>,
         commands: ['entity context', 'action list'],
-        demo: ['# orient before anything else', 'tm8 entity context <id>'],
+        demo: ['# orient before anything else', 'sadhan entity context <id>'],
       },
       {
         title: 'Act',

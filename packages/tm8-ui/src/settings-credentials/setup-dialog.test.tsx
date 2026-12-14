@@ -39,7 +39,7 @@ const NOTHING_CONNECTED = {
   providers: [
     connection('anthropic'),
     connection('openai'),
-    connection('hermes', { status: 'unavailable' }),
+    connection('antigravity', { status: 'unavailable' }),
     connection('github'),
   ],
   gitCredentialStore: 'present',
@@ -155,9 +155,9 @@ describe('the provider list keeps the four verdicts apart', () => {
 
   it('offers no Connect for a provider whose binary is absent', async () => {
     await openList();
-    expect(screen.queryByTestId('cset-connect-hermes')).toBeNull();
-    expect(screen.getByTestId('cset-inert-hermes')).toBeTruthy();
-    expect(screen.getByTestId('cset-state-hermes').textContent).toContain('not installed');
+    expect(screen.queryByTestId('cset-connect-antigravity')).toBeNull();
+    expect(screen.getByTestId('cset-inert-antigravity')).toBeTruthy();
+    expect(screen.getByTestId('cset-state-antigravity').textContent).toContain('not installed');
   });
 
   it('says an unmeasured provider may already be signed in, and does not claim it is not', async () => {
@@ -301,7 +301,7 @@ describe('what the flow does with the answer', () => {
       providers: [
         connection('anthropic', { connected: true, login: 'someone@example.com' }),
         connection('openai'),
-        connection('hermes', { status: 'unavailable' }),
+        connection('antigravity', { status: 'unavailable' }),
         connection('github'),
       ],
       gitCredentialStore: 'present',

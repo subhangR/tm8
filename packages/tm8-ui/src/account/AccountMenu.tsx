@@ -210,7 +210,7 @@ export function AccountMenu(props: AccountMenuProps) {
       </div>
 
       <div className="acct-menu__footer">
-        <span>{`tm8 ${props.version ?? 'v1'}${props.nodeLabel ? ` · node ${props.nodeLabel}` : ''}`}</span>
+        <span>{`sadhan ${props.version ?? 'v1'}${props.nodeLabel ? ` · node ${props.nodeLabel}` : ''}`}</span>
         <span className="acct-menu__spacer" />
         <span>esc closes</span>
       </div>

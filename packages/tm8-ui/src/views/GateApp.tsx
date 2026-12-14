@@ -2922,7 +2922,7 @@ export function GateApp(props: GateAppProps = {}) {
   const frameTitle =
     (activeGroupId ? VIEW_GROUP_LABEL[activeGroupId] ?? activeGroup?.label : undefined) ??
     (activeTarget?.type === 'view' ? FRAME_VIEW_TITLE[activeTarget.ref] : undefined) ??
-    (navView.view === 'newSession' ? 'New session' : navView.view === 'boardV2' ? 'Board' : 'tm8');
+    (navView.view === 'newSession' ? 'New session' : navView.view === 'boardV2' ? 'Board' : 'sadhan');
   const goToWork = () => navStore.getState().navigate(WORK_VIEW);
   const menuRailEl = railConfig ? (
     <MenuRail
@@ -2946,6 +2946,7 @@ export function GateApp(props: GateAppProps = {}) {
     <FrameNav
       label="Settings"
       filterPlaceholder="Filter settings"
+      variant="settings"
       groups={settingsNavGroups(adminAccess)}
       current={navView.view === 'settings' ? settingsNavKeyOfRoute(navView) : settingsNavKeyOfRoute({ section: null })}
       onSelect={(key) => {
@@ -3676,7 +3677,7 @@ export function GateApp(props: GateAppProps = {}) {
                  and it says what a Space IS before asking the reader to make one. */
               <div className="shell-welcome" data-testid="welcome-no-spaces">
                 <div className="shell-welcome__card">
-                  <span className="shell-welcome__eyebrow">Welcome to tm8</span>
+                  <span className="shell-welcome__eyebrow">Welcome to sadhan</span>
                   <h1 className="shell-welcome__title">Create your first Space</h1>
                   <p className="shell-welcome__body">
                     A Space is a sharing boundary — its own graph of tasks and docs, its
@@ -3703,7 +3704,7 @@ export function GateApp(props: GateAppProps = {}) {
               </div>
             ) : data.bootErrorCode === 'forbidden' ? (
               /* A REFUSAL IS AN ANSWER, AND IT MUST NOT WEAR THE OUTAGE'S
-                 HEADLINE. `forbidden` used to render as "can't reach the tm8
+                 HEADLINE. `forbidden` used to render as "can't reach the sadhan
                  node … this clears itself the moment the node answers", and the
                  node had already answered: waiting changes nothing. The reader
                  is then told the exact opposite of what to do — wait on a card
@@ -3728,7 +3729,7 @@ export function GateApp(props: GateAppProps = {}) {
               </div>
             ) : (
               <div className="shell-boot" role="alert">
-                <strong>Can’t reach the tm8 node.</strong>
+                <strong>Can’t reach the sadhan node.</strong>
                 <div>{data.bootError}</div>
                 <div>The workspace is empty because nothing could be read — not because there is nothing in it.</div>
                 <div>Retrying automatically — this clears itself the moment the node answers.</div>

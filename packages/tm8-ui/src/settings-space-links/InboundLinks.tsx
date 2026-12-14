@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { SpaceLinkInboundAuditEntry, SpaceLinkInboundView, SpaceLinkStatus } from '@tm8/contract';
+import { SettingInfo } from '../settings-space/SettingInfo';
 import { shortDate } from '../kit/time';
 import type { SpaceLinksInboundPort } from './port';
 
@@ -53,12 +54,15 @@ export function InboundLinks({ port }: { port: SpaceLinksInboundPort }) {
 
   return (
     <div className="set-spl__inbound" data-testid="space-links-inbound">
-      <h4 className="set-spl__subhead">Links into this space</h4>
-      <p className="set-spl__lede">
-        Other spaces linked to this one by members of both. Their agents act here as those members. As an admin
-        you can see each link and the calls made through it, and revoke it: every sign-in on it ends and no one
-        can sign in again until you restore it.
-      </p>
+      <div className="set-spl__intro">
+        <h3 className="set-spl__subhead">
+          Links into this space
+          <SettingInfo label="About incoming links">
+            Members of both spaces can let their agents act here as them. Open Show calls to review activity.
+          </SettingInfo>
+        </h3>
+        <p className="set-spl__lede">Revoking a link signs everyone out and blocks new sign-ins until you restore it.</p>
+      </div>
       {notice ? (
         <div className="cred-notice" role="status" data-testid="space-links-inbound-notice">
           <span className="cred-notice__head">{notice}</span>
@@ -131,16 +135,18 @@ function InboundRow({
 
   return (
     <li className="set-spl__row" data-testid={`space-link-inbound-${link.id}`}>
-      <div className="set-spl__row-head">
-        <span className="set-spl__name">From {name}</span>
-        <span className="set-spl__status" data-testid={`space-link-inbound-status-${link.id}`}>
-          {revoked ? `Revoked ${shortDate(link.revokedAt as string)}` : 'Active'}
-        </span>
+      <div className="set-spl__identity">
+        <div className="set-spl__row-head">
+          <span className="set-spl__name">From {name}</span>
+          <span className="set-spl__status" data-testid={`space-link-inbound-status-${link.id}`}>
+            {revoked ? `Revoked ${shortDate(link.revokedAt as string)}` : 'Active'}
+          </span>
+        </div>
+        <p className="set-spl__muted">
+          {holders}
+          {link.lastCallAt ? ` · last call ${shortDate(link.lastCallAt)}` : ' · no calls yet'}
+        </p>
       </div>
-      <p className="set-spl__muted">
-        {holders}
-        {link.lastCallAt ? ` · last call ${shortDate(link.lastCallAt)}` : ' · no calls yet'}
-      </p>
       <div className="set-spl__actions">
         <button type="button" className="cred-action" aria-label={`${calls ? 'Hide' : 'Show'} calls from ${name}`}
           aria-expanded={calls !== null} disabled={busy} onClick={() => void toggleCalls()}>

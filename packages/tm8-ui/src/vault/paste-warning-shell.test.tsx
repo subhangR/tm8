@@ -49,6 +49,8 @@ describe('the shell and the paste warning', () => {
     const view = render(<GateApp routerTarget={createMemoryTarget(`#/s/${FIXTURE_SPACE_ID}/workspace`)} />);
     // The shell re-renders its notice host while it boots, so look it up each time rather than keep one.
     const host = () => view.getByTestId('notice-host');
+    // The notice host exists during boot, before the local space can open Vault.
+    await view.findByTestId('tab-workspace');
     await waitFor(host);
 
     act(() => {

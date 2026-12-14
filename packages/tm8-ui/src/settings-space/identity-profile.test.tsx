@@ -30,6 +30,7 @@ const EMPTY_IDENTITY: IdentityView = {
   displayName: null,
   avatar: null,
   email: null,
+  contacts: {},
   globalId: null,
   isNodeAdmin: false,
   isOwner: true,
@@ -144,20 +145,96 @@ describe('IdentityProfileSection — empty is the normal state', () => {
   });
 });
 
-/**
- * THE LAYOUT PASS (SECTION-CONTRACT.md, 2026-08-16). jsdom loads no
- * stylesheets, so none of this can assert a pixel — what it CAN hold is the
- * structure the pixels were measured off, so a later edit that reintroduces
- * the bug fails here rather than on someone's screen.
- *
- * Measured in real Chrome at 1508×882 and 900×600 before committing:
- *   - `.set-section__measure` present, 860px content box (was: absent, and the
- *     globalId explainer ran to 883px on the reporter's display).
- *   - longest prose line 388px (was 883px).
- *   - form height 497px in idle, dirty, saving AND saved — identical, so the
- *     confirmation does not move the button (was: `Saved …` mounted above it).
- *   - the save button is on screen at 900×600 without scrolling.
- */
+describe('private contact details', () => {
+  const change = (field: string, value: string) =>
+    fireEvent.change(screen.getByTestId('profile-' + field), { target: { value } });
+  const input = (field: string) => screen.getByTestId<HTMLInputElement>('profile-' + field);
+
+  it('starts blank even with a sign-in email, saves one trimmed patch and never previews contacts', async () => {
+    const identity = { ...EMPTY_IDENTITY, email: 'login@example.test' };
+    const onSave = vi.fn(async () => view({ displayName: 'Ada' }));
+    render(<IdentityProfileSection identity={identity} spaceId="sp-1" onSave={onSave} />);
+    expect(input('email').value).toBe('');
+    expect(input('phone').type).toBe('tel');
+    const contacts = {
+      email: 'private@example.test', phone: '+44 20 1234 5678',
+      linkedin: 'https://www.linkedin.com/in/ada', github: 'https://github.com/ada',
+    };
+    change('display-name', ' Ada ');
+    for (const [field, value] of Object.entries(contacts)) {
+      change(field, ' ' + value + ' ');
+      expect(screen.getByTestId('profile-preview').textContent).not.toContain(value);
+    }
+    change('linkedin', contacts.linkedin + '?utm_source=share');
+    fireEvent.click(screen.getByTestId('profile-save'));
+    await screen.findByTestId('profile-saved');
+    expect(onSave).toHaveBeenCalledWith({ displayName: 'Ada', contacts });
+    change('phone', '');
+    fireEvent.click(screen.getByTestId('profile-save'));
+    await waitFor(() => expect(onSave).toHaveBeenLastCalledWith({ contacts: { phone: null } }));
+  });
+
+  it('discards edits to both groups without sending a request', () => {
+    const identity = { ...EMPTY_IDENTITY, displayName: 'Ada', contacts: { phone: '1234567890' } };
+    const onSave = vi.fn(async () => view());
+    render(<IdentityProfileSection identity={identity} spaceId="sp-1" onSave={onSave} />);
+    change('display-name', 'Different');
+    change('phone', '');
+    change('github', 'invalid');
+    fireEvent.click(screen.getByTestId('profile-save'));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(input('display-name').value).toBe('Ada');
+    expect(input('phone').value).toBe('1234567890');
+    expect(input('github').value).toBe('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('keeps display editing available when a server omits the private response', () => {
+    const identity = { ...EMPTY_IDENTITY, contacts: undefined, email: 'login@example.test' };
+    render(<IdentityProfileSection identity={identity} spaceId="sp-1" onSave={async () => view()} />);
+    expect(screen.queryByTestId('profile-email')).toBeNull();
+    screen.getByText(/private contact details are unavailable/i);
+    expect(input('display-name').disabled).toBe(false);
+  });
+
+  it.each([
+    ['email', 'not-an-email'], ['phone', '+4'], ['linkedin', 'https://example.test/in/ada'],
+    ['github', 'https://github.com/ada/repo'], ['avatar', 'not a URL'],
+  ])('focuses the invalid %s and describes the problem before saving', async (field, value) => {
+    const onSave = vi.fn(async () => view());
+    render(<IdentityProfileSection identity={EMPTY_IDENTITY} spaceId="sp-1" onSave={onSave} />);
+    change(field, value);
+    fireEvent.click(screen.getByTestId('profile-save'));
+    const problem = await screen.findByRole('alert');
+    expect(document.activeElement).toBe(input(field));
+    expect(input(field).getAttribute('aria-describedby')).toContain(problem.id);
+    expect(input(field).getAttribute('aria-invalid')).toBe('true');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('keeps intentional clears on refresh, preserves failed edits for retry and resets on account change', async () => {
+    const identity = { ...EMPTY_IDENTITY, contacts: { phone: '123456789', github: 'https://github.com/ada' } };
+    const onSave = vi.fn(async () => view()).mockRejectedValueOnce(new Error('offline'));
+    const draw = (viewer: IdentityView) =>
+      <IdentityProfileSection identity={viewer} spaceId="sp-1" onSave={onSave} />;
+    const { rerender } = render(draw(identity));
+    change('phone', '');
+    rerender(draw({ ...identity }));
+    expect(input('phone').value).toBe('');
+    fireEvent.click(screen.getByTestId('profile-save'));
+    await screen.findByTestId('profile-refused');
+    expect(input('phone').value).toBe('');
+    fireEvent.click(screen.getByTestId('profile-save'));
+    await screen.findByTestId('profile-saved');
+    expect(onSave).toHaveBeenLastCalledWith({ contacts: { phone: null } });
+    change('email', 'private@example.test');
+    rerender(draw({ ...EMPTY_IDENTITY, identityId: 'other' }));
+    expect(input('email').value).toBe('');
+    expect(input('github').value).toBe('');
+  });
+});
+
 describe('the section is laid out to the contract', () => {
   const render1 = () =>
     render(<IdentityProfileSection identity={EMPTY_IDENTITY} spaceId="sp-1" onSave={() => Promise.resolve(view())} />);
@@ -191,7 +268,7 @@ describe('the section is laid out to the contract', () => {
     expect(note.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // …and it is group prose, not a caption hung under the box.
     expect(note.className).toContain('set-account__group-note');
-    expect(container.querySelectorAll('.set-account__group')).toHaveLength(2);
+    expect(container.querySelectorAll('.set-account__group')).toHaveLength(3);
   });
 
   it('the four save states share ONE reserved status line — the confirmation adds no element', async () => {
@@ -230,6 +307,7 @@ describe('the section is laid out to the contract', () => {
     fireEvent.change(screen.getByTestId('profile-display-name'), { target: { value: 'Ada Osei' } });
     fireEvent.click(button);
     await waitFor(() => expect(button.hasAttribute('disabled')).toBe(true));
+    expect(screen.getByTestId<HTMLInputElement>('profile-email').disabled).toBe(true);
     expect(button.textContent).toBe(label);
     expect(screen.getByText('Saving…').className).toContain('set-account__status');
     settle(view());
@@ -298,6 +376,19 @@ describe('a refusal renders beside the field it concerns', () => {
 });
 
 describe('the port writes a real profile through a real seam', () => {
+  it('keeps private details in the settings read, separate from the shared name and email', async () => {
+    const seam = createFixtureSeam();
+    const port = settingsPortFromSeam(seam, (await seam.spaces())[0].id);
+    const email = (await seam.identity()).email;
+    const contacts = { email: 'private@example.test', phone: '+1 202 555 0140' };
+    const written = await port.updateProfile({ contacts });
+    expect(written).not.toHaveProperty('contacts');
+    expect(await seam.identity()).not.toHaveProperty('contacts');
+    expect(await port.loadIdentity()).toMatchObject({ email, contacts });
+    await port.updateProfile({ contacts: { phone: null } });
+    expect((await port.loadIdentity()).contacts).toEqual({ email: contacts.email });
+  });
+
   it('updateProfile round-trips: identity() answers with what was written', async () => {
     const seam = createFixtureSeam();
     const spaces = await seam.spaces();

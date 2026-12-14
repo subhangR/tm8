@@ -103,7 +103,7 @@ export function McpTokensSection({ port, heading = 'MCP tokens' }: McpTokensSect
     >
       <div className="set-mcpt" data-testid="mcp-tokens">
         <p className="set-prose">
-          Use these to connect Claude Desktop, Cursor or another MCP client to tm8.
+          Use these to connect Claude Desktop, Cursor or another MCP client to sadhan.
         </p>
         <div className="set-mcpt__warning" role="note" data-testid="mcp-tokens-warning">
           <p>Tokens act as you. Anyone holding one reaches what you reach, until it expires or you revoke it.</p>
@@ -133,7 +133,7 @@ export function McpTokensSection({ port, heading = 'MCP tokens' }: McpTokensSect
         {tokens === null ? <p className="set-mcpt__muted">Reading…</p> : null}
         {tokens !== null && tokens.length === 0 && !created ? (
           <p className="set-mcpt__muted" data-testid="mcp-tokens-empty">
-            No tokens yet. Create one to use tm8 from Claude Desktop or Cursor.
+            No tokens yet. Create one to use sadhan from Claude Desktop or Cursor.
           </p>
         ) : null}
         {tokens !== null && tokens.length > 0 ? (
@@ -297,7 +297,7 @@ function ShowOncePanel({ created, onDismiss }: { created: McpTokenCreateResult; 
     <div className="set-mcpt__once" data-testid="mcp-token-created">
       <span className="set-eyebrow">Token created</span>
       <p className="set-mcpt__once-head">
-        <strong>{created.token.label}</strong> is shown once. Copy it now — tm8 keeps only its hash, and there is
+        <strong>{created.token.label}</strong> is shown once. Copy it now — sadhan keeps only its hash, and there is
         no way to show it again.
       </p>
       <div className="set-mcpt__secret-row">

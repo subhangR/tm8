@@ -113,6 +113,7 @@ import {
   type AgentCredentialHomePort,
 } from './agent-credentials.js';
 import { resolveMemberCredentialHome } from './member-credential-home.js';
+import { ANTIGRAVITY_BINARY, ANTIGRAVITY_INSTALL, assertAntigravityLogin } from '../credentials/antigravity.js';
 import {
   resolveSessionCredentials,
   type ResolvedSessionCredentials,
@@ -1122,6 +1123,9 @@ export class SpawnService {
     const unquoted = binary.replace(/^'|'$/g, '');
     const resolved = resolveAgentBinary(unquoted, env.PATH ?? '');
     if (resolved === null) {
+      if (unquoted === ANTIGRAVITY_BINARY && launch.agentTool === 'antigravity') {
+        throw new SpawnError(ANTIGRAVITY_INSTALL, 'not_found', { agentTool: launch.agentTool, binary: unquoted });
+      }
       throw new SpawnError(
         `agent CLI '${unquoted}' was not found — install it, or point TM8_AGENT_CMD at it. ` +
           `Looked on PATH: ${env.PATH ?? '(empty)'}`,
@@ -1131,6 +1135,9 @@ export class SpawnService {
     }
 
     const override = this.env.TM8_AGENT_CMD?.trim();
+    if (launch.agentTool === 'antigravity' && !override) {
+      await assertAntigravityLogin(resolved, [], env, env.HOME ?? process.cwd());
+    }
     if (
       launch.agentTool === 'codex' &&
       launch.permissionMode !== 'bypassPermissions' &&
@@ -2314,6 +2321,7 @@ export class SpawnService {
         workdir: { mode: workdir.mode, path: cwd },
         command: (effectiveClaudePlugins, skillOverrides, noChrome) => (baseCommand = buildAgentCommand(launch, this.env, {
           claudeSessionId: admitted.nativeSessionId,
+          antigravityCwd: cwd,
           sandboxUnavailable: sandbox.unavailable,
           installedClaudePlugins: installedPlugins,
           equippedClaudePlugins: effectiveClaudePlugins,
@@ -3654,7 +3662,7 @@ export class SpawnService {
           if (action.reason === 'opted_out') {
             this.loud(
               `session ${sessionId} is waiting at Claude Code's workspace-trust prompt and ` +
-                `TM8_AUTO_TRUST_WORKSPACE=false, so tm8 will not answer it — a person must, in its terminal.`,
+                `TM8_AUTO_TRUST_WORKSPACE=false, so sadhan will not answer it — a person must, in its terminal.`,
             );
           }
           return;

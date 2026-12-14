@@ -74,3 +74,25 @@
   justify-content: flex-end;
   margin-bottom: 0;
 }
+.node-admin[data-framed] {
+  position: relative;
+  container-type: inline-size;
+  --set-measure: 720px;
+  --set-gutter: clamp(14px, 3vw, 32px);
+  --set-group: color-mix(in srgb, var(--pn-ink) 4%, var(--pn-card));
+  padding: 0;
+}
+.node-admin[data-framed] .node-admin__toolbar button {
+  padding: 6px 10px;
+  font: 12px/1.4 var(--pn-ui);
+  border-radius: 8px;
+}
+.node-admin[data-framed] .node-admin__toolbar { padding: 8px var(--set-gutter); }
+@container (min-width: 520px) {
+  .node-admin[data-framed] .node-admin__toolbar {
+    position: absolute;
+    inset: 0 0 auto auto;
+    z-index: 1;
+  }
+  .node-admin[data-framed] .set-section__head { padding-inline-end: 160px; }
+}

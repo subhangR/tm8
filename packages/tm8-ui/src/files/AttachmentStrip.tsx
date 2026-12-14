@@ -556,6 +556,7 @@ export function AttachmentStrip({
         <input
           ref={inputRef}
           type="file"
+          aria-label="Attach files"
           multiple
           className="fn-tiles__input"
           data-testid="attachment-file-input"

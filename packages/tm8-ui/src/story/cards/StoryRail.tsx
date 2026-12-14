@@ -59,7 +59,7 @@ export function StoryRail(props: StoryBlockProps) {
       <section className="stc-card">
         <CardHead title="For a teammate" />
         <div className="stc-body stc-note">
-          <code>tm8 entity context &lt;story&gt;</code> returns the description, status, progress per root, everything in it grouped by kind, who
+          <code>sadhan entity context &lt;story&gt;</code> returns the description, status, progress per root, everything in it grouped by kind, who
           is running what, and what is blocked. Spawning on the story hands all of that over as context; the session joins the story the moment it
           exists, because it is connected to it.
         </div>

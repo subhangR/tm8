@@ -61,6 +61,7 @@ import type { ContextBudgets, SkillPreviewResult } from '@tm8/contract';
  * one dialog, which is what a screen reader is entitled to.
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { CODEX_ULTRA_EFFORTS, storedLaunchModel } from '@tm8/contract';
 import type {
   CredentialProviderName,
   CredentialsSpaceListView,
@@ -82,9 +83,10 @@ import {
   CREDENTIAL_PROVIDER_LABEL,
   currentNodeKey,
   describeAccessMode,
+  EFFORT_LABELS,
   LAUNCH_MODES,
   nextAccessMode,
-  modelsFor,
+  personalModelLogin,
   type LaunchCapacity,
   type LaunchConfig,
   type LaunchMemory,
@@ -246,9 +248,12 @@ export function LaunchSheet(props: LaunchSheetProps) {
   }, [onCancel, launching]);
 
   const [teammateId, setTeammateId] = useState(() => teammates[0]?.id ?? '');
-  const initialTeammate = teammates[0];
-  const [agentToolId, setAgentToolId] = useState(() => initialTeammate?.agentTool ?? '');
-  const [model, setModel] = useState(() => initialTeammate?.model ?? '');
+  const [model, setModel] = useState(() => teammates[0]?.model ?? '');
+  const teammate = teammates.find((t) => t.id === teammateId);
+  const catalog = modelCatalog(currentNodeKey());
+  const offeredModel = catalog.find((entry) => entry.model === model);
+  const modelEntry = offeredModel ?? storedLaunchModel(model);
+  const agentToolId = modelEntry?.agentTool ?? teammate?.agentTool ?? null;
   const [target, setTarget] = useState<LaunchTarget>(() => {
     const project = projects.find((p) => p.selectedByDefault && p.trusted);
     return project ? { kind: 'project', projectId: project.id } : { kind: 'scratch' };
@@ -277,7 +282,9 @@ export function LaunchSheet(props: LaunchSheetProps) {
     if (project) setTarget({ kind: 'project', projectId: project.id });
   }, [projects, targetChosen]);
   const [mode, setMode] = useState<LaunchMode>('worker');
-  const [reasoningEffort, setReasoningEffort] = useState<NonNullable<LaunchConfig['reasoningEffort']>>('low');
+  const [pickedEffort, setReasoningEffort] = useState<LaunchConfig['reasoningEffort']>('low');
+  const effortStops = modelEntry?.efforts ?? CODEX_ULTRA_EFFORTS;
+  const reasoningEffort = pickedEffort && effortStops.includes(pickedEffort) ? pickedEffort : null;
   // `auto` — the same posture the node falls back to when nothing names one, so
   // this sheet opening on a different default cannot silently change what a
   // launch does. It is the sheet's only pre-selected posture because the sheet
@@ -315,9 +322,6 @@ export function LaunchSheet(props: LaunchSheetProps) {
     references: props.referenceCandidates,
   }), [memories, props.skillCandidates, props.referenceCandidates]);
 
-  const teammate = teammates.find((t) => t.id === teammateId);
-  const models = modelsFor(agentToolId);
-
   /* THIS LAUNCH'S BUDGETS (I7, §10 Q5.4): a person's per-group override,
      sent as `contextBudgets` only for the keys they fill. */
   const [contextBudgets, setContextBudgets] = useState<ContextBudgets>({});
@@ -353,15 +357,12 @@ export function LaunchSheet(props: LaunchSheetProps) {
         const picked = teammates.find((t) => t.id === id);
         if (picked) selectTeammate(picked);
       },
-      model: { model, agentToolId, reasoningEffort },
+      model: agentToolId ? { model, agentToolId, reasoningEffort } : null,
       setModel: (choice) => {
-        /* TOGETHER, through the sheet's own setters: a model without its tool
-           is a pair `canLaunch` refuses. */
-        setAgentToolId(choice.agentToolId);
         setModel(choice.model);
-        if (choice.reasoningEffort) setReasoningEffort(choice.reasoningEffort);
+        setReasoningEffort(choice.reasoningEffort);
       },
-      modelRefusal: (suggestion) => modelApplyRefusal(suggestion, { catalog: modelCatalog(currentNodeKey()), credentialRefusal }),
+      modelRefusal: (suggestion) => modelApplyRefusal(suggestion, { catalog, credentialRefusal }),
     },
     contextBudgets,
   });
@@ -378,7 +379,6 @@ export function LaunchSheet(props: LaunchSheetProps) {
   const groupBudgetProps = { ranked: jevRanked, contextIndex: jev.contextIndex ?? selection.contextIndex, budgets: contextBudgets, reasons: jevReasons };
   const selectTeammate = (t: LaunchTeammate) => {
     setTeammateId(t.id);
-    setAgentToolId(t.agentTool);
     setModel(t.model);
   };
 
@@ -446,7 +446,8 @@ export function LaunchSheet(props: LaunchSheetProps) {
     return () => { cancelled = true; };
   }, [props.loadSpaceReadiness, props.spaceId]);
 
-  const agentCredentialProvider = AGENT_CREDENTIAL_PROVIDER[agentToolId] ?? null;
+  const personalLogin = personalModelLogin(model);
+  const agentCredentialProvider = !personalLogin && agentToolId ? AGENT_CREDENTIAL_PROVIDER[agentToolId] ?? null : null;
   const agentCredentialSource = agentCredentialProvider
     ? credentialChoices[agentCredentialProvider] ?? ''
     : '';
@@ -564,7 +565,7 @@ export function LaunchSheet(props: LaunchSheetProps) {
 
   /* The catalog's words for Jev's model, for the entry point's panel. */
   const jevModel = jev.groups.model.status === 'ok' ? jev.groups.model.value : null;
-  const jevModelLabel = jevModel ? modelLabel(jevModel, modelCatalog(currentNodeKey())) : '';
+  const jevModelLabel = jevModel ? modelLabel(jevModel, catalog) : '';
 
   const sheet = (
     <div
@@ -696,8 +697,9 @@ export function LaunchSheet(props: LaunchSheetProps) {
                 data-testid="launch-model"
                 onChange={(event) => setModel(event.target.value)}
               >
-                {models.map((option) => (
-                  <option key={option.id} value={option.id}>{option.label}</option>
+                {!offeredModel && <option value={model}>{modelEntry?.label ?? (model || 'Teammate default')}</option>}
+                {catalog.map((option) => (
+                  <option key={option.model} value={option.model}>{option.label}</option>
                 ))}
               </select>
             </span>
@@ -705,15 +707,16 @@ export function LaunchSheet(props: LaunchSheetProps) {
           <label className="ls__row ls__row--inert">
             <span className="ls__rowtext">
               <span className="ls__rowname">Reasoning effort</span>
-              <span className="ls__rowsub">passed to the selected provider</span>
               <select
                 className="ls__select"
-                value={reasoningEffort}
+                value={reasoningEffort ?? ''}
+                disabled={effortStops.length === 0}
                 data-testid="launch-reasoning-effort"
-                onChange={(event) => setReasoningEffort(event.target.value as NonNullable<LaunchConfig['reasoningEffort']>)}
+                onChange={(event) => setReasoningEffort(effortStops.find((effort) => effort === event.target.value) ?? null)}
               >
-                {['low', 'medium', 'high', 'xhigh', 'max', 'ultra'].map((effort) => (
-                  <option key={effort} value={effort}>{effort}</option>
+                <option value="">Model default</option>
+                {effortStops.map((effort) => (
+                  <option key={effort} value={effort}>{EFFORT_LABELS[effort]}</option>
                 ))}
               </select>
             </span>
@@ -756,6 +759,14 @@ export function LaunchSheet(props: LaunchSheetProps) {
               </select>
             </span>
           </label>
+          {personalLogin ? (
+            <div className="ls__row">
+              <span className="ls__rowtext">
+                <span className="ls__rowname">{personalLogin} credential</span>
+                <span className="ls__rowsub">Uses your personal {personalLogin} login.</span>
+              </span>
+            </div>
+          ) : (
           <label className="ls__row ls__row--inert">
             <span className="ls__rowtext">
               <span className="ls__rowname">
@@ -796,6 +807,7 @@ export function LaunchSheet(props: LaunchSheetProps) {
               <SourcesNote options={agentSourceOptions} testId="launch-agent-sources-note" />
             </span>
           </label>
+          )}
           <label className="ls__row ls__row--inert">
             <span className="ls__rowtext">
               <span className="ls__rowname">GitHub credential</span>

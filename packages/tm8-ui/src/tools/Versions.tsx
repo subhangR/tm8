@@ -103,7 +103,7 @@ export const Versions = forwardRef<HTMLElement, { versions: ToolVersions; focus:
   const focusHint = focus ? versionHint(focus.version, focus.resolution) : null;
   const focusVersion = focus?.resolution.kind === 'stored' ? focus.resolution.row.executionVersion : null;
   return <section ref={ref} aria-label="Versions" tabIndex={-1}><h3>Versions</h3>
-    <p className="tool-note">A version is a change to what runs: source, runtime, inputs, tm8 access or timeout. Help, description, name, configuration and secret writes keep their own snapshots too; show all writes to see them.</p>
+    <p className="tool-note">A version is a change to what runs: source, runtime, inputs, sadhan access or timeout. Help, description, name, configuration and secret writes keep their own snapshots too; show all writes to see them.</p>
     <ToolErrorAlert error={error}> <button type="button" className="pn-btn" onClick={() => void versions.reload()}>Retry versions</button></ToolErrorAlert>
     {focus && (focusHint
       ? <p role="status" className="tool-notice">{focusHint} That run pinned source sha256 <code className="tool-sha">{focus.sourceSha256}</code>.</p>

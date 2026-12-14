@@ -367,8 +367,8 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
 
     // -- reads ---------------------------------------------------------------
 
-    identity: async (): Promise<IdentityView> => {
-      const view = await ops.identity();
+    identity: async (opts): Promise<IdentityView> => {
+      const view = await ops.identity(opts);
       // W3: the mode tells the space-session port whether to pin up front.
       // Only seam.identity() feeds advertised(); an enterSpace before it
       // resolves falls back to learning enforce from the gate's 403.

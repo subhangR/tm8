@@ -227,6 +227,7 @@ export type Check = (input: CheckInput) => Promise<CheckResult[]>;
 const AGENT_TOOL_BINARIES: Readonly<Record<string, string>> = {
   'claude-code': 'claude',
   codex: 'codex',
+  antigravity: 'agy',
 };
 
 /** Every agent tool this node can actually be asked to spawn. */
@@ -235,6 +236,7 @@ export function spawnableAgentTools(): string[] {
 }
 
 const INSTALL_HINT: Readonly<Record<string, string>> = {
+  antigravity: 'install Google Antigravity CLI 1.5.28 or later, put `agy` on PATH and connect your account in Settings → Agent logins',
   'claude-code':
     'install it (`npm i -g @anthropic-ai/claude-code`) and authenticate with `claude` once, ' +
     'or force a different binary for this node with TM8_AGENT_CMD',
@@ -252,6 +254,7 @@ const INSTALL_HINT: Readonly<Record<string, string>> = {
  * for codex, its non-secret `auth_mode` label.
  */
 function agentAuthState(tool: string, io: DoctorIo): string {
+  if (tool === 'antigravity') return 'member sign-in managed in Settings → Agent logins';
   const home = io.env.HOME?.trim() || homedir();
   try {
     if (tool === 'claude-code') {

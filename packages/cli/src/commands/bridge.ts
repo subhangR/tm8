@@ -750,7 +750,7 @@ async function bridgeLinkBegin(cmd: CommandContext): Promise<ExitCode> {
   const code = await observedInvoke<BridgeLinkCode>(client(cmd), 'bridges.links.begin', { body: { provider } });
   cmd.out.data(code, c => [
     `/link ${c.code}`,
-    `Send that from your phone, in a ${c.provider} conversation connected to tm8. It works once and expires at ${c.expiresAt}.`,
+    `Send that from your phone, in a ${c.provider} conversation connected to sadhan. It works once and expires at ${c.expiresAt}.`,
     'When it arrives, your messages from that number count as you, here and in every space you are in.',
   ].join('\n'));
   return EXIT_OK;

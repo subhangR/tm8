@@ -187,11 +187,11 @@ describe('Chat Home cross-thread and multiplayer safety', () => {
 
     // Switch to the new-thread composer while the post-send read is gated.
     fireEvent.click(view.getByRole('button', { name: /new chat/i }));
-    await waitFor(() => expect(view.getByText(/Ask anything\. The agent works with your graph/)).toBeTruthy());
+    await waitFor(() => expect(view.getByText(/Ask about your workspace or start something new/)).toBeTruthy());
     act(() => gated.release());
 
     // Thread A's snapshot must not overwrite the new-thread screen.
-    await waitFor(() => expect(view.getByText(/Ask anything\. The agent works with your graph/)).toBeTruthy());
+    await waitFor(() => expect(view.getByText(/Ask about your workspace or start something new/)).toBeTruthy());
     expect(view.queryByTestId('chat-usage-card')).toBeNull();
   });
 

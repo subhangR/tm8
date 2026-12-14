@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 
 import { BLUEPRINT_NODE_URI, CollabError, confirmOnlyNodeKinds, type ChatMode } from '@tm8/contract';
 import {
+  AntigravityHarnessAdapter,
   ClaudeHeadlessAdapter,
   ClaudeHarnessAdapter, CodexAppServerAdapter, HarnessRegistry,
   connectorBridgeConfig,
@@ -445,6 +446,7 @@ export function composeChatHarnessFoundation(ctx: Omit<ChatHarnessComposition, '
   const harnessRegistry = ctx.registry ?? new HarnessRegistry([
     new ClaudeHarnessAdapter({ nodeId: ctx.nodeId, ...(ctx.skillsPluginDir ? { pluginDir: ctx.skillsPluginDir } : {}) }),
     new CodexAppServerAdapter({ nodeId: ctx.nodeId }),
+    new AntigravityHarnessAdapter({ nodeId: ctx.nodeId }),
   ]);
   return { harnessRegistry, resolvePreparedLaunch: createChatPreparedLaunchResolver({ ...ctx, registry: harnessRegistry }) };
 }

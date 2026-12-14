@@ -36,7 +36,7 @@ describe('BridgeRuntimeHub streamed outbound media', () => {
   });
   it('names further attachments while preserving one receipt per outbox row', async () => {
     const [sent] = await dispatch({ ...base, files: [file('r.pdf', 'application/pdf', 4), file('b.png', 'image/png', 9)] });
-    expect(sent).toHaveProperty('media.caption', 'Owner: look\n[b.png: in tm8]');
+    expect(sent).toHaveProperty('media.caption', 'Owner: look\n[b.png: in sadhan]');
   });
   it('leaves text frames unchanged', async () => {
     expect(await dispatch(base)).toEqual([base]);

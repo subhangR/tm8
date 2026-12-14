@@ -166,7 +166,7 @@ function componentsFor(source: string, fileHref?: MarkdownFileHref, extra?: Comp
         if (href === null) {
           return (
             <span className="md-img-chip" data-testid="markdown-image-unresolved" title={raw}>
-              {label} — this build has no resolver for tm8 file references
+              {label} — this build has no resolver for sadhan file references
             </span>
           );
         }

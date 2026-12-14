@@ -332,6 +332,24 @@ describe('I3 — an explicit source fails closed, with a sentence naming the fix
     expect(e.message).toContain("credentialSources.anthropic 'space' cannot serve it");
   });
 
+  it.each([
+    ['claude-code', 'kimi-k3', 'anthropic', 'kimi'],
+    ['codex', 'grok-4.7', 'openai', 'grok'],
+  ] as const)('%s model %s refuses an explicit node account before reading a member key', async (tool, model, native, provider) => {
+    const d = deps(fakePort({}), { home: MEMBER_HOME });
+    const error = await refusal(resolve(launch({ credentialSources: { [native]: 'node' } }, null, tool, model), d));
+    expect(error.detail).toMatchObject({ provider, model });
+    expect(error.message).toContain(`credentialSources.${native} 'node' cannot serve it`);
+    expect(d.memberAsks).toEqual([]);
+  });
+
+  it('refuses a Grok model on the Claude tool before any credential lookup', async () => {
+    const d = deps(fakePort({}), { home: MEMBER_HOME });
+    const error = await refusal(resolve(launch({ agentTool: 'claude-code' }, null, 'claude-code', 'grok-4.7'), d));
+    expect(error).toMatchObject({ code: 'invalid_input', message: 'grok-4.7 requires codex' });
+    expect(d.memberAsks).toEqual([]);
+  });
+
   // A Kimi or Groq key is a MEMBER credential of the tool's provider (design
   // §4, last bullet), so D5's space policy for that provider governs it.
   describe('D5 × API-key-backend models (Kimi on claude-code, Groq on codex)', () => {
@@ -339,6 +357,7 @@ describe('I3 — an explicit source fails closed, with a sentence naming the fix
     const cases = [
       { agentTool: 'claude-code', model: 'kimi-k3', provider: 'anthropic' },
       { agentTool: 'codex', model: 'openai/gpt-oss-120b', provider: 'openai' },
+      { agentTool: 'codex', model: 'grok-4.7', provider: 'openai' },
     ] as const;
 
     for (const { agentTool, model, provider } of cases) {

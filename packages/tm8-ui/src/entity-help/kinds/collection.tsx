@@ -157,10 +157,10 @@ export const COLLECTION_HELP: KindHelpModule = {
         commands: ['entity create', 'collection add'],
         demo: [
           '# a shelf, then three things of three kinds',
-          'tm8 entity create collection "Q3 billing launch"',
-          'tm8 collection add <collection-id> <task-id>',
-          'tm8 collection add <collection-id> <doc-id>',
-          'tm8 collection add <collection-id> <memory-id>',
+          'sadhan entity create collection "Q3 billing launch"',
+          'sadhan collection add <collection-id> <task-id>',
+          'sadhan collection add <collection-id> <doc-id>',
+          'sadhan collection add <collection-id> <memory-id>',
         ],
       },
       {
@@ -168,15 +168,15 @@ export const COLLECTION_HELP: KindHelpModule = {
         narrative: (
           <p>
             Positions are numbers, not slots, so you can slide something between two items without touching the
-            rest. Adding an existing member with a new position moves it. <code>tm8 collection remove</code> takes it
+            rest. Adding an existing member with a new position moves it. <code>sadhan collection remove</code> takes it
             off the shelf and asks for <code>--yes</code>, because the edge goes. The entity stays.
           </p>
         ),
         commands: ['collection add', 'collection remove'],
         demo: [
           '# move the doc to the front, then drop the memory',
-          'tm8 collection add <collection-id> <doc-id> --position 0.5',
-          'tm8 collection remove <collection-id> <memory-id> --yes',
+          'sadhan collection add <collection-id> <doc-id> --position 0.5',
+          'sadhan collection remove <collection-id> <memory-id> --yes',
         ],
       },
       {
@@ -190,9 +190,9 @@ export const COLLECTION_HELP: KindHelpModule = {
         commands: ['edge list', 'entity context'],
         demo: [
           '# what is on the shelf',
-          'tm8 edge list --source <collection-id> --type contains',
+          'sadhan edge list --source <collection-id> --type contains',
           '# which shelves hold this doc',
-          'tm8 edge list --target <doc-id> --type contains',
+          'sadhan edge list --target <doc-id> --type contains',
         ],
       },
     ],

@@ -5,14 +5,15 @@ import {
   useChatConnectors,
 } from './composer/ChatConnectors';
 import { EntityAttentionChip } from '../attention';
+import { subscribeAtPaint } from './frame-delivery';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
-import { CollabError, shortIntentTitle } from '@tm8/contract';
+import { chatCredentialProviderForModel, CollabError, shortIntentTitle } from '@tm8/contract';
 import type { ChatCredentialSelection, ChatMode, EntityId, LaunchModelEffort, SessionTranscriptContext, SpaceId } from '@tm8/contract';
 import { useMobileSurface } from '../mobile';
 import { CHATS_ROOT, KindIcon, homeQuickBirthKinds, type HomeRoot } from '../domain';
 import { composerPicksScope, lastComposerPicks, rememberChatStart, rememberComposerPick, type ComposerPick } from '../chat-defaults/lastUsed';
 import { RibbonMark, Timestamp } from '../kit';
-import { ListRootHeader, rootBirthAction, type ListRootOption } from '../panels/ListRootHeader';
+import { ListRootHeader, quickBirthLabel, rootBirthAction, type ListRootOption } from '../panels/ListRootHeader';
 import { EntityHelpOverlay } from '../entity-help/EntityHelpOverlay';
 import type { FileUploadTask } from '../files/upload';
 import {
@@ -621,7 +622,7 @@ export function ChatHomeScreen({
      a reload and a thread switch both land on what was picked there. */
   const [teams, setTeams] = useState<Readonly<Record<string, ComposerTeam>>>({});
   const [teammateId, setTeammateId] = useState<EntityId | ''>('');
-  const [newCredential, setNewCredential] = useState<ChatCredentialSelection>({ source: 'auto' });
+  const [credentialDrafts, setCredentialDrafts] = useState<Record<string, ChatCredentialSelection>>({});
   const [credentialOverrides, setCredentialOverrides] = useState<Readonly<Record<string, ChatCredentialSelection>>>({});
   const [credentialsSaving, setCredentialsSaving] = useState(false);
   /* THE LAST EXPLICIT PICKS, per Space and viewer: a new chat starts on the
@@ -639,6 +640,8 @@ export function ChatHomeScreen({
       : remembered?.model && models.some((model) => model.model === remembered.model)
         ? remembered.model
         : (models[0]?.model ?? ''));
+  const draftProvider = chatCredentialProviderForModel(modelId) ?? modelId;
+  const newCredential: ChatCredentialSelection = credentialDrafts[draftProvider] ?? { source: 'auto' };
   const [chatMode, setChatMode] = useState<ChatMode>(pinnedMode ?? newChatSeed?.mode ?? remembered?.mode ?? 'ask');
   /* The seed is a STARTING value: the roster read below lands after mount, so
      the seeded teammate is kept in a ref and applied when it does. */
@@ -649,17 +652,19 @@ export function ChatHomeScreen({
      permission means "not chosen" — the rail derives the default from the
      teammate's own `permission_mode` and says so. */
   const [effortByMode, setEffortByMode] = useState<Partial<Record<ChatMode, LaunchModelEffort>>>(() => remembered?.effortByMode ?? {});
-  /* A Space switch without a remount lands the new chat on THAT Space's picks. */
+  /* A viewer or Space can change without remounting the composer. */
   const picksScopeRef = useRef(picksScope);
   useEffect(() => {
     if (picksScopeRef.current === picksScope) return;
     picksScopeRef.current = picksScope;
+    setCredentialDrafts({});
+    setCredentialOverrides({});
     if (pinnedMode) return;
     const next = lastComposerPicks(picksScope);
     setChatMode(next.mode ?? 'ask');
-    if (next.model) setModelId(next.model);
+    setModelId(models.find(model => model.model === next.model)?.model ?? models[0]?.model ?? '');
     setEffortByMode(next.effortByMode);
-  }, [picksScope, pinnedMode]);
+  }, [picksScope, pinnedMode, models]);
   const [modeOptions, setModeOptions] = useState<ModeOptionsByMode>({});
   const [enabledSkills, setEnabledSkills] = useState<string[]>([]);
   /* THE PHONE CARD HOLDS ONLY THE FIELD AND THE FOOT (chat v2 mockup): staged
@@ -1123,7 +1128,7 @@ export function ChatHomeScreen({
 
   useEffect(
     () =>
-      port.subscribe((frame) => {
+      subscribeAtPaint(port, (frame) => {
         /* Read BEFORE the done prunes this message's deltas from the cache:
            the error part may not have reached `detail` yet if both frames
            landed in one tick. */
@@ -1570,18 +1575,24 @@ export function ChatHomeScreen({
     (selectedRootId === null ? undefined : modelOverrides[selectedRootId])
     ?? activeConfig?.model
     ?? modelId;
-  /*
-   * G13 — a CODEX lane gets no tm8 connectors yet.
-   *
-   * Read off the catalog entry for the model this thread actually runs, not
-   * off the model id's spelling: `agentTool` is the catalog's own field and a
-   * provider can add a model tomorrow whose name says nothing about which
-   * harness runs it. A model the catalog does not list yet is NOT treated as
-   * Codex — an unknown tool is unknown, and silently refusing connectors would
-   * be the wrong way round for a Claude lane whose entry had not loaded.
-   */
-  const shownCredential = (selectedRootId ? credentialOverrides[selectedRootId] : undefined)
+  /* The catalog entry for the model the CHIP is showing, which since 276 is not
+     always the pending new-chat pick. `selectedModel` stays what it was — the
+     start path's pick — because that is the model `chat.start` is about to be
+     sent; this one is what the popover is describing. */
+  const shownModel = useMemo(
+    () => models.find((model) => model.model === shownModelId) ?? null,
+    [shownModelId, models],
+  );
+  const shownProvider = chatCredentialProviderForModel(shownModelId)
+    ?? shownModel?.provider.toLowerCase();
+  const personalOnly = ['moonshot', 'kimi', 'grok', 'groq', 'antigravity'].includes(shownProvider ?? '');
+  const selectedCredential = (selectedRootId ? credentialOverrides[selectedRootId] : undefined)
     ?? activeConfig?.credentialSelection ?? newCredential;
+  // While a model switch settles, never display the old server or space login
+  // alongside a model that only accepts this member's provider account.
+  const shownCredential: ChatCredentialSelection = personalOnly
+    && (selectedCredential.source === 'node' || selectedCredential.source === 'space')
+    ? { source: 'auto' } : selectedCredential;
   useEffect(() => {
     if (!selectedRootId || !activeConfig?.credentialSelection) return;
     const override = credentialOverrides[selectedRootId];
@@ -1590,7 +1601,7 @@ export function ChatHomeScreen({
     }
   }, [selectedRootId, activeConfig?.credentialSelection, credentialOverrides]);
   const chooseCredential = useCallback((next: ChatCredentialSelection) => {
-    if (!pinned) { setNewCredential(next); return; }
+    if (!pinned) { setCredentialDrafts(current => ({ ...current, [draftProvider]: next })); return; }
     const chatId = selectedRootId;
     if (!chatId || !port.setCredentials || configWriteRef.current) return;
     configWriteRef.current = true;
@@ -1606,7 +1617,7 @@ export function ChatHomeScreen({
       setCredentialsSaving(false);
       void loadDetail(chatId);
     });
-  }, [pinned, selectedRootId, port, fileSubmitFailure, loadDetail]);
+  }, [pinned, selectedRootId, port, fileSubmitFailure, loadDetail, draftProvider]);
   const modelLockReason = !pinned
     ? null
     : port.setModel === undefined || nodeHasNoSetModel
@@ -1752,15 +1763,6 @@ export function ChatHomeScreen({
         }, ...base]
       : base;
   }, [roster.options, activeConfig]);
-  /* The coordinator may use either installed chat harness. */
-  /* The catalog entry for the model the CHIP is showing, which since 276 is not
-     always the pending new-chat pick. `selectedModel` stays what it was — the
-     start path's pick — because that is the model `chat.start` is about to be
-     sent; this one is what the popover is describing. */
-  const shownModel = useMemo(
-    () => models.find((model) => model.model === shownModelId) ?? null,
-    [shownModelId, models],
-  );
   const modelChoices = useMemo(() => {
     const base = coordinatorModelChoices(models);
     return activeConfig && !base.some((option) => option.id === activeConfig.model)
@@ -1975,15 +1977,7 @@ export function ChatHomeScreen({
   }, [composerFocusNonce]);
   /** Whether `kind` is born by opening this screen's composer (the `chat` kind). */
   const bornByComposer = (kind: string): boolean => rootBirthAction(kind) === 'chat-about';
-  const quickKinds = useMemo<ListRootOption[]>(
-    () =>
-      homeQuickBirthKinds().map((config) => ({
-        kind: config.kind,
-        label: config.labelPlural,
-        single: config.label,
-      })),
-    [],
-  );
+  const quickKinds = useMemo(homeQuickBirthKinds, []);
 
   /* The find box serves the CHATS root only (D4's one-box law survives): a
      kind root's hosted list brings its own in-panel search. It filters WHAT
@@ -2131,56 +2125,30 @@ export function ChatHomeScreen({
     if (event.currentTarget.scrollTop <= OLDER_TURNS_TRIGGER_PX) loadOlder();
   }, [followOnScroll, loadOlder]);
 
-  /* THE DOCK-DOWN (Cockpit ruling 2026-08-18): the centred composer of a new
-     thread travels to its bottom berth when the first send lands, instead of
-     teleporting. FLIP — the centred position is remembered while the composer
-     IS centred, and on the flip the wrap starts from the inverted delta and
-     transitions to rest. Guarded by prefers-reduced-motion: reduced means the
-     old instant swap, not a slower slide.
-
-     IT KEYS ON "IS THE COMPOSER CENTRED", NOT ON `newThread` ALONE, and the
-     difference is a real bug the stages introduced. A stage occupies the
-     berth, which un-centres the composer while `newThread` is still true. The
-     old effect only re-ran on `newThread`, so it kept the position measured
-     before the stage opened; the next real flip would then animate from a
-     stale coordinate — a long spurious slide. Worse, a send made WITH a stage
-     up would flip a composer that had never moved.
-
-     So: measure whenever centred, and play only when a CENTRED composer stops
-     being centred BECAUSE the thread started. Opening or leaving a stage
-     therefore never plays it — the flip belongs to the first send, and
-     replaying it on stage exit would animate a journey the composer did not
-     make. */
+  // Measure only an accepted first send. Resizing, editing a multiline draft
+  // or selecting an existing thread must not replay a stale position.
   const composerWrapRef = useRef<HTMLDivElement | null>(null);
   const emptyComposerTopRef = useRef<number | null>(null);
   /** A new chat whose first send is in flight: the echo is on screen, so the
    *  composer has already left the centre (the dock-down plays on Send). */
   const birthing = newThread && detail !== null && detail.summary.rootId.startsWith(OPTIMISTIC_CHAT_PREFIX);
   const composerCentred = newThread && centre == null && !birthing;
-  const wasCentredRef = useRef(composerCentred);
   useLayoutEffect(() => {
     const wrap = composerWrapRef.current;
-    if (composerCentred) {
-      emptyComposerTopRef.current = wrap?.getBoundingClientRect().top ?? null;
-    } else if (wasCentredRef.current && (!newThread || birthing) && wrap && emptyComposerTopRef.current !== null) {
-      const reduced = typeof window === 'undefined'
-        || typeof window.matchMedia !== 'function'
-        || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const delta = emptyComposerTopRef.current - wrap.getBoundingClientRect().top;
-      if (!reduced && delta !== 0) {
-        wrap.style.transform = `translateY(${delta}px)`;
-        wrap.style.transition = 'none';
-        // Reflow commits the inverted start before the transition plays.
-        void wrap.getBoundingClientRect();
-        wrap.style.transition = 'transform var(--pn-dur-slow, 250ms) var(--pn-ease-standard, ease)';
-        wrap.style.transform = '';
-        const settle = () => { wrap.style.transition = ''; };
-        wrap.addEventListener('transitionend', settle, { once: true });
-      }
-      emptyComposerTopRef.current = null;
-    }
-    wasCentredRef.current = composerCentred;
-  }, [newThread, composerCentred, birthing]);
+    const from = emptyComposerTopRef.current;
+    emptyComposerTopRef.current = null;
+    if (composerCentred || from === null || !wrap?.animate ||
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const box = wrap.getBoundingClientRect();
+    if (!box.width || !wrap.offsetWidth) return;
+    const delta = (from - box.top) * wrap.offsetWidth / box.width;
+    if (Math.abs(delta) < 1) return;
+    const slide = wrap.animate(
+      [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+      { duration: 240, easing: 'cubic-bezier(.2,.75,.25,1)' },
+    );
+    return () => slide.cancel();
+  }, [composerCentred]);
   const chatOccupiesCenter = centre === undefined || centre === null;
 
   /**
@@ -2235,6 +2203,7 @@ export function ChatHomeScreen({
     // An upload still in flight is not a reason to drop it: Send waits rather
     // than posting a message whose file the writer is watching arrive.
     if (staged.blocked) return;
+    if (composerCentred) emptyComposerTopRef.current = composerWrapRef.current?.getBoundingClientRect().top ?? null;
     const attachmentIds = staged.uploadedIds() as EntityId[];
     const continuingStoppedRoot =
       selectedRootId && phase === 'stopped-continuable' ? selectedRootId : null;
@@ -2466,6 +2435,7 @@ export function ChatHomeScreen({
     busy,
     chatMode,
     chooseRoot,
+    composerCentred,
     draft,
     loadDetail,
     newMutationId,
@@ -2631,7 +2601,7 @@ export function ChatHomeScreen({
         two views of it).
         Switching the root is BROWSING — it re-lists this column only (D6);
         clicking a row is SELECTING — it puts that entity in region B (D7).
-        The header's creates (the quick icons and the cell's ＋) are the single
+        The header's creates (the labeled buttons and the cell's ＋) are the single
         exception to D6: each takes region B AND switches this column to its
         own root (D10).
 
@@ -2668,57 +2638,63 @@ export function ChatHomeScreen({
           second grid — so the id stays unique. */}
       {soloConversation ? null : (
       <aside id="home-view-list" className="tch-sidebar" aria-label="Tasks, chats and sessions">
-        {/* THE ROOT HEADER (task 01a00932 R5; task 01a0df28) — the quick-create
-            icons [task · chat · terminal], then [Kind ＋ ▾]. The cell's LABEL
-            switches the root (browsing, D6); every create — an icon, the cell's
-            ＋, a menu row's ＋ — CREATES (the D10 exception: it takes region B
-            and lands the column on its own root). The caret only ever SWITCHES —
-            picking a kind from the menu never creates (R5). Labels only, no
-            counts (D16).
-
-            THE PANEL'S OWN HEADER ROW IS RETIRED BY THIS LINE: that row
-            restated this one's kind and spent 34.9px doing it.
-
-            THE BAR ITSELF NOW LIVES IN `panels/ListRootHeader` (task 01a0102f):
-            the Work tab's two columns draw this same header, so it stopped
-            being Home's and became a panel-level control. The `[Chats ＋]` cell
-            it used to carry is gone (task 01a0df28): a chat is an entity, the
-            `chat` kind lists them, and the chat icon opens the composer. The
-            two surfaces differ by LAYOUT, not by header. */}
-        <ListRootHeader
-          rootsLabel="Home roots"
-          quickKinds={quickKinds}
-          /* The chat icon is ALWAYS performable here — it is this screen's own
-             composer — so it never waits on the host's generic create. */
-          onQuickBirth={(kind) => (bornByComposer(kind) ? startNewChat() : onCreateKind?.(kind))}
-          quickBirthUnavailable={(kind) =>
-            bornByComposer(kind)
-              ? null
-              : onCreateKind
-                ? (createKindUnavailable?.(kind) ?? null)
-                : {
-                    cause: `Creating ${(quickKinds.find((q) => q.kind === kind)?.label ?? kind).toLowerCase()} isn’t wired on this surface`,
-                    remedy: 'this surface was mounted without a create flow',
-                  }
-          }
-          cell={kindCell}
-          cellActive={!onChatsRoot}
-          onSelectCell={setRoot}
-          onCreate={kindCell && bornByComposer(kindCell.kind) ? startNewChat : onNewEntity}
-          createUnavailable={kindCell && bornByComposer(kindCell.kind) ? null : newEntityUnavailable}
-          options={rootKindOptions}
-          currentKind={root}
-          onPickKind={setRoot}
-          {...(onCreateKind
-            ? {
-                onCreateKind: (kind: string) =>
-                  bornByComposer(kind) ? startNewChat() : onCreateKind(kind),
-              }
-            : {})}
-          createKindUnavailable={(kind) =>
-            bornByComposer(kind) ? null : (createKindUnavailable?.(kind) ?? null)
-          }
-        />
+        {/* The list selector needs a host-supplied list. Standalone chat
+            has its own conversation history and no other roots to browse. */}
+        {kindCell ? (
+          <ListRootHeader
+            rootsLabel="Home roots"
+            cell={kindCell}
+            cellActive={!onChatsRoot}
+            onSelectCell={setRoot}
+            onCreate={bornByComposer(kindCell.kind) ? startNewChat : onNewEntity}
+            createUnavailable={bornByComposer(kindCell.kind) ? null : newEntityUnavailable}
+            options={rootKindOptions}
+            currentKind={root}
+            onPickKind={setRoot}
+            {...(onCreateKind
+              ? {
+                  onCreateKind: (kind: string) =>
+                    bornByComposer(kind) ? startNewChat() : onCreateKind(kind),
+                }
+              : {})}
+            createKindUnavailable={(kind) =>
+              bornByComposer(kind) ? null : (createKindUnavailable?.(kind) ?? null)
+            }
+          />
+        ) : <h2 className="tch-sidebar__title">Conversations</h2>}
+        {/* These open new work. Keep them distinct from list navigation so
+            keyboard users can browse without accidentally creating anything. */}
+        <div className="tch-view-chooser" role="group" aria-label="Create">
+          {quickKinds.map(({ kind, labelPlural }) => {
+            const chat = bornByComposer(kind);
+            const label = quickBirthLabel(kind);
+            const refusal = chat ? null : onCreateKind ? createKindUnavailable?.(kind) : {
+              cause: `Creating ${labelPlural.toLowerCase()} isn’t wired on this surface`,
+              remedy: 'Open the workspace to create one',
+            };
+            const reason = refusal ? `${refusal.cause} — ${refusal.remedy}` : undefined;
+            return (
+              <button
+                key={kind}
+                type="button"
+                data-quick-kind={kind}
+                aria-label={label}
+                aria-disabled={refusal ? true : undefined}
+                aria-description={reason}
+                title={reason ?? label}
+                onClick={() => {
+                  if (refusal) return;
+                  if (chat) startNewChat();
+                  else onCreateKind?.(kind);
+                  if (onRoot || renderRootList) setRoot(kind);
+                }}
+              >
+                <KindIcon kind={kind} size={16} />
+                {label}
+              </button>
+            );
+          })}
+        </div>
         {onChatsRoot ? (
           <input
             type="search"
@@ -2806,9 +2782,9 @@ export function ChatHomeScreen({
             : null}
         </div>
         )}
-        <footer className="tch-sidebar__foot">
-          {slots ? (
-            slots.total >= UNCAPPED_SESSION_TOTAL ? (
+        {slots && (
+          <footer className="tch-sidebar__foot">
+            {slots.total >= UNCAPPED_SESSION_TOTAL ? (
               /* An uncapped node reports int4-max as its total (the spawn
                  guard has no word for "unlimited" — execution-handlers.ts,
                  UNLIMITED_SESSION_CAP). A fraction of a sentinel reads as
@@ -2831,9 +2807,9 @@ export function ChatHomeScreen({
                 </span>
                 <span className="tch-slots__nums">{slots.used}/{slots.total}</span>
               </div>
-            )
-          ) : null}
-        </footer>
+            )}
+          </footer>
+        )}
       </aside>
       )}
 
@@ -2892,7 +2868,7 @@ export function ChatHomeScreen({
                   (D26). Empty only for a chat being born, whose stand-in has no
                   title yet (D22 §4). */}
               <strong>{openDetail?.summary.title ?? selectedRow?.title ?? (selectedRootId === null ? 'New conversation' : '')}</strong>
-              <span>{activeConfig ? `with ${activeConfig.teammateLabel}` : 'Work with your graph from one place'}</span>
+              {activeConfig && <span>with {activeConfig.teammateLabel}</span>}
             </div>
             {/* THE `about` RELATION, where the conversation is (Wave 2).
 
@@ -3068,16 +3044,8 @@ export function ChatHomeScreen({
               <div className="tch-welcome tch-welcome--host">{newThreadIntro}</div>
             ) : (
             <div className="tch-welcome">
-              {/* THE BRAND, NOT A BOLT. This slot held a `⌁` glyph in a bordered
-                  card — a placeholder that read as a status icon on the one
-                  screen that is the product's front door. The Möbius ribbon is
-                  tm8's mark (`kit/RibbonMark`, the same drawing the wordmark,
-                  the boot loader and the send button use), so the empty canvas
-                  now names the app rather than decorating it. Not animated: the
-                  turn is reserved for wait states — see `RibbonMark`'s docblock. */}
-              <RibbonMark className="tch-welcome__mark" animated={false} />
               <h1>{greetingLine(viewerName)}</h1>
-              <p>Ask anything. The agent works with your graph and keeps every turn in this thread.</p>
+              <p>Ask about your workspace or start something new.</p>
             </div>
             )
           )}
@@ -3310,7 +3278,7 @@ export function ChatHomeScreen({
                     <ChatCredentialPicker port={port} spaceId={spaceId} model={shownModelId} value={shownCredential}
                       onChange={chooseCredential}
                       disabled={configSaving || credentialsSaving || (pinned && (!selectedRootId || !port.setCredentials))}
-                      backendKeyOnly={['moonshot', 'kimi', 'groq'].includes(shownModel?.provider.toLowerCase() ?? '')}
+                      backendKeyOnly={personalOnly}
                       inline />
                   </>}
                   options={
@@ -3353,6 +3321,7 @@ export function ChatHomeScreen({
                 {phaseLabel(phase) ? <span className="tch-phase" role="status">{phaseLabel(phase)}</span> : null}
                 {jevShown && chatJev.entry ? <span className="tch-jev" data-testid="tch-jev">{chatJev.entry}</span> : null}
                 <ModelEffortPicker
+                  key={picksScope}
                   label="Chat model"
                   testId="tch-model"
                   className="tch-pick--model"
@@ -3396,7 +3365,7 @@ function fileSize(bytes: number): string {
 
 /* -- the two waiting marks -------------------------------------------------
 
-   Both are the tm8 figure-8 from `kit/RibbonMark`, and both are DECORATIVE:
+   Both are the sadhan figure-8 from `kit/RibbonMark`, and both are DECORATIVE:
    every site that mounts them already carries the words — `role="status"` on
    the transcript rows, `aria-label` on the send button — so the mark adds
    nothing a reader needs and the `aria-hidden` wrapper keeps it from adding

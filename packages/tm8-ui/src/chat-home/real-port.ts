@@ -510,7 +510,7 @@ export function createChatHomePortFromSeam(
     },
     async credentialOptions(spaceId, model) {
       const provider = model ? chatCredentialProviderForModel(model) : 'anthropic';
-      if (!provider || provider === 'kimi' || provider === 'groq') return [];
+      if (provider !== 'anthropic' && provider !== 'openai') return [];
       const [listed, identity] = await Promise.all([
         seam.credentials.space.list(spaceId as SpaceId), seam.identity(),
       ]);

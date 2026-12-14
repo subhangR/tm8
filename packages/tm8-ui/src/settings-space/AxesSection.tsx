@@ -222,9 +222,7 @@ export function AxesSection({
                   changes what every workflow keys on.
                 </p>
               ) : <p className="set-axes__note" data-testid="axes-rule">
-                Deleting an axis, renaming one, or removing one of its values is refused while any
-                task still carries it — nothing is ever cleared or orphaned. The server owns that
-                rule, and its own words appear beside whichever control it refuses.
+                Update tasks that use an axis before renaming or deleting it. You can only remove unused values.
               </p>}
 
               {ordered.map((axis) =>

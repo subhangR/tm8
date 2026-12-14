@@ -160,7 +160,7 @@ describe('CLI help mode', () => {
   });
 
   it('finds a command whose first word is not its noun', () => {
-    // `tm8 task complete` is entities.commands.complete, filed under `entity`.
+    // `sadhan task complete` is entities.commands.complete, filed under `entity`.
     // Searching the operation name alone would never surface it.
     render(<PromptsScreen />);
     toCli();
@@ -168,7 +168,7 @@ describe('CLI help mode', () => {
       target: { value: 'task complete' },
     });
     const list = screen.getByLabelText('Operations');
-    expect(within(list).getByText('tm8 task complete')).toBeTruthy();
+    expect(within(list).getByText('sadhan task complete')).toBeTruthy();
   });
 
   it('explains an empty noun instead of implying the commands do not exist', () => {

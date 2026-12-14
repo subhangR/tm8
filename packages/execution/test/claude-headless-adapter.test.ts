@@ -615,7 +615,7 @@ describe('ClaudeHeadlessAdapter', () => {
       {
         kind: 'error',
         code: 'native_session_mismatch',
-        message: 'Claude emitted a different native session than TM8 selected',
+        message: 'Claude emitted a different native session than sadhan selected',
       },
       { kind: 'done', reason: 'error' },
     ]);

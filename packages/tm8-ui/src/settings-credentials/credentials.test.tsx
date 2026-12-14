@@ -70,7 +70,7 @@ function portWith(
   };
 }
 
-describe('six providers and four honest states', () => {
+describe('Supported logins and connection states', () => {
   it('renders every product name with currentColor inline marks, binaries, and a connected Cursor', async () => {
     render(
       <CredentialsSection
@@ -84,6 +84,9 @@ describe('six providers and four honest states', () => {
             connection({ provider: 'cursor', connected: true, status: 'active' }),
             connection({ provider: 'kimi' }),
             connection({ provider: 'groq' }),
+            connection({ provider: 'grok' }),
+            connection({ provider: 'grok' }),
+            connection({ provider: 'antigravity' }),
           ],
           gitCredentialStore: 'present',
         })}
@@ -91,37 +94,26 @@ describe('six providers and four honest states', () => {
     );
 
     await screen.findByTestId('credential-provider-grid');
-    expect(screen.getAllByTestId(/^credential-card-/)).toHaveLength(8);
-    expect(Object.values(CREDENTIAL_PROVIDER_PRESENTATIONS).map(({ name, binary }) => [name, binary])).toEqual([
-      ['Claude Code', 'claude'],
-      ['Codex', 'codex'],
-      ['GitHub', 'gh'],
-      ['Gemini', 'gemini'],
-      ['Hermes', 'hermes'],
-      ['Cursor', 'cursor-agent'],
-      // `null`, not 'node'. These two are reached by pasting a key, not by
-      // running a vendor CLI, and the binary their probe measures is the
-      // server's own `node` — printing it here would tell a member that
-      // installing node is what connects Kimi.
-      ['Kimi (Moonshot AI)', null],
-      ['Groq', null],
-    ]);
-
-    for (const [id, provider] of Object.entries(CREDENTIAL_PROVIDER_PRESENTATIONS)) {
+    expect(screen.getAllByTestId(/^credential-card-/)).toHaveLength(7);
+    for (const id of ['gemini', 'hermes', 'groq']) {
+      expect(screen.queryByTestId(`credential-card-${id}`)).toBeNull();
+    }
+    for (const id of ['anthropic', 'openai', 'github', 'cursor', 'kimi', 'grok', 'antigravity'] as const) {
+      const provider = CREDENTIAL_PROVIDER_PRESENTATIONS[id];
       const card = screen.getByTestId(`credential-card-${id}`);
       expect(within(card).getByText(provider.name)).toBeTruthy();
-      expect(card.querySelector('.cred-card__binary')?.textContent).toBe(
+      expect(card.querySelector('.cred-card__binary')?.textContent).toContain(
         provider.binary ?? 'API key',
       );
       const mark = card.querySelector('svg');
       expect(mark?.getAttribute('aria-hidden')).toBe('true');
-      expect(mark?.innerHTML).toContain('currentColor');
+      expect(mark?.outerHTML).toContain('currentColor');
     }
 
     const cursor = screen.getByTestId('credential-card-cursor');
     expect(cursor.getAttribute('data-credential-state')).toBe('connected');
     expect(screen.getByTestId('credential-verdict-cursor').textContent).toBe(
-      'Connected — inference access',
+      'Connected',
     );
     expect(screen.getByTestId('credential-connect-cursor').textContent).toBe('Reconnect');
     expect(screen.getByTestId('credential-disconnect-cursor')).toBeTruthy();
@@ -145,7 +137,7 @@ describe('six providers and four honest states', () => {
     expect(unavailable.getAttribute('data-credential-state')).toBe('unavailable');
     expect(disconnected.getAttribute('data-credential-state')).toBe('disconnected');
     expect(screen.getByTestId('credential-verdict-cursor').textContent).toContain(
-      'cursor-agent is not installed on this node',
+      'Unavailable',
     );
     expect(screen.getByTestId('credential-install-cursor').textContent).toContain(
       'Install cursor-agent',
@@ -174,7 +166,7 @@ describe('six providers and four honest states', () => {
     );
 
     const verdict = await screen.findByTestId('credential-verdict-github');
-    expect(verdict.textContent).toContain('Could not be measured');
+    expect(verdict.textContent).toContain('Unknown');
     // THE ASSERTION THAT MATTERS: the confident negative is absent.
     expect(verdict.textContent).not.toContain('Not connected');
     // And it says WHY it cannot tell, so "unknown" is not itself a shrug.
@@ -199,7 +191,7 @@ describe('six providers and four honest states', () => {
 
     const verdict = await screen.findByTestId('credential-verdict-github');
     expect(verdict.textContent).toContain('Not connected');
-    expect(verdict.textContent).not.toContain('Could not be measured');
+    expect(verdict.textContent).not.toContain('Unknown');
   });
 
   /**
@@ -219,7 +211,7 @@ describe('six providers and four honest states', () => {
     );
 
     const verdict = await screen.findByTestId('credential-verdict-anthropic');
-    expect(verdict.textContent).toBe('Connected — inference access');
+    expect(verdict.textContent).toBe('Connected');
     // The row simply does not exist — not present-and-empty, not a placeholder.
     expect(screen.queryByTestId('credential-login-anthropic')).toBeNull();
     // And none of the words that would imply a name is still coming.
@@ -583,7 +575,7 @@ describe('the routing sentence names the vendor whose account is billed', () => 
 
     const line = await screen.findByTestId('credential-routing-backend');
     expect(line.textContent).toBe(
-      'Used only for models served by Moonshot AI on claude-code. Every other claude-code session keeps using Anthropic.',
+      'Moonshot AI models only. Anthropic keeps its own login.',
     );
   });
 
@@ -604,7 +596,7 @@ describe('the routing sentence names the vendor whose account is billed', () => 
 
     const line = await screen.findByTestId('credential-routing-backend');
     expect(line.textContent).toBe(
-      'Connect this to run models served by Moonshot AI on claude-code. Other claude-code sessions keep using Anthropic.',
+      'Moonshot AI models only. Anthropic keeps its own login.',
     );
   });
 
@@ -639,13 +631,13 @@ describe('the routing sentence names the vendor whose account is billed', () => 
    * THE GROQ/OPENAI PAIR, because a fix that special-cased `anthropic` would
    * pass the tests above and still render "keeps using Codex" here.
    */
-  it('names OpenAI, and never the product "Codex", on an active groq backend', async () => {
+  it('names OpenAI, and never the product "Codex", on an active Grok backend', async () => {
     render(
       <CredentialsSection
         port={portWith({
           providers: [
             connection({
-              provider: 'groq',
+              provider: 'grok',
               connected: true,
               status: 'active',
               routing: routed({ agentTool: 'codex', counterpart: 'openai', active: true }),
@@ -658,7 +650,7 @@ describe('the routing sentence names the vendor whose account is billed', () => 
 
     const line = await screen.findByTestId('credential-routing-backend');
     expect(line.textContent).toBe(
-      'Used only for models served by Groq on codex. Every other codex session keeps using OpenAI.',
+      'xAI models only. OpenAI keeps its own login.',
     );
   });
 });

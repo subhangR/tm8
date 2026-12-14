@@ -1,7 +1,7 @@
 {
   "id": "builtin:native-dark",
   "title": "Native Dark",
-  "builtinRevision": 1,
+  "builtinRevision": 2,
   "darkSibling": "builtin:native-dark",
   "tokens": {
     "--pn-active": "#272727",
@@ -87,8 +87,8 @@
     "--pn-track-mega": "0.12em",
     "--pn-track-tight": "-0.01em",
     "--pn-ui": "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, 'Segoe UI', Helvetica, Arial, sans-serif",
-    "--pn-wait": "#D9AA49",
-    "--pn-wait-soft": "rgba(217, 170, 73, 0.18)",
+    "--pn-wait": "#C4AFE9",
+    "--pn-wait-soft": "rgba(196, 175, 233, 0.18)",
     "--pn-x-block-hover": "#E89A89",
     "--pn-x-btn-ink-hover": "color-mix(in srgb, var(--pn-ink) 86%, var(--pn-paper))",
     "--pn-x-claude": "#D97757",

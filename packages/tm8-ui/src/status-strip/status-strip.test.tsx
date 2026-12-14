@@ -101,7 +101,7 @@ describe('StatusStrip — order and content', () => {
     expect(text('status-strip-memory')).toBe('Mem14.8 / 16 GB');
     expect(text('status-strip-load')).toBe('Load5.46');
     expect(text('status-strip-disk')).toBe('Disk81%');
-    expect(text('status-strip-rss')).toBe('tm8412 MB');
+    expect(text('status-strip-rss')).toBe('sadhan412 MB');
   });
 
   /* The in-bar ladder (`shell.css`) hides `--shed-N` in ascending N as the

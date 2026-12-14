@@ -7,22 +7,43 @@
    =========================================================================== */
 
 .set-chatdef__scope {
-  background: var(--pn-brand-soft);
-  border: 1px solid rgba(var(--pn-brand-rgb), 0.3);
-  border-radius: var(--pn-r-md);
-  padding: 10px 12px;
+  background: var(--set-group, var(--pn-hover));
+  border-radius: 12px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 5px;
-  margin-bottom: 12px;
+  margin-bottom: 18px;
 }
 .set-chatdef__scope-head {
-  font-family: var(--pn-mono);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--pn-brand-2);
-  text-transform: uppercase;
+  font: 600 13px/1.4 var(--pn-ui);
+  color: var(--pn-ink);
+}
+.set-chatdef__filter {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--pn-ink-2);
+  margin-bottom: 14px;
+}
+.set-chatdef__filter input, .set-chatdef__table select {
+  min-width: 0;
+  box-sizing: border-box;
+  height: 34px;
+  color: var(--pn-ink);
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line-2);
+  border-radius: 8px;
+  padding-inline: 9px;
+  font: 12px var(--pn-ui);
+}
+.set-chatdef__filter input { width: min(72%, 280px); }
+.set-root--stacked .set-chatdef__filter input { height: 44px; font-size: 16px; }
+.set-chatdef__filter input:focus-visible, .set-chatdef__table select:focus-visible {
+  outline: 2px solid var(--pn-info);
+  outline-offset: 1px;
 }
 .set-chatdef__scope-body {
   font-size: 11.5px;
@@ -38,6 +59,7 @@
 
 .set-chatdef__table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 12px;
 }
@@ -49,13 +71,15 @@
   vertical-align: middle;
 }
 .set-chatdef__table thead th {
-  font-family: var(--pn-mono);
-  font-size: 9.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--pn-ink-3);
+  padding-block: 10px;
+  font: 600 12px var(--pn-ui);
+  color: var(--pn-ink-2);
+  background: var(--set-group, var(--pn-hover));
 }
+.set-chatdef__table thead th:first-child { width: 23%; border-radius: 9px 0 0 0; }
+.set-chatdef__table thead th:last-child { width: 42%; border-radius: 0 9px 0 0; }
+.set-chatdef__table .set-chatdef__kind { white-space: normal; overflow-wrap: anywhere; }
+.set-chatdef__table tbody tr:hover { background: var(--set-group, var(--pn-hover)); }
 .set-chatdef__kind {
   font-weight: 500;
   color: var(--pn-ink);
@@ -73,7 +97,7 @@
 .set-chatdef__table select {
   width: 100%;
   min-width: 0;
-  max-width: 260px;
+  text-overflow: ellipsis;
 }
 .set-chatdef__refusal {
   margin-top: 4px;

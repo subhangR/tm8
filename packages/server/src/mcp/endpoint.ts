@@ -183,7 +183,7 @@ export function createMcpEndpointRoute(options: McpEndpointOptions): McpEndpoint
     // to answer with 405 rather than by pretending.
     if (req.method !== 'POST') {
       sendJson(res, 405, ctx.requestId,
-        { jsonrpc: '2.0', id: null, error: { code: -32601, message: 'the tm8 MCP endpoint accepts POST only' } },
+        { jsonrpc: '2.0', id: null, error: { code: -32601, message: 'the sadhan MCP endpoint accepts POST only' } },
         { allow: 'POST' });
       return true;
     }
@@ -202,7 +202,7 @@ export function createMcpEndpointRoute(options: McpEndpointOptions): McpEndpoint
       // 2025-06-18 dropped JSON-RPC batching, and a batch here would also be one
       // HTTP request fanning out across several Spaces' credentials.
       if (Array.isArray(value)) {
-        throw malformed('the tm8 MCP endpoint takes one JSON-RPC request, not a batch');
+        throw malformed('the sadhan MCP endpoint takes one JSON-RPC request, not a batch');
       }
       if (!value || typeof value !== 'object') throw malformed('a JSON-RPC request object is required');
       const message = value as JsonRpcRequest;
@@ -516,7 +516,7 @@ function requireAllowedOrigin(req: IncomingMessage, allowed: ReadonlySet<string>
   const raw = req.headers['origin'];
   const origin = (Array.isArray(raw) ? raw[0] : raw)?.trim();
   if (!origin) return;
-  if (!allowed.has(origin)) throw refused('this origin is not allowed to reach the tm8 MCP endpoint');
+  if (!allowed.has(origin)) throw refused('this origin is not allowed to reach the sadhan MCP endpoint');
 }
 
 function refused(message: string): CollabError {

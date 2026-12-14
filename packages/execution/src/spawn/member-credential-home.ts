@@ -19,16 +19,16 @@ export async function resolveMemberCredentialHome(
     if (!home || home.provider !== backend) {
       throw new SpawnError(
         `${model} runs only on your own ${name} key, and no ${name} key is connected ` +
-          'for your account — connect it under Settings → Connections, or pick a model ' +
+          'for your account — connect it under Settings → Agent logins, or pick a model ' +
           `that ${agentTool} runs natively`,
         'conflict',
         { agentTool, model, provider: backend },
       );
     }
-    if (home.apiKey === undefined) {
+    if (!home.apiKey?.trim()) {
       throw new SpawnError(
         `${model} runs only on your own ${name} key, and your connected ${name} key ` +
-          'could not be read — reconnect it under Settings → Connections',
+          'could not be read — reconnect it under Settings → Agent logins',
         'conflict',
         { agentTool, model, provider: backend },
       );
@@ -40,13 +40,21 @@ export async function resolveMemberCredentialHome(
   const home = port
     ? await port.resolve(auth, { agentTool, model })
     : null;
-  if (source === 'member' && !home && agentCredentialProviderFor(agentTool)) {
+  const provider = agentCredentialProviderFor(agentTool);
+  if (provider === 'antigravity' && home?.provider !== provider) {
+    throw new SpawnError('Connect your Google Antigravity login in Settings → Agent logins.', 'conflict');
+  }
+  if (home && provider && home.provider !== provider) {
+    throw new SpawnError(`The connected credential does not match the ${provider} provider for ${agentTool}`,
+      'conflict', { agentTool, provider });
+  }
+  if (source === 'member' && !home && provider) {
     throw new SpawnError(
-      `credentialSources.${agentCredentialProviderFor(agentTool)} 'member' was requested but no active ${agentCredentialProviderFor(agentTool)} ` +
-        'credential is connected for your account — connect it under Settings → Connections, ' +
+      `credentialSources.${provider} 'member' was requested but no active ${provider} ` +
+        'credential is connected for your account — connect it under Settings → Agent logins, ' +
         "or launch with the node credential ('node')",
       'conflict',
-      { agentTool, provider: agentCredentialProviderFor(agentTool) },
+      { agentTool, provider },
     );
   }
   if (source === 'member' && home && isApiKeyCredentialProvider(home.provider)
@@ -54,7 +62,7 @@ export async function resolveMemberCredentialHome(
     throw new SpawnError(
       `credentialSources.${home.provider} 'member' was requested and a ${home.provider} ` +
         'credential is connected, but its stored key could not be read — reconnect it ' +
-        "under Settings → Connections, or launch with the node credential ('node')",
+        "under Settings → Agent logins, or launch with the node credential ('node')",
       'conflict',
       // The ACTUAL provider, not the tool's native one, so the member is
       // pointed at the credential that is the problem.

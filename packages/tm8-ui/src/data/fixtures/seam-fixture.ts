@@ -95,6 +95,8 @@ import {
   type GraphQuery,
   type GraphResult,
   type HandoffView,
+  type IdentityProfileContacts,
+  IdentityProfileUpdateInputSchema,
   type IdentityProfileUpdateInput,
   type IdentityProfileView,
   type MenuConfig,
@@ -1506,6 +1508,10 @@ export function createFixtureSeam(): FixtureSeam {
         lastVerifiedAt: null,
         routing: null,
       },
+      {
+        provider: 'antigravity', connected: false, login: null, authMethod: null,
+        status: 'unavailable', connectedAt: null, lastVerifiedAt: null, routing: null,
+      },
       // A successful node-level measurement: this binary is absent.
       {
         provider: 'hermes',
@@ -1549,7 +1555,7 @@ export function createFixtureSeam(): FixtureSeam {
       // Not connected, and still routing-bearing: `active: false` is the
       // "here is what Connect would do" case.
       {
-        provider: 'groq',
+        provider: 'grok',
         connected: false,
         login: null,
         authMethod: null,
@@ -2577,6 +2583,7 @@ export function createFixtureSeam(): FixtureSeam {
   }
 
   const viewerActor: ActorSummary = clone(ada);
+  const contacts: IdentityProfileContacts = {};
 
   const identityView: IdentityView = {
     identityId: 'idn-ada',
@@ -2651,8 +2658,8 @@ export function createFixtureSeam(): FixtureSeam {
       return () => resyncSubs.delete(cb);
     },
 
-    async identity() {
-      return clone(identityView);
+    async identity(options) {
+      return clone(options?.includeContacts ? { ...identityView, contacts } : identityView);
     },
     async spaces() {
       return clone(identityView.memberships.some((m) => m.spaceId === FIXTURE_SPACE_ID) ? [spaceSummary] : []);
@@ -4078,8 +4085,14 @@ export function createFixtureSeam(): FixtureSeam {
        * fixture path exercises the same refusal the node would issue.
        */
       async updateProfile(input: IdentityProfileUpdateInput): Promise<IdentityProfileView> {
-        if (input.globalId !== undefined && !/^[^:\s]+:\S+$/.test(input.globalId)) {
-          throw new CollabError('invalid_input', 'globalId must be issuer:subject with no whitespace');
+        const parsed = IdentityProfileUpdateInputSchema.safeParse(input);
+        if (!parsed.success) {
+          throw new CollabError('invalid_input', parsed.error.issues[0]?.message ?? 'Invalid profile');
+        }
+        for (const key of Object.keys(input.contacts ?? {}) as (keyof IdentityProfileContacts)[]) {
+          const value = input.contacts?.[key];
+          if (value === null) delete contacts[key];
+          else if (value !== undefined) contacts[key] = value;
         }
         if (input.displayName !== undefined) identityView.displayName = input.displayName;
         if (input.avatar !== undefined) identityView.avatar = input.avatar;
@@ -5676,7 +5689,7 @@ export function createFixtureSeam(): FixtureSeam {
               details: { reason: 'ci_red' },
             });
           case 'no_github_credential':
-            throw new CollabError('forbidden', 'no GitHub credential stored for this account — connect one under Settings → Agent credentials', {
+            throw new CollabError('forbidden', 'no GitHub credential stored for this account — connect one under Settings → Agent logins', {
               details: { reason: 'no_github_credential' },
             });
           case 'forge_blocked':

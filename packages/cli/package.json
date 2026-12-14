@@ -4,6 +4,7 @@
   "type": "module",
   "main": "./dist/index.js",
   "bin": {
+    "sadhan": "./dist/index.js",
     "tm8": "./dist/index.js"
   },
   "exports": {
@@ -17,7 +18,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -b && chmod +x dist/index.js && ln -sf index.js dist/tm8",
+    "build": "tsc -b && chmod +x dist/index.js && ln -sf index.js dist/sadhan && ln -sf index.js dist/tm8",
     "test": "vitest run"
   },
   "dependencies": {

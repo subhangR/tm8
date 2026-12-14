@@ -1,13 +1,13 @@
-# Running tm8 for other people — the operator guide
+# Running sadhan for other people — the operator guide
 
-For anyone running a tm8 node that more than one person, or more than one
-machine, will reach. If tm8 is only ever going to be opened on the machine it
+For anyone running a sadhan node that more than one person, or more than one
+machine, will reach. If sadhan is only ever going to be opened on the machine it
 runs on, [`INSTALL.md`](INSTALL.md) is all you need.
 
 The shape is the same everywhere:
 
 ```
-browser / CLI ──https──▶ reverse proxy (TLS) ──http──▶ tm8 server on 127.0.0.1:17777 ──▶ Postgres on 127.0.0.1:5442
+browser / CLI ──https──▶ reverse proxy (TLS) ──http──▶ sadhan server on 127.0.0.1:17777 ──▶ Postgres on 127.0.0.1:5442
 ```
 
 tm8 **always binds loopback**. It refuses a non-loopback `TM8_BIND` at boot, and
@@ -126,7 +126,7 @@ at one: everything that reaches it unproxied is the owner.
 
 Two things matter: **WebSocket upgrades** (live terminals and events ride on
 `/v2/ws`) and **long timeouts** (an attached terminal is a connection that
-stays open for hours). Pass `Host` through unchanged; tm8 checks it.
+stays open for hours). Pass `Host` through unchanged; sadhan checks it.
 
 ### Caddy (TLS included)
 
@@ -196,7 +196,7 @@ A production config with rate limits and a separate artifact-preview host is in
 [`deploy/utho/nginx/`](../../deploy/utho/nginx/). It is written for tm8.sh, so
 read it as an example rather than copying it.
 
-### What tm8 needs to know about the proxy
+### What sadhan needs to know about the proxy
 
 | Variable | Set it to | Why |
 |---|---|---|
@@ -207,13 +207,13 @@ read it as an example rather than copying it.
 | `TM8_PROJECT_ROOTS` | e.g. `/srv/tm8/projects` | Limits which folders members can pick as projects. Unset means the whole disk |
 
 A browser that gets **403 `Host "…" is not this node`** or **`cross-origin
-request … refused`** is reaching tm8 under a name the node was not told
+request … refused`** is reaching sadhan under a name the node was not told
 about. The message names the variable to set.
 
-### Links that open the TM8 phone app (optional)
+### Links that open the sadhan phone app (optional)
 
-A phone opens a tm8 web link in the TM8 app, rather than the browser, when
-the host vouches for the app. tm8 serves the two files the phones check,
+A phone opens a sadhan web link in the sadhan app, rather than the browser, when
+the host vouches for the app. sadhan serves the two files the phones check,
 `/.well-known/apple-app-site-association` (iOS) and
 `/.well-known/assetlinks.json` (Android), built from these variables:
 
@@ -229,7 +229,7 @@ app you trust. The proxy must pass both paths through unchanged and must not
 redirect them: the phones accept only a 200 with `Content-Type:
 application/json`. `curl -i https://tm8.example.com/.well-known/assetlinks.json`
 shows what a phone gets. A link opens the app only if the app was built for
-that host, and the TM8 app is built for `tm8.sh`, so any other host needs its
+that host, and the sadhan app is built for `tm8.sh`, so any other host needs its
 own build.
 
 ---
@@ -241,7 +241,7 @@ invite sign-up all send a password in the request body.
 
 - **Caddy:** automatic (§3).
 - **nginx:** `certbot --nginx -d tm8.example.com`, or any ACME client that
-  writes the two paths above. Renewal reloads nginx; tm8 itself is untouched.
+  writes the two paths above. Renewal reloads nginx; sadhan itself is untouched.
 - **Tailscale:** `tailscale serve --bg 17777` (recent Tailscale; older releases
   spell it `tailscale serve https / http://127.0.0.1:17777`) gives
   `https://<machine>.<tailnet>.ts.net` with a real certificate. Use that URL as
@@ -299,7 +299,7 @@ Copy `/var/backups/tm8` off the machine; a backup on the same disk is not one.
 `.git-credential.key`, the one key that opens every stored credential on the
 node: GitHub tokens and every connected MCP account (Gmail, Slack, …). A
 database dump alone is useless to a thief; a dump **together with** that key
-opens all of them. Both of tm8's own dump locations sit inside the data
+opens all of them. Both of sadhan's own dump locations sit inside the data
 directory, next to the key — `install.sh` writes to `/var/lib/tm8/prod/backups/`
 and the sidecar to `<dataDir>/backups/` — so syncing or copying the data
 directory off the host carries both at once, and so does the cron line above,
@@ -307,7 +307,7 @@ which puts both archives in one directory. Store the data archive (it has the
 key) somewhere other than the dumps, with different access, or point
 `TM8_BACKUP_DIR` outside the data directory and exclude `backups/` from the data
 copy. If a backup that held both may have leaked, use the node-wide **Revoke
-all connections** (`tm8 mcp credential revoke-all`) and have people reconnect.
+all connections** (`sadhan mcp credential revoke-all`) and have people reconnect.
 
 **Restore:**
 
@@ -318,7 +318,7 @@ tar -C /var/lib/tm8/prod -xzf /var/backups/tm8/data-2026-10-13.tgz
 systemctl start tm8-prod
 ```
 
-Restore a dump onto the same tm8 version that took it, or an older version
+Restore a dump onto the same sadhan version that took it, or an older version
 plus the migrations that version needs. Migrations only go forward, so a dump
 from a newer schema will not run on older code.
 

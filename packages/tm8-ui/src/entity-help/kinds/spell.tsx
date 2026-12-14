@@ -176,7 +176,7 @@ export const SPELL_HELP: KindHelpModule = {
         title: 'Its neighbour on the shelf works differently',
         body: (
           <p>
-            A skill is a file on disk that tm8 indexes and hands to an agent at spawn, and <code>tm8 skill equip</code>{' '}
+            A skill is a file on disk that sadhan indexes and hands to an agent at spawn, and <code>sadhan skill equip</code>{' '}
             is its verb. That verb refuses a spell. A spell is born in the graph with no file behind it, so you equip it
             by writing the <code>equips</code> edge yourself.
           </p>
@@ -198,7 +198,7 @@ export const SPELL_HELP: KindHelpModule = {
         title: 'Pull holds a version still',
         body: (
           <p>
-            <code>tm8 entity pull</code> records that you adopted the spell at a named version, as a{' '}
+            <code>sadhan entity pull</code> records that you adopted the spell at a named version, as a{' '}
             <code>pulled</code> edge carrying the pin. Pull again and that same edge moves to the new pin. Later edits to
             the spell leave your pin where it is, so a team can see who is still on version 3.
           </p>
@@ -236,7 +236,7 @@ export const SPELL_HELP: KindHelpModule = {
         commands: ['entity create', 'entity update'],
         demo: [
           '# the rule is an object whose shape you choose',
-          'tm8 entity create spell "Review the green build" --content @spell.json',
+          'sadhan entity create spell "Review the green build" --content @spell.json',
           '# spell.json: {"description": "…", "rule": {…}}',
         ],
       },
@@ -250,10 +250,10 @@ export const SPELL_HELP: KindHelpModule = {
         ),
         commands: ['edge create', 'edge list', 'edge delete'],
         demo: [
-          'tm8 edge create <teammate-id> equips <spell-id>',
-          'tm8 edge create <task-id> equips <spell-id>',
+          'sadhan edge create <teammate-id> equips <spell-id>',
+          'sadhan edge create <task-id> equips <spell-id>',
           '# who holds it now',
-          'tm8 edge list --target <spell-id> --type equips',
+          'sadhan edge list --target <spell-id> --type equips',
         ],
       },
       {
@@ -265,13 +265,13 @@ export const SPELL_HELP: KindHelpModule = {
           </p>
         ),
         commands: ['entity pull', 'entity versions'],
-        demo: ['tm8 entity pull <spell-id> --pinned-version 3', 'tm8 entity versions <spell-id>'],
+        demo: ['sadhan entity pull <spell-id> --pinned-version 3', 'sadhan entity versions <spell-id>'],
       },
       {
         title: 'Open the spellbook',
         narrative: <p>Every spell in the space, as one filtered read.</p>,
         commands: ['entity query'],
-        demo: ['tm8 entity query --kind spell'],
+        demo: ['sadhan entity query --kind spell'],
       },
     ],
   },

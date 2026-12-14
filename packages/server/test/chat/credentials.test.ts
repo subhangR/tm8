@@ -170,5 +170,21 @@ describe('chat model credentials', () => {
     expect(env.ANTHROPIC_API_KEY).toBeUndefined();
     await expect((await rig()).resolve(kimi)).rejects.toThrow(/no .* key is connected/);
     await expect((await rig({ member: { ...home, provider: 'kimi' } })).resolve(kimi)).rejects.toThrow(/could not be read/);
+    await expect(resolve(input)).rejects.toThrow(/does not match the anthropic provider/);
+    await expect((await rig({ member: home })).resolve(kimi)).rejects.toThrow(/no .*Kimi.* key is connected/);
+  });
+
+  it('requires the caller’s Grok key in chat and refuses other credential sources', async () => {
+    const grok = { ...input, model: 'grok-4.7', provider: 'grok', agentTool: 'codex' };
+    const grokHome = { ...home, provider: 'grok' as const, configDir: '/data/grok', apiKey: 'grok-key' };
+    const rigged = await rig({ member: grokHome });
+    expect(await rigged.resolve(grok)).toMatchObject({ XAI_API_KEY: 'grok-key', CODEX_HOME: '/data/grok' });
+    for (const source of ['node', 'space'] as const) {
+      await expect(rigged.resolve({ ...grok, credentialSelection: { source } })).rejects.toThrow(/your own Grok/);
+    }
+    await expect((await rig()).resolve(grok)).rejects.toThrow(/no Grok.* key is connected/);
+    await expect((await rig({ member: { ...grokHome, provider: 'groq' } })).resolve(grok)).rejects.toThrow(/no Grok.* key is connected/);
+    await expect((await rig({ member: { ...grokHome, apiKey: ' ' } })).resolve(grok)).rejects.toThrow(/could not be read/);
+    await expect(rigged.resolve({ ...grok, agentTool: 'claude-code' })).rejects.toThrow(/not an admitted combination/);
   });
 });

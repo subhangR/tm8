@@ -469,10 +469,13 @@ function ReadLine({
  * as 15 tokens. An absent count is left out, never shown as 0.
  */
 function UsageCard({ usage }: { usage: ChatUsage }) {
+  const [expanded, setExpanded] = useState(false);
   const counts = usageCounts(usage);
   return (
     <aside className="tch-usage" aria-label="Turn usage" data-testid="chat-usage-card">
-      <span className="tch-usage__label">usage</span>
+      <button type="button" className="tch-usage__label" aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}>Usage {expanded ? '▴' : '▾'}</button>
+      <span hidden={!expanded}>
       {counts.map(([label, value]) => (
         <span key={label}>{`${value.toLocaleString()} ${label}`}</span>
       ))}
@@ -481,6 +484,7 @@ function UsageCard({ usage }: { usage: ChatUsage }) {
       ) : null}
       {usage.model ? <span>{usage.model}</span> : null}
       {usage.provider ? <span>{usage.provider}</span> : null}
+      </span>
     </aside>
   );
 }

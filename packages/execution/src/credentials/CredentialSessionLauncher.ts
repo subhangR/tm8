@@ -19,6 +19,7 @@ import {
   type ApiKeyCredentialProvider,
 } from './api-key-credentials.js';
 import { composeCredentialEnv, type CredentialProvider } from './credential-env.js';
+import { ANTIGRAVITY_BINARY } from './antigravity.js';
 
 /**
  * THE COMMAND TABLE. Fixed, server-side, keyed by provider, and the ONLY source
@@ -107,20 +108,9 @@ import { composeCredentialEnv, type CredentialProvider } from './credential-env.
  *    stored credential plus its sessions; invoking a vendor logout is a
  *    separate decision and is deliberately not wired here.
  *
- *  kimi, groq — TM8'S OWN HARNESS, not a vendor binary, and the only two
- *    entries in this table that are not somebody else's program. Neither vendor
- *    ships a login CLI; both issue an API key from a web console. The
- *    measurement behind that claim — including the two npm packages whose names
- *    suggest otherwise and are unrelated software — is recorded in
- *    `api-key-credentials.ts` rather than repeated here.
- *
- *    `credentialBinaryFor` derives `node` from these entries, and that is a
- *    TRUE answer rather than a convenient one: node is what runs, it is present
- *    wherever the server is, and the install check consequently passes for the
- *    right reason. These are the only entries whose binary is not the thing
- *    being authenticated against, so an installability check for kimi or groq
- *    says nothing about the vendor — which is correct, because there is nothing
- *    vendor-supplied to install.
+ *  kimi, groq, grok — tm8's paste harness verifies keys issued by each vendor's
+ *    console. `credentialBinaryFor` derives `node` from these entries because
+ *    that is the local binary that runs the prompt.
  */
 /**
  * Absolute path to tm8's own credential paste harness.
@@ -185,6 +175,7 @@ export const CREDENTIAL_LOGIN_COMMANDS: Readonly<Record<CredentialProvider, stri
     openai: 'codex login --device-auth',
     github: 'gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key',
     gemini: 'gemini',
+    antigravity: `${ANTIGRAVITY_BINARY} login --no-browser`,
     hermes: 'hermes login',
     cursor: 'cursor-agent login',
     ...(Object.fromEntries(
@@ -261,10 +252,11 @@ export class CredentialSessionLauncher {
       parentEnv: this.env,
     });
 
+    const cwd = request.provider === 'antigravity' ? request.configDir : request.homeDir;
     const { reused } = this.pty.spawnIfAbsent({
       sessionId: request.sessionId,
       command,
-      cwd: request.homeDir,
+      cwd,
       env,
       ...(request.cols ? { cols: request.cols } : {}),
       ...(request.rows ? { rows: request.rows } : {}),
@@ -278,7 +270,7 @@ export class CredentialSessionLauncher {
       reused,
     });
 
-    return { sessionId: request.sessionId, provider: request.provider, command, cwd: request.homeDir, env, reused };
+    return { sessionId: request.sessionId, provider: request.provider, command, cwd, env, reused };
   }
 
   /** True when this node still holds a live PTY for that credential session. */

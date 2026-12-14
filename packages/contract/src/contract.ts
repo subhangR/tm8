@@ -2511,8 +2511,17 @@ export interface ServerConnectionDeleteInput extends CommandContext {
   clientMutationId: string;
 }
 
+/** Private, per-identity contact details. Omit a key to keep it, send null to clear it.
+ * The contact email is independent of account and shared profile email. */
+export interface IdentityProfileContacts {
+  email?: string | null;
+  phone?: string | null;
+  linkedin?: string | null;
+  github?: string | null;
+}
+
 /**
- * `identity.profile.update` — the caller writes their OWN `user_profiles` row.
+ * `identity.profile.update` — the caller writes their own profile.
  *
  * Deliberately NO `actorId`: a profile belongs to an identity, not to a
  * per-space actor, so acting-as is meaningless here and `--as` must be
@@ -2527,11 +2536,13 @@ export interface IdentityProfileUpdateInput {
   clientMutationId: string;
   displayName?: string;
   avatar?: string;
+  /** Legacy shared profile email. Private edits belong in contacts.email. */
   email?: string;
   globalId?: string;
+  contacts?: IdentityProfileContacts;
 }
 
-/** The written profile, as `identity.profile.update` returns it. */
+/** The display profile only. Private contacts never enter the command result or replay ledger. */
 export interface IdentityProfileView {
   identityId: string;
   displayName: string | null;
@@ -2552,6 +2563,8 @@ export interface IdentityGetResult {
   identityId: string;
   accountId: string;
   username: string;
+  /** Only requested by settings with includeContacts=true on a human session. */
+  contacts?: IdentityProfileContacts;
   displayName: string | null;
   avatar: string | null;
   email: string | null;
@@ -3058,12 +3071,11 @@ export interface AuthInviteSignupResult {
 // ---------------------------------------------------------------------------
 
 /**
- * The six declared providers the credential surface can represent.
+ * The providers the credential surface can represent.
  *
- * Wider than either credential store, and DELIBERATELY so: the five
- * FILE-shaped providers live in `account_agent_credentials`, while a GitHub
+ * File-shaped providers live in `account_agent_credentials`, while a GitHub
  * token is string-shaped and belongs in 093's `account_git_credentials`.
- * `credential_sessions.provider` carries all six because availability is a
+ * `credential_sessions.provider` carries both shapes because availability is a
  * runtime fact: a declared provider whose CLI is absent is reported as
  * unavailable and refused before a login terminal is created.
  */
@@ -3072,25 +3084,17 @@ export type CredentialProviderName =
   | 'openai'
   | 'github'
   | 'gemini'
+  | 'antigravity'
   | 'hermes'
   | 'cursor'
   | 'kimi'
-  | 'groq';
+  | 'groq'
+  | 'grok';
 
 /**
- * What a connected credential CHANGES about the agent sessions a member runs.
- *
- * This type exists because two of the eight providers are not additional tools
- * — they are alternative BACKENDS for a tool that already exists. Connecting
- * Kimi does not give a member a "kimi" agent to choose; it lets the Kimi models
- * in the launch catalog run on `claude-code` against Moonshot's Anthropic-wire
- * endpoint. Every other `claude-code` model keeps using the member's Anthropic
- * login. Groq does the same for its models on `codex`.
- *
- * Routing is decided per model at spawn (`apiKeyBackendForModel` in
- * `@tm8/execution`). The server computes this view from the same table rather
- * than leaving the UI to hardcode a pair of provider names it would then have
- * to keep in step with `api-key-credentials.ts`.
+ * Per-model routing for a credential that serves models through an existing
+ * agent tool. Kimi uses Claude Code, and Grok and legacy Groq use Codex.
+ * The server derives the routing view and launch route from the same table.
  */
 export interface CredentialRoutingView {
   /** The agent tool this provider's models run on, e.g. `claude-code`. */

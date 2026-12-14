@@ -129,7 +129,7 @@ export function ViewSelector({ variant }: ViewSelectorProps) {
       </button>
       {open ? (
         <div ref={menuRef} role="menu" aria-label="Views" className="tws-menu" onKeyDown={onMenuKeyDown}>
-          {gate.viewTabs.map((tab) => (
+          {gate.viewTabs.filter((tab) => tab.id !== 'settings').map((tab) => (
             <button
               key={tab.id}
               type="button"

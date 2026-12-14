@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Lane K — the TypeSafe (Jev) key in Settings → Agent credentials.
+ * Lane K — the TypeSafe (Jev) key in Settings → Agent logins.
  *
  * What is held here: the block renders inside the credentials section, says
  * what the key is for, saves a pasted key through the port and then shows ONLY
@@ -47,7 +47,7 @@ const credentialsPort: CredentialsPort = {
 };
 
 describe('the TypeSafe service key block', () => {
-  it('renders inside Settings → Agent credentials and says what the key is for', async () => {
+  it('renders inside Settings → Agent logins and says what the key is for', async () => {
     render(<CredentialsSection port={credentialsPort} serviceKeysPort={keysPort()} />);
     const body = screen.getByTestId('credentials-body');
     const card = await within(body).findByTestId('service-key-card-typesafe');
