@@ -29,6 +29,8 @@ export interface ComposerPopoverProps {
   menuWidth?: number;
   /** Cap the surface to the viewport and scroll inside it (see `useMenuAnchor`). */
   fitViewport?: boolean;
+  /** Open a searchable dialog from the keyboard and return focus on dismissal. */
+  searchable?: boolean;
   testId: string;
 }
 
@@ -44,12 +46,18 @@ export function ComposerPopover({
   menuHeight = 300,
   menuWidth = 260,
   fitViewport = false,
+  searchable = false,
   testId,
 }: ComposerPopoverProps) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLSpanElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setOpen(false), []);
+  const close = useCallback(() => {
+    if (searchable && menuRef.current?.contains(document.activeElement)) {
+      boxRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    }
+    setOpen(false);
+  }, [searchable]);
   const { oneSurface } = useMobileSurface();
   useDismissable(open && !oneSurface, [boxRef, menuRef], close);
   const anchor = useMenuAnchor(open && !oneSurface, boxRef, menuRef, close, menuHeight, menuWidth, fitViewport);
@@ -62,11 +70,18 @@ export function ComposerPopover({
         className="tch-pop__trigger"
         data-testid={testId}
         aria-label={label}
+        aria-description={searchable ? title : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         title={disabled ? disabledReason ?? title : title}
         disabled={disabled}
+        onKeyDown={(event) => {
+          if (searchable && event.key === 'ArrowDown') {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
         onClick={() => setOpen((v) => !v)}
       >
         {trigger}
@@ -78,7 +93,7 @@ export function ComposerPopover({
       </button>
       {open && oneSurface ? (
         <MobileSheet title={`${label} panel`} onDismiss={close} testId={`${testId}-sheet`}>
-          <div className="tch-popmenu tch-popmenu--sheet">{children(close)}</div>
+          <div id={menuId} className="tch-popmenu tch-popmenu--sheet">{children(close)}</div>
         </MobileSheet>
       ) : null}
       {open && !oneSurface && anchor
@@ -89,7 +104,12 @@ export function ComposerPopover({
               role="dialog"
               aria-label={`${label} panel`}
               className="tch-popmenu"
-              style={{ ...anchor.style, width: menuWidth }}
+              onBlur={(event) => {
+                if (searchable && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)
+                  && !boxRef.current?.contains(event.relatedTarget)) setOpen(false);
+              }}
+              // Keep the search field still when filtering an upward-opening menu.
+              style={{ ...anchor.style, width: menuWidth, height: searchable ? menuHeight : undefined }}
               data-testid={`${testId}-menu`}
             >
               {children(close)}
