@@ -20,6 +20,8 @@ import atelierLight from './atelier-light.json' with { type: 'json' };
 import atelierDark from './atelier-dark.json' with { type: 'json' };
 import chatgptLight from './chatgpt-light.json' with { type: 'json' };
 import chatgptDark from './chatgpt-dark.json' with { type: 'json' };
+import nativeLight from './native-light.json' with { type: 'json' };
+import nativeDark from './native-dark.json' with { type: 'json' };
 
 import type { BuiltinStyle, BuiltinStyleId } from '../style.js';
 
@@ -30,6 +32,10 @@ export const ATELIER_LIGHT = atelierLight as unknown as BuiltinStyle;
 export const ATELIER_DARK = atelierDark as unknown as BuiltinStyle;
 export const CHATGPT_LIGHT = chatgptLight as unknown as BuiltinStyle;
 export const CHATGPT_DARK = chatgptDark as unknown as BuiltinStyle;
+/* Native: the ChatGPT table with a macOS-style blue accent, system type and a
+   grey sidebar surface. Hand-made, not extracted: it has no tokens.css block. */
+export const NATIVE_LIGHT = nativeLight as unknown as BuiltinStyle;
+export const NATIVE_DARK = nativeDark as unknown as BuiltinStyle;
 
 /**
  * THE DEFAULT PAIR — what "light" and "dark" mean for a viewer who has not
@@ -64,6 +70,8 @@ export const BUILTIN_STYLES: Readonly<Record<string, BuiltinStyle>> = {
   [ATELIER_DARK.id]: ATELIER_DARK,
   [CHATGPT_LIGHT.id]: CHATGPT_LIGHT,
   [CHATGPT_DARK.id]: CHATGPT_DARK,
+  [NATIVE_LIGHT.id]: NATIVE_LIGHT,
+  [NATIVE_DARK.id]: NATIVE_DARK,
 };
 
 /** The built-ins a picker offers: every bundled one except the retired pair. */

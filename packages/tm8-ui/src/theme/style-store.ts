@@ -371,6 +371,10 @@ function paint(resolved: ResolvedStyle, trustCss: boolean): void {
   const key = `${resolved.hash}|${trustCss}`;
   if (appliedHash === key && vars.textContent) return;
   vars.textContent = styleSheetText(resolved);
+  /* The foundation, as an attribute, so a built-in's component CSS (for example
+     `styles/native.css`) can scope itself to "this built-in, or a style built on
+     it" without the token table having to carry layout. */
+  document.documentElement.dataset.tm8Foundation = resolved.foundation;
   /* `resolved.css` was already sanitised by `resolveStyle` in THIS client —
      a stored string is never injected as-is (§8.3). It only runs when this
      viewer trusts it: always for their own styles, opt-in for space styles. */
