@@ -26,6 +26,7 @@
 
 import type { CredentialProvider, GraphAuth } from './types.js';
 import type { HeadroomProxyOptIn } from '../credentials/api-key-credentials.js';
+import { antigravityHomeEnv } from '../credentials/antigravity.js';
 
 /**
  * The providers an ORDINARY agent session can be given a credential for.
@@ -82,6 +83,15 @@ const AGENT_CREDENTIAL_PROVIDER_DEFINITIONS = {
     configDirVar: null,
     nodeConfigDir: '.gemini',
     suppressedEnvKeys: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
+  },
+  antigravity: {
+    agentTools: ['antigravity'],
+    configDirVar: null,
+    nodeConfigDir: '.gemini/antigravity-cli',
+    suppressedEnvKeys: [
+      'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY',
+      'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA',
+    ],
   },
   hermes: {
     agentTools: ['hermes'],
@@ -393,6 +403,7 @@ export function agentCredentialXdgConfigHome(homeDir: string): string {
  * preventing a HOME-only vendor from silently reading the node's credential.
  */
 export function agentCredentialEnv(home: AgentCredentialHome): Record<string, string> {
+  if (home.provider === 'antigravity') return antigravityHomeEnv(home.configDir);
   const configDirVar = AGENT_CREDENTIAL_CONFIG_DIR_VAR[home.provider];
   if (configDirVar === null) {
     return {

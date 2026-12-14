@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { CollabError, type McpSelection } from '@tm8/contract';
 import {
-  HarnessRegistry, connectorBridgeConfig, generalBrowserSurface,
+  ANTIGRAVITY_BINARY, HarnessRegistry, connectorBridgeConfig, generalBrowserSurface,
   type GeneralBrowserSurfaceInput,
   type GenerationFence, type HarnessTarget, type Json, type LaunchMaterial,
   type McpDescriptor, type PreparedLaunch,
@@ -69,7 +69,7 @@ export interface ChatHarnessComposition extends ChatCredentialResolverOptions {
   readonly mcpBindings?: Pick<McpSessionBindings, 'bind' | 'authorize'>;
   readonly mcpCliPath?: string;
   readonly skillsPluginDir?: string;
-  readonly commands?: Partial<Record<'claude' | 'codex', string>>;
+  readonly commands?: Partial<Record<HarnessTarget['harness'], string>>;
   readonly requiredCapabilities?: Parameters<HarnessRegistry['admit']>[1];
   /** Lifecycle may persist/retry a failed exact-grant revocation; never log private material. */
   readonly onCleanupFailure?: (retry: () => Promise<void>) => void;
@@ -245,10 +245,11 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
           const currentMaterial = await credential.materialize();
           await revalidate();
           return {
-            harness: route.harness, command: options.commands?.[route.harness] ?? route.harness,
+            harness: route.harness,
+            command: options.commands?.[route.harness] ?? (route.harness === 'antigravity' ? ANTIGRAVITY_BINARY : route.harness),
             argvPrefix: [], cwd: input.cwd, ...currentMaterial, instructionText,
             providerConfig: route.harness === 'codex' ? { ...codexSettings, ...chatCodexMcpSettings(descriptors) as Record<string, Json> } : {
-              ...(options.skillsPluginDir ? { pluginDir: options.skillsPluginDir } : {}),
+              ...(route.harness === 'claude' && options.skillsPluginDir ? { pluginDir: options.skillsPluginDir } : {}),
             },
             mcpConfigPath, mcpServers: descriptors, nativeTools, allowedTools,
           };

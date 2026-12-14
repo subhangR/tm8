@@ -3,7 +3,7 @@
 
 import type { AgentTurnContentBlock } from './types.js';
 
-export type HarnessKind = 'claude' | 'codex';
+export type HarnessKind = 'claude' | 'codex' | 'antigravity';
 export type Json = null | boolean | number | string | readonly Json[]
   | { readonly [key: string]: Json };
 export type Support = 'supported' | 'unsupported' | 'unknown';

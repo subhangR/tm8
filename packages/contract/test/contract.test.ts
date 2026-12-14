@@ -188,7 +188,7 @@ describe('operation catalog', () => {
 
 describe('DTO schemas', () => {
   it('admits Cursor as the sixth credential provider and keeps the provider vocabulary closed', () => {
-    for (const provider of ['anthropic', 'openai', 'github', 'gemini', 'hermes', 'cursor']) {
+    for (const provider of ['anthropic', 'openai', 'github', 'gemini', 'antigravity', 'hermes', 'cursor']) {
       expect(CredentialProviderNameSchema.safeParse(provider).success, provider).toBe(true);
     }
     expect(CredentialProviderNameSchema.safeParse('cursor-agent').success).toBe(false);
@@ -447,6 +447,11 @@ describe('command input schemas (DEF-1/2/3 conventions)', () => {
       ...ok,
       credentialSources: { openai: 'member', github: 'node' },
     }).success).toBe(true);
+    for (const source of ['member', 'node', 'space'] as const) {
+      expect(ExecutionSpawnInputSchema.safeParse({
+        ...ok, agentTool: 'antigravity', model: 'gemini-4-hydrogen-medium', credentialSources: { antigravity: source },
+      }).success).toBe(source === 'member');
+    }
     expect(ExecutionSpawnInputSchema.safeParse({
       ...ok,
       credentialSources: { github: 'another-member' },

@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AgentCredentialHome, SpaceCredentialGrant, SpaceCredentialPort } from '@tm8/execution';
+import { ANTIGRAVITY_TOKEN_FILE, type AgentCredentialHome, type SpaceCredentialGrant, type SpaceCredentialPort } from '@tm8/execution';
 import { ChatLaunchDirectory, createChatCredentialPreparation } from '../../src/chat/credential-boundary.js';
 import { chatCredentialRoute } from '../../src/chat/credentials.js';
 import type { ChatLaunchConfigInput } from '../../src/chat/runtime.js';
@@ -128,6 +128,42 @@ describe('generation-owned chat credentials', () => {
     expect(material.env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(material.env.ANTHROPIC_BASE_URL).toBe('https://api.moonshot.ai/anthropic');
     await prepared.release();
+  });
+
+  it('routes Antigravity to its member OAuth profile and keeps separate chat copies', async () => {
+    const { port, state, dataDir } = await rig();
+    const configDir = join(dataDir, 'member-antigravity');
+    const [gemini, cli, name] = ANTIGRAVITY_TOKEN_FILE;
+    const cliConfigDir = join(configDir, gemini, cli);
+    await mkdir(cliConfigDir, { recursive: true });
+    await writeFile(join(cliConfigDir, name), JSON.stringify({ fixture: KEY }));
+    await writeFile(join(cliConfigDir, 'settings.json'), '{}');
+    const target = { ...input, model: 'gemini-4-hydrogen-medium', agentTool: 'antigravity' };
+    expect(chatCredentialRoute(target)).toMatchObject({
+      harness: 'antigravity', nativeProvider: 'antigravity', inferenceProvider: 'antigravity', catalogProvider: 'antigravity',
+    });
+    expect(() => chatCredentialRoute({ ...target, agentTool: 'gemini' })).toThrow();
+    // A connected legacy Gemini row cannot provide this login.
+    state.member = { provider: 'gemini', homeDir: dataDir, configDir };
+    await expect(port.preview(target)).rejects.toThrow('Connect your Google Antigravity login');
+    state.member = { provider: 'antigravity', homeDir: dataDir, configDir };
+    for (const source of ['node', 'space'] as const) {
+      await expect(port.preview({ ...target, credentialSelection: { source } }))
+        .rejects.toThrow('requires your own connected Google login');
+    }
+    const prepared = await port.prepare(target, owner);
+    const material = await prepared.materialize();
+    expect(prepared.binding).toMatchObject({ source: 'member', credentialId: null });
+    expect(material.env).toMatchObject({ HOME: material.modelConfigDir, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' });
+    expect(material.env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(material.env.OPENAI_API_KEY).toBeUndefined();
+    const copied = join(material.modelConfigDir, gemini, cli, name);
+    expect((await stat(copied)).mode & 0o777).toBe(0o600);
+    expect(await readFile(copied, 'utf8')).toContain(KEY);
+    expect(await readdir(join(material.modelConfigDir, gemini, cli))).toEqual([name]);
+    await prepared.release();
+    await expect(stat(copied)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(join(cliConfigDir, name), 'utf8')).toContain(KEY);
   });
 
   it('keeps a selected Auto space binding pinned during revalidation and refuses revocation', async () => {

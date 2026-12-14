@@ -42,8 +42,8 @@ export interface LaunchModelCatalogEntry {
    * free string so a browser-added model can name a vendor nobody here listed;
    * such a model is not in this catalog and runs on the native login.
    */
-  readonly provider: 'anthropic' | 'openai' | 'moonshot' | 'groq';
-  readonly agentTool: 'claude-code' | 'codex';
+  readonly provider: 'anthropic' | 'openai' | 'moonshot' | 'groq' | 'antigravity';
+  readonly agentTool: 'claude-code' | 'codex' | 'antigravity';
   readonly note: string;
   /** Effort stops this model accepts, ascending. Empty = effort not tunable. */
   readonly efforts: readonly LaunchModelEffort[];
@@ -368,6 +368,32 @@ export const LAUNCH_MODEL_CATALOG = [
     agentTool: 'codex',
     note: 'Meta Llama 3.3 70B on Groq — runs on your own Groq key (Settings → Connections)',
     efforts: [],
+  },
+
+  // Stable slugs listed by agy models, with the default medium effort pinned.
+  {
+    model: 'gemini-4-hydrogen-medium',
+    label: 'Gemini 4 Hydrogen',
+    provider: 'antigravity',
+    agentTool: 'antigravity',
+    note: 'Google Antigravity CLI model available on all plans',
+    efforts: ['low', 'medium', 'high', 'xhigh'],
+  },
+  {
+    model: 'gemini-4-neon-medium',
+    label: 'Gemini 4 Neon',
+    provider: 'antigravity',
+    agentTool: 'antigravity',
+    note: 'Google Antigravity CLI model requiring an eligible paid plan',
+    efforts: ['low', 'medium', 'high', 'xhigh'],
+  },
+  {
+    model: 'gemini-4-carbon-medium',
+    label: 'Gemini 4 Carbon',
+    provider: 'antigravity',
+    agentTool: 'antigravity',
+    note: 'Google Antigravity CLI model requiring an eligible paid plan',
+    efforts: ['low', 'medium', 'high'],
   },
 ] as const satisfies readonly LaunchModelCatalogEntry[];
 

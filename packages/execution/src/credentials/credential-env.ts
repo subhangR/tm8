@@ -82,6 +82,7 @@
 // behaviour is changed.
 
 import { withAgentBinDirs } from '../spawn/manifest.js';
+import { antigravityHomeEnv } from './antigravity.js';
 
 /**
  * The vendors a Tier B login terminal can authenticate against.
@@ -98,6 +99,7 @@ export type CredentialProvider =
   | 'openai'
   | 'github'
   | 'gemini'
+  | 'antigravity'
   | 'hermes'
   | 'cursor'
   | 'kimi'
@@ -108,6 +110,7 @@ export const CREDENTIAL_PROVIDERS: readonly CredentialProvider[] = [
   'openai',
   'github',
   'gemini',
+  'antigravity',
   'hermes',
   'cursor',
   'kimi',
@@ -129,6 +132,7 @@ export const CREDENTIAL_CONFIG_DIR_VAR = {
   openai: 'CODEX_HOME',
   github: 'GH_CONFIG_DIR',
   gemini: null,
+  antigravity: null,
   hermes: null,
   cursor: null,
   // No vendor CLI exists for these two, so there is no vendor-documented
@@ -145,6 +149,7 @@ const CREDENTIAL_BEHAVIOR_ENV = {
   openai: {},
   github: { GH_PROMPT_DISABLED: '1' },
   gemini: {},
+  antigravity: {},
   hermes: {},
   cursor: { NO_OPEN_BROWSER: '1' },
   // The paste harness opens no browser and shells out to nothing, so it needs
@@ -176,6 +181,9 @@ export const CREDENTIAL_ENV_BASE_KEYS = [
 /** The complete, exact key set for a given provider's login terminal. */
 export function credentialEnvKeys(provider: CredentialProvider): string[] {
   const configDirVar = CREDENTIAL_CONFIG_DIR_VAR[provider];
+  if (provider === 'antigravity') {
+    return [...new Set([...CREDENTIAL_ENV_BASE_KEYS, ...Object.keys(antigravityHomeEnv('/profile'))])].sort();
+  }
   return [
     ...CREDENTIAL_ENV_BASE_KEYS,
     ...(configDirVar === null ? [] : [configDirVar]),
@@ -254,6 +262,7 @@ export function composeCredentialEnv(input: ComposeCredentialEnvInput): Record<s
   // The selected provider's headless-PTY remedy, or no extra behaviour at all.
   // The header records the measured reason for each admitted key.
   Object.assign(env, CREDENTIAL_BEHAVIOR_ENV[provider]);
+  if (provider === 'antigravity') Object.assign(env, antigravityHomeEnv(configDir));
 
   return env;
 }

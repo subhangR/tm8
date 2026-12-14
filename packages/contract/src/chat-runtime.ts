@@ -2,7 +2,7 @@ import type { ChatCredentialSelection, EntityId } from './contract.js';
 import { launchModel, type LaunchModelEffort } from './launch-models.js';
 
 /** Credential provider differs from the catalog's inference vendor for Kimi. */
-export type ChatCredentialProvider = 'anthropic' | 'openai' | 'kimi' | 'groq';
+export type ChatCredentialProvider = 'anthropic' | 'openai' | 'kimi' | 'groq' | 'antigravity';
 
 export interface ChatCredentialIntent {
   defaultChoice: Pick<ChatCredentialSelection, 'source'>;

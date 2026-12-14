@@ -561,6 +561,7 @@ describe('credentials.status merges two stores and degrades honestly', () => {
       'openai',
       'github',
       'gemini',
+      'antigravity',
       'hermes',
       'cursor',
       'kimi',
@@ -853,6 +854,7 @@ describe('R3 — credentials.delete revokes first, then terminates', () => {
 
   it.each([
     ['gemini', ['gemini']],
+    ['antigravity', ['antigravity']],
     ['hermes', ['hermes']],
   ] as const)('disconnecting %s kills only live %s agent sessions', async (provider, expected) => {
     const { catalog, db, terminals } = disconnectFixture(provider);

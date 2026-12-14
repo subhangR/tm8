@@ -230,6 +230,7 @@ describe('the exact credential fragment is chosen by agent tool', () => {
       anthropic: 'CLAUDE_CONFIG_DIR',
       openai: 'CODEX_HOME',
       gemini: null,
+      antigravity: null,
       hermes: null,
       cursor: null,
       // The API-key backends take their DISPLACED tool's variable, because the
@@ -288,6 +289,7 @@ describe('the exact credential fragment is chosen by agent tool', () => {
       'claude-code': 'anthropic',
       codex: 'openai',
       gemini: 'gemini',
+      antigravity: 'antigravity',
       hermes: 'hermes',
       cursor: 'cursor',
     });
@@ -336,6 +338,10 @@ describe('finding C8 — a session never carries two credentials for one provide
       anthropic: ['ANTHROPIC_API_KEY'],
       openai: ['OPENAI_API_KEY'],
       gemini: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
+      antigravity: [
+        'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY',
+        'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA',
+      ],
       hermes: [],
       cursor: ['CURSOR_API_KEY'],
       // Kimi suppresses BOTH Anthropic key variables, including the one it then

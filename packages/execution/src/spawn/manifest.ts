@@ -66,6 +66,7 @@ import type {
 } from './types.js';
 import { SpawnError, isSpaceCredentialProvider } from './types.js';
 import { applyAgentCredentialEnv } from './agent-credential-injection.js';
+import { ANTIGRAVITY_BINARY, antigravityModelArgs } from '../credentials/antigravity.js';
 import {
   AGENT_CREDENTIAL_CONFIG_DIR_VAR,
   agentCredentialProviderFor,
@@ -73,7 +74,7 @@ import {
   type AgentCredentialProvider,
 } from './agent-credentials.js';
 import { redactSecretsDeep } from './secret-redaction.js';
-import { assignMcpServerKeys, shortIntentTitle } from '@tm8/contract';
+import { assignMcpServerKeys, launchModel, shortIntentTitle } from '@tm8/contract';
 
 /** Fallback when neither the request nor the persona names a model. */
 export const DEFAULT_MODEL = 'sonnet';
@@ -233,6 +234,7 @@ const AGENT_MODES: readonly AgentMode[] = [
 export function agentToolForModel(model: string | null | undefined): string | null {
   if (!model) return null;
   const m = model.toLowerCase();
+  if (launchModel(m)?.agentTool === 'antigravity') return 'antigravity';
   if (/^(claude|opus|sonnet|haiku|fable)/.test(m)) return 'claude-code';
   if (/^(gpt|o\d)/.test(m)) return 'codex';
   if (/^gemini/.test(m)) return 'gemini';
@@ -1014,6 +1016,7 @@ export function echoAgentPath(): string {
 const AGENT_TOOL_BINARIES: Readonly<Record<string, string>> = {
   'claude-code': 'claude',
   codex: 'codex',
+  antigravity: ANTIGRAVITY_BINARY,
   'echo-agent': ECHO_AGENT_CMD,
 };
 
@@ -1085,6 +1088,8 @@ export function buildAgentCommand(
     skillOverrides?: Readonly<Record<string, 'off' | 'name-only'>>;
     /** `false` only when a replayed plan launched without `--no-chrome`. Default: emitted. */
     noChrome?: boolean;
+    /** The cwd already authorized and resolved by SpawnService. */
+    antigravityCwd?: string;
   } = {},
 ): string {
   const override = env.TM8_AGENT_CMD?.trim();
@@ -1104,6 +1109,29 @@ export function buildAgentCommand(
     return renderCodexCommand(
       buildCodexArgs(launch, { sandboxUnavailable: opts.sandboxUnavailable === true }),
     );
+  }
+
+  if (!override && raw === ANTIGRAVITY_BINARY) {
+    if (launch.generalBrowser) throw new SpawnError('General browser requires a supported session MCP adapter', 'invalid_input');
+    const mode = launch.accessMode ?? accessModeForPermissionMode(launch.permissionMode);
+    const settings = {
+      ...(opts.antigravityCwd ? { trustedWorkspaces: [opts.antigravityCwd] } : {}),
+      ...(mode === 'safe' ? {
+        agentMode: '',
+        toolPermission: 'request-review',
+        permissions: { ask: ['command(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)', 'mcp(*)'] },
+      } : {}),
+    };
+    const modes = {
+      safe: ['--sandbox'],
+      acceptEdits: ['--sandbox', '--mode', 'accept-edits'],
+      auto: ['--sandbox', '--mode', 'auto'],
+      plan: ['--sandbox', '--mode', 'plan'],
+      fullAccess: ['--dangerously-skip-permissions'],
+    };
+    const args = [...antigravityModelArgs(launch.model, launch.reasoningEffort), ...modes[mode]];
+    if (Object.keys(settings).length > 0) args.push('--settings', JSON.stringify(settings));
+    return [ANTIGRAVITY_BINARY, ...args.map(shellQuote)].join(' ');
   }
 
   if (raw !== 'claude') {
@@ -1352,8 +1380,9 @@ export function supportsPositionalPrompt(
   launch: ResolvedLaunchConfig,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  const raw = env.TM8_AGENT_CMD?.trim() || AGENT_TOOL_BINARIES[launch.agentTool];
-  return raw === 'claude' || raw === 'codex';
+  const override = env.TM8_AGENT_CMD?.trim();
+  const raw = override || AGENT_TOOL_BINARIES[launch.agentTool];
+  return raw === 'claude' || raw === 'codex' || (!override && raw === ANTIGRAVITY_BINARY);
 }
 
 export function withAgentPrompt(
@@ -1370,6 +1399,9 @@ export function withAgentPrompt(
   // is a complete command whose private flag vocabulary tm8 must not guess.
   if (!supportsPositionalPrompt(launch, env)) return command;
   const raw = env.TM8_AGENT_CMD?.trim() || AGENT_TOOL_BINARIES[launch.agentTool];
+  if (raw === ANTIGRAVITY_BINARY) {
+    return `${command} --prompt-interactive ${shellQuote([system, task].filter(Boolean).join('\n\n'))}`;
+  }
 
   const parts = [command];
   if (system !== '') {

@@ -19,6 +19,7 @@ import {
   type ApiKeyCredentialProvider,
 } from './api-key-credentials.js';
 import { composeCredentialEnv, type CredentialProvider } from './credential-env.js';
+import { ANTIGRAVITY_BINARY } from './antigravity.js';
 
 /**
  * THE COMMAND TABLE. Fixed, server-side, keyed by provider, and the ONLY source
@@ -185,6 +186,7 @@ export const CREDENTIAL_LOGIN_COMMANDS: Readonly<Record<CredentialProvider, stri
     openai: 'codex login --device-auth',
     github: 'gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key',
     gemini: 'gemini',
+    antigravity: `${ANTIGRAVITY_BINARY} login --no-browser`,
     hermes: 'hermes login',
     cursor: 'cursor-agent login',
     ...(Object.fromEntries(
@@ -261,10 +263,11 @@ export class CredentialSessionLauncher {
       parentEnv: this.env,
     });
 
+    const cwd = request.provider === 'antigravity' ? request.configDir : request.homeDir;
     const { reused } = this.pty.spawnIfAbsent({
       sessionId: request.sessionId,
       command,
-      cwd: request.homeDir,
+      cwd,
       env,
       ...(request.cols ? { cols: request.cols } : {}),
       ...(request.rows ? { rows: request.rows } : {}),
@@ -278,7 +281,7 @@ export class CredentialSessionLauncher {
       reused,
     });
 
-    return { sessionId: request.sessionId, provider: request.provider, command, cwd: request.homeDir, env, reused };
+    return { sessionId: request.sessionId, provider: request.provider, command, cwd, env, reused };
   }
 
   /** True when this node still holds a live PTY for that credential session. */

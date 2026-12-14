@@ -61,7 +61,7 @@ interface ChatDesiredRow {
 
 function admittedModel(id: string, effort?: LaunchModelEffort | null) {
   const model = launchModel(id);
-  if (!model || !['claude-code', 'codex'].includes(model.agentTool)) {
+  if (!model) {
     throw new CollabError('invalid_input', `unsupported chat model: ${id}`);
   }
   if (effort != null && !model.efforts.includes(effort)) {

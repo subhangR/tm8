@@ -376,6 +376,16 @@ export async function resolveSessionCredentials(
         }
       }
     }
+  } else if (toolProvider === 'antigravity') {
+    const source = launch.credentialSources.antigravity;
+    if (source === 'node' || source === 'space') {
+      throw new SpawnError('Antigravity requires your own connected Google login.', 'invalid_input', { provider: toolProvider, source });
+    }
+    credentialHome = await deps.resolveMemberHome(null);
+    if (credentialHome?.provider !== toolProvider) {
+      throw new SpawnError('Connect your Google Antigravity login in Settings → Connections.', 'conflict');
+    }
+    effective.antigravity = 'member';
   } else {
     // A provider the space cannot hold (gemini), or a tool with none
     // (echo-agent, an operator wrapper), keeps its pre-space behaviour exactly.
@@ -556,6 +566,9 @@ async function resolveLinkBoundCredentials(
         `${API_KEY_PROVIDER_DISPLAY_NAME[backend]} key — pick a model ${launch.agentTool} runs natively`,
       { provider: toolProvider ?? backend, reason: 'member_key_model', model: launch.model },
     );
+  }
+  if (toolProvider === 'antigravity') {
+    throw linkRefusal('Antigravity requires a member Google login', { provider: toolProvider, reason: 'member_refused' });
   }
   if (toolProvider === 'anthropic' || toolProvider === 'openai') {
     const provider = toolProvider;
