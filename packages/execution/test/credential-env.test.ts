@@ -107,6 +107,7 @@ describe('composeCredentialEnv — acceptance criterion 1: the exact key set', (
       'openai',
       'github',
       'gemini',
+      'antigravity',
       'hermes',
       'cursor',
       'kimi',
@@ -118,6 +119,7 @@ describe('composeCredentialEnv — acceptance criterion 1: the exact key set', (
       openai: 'CODEX_HOME',
       github: 'GH_CONFIG_DIR',
       gemini: null,
+      antigravity: null,
       hermes: null,
       cursor: null,
       // Null for a DIFFERENT reason from the three above, and the difference is
@@ -153,6 +155,7 @@ describe('composeCredentialEnv — acceptance criterion 1: the exact key set', (
         'XDG_CONFIG_HOME',
         ...(provider === 'github' ? ['GH_PROMPT_DISABLED'] : []),
         ...(provider === 'cursor' ? ['NO_OPEN_BROWSER'] : []),
+        ...(provider === 'antigravity' ? ['AGY_CLI_FORCE_FILE_TOKEN_STORAGE', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'XDG_CACHE_HOME'] : []),
       ].sort());
 
       // The exported helper must agree with the function it describes; the
@@ -168,7 +171,14 @@ describe('composeCredentialEnv — acceptance criterion 1: the exact key set', (
       );
       const vendorKeys = documentedConfigKeys.filter((key) => key in env);
       expect(vendorKeys).toEqual(configDirVar === null ? [] : [configDirVar]);
-      if (configDirVar === null) {
+      if (provider === 'antigravity') {
+        expect(env).toMatchObject({
+          HOME: CONFIG_DIR(provider),
+          XDG_CONFIG_HOME: `${CONFIG_DIR(provider)}/.config`,
+          XDG_CACHE_HOME: `${CONFIG_DIR(provider)}/.cache`,
+          AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+        });
+      } else if (configDirVar === null) {
         expect(env).not.toHaveProperty('null');
         expect(Object.values(env)).not.toContain(CONFIG_DIR(provider));
       } else {
@@ -227,7 +237,7 @@ describe('composeCredentialEnv — acceptance criterion 1: the exact key set', (
         'GEMINI_API_KEY',
         'GOOGLE_API_KEY',
         'CURSOR_API_KEY',
-        'XDG_CACHE_HOME',
+        ...(provider === 'antigravity' ? [] : ['XDG_CACHE_HOME']),
         'CLAUDE_CODE_ENTRYPOINT',
         'CLAUDECODE',
       ]) {
@@ -390,7 +400,7 @@ describe('CredentialSessionLauncher — acceptance criterion 3: the fixed comman
     expect(calls).toHaveLength(1);
     expect(calls[0]?.command).toBe(CREDENTIAL_LOGIN_COMMANDS[provider]);
     expect(result.command).toBe(CREDENTIAL_LOGIN_COMMANDS[provider]);
-    expect(calls[0]?.cwd).toBe(HOME_DIR);
+    expect(calls[0]?.cwd).toBe(provider === 'antigravity' ? CONFIG_DIR(provider) : HOME_DIR);
     // The spawned environment is the credential environment, not some other
     // one composed on the way through.
     expect(Object.keys(calls[0]?.env ?? {}).sort()).toEqual(credentialEnvKeys(provider));
@@ -410,6 +420,7 @@ describe('CredentialSessionLauncher — acceptance criterion 3: the fixed comman
       openai: 'codex login --device-auth',
       github: 'gh auth login --web --hostname github.com --git-protocol https --skip-ssh-key',
       gemini: 'gemini',
+      antigravity: 'agy login --no-browser',
       hermes: 'hermes login',
       cursor: 'cursor-agent login',
     });

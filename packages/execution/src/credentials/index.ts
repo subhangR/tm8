@@ -46,3 +46,11 @@ export {
   type CredentialLaunchResult,
   type CredentialSessionLauncherOptions,
 } from './CredentialSessionLauncher.js';
+
+export {
+  ANTIGRAVITY_BINARY,
+  ANTIGRAVITY_INSTALL,
+  ANTIGRAVITY_STATUS_ARGS,
+  ANTIGRAVITY_TOKEN_FILE,
+  hasAntigravityToken,
+} from './antigravity.js';

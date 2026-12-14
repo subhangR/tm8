@@ -8,6 +8,7 @@ import type { Db, DbClaims } from '../db/types.js';
 import type { ClaimedTurn } from './orchestrator.js';
 import type { ChatTurnPublisher } from './publisher.js';
 import type { createChatPreparedLaunchResolver, PreparedChatLaunch } from './harness-composition.js';
+import { chatHarnessForAgentTool } from './credentials.js';
 import { historyDigest, projectHistory, readPortableHistory } from './continuity.js';
 import { GROUP_CONTEXT_MAX_BYTES, readGroupContext, type GroupContextRecord } from '../bridges/summary.js';
 import { ChatLeaseLostError, ChatPhaseTimeoutError, StepTimeoutError, TurnLease, deadline, retryTransient } from './lease.js';
@@ -396,7 +397,7 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
   };
   try {
     agentMessageId ??= await bounded('creating the reply message',options.createAgentMessage());
-    const harness=turn.agentTool==='claude-code' ? 'claude' : turn.agentTool==='codex' ? 'codex' : null;
+    const harness = chatHarnessForAgentTool(turn.agentTool);
     if (!harness) throw new Error('unsupported chat harness');
     const requested={harness,provider:turn.provider,model:turn.model,
       reasoningEffort:typeof turn.claimedConfiguration.reasoningEffort==='string' ? turn.claimedConfiguration.reasoningEffort : null,serviceTier:null} as const;

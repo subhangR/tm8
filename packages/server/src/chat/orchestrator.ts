@@ -12,6 +12,7 @@ import {
 } from '@tm8/contract';
 import type { HarnessRegistry } from '@tm8/execution';
 import { executeFencedTurn, type ActiveChatHarness, type FencedClaim, type FencedTurnOptions } from './fenced-turn.js';
+import { chatCredentialRoute } from './credentials.js';
 import { deadline, retryTransient } from './lease.js';
 import type { createChatPreparedLaunchResolver } from './harness-composition.js';
 import type { Db, DbClaims, Querier } from '../db/types.js';
@@ -610,8 +611,9 @@ export class ChatOrchestrator {
     if (!entry || input.reasoningEffort!==null && !entry.efforts.includes(input.reasoningEffort as never)) {
       throw new CollabError('invalid_input','Chat model or effort is not supported');
     }
+    const { harness } = chatCredentialRoute(entry);
     if (this.options.registry) await this.options.registry.admit({
-      harness:entry.agentTool==='claude-code' ? 'claude' : 'codex',provider:entry.provider,model:entry.model,
+      harness,provider:entry.provider,model:entry.model,
       reasoningEffort:input.reasoningEffort,serviceTier:null,
     },['portableBootstrap']);
   }

@@ -2,7 +2,7 @@ import type { ChatCredentialSelection, EntityId } from './contract.js';
 import { storedLaunchModel, type LaunchModelEffort } from './launch-models.js';
 
 /** Credential provider differs from the catalog's inference vendor for Kimi. */
-export type ChatCredentialProvider = 'anthropic' | 'openai' | 'kimi' | 'groq' | 'grok';
+export type ChatCredentialProvider = 'anthropic' | 'openai' | 'kimi' | 'groq' | 'grok' | 'antigravity';
 
 /** These providers both support the full member, space and node source ladder. */
 function usesSharedDefault(provider: ChatCredentialProvider): boolean {

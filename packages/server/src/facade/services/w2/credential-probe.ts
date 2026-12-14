@@ -57,11 +57,16 @@ import { homedir, userInfo } from 'node:os';
 import { readFile } from 'node:fs/promises';
 
 import {
+  ANTIGRAVITY_BINARY,
+  ANTIGRAVITY_INSTALL,
+  ANTIGRAVITY_STATUS_ARGS,
+  ANTIGRAVITY_TOKEN_FILE,
   API_KEY_FILENAME,
   API_KEY_PROVIDER_DISPLAY_NAME,
   API_KEY_PROVIDER_VERIFY_URL,
   composeCredentialEnv,
   CREDENTIAL_LOGIN_COMMANDS,
+  hasAntigravityToken,
   isApiKeyCredentialProvider,
   type ApiKeyCredentialProvider,
   type CredentialProvider,
@@ -104,6 +109,11 @@ const CREDENTIAL_PROBE_SPECS = {
     credentialFile: ['.gemini', 'oauth_creds.json'],
     install:
       'Install Gemini CLI with `npm install -g @google/gemini-cli`, then make its bin directory available to tm8.',
+  },
+  antigravity: {
+    command: [ANTIGRAVITY_BINARY, ...ANTIGRAVITY_STATUS_ARGS],
+    credentialFile: ANTIGRAVITY_TOKEN_FILE,
+    install: ANTIGRAVITY_INSTALL,
   },
   hermes: {
     command: null,
@@ -374,7 +384,7 @@ export function measureCredentialBinary(input: {
   return measureCredentialBinaryInEnv({
     provider: input.provider,
     env,
-    cwd: input.homeDir,
+    cwd: env['HOME'] ?? input.homeDir,
     ...(input.resolveBinary ? { resolveBinary: input.resolveBinary } : {}),
   });
 }
@@ -937,7 +947,8 @@ function readCursorProbe(outcome: CommandOutcome): ProbeResult {
  */
 export async function runCredentialProbe(input: RunCredentialProbeInput): Promise<ProbeResult> {
   const run = input.run ?? execFileRunner;
-  const { provider, env, cwd } = input;
+  const { provider, env } = input;
+  const cwd = provider === 'antigravity' ? env['HOME'] ?? input.cwd : input.cwd;
 
   if (provider === 'github') assertNoGitHubTokenEnv(env);
 
@@ -960,6 +971,17 @@ export async function runCredentialProbe(input: RunCredentialProbeInput): Promis
 
   if (isApiKeyCredentialProvider(provider)) return readApiKeyProbe(provider, env);
   if (provider === 'gemini') return readGeminiProbe(env);
+  if (provider === 'antigravity') {
+    if (!env['HOME'] || !(await hasAntigravityToken(env['HOME']))) {
+      return negativeProbe(provider, 'stale', 'No OAuth login was saved in the isolated Antigravity profile.');
+    }
+    const outcome = await run([binary.resolvedPath ?? ANTIGRAVITY_BINARY, ...ANTIGRAVITY_STATUS_ARGS], { env, cwd });
+    if (outcome.exitCode !== 0) {
+      return negativeProbe(provider, 'stale', 'Antigravity did not verify the saved Google login. Reconnect it and try again.');
+    }
+    const email = outcome.stdout.match(/^\s*(?:signed|logged) in as:?\s+([^\s@]+@[^\s@]+)\s*$/im)?.[1] ?? null;
+    return { provider, connected: true, status: 'active', login: email, authMethod: 'oauth', detail: null };
+  }
   if (provider === 'hermes') {
     return negativeProbe(
       provider,

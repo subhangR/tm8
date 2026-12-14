@@ -97,6 +97,7 @@ describe('DbAgentCredentialHome', () => {
       kimi: ['claude-code'],
       groq: ['codex'],
       grok: ['codex'],
+      antigravity: ['antigravity'],
     });
 
     // THE REVERSE DIRECTION IS NO LONGER ONE-TO-ONE, AND IS DELIBERATELY NOT

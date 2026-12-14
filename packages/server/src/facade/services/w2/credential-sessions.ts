@@ -57,7 +57,7 @@
  */
 import { CollabError } from '@tm8/contract';
 import type { CredentialProvider, CredentialSessionLauncher, Logger } from '@tm8/execution';
-import { CREDENTIAL_LOGIN_COMMANDS, CREDENTIAL_PROVIDERS } from '@tm8/execution';
+import { ANTIGRAVITY_INSTALL, composeCredentialEnv, CREDENTIAL_LOGIN_COMMANDS, CREDENTIAL_PROVIDERS } from '@tm8/execution';
 
 import type { Db, DbClaims } from '../../../db/types.js';
 import {
@@ -78,6 +78,7 @@ import {
 import {
   captureGitHubToken,
   credentialCliInstallMessage,
+  execFileRunner,
   measureCredentialBinary,
   runCredentialProbe,
   type CredentialBinaryResolver,
@@ -549,6 +550,18 @@ export class W2CredentialSessionsService {
           'upstream_unavailable',
           binary.detail ?? `could not determine whether credential CLI '${binary.binary}' is installed`,
         );
+      }
+
+      if (provider === 'antigravity') {
+        const env = composeCredentialEnv({ provider, homeDir, configDir, parentEnv: this.env });
+        const version = await (this.probeRunner ?? execFileRunner)(
+          [binary.resolvedPath ?? binary.binary, '--version'], { env, cwd: configDir },
+        );
+        const parts = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(version.stdout.trim());
+        const [, major = 0, minor = 0, patch = 0] = parts?.map(Number) ?? [];
+        if (version.exitCode !== 0 || major < 1 || major === 1 && (minor < 5 || minor === 5 && patch < 28)) {
+          throw new CollabError('invalid_input', ANTIGRAVITY_INSTALL);
+        }
       }
 
       const launched = this.launcher.launch({

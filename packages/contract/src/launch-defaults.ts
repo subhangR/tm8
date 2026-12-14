@@ -21,6 +21,7 @@
  * before anyone asks Jev.
  */
 import type { EntityId } from './contract.js';
+import type { LaunchModelCatalogEntry } from './launch-models.js';
 import type { SelectionHeaderSource } from './selection-header.js';
 
 /** Why an entity is a default of this launch. */
@@ -91,7 +92,7 @@ export interface LaunchDefaultsInput {
   /** The Interaction Profile the launch will pin, whose budgets and floors apply. Absent: the one spawn would resolve. */
   interactionProfileId?: EntityId;
   /** The harness the launch runs (a skill's bytes depend on it). Absent: the teammate's own, else `claude-code`. */
-  agentTool?: 'claude-code' | 'codex';
+  agentTool?: LaunchModelCatalogEntry['agentTool'];
 }
 
 export interface LaunchDefaultsResult {

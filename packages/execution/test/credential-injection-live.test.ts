@@ -569,6 +569,7 @@ describe('SpawnService injects the resolved credential home into a real spawn', 
       kimi: 'node',
       groq: 'node',
       grok: 'node',
+      antigravity: 'node',
     });
   }, 30000);
 
@@ -601,6 +602,7 @@ describe('SpawnService injects the resolved credential home into a real spawn', 
       kimi: 'member',
       groq: 'member',
       grok: 'member',
+      antigravity: 'member',
     });
   }, 30000);
 
@@ -775,6 +777,7 @@ describe('SpawnService injects the resolved credential home into a real spawn', 
       kimi: null,
       groq: null,
       grok: null,
+      antigravity: null,
     });
   }, 30000);
 });

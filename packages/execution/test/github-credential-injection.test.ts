@@ -188,6 +188,7 @@ describe('member GitHub credential injection', () => {
       kimi: null,
       groq: null,
       grok: null,
+      antigravity: null,
     });
   });
 

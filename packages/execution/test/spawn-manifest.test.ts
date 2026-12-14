@@ -54,6 +54,35 @@ function context(overrides: Partial<SpawnContext['teamMember']> = {}): SpawnCont
 
 const base: SpawnRequest = { spaceId: 'space-1', teamMemberId: 'tm-1' };
 
+describe('Antigravity session launch', () => {
+  const launch = (accessMode: NonNullable<SpawnRequest['accessMode']>) => resolveLaunchConfig({
+    ...base, model: 'gemini-4-hydrogen-medium', reasoningEffort: 'xhigh', accessMode,
+  }, context(), {});
+
+  it('routes catalog models to agy and gives its TUI the briefing once', () => {
+    const resolved = launch('safe');
+    expect(resolved.agentTool).toBe('antigravity');
+    expect(agentToolForModel('gemini-2.5-pro')).toBe('gemini');
+    expect(supportsPositionalPrompt(resolved, {})).toBe(true);
+    const command = buildAgentCommand(resolved, {}, { antigravityCwd: '/test/project' });
+    expect(command).toContain("agy '--model' 'gemini-4-hydrogen-xhigh'");
+    expect(command).toContain('"toolPermission":"request-review"');
+    expect(command).toContain('"trustedWorkspaces":["/test/project"]');
+    expect(command).not.toContain('--dangerously-skip-permissions');
+    expect(withAgentPrompt(command, { system: 'System instructions', task: 'The task' }, resolved, {}))
+      .toBe(`${command} --prompt-interactive 'System instructions\n\nThe task'`);
+  });
+
+  it.each([
+    ['auto', "'--sandbox' '--mode' 'auto'"],
+    ['acceptEdits', "'--sandbox' '--mode' 'accept-edits'"],
+    ['plan', "'--sandbox' '--mode' 'plan'"],
+    ['fullAccess', "'--dangerously-skip-permissions'"],
+  ] as const)('maps %s to the vendor permission flags', (mode, flags) => {
+    expect(buildAgentCommand(launch(mode), {})).toContain(flags);
+  });
+});
+
 describe('resolveLaunchConfig', () => {
   it('names the link of the chain that chose the access mode', () => {
     const inherited = { accessMode: 'fullAccess' as const, permissionMode: 'bypassPermissions' as const };
@@ -296,6 +325,7 @@ describe('resolveLaunchConfig', () => {
       anthropic: null,
       openai: null,
       gemini: null,
+      antigravity: null,
       hermes: null,
       cursor: null,
       github: null,
@@ -316,6 +346,7 @@ describe('resolveLaunchConfig', () => {
       anthropic: 'node',
       openai: null,
       gemini: 'member',
+      antigravity: null,
       hermes: null,
       cursor: 'node',
       github: 'member',
@@ -333,6 +364,7 @@ describe('resolveLaunchConfig', () => {
       anthropic: 'node',
       openai: 'node',
       gemini: 'node',
+      antigravity: 'node',
       hermes: 'node',
       cursor: 'node',
       github: 'member',
@@ -352,6 +384,7 @@ describe('resolveLaunchConfig', () => {
       anthropic: 'member',
       openai: 'member',
       gemini: 'member',
+      antigravity: 'member',
       hermes: 'member',
       cursor: 'member',
       github: 'node',

@@ -41,6 +41,9 @@ export async function resolveMemberCredentialHome(
     ? await port.resolve(auth, { agentTool, model })
     : null;
   const provider = agentCredentialProviderFor(agentTool);
+  if (provider === 'antigravity' && home?.provider !== provider) {
+    throw new SpawnError('Connect your Google Antigravity login in Settings → Agent logins.', 'conflict');
+  }
   if (home && provider && home.provider !== provider) {
     throw new SpawnError(`The connected credential does not match the ${provider} provider for ${agentTool}`,
       'conflict', { agentTool, provider });

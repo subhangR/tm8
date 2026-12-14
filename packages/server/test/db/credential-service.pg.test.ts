@@ -32,7 +32,7 @@ import { CollabError } from '@tm8/contract';
 
 import type { PtyHostService } from '@tm8/execution';
 import type { Logger } from '@tm8/execution';
-import { CredentialSessionLauncher, CREDENTIAL_LOGIN_COMMANDS } from '@tm8/execution';
+import { ANTIGRAVITY_TOKEN_FILE, CredentialSessionLauncher, CREDENTIAL_LOGIN_COMMANDS } from '@tm8/execution';
 
 import { createDb } from '../../src/db/client.js';
 import { sqlStateToCode } from '../../src/db/errors.js';
@@ -763,7 +763,7 @@ function serviceFor(
     dataDir,
     env: parentEnv,
     binaryResolver: options.resolveBinary ?? BINARY_PRESENT,
-    ...(options.run ? { probeRunner: options.run } : {}),
+    probeRunner: options.run ?? (async () => outcome({ exitCode: 1 })),
     ...(options.now ? { now: options.now } : {}),
     ...(options.storeGitCredential ? { storeGitCredential: options.storeGitCredential } : {}),
     ...(options.logger ? { logger: options.logger as unknown as Logger } : {}),
@@ -976,6 +976,7 @@ describe('AC4 / AC8 — start, the cap, the TTL and the one-per-pair rule', () =
       // cap, so a full node of agents can never block a login.
       env: { TM8_CREDENTIAL_SESSION_CAP: '1' },
       binaryResolver: BINARY_PRESENT,
+      probeRunner: async () => outcome({ exitCode: 1 }),
     });
     const alice = { claims: humanClaims(fixture.aliceIdentity), identityId: 'pr2-alice' };
     const bob = { claims: humanClaims(fixture.bobIdentity), identityId: 'pr2-bob' };
@@ -1043,6 +1044,48 @@ describe('R10 element 3 — the cap counts lifecycle columns, not work_sessions.
 });
 
 describe('the probe runs in the SAME environment the terminal ran in', () => {
+  it('records the Antigravity login independently of an existing Gemini credential', async () => {
+    const pty = fakePty();
+    const run = vi.fn<CommandRunner>(async argv => {
+      if (argv[1] === '--version') return outcome({ stdout: '1.5.30' });
+      expect(argv.slice(1)).toEqual(['login', '--status']);
+      return outcome({ stdout: 'Signed in as test@example.invalid' });
+    });
+    const service = serviceFor(pty.pty, { run });
+    const principal = { claims: humanClaims(fixture.bobIdentity), identityId: 'pr2-bob' };
+    await db.rpc(principal.claims, 'set_account_agent_credential', ['gemini', null, 'oauth', 'active']);
+    try {
+      const started = await service.start({ spaceId: fixture.space, provider: 'antigravity' }, principal);
+      const configDir = credentialConfigDir(dataDir, principal.identityId, 'antigravity');
+      const [gemini, cli, name] = ANTIGRAVITY_TOKEN_FILE;
+      const cliConfigDir = join(configDir, gemini, cli);
+      await mkdir(cliConfigDir, { recursive: true });
+      await writeFile(join(cliConfigDir, name), '{"fixture":true}', { mode: 0o600 });
+      expect(pty.spawns[0]).toMatchObject({ command: 'agy login --no-browser', cwd: configDir,
+        env: { HOME: configDir, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } });
+      const finished = await service.finish({ workSessionId: started.workSessionId }, principal);
+      expect(finished).toMatchObject({ stored: true, probe: { provider: 'antigravity', connected: true, authMethod: 'oauth' } });
+      expect(run.mock.calls[1]?.[1]).toMatchObject({ cwd: configDir, env: { HOME: configDir } });
+      const rows = await database.query<{ provider: string; login: string | null }>(
+        `select provider, login from public.account_agent_credentials
+         where account_id = (select id from public.accounts where identity_id = 'pr2-bob')
+           and provider in ('antigravity', 'gemini') order by provider`,
+      );
+      expect(rows).toEqual([{ provider: 'antigravity', login: 'test@example.invalid' }, { provider: 'gemini', login: null }]);
+    } finally {
+      await db.rpc(principal.claims, 'delete_account_agent_credential', ['gemini']);
+      await db.rpc(principal.claims, 'delete_account_agent_credential', ['antigravity']);
+    }
+  });
+
+  it('refuses an agy binary older than the isolated login flow before the PTY starts', async () => {
+    const pty = fakePty();
+    const service = serviceFor(pty.pty, { run: async () => outcome({ stdout: '1.5.27' }) });
+    const principal = { claims: humanClaims(fixture.bobIdentity), identityId: 'pr2-bob' };
+    await expect(service.start({ spaceId: fixture.space, provider: 'antigravity' }, principal)).rejects.toThrow('1.5.28');
+    expect(pty.spawns).toHaveLength(0);
+  });
+
   it('hands the probe the credential env and the credential home as cwd', async () => {
     const pty = fakePty();
     const seen: { env: Record<string, string>; cwd: string }[] = [];

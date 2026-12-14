@@ -124,6 +124,20 @@ it('captures original queued input and gives each later input an increasing logi
   expect(turns.map(t => t.input_snapshot.body)).toEqual(['original input','future input']);
   expect(turns[1].input_history_seq).not.toEqual(turns[0].input_history_seq);
 });
+
+it('stages and claims the Antigravity tool, model and member credential intent', async () => {
+  const id = await chat();
+  const selection = { source: 'member' };
+  const antigravity = { ...target, model: 'gemini-4-hydrogen-medium', provider: 'antigravity', agentTool: 'antigravity',
+    reasoningEffort: 'xhigh', credentialSelection: selection,
+    credentialIntent: { defaultChoice: { source: 'auto' }, byProvider: { antigravity: selection, openai: { source: 'node' } } },
+  };
+  await caller(q => q.query('select public.set_chat_configuration($1,1,$2,$3)', [id, antigravity, randomUUID()]));
+  const claim = await caller(async q => (await q.query('select public.claim_next_chat_turn($1,2,$2) result', [
+    id, { nodeId: 'node-a', bootId: 'boot-a', leaseTokenHash: 'e'.repeat(64) },
+  ])).rows[0].result);
+  expect(claim.claimedConfiguration).toMatchObject(antigravity);
+});
 it('rejects malformed intent and does not change revision or target',async () => {
   const id=await chat();
   await expect(caller(q => q.query('select public.set_chat_configuration($1,1,$2,$3)',

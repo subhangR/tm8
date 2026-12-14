@@ -3071,6 +3071,7 @@ export type CredentialProviderName =
   | 'openai'
   | 'github'
   | 'gemini'
+  | 'antigravity'
   | 'hermes'
   | 'cursor'
   | 'kimi'

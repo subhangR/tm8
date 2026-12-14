@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  HarnessRegistry, type GenerationFence, type HarnessAdapter, type HarnessCapabilities,
+  ANTIGRAVITY_TOKEN_FILE, HarnessRegistry, type GenerationFence, type HarnessAdapter, type HarnessCapabilities,
   type SpaceCredentialPort,
 } from '@tm8/execution';
 import { createChatPreparedLaunchResolver, type ChatPreparedLaunchInput } from '../../src/chat/harness-composition.js';
@@ -199,15 +199,43 @@ describe('private generation launch composition', () => {
     expect(bind).not.toHaveBeenCalled();
   });
 
-  it('registers both production adapters and refuses unavailable Codex restrictions before mint', async () => {
+  it('registers the production adapters and refuses unavailable Codex restrictions before mint', async () => {
     const { options, rpc, dataDir } = await rig();
     const foundation = composeChatHarnessFoundation({ ...options, registry: undefined, nodeId: 'node-a', requiredCapabilities: ['builtInToolRestriction'] });
     expect(foundation.harnessRegistry.get('claude').kind).toBe('claude');
     expect(foundation.harnessRegistry.get('codex').kind).toBe('codex');
+    expect(foundation.harnessRegistry.get('antigravity').kind).toBe('antigravity');
     await expect(foundation.resolvePreparedLaunch(input, owner, fence)).rejects.toThrow('builtInToolRestriction');
     expect(rpc).not.toHaveBeenCalled();
     expect(await readdir(dataDir)).toEqual([]);
     expect(() => composeChatHarnessFoundation({ ...options, nodeId: ' ' })).toThrow('node identity');
+  });
+
+  it('prepares agy from the production Antigravity adapter and the turn author’s Google profile', async () => {
+    const { options, dataDir, sessions } = await rig();
+    const configDir = join(dataDir, 'member-credential');
+    const [gemini, cli, token] = ANTIGRAVITY_TOKEN_FILE;
+    const cliDir = join(configDir, gemini, cli);
+    await mkdir(cliDir, { recursive: true });
+    await writeFile(join(cliDir, token), JSON.stringify({ fixture: KEY }));
+    const resolve = vi.fn(async () => ({ provider: 'antigravity' as const, homeDir: dataDir, configDir }));
+    const foundation = composeChatHarnessFoundation({ ...options, registry: undefined, nodeId: 'node-a',
+      memberCredentials: { resolve },
+    });
+    const target = { ...input, model: 'gemini-4-hydrogen-medium', provider: 'antigravity',
+      agentTool: 'antigravity', reasoningEffort: 'high' };
+    const prepared = await foundation.resolvePreparedLaunch(target, owner, fence);
+    const material = await prepared.launch.materialize();
+    expect(prepared.target).toMatchObject({ harness: 'antigravity', provider: 'antigravity', model: target.model, reasoningEffort: 'high' });
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ identityId: input.requesterIdentityId }),
+      { agentTool: 'antigravity', model: target.model });
+    expect(material).toMatchObject({ command: 'agy', harness: 'antigravity', nativeTools: [] });
+    expect(material.allowedTools).toContain('mcp__tm8__repo_read_file');
+    expect(material.env.OPENAI_API_KEY).toBeUndefined();
+    expect(material.env.HOME).toBe(material.modelConfigDir);
+    expect(sessions.size).toBe(1);
+    await prepared.launch.release();
+    expect(sessions.size).toBe(0);
   });
 
   it('uses the human poster for model selection and grant authority without creator inheritance', async () => {

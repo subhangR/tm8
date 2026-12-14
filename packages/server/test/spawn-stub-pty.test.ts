@@ -194,6 +194,7 @@ describe('server spawn integration with a stub PTY', () => {
       kimi: null,
       groq: null,
       grok: null,
+      antigravity: null,
     });
     expect(spawnIfAbsent).toHaveBeenCalledOnce();
     expect(spawnIfAbsent).toHaveBeenCalledWith(expect.objectContaining({
