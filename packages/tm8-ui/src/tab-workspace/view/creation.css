@@ -139,8 +139,9 @@
 }
 /* The row Enter would open: the search keeps focus, so this is its caret. */
 .tws-pick-row[data-current] {
-  background: var(--pn-hover);
-  box-shadow: inset 2px 0 0 var(--pn-brand);
+  background: var(--pn-active);
+  outline: 1px solid var(--pn-ink-3);
+  outline-offset: -1px;
 }
 .tws-pick-row svg {
   flex: none;

@@ -1,6 +1,7 @@
-import { useState, type FocusEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import type { CommandResult, EntityDetail, EntityId, PatchTaskInput } from '@tm8/contract';
 import {
+  BODY_FIELD,
   ConflictBanner,
   DocSource,
   RefusalHost,
@@ -96,6 +97,14 @@ export function TaskDescription({
   });
   const [opened] = useState(() => roundTrips(save.body));
   const [mode, setMode] = useState<'rich' | 'source'>(opened ? 'rich' : 'source');
+  const block = useRef<HTMLDivElement>(null);
+  const previousMode = useRef(mode);
+  // Only a deliberate mode switch should take focus from the current field.
+  useLayoutEffect(() => {
+    if (previousMode.current === mode) return;
+    previousMode.current = mode;
+    block.current?.querySelector<HTMLElement>(BODY_FIELD)?.focus();
+  }, [mode]);
   const [focused, setFocused] = useState(false);
   const keepsBody = mode === 'source' ? roundTrips(save.body) : true;
   const writing = focused || save.dirty || save.state.phase !== 'clean';
@@ -109,6 +118,7 @@ export function TaskDescription({
     /* `data-attachment-drophost`: the strip finds its drop target by this
        marker, never by a body class name. */
     <div
+      ref={block}
       className="sb-description sb-description--rich"
       data-testid="task-description-editor"
       data-attachment-drophost=""
@@ -123,26 +133,20 @@ export function TaskDescription({
         {writing && !save.unavailable ? (
           <>
             <SaveWord save={save} version={detail.version} />
-            {mode === 'rich' ? (
+            {keepsBody ? (
               <button
                 type="button"
                 className="sb-description__stance"
-                data-testid="task-description-source"
+                data-testid={mode === 'rich' ? 'task-description-source' : 'task-description-rich'}
+                // A blur can change the save message and move this button
+                // between pointer down and click on a narrow screen.
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   void save.flush();
-                  setMode('source');
+                  setMode(mode === 'rich' ? 'source' : 'rich');
                 }}
               >
-                Edit as markdown
-              </button>
-            ) : keepsBody ? (
-              <button
-                type="button"
-                className="sb-description__stance"
-                data-testid="task-description-rich"
-                onClick={() => setMode('rich')}
-              >
-                Rich editor
+                {mode === 'rich' ? 'Edit as markdown' : 'Rich editor'}
               </button>
             ) : (
               <DisabledIconControl

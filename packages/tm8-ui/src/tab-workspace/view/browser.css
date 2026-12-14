@@ -800,12 +800,12 @@
 }
 .cv2-root .tws-browser .lp__tab--active {
   color: var(--pn-ink);
-  background: transparent;
-  box-shadow: inset 0 -2px 0 var(--pn-brand);
+  background: var(--pn-active);
+  border-radius: var(--pn-r-sm);
 }
 .cv2-root .tws-browser .lp__tab-count,
 .cv2-root .tws-browser .lp__tab--active .lp__tab-count {
-  color: var(--pn-ink-4);
+  color: var(--pn-ink-2);
 }
 .cv2-root .tws-browser .lp__tab:focus-visible {
   outline: 2px solid var(--pn-brand);
@@ -1166,7 +1166,11 @@
 }
 .cv2-root .tws-browser .lp[data-labelled] .lp__tierrow {
   container: workflow-tabs / inline-size;
-  flex-wrap: wrap;
+  display: grid;
+  /* Give In Progress and Cancelled a little more room. Spanning each
+     short/long pair below still yields two equal columns. */
+  grid-template-columns: repeat(2, minmax(0, 0.85fr) minmax(0, 1.15fr));
+  grid-auto-rows: 1fr;
   width: auto;
   min-width: 0;
   height: auto;
@@ -1177,7 +1181,6 @@
   border-radius: var(--pn-r-md);
 }
 .cv2-root .tws-browser .lp[data-labelled] .lp__tab {
-  flex: 1 1 auto;
   flex-wrap: wrap;
   min-height: 32px;
   gap: 2px var(--pn-space-1);
@@ -1185,32 +1188,38 @@
   border-radius: var(--pn-r-sm);
   color: var(--pn-ink-2);
 }
+.cv2-root .tws-browser .lp[data-labelled] .lp__tab-word {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .cv2-root .tws-browser .lp[data-labelled] .lp__tab-count {
-  font-size: var(--pn-fs-label);
+  font-size: var(--pn-fs-micro);
   color: inherit;
 }
 .cv2-root .tws-browser .lp[data-labelled] .lp__tab:hover {
   background: var(--pn-card);
 }
 .cv2-root .tws-browser .lp[data-labelled] .lp__tab--active {
-  background: var(--pn-ink);
-  color: var(--pn-card);
-  box-shadow: none;
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  box-shadow: inset 0 0 0 1px var(--pn-ink-3);
 }
 .cv2-root .tws-browser .lp[data-labelled] .lp__tab:focus-visible {
-  outline: 2px solid var(--pn-brand-2);
+  outline: 2px solid var(--pn-ink);
   outline-offset: 1px;
 }
-@container workflow-tabs (max-width: 384px) {
+/* Use pairs in narrow panes. Keep the count below its label when four
+   columns fit but the longer labels need their own line. */
+@container workflow-tabs (width < 284px) {
   .cv2-root .tws-browser .lp[data-labelled] .lp__tab {
-    flex-direction: column;
-    min-height: 44px;
+    grid-column: span 2;
   }
 }
-@container workflow-tabs (max-width: 264px) {
+@container workflow-tabs (width < 232px) or (284px <= width < 412px) {
   .cv2-root .tws-browser .lp[data-labelled] .lp__tab {
-    flex-direction: row;
-    flex-basis: calc(50% - var(--pn-space-1));
+    flex-direction: column;
+    flex-wrap: nowrap;
+    min-height: 44px;
   }
 }
 .cv2-root .tws-browser .lp[data-labelled] .lp__body {
@@ -1234,14 +1243,65 @@
   padding-inline-start: calc(18px + 2 * var(--pn-space-2));
 }
 .cv2-root .tws-browser .lp[data-labelled] .pn-tt__title {
-  font-size: var(--pn-fs-sm);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: var(--pn-fs-body);
+  font-weight: 500;
+  line-height: 1.4;
 }
-.cv2-root .tws-browser .lp[data-labelled] .pn-tt--active {
-  box-shadow: inset 3px 0 var(--pn-brand-2);
+.cv2-root .tws-browser .lp[data-labelled] .pn-tt__title[aria-current] {
+  font-weight: 600;
+}
+/* The time and the two 22px controls share the same space so the title
+   keeps its line breaks when navigating by mouse or keyboard. */
+@media (hover: hover) and (pointer: fine) {
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt .lp__time {
+    width: 48px;
+    text-align: end;
+  }
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt[data-details='open'] .lp__rowmenu {
+    display: inline-flex;
+  }
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt:is([data-details='open'], :has(.lp__rowmenu[data-open])) .lp__time {
+    display: none;
+  }
 }
 .cv2-root .tws-browser .lp[data-labelled] .pn-tt--active:not(.pn-tt--attention),
 .cv2-root .tws-browser .lp[data-labelled] .pn-tt--active .pn-tt__actions {
   background: var(--pn-active);
+}
+/* A touch tablet can still show the sidebar. Keep both controls in flow
+   where the clock normally sits. The expanded details include the time. */
+@media (hover: none) {
+  .cv2-root .tws-browser .lp[data-labelled] .lp__tab {
+    min-height: 44px;
+  }
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt__main {
+    gap: var(--pn-space-1);
+    padding-block: var(--pn-space-1);
+  }
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt .lp__time {
+    display: none;
+  }
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt .lp__rowmenu {
+    display: inline-flex;
+  }
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt .pn-tt__actions {
+    display: contents;
+    pointer-events: auto;
+  }
+  .cv2-root .tws-browser .lp[data-labelled] :is(.lp__rowmenu-trigger, .pn-tt__ind) {
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt:has(.lp__rowmenu[data-open]) {
+    overflow: visible;
+    z-index: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .cv2-root .tws-browser .lp[data-labelled] .pn-tt {

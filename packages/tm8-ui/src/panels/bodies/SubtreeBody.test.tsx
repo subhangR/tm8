@@ -263,6 +263,7 @@ describe('DESCRIPTION — a stance, not a permanent textarea', () => {
 
     fireEvent.click(getByText('Edit'));
     const input = getByTestId('task-description-editor').querySelector('textarea')!;
+    expect(document.activeElement).toBe(input);
     // EDITING IS UNCHANGED — the source, in the same growing field.
     expect((input as HTMLTextAreaElement).value).toBe('## Plan\n\n- one\n- two');
   });

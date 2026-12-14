@@ -1371,13 +1371,12 @@
   block-size: 20px;
 }
 
-/* THE ACTIVE POSITION IS MARKED TWICE, and it has to be. Colour alone fails a
-   viewer who cannot separate these two inks; the underline is the redundant
-   channel, and it is the bottom edge of the row it sits on rather than a
-   floating rule, so it reads as "this is where you are on the axis". */
+/* A neutral outline keeps the active mark distinct in both themes. */
 .cv2-root[data-shell='mobile'] .lp .lp__tierrow .lp__tab--active {
-  color: var(--pn-brand);
-  box-shadow: inset 0 -2px 0 0 var(--pn-brand);
+  color: var(--pn-ink);
+  background: var(--pn-active);
+  border-radius: var(--pn-r-sm);
+  box-shadow: inset 0 0 0 1px var(--pn-ink-3);
 }
 
 /* --------------------------------------------------------------------------

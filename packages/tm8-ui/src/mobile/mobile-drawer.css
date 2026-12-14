@@ -261,7 +261,7 @@
  */
 .mdrawer__row[aria-current] {
   background: var(--pn-active);
-  color: var(--pn-brand);
+  color: var(--pn-ink);
   font-weight: 600;
 }
 
@@ -281,7 +281,7 @@
 }
 
 .mdrawer__row[aria-current] .mdrawer__mark {
-  color: var(--pn-brand);
+  color: inherit;
 }
 
 .mdrawer__name {
@@ -507,8 +507,9 @@
   background: var(--pn-active);
 }
 
-.mdrawer__kindhead[aria-current] .mdrawer__name {
-  color: var(--pn-brand);
+.mdrawer__kindhead[aria-current] {
+  color: var(--pn-ink);
+  background: var(--pn-active);
 }
 
 .mdrawer__kindhead:focus-visible,
