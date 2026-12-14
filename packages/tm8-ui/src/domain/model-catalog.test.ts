@@ -58,6 +58,10 @@ describe('defaults', () => {
     expect(codex).toContain('gpt-6-astra');
     expect(codex).toContain('gpt-6.1-terra');
     expect(codex).toContain('gpt-6-luna');
+    expect(codex).toContain('gpt-6.3-astra');
+    expect(codex).toContain('gpt-6.2-astra');
+    expect(codex).toContain('gpt-6.2-sol');
+    expect(codex).toContain('gpt-6-sol');
     expect(codex).not.toContain('claude-opus-5');
     expect(catalogModelsFor(NODE, null)).toEqual([]);
   });
@@ -112,6 +116,23 @@ describe('editing and hiding built-ins', () => {
 });
 
 describe('only the delta is stored', () => {
+  it('promotes a previously custom GPT model without duplicate rows or stale routing', () => {
+    localStorage.setItem('tm8.model-catalog.v1.local', JSON.stringify({
+      custom: [{ model: 'gpt-6.3-astra', label: 'My Astra', agentTool: 'claude-code' }],
+      overrides: {},
+    }));
+    const rows = modelCatalog(NODE).filter((m) => m.model === 'gpt-6.3-astra');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ label: 'OpenAI GPT 6.3 Astra', agentTool: 'codex', builtIn: true });
+    expect(rows[0]?.efforts).toContain('max');
+    editModel(NODE, 'gpt-6.3-astra', { label: 'Astra for my work' });
+    expect(modelCatalog(NODE).find((m) => m.model === 'gpt-6.3-astra')?.label).toBe('Astra for my work');
+    removeModel(NODE, 'gpt-6.3-astra');
+    expect(modelCatalog(NODE).some((m) => m.model === 'gpt-6.3-astra')).toBe(false);
+    resetModel(NODE, 'gpt-6.3-astra');
+    expect(modelCatalog(NODE).filter((m) => m.model === 'gpt-6.3-astra')).toHaveLength(1);
+  });
+
   it('does not copy built-ins into storage', () => {
     editModel(NODE, 'claude-opus-5', { label: 'Renamed' });
     const raw = localStorage.getItem('tm8.model-catalog.v1.local') ?? '';

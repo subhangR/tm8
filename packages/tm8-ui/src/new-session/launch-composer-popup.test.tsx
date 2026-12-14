@@ -83,6 +83,19 @@ describe('the spawn payload', () => {
 });
 
 describe('the model menu', () => {
+  it.each(['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol'])(
+    'sends %s and Codex from task and session launch', async (model) => {
+      const entry = LAUNCH_MODEL_CATALOG.find((candidate) => candidate.model === model)!;
+      for (const kind of ['task', 'work_session']) {
+        const view = renderPopup({ subject: { id: 'subject-1', title: 'Work', kind } });
+        fireEvent.click(view.getByTestId('nsx-model'));
+        fireEvent.click(view.getByText(entry.label));
+        expect(await view.spawn()).toMatchObject({ model, agentTool: 'codex', taskIds: ['subject-1'] });
+        view.unmount();
+      }
+    },
+  );
+
   it('offers EVERY catalog model, not only the persona’s tool', () => {
     const view = renderPopup();
     fireEvent.click(view.getByTestId('nsx-model'));

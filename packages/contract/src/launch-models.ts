@@ -130,6 +130,34 @@ export const LAUNCH_MODEL_CATALOG = [
     note: '1M-context variant via Claude Code — verified on Claude Code 2.1.319',
     efforts: CLAUDE_CODE_EFFORTS,
   },
+  // Released Codex models, verified against https://learn.chatgpt.com/docs/models
+  // on 2026-12-14. A node's cached/bundled CLI catalog can lag a release;
+  // selection passes the documented id through and does not guarantee account
+  // access. Keep that requirement visible in the notes for the newest models.
+  {
+    model: 'gpt-6.3-astra',
+    label: 'OpenAI GPT 6.3 Astra',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Complex coding, design and research via Codex — requires access to GPT 6.3 Astra',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'gpt-6.2-astra',
+    label: 'OpenAI GPT 6.2 Astra',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Coding, computer use and document editing via Codex — requires access to GPT 6.2 Astra',
+    efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'gpt-6.2-sol',
+    label: 'OpenAI GPT 6.2 Sol',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Everyday coding and agent workflows via Codex — requires access to GPT 6.2 Sol',
+    efforts: CODEX_EFFORTS,
+  },
   {
     model: 'gpt-6-astra',
     label: 'OpenAI GPT 6 Astra',
@@ -146,17 +174,7 @@ export const LAUNCH_MODEL_CATALOG = [
     note: 'Near-Astra coding model via Codex CLI',
     efforts: CODEX_EFFORTS,
   },
-  // GPT-6.1 Terra and GPT-6 Luna (added 2026-12-05). Both are in the catalog
-  // the installed Codex CLI (0.161.0) renders with `codex debug models`, with
-  // visibility `list`; OpenAI's Codex docs say Terra needs Codex CLI 0.159.0+.
-  // Codex lists `ultra` for Terra, but OpenAI's API page stops at `max`, so
-  // these two keep `CODEX_EFFORTS`, the same as GPT-6.1 Sol.
-  //
-  // GPT-6.2 ASTRA AND GPT-6.2 SOL ARE DELIBERATELY ABSENT. OpenAI lists them
-  // (`gpt-6.2-astra`, `gpt-6.2-sol`) and says they work in the Codex CLI, but
-  // the catalog Codex 0.161.0 receives does not include either one. A row the
-  // terminal's Codex does not know would be offered in the picker and fail on
-  // launch. Add them once `codex debug models` on the node lists them.
+  // GPT-6.1 Terra, GPT-6 Sol and GPT-6 Luna are listed by Codex 0.161.0.
   {
     model: 'gpt-6.1-terra',
     label: 'OpenAI GPT 6.1 Terra',
@@ -164,6 +182,14 @@ export const LAUNCH_MODEL_CATALOG = [
     agentTool: 'codex',
     note: 'Fast, efficient model for visual reasoning and computer use via Codex CLI — needs Codex CLI 0.159.0 or newer',
     efforts: CODEX_EFFORTS,
+  },
+  {
+    model: 'gpt-6-sol',
+    label: 'OpenAI GPT 6 Sol',
+    provider: 'openai',
+    agentTool: 'codex',
+    note: 'Earlier Sol model for coding and everyday work via Codex CLI',
+    efforts: CODEX_ULTRA_EFFORTS,
   },
   {
     model: 'gpt-6-luna',

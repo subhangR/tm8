@@ -17,6 +17,7 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CollabError } from '@tm8/contract';
+import { modelCatalog } from '../domain/model-catalog';
 import type { EntityId } from '@tm8/contract';
 import { ChatHomeScreen } from './ChatHomeScreen';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './fixtures';
@@ -55,6 +56,19 @@ async function openChat(
 }
 
 describe('276: changing an open chat’s model from the composer', () => {
+  it.each(['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol'])(
+    'offers %s from the shared catalog and persists the choice on an open chat', async (model) => {
+      const catalog = modelCatalog('local');
+      const { view, controls } = await openChat({}, [MODELS[0]!, ...catalog]);
+      fireEvent.click(view.getByLabelText('Chat model'));
+      fireEvent.click(view.getByTestId(`tch-model-${model}`));
+      await waitFor(() => expect(controls.modelSwitches).toEqual([
+        { chatId: FIXTURE_CHAT, model, reasoningEffort: 'high' },
+      ]));
+      expect(view.getByTestId('tch-model').textContent).toContain(catalog.find((row) => row.model === model)!.label);
+    },
+  );
+
   it('shows the chosen next-turn model, with no pending-settings status line', async () => {
     const { port } = createChatHomeFixturePort();
     const readThread: ChatHomePort['readThread'] = async id => {

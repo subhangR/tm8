@@ -27,7 +27,7 @@ import {
 } from '../src/spawn/manifest.js';
 import type { SpawnContext, SpawnRequest } from '../src/spawn/types.js';
 import { DEFAULT_PROMPT_VERSION } from '@tm8/prompt';
-import { CODEX_EFFORTS, launchModel } from '@tm8/contract';
+import { CODEX_EFFORTS, CODEX_ULTRA_EFFORTS, launchModel } from '@tm8/contract';
 
 function context(overrides: Partial<SpawnContext['teamMember']> = {}): SpawnContext {
   return {
@@ -604,11 +604,13 @@ describe('buildAgentCommand', () => {
     },
   );
 
-  // GPT-6.1 Terra and GPT-6 Luna reach the terminal by their exact Codex slugs
-  // (the ids `codex debug models` lists on Codex 0.161.0), with the catalog's
-  // own effort stops — never `ultra`, which the catalog does not offer them.
-  it.each(['gpt-6.1-terra', 'gpt-6-luna'] as const)('launches %s in Codex by its exact id', (model) => {
-    expect(launchModel(model)).toMatchObject({ provider: 'openai', agentTool: 'codex', efforts: CODEX_EFFORTS });
+  // A GPT pick overrides an inherited Claude tool and reaches Codex with its
+  // exact id and the catalog's supported effort stops.
+  it.each(['gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol'] as const)('launches %s in Codex by its exact id', (model) => {
+    expect(launchModel(model)).toMatchObject({
+      provider: 'openai', agentTool: 'codex',
+      efforts: model === 'gpt-6-sol' ? CODEX_ULTRA_EFFORTS : CODEX_EFFORTS,
+    });
     expect(resolveLaunchConfig({ ...base, reasoningEffort: 'max' }, context({ model, agentTool: 'claude-code' }), {}))
       .toMatchObject({ model, agentTool: 'codex', reasoningEffort: 'max' });
     const command = buildAgentCommand({ ...launch, agentTool: 'codex', model, reasoningEffort: 'xhigh' }, {});
