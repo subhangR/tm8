@@ -116,3 +116,90 @@
   color: var(--pn-ink);
   font-size: var(--pn-fs-body);
 }
+
+/* ------------------------------------------------- settings, every page */
+
+/* A narrower, centred reading column, as in the grouped-card pages. */
+:root[data-tm8-foundation^='builtin:native'] .set-root {
+  --set-measure: 720px;
+  --set-gutter: 24px;
+}
+
+:root[data-tm8-foundation^='builtin:native'] .set-section__scroll {
+  padding-top: 8px;
+}
+
+/* The small uppercase mono labels most pages still carry read as plain
+   section headings and grey help text here. */
+:root[data-tm8-foundation^='builtin:native'] .set-eyebrow {
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--pn-ink-2);
+}
+
+:root[data-tm8-foundation^='builtin:native'] .set-prose {
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+:root[data-tm8-foundation^='builtin:native'] .set-note {
+  font-family: var(--pn-ui);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* Buttons: one rounded system-type shape; brand-filled for the main act. */
+:root[data-tm8-foundation^='builtin:native'] .set-ghost,
+:root[data-tm8-foundation^='builtin:native'] .set-add {
+  height: 30px;
+  padding: 0 12px;
+  border-style: solid;
+  border-color: var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font-family: var(--pn-ui);
+  font-size: 13px;
+}
+
+:root[data-tm8-foundation^='builtin:native'] .set-add {
+  color: var(--pn-brand);
+}
+
+:root[data-tm8-foundation^='builtin:native'] .set-chip {
+  min-height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-brand);
+  color: white;
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+:root[data-tm8-foundation^='builtin:native'] .set-field {
+  height: 32px;
+  border-color: var(--pn-line-2);
+  font-family: var(--pn-ui);
+  font-size: 13.5px;
+}
+
+/* Panels and list boxes become the same grey card as the grouped rows. */
+:root[data-tm8-foundation^='builtin:native'] .set-panel {
+  border-color: var(--pn-x-hairline-soft);
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+:root[data-tm8-foundation^='builtin:native'] .set-scope-chip {
+  font-family: var(--pn-ui);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: 999px;
+}
