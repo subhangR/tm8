@@ -70,6 +70,59 @@ describe('WorkSessionContent', () => {
     Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
   });
 
+  it('opens the terminal from a slotted transcript and restores focus to its tab', async () => {
+    const slot = document.body.appendChild(document.createElement('div'));
+    const onSurfaceChange = vi.fn();
+    render(
+      <WorkSessionContent
+        sessionId="reader-session"
+        switchSlot={slot}
+        requestedSurface="transcript"
+        terminal={<div>native terminal</div>}
+        transcript={<StatefulTranscript />}
+        onSurfaceChange={onSurfaceChange}
+      />,
+    );
+    const scroll = screen.getByTestId('transcript-scroll');
+    scroll.scrollTop = 120;
+    fireEvent.click(screen.getByRole('button', { name: 'Open terminal' }));
+    await Promise.resolve();
+    expect(onSurfaceChange).toHaveBeenCalledWith('terminal');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Terminal' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Transcript' }));
+    expect(screen.getByTestId('transcript-scroll').scrollTop).toBe(120);
+    slot.remove();
+  });
+
+  it('walks the vertical strip through More views and reopens on the selected view', async () => {
+    const slot = document.body.appendChild(document.createElement('div'));
+    slot.className = 'tws-astrip';
+    render(
+      <WorkSessionContent
+        sessionId="strip-session"
+        switchSlot={slot}
+        terminal={<div>native terminal</div>}
+        transcript={<div>agent transcript</div>}
+        debug={<div>journal</div>}
+      />,
+    );
+    expect(screen.getByRole('tablist').getAttribute('aria-orientation')).toBe('vertical');
+    const more = screen.getByRole('tab', { name: 'More views' });
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Changes' }), { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(more);
+    expect(screen.getByTestId('work-session-content').dataset.surface).toBe('terminal');
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Debug' }));
+    fireEvent.click(more);
+    expect(document.activeElement).toBe(screen.getByRole('menuitemradio', { name: 'Debug' }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.activeElement).toBe(more);
+    fireEvent.keyDown(more, { key: 'ArrowDown' });
+    await Promise.resolve();
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Terminal' }));
+    slot.remove();
+  });
+
   // NOTHING IS GATED ANY MORE. The last conditional chip was Chat, offered only
   // when the immutable pin projected it; that gate retired with the name. A
   // session with NO interaction profile at all still gets the full strip,
