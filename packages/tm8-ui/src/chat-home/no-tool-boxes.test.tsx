@@ -163,7 +163,7 @@ describe('a plain tool call draws its ledger line and nothing else', () => {
     expect(view.queryByTestId('chat-ledger-create')).toBeNull();
     expect(view.queryByTestId('chat-receipt')).toBeNull();
     // The settled call contributes to the run header's count…
-    expect(view.getByTestId('chat-steps-head').textContent).toContain('1 step · ran a shell command');
+    expect(view.getByTestId('chat-steps-head').textContent).toContain('1 step · built the project');
     // …and the bans hold: no card, no tool name, no payload.
     expect(view.queryByTestId('chat-tool-card')).toBeNull();
     expect(view.container.textContent).not.toContain('repo_bash');

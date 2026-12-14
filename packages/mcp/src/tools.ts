@@ -709,7 +709,12 @@ export class Tm8ToolRouter {
       }
       if (isDirectTool(name)) {
         enforcePermission(this.mode, name);
-        return success(await callDirectTool(name, rawArguments, this.directContext));
+        const data = await callDirectTool(name, rawArguments, this.directContext);
+        const reply = success(data);
+        if (name === 'python_run' && (data.timedOut || data.exitCode !== 0)) {
+          return { ...reply, isError: true };
+        }
+        return reply;
       }
       if (name === 'tm8_overview') {
         enforcePermission(this.mode, name);

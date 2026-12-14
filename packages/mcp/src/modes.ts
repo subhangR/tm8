@@ -20,6 +20,7 @@ export const DIRECT_TOOL_NAMES = [
   // guides because agents call these in tight loops and need TYPED results —
   // a screenshot as an image block, an exit code as a number — not a template
   // to fill in. Every other containers.* operation stays a guide row.
+  'python_run', 'skill_catalog',
   'container_computer', 'container_run', 'container_screenshot',
 ] as const;
 

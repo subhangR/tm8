@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EntityId } from '@tm8/contract';
 import { ChatHomeScreen } from './ChatHomeScreen';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './fixtures';
@@ -416,6 +416,26 @@ describe('no delta is lost', () => {
     act(() => { script.reconnect(); });
     await waitFor(() => expect(view.getByText('During the drop.')).toBeTruthy());
     expect(view.getByTestId('tch-send-working')).toBeTruthy();
+  });
+
+  it('recovers a lost done without reconnecting, but keeps quiet running turns live', async () => {
+    const script = scriptedPort();
+    const view = await openThread(script.port);
+    vi.useFakeTimers();
+    try {
+      await act(async () => { script.emit(delta(0, 'Working…')); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(16000); });
+      expect(view.getByTestId('tch-send-working')).toBeTruthy();
+      script.store(delta(1, 'Recovered answer.'));
+      script.store(done());
+      script.setState('idle');
+      await act(async () => { await vi.advanceTimersByTimeAsync(16000); });
+      expect(view.queryByTestId('tch-send-working')).toBeNull();
+      expect(view.getByText('Recovered answer.')).toBeTruthy();
+      expect(transcript(view).getAttribute('data-turn-phase')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a turn that finished while the socket was down settles on reconnect', async () => {

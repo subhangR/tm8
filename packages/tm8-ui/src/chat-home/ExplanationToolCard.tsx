@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import type { EntityId } from '@tm8/contract';
-import { OpenChatFile, fileTypeLabel } from '../files/OpenChatFile';
+import { DeckCover, OpenChatFile, fileTypeLabel } from '../files/OpenChatFile';
 import { Mermaid, ZoomableFigure } from '../kit';
 import type { ChatEntityResolver } from './EntityChip';
 import {
@@ -352,8 +352,10 @@ function AssetCard({
       {media && audio ? <audio src={media} controls preload="none" aria-label={asset.alt} onError={() => setFailedHref(media)} /> : null}
       {media && video ? <video src={media} controls playsInline preload="none" aria-label={asset.alt} onError={() => setFailedHref(media)} /> : null}
       {href && failedHref === href ? <p role="status">Preview unavailable. Download the file to open it.</p> : null}
+      {href && label === 'PowerPoint' && <DeckCover key={href} href={href} name={asset.name}
+        mime={asset.mimeType.split(';')[0].trim().toLowerCase()} size={asset.sizeBytes} />}
       <div className="tch-asset__file">
-        <span aria-hidden data-format={label}>{mark}</span>
+        {(!href || label !== 'PowerPoint') && <span aria-hidden data-format={label}>{mark}</span>}
         <div>
           {onOpenEntity ? <button type="button" className="tch-asset__name" title={asset.name}
             aria-label={'View file details for ' + asset.name}
@@ -361,7 +363,7 @@ function AssetCard({
             <strong title={asset.name}>{asset.name}</strong>}
           <small>{label} · {formatBytes(asset.sizeBytes)}</small>
         </div>
-        {href && <OpenChatFile href={href} name={asset.name} mime={asset.mimeType} />}
+        {href && label !== 'PowerPoint' && <OpenChatFile href={href} name={asset.name} mime={asset.mimeType} />}
         {href ? <a href={href} download={asset.name} aria-label={`Download ${asset.name}`}>Download</a> : <em>bytes unavailable</em>}
       </div>
       {asset.caption ? <p className="tch-explain__caption">{asset.caption}</p> : null}

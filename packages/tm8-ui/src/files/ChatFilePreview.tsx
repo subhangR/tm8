@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import type { OfficePreview } from './office-preview';
+import type { OfficePreview, SlideLayout } from './office-preview';
 
 type Preview = OfficePreview | { kind: 'pdf'; source: string } | { kind: 'html'; source: string } | { kind: 'text'; source: string };
 const MAX_PREVIEW = 16 * 1024 * 1024;
 const HTML_POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; base-uri 'none'";
 
-async function loadPreview(href: string, mime: string, signal: AbortSignal): Promise<Preview> {
+export async function loadPreview(href: string, mime: string, signal: AbortSignal, limit = MAX_PREVIEW): Promise<Preview> {
   const response = await fetch(href, { credentials: 'same-origin', signal, redirect: 'error' });
-  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > MAX_PREVIEW) {
+  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel();
     throw new Error('No preview');
   }
@@ -18,7 +18,7 @@ async function loadPreview(href: string, mime: string, signal: AbortSignal): Pro
     const { value, done } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_PREVIEW) {
+    if (size > limit) {
       await reader.cancel();
       throw new Error('Preview too large');
     }
@@ -43,14 +43,18 @@ async function loadPreview(href: string, mime: string, signal: AbortSignal): Pro
     HTML_POLICY + '"><meta name="referrer" content="no-referrer">' + source };
 }
 
-export default function ChatFilePreview({ name, href, mime, close }: {
-  name: string; href: string; mime: string; close: () => void;
+export default function ChatFilePreview({ name, href, mime, close, deck }: {
+  name: string; href: string; mime: string; close: () => void; deck?: Extract<OfficePreview, { kind: 'slides' }> | undefined;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [preview, setPreview] = useState<Preview | 'error' | null>(null);
   useEffect(() => {
     const element = dialog.current!;
     element.showModal();
+    if (deck) {
+      setPreview(deck);
+      return () => element.close();
+    }
     const controller = new AbortController();
     let objectUrl: string | undefined;
     void loadPreview(href, mime, controller.signal).then(result => {
@@ -66,7 +70,7 @@ export default function ChatFilePreview({ name, href, mime, close }: {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       element.close();
     };
-  }, [href, mime]);
+  }, [href, mime, deck]);
   return (
     <dialog ref={dialog} className="chat-file-dialog" aria-label={name}
       onCancel={event => { event.preventDefault(); close(); }}
@@ -92,6 +96,8 @@ export default function ChatFilePreview({ name, href, mime, close }: {
 function OfficeContent({ file }: { file: OfficePreview }) {
   const [index, setIndex] = useState(0);
   const [page, setPage] = useState(0);
+  const [outline, setOutline] = useState(false);
+  const layout = file.kind === 'slides' ? file.layouts?.[page] : null;
   if (file.kind === 'word') return (
     <div className="chat-file-pages">
       <article className="chat-file-page">
@@ -110,15 +116,13 @@ function OfficeContent({ file }: { file: OfficePreview }) {
           onChange={event => { setIndex(Number(event.target.value)); setPage(0); }}>
           {file.sheets.map((s, i) => <option value={i} key={i}>{s.name}</option>)}
         </select>}
+        {layout && <button type="button" aria-pressed={outline} onClick={() => setOutline(!outline)}>Text view</button>}
         <span aria-live="polite">{slides ? 'Slide' : 'Page'} {page + 1} of {pages}</span>
         <button type="button" aria-label="Previous page" disabled={page === 0} onClick={() => setPage(page - 1)}>←</button>
         <button type="button" aria-label="Next page" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>→</button>
       </nav>
       <div className="chat-file-pages" key={index + '/' + page}>
-        {slides && <article className="chat-file-page chat-file-slide">
-          <h2>{slides[page][0]}</h2>
-          <ul>{slides[page].slice(1).map((text, i) => <li key={i}>{text}</li>)}</ul>
-        </article>}
+        {layout && !outline ? <Drawing layout={layout} /> : slides && <Slide lines={slides[page]} page={page} />}
         {sheet && <table>
           <thead><tr>{sheet.rows[0]?.map((text, i) => <th key={i} scope="col">{text}</th>)}</tr></thead>
           <tbody>{sheet.rows.slice(page * 100 + 1, page * 100 + 101).map((row, i) => (
@@ -128,4 +132,47 @@ function OfficeContent({ file }: { file: OfficePreview }) {
       </div>
     </>
   );
+}
+
+function Slide({ lines, page }: { lines: string[]; page: number }) {
+  const [title = '', ...body] = lines;
+  const cover = (!page || !body.length) && title.length <= 85 && body.length <= 2 && body.join(' ').length < 180;
+  const columns = [2, 3].includes(body.length) && body.every(line => line.length <= 155);
+  return <article className="chat-file-slide" data-layout={cover ? 'cover' : columns ? 'columns' : 'rows'}>
+    {cover && <span aria-hidden className="chat-deck__art" />}
+    <h2>{title}</h2>
+    {!!body.length && <ol>{body.map((line, i) => <li key={i}>{line}</li>)}</ol>}
+  </article>;
+}
+
+// Scale the whole slide as a single canvas. Fit text once when changing
+// pages. The text view remains available for larger type on small screens.
+function Drawing({ layout }: { layout: SlideLayout }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    const fit = () => {
+      const boxes = el.querySelectorAll<HTMLElement>('[data-size]');
+      boxes.forEach(box => { box.style.fontSize = box.dataset.size + 'cqw'; });
+      for (let pass = 0; pass < 6; pass++) {
+        const overflow = Array.from(boxes).filter(box => box.scrollHeight > box.clientHeight + 1);
+        if (!overflow.length) break;
+        overflow.forEach(box => { box.style.fontSize = Number(box.dataset.size) * (.92 ** (pass + 1)) + 'cqw'; });
+      }
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [layout]);
+  return <article ref={ref} className="chat-slide-canvas" style={{ backgroundColor: layout.background }}>
+    {layout.shapes.map((shape, i) => <div key={i} data-size={shape.text ? shape.size : undefined}
+      style={{ left: shape.x + '%', top: shape.y + '%', width: shape.width + '%', height: shape.height + '%',
+        backgroundColor: shape.fill, borderRadius: shape.circle ? '50%' : undefined,
+        color: shape.color, fontWeight: shape.bold ? 700 : 400, fontSize: shape.text ? shape.size + 'cqw' : undefined,
+        textAlign: shape.center ? 'center' : shape.right ? 'right' : 'left',
+        justifyContent: shape.anchor === 't' ? 'start' : shape.anchor === 'b' ? 'end' : 'center',
+      }}>{shape.text}</div>)}
+  </article>;
 }

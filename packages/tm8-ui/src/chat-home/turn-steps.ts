@@ -115,6 +115,21 @@ const MERGING: ReadonlySet<string> = new Set([
 
 const FILE_READ = phrase('file-read', 'Reading a file', 'Read a file', (n) => `Read ${n} files`);
 const CODE_SEARCH = phrase('code-search', 'Searching the code', 'Searched the code', (n) => `Searched the code ${n} times`);
+const PYTHON = phrase('python', 'Running Python', 'Ran Python', n => `Ran Python ${n} times`);
+const TEST = phrase('test', 'Running tests', 'Ran tests', n => `Ran tests ${n} times`);
+const BUILD = phrase('build', 'Building the project', 'Built the project', n => `Built the project ${n} times`);
+
+
+// Match only a known launcher. Never echo shell text, Python source or tool arguments.
+function commandPhrase(args: Record<string, unknown> | null): Phrase {
+  const cmd = str(args?.command) ?? str(args?.cmd) ?? '';
+  if (/^(?:(?:uv run|poetry run) )?(?:[\w./-]+\/)?python(?:3(?:\.\d+)?)?(?:\s|$)/i.test(cmd)) return PYTHON;
+  if (/^(?:bun|npm|pnpm|yarn) (?:run )?build(?:\s|$)/.test(cmd)) return BUILD;
+  if (/^(?:(?:bun|npm|pnpm|yarn) (?:run )?test|pytest|vitest)(?:\s|$)/.test(cmd)) return TEST;
+  if (/^git (?:status|diff|log|show)(?:\s|$)/.test(cmd)) return GIT;
+  return COMMAND;
+}
+
 const COMMAND = phrase('command', 'Running a shell command', 'Ran a shell command', (n) => `Ran ${n} commands`);
 const FILE_EDIT = phrase('file-edit', 'Editing a file', 'Edited a file', (n) => `Edited ${n} files`);
 const WEB_FETCH = phrase('web-fetch', 'Opening a web page', 'Opened a web page', (n) => `Opened ${n} web pages`);
@@ -222,6 +237,9 @@ const TOOL_PHRASES: Readonly<Record<string, Phrase>> = {
   git_diff: GIT,
   git_branch: GIT,
   git_pr: GIT_PR,
+  python_run: PYTHON,
+  python: PYTHON,
+  skill_catalog: SKILL,
   container_run: CONTAINER,
   container_computer: CONTAINER,
   container_screenshot: CONTAINER,
@@ -258,6 +276,16 @@ export function describeToolStep(
   const bare = bareToolName(name);
   if (GROUP_TOOLS.has(bare)) return { ...GUIDE, detail: null };
   const a = record(args);
+  if (bare === 'skill_catalog' && !a?.skillId) {
+    return { ...phrase('skills', 'Finding workspace skills', 'Checked workspace skills', n => `Checked skills ${n} times`), detail: null };
+  }
+  if (bare === 'file_create') {
+    const file = basename(str(a?.name) ?? str(a?.path));
+    const noun = new Map([['pptx', 'PowerPoint presentation'], ['xlsx', 'Excel workbook'],
+      ['pdf', 'PDF'], ['docx', 'Word document'], ['html', 'HTML page']]).get(file?.split('.').pop()?.toLowerCase() ?? '');
+    if (noun) return { ...phrase('file-create', 'Creating ' + noun, 'Created ' + noun,
+      n => `Created ${n} files`), detail: file };
+  }
   if (bare === 'doc_create' || bare === 'artifact_create') {
     // D17: a created doc or artifact reads as a create like any other.
     return createWords(bare === 'doc_create' ? 'doc' : 'artifact', str(a?.title) ?? str(a?.name) ?? titleIn(result));
@@ -285,6 +313,7 @@ export function describeToolStep(
     if (a?.action === 'read') known = FILE_READ;
     if (a?.action === 'search') known = CODE_SEARCH;
     if (a?.action === 'listFiles') known = LIST_FILES;
+    if (known === COMMAND) return { ...commandPhrase(a), detail: directDetail(COMMAND, args) };
   }
   if (known === FILE_READ || known === FILE_EDIT) {
     // D6: the basename rides in the settled words — `Read TurnParts.tsx`.

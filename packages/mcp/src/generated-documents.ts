@@ -93,17 +93,59 @@ async function presentation(title: string, blocks: Block[]) {
       throw new DocumentInputError('Use up to 80 slides with short titles and points, or pass a prepared .pptx path.');
     }
   }
+  // Balance a trailing continuation instead of leaving one point on its own.
+  for (let i = 1; i < slides.length; i++) {
+    const previous = slides[i - 1]!, current = slides[i]!;
+    if (current.heading === previous.heading && previous.lines.length === 6 && current.lines.length <= 2 && current.lines.length) {
+      current.lines.unshift(...previous.lines.splice(4));
+    }
+  }
   slides.forEach(({ heading, lines }, index) => {
     const slide = deck.addSlide();
-    slide.background = { color: 'F6F8F7' };
-    slide.addText(heading, { x: 0.8, y: lines.length ? 0.6 : 2.4, w: 11.7, h: lines.length ? 1.1 : 2.6,
-      color: '134E52', fontSize: lines.length ? 32 : 44, bold: true, margin: 0, fit: 'shrink' });
-    lines.forEach((text, i) => slide.addText(text, {
-      x: 0.82, y: 1.98 + i * 0.82, w: 11.6, h: 0.76, margin: 0, color: '203848', fontSize: 19,
-      bullet: { indent: 24 }, paraSpaceAfter: 4, fit: 'shrink',
-    }));
-    slide.addText(String(index + 1).padStart(2, '0'), { x: 11.9, y: 6.95, w: 0.6, h: 0.24,
-      objectName: 'Slide number', color: '567174', fontSize: 11, align: 'right', margin: 0 });
+    const ink = '172943', paper = 'FAF8F2', coral = 'FF916F', mint = '84DBC5';
+    const cover = (!index || !lines.length) && heading.length <= 85 &&
+      lines.length <= 2 && lines.join(' ').length < 180;
+    const columns = !cover && [2, 3].includes(lines.length) && lines.every(line => line.length <= 155);
+    slide.background = { color: cover ? ink : paper };
+    const shape = (x: number, y: number, w: number, h: number, color: string, circle = false) =>
+      slide.addShape(circle ? deck.ShapeType.ellipse : deck.ShapeType.rect, {
+        x, y, w, h, fill: { color }, line: { transparency: 100 },
+      });
+    const number = (value: number) => String(value).padStart(2, '0');
+    const base = { fontFace: 'Aptos', margin: 0, fit: 'shrink' as const, color: ink };
+    if (cover) {
+      // Editable horizon illustration, kept entirely clear of the title.
+      shape(9.15, 1.18, 3.2, 3.2, coral, true);
+      for (let row = 0; row < 7; row++) {
+        shape(8.4 + row * .25, 3.28 + row * .39, 4.36 - row * .25, .4, ink);
+        shape(8.4 + row * .25, 3.28 + row * .39, 4.36 - row * .25, .19 - row * .022, mint);
+      }
+      shape(.84, .78, .84, .08, mint);
+      slide.addText(heading, { ...base, x: .84, y: 1.12, w: 7.25, h: lines.length ? 2.95 : 4.9,
+        color: paper, fontSize: heading.length > 45 ? 35 : 46, bold: true, valign: 'bottom' });
+      lines.forEach((line, i) => slide.addText(line, { ...base, x: .86, y: 4.32 + i * 1.1,
+        w: 7.2, h: lines.length === 1 ? 2.12 : 1.06, valign: 'top', color: 'C9DBE7', fontSize: 18 }));
+    } else {
+      shape(.78, .56, .78, .07, 'E35D42');
+      slide.addText(heading, { ...base, x: .78, y: .82, w: 11.75, h: 1.34,
+        fontSize: heading.length > 80 ? 26 : 33, bold: true });
+      lines.forEach((text, i) => {
+        const width = 11.8 / lines.length;
+        const height = 4.54 / lines.length;
+        const x = columns ? .78 + i * width : .78;
+        const y = columns ? 2.55 : 2.34 + i * height;
+        shape(x, y, columns ? width - .32 : 11.76, columns ? .065 : .012,
+          columns ? ['238370', 'E35D42', '587CB5'][i]! : 'C6D2D6');
+        slide.addText(number(i + 1), { ...base, x, y: y + .14, w: .74, h: .46,
+          fontSize: columns ? 20 : 14, color: '237667', bold: true, objectName: 'Point number' });
+        slide.addText(text, columns
+          ? { ...base, x, y: 3.42, w: width - .34, h: 3.12, fontSize: 20, valign: 'top' }
+          : { ...base, x: 1.6, y: y + .04, w: 10.9, h: height - .08,
+            fontSize: lines.length === 1 ? 29 : text.length > 140 ? 15 : 19 });
+      });
+    }
+    slide.addText(number(index + 1) + ' / ' + number(slides.length), { ...base, x: 11.05, y: 7,
+      w: 1.5, h: .23, objectName: 'Slide number', color: cover ? mint : '456478', fontSize: 11, align: 'right' });
   });
   return Buffer.from(await deck.write({ outputType: 'nodebuffer', compression: true }) as Uint8Array);
 }

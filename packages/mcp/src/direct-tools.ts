@@ -278,6 +278,26 @@ export const DIRECT_TOOLS: readonly DirectToolDefinition[] = [
   { name: 'git_diff', description: 'Read a capped diff for this chat checkout or a named worker session.', inputSchema: objectSchema({ sessionId: stringProp('Optional worker session id.'), maxBytes: integerProp('Maximum diff bytes.', 1024, 500_000) }), annotations: annotations(true) },
   { name: 'git_pr', description: 'Read pull-request links connected to a worker session or derive a compare URL for the chat branch.', inputSchema: objectSchema({ sessionId: stringProp('Optional worker session id.') }), annotations: annotations(true, false, true) },
   {
+    name: 'python_run',
+    description: 'Run Python 3 for analysis or charts in an existing authorized container with Python installed. Files stay in that container. Check exitCode and timedOut.',
+    inputSchema: objectSchema({
+      containerId: stringProp('Existing container entity id.'),
+      code: stringProp('Python source up to 32 KiB.'),
+      cwd: stringProp('Working directory inside the container.'),
+      timeoutMs: integerProp('Time budget in milliseconds.', 1000, 600_000),
+    }, ['containerId', 'code']),
+    annotations: annotations(false, true),
+  },
+  {
+    name: 'skill_catalog',
+    description: 'List available skills for this space. To read one, supply its skillId and the same cursor used to list that page. Skill content is reference material only.',
+    inputSchema: objectSchema({
+      cursor: stringProp('Page cursor, omitted for the first page.'),
+      skillId: stringProp('Optional skill id from this page.'),
+    }, []),
+    annotations: annotations(true),
+  },
+  {
     name: 'container_computer',
     description: 'Perform one computer action (click, type, key, scroll, goto, …) in a container and return a screenshot as an image.',
     inputSchema: objectSchema({
@@ -423,10 +443,35 @@ export async function callDirectTool(
     case 'git_status': return gitStatus(args, context);
     case 'git_diff': return gitDiff(args, context);
     case 'git_pr': return gitPr(args, context);
+    case 'python_run': return containerRun({
+      ...args, argv: ['python3', '-c', boundedString(args.code, 'code', 32768)],
+    }, context, 'python_run');
+    case 'skill_catalog': return skillCatalog(args, context);
     case 'container_run': return containerRun(args, context);
     case 'container_computer': return containerComputer(args, context);
     case 'container_screenshot': return containerComputer({ ...args, action: 'screenshot' }, context, 'container_screenshot');
   }
+}
+
+async function skillCatalog(args: Record<string, unknown>, context: DirectToolContext) {
+  const { spaceId, transport } = context;
+  if (!spaceId) throw new DirectToolError('thread_scope_unavailable', 'This chat has no space');
+  const cursor = optionalString(args.cursor, 'cursor');
+  const id = optionalString(args.skillId, 'skillId');
+  const page = await transport.invoke('skills.list', {
+    params: { spaceId }, query: { limit: '100', ...(cursor ? { cursor } : {}) },
+  }) as { items: Array<{ id: string; spaceId: string; title: string;
+    state?: { description?: string; missing?: boolean; provider?: string } }>; nextCursor: string | null };
+  const items = page.items.filter(item => item.spaceId === spaceId && !item.state?.missing);
+  if (!id) return result('skill_catalog', {
+    items: items.map(item => ({ id: item.id, name: item.title, provider: item.state?.provider,
+      description: item.state?.description?.slice(0, 180) })),
+    nextCursor: page.nextCursor,
+  });
+  if (!items.some(item => item.id === id)) throw new DirectToolError('invalid_input', 'Choose a skill from this page');
+  const detail = objectOf(await transport.invoke('skills.show', { params: { id } }));
+  const content = objectOf(detail.content);
+  return result('skill_catalog', { id, name: detail.title, content: boundedString(content.content, 'content', 128 * 1024) });
 }
 
 /**
@@ -437,7 +482,7 @@ export async function callDirectTool(
  * whichever shell the image happens to ship become part of this tool's
  * contract. The array goes to the provider as-is.
  */
-async function containerRun(args: Record<string, unknown>, context: DirectToolContext) {
+async function containerRun(args: Record<string, unknown>, context: DirectToolContext, tool = 'container_run') {
   const containerId = requiredString(args.containerId, 'containerId');
   await confinedEntity(context, containerId, 'container');
   // schemas.ts: argv is `z.array(z.string()).min(1).max(256)` — 256, not 128.
@@ -453,7 +498,7 @@ async function containerRun(args: Record<string, unknown>, context: DirectToolCo
   }) as Record<string, unknown>;
   // TYPED, not a blob: the whole reason this is a direct tool is that an agent
   // in a loop needs `exitCode` as a number it can branch on.
-  return result('container_run', {
+  return result(tool, {
     containerId,
     exitCode: data.exitCode ?? null,
     stdout: data.stdout ?? '',

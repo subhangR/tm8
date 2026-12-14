@@ -319,3 +319,17 @@
   --pn-game-loading-surface: #fffdf1;
   --pn-game-switch-surface: #fffdf0;
 }
+
+/* Presentation artwork matches the exported PowerPoint in either app theme. */
+:root {
+  --pn-x-deck-paper: #faf8f2;
+  --pn-x-deck-navy: #172943;
+  --pn-x-deck-mint: #84dbc5;
+  --pn-x-deck-sun: #ff916f;
+  --pn-x-deck-line: #c6d2d6;
+  --pn-x-deck-green: #237667;
+  --pn-x-deck-teal: #238370;
+  --pn-x-deck-coral: #e35d42;
+  --pn-x-deck-blue: #587cb5;
+  --pn-x-deck-mist: #c9dbe7;
+}
