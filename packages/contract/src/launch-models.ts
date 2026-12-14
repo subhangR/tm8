@@ -42,8 +42,8 @@ export interface LaunchModelCatalogEntry {
    * free string so a browser-added model can name a vendor nobody here listed;
    * such a model is not in this catalog and runs on the native login.
    */
-  readonly provider: 'anthropic' | 'openai' | 'moonshot' | 'groq' | 'grok' | 'antigravity';
-  readonly agentTool: 'claude-code' | 'codex' | 'antigravity';
+  readonly provider: 'anthropic' | 'openai' | 'moonshot' | 'groq' | 'grok' | 'antigravity' | 'deepseek';
+  readonly agentTool: 'claude-code' | 'codex' | 'antigravity' | 'deepseek';
   readonly note: string;
   /** Effort stops this model accepts, ascending. Empty = effort not tunable. */
   readonly efforts: readonly LaunchModelEffort[];
@@ -353,6 +353,22 @@ export const LAUNCH_MODEL_CATALOG = [
     agentTool: 'antigravity',
     note: 'Google Antigravity CLI model requiring an eligible paid plan',
     efforts: ['low', 'medium', 'high'],
+  },
+  {
+    model: 'deepseek-v4-flash',
+    label: 'DeepSeek V4 Flash',
+    provider: 'deepseek',
+    agentTool: 'deepseek',
+    note: 'DeepSeek Harness with a personal DeepSeek API key',
+    efforts: ['low', 'high', 'max'],
+  },
+  {
+    model: 'deepseek-v4-pro',
+    label: 'DeepSeek V4 Pro',
+    provider: 'deepseek',
+    agentTool: 'deepseek',
+    note: 'DeepSeek Harness with a personal DeepSeek API key',
+    efforts: ['low', 'high', 'max'],
   },
 ] as const satisfies readonly LaunchModelCatalogEntry[];
 

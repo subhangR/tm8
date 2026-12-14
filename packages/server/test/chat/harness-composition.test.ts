@@ -165,6 +165,30 @@ describe('private generation launch composition', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('prepares DeepSeek in an isolated profile with the selected account and the same MCP connectors', async () => {
+    const { options, dataDir } = await rig();
+    const resolve = createChatPreparedLaunchResolver({
+      ...options,
+      registry: composeChatHarnessFoundation({ ...options, nodeId: 'node-a', registry: undefined }).harnessRegistry,
+      parentEnv: { OPENAI_API_KEY: 'other-key', DEEPSEEK_API_KEY: 'node-key' },
+      memberCredentials: { resolve: async () => ({
+        provider: 'deepseek', homeDir: dataDir, configDir: join(dataDir, 'deepseek'), apiKey: KEY,
+      }) },
+    });
+    const prepared = await resolve({ ...input, agentTool: 'deepseek', provider: 'deepseek',
+      model: 'deepseek-v4-pro', reasoningEffort: 'high' }, owner, fence);
+    const material = await prepared.launch.materialize();
+    expect(prepared.target).toMatchObject({ harness: 'deepseek', model: 'deepseek-v4-pro' });
+    expect(prepared.credentialBinding.source).toBe('member');
+    expect(material.command).toBe('dsh');
+    expect(material.env).toMatchObject({ DEEPSEEK_API_KEY: KEY, DSH_HOME: material.modelConfigDir });
+    expect(material.env.OPENAI_API_KEY).toBeUndefined();
+    expect(material.allowedTools).toContain('mcp__tm8__file_create');
+    expect(material.mcpServers.map(s => s.name)).toContain('tm8');
+    expect(JSON.stringify(material.mcpServers)).not.toContain(KEY);
+    await prepared.launch.release();
+  });
+
   it('uses a named xAI Responses provider and keeps its key out of Codex auth files', async () => {
     const { options, dataDir } = await rig();
     const resolve = createChatPreparedLaunchResolver({
@@ -205,6 +229,7 @@ describe('private generation launch composition', () => {
     expect(foundation.harnessRegistry.get('claude').kind).toBe('claude');
     expect(foundation.harnessRegistry.get('codex').kind).toBe('codex');
     expect(foundation.harnessRegistry.get('antigravity').kind).toBe('antigravity');
+    expect(foundation.harnessRegistry.get('deepseek').kind).toBe('deepseek');
     await expect(foundation.resolvePreparedLaunch(input, owner, fence)).rejects.toThrow('builtInToolRestriction');
     expect(rpc).not.toHaveBeenCalled();
     expect(await readdir(dataDir)).toEqual([]);

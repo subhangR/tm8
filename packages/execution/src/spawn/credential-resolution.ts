@@ -379,6 +379,16 @@ export async function resolveSessionCredentials(
         }
       }
     }
+  } else if (toolProvider === 'deepseek') {
+    const source = launch.credentialSources.deepseek;
+    if (source === 'node' || source === 'space' || backend !== 'deepseek') {
+      throw new SpawnError('DeepSeek requires a supported model and your own key.', 'invalid_input');
+    }
+    credentialHome = await deps.resolveMemberHome('member');
+    if (credentialHome?.provider !== 'deepseek' || !credentialHome.apiKey?.trim()) {
+      throw new SpawnError('Connect your DeepSeek key in Settings → Agent logins.', 'conflict');
+    }
+    effective.deepseek = 'member';
   } else if (toolProvider === 'antigravity') {
     const source = launch.credentialSources.antigravity;
     if (source === 'node' || source === 'space') {

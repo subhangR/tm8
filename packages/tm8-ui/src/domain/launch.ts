@@ -74,6 +74,13 @@ export const AGENT_TOOLS: readonly AgentToolDef[] = [
       .map((entry) => ({ id: entry.model, label: entry.label, note: entry.note })),
   },
   {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    models: LAUNCH_MODEL_CATALOG
+      .filter((entry) => entry.agentTool === 'deepseek')
+      .map((entry) => ({ id: entry.model, label: entry.label, note: entry.note })),
+  },
+  {
     id: 'antigravity',
     label: 'Antigravity',
     models: LAUNCH_MODEL_CATALOG
@@ -854,6 +861,7 @@ export const AGENT_CREDENTIAL_PROVIDER: Readonly<Partial<Record<string, Credenti
   'claude-code': 'anthropic',
   codex: 'openai',
   antigravity: 'antigravity',
+  deepseek: 'deepseek',
   cursor: 'cursor',
 };
 
@@ -871,6 +879,7 @@ export const CREDENTIAL_PROVIDER_LABEL: Record<CredentialProviderName, string> =
   kimi: 'Moonshot AI',
   groq: 'Groq',
   grok: 'xAI',
+  deepseek: 'DeepSeek',
   antigravity: 'Antigravity',
 };
 
@@ -878,7 +887,7 @@ export const CREDENTIAL_PROVIDER_LABEL: Record<CredentialProviderName, string> =
  * Anthropic/OpenAI source choice, even when they use the same binary. */
 export function personalModelLogin(model: string | null | undefined) {
   const provider = model ? chatCredentialProviderForModel(model) : null;
-  return provider === 'kimi' || provider === 'grok' || provider === 'groq' || provider === 'antigravity'
+  return provider === 'kimi' || provider === 'grok' || provider === 'groq' || provider === 'antigravity' || provider === 'deepseek'
     ? CREDENTIAL_PROVIDER_LABEL[provider]
     : null;
 }

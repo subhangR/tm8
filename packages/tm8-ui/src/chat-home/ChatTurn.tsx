@@ -14,7 +14,7 @@
  * its own `.tch-*` classes, not to the Chat Home grid, so importing the sheet
  * here is what lets a host outside Chat Home render a turn correctly.
  */
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { ChatMode, EntityId, Mention } from '@tm8/contract';
 import { actorName } from '../domain';
 import { BridgeDeliveryTick, BridgeProviderMark, BridgeVia } from '../bridges/bridge-marks';
@@ -28,7 +28,7 @@ import { projectTurnParts } from './turn-model';
 import type { ChatTurn as ChatTurnModel } from './types';
 import './chat-home.css';
 
-export function ChatTurn({
+export const ChatTurn = memo(function ChatTurn({
   turn,
   mode,
   pending,
@@ -215,6 +215,7 @@ export function ChatTurn({
            fenced block keeps its bytes. */
         <Markdown
           source={chatMarkdownSource(turn.body, mentions ?? []).source}
+          {...(assetHref ? { fileHref: assetHref } : {})}
           {...(markdownComponents ? { components: markdownComponents } : {})}
           className="tch-user-body"
           testId="chat-user-body"
@@ -236,7 +237,7 @@ export function ChatTurn({
         className="tch-turn__attachments"
         testId="chat-turn-attachments"
       />
-      <TurnParts
+      {turn.parts.length > 0 ? <TurnParts
         parts={turn.parts}
         onOpenEntity={onOpenEntity}
         resolveEntity={resolveEntity}
@@ -250,7 +251,7 @@ export function ChatTurn({
            it left `running` reads as stopped — a runtime that died never
            closes the calls it abandoned. */
         settled={!live}
-      />
+      /> : null}
       {/* THE DELIVERY TICK, under the message it is about (§4.5): an agent's
           turn answer or a post that crosses back carries the outbox state. */}
       {turn.bridge?.direction === 'out' && turn.bridge.delivery ? (
@@ -259,7 +260,7 @@ export function ChatTurn({
       {footer}
     </article>
   );
-}
+});
 
 /** Two letters for a guest: *Rahul Mehta* → RM, *Rahul* → R. */
 function initialsOf(name: string): string {

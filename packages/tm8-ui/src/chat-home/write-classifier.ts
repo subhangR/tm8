@@ -136,7 +136,9 @@ export const WRITE_OPS: ReadonlySet<string> = new Set([
 
 /** Strip any MCP server prefix: `mcp__tm8__tm8_delegate` → `tm8_delegate`. */
 export function bareToolName(name: string): string {
-  return name.includes('__') ? name.slice(name.lastIndexOf('__') + 2) : name;
+  // Claude sends mcp__server__tool, Codex sends server.tool.
+  const bare = name.includes('__') ? name.slice(name.lastIndexOf('__') + 2) : name;
+  return bare.slice(bare.lastIndexOf('.') + 1);
 }
 
 /**

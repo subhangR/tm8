@@ -309,6 +309,7 @@ export function TurnParts({
               key={part.seq}
               source={part.text}
               chips={proseChips}
+              assetHref={assetHref}
             />
           );
         }
@@ -355,12 +356,15 @@ export function TurnParts({
 const TurnText = memo(function TurnText({
   source,
   chips,
+  assetHref,
 }: {
   source: string;
   chips: MutableRefObject<ProseChipHost>;
+  assetHref: TurnPartsProps['assetHref'];
 }) {
   const components = useMemo(() => proseChipComponents(chips), [chips]);
-  return <Markdown source={source} className="tch-answer" testId="chat-turn-text" components={components} />;
+  return <Markdown source={source} className="tch-answer" testId="chat-turn-text" components={components}
+    {...(assetHref ? { fileHref: assetHref } : {})} />;
 });
 
 /** What a prose chip needs from the host, read at render time. */

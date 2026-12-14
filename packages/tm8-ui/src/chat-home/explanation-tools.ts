@@ -6,11 +6,14 @@
  * not cast tool JSON into props: it re-checks every field and caps every list.
  */
 
+import { bareToolName } from './write-classifier';
+
 export const EXPLANATION_TOOL_NAMES = [
   'explain_diagram',
   'explain_graph',
   'explain_code',
   'explain_asset',
+  'file_create',
 ] as const;
 
 export type ExplanationToolName = (typeof EXPLANATION_TOOL_NAMES)[number];
@@ -88,14 +91,14 @@ export type ExplanationPresentation =
   | AssetPresentation;
 
 export function explanationToolName(raw: string): ExplanationToolName | null {
-  const bare = raw.includes('__') ? raw.slice(raw.lastIndexOf('__') + 2) : raw;
+  const bare = bareToolName(raw);
   return (EXPLANATION_TOOL_NAMES as readonly string[]).includes(bare)
     ? bare as ExplanationToolName
     : null;
 }
 
 export function durableOutputToolName(raw: string): 'doc_create' | 'doc_update' | 'artifact_create' | null {
-  const bare = raw.includes('__') ? raw.slice(raw.lastIndexOf('__') + 2) : raw;
+  const bare = bareToolName(raw);
   return bare === 'doc_create' || bare === 'doc_update' || bare === 'artifact_create' ? bare : null;
 }
 

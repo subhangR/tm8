@@ -66,8 +66,11 @@ it('starts the agy TUI on the member credential and passes the model, mode and f
     effectiveCredentialSources: { antigravity: 'member' } });
   const prompts = graph.manifests.find(manifest => manifest.sessionId === result.sessionId)?.prompts;
   expect(prompts?.task).toBeTruthy();
-  const call = await vi.waitFor(async () => JSON.parse(await readFile(join(configDir, 'launch.json'), 'utf8')));
-  expect(call).toMatchObject({ home: configDir, googleKey: false, openaiKey: false });
+  const sessionHome = join(root!, 'node', 'manifests', 'mcp-homes', result.sessionId, 'antigravity');
+  const call = await vi.waitFor(async () => JSON.parse(await readFile(join(sessionHome, 'launch.json'), 'utf8')));
+  expect(call).toMatchObject({ home: sessionHome, googleKey: false, openaiKey: false });
+  expect(await readFile(join(sessionHome, ...ANTIGRAVITY_TOKEN_FILE), 'utf8')).toBe('{"fixture":true}');
+  await expect(readFile(join(configDir, 'launch.json'))).rejects.toMatchObject({ code: 'ENOENT' });
   const promptIndex = call.args.indexOf('--prompt-interactive');
   expect(promptIndex).toBeGreaterThan(0);
   expect(call.args.slice(0, 5)).toEqual(['--model', request.model, '--sandbox', '--mode', 'accept-edits']);

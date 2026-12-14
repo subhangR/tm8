@@ -95,6 +95,8 @@ function instructionFor(provider: CredentialProviderName): string {
       return 'A browser tab will open to authorise GitHub. Approve it there, then come back to this window.';
     case 'antigravity':
       return 'Open the Google sign-in link, then enter the authorization code in the terminal.';
+    case 'deepseek':
+      return 'Paste your DeepSeek API key in the private terminal.';
     case 'grok':
       return 'Paste your xAI API key in the private terminal.';
     case 'kimi':

@@ -1,12 +1,14 @@
 import type { ChatTurnFrame } from './types';
 
 type Listener = (frame: ChatTurnFrame) => void;
+type Delta = Extract<ChatTurnFrame, { type: 'chat.turn.delta' }>;
+type Receiver = (first: ChatTurnFrame, rest: readonly Delta[]) => void;
 
-/** Deliver the first token immediately. Let React batch a burst of text into
- * one paint. Never delay tool calls, terminal events or a switch of turn. */
-export function subscribeAtPaint(port: { subscribe(listener: Listener): () => void }, receive: Listener) {
-  if (typeof requestAnimationFrame !== 'function') return port.subscribe(receive);
-  let pending: ChatTurnFrame[] = [];
+/** Show the first change immediately, then merge bursts (including tool
+ * calls and results) once per paint. Flush before an error, end or turn switch. */
+export function subscribeAtPaint(port: { subscribe(listener: Listener): () => void }, receive: Receiver) {
+  if (typeof requestAnimationFrame !== 'function') return port.subscribe(frame => receive(frame, []));
+  let pending: Delta[] = [];
   let scheduled: number | undefined;
   let fallback: ReturnType<typeof setTimeout> | undefined;
   let current: ChatTurnFrame | undefined;
@@ -20,23 +22,33 @@ export function subscribeAtPaint(port: { subscribe(listener: Listener): () => vo
     cancel();
     const frames = pending;
     pending = [];
-    for (const frame of frames) receive(frame);
+    if (frames.length) receive(frames[0]!, frames.slice(1));
+  }
+  function schedule() {
+    // Background tabs can suspend paint callbacks.
+    scheduled = requestAnimationFrame(paint);
+    fallback = setTimeout(flush, 50);
+  }
+  function paint() {
+    const last = pending.at(-1);
+    flush();
+    if (last) {
+      current = last;
+      schedule();
+    }
   }
   const unsubscribe = port.subscribe((frame) => {
-    const text = frame.type === 'chat.turn.delta' &&
-      (frame.part?.kind === 'text' || frame.part?.kind === 'thinking');
-    if (text && current?.chatId === frame.chatId && current.messageId === frame.messageId) {
+    const delta = frame.type === 'chat.turn.delta' && frame.part && frame.part.kind !== 'error' && frame.part.kind !== 'done';
+    if (delta && current?.chatId === frame.chatId && current.messageId === frame.messageId) {
       pending.push(frame);
       return;
     }
     if (current) flush();
-    if (text) {
+    if (delta) {
       current = frame;
-      scheduled = requestAnimationFrame(flush);
-      // Background tabs can suspend paint callbacks.
-      fallback = setTimeout(flush, 50);
+      schedule();
     }
-    receive(frame);
+    receive(frame, []);
   });
   return () => {
     unsubscribe();

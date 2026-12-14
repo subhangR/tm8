@@ -241,7 +241,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
           await revalidate();
           return {
             harness: route.harness,
-            command: options.commands?.[route.harness] ?? (route.harness === 'antigravity' ? ANTIGRAVITY_BINARY : route.harness),
+            command: options.commands?.[route.harness] ?? (route.harness === 'antigravity' ? ANTIGRAVITY_BINARY : route.harness === 'deepseek' ? 'dsh' : route.harness),
             argvPrefix: [], cwd: input.cwd, ...currentMaterial, instructionText,
             providerConfig: route.harness === 'codex' ? { ...codexSettings, ...chatCodexMcpSettings(descriptors) as Record<string, Json> } : {
               ...(route.harness === 'claude' && options.skillsPluginDir ? { pluginDir: options.skillsPluginDir } : {}),

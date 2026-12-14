@@ -228,6 +228,7 @@ const PROVIDER_WORD: Readonly<Record<string, string>> = {
   openai: 'OpenAI',
   moonshot: 'Moonshot AI',
   grok: 'xAI',
+  deepseek: 'DeepSeek',
   antigravity: 'Google Antigravity',
   custom: 'Added in this browser',
 };
@@ -974,6 +975,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
           </button>
           {open === 'model' ? (
             <div {...menuProps('model', 'lcd-menu--up')} role="menu" data-testid="nsx-model-menu">
+              <div className="lcd-grp">Meta Harness</div>
               {jevModel ? <JevSuggestRow s={jevModel} testId="lcd3-jev-model" onDone={close} /> : null}
               {models.length === 0 ? <div className="lcd-note">no known models on this node</div> : null}
               {groups.map((g) => {

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
@@ -12,6 +12,64 @@ import { Tm8ToolRouter } from '../src/tools.js';
 
 const transport: CatalogTransport = { invoke: async () => ({ ok: true }) };
 const execFileAsync = promisify(execFile);
+
+describe('generated chat files', () => {
+  const uploadId = '019f0000-0000-7000-8000-000000000101';
+  const fileId = '019f0000-0000-7000-8000-000000000102';
+  it('streams the hashed workspace file and returns only metadata for the chat preview', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'tm8-mcp-file-'));
+    const data = Buffer.alloc(190_000, 0xee);
+    try {
+      await writeFile(join(projectRoot, 'demo.webm'), data);
+      await symlink('demo.webm', join(projectRoot, 'link.webm'));
+      const calls: string[] = [];
+      const received: Uint8Array[] = [];
+      const router = new Tm8ToolRouter({
+        async invoke(op, options) {
+          calls.push(op);
+          if (op === 'files.uploadInit') {
+            expect(options?.body).toMatchObject({ name: 'demo.webm', spaceId: 'space-a', mime: 'video/webm',
+              sizeBytes: data.length, checksumSha256: createHash('sha256').update(data).digest('hex') });
+            return { uploadId };
+          }
+          expect(options?.params).toEqual({ uploadId });
+          return { entity: { id: fileId } };
+        },
+        async transferFile(grant, chunks, size) {
+          expect(grant.uploadId).toBe(uploadId);
+          expect(size).toBe(data.length);
+          for await (const chunk of chunks) received.push(chunk);
+        },
+      }, { projectRoot, spaceId: 'space-a' });
+      const args = { path: 'demo.webm', mimeType: 'video/webm' };
+      const result = await router.call('file_create', args);
+      expect(result.structuredContent).toMatchObject({ tool: 'file_create', fileEntityId: fileId,
+        name: args.path, mimeType: args.mimeType, sizeBytes: data.length });
+      expect(JSON.stringify(result).length).toBeLessThan(2048);
+      expect(Buffer.concat(received).equals(data)).toBe(true);
+      for (const path of ['link.webm', '../outside', '.git/config']) {
+        expect(await router.call('file_create', { ...args, path })).toMatchObject({ isError: true });
+      }
+      expect(calls).toEqual(['files.uploadInit', 'files.uploadComplete']);
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('aborts a failed transfer and does not announce a file', async () => {
+    const calls: string[] = [];
+    const router = new Tm8ToolRouter({
+      async invoke(op) { calls.push(op); return { uploadId }; },
+      async transferFile(_grant, chunks) {
+        for await (const chunk of chunks) expect(Buffer.from(chunk).toString()).toBe('report');
+        throw new Error('interrupted');
+      },
+    }, { spaceId: 'space-a' });
+    const result = await router.call('file_create', { name: 'report.txt', content: 'report', mimeType: 'text/plain' });
+    expect(result.isError).toBe(true);
+    expect(calls).toEqual(['files.uploadInit', 'files.uploadAbort']);
+  });
+});
 
 describe('direct repository tools', () => {
   it('normalizes bounded inline diagrams and exact annotated repository excerpts', async () => {

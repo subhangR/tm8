@@ -1,4 +1,5 @@
 export { CodexAppServerAdapter, type CodexAppServerAdapterOptions } from './CodexAppServerAdapter.js';
+export { DeepSeekHarnessAdapter } from './DeepSeekHarnessAdapter.js';
 export { AntigravityHarnessAdapter } from './AntigravityHarnessAdapter.js';
 export { ClaudeHarnessAdapter, type ClaudeHarnessAdapterOptions } from './ClaudeHarnessAdapter.js';
 export { ClaudeHeadlessAdapter, type ClaudeHeadlessAdapterOptions } from './ClaudeHeadlessAdapter.js';

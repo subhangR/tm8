@@ -96,7 +96,8 @@ export type CredentialProvider =
   | 'cursor'
   | 'kimi'
   | 'groq'
-  | 'grok';
+  | 'grok'
+  | 'deepseek';
 
 export const CREDENTIAL_PROVIDERS: readonly CredentialProvider[] = [
   'anthropic',
@@ -109,6 +110,7 @@ export const CREDENTIAL_PROVIDERS: readonly CredentialProvider[] = [
   'kimi',
   'groq',
   'grok',
+  'deepseek',
 ];
 
 /**
@@ -133,6 +135,7 @@ export const CREDENTIAL_CONFIG_DIR_VAR = {
   kimi: null,
   groq: null,
   grok: null,
+  deepseek: null,
 } as const satisfies Record<CredentialProvider, string | null>;
 
 /** Provider-only process behaviour, kept in one table so keys and values agree. */
@@ -151,6 +154,7 @@ const CREDENTIAL_BEHAVIOR_ENV = {
   kimi: {},
   groq: {},
   grok: {},
+  deepseek: {},
 } as const satisfies Record<CredentialProvider, Readonly<Record<string, string>>>;
 
 /**

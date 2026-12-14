@@ -66,12 +66,13 @@ import type { CredentialProvider } from './credential-env.js';
  * branches on shape should fail to compile when a new one is added rather than
  * fall through a default that silently treats it as file-shaped.
  */
-export type ApiKeyCredentialProvider = 'kimi' | 'groq' | 'grok';
+export type ApiKeyCredentialProvider = 'kimi' | 'groq' | 'grok' | 'deepseek';
 
 export const API_KEY_CREDENTIAL_PROVIDERS: readonly ApiKeyCredentialProvider[] = [
   'kimi',
   'groq',
   'grok',
+  'deepseek',
 ];
 
 /** Narrowing helper so callers branch on the union rather than on a string. */
@@ -118,6 +119,12 @@ interface ApiKeyProviderDefinition {
 const XAI_API_BASE_URL = 'https://api.x.ai/v1';
 
 const API_KEY_PROVIDER_DEFINITIONS = {
+  deepseek: {
+    displayName: 'DeepSeek',
+    consoleUrl: 'https://platform.deepseek.com/api_keys',
+    verifyUrl: 'https://api.deepseek.com/models',
+    keyPrefix: 'sk-',
+  },
   kimi: {
     displayName: 'Kimi (Moonshot AI)',
     consoleUrl: 'https://platform.moonshot.ai/console/api-keys',
@@ -229,6 +236,15 @@ interface ApiKeyBackendRouting {
  * and sent a Kimi model to Anthropic whenever the key was not connected.
  */
 const API_KEY_BACKEND_ROUTING = {
+  deepseek: {
+    agentTool: 'deepseek',
+    servesCatalogProvider: 'deepseek',
+    nativeProvider: 'deepseek',
+    baseUrlVar: null,
+    baseUrl: 'https://api.deepseek.com',
+    keyVar: 'DEEPSEEK_API_KEY',
+    customHeadersVar: null,
+  },
   kimi: {
     agentTool: 'claude-code',
     servesCatalogProvider: 'moonshot',

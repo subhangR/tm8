@@ -135,7 +135,7 @@ function routingFor(
   provider: CredentialProviderName,
   activeProviders: ReadonlySet<CredentialProviderName>,
 ): CredentialRoutingView | null {
-  if (!isApiKeyCredentialProvider(provider)) return null;
+  if (!isApiKeyCredentialProvider(provider) || apiKeyBackendNativeProvider(provider) === provider) return null;
   return {
     agentTool: apiKeyBackendAgentTool(provider),
     role: 'backend',
@@ -672,7 +672,8 @@ export class W2CredentialCatalogService {
       // addition to the tool so disconnecting a key leaves other vendors running.
       if (provider !== 'github') {
         const backend = apiKeyBackendForModel(row.agent_tool, row.model);
-        if (backend ? backend !== provider : isApiKeyCredentialProvider(provider)) continue;
+        if (backend ? backend !== provider :
+          isApiKeyCredentialProvider(provider) && apiKeyBackendNativeProvider(provider) !== provider) continue;
       }
       // Kill, then record the ending — one stop path with `terminate`, so the
       // row does not read `running` after its process is gone. A failed kill

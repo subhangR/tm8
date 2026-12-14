@@ -246,6 +246,7 @@ describe('the exact credential fragment is chosen by agent tool', () => {
       kimi: 'CLAUDE_CONFIG_DIR',
       groq: 'CODEX_HOME',
       grok: 'CODEX_HOME',
+      deepseek: 'DSH_HOME',
     });
   });
 
@@ -291,6 +292,7 @@ describe('the exact credential fragment is chosen by agent tool', () => {
       codex: 'openai',
       gemini: 'gemini',
       antigravity: 'antigravity',
+      deepseek: 'deepseek',
       hermes: 'hermes',
       cursor: 'cursor',
     });
@@ -355,6 +357,10 @@ describe('finding C8 — a session never carries two credentials for one provide
       // key being suppressed and the member key being injected.
       groq: ['OPENAI_API_KEY'],
       grok: ['OPENAI_API_KEY', 'XAI_API_KEY'],
+      deepseek: [
+        'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY',
+        'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA',
+      ],
     });
   });
 
@@ -571,6 +577,8 @@ describe('per-model routing — a Kimi model gets the Kimi key, a Claude model t
     ['kimi-k3', 'claude-code', 'kimi'],
     ['kimi-k2.6', 'claude-code', 'kimi'],
     ['grok-4.7', 'codex', 'grok'],
+    ['deepseek-v4-pro', 'deepseek', 'deepseek'],
+    ['deepseek-v4-flash', 'deepseek', 'deepseek'],
     ['grok-4.6', 'codex', 'grok'],
     // AN OPENAI-NAMED MODEL SERVED BY GROQ: routed by who serves it, not by
     // the vendor its id is named after. `openai` is itself a catalog provider,
@@ -599,7 +607,7 @@ describe('per-model routing — a Kimi model gets the Kimi key, a Claude model t
     // slip through with no route.
     for (const entry of LAUNCH_MODEL_CATALOG) {
       const expected =
-        entry.provider === 'moonshot' ? 'kimi' : entry.provider === 'grok' ? 'grok' : null;
+        entry.provider === 'moonshot' ? 'kimi' : entry.provider === 'grok' || entry.provider === 'deepseek' ? entry.provider : null;
       expect([entry.model, apiKeyBackendForModel(entry.agentTool, entry.model)]).toEqual([
         entry.model,
         expected,

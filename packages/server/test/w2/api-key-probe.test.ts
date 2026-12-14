@@ -69,6 +69,15 @@ afterEach(() => {
 });
 
 describe('the API-key probe', () => {
+  it.each([200, 401, 403])('checks the personal DeepSeek key and interprets HTTP %s', async status => {
+    const calls = stubFetch(new Response('{"data":[]}', { status }));
+    const result = await probe(homeWith('test-deepseek-key\n', 'deepseek'), 'deepseek');
+    expect(result).toMatchObject({ provider: 'deepseek', connected: status === 200, authMethod: status === 200 ? 'api_key' : null });
+    expect(calls).toEqual([{
+      url: 'https://api.deepseek.com/models', headers: { Authorization: 'Bearer test-deepseek-key', Accept: 'application/json' },
+    }]);
+  });
+
   it.each([200, 401, 403])('probes Grok at xAI’s model endpoint and interprets HTTP %s', async status => {
     const calls = stubFetch(new Response('{"data":[]}', { status }));
     const home = homeWith('xai-test-key\n', 'grok');

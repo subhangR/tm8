@@ -185,7 +185,11 @@ export function createChatCredentialPreparation(options: ChatCredentialResolverO
         const key = provider === 'antigravity' ? undefined : home?.space?.apiKey ?? home?.apiKey
           ?? (selected.binding.source === 'node'
             ? selected.env[provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'] : undefined);
-        if (provider === 'antigravity') {
+        if (provider === 'deepseek') {
+          if (home?.provider !== 'deepseek' || home.space || !home.apiKey?.trim()) {
+            throw new Error('Missing personal DeepSeek key');
+          }
+        } else if (provider === 'antigravity') {
           stage = 'snapshot';
           if (!home || home.provider !== provider || home.space) throw new Error('Missing member Antigravity profile');
           const [gemini, cli, filename] = ANTIGRAVITY_TOKEN_FILE;

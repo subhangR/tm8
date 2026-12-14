@@ -84,6 +84,15 @@ const AGENT_CREDENTIAL_PROVIDER_DEFINITIONS = {
     nodeConfigDir: '.gemini',
     suppressedEnvKeys: ['GEMINI_API_KEY', 'GOOGLE_API_KEY'],
   },
+  deepseek: {
+    agentTools: ['deepseek'],
+    configDirVar: 'DSH_HOME',
+    nodeConfigDir: '.dsh',
+    suppressedEnvKeys: [
+      'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY',
+      'GOOGLE_API_KEY', 'GOOGLE_GENAI_USE_VERTEXAI', 'GOOGLE_GENAI_USE_GCA',
+    ],
+  },
   antigravity: {
     agentTools: ['antigravity'],
     configDirVar: null,

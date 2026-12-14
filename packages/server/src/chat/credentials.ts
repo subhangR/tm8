@@ -35,15 +35,15 @@ export interface ChatCredentialRoute {
   readonly model: string;
   readonly agentTool: LaunchModelCatalogEntry['agentTool'];
   readonly harness: HarnessKind;
-  readonly nativeProvider: 'anthropic' | 'openai' | 'antigravity';
+  readonly nativeProvider: 'anthropic' | 'openai' | 'antigravity' | 'deepseek';
   readonly inferenceProvider: ChatCredentialProvider;
-  readonly policyProvider: 'anthropic' | 'openai' | 'antigravity';
+  readonly policyProvider: 'anthropic' | 'openai' | 'antigravity' | 'deepseek';
   readonly catalogProvider: string;
 }
 
 export function chatHarnessForAgentTool(agentTool: string): HarnessKind | null {
   if (agentTool === 'claude-code') return 'claude';
-  return agentTool === 'codex' || agentTool === 'antigravity' ? agentTool : null;
+  return agentTool === 'codex' || agentTool === 'antigravity' || agentTool === 'deepseek' ? agentTool : null;
 }
 
 /** Provider authority is the admitted catalog, never the request's provider text. */
@@ -51,7 +51,7 @@ export function chatCredentialRoute(input: { model: string; agentTool: string })
   const entry = storedLaunchModel(input.model);
   const native = agentCredentialProviderFor(input.agentTool);
   const harness = chatHarnessForAgentTool(input.agentTool);
-  if (!entry || !harness || entry.agentTool !== input.agentTool || (native !== 'anthropic' && native !== 'openai' && native !== 'antigravity')) {
+  if (!entry || !harness || entry.agentTool !== input.agentTool || (native !== 'anthropic' && native !== 'openai' && native !== 'antigravity' && native !== 'deepseek')) {
     throw new SpawnError('The selected model and chat harness are not an admitted combination', 'invalid_input');
   }
   return {
@@ -118,7 +118,7 @@ export function createChatCredentialResolver(options: ChatCredentialResolverOpti
     });
     // Match session precedence, with no other ambient secrets copied into chat.
     const env: Record<string, string> = {};
-    if (provider !== 'antigravity') {
+    if (provider !== 'antigravity' && provider !== 'deepseek') {
       const nodeKeyVar = provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY';
       const nodeKey = (options.parentEnv ?? process.env)[nodeKeyVar];
       if (nodeKey) env[nodeKeyVar] = nodeKey;
@@ -127,7 +127,7 @@ export function createChatCredentialResolver(options: ChatCredentialResolverOpti
     return {
       binding: {
         route, source: resolved.launch.effectiveCredentialSources?.[provider] ?? 'node',
-        credentialId: provider === 'antigravity' ? null : resolved.launch.spaceCredentialIds?.[provider] ?? null,
+        credentialId: provider === 'antigravity' || provider === 'deepseek' ? null : resolved.launch.spaceCredentialIds?.[provider] ?? null,
         requesterIdentityId: input.requesterIdentityId, requesterAuthKind: input.requesterAuthKind,
         spaceId: input.spaceId, accountGeneration: null, materialRevision: null, hotReuse: false,
       },
@@ -143,7 +143,7 @@ export function createChatCredentialEnvResolver(options: ChatCredentialResolverO
     const selected = await resolve(input);
     const home = selected.credentialHome;
     const provider = selected.binding.route.nativeProvider;
-    if (provider !== 'antigravity' && !input.credentialValidationOnly && home?.space?.apiKey) {
+    if (provider !== 'antigravity' && provider !== 'deepseek' && !input.credentialValidationOnly && home?.space?.apiKey) {
       const materialized = await materializeSpaceApiKeyHome({
         dataDir: options.dataDir, sessionId: input.chatId,
         provider,

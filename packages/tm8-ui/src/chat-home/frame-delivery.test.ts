@@ -20,18 +20,34 @@ function harness() {
   const done: ChatTurnFrame = { type: 'chat.turn.done', chatId, messageId, usage: {} };
   const unsubscribe = vi.fn();
   let send!: (frame: ChatTurnFrame) => void;
-  const dispose = subscribeAtPaint({ subscribe(fn) { send = fn; return unsubscribe; } }, frame => events.push(frame));
-  return { paint, events, send, done, delta, dispose, unsubscribe };
+  const receive = vi.fn((frame: ChatTurnFrame, rest: readonly ChatTurnFrame[]) => events.push(frame, ...rest));
+  const dispose = subscribeAtPaint({ subscribe(fn) { send = fn; return unsubscribe; } }, receive);
+  return { paint, events, send, done, delta, dispose, unsubscribe, receive };
 }
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 it('shows the first token immediately and flushes the next burst together in arrival order', () => {
-  const { paint, events, send, delta, dispose } = harness();
+  const { paint, events, send, delta, dispose, receive } = harness();
   send(delta(1)); send(delta(3)); send(delta(2));
   expect(events).toEqual([delta(1)]);
   paint();
   expect(events).toEqual([delta(1), delta(3), delta(2)]);
+  expect(receive).toHaveBeenCalledTimes(2);
+  dispose();
+});
+
+it('delivers interleaved calls and results in a single paint and flushes an error immediately', () => {
+  const { paint, events, send, delta, dispose, receive } = harness();
+  const call = { ...delta(2), type: 'chat.turn.delta', seq: 2,
+    part: { kind: 'tool_call', toolCallId: 'r', name: 'Read', args: {}, state: 'running' } } as const;
+  const result = { ...call, seq: 3, part: { kind: 'tool_result', toolCallId: 'r', content: 'ok' } } as const;
+  const error = { ...call, seq: 5, part: { kind: 'error', message: 'interrupted' } } as const;
+  send(delta(1)); send(call); send(result);
+  paint();
+  expect(receive).toHaveBeenCalledTimes(2);
+  send(delta(4)); send(error);
+  expect(events).toEqual([delta(1), call, result, delta(4), error]);
   dispose();
 });
 
