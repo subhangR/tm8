@@ -143,7 +143,8 @@ export function GenericBody({
     );
   }
   return (
-    <div className="pn-body" id="tabpanel-content" role="tabpanel" aria-labelledby="tab-content">
+    <div className={blocks.some(b => b.block === 'file-preview') ? 'pn-body pn-file' : 'pn-body'}
+      id="tabpanel-content" role="tabpanel" aria-labelledby="tab-content">
       <StoryMessagesSlot.Provider value={messagesSurface ?? null}>
       {blocks.map((block, i) => (
         <ContentBlock
@@ -448,7 +449,8 @@ function FilePreviewBlock({
   const mime = typeof state.mimeType === 'string' ? state.mimeType : '';
   const fallbackUrl = typeof content.downloadUrl === 'string' ? content.downloadUrl : null;
   const href = (downloadHref ? downloadHref(detail.id) : null) ?? fallbackUrl;
-  const shown = href !== null && canThumbnail(mime);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const shown = href !== null && failedUrl !== href && canThumbnail(mime);
 
   return (
     <div className="pn-preview">
@@ -456,6 +458,7 @@ function FilePreviewBlock({
         <img
           className="pn-preview__img"
           data-testid="file-preview-image"
+          onError={() => setFailedUrl(href)}
           src={href}
           alt={detail.title}
           loading="lazy"
@@ -466,7 +469,7 @@ function FilePreviewBlock({
         />
       ) : (
         <div className="pn-preview__box pn-preview__box--none">
-          <span className="pn-preview__label">{noPreviewWords(mime, href !== null)}</span>
+          <span className="pn-preview__label">{href && failedUrl === href ? 'Preview unavailable. Download the file to view it.' : noPreviewWords(mime, href !== null)}</span>
         </div>
       )}
       {href ? (

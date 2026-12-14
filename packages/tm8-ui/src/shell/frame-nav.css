@@ -170,7 +170,7 @@
   font-size: 13px;
 }
 .frame-nav[data-variant='settings'] .frame-nav__row[aria-current='page'] {
-  background: color-mix(in srgb, var(--pn-info) 78%, var(--pn-ink));
+  background: var(--pn-brand);
   color: var(--pn-card);
 }
 .frame-nav[data-variant='settings'] [aria-current='page'] .frame-nav__detail { color: inherit; }

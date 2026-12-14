@@ -233,6 +233,11 @@ const LIVE_VERBS = [
   // performs its act completely. The section states its per-browser scope in its
   // own body, which is where that limit belongs.
   /^Models$/,
+  /^Search models$/,
+  /^Hidden only$/,
+  /^About .+/,
+  /^\+ Add a custom model$/,
+  /^Close$/,
   /^Model id$/,
   /^Display label$/,
   /^Agent tool$/,
@@ -515,12 +520,11 @@ describe('T2-1b — members & roles', () => {
     expect(document.body.textContent).toMatch(/removing a member needs admin or owner here/);
   });
 
-  it('the handle is REAL for the viewer and hollow for everyone else', () => {
+  it('renders only known handles and omits placeholders for other members', () => {
     renderMembers();
     expect(screen.getByText('@ada')).toBeTruthy();
-    // Two hollow handles — never a slugged guess like "@noa-lindqvist".
-    expect(screen.getAllByText('@—')).toHaveLength(2);
-    expect(document.body.textContent).toMatch(/carry no username in this build/);
+    expect(screen.queryByText('@—')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/carry no username in this build/);
   });
 
   it('states that the legend’s fourth role is not representable', () => {
@@ -556,7 +560,7 @@ describe('T2-1c — invites', () => {
 
   it('a measured-empty list says it was measured', () => {
     render(<InvitesPanel invites={[]} />);
-    expect(screen.getByTestId('invites-none-active').textContent).toMatch(/read and carries none/);
+    expect(screen.getByTestId('invites-none-active').textContent).toMatch(/No live invitations/);
   });
 
   it('with no write handlers every invite control renders refused', () => {

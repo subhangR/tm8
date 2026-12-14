@@ -342,11 +342,7 @@ export function MembersSection({
                     <span className="set-members__name">{m.title}</span>
                     {isSelf && identity?.username ? (
                       <span className="set-members__handle">@{identity.username}</span>
-                    ) : (
-                      <HollowInline caption="member entities carry no username in this build — only the viewer's own identity does">
-                        <span className="set-members__handle">@—</span>
-                      </HollowInline>
-                    )}
+                    ) : null}
                   </span>
 
                   <span className="set-members__cell set-members__cell--role">
@@ -470,33 +466,35 @@ export function MembersSection({
             </p>
           ) : null}
 
-          <span className="set-eyebrow">Roles</span>
-          {roleLegendRows().map((row) => {
-            // Which of the oracle's four words this build can actually store,
-            // read off the registry vocabulary rather than typed — the same
-            // derivation the selects use, so the legend cannot claim a role
-            // the control does not offer.
-            const representable = roles.includes(row.role);
-            return (
-              <span className="set-members__legend-row" key={row.role}>
-                <span
-                  className={`set-members__legend-role${representable ? '' : ' set-members__legend-role--absent'}`}
-                >
-                  {row.role}
+          <details className="set-members__roles">
+            <summary>Roles and permissions</summary>
+            {roleLegendRows().map((row) => {
+              // Which of the oracle's four words this build can actually store,
+              // read off the registry vocabulary rather than typed — the same
+              // derivation the selects use, so the legend cannot claim a role
+              // the control does not offer.
+              const representable = roles.includes(row.role);
+              return (
+                <span className="set-members__legend-row" key={row.role}>
+                  <span
+                    className={`set-members__legend-role${representable ? '' : ' set-members__legend-role--absent'}`}
+                  >
+                    {row.role}
+                  </span>
+                  <span className="set-members__legend-what">{row.what}</span>
                 </span>
-                <span className="set-members__legend-what">{row.what}</span>
-              </span>
-            );
-          })}
-          <span className="set-prose">{AGENTS_ARE_NOT_MEMBERS}</span>
-          <span className="set-prose">{ROLE_RULES_NOTE}</span>
-          <span className="set-absent__why">{VIEWER_ROLE_FOOTNOTE}</span>
-          {viewerIsAdmin && !viewerIsOwner ? (
-            <span className="set-absent__why">{ROLE_CHANGE_NEEDS_OWNER.remedy}</span>
-          ) : null}
-          {!viewerIsAdmin ? (
-            <span className="set-absent__why">{ROLE_CHANGE_NOT_ADMIN.remedy}</span>
-          ) : null}
+              );
+            })}
+            <span className="set-prose">{AGENTS_ARE_NOT_MEMBERS}</span>
+            <span className="set-prose">{ROLE_RULES_NOTE}</span>
+            <span className="set-absent__why">{VIEWER_ROLE_FOOTNOTE}</span>
+            {viewerIsAdmin && !viewerIsOwner ? (
+              <span className="set-absent__why">{ROLE_CHANGE_NEEDS_OWNER.remedy}</span>
+            ) : null}
+            {!viewerIsAdmin ? (
+              <span className="set-absent__why">{ROLE_CHANGE_NOT_ADMIN.remedy}</span>
+            ) : null}
+          </details>
         </div>
       </div>
     </SectionFrame>

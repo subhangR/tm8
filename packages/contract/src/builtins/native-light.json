@@ -1,7 +1,7 @@
 {
   "id": "builtin:native-light",
   "title": "Native Light",
-  "builtinRevision": 1,
+  "builtinRevision": 2,
   "darkSibling": "builtin:native-dark",
   "tokens": {
     "--pn-active": "#E4E4E4",
@@ -87,8 +87,8 @@
     "--pn-track-mega": "0.12em",
     "--pn-track-tight": "-0.01em",
     "--pn-ui": "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', system-ui, 'Segoe UI', Helvetica, Arial, sans-serif",
-    "--pn-wait": "#BD8A2A",
-    "--pn-wait-soft": "rgba(189, 138, 42, 0.14)",
+    "--pn-wait": "#70569D",
+    "--pn-wait-soft": "rgba(112, 86, 157, 0.14)",
     "--pn-x-block-hover": "color-mix(in srgb, var(--pn-block) 82%, var(--pn-paper))",
     "--pn-x-btn-ink-hover": "#2E2E2E",
     "--pn-x-claude": "#D97757",

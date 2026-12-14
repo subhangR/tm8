@@ -93,9 +93,7 @@ export function SharingSection({
     <SectionFrame title={heading} bodyTestId="sharing-body">
       <div className="set-sharing">
         <p className="set-prose set-sharing__lead" data-testid="sharing-scope">
-          <strong>Defaults for new sessions.</strong> A session started in this space from now
-          on begins with these settings. Changing them does not touch any session that already
-          exists — each one keeps its own, and its owner changes them from the session’s row.
+          <strong>Defaults for new sessions.</strong> Changing these defaults does not touch any session that already exists.
         </p>
 
         {share === undefined && drive === undefined ? (
@@ -125,7 +123,7 @@ export function SharingSection({
               busy={pending === 'sessionDriveDefault'}
               failure={failure?.key === 'sessionDriveDefault' ? failure.message : null}
               onPick={(v) => void write('sessionDriveDefault', v)}
-              footnote="Typing needs watching: a session nobody else can watch is not typed into by anyone else either."
+              footnote="Members need permission to watch a session before they can type."
             />
             {locked ? (
               <p className="set-note set-sharing__lock" data-testid="sharing-lock">

@@ -1,0 +1,13 @@
+.setting-info {
+  display: inline-grid; place-items: center; vertical-align: middle; padding: 0;
+  width: 28px; height: 28px; flex: none; border-radius: 50%; background: transparent;
+  color: var(--pn-ink-3); border: 0; cursor: help;
+}
+.setting-info:is(:hover,:focus-visible,[aria-expanded=true]) { color: var(--pn-ink); background: var(--pn-hover); }
+.setting-info-tip:not([hidden]) {
+  position: fixed; z-index: 10010; width: max-content; max-width: min(295px, 86vw);
+  pointer-events: none; font: 13px/1.5 var(--pn-ui, system-ui); color: var(--pn-card, Canvas);
+  background: var(--pn-ink, CanvasText); padding: 10px 13px; border-radius: 10px;
+  overflow-wrap: anywhere; box-sizing: border-box; box-shadow: var(--pn-sh-pop);
+}
+@media (pointer: coarse) { .setting-info { width: 38px; height: 38px; } }
