@@ -157,6 +157,7 @@ function markHintSeen(): void {
 export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
   const { config, spaceId } = props;
   const kind = config.kind;
+  const labelFilters = config.list.tile.anatomy === 'control-card';
   const noun = config.label.toLowerCase();
   const nouns = config.labelPlural.toLowerCase();
   const memoryKey = placeKey(spaceId, kind);
@@ -572,7 +573,13 @@ export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
   const showTail = !impossible && rows.length > 0 && tree.length > 0;
 
   return (
-    <section className={`pl${returning.current ? ' pl--back' : ''}`} aria-label={`${config.labelPlural} list`} data-testid="phone-list" data-kind={kind}>
+    <section
+      className={`pl${returning.current ? ' pl--back' : ''}`}
+      aria-label={`${config.labelPlural} list`}
+      data-testid="phone-list"
+      data-kind={kind}
+      data-labelled={labelFilters || undefined}
+    >
       <header className={`pl-hd${scrolled ? ' pl-hd--sc' : ''}`}>
         <div className="pl-bar">
           <span className="pl-count" data-testid="phone-list-count" aria-live="polite">
@@ -581,13 +588,14 @@ export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
           <button
             ref={tuneRef}
             type="button"
-            className="pl-ib"
+            className={labelFilters ? 'pl-ib pl-ib--labelled' : 'pl-ib'}
             data-testid="phone-list-tune"
             aria-haspopup="dialog"
             aria-label={narrowed ? `Sort and filter, ${labels.length} active` : 'Sort and filter'}
             onClick={() => setSheet('filter')}
           >
             <VectorIcon paths={TUNE_ART} size={18} strokeWidth={1.6} />
+            {labelFilters ? 'Sort and filter' : null}
             {narrowed ? <span className="pl-ib__bd" aria-hidden>{labels.length}</span> : null}
           </button>
           {props.onCreate ? (

@@ -73,7 +73,7 @@ import {
 import { GenericBody, type ArtifactPreviewCommands } from './bodies/GenericBody';
 import { TerminalBody } from './bodies/TerminalBody';
 import { ToolBody } from '../tools/ToolBody';
-import { SubtreeBody } from './bodies/SubtreeBody';
+import { SubtreeBody, type SubtreeBodyProps } from './bodies/SubtreeBody';
 import { TaskDescription } from './bodies/TaskDescription';
 import { RailRelations, relationLinks } from './bodies/RailRelations';
 import { ReaderSurface } from './bodies/ReaderSurface';
@@ -1091,6 +1091,10 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
    */
   const twoColumn =
     config.panel.layout === 'two-column' && props.embeddedChrome != null && tab === 'content';
+  // Phone pages keep their chip editors and staged saves, but put properties
+  // under Details with the other facts instead of above the description.
+  const phonePage = oneSurface && config.panel.layout === 'two-column' && !props.embeddedChrome &&
+    tab === 'content' && !isTombstone && !loading && !error;
   const stripLive = controlsFor(config) && stripHasLiveControl(controlHost, config) && !isTombstone;
   const railStrip =
     twoColumn && stripLive ? (
@@ -1129,6 +1133,11 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
         omitArchive
       />
     ) : null;
+  const controlBand = strip ? (
+    <div className="pn-controls" data-testid="panel-controls">
+      <div className="pn-controls__measure">{strip}</div>
+    </div>
+  ) : null;
 
   /*
    * EMBEDDED: SUPPORTED VERBS ONLY (Spec A §8). The floating group has no room
@@ -1666,12 +1675,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
             ? createPortal(props.sessionContextSurface, embedded.statsSlot)
             : null}
         </>
-      ) : strip ? (
-        <div className="pn-controls" data-testid="panel-controls">
-          {/* The BAND is full-bleed; its contents ride the reading measure. */}
-          <div className="pn-controls__measure">{strip}</div>
-        </div>
-      ) : null}
+      ) : phonePage ? null : controlBand}
 
       {/* The error boundary wraps the BODY only: header, tabs and footer stay
           live so close, expand and Esc keep working through a failed render.
@@ -1852,8 +1856,8 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
                     attachmentSlot={bodyConsumesSlot ? attachmentSlot : null}
                     stripEdgeIds={bodySkipEdgeIds}
                     onSelectTab={selectTab}
-                    twoColumn={twoColumn}
-                    railSlot={railStrip}
+                    subtreeLayout={twoColumn ? 'two-column' : phonePage ? 'phone' : undefined}
+                    railSlot={phonePage ? controlBand : railStrip}
                     railTailSlot={railTail}
                     formsBanner={oneSurface ? formsBanner : null}
                   />
@@ -2144,8 +2148,8 @@ function PanelBody(
     /** The panel's own tab switch, for a body that links to another tab. */
     onSelectTab?: (tab: PanelTab) => void;
     /** The panel's verdict on `panel.layout` for this host and tab. */
-    twoColumn?: boolean;
-    /** The control strip as rail rows, built only for a two-column layout. */
+    subtreeLayout?: SubtreeBodyProps['layout'];
+    /** The phone's chips or the workspace's property rows. */
     railSlot?: ReactNode;
     /** Rail rows after the facts (the relations), two-column only. */
     railTailSlot?: ReactNode;
@@ -2332,7 +2336,7 @@ function PanelBody(
      finished bodies had ZERO importers — the switch was the unowned edit).
      Same law as the terminal arm: ARCHETYPE, a registry field, never kind. */
   if (config.panel.archetype === 'subtree') {
-    const twoColumn = props.twoColumn === true;
+    const twoColumn = props.subtreeLayout === 'two-column';
     return (
       <SubtreeBody
         detail={detail}
@@ -2357,7 +2361,7 @@ function PanelBody(
               : (acceptanceCriteria) => save.edit({ acceptanceCriteria })
         }
         criteriaUnavailableReason={saveRefusal}
-        layout={twoColumn ? 'two-column' : undefined}
+        layout={props.subtreeLayout}
         rail={props.railSlot}
         railTail={props.railTailSlot}
         /* The page reads top to bottom into its conversation; the Messages

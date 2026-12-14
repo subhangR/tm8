@@ -124,6 +124,66 @@ describe('the category tab and the archive chip compose, never contradict', () =
    */
   beforeEach(() => localStorage.clear());
 
+  it('keeps the workspace status names, counts, keyboard selection and filtered results together', () => {
+    const view = render(
+      <EntityListPanel
+        kind="task" rowsFor={rowsFor} ctx={ctx} chrome="toolbar" toolbarInline
+        selectorSlot="host" searchInHost rowLead="icon" selectedId="t-prog-1"
+      />,
+    );
+    const tabs = view.getAllByRole('tab');
+    expect(tabs.map((item) => item.querySelector('.lp__tab-word')?.textContent))
+      .toEqual(getKind('task').list.categories?.map((item) => item.label));
+    expect(tabs.map((item) => item.querySelector('.lp__tab-count')?.textContent)).toEqual(['1', '1', '1', '1']);
+    expect(tabs.map((item) => item.tabIndex)).toEqual([0, -1, -1, -1]);
+    const panel = view.getByRole('tabpanel');
+    expect(tabs[0]!.getAttribute('aria-controls')).toBe(panel.id);
+    fireEvent.keyDown(tabs[0]!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tabs[1]);
+    expect(panel.getAttribute('aria-labelledby')).toBe(tabs[1]!.id);
+    expect(view.getByRole('tab', { selected: true })).toBe(tabs[1]);
+    expect(titles(panel)).toEqual(['Open two']);
+    expect(view.getByText('Open two').getAttribute('aria-current')).toBe('true');
+    fireEvent.keyDown(tabs[1]!, { key: 'End' });
+    expect(document.activeElement).toBe(tabs[3]);
+    fireEvent.keyDown(tabs[3]!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tabs[0]);
+    expect(titles(panel)).toEqual(['Open one']);
+
+    const filters = view.getByRole('button', { name: 'Filters and list settings' });
+    expect(filters.textContent).toBe('Filters');
+    chip(view, 'Include archived');
+    expect(filters.textContent).toBe('Filters1');
+    expect(titles(panel)).toEqual(['Open one', 'Archived and open']);
+    fireEvent.click(view.getByTestId('filter-clear-all'));
+    fireEvent.click(view.getByTestId('filter-done'));
+    expect(titles(panel)).toEqual(['Open one']);
+    expect(filters.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(filters);
+    fireEvent.click(filters);
+    const first = view.getByRole('menu', { name: 'Filters and list settings' }).querySelector('button:enabled')!;
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(first, { key: 'ArrowUp' });
+    const done = view.getByRole('menuitem', { name: 'Done' });
+    expect(document.activeElement).toBe(done);
+    fireEvent.keyDown(done, { key: 'Escape' });
+    expect(document.activeElement).toBe(filters);
+    expect(view.queryByRole('menu', { name: 'Filters and list settings' })).toBeNull();
+  });
+
+  it('keeps empty categories discoverable when all workspace tasks share one status', () => {
+    const view = render(
+      <EntityListPanel
+        kind="task" rowsFor={(filter) => rowsFor(filter).filter((row) => row.id === 't-todo-1')}
+        pageStateOf={(filter) => ({ loading: false, hasMore: false, total: filter.category?.includes('to_do') ? 1 : 0 })}
+        ctx={ctx} chrome="toolbar" toolbarInline
+      />,
+    );
+    expect(view.getByRole('tab', { name: 'Done 0' })).toBeTruthy();
+    fireEvent.click(view.getByTestId('filter-trigger'));
+    expect(view.getByRole('menuitemcheckbox', { name: 'Working' })).toBeTruthy();
+  });
+
   it('the task registry really does declare the four tabs and the archive chip', () => {
     // If either is dropped the composition below stops meaning anything, so
     // the premise is asserted rather than assumed.

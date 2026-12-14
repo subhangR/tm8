@@ -96,6 +96,32 @@
   line-height: 16px;
   text-align: center;
 }
+.pl-ib--labelled {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  width: auto;
+  padding-inline: var(--pn-space-3);
+  background: var(--pn-surface);
+  border-color: var(--pn-line);
+  color: var(--pn-ink);
+  font: 600 var(--pn-fs-sm) var(--pn-ui);
+}
+.pl-ib--labelled .pl-ib__bd {
+  position: static;
+  background: var(--pn-ink);
+  color: var(--pn-card);
+  font-size: var(--pn-fs-label);
+}
+.pl[data-labelled] .pl-count {
+  font-size: var(--pn-fs-sm);
+}
+.pl[data-labelled] :is(.pl-count, .pl-meta, .pl-tm, .pl-endl, .pl-fsum, .pl-empty p, .pl-pr) {
+  color: var(--pn-ink-2);
+}
+.pl[data-labelled] :is(.pl-st, .pl-pr--hot) {
+  color: var(--pn-ink);
+}
 
 .pl-srch {
   display: flex;

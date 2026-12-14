@@ -118,7 +118,7 @@ export function TaskDescription({
       onBlur={onBlur}
     >
       <div className="sb-description__head">
-        <span className="sb-description__label">Description</span>
+        <h2 className="sb-description__label">Description</h2>
         <span className="sb-description__spacer" />
         {writing && !save.unavailable ? (
           <>

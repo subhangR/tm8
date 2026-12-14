@@ -537,18 +537,18 @@
 /* The pinned-only rail's status words sit closer (4px apart, no side pad,
    not 12px + 2px) so they keep fitting in a narrower column before the row
    falls back to marks (Subhang 2026-10-17: "threshold even lower"). */
-.cv2-root .tws-browser .lp__head--stack ~ .lp__tierrow:not([data-marks]) {
+.cv2-root .tws-browser :where(.lp:not([data-labelled])) > .lp__head--stack ~ .lp__tierrow:not([data-marks]) {
   gap: 0;
 }
 /* EVEN SPACING, WITH A DIVIDER (Subhang 2026-10-17: "improve spacing between
    the statuses"). Each status is its own padded segment and a hairline sits
    between neighbours, so "Running 8 | Interrupted 30" reads as separate
    choices rather than one run of words and numbers. */
-.cv2-root .tws-browser .lp__head--stack ~ .lp__tierrow:not([data-marks]) .lp__tab {
+.cv2-root .tws-browser :where(.lp:not([data-labelled])) > .lp__head--stack ~ .lp__tierrow:not([data-marks]) .lp__tab {
   padding: 0 var(--pn-space-2);
   gap: 5px;
 }
-.cv2-root .tws-browser .lp__head--stack ~ .lp__tierrow:not([data-marks]) .lp__tab:first-child {
+.cv2-root .tws-browser :where(.lp:not([data-labelled])) > .lp__head--stack ~ .lp__tierrow:not([data-marks]) .lp__tab:first-child {
   padding-left: 0;
 }
 /* An alerting count (sessions' Interrupted) is WHITE on its red pill in both
@@ -581,7 +581,7 @@
 .cv2-root .tws-browser .lp__tierrow .lp__tab + .lp__tab {
   position: relative;
 }
-.cv2-root .tws-browser .lp__tierrow .lp__tab + .lp__tab::before {
+.cv2-root .tws-browser :where(.lp:not([data-labelled])) > .lp__tierrow .lp__tab + .lp__tab::before {
   content: '';
   position: absolute;
   left: 0;
@@ -1129,4 +1129,122 @@
   outline: 2px solid var(--pn-brand);
   outline-offset: -2px;
   border-radius: 6px;
+}
+
+/* Workflow lists keep the category and count together at every panel width. */
+.cv2-root .tws-browser .lp[data-labelled] .lp__head {
+  margin: var(--pn-space-2) var(--pn-space-3);
+  flex-wrap: wrap;
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__headtitle {
+  font-size: var(--pn-fs-title);
+  letter-spacing: var(--pn-track-tight);
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__funnel {
+  width: auto;
+  height: 32px;
+  padding-inline: var(--pn-space-2);
+  font-size: var(--pn-fs-sm);
+  font-weight: 500;
+  color: var(--pn-ink-2);
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__funnel .lp__chip-count {
+  display: inline-flex;
+  background: var(--pn-ink);
+  color: var(--pn-card);
+  font-size: var(--pn-fs-micro);
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__filtermenu :is(.t-eyebrow, .lp__filtergroup) {
+  color: var(--pn-ink-2);
+  font: 600 var(--pn-fs-sm) / var(--pn-lh-snug) var(--pn-ui);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__filtermenu button:focus-visible {
+  outline: 2px solid var(--pn-brand-2);
+  outline-offset: -2px;
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__tierrow {
+  container: workflow-tabs / inline-size;
+  flex-wrap: wrap;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  gap: var(--pn-space-1);
+  padding: var(--pn-space-1);
+  margin: 0 var(--pn-space-3) var(--pn-space-2);
+  background: var(--pn-hover);
+  border-radius: var(--pn-r-md);
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__tab {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  min-height: 32px;
+  gap: 2px var(--pn-space-1);
+  padding: var(--pn-space-1);
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink-2);
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__tab-count {
+  font-size: var(--pn-fs-label);
+  color: inherit;
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__tab:hover {
+  background: var(--pn-card);
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__tab--active {
+  background: var(--pn-ink);
+  color: var(--pn-card);
+  box-shadow: none;
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__tab:focus-visible {
+  outline: 2px solid var(--pn-brand-2);
+  outline-offset: 1px;
+}
+@container workflow-tabs (max-width: 384px) {
+  .cv2-root .tws-browser .lp[data-labelled] .lp__tab {
+    flex-direction: column;
+    min-height: 44px;
+  }
+}
+@container workflow-tabs (max-width: 264px) {
+  .cv2-root .tws-browser .lp[data-labelled] .lp__tab {
+    flex-direction: row;
+    flex-basis: calc(50% - var(--pn-space-1));
+  }
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__body {
+  padding-inline: var(--pn-space-3);
+}
+.cv2-root .tws-browser .lp[data-labelled] :is(.lp__upcrumb, .lp__time) {
+  color: var(--pn-ink-2);
+  font: 500 var(--pn-fs-micro) / var(--pn-lh-snug) var(--pn-ui);
+}
+.cv2-root .tws-browser .lp[data-labelled] .lp__upcrumb {
+  min-height: 24px;
+}
+.cv2-root .tws-browser .lp[data-labelled] .pn-tt {
+  border-radius: var(--pn-r-md);
+}
+.cv2-root .tws-browser .lp[data-labelled] .pn-tt__main {
+  min-height: 38px;
+  padding-inline-start: var(--pn-space-2);
+}
+.cv2-root .tws-browser .lp[data-labelled] .pn-tt__badges {
+  padding-inline-start: calc(18px + 2 * var(--pn-space-2));
+}
+.cv2-root .tws-browser .lp[data-labelled] .pn-tt__title {
+  font-size: var(--pn-fs-sm);
+}
+.cv2-root .tws-browser .lp[data-labelled] .pn-tt--active {
+  box-shadow: inset 3px 0 var(--pn-brand-2);
+}
+.cv2-root .tws-browser .lp[data-labelled] .pn-tt--active:not(.pn-tt--attention),
+.cv2-root .tws-browser .lp[data-labelled] .pn-tt--active .pn-tt__actions {
+  background: var(--pn-active);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv2-root .tws-browser .lp[data-labelled] .pn-tt {
+    transition: none;
+  }
 }

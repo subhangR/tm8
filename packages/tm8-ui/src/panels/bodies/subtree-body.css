@@ -140,17 +140,17 @@
    where T0-4 puts a section's action. */
 .cv2-root .sb-description__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-.cv2-root .sb-description__label {
-  font-family: var(--pn-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: var(--pn-track-mega);
-  text-transform: uppercase;
-  color: var(--pn-ink-4);
+.cv2-root .sb-description__label,
+.cv2-root .sb-activity__label {
+  margin: 0;
+  font: 600 var(--pn-fs-title) / var(--pn-lh-snug) var(--pn-ui);
+  letter-spacing: var(--pn-track-tight);
+  color: var(--pn-ink);
 }
 .cv2-root .sb-description__input {
   display: block;
@@ -190,12 +190,9 @@
   border: 0;
   background: transparent;
   padding: 0;
-  font-family: var(--pn-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: var(--pn-track-mega);
-  text-transform: uppercase;
-  color: var(--pn-ink-4);
+  min-height: 28px;
+  font: 600 var(--pn-fs-sm) var(--pn-ui);
+  color: var(--pn-ink-2);
   cursor: pointer;
 }
 .cv2-root .sb-description__stance:hover {
@@ -539,30 +536,130 @@
   color: var(--pn-block);
 }
 
-/* ==========================================================================
-   THE TASK PAGE (`panel.layout: 'two-column'`, task 01a1163a; one column
-   since task 01a15e22).
-
-   One column, FLUSH LEFT and the full width of the pane (Subhang: the page
-   reads from the same left edge as the title above it; 2026-10-21: the rail
-   "is taking up the space" the messages need). The properties sit folded in
-   a `Details` row at the top.
-   ========================================================================== */
-.cv2-root .sb-body--two-column {
+/* Task pages share the same reading order and neutral writing surfaces. */
+.cv2-root .sb-body[data-layout] {
+  --sb-group: color-mix(in srgb, var(--pn-ink) 5%, var(--pn-card));
   padding: var(--pn-space-4) var(--pn-space-6) var(--pn-space-8);
+}
+.cv2-root .tws-entity-host:has(.sb-body--two-column) .pn-embedded-title {
+  font-size: var(--pn-fs-h3);
+  letter-spacing: var(--pn-track-tight);
+}
+.cv2-root .tws-entity-host:has(.sb-body--two-column) .pn-embedded-title--live:focus {
+  border-color: var(--pn-brand-2);
 }
 .cv2-root .sb-layout {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: var(--pn-space-4);
 }
-/* Sections sit closer than the old rail page had them: an empty or folded
-   section is one hairline row, not a row and a 20px gutter. */
 .cv2-root .sb-main {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: var(--pn-space-1);
+}
+.cv2-root .sb-path {
+  display: flex;
   gap: var(--pn-space-3);
+  color: var(--pn-ink-2);
+  font-size: var(--pn-fs-sm);
+  margin-bottom: var(--pn-space-3);
+}
+.cv2-root .sb-main > .sb-description {
+  margin-bottom: var(--pn-space-2);
+}
+.cv2-root .sb-body .sb-main > .pn-emptytoggle {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+.cv2-root .sb-body[data-layout] .pn-fold__caret {
+  font-size: var(--pn-fs-body);
+}
+.cv2-root .sb-main > .pn-fold > .pn-fold__head,
+.cv2-root .sb-main > .pn-emptytoggle,
+.cv2-root .sb-details__head {
+  min-height: 36px;
+  padding: var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  font: 500 var(--pn-fs-body) / var(--pn-lh-snug) var(--pn-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--pn-ink-2);
+}
+.cv2-root .sb-main > .pn-fold > .pn-fold__head:hover,
+.cv2-root .sb-main > .pn-emptytoggle:hover,
+.cv2-root .sb-details__head:hover {
+  background: var(--sb-group);
+  color: var(--pn-ink);
+}
+.cv2-root .sb-main > .pn-fold .pn-fold__count {
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-2);
+  background: var(--sb-group);
+}
+.cv2-root .sb-main > .pn-fold[data-fold='acceptance'] > .pn-fold__head {
+  font-size: var(--pn-fs-title);
+  font-weight: 600;
+  color: var(--pn-ink);
+}
+.cv2-root .sb-main .pn-fold[data-fold='acceptance'] > .pn-fold__body,
+.cv2-root .sb-main .sb-description > .pn-prose,
+.cv2-root .sb-main .sb-description__input,
+.cv2-root .sb-main .sb-description .de-rich__doc,
+.cv2-root .sb-main .sb-description .de-source__area {
+  background: var(--sb-group);
+  border-radius: var(--pn-r-lg);
+  padding: var(--pn-space-3) var(--pn-space-4);
+  color: var(--pn-ink);
+  overflow-wrap: anywhere;
+}
+.cv2-root .sb-main .sb-description > .pn-prose,
+.cv2-root .sb-main .sb-description .de-rich__doc {
+  font: 400 var(--pn-fs-body) / 1.6 var(--pn-ui);
+}
+.cv2-root .sb-main .de-rich__doc > :first-child {
+  margin-block-start: 0;
+}
+.cv2-root .sb-main .de-rich__doc > :last-child {
+  margin-block-end: 0;
+}
+.cv2-root .sb-main .pn-fold[data-fold='acceptance'] > .pn-fold__body {
+  padding-block: var(--pn-space-1);
+  margin-bottom: var(--pn-space-2);
+}
+.cv2-root .sb-main .sb-criterion {
+  font-size: var(--pn-fs-body);
+  line-height: var(--pn-lh-body);
+  border-bottom-color: var(--pn-line-2);
+}
+.cv2-root .sb-main .sb-criterion__text--done,
+.cv2-root .sb-main .pn-fold[data-fold='acceptance'] .pn-section__empty,
+.cv2-root .sb-main .sb-criterion__input::placeholder,
+.cv2-root .sb-main .sb-criterion__plus,
+.cv2-root .sb-main .de-rich__doc p.is-editor-empty:first-child::before {
+  color: var(--pn-ink-2);
+}
+.cv2-root .sb-main :is(.de-rich__doc, .sb-criterion__input, .sb-criterion__tool, .sb-description__input):focus-visible {
+  outline: 2px solid var(--pn-brand-2);
+  outline-offset: 1px;
+}
+.cv2-root .sb-main .pn-fold__body > .pn-task-access {
+  padding: var(--pn-space-3) var(--pn-space-4);
+  border: 0;
+  background: var(--sb-group);
+  border-radius: var(--pn-r-lg);
+  font-size: var(--pn-fs-sm);
+}
+.cv2-root .sb-main .pn-task-access__head > h3 {
+  display: none;
+}
+.cv2-root .sb-main .pn-task-access__note,
+.cv2-root .sb-main .pn-task-access dt {
+  color: var(--pn-ink-2);
 }
 
 /* --- the Details row ------------------------------------------------------ */
@@ -573,21 +670,13 @@
 }
 .cv2-root .sb-details__head {
   appearance: none;
-  border: 0;
   background: transparent;
   display: flex;
   align-items: center;
   gap: var(--pn-space-2);
   min-width: 0;
-  padding: var(--pn-space-2) 0;
-  font-family: var(--pn-ui);
-  font-size: 12px;
-  color: var(--pn-ink-3);
   text-align: left;
   cursor: pointer;
-}
-.cv2-root .sb-details__head:hover {
-  color: var(--pn-ink-2);
 }
 .cv2-root .sb-details__head:focus-visible {
   outline: 2px solid var(--pn-brand);
@@ -601,6 +690,7 @@
 }
 .cv2-root .sb-details__summary {
   min-width: 0;
+  font-size: var(--pn-fs-sm);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -679,7 +769,7 @@
 }
 
 @container panel (max-width: 760px) {
-  .cv2-root .sb-body--two-column {
+  .cv2-root .sb-body[data-layout] {
     padding: var(--pn-space-4);
   }
   .cv2-root .sb-rail {
@@ -689,14 +779,61 @@
     flex-basis: 100%;
   }
 }
+.cv2-root[data-shell='mobile'] .sb-rail .pn-controls {
+  background: none;
+  border: 0;
+}
+.cv2-root[data-shell='mobile'] .sb-rail .pn-controls .lp__rowdetail--chips {
+  padding-inline: 0;
+}
+.cv2-root[data-shell='mobile'] .sb-main :is(.sb-details__head, .pn-fold__head, .pn-emptytoggle, .pn-task-access__refresh, .pn-task-access__link) {
+  min-height: var(--mobile-touch-min);
+}
+.cv2-root[data-shell='mobile'] .sb-main .sb-description__input {
+  font-size: 16px;
+}
+/* Keep the input's full touch target. The check itself sits on the text grid. */
+@media (forced-colors: none) {
+  .cv2-root[data-shell='mobile'] .sb-main .sb-criterion__box {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    border-radius: var(--pn-r-sm);
+  }
+  .cv2-root[data-shell='mobile'] .sb-main .sb-criterion__box::before {
+    content: '';
+    grid-area: 1 / 1;
+    width: 20px;
+    height: 20px;
+    border-radius: var(--pn-r-xs);
+    border: 1px solid var(--pn-ink-2);
+    background: var(--pn-card);
+  }
+  .cv2-root[data-shell='mobile'] .sb-main .sb-criterion__box:checked::before {
+    border-color: var(--pn-ink);
+    background: var(--pn-ink);
+  }
+  .cv2-root[data-shell='mobile'] .sb-main .sb-criterion__box:checked::after {
+    content: '';
+    grid-area: 1 / 1;
+    width: 6px;
+    height: 11px;
+    border: solid var(--pn-card);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+}
 
 /* --- the checklist, written in place ------------------------------------- */
-.cv2-root .sb-criterion--authoring,
-.cv2-root .sb-criterion--add {
-  font-size: 13px;
+.cv2-root .sb-criterion--authoring .sb-criterion__box,
+.cv2-root .sb-criterion__plus {
+  width: 18px;
+  height: 18px;
 }
 .cv2-root .sb-criterion__input {
-  flex: 1 1 auto;
+  flex: 1 1 0;
+  field-sizing: content;
+  resize: none;
   min-width: 0;
   padding: 2px 4px;
   border: 1px solid transparent;
@@ -710,14 +847,10 @@
   border-color: var(--pn-line);
   background: var(--pn-card);
 }
-.cv2-root .sb-criterion__input.sb-criterion__text--done {
-  color: var(--pn-ink-3);
-}
 .cv2-root .sb-criterion__plus {
   flex: none;
-  width: 12px;
   text-align: center;
-  color: var(--pn-ink-4);
+  line-height: 18px;
 }
 /* The move and remove tools are there for the row in hand: shown on hover or
    when focus is inside the row, and always reachable by Tab. */
@@ -737,29 +870,29 @@
 .cv2-root .sb-criterion__tool {
   appearance: none;
   border: 0;
-  padding: 0 4px;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: var(--pn-r-xs);
   background: transparent;
   font: inherit;
-  font-size: 12px;
-  color: var(--pn-ink-3);
+  font-size: var(--pn-fs-body);
+  color: var(--pn-ink-2);
   cursor: pointer;
 }
 .cv2-root .sb-criterion__tool:hover:not(:disabled) {
   color: var(--pn-ink);
+  background: var(--pn-card);
 }
 .cv2-root .sb-criterion__tool:disabled {
   color: var(--pn-ink-4);
   cursor: default;
 }
 
-/* ---------------------------------------------------------------------------
-   THE PAGE'S RICH DESCRIPTION (task 01a1163a PR2, mockup r6). One editor,
-   always mounted, on the page itself: no card, no inner scroll — the text
-   grows the page, and the writing gets room before anything else does.
-   --------------------------------------------------------------------------- */
+/* Keep a one-line description compact. The editor grows with its contents. */
 .cv2-root .sb-description--rich .sb-description__head {
   justify-content: flex-start;
-  min-height: 22px;
+  min-height: 28px;
 }
 .cv2-root .sb-description__spacer {
   flex: 1;
@@ -771,10 +904,7 @@
   overflow: visible;
 }
 .cv2-root .sb-description--rich .de-rich__doc {
-  min-height: 160px;
-  padding: 4px 0;
-  font-size: 14.5px;
-  line-height: 1.6;
+  min-height: 52px;
 }
 .cv2-root .sb-description__note {
   margin: 0;
@@ -904,15 +1034,6 @@
   gap: var(--pn-space-2);
   padding-top: var(--pn-space-4);
   border-top: 1px solid var(--pn-x-hairline-soft);
-}
-.cv2-root .sb-activity__label {
-  margin: 0;
-  font-family: var(--pn-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: var(--pn-track-mega);
-  text-transform: uppercase;
-  color: var(--pn-ink-4);
 }
 .cv2-root .sb-activity__surface {
   display: flex;
