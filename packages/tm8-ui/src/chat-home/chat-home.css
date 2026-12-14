@@ -2689,7 +2689,8 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 .tch-slider__label[aria-pressed='true'] { background: var(--pn-active); color: var(--pn-ink); font-weight: 600; }
 .tch-effort[aria-disabled='true'] .tch-slider,
 .tch-slider__label:disabled { cursor: not-allowed; opacity: 0.65; }
-.tch-popmenu--sheet .tch-modelmenu__search input { font-size: 16px; }
+/* Honor larger text settings and keep the iOS focus zoom floor. */
+.tch-popmenu--sheet .tch-modelmenu__search input { font-size: max(16px, var(--pn-fs-body)); }
 .tch-popmenu--sheet .tch-modelrow,
 .tch-popmenu--sheet .tch-slider__label { min-height: var(--mobile-touch-min); }
 
