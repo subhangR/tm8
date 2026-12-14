@@ -559,8 +559,9 @@
     max-height: 22vh;
   }
   .fx-h { margin: 0 6px 0 0; font-size: 16px; }
-  .fx-root-list { flex: 1; min-width: 0; flex-direction: row; overflow-x: auto; }
-  .fx-root-btn { white-space: nowrap; }
+  .fx-root-list { flex: 1; min-width: 0; flex-direction: row; flex-wrap: wrap; }
+  .fx-root-list li { min-width: 0; max-width: 100%; }
+  .fx-root-btn { white-space: normal; overflow-wrap: anywhere; }
   .fx-roots .fx-note { flex-basis: 100%; margin: 0; }
   .fx-main { grid-area: 2 / 1 / -1 / -1; padding: 12px; gap: 12px; }
   .fx-options { padding-top: 12px; }

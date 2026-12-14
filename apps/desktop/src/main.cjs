@@ -23,7 +23,7 @@
 
 const { app, BrowserWindow, shell, dialog } = require('electron');
 const { fork } = require('node:child_process');
-const { existsSync } = require('node:fs');
+const { existsSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
 
 const PG_VERSION = '18.6.0';
@@ -42,8 +42,9 @@ const SHUTDOWN_GRACE_MS = 5_000;
 // New installations use the new display name as their profile directory.
 app.setName('sadhan');
 const legacyProfile = path.join(app.getPath('appData'), 'tm8');
-const profile = path.join(app.getPath('appData'), app.getName());
-app.setPath('userData', existsSync(legacyProfile) ? legacyProfile : profile);
+const profile = existsSync(legacyProfile) ? legacyProfile : path.join(app.getPath('appData'), app.getName());
+mkdirSync(profile, { recursive: true });
+app.setPath('userData', profile);
 
 /** @type {import('electron').BrowserWindow | null} */
 let win = null;

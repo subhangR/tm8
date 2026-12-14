@@ -79,7 +79,7 @@ const ledgerRows = (bodies: Record<string, string>): string =>
 function healthyIo(overrides: Partial<DoctorIo> = {}): DoctorIo {
   const base: DoctorIo = {
     which: async (bin) =>
-      ({ claude: '/usr/local/bin/claude', codex: '/usr/local/bin/codex', psql: '/usr/bin/psql', git: '/usr/bin/git' })[
+      ({ agy: '/usr/local/bin/agy', claude: '/usr/local/bin/claude', codex: '/usr/local/bin/codex', psql: '/usr/bin/psql', git: '/usr/bin/git' })[
         bin
       ] ?? null,
     exec: async (bin, args, opts) => {
@@ -230,6 +230,7 @@ describe('a healthy environment', () => {
     const names = report.checks.map((c) => c.name);
     expect(names).toEqual(
       expect.arrayContaining([
+        'agent-cli:antigravity',
         'agent-cli:claude-code',
         'agent-cli:codex',
         'postgres',
@@ -342,7 +343,7 @@ describe('doctor never mutates anything', () => {
 
   it('never invokes an agent CLI to ask whether it is logged in', async () => {
     await checkAgentClis({ io: healthyIo(), ctx: ctx() });
-    expect(execCalls.filter((c) => /claude|codex/.test(c.bin))).toEqual([]);
+    expect(execCalls.filter((c) => /claude|codex|agy/.test(c.bin))).toEqual([]);
   });
 
   it('never prints a secret out of a credential file', async () => {
@@ -356,7 +357,14 @@ describe('doctor never mutates anything', () => {
 
 describe('agent CLIs — the exit-127 outage', () => {
   it('derives the tool set from the contract catalog, not a hardcoded list', () => {
-    expect(spawnableAgentTools()).toEqual(['claude-code', 'codex']);
+    expect(spawnableAgentTools()).toEqual(['antigravity', 'claude-code', 'codex']);
+  });
+
+  it('checks agy and leaves Google sign-in to the member profile', async () => {
+    const result = await checkAgentClis({ io: healthyIo(), ctx: ctx() });
+    const agy = only(result, 'agent-cli:antigravity');
+    expect(agy.detail).toContain('/usr/local/bin/agy');
+    expect(agy.detail).toContain('Settings → Agent logins');
   });
 
   it('names exit 127 AND the boot-settlement message the user actually saw', async () => {

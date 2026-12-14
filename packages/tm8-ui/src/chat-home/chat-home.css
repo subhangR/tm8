@@ -2411,6 +2411,7 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
   text-align: center;
 }
 .tch-popmenu {
+  box-sizing: border-box;
   overflow-y: auto;
   padding: 6px;
   border: 1px solid var(--pn-line-2);
@@ -3276,4 +3277,19 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
   border-radius: 17px 17px 5px 17px;
   background: color-mix(in srgb, var(--pn-ink) 7%, var(--pn-surface));
   color: var(--pn-ink);
+}
+
+/* Keep the two primary choices legible in a narrow footer. The full role,
+   assigned teammate, and effort remain in their accessible pickers. */
+.cv2-root[data-shell='mobile'] .ri-card__foot .tch-pop__runsas,
+.cv2-root[data-shell='mobile'] .ri-card__foot .tch-pop__sub { display: none; }
+.cv2-root[data-shell='mobile'] .tch-picks .tch-pop__trigger {
+  max-width: 124px;
+  padding-inline: 8px;
+}
+.cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model {
+  max-width: 136px;
+}
+@media (max-width: 365px) {
+  .cv2-root[data-shell='mobile'] .tch-picks .tch-pop__trigger { max-width: 88px; }
 }

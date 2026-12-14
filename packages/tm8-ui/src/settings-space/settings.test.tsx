@@ -365,7 +365,7 @@ describe('T2-1a — the settings shell has no dead nav row', () => {
     render(<SettingsShell port={fakePort()} />);
     await screen.findByText(/^Settings for /);
     fireEvent.click(screen.getByRole('button', { name: 'Linked projects' }));
-    expect(screen.getByTestId('section-absent').textContent).toMatch(/not mounted|another module/i);
+    expect(screen.getByTestId('section-absent').textContent).toMatch(/unavailable here/i);
   });
 
   it('an injected section body wins over the placeholder', async () => {

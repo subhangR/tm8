@@ -1228,3 +1228,30 @@
     color: var(--pn-card);
   }
 }
+
+/* The browser-specific model list, people and permissions share a reading width. */
+.set-models__custom {
+  border: 1px solid var(--pn-line);
+  border-radius: 12px;
+  margin: 18px 0;
+  padding: 14px 16px;
+}
+.set-models__custom > summary { cursor: pointer; font-weight: 600; color: var(--pn-info); }
+.set-root :is(.set-models__group, .set-models__scope, .set-members__table) {
+  border-radius: 14px;
+  border-color: var(--pn-line);
+}
+.set-root .set-members__table { width: min(100%, 920px); margin-inline: auto; }
+.set-root :is(.set-models__group-head .set-eyebrow, .set-members__head, .set-eyebrow) {
+  font: 600 12px/1.45 var(--pn-ui);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.set-root :is(.set-field, .set-chip, .set-ghost, .set-add) {
+  font-family: var(--pn-ui);
+  border-radius: 8px;
+}
+.set-root :is(.set-field, .set-chip, .set-ghost, .set-add):focus-visible {
+  outline: 2px solid var(--pn-info);
+  outline-offset: 2px;
+}

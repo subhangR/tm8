@@ -100,7 +100,7 @@ const NOW = '2026-07-28T10:40:00.000Z';
 export const FIXTURE_SLACK_ACCOUNT: SlackAccount = {
   teamId: 'T024ACME', teamName: 'Acme', url: 'https://acme.enterprise.slack.com/',
   enterpriseId: 'E024ACME', enterpriseName: 'Acme Corp', isEnterpriseInstall: true,
-  botUserId: 'U07TM8BOT', botId: 'B07TM8BOT', botName: 'tm8',
+  botUserId: 'U07TM8BOT', botId: 'B07TM8BOT', botName: 'sadhan',
   scopes: [...SLACK_MANIFEST_BOT_SCOPES],
 };
 

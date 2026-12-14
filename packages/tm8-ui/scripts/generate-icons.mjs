@@ -11,7 +11,7 @@ const ui = fileURLToPath(new URL('../', import.meta.url));
 const desktop = join(ui, '../../apps/desktop/build');
 const svg = await readFile(join(ui, 'public/sadhan.svg'), 'utf8');
 const color = svg.match(/<rect .*?fill="([^"]+)"/)[1];
-const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL});
+const browser = await chromium.launch({channel: process.env.CHROME_CHANNEL, args: ['--disable-gpu']});
 const temp = await mkdtemp(join(tmpdir(), 'sadhan-icons-'));
 const check = process.argv.includes('--check');
 async function emit(file, bytes) {
@@ -21,10 +21,24 @@ async function emit(file, bytes) {
 try {
   const page = await browser.newPage();
   async function render(size, inset = 0, opaque = false) {
-    await page.setViewportSize({width: size, height: size});
-    await page.setContent('<style>body{margin:0;background:' + (opaque ? color : 'transparent') +
-      '}svg{position:absolute;inset:' + inset + '%;width:' + (100 - 2 * inset) + '%}</style>' + svg);
-    return page.screenshot({omitBackground: true});
+    // A canvas at the exact output size avoids fractional viewport layout
+    // and platform-dependent screenshot compositing in generated files.
+    const png = await page.evaluate(async ({ size, inset, opaque, color, svg }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const context = canvas.getContext('2d');
+      if (opaque) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, size, size);
+      }
+      const icon = new Image(size, size);
+      icon.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+      await icon.decode();
+      const margin = Math.round(size * inset / 100);
+      context.drawImage(icon, margin, margin, size - 2 * margin, size - 2 * margin);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }, { size, inset, opaque, color, svg });
+    return Buffer.from(png, 'base64');
   }
   for (const [name, size, inset] of [
     ['icon-192', 192, 0], ['icon-512', 512, 0],

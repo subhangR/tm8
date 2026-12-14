@@ -45,9 +45,7 @@ export function CredentialsSection({
   serviceKeysPort,
   sharePort,
 }: CredentialsSectionProps) {
-  /* Observe the same read the shared block performs. This avoids a second
-     credentials.status request while allowing Settings to add its frame-level
-     empty state and connection-health summary. */
+  // Forward the shared block's read to the shell without probing logins twice.
   const observedPort = useMemo<CredentialsPort>(() => ({
     async load() {
       const value = await port.load();

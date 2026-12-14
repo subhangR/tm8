@@ -3662,7 +3662,7 @@ export class SpawnService {
           if (action.reason === 'opted_out') {
             this.loud(
               `session ${sessionId} is waiting at Claude Code's workspace-trust prompt and ` +
-                `TM8_AUTO_TRUST_WORKSPACE=false, so tm8 will not answer it — a person must, in its terminal.`,
+                `TM8_AUTO_TRUST_WORKSPACE=false, so sadhan will not answer it — a person must, in its terminal.`,
             );
           }
           return;

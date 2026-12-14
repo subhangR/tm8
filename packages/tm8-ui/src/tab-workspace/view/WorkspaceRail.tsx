@@ -255,8 +255,7 @@ export function WorkspaceRail() {
         )}
       </div>
       <hr className="tws-rail-rule" />
-      {/* THE THREE (Subhang, 2026-10-07): Needs you, you, expand. The avatar
-          opens the account card beside the rail; the rail never swaps. */}
+      {/* Keep Settings and account controls visible when the list scrolls. */}
       <div className="tws-rail-bottom" role="group" aria-label="Rail controls">
         <RailAttention expanded={expanded} />
         <RailSettings expanded={expanded} />

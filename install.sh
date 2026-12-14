@@ -1041,7 +1041,7 @@ check_agent_cli() {
     fi
   fi
   if (( ! found )); then
-    warn "no agent CLI (claude or codex) on $user's PATH — tm8 will install fine but cannot run an agent"
+    warn "no agent CLI (claude or codex) on $user's PATH — sadhan will install fine but cannot run an agent"
     info "on the node's own login, sessions are refused until one is installed and logged in as $user"
     info "(members can still launch on their own or a space credential). Install and log in:"
     printf '        npm i -g @anthropic-ai/claude-code && %sclaude auth login\n' "$prefix"
@@ -1851,7 +1851,7 @@ elif (( DO_START )); then
   # all. scripts/dev.mjs runs both and reloads them; it reads .env.<slot>.local
   # itself, so the env file does not need sourcing first.
   if [[ -n "$TM8_ENV_VITE_PORT" && -f "$TM8_ENV_CHECKOUT/scripts/dev.mjs" && "$LAYOUT" == user ]]; then
-    info "starting tm8 — server on $TM8_ENV_SERVER_PORT, UI on $TM8_ENV_VITE_PORT (Ctrl-C stops both)"
+    info "starting sadhan — server on $TM8_ENV_SERVER_PORT, UI on $TM8_ENV_VITE_PORT (Ctrl-C stops both)"
     cd "$TM8_ENV_CHECKOUT"
     exec "${clean[@]}" TM8_ENV="$SLOT" "$NODE_BIN" scripts/dev.mjs
   fi

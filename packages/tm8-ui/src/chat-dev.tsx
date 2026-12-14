@@ -21,6 +21,7 @@ import './mobile/mobile-chrome.css';
 import './mobile/mobile-noscroll.css';
 import './chat-home/chat-home.css';
 import type { EntityId } from '@tm8/contract';
+import { modelCatalog } from './domain/model-catalog';
 import { ChatHomeScreen } from './chat-home/ChatHomeScreen';
 import { MobileSurfaceProvider } from './mobile';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './chat-home/fixtures';
@@ -82,7 +83,8 @@ const DEV_JEV: ChatJevPort = {
  * misbehaves once its content EXCEEDS it. The 3-turn fixture fits inside a
  * 844px phone, so every scroll defect is invisible at the default length.
  */
-const MODELS: ChatModelOption[] = [
+// ?catalog=1 exercises the real model picker with the isolated fixture port.
+const MODELS: ChatModelOption[] = new URLSearchParams(location.search).has('catalog') ? modelCatalog('chat-dev') : [
   { model: 'claude-sonnet-4-5', label: 'Sonnet 4.5', provider: 'Anthropic', agentTool: 'claude-code', efforts: ['low', 'medium', 'high', 'max'] },
   { model: 'claude-opus-5', label: 'Claude Opus 5', provider: 'Anthropic', agentTool: 'claude-code', efforts: ['low', 'medium', 'high', 'max'] },
   { model: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5', provider: 'Anthropic', agentTool: 'claude-code', efforts: ['low', 'medium', 'high', 'max'] },

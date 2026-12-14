@@ -1573,18 +1573,24 @@ export function ChatHomeScreen({
     (selectedRootId === null ? undefined : modelOverrides[selectedRootId])
     ?? activeConfig?.model
     ?? modelId;
-  /*
-   * G13 — a CODEX lane gets no tm8 connectors yet.
-   *
-   * Read off the catalog entry for the model this thread actually runs, not
-   * off the model id's spelling: `agentTool` is the catalog's own field and a
-   * provider can add a model tomorrow whose name says nothing about which
-   * harness runs it. A model the catalog does not list yet is NOT treated as
-   * Codex — an unknown tool is unknown, and silently refusing connectors would
-   * be the wrong way round for a Claude lane whose entry had not loaded.
-   */
-  const shownCredential = (selectedRootId ? credentialOverrides[selectedRootId] : undefined)
+  /* The catalog entry for the model the CHIP is showing, which since 276 is not
+     always the pending new-chat pick. `selectedModel` stays what it was — the
+     start path's pick — because that is the model `chat.start` is about to be
+     sent; this one is what the popover is describing. */
+  const shownModel = useMemo(
+    () => models.find((model) => model.model === shownModelId) ?? null,
+    [shownModelId, models],
+  );
+  const shownProvider = chatCredentialProviderForModel(shownModelId)
+    ?? shownModel?.provider.toLowerCase();
+  const personalOnly = ['moonshot', 'kimi', 'grok', 'groq', 'antigravity'].includes(shownProvider ?? '');
+  const selectedCredential = (selectedRootId ? credentialOverrides[selectedRootId] : undefined)
     ?? activeConfig?.credentialSelection ?? newCredential;
+  // While a model switch settles, never display the old server or space login
+  // alongside a model that only accepts this member's provider account.
+  const shownCredential: ChatCredentialSelection = personalOnly
+    && (selectedCredential.source === 'node' || selectedCredential.source === 'space')
+    ? { source: 'auto' } : selectedCredential;
   useEffect(() => {
     if (!selectedRootId || !activeConfig?.credentialSelection) return;
     const override = credentialOverrides[selectedRootId];
@@ -1755,15 +1761,6 @@ export function ChatHomeScreen({
         }, ...base]
       : base;
   }, [roster.options, activeConfig]);
-  /* The coordinator may use either installed chat harness. */
-  /* The catalog entry for the model the CHIP is showing, which since 276 is not
-     always the pending new-chat pick. `selectedModel` stays what it was — the
-     start path's pick — because that is the model `chat.start` is about to be
-     sent; this one is what the popover is describing. */
-  const shownModel = useMemo(
-    () => models.find((model) => model.model === shownModelId) ?? null,
-    [shownModelId, models],
-  );
   const modelChoices = useMemo(() => {
     const base = coordinatorModelChoices(models);
     return activeConfig && !base.some((option) => option.id === activeConfig.model)
@@ -2871,7 +2868,7 @@ export function ChatHomeScreen({
                   (D26). Empty only for a chat being born, whose stand-in has no
                   title yet (D22 §4). */}
               <strong>{openDetail?.summary.title ?? selectedRow?.title ?? (selectedRootId === null ? 'New conversation' : '')}</strong>
-              <span>{activeConfig ? `with ${activeConfig.teammateLabel}` : 'Work with your graph from one place'}</span>
+              {activeConfig && <span>with {activeConfig.teammateLabel}</span>}
             </div>
             {/* THE `about` RELATION, where the conversation is (Wave 2).
 
@@ -3281,7 +3278,7 @@ export function ChatHomeScreen({
                     <ChatCredentialPicker port={port} spaceId={spaceId} model={shownModelId} value={shownCredential}
                       onChange={chooseCredential}
                       disabled={configSaving || credentialsSaving || (pinned && (!selectedRootId || !port.setCredentials))}
-                      backendKeyOnly={['moonshot', 'kimi', 'grok', 'antigravity'].includes(shownModel?.provider.toLowerCase() ?? '')}
+                      backendKeyOnly={personalOnly}
                       inline />
                   </>}
                   options={

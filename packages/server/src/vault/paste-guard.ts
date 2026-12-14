@@ -269,7 +269,7 @@ export function createPasteGuard(options: PasteGuardOptions): PasteGuard {
       return `That message looked like it held a secret (${labelsOf(kinds)}). tm8 removed it before storing the message, `
         + 'and the vault never stores a secret sent in chat. The message is still in this chat and with the chat provider, so '
         + `treat the secret as exposed: ${options.vaultAvailable
-          ? 'rotate it at the source, then add the new value in tm8 under Settings → Secure vault.'
+          ? 'rotate it at the source, then add the new value in sadhan under Settings → Secure vault.'
           : 'rotate it at the source, and keep the new value out of chat.'}`;
     },
   };

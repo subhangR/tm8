@@ -86,13 +86,24 @@ export function ModelsSection({ nodeKey, heading }: ModelsSectionProps) {
    */
   const groups = useMemo(() => {
     const known = new Set<string>(KNOWN_AGENT_TOOLS);
+    // A model may use another vendor's CLI as transport. Name its actual
+    // inference service in the list so members know which login it uses.
+    const services = [
+      { provider: 'grok', label: 'Grok · xAI' },
+      { provider: 'moonshot', label: 'Kimi · Moonshot AI' },
+    ];
+    const separate = (entry: CatalogModel) => entry.builtIn && services.some((s) => s.provider === entry.provider);
     const out: { tool: string; label: string; rows: CatalogModel[]; unknown: boolean }[] =
       KNOWN_AGENT_TOOLS.map((tool) => ({
         tool,
         label: agentTool(tool)?.label ?? tool,
-        rows: all.filter((entry) => entry.agentTool === tool),
+        rows: all.filter((entry) => entry.agentTool === tool && !separate(entry)),
         unknown: false,
       }));
+    for (const { provider, label } of services) {
+      const rows = all.filter((entry) => entry.builtIn && entry.provider === provider);
+      if (rows.length) out.push({ tool: provider, label, rows, unknown: false });
+    }
     const seen = new Set<string>();
     for (const entry of all) {
       if (known.has(entry.agentTool) || seen.has(entry.agentTool)) continue;
@@ -155,9 +166,7 @@ export function ModelsSection({ nodeKey, heading }: ModelsSectionProps) {
       <div className="set-models__scope" data-testid="models-scope">
         <span className="set-models__scope-head">Stored in this browser</span>
         <p className="set-models__scope-body">
-          These models are stored in THIS BROWSER. They change what the launch picker offers here —
-          they are not shared with your teammates, your other devices, or the CLI, and clearing site
-          data removes them. The built-in list ships with the node.
+          Custom models and edits are not shared. Clearing site data removes your changes.
         </p>
         <div className="set-models__node" data-testid="models-node">
           <span>catalog for node</span>
@@ -181,7 +190,10 @@ export function ModelsSection({ nodeKey, heading }: ModelsSectionProps) {
         </p>
       ) : null}
 
-      <AddModelForm onAdd={(input) => act(addCustomModel(nodeKey, input))} />
+      <details className="set-models__custom">
+        <summary>Add a custom model</summary>
+        <AddModelForm onAdd={(input) => act(addCustomModel(nodeKey, input))} />
+      </details>
 
       {all.length === 0 ? (
         <SectionAbsent

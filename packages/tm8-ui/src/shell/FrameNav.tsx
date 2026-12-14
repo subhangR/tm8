@@ -56,13 +56,19 @@ function matches(item: FrameNavItem, q: string): boolean {
 export function FrameNav({ label, variant, groups, current, onSelect, filterPlaceholder = 'Filter', head, empty }: FrameNavProps) {
   const [query, setQuery] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
+  const scopes = variant === 'settings' ? groups.filter((group) => group.label && group.items.length) : [];
+  const [browsing, setBrowsing] = useState<{ page: string | null; scope: string } | null>(null);
+  const selected = scopes.find((group) => group.items.some((item) => item.key === current));
+  const active = (browsing?.page === current && scopes.find((group) => group.id === browsing.scope))
+    || selected || scopes[0];
   const q = query.trim().toLowerCase();
   const shown = useMemo(
     () =>
       groups
+        .filter((group) => q || !active || !group.label || active.id === group.id)
         .map((group) => ({ ...group, items: q ? group.items.filter((item) => matches(item, q)) : group.items }))
         .filter((group) => group.items.length > 0),
-    [groups, q],
+    [groups, q, active],
   );
   const total = groups.reduce((n, group) => n + group.items.length, 0);
   const shownCount = shown.reduce((n, group) => n + group.items.length, 0);
@@ -101,6 +107,7 @@ export function FrameNav({ label, variant, groups, current, onSelect, filterPlac
               const first = shown[0]?.items[0];
               if (first) {
                 event.preventDefault();
+                setBrowsing(null);
                 onSelect(first.key);
               }
             }
@@ -112,6 +119,20 @@ export function FrameNav({ label, variant, groups, current, onSelect, filterPlac
           </span>
         ) : null}
       </div>
+      {scopes.length > 1 && !q && (
+        <div className="frame-nav__scopes" role="group" aria-label="Settings scope">
+          {scopes.map((group) => (
+            <button key={group.id} type="button" aria-pressed={active?.id === group.id}
+              title={group.description}
+              onClick={() => {
+                setBrowsing({ page: current, scope: group.id });
+                if (listRef.current) listRef.current.scrollTop = 0;
+              }}>
+              {group.label}
+            </button>
+          ))}
+        </div>
+      )}
       {head}
       <div className="frame-nav__list" ref={listRef} onKeyDown={onListKey}>
         {total === 0 ? (
@@ -121,17 +142,17 @@ export function FrameNav({ label, variant, groups, current, onSelect, filterPlac
         ) : (
           shown.map((group) => (
             <div key={group.id} className="frame-nav__group" role="group" aria-label={group.label ?? undefined} data-group={group.id} data-described={group.description ? true : undefined}>
-              {group.label ? <div className="frame-nav__heading" aria-hidden>{group.label}</div> : null}
-              {group.description && !q ? <div className="frame-nav__description">{group.description}</div> : null}
+              {group.label && (!active || q) ? <div className="frame-nav__heading" aria-hidden>{group.label}</div> : null}
+              {group.description && !q && !active ? <div className="frame-nav__description">{group.description}</div> : null}
               {group.items.map((item, index) => (
-                <FrameNavRowWithHeading key={item.key} showHeading={!!item.subheading && item.subheading !== group.items[index - 1]?.subheading} heading={item.subheading}>
+                <FrameNavRowWithHeading key={item.key} showHeading={!!item.subheading && item.subheading !== item.label && item.subheading !== group.items[index - 1]?.subheading} heading={item.subheading}>
                 <button
                   type="button"
                   className="frame-nav__row"
                   data-depth={item.depth || undefined}
                   data-tone={item.tone}
                   aria-current={item.key === current ? 'page' : undefined}
-                  onClick={() => onSelect(item.key)}
+                  onClick={() => { setBrowsing(null); onSelect(item.key); }}
                 >
                   {item.icon && <VectorIcon paths={item.icon} size={16} />}
                   <span className="frame-nav__label">{item.label}</span>

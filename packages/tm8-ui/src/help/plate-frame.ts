@@ -60,6 +60,15 @@ export const PLATE_MAX_HEIGHT = 40_000;
  * `load` would leave the frame the wrong size for the rest of the session.
  */
 export const PLATE_REPORTER = `<script>(function () {
+  // Show the current product name in historical guide prose. Keep the
+  // published revision, code samples, CLI transcripts and asset URLs intact.
+  var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  var text;
+  while ((text = walker.nextNode())) {
+    if (text.parentElement.closest('script,style,code,pre,kbd,samp,textarea,[contenteditable]')) continue;
+    text.data = text.data.replace(/(?<![\\w@./-])tm8(?![\\w/-]|[.:]\\w)/g, 'sadhan');
+  }
+  document.title = document.title.replace(/\\btm8\\b/g, 'sadhan');
   var last = -1;
   function measure() {
     var b = document.body;

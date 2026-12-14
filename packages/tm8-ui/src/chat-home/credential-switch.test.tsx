@@ -66,5 +66,27 @@ it('lists named space credentials and prevents backend models from choosing a se
   expect(changed).toHaveBeenCalledWith({ source: 'space', credentialId: SPACE });
   view.rerender(<ChatCredentialPicker port={port} spaceId={SPACE} value={{ source: 'auto' }} onChange={changed} disabled={false} backendKeyOnly />);
   fireEvent.click(view.getByLabelText('Chat credentials'));
-  expect(view.getByTestId('tch-credentials-node').getAttribute('aria-disabled')).toBe('true');
+  expect(view.queryByTestId('tch-credentials-node')).toBeNull();
+  expect(view.queryByTestId('tch-credentials-space')).toBeNull();
+  expect(view.queryByText('Shared account')).toBeNull();
+  expect(view.getByTestId('tch-credentials-member')).toBeTruthy();
+});
+
+it.each([
+  ['kimi-k3', 'Moonshot', 'claude-code'],
+  ['grok-4.7', 'Grok', 'codex'],
+  ['gemini-4-hydrogen-medium', 'Antigravity', 'antigravity'],
+])('shows only personal credentials for %s without loading shared accounts', async (model, provider, agentTool) => {
+  const { port } = createChatHomeFixturePort([]);
+  const credentialOptions = vi.fn(async () => []);
+  const view = render(<ChatHomeScreen port={{ ...port, credentialOptions }} spaceId={SPACE}
+    models={[{ model, provider, label: provider, agentTool }]} />);
+  await view.findByTestId('tch-model');
+  fireEvent.click(view.getByTestId('tch-settings'));
+  fireEvent.click(view.getByTestId('tch-credentials'));
+  expect(view.getByTestId('tch-credentials-auto')).toBeTruthy();
+  expect(view.getByTestId('tch-credentials-member')).toBeTruthy();
+  expect(view.queryByTestId('tch-credentials-node')).toBeNull();
+  expect(view.queryByTestId('tch-credentials-space')).toBeNull();
+  expect(credentialOptions).not.toHaveBeenCalled();
 });

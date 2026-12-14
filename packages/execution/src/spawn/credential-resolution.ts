@@ -302,7 +302,7 @@ export async function resolveSessionCredentials(
       ? `the node admin has forbidden node ${provider} credentials on this node`
       : spacePolicySentence(policies, provider);
     const fixes = [
-      allowed.member ? `connect your own ${provider} credential under Settings → Connections` : null,
+      allowed.member ? `connect your own ${provider} credential under Settings → Agent logins` : null,
       allowed.space && !input.resume ? `add a ${provider} credential to this space` : null,
     ].filter((s): s is string => s !== null);
     return new SpawnError(
@@ -386,7 +386,7 @@ export async function resolveSessionCredentials(
     }
     credentialHome = await deps.resolveMemberHome(null);
     if (credentialHome?.provider !== toolProvider) {
-      throw new SpawnError('Connect your Google Antigravity login in Settings → Connections.', 'conflict');
+      throw new SpawnError('Connect your Google Antigravity login in Settings → Agent logins.', 'conflict');
     }
     effective.antigravity = 'member';
   } else {

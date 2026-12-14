@@ -61,7 +61,7 @@ export async function assertAntigravityLogin(
   cwd: string,
 ): Promise<void> {
   if (!env.HOME || !(await hasAntigravityToken(env.HOME))) {
-    throw new SpawnError('Connect your Google Antigravity login in Settings → Connections.', 'conflict');
+    throw new SpawnError('Connect your Google Antigravity login in Settings → Agent logins.', 'conflict');
   }
   try {
     await exec(command, [...prefix, ...ANTIGRAVITY_STATUS_ARGS], { cwd, env, timeout: 10_000, maxBuffer: 64 * 1024 });
@@ -70,6 +70,6 @@ export async function assertAntigravityLogin(
     if (code === 'ENOENT' || (code === 1 && /unknown (?:command|subcommand)/i.test(stderr ?? ''))) {
       throw new SpawnError(ANTIGRAVITY_INSTALL, 'invalid_input');
     }
-    throw new SpawnError('Could not verify the isolated Google Antigravity login. Reconnect it in Settings → Connections.', 'conflict');
+    throw new SpawnError('Could not verify the isolated Google Antigravity login. Reconnect it in Settings → Agent logins.', 'conflict');
   }
 }

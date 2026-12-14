@@ -41,13 +41,12 @@
   text-align: left;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--pn-ink-4);
+  background: var(--set-group, var(--pn-hover));
+  color: var(--pn-ink-2);
 }
 
 .set-sessions__table td {
-  padding: 8px 12px;
+  padding: 12px;
   border-top: 1px solid var(--pn-line);
   vertical-align: baseline;
 }

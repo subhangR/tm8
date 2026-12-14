@@ -266,8 +266,8 @@ describe('artifact viewer — revisions, download, chrome, fullscreen', () => {
     const title = container.querySelector('iframe')!.getAttribute('title') ?? '';
     expect(title).toContain('published by forge (agent)');
     expect(title).toContain('revision 3');
-    expect(title).toContain('not tm8 UI');
-    expect(title).toContain('never enter tm8 credentials');
+    expect(title).toContain('not sadhan UI');
+    expect(title).toContain('never enter sadhan credentials');
   });
 
   it('NO phase draws the old banner — the viewer opens on its controls', async () => {

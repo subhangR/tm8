@@ -105,7 +105,7 @@ export function AccountsBlock({
   return (
     <div className="brg-set__group">
       <div className="brg-set__grouphead">
-        <span className="set-eyebrow">Accounts &amp; secrets</span>
+        <span className="set-eyebrow">Connected accounts</span>
         {/* NOT .brg-set__menu: that is the table cell's class (width: 1%,
             text-align: right), which squeezed this button until its label was
             clipped at the right edge (#1509 review). This wrapper only needs
@@ -235,13 +235,9 @@ export function AccountsBlock({
       ) : null}
       <p className="brg-set__note set-note" data-testid="bridges-connections-note">
         {live
-          ? 'Your numbers are yours: only you see them and their groups. A number carries bridges in a space only once you offer it there.'
-          : 'Accounts are listed from the bridges they carry. Offering an account to another space, re-linking and removing it arrive with the account operations.'}
+          ? 'Only you can see your numbers and groups. Offer an account to this space to use it for a bridge.'
+          : 'These accounts have bridges in this space.'}
       </p>
-      <div className="brg-set__secrets">
-        <span className="brg-set__muted">Shared secrets</span>
-        <span className="brg-set__muted">coming soon — tracked in the Resources task</span>
-      </div>
 
       {linking ? (() => {
         const here = (c: BridgeConnectionView) => (c.offers.some((o) => o.spaceId === spaceId) ? ' and offered to this space' : '');

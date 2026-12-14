@@ -187,3 +187,8 @@
   font: 600 15px/1 var(--pn-ui);
   letter-spacing: 1px;
 }
+
+.cv2-root[data-shell='mobile'] .pn-surface-switch[data-arrangement='own-row'] {
+  overflow-x: hidden;
+  flex-wrap: wrap;
+}

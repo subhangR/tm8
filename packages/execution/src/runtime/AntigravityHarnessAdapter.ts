@@ -193,7 +193,7 @@ class AntigravitySession extends HarnessSessionBase {
   async submit(command: TurnCommand): Promise<DispatchReceipt> {
     if (this.sent) throw harnessFailure('continuity_required', 'submit', 'Antigravity requires a fresh chat launch');
     if (command.content?.some(block => block.type !== 'text')) {
-      throw harnessFailure('unsupported_capability', 'submit', 'Antigravity chat accepts text and can retrieve files through TM8 tools.');
+      throw harnessFailure('unsupported_capability', 'submit', 'Antigravity chat accepts text and can retrieve files through sadhan tools.');
     }
     this.reserve(command);
     if (!this.child.stdin.writable) return { delivery: 'not_sent', code: 'runtime_lost' };
@@ -202,7 +202,7 @@ class AntigravitySession extends HarnessSessionBase {
     const textAttachments = command.content?.flatMap(block => block.type === 'text' ? [block.text] : []) ?? [];
     const text = [
       this.material.instructionText,
-      'Use TM8 tools to access the chat workspace and attached files.',
+      'Use sadhan tools to access the chat workspace and attached files.',
       context, 'Current user turn', command.text, ...textAttachments,
     ].filter(Boolean).join('\n\n');
     const frame = JSON.stringify({ event: 'user', message: { content: text } });

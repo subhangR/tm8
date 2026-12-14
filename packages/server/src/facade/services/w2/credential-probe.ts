@@ -90,25 +90,25 @@ const CREDENTIAL_PROBE_SPECS = {
     command: ['claude', 'auth', 'status'],
     credentialFile: null,
     install:
-      'Install Claude Code with `npm install -g @anthropic-ai/claude-code`, then make its bin directory available to tm8.',
+      'Install Claude Code with `npm install -g @anthropic-ai/claude-code`, then make its bin directory available to sadhan.',
   },
   openai: {
     command: ['codex', 'login', 'status'],
     credentialFile: null,
     install:
-      'Install Codex with `npm install -g @openai/codex`, then make its bin directory available to tm8.',
+      'Install Codex with `npm install -g @openai/codex`, then make its bin directory available to sadhan.',
   },
   github: {
     command: ['gh', 'auth', 'status'],
     credentialFile: null,
     install:
-      'Install GitHub CLI with your operating system package manager, then make `gh` available to tm8.',
+      'Install GitHub CLI with your operating system package manager, then make `gh` available to sadhan.',
   },
   gemini: {
     command: null,
     credentialFile: ['.gemini', 'oauth_creds.json'],
     install:
-      'Install Gemini CLI with `npm install -g @google/gemini-cli`, then make its bin directory available to tm8.',
+      'Install Gemini CLI with `npm install -g @google/gemini-cli`, then make its bin directory available to sadhan.',
   },
   antigravity: {
     command: [ANTIGRAVITY_BINARY, ...ANTIGRAVITY_STATUS_ARGS],
@@ -122,13 +122,13 @@ const CREDENTIAL_PROBE_SPECS = {
     // a guessed status verb this is independently verifiable without running
     // the absent CLI, and gives the operator an actionable installation path.
     install:
-      'Install Hermes Agent from https://hermes-agent.nousresearch.com/docs/getting-started/quickstart/ and make its `hermes` binary available to tm8.',
+      'Install Hermes Agent from https://hermes-agent.nousresearch.com/docs/getting-started/quickstart/ and make its `hermes` binary available to sadhan.',
   },
   cursor: {
     command: ['cursor-agent', 'status', '--format', 'json'],
     credentialFile: ['.cursor', 'cli-config.json'],
     install:
-      'Install Cursor Agent with `curl https://cursor.com/install -fsS | bash`, then make its `cursor-agent` binary available to tm8.',
+      'Install Cursor Agent with `curl https://cursor.com/install -fsS | bash`, then make its `cursor-agent` binary available to sadhan.',
   },
   // THE API-KEY PROVIDERS. `command: null` for the same reason as Gemini — no
   // vendor status verb exists — but the resemblance ends there, and the
@@ -151,18 +151,18 @@ const CREDENTIAL_PROBE_SPECS = {
     command: null,
     credentialFile: ['kimi', 'api-key'],
     install:
-      "Kimi needs no vendor CLI — tm8 stores the API key itself. This message means tm8's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
+      "Kimi needs no vendor CLI — sadhan stores the API key itself. This message means sadhan's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
   },
   groq: {
     command: null,
     credentialFile: ['groq', 'api-key'],
     install:
-      "Groq needs no vendor CLI — tm8 stores the API key itself. This message means tm8's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
+      "Groq needs no vendor CLI — sadhan stores the API key itself. This message means sadhan's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
   },
   grok: {
     command: null,
     credentialFile: ['grok', API_KEY_FILENAME],
-    install: 'Grok uses the tm8 key prompt. Make Node available on the login terminal PATH.',
+    install: 'Grok uses the sadhan key prompt. Make Node available on the login terminal PATH.',
   },
 } as const satisfies Record<
   CredentialProvider,

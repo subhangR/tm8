@@ -141,3 +141,21 @@
 }
 .set-ov__row-chev { grid-area: chev; color: var(--pn-ink-2); font-size: 14px; }
 .set-ov__sub[data-tone='danger'] .set-ov__row-label { color: var(--pn-block); }
+
+.set-ov { container-type: inline-size; }
+.set-ov .set-ov__sub-title {
+  font: 600 13px/1.4 var(--pn-ui);
+  text-transform: none;
+  letter-spacing: normal;
+  margin-block: 12px 4px;
+}
+.set-ov .set-ov__status { font-family: var(--pn-ui); font-size: 12px; }
+@container (min-width: 590px) {
+  .set-ov__rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 26px;
+  }
+  .set-ov__rows li { min-width: 0; }
+  .set-ov__rows li:nth-child(2) { border: 0; }
+}

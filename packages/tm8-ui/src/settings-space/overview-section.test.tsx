@@ -175,6 +175,34 @@ describe('the frame nav, as Settings draws it', () => {
     return onSelect;
   }
 
+  it('keeps scopes separate and searches across them from the keyboard', () => {
+    const onSelect = vi.fn();
+    render(<FrameNav variant="settings" label="Settings" current="space:credentials"
+      groups={settingsNavGroups({ space: true, node: true })} onSelect={onSelect} />);
+    const scope = (name: string) => screen.getByRole('button', { name });
+    expect(scope('Account').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByText('People & access')).toBeNull();
+    fireEvent.click(scope('Space'));
+    expect(screen.getByText('People & access')).toBeTruthy();
+    fireEvent.click(scope('Server'));
+    expect(scope('Configuration')).toBeTruthy();
+    expect(onSelect).not.toHaveBeenCalled();
+    const filter = screen.getByRole('searchbox');
+    fireEvent.change(filter, { target: { value: 'Antigravity' } });
+    fireEvent.keyDown(filter, { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledWith('space:credentials');
+    fireEvent.keyDown(filter, { key: 'Escape' });
+    expect(scope('Account').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps inaccessible server pages out of the search results', () => {
+    render(<FrameNav variant="settings" label="Settings" current="space:account"
+      groups={settingsNavGroups({ space: false, node: false })} onSelect={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Server' })).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'node accounts' } });
+    expect(screen.getByText(/Nothing matches/)).toBeTruthy();
+  });
+
   it('draws scope headings, their descriptions and topical subheadings', () => {
     renderNav();
     const space = screen.getByRole('group', { name: 'Space' });

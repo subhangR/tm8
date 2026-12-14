@@ -197,6 +197,7 @@ export function SettingsShell({
   const sectionBody = (id: SettingsSectionId) => (
     <SectionScopeContext.Provider value={scopeOfSection(id)}>
     <SectionBody
+      framed={framed}
       id={id}
       access={access}
       openable={visibleSections.map((s) => s.id)}
@@ -433,6 +434,7 @@ function DesktopOnlySection({ def }: { def: SettingsSectionDef }) {
 }
 
 function SectionBody({
+  framed,
   id,
   access,
   openable,
@@ -452,6 +454,7 @@ function SectionBody({
   nodeKey,
   phone,
 }: {
+  framed: boolean;
   id: SettingsSectionId;
   access: SettingsAccess;
   openable: readonly SettingsSectionId[];
@@ -479,7 +482,7 @@ function SectionBody({
 
   switch (id) {
     case 'overview':
-      return <OverviewSection data={data} access={access} openable={openable} onOpen={onGo} onOpenNode={onOpenNode} />;
+      return <OverviewSection framed={framed} data={data} access={access} openable={openable} onOpen={onGo} onOpenNode={onOpenNode} />;
     case 'members':
       return (
         <MembersSection
@@ -679,7 +682,7 @@ function SectionBody({
       return (
         <SectionFrame title={def.heading}>
           <SectionAbsent
-            head="This section is built in another module and is not mounted here."
+            head={`${def.heading} is unavailable here.`}
             why={`${SECTION_NOT_MOUNTED.cause} — ${SECTION_NOT_MOUNTED.remedy}`}
           />
         </SectionFrame>

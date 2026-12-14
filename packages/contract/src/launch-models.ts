@@ -300,7 +300,7 @@ export const LAUNCH_MODEL_CATALOG = [
     label: 'Kimi K3',
     provider: 'moonshot',
     agentTool: 'claude-code',
-    note: "Moonshot's flagship, 1M context and native vision — runs on your own Kimi key (Settings → Connections)",
+    note: "Moonshot's flagship, 1M context and native vision — runs on your own Kimi key (Settings → Agent logins)",
     efforts: [],
   },
   {
@@ -308,7 +308,7 @@ export const LAUNCH_MODEL_CATALOG = [
     label: 'Kimi K2.6',
     provider: 'moonshot',
     agentTool: 'claude-code',
-    note: 'General model with thinking and non-thinking modes, 256k — runs on your own Kimi key (Settings → Connections)',
+    note: 'General model with thinking and non-thinking modes, 256k — runs on your own Kimi key (Settings → Agent logins)',
     efforts: [],
   },
 
@@ -363,7 +363,7 @@ const RETIRED_LAUNCH_MODELS = [
     label: 'GPT-OSS 120B (Groq)',
     provider: 'groq',
     agentTool: 'codex',
-    note: 'OpenAI open-weight 120B on Groq — runs on your own Groq key (Settings → Connections)',
+    note: 'OpenAI open-weight 120B on Groq — runs on your own Groq key',
     efforts: GROQ_GPT_OSS_EFFORTS,
   },
   {
@@ -371,7 +371,7 @@ const RETIRED_LAUNCH_MODELS = [
     label: 'GPT-OSS 20B (Groq)',
     provider: 'groq',
     agentTool: 'codex',
-    note: 'Smallest open-weight rung, for cheap mechanical work — runs on your own Groq key (Settings → Connections)',
+    note: 'Smallest open-weight rung, for cheap mechanical work — runs on your own Groq key',
     efforts: GROQ_GPT_OSS_EFFORTS,
   },
   {
@@ -379,7 +379,7 @@ const RETIRED_LAUNCH_MODELS = [
     label: 'Llama 3.3 70B (Groq)',
     provider: 'groq',
     agentTool: 'codex',
-    note: 'Meta Llama 3.3 70B on Groq — runs on your own Groq key (Settings → Connections)',
+    note: 'Meta Llama 3.3 70B on Groq — runs on your own Groq key',
     efforts: [],
   },
 ] as const satisfies readonly LaunchModelCatalogEntry[];

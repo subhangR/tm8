@@ -257,7 +257,7 @@ describe('signing in to the active server from inside the workspace', () => {
 
     const frame = await screen.findByTestId('auth-frame');
     expect(frame.getAttribute('data-frame')).toBe('1d');
-    expect(screen.queryByText(/Can’t reach the tm8 node/)).toBeNull();
+    expect(screen.queryByText(/Can’t reach the sadhan node/)).toBeNull();
     // INSIDE the workspace: the shell chrome is still there — this is the
     // in-shell sign-in, not AuthGate's full-screen gate replacing the app.
     // The witness is the TAB BAR, not the rail: revision 13 landed the boot on
@@ -312,7 +312,7 @@ describe('signing in to the active server from inside the workspace', () => {
     };
     await mountAndSwitchToStaging(seam);
 
-    await screen.findByText(/Can’t reach the tm8 node/);
+    await screen.findByText(/Can’t reach the sadhan node/);
     expect(screen.queryByTestId('auth-frame')).toBeNull();
   });
 });

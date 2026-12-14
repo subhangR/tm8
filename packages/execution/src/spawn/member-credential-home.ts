@@ -19,7 +19,7 @@ export async function resolveMemberCredentialHome(
     if (!home || home.provider !== backend) {
       throw new SpawnError(
         `${model} runs only on your own ${name} key, and no ${name} key is connected ` +
-          'for your account — connect it under Settings → Connections, or pick a model ' +
+          'for your account — connect it under Settings → Agent logins, or pick a model ' +
           `that ${agentTool} runs natively`,
         'conflict',
         { agentTool, model, provider: backend },
@@ -28,7 +28,7 @@ export async function resolveMemberCredentialHome(
     if (!home.apiKey?.trim()) {
       throw new SpawnError(
         `${model} runs only on your own ${name} key, and your connected ${name} key ` +
-          'could not be read — reconnect it under Settings → Connections',
+          'could not be read — reconnect it under Settings → Agent logins',
         'conflict',
         { agentTool, model, provider: backend },
       );
@@ -51,7 +51,7 @@ export async function resolveMemberCredentialHome(
   if (source === 'member' && !home && provider) {
     throw new SpawnError(
       `credentialSources.${provider} 'member' was requested but no active ${provider} ` +
-        'credential is connected for your account — connect it under Settings → Connections, ' +
+        'credential is connected for your account — connect it under Settings → Agent logins, ' +
         "or launch with the node credential ('node')",
       'conflict',
       { agentTool, provider },
@@ -62,7 +62,7 @@ export async function resolveMemberCredentialHome(
     throw new SpawnError(
       `credentialSources.${home.provider} 'member' was requested and a ${home.provider} ` +
         'credential is connected, but its stored key could not be read — reconnect it ' +
-        "under Settings → Connections, or launch with the node credential ('node')",
+        "under Settings → Agent logins, or launch with the node credential ('node')",
       'conflict',
       // The ACTUAL provider, not the tool's native one, so the member is
       // pointed at the credential that is the problem.

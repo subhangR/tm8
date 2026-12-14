@@ -18,6 +18,7 @@
  * `mode` yields an unfiltered roster, never an empty one.
  */
 import type { ChatMode, ChatTurnTeam, ChatTurnTeamMember, ChatWorkdirMode, EntityId, LaunchModelEffort, TeamMemberMode } from '@tm8/contract';
+import { KNOWN_AGENT_TOOLS } from '../../domain/model-catalog';
 import type { ChatModelOption, ChatTeammateOption } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -405,7 +406,7 @@ export interface ModelChoice {
 }
 
 /**
- * Both implemented harnesses are available; the server validates admission
+ * Offer registered tools. The server validates admission
  * against its installed adapter registry before storing a configuration.
  */
 export function coordinatorModelChoices(models: readonly ChatModelOption[]): ModelChoice[] {
@@ -413,7 +414,7 @@ export function coordinatorModelChoices(models: readonly ChatModelOption[]): Mod
     id: model.model,
     label: model.label,
     hint: `${model.provider} · ${model.agentTool}`,
-    ...(['claude-code', 'codex'].includes(model.agentTool)
+    ...(KNOWN_AGENT_TOOLS.some(tool => tool === model.agentTool)
       ? {}
       : { disabledReason: `Chat adapter ${model.agentTool} is unavailable` }),
   }));

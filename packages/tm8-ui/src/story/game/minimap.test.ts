@@ -5,7 +5,7 @@ import { HOME } from './store';
 import {
   GLYPH_OF_SHAPE, MINIMAP_PAD, MINIMAP_SIZE, PICK_RADIUS, REVEAL_RADIUS,
   headingAngle, headingOf, inClearing, mapExtent, minimapModel, minimapSignature, pickTarget, project, readDistricts, unproject,
-} from './minimap';
+} from './minimap-model';
 
 const world = buildWorld(STORY_FIXTURE);
 const player = { x: HOME.x, z: HOME.z, heading: 0 };

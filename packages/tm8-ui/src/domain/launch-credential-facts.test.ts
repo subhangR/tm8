@@ -4,6 +4,7 @@
  * a name, and never a request posing as an outcome.
  */
 import { describe, expect, it } from 'vitest';
+import { personalModelLogin } from './launch';
 import { describeLaunchManifest, launchCredentialFacts, launchSpaceCredentialIds } from './index';
 
 const CRED_A = '01a0d000-0000-7000-8000-00000000000a';
@@ -74,5 +75,17 @@ describe('launchSpaceCredentialIds / describeLaunchManifest', () => {
       launch: { model: 'opus', effectiveCredentialSources: { anthropic: 'space' }, spaceCredentialIds: { anthropic: CRED_A } },
     }, labels);
     expect(facts.find((f) => f.label === 'Claude credential')?.value).toBe('space ▸ Team Claude');
+  });
+});
+
+describe('personalModelLogin', () => {
+  it('keys the login to the model even when several providers use one tool', () => {
+    expect(personalModelLogin('grok-4.7')).toBe('xAI');
+    expect(personalModelLogin('grok-4.6')).toBe('xAI');
+    expect(personalModelLogin('kimi-k3')).toBe('Moonshot AI');
+    expect(personalModelLogin('gemini-4-hydrogen-medium')).toBe('Antigravity');
+    expect(personalModelLogin('gpt-6.3-astra')).toBeNull();
+    expect(personalModelLogin('claude-opus-5-5')).toBeNull();
+    expect(personalModelLogin(null)).toBeNull();
   });
 });

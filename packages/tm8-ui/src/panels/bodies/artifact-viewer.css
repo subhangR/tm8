@@ -38,7 +38,7 @@
   font-family: var(--pn-ui);
 }
 
-.cv2-root .pn-preview__chrome :focus-visible {
+.cv2-root .pn-preview__chrome :is(button, a, select, [role="button"]):focus-visible {
   outline: 2px solid var(--pn-info);
   outline-offset: -2px;
 }
