@@ -68,7 +68,7 @@
 
 :root[data-tm8-foundation^='builtin:native'] .frame-nav__row[aria-current='page'] {
   background: var(--pn-brand);
-  color: #fff;
+  color: white;
   font-weight: 500;
 }
 
