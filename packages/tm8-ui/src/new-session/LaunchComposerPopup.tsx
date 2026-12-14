@@ -227,7 +227,7 @@ const IN_FULL_REFUSAL =
 
 const TEAMMATES_UNSENT = 'Not sent yet — the node can’t take teammates in a launch’s selection (coming with selection.teammateIds).';
 
-const NO_KEY_WORDS = 'Jev is off — no key. Add your TypeSafe key in Settings → Agent credentials.';
+const NO_KEY_WORDS = 'Jev is off — no key. Add your TypeSafe key in Settings → Agent logins.';
 
 const groupOf = (row: { kind: string }): SpawnSelectionGroup => (
   row.kind === 'memory' ? 'memories' : row.kind === 'skill' ? 'skills' : 'references'

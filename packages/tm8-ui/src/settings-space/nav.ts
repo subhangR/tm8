@@ -16,6 +16,7 @@
  * holding that role. Space sections a plain member could always open stay
  * open — their writes are already gated inside the section.
  */
+import { KIND_ART, VIEW_ART } from '../domain/kind-art';
 import type { FrameNavGroup } from '../shell/FrameNav';
 import type { NodeAdminRouteSection, SettingsRouteSection } from '../routes/types';
 import { SETTINGS_SECTIONS, type SettingsSectionId } from './types';
@@ -86,7 +87,12 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroupDef[] = [
           space('account', { keywords: ['name', 'display name', 'avatar', 'identity', 'username'] }),
           space('my-sessions', { keywords: ['sessions', 'sign out', 'devices', 'logout', 'browsers'] }),
           space('linked-identities', { keywords: ['whatsapp', 'link', 'phone', 'number', 'bridges', 'telegram', 'slack'] }),
-          space('credentials', { keywords: ['api key', 'keys', 'token', 'claude', 'codex', 'github', 'login', 'credentials'] }),
+        ],
+      },
+      {
+        label: 'Agents & access',
+        rows: [
+          space('credentials', { keywords: ['api key', 'keys', 'token', 'claude', 'codex', 'github', 'login', 'credentials', 'grok', 'xai', 'antigravity', 'google', 'kimi', 'moonshot', 'cursor'] }),
           /* §10.7: a token acts as the member and spans the Spaces they chose,
              so it is an ACCOUNT row — it is minted outside any one Space, and a
              Space admin cannot revoke it (§5.5: their lever is the membership). */
@@ -245,13 +251,34 @@ export function visibleSettingsNav(access: SettingsAccess): SettingsNavGroupDef[
   })).filter((group) => group.subgroups.length > 0);
 }
 
+const sectionIcons: Record<string, readonly string[]> = {
+  overview: VIEW_ART.settings,
+  account: KIND_ART.member, 'my-sessions': KIND_ART.work_session, 'linked-identities': KIND_ART.space_link,
+  credentials: KIND_ART.credential, 'mcp-tokens': KIND_ART.mcp_server,
+  vault: ['M3 7h10v7H3z', 'M5 7V5a3 3 0 0 1 6 0v2M8 10v1'],
+  'space-links': KIND_ART.space_link, models: KIND_ART.artifact,
+  profile: VIEW_ART.dashboard, menu: ['M2 3h12v10H2z M6 3v10'],
+  members: KIND_ART.member, invites: ['M2 4h12v8H2z M2 4l6 5 6-5'],
+  sessions: KIND_ART.work_session, sharing: KIND_ART.bridge, axes: KIND_ART.label,
+  workflows: KIND_ART.graph, kinds: KIND_ART.custom, 'chat-defaults': KIND_ART.chat,
+  'space-credentials': KIND_ART.credential, connectors: KIND_ART.mcp_server,
+  bridges: KIND_ART.bridge, projects: KIND_ART.project, configs: KIND_ART.tool,
+  danger: ['M8 2l6 11H2z M8 6v3 M8 11v.1'],
+  filesystem: KIND_ART.project, accounts: KIND_ART.member, configuration: KIND_ART.server,
+  'node-credentials': KIND_ART.credential, 'filesystem-access': KIND_ART.project,
+};
+
+export function settingsIcon(section: string) {
+  return sectionIcons[section] ?? VIEW_ART.settings;
+}
+
 /** The nav's groups for a viewer, in `FrameNav`'s shape. */
 export function settingsNavGroups(access: SettingsAccess): FrameNavGroup[] {
   return [
     {
       id: 'overview',
       label: null,
-      items: [{ key: settingsNavKey(SETTINGS_OVERVIEW_TARGET), label: 'Overview', keywords: ['home', 'summary', 'all settings'] }],
+      items: [{ key: settingsNavKey(SETTINGS_OVERVIEW_TARGET), label: 'Overview', icon: settingsIcon('overview'), keywords: ['home', 'summary', 'all settings'] }],
     },
     ...visibleSettingsNav(access).map((group) => ({
       id: group.id,
@@ -263,6 +290,7 @@ export function settingsNavGroups(access: SettingsAccess): FrameNavGroup[] {
           return {
             key: settingsNavKey(row.target),
             label: settingsNavRowLabel(row),
+            icon: settingsIcon(row.target.section),
             ...(subgroup.label ? { subheading: subgroup.label } : {}),
             /* A row whose scope differs from its group's says so in place. */
             ...(scope !== group.scope ? { detail: SETTINGS_SCOPE_CHIP[scope].toLowerCase() } : {}),

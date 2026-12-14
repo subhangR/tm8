@@ -123,7 +123,7 @@ describe('the section is REACHABLE from the shell a human already opens', () => 
     // drawing a provider card, not the shell's "built in another module" card.
     expect(await screen.findByTestId('credentials-provider-block')).toBeTruthy();
     expect(await screen.findByTestId('credential-card-anthropic')).toBeTruthy();
-    expect(screen.getAllByTestId(/^credential-card-/)).toHaveLength(6);
+    expect(screen.getAllByTestId(/^credential-card-/)).toHaveLength(4);
     expect(screen.queryByTestId('section-absent')).toBeNull();
   });
 
@@ -186,7 +186,8 @@ describe('the section is REACHABLE from the shell a human already opens', () => 
         `${name} reaches the credentials seam directly instead of taking the port`,
       ).not.toMatch(/seam\.credentials\.(status|disconnect|startLogin|finishLogin)/);
       expect(src, `${name} does not consume CredentialsPort`).toContain('CredentialsPort');
-      expect(src, `${name} hardcodes a provider name instead of the shared table`)
+      const presentation = name === 'CredentialsSection' ? read('src/settings-credentials/CredentialsProviderBlock.tsx') : src;
+      expect(presentation, `${name} hardcodes a provider name instead of the shared table`)
         .toContain('presentationOf');
     }
   });

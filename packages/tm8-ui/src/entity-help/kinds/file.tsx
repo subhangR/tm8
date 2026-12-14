@@ -54,9 +54,9 @@ export const FILE_HELP: KindHelpModule = {
               title="one upload, one attachment"
               lines={[
                 '# declare, stage, verify and attach in one command',
-                'tm8 file upload ./repro.har --attach-to <task-id>',
+                'sadhan file upload ./repro.har --attach-to <task-id>',
                 '# the new file id rides the next message',
-                'tm8 message send --to <task-id> "Repro trace" --attach <file-id>',
+                'sadhan message send --to <task-id> "Repro trace" --attach <file-id>',
               ]}
             />
           </>
@@ -100,7 +100,7 @@ export const FILE_HELP: KindHelpModule = {
         title: 'Deleted softly, attached no longer',
         body: (
           <p>
-            <code>tm8 entity delete</code> soft-deletes a file and <code>tm8 entity restore</code> brings it back.
+            <code>sadhan entity delete</code> soft-deletes a file and <code>sadhan entity restore</code> brings it back.
             While it is deleted, downloads answer not found and no message will accept it as an attachment. An upload
             that never completes is swept once its slot expires, and its staged bytes are removed.
           </p>
@@ -131,7 +131,7 @@ export const FILE_HELP: KindHelpModule = {
         title: 'Hand it over',
         narrative: (
           <p>
-            <code>tm8 file upload</code> is a composition: it reserves the slot, sends the bytes and completes the
+            <code>sadhan file upload</code> is a composition: it reserves the slot, sends the bytes and completes the
             upload, each stage under its own mutation id derived from one root. Pass <code>--attach-to</code> and the
             edges are written in the same transaction that creates the file. Reading from stdin needs a{' '}
             <code>--name</code>. If a stage fails, the CLI aborts the slot for you.
@@ -140,9 +140,9 @@ export const FILE_HELP: KindHelpModule = {
         commands: ['file upload', 'file upload abort'],
         demo: [
           '# a path names itself',
-          'tm8 file upload ./crash.log --attach-to <task-id>',
+          'sadhan file upload ./crash.log --attach-to <task-id>',
           '# stdin must be named',
-          'tm8 file upload - --name build.log --mime text/plain < build.out',
+          'sadhan file upload - --name build.log --mime text/plain < build.out',
         ],
       },
       {
@@ -156,16 +156,16 @@ export const FILE_HELP: KindHelpModule = {
         ),
         commands: ['message send', 'message attachment add', 'message attachment remove'],
         demo: [
-          'tm8 message send --to <task-id> "Log from the failing run" --attach <file-id>',
+          'sadhan message send --to <task-id> "Log from the failing run" --attach <file-id>',
           '# forgot one; carry the version you read',
-          'tm8 message attachment add <message-id> <file-id> --expect-version 1',
+          'sadhan message attachment add <message-id> <file-id> --expect-version 1',
         ],
       },
       {
         title: 'Take it back out',
         narrative: (
           <p>
-            <code>tm8 file download</code> answers with raw bytes, to a path or to stdout. Stdout is refused under a
+            <code>sadhan file download</code> answers with raw bytes, to a path or to stdout. Stdout is refused under a
             structured format, because bytes and JSON cannot share a stream, and an existing path is refused unless
             you pass <code>--overwrite</code>. Both are checked before a byte is fetched. When you only need to know
             what the file is, a context call is enough.
@@ -173,8 +173,8 @@ export const FILE_HELP: KindHelpModule = {
         ),
         commands: ['file download', 'entity context'],
         demo: [
-          'tm8 entity context <file-id>',
-          'tm8 file download <file-id> --output ./crash.log',
+          'sadhan entity context <file-id>',
+          'sadhan file download <file-id> --output ./crash.log',
         ],
       },
     ],

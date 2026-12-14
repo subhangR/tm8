@@ -141,7 +141,7 @@ export const INTERACTION_PROFILE_HELP: KindHelpModule = {
         title: 'Generic create refuses it',
         body: (
           <p>
-            You cannot make one with <code>tm8 entity create</code>, and generic edits cannot move, hide or delete
+            You cannot make one with <code>sadhan entity create</code>, and generic edits cannot move, hide or delete
             it. A profile shapes what every agent it touches is told, so its whole life runs through its own named
             commands, and every change after the first carries a version guard. Anyone can still read it, react
             to it and link it. Only the lifecycle is fenced.
@@ -165,7 +165,7 @@ export const INTERACTION_PROFILE_HELP: KindHelpModule = {
         title: 'Only a validated hash can go live',
         body: (
           <p>
-            Every edit appends a new draft version. <code>tm8 interaction-profile validate</code> checks the
+            Every edit appends a new draft version. <code>sadhan interaction-profile validate</code> checks the
             current draft, including against the shipped chat template, and when it passes records a hash of
             exactly what was checked. Activation takes that version and that hash together and refuses any mismatch. Editing
             the draft afterwards leaves the active version untouched until someone validates and activates again.
@@ -230,25 +230,25 @@ export const INTERACTION_PROFILE_HELP: KindHelpModule = {
         commands: ['interaction-profile propose', 'interaction-profile update', 'interaction-profile validate'],
         demo: [
           '# an agent may take a profile this far on its own',
-          'tm8 interaction-profile propose --data @lean.json',
-          'tm8 interaction-profile update <id> --expect-version 1 --data @lean.json',
-          'tm8 interaction-profile validate <id> --expect-version 2',
+          'sadhan interaction-profile propose --data @lean.json',
+          'sadhan interaction-profile update <id> --expect-version 1 --data @lean.json',
+          'sadhan interaction-profile validate <id> --expect-version 2',
         ],
       },
       {
         title: 'Look, then switch on',
         narrative: (
           <p>
-            <code>tm8 interaction-profile preview</code> is a plain read of one version as a session would see
+            <code>sadhan interaction-profile preview</code> is a plain read of one version as a session would see
             it. Activation then names that validated version and its hash, and asks for an explicit yes. It is the
             human step, and it sets no default by itself.
           </p>
         ),
         commands: ['interaction-profile preview', 'interaction-profile activate'],
         demo: [
-          'tm8 interaction-profile preview <id> --version 2',
+          'sadhan interaction-profile preview <id> --version 2',
           '# a human, with the hash from validate',
-          'tm8 interaction-profile activate <id> --validated-version 2 --validation-hash sha256:… --yes',
+          'sadhan interaction-profile activate <id> --validated-version 2 --validation-hash sha256:… --yes',
         ],
       },
       {
@@ -266,10 +266,10 @@ export const INTERACTION_PROFILE_HELP: KindHelpModule = {
           'session spawn',
         ],
         demo: [
-          'tm8 teammate interaction-profile set-default <teammate-id> <id> --expect-version 4 --yes',
-          'tm8 space interaction-profile set-default <id> --expect-settings-revision 7 --yes',
+          'sadhan teammate interaction-profile set-default <teammate-id> <id> --expect-version 4 --yes',
+          'sadhan space interaction-profile set-default <id> --expect-settings-revision 7 --yes',
           '# or for one launch only',
-          'tm8 session spawn --teammate <teammate-id> --interaction-profile <id>',
+          'sadhan session spawn --teammate <teammate-id> --interaction-profile <id>',
         ],
       },
       {
@@ -282,8 +282,8 @@ export const INTERACTION_PROFILE_HELP: KindHelpModule = {
         ),
         commands: ['interaction-profile retire'],
         demo: [
-          'tm8 space interaction-profile set-default none --expect-settings-revision 8 --yes',
-          'tm8 interaction-profile retire <id> --expect-version 6 --yes',
+          'sadhan space interaction-profile set-default none --expect-settings-revision 8 --yes',
+          'sadhan interaction-profile retire <id> --expect-version 6 --yes',
         ],
       },
     ],

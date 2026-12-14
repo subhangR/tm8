@@ -2,7 +2,7 @@
   "name": "@tm8/desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "tm8 as a macOS desktop app — an Electron shell around the unmodified tm8 server.",
+  "description": "sadhan desktop for macOS.",
   "main": "src/main.cjs",
   "scripts": {
     "vendor:pg": "node scripts/vendor-pg.mjs",
@@ -15,7 +15,7 @@
   },
   "build": {
     "appId": "dev.tm8.desktop",
-    "productName": "tm8",
+    "productName": "sadhan",
     "directories": {
       "output": "release",
       "buildResources": "build"

@@ -116,7 +116,7 @@ const CANNOT_SEND: Record<NonNullable<ConversationItem['reason']>, string> = {
 function slackCannotSend(reason: NonNullable<ConversationItem['reason']>, botName: string): string {
   return reason === 'admins_only'
     ? 'this channel only takes posts from people, not apps'
-    : `tm8 is not in this channel: /invite @${botName} there first`;
+    : `sadhan is not in this channel: /invite @${botName} there first`;
 }
 
 export function AddBridgeWizard({
@@ -189,7 +189,7 @@ export function AddBridgeWizard({
   const caps = capabilitiesOf(providerId);
   const slack = providerId === 'slack';
   /* The policy follows the choice until the person edits it; a read-only
-     group (it cannot send) starts as WhatsApp → tm8 only (D28). */
+     group (it cannot send) starts as WhatsApp → sadhan only (D28). */
   const [policyTouched, setPolicyTouched] = useState(false);
   useEffect(() => {
     if (policyTouched) return;
@@ -265,10 +265,10 @@ export function AddBridgeWizard({
     /* Thread mode is the one Slack-only widening: a session per top-level
        message is a lot of sessions, and they spend the space's credits. */
     if (policy.threadMode === 'every') {
-      out.push(`EVERY top-level message in ${who} will start its own session, not only the ones that @mention tm8. Use this only in a low-traffic intake channel.`);
+      out.push(`EVERY top-level message in ${who} will start its own session, not only the ones that @mention sadhan. Use this only in a low-traffic intake channel.`);
     }
     if (policy.outbound === 'all' && targetKind !== 'channel') out.push(`Everything posted in the target — including agents' working notes — will appear in ${who}.`);
-    if (policy.direction === 'out') out.push(`Nothing from ${who} will reach tm8; you won't see replies.`);
+    if (policy.direction === 'out') out.push(`Nothing from ${who} will reach sadhan; you won't see replies.`);
     return out;
   };
   const onCreate = () => {
@@ -391,7 +391,7 @@ export function AddBridgeWizard({
               ) : null}
             </div>
             <p className="brg-hint">
-              A WhatsApp number links a phone; a Slack workspace takes the two tokens from an app made with tm8's
+              A WhatsApp number links a phone; a Slack workspace takes the two tokens from an app made with sadhan's
               manifest. Telegram and Discord arrive with their own runtimes.
             </p>
           </section>
@@ -523,7 +523,7 @@ export function AddBridgeWizard({
             <p className="brg-hint">
               {targetKind === 'chat'
                 ? targetId === NEW_CHAT
-                  ? `The new chat opens with a note saying it answers this ${convWord}, and its teammate says hello there in tm8 (not in ${provider}).`
+                  ? `The new chat opens with a note saying it answers this ${convWord}, and its teammate says hello there in sadhan (not in ${provider}).`
                   : 'Each message to @tm8 becomes a turn in this chat.'
                 : targetKind === 'work_session'
                   ? `If the session stops, the next message resumes it, or starts a new one and tells the ${convWord}.`
@@ -534,22 +534,22 @@ export function AddBridgeWizard({
               {/* R7: a channel mirrors everything; when tm8 answers and what goes back do not apply. */}
               {targetKind !== 'channel' ? (
                 <>
-                  <WizardChoice legend="When does tm8 answer?" name="w-trigger" value={policy.trigger}
+                  <WizardChoice legend="When does sadhan answer?" name="w-trigger" value={policy.trigger}
                     onChange={(v) => setPolicy((p) => ({ ...p, trigger: v }))}
-                    options={[['mention', `Only when someone writes @${botName} or replies to tm8`], ['every', 'Every message'], ['none', 'Never — log only']]} />
-                  <WizardChoice legend={`What from tm8 goes back to ${provider}?`} name="w-outbound" value={policy.outbound}
+                    options={[['mention', `Only when someone writes @${botName} or replies to sadhan`], ['every', 'Every message'], ['none', 'Never — log only']]} />
+                  <WizardChoice legend={`What from sadhan goes back to ${provider}?`} name="w-outbound" value={policy.outbound}
                     onChange={(v) => setPolicy((p) => ({ ...p, outbound: v }))}
-                    options={[['replies', 'Answers, and anything posted on the bridge', 'e.g. tm8\'s reply to "@tm8 is the deploy done?"'], ['all', `Also everything posted in the ${TARGET_WORD[targetKind]}`, 'e.g. your own notes and agents\' updates there']]} />
+                    options={[['replies', 'Answers, and anything posted on the bridge', 'e.g. sadhan\'s reply to "@tm8 is the deploy done?"'], ['all', `Also everything posted in the ${TARGET_WORD[targetKind]}`, 'e.g. your own notes and agents\' updates there']]} />
                 </>
               ) : null}
               <WizardChoice legend="Which way do messages flow?" name="w-direction" value={policy.direction}
                 onChange={(v) => setPolicy((p) => ({ ...p, direction: v }))}
-                options={[['both', 'Both ways'], ['in', `${provider} → tm8 only`], ['out', `tm8 → ${provider} only`]]} />
+                options={[['both', 'Both ways'], ['in', `${provider} → sadhan only`], ['out', `sadhan → ${provider} only`]]} />
               {targetKind !== 'channel' ? (
                 <WizardChoice legend="Who can start agents?" name="w-who" value={policy.whoMayTrigger}
                   onChange={(v) => setPolicy((p) => ({ ...p, whoMayTrigger: v }))}
                   options={[
-                    ['linked', slack ? 'Only people whose Slack account is linked to a tm8 member' : 'Only people who have verified their number in tm8'],
+                    ['linked', slack ? 'Only people whose Slack account is linked to a sadhan member' : 'Only people who have verified their number in sadhan'],
                     ['anyone', `Anyone in the ${convWord}`, 'you\'ll confirm'],
                   ]} />
               ) : null}
@@ -609,7 +609,7 @@ export function AddBridgeWizard({
                   : connection?.externalAccountId ?? connection?.label}
               </li>
               <li data-ok>
-                ✓ tm8 can read “{conversation ? conversationLabel(conversation) : ''}”{conversation?.size ? ` (${conversation.size} people)` : ''}
+                ✓ sadhan can read “{conversation ? conversationLabel(conversation) : ''}”{conversation?.size ? ` (${conversation.size} people)` : ''}
               </li>
               <li data-ok>✓ The bridge is {created.status}: it lands in {created.target.title}</li>
               <li>◌ Send a test message to the {convWord} — {pendingReason(port, 'bridges.test', 'The test message')}</li>
@@ -679,7 +679,7 @@ export function testLine(
   const slack = provider === 'Slack';
   const from = slack ? `in ${provider}` : 'from your phone';
   const verify = slack
-    ? 'If nothing comes back, check that tm8 is still in the channel and that the runtime is up (Health).'
+    ? 'If nothing comes back, check that sadhan is still in the channel and that the runtime is up (Health).'
     : 'If nothing comes back, check that your number is verified (Account → Linked identities).';
   if (kind === 'channel') return `Now send a message ${from}; it appears in #${title}, and a reply there appears in ${provider}.`;
   if (slack && threadMode && threadMode !== 'off') {

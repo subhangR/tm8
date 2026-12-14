@@ -70,8 +70,8 @@ export function nextScene(id: string | null): PanelScene {
 }
 
 export const PANEL_SCENE_KEY = 'tm8.workspace.panel-scene';
-/** What a viewer who has never chosen sees: painted, so it follows the theme. */
-export const DEFAULT_PANEL_SCENE = 'mountains';
+/** A plain sidebar until the viewer chooses a scene. */
+export const DEFAULT_PANEL_SCENE: string | null = null;
 const NONE = 'none';
 
 /**

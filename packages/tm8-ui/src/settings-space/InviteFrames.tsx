@@ -357,7 +357,7 @@ export function InvitesPanel({
           <span className="set-invites__lockedHead">The invite list has not been read.</span>
           <span className="set-invites__lockedWhy">
             this is an unread, not a measured empty — listing invites needs admin in this space. Ask
-            an admin or the owner to list them, or run <code>tm8 space invite list</code> with an
+            an admin or the owner to list them, or run <code>sadhan space invite list</code> with an
             account that has it.
           </span>
         </div>

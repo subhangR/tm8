@@ -668,7 +668,7 @@ function ExistingKindsCard({ kinds }: { kinds: LoadState<readonly EntityKindDef[
       <div className="gov-fallback">
         <GovEyebrow>UNKNOWN KIND — FALLBACK</GovEyebrow>
         <p className="gov-prose gov-prose--quiet">
-          A kind defined by a newer tm8 than this UI knows still opens: the{' '}
+          A kind defined by a newer sadhan than this UI knows still opens: the{' '}
           <KindIcon kind="c:unknown" size={13} /> fallback mark, raw key:values, and the{' '}
           {getKind('c:unknown').panel.archetype} archetype. Open, discuss and link keep working —
           only typed rendering is missing, and the caption says so rather than hiding the fields.

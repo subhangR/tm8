@@ -16,6 +16,7 @@
  * second shape: if a field is missing from the human view it is a rendering
  * choice, and if a fact is in the human view it is in the DTO.
  */
+import { formatHelp } from '../brand.js';
 import { CliError, EXIT_OK, EXIT_USAGE, type ExitCode } from '../exit.js';
 import type { Output } from '../output.js';
 import type { OptionBag } from '../args.js';
@@ -211,7 +212,7 @@ function emitOperationTopic(operation: string, out: Output): ExitCode | undefine
   const shard = operationHelp(row.operation);
   /* c8 ignore next */
   if (shard === undefined) return undefined;
-  out.data(shard, renderCommand, compact());
+  out.data(shard, (dto) => formatHelp(renderCommand(dto)), compact());
   return EXIT_OK;
 }
 
@@ -230,7 +231,7 @@ export function emitCommandHelp(path: readonly string[], out: Output): ExitCode 
   const shard = commandHelp(path);
   /* c8 ignore next */
   if (shard === undefined) throw new CliError(`no help for \`tm8 ${path.join(' ')}\``, EXIT_USAGE);
-  out.data(shard, renderCommand, compact());
+  out.data(shard, (dto) => formatHelp(renderCommand(dto)), compact());
   return EXIT_OK;
 }
 
@@ -245,18 +246,18 @@ export function help(args: readonly string[], options: OptionBag, out: Output): 
     const shard = operationHelp(operation);
     /* c8 ignore next */
     if (shard === undefined) throw new CliError(`no help for operation ${operation}`, EXIT_USAGE);
-    out.data(shard, renderCommand, compact());
+    out.data(shard, (dto) => formatHelp(renderCommand(dto)), compact());
     return EXIT_OK;
   }
 
   const query = options.value('query');
   if (query !== undefined) {
-    out.data(searchHelp(query), renderSearch, compact());
+    out.data(searchHelp(query), (dto) => formatHelp(renderSearch(dto)), compact());
     return EXIT_OK;
   }
 
   if (args.length === 0) {
-    out.data(rootHelp(), renderRoot, compact());
+    out.data(rootHelp(), (dto) => formatHelp(renderRoot(dto)), compact());
     return EXIT_OK;
   }
 
@@ -312,7 +313,7 @@ export function help(args: readonly string[], options: OptionBag, out: Output): 
         hint: `${near === '' ? '' : `${near}\n`}verbs on \`${noun}\`: ${verbs.join(', ')}`,
       });
     }
-    out.data(shard, renderNoun, compact());
+    out.data(shard, (dto) => formatHelp(renderNoun(dto)), compact());
     return EXIT_OK;
   }
 

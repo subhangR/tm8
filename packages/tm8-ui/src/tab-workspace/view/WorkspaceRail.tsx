@@ -43,9 +43,8 @@ import { getRailStore, workspacePinnedKinds } from '../runtime/railStore';
 import { useShellFrame } from './context';
 import { isRailCountKind, useRailCounts, type RailCounts } from './useRailCounts';
 import { RAIL_COLLAPSE_ART, RAIL_EXPAND_ART, RAIL_PIN_ART } from './railArt';
-import { RailAttention, RailPopoverButton, RailUser } from './RailStatus';
+import { RailAttention, RailPopoverButton, RailSettings, RailUser } from './RailStatus';
 import { useCustomKindsVersion } from '../../data/custom-kinds';
-import { BrandMark } from '../../kit/BrandMark';
 import { isPinnedRailEnabled } from './navigatorFlag';
 /* MOVED, NOT FORKED (`railParts.tsx`): the merged navigator draws the same
    kind rows, the same hold, the same tooltips and the same ⌘\ listener. */
@@ -160,17 +159,17 @@ export function WorkspaceRail() {
     >
       {pinnedOnly ? (
         <>
-          {/* The tm8 mark heads the rail (the space switcher is the panel's
+          {/* Home heads the rail (the space switcher is the panel's
               title now). */}
           <div className="tws-rail-logo" data-testid="tws-rail-logo">
             <button type="button" className="tws-rail-logo__btn" aria-label="Home" title="Home" onClick={gate.goHome}>
-              <BrandMark />
+              <VectorIcon paths={['M1.5 7 8 1.8 14.5 7v7H10V9.5H6V14H1.5Z']} size={18} />
             </button>
           </div>
-          {/* THE MODES (Work · Craft · Observe · Settings), icons only, above
+          {/* THE MODES (Work · Craft · Observe), icons only, above
               the pins: the left header's mode menu, laid out as the rail. */}
           <div className="tws-rail-group tws-rail-modes" role="group" aria-label="Modes" data-testid="tws-rail-modes">
-            {gate.viewTabs.map((tab) => (
+            {gate.viewTabs.filter((tab) => tab.id !== 'settings').map((tab) => (
               <RailTip key={tab.id} label={expanded ? null : tab.label}>
                 <button
                   type="button"
@@ -260,6 +259,7 @@ export function WorkspaceRail() {
           opens the account card beside the rail; the rail never swaps. */}
       <div className="tws-rail-bottom" role="group" aria-label="Rail controls">
         <RailAttention expanded={expanded} />
+        <RailSettings expanded={expanded} />
         <RailUser expanded={expanded} />
         <RailTip label={expanded ? null : expandLabel} shortcut="⌘\">
           <button

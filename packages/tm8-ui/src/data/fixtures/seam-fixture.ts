@@ -1506,6 +1506,10 @@ export function createFixtureSeam(): FixtureSeam {
         lastVerifiedAt: null,
         routing: null,
       },
+      {
+        provider: 'antigravity', connected: false, login: null, authMethod: null,
+        status: 'unavailable', connectedAt: null, lastVerifiedAt: null, routing: null,
+      },
       // A successful node-level measurement: this binary is absent.
       {
         provider: 'hermes',
@@ -1549,7 +1553,7 @@ export function createFixtureSeam(): FixtureSeam {
       // Not connected, and still routing-bearing: `active: false` is the
       // "here is what Connect would do" case.
       {
-        provider: 'groq',
+        provider: 'grok',
         connected: false,
         login: null,
         authMethod: null,
@@ -5676,7 +5680,7 @@ export function createFixtureSeam(): FixtureSeam {
               details: { reason: 'ci_red' },
             });
           case 'no_github_credential':
-            throw new CollabError('forbidden', 'no GitHub credential stored for this account — connect one under Settings → Agent credentials', {
+            throw new CollabError('forbidden', 'no GitHub credential stored for this account — connect one under Settings → Agent logins', {
               details: { reason: 'no_github_credential' },
             });
           case 'forge_blocked':

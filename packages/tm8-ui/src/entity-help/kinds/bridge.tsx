@@ -80,9 +80,9 @@ export const BRIDGE_HELP: KindHelpModule = {
               title="on the bridge"
               lines={[
                 '# what was said while I was busy',
-                'tm8 bridge log <bridge-id> --unread',
+                'sadhan bridge log <bridge-id> --unread',
                 '# answer the question, quoting it in the group',
-                'tm8 message reply <message-id> "1.4.2 is live since 10:30."',
+                'sadhan message reply <message-id> "1.4.2 is live since 10:30."',
               ]}
             />
           </>
@@ -94,7 +94,7 @@ export const BRIDGE_HELP: KindHelpModule = {
         body: (
           <p>
             An approval, a credential or a pairing code is never posted into the group. When an agent working for the
-            group needs permission, the request goes to a person in tm8. No read of a bridge returns the account's
+            group needs permission, the request goes to a person in sadhan. No read of a bridge returns the account's
             session, a token or a QR code.
           </p>
         ),
@@ -123,9 +123,9 @@ export const BRIDGE_HELP: KindHelpModule = {
   toolkit: {
     intro: (
       <p>
-        Every <code>tm8 bridge</code> verb is one operation on the server. Status and health are worked out there and
-        the CLI only prints them. Speaking needs no bridge verb: <code>tm8 message reply</code> and{' '}
-        <code>tm8 message send</code> cross.
+        Every <code>sadhan bridge</code> verb is one operation on the server. Status and health are worked out there and
+        the CLI only prints them. Speaking needs no bridge verb: <code>sadhan message reply</code> and{' '}
+        <code>sadhan message send</code> cross.
       </p>
     ),
 
@@ -134,8 +134,8 @@ export const BRIDGE_HELP: KindHelpModule = {
         title: 'See what is bridged',
         narrative: (
           <p>
-            <code>tm8 bridge list</code> shows every bridge in the space with its target and status.{' '}
-            <code>tm8 bridge show</code> adds the policy, health and who has been posting.
+            <code>sadhan bridge list</code> shows every bridge in the space with its target and status.{' '}
+            <code>sadhan bridge show</code> adds the policy, health and who has been posting.
           </p>
         ),
         commands: ['bridge list', 'bridge show'],
@@ -144,7 +144,7 @@ export const BRIDGE_HELP: KindHelpModule = {
         title: 'Read the room',
         narrative: (
           <p>
-            <code>tm8 bridge log</code> reads the conversation oldest first. With <code>--unread</code>, it reads from
+            <code>sadhan bridge log</code> reads the conversation oldest first. With <code>--unread</code>, it reads from
             your session's own cursor and moves it, so the next read starts where this one stopped.
           </p>
         ),
@@ -154,12 +154,12 @@ export const BRIDGE_HELP: KindHelpModule = {
         title: 'Change how it behaves',
         narrative: (
           <p>
-            <code>tm8 bridge update</code> takes the version you read and only the fields you change. Pause and resume
+            <code>sadhan bridge update</code> takes the version you read and only the fields you change. Pause and resume
             take the version too. Retarget and remove are for a human.
           </p>
         ),
         commands: ['bridge update', 'bridge pause', 'bridge resume'],
-        demo: ['tm8 bridge update <bridge-id> --trigger mention --expect-version 7'],
+        demo: ['sadhan bridge update <bridge-id> --trigger mention --expect-version 7'],
       },
     ],
   },

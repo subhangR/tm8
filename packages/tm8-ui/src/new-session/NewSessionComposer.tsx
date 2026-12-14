@@ -11,6 +11,7 @@ import {
 import type { FileUploadTask } from '../files/upload';
 import {
   accessModeLabel,
+  personalModelLogin,
   describeAccessMode,
   effortLabel,
   LAUNCH_MODES,
@@ -417,6 +418,7 @@ export function NewSessionComposer({
   const modeDef = MODE_OPTIONS.find((m) => m.id === mode) ?? MODE_OPTIONS[0];
   const copyDef = WORKDIR_MODE_OPTIONS.find((option) => option.id === workdirMode);
 
+  const personalLogin = personalModelLogin(model);
   const credShort = credential === null ? 'Auto' : credential === 'member' ? 'Mine' : 'Node’s';
   const harnessShort = HARNESS_OPTIONS.find((o) => o.value === harnessSurface)?.label ?? 'Teammate default';
   const harnessEnabled = harnessApplies && Boolean(onHarnessChange);
@@ -624,17 +626,17 @@ export function NewSessionComposer({
                   className="nsx-menu__row"
                   aria-expanded={sub === 'cred'}
                   aria-disabled={credentialProviderLabel === null ? true : undefined}
-                  title={credentialProviderLabel === null ? NO_CREDENTIAL_PROVIDER_REASON : undefined}
+                  title={personalLogin ? `Uses your personal ${personalLogin} login` : credentialProviderLabel === null ? NO_CREDENTIAL_PROVIDER_REASON : undefined}
                   data-testid="nsx-credential-row"
                   onClick={stopThen(() => {
                     if (credentialProviderLabel === null) return;
                     setSub((current) => (current === 'cred' ? null : 'cred'));
                   })}
                 >
-                  <span>{credentialProviderLabel ? `${credentialProviderLabel} credential` : 'Agent credential'}</span>
-                  <span className="nsx-menu__val">{`${credShort} ▸`}</span>
+                  <span>{personalLogin ? `${personalLogin} credential` : credentialProviderLabel ? `${credentialProviderLabel} credential` : 'Agent credential'}</span>
+                  <span className="nsx-menu__val">{personalLogin ? 'Mine' : `${credShort} ▸`}</span>
                 </button>
-                {sub === 'cred' ? (
+                {sub === 'cred' && credentialProviderLabel !== null ? (
                   <div className="nsx-menu__subsec">
                     {([
                       { value: null, label: 'Auto · mine if connected, else the space’s, else the node’s' },

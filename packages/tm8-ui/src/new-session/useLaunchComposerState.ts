@@ -3,6 +3,7 @@ import type { EntityId, LaunchModelEffort, ProjectId } from '@tm8/contract';
 
 import {
   AGENT_CREDENTIAL_PROVIDER,
+  personalModelLogin,
   CREDENTIAL_PROVIDER_LABEL,
   SCRATCH_OPTION,
   UNTRUSTED_REASON,
@@ -238,7 +239,7 @@ export function useLaunchComposerState(args: {
   /* The credential the ··· menu chooses. Constrained to the providers
      `credentialSources` can actually carry — offering a choice the contract
      would refuse is a guess dressed as a control. */
-  const credentialProvider = toolId ? AGENT_CREDENTIAL_PROVIDER[toolId] ?? null : null;
+  const credentialProvider = toolId && !personalModelLogin(model) ? AGENT_CREDENTIAL_PROVIDER[toolId] ?? null : null;
   const credentialKey = credentialProvider === 'anthropic' || credentialProvider === 'openai'
     ? credentialProvider
     : null;
@@ -356,7 +357,7 @@ export function useLaunchComposerState(args: {
       accessMode,
       onAccessModeChange: setAccessMode,
       credentialProviderLabel,
-      credential,
+      credential: credentialKey ? credential : null,
       onCredentialChange: setCredential,
       harnessApplies,
       harnessSurface,

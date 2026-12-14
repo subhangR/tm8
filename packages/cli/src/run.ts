@@ -52,6 +52,7 @@ import {
 import { createOutput, processStreams, type Output } from './output.js';
 import { journal } from './journal.js';
 import { setActiveLink } from './space-link-active.js';
+import { formatHelp } from './brand.js';
 import { CLI_VERSION } from './discovery/help.js';
 import { isCommandPath } from './discovery/operations.js';
 
@@ -168,7 +169,7 @@ async function dispatch(
       const { help } = await import('./commands/help.js');
       return help([], invocation.options, out);
     }
-    out.error([USAGE]);
+    out.error([formatHelp(USAGE)]);
     return EXIT_USAGE;
   }
 
@@ -190,7 +191,7 @@ async function dispatch(
       }
     }
     if (globals.help) {
-      out.data({ usage: USAGE }, (dto) => dto.usage);
+      out.data({ usage: USAGE }, (dto) => formatHelp(dto.usage));
       return EXIT_OK;
     }
     throw new CliError(`unknown command: ${positionals.slice(0, 3).join(' ')}`, EXIT_USAGE, {
@@ -205,7 +206,7 @@ async function dispatch(
       const { emitCommandHelp } = await import('./commands/help.js');
       return emitCommandHelp(match.path, out);
     }
-    out.data({ usage: USAGE }, (dto) => dto.usage);
+    out.data({ usage: USAGE }, (dto) => formatHelp(dto.usage));
     return EXIT_OK;
   }
 

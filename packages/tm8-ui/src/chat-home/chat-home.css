@@ -212,24 +212,11 @@
   text-align: left;
 }
 
-/* THE MARK IS THE MARK, NOT A CARD AROUND ONE. This was a bordered 42px tile
-   holding a `⌁` glyph — chrome that read as a status chip on the product's
-   front door. It now sizes `kit/RibbonMark` (design box 560x700, so the width
-   follows the height at that ratio) and draws nothing else: no border, no
-   surface, no shadow. A brand mark standing on the paper is what the empty
-   canvas wants; a tile is what a notification wants. */
-.tch-welcome__mark {
-  height: 46px;
-  width: calc(46px * 560 / 700);
-  margin-bottom: var(--pn-space-3);
-  color: var(--pn-brand);
-}
 
 .tch-welcome h1 {
   margin: 0;
-  font-family: var(--pn-serif);
-  font-size: var(--pn-fs-h1);
-  font-weight: 500;
+  font: 600 var(--pn-fs-h1)/1.2 var(--pn-ui);
+  letter-spacing: -.032em;
 }
 
 .tch-welcome p {
@@ -715,8 +702,17 @@ button.tch-entity-chip:hover {
   font: var(--pn-fs-tick) var(--pn-mono);
 }
 
+.tch-usage > span:not([hidden]) { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 .tch-usage span + span { padding-left: 8px; border-left: 1px solid var(--pn-line-2); }
-.tch-usage__label { color: var(--pn-ink-3); text-transform: uppercase; letter-spacing: var(--pn-track-label); }
+.tch-usage__label {
+  color: var(--pn-ink-3);
+  font: var(--pn-fs-micro) var(--pn-ui);
+  background: transparent;
+  border: none;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.tch-usage__label:hover { color: var(--pn-ink); }
 
 .tch-turn-error,
 .tch-load-error,
@@ -811,7 +807,7 @@ button.tch-entity-chip:hover {
   margin-top: auto;
 }
 .tch-conversation[data-empty] .tch-composer-wrap {
-  margin: auto auto var(--pn-space-2);
+  margin: 0 auto auto;
 }
 
 /* NO TRAY-ONLY VARIANT ANY MORE. A `[data-chrome='tray']` rule made this wrap
@@ -1943,11 +1939,6 @@ button.tch-entity-chip:hover {
 
 /* The mark reads as the screen's subject on a phone, where it is the only
    thing above the fold. */
-.cv2-root[data-shell='mobile'] .tch-welcome__mark {
-  height: 58px;
-  width: calc(58px * 560 / 700);
-  margin-bottom: var(--pn-space-4);
-}
 
 /* The welcome copy is a caption for an empty screen, and on a phone it was
    three lines of it under a heading. Centred, narrower, and out of the way of
@@ -1978,9 +1969,6 @@ button.tch-entity-chip:hover {
 /* `RibbonMark` draws itself with an inline `display: block`, which beats any
    stylesheet rule but an important one: without it the mark stayed at 58px
    with the keyboard up (capture-keyboard-geometry, once its frame matched). */
-.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome__mark {
-  display: none !important;
-}
 .cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome h1 {
   font-size: 17px;
   line-height: 22px;
@@ -3256,4 +3244,36 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 .tch-popmenu .tch-connectors {
   max-height: 320px;
   overflow-y: auto;
+}
+
+/* Center the greeting and editor together on a tall phone. The existing
+   keyboard rules own the dock whenever the keyboard needs the space. */
+@media (min-height: 620px) {
+  .cv2-root[data-shell='mobile'] .tch-conversation[data-empty]:not(.mobile-frame[data-keyboard='up'] *) .tch-transcript {
+    flex: 0 1 auto;
+    margin-top: auto;
+  }
+  .cv2-root[data-shell='mobile'] .tch-conversation[data-empty]:not(.mobile-frame[data-keyboard='up'] *) .tch-composer-wrap {
+    margin: 0 auto auto;
+    padding-bottom: var(--mobile-safe-bottom, 0px);
+  }
+}
+.cv2-root .tch-composer.ri-card {
+  border-radius: 20px;
+  border-color: var(--pn-line-2);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--pn-ink) 5%, transparent);
+}
+.cv2-root .tch-composer.ri-card:focus-within {
+  border-color: color-mix(in srgb, var(--pn-brand) 55%, var(--pn-line));
+}
+.cv2-root .tch-turn .md-root {
+  font-family: var(--pn-ui);
+  line-height: 1.62;
+}
+.cv2-root .tch-turn[data-self='true'] .md-root.tch-user-body {
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 17px 17px 5px 17px;
+  background: color-mix(in srgb, var(--pn-ink) 7%, var(--pn-surface));
+  color: var(--pn-ink);
 }

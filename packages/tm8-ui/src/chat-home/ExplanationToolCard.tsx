@@ -163,7 +163,7 @@ function GraphCard({
     <section className="tch-explain__body" data-testid="explain-graph">
       <PresentationHeading title={graph.title} eyebrow="Focused graph" glyph="⋔" />
       <div className="tch-xgraph__legend" aria-label="Relationship legend">
-        <span data-basis="persisted">solid · persisted tm8 relationship</span>
+        <span data-basis="persisted">solid · persisted sadhan relationship</span>
         <span data-basis="inferred">dashed · agent-inferred explanation</span>
         {!graph.verified ? <span data-basis="pending">dotted · awaiting verification</span> : null}
       </div>
@@ -207,7 +207,7 @@ function GraphCard({
                   <text x={edge.labelX} y={edge.labelY}>{shorten(edge.label, 30)}</text>
                   <title>
                     {edge.basis === 'persisted'
-                      ? `Persisted tm8 relationship: ${edge.label}`
+                      ? `Persisted sadhan relationship: ${edge.label}`
                       : edge.basis === 'inferred'
                         ? `Agent-inferred explanatory link: ${edge.label}`
                         : `Persisted relationship awaiting verification: ${edge.label}`}
@@ -243,9 +243,9 @@ function GraphCard({
                     {shorten(placed.label, 24)}
                   </text>
                   <text className="tch-xgraph__node-kind" x={layout.nodeWidth / 2} y="40">
-                    {placed.entityId ? placed.kind ?? 'tm8 entity' : placed.kind ?? 'concept'}
+                    {placed.entityId ? placed.kind ?? 'sadhan entity' : placed.kind ?? 'concept'}
                   </text>
-                  <title>{placed.description ?? placed.label}{placed.entityId ? ' — open tm8 entity' : ' — explanatory concept'}</title>
+                  <title>{placed.description ?? placed.label}{placed.entityId ? ' — open sadhan entity' : ' — explanatory concept'}</title>
                 </g>
               );
             })}
@@ -338,7 +338,7 @@ function AssetCard({
   return (
     <section className="tch-explain__body tch-asset" data-testid="explain-asset">
       <div className="tch-asset__head">
-        <PresentationHeading title={asset.title} eyebrow="tm8 file" glyph="◫" />
+        <PresentationHeading title={asset.title} eyebrow="sadhan file" glyph="◫" />
         {onOpenEntity ? (
           <button type="button" onClick={() => onOpenEntity(asset.fileEntityId as EntityId)}>
             Open entity

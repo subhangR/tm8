@@ -25,7 +25,7 @@ function RoundTrip() {
         <section className="ehs-form__station ehs-in" style={at(0)} aria-label="The asking session">
           <span className="ehs-form__label">Session</span>
           <code className="ehs-form__cmd ehs-in" style={at(350)}>
-            tm8 form create …
+            sadhan form create …
           </code>
           <span className="ehs-chip ehs-chip--info ehs-pop" style={at(3900)}>
             ⤓ form_response turn
@@ -117,7 +117,7 @@ export const FORM_HELP: KindHelpModule = {
               Opening a form raises an attention request, so it rises to the top of someone&rsquo;s list. Submitting
               stores the response, clears the request and writes a delivery to the session that created the form.
               The server turns that into a <code>form_response</code> turn in the session, exactly once per response
-              and session. The agent can block on <code>tm8 form wait</code>, but it does not have to, because the
+              and session. The agent can block on <code>sadhan form wait</code>, but it does not have to, because the
               answer arrives either way.
             </p>
             <RoundTrip />
@@ -168,7 +168,7 @@ export const FORM_HELP: KindHelpModule = {
         body: (
           <p>
             Closing a form stops new responses, and reopening lets them back in. Cancelling, from draft or open only,
-            tells the requester, so a waiting agent never waits forever. <code>tm8 form wait</code> exits with its own
+            tells the requester, so a waiting agent never waits forever. <code>sadhan form wait</code> exits with its own
             code when the form closes or is cancelled first. If a delivery could not land, the respondent, the author
             or a Space admin can redeliver it to a new session.
           </p>
@@ -199,14 +199,14 @@ export const FORM_HELP: KindHelpModule = {
           <p>
             One call creates the form, its questions and its settings, and prints the form id and its URL. Shorthand
             questions read <code>key:type:title:options</code>. From an agent the form is born open and answers come
-            back to the calling session. Waiting is optional, and <code>tm8 form wait</code> prints the exact command
+            back to the calling session. Waiting is optional, and <code>sadhan form wait</code> prints the exact command
             to resume if it times out.
           </p>
         ),
         commands: ['form create', 'form wait'],
         demo: [
-          "tm8 form create --title \"Pick the retry policy\" --question 'policy:single_choice:Which retry policy?:Exponential*,Fixed'",
-          'tm8 form wait <form-id> --timeout 600',
+          "sadhan form create --title \"Pick the retry policy\" --question 'policy:single_choice:Which retry policy?:Exponential*,Fixed'",
+          'sadhan form wait <form-id> --timeout 600',
         ],
       },
       {
@@ -219,36 +219,36 @@ export const FORM_HELP: KindHelpModule = {
         ),
         commands: ['form question add', 'form question update', 'form question move', 'form question remove', 'form update', 'form open'],
         demo: [
-          "tm8 form question add <form-id> --expect-version 2 --question 'why:long_text:What drove the choice?' --optional why",
-          'tm8 form open <form-id> --expect-version 3',
+          "sadhan form question add <form-id> --expect-version 2 --question 'why:long_text:What drove the choice?' --optional why",
+          'sadhan form open <form-id> --expect-version 3',
         ],
       },
       {
         title: 'Answer',
         narrative: (
           <p>
-            <code>tm8 form pending</code> lists the open forms that sessions are waiting on you to answer. A draft
+            <code>sadhan form pending</code> lists the open forms that sessions are waiting on you to answer. A draft
             answer can be saved and finished later. It still counts as waiting until you submit. With no{' '}
             <code>--answers</code>, submit sends the draft you saved.
           </p>
         ),
         commands: ['form pending', 'form response save', 'form submit'],
-        demo: ['tm8 form pending <work-session-id>', '# submits the draft you saved', 'tm8 form submit <form-id>'],
+        demo: ['sadhan form pending <work-session-id>', '# submits the draft you saved', 'sadhan form submit <form-id>'],
       },
       {
         title: 'Read, end and recover',
         narrative: (
           <p>
-            By default <code>tm8 form response list</code> shows the current revision of each response. Pass{' '}
+            By default <code>sadhan form response list</code> shows the current revision of each response. Pass{' '}
             <code>--lineage</code> to see one response&rsquo;s whole history. When a delivery was cancelled because
             its session was deleted, could not resume or failed to spawn, redeliver it to a new session.
           </p>
         ),
         commands: ['form response list', 'form response get', 'form response redeliver', 'form close', 'form cancel', 'form reopen'],
         demo: [
-          'tm8 form response list <form-id> --limit 20',
-          'tm8 form response redeliver <response-id> --to new_session',
-          'tm8 form close <form-id> --expect-version 5 --reason "decided in standup"',
+          'sadhan form response list <form-id> --limit 20',
+          'sadhan form response redeliver <response-id> --to new_session',
+          'sadhan form close <form-id> --expect-version 5 --reason "decided in standup"',
         ],
       },
     ],

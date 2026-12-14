@@ -97,7 +97,7 @@ describe('Linked identities (§4.6)', () => {
       const shown = await screen.findByTestId('link-code');
       expect(shown.textContent).toBe('/tm8 link TM8-4F7KQ2');
       // …and says where to send it, in Slack's nouns
-      expect(screen.getByTestId('link-code-panel').textContent).toMatch(/Send this in Slack, in any channel tm8 is bridged to/);
+      expect(screen.getByTestId('link-code-panel').textContent).toMatch(/Send this in Slack, in any channel sadhan is bridged to/);
     });
 
     it('keeps WhatsApp’s command and words unchanged', async () => {

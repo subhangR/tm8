@@ -131,7 +131,7 @@ export function AccountsBlock({
               </button>
               <button type="button" role="menuitem" onClick={() => { setAdding(false); setLinking({ provider: 'slack', relink: null }); }}>
                 Slack workspace
-                <span className="brg-menu__help">Create the app from tm8's manifest, then paste its bot and app-level tokens.</span>
+                <span className="brg-menu__help">Create the app from sadhan's manifest, then paste its bot and app-level tokens.</span>
               </button>
             </div>
           ) : null}
@@ -197,7 +197,7 @@ export function AccountsBlock({
                     >
                       {connectsByTokens(c.provider) ? `Paste new tokens for ${c.label}` : `Re-link ${c.label}`}
                       {connectsByTokens(c.provider) ? (
-                        <span className="brg-menu__help">Rotating the tokens means pasting the new pair; tm8 cannot read the sealed ones.</span>
+                        <span className="brg-menu__help">Rotating the tokens means pasting the new pair; sadhan cannot read the sealed ones.</span>
                       ) : null}
                     </button>
                     <hr className="brg-menu__rule" />

@@ -11,7 +11,7 @@
  * dependency.
  */
 import type { ComponentType, SVGProps } from 'react';
-import type { CredentialProviderName } from '@tm8/contract';
+import type { CredentialProviderName, CredentialsStatusView } from '@tm8/contract';
 import { AgentToolIcon } from '../kit/AgentToolIcon';
 
 type ProviderMark = ComponentType<SVGProps<SVGSVGElement>>;
@@ -64,6 +64,29 @@ function GitHubMark(props: SVGProps<SVGSVGElement>) {
       <circle cx="17" cy="17" r="2" fill="currentColor" />
     </svg>
   );
+}
+
+function GrokMark(props: SVGProps<SVGSVGElement>) {
+  return <svg {...props} {...markProps} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+    <path d="M21 3 3 21M6 17a8 8 0 0 1 11-11M18 7a8 8 0 0 1-11 11" />
+  </svg>;
+}
+
+function AntigravityMark(props: SVGProps<SVGSVGElement>) {
+  return <svg {...props} {...markProps} stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M3 18C8 18 8 5 12 5s4 13 9 13M9 16h6" />
+  </svg>;
+}
+
+/** Keep legacy credentials readable on older nodes, outside personal setup. */
+const retiredLogins = new Set(['gemini', 'hermes', 'groq']);
+export function isActiveLogin(provider: string) {
+  return !retiredLogins.has(provider);
+}
+
+export function personalLogins(status: CredentialsStatusView) {
+  const entries = new Map(status.providers.map(entry => [entry.provider, entry]));
+  return Array.from(entries.values()).filter(entry => isActiveLogin(entry.provider));
 }
 
 function GeminiMark(props: SVGProps<SVGSVGElement>) {
@@ -192,6 +215,8 @@ export const CREDENTIAL_PROVIDER_PRESENTATIONS = {
     icon: KimiMark,
     needsGitCredentialStore: false,
   },
+  grok: { name: 'Grok', binary: null, icon: GrokMark, needsGitCredentialStore: false },
+  antigravity: { name: 'Antigravity', binary: 'agy', icon: AntigravityMark, needsGitCredentialStore: false },
   groq: {
     name: 'Groq',
     binary: null,
@@ -214,7 +239,7 @@ function UnknownProviderMark(props: SVGProps<SVGSVGElement>) {
  * happen, but the wire can: a server newer than this bundle (a rolling
  * upgrade, a cached tab) lists a provider the table has never heard of, and a
  * bare index then hands `undefined` to every caller, which crashed the whole
- * Agent credentials panel on `.needsGitCredentialStore` (01a0fb54-a2ab). The
+ * Agent logins panel on `.needsGitCredentialStore` (01a0fb54-a2ab). The
  * fallback names the provider by its id, claims no binary and no legacy
  * store exception, so the card renders as a plain, honest unknown.
  */

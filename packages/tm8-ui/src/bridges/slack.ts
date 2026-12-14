@@ -100,19 +100,19 @@ export const SLACK_MANIFEST_BOT_SCOPES = [
  * rather than only naming a string. §4, and the features in §1.3 and §2.
  */
 const SCOPE_COST: Record<string, string> = {
-  'app_mentions:read': 'tm8 will not see @mentions of itself',
+  'app_mentions:read': 'sadhan will not see @mentions of itself',
   'channels:history': 'messages in public channels will not arrive',
   'channels:read': 'public channels will not appear in the picker',
   'groups:history': 'messages in private channels will not arrive',
   'groups:read': 'private channels will not appear in the picker',
-  'chat:write': 'tm8 cannot post anything back',
+  'chat:write': 'sadhan cannot post anything back',
   'chat:write.customize': 'replies will all come from one name and icon instead of each session\'s own',
-  'reactions:read': 'reactions in Slack will not reach tm8',
+  'reactions:read': 'reactions in Slack will not reach sadhan',
   'reactions:write': 'the 📨 👀 ✅ progress reactions will not appear',
   'files:read': 'files posted in Slack will not reach the session',
   'files:write': 'files a session makes cannot be uploaded back',
   'users:read': 'senders will show as raw Slack ids',
-  'users:read.email': 'Slack users will not be auto-linked to tm8 members by email',
+  'users:read.email': 'Slack users will not be auto-linked to sadhan members by email',
   commands: 'the /tm8 slash commands will not work',
 };
 
@@ -184,11 +184,11 @@ export function slackRefusalWords(detail: string | null | undefined): string {
     case 'missing_scope':
       return scope
         ? `The Slack app is missing the ${scope} scope. Add it in the app's OAuth & Permissions, reinstall the app to the workspace, then paste the new bot token.`
-        : 'The Slack app is missing a scope the bridge needs. Re-create it from tm8\'s manifest, reinstall it, then paste the new tokens.';
+        : 'The Slack app is missing a scope the bridge needs. Re-create it from sadhan\'s manifest, reinstall it, then paste the new tokens.';
     case 'account_inactive':
       return 'This Slack app has been uninstalled or disabled in the workspace. Install it again (an Enterprise Grid org admin may have to approve it), then paste the new tokens.';
     case 'no_credential':
-      return 'tm8 holds no tokens for this connection yet. Paste the bot token and the app-level token.';
+      return 'sadhan holds no tokens for this connection yet. Paste the bot token and the app-level token.';
     case 'invalid_app_token':
       return 'The app-level token (xapp-) was refused. Generate a new one under Basic Information → App-Level Tokens with the connections:write scope.';
     /* The runtime reports a refusal of the xapp- half as `app_token: <code>`
@@ -205,7 +205,7 @@ export function slackRefusalWords(detail: string | null | undefined): string {
     /* Two connections on one Slack app: Slack would split the socket's events
        between them, so neither sees everything (lane C, #1507). */
     case 'app_already_connected':
-      return 'This Slack app is already connected through another tm8 connection on this node, and Slack would split its events between the two. Disconnect the other connection, or make a separate Slack app for this one.';
+      return 'This Slack app is already connected through another sadhan connection on this node, and Slack would split its events between the two. Disconnect the other connection, or make a separate Slack app for this one.';
     case 'removed':
       return 'This connection was removed, so its tokens were deleted. Add the workspace again to reconnect it.';
     case '':
@@ -298,7 +298,7 @@ export const THREAD_MODE_OPTIONS: readonly (readonly [BridgeThreadMode, string, 
   [
     'mention',
     'Mention (default)',
-    'Every top-level message that @mentions tm8 starts its own session, living in that Slack thread.',
+    'Every top-level message that @mentions sadhan starts its own session, living in that Slack thread.',
   ],
   [
     'every',
@@ -363,5 +363,5 @@ export function hasNativeThreads(provider: BridgeProvider | string): boolean {
 
 /** The picker's empty state (§1.2 step 1): the bot only sees channels it was invited to. */
 export function slackPickerEmptyHint(botName: string | null | undefined): string {
-  return `No channels yet. tm8 only sees a channel it has been invited to: type /invite @${botName || 'tm8'} in the channel in Slack, then reopen this list.`;
+  return `No channels yet. sadhan only sees a channel it has been invited to: type /invite @${botName || 'tm8'} in the channel in Slack, then reopen this list.`;
 }

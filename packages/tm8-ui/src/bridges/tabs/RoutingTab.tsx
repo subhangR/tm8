@@ -124,23 +124,23 @@ export function RoutingTab({
           {/* R7: a channel mirrors everything; when tm8 answers, what goes back and who may start agents do not apply. */}
           {view.target.kind !== 'channel' ? (<>
           <Choice
-            legend="When does tm8 answer?"
+            legend="When does sadhan answer?"
             name="trigger"
             value={draft.policy.trigger}
             onChange={(v) => setPolicy('trigger', v)}
             options={[
-              ['mention', 'Only when someone writes @tm8 or replies to tm8'],
+              ['mention', 'Only when someone writes @tm8 or replies to sadhan'],
               ['every', 'Every message'],
               ['none', 'Never — log only'],
             ]}
           />
           <Choice
-            legend={`What from tm8 goes back to ${provider}?`}
+            legend={`What from sadhan goes back to ${provider}?`}
             name="outbound"
             value={draft.policy.outbound}
             onChange={(v) => setPolicy('outbound', v)}
             options={[
-              ['replies', 'Answers, and anything posted on the bridge', `e.g. tm8's reply to "@tm8 is the deploy done?"`],
+              ['replies', 'Answers, and anything posted on the bridge', `e.g. sadhan's reply to "@tm8 is the deploy done?"`],
               ['all', `Also everything posted in ${view.target.title}`, 'e.g. your own notes and agents\' updates there'],
             ]}
           />
@@ -152,8 +152,8 @@ export function RoutingTab({
             onChange={(v) => setPolicy('direction', v)}
             options={[
               ['both', 'Both ways'],
-              ['in', `${provider} → tm8 only`],
-              ['out', `tm8 → ${provider} only`],
+              ['in', `${provider} → sadhan only`],
+              ['out', `sadhan → ${provider} only`],
             ]}
           />
           {view.target.kind !== 'channel' ? (
@@ -164,8 +164,8 @@ export function RoutingTab({
               onChange={(v) => setPolicy('whoMayTrigger', v)}
               options={[
                 ['linked', view.provider === 'slack'
-                  ? 'Only people whose Slack account is linked to a tm8 member'
-                  : 'Only people who have verified their number in tm8'],
+                  ? 'Only people whose Slack account is linked to a sadhan member'
+                  : 'Only people who have verified their number in sadhan'],
                 ['anyone', `Anyone in the ${convWord}`, 'you\'ll confirm'],
               ]}
             />

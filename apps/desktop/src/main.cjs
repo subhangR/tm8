@@ -1,6 +1,6 @@
 'use strict';
 /**
- * tm8 desktop — Electron main process.
+ * sadhan desktop — Electron main process.
  *
  * This shell does four things and deliberately nothing else:
  *
@@ -12,7 +12,7 @@
  *     runs — as a pure Node process (`ELECTRON_RUN_AS_NODE=1`), and point it at
  *     the Postgres binaries inside the bundle.
  *  3. Load whatever URL that child reports. The renderer is an ordinary
- *     same-origin web client of the tm8 server; it gets no preload, no
+ *     same-origin web client of the sadhan server; it gets no preload, no
  *     `nodeIntegration`, and no desktop-only branch (AM-7/T-D24).
  *  4. Ask the child to shut down on quit, and stop waiting after 5 s.
  *
@@ -38,10 +38,12 @@ const TRAFFIC_LIGHTS = { x: 12, y: 8 };
 /** Grace period for the child's own shutdown chain before SIGKILL (plan §B.5). */
 const SHUTDOWN_GRACE_MS = 5_000;
 
-// Must precede `app.getPath('userData')` or an unpackaged run would write to
-// ~/Library/Application Support/Electron and a packaged one to .../tm8 — i.e.
-// `electron .` would not be testing the app's real data directory.
-app.setName('tm8');
+// Preserve the existing database, session and single-instance lock on upgrade.
+// New installations use the new display name as their profile directory.
+app.setName('sadhan');
+const legacyProfile = path.join(app.getPath('appData'), 'tm8');
+const profile = path.join(app.getPath('appData'), app.getName());
+app.setPath('userData', existsSync(legacyProfile) ? legacyProfile : profile);
 
 /** @type {import('electron').BrowserWindow | null} */
 let win = null;
@@ -51,7 +53,7 @@ let quitting = false;
 let loadedApp = false;
 
 /**
- * Where the tm8 tree lives, unpackaged and packaged alike.
+ * Where the sadhan tree lives, unpackaged and packaged alike.
  *
  * Packaged, `src/` is inside `app.asar` and the sibling `packages/` and `db/`
  * come along with it; the Postgres tree is an `extraResources` entry beside the
@@ -90,7 +92,7 @@ function createWindow() {
     height: 900,
     minWidth: 720,
     minHeight: 480,
-    title: 'tm8',
+    title: 'sadhan',
     backgroundColor: '#101014',
     // No native title bar: it only repeated the word "tm8" above the app. On
     // macOS 'hidden' keeps the traffic lights (close / minimise / zoom) and
@@ -110,7 +112,7 @@ function createWindow() {
   win.webContents.on('did-finish-load', () => installTitleBarChrome());
   win.loadFile(path.join(__dirname, 'status.html')).catch(() => undefined);
 
-  // External links leave the app rather than replacing the tm8 window.
+  // External links leave the app rather than replacing the sadhan window.
   win.webContents.setWindowOpenHandler(({ url }) => {
     void shell.openExternal(url);
     return { action: 'deny' };
@@ -178,7 +180,7 @@ function withoutPackageManagerBins(pathValue) {
 /**
  * The launching shell's environment, minus every `TM8_*` variable.
  *
- * Started from a terminal inside a tm8 agent lane, the shell inherits that
+ * Started from a terminal inside a sadhan agent lane, the shell inherits that
  * lane's `TM8_AGENT_TOKEN`, `TM8_SESSION_ID`, `TM8_BASE_URL`, … and the server
  * hands its own env to every agent it spawns — so without this, desktop agents
  * would authenticate as, and report to, a session on a different server. This
@@ -195,7 +197,7 @@ function startServer() {
 
   if (!existsSync(layout.serverEntry)) {
     fatal(
-      'tm8 is not built',
+      'sadhan is not built',
       `Expected the server bundle at:\n${layout.serverEntry}\n\n` +
         `Run \`bun run build\` and \`cd packages/tm8-ui && bun run build\` from the repo root.`,
     );
@@ -246,11 +248,11 @@ function startServer() {
     if (msg === null || typeof msg !== 'object' || msg.type !== 'tm8:desktop') return;
     if (msg.phase === 'ready' && typeof msg.url === 'string') {
       loadedApp = true;
-      win?.loadURL(msg.url).catch((err) => fatal('tm8 started but the window could not load it', String(err)));
+      win?.loadURL(msg.url).catch((err) => fatal('sadhan started but the window could not load it', String(err)));
       return;
     }
     if (msg.phase === 'failed') {
-      fatal(msg.message ?? 'tm8 failed to start', msg.detail);
+      fatal(msg.message ?? 'sadhan failed to start', msg.detail);
       return;
     }
     setStatus(msg.message ?? '');
@@ -260,7 +262,7 @@ function startServer() {
     child = null;
     if (quitting) return;
     fatal(
-      'The tm8 server stopped',
+      'The sadhan server stopped',
       `It exited with ${signal !== null ? `signal ${signal}` : `code ${code}`}. See the log above for detail.`,
     );
   });
@@ -268,7 +270,7 @@ function startServer() {
 
 function fatal(title, detail) {
   if (quitting) return;
-  console.error(`tm8: ${title}\n${detail ?? ''}`);
+  console.error(`sadhan: ${title}\n${detail ?? ''}`);
   if (win !== null && !win.isDestroyed() && !loadedApp) {
     setStatus(title, detail ?? '');
   } else {
@@ -293,7 +295,7 @@ function shutdownChild() {
       resolve();
     };
     const timer = setTimeout(() => {
-      console.warn(`tm8: server did not exit in ${SHUTDOWN_GRACE_MS} ms — SIGKILL`);
+      console.warn(`sadhan: server did not exit in ${SHUTDOWN_GRACE_MS} ms — SIGKILL`);
       proc.kill('SIGKILL');
       done();
     }, SHUTDOWN_GRACE_MS);
@@ -322,7 +324,7 @@ if (!app.requestSingleInstanceLock()) {
     // A packaged app gets its icon from build/icon.icns (electron-builder). An
     // unpackaged `electron .` runs inside Electron.app and would show ITS icon
     // in the dock, so dev sets the same artwork by hand. Both are cut from the
-    // in-app ribbon mark by packages/tm8-ui/scripts/gen-pwa-icons.py.
+    // in-app mark by packages/tm8-ui/scripts/generate-icons.mjs.
     if (IS_MAC && !app.isPackaged) {
       const icon = path.join(__dirname, '..', 'build', 'icon.png');
       if (existsSync(icon)) app.dock?.setIcon(icon);

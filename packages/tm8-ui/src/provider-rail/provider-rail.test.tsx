@@ -34,7 +34,7 @@ const status: CredentialsStatusView = {
     connection('openai'),
     connection('github'),
     connection('gemini', { status: 'stale' }),
-    connection('hermes', { status: 'unavailable' }),
+    connection('antigravity', { status: 'unavailable' }),
     connection('cursor', { connected: true, status: 'active' }),
     // An API-key backend, connected. The rail draws one chip per PROVIDER, not
     // per binary, so these two have to appear here like any other — the whole
@@ -44,7 +44,7 @@ const status: CredentialsStatusView = {
       status: 'active',
       routing: { agentTool: 'claude-code', role: 'backend', counterpart: 'anthropic', active: true },
     }),
-    connection('groq', {
+    connection('grok', {
       routing: { agentTool: 'codex', role: 'backend', counterpart: 'openai', active: false },
     }),
   ],
@@ -89,18 +89,17 @@ describe('compact provider rail', () => {
     );
 
     await findByLabelText('Claude Code — connected');
-    expect(getAllByTestId(/^provider-rail-chip-/)).toHaveLength(8);
+    expect(getAllByTestId(/^provider-rail-chip-/)).toHaveLength(7);
 
     const expected = {
       anthropic: ['connected', '✓'],
       openai: ['disconnected', '○'],
-      hermes: ['unavailable', '×'],
-      gemini: ['unknown', '?'],
+      antigravity: ['unavailable', '×'],
       // A backend's chip reads exactly like a vendor's: connected is connected,
       // whoever holds the pen. Which tool it serves is the CARD's sentence, not
       // something a twelve-pixel chip can carry.
       kimi: ['connected', '✓'],
-      groq: ['disconnected', '○'],
+      grok: ['disconnected', '○'],
     } as const;
     for (const [provider, [stateName, mark]] of Object.entries(expected)) {
       const chip = getByTestId(`provider-rail-chip-${provider}`);
@@ -109,10 +108,10 @@ describe('compact provider rail', () => {
     }
 
     expect(await findByLabelText('Codex — disconnected')).toBeTruthy();
-    expect(await findByLabelText('Hermes — unavailable')).toBeTruthy();
-    expect(await findByLabelText('Gemini — unknown')).toBeTruthy();
+    expect(await findByLabelText('Antigravity — unavailable')).toBeTruthy();
+    expect(document.querySelector('[data-testid=provider-rail-chip-gemini]')).toBeNull();
     expect(await findByLabelText('Kimi (Moonshot AI) — connected')).toBeTruthy();
-    expect(await findByLabelText('Groq — disconnected')).toBeTruthy();
+    expect(await findByLabelText('Grok — disconnected')).toBeTruthy();
   });
 
   it('uses verdictOf store completeness: absent GitHub storage is unknown', async () => {
@@ -133,10 +132,10 @@ describe('compact provider rail', () => {
       <ProviderRail port={portWith({ startLogin })} />,
     );
 
-    const hermes = await findByLabelText('Hermes — unavailable');
-    expect(hermes.tagName).toBe('SPAN');
-    expect(hermes.getAttribute('aria-disabled')).toBe('true');
-    fireEvent.click(getByTestId('provider-rail-chip-hermes'));
+    const antigravity = await findByLabelText('Antigravity — unavailable');
+    expect(antigravity.tagName).toBe('SPAN');
+    expect(antigravity.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(getByTestId('provider-rail-chip-antigravity'));
     expect(startLogin).not.toHaveBeenCalled();
   });
 

@@ -18,8 +18,8 @@ export interface DefinitionDraft {
 
 /** The source a new tool starts with: how declared inputs arrive, in each runtime. */
 export const SOURCE_SKELETONS: Readonly<Record<ToolDefinition['runtime'], string>> = {
-  bash: '#!/usr/bin/env bash\nset -euo pipefail\n\n# Each declared input arrives as an environment variable: input `repo` is "$REPO".\necho "Hello from tm8"\n',
-  python: '#!/usr/bin/env python3\nimport os\n\n# Each declared input arrives as an environment variable: input `repo` is os.environ["REPO"].\nprint("Hello from tm8")\n',
+  bash: '#!/usr/bin/env bash\nset -euo pipefail\n\n# Each declared input arrives as an environment variable: input `repo` is "$REPO".\necho "Hello from sadhan"\n',
+  python: '#!/usr/bin/env python3\nimport os\n\n# Each declared input arrives as an environment variable: input `repo` is os.environ["REPO"].\nprint("Hello from sadhan")\n',
 };
 
 export function newDefinitionDraft(): DefinitionDraft {
@@ -113,7 +113,7 @@ export function DefinitionForm({ draft, onChange, disabled = false, errors = {} 
     <FieldError id={`${id}-source-error`} message={errors.source} />
     <InputsEditor rows={draft.inputs} onChange={inputs => set('inputs', inputs)} errors={errors} />
     {field('help', 'Help (Markdown)', <textarea {...control('help')} rows={5} value={draft.help} onChange={event => set('help', event.target.value)} />)}
-    {field('tm8Access', 'tm8 API access', <select {...control('tm8Access')} value={draft.tm8Access} onChange={event => set('tm8Access', event.target.value as DefinitionDraft['tm8Access'])}><option value="none">None</option><option value="read">Read</option><option value="write">Write</option></select>)}
+    {field('tm8Access', 'sadhan API access', <select {...control('tm8Access')} value={draft.tm8Access} onChange={event => set('tm8Access', event.target.value as DefinitionDraft['tm8Access'])}><option value="none">None</option><option value="read">Read</option><option value="write">Write</option></select>)}
     {field('timeoutSeconds', 'Timeout (seconds)', <input {...control('timeoutSeconds')} type="number" min={1} step={1} value={draft.timeout} onChange={event => set('timeout', event.target.value)} required />)}
   </>;
 }

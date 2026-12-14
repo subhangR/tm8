@@ -225,12 +225,12 @@ export function useConnect({ port, admin, onConnected, view }: ConnectOptions): 
     let url: URL;
     try { url = new URL(authorizationUrl); } catch {
       shut();
-      setPhase({ kind: 'failed', provider: name, failure: { message: `${name} returned an address tm8 will not open.`, retry: false } });
+      setPhase({ kind: 'failed', provider: name, failure: { message: `${name} returned an address sadhan will not open.`, retry: false } });
       return;
     }
     if (url.protocol !== 'https:' && url.protocol !== 'http:') {
       shut();
-      setPhase({ kind: 'failed', provider: name, failure: { message: `${name} returned an address tm8 will not open.`, retry: false } });
+      setPhase({ kind: 'failed', provider: name, failure: { message: `${name} returned an address sadhan will not open.`, retry: false } });
       return;
     }
 

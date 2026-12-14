@@ -144,3 +144,37 @@
   font-size: 10.5px;
   padding: 0 2px;
 }
+
+/* Settings has many short, equally weighted destinations. Distinguish sections
+   from rows without changing the keyboard or search order. */
+.frame-nav[data-variant='settings'] {
+  background: color-mix(in srgb, var(--pn-ink) 6%, var(--pn-card));
+}
+.frame-nav[data-variant='settings'] .frame-nav__filter { padding: 16px 12px 10px; border: none; }
+.frame-nav[data-variant='settings'] .frame-nav__input { height: 34px; border-radius: 9px; font-size: 13px; }
+.frame-nav[data-variant='settings'] .frame-nav__list { padding: 0 10px 20px; }
+.frame-nav[data-variant='settings'] :is(.frame-nav__heading, .frame-nav__subheading) {
+  padding: 14px 10px 5px;
+  font: 600 12px/1.4 var(--pn-ui);
+  color: var(--pn-ink-2);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.frame-nav[data-variant='settings'] .frame-nav__description { padding: 0 10px 6px; color: var(--pn-ink-3); }
+.frame-nav[data-variant='settings'] .frame-nav__row {
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.frame-nav[data-variant='settings'] .frame-nav__row[aria-current='page'] {
+  background: color-mix(in srgb, var(--pn-info) 78%, var(--pn-ink));
+  color: var(--pn-card);
+}
+.frame-nav[data-variant='settings'] [aria-current='page'] .frame-nav__detail { color: inherit; }
+.frame-nav[data-variant='settings'] .frame-nav__row:focus-visible {
+  outline: 2px solid var(--pn-info);
+  outline-offset: 1px;
+}

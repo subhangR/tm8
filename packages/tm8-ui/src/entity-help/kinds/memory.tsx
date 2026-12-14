@@ -154,7 +154,7 @@ export const MEMORY_HELP: KindHelpModule = {
     intro: (
       <p>
         From a terminal, a memory is one create call and a handful of edges. There is no memory noun: you write it
-        with <code>tm8 entity create</code>, and everything that gives it standing, from who holds it to who doubts
+        with <code>sadhan entity create</code>, and everything that gives it standing, from who holds it to who doubts
         it, is an <code>edge create</code>. The server derives the rest, so there is no flag that sets a memory to
         verified.
       </p>
@@ -173,9 +173,9 @@ export const MEMORY_HELP: KindHelpModule = {
         commands: ['entity create', 'edge create'],
         demo: [
           '# statement, mechanism, subjectScope, doesNotEstablish in claim.json',
-          'tm8 entity create memory "Retries double-post invoices" --content @claim.json',
+          'sadhan entity create memory "Retries double-post invoices" --content @claim.json',
           '# hand it to the teammate who will need it next launch',
-          'tm8 edge create <teammate-id> remembers <memory-id>',
+          'sadhan edge create <teammate-id> remembers <memory-id>',
         ],
       },
       {
@@ -189,11 +189,11 @@ export const MEMORY_HELP: KindHelpModule = {
         ),
         commands: ['entity context', 'edge create', 'edge list'],
         demo: [
-          'tm8 entity context <memory-id>',
-          'tm8 edge create <evidence-id> disputes <memory-id> --props @dispute.json',
+          'sadhan entity context <memory-id>',
+          'sadhan edge create <evidence-id> disputes <memory-id> --props @dispute.json',
           '# later, from a different session, answering that dispute',
-          'tm8 edge create <check-id> verifies <memory-id> --props @verify.json',
-          'tm8 edge list --target <memory-id>',
+          'sadhan edge create <check-id> verifies <memory-id> --props @verify.json',
+          'sadhan edge list --target <memory-id>',
         ],
       },
       {
@@ -207,9 +207,9 @@ export const MEMORY_HELP: KindHelpModule = {
         ),
         commands: ['entity update', 'entity versions', 'edge create'],
         demo: [
-          'tm8 entity versions <memory-id>',
-          'tm8 edge create <successor-id> supersedes <memory-id> --props @reason.json',
-          'tm8 edge create <teammate-id> remembers <successor-id>',
+          'sadhan entity versions <memory-id>',
+          'sadhan edge create <successor-id> supersedes <memory-id> --props @reason.json',
+          'sadhan edge create <teammate-id> remembers <successor-id>',
         ],
       },
     ],

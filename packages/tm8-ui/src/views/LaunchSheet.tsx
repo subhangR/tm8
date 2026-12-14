@@ -111,6 +111,7 @@ import {
   type LaunchRanked,
   type LoadLaunchDefaults,
 } from '../launch-selection';
+import { personalModelLogin } from '../domain/launch';
 import { modelCatalog } from '../domain/model-catalog';
 import {
   JevEntryPoint,
@@ -446,7 +447,8 @@ export function LaunchSheet(props: LaunchSheetProps) {
     return () => { cancelled = true; };
   }, [props.loadSpaceReadiness, props.spaceId]);
 
-  const agentCredentialProvider = AGENT_CREDENTIAL_PROVIDER[agentToolId] ?? null;
+  const personalLogin = personalModelLogin(model);
+  const agentCredentialProvider = personalLogin ? null : AGENT_CREDENTIAL_PROVIDER[agentToolId] ?? null;
   const agentCredentialSource = agentCredentialProvider
     ? credentialChoices[agentCredentialProvider] ?? ''
     : '';
@@ -756,6 +758,14 @@ export function LaunchSheet(props: LaunchSheetProps) {
               </select>
             </span>
           </label>
+          {personalLogin ? (
+            <div className="ls__row">
+              <span className="ls__rowtext">
+                <span className="ls__rowname">{personalLogin} credential</span>
+                <span className="ls__rowsub">Uses your personal {personalLogin} login.</span>
+              </span>
+            </div>
+          ) : (
           <label className="ls__row ls__row--inert">
             <span className="ls__rowtext">
               <span className="ls__rowname">
@@ -796,6 +806,7 @@ export function LaunchSheet(props: LaunchSheetProps) {
               <SourcesNote options={agentSourceOptions} testId="launch-agent-sources-note" />
             </span>
           </label>
+          )}
           <label className="ls__row ls__row--inert">
             <span className="ls__rowtext">
               <span className="ls__rowname">GitHub credential</span>

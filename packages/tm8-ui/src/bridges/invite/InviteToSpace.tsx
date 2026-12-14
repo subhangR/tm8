@@ -94,9 +94,9 @@ export function InviteToSpace({ spaceId, bridgeId, participant, createInvite, jo
             <button type="button" className="bri-invite__act" onClick={() => void copy()}>{copied ? 'copied' : 'copy'}</button>
           </div>
           <span className="bri-invite__note">
-            Send it to them privately, not in the group. tm8 does not message them. It works once. Joining makes them a
+            Send it to them privately, not in the group. sadhan does not message them. It works once. Joining makes them a
             member; their messages from {maskedNumber(participant.externalId)} count as them once they send the /link
-            code tm8 then gives them, from that phone, in the group.
+            code sadhan then gives them, from that phone, in the group.
           </span>
           <div className="bri-invite__row">
             <button type="button" className="bri-invite__act bri-invite__act--quiet" onClick={() => { setOpen(false); setLink(null); }}>
@@ -108,8 +108,8 @@ export function InviteToSpace({ spaceId, bridgeId, participant, createInvite, jo
         <>
           <span className="bri-invite__head">Invite {who} to this space?</span>
           <span className="bri-invite__note">
-            You get a one-use join link to send them privately, not in the group. tm8 never messages them. When they
-            join, tm8 gives them a /link code; {` ${maskedNumber(participant.externalId)}`} is linked to their account
+            You get a one-use join link to send them privately, not in the group. sadhan never messages them. When they
+            join, sadhan gives them a /link code; {` ${maskedNumber(participant.externalId)}`} is linked to their account
             once they send it from that phone, in the group.
           </span>
           {error ? <span className="bri-invite__error" role="alert" data-testid="bridge-invite-error">{error}</span> : null}

@@ -167,7 +167,7 @@ const LIVE_VERBS = [
   /^Linked projects$/,
   /^Sidebar menu$/,
   /^Custom kinds$/,
-  // Agent credentials: the NAV ROW only. Live for the `Your profile` reason,
+  // Agent logins: the NAV ROW only. Live for the `Your profile` reason,
   // not the `Models` one — the four `credentials.*` operations are real
   // executors on the seam, so every control the injected section draws
   // performs its act completely. The section body itself is owned by
@@ -267,7 +267,7 @@ const LIVE_VERBS = [
   // person it acts on, so an offender in this sweep says whose row it was.
   /^role for /,
   // Space credentials and Node credentials (SC-5): the NAV ROWS only, for the
-  // `Agent credentials` reason — `credentials.space.*` and
+  // `Agent logins` reason — `credentials.space.*` and
   // `node.credentials.*` are real executors on the seam. Both bodies are
   // owned by `settings-credentials/` and are not injected in this file's
   // renders; their own controls are held in space-credentials.test.tsx.
@@ -298,7 +298,7 @@ const LIVE_VERBS = [
   /^Overview$/,
   /^Find a setting$/,
   /^Go to .+ settings$/,
-  // MCP tokens (§10.7 / D9): the NAV ROW only, for the `Agent credentials`
+  // MCP tokens (§10.7 / D9): the NAV ROW only, for the `Agent logins`
   // reason — `mcp.tokens.create|list|revoke` are real executors on the seam
   // (357). The body is owned by `settings-mcp-tokens/` and is injected by
   // GateApp, not here, so this shell shows its honest not-mounted state and

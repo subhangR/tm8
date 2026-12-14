@@ -19,7 +19,8 @@ import { SessionsSection } from './SessionsSection';
 import { LinkedIdentitiesSection } from './LinkedIdentitiesSection';
 import { SectionAbsent, SectionFrame, SectionScopeContext } from './SectionFrame';
 import { OverviewSection } from './OverviewSection';
-import { SETTINGS_SCOPE_CHIP, scopeOfSection, settingsNavRowLabel, visibleSettingsNav, type SettingsAccess } from './nav';
+import { VectorIcon } from '../kit/VectorIcon';
+import { settingsIcon, SETTINGS_SCOPE_CHIP, scopeOfSection, settingsNavRowLabel, visibleSettingsNav, type SettingsAccess } from './nav';
 import { SECTION_NOT_MOUNTED } from './reasons';
 import { DESKTOP_ONLY_SECTIONS, PHONE_READ_ONLY_TAGS, PHONE_SECTION_HINTS, PHONE_SECTION_ICONS, PHONE_SETTINGS_GROUPS, phoneLiveHint } from './phone-sections';
 import { SETTINGS_SECTIONS, type SettingsData, type SettingsSectionDef, type SettingsSectionId, type SettingsShellProps } from './types';
@@ -349,6 +350,7 @@ export function SettingsShell({
                   aria-current={visibleActive === row.id ? 'true' : undefined}
                   onClick={() => go(row.id)}
                 >
+                  <VectorIcon paths={settingsIcon(row.id)} size={16} />
                   {row.label}
                 </button>
               ))}

@@ -98,7 +98,7 @@ describe('the section is built on SectionFrame, not on a hand-rolled copy of it'
     expect(root).toBeTruthy();
 
     // The head is the frame's, and it carries the heading it was given.
-    expect(root!.querySelector('.set-section__title')!.textContent).toBe('Agent credentials');
+    expect(root!.querySelector('.set-section__title')!.textContent).toBe('Agent logins');
 
     // ONE scroller — contract §3. Two nested and the outer takes the overflow
     // while the inner silently clips. Asserted as a count so a later lane
@@ -245,7 +245,7 @@ describe('the empty and absent paths read honestly', () => {
     const absent = await screen.findByTestId('credentials-empty');
     expect(absent.textContent).toContain('listed no providers');
     // The distinction that matters: it must NOT assert the user has no logins.
-    expect(absent.textContent).toContain('not a statement that you have no logins');
+    expect(absent.textContent).not.toContain('you have no logins');
     // And the loading state must have been replaced, not merely covered.
     expect(screen.queryByTestId('credentials-loading')).toBeNull();
   });
@@ -262,8 +262,8 @@ describe('the empty and absent paths read honestly', () => {
       />,
     );
     const scope = await screen.findByTestId('credentials-scope');
-    expect(scope.textContent).toContain('Per account, not per space');
-    expect(scope.textContent).toContain('every space you are a member of');
+    expect(scope.textContent).toContain('Your logins');
+    expect(scope.textContent).toContain('follow you across spaces');
   });
 });
 
@@ -340,7 +340,7 @@ describe('nothing on this surface renders a secret', () => {
         port={portWith({ providers: [connection({ provider: 'github' })], gitCredentialStore: 'present' })}
       />,
     );
-    const lede = await screen.findByText(/These credentials are YOURS/);
-    expect(lede.textContent).toContain('the secret never passes through this screen');
+    const lede = await screen.findByText(/Your logins follow you/);
+    expect(lede.textContent).toContain('only in the private login terminal');
   });
 });

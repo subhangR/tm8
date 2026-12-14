@@ -1342,7 +1342,7 @@ function RowAxisControl({
         label={`Change ${axis.name}`}
         reason={{
           cause: `The ${axis.name} axis takes free text, not a fixed list`,
-          remedy: 'set it from the CLI: tm8 task axis <task-id> ' + axis.name + ' <value>',
+          remedy: 'set it from the CLI: sadhan task axis <task-id> ' + axis.name + ' <value>',
         }}
       >
         {currentPill}

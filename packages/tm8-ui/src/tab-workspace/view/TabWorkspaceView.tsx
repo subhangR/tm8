@@ -59,7 +59,7 @@ export function TabWorkspaceView({ viewerId, spaceId, routeTab, routeFile, gate 
   const navCollapsedStored = useStore(getRailStore(spaceId), (s) => s.collapsed);
   const navCollapsed = navigator && (navCollapsedStored ?? false);
   /* THE PINNED-ONLY RAIL (Subhang 2026-10-17): the rail runs the full height,
-     the list panel carries the tm8 mark in its own top row (no left header),
+     the list panel carries the sadhan mark in its own top row (no left header),
      and « on that row collapses the panel to leave the rail alone. */
   const pinnedRail = useMemo(() => isPinnedRailEnabled(), []);
   const panelCollapsed = pinnedRail && (navCollapsedStored ?? false);

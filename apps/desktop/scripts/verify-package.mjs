@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { PG_PIN } from './vendor-pg.mjs';
 
 const DESKTOP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const APP = process.argv[2] ?? join(DESKTOP_ROOT, 'release', 'mac-arm64', 'tm8.app');
+const APP = process.argv[2] ?? join(DESKTOP_ROOT, 'release', 'mac-arm64', 'sadhan.app');
 
 const failures = [];
 const checks = [];

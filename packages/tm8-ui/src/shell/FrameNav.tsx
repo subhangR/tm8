@@ -7,10 +7,12 @@
  * metrics (browser.css), with a name filter at the top (R2-D6).
  */
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { VectorIcon } from '../kit/VectorIcon';
 import './frame-nav.css';
 
 export interface FrameNavItem {
   key: string;
+  icon?: readonly string[];
   label: string;
   /** A second, quieter line-end note (a page count, a scope). */
   detail?: string;
@@ -35,6 +37,7 @@ export interface FrameNavGroup {
 export interface FrameNavProps {
   /** The nav's accessible name. */
   label: string;
+  variant?: 'settings';
   groups: readonly FrameNavGroup[];
   current: string | null;
   onSelect(key: string): void;
@@ -50,7 +53,7 @@ function matches(item: FrameNavItem, q: string): boolean {
   return [item.label, item.subheading ?? '', ...(item.keywords ?? [])].some((word) => word.toLowerCase().includes(q));
 }
 
-export function FrameNav({ label, groups, current, onSelect, filterPlaceholder = 'Filter', head, empty }: FrameNavProps) {
+export function FrameNav({ label, variant, groups, current, onSelect, filterPlaceholder = 'Filter', head, empty }: FrameNavProps) {
   const [query, setQuery] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const q = query.trim().toLowerCase();
@@ -77,7 +80,7 @@ export function FrameNav({ label, groups, current, onSelect, filterPlaceholder =
     all[next]?.focus();
   };
   return (
-    <nav className="frame-nav" aria-label={label} data-testid="frame-nav">
+    <nav className="frame-nav" data-variant={variant} aria-label={label} data-testid="frame-nav">
       <div className="frame-nav__filter">
         <input
           type="search"
@@ -130,6 +133,7 @@ export function FrameNav({ label, groups, current, onSelect, filterPlaceholder =
                   aria-current={item.key === current ? 'page' : undefined}
                   onClick={() => onSelect(item.key)}
                 >
+                  {item.icon && <VectorIcon paths={item.icon} size={16} />}
                   <span className="frame-nav__label">{item.label}</span>
                   {item.detail ? <span className="frame-nav__detail">{item.detail}</span> : null}
                 </button>

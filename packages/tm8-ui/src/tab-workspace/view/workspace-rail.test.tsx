@@ -230,25 +230,25 @@ describe('expand', () => {
 });
 
 describe('the bottom three and the account card', () => {
-  it('one face only: no tools, screens or switch anywhere in the rail', () => {
+  it('keeps secondary screens out of the rail', () => {
     mount();
     expect(screen.getByTestId('tws-rail-kinds')).toBeTruthy();
     expect(screen.queryByTestId('tws-rail-tools')).toBeNull();
     expect(screen.queryByTestId('tws-rail-switch')).toBeNull();
     expect(document.querySelector('[data-rail-tool]')).toBeNull();
     /* "Files" is not checked by name: the `file` kind's own button carries it. */
-    for (const name of ['Command palette', 'Inbox', 'Messages', 'Git', 'Settings', 'Help']) {
+    for (const name of ['Command palette', 'Inbox', 'Messages', 'Git', 'Help']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
   });
 
-  it('the bottom is always the three: Needs you, you, expand', () => {
+  it('pins Settings beside the account and expand buttons', () => {
     mount();
     const names = Array.from(screen.getByRole('group', { name: 'Rail controls' }).querySelectorAll('button')).map((b) =>
       b.getAttribute('aria-label'),
     );
     /* No attention provider in this mount, so the bell draws nothing. */
-    expect(names).toEqual(['Account: You', 'Expand sidebar']);
+    expect(names).toEqual(['Settings', 'Account: You', 'Expand sidebar']);
   });
 
   it('the avatar opens the account menu inline in a card beside the rail, and a row closes it', () => {

@@ -1193,3 +1193,38 @@
   .set-root:not([data-framed]) .set-nav__row[aria-current='true'] { padding: 5px 10px; box-shadow: inset 0 -2px 0 var(--pn-brand); }
   .set-section__head { flex-wrap: wrap; row-gap: 6px; }
 }
+
+/* Shared by account, space and server pages. Panels keep their own scroller. */
+.set-root {
+  --set-measure: 720px;
+  --set-gutter: clamp(14px, 3vw, 32px);
+  --set-group: color-mix(in srgb, var(--pn-ink) 4%, var(--pn-card));
+}
+.set-root .set-card { background: var(--pn-card); }
+.set-section__head { min-height: 48px; box-sizing: border-box; padding-block: 10px; flex-wrap: wrap; }
+.set-section__title { margin: 0; font: 600 17px/1.35 var(--pn-ui); letter-spacing: -.02em; }
+.set-section__pad { padding-block: clamp(16px, 3vw, 32px); }
+.set-section .set-chip { min-height: 30px; padding-inline: 12px; font-size: 12px; border-radius: 8px; }
+.set-section .set-prose { color: var(--pn-ink-2); font-size: 13px; line-height: 1.55; }
+.set-nav__row { display: flex; align-items: center; gap: 9px; }
+@media (min-width: 721px) {
+  .set-nav {
+    width: 204px;
+    padding: 14px 10px;
+    background: color-mix(in srgb, var(--pn-ink) 6%, var(--pn-card));
+  }
+  .set-nav__eyebrow, .set-nav__heading {
+    flex: none;
+    padding: 6px 10px;
+    color: var(--pn-ink-2);
+    font: 600 12px/1.45 var(--pn-ui);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .set-nav__scope { color: var(--pn-ink-3); font-size: 11px; }
+  .set-nav .set-nav__row { border: 0; border-radius: 8px; padding: 7px 10px; font-size: 13px; min-height: 34px; }
+  .set-nav .set-nav__row[aria-current='true'] {
+    background: color-mix(in srgb, var(--pn-info) 78%, var(--pn-ink));
+    color: var(--pn-card);
+  }
+}

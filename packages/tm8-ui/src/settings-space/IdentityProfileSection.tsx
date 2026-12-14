@@ -94,7 +94,7 @@ export const GLOBAL_ID_EXPLAINER =
   'permissions; each server decides membership on its own.';
 
 const BLANK_UNCHANGED =
-  'A field left blank is left unchanged — this operation writes only what you provide, and has no way to clear a value.';
+  'A field left blank is left unchanged.';
 
 /** Where a refusal belongs. The server answers in prose, so the only honest
  *  routing is to read which field it names; anything it does not name is a
@@ -227,7 +227,7 @@ export function IdentityProfileSection({ identity, spaceId, onSave, onSaved }: I
       <div className="set-account">
         <div className="set-account__identity" data-testid="profile-preview">
           {actorId ? (
-            <Avatar actorId={actorId} provenance="human" label={previewName} size={32} src={avatar.trim() || null} />
+            <Avatar actorId={actorId} provenance="human" label={previewName} size={48} src={avatar.trim() || null} />
           ) : null}
           <div className="set-account__identity-text">
             <span className="set-account__identity-name">{previewName}</span>
@@ -265,7 +265,7 @@ export function IdentityProfileSection({ identity, spaceId, onSave, onSaved }: I
                 onChange={(e) => edited(setDisplayName, e.target.value)}
               />
               <span className="set-account__help">
-                Shown instead of @{identity.username}. Your username itself is not editable here.
+                Your username stays @{identity.username}.
               </span>
             </label>
 
@@ -277,47 +277,50 @@ export function IdentityProfileSection({ identity, spaceId, onSave, onSaved }: I
                 aria-label="Avatar URL"
                 value={avatar}
                 maxLength={2000}
-                placeholder={identity.avatar ?? 'not set — the monogram above is what others see'}
+                placeholder={identity.avatar ?? 'https://'}
                 onChange={(e) => edited(setAvatar, e.target.value)}
               />
               <span className="set-account__help">
-                The image above is the preview. If it does not load, the monogram stays.
+                If the image can’t load, your initial appears instead.
               </span>
             </label>
           </div>
 
-          <div className="set-account__group" role="group" aria-labelledby={`${uid}-elsewhere`}>
-            <div className="set-account__group-head">
-              <h3 className="set-account__group-title" id={`${uid}-elsewhere`}>
-                How other servers recognise you
-              </h3>
-              <p className="set-account__group-note">{GLOBAL_ID_EXPLAINER}</p>
-            </div>
+          <details className="set-account__advanced" open={globalIdProblemText ? true : undefined}>
+            <summary>Advanced identity</summary>
+            <div className="set-account__group" role="group" aria-labelledby={`${uid}-elsewhere`}>
+              <div className="set-account__group-head">
+                <h3 className="set-account__group-title" id={`${uid}-elsewhere`}>
+                  How other servers recognise you
+                </h3>
+                <p className="set-account__group-note">{GLOBAL_ID_EXPLAINER}</p>
+              </div>
 
-            <label className="set-account__field">
-              <span className="set-account__label">Global id</span>
-              <input
-                className="set-account__input"
-                data-testid="profile-global-id"
-                aria-label="Global id"
-                value={globalId}
-                maxLength={200}
-                placeholder={identity.globalId ?? 'not set — e.g. google:12345'}
-                aria-invalid={globalIdProblemText ? true : undefined}
-                onChange={(e) => edited(setGlobalId, e.target.value)}
-              />
-              <span className="set-account__help">Format: issuer:subject, e.g. google:12345.</span>
-              {globalIdProblemText ? (
-                <span
-                  className="set-account__field-problem"
-                  role="alert"
-                  data-testid={globalIdProblemText.testId}
-                >
-                  {globalIdProblemText.text}
-                </span>
-              ) : null}
-            </label>
-          </div>
+              <label className="set-account__field">
+                <span className="set-account__label">Global id</span>
+                <input
+                  className="set-account__input"
+                  data-testid="profile-global-id"
+                  aria-label="Global id"
+                  value={globalId}
+                  maxLength={200}
+                  placeholder={identity.globalId ?? 'not set — e.g. google:12345'}
+                  aria-invalid={globalIdProblemText ? true : undefined}
+                  onChange={(e) => edited(setGlobalId, e.target.value)}
+                />
+                <span className="set-account__help">Format: issuer:subject, e.g. google:12345.</span>
+                {globalIdProblemText ? (
+                  <span
+                    className="set-account__field-problem"
+                    role="alert"
+                    data-testid={globalIdProblemText.testId}
+                  >
+                    {globalIdProblemText.text}
+                  </span>
+                ) : null}
+              </label>
+            </div>
+          </details>
 
           <div className="set-account__actions">
             {/* `type="button"` + an explicit handler, with the form's own

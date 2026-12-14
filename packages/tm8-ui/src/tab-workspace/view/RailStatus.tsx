@@ -1,3 +1,4 @@
+import { VIEW_ART } from '../../domain/kind-art';
 /**
  * Status and attention in Work (D31 audit gap G1; Design Advisor R39).
  *
@@ -252,5 +253,22 @@ export function RailUser({ expanded }: { expanded: boolean }) {
         </>
       )}
     </RailPopoverButton>
+  );
+}
+
+
+/** Keep Settings reachable even when the list above the account overflows. */
+export function RailSettings({ expanded }: { expanded: boolean }) {
+  const { gate } = useShellFrame();
+  const tab = [...(gate.viewTabs ?? []), ...(gate.shellTabs ?? [])].find((entry) => entry.id === 'settings');
+  if (!tab) return null;
+  return (
+    <button type="button" className="tws-rail-btn tws-rail-settings" title={tab.label}
+      data-mode={tab.id} aria-label={tab.label}
+      aria-current={gate.activeViewTabId === tab.id ? 'page' : undefined}
+      onClick={() => gate.onSelectViewTab(tab.id)}>
+      <span className="tws-rail-icon"><VectorIcon paths={VIEW_ART.settings} size={17} /></span>
+      {expanded && <span className="tws-rail-label">{tab.label}</span>}
+    </button>
   );
 }

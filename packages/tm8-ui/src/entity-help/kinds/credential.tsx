@@ -103,8 +103,8 @@ export const CREDENTIAL_HELP: KindHelpModule = {
         body: (
           <>
             <p>
-              Launch on <em>auto</em> and tm8 walks down four rungs and stops at the first that answers. A space admin
-              can switch a whole source off per provider, and <code>tm8 session spawn</code> can skip the walk and pin
+              Launch on <em>auto</em> and sadhan walks down four rungs and stops at the first that answers. A space admin
+              can switch a whole source off per provider, and <code>sadhan session spawn</code> can skip the walk and pin
               one credential outright. A child session with no instruction inherits its spawner’s exact credential.
             </p>
             <Ladder />
@@ -170,7 +170,7 @@ export const CREDENTIAL_HELP: KindHelpModule = {
         title: 'Will it launch?',
         narrative: (
           <p>
-            <code>tm8 space credential-readiness get</code> answers two questions apart, never as one tick.{' '}
+            <code>sadhan space credential-readiness get</code> answers two questions apart, never as one tick.{' '}
             <strong>Can launch</strong> is per provider and counts your own default. <strong>Can poll</strong> needs a
             space-owned public GitHub credential, because background readers never borrow a member’s private one. Only
             active credentials count; a stale one is reported as the reason. It is a human session’s read, like every
@@ -178,13 +178,13 @@ export const CREDENTIAL_HELP: KindHelpModule = {
           </p>
         ),
         commands: ['space credential-readiness get'],
-        demo: ['# green to launch can still mean dead tracking', 'tm8 space credential-readiness get'],
+        demo: ['# green to launch can still mean dead tracking', 'sadhan space credential-readiness get'],
       },
       {
         title: 'Choose what it runs on',
         narrative: (
           <p>
-            <code>tm8 session spawn</code> carries the choice in <code>--credential-source</code>, once per provider.{' '}
+            <code>sadhan session spawn</code> carries the choice in <code>--credential-source</code>, once per provider.{' '}
             <code>space</code> means the space default, <code>space:</code> followed by an id pins one card, and{' '}
             <code>member</code> or <code>node</code> name the other rungs. Leave it out and a child inherits exactly
             what its spawner ran on, which is usually what you want inside a team.
@@ -193,14 +193,14 @@ export const CREDENTIAL_HELP: KindHelpModule = {
         commands: ['session spawn'],
         demo: [
           '# pin one card for the anthropic side of this run',
-          'tm8 session spawn --teammate <team-member-id> --credential-source anthropic=space:<credential-id>',
+          'sadhan session spawn --teammate <team-member-id> --credential-source anthropic=space:<credential-id>',
         ],
       },
       {
         title: 'Read the card',
         narrative: (
           <p>
-            The card is an entity like any other, so <code>tm8 entity context</code> shows its title, provider, status
+            The card is an entity like any other, so <code>sadhan entity context</code> shows its title, provider, status
             and owner, and its connections name the sessions that point at it. It will not show the key, the hint or the
             login: those columns are not in the card at all.
           </p>

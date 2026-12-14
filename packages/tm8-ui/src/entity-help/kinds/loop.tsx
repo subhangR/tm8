@@ -164,7 +164,7 @@ export const LOOP_HELP: KindHelpModule = {
           A loop is a schedule with a job attached. It says <em>when</em>: <code>every 2h</code>, or a five-field cron
           line read in the loop&rsquo;s own timezone (UTC unless you pick one). It says <em>who</em>: a teammate, the
           Dispatcher (which picks one each time), or a tool, run with its inputs. And it says <em>what</em>: the
-          instructions every firing carries, and optionally what it is about. When its moment comes, tm8 fires it: a
+          instructions every firing carries, and optionally what it is about. When its moment comes, sadhan fires it: a
           teammate&rsquo;s session on a task derived from that subject, a dispatch request, or a tool run. Every firing
           is recorded as a run.
         </p>
@@ -215,7 +215,7 @@ export const LOOP_HELP: KindHelpModule = {
           <p>
             Pick a teammate and each firing spawns that teammate, with the loop&rsquo;s advanced settings choosing how
             it launches. Pick <em>Dispatcher decides</em> and the firing becomes a dispatch request: the Dispatcher
-            picks the hands. Pick a tool and the firing runs it with the inputs you typed; a tool that reaches tm8 runs
+            picks the hands. Pick a tool and the firing runs it with the inputs you typed; a tool that reaches sadhan runs
             as the teammate you name under <em>Runs as</em>. A teammate&rsquo;s task is derived from what the loop is
             about, or from the loop itself, and an open derived task is reused, so successive firings gather on one
             task until someone closes it. A firing acts as the loop&rsquo;s armer, the human who last created, enabled
@@ -274,7 +274,7 @@ export const LOOP_HELP: KindHelpModule = {
   toolkit: {
     intro: (
       <p>
-        <code>tm8 loop</code> is the loop&rsquo;s own noun, and every verb is one <code>loops.*</code> operation: the
+        <code>sadhan loop</code> is the loop&rsquo;s own noun, and every verb is one <code>loops.*</code> operation: the
         server owns the next run, the schedule preview and who a firing acts as, so nothing here computes them or
         writes loop fields through the generic entity doors. Create and edit carry the definition; enable, disable,
         pause and resume steer it; run-now fires it once; runs reads what each firing did.
@@ -294,8 +294,8 @@ export const LOOP_HELP: KindHelpModule = {
         commands: ['loop preview', 'loop create'],
         demo: [
           '# a triage pass at 09:00 London time on weekdays, armed from the start',
-          "tm8 loop preview --schedule '0 9 * * 1-5' --timezone Europe/London",
-          "tm8 loop create 'Morning triage' --schedule '0 9 * * 1-5' --timezone Europe/London --teammate <name|id> --prompt @triage.md",
+          "sadhan loop preview --schedule '0 9 * * 1-5' --timezone Europe/London",
+          "sadhan loop create 'Morning triage' --schedule '0 9 * * 1-5' --timezone Europe/London --teammate <name|id> --prompt @triage.md",
         ],
       },
       {
@@ -310,10 +310,10 @@ export const LOOP_HELP: KindHelpModule = {
         commands: ['loop show', 'loop pause', 'loop edit', 'loop run-now'],
         demo: [
           '# read the version, then pause for two hours',
-          'tm8 loop show <loop-id>',
-          'tm8 loop pause <loop-id> --until +2h --expect-version 7',
-          "tm8 loop edit <loop-id> --schedule 'every 30m' --expect-version 8",
-          'tm8 loop run-now <loop-id>',
+          'sadhan loop show <loop-id>',
+          'sadhan loop pause <loop-id> --until +2h --expect-version 7',
+          "sadhan loop edit <loop-id> --schedule 'every 30m' --expect-version 8",
+          'sadhan loop run-now <loop-id>',
         ],
       },
       {
@@ -325,14 +325,14 @@ export const LOOP_HELP: KindHelpModule = {
           </p>
         ),
         commands: ['loop runs', 'loop run-show', 'edge list'],
-        demo: ['tm8 loop runs <loop-id> --status failed', 'tm8 loop run-show <run-id>', 'tm8 edge list --target <loop-id> --type triggered_by'],
+        demo: ['sadhan loop runs <loop-id> --status failed', 'sadhan loop run-show <run-id>', 'sadhan edge list --target <loop-id> --type triggered_by'],
       },
       {
         title: 'The hands behind a firing',
         narrative: (
           <p>
-            A firing with a runner is the same spawn <code>tm8 session spawn</code> makes, with the loop&rsquo;s prompt
-            as launch context. Without one it is the same request <code>tm8 session dispatch</code> sends. You can do
+            A firing with a runner is the same spawn <code>sadhan session spawn</code> makes, with the loop&rsquo;s prompt
+            as launch context. Without one it is the same request <code>sadhan session dispatch</code> sends. You can do
             either by hand, off-schedule, when a single run is all you need.
           </p>
         ),

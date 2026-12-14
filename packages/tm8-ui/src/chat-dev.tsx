@@ -202,7 +202,7 @@ function Harness() {
          is not the phone; the attribute plus the frame's tokens is. */
       style={{
         background: 'var(--pn-paper)',
-        height: '100vh',
+        height: '100%',
         display: 'flex',
         ...(mobile
           ? ({

@@ -542,7 +542,7 @@ export function reportPdf(run: PhoneRunState, meta: ReportMeta): Uint8Array {
     doc.y = top - h - 12;
   });
 
-  doc.footer(winAnsi(`tm8  •  Test report  •  ${run.title ?? 'Test run'}`));
+  doc.footer(winAnsi(`sadhan  •  Test report  •  ${run.title ?? 'Test run'}`));
   return doc.bytes();
 }
 
@@ -861,7 +861,7 @@ export function reportDocx(run: PhoneRunState, meta: ReportMeta): Uint8Array {
   const ns =
     'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"';
   const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${ns}><w:p><w:pPr><w:jc w:val="right"/></w:pPr>${wRun({
-    text: `tm8  •  Test report  •  ${run.title ?? 'Test run'}  •  page `,
+    text: `sadhan  •  Test report  •  ${run.title ?? 'Test run'}  •  page `,
     size: 8,
     color: MUTED,
   })}<w:fldSimple w:instr="PAGE"><w:r><w:rPr><w:color w:val="${hex(MUTED)}"/><w:sz w:val="16"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>`;
@@ -881,7 +881,7 @@ export function reportDocx(run: PhoneRunState, meta: ReportMeta): Uint8Array {
   const root = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
   const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(
     `Test report · ${run.title ?? 'Test run'}`,
-  )}</dc:title><dc:creator>tm8</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`;
+  )}</dc:title><dc:creator>sadhan</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`;
   const utf8 = new TextEncoder();
   return zipStore([
     { name: '[Content_Types].xml', data: utf8.encode(types) },

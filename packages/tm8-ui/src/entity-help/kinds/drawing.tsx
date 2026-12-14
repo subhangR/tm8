@@ -150,7 +150,7 @@ export const DRAWING_HELP: KindHelpModule = {
         commands: ['entity create', 'entity header set'],
         demo: [
           '# a sketch for the login task, attached as it is born',
-          'tm8 entity create drawing "Login wireframe" --attach-to <task-id> --when-to-use "Open when changing the login screen layout"',
+          'sadhan entity create drawing "Login wireframe" --attach-to <task-id> --when-to-use "Open when changing the login screen layout"',
           '# the panel draws; the terminal just made the room',
         ],
       },
@@ -167,8 +167,8 @@ export const DRAWING_HELP: KindHelpModule = {
         commands: ['entity get', 'entity update'],
         demo: [
           '# read the version, then write under it',
-          'tm8 entity get <drawing-id>',
-          'tm8 entity update <drawing-id> --expect-version 7 --content @scene.json',
+          'sadhan entity get <drawing-id>',
+          'sadhan entity update <drawing-id> --expect-version 7 --content @scene.json',
           '# someone saved first? read again, merge, retry',
         ],
       },
@@ -184,9 +184,9 @@ export const DRAWING_HELP: KindHelpModule = {
         commands: ['entity versions', 'entity delete', 'entity restore'],
         demo: [
           '# every settled stroke left a version behind',
-          'tm8 entity versions <drawing-id> --limit 10',
+          'sadhan entity versions <drawing-id> --limit 10',
           '# deleted by mistake? it was only ever soft',
-          'tm8 entity restore <drawing-id>',
+          'sadhan entity restore <drawing-id>',
         ],
       },
       {

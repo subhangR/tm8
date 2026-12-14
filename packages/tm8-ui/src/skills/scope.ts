@@ -11,7 +11,7 @@ const LEVEL_LABEL: Record<string, string> = {
   plugin: 'Plugin', synced: 'Synced', session: 'Session', space: 'Space',
 };
 const PROVIDER_LABEL: Record<string, string> = {
-  agents: 'Agents', claude: 'Claude', codex: 'Codex', hermes: 'Hermes', tm8: 'tm8',
+  agents: 'Agents', claude: 'Claude', codex: 'Codex', hermes: 'Hermes', tm8: 'sadhan',
 };
 
 export interface SkillScopeView {

@@ -123,7 +123,7 @@ export const GRAPH_HELP: KindHelpModule = {
         body: (
           <p>
             The Space itself is a graph too: every entity and every real edge, drawn by the Graph view and walked by{' '}
-            <code>tm8 graph query</code>. Saved views are reusable queries over that. A graph entity is neither. It is
+            <code>sadhan graph query</code>. Saved views are reusable queries over that. A graph entity is neither. It is
             a plan you own, with a title, a thread and a version, sitting beside the work rather than being it.
           </p>
         ),
@@ -162,11 +162,11 @@ export const GRAPH_HELP: KindHelpModule = {
         ),
         commands: ['entity create', 'entity update', 'entity get'],
         demo: [
-          'tm8 entity create graph "CSV export" --content @blueprint.json',
+          'sadhan entity create graph "CSV export" --content @blueprint.json',
           '# patch under the version you read',
-          'tm8 entity update <graph-id> --expect-version <v> --content @nodes.json',
+          'sadhan entity update <graph-id> --expect-version <v> --content @nodes.json',
           '# findings are derived on every read',
-          'tm8 entity get <graph-id>',
+          'sadhan entity get <graph-id>',
         ],
       },
       {
@@ -179,8 +179,8 @@ export const GRAPH_HELP: KindHelpModule = {
         ),
         commands: ['collection add', 'chat start'],
         demo: [
-          'tm8 collection add <craft-id> <graph-id> --position 1',
-          'tm8 chat start --teammate <id> --model <model> --mode craft --workdir scratch --about <craft-id> "Plan CSV export"',
+          'sadhan collection add <craft-id> <graph-id> --position 1',
+          'sadhan chat start --teammate <id> --model <model> --mode craft --workdir scratch --about <craft-id> "Plan CSV export"',
           '# when the findings are clean, press Run on the craft',
         ],
       },
@@ -195,10 +195,10 @@ export const GRAPH_HELP: KindHelpModule = {
         ),
         commands: ['entity create', 'edge create', 'entity update'],
         demo: [
-          'tm8 entity create task "API design" --content @t-api.json',
-          'tm8 edge create <ui-task> depends_on <api-task>',
+          'sadhan entity create task "API design" --content @t-api.json',
+          'sadhan edge create <ui-task> depends_on <api-task>',
           '# write the node to entity map back into the row',
-          'tm8 entity update <graph-id> --expect-version <v> --content \'{"link":{"t-api":"<api-task>"}}\'',
+          'sadhan entity update <graph-id> --expect-version <v> --content \'{"link":{"t-api":"<api-task>"}}\'',
         ],
       },
       {
@@ -213,8 +213,8 @@ export const GRAPH_HELP: KindHelpModule = {
         commands: ['graph query', 'saved-view list'],
         demo: [
           '# walk real edges outward from a materialized task',
-          'tm8 graph query --focus <api-task> --hops 2 --mode dependency',
-          'tm8 saved-view list',
+          'sadhan graph query --focus <api-task> --hops 2 --mode dependency',
+          'sadhan saved-view list',
         ],
       },
     ],

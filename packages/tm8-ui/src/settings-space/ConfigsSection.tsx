@@ -143,7 +143,7 @@ export function ConfigsSection({ heading, load }: ConfigsSectionProps) {
     <SectionFrame title={heading} bodyTestId="configs-body">
       <div className="set-configs">
         <p className="set-configs__lede">
-          Every setting and policy constant that shapes how tm8 behaves, with its current value and
+          Every setting and policy constant that shapes how sadhan behaves, with its current value and
           where it comes from. Read-only. Secrets show only whether they are set.
         </p>
 
@@ -174,7 +174,7 @@ export function ConfigsSection({ heading, load }: ConfigsSectionProps) {
         {view.cli.length > 0 ? (
           <section className="set-configs__part">
             <h3 className="set-configs__part-title">CLI environment</h3>
-            <Group title="Read by tm8 in your own shell" knobs={view.cli} cli />
+            <Group title="Read by sadhan in your own shell" knobs={view.cli} cli />
           </section>
         ) : null}
       </div>

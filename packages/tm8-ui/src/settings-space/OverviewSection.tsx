@@ -1,3 +1,4 @@
+import { VectorIcon } from '../kit/VectorIcon';
 /**
  * THE SETTINGS OVERVIEW (settings redesign, 2026-10-18) — what a bare
  * `/settings` opens. Before it, the address dropped you on Members & roles
@@ -21,6 +22,7 @@ import { stateOf } from './InviteFrames';
 import {
   SETTINGS_NAV_GROUPS,
   SETTINGS_SCOPE_CHIP,
+  settingsIcon,
   settingsNavRowLabel,
   settingsNavRowMatches,
   visibleSettingsNav,
@@ -201,6 +203,7 @@ function OverviewRow({
       data-section={`${target.scope}:${target.section}`}
       onClick={() => (target.scope === 'node' ? onOpenNode?.(target.section) : onOpen(target.section))}
     >
+      <VectorIcon paths={settingsIcon(target.section)} />
       <span className="set-ov__row-label">{label}</span>
       {scope !== groupScope ? <span className="set-scope-chip set-scope-chip--quiet" data-scope={scope}>{SETTINGS_SCOPE_CHIP[scope]}</span> : null}
       {hint ? <span className="set-ov__row-hint">{hint}</span> : null}

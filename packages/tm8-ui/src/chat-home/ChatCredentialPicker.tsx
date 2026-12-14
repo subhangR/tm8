@@ -37,9 +37,9 @@ export function ChatCredentialPicker({ port, spaceId, model, value, onChange, di
     window.addEventListener('focus', load);
     return () => { live = false; window.removeEventListener('focus', load); };
   }, [spaceId, model]);
-  const reason = backendKeyOnly ? 'This model requires your own connected provider key' : undefined;
+  const reason = backendKeyOnly ? 'This model requires your own provider login' : undefined;
   const options: ComposerSelectOption[] = [
-    { id: 'auto', label: 'Auto', hint: 'Your default → connected login → space default → allowed server login' },
+    { id: 'auto', label: 'Auto', hint: backendKeyOnly ? 'Your connected login' : 'Your default → connected login → space default → allowed server login' },
     { id: 'member', label: 'Mine', hint: 'Use my connected account; refuse if unavailable' },
     { id: 'space', label: 'Space default', hint: 'Use this space’s default model credential', disabledReason: reason },
     { id: 'node', label: 'Server', hint: 'Use the server’s account, when policy allows', disabledReason: reason },
