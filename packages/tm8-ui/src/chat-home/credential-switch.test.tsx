@@ -5,6 +5,7 @@ import { ChatHomeScreen } from './ChatHomeScreen';
 import { ChatCredentialPicker } from './ChatCredentialPicker';
 import { CHAT_HOME_FIXTURE_THREAD, createChatHomeFixturePort } from './fixtures';
 import type { ChatCredentialSelection } from '@tm8/contract';
+import { modelCatalog } from '../domain/model-catalog';
 
 afterEach(cleanup);
 
@@ -89,4 +90,27 @@ it.each([
   expect(view.queryByTestId('tch-credentials-node')).toBeNull();
   expect(view.queryByTestId('tch-credentials-space')).toBeNull();
   expect(credentialOptions).not.toHaveBeenCalled();
+});
+
+it.each([
+  'grok-4.7', 'grok-4.6', 'gemini-4-hydrogen-medium', 'gemini-4-neon-medium',
+  'gemini-4-carbon-medium', 'kimi-k3', 'kimi-k2.6',
+])('starts a new chat on %s with its own automatic credential choice', async (model) => {
+  const { port } = createChatHomeFixturePort([]);
+  const create = vi.fn(port.startThread.create);
+  const view = render(<ChatHomeScreen port={{ ...port, startThread: { ...port.startThread, create } }}
+    spaceId={SPACE} models={modelCatalog('local')} newChatSeed={{ model: 'gpt-6-astra' }} />);
+  await view.findByTestId('tch-model');
+  chooseCredential(view, 'node');
+  expect(credentialOf(view)).toBe('Server');
+
+  fireEvent.click(view.getByLabelText('Chat model'));
+  fireEvent.click(view.getByTestId(`tch-model-${model}`));
+  expect(credentialOf(view)).toBe('Auto');
+  const composer = view.getByLabelText('Message the chat agent');
+  fireEvent.change(composer, { target: { value: 'Use this model for a new chat.' } });
+  fireEvent.keyDown(composer, { key: 'Enter' });
+  await waitFor(() => expect(create).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    model, credentialSelection: { source: 'auto' },
+  })));
 });

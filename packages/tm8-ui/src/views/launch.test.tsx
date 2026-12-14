@@ -405,6 +405,41 @@ describe('the sheet anatomy (T5-5 / D51)', () => {
     }));
   });
 
+  it.each([
+    ['grok-4.7', 'codex'], ['grok-4.6', 'codex'],
+    ['gemini-4-hydrogen-medium', 'antigravity'], ['gemini-4-neon-medium', 'antigravity'],
+    ['gemini-4-carbon-medium', 'antigravity'], ['kimi-k3', 'claude-code'], ['kimi-k2.6', 'claude-code'],
+  ])('runs a task with %s and its own tool, regardless of the teammate’s default', (model, agentToolId) => {
+    const onLaunch = vi.fn();
+    const view = renderSheet({ onLaunch });
+    const select = view.getByTestId('launch-model') as HTMLSelectElement;
+    expect(select.value).toBe('claude-sonnet-5');
+    expect([...select.options].map((option) => option.value)).toContain(model);
+    expect([...select.options].map((option) => option.value)).not.toContain('openai/gpt-oss-120b');
+    fireEvent.change(select, { target: { value: model } });
+    fireEvent.click(view.getByText('Launch ▸'));
+    expect(onLaunch).toHaveBeenCalledWith(expect.objectContaining({
+      subjectId: 'task-1', teamMemberId: teamMemberForge.id, model, agentToolId,
+    }));
+  });
+
+  it('drops native OpenAI credentials and unsupported effort when changing a task launch to Grok', () => {
+    const onLaunch = vi.fn();
+    const view = renderSheet({ onLaunch });
+    const model = view.getByTestId('launch-model');
+    fireEvent.change(model, { target: { value: 'gpt-6-astra' } });
+    fireEvent.change(view.getByTestId('launch-agent-credential-source'), { target: { value: 'node' } });
+    fireEvent.change(view.getByTestId('launch-reasoning-effort'), { target: { value: 'ultra' } });
+    fireEvent.change(model, { target: { value: 'grok-4.7' } });
+    const effort = view.getByTestId('launch-reasoning-effort') as HTMLSelectElement;
+    expect([...effort.options].map((option) => option.value)).toEqual(['', 'low', 'medium', 'high', 'xhigh']);
+    expect(effort.value).toBe('');
+    expect(view.queryByTestId('launch-agent-credential-source')).toBeNull();
+    fireEvent.click(view.getByText('Launch ▸'));
+    expect(onLaunch.mock.calls[0]?.[0]).toMatchObject({ model: 'grok-4.7', agentToolId: 'codex', reasoningEffort: null });
+    expect(onLaunch.mock.calls[0]?.[0].credentialSources).toBeUndefined();
+  });
+
   it.each(['low', 'medium', 'high', 'xhigh', 'max', 'ultra'])(
     'launches Astra with %s effort', (reasoningEffort) => {
       const onLaunch = vi.fn();

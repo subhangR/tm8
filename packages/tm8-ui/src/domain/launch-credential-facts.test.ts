@@ -82,6 +82,7 @@ describe('personalModelLogin', () => {
   it('keys the login to the model even when several providers use one tool', () => {
     expect(personalModelLogin('grok-4.7')).toBe('xAI');
     expect(personalModelLogin('grok-4.6')).toBe('xAI');
+    expect(personalModelLogin('openai/gpt-oss-120b')).toBe('Groq');
     expect(personalModelLogin('kimi-k3')).toBe('Moonshot AI');
     expect(personalModelLogin('gemini-4-hydrogen-medium')).toBe('Antigravity');
     expect(personalModelLogin('gpt-6.3-astra')).toBeNull();

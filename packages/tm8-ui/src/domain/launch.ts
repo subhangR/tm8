@@ -878,7 +878,7 @@ export const CREDENTIAL_PROVIDER_LABEL: Record<CredentialProviderName, string> =
  * Anthropic/OpenAI source choice, even when they use the same binary. */
 export function personalModelLogin(model: string | null | undefined) {
   const provider = model ? chatCredentialProviderForModel(model) : null;
-  return provider === 'kimi' || provider === 'grok' || provider === 'antigravity'
+  return provider === 'kimi' || provider === 'grok' || provider === 'groq' || provider === 'antigravity'
     ? CREDENTIAL_PROVIDER_LABEL[provider]
     : null;
 }

@@ -57,16 +57,17 @@ async function openChat(
 
 describe('276: changing an open chat’s model from the composer', () => {
   it.each(['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol', 'grok-4.7', 'grok-4.6',
-    'gemini-4-hydrogen-medium', 'gemini-4-neon-medium', 'gemini-4-carbon-medium'])(
+    'gemini-4-hydrogen-medium', 'gemini-4-neon-medium', 'gemini-4-carbon-medium', 'kimi-k3', 'kimi-k2.6'])(
     'offers %s from the shared catalog and persists the choice on an open chat', async (model) => {
       const catalog = modelCatalog('local');
+      const entry = catalog.find((row) => row.model === model)!;
       const { view, controls } = await openChat({}, [MODELS[0]!, ...catalog]);
       fireEvent.click(view.getByLabelText('Chat model'));
       fireEvent.click(view.getByTestId(`tch-model-${model}`));
       await waitFor(() => expect(controls.modelSwitches).toEqual([
-        { chatId: FIXTURE_CHAT, model, reasoningEffort: 'high' },
+        { chatId: FIXTURE_CHAT, model, reasoningEffort: entry.efforts?.includes('high') ? 'high' : null },
       ]));
-      expect(view.getByTestId('tch-model').textContent).toContain(catalog.find((row) => row.model === model)!.label);
+      expect(view.getByTestId('tch-model').textContent).toContain(entry.label);
     },
   );
 
