@@ -301,6 +301,7 @@ describe('resolveLaunchConfig', () => {
       github: null,
       kimi: null,
       groq: null,
+      grok: null,
     });
 
     expect(resolveLaunchConfig({
@@ -320,6 +321,7 @@ describe('resolveLaunchConfig', () => {
       github: 'member',
       kimi: null,
       groq: null,
+      grok: null,
     });
 
     // A new provider-specific choice overrides only its own legacy/global arm.
@@ -336,6 +338,7 @@ describe('resolveLaunchConfig', () => {
       github: 'member',
       kimi: 'node',
       groq: 'node',
+      grok: 'node',
     });
 
     // Existing manifests remain inheritable: their one source fans out only
@@ -354,6 +357,7 @@ describe('resolveLaunchConfig', () => {
       github: 'node',
       kimi: 'member',
       groq: 'member',
+      grok: 'member',
     });
   });
 
@@ -603,6 +607,23 @@ describe('buildAgentCommand', () => {
       expect(command).toContain(`-c 'model_reasoning_effort="${reasoningEffort}"'`);
     },
   );
+
+  it.each(['grok-4.7', 'grok-4.6'] as const)('keeps %s on the named Responses provider on launch and resume', model => {
+    const resolved = resolveLaunchConfig({ ...base, reasoningEffort: 'xhigh' }, context({ model, agentTool: 'claude-code' }), {});
+    expect(resolved).toMatchObject({ model, agentTool: 'codex' });
+    const command = buildAgentCommand(resolved, {});
+    for (const invocation of [command, withAgentResume(command, 'instructions', resolved, 'native-id', {})]) {
+      expect(invocation).toContain(`--model '${model}'`);
+      expect(invocation).toContain('model_provider="grok"');
+      expect(invocation).toContain('model_providers.grok.base_url="https://api.x.ai/v1"');
+      expect(invocation).toContain('model_providers.grok.env_key="XAI_API_KEY"');
+      expect(invocation).toContain('model_providers.grok.wire_api="responses"');
+      expect(invocation).toContain('model_providers.grok.requires_openai_auth=false');
+      expect(invocation).toContain('model_providers.grok.supports_websockets=false');
+    }
+    expect(buildAgentCommand({ ...resolved, model: 'gpt-6-astra' }, {})).not.toContain('model_providers.grok');
+    expect(() => buildAgentCommand({ ...resolved, reasoningEffort: 'max' }, {})).toThrow(/does not support reasoning effort/);
+  });
 
   // A GPT pick overrides an inherited Claude tool and reaches Codex with its
   // exact id and the catalog's supported effort stops.

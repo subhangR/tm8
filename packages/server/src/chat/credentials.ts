@@ -12,7 +12,7 @@ import {
   type ResolvedLaunchConfig,
   type SpaceCredentialPort,
 } from '@tm8/execution';
-import { launchModel } from '@tm8/contract';
+import { storedLaunchModel, type ChatCredentialProvider } from '@tm8/contract';
 import { join } from 'node:path';
 import type { Db, DbClaims } from '../db/types.js';
 import { DbAgentCredentialHome } from '../credentials/agent-credential-injection.js';
@@ -35,14 +35,14 @@ export interface ChatCredentialRoute {
   readonly agentTool: 'claude-code' | 'codex';
   readonly harness: 'claude' | 'codex';
   readonly nativeProvider: 'anthropic' | 'openai';
-  readonly inferenceProvider: 'anthropic' | 'openai' | 'kimi' | 'groq';
+  readonly inferenceProvider: ChatCredentialProvider;
   readonly policyProvider: 'anthropic' | 'openai';
   readonly catalogProvider: string;
 }
 
 /** Provider authority is the admitted catalog, never the request's provider text. */
 export function chatCredentialRoute(input: { model: string; agentTool: string }): ChatCredentialRoute {
-  const entry = launchModel(input.model);
+  const entry = storedLaunchModel(input.model);
   const native = agentCredentialProviderFor(input.agentTool);
   if (!entry || entry.agentTool !== input.agentTool || (native !== 'anthropic' && native !== 'openai')) {
     throw new SpawnError('The selected model and chat harness are not an admitted combination', 'invalid_input');
@@ -89,9 +89,6 @@ export function createChatCredentialResolver(options: ChatCredentialResolverOpti
     const selection = input.credentialSelection ?? { source: 'auto' };
     const route = chatCredentialRoute(input);
     const provider = route.nativeProvider;
-    if (selection.source === 'node' && apiKeyBackendForModel(input.agentTool, input.model)) {
-      throw new SpawnError('This model requires your own connected provider key; server credentials cannot serve it', 'invalid_input');
-    }
     const source = selection.source === 'auto' ? null : selection.source;
     const launch: ResolvedLaunchConfig = {
       mode: 'worker', model: input.model, agentTool: input.agentTool,

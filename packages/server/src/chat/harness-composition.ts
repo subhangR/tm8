@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { CollabError, type McpSelection } from '@tm8/contract';
 import {
-  HarnessRegistry, connectorBridgeConfig, generalBrowserSurface,
+  HarnessRegistry, codexApiKeyProviderConfig, connectorBridgeConfig, generalBrowserSurface,
   type GeneralBrowserSurfaceInput,
   type GenerationFence, type HarnessTarget, type Json, type LaunchMaterial,
   type McpDescriptor, type PreparedLaunch,
@@ -144,16 +144,11 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
     try {
       const modelMaterial = await credential.materialize();
       const codexSettings = chatCodexMcpSettings([]) as Record<string, Json>;
-      if (route.inferenceProvider === 'groq') {
-        // Official transport: https://console.groq.com/docs/responses-api.
-        // This custom provider never inherits an OpenAI account or ambient endpoint.
-        if (modelMaterial.env.OPENAI_BASE_URL !== 'https://api.groq.com/openai/v1'
-          || !modelMaterial.env.OPENAI_API_KEY) throw new Error('Groq route unavailable');
-        codexSettings.model_providers = { groq: {
-          name: 'Groq', base_url: modelMaterial.env.OPENAI_BASE_URL,
-          env_key: 'OPENAI_API_KEY', wire_api: 'responses', requires_openai_auth: false,
-          supports_websockets: false,
-        } };
+      const provider = route.inferenceProvider;
+      if (provider === 'grok' || provider === 'groq') {
+        const config = codexApiKeyProviderConfig(provider);
+        if (!modelMaterial.env[config.env_key]) throw new Error(`${config.name} route unavailable`);
+        codexSettings.model_providers = { [provider]: config };
       }
       root = await ChatLaunchDirectory.create(options.dataDir, owner);
       grant = await issueAgentRuntimeSession(options.db, claims, {

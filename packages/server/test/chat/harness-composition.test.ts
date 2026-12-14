@@ -165,6 +165,31 @@ describe('private generation launch composition', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('uses a named xAI Responses provider and keeps its key out of Codex auth files', async () => {
+    const { options, dataDir } = await rig();
+    const resolve = createChatPreparedLaunchResolver({
+      ...options,
+      parentEnv: { OPENAI_API_KEY: 'node-openai', OPENAI_BASE_URL: 'https://node.invalid', XAI_API_KEY: 'node-xai' },
+      memberCredentials: { resolve: async () => ({
+        provider: 'grok', homeDir: dataDir, configDir: join(dataDir, 'grok'), apiKey: KEY,
+      }) },
+    });
+    const prepared = await resolve({ ...input, model: 'grok-4.7', reasoningEffort: 'xhigh' }, owner, fence);
+    const material = await prepared.launch.materialize();
+    expect(prepared.target).toMatchObject({ harness: 'codex', provider: 'grok', model: 'grok-4.7', reasoningEffort: 'xhigh' });
+    expect(prepared.credentialBinding).toMatchObject({ route: { inferenceProvider: 'grok' }, source: 'member' });
+    expect(material.providerConfig).toMatchObject({ model_providers: { grok: {
+      name: 'Grok (xAI)', base_url: 'https://api.x.ai/v1', wire_api: 'responses',
+      env_key: 'XAI_API_KEY', requires_openai_auth: false, supports_websockets: false,
+    } } });
+    expect(material.env.XAI_API_KEY).toBe(KEY);
+    expect(material.env.OPENAI_API_KEY).toBeUndefined();
+    expect(material.env.OPENAI_BASE_URL).toBeUndefined();
+    expect(JSON.stringify(material.providerConfig)).not.toContain(KEY);
+    await expect(stat(join(material.modelConfigDir, 'auth.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await prepared.launch.release();
+  });
+
   it('rejects unknown required capabilities before directories, binding or minting', async () => {
     const { options, dataDir, rpc, bind } = await rig();
     const resolve = createChatPreparedLaunchResolver({ ...options, requiredCapabilities: ['imageInputs'] });

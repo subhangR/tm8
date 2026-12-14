@@ -26,6 +26,7 @@ export {
   apiKeyBackendNativeProvider,
   apiKeyBackendEnv,
   apiKeyBackendForModel,
+  codexApiKeyProviderConfig,
   appendHeadroomHeader,
   HEADROOM_UPSTREAM_HEADER,
   HeadroomProxyConfigError,

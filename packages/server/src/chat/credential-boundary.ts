@@ -181,7 +181,10 @@ export function createChatCredentialPreparation(options: ChatCredentialResolverO
             ? selected.env[provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'] : undefined);
         if (key) {
           if (provider === 'openai') {
-            await directory.write('auth.json', JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: key }));
+            // The named Grok provider consumes XAI_API_KEY directly from its child environment.
+            if (home?.provider !== 'grok') {
+              await directory.write('auth.json', JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: key }));
+            }
           } else {
             await directory.write('.claude.json', JSON.stringify({ hasCompletedOnboarding: true,
               customApiKeyResponses: { approved: [key.slice(-20)], rejected: [] } }));

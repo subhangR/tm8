@@ -193,6 +193,7 @@ describe('server spawn integration with a stub PTY', () => {
       github: 'member',
       kimi: null,
       groq: null,
+      grok: null,
     });
     expect(spawnIfAbsent).toHaveBeenCalledOnce();
     expect(spawnIfAbsent).toHaveBeenCalledWith(expect.objectContaining({

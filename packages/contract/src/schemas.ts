@@ -1637,11 +1637,12 @@ export const ChatCredentialIntentSchema: z.ZodType<ChatCredentialIntent> = z.obj
     openai: ChatCredentialSelectionSchema.optional(),
     kimi: ChatCredentialSelectionSchema.optional(),
     groq: ChatCredentialSelectionSchema.optional(),
+    grok: ChatCredentialSelectionSchema.optional(),
   }).strict(),
 }).strict();
 
 export const ChatCredentialDisplaySchema: z.ZodType<ChatCredentialDisplay> = z.object({
-  provider: z.enum(['anthropic', 'openai', 'kimi', 'groq']),
+  provider: z.enum(['anthropic', 'openai', 'kimi', 'groq', 'grok']),
   source: z.enum(['member', 'space', 'node']),
   credentialId: EntityIdSchema.optional(),
   label: z.string().optional(),
@@ -2573,15 +2574,15 @@ export const AuthInviteSignupResultSchema: z.ZodType<AuthInviteSignupResult> = z
  * Every declared login-terminal provider; credential storage remains
  * shape-specific.
  *
- * `kimi` and `groq` are login-terminal providers like the rest — same Connect
+ * `kimi`, `groq` and `grok` are login-terminal providers like the rest — same Connect
  * button, same PTY, same probe — but the program that terminal runs is tm8's
- * own paste harness rather than a vendor CLI, because neither vendor ships one.
+ * own paste harness for vendor API keys.
  * The wire does not distinguish them, and deliberately so: a client rendering
  * a connection card needs the provider name and its status, not the mechanism
  * by which the secret was captured.
  */
 export const CredentialProviderNameSchema: z.ZodType<CredentialProviderName> =
-  z.enum(['anthropic', 'openai', 'github', 'gemini', 'hermes', 'cursor', 'kimi', 'groq']);
+  z.enum(['anthropic', 'openai', 'github', 'gemini', 'hermes', 'cursor', 'kimi', 'groq', 'grok']);
 
 /** Mirrors 083's `account_agent_credentials.status` CHECK exactly. */
 const CredentialStatusSchema = z.enum(['active', 'stale', 'revoked']);

@@ -244,6 +244,7 @@ describe('the exact credential fragment is chosen by agent tool', () => {
       // connected.
       kimi: 'CLAUDE_CONFIG_DIR',
       groq: 'CODEX_HOME',
+      grok: 'CODEX_HOME',
     });
   });
 
@@ -347,6 +348,7 @@ describe('finding C8 — a session never carries two credentials for one provide
       // Same shape, one variable: `OPENAI_API_KEY` is simultaneously the node
       // key being suppressed and the member key being injected.
       groq: ['OPENAI_API_KEY'],
+      grok: ['OPENAI_API_KEY', 'XAI_API_KEY'],
     });
   });
 
@@ -493,6 +495,17 @@ describe('API-key backend routing — the env a member with Kimi or Groq actuall
     expect(env.CODEX_HOME).toBe(`${HOME_DIR}/groq`);
   });
 
+  it('injects the selected Grok key in its own variable and Codex home', () => {
+    const parent = { ...NODE_KEYS, XAI_API_KEY: 'node-xai-key' };
+    const env = composeEnv(manifestFor('codex'), '/tmp/m.json', 'http://x', parent, undefined, undefined, {
+      provider: 'grok', homeDir: HOME_DIR, configDir: `${HOME_DIR}/grok`, apiKey: 'member-grok-key',
+    });
+    expect(env).toMatchObject({ XAI_API_KEY: 'member-grok-key', CODEX_HOME: `${HOME_DIR}/grok` });
+    expect(env).not.toHaveProperty('OPENAI_API_KEY');
+    expect(env).not.toHaveProperty('OPENAI_BASE_URL');
+    expect(composeEnv(manifestFor('codex'), '/tmp/m.json', 'http://x', parent)).not.toHaveProperty('XAI_API_KEY');
+  });
+
   it('routes nothing when the key could not be read', () => {
     // NOT belt-and-braces any more, and the comment that used to say so was
     // wrong within this same PR. `DbAgentCredentialHome` now returns exactly
@@ -539,7 +552,7 @@ describe('API-key backend routing — the env a member with Kimi or Groq actuall
     // make `DbAgentCredentialHome.resolve` pick by list order — a silent, stable
     // wrong answer. The relationship is one-to-one and this says so.
     expect(apiKeyBackendsForAgentTool('claude-code')).toEqual(['kimi']);
-    expect(apiKeyBackendsForAgentTool('codex')).toEqual(['groq']);
+    expect(apiKeyBackendsForAgentTool('codex')).toEqual(['groq', 'grok']);
     expect(apiKeyBackendsForAgentTool('gemini')).toEqual([]);
   });
 });
@@ -551,6 +564,8 @@ describe('per-model routing — a Kimi model gets the Kimi key, a Claude model t
   it.each([
     ['kimi-k3', 'claude-code', 'kimi'],
     ['kimi-k2.6', 'claude-code', 'kimi'],
+    ['grok-4.7', 'codex', 'grok'],
+    ['grok-4.6', 'codex', 'grok'],
     // AN OPENAI-NAMED MODEL SERVED BY GROQ: routed by who serves it, not by
     // the vendor its id is named after. `openai` is itself a catalog provider,
     // which is what makes this the sharp case — it used to be carried by
@@ -573,12 +588,12 @@ describe('per-model routing — a Kimi model gets the Kimi key, a Claude model t
     expect(apiKeyBackendForModel(agentTool, model)).toBeNull();
   });
 
-  it('every catalog row agrees with its provider: moonshot/groq have a backend, the rest none', () => {
+  it('every catalog row agrees with its provider', () => {
     // The sweep behind the literal tables above — a new catalog row cannot
     // slip through with no route.
     for (const entry of LAUNCH_MODEL_CATALOG) {
       const expected =
-        entry.provider === 'moonshot' ? 'kimi' : entry.provider === 'groq' ? 'groq' : null;
+        entry.provider === 'moonshot' ? 'kimi' : entry.provider === 'grok' ? 'grok' : null;
       expect([entry.model, apiKeyBackendForModel(entry.agentTool, entry.model)]).toEqual([
         entry.model,
         expected,

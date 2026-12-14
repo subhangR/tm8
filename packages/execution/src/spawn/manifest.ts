@@ -66,6 +66,7 @@ import type {
 } from './types.js';
 import { SpawnError, isSpaceCredentialProvider } from './types.js';
 import { applyAgentCredentialEnv } from './agent-credential-injection.js';
+import { codexApiKeyProviderConfig } from '../credentials/api-key-credentials.js';
 import {
   AGENT_CREDENTIAL_CONFIG_DIR_VAR,
   agentCredentialProviderFor,
@@ -73,7 +74,7 @@ import {
   type AgentCredentialProvider,
 } from './agent-credentials.js';
 import { redactSecretsDeep } from './secret-redaction.js';
-import { assignMcpServerKeys, shortIntentTitle } from '@tm8/contract';
+import { assignMcpServerKeys, shortIntentTitle, storedLaunchModel } from '@tm8/contract';
 
 /** Fallback when neither the request nor the persona names a model. */
 export const DEFAULT_MODEL = 'sonnet';
@@ -232,6 +233,8 @@ const AGENT_MODES: readonly AgentMode[] = [
  */
 export function agentToolForModel(model: string | null | undefined): string | null {
   if (!model) return null;
+  const entry = storedLaunchModel(model);
+  if (entry) return entry.agentTool;
   const m = model.toLowerCase();
   if (/^(claude|opus|sonnet|haiku|fable)/.test(m)) return 'claude-code';
   if (/^(gpt|o\d)/.test(m)) return 'codex';
@@ -1165,6 +1168,16 @@ export function buildCodexArgs(
     args.push('-c', `mcp_servers.${name}.env_vars=${JSON.stringify(["TM8_AGENT_TOKEN", "TM8_SESSION_ID", "TM8_BASE_URL", ...(name === "browser" ? Object.keys(launch.generalBrowser?.descriptor.env ?? {}) : [])])}`);
   }
   if (launch.model) args.push('--model', launch.model);
+  const model = storedLaunchModel(launch.model);
+  if (model?.provider === 'grok') {
+    if (launch.reasoningEffort && !model.efforts.includes(launch.reasoningEffort)) {
+      throw new SpawnError(`Model ${model.model} does not support reasoning effort ${launch.reasoningEffort}`, 'invalid_input');
+    }
+    args.push('-c', 'model_provider="grok"');
+    for (const [key, value] of Object.entries(codexApiKeyProviderConfig('grok'))) {
+      args.push('-c', `model_providers.grok.${key}=${JSON.stringify(value)}`);
+    }
+  }
 
   // FIRST, and in EVERY posture. The start-up self-update is not gated on the
   // approval or sandbox policy chosen below, so a bypass session is exactly as
