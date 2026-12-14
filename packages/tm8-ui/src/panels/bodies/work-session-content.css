@@ -1,0 +1,113 @@
+/* Session controls also mount in the panel bar and the vertical workspace strip.
+   Scope the selection to this switch so other panel controls keep their theme. */
+.cv2-root .pn-surface-switch .pn-surface-switch__tab {
+  font: 500 var(--pn-fs-sm)/1.25 var(--pn-ui);
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--pn-ink-2);
+}
+
+.cv2-root .pn-surface-switch [role="tablist"] .pn-surface-switch__tab[aria-selected='true'],
+.cv2-root .pn-surface-switch[role="tablist"] .pn-surface-switch__tab[aria-selected='true'],
+.cv2-root .pn-surface-switch .pn-surface-more__item[aria-checked='true'] {
+  background: var(--pn-info-soft);
+  color: color-mix(in srgb, var(--pn-info) 78%, var(--pn-ink));
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.cv2-root .pn-surface-switch .pn-surface-switch__tab:focus-visible,
+.cv2-root .pn-session-reader button:focus-visible {
+  outline: 2px solid var(--pn-info);
+  outline-offset: -2px;
+}
+
+.cv2-root .pn-surface-switch[data-arrangement='own-row'] {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.cv2-root .pn-surface-switch[data-arrangement='own-row'] button {
+  flex: none;
+  min-width: auto;
+}
+
+.cv2-root .pn-surface-switch--bar .pn-surface-switch__tab--mark {
+  padding: 0;
+}
+
+/* In a fill panel the workspace title overlays the top 36px. An attention
+   banner already reserves this space when present. Only inset the reader,
+   keeping the button still as the title hides on pointer entry. */
+.tws-entity-host:has(> .tws-titlebar)
+  .pn-panel[data-embedded-flow='fill']:not(:has(.att-banner)) .pn-session-reader {
+  margin-top: 36px;
+}
+
+.pn-session-reader {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pn-space-2);
+  flex-wrap: wrap;
+  padding: var(--pn-space-2) max(var(--pn-space-4), calc((100% - 760px) / 2));
+  border-bottom: 1px solid var(--pn-line);
+  background: var(--pn-card);
+}
+
+.pn-session-reader h3 {
+  margin: 0;
+  font: 600 var(--pn-fs-title)/1.4 var(--pn-ui);
+  color: var(--pn-ink);
+}
+
+.pn-session-reader button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--pn-space-3);
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-md);
+  background: var(--pn-surface);
+  font: 500 var(--pn-fs-sm) var(--pn-ui);
+  color: var(--pn-ink);
+  cursor: pointer;
+}
+
+.pn-session-reader button:hover { background: var(--pn-hover); }
+
+.pn-work-session-content .tr-surface {
+  flex: 1;
+  background: var(--pn-card);
+}
+
+.pn-work-session-content .tr-surface__scroll { scrollbar-gutter: stable; }
+.pn-work-session-content .tch-answer > :last-child { margin-bottom: 0; }
+.pn-work-session-content .tch-answer > :first-child { margin-top: 0; }
+.pn-work-session-content .tch-turn { margin-bottom: var(--pn-space-5); }
+.pn-work-session-content .tch-turn__byline strong {
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink);
+}
+
+.pn-work-session-content .tch-turn__byline time,
+.pn-work-session-content .tr-turns__boundary,
+.pn-work-session-content .tr-turns__paused {
+  font: 400 var(--pn-fs-label)/1.5 var(--pn-ui);
+  color: var(--pn-ink-2);
+}
+
+.cv2-root .pn-work-session-content .md-root:is(.tch-answer, .tch-user-body) {
+  font: 400 var(--pn-fs-body)/1.65 var(--pn-ui);
+  color: var(--pn-ink);
+  overflow-wrap: anywhere;
+}
+
+.cv2-root .pn-work-session-content .md-root.tch-user-body {
+  background: var(--pn-hover);
+  border-color: transparent;
+  border-radius: var(--pn-r-lg);
+  padding: var(--pn-space-2) var(--pn-space-3);
+}

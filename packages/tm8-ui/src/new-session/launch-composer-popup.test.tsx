@@ -17,6 +17,16 @@ import { renderPopup } from './launch-test-kit';
 
 beforeEach(() => { localStorage.clear(); });
 
+it('names the dialog for the selected mode and describes the subject even when its title is clipped', async () => {
+  const view = renderPopup();
+  await view.ready();
+  const dialog = view.getByRole('dialog', { name: 'Run configuration' });
+  expect(dialog.getAttribute('aria-description')).toBe(view.props.subject.title);
+  fireEvent.click(view.getByTestId('lcd-verb'));
+  fireEvent.click(view.getByTestId('lcd-verb-coordinator'));
+  expect(view.getByRole('dialog', { name: 'Coordinate configuration' })).toBe(dialog);
+});
+
 describe('the spawn payload', () => {
   it('commits the subject with the seeded config, and closes on success', async () => {
     const view = renderPopup();
