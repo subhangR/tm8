@@ -1,11 +1,12 @@
 /** Space profile and server-backed editing. Without an authorized onSave callback,
  * the same section remains read-only for legacy/member settings. */
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import type { SpaceProfilePatch } from './port';
 import type { SpaceSummary } from '@tm8/contract';
 import { DisabledAction } from '../panels';
 import { absTime, shortDate } from '../kit';
 import { SectionAbsent, SectionFrame } from './SectionFrame';
+import { SettingsGroup, SettingsRow } from './SettingsGroup';
 import { SPACE_EDIT_UNAVAILABLE } from './reasons';
 import './space-profile.css';
 
@@ -89,6 +90,7 @@ export function ProfileSection({ space, heading, onSave }: { space: SpaceSummary
     <SectionFrame title={heading} bodyTestId="profile-body">
       <div className="set-space-profile">
         <header className="set-space-profile__id">
+          <span className="set-space-profile__avatar" aria-hidden="true">{space.name.trim().charAt(0).toUpperCase() || '?'}</span>
           <h3 className="set-space-profile__name">{space.name}</h3>
           {space.description ? (
             <p className="set-space-profile__about">{space.description}</p>
@@ -101,6 +103,7 @@ export function ProfileSection({ space, heading, onSave }: { space: SpaceSummary
           )}
         </header>
 
+        <h4 className="set-group__title">About this space</h4>
         <dl className="set-space-profile__record">
           <Field label="Members" value={memberCount(space.memberCount)} />
           <Field label="Repo" value={space.githubRepo || null} mono />
@@ -132,6 +135,7 @@ function SpaceProfileForm({ space, onSave }: { space: SpaceSummary; onSave: (pat
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const ids = useId();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
@@ -163,42 +167,48 @@ function SpaceProfileForm({ space, onSave }: { space: SpaceSummary; onSave: (pat
   return (
     <form className="set-space-profile__form" onSubmit={submit}>
       <fieldset disabled={pending}>
-        <legend>Space details</legend>
-        <label>
-          Name
-          <input required value={name} onChange={(event) => {
-            setName(event.target.value);
-            setSaved(false);
-          }} />
-        </label>
-        <label>
-          Description
-          <textarea value={description} onChange={(event) => {
-            setDescription(event.target.value);
-            setSaved(false);
-          }} />
-        </label>
-        <label>
-          GitHub repository
-          <input value={repo} placeholder="owner/repository" onChange={(event) => {
-            setRepo(event.target.value);
-            setSaved(false);
-          }} />
-        </label>
-        <label>
-          Session auto-close minutes
-          <input type="number" min="0" max="10080" step="1" required value={minutes}
-            onChange={(event) => {
-              setMinutes(event.target.value);
-              setMinutesChanged(true);
+        <legend className="set-visually-hidden">Space details</legend>
+        <SettingsGroup title="Details">
+          <SettingsRow label="Name" htmlFor={`${ids}-name`}>
+            <input id={`${ids}-name`} required value={name} onChange={(event) => {
+              setName(event.target.value);
               setSaved(false);
             }} />
-        </label>
-        <p>Close completed sessions after this many idle minutes. Set 0 to never close them automatically.</p>
-        <button type="submit">{pending ? 'Saving…' : 'Save space details'}</button>
+          </SettingsRow>
+          <SettingsRow label="Description" htmlFor={`${ids}-description`} stacked>
+            <textarea id={`${ids}-description`} value={description} placeholder="What this space is for" onChange={(event) => {
+              setDescription(event.target.value);
+              setSaved(false);
+            }} />
+          </SettingsRow>
+          <SettingsRow label="GitHub repository" htmlFor={`${ids}-repo`}>
+            <input id={`${ids}-repo`} value={repo} placeholder="owner/repository" onChange={(event) => {
+              setRepo(event.target.value);
+              setSaved(false);
+            }} />
+          </SettingsRow>
+        </SettingsGroup>
+        <SettingsGroup title="Sessions">
+          <SettingsRow
+            label="Session auto-close minutes"
+            htmlFor={`${ids}-autoclose`}
+            description="Close completed sessions after this many idle minutes. Set 0 to never close them automatically."
+          >
+            <input id={`${ids}-autoclose`} type="number" min="0" max="10080" step="1" required value={minutes}
+              onChange={(event) => {
+                setMinutes(event.target.value);
+                setMinutesChanged(true);
+                setSaved(false);
+              }} />
+            <span className="set-row__unit">min</span>
+          </SettingsRow>
+        </SettingsGroup>
+        <div className="set-actions">
+          {error && <p className="set-space-profile__msg" role="alert">{error}</p>}
+          {saved && <p className="set-space-profile__msg" role="status">Space details saved.</p>}
+          <button className="set-btn set-btn--primary" type="submit">{pending ? 'Saving…' : 'Save space details'}</button>
+        </div>
       </fieldset>
-      {error && <p role="alert">{error}</p>}
-      {saved && <p role="status">Space details saved.</p>}
     </form>
   );
 }

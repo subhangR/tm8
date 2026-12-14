@@ -84,7 +84,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
     <div className="set-chatdef__scope" data-testid="chat-defaults-scope">
       <span className="set-chatdef__scope-head">Shared with the whole space</span>
       <p className="set-chatdef__scope-body">
-        These defaults are stored on the server for EVERY MEMBER of this space. When anyone opens
+        These defaults are stored on the server for every member of this space. When anyone opens
         Chat on an entity, its kind&rsquo;s teammate and model are used; if a kind has both, the chat
         opens straight into the composer. Only owners and admins can change them.
       </p>
@@ -232,6 +232,9 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
             return (
               <tr key={row.kind} data-testid={`chat-default-row-${row.kind}`} data-complete={current.teammateId && current.model ? 'true' : 'false'}>
                 <th scope="row" className="set-chatdef__kind">
+                  <span className="set-chatdef__mark" aria-hidden>
+                    <KindIcon kind={row.kind} size={15} />
+                  </span>
                   {row.label}
                   {row.custom ? <span className="set-chatdef__custom">custom</span> : null}
                 </th>
@@ -242,7 +245,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
                     disabled={busy}
                     onChange={(e) => void write(row.kind, { ...current, teammateId: e.target.value || undefined })}
                   >
-                    <option value={NONE}>— none —</option>
+                    <option value={NONE}>None</option>
                     {staleTeammate ? <option value={staleTeammate}>{`${staleTeammate} (no longer in this space)`}</option> : null}
                     {options.teammates.map((t) => (
                       <option key={t.id} value={t.id}>{t.label}</option>
@@ -256,7 +259,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
                     disabled={busy}
                     onChange={(e) => void write(row.kind, { ...current, model: e.target.value || undefined })}
                   >
-                    <option value={NONE}>— none —</option>
+                    <option value={NONE}>None</option>
                     {staleModel ? <option value={staleModel}>{`${staleModel} (no longer offered)`}</option> : null}
                     {models.map((m) => (
                       <option key={m.model} value={m.model}>{m.label}</option>
