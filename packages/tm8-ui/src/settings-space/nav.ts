@@ -92,7 +92,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroupDef[] = [
       {
         label: 'Agents & access',
         rows: [
-          space('credentials', { keywords: ['api key', 'keys', 'token', 'claude', 'codex', 'github', 'login', 'credentials', 'grok', 'xai', 'antigravity', 'google', 'kimi', 'moonshot', 'cursor'] }),
+          space('credentials', { keywords: ['api key', 'keys', 'token', 'claude', 'codex', 'github', 'login', 'credentials', 'grok', 'deepseek', 'meta harness', 'xai', 'antigravity', 'google', 'kimi', 'moonshot', 'cursor'] }),
           /* §10.7: a token acts as the member and spans the Spaces they chose,
              so it is an ACCOUNT row — it is minted outside any one Space, and a
              Space admin cannot revoke it (§5.5: their lever is the membership). */

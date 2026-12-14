@@ -1020,6 +1020,7 @@ const AGENT_TOOL_BINARIES: Readonly<Record<string, string>> = {
   'claude-code': 'claude',
   codex: 'codex',
   antigravity: ANTIGRAVITY_BINARY,
+  deepseek: 'dsh',
   'echo-agent': ECHO_AGENT_CMD,
 };
 
@@ -1114,8 +1115,17 @@ export function buildAgentCommand(
     );
   }
 
+  if (!override && raw === 'dsh') {
+    const entry = fileURLToPath(new URL('../runtime/deepseek-session.js', import.meta.url));
+    const settings = {
+      model: launch.model, effort: launch.reasoningEffort,
+      access: launch.accessMode ?? accessModeForPermissionMode(launch.permissionMode),
+      servers: agentMcpBridgeConfig(launch),
+    };
+    return [process.execPath, entry, JSON.stringify(settings)].map(shellQuote).join(' ');
+  }
+
   if (!override && raw === ANTIGRAVITY_BINARY) {
-    if (launch.generalBrowser) throw new SpawnError('General browser requires a supported session MCP adapter', 'invalid_input');
     const mode = launch.accessMode ?? accessModeForPermissionMode(launch.permissionMode);
     const settings = {
       ...(opts.antigravityCwd ? { trustedWorkspaces: [opts.antigravityCwd] } : {}),
@@ -1395,7 +1405,7 @@ export function supportsPositionalPrompt(
 ): boolean {
   const override = env.TM8_AGENT_CMD?.trim();
   const raw = override || AGENT_TOOL_BINARIES[launch.agentTool];
-  return raw === 'claude' || raw === 'codex' || (!override && raw === ANTIGRAVITY_BINARY);
+  return raw === 'claude' || raw === 'codex' || (!override && (raw === ANTIGRAVITY_BINARY || raw === 'dsh'));
 }
 
 export function withAgentPrompt(
@@ -1412,6 +1422,7 @@ export function withAgentPrompt(
   // is a complete command whose private flag vocabulary tm8 must not guess.
   if (!supportsPositionalPrompt(launch, env)) return command;
   const raw = env.TM8_AGENT_CMD?.trim() || AGENT_TOOL_BINARIES[launch.agentTool];
+  if (raw === 'dsh') return `${command} ${shellQuote([system, task].filter(Boolean).join('\n\n'))}`;
   if (raw === ANTIGRAVITY_BINARY) {
     return `${command} --prompt-interactive ${shellQuote([system, task].filter(Boolean).join('\n\n'))}`;
   }

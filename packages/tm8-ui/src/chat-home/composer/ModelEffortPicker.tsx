@@ -86,6 +86,7 @@ function ModelMenu({
 
   return (
     <div className="tch-modelmenu">
+      <div className="tch-modelmenu__group">Meta Harness</div>
       <label className="tch-modelmenu__search">
         <ComposerIcon name="search" />
         <input

@@ -567,6 +567,7 @@ describe('credentials.status merges two stores and degrades honestly', () => {
       'kimi',
       'groq',
       'grok',
+      'deepseek',
     ]);
     expect(parsed.providers.every((p) => p.connected === false)).toBe(true);
 
@@ -884,6 +885,7 @@ describe('R3 — credentials.delete revokes first, then terminates', () => {
   it.each([
     ['gemini', ['gemini']],
     ['antigravity', ['antigravity']],
+    ['deepseek', ['deepseek']],
     ['hermes', ['hermes']],
   ] as const)('disconnecting %s kills only live %s agent sessions', async (provider, expected) => {
     const { catalog, db, terminals } = disconnectFixture(provider);

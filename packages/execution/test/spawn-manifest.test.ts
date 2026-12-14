@@ -54,6 +54,18 @@ function context(overrides: Partial<SpawnContext['teamMember']> = {}): SpawnCont
 
 const base: SpawnRequest = { spaceId: 'space-1', teamMemberId: 'tm-1' };
 
+it('launches DeepSeek through the ACP terminal with the requested model and one briefing', () => {
+  const launch = resolveLaunchConfig({ ...base, model: 'deepseek-v4-pro', reasoningEffort: 'high', accessMode: 'safe' }, context(), {});
+  expect(launch.agentTool).toBe('deepseek');
+  expect(supportsPositionalPrompt(launch, {})).toBe(true);
+  const command = buildAgentCommand(launch, {});
+  expect(command).toContain('deepseek-session.js');
+  expect(command).toContain('"model":"deepseek-v4-pro"');
+  expect(command).toContain('"access":"safe"');
+  expect(withAgentPrompt(command, { system: 'System', task: 'The task' }, launch, {}))
+    .toBe(`${command} 'System\n\nThe task'`);
+});
+
 describe('Antigravity session launch', () => {
   const launch = (accessMode: NonNullable<SpawnRequest['accessMode']>) => resolveLaunchConfig({
     ...base, model: 'gemini-4-hydrogen-medium', reasoningEffort: 'xhigh', accessMode,
@@ -332,6 +344,7 @@ describe('resolveLaunchConfig', () => {
       kimi: null,
       groq: null,
       grok: null,
+      deepseek: null,
     });
 
     expect(resolveLaunchConfig({
@@ -353,6 +366,7 @@ describe('resolveLaunchConfig', () => {
       kimi: null,
       groq: null,
       grok: null,
+      deepseek: null,
     });
 
     // A new provider-specific choice overrides only its own legacy/global arm.
@@ -371,6 +385,7 @@ describe('resolveLaunchConfig', () => {
       kimi: 'node',
       groq: 'node',
       grok: 'node',
+      deepseek: 'node',
     });
 
     // Existing manifests remain inheritable: their one source fans out only
@@ -391,6 +406,7 @@ describe('resolveLaunchConfig', () => {
       kimi: 'member',
       groq: 'member',
       grok: 'member',
+      deepseek: 'member',
     });
   });
 

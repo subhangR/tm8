@@ -6,7 +6,7 @@
  * becomes a second API. The bearer token is deliberately private state; no
  * error or result includes headers, request options, or the token value.
  */
-import { bindPath, getOperation, type OperationName } from '@tm8/contract';
+import { bindPath, getOperation, TM8_UPLOAD_TOKEN_HEADER, type FileUploadGrant, type OperationName } from '@tm8/contract';
 
 export type QueryValue = string | readonly string[] | undefined;
 
@@ -17,6 +17,8 @@ export interface CatalogInvokeOptions {
 }
 
 export interface CatalogTransport {
+  /** Raw bytes go only to the one slot granted by files.uploadInit. */
+  transferFile?(grant: FileUploadGrant, bytes: AsyncIterable<Uint8Array>, size: number): Promise<void>;
   invoke(operation: OperationName, options?: CatalogInvokeOptions): Promise<unknown>;
 }
 
@@ -76,6 +78,26 @@ export class HttpCatalogClient implements CatalogTransport {
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.timeoutExplicit = options.timeoutMs !== undefined;
     this.fetchImpl = options.fetchImpl ?? fetch;
+  }
+
+  async transferFile(grant: FileUploadGrant, bytes: AsyncIterable<Uint8Array>, size: number): Promise<void> {
+    const target = new URL(grant.uploadUrl, this.baseUrl);
+    if (target.origin !== new URL(this.baseUrl).origin || target.pathname !== `/v2/files/uploads/${grant.uploadId}/content`) {
+      throw new CatalogHttpError({ code: 'protocol_error', message: 'Invalid file upload slot', status: 502 });
+    }
+    const request = {
+      method: 'PUT', redirect: 'error', duplex: 'half',
+      headers: {
+        authorization: `Bearer ${this.token}`, 'content-type': 'application/octet-stream',
+        'content-length': String(size), ...(grant.token ? { [TM8_UPLOAD_TOKEN_HEADER]: grant.token } : {}),
+      },
+      body: bytes, signal: AbortSignal.timeout(this.timeoutExplicit ? this.timeoutMs : 180_000),
+    } as const;
+    const response = await this.fetchImpl(target, request as unknown as RequestInit);
+    await response.body?.cancel();
+    if (!response.ok) throw new CatalogHttpError({
+      code: 'upload_failed', message: 'Could not transfer the file', status: response.status,
+    });
   }
 
   async invoke(operation: OperationName, options: CatalogInvokeOptions = {}): Promise<unknown> {

@@ -20,24 +20,47 @@ export type ProjectedTurnPart =
       resultIsError?: boolean;
     };
 
-/**
- * Storage remains append-only. Rendering projects every state record for one
- * toolCallId into one card whose status is the newest state by sequence.
- */
-export function projectTurnParts(parts: readonly ChatTurnPart[]): ProjectedTurnPart[] {
+// The turn, its live status, and the ledger all read the same immutable snapshot.
+// Release the projection as soon as its parts leave the thread.
+const projections = new WeakMap<readonly ChatTurnPart[], readonly ProjectedTurnPart[]>();
+
+type TextPart = Extract<ChatTurnPart, { kind: 'text' }>;
+function reviseText(existing: TextPart, part: TextPart): TextPart {
+  if (part.revision !== undefined && existing.revision !== undefined && part.revision <= existing.revision) return existing;
+  return { ...part, seq: existing.seq, text: part.operation === 'replace' ? part.text : existing.text + part.text };
+}
+
+// A growing answer usually changes just the last item. Keep the settled
+// projection (including every completed call and file) intact for that case.
+function extendAnswer(previous: readonly ChatTurnPart[], next: readonly ChatTurnPart[]) {
+  const old = projections.get(previous);
+  const tail = old?.at(-1);
+  if (!old || tail?.kind !== 'text' || !tail.itemId) return;
+  let answer = tail;
+  for (let i = previous.length; i < next.length; i++) {
+    const part = next[i]!;
+    if (part.kind !== 'text' || part.itemId !== tail.itemId) return;
+    answer = reviseText(answer, part);
+  }
+  projections.set(next, answer === tail ? old : [...old.slice(0, -1), answer]);
+}
+
+export function projectTurnParts(parts: readonly ChatTurnPart[]): readonly ProjectedTurnPart[] {
+  const cached = projections.get(parts);
+  if (cached) return cached;
   const projected: ProjectedTurnPart[] = [];
   const toolIndex = new Map<string, number>();
   const textIndex = new Map<string, number>();
 
-  for (const part of [...parts].sort((a, b) => a.seq - b.seq)) {
+  const ordered = parts.every((p, i) => !i || parts[i - 1]!.seq <= p.seq)
+    ? parts : [...parts].sort((a, b) => a.seq - b.seq);
+  for (const part of ordered) {
     if (part.kind === 'done') continue;
     if (part.kind === 'text' && part.itemId) {
       const index = textIndex.get(part.itemId);
       const existing = index === undefined ? undefined : projected[index];
       if (existing?.kind === 'text') {
-        if (part.revision !== undefined && existing.revision !== undefined && part.revision <= existing.revision) continue;
-        projected[index!] = { ...part, seq: existing.seq,
-          text: part.operation === 'replace' ? part.text : existing.text + part.text };
+        projected[index!] = reviseText(existing, part);
       } else {
         textIndex.set(part.itemId, projected.length);
         projected.push(part);
@@ -84,7 +107,29 @@ export function projectTurnParts(parts: readonly ChatTurnPart[]): ProjectedTurnP
     projected.push(part);
   }
 
+  projections.set(parts, projected);
   return projected;
+}
+
+/** A reconnect snapshot can overlap thousands of cached deltas. Replay
+ * consecutive frames of each message together to copy its parts only once. */
+export function replayChatTurnFrames(detail: ChatThreadDetail, frames: readonly ChatTurnFrame[]): ChatThreadDetail {
+  let next = detail;
+  for (let i = 0; i < frames.length; i++) {
+    const frame = frames[i]!;
+    if (frame.chatId !== detail.summary.rootId) continue;
+    const following: Extract<ChatTurnFrame, { type: 'chat.turn.delta' }>[] = [];
+    if (frame.type === 'chat.turn.delta') {
+      for (;;) {
+        const delta = frames[i + 1];
+        if (delta?.type !== 'chat.turn.delta' || delta.messageId !== frame.messageId || delta.chatId !== frame.chatId) break;
+        following.push(delta);
+        i++;
+      }
+    }
+    next = mergeChatTurnFrame(next, frame, following);
+  }
+  return next;
 }
 
 export function hasUsage(usage: ChatUsage): boolean {
@@ -94,6 +139,7 @@ export function hasUsage(usage: ChatUsage): boolean {
 export function mergeChatTurnFrame(
   detail: ChatThreadDetail,
   frame: ChatTurnFrame,
+  following: readonly Extract<ChatTurnFrame, { type: 'chat.turn.delta' }>[] = [],
 ): ChatThreadDetail {
   if (frame.chatId !== detail.summary.rootId) return detail;
   const turns = [...detail.turns];
@@ -112,11 +158,22 @@ export function mergeChatTurnFrame(
   if (frame.type === 'chat.turn.delta') {
     // The usual socket path is ordered. Only replay and gap recovery need
     // duplicate detection and sorting.
-    const last = turn.parts[turn.parts.length - 1];
-    const append = !last || frame.seq > last.seq;
-    if (!append && turn.parts.some((part) => part.seq === frame.seq)) return detail;
-    const parts = [...turn.parts, { ...frame.part, seq: frame.seq }];
-    if (!append) parts.sort((a, b) => a.seq - b.seq);
+    let highest = turn.parts[turn.parts.length - 1]?.seq ?? -1;
+    let seen: Set<number> | undefined;
+    const parts = turn.parts.slice();
+    for (const delta of [frame, ...following]) {
+      if (delta.messageId !== frame.messageId || delta.chatId !== frame.chatId) continue;
+      if (delta.seq <= highest) {
+        seen ??= new Set(parts.map(part => part.seq));
+        if (seen.has(delta.seq)) continue;
+      }
+      seen?.add(delta.seq);
+      highest = Math.max(highest, delta.seq);
+      parts.push({ ...delta.part, seq: delta.seq });
+    }
+    if (parts.length === turn.parts.length) return detail;
+    if (seen) parts.sort((a, b) => a.seq - b.seq);
+    else extendAnswer(turn.parts, parts);
     turns[index] = { ...turn, parts };
     return {
       ...detail,
@@ -176,8 +233,9 @@ export function reconcileDetails(
 ): ChatThreadDetail {
   if (!current || current.summary.rootId !== next.summary.rootId) return next;
   const nextIds = new Set(next.turns.map((turn) => turn.messageId));
+  const currentById = new Map(current.turns.map(turn => [turn.messageId, turn]));
   const turns = next.turns.map((turn) => {
-    const existing = current.turns.find((candidate) => candidate.messageId === turn.messageId);
+    const existing = currentById.get(turn.messageId);
     if (!existing) return turn;
     const seqs = new Set(turn.parts.map((part) => part.seq));
     // A stand-in usage gives way to the stored one: one usage part per turn.
@@ -196,8 +254,7 @@ export function reconcileDetails(
      could not re-key (a port that returns no message id, or a snapshot that
      beat the ack) is matched one-to-one against a user turn NEW to this read
      with the same words; anything unmatched is still in flight and stays. */
-  const currentIds = new Set(current.turns.map((turn) => turn.messageId));
-  const arrivals = next.turns.filter((turn) => turn.role === 'user' && !currentIds.has(turn.messageId));
+  const arrivals = next.turns.filter((turn) => turn.role === 'user' && !currentById.has(turn.messageId));
   const missing = current.turns.filter((turn) => {
     if (nextIds.has(turn.messageId)) return false;
     if (!turn.optimistic) return true;

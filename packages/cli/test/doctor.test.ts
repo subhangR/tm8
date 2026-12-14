@@ -79,7 +79,7 @@ const ledgerRows = (bodies: Record<string, string>): string =>
 function healthyIo(overrides: Partial<DoctorIo> = {}): DoctorIo {
   const base: DoctorIo = {
     which: async (bin) =>
-      ({ agy: '/usr/local/bin/agy', claude: '/usr/local/bin/claude', codex: '/usr/local/bin/codex', psql: '/usr/bin/psql', git: '/usr/bin/git' })[
+      ({ dsh: '/usr/local/bin/dsh', agy: '/usr/local/bin/agy', claude: '/usr/local/bin/claude', codex: '/usr/local/bin/codex', psql: '/usr/bin/psql', git: '/usr/bin/git' })[
         bin
       ] ?? null,
     exec: async (bin, args, opts) => {
@@ -233,6 +233,7 @@ describe('a healthy environment', () => {
         'agent-cli:antigravity',
         'agent-cli:claude-code',
         'agent-cli:codex',
+        'agent-cli:deepseek',
         'postgres',
         'migrations',
         'git',
@@ -343,7 +344,7 @@ describe('doctor never mutates anything', () => {
 
   it('never invokes an agent CLI to ask whether it is logged in', async () => {
     await checkAgentClis({ io: healthyIo(), ctx: ctx() });
-    expect(execCalls.filter((c) => /claude|codex|agy/.test(c.bin))).toEqual([]);
+    expect(execCalls.filter((c) => /claude|codex|agy|dsh/.test(c.bin))).toEqual([]);
   });
 
   it('never prints a secret out of a credential file', async () => {
@@ -357,7 +358,13 @@ describe('doctor never mutates anything', () => {
 
 describe('agent CLIs — the exit-127 outage', () => {
   it('derives the tool set from the contract catalog, not a hardcoded list', () => {
-    expect(spawnableAgentTools()).toEqual(['antigravity', 'claude-code', 'codex']);
+    expect(spawnableAgentTools()).toEqual(['antigravity', 'claude-code', 'codex', 'deepseek']);
+  });
+
+  it('checks dsh and leaves DeepSeek keys to the member profile', async () => {
+    const dsh = only(await checkAgentClis({ io: healthyIo(), ctx: ctx() }), 'agent-cli:deepseek');
+    expect(dsh.detail).toContain('/usr/local/bin/dsh');
+    expect(dsh.detail).toContain('Settings → Agent logins');
   });
 
   it('checks agy and leaves Google sign-in to the member profile', async () => {

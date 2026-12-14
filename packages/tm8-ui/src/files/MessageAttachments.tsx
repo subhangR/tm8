@@ -36,6 +36,7 @@ import { useState } from 'react';
 import type { EntityId, FileAttachment } from '@tm8/contract';
 import { canThumbnail } from './AttachmentStrip';
 import type { DownloadHref } from './FilesScreen';
+import { OpenChatFile } from './OpenChatFile';
 import { glyphFor } from './model';
 import './message-attachments.css';
 
@@ -94,21 +95,28 @@ function AttachmentItem({
      unreachable-bytes fact the null href states, discovered later. Falling
      back to the chip keeps the file openable instead of leaving the browser's
      broken-image glyph in the transcript. */
-  const [imageFailed, setImageFailed] = useState(false);
+  const [failedHref, setFailedHref] = useState<string | null>(null);
+  const media = href && failedHref !== href ? href : null;
+  const mime = attachment.mime.split(';')[0]!.trim().toLowerCase();
+  const download = href ? (
+    <a className="fa-download" href={href} download={attachment.name} aria-label={`Download ${attachment.name}`}>
+      Download
+    </a>
+  ) : null;
   const label = `Open attachment ${attachment.name}`;
   const open = onOpenEntity
     ? () => onOpenEntity(attachment.fileEntityId as EntityId)
     : undefined;
 
-  if (href && canThumbnail(attachment.mime) && !imageFailed) {
+  if (media && canThumbnail(mime)) {
     const image = (
       <img
         className="fa-attachment__thumb"
-        src={href}
+        src={media}
         alt={attachment.name}
         loading="lazy"
         decoding="async"
-        onError={() => setImageFailed(true)}
+        onError={() => setFailedHref(media)}
       />
     );
     return open ? (
@@ -116,22 +124,34 @@ function AttachmentItem({
         {image}
       </button>
     ) : (
-      <span className="fa-attachment fa-attachment--image">{image}</span>
+      <a className="fa-attachment fa-attachment--image" href={media} download={attachment.name}>{image}</a>
     );
   }
 
   const chip = (
     <>
       <span aria-hidden>{glyphFor(attachment.mime)}</span>
-      <span>{attachment.name}</span>
+      <span className="fa-attachment__name">{attachment.name}</span>
       <span className="fa-attachment__mime">{attachment.mime}</span>
     </>
   );
-  return open ? (
-    <button type="button" className="fa-attachment" aria-label={label} onClick={open}>
-      {chip}
-    </button>
-  ) : (
-    <span className="fa-attachment">{chip}</span>
+  const player = media && (mime.startsWith('video/') || mime.startsWith('audio/'));
+  return (
+    <div className="fa-file">
+      {player && (mime.startsWith('video/') ? (
+        <video controls playsInline preload="none" src={media} aria-label={attachment.name}
+          onError={() => setFailedHref(media)} />
+      ) : (
+        <audio controls preload="none" src={media} aria-label={attachment.name}
+          onError={() => setFailedHref(media)} />
+      ))}
+      <div className="fa-file__actions">
+        {open ? (
+          <button type="button" className="fa-attachment" aria-label={label} onClick={open}>{chip}</button>
+        ) : <span className="fa-attachment">{chip}</span>}
+        {href && <OpenChatFile href={href} name={attachment.name} mime={mime} />}
+        {download}
+      </div>
+    </div>
   );
 }

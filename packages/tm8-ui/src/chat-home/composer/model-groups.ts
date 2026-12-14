@@ -3,7 +3,7 @@ import type { ModelChoice } from './composer-model';
 
 const PROVIDERS = new Map([
   ['anthropic', 'Anthropic'], ['openai', 'OpenAI'], ['moonshot', 'Moonshot AI'],
-  ['grok', 'xAI'], ['antigravity', 'Google Antigravity'], ['groq', 'Groq'], ['custom', 'Custom'],
+  ['deepseek', 'DeepSeek'], ['grok', 'xAI'], ['antigravity', 'Google Antigravity'], ['groq', 'Groq'], ['custom', 'Custom'],
 ]);
 
 /** Group on the stable IDs. A local rename must not change the family or routing. */

@@ -1,6 +1,7 @@
 import { prepareGeneralBrowserSurface, type GeneralBrowserLaunchProvider } from './general-browser.js';
 import {
   codexMcpHomeFor,
+  isolateAntigravityMcpHome,
   isolateCodexMcpHome,
   scrubCodexMcpHome,
   sessionManifestPath,
@@ -71,6 +72,7 @@ import {
   type NodeAgentLoginProbe,
 } from './node-agent-login.js';
 import {
+  agentMcpBridgeConfig,
   buildAgentCommand,
   childLaunchPosture,
   composeEnv,
@@ -1135,6 +1137,9 @@ export class SpawnService {
     }
 
     const override = this.env.TM8_AGENT_CMD?.trim();
+    if (launch.agentTool === 'deepseek' && !override && !resolveAgentBinary('dsh', env.PATH ?? '')) {
+      throw new SpawnError('Install @deepseek-ai/dsh on the execution node to run DeepSeek sessions.', 'not_found');
+    }
     if (launch.agentTool === 'antigravity' && !override) {
       await assertAntigravityLogin(resolved, [], env, env.HOME ?? process.cwd());
     }
@@ -2411,6 +2416,9 @@ export class SpawnService {
           ? timer.time('seedClaudeTrust', () => this.seedClaudeTrust(sessionId, cwd, workdir.mode, manifest.project, env))
           : Promise.resolve(),
       ]);
+      if (launch.agentTool === 'antigravity' && !this.env.TM8_AGENT_CMD?.trim()) {
+        await isolateAntigravityMcpHome(manifestPath, env, agentMcpBridgeConfig(launch), cwd);
+      }
       if (launch.agentTool === 'codex') {
         // After the manifest FILE: the session's Codex home sits beside it in
         // the private data layout that write established.

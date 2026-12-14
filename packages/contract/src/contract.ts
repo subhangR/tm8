@@ -3089,7 +3089,8 @@ export type CredentialProviderName =
   | 'cursor'
   | 'kimi'
   | 'groq'
-  | 'grok';
+  | 'grok'
+  | 'deepseek';
 
 /**
  * Per-model routing for a credential that serves models through an existing

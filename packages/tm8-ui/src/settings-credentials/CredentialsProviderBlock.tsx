@@ -193,7 +193,7 @@ export function CredentialsProviderBlock({
                     busy={busy !== null || sharing !== null || pending !== null}
                     onConnect={() => void connect(entry.provider)}
                     onDisconnect={() => void disconnect(entry.provider)}
-                    onShare={sharePort && !pending && !['kimi', 'grok', 'antigravity'].includes(entry.provider) ? () => setSharing(entry.provider) : undefined}
+                    onShare={sharePort && !pending && !['kimi', 'grok', 'antigravity', 'deepseek'].includes(entry.provider) ? () => setSharing(entry.provider) : undefined}
                   />
                 ))}
               </div>

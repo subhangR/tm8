@@ -626,22 +626,51 @@
   border-radius: var(--pn-r-sm);
   background: var(--pn-surface);
 }
+.tch-asset > video { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
 .tch-asset > audio { width: 100%; margin-top: 12px; }
 .tch-asset__file {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 12px;
-  padding: 10px;
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-surface);
+  min-width: 0;
 }
-.tch-asset__file > span { color: var(--pn-brand-2); font-size: 20px; }
+.tch-asset__file:not(:first-child) { margin-top: 12px; }
+.tch-asset__file > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 40px;
+  border-radius: 6px;
+  background: var(--pn-surface);
+  color: var(--pn-ink-2);
+  font: 700 var(--pn-fs-body) var(--pn-ui);
+}
+.tch-asset__file > span[data-format="Word"] { background: var(--pn-info-soft); color: var(--pn-info); }
+.tch-asset__file > span[data-format="Excel"] { background: var(--pn-run-soft); color: var(--pn-run); }
+.tch-asset__file > span[data-format="PowerPoint"] { background: var(--pn-block-soft); color: var(--pn-block); }
+.tch-asset__file > span[data-format="PDF"] { background: var(--pn-block-soft); color: var(--pn-block); font-size: var(--pn-fs-micro); }
+.tch-asset__file > span[data-format="HTML"] { background: var(--pn-wait-soft); color: var(--pn-wait); }
 .tch-asset__file > div { display: flex; min-width: 0; flex: 1; flex-direction: column; }
-.tch-asset__file strong { overflow: hidden; color: var(--pn-ink-2); font-size: var(--pn-fs-fine); text-overflow: ellipsis; white-space: nowrap; }
-.tch-asset__file small { color: var(--pn-ink-4); font: var(--pn-fs-tick) var(--pn-mono); }
-.tch-asset__file a { color: var(--pn-brand); font-size: var(--pn-fs-tick); }
+.tch-asset__file > div > strong, .tch-asset__file button.tch-asset__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pn-ink);
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  font: 600 var(--pn-fs-sm)/1.5 var(--pn-ui);
+}
+.tch-asset__name:hover { text-decoration: underline; }
+.tch-asset__file small { color: var(--pn-ink-3); overflow-wrap: anywhere; font: var(--pn-fs-fine)/1.5 var(--pn-ui); }
+.tch-asset__file > a { color: var(--pn-ink-2); font-size: var(--pn-fs-label); padding-block: 12px; }
+@media (max-width: 480px) {
+  .tch-asset__file { gap: 7px; }
+  .tch-asset__file > span { width: 30px; height: 36px; }
+  .tch-asset__file > .chat-file-open { padding-inline: 9px; }
+}
 .tch-asset__file em { color: var(--pn-ink-4); font-size: var(--pn-fs-tick); }
 
 /* The ledger lines — what a turn DID to the graph (design ruling 1): one

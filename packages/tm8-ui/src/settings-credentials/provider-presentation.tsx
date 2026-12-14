@@ -66,6 +66,10 @@ function GitHubMark(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+function DeepSeekMark(props: SVGProps<SVGSVGElement>) {
+  return <svg {...markProps} {...props}><path d="M5 4h6a8 8 0 1 1 0 16H5zm4 4v8h2a4 4 0 1 0 0-8z" fill="currentColor" fillRule="evenodd" /></svg>;
+}
+
 function GrokMark(props: SVGProps<SVGSVGElement>) {
   return <svg {...props} {...markProps} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
     <path d="M21 3 3 21M6 17a8 8 0 0 1 11-11M18 7a8 8 0 0 1-11 11" />
@@ -215,6 +219,7 @@ export const CREDENTIAL_PROVIDER_PRESENTATIONS = {
     icon: KimiMark,
     needsGitCredentialStore: false,
   },
+  deepseek: { name: 'DeepSeek', binary: 'dsh', icon: DeepSeekMark, needsGitCredentialStore: false },
   grok: { name: 'Grok', binary: null, icon: GrokMark, needsGitCredentialStore: false },
   antigravity: { name: 'Antigravity', binary: 'agy', icon: AntigravityMark, needsGitCredentialStore: false },
   groq: {

@@ -97,6 +97,7 @@ describe('DbAgentCredentialHome', () => {
       kimi: ['claude-code'],
       groq: ['codex'],
       grok: ['codex'],
+      deepseek: ['deepseek'],
       antigravity: ['antigravity'],
     });
 

@@ -32,6 +32,7 @@ import {
   dropTurn,
   maxPartSeq,
   mergeChatTurnFrame,
+  replayChatTurnFrames,
   optimisticTurnId,
   projectTurnParts,
   prependOlderTurns,
@@ -974,12 +975,8 @@ export function ChatHomeScreen({
    *  id rather than frame position. */
   const loadDetail = useCallback(
     async (rootId: EntityId): Promise<ChatThreadDetail> => {
-      let next = await port.readThread(rootId);
-      for (const frame of recentFramesRef.current) {
-        if (frame.chatId !== rootId) continue;
-        next = mergeChatTurnFrame(next, frame);
-      }
-      return next;
+      const snapshot = await port.readThread(rootId);
+      return replayChatTurnFrames(snapshot, recentFramesRef.current);
     },
     [port],
   );
@@ -1128,7 +1125,7 @@ export function ChatHomeScreen({
 
   useEffect(
     () =>
-      subscribeAtPaint(port, (frame) => {
+      subscribeAtPaint(port, (frame, rest) => {
         /* Read BEFORE the done prunes this message's deltas from the cache:
            the error part may not have reached `detail` yet if both frames
            landed in one tick. */
@@ -1149,9 +1146,9 @@ export function ChatHomeScreen({
             ];
             liveTurnsRef.current.delete(frame.messageId);
           } else {
-            recentFramesRef.current.push(frame);
+            recentFramesRef.current.push(frame, ...rest);
             liveTurnsRef.current.add(frame.messageId);
-            frameSeqRef.current += 1;
+            frameSeqRef.current += 1 + rest.length;
             if (!firstSeenRef.current.has(frame.messageId)) {
               firstSeenRef.current.set(frame.messageId, frameSeqRef.current);
             }
@@ -1221,8 +1218,7 @@ export function ChatHomeScreen({
           const inSnapshot =
             detailRef.current?.turns.some((turn) => turn.messageId === frame.messageId) ?? false;
           const seenBefore = seenSeqRef.current.get(frame.messageId);
-          const highest = Math.max(seenBefore ?? -1, maxPartSeq(detailRef.current, frame.messageId));
-          seenSeqRef.current.set(frame.messageId, Math.max(highest, frame.seq));
+          let highest = Math.max(seenBefore ?? -1, maxPartSeq(detailRef.current, frame.messageId));
           // A delta for a message we have never seen means another participant
           // started this turn — pull their message in alongside the stream.
           const unknown = !inSnapshot && seenBefore === undefined;
@@ -1232,7 +1228,13 @@ export function ChatHomeScreen({
              frame that raced the snapshot) — and nothing else would ever
              bring them back before a reload. Re-read; the merge is
              idempotent by seq. */
-          const gap = !unknown && frame.seq > highest + 1;
+          let gap = !unknown && frame.seq > highest + 1;
+          highest = Math.max(highest, frame.seq);
+          for (const delta of rest) {
+            if (delta.seq > highest + 1) gap = true;
+            highest = Math.max(highest, delta.seq);
+          }
+          seenSeqRef.current.set(frame.messageId, highest);
           if (detailRef.current && (unknown || gap)) refreshDetail(frame.chatId);
           const at = Date.now();
           setTurnClock((current) =>
@@ -1260,7 +1262,7 @@ export function ChatHomeScreen({
         const stopped = frame.chatId === stoppedRootRef.current;
         setDetail((current) => {
           if (!current) return current;
-          const merged = mergeChatTurnFrame(current, frame);
+          const merged = mergeChatTurnFrame(current, frame, rest);
           return stopped
             ? { ...merged, summary: { ...merged.summary, state: 'stopped-continuable' } }
             : merged;
@@ -1390,6 +1392,7 @@ export function ChatHomeScreen({
     return ids;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by id list
   }, [ownMessageIdsKey]);
+  const ledger = useMemo(() => detail ? foldChatLedger(detail.turns) : undefined, [detail?.turns]);
 
 
   /* THE OPEN THREAD'S DETAIL, OR NONE. `detail` keeps the OUTGOING thread
@@ -1585,7 +1588,7 @@ export function ChatHomeScreen({
   );
   const shownProvider = chatCredentialProviderForModel(shownModelId)
     ?? shownModel?.provider.toLowerCase();
-  const personalOnly = ['moonshot', 'kimi', 'grok', 'groq', 'antigravity'].includes(shownProvider ?? '');
+  const personalOnly = ['moonshot', 'kimi', 'grok', 'groq', 'antigravity', 'deepseek'].includes(shownProvider ?? '');
   const selectedCredential = (selectedRootId ? credentialOverrides[selectedRootId] : undefined)
     ?? activeConfig?.credentialSelection ?? newCredential;
   // While a model switch settles, never display the old server or space login
@@ -2976,7 +2979,7 @@ export function ChatHomeScreen({
                      so a transition's from-side and a create's parent survive
                      turn boundaries — the same model the sticky projection
                      will render. */
-                  ledger={foldChatLedger(detail.turns)}
+                  ledger={turn.parts.length ? ledger : undefined}
                 />
               ))}
               {shellTurn ? (
@@ -2999,7 +3002,7 @@ export function ChatHomeScreen({
               <TranscriptDock
                 turn={turnInProgress}
                 parts={liveParts}
-                labels={foldChatLedger(detail.turns).labels}
+                labels={ledger?.labels}
                 away={follow.away}
                 unseen={follow.unseen}
                 onJump={follow.jumpToLatest}

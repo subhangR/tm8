@@ -96,6 +96,7 @@ export function ModelsSection({ nodeKey, heading }: ModelsSectionProps) {
     // A model may use another vendor's CLI as transport. Name its actual
     // inference service in the list so members know which login it uses.
     const services = [
+      { provider: 'deepseek', label: 'DeepSeek' },
       { provider: 'grok', label: 'Grok · xAI' },
       { provider: 'moonshot', label: 'Kimi · Moonshot AI' },
     ];

@@ -148,6 +148,30 @@ describe('Explain-mode presentation tools', () => {
     expect(docView.container.textContent).not.toContain('doc_create');
   });
 
+  it.each([
+    ['video/webm', 'video'], ['audio/mpeg', 'audio'], ['image/png', 'img'], ['application/zip', null],
+  ] as const)('renders a created %s through the file route and keeps the download after a preview error', (mimeType, tag) => {
+    const result = { tool: 'file_create', name: 'clip', mimeType, fileEntityId: FILE_ID, sizeBytes: 512 };
+    const parts = toolParts('mcp__tm8__file_create', {}, [{ type: 'text', text: JSON.stringify(result) }]);
+    const view = render(<TurnParts parts={parts} assetHref={id => '/file/' + id} />);
+    const card = view.container;
+    if (tag) {
+      const media = card.querySelector(tag)!;
+      expect(media.getAttribute('src')).toBe('/file/' + FILE_ID);
+      if (tag === 'img') expect(media.getAttribute('loading')).toBe('lazy');
+      else {
+        expect(media.hasAttribute('controls')).toBe(true);
+        expect(media.getAttribute('preload')).toBe('none');
+        if (tag === 'video') expect(media.hasAttribute('playsinline')).toBe(true);
+      }
+      fireEvent.error(media);
+      expect(card.textContent).toContain('Preview unavailable');
+    }
+    expect(card.querySelector('img, video, audio')).toBeNull();
+    expect(card.querySelector('a[download="clip"]')?.getAttribute('href')).toBe('/file/' + FILE_ID);
+    view.unmount();
+  });
+
   it('never leaves a presentation "Preparing…" after its turn ended without it', () => {
     /* A turn interrupted mid-call writes no terminal record for the call, so
        its stored state stays `running` forever. Before the fix the card said

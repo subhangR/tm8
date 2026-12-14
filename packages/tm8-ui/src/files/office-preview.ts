@@ -1,0 +1,102 @@
+import { unzip, type Unzipped } from 'fflate';
+
+type Paragraph = { text: string; heading: boolean; bullet: boolean };
+export type OfficePreview =
+  | { kind: 'word'; paragraphs: Paragraph[] }
+  | { kind: 'slides'; pages: string[][] }
+  | { kind: 'sheets'; sheets: { name: string; rows: string[][] }[] };
+
+// Read only the text and grid parts. No embedded objects, fonts, macros,
+// linked resources or formulas are executed or sent to a hosted viewer.
+const visibleXml = /^(word\/document|ppt\/slides\/slide\d+|xl\/(workbook|sharedStrings|worksheets\/sheet\d+))\.xml$/;
+function unpack(bytes: Uint8Array, signal: AbortSignal) {
+  return new Promise<Unzipped>((resolve, reject) => {
+    let remaining = 8 * 1024 * 1024;
+    let count = 0;
+    const cancel = unzip(bytes, {
+      filter(entry) {
+        if (!visibleXml.test(entry.name)) return false;
+        remaining -= entry.originalSize;
+        if (remaining < 0 || ++count > 128) return false;
+        return true;
+      },
+    }, (error, files) => {
+      if (error || remaining < 0 || count > 128) reject(new Error('Office preview unavailable'));
+      else resolve(files);
+    });
+    signal.addEventListener('abort', () => { cancel(); reject(signal.reason); }, { once: true });
+  });
+}
+
+function xml(data: Uint8Array) {
+  const source = new TextDecoder().decode(data);
+  if (/<!DOCTYPE|<!ENTITY/i.test(source)) throw new Error('Unsupported XML');
+  const doc = new DOMParser().parseFromString(source, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('Invalid XML');
+  return doc;
+}
+function all(node: Document | Element, name: string) {
+  return Array.from(node.getElementsByTagNameNS('*', name));
+}
+function text(node: Element) {
+  return all(node, 't').map(run => run.textContent).join('');
+}
+function cellText(cell: Element, strings: string[]) {
+  const value = all(cell, 'v')[0]?.textContent ?? '';
+  switch (cell.getAttribute('t')) {
+    case 's': return strings[Number(value)] ?? '';
+    case 'inlineStr': return text(cell);
+    case 'b': return value === '1' ? 'TRUE' : 'FALSE';
+    default: return value;
+  }
+}
+function readRow(row: Element, strings: string[]) {
+  const values: string[] = [];
+  for (const cell of all(row, 'c')) {
+    const letters = /^[A-Z]+/.exec(cell.getAttribute('r') ?? '')?.[0];
+    let column = 0;
+    for (const letter of letters ?? '') column = column * 26 + letter.charCodeAt(0) - 64;
+    if (!column) column = values.length + 1;
+    if (column > 128) throw new Error('Sheet too wide for a preview');
+    while (values.length < column - 1) values.push('');
+    values[column - 1] = cellText(cell, strings);
+  }
+  return values;
+}
+
+export async function readOffice(bytes: Uint8Array, signal: AbortSignal): Promise<OfficePreview> {
+  const files = await unpack(bytes, signal);
+  signal.throwIfAborted();
+  if (files['word/document.xml']) {
+    const paragraphs = all(xml(files['word/document.xml']), 'p').map(p => ({
+      text: text(p),
+      heading: /^Heading|^Title/.test(all(p, 'pStyle')[0]?.getAttribute('w:val') ?? ''),
+      bullet: all(p, 'numPr').length > 0,
+    }));
+    if (paragraphs.length && paragraphs.length <= 5000) return { kind: 'word', paragraphs };
+  }
+  const ordered = (prefix: string) => Object.keys(files).filter(key => key.startsWith(prefix))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  const slides = ordered('ppt/slides/');
+  if (slides.length) {
+    const pages = slides.map(path => {
+      const doc = xml(files[path]);
+      for (const shape of all(doc, 'sp')) {
+        if (all(shape, 'cNvPr')[0]?.getAttribute('name') === 'Slide number') shape.remove();
+      }
+      return all(doc, 'p').map(text).filter(Boolean);
+    });
+    if (pages.some(page => page.length)) return { kind: 'slides', pages };
+  }
+  if (files['xl/workbook.xml']) {
+    const strings = files['xl/sharedStrings.xml'] ? all(xml(files['xl/sharedStrings.xml']), 'si').map(text) : [];
+    const names = all(xml(files['xl/workbook.xml']), 'sheet').map(node => node.getAttribute('name'));
+    const sheets = ordered('xl/worksheets/').map((path, i) => {
+      const rows = all(xml(files[path]), 'row');
+      if (rows.length > 5000) throw new Error('Sheet too large for a preview');
+      return { name: names[i] || 'Sheet ' + (i + 1), rows: rows.map(row => readRow(row, strings)) };
+    });
+    if (sheets.length) return { kind: 'sheets', sheets };
+  }
+  throw new Error('No previewable content');
+}

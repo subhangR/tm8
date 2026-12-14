@@ -79,9 +79,8 @@ export function TurnSteps({
   } else {
     // Folded: only a stopped step is pinned (D19, one at most). A viewer who
     // folded a LIVE turn still sees what is running (D25).
-    const stopped = lines.filter((line) => line.kind === 'step' && line.state === 'stopped').slice(-1);
-    const running = lines.filter((line) => line.kind === 'step' && line.state === 'running');
-    visible = [...stopped, ...running];
+    const lastStopped = lines.filter(line => line.kind === 'step' && line.state === 'stopped').pop();
+    visible = lines.filter(line => line === lastStopped || (line.kind === 'step' && line.state === 'running'));
   }
   if (!head && visible.length === 0) return null;
   const hiddenSteps = stepsIn(lines.slice(0, hidden));
@@ -133,17 +132,7 @@ export function TurnSteps({
             line.kind === 'thought' ? (
               <ThoughtLine key={line.key} text={line.text} />
             ) : (
-              <li
-                key={line.key}
-                className="tch-steps__line"
-                data-testid="chat-step-line"
-                data-state={line.state}
-                data-count={line.count}
-              >
-                <span className="tch-steps__icon" aria-hidden>{ICON[line.state]}</span>
-                <span className="tch-steps__text">{line.text}</span>
-                {line.detail ? <span className="tch-steps__detail">{line.detail}</span> : null}
-              </li>
+              <ActionLine key={line.key} line={line} />
             ),
           )}
         </ol>
@@ -157,6 +146,39 @@ export function TurnSteps({
  * verbatim text (D15 §4). A button, not a `<details>`: that shape is banned
  * among the step lines with the payload disclosures it used to carry.
  */
+function ActionLine({ line }: { line: Extract<StepLine, { kind: 'step' }> }) {
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  const { members, position } = line;
+  return (
+    <li className="tch-steps__line" data-testid="chat-step-line"
+      data-state={line.state} data-count={line.count} value={position}>
+      <span className="tch-steps__icon" aria-hidden>{ICON[line.state]}</span>
+      <div className="tch-steps__action">
+        {members ? (
+          <button type="button" className="tch-steps__group" aria-expanded={expanded}
+            aria-controls={expanded ? id : undefined} onClick={() => setExpanded(v => !v)}>
+            {line.text} <span aria-hidden>{expanded ? '▾' : '▸'}</span>
+          </button>
+        ) : (
+          <span className="tch-steps__text">{line.text}</span>
+        )}
+        {line.detail ? <span className="tch-steps__detail">{line.detail}</span> : null}
+        {members && expanded ? (
+          <ol id={id} start={position} className="tch-steps__members" aria-label={line.text}>
+            {members.map(member => (
+              <li key={member.seq} value={member.position}>
+                {member.words.done}
+                {member.words.detail ? <span className="tch-steps__detail">{member.words.detail}</span> : null}
+              </li>
+            ))}
+          </ol>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
 function ThoughtLine({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();

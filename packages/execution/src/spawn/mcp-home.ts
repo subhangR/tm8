@@ -3,6 +3,30 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile, chmod, copyFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
+import { ANTIGRAVITY_TOKEN_FILE, antigravityHomeEnv, hasAntigravityToken } from '../credentials/antigravity.js';
+import { sessionMcpServers, type SessionMcpCommands } from './session-mcp.js';
+
+/** Materialize only the selected account and bridges in this session's private agy home.
+ * The exit hook and orphan sweep remove this directory, including its bridge grants. */
+export async function isolateAntigravityMcpHome(
+  manifestPath: string, env: Record<string, string>, commands: SessionMcpCommands, cwd: string,
+): Promise<void> {
+  const source = env.HOME;
+  if (!source || !(await hasAntigravityToken(source))) throw new Error('Connect an Antigravity login first.');
+  const target = join(dirname(codexMcpHomeFor(manifestPath)), 'antigravity');
+  await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+  await mkdir(target, { mode: 0o700 });
+  const token = join(target, ...ANTIGRAVITY_TOKEN_FILE);
+  await mkdir(dirname(token), { recursive: true, mode: 0o700 });
+  await copyFile(join(source, ...ANTIGRAVITY_TOKEN_FILE), token);
+  await chmod(token, 0o600);
+  const config = join(target, '.gemini', 'config');
+  await mkdir(config, { mode: 0o700 });
+  const mcpServers = Object.fromEntries(sessionMcpServers(commands, env, cwd).map(({ name, ...server }) => [name, server]));
+  await writeFile(join(config, 'mcp_config.json'), JSON.stringify({ mcpServers }), { mode: 0o600, flag: 'wx' });
+  Object.assign(env, antigravityHomeEnv(target));
+}
+
 /** Where a session's launch manifest lives under the node data dir. */
 export function sessionManifestPath(dataDir:string,sessionId:string):string {
  return join(dataDir,'manifests',`${sessionId}.json`);
@@ -250,8 +274,15 @@ export function codexMcpSessionDir(dataDir: string, sessionId: string): string {
  */
 export async function scrubCodexMcpHome(dataDir: string, sessionId: string): Promise<boolean> {
   if (!SESSION_ID_RE.test(sessionId)) return false;
-  const home = join(codexMcpSessionDir(dataDir, sessionId), 'codex');
+  const dir = codexMcpSessionDir(dataDir, sessionId);
+  const home = join(dir, 'codex');
   let scrubbed = false;
+  try {
+    await rm(join(dir, 'antigravity'), { recursive: true });
+    scrubbed = true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
   try {
     await rm(join(home, 'auth.json'));
     scrubbed = true;

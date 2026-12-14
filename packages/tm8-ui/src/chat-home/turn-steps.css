@@ -8,8 +8,7 @@
   flex-direction: column;
   gap: 2px;
   margin: 8px 0;
-  padding-left: 12px;
-  border-left: 2px solid var(--pn-line);
+  min-width: 0;
 }
 
 /* The header is the block's one control: `37 steps · read 12 files, ran 8
@@ -76,7 +75,46 @@
   padding: 2px 0;
   color: var(--pn-ink-3);
   font-size: var(--pn-fs-fine);
-  animation: tch-step-rise 0.35s var(--pn-ease-out);
+  position: relative;
+  line-height: 1.55;
+}
+.tch-steps[data-live='true'] .tch-steps__line:last-child {
+  animation: tch-step-rise 160ms var(--pn-ease-out);
+}
+.tch-steps__line:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset: 1.48em auto -0.34em 7px;
+  border-inline-start: 1px solid var(--pn-line-2);
+}
+.tch-steps__action {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tch-steps__group {
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.tch-steps__group:hover { color: var(--pn-ink); }
+.tch-steps__group:focus-visible { outline: 2px solid var(--pn-brand); }
+.tch-steps__members {
+  margin: 4px 0;
+  padding-inline-start: 2.4em;
+  max-height: 18em;
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}
+.tch-steps__members li { padding-block: 3px; }
+.tch-steps__members li::marker { color: var(--pn-ink-4); }
+@media (pointer: coarse) {
+  .tch-steps__group, .tch-steps__head, .tch-steps__earlier { min-height: 36px; }
+
 }
 
 .tch-steps__icon {
@@ -93,10 +131,9 @@
    failure's first line. It ellipsises; it never wraps into a paragraph. */
 .tch-steps__detail {
   min-width: 0;
-  overflow: hidden;
-  color: var(--pn-ink-4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin-inline-start: 0.6em;
+  color: var(--pn-ink-3);
+  overflow-wrap: anywhere;
 }
 
 /* Running: the one line in full ink, its dot pulsing — visibly live. */
@@ -155,6 +192,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tch-steps__line,
+  .tch-steps[data-live='true'] .tch-steps__line:last-child,
   .tch-steps__line[data-state='running'] .tch-steps__icon { animation: none; }
 }

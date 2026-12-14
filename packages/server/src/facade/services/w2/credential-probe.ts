@@ -159,6 +159,11 @@ const CREDENTIAL_PROBE_SPECS = {
     install:
       "Groq needs no vendor CLI — sadhan stores the API key itself. This message means sadhan's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
   },
+  deepseek: {
+    command: null,
+    credentialFile: ['deepseek', API_KEY_FILENAME],
+    install: 'Connect a DeepSeek API key here and install @deepseek-ai/dsh on the execution node.',
+  },
   grok: {
     command: null,
     credentialFile: ['grok', API_KEY_FILENAME],

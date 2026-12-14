@@ -8,6 +8,7 @@ import {
   optimisticTurnId,
   prependOlderTurns,
   projectTurnParts,
+  replayChatTurnFrames,
   reconcileDetails,
   settleOptimisticTurn,
 } from './turn-model';
@@ -40,6 +41,21 @@ describe('rich turn projection', () => {
       result: { tasks: 7, blocked: 1 },
     });
     expect(tools[1]).toMatchObject({ toolCallId: 'tool-2', state: 'completed' });
+  });
+
+  it('replays a large burst with gaps and duplicates without changing earlier snapshots', () => {
+    const frames = Array.from({ length: 600 }, (_, seq) => ({
+      type: 'chat.turn.delta' as const, seq, chatId: CHAT_HOME_FIXTURE_THREAD.summary.rootId,
+      messageId: '019f0000-0000-7000-8000-000000000099' as EntityId,
+      part: { kind: 'text' as const, itemId: 'a', text: String(seq), revision: seq, operation: 'append' as const },
+    }));
+    const start = replayChatTurnFrames(CHAT_HOME_FIXTURE_THREAD, frames.slice(0, 10));
+    const original = projectTurnParts(start.turns.at(-1)!.parts);
+    const live = replayChatTurnFrames(start, frames.slice(10));
+    const replay = replayChatTurnFrames(start, [...frames.slice(50), ...frames.slice(0, 80)]);
+    expect(projectTurnParts(live.turns.at(-1)!.parts)).toEqual(projectTurnParts(replay.turns.at(-1)!.parts));
+    expect(projectTurnParts(live.turns.at(-1)!.parts)[0]).toMatchObject({ text: frames.map(f => f.part.text).join('') });
+    expect(original[0]).toMatchObject({ text: '0123456789' });
   });
 
   it('deduplicates a replayed delta by durable sequence', () => {

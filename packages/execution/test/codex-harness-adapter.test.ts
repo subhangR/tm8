@@ -234,6 +234,20 @@ describe('Codex pinned-v2 conformance', () => {
       open({ ...data, mode: { ...data.mode, native: { ...native, storageScopeId: 'wrong' } } }),
     ).rejects.toMatchObject({ failure: { code: 'continuity_required' } });
   });
+  it('keeps native actions in order, never completes a command at start or stores image bytes', async () => {
+    const data = input(material()), session = await open(data), record = new Recorder(session);
+    await session.submit(command(data.config, 'activity'));
+    await record.terminal();
+    const calls = record.events.flatMap(e => e.payload.kind === 'tool' ? [e.payload.tool] : []);
+    expect(calls.filter(c => c.state === 'running').map(c => c.name)).toEqual([
+      'Bash', 'webSearch', 'imageGeneration', 'fileChange', 'update_plan',
+    ]);
+    expect(calls[0]).toMatchObject({ args: { action: 'read', path: 'index.ts' }, result: null });
+    expect(calls[1]).toMatchObject({ state: 'completed', result: { exitCode: 0 } });
+    expect(calls[3]).toMatchObject({ state: 'completed', args: { query: 'release notes' } });
+    expect(calls[9]).toMatchObject({ state: 'failed' });
+    expect(JSON.stringify(calls)).not.toContain('not transcript text');
+  });
   it('serializes attempts, cancellation waits for terminal and natural success survives cancel', async () => {
     const data = input(material()),
       session = await open(data),

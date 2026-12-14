@@ -17,7 +17,7 @@ export function config(
     revision: 1,
     target: {
       harness,
-      provider: harness === 'claude' ? 'anthropic' : harness === 'codex' ? 'openai' : 'antigravity',
+      provider: harness === 'claude' ? 'anthropic' : harness === 'codex' ? 'openai' : harness,
       model: 'test-model',
       reasoningEffort: 'high',
       serviceTier: null,

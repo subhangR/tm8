@@ -13,6 +13,15 @@ import {
 } from './turn-steps';
 import type { ChatTurnPart } from './types';
 
+it('names native DeepSeek and Antigravity tools and common connector actions without exposing inputs', () => {
+  expect(describeToolStep('read', { path: 'docs/result.md' }).done).toBe('Read result.md');
+  expect(describeToolStep('write_to_file', { path: 'report.csv' }).done).toBe('Edited report.csv');
+  expect(describeToolStep('mcp__mail__search_messages', { query: 'private' })).toMatchObject({
+    active: 'Searching messages', done: 'Searched messages', detail: null,
+  });
+  expect(describeToolStep('calendar.create_event', {}).done).toBe('Created an event');
+});
+
 const TASK_A = '019f0000-0000-7000-8000-00000000000a';
 const TASK_B = '019f0000-0000-7000-8000-00000000000b';
 const DOC_C = '019f0000-0000-7000-8000-00000000000c';

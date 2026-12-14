@@ -1638,12 +1638,13 @@ export const ChatCredentialIntentSchema: z.ZodType<ChatCredentialIntent> = z.obj
     kimi: ChatCredentialSelectionSchema.optional(),
     groq: ChatCredentialSelectionSchema.optional(),
     grok: ChatCredentialSelectionSchema.optional(),
+    deepseek: ChatCredentialSelectionSchema.optional(),
     antigravity: ChatCredentialSelectionSchema.optional(),
   }).strict(),
 }).strict();
 
 export const ChatCredentialDisplaySchema: z.ZodType<ChatCredentialDisplay> = z.object({
-  provider: z.enum(['anthropic', 'openai', 'kimi', 'groq', 'grok', 'antigravity']),
+  provider: z.enum(['anthropic', 'openai', 'kimi', 'groq', 'grok', 'antigravity', 'deepseek']),
   source: z.enum(['member', 'space', 'node']),
   credentialId: EntityIdSchema.optional(),
   label: z.string().optional(),
@@ -2602,7 +2603,7 @@ export const AuthInviteSignupResultSchema: z.ZodType<AuthInviteSignupResult> = z
  * by which the secret was captured.
  */
 export const CredentialProviderNameSchema: z.ZodType<CredentialProviderName> =
-  z.enum(['anthropic', 'openai', 'github', 'gemini', 'hermes', 'cursor', 'kimi', 'groq', 'grok', 'antigravity']);
+  z.enum(['anthropic', 'openai', 'github', 'gemini', 'hermes', 'cursor', 'kimi', 'groq', 'grok', 'antigravity', 'deepseek']);
 
 /** Mirrors 083's `account_agent_credentials.status` CHECK exactly. */
 const CredentialStatusSchema = z.enum(['active', 'stale', 'revoked']);
@@ -4187,6 +4188,7 @@ const CredentialSourcesSchema = z.object({
   openai: CredentialSourceSchema.optional(),
   github: CredentialSourceSchema.optional(),
   antigravity: z.literal('member').optional(),
+  deepseek: z.literal('member').optional(),
 }).strict();
 const SpaceCredentialIdsSchema = z.object({
   anthropic: SpawnUuidSchema.optional(),
