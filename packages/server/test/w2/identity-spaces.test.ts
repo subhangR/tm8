@@ -372,6 +372,36 @@ describe('W2.G01 identity and Spaces handler seam', () => {
     expect(db.rpcCalls).toHaveLength(1);
   });
 
+  it('reads contacts only for an explicit human settings request', async () => {
+    const contacts = { email: 'private@example.test' };
+    const db = new FakeDb(undefined, async (fn) => fn === 'get_identity_profile_contacts' ? contacts : {});
+    const handler = registryFor(db).get('identity.get')!;
+    const identity = { kind: 'bearer', identityId: 'viewer', authKind: 'browser' } as const;
+    const query = { includeContacts: 'true' };
+    expect(await handler(context('identity.get', { identity }))).not.toHaveProperty('contacts');
+    expect(await handler(context('identity.get', {
+      identity: { ...identity, authKind: 'agent' }, query,
+    }))).not.toHaveProperty('contacts');
+    expect(await handler(context('identity.get', { identity, query }))).toMatchObject({ contacts });
+    expect(db.rpcCalls.filter((call) => call.fn === 'get_identity_profile_contacts')).toHaveLength(1);
+  });
+
+  it('keeps private email out of the shared profile parameter and writes the whole patch atomically', async () => {
+    const db = new FakeDb();
+    const handler = registryFor(db).get('identity.profile.update')!;
+    const contacts = { email: 'private@example.test', phone: null };
+    const body = { clientMutationId: 'cmid-profile', displayName: 'Ada', contacts };
+    const identity = { kind: 'bearer', identityId: 'viewer', authKind: 'browser' } as const;
+    await expect(handler(context('identity.profile.update', {
+      body, identity: { ...identity, authKind: 'agent' },
+    }))).rejects.toMatchObject({ code: 'forbidden' });
+    await handler(context('identity.profile.update', { body, identity }));
+    expect(db.rpcCalls).toEqual([{
+      fn: 'update_identity_profile_with_contacts',
+      args: ['Ada', null, null, null, 'cmid-profile', contacts],
+    }]);
+  });
+
   it('updates Space metadata through one typed RPC and preserves an explicit null repo', async () => {
     const db = new FakeDb(
       async () => [],

@@ -2511,8 +2511,17 @@ export interface ServerConnectionDeleteInput extends CommandContext {
   clientMutationId: string;
 }
 
+/** Private, per-identity contact details. Omit a key to keep it, send null to clear it.
+ * The contact email is independent of account and shared profile email. */
+export interface IdentityProfileContacts {
+  email?: string | null;
+  phone?: string | null;
+  linkedin?: string | null;
+  github?: string | null;
+}
+
 /**
- * `identity.profile.update` — the caller writes their OWN `user_profiles` row.
+ * `identity.profile.update` — the caller writes their own profile.
  *
  * Deliberately NO `actorId`: a profile belongs to an identity, not to a
  * per-space actor, so acting-as is meaningless here and `--as` must be
@@ -2527,11 +2536,13 @@ export interface IdentityProfileUpdateInput {
   clientMutationId: string;
   displayName?: string;
   avatar?: string;
+  /** Legacy shared profile email. Private edits belong in contacts.email. */
   email?: string;
   globalId?: string;
+  contacts?: IdentityProfileContacts;
 }
 
-/** The written profile, as `identity.profile.update` returns it. */
+/** The display profile only. Private contacts never enter the command result or replay ledger. */
 export interface IdentityProfileView {
   identityId: string;
   displayName: string | null;
@@ -2552,6 +2563,8 @@ export interface IdentityGetResult {
   identityId: string;
   accountId: string;
   username: string;
+  /** Only requested by settings with includeContacts=true on a human session. */
+  contacts?: IdentityProfileContacts;
   displayName: string | null;
   avatar: string | null;
   email: string | null;

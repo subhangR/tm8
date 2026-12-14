@@ -134,7 +134,7 @@ import type {
   GateTaskInput,
   TickCriteriaInput,
   GraphEdgeView, GraphQuery, GraphResult, GrantPointsInput, HandoffListQuery, HandoffView,
-  Hierarchy, HomeSnapshot, IdentityProfileUpdateInput, IdentityProfileView,
+  Hierarchy, HomeSnapshot, IdentityProfileContacts, IdentityProfileUpdateInput, IdentityProfileView,
   InboxListQuery, InboxMarkReadInput, InboxRecipient,
   InteractionProfileDraft, InteractionProfilePinView, InteractionProfilePreview,
   InteractionProfileView, LeaderboardRow, LinkCommitInput, LinkedPullRequestBadge, LinkPrInput,
@@ -2292,6 +2292,24 @@ export const ServerConnectionDeleteInputSchema: z.ZodType<ServerConnectionDelete
   clientMutationId: z.string().min(1),
 }).strict();
 
+/** Profile links point to an individual profile. Reject credentials, other
+ * hosts, repositories and tracking parameters in the stored URL. */
+export const IdentityProfileContactsSchema: z.ZodType<IdentityProfileContacts> = z.object({
+  email: z.string().max(320).email('Enter a valid email address.').nullish(),
+  phone: z.string().max(40).refine((phone) => {
+    const digits = phone.replace(/\D/g, '').length;
+    return /^\+?[\d ().-]+$/.test(phone) && digits >= 7 && digits <= 15;
+  }, 'Enter a phone number with 7 to 15 digits.').nullish(),
+  linkedin: z.string().max(512).regex(
+    /^https:\/\/(?:www\.|[a-z]{2}\.)?linkedin\.com\/in\/(?:[\p{L}\p{N}_-]|%[a-f\d]{2})+\/?$/iu,
+    'Use a LinkedIn profile URL like https://www.linkedin.com/in/your-name.',
+  ).nullish(),
+  github: z.string().max(100).regex(
+    /^https:\/\/(?:www\.)?github\.com\/[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}\/?$/i,
+    'Use a GitHub profile URL like https://github.com/your-name.',
+  ).nullish(),
+}).strict();
+
 /**
  * No `commandContextShape` here: the DTO declares no `actorId` on purpose
  * (see the interface), so an actor on the wire is refused by strictness.
@@ -2300,6 +2318,7 @@ export const ServerConnectionDeleteInputSchema: z.ZodType<ServerConnectionDelete
  */
 export const IdentityProfileUpdateInputSchema: z.ZodType<IdentityProfileUpdateInput> = z.object({
   clientMutationId: z.string().min(1),
+  contacts: IdentityProfileContactsSchema.optional(),
   displayName: z.string().min(1).max(200).optional(),
   avatar: z.string().min(1).max(2000).optional(),
   email: z.string().min(3).max(320).optional(),

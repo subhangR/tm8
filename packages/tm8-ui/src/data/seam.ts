@@ -228,6 +228,7 @@ import type {
   GraphQuery,
   GraphResult,
   HandoffView,
+  IdentityProfileContacts,
   IdentityProfileUpdateInput,
   IdentityProfileView,
   MenuConfig,
@@ -420,6 +421,8 @@ export interface IdentityView {
   displayName: string | null;
   avatar: string | null;
   email: string | null;
+  /** Private settings read only. Never seed contacts from the account email. */
+  contacts?: IdentityProfileContacts;
   /**
    * Cross-server display binding, `issuer:subject` (e.g. `google:12345`) —
    * migration 067. NULL on every row until the viewer sets it. Display only
@@ -665,7 +668,7 @@ export interface Seam {
   onResync(cb: (spaceId: SpaceId) => void): Unsubscribe;
 
   // -- reads (contract DTOs verbatim; reject with CollabError) ---------------
-  identity(): Promise<IdentityView>;
+  identity(options?: { includeContacts?: boolean }): Promise<IdentityView>;
   spaces(): Promise<SpaceSummary[]>;
   /**
    * LLD C-4: resolves `null` for BOTH `not_implemented` (501) and `not_found`
