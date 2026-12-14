@@ -256,3 +256,84 @@
 }
 .set-chatdef__save:disabled { opacity: 0.6; cursor: default; }
 .msheet .set-chatdef__refusal { font-size: var(--pn-fs-sm); }
+
+/* --- grouped cards (settings cards redesign, 2026-12) ----------------------
+   Desktop only: the scope banner reads as the page's lead paragraph and the
+   table as one card of rows with compact pickers. The phone rows above are
+   untouched. */
+.set-chatdef__scope:not(.set-chatdef__scope--phone) {
+  background: none;
+  border: 0;
+  padding: 0 4px;
+  margin-bottom: 18px;
+  gap: 2px;
+}
+.set-chatdef__scope:not(.set-chatdef__scope--phone) .set-chatdef__scope-head {
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--pn-ink);
+}
+.set-chatdef__scope:not(.set-chatdef__scope--phone) .set-chatdef__scope-body {
+  margin: 0;
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  color: var(--pn-ink-3);
+}
+
+.set-chatdef__table {
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--pn-surface);
+  border: 1px solid var(--pn-x-hairline-soft);
+  border-radius: 14px;
+  overflow: hidden;
+  font-family: var(--pn-ui);
+  font-size: 14px;
+}
+.set-chatdef__table th,
+.set-chatdef__table td { padding: 8px 16px; }
+.set-chatdef__table td { width: 200px; padding-left: 0; }
+.set-chatdef__table tbody tr:last-child th,
+.set-chatdef__table tbody tr:last-child td { border-bottom: 0; }
+.set-chatdef__table thead th {
+  font-family: var(--pn-ui);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--pn-ink-3);
+  background: var(--pn-paper);
+}
+.set-chatdef__table thead th + th { padding-left: 0; }
+.set-chatdef__kind { font-weight: 400; }
+.set-chatdef__table .set-chatdef__mark {
+  display: inline-flex;
+  vertical-align: -3px;
+  margin-right: 10px;
+  color: var(--pn-ink-3);
+}
+.set-chatdef__table select {
+  appearance: none;
+  width: 100%;
+  max-width: 200px;
+  height: 30px;
+  padding: 0 28px 0 10px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background-color: var(--pn-card);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 4l3 3 3-3' fill='none' stroke='gray' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  color: var(--pn-ink);
+  font-family: var(--pn-ui);
+  font-size: 13px;
+  cursor: pointer;
+}
+.set-chatdef__table select:focus-visible {
+  outline: 2px solid rgba(var(--pn-brand-rgb), 0.45);
+  border-color: var(--pn-brand);
+}
+.set-chatdef__refusal { font-family: var(--pn-ui); font-size: 12.5px; }

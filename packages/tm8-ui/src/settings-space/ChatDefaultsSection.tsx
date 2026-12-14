@@ -249,6 +249,9 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
             return (
               <tr key={row.kind} data-testid={`chat-default-row-${row.kind}`} data-complete={current.teammateId && current.model ? 'true' : 'false'}>
                 <th scope="row" className="set-chatdef__kind">
+                  <span className="set-chatdef__mark" aria-hidden>
+                    <KindIcon kind={row.kind} size={15} />
+                  </span>
                   {row.label}
                   {row.custom ? <span className="set-chatdef__custom">custom</span> : null}
                 </th>
