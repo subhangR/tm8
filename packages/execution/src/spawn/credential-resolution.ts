@@ -27,6 +27,7 @@
  * the same caller in SQL, so this is the second layer, not the only one.
  */
 import { join } from 'node:path';
+import { storedLaunchModel } from '@tm8/contract';
 
 import {
   agentCredentialProviderFor,
@@ -178,6 +179,13 @@ export async function resolveSessionCredentials(
   deps: CredentialResolutionDeps,
 ): Promise<ResolvedSessionCredentials> {
   const { auth, spaceId, launch } = input;
+  const modelEntry = storedLaunchModel(launch.model);
+  const backend = modelEntry && apiKeyBackendForModel(modelEntry.agentTool, modelEntry.model);
+  if (backend && modelEntry.agentTool !== launch.agentTool) {
+    throw new SpawnError(`${modelEntry.model} requires ${modelEntry.agentTool}`, 'invalid_input', {
+      provider: backend, agentTool: launch.agentTool, model: modelEntry.model,
+    });
+  }
   const policies = await readPolicies(deps, auth, spaceId);
   if (input.linkBound === true) return resolveLinkBoundCredentials(input, deps, policies);
   const toolProvider = agentCredentialProviderFor(launch.agentTool);
@@ -307,19 +315,14 @@ export async function resolveSessionCredentials(
 
   // ---- the tool's own provider ------------------------------------------
   let credentialHome: AgentCredentialHome | null = null;
-  const backend = apiKeyBackendForModel(launch.agentTool, launch.model);
   if (backend && (toolProvider === 'anthropic' || toolProvider === 'openai')) {
-    // A model served by an API-key backend (a Kimi model on claude-code, a
-    // Groq model on codex) has exactly one route, the member's own key for
-    // that backend (#679). A space credential cannot serve it, so an explicit
-    // or inherited `space` refuses rather than being recorded and not used.
-    if (launch.credentialSources[toolProvider] === 'space') {
+    const source = launch.credentialSources[toolProvider];
+    if (source === 'space' || source === 'node') {
       throw new SpawnError(
         `${launch.model} runs only on your own ${API_KEY_PROVIDER_DISPLAY_NAME[backend]} key, so ` +
-          `credentialSources.${toolProvider} 'space' cannot serve it — pick a model ` +
-          `${launch.agentTool} runs natively, or choose 'member' or 'node'`,
+          `credentialSources.${toolProvider} '${source}' cannot serve it. Choose 'member' or use automatic selection.`,
         'conflict',
-        { provider: toolProvider, model: launch.model },
+        { provider: backend, agentTool: launch.agentTool, model: launch.model },
       );
     }
     // That key is a MEMBER credential of the tool's provider (design §4, last

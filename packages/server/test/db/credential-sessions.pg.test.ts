@@ -231,7 +231,7 @@ describe('083 — the migration applies and its objects exist', () => {
 });
 
 describe('125 — credential RPC guards follow the admitted provider sets', () => {
-  it.each(['gemini', 'cursor'] as const)(
+  it.each(['gemini', 'cursor', 'grok', 'groq'] as const)(
     'lets a human start a %s login session instead of rejecting it with 22023',
     async (provider) => {
       const started = await asApp(fixture.aliceIdentity, async (client) => {
@@ -254,14 +254,14 @@ describe('125 — credential RPC guards follow the admitted provider sets', () =
     },
   );
 
-  it.each(['gemini', 'cursor'] as const)(
+  it.each(['gemini', 'cursor', 'grok', 'groq'] as const)(
     'lets the file-shaped %s provider write its metadata row',
     async (provider) => {
       const stored = await asApp(fixture.aliceIdentity, async (client) => {
         const result = (
           await client.query<{ result: { connected: boolean; provider: string } }>(
-            `select public.set_account_agent_credential($1, null, 'oauth') as result`,
-            [provider],
+            `select public.set_account_agent_credential($1, null, $2) as result`,
+            [provider, provider === 'grok' || provider === 'groq' ? 'api_key' : 'oauth'],
           )
         ).rows[0]!.result;
         await client.query(`select public.delete_account_agent_credential($1)`, [provider]);

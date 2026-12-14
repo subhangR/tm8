@@ -149,6 +149,11 @@ const CREDENTIAL_PROBE_SPECS = {
     install:
       "Groq needs no vendor CLI — tm8 stores the API key itself. This message means tm8's own Node runtime was not found on the login terminal's PATH, which is a server configuration problem rather than a missing vendor tool.",
   },
+  grok: {
+    command: null,
+    credentialFile: ['grok', API_KEY_FILENAME],
+    install: 'Grok uses the tm8 key prompt. Make Node available on the login terminal PATH.',
+  },
 } as const satisfies Record<
   CredentialProvider,
   {
@@ -761,6 +766,7 @@ async function readApiKeyProbe(
     const response = await fetch(API_KEY_PROVIDER_VERIFY_URL[provider], {
       method: 'GET',
       headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
+      redirect: 'error',
       signal: controller.signal,
     });
 

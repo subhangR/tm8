@@ -85,9 +85,10 @@ function intentOf(row: ChatDesiredRow): ChatCredentialIntent {
   if (row.credential_intent) return row.credential_intent;
   const selection = row.credential_selection ?? { source: 'auto' as const };
   const provider = chatCredentialProviderForModel(row.model);
+  if (provider) return withChatCredentialChoice({ defaultChoice: { source: 'auto' }, byProvider: {} }, provider, selection);
   return {
     defaultChoice: { source: selection.credentialId ? 'auto' : selection.source },
-    byProvider: provider ? { [provider]: selection } : {},
+    byProvider: {},
   };
 }
 

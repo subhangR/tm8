@@ -54,7 +54,7 @@
 // tool at a different backend FOR THE MODELS THAT BACKEND SERVES, which is why
 // the routing table below names both the tool and the catalog provider.
 
-import { LAUNCH_MODEL_CATALOG, type LaunchModelCatalogEntry } from '@tm8/contract';
+import { storedLaunchModel, type LaunchModelCatalogEntry } from '@tm8/contract';
 
 import type { CredentialProvider } from './credential-env.js';
 
@@ -66,11 +66,12 @@ import type { CredentialProvider } from './credential-env.js';
  * branches on shape should fail to compile when a new one is added rather than
  * fall through a default that silently treats it as file-shaped.
  */
-export type ApiKeyCredentialProvider = 'kimi' | 'groq';
+export type ApiKeyCredentialProvider = 'kimi' | 'groq' | 'grok';
 
 export const API_KEY_CREDENTIAL_PROVIDERS: readonly ApiKeyCredentialProvider[] = [
   'kimi',
   'groq',
+  'grok',
 ];
 
 /** Narrowing helper so callers branch on the union rather than on a string. */
@@ -114,6 +115,8 @@ interface ApiKeyProviderDefinition {
   readonly keyPrefix: string;
 }
 
+const XAI_API_BASE_URL = 'https://api.x.ai/v1';
+
 const API_KEY_PROVIDER_DEFINITIONS = {
   kimi: {
     displayName: 'Kimi (Moonshot AI)',
@@ -126,6 +129,12 @@ const API_KEY_PROVIDER_DEFINITIONS = {
     consoleUrl: 'https://console.groq.com/keys',
     verifyUrl: 'https://api.groq.com/openai/v1/models',
     keyPrefix: 'gsk_',
+  },
+  grok: {
+    displayName: 'Grok (xAI)',
+    consoleUrl: 'https://console.x.ai/team/default/api-keys',
+    verifyUrl: `${XAI_API_BASE_URL}/models`,
+    keyPrefix: 'xai-',
   },
 } as const satisfies Record<ApiKeyCredentialProvider, ApiKeyProviderDefinition>;
 
@@ -179,8 +188,8 @@ interface ApiKeyBackendRouting {
    * native login is still in use.
    */
   readonly nativeProvider: CredentialProvider;
-  /** Base-URL variable for the tool's vendor SDK. */
-  readonly baseUrlVar: string;
+  /** Base-URL variable for backends that select their endpoint through the environment. */
+  readonly baseUrlVar: string | null;
   readonly baseUrl: string;
   /** The variable carrying the key itself. */
   readonly keyVar: string;
@@ -212,7 +221,7 @@ interface ApiKeyBackendRouting {
  * session launched on a Claude model keeps authenticating with the member's
  * Anthropic login whether or not a Kimi key is connected, and a session
  * launched on a Kimi model uses the Kimi key and never the Anthropic login.
- * The same holds for Groq and `codex`/OpenAI. See `apiKeyBackendForModel`.
+ * The same holds for Grok and legacy Groq on Codex. See `apiKeyBackendForModel`.
  *
  * This replaced an account-wide override (#638) under which a connected Kimi
  * key outranked the Anthropic login for EVERY `claude-code` session. That sent
@@ -248,14 +257,35 @@ const API_KEY_BACKEND_ROUTING = {
     // from a plain environment variable, so there is no header seam here.
     customHeadersVar: null,
   },
+  grok: {
+    agentTool: 'codex',
+    servesCatalogProvider: 'grok',
+    nativeProvider: 'openai',
+    baseUrlVar: null,
+    baseUrl: XAI_API_BASE_URL,
+    keyVar: 'XAI_API_KEY',
+    customHeadersVar: null,
+  },
 } as const satisfies Record<ApiKeyCredentialProvider, ApiKeyBackendRouting>;
+
+/** Named Codex Responses providers for chat and Grok terminal sessions. */
+export function codexApiKeyProviderConfig(provider: 'grok' | 'groq') {
+  const routing = API_KEY_BACKEND_ROUTING[provider];
+  return {
+    name: API_KEY_PROVIDER_DISPLAY_NAME[provider],
+    base_url: routing.baseUrl,
+    env_key: routing.keyVar,
+    wire_api: 'responses',
+    requires_openai_auth: false,
+    supports_websockets: false,
+  } as const;
+}
 
 /**
  * The API-key backends that serve some of `agentTool`'s models. Which one a
  * given session uses is decided by its model; see `apiKeyBackendForModel`.
  *
- * A list rather than a single value so a second Anthropic-compatible vendor is
- * an added entry rather than a restructure. Today each tool has exactly one.
+ * A tool can serve multiple backends with the same wire protocol.
  */
 export function apiKeyBackendsForAgentTool(
   agentTool: string | null | undefined,
@@ -286,7 +316,7 @@ export function apiKeyBackendForModel(
   model: string | null | undefined,
 ): ApiKeyCredentialProvider | null {
   if (!agentTool || !model) return null;
-  const entry = LAUNCH_MODEL_CATALOG.find((row) => row.model === model);
+  const entry = storedLaunchModel(model);
   if (!entry || entry.agentTool !== agentTool) return null;
   return API_KEY_CREDENTIAL_PROVIDERS.find((provider) => {
     const routing = API_KEY_BACKEND_ROUTING[provider];
@@ -324,12 +354,12 @@ export function apiKeyBackendEnv(
   const headroom = options.headroomProxy;
   if (!headroom?.enabled) {
     return {
-      [routing.baseUrlVar]: routing.baseUrl,
+      ...(routing.baseUrlVar ? { [routing.baseUrlVar]: routing.baseUrl } : {}),
       [routing.keyVar]: apiKey,
     };
   }
   const proxyUrl = parseHeadroomProxyUrl(headroom.proxyUrl);
-  if (routing.customHeadersVar === null) {
+  if (routing.baseUrlVar === null || routing.customHeadersVar === null) {
     throw new HeadroomProxyConfigError(
       `Headroom routing is not supported for ${provider}: ${routing.agentTool} `
         + 'has no environment variable for the upstream header.',

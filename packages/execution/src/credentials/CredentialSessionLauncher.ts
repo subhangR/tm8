@@ -107,20 +107,9 @@ import { composeCredentialEnv, type CredentialProvider } from './credential-env.
  *    stored credential plus its sessions; invoking a vendor logout is a
  *    separate decision and is deliberately not wired here.
  *
- *  kimi, groq — TM8'S OWN HARNESS, not a vendor binary, and the only two
- *    entries in this table that are not somebody else's program. Neither vendor
- *    ships a login CLI; both issue an API key from a web console. The
- *    measurement behind that claim — including the two npm packages whose names
- *    suggest otherwise and are unrelated software — is recorded in
- *    `api-key-credentials.ts` rather than repeated here.
- *
- *    `credentialBinaryFor` derives `node` from these entries, and that is a
- *    TRUE answer rather than a convenient one: node is what runs, it is present
- *    wherever the server is, and the install check consequently passes for the
- *    right reason. These are the only entries whose binary is not the thing
- *    being authenticated against, so an installability check for kimi or groq
- *    says nothing about the vendor — which is correct, because there is nothing
- *    vendor-supplied to install.
+ *  kimi, groq, grok — tm8's paste harness verifies keys issued by each vendor's
+ *    console. `credentialBinaryFor` derives `node` from these entries because
+ *    that is the local binary that runs the prompt.
  */
 /**
  * Absolute path to tm8's own credential paste harness.

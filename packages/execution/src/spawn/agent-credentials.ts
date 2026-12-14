@@ -103,8 +103,8 @@ const AGENT_CREDENTIAL_PROVIDER_DEFINITIONS = {
     suppressedEnvKeys: ['CURSOR_API_KEY'],
   },
 
-  // THE TWO API-KEY BACKENDS. Read `agentTools: []` before anything else here:
-  // it is EMPTY ON PURPOSE and it is the most important value in this file.
+  // The API-key backends leave `agentTools` empty because the model selects
+  // their provider, even when they share a binary with a native provider.
   //
   // `AGENT_TOOL_CREDENTIAL_PROVIDER` below is built by flat-mapping these
   // arrays into a tool→provider record. Writing `agentTools: ['claude-code']`
@@ -160,6 +160,12 @@ const AGENT_CREDENTIAL_PROVIDER_DEFINITIONS = {
     // first. `OPENAI_BASE_URL` is not listed: routing overwrites it
     // unconditionally, so a forwarded node value cannot survive either way.
     suppressedEnvKeys: ['OPENAI_API_KEY'],
+  },
+  grok: {
+    agentTools: [],
+    configDirVar: 'CODEX_HOME',
+    nodeConfigDir: '.codex',
+    suppressedEnvKeys: ['OPENAI_API_KEY', 'XAI_API_KEY'],
   },
 } as const satisfies Record<AgentCredentialProvider, AgentCredentialProviderDefinition>;
 

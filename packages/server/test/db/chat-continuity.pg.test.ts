@@ -94,6 +94,27 @@ it('atomically switches the entire desired target and idempotently replays the r
   expect((await database.query('select model,agent_tool,config_revision from chats where entity_id=$1',[id]))[0])
     .toMatchObject({model:target.model,agent_tool:target.agentTool,config_revision:'2'});
 });
+
+it('stores Grok alongside old Groq intent and keeps the native default across member-key choices', async () => {
+  const id = await chat();
+  const native = {
+    ...target, credentialSelection: { source: 'node' },
+    credentialIntent: { defaultChoice: { source: 'node' }, byProvider: { groq: { source: 'member' } } },
+  };
+  await caller(q => q.query('select public.set_chat_configuration($1,1,$2,$3)', [id, native, randomUUID()]));
+  await caller(q => q.query("select public.set_chat_model($1,'grok-4.7','grok','codex')", [id]));
+  const [selected] = await database.query('select provider, credential_selection from chats where entity_id=$1', [id]);
+  expect(selected).toEqual({ provider: 'grok', credential_selection: { source: 'auto' } });
+  await caller(q => q.query("select public.set_chat_credentials($1, '{\"source\":\"member\"}'::jsonb)", [id]));
+  await caller(q => q.query("select public.set_chat_model($1,'claude-opus-5','anthropic','claude-code')", [id]));
+  const [claude] = await database.query('select credential_selection, credential_intent from chats where entity_id=$1', [id]);
+  expect(claude).toEqual({
+    credential_selection: { source: 'node' },
+    credential_intent: {
+      defaultChoice: { source: 'node' }, byProvider: { grok: { source: 'member' }, groq: { source: 'member' } },
+    },
+  });
+});
 it('captures original queued input and gives each later input an increasing logical ordinal',async () => {
   const id=await chat();
   await caller(q => q.query(`select public.w2_post_message_batch($1::uuid[],'future input',null,

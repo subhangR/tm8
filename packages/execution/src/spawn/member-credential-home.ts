@@ -25,7 +25,7 @@ export async function resolveMemberCredentialHome(
         { agentTool, model, provider: backend },
       );
     }
-    if (home.apiKey === undefined) {
+    if (!home.apiKey?.trim()) {
       throw new SpawnError(
         `${model} runs only on your own ${name} key, and your connected ${name} key ` +
           'could not be read — reconnect it under Settings → Connections',
@@ -40,13 +40,18 @@ export async function resolveMemberCredentialHome(
   const home = port
     ? await port.resolve(auth, { agentTool, model })
     : null;
-  if (source === 'member' && !home && agentCredentialProviderFor(agentTool)) {
+  const provider = agentCredentialProviderFor(agentTool);
+  if (home && provider && home.provider !== provider) {
+    throw new SpawnError(`The connected credential does not match the ${provider} provider for ${agentTool}`,
+      'conflict', { agentTool, provider });
+  }
+  if (source === 'member' && !home && provider) {
     throw new SpawnError(
-      `credentialSources.${agentCredentialProviderFor(agentTool)} 'member' was requested but no active ${agentCredentialProviderFor(agentTool)} ` +
+      `credentialSources.${provider} 'member' was requested but no active ${provider} ` +
         'credential is connected for your account — connect it under Settings → Connections, ' +
         "or launch with the node credential ('node')",
       'conflict',
-      { agentTool, provider: agentCredentialProviderFor(agentTool) },
+      { agentTool, provider },
     );
   }
   if (source === 'member' && home && isApiKeyCredentialProvider(home.provider)

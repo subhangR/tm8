@@ -24,9 +24,11 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PtyHostService } from '../src/pty/PtyHostService.js';
-import { credentialPastePath } from '../src/credentials/CredentialSessionLauncher.js';
+import { CREDENTIAL_LOGIN_COMMANDS, credentialPastePath } from '../src/credentials/CredentialSessionLauncher.js';
+import { API_KEY_PROVIDER_VERIFY_URL } from '../src/credentials/api-key-credentials.js';
 
 const GOOD_KEY = 'sk-test-good-key-0123456789';
+const GROK_KEY = 'xai-test-good-key-0123456789';
 /**
  * Ctrl-C as a BYTE, which is how the harness receives it in raw mode — and why
  * it handles it as one: a signal would skip the `finally` that gives the member
@@ -47,7 +49,12 @@ beforeEach(async () => {
   vendor = createServer((req, res) => {
     const auth = req.headers.authorization ?? '';
     asked.push(auth);
-    if (auth === `Bearer ${GOOD_KEY}`) {
+    if (req.url === '/redirect') {
+      res.writeHead(302, { location: '/v1/models' });
+      res.end();
+      return;
+    }
+    if (auth === `Bearer ${GOOD_KEY}` || auth === `Bearer ${GROK_KEY}`) {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end('{"data":[]}');
       return;
@@ -69,8 +76,11 @@ afterEach(async () => {
   await new Promise<void>((resolve) => vendor.close(() => resolve()));
 });
 
-function start(sessionId: string, over: { verifyUrl?: string } = {}) {
-  const command = [
+function start(sessionId: string, over: { verifyUrl?: string; grok?: boolean } = {}) {
+  const verifyUrl = over.verifyUrl ?? vendorUrl;
+  const command = over.grok ? CREDENTIAL_LOGIN_COMMANDS.grok
+    .replace(/^node /, `${process.execPath} `)
+    .replace(API_KEY_PROVIDER_VERIFY_URL.grok, verifyUrl) : [
     // `process.execPath` rather than the bare `node` the launcher composes:
     // this suite is not testing PATH resolution, and the node running vitest is
     // the node whose `fetch` and `stty` behaviour the harness depends on.
@@ -83,7 +93,7 @@ function start(sessionId: string, over: { verifyUrl?: string } = {}) {
     '--console-url',
     'https://platform.moonshot.ai/console/api-keys',
     '--verify-url',
-    over.verifyUrl ?? vendorUrl,
+    verifyUrl,
     '--key-prefix',
     'sk-',
     '--filename',
@@ -161,6 +171,31 @@ describe('the credential paste harness', () => {
     // than an exit, because the overwhelmingly likely cause is a half-copied key.
     expect(output()).toContain('try again');
     expect(output()).not.toContain('sk-wrong-key');
+  }, 30000);
+
+  it('uses the Grok login command, rejects a wrong key, and stores the verified key only under grok', async () => {
+    const output = start('paste-grok', { grok: true });
+    await expect.poll(output, { timeout: 15000 }).toContain('Paste your Grok (xAI) API key');
+    host.write('paste-grok', 'xai-test-wrong-key\r');
+    await expect.poll(output, { timeout: 15000 }).toContain('Check you copied the whole key');
+    const grokKeyFile = join(home, 'grok', 'api-key');
+    expect(existsSync(grokKeyFile)).toBe(false);
+    host.write('paste-grok', `${GROK_KEY}\r`);
+    await expect.poll(output, { timeout: 15000 }).toContain('Connected');
+    expect(readFileSync(grokKeyFile, 'utf8')).toBe(`${GROK_KEY}\n`);
+    expect(statSync(grokKeyFile).mode & 0o777).toBe(0o600);
+    expect(existsSync(keyFile())).toBe(false);
+    expect(output()).not.toContain(GROK_KEY);
+    expect(asked).toEqual(['Bearer xai-test-wrong-key', `Bearer ${GROK_KEY}`]);
+  }, 30000);
+
+  it('fails verification when the configured key endpoint redirects', async () => {
+    const output = start('paste-redirect', { verifyUrl: new URL('/redirect', vendorUrl).href });
+    await expect.poll(output, { timeout: 15000 }).toContain('Paste your');
+    host.write('paste-redirect', `${GOOD_KEY}\r`);
+    await expect.poll(output, { timeout: 15000 }).toContain('Could not reach');
+    expect(asked).toEqual([`Bearer ${GOOD_KEY}`]);
+    expect(existsSync(keyFile())).toBe(false);
   }, 30000);
 
   /* "CANNOT CONFIRM" IS NOT "WRONG", and the harness must not persist on it. A

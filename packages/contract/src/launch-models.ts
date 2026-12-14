@@ -20,6 +20,7 @@ export type LaunchModelEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'u
 export const CLAUDE_CODE_EFFORTS = ['low', 'medium', 'high', 'max'] as const satisfies readonly LaunchModelEffort[];
 export const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly LaunchModelEffort[];
 export const CODEX_ULTRA_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const satisfies readonly LaunchModelEffort[];
+const GROK_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const satisfies readonly LaunchModelEffort[];
 /**
  * The three stops OpenAI's open-weight models accept when Codex is pointed at
  * Groq. Deliberately NOT `CODEX_EFFORTS`: `xhigh` and `max` are OpenAI-hosted
@@ -36,13 +37,12 @@ export interface LaunchModelCatalogEntry {
    * wire protocol carries it. `moonshot` is the case that makes the
    * distinction load-bearing: Kimi speaks Anthropic's protocol, so its
    * `agentTool` is `claude-code` while its provider is Moonshot. Spawn routes
-   * on it: `apiKeyBackendForModel` in `@tm8/execution` sends a `moonshot` row
-   * to the member's Kimi key and a `groq` row to their Groq key, and every
-   * other row to the tool's native login. The UI's own catalog widens it to a
+   * on it: `apiKeyBackendForModel` in `@tm8/execution` sends Moonshot and Grok
+   * models to the corresponding member key. The UI's own catalog widens it to a
    * free string so a browser-added model can name a vendor nobody here listed;
    * such a model is not in this catalog and runs on the native login.
    */
-  readonly provider: 'anthropic' | 'openai' | 'moonshot' | 'groq';
+  readonly provider: 'anthropic' | 'openai' | 'moonshot' | 'groq' | 'grok';
   readonly agentTool: 'claude-code' | 'codex';
   readonly note: string;
   /** Effort stops this model accepts, ascending. Empty = effort not tunable. */
@@ -312,39 +312,26 @@ export const LAUNCH_MODEL_CATALOG = [
     efforts: [],
   },
 
-  // ---------------------------------------------------------------------
-  // Groq — the same cross-provider arrangement on the Codex side.
-  //
-  // `API_KEY_BACKEND_ROUTING.groq` points OPENAI_BASE_URL at
-  // api.groq.com/openai/v1 for these rows only, so they run on the
-  // Codex binary: `codex --model openai/gpt-oss-120b`. The same per-model
-  // rule applies: only these rows use the Groq key, and the GPT rows above
-  // keep running on the member's OpenAI login.
-  //
-  // THE MODEL IDS CARRY THEIR VENDOR PREFIX (`openai/`) because that is
-  // literally what Groq's API expects; it is not decoration and must not be
-  // tidied away. Note that `llama-3.3-70b-versatile` genuinely has no prefix —
-  // that is Groq's own spelling, not an omission. An `openai/`-named row
-  // running on the GROQ key is also the clearest statement of the per-model
-  // rule above: routing follows who SERVES a model, not what its id is named
-  // after.
-  //
-  // THESE IDS ROT, AND GROQ PUBLISHES THE DATES. Three rows here previously
-  // named models Groq had already shut down: `moonshotai/kimi-k2-instruct-0905`
-  // (2026-04-15), `qwen/qwen3-32b` (2026-07-17) and
-  // `deepseek-r1-distill-llama-70b` (2025-10-02). They are removed rather than
-  // repointed: Groq no longer serves ANY Moonshot or DeepSeek model, and its
-  // suggested replacement for all three is `openai/gpt-oss-120b`, already a row
-  // here. Check console.groq.com/docs/deprecations before trusting a row.
-  //
-  // ONLY GROQ'S *PRODUCTION* MODELS BELONG HERE. Groq says preview models
-  // "should not be used in production environments" and "may be discontinued at
-  // short notice" — which is exactly the failure this catalog just suffered. So
-  // `qwen/qwen3.8-27b`, `minimaxai/minimax-m2.7` and `meta-models/muse-spark-open`
-  // are live, tool-use capable and still deliberately absent. `muse-spark-open`
-  // is the only model on Groq that accepts `xhigh` effort, which is the one
-  // thing worth revisiting if it is ever promoted to production.
-  // `llama-3.1-8b-instant` IS production and simply not offered yet.
+  {
+    model: 'grok-4.7',
+    label: 'Grok 4.7',
+    provider: 'grok',
+    agentTool: 'codex',
+    note: 'Grok 4.7 via the xAI Responses API using your connected Grok key',
+    efforts: GROK_EFFORTS,
+  },
+  {
+    model: 'grok-4.6',
+    label: 'Grok 4.6',
+    provider: 'grok',
+    agentTool: 'codex',
+    note: 'Grok 4.6 via the xAI Responses API using your connected Grok key',
+    efforts: GROK_EFFORTS,
+  },
+] as const satisfies readonly LaunchModelCatalogEntry[];
+
+// Existing sessions and chats still need their original provider and model metadata.
+const RETIRED_LAUNCH_MODELS = [
   {
     model: 'openai/gpt-oss-120b',
     label: 'GPT-OSS 120B (Groq)',
@@ -378,4 +365,9 @@ export function launchModelEfforts(model: string | null | undefined): readonly L
 
 export function launchModel(model: string | null | undefined): LaunchModelCatalogEntry | undefined {
   return LAUNCH_MODEL_CATALOG.find((entry) => entry.model === model);
+}
+
+/** Look up a model already recorded in a chat, persona or session. */
+export function storedLaunchModel(model: string | null | undefined): LaunchModelCatalogEntry | undefined {
+  return launchModel(model) ?? RETIRED_LAUNCH_MODELS.find((entry) => entry.model === model);
 }
