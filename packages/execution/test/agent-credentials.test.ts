@@ -706,7 +706,7 @@ describe('the two composers stay separate functions', () => {
     expect(agent.TM8_SESSION_ID).toBe('sess-1');
 
     expect(Object.keys(terminal).sort()).toEqual(
-      ['HOME', 'PATH', 'TERM', 'LANG', 'SHELL', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR'].sort(),
+      ['HOME', 'PATH', 'TERM', 'LANG', 'SHELL', 'USER', 'XDG_CONFIG_HOME', 'CLAUDE_CONFIG_DIR'].sort(),
     );
 
     // Stated as a set relation, so a new tm8_* or provider key added to the
@@ -715,7 +715,7 @@ describe('the two composers stay separate functions', () => {
     expect(agentOnly).toContain('TM8_AGENT_TOKEN');
     for (const key of Object.keys(terminal)) {
       if (key === 'CLAUDE_CONFIG_DIR' || key === 'XDG_CONFIG_HOME') continue;
-      expect(['HOME', 'PATH', 'TERM', 'LANG', 'SHELL']).toContain(key);
+      expect(['HOME', 'PATH', 'TERM', 'LANG', 'SHELL', 'USER']).toContain(key);
     }
   });
 });

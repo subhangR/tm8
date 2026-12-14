@@ -77,6 +77,8 @@
 // below sets `NO_OPEN_BROWSER=1` ONLY for Cursor; no other provider's browser
 // behaviour is changed.
 
+import { userInfo } from 'node:os';
+
 import { withAgentBinDirs } from '../spawn/manifest.js';
 import { antigravityHomeEnv } from './antigravity.js';
 
@@ -172,6 +174,7 @@ export const CREDENTIAL_ENV_BASE_KEYS = [
   'TERM',
   'LANG',
   'SHELL',
+  'USER',
   'XDG_CONFIG_HOME',
 ] as const;
 
@@ -245,6 +248,14 @@ export function composeCredentialEnv(input: ComposeCredentialEnvInput): Record<s
 
     SHELL: '/bin/bash',
 
+    // The OS user name, which is NOT a credential. On macOS Claude Code files
+    // its login in the Keychain under `USER` as the account name; without it
+    // the login terminal saved the item as account "unknown", and every agent
+    // (whose manifest env does carry the real `USER`) looked up the real name,
+    // found nothing, and asked the member to log in again. Linux writes
+    // `.credentials.json` instead, which is why this only bit on a Mac.
+    USER: parentEnv['USER'] || safeUserName(),
+
     // C5, set rather than merely omitted. See the header. `gh` falls back to
     // `$XDG_CONFIG_HOME/gh`, so pointing it inside this identity's own home
     // means even the fallback rung cannot reach the node's `gh` credentials.
@@ -262,4 +273,13 @@ export function composeCredentialEnv(input: ComposeCredentialEnvInput): Record<s
   if (provider === 'antigravity') Object.assign(env, antigravityHomeEnv(configDir));
 
   return env;
+}
+
+/** The process's OS user name, or '' when the platform cannot say. */
+function safeUserName(): string {
+  try {
+    return userInfo().username;
+  } catch {
+    return '';
+  }
 }

@@ -154,6 +154,7 @@ describe('composeCredentialEnv — acceptance criterion 1: the exact key set', (
         'PATH',
         'SHELL',
         'TERM',
+        'USER',
         'XDG_CONFIG_HOME',
         ...(provider === 'github' ? ['GH_PROMPT_DISABLED'] : []),
         ...(provider === 'cursor' ? ['NO_OPEN_BROWSER'] : []),
