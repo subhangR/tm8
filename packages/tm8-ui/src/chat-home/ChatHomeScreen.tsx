@@ -13,7 +13,7 @@ import { useMobileSurface } from '../mobile';
 import { CHATS_ROOT, KindIcon, homeQuickBirthKinds, type HomeRoot } from '../domain';
 import { composerPicksScope, lastComposerPicks, rememberChatStart, rememberComposerPick, type ComposerPick } from '../chat-defaults/lastUsed';
 import { RibbonMark, Timestamp } from '../kit';
-import { ListRootHeader, rootBirthAction, type ListRootOption } from '../panels/ListRootHeader';
+import { ListRootHeader, quickBirthLabel, rootBirthAction, type ListRootOption } from '../panels/ListRootHeader';
 import { EntityHelpOverlay } from '../entity-help/EntityHelpOverlay';
 import type { FileUploadTask } from '../files/upload';
 import {
@@ -652,17 +652,19 @@ export function ChatHomeScreen({
      permission means "not chosen" — the rail derives the default from the
      teammate's own `permission_mode` and says so. */
   const [effortByMode, setEffortByMode] = useState<Partial<Record<ChatMode, LaunchModelEffort>>>(() => remembered?.effortByMode ?? {});
-  /* A Space switch without a remount lands the new chat on THAT Space's picks. */
+  /* A viewer or Space can change without remounting the composer. */
   const picksScopeRef = useRef(picksScope);
   useEffect(() => {
     if (picksScopeRef.current === picksScope) return;
     picksScopeRef.current = picksScope;
+    setCredentialDrafts({});
+    setCredentialOverrides({});
     if (pinnedMode) return;
     const next = lastComposerPicks(picksScope);
     setChatMode(next.mode ?? 'ask');
-    if (next.model) setModelId(next.model);
+    setModelId(models.find(model => model.model === next.model)?.model ?? models[0]?.model ?? '');
     setEffortByMode(next.effortByMode);
-  }, [picksScope, pinnedMode]);
+  }, [picksScope, pinnedMode, models]);
   const [modeOptions, setModeOptions] = useState<ModeOptionsByMode>({});
   const [enabledSkills, setEnabledSkills] = useState<string[]>([]);
   /* THE PHONE CARD HOLDS ONLY THE FIELD AND THE FOOT (chat v2 mockup): staged
@@ -1975,15 +1977,7 @@ export function ChatHomeScreen({
   }, [composerFocusNonce]);
   /** Whether `kind` is born by opening this screen's composer (the `chat` kind). */
   const bornByComposer = (kind: string): boolean => rootBirthAction(kind) === 'chat-about';
-  const quickKinds = useMemo<ListRootOption[]>(
-    () =>
-      homeQuickBirthKinds().map((config) => ({
-        kind: config.kind,
-        label: config.labelPlural,
-        single: config.label,
-      })),
-    [],
-  );
+  const quickKinds = useMemo(homeQuickBirthKinds, []);
 
   /* The find box serves the CHATS root only (D4's one-box law survives): a
      kind root's hosted list brings its own in-panel search. It filters WHAT
@@ -2607,7 +2601,7 @@ export function ChatHomeScreen({
         two views of it).
         Switching the root is BROWSING — it re-lists this column only (D6);
         clicking a row is SELECTING — it puts that entity in region B (D7).
-        The header's creates (the quick icons and the cell's ＋) are the single
+        The header's creates (the labeled buttons and the cell's ＋) are the single
         exception to D6: each takes region B AND switches this column to its
         own root (D10).
 
@@ -2644,57 +2638,63 @@ export function ChatHomeScreen({
           second grid — so the id stays unique. */}
       {soloConversation ? null : (
       <aside id="home-view-list" className="tch-sidebar" aria-label="Tasks, chats and sessions">
-        {/* THE ROOT HEADER (task 01a00932 R5; task 01a0df28) — the quick-create
-            icons [task · chat · terminal], then [Kind ＋ ▾]. The cell's LABEL
-            switches the root (browsing, D6); every create — an icon, the cell's
-            ＋, a menu row's ＋ — CREATES (the D10 exception: it takes region B
-            and lands the column on its own root). The caret only ever SWITCHES —
-            picking a kind from the menu never creates (R5). Labels only, no
-            counts (D16).
-
-            THE PANEL'S OWN HEADER ROW IS RETIRED BY THIS LINE: that row
-            restated this one's kind and spent 34.9px doing it.
-
-            THE BAR ITSELF NOW LIVES IN `panels/ListRootHeader` (task 01a0102f):
-            the Work tab's two columns draw this same header, so it stopped
-            being Home's and became a panel-level control. The `[Chats ＋]` cell
-            it used to carry is gone (task 01a0df28): a chat is an entity, the
-            `chat` kind lists them, and the chat icon opens the composer. The
-            two surfaces differ by LAYOUT, not by header. */}
-        <ListRootHeader
-          rootsLabel="Home roots"
-          quickKinds={quickKinds}
-          /* The chat icon is ALWAYS performable here — it is this screen's own
-             composer — so it never waits on the host's generic create. */
-          onQuickBirth={(kind) => (bornByComposer(kind) ? startNewChat() : onCreateKind?.(kind))}
-          quickBirthUnavailable={(kind) =>
-            bornByComposer(kind)
-              ? null
-              : onCreateKind
-                ? (createKindUnavailable?.(kind) ?? null)
-                : {
-                    cause: `Creating ${(quickKinds.find((q) => q.kind === kind)?.label ?? kind).toLowerCase()} isn’t wired on this surface`,
-                    remedy: 'this surface was mounted without a create flow',
-                  }
-          }
-          cell={kindCell}
-          cellActive={!onChatsRoot}
-          onSelectCell={setRoot}
-          onCreate={kindCell && bornByComposer(kindCell.kind) ? startNewChat : onNewEntity}
-          createUnavailable={kindCell && bornByComposer(kindCell.kind) ? null : newEntityUnavailable}
-          options={rootKindOptions}
-          currentKind={root}
-          onPickKind={setRoot}
-          {...(onCreateKind
-            ? {
-                onCreateKind: (kind: string) =>
-                  bornByComposer(kind) ? startNewChat() : onCreateKind(kind),
-              }
-            : {})}
-          createKindUnavailable={(kind) =>
-            bornByComposer(kind) ? null : (createKindUnavailable?.(kind) ?? null)
-          }
-        />
+        {/* The list selector needs a host-supplied list. Standalone chat
+            has its own conversation history and no other roots to browse. */}
+        {kindCell ? (
+          <ListRootHeader
+            rootsLabel="Home roots"
+            cell={kindCell}
+            cellActive={!onChatsRoot}
+            onSelectCell={setRoot}
+            onCreate={bornByComposer(kindCell.kind) ? startNewChat : onNewEntity}
+            createUnavailable={bornByComposer(kindCell.kind) ? null : newEntityUnavailable}
+            options={rootKindOptions}
+            currentKind={root}
+            onPickKind={setRoot}
+            {...(onCreateKind
+              ? {
+                  onCreateKind: (kind: string) =>
+                    bornByComposer(kind) ? startNewChat() : onCreateKind(kind),
+                }
+              : {})}
+            createKindUnavailable={(kind) =>
+              bornByComposer(kind) ? null : (createKindUnavailable?.(kind) ?? null)
+            }
+          />
+        ) : <h2 className="tch-sidebar__title">Conversations</h2>}
+        {/* These open new work. Keep them distinct from list navigation so
+            keyboard users can browse without accidentally creating anything. */}
+        <div className="tch-view-chooser" role="group" aria-label="Create">
+          {quickKinds.map(({ kind, labelPlural }) => {
+            const chat = bornByComposer(kind);
+            const label = quickBirthLabel(kind);
+            const refusal = chat ? null : onCreateKind ? createKindUnavailable?.(kind) : {
+              cause: `Creating ${labelPlural.toLowerCase()} isn’t wired on this surface`,
+              remedy: 'Open the workspace to create one',
+            };
+            const reason = refusal ? `${refusal.cause} — ${refusal.remedy}` : undefined;
+            return (
+              <button
+                key={kind}
+                type="button"
+                data-quick-kind={kind}
+                aria-label={label}
+                aria-disabled={refusal ? true : undefined}
+                aria-description={reason}
+                title={reason ?? label}
+                onClick={() => {
+                  if (refusal) return;
+                  if (chat) startNewChat();
+                  else onCreateKind?.(kind);
+                  if (onRoot || renderRootList) setRoot(kind);
+                }}
+              >
+                <KindIcon kind={kind} size={16} />
+                {label}
+              </button>
+            );
+          })}
+        </div>
         {onChatsRoot ? (
           <input
             type="search"
@@ -2782,9 +2782,9 @@ export function ChatHomeScreen({
             : null}
         </div>
         )}
-        <footer className="tch-sidebar__foot">
-          {slots ? (
-            slots.total >= UNCAPPED_SESSION_TOTAL ? (
+        {slots && (
+          <footer className="tch-sidebar__foot">
+            {slots.total >= UNCAPPED_SESSION_TOTAL ? (
               /* An uncapped node reports int4-max as its total (the spawn
                  guard has no word for "unlimited" — execution-handlers.ts,
                  UNLIMITED_SESSION_CAP). A fraction of a sentinel reads as
@@ -2807,9 +2807,9 @@ export function ChatHomeScreen({
                 </span>
                 <span className="tch-slots__nums">{slots.used}/{slots.total}</span>
               </div>
-            )
-          ) : null}
-        </footer>
+            )}
+          </footer>
+        )}
       </aside>
       )}
 
@@ -3321,6 +3321,7 @@ export function ChatHomeScreen({
                 {phaseLabel(phase) ? <span className="tch-phase" role="status">{phaseLabel(phase)}</span> : null}
                 {jevShown && chatJev.entry ? <span className="tch-jev" data-testid="tch-jev">{chatJev.entry}</span> : null}
                 <ModelEffortPicker
+                  key={picksScope}
                   label="Chat model"
                   testId="tch-model"
                   className="tch-pick--model"

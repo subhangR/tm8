@@ -14,7 +14,7 @@
  * to the next turn claimed, so there is no reason to make the viewer wait for an
  * answer before choosing who writes the one after it.
  */
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CollabError } from '@tm8/contract';
 import { modelCatalog } from '../domain/model-catalog';
@@ -32,7 +32,10 @@ const MODELS: ChatModelOption[] = [
   { model: 'gpt-5.6-sol', label: 'GPT 5.6 Sol', provider: 'OpenAI', agentTool: 'codex' },
 ];
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 /** Mount with the fixture chat already open, so the chip is on a PINNED chat. */
 async function openChat(
@@ -56,6 +59,55 @@ async function openChat(
 }
 
 describe('276: changing an open chat’s model from the composer', () => {
+  it('groups full model names and lets the keyboard select Grok 4.7 and its own effort', async () => {
+    const { view, controls } = await openChat({}, [MODELS[0]!, ...modelCatalog('local')]);
+    const trigger = view.getByLabelText('Chat model');
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    const search = view.getByRole('combobox', { name: 'Search models' });
+    expect(document.activeElement).toBe(search);
+    const sol = within(view.getByRole('group', { name: 'OpenAI · Sol' }));
+    expect(sol.getByRole('option', { name: 'OpenAI GPT 5.6 Sol' })).toBeTruthy();
+    const opus = within(view.getByRole('group', { name: 'Anthropic · Opus' }));
+    expect(opus.getByRole('option', { name: 'Claude Opus 5.5 (1M)' })).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'xAI 4.' } });
+    const grok = within(view.getByRole('group', { name: 'xAI · Grok' }));
+    expect(grok.getAllByRole('option').map(row => row.textContent)).toEqual(['Grok 4.7', 'Grok 4.6']);
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(search.getAttribute('aria-activedescendant')).toBe(grok.getByRole('option', { name: 'Grok 4.6' }).id);
+    fireEvent.keyDown(search, { key: 'ArrowUp' });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(trigger.textContent).toContain('Grok 4.7'));
+    expect(grok.getByRole('option', { selected: true }).textContent).toBe('Grok 4.7');
+    fireEvent.change(search, { target: { value: 'no-such-model' } });
+    expect(view.getByText(/No matching models/)).toBeTruthy();
+    expect(view.getByRole('dialog', { name: 'Chat model panel' }).textContent).toContain('Selected Grok 4.7');
+    expect(view.queryByTestId('tch-model-effort-max')).toBeNull();
+    fireEvent.keyDown(view.getByRole('slider', { name: 'Reasoning effort' }), { key: 'End' });
+    await waitFor(() => expect(controls.modelSwitches).toEqual([
+      { chatId: FIXTURE_CHAT, model: 'grok-4.7', reasoningEffort: 'high' },
+      { chatId: FIXTURE_CHAT, model: 'grok-4.7', reasoningEffort: 'xhigh' },
+    ]));
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(view.queryByRole('combobox', { name: 'Search models' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('distinguishes identical local labels and skips unavailable adapters on Enter', async () => {
+    const { view, controls } = await openChat({}, [
+      ...MODELS,
+      { model: 'private-a', label: 'Custom model', provider: 'Local', agentTool: 'unavailable' },
+      { model: 'private-b', label: 'Custom model', provider: 'Local', agentTool: 'codex' },
+    ]);
+    fireEvent.click(view.getByLabelText('Chat model'));
+    const search = view.getByLabelText('Search models');
+    fireEvent.change(search, { target: { value: 'local' } });
+    expect(view.getByTestId('tch-model-private-a').getAttribute('aria-disabled')).toBe('true');
+    expect(view.getByTestId('tch-model-private-a').textContent).toContain('Custom model (private-a)');
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(view.getByTestId('tch-model').textContent).toContain('Custom model (private-b)'));
+    expect(controls.modelSwitches).toEqual([{ chatId: FIXTURE_CHAT, model: 'private-b', reasoningEffort: null }]);
+  });
+
   it.each(['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol', 'grok-4.7', 'grok-4.6',
     'gemini-4-hydrogen-medium', 'gemini-4-neon-medium', 'gemini-4-carbon-medium', 'kimi-k3', 'kimi-k2.6'])(
     'offers %s from the shared catalog and persists the choice on an open chat', async (model) => {
