@@ -36,9 +36,7 @@ const status: CredentialsStatusView = {
     connection('gemini', { status: 'stale' }),
     connection('antigravity', { status: 'unavailable' }),
     connection('cursor', { connected: true, status: 'active' }),
-    // An API-key backend, connected. The rail draws one chip per PROVIDER, not
-    // per binary, so these two have to appear here like any other — the whole
-    // point of the row is that a member can see at a glance what is signed in.
+    // Each provider has its own chip, including providers that share a binary.
     connection('kimi', {
       connected: true,
       status: 'active',
@@ -47,6 +45,7 @@ const status: CredentialsStatusView = {
     connection('grok', {
       routing: { agentTool: 'codex', role: 'backend', counterpart: 'openai', active: false },
     }),
+    connection('deepseek', { connected: true, status: 'active', authMethod: 'api_key' }),
   ],
   gitCredentialStore: 'present',
 };
@@ -89,7 +88,7 @@ describe('compact provider rail', () => {
     );
 
     await findByLabelText('Claude Code — connected');
-    expect(getAllByTestId(/^provider-rail-chip-/)).toHaveLength(7);
+    expect(getAllByTestId(/^provider-rail-chip-/)).toHaveLength(8);
 
     const expected = {
       anthropic: ['connected', '✓'],
@@ -100,6 +99,7 @@ describe('compact provider rail', () => {
       // something a twelve-pixel chip can carry.
       kimi: ['connected', '✓'],
       grok: ['disconnected', '○'],
+      deepseek: ['connected', '✓'],
     } as const;
     for (const [provider, [stateName, mark]] of Object.entries(expected)) {
       const chip = getByTestId(`provider-rail-chip-${provider}`);
@@ -112,6 +112,7 @@ describe('compact provider rail', () => {
     expect(document.querySelector('[data-testid=provider-rail-chip-gemini]')).toBeNull();
     expect(await findByLabelText('Kimi (Moonshot AI) — connected')).toBeTruthy();
     expect(await findByLabelText('Grok — disconnected')).toBeTruthy();
+    expect(await findByLabelText('DeepSeek — connected')).toBeTruthy();
   });
 
   it('uses verdictOf store completeness: absent GitHub storage is unknown', async () => {
