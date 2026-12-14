@@ -1,0 +1,118 @@
+/**
+ * Native: component shape for the `builtin:native-*` styles.
+ *
+ * The token table (packages/contract/src/builtins/native-*.json) carries the
+ * palette, type and radii. What a token cannot say lives here: a filled accent
+ * row for the current settings page instead of a left bar, rounded nav rows,
+ * a softer composer card and round composer buttons.
+ *
+ * EVERY RULE IS SCOPED to `:root[data-tm8-foundation^='builtin:native']`, which
+ * `theme/style-store.ts` sets from the resolved style's foundation. A viewer on
+ * any other built-in, or on a style built on another one, sees none of this.
+ * The attribute also matches personal and space styles whose foundation is
+ * Native, so a tweaked copy keeps the shape.
+ *
+ * Imported last in main.tsx so equal-specificity rules resolve in its favour.
+ */
+
+/* ---------------------------------------------------------------- app rail */
+
+:root[data-tm8-foundation^='builtin:native'] .tws-rail {
+  background: var(--pn-surface);
+}
+
+:root[data-tm8-foundation^='builtin:native'] .tws-rail-btn {
+  border-radius: var(--pn-r-sm);
+}
+
+:root[data-tm8-foundation^='builtin:native'] .tws-rail-btn[aria-current='true'],
+:root[data-tm8-foundation^='builtin:native'] .tws-rail-btn[aria-current='page'] {
+  background: var(--pn-active);
+}
+
+/* The left accent bar is the Atelier/ChatGPT current-item mark; Native marks
+   the current item with its fill alone. */
+:root[data-tm8-foundation^='builtin:native'] .tws-rail-btn[aria-current='true']::before,
+:root[data-tm8-foundation^='builtin:native'] .tws-rail-btn[aria-current='page']::before {
+  display: none;
+}
+
+/* ------------------------------------------------------------ settings nav */
+
+:root[data-tm8-foundation^='builtin:native'] .frame-nav {
+  background: var(--pn-surface);
+}
+
+:root[data-tm8-foundation^='builtin:native'] .frame-nav__heading,
+:root[data-tm8-foundation^='builtin:native'] .frame-nav__subheading {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--pn-ink-4);
+}
+
+:root[data-tm8-foundation^='builtin:native'] .frame-nav__row {
+  width: calc(100% - 16px);
+  min-height: 32px;
+  margin: 1px 8px;
+  padding: 6px 10px;
+  border-left: 0;
+  border-radius: var(--pn-r-sm);
+  font-size: 13.5px;
+}
+
+:root[data-tm8-foundation^='builtin:native'] .frame-nav__row[data-depth='1'] {
+  padding-left: 22px;
+}
+
+:root[data-tm8-foundation^='builtin:native'] .frame-nav__row[aria-current='page'] {
+  background: var(--pn-brand);
+  color: #fff;
+  font-weight: 500;
+}
+
+:root[data-tm8-foundation^='builtin:native'] .frame-nav__row[aria-current='page'] .frame-nav__detail,
+:root[data-tm8-foundation^='builtin:native'] .frame-nav__row[aria-current='page'] .frame-nav__count {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+/* ------------------------------------------------------- settings section */
+
+:root[data-tm8-foundation^='builtin:native'] .set-section__head {
+  border-bottom: 1px solid var(--pn-line);
+}
+
+:root[data-tm8-foundation^='builtin:native'] .set-section__title {
+  font-family: var(--pn-ui);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+/* --------------------------------------------------------------- composer */
+
+:root[data-tm8-foundation^='builtin:native'] .ri-card {
+  border-color: var(--pn-line-2);
+  border-radius: 22px;
+  box-shadow: var(--pn-sh-md);
+}
+
+:root[data-tm8-foundation^='builtin:native'] .ri-card:focus-within {
+  border-color: color-mix(in srgb, var(--pn-brand) 35%, var(--pn-line-2));
+}
+
+:root[data-tm8-foundation^='builtin:native'] .tch-send {
+  border-radius: 999px;
+}
+
+/* ------------------------------------------------------------ chat turns */
+
+/* The member's own message: a soft filled bubble instead of an outlined card. */
+:root[data-tm8-foundation^='builtin:native'] .cv2-root .md-root.tch-user-body {
+  padding: 9px 14px;
+  border-color: transparent;
+  border-radius: var(--pn-r-lg);
+  background: var(--pn-surface);
+  color: var(--pn-ink);
+  font-size: var(--pn-fs-body);
+}
