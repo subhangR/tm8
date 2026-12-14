@@ -1,6 +1,6 @@
 -- Google Antigravity owns a separate OAuth credential and chat tool.
 -- Keep the Gemini CLI provider readable in existing accounts and login sessions.
--- Carry forward the Grok provider admitted by migration 454.
+-- Carry forward the Grok provider admitted by migration 455.
 
 set role tm8_graph_owner;
 
