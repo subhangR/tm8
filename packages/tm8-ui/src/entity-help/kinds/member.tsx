@@ -144,7 +144,7 @@ export const MEMBER_HELP: KindHelpModule = {
     intro: (
       <p>
         Members are not made with a create command. They are let in, moved and let go, and every verb that changes one
-        lives under <code>tm8 space</code>. The ones that end or reshape a membership ask for <code>--yes</code> before they
+        lives under <code>sadhan space</code>. The ones that end or reshape a membership ask for <code>--yes</code> before they
         act, because each one changes what a person can reach.
       </p>
     ),
@@ -159,7 +159,7 @@ export const MEMBER_HELP: KindHelpModule = {
           </p>
         ),
         commands: ['space member list', 'space leaderboard get'],
-        demo: ['# the humans, with their roles', 'tm8 space member list', '# members and teammates, by points', 'tm8 space leaderboard get --limit 5'],
+        demo: ['# the humans, with their roles', 'sadhan space member list', '# members and teammates, by points', 'sadhan space leaderboard get --limit 5'],
       },
       {
         title: 'Open the door',
@@ -172,10 +172,10 @@ export const MEMBER_HELP: KindHelpModule = {
         commands: ['space invite create', 'space invite list', 'space invite revoke', 'space invite resolve', 'space invite redeem'],
         demo: [
           '# an admin, minting a one-use member invite',
-          'tm8 space invite create --role member',
+          'sadhan space invite create --role member',
           '# the invitee, reading it and then joining',
-          'tm8 space invite resolve <code>',
-          'tm8 space invite redeem <code>',
+          'sadhan space invite resolve <code>',
+          'sadhan space invite redeem <code>',
         ],
       },
       {
@@ -187,7 +187,7 @@ export const MEMBER_HELP: KindHelpModule = {
           </p>
         ),
         commands: ['space member role'],
-        demo: ['# make a member an admin', 'tm8 space member role <member-id> --role admin --yes'],
+        demo: ['# make a member an admin', 'sadhan space member role <member-id> --role admin --yes'],
       },
       {
         title: 'Show the way out',
@@ -198,7 +198,7 @@ export const MEMBER_HELP: KindHelpModule = {
           </p>
         ),
         commands: ['space member remove', 'space leave'],
-        demo: ['# an admin ends another membership', 'tm8 space member remove <member-id> --yes', '# or you end your own', 'tm8 space leave --yes'],
+        demo: ['# an admin ends another membership', 'sadhan space member remove <member-id> --yes', '# or you end your own', 'sadhan space leave --yes'],
       },
     ],
 

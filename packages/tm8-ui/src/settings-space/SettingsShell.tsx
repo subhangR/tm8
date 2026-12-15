@@ -19,7 +19,8 @@ import { SessionsSection } from './SessionsSection';
 import { LinkedIdentitiesSection } from './LinkedIdentitiesSection';
 import { SectionAbsent, SectionFrame, SectionScopeContext } from './SectionFrame';
 import { OverviewSection } from './OverviewSection';
-import { SETTINGS_SCOPE_CHIP, scopeOfSection, settingsNavRowLabel, visibleSettingsNav, type SettingsAccess } from './nav';
+import { VectorIcon } from '../kit/VectorIcon';
+import { settingsIcon, SETTINGS_SCOPE_CHIP, scopeOfSection, settingsNavRowLabel, visibleSettingsNav, type SettingsAccess } from './nav';
 import { SECTION_NOT_MOUNTED } from './reasons';
 import { DESKTOP_ONLY_SECTIONS, PHONE_READ_ONLY_TAGS, PHONE_SECTION_HINTS, PHONE_SECTION_ICONS, PHONE_SETTINGS_GROUPS, phoneLiveHint } from './phone-sections';
 import { SETTINGS_SECTIONS, type SettingsData, type SettingsSectionDef, type SettingsSectionId, type SettingsShellProps } from './types';
@@ -196,6 +197,7 @@ export function SettingsShell({
   const sectionBody = (id: SettingsSectionId) => (
     <SectionScopeContext.Provider value={scopeOfSection(id)}>
     <SectionBody
+      framed={framed}
       id={id}
       access={access}
       openable={visibleSections.map((s) => s.id)}
@@ -349,6 +351,7 @@ export function SettingsShell({
                   aria-current={visibleActive === row.id ? 'true' : undefined}
                   onClick={() => go(row.id)}
                 >
+                  <VectorIcon paths={settingsIcon(row.id)} size={16} />
                   {row.label}
                 </button>
               ))}
@@ -431,6 +434,7 @@ function DesktopOnlySection({ def }: { def: SettingsSectionDef }) {
 }
 
 function SectionBody({
+  framed,
   id,
   access,
   openable,
@@ -450,6 +454,7 @@ function SectionBody({
   nodeKey,
   phone,
 }: {
+  framed: boolean;
   id: SettingsSectionId;
   access: SettingsAccess;
   openable: readonly SettingsSectionId[];
@@ -477,7 +482,7 @@ function SectionBody({
 
   switch (id) {
     case 'overview':
-      return <OverviewSection data={data} access={access} openable={openable} onOpen={onGo} onOpenNode={onOpenNode} />;
+      return <OverviewSection framed={framed} data={data} access={access} openable={openable} onOpen={onGo} onOpenNode={onOpenNode} />;
     case 'members':
       return (
         <MembersSection
@@ -677,7 +682,7 @@ function SectionBody({
       return (
         <SectionFrame title={def.heading}>
           <SectionAbsent
-            head="This section is built in another module and is not mounted here."
+            head={`${def.heading} is unavailable here.`}
             why={`${SECTION_NOT_MOUNTED.cause} — ${SECTION_NOT_MOUNTED.remedy}`}
           />
         </SectionFrame>

@@ -1193,3 +1193,118 @@
   .set-root:not([data-framed]) .set-nav__row[aria-current='true'] { padding: 5px 10px; box-shadow: inset 0 -2px 0 var(--pn-brand); }
   .set-section__head { flex-wrap: wrap; row-gap: 6px; }
 }
+
+/* Shared by account, space and server pages. Panels keep their own scroller. */
+.set-root {
+  --set-measure: 720px;
+  --set-gutter: clamp(14px, 3vw, 32px);
+  --set-group: color-mix(in srgb, var(--pn-ink) 4%, var(--pn-card));
+}
+.set-root .set-card { background: var(--pn-card); }
+.set-section__head { min-height: 48px; box-sizing: border-box; padding-block: 10px; flex-wrap: wrap; }
+.set-section__title { margin: 0; font: 600 17px/1.35 var(--pn-ui); letter-spacing: -.02em; }
+.set-section__pad { padding-block: clamp(16px, 3vw, 32px); }
+.set-section .set-chip { min-height: 30px; padding-inline: 12px; font-size: 12px; border-radius: 8px; }
+.set-section .set-prose { color: var(--pn-ink-2); font-size: 13px; line-height: 1.55; }
+.set-nav__row { display: flex; align-items: center; gap: 9px; }
+@media (min-width: 721px) {
+  .set-nav {
+    width: 204px;
+    padding: 14px 10px;
+    background: color-mix(in srgb, var(--pn-ink) 6%, var(--pn-card));
+  }
+  .set-nav__eyebrow, .set-nav__heading {
+    flex: none;
+    padding: 6px 10px;
+    color: var(--pn-ink-2);
+    font: 600 12px/1.45 var(--pn-ui);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  .set-nav__scope { color: var(--pn-ink-3); font-size: 11px; }
+  .set-nav .set-nav__row { border: 0; border-radius: 8px; padding: 7px 10px; font-size: 13px; min-height: 34px; }
+  .set-nav .set-nav__row[aria-current='true'] {
+    background: var(--pn-brand);
+    color: var(--pn-card);
+  }
+}
+
+.set-root .set-members__table { width: min(100%, 920px); margin-inline: auto; }
+.set-root :is(.set-members__head, .set-eyebrow) {
+  font: 600 12px/1.45 var(--pn-ui);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.set-root :is(.set-field, .set-chip, .set-ghost, .set-add) {
+  font-family: var(--pn-ui);
+  border-radius: 8px;
+}
+.set-root :is(.set-field, .set-chip, .set-ghost, .set-add):focus-visible {
+  outline: 2px solid var(--pn-info);
+  outline-offset: 2px;
+}
+
+/* Reading order and section hierarchy across account, space and server panels. */
+.set-section .set-scope-chip {
+  background: var(--pn-surface);
+  color: var(--pn-ink-2);
+  border: 1px solid var(--pn-line);
+  font: 500 11px/1.4 var(--pn-ui);
+}
+.set-section .set-scope-chip::before { display: none; }
+.set-section :is(.set-members__roles, .set-configs__part, .gov-fallback, .node-admin__part) {
+  border: 1px solid var(--pn-line-2);
+  border-radius: 12px;
+  background: var(--pn-card);
+  padding: 0 16px;
+  min-width: 0;
+}
+.set-section :is(.set-members__roles, .set-configs__part, .gov-fallback, .node-admin__part) > summary {
+  cursor: pointer;
+  color: var(--pn-ink);
+  font: 600 14px/1.5 var(--pn-ui);
+  padding-block: 14px;
+}
+.set-section summary::marker { color: var(--pn-ink-3); }
+.set-section :is(.set-members__roles, .set-configs__part, .gov-fallback, .node-admin__part)[open] { padding-bottom: 16px; }
+.set-members__roles > span { display: block; margin-top: 10px; }
+.set-members__roles .set-members__legend-row { display: flex; }
+.set-section .set-members__row { padding-block: 14px; }
+.set-section .set-members__name { font-size: 13px; }
+.set-section .set-members__when { font-size: 12px; color: var(--pn-ink-2); }
+.set-section .set-configs { gap: 12px; }
+.set-section .set-configs__group-title { font: 600 13px/1.45 var(--pn-ui); letter-spacing: normal; text-transform: none; color: var(--pn-ink-2); }
+.set-section .set-configs__knob { gap: 5px; padding-block: 12px; }
+.set-section .set-configs__meta { font: 12px/1.45 var(--pn-ui); color: var(--pn-ink-3); }
+.set-section .set-invites__formInner { gap: 16px; margin-inline: auto; }
+.set-section :is(.set-invites__form, .set-invites__empty) { padding-block: 22px; }
+.set-section :is(.set-invites__label,.set-invites__caution,.set-axes__note,.set-axes__rownote,.set-axes__hint,.set-note) {
+  font: 12px/1.5 var(--pn-ui); color: var(--pn-ink-2); text-transform: none; letter-spacing: normal;
+}
+.set-section :is(.set-invites__field select,.set-axes__fields input,.set-sharing__opt) { min-height: 36px; }
+.set-section .set-axes__row, .set-section .set-axes__form { padding-block: 18px; gap: 12px; }
+.set-section .set-axes__form--create { background: var(--pn-surface); }
+.set-section .set-sharing__opt { padding: 14px; border-radius: 12px; }
+.set-section .set-sharing__hint { font: 12px/1.5 var(--pn-ui); color: var(--pn-ink-2); }
+.set-section .set-sharing__dial { margin-block: 10px; }
+.set-section .set-chatdef__scope { background: transparent; padding: 0; }
+.set-section .set-chatdef__filter input { width: min(85%, 400px); }
+.set-section .set-chatdef__table :is(th,td) { padding-block: 12px; }
+.set-section .set-chatdef__table select { height: 36px; font-size: 13px; }
+.set-menu .set-menu__grp { margin-inline: 10px; border: 1px solid var(--pn-line); border-radius: 10px; padding-block: 4px; }
+.set-menu .set-menu__grp + .set-menu__grp { margin-top: 10px; }
+.set-menu .set-row--group { background: var(--pn-surface); border-radius: 8px; }
+.set-menu .set-row__type { color: var(--pn-ink-3); font: 11px/1.5 var(--pn-ui); }
+.set-menu .set-row__label { overflow-wrap: anywhere; font-size: 13px; }
+.set-menu .set-row__x, .set-menu .set-row__pencil { width: 28px; height: 28px; }
+.set-section .node-admin__part { margin-block: 12px; }
+.set-section .node-admin__part .node-admin__list { margin-block: 0; }
+.set-section .node-admin__part li { border-top: 1px solid var(--pn-line); border-bottom: 0; font-size: 13px; }
+.set-section .node-admin__part li > span { color: var(--pn-ink-3); font-size: 12px; }
+.set-section .set-spc--server .set-spc__list { background: var(--pn-card); border: 1px solid var(--pn-line-2); }
+.set-section .set-spc--server .set-spc__toggle input { accent-color: var(--pn-brand); }
+.set-section .brg-set__grouphead { gap: 8px; flex-wrap: wrap; }
+.set-section .brg-set__grouphead .set-eyebrow { font-size: 14px; }
+.set-section .brg-set__conn { padding-block: 14px; }
+.set-section .brg-set__table td { padding-block: 14px; }
+.set-section .brg-set__provider { white-space: normal; overflow-wrap: anywhere; }

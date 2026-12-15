@@ -561,10 +561,13 @@ describe('credentials.status merges two stores and degrades honestly', () => {
       'openai',
       'github',
       'gemini',
+      'antigravity',
       'hermes',
       'cursor',
       'kimi',
       'groq',
+      'grok',
+      'deepseek',
     ]);
     expect(parsed.providers.every((p) => p.connected === false)).toBe(true);
 
@@ -585,6 +588,12 @@ describe('credentials.status merges two stores and degrades honestly', () => {
       agentTool: 'claude-code',
       role: 'backend',
       counterpart: 'anthropic',
+      active: false,
+    });
+    expect(routingOf.get('grok')).toEqual({
+      agentTool: 'codex',
+      role: 'backend',
+      counterpart: 'openai',
       active: false,
     });
     expect(routingOf.get('groq')).toEqual({
@@ -852,7 +861,31 @@ describe('R3 — credentials.delete revokes first, then terminates', () => {
   });
 
   it.each([
+    ['kimi', 'claude-code', 'kimi-k3', 'claude-opus-5', 'selected-session'],
+    ['anthropic', 'claude-code', 'kimi-k3', 'claude-opus-5', 'native-session'],
+    ['grok', 'codex', 'grok-4.7', 'gpt-6-astra', 'selected-session'],
+    ['openai', 'codex', 'grok-4.7', 'gpt-6-astra', 'native-session'],
+  ] as const)('disconnecting %s stops only the sessions using that provider', async (provider, tool, model, nativeModel, expected) => {
+    const db = new FakeDb(async sql => sql.includes('from public.work_sessions') ? [
+      { work_session_id: 'selected-session', agent_tool: tool, model },
+      { work_session_id: 'native-session', agent_tool: tool, model: nativeModel },
+    ] : [], serviceRpcs);
+    const terminals = new FakeTerminals([]);
+    const catalog = new W2CredentialCatalogService({
+      db, terminals, agentSessions: terminals, dataDir: '/tmp/tm8-credentials-test',
+      removeCredentialFiles: async () => undefined,
+    });
+    const result = await catalog.delete(provider, {
+      identityId: 'identity-human', claims: { identityId: 'identity-human', authKind: 'browser' },
+    });
+    expect(result.terminatedAgentSessionIds).toEqual([expected]);
+    expect(terminals.terminated).toEqual([expected]);
+  });
+
+  it.each([
     ['gemini', ['gemini']],
+    ['antigravity', ['antigravity']],
+    ['deepseek', ['deepseek']],
     ['hermes', ['hermes']],
   ] as const)('disconnecting %s kills only live %s agent sessions', async (provider, expected) => {
     const { catalog, db, terminals } = disconnectFixture(provider);
@@ -1193,7 +1226,7 @@ describe('W10d — credentials.space.addMine takes no token and no token id, and
   }
   it('positive — and accepts provider + label alone; only github (093) is in scope', () => {
     expect(CredentialsSpaceAddMineInputSchema.safeParse({ provider: 'github', label: 'Mine' }).success).toBe(true);
-    for (const provider of ['anthropic', 'openai', 'kimi', 'groq']) {
+    for (const provider of ['anthropic', 'openai', 'kimi', 'groq', 'grok']) {
       expect(CredentialsSpaceAddMineInputSchema.safeParse({ provider, label: 'Mine' }).success).toBe(false);
     }
   });

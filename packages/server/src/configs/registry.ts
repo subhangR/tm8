@@ -110,7 +110,7 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_ALLOWED_HOSTNAMES', group: 'Network & access', summary: 'Extra Host header names accepted (comma-separated).', default: null, definedIn: CONFIG },
   { name: 'TM8_ALLOWED_ORIGINS', group: 'Network & access', summary: 'Extra browser origins accepted (comma-separated).', default: null, definedIn: CONFIG },
   { name: 'TM8_NODE_MODE', group: 'Network & access', summary: 'single: a loopback caller is the owner. multi: everyone signs in.', default: 'single', definedIn: CONFIG },
-  { name: 'TM8_BROWSER_SIMPLE', group: 'Network & access', summary: 'Set to 1 for the sandboxed local browser in authenticated WhatsApp runtime chats. Requires the requester/restart host; website JavaScript and transactions are disabled. Legacy or unbound sessions refuse.', default: 'off', definedIn: 'packages/execution/src/spawn/general-browser.ts' },
+  { name: 'TM8_BROWSER_SIMPLE', group: 'Network & access', summary: 'Set to 1 for the sandboxed local browser in authenticated WhatsApp runtime chats. Requires the requester/restart host; website JavaScript runs and ordinary forms submit freely, while paying/checkout stays with the user and only public destinations are reachable. Legacy or unbound sessions refuse.', default: 'off', definedIn: 'packages/execution/src/spawn/general-browser.ts' },
   { name: 'TM8_BROWSER_CAPTURE_ORIGIN', group: 'Network & access', summary: 'Optional no-save entry origin for the browser requester. Must exactly match the existing HTTPS TM8_PUBLIC_ORIGIN; otherwise capture remains unavailable. Requires a signed-in requester browser session.', default: null, definedIn: 'packages/server/src/main.ts' },
   { name: 'TM8_BROWSER_EXECUTABLE_PATH', group: 'Network & access', summary: 'Optional absolute matching Chromium executable path for SIMPLE browser mode. Unset uses the pinned playwright-core executable path.', default: null, definedIn: 'packages/mcp/src/browser/simple-cli.ts' },
   { name: 'TM8_GENERAL_BROWSER_NODE_CONFIG', group: 'Network & access', summary: 'Absolute owner-only node config for the approved remote lease broker. Read only with both general browser flags on; broker credentials never enter agent descriptors.', default: null, definedIn: 'packages/server/src/bridges/general-browser-provider.ts', secret: true },
@@ -255,7 +255,7 @@ export const NODE_ENV: readonly EnvKnob[] = [
 ];
 
 export const CLI_ENV: readonly EnvKnob[] = [
-  { name: 'TM8_BASE_URL', group: 'CLI', summary: 'Server the tm8 CLI talks to.', default: 'http://127.0.0.1:4610', definedIn: 'packages/cli/src/env.ts' },
+  { name: 'TM8_BASE_URL', group: 'CLI', summary: 'Server the sadhan CLI talks to.', default: 'http://127.0.0.1:4610', definedIn: 'packages/cli/src/env.ts' },
   { name: 'TM8_RETRY_WINDOW_MS', group: 'CLI', summary: 'How long an agent\'s call keeps retrying while the server is down across a restart (0 = fail on the first refusal). A human shell (no session id) fails at once.', default: '120000 for agents', definedIn: 'packages/cli/src/context.ts' },
   { name: 'TM8_CONFIG_PATH', group: 'CLI', summary: 'CLI config file.', default: '$XDG_CONFIG_HOME/tm8/config.json', definedIn: 'packages/cli/src/context.ts' },
   { name: 'TM8_CREDENTIALS_PATH', group: 'CLI', summary: 'CLI credentials file (forces the file store).', default: '$XDG_CONFIG_HOME/tm8/credentials.json', definedIn: 'packages/cli/src/credentials.ts' },
@@ -264,14 +264,14 @@ export const CLI_ENV: readonly EnvKnob[] = [
   { name: 'TM8_NO_RECEIPTS', group: 'CLI', summary: 'Turns off write receipts (1).', default: null, definedIn: 'packages/cli/src/receipt.ts' },
   { name: 'TM8_NO_TERSE_DEFAULT', group: 'CLI', summary: 'Full output instead of the terse default (1).', default: null, definedIn: 'packages/cli/src/args.ts' },
   { name: 'TM8_JOURNAL_CLASS', group: 'CLI', summary: 'Overrides the journal\'s agent class.', default: 'detected', definedIn: 'packages/cli/src/journal-stats.ts' },
-  { name: 'TM8_GITHUB_API_BASE', group: 'CLI', summary: 'GitHub API base for tm8 task link-pr.', default: 'https://api.github.com', definedIn: 'packages/cli/src/commands/task.ts' },
-  { name: 'DATABASE_URL', group: 'CLI', summary: 'tm8 doctor database, when TM8_DATABASE_URL is unset.', default: null, definedIn: DOCTOR, secret: true },
-  { name: 'TM8_PG_HOST', group: 'CLI', summary: 'tm8 doctor Postgres host.', default: '127.0.0.1', definedIn: DOCTOR },
-  { name: 'TM8_PG_USER', group: 'CLI', summary: 'tm8 doctor Postgres user.', default: '$USER', definedIn: DOCTOR },
-  { name: 'TM8_DB', group: 'CLI', summary: 'tm8 doctor database name.', default: 'tm8_dev', definedIn: DOCTOR },
-  { name: 'TM8_PG_MAJOR', group: 'CLI', summary: 'tm8 doctor expected Postgres major.', default: null, definedIn: DOCTOR },
-  { name: 'TM8_PSQL', group: 'CLI', summary: 'tm8 doctor psql binary.', default: 'psql on PATH', definedIn: DOCTOR },
-  { name: 'TM8_MIGRATIONS_DIR', group: 'CLI', summary: 'tm8 doctor migrations directory.', default: '<repo>/db/migrations', definedIn: DOCTOR },
+  { name: 'TM8_GITHUB_API_BASE', group: 'CLI', summary: 'GitHub API base for sadhan task link-pr.', default: 'https://api.github.com', definedIn: 'packages/cli/src/commands/task.ts' },
+  { name: 'DATABASE_URL', group: 'CLI', summary: 'sadhan doctor database, when TM8_DATABASE_URL is unset.', default: null, definedIn: DOCTOR, secret: true },
+  { name: 'TM8_PG_HOST', group: 'CLI', summary: 'sadhan doctor Postgres host.', default: '127.0.0.1', definedIn: DOCTOR },
+  { name: 'TM8_PG_USER', group: 'CLI', summary: 'sadhan doctor Postgres user.', default: '$USER', definedIn: DOCTOR },
+  { name: 'TM8_DB', group: 'CLI', summary: 'sadhan doctor database name.', default: 'tm8_dev', definedIn: DOCTOR },
+  { name: 'TM8_PG_MAJOR', group: 'CLI', summary: 'sadhan doctor expected Postgres major.', default: null, definedIn: DOCTOR },
+  { name: 'TM8_PSQL', group: 'CLI', summary: 'sadhan doctor psql binary.', default: 'psql on PATH', definedIn: DOCTOR },
+  { name: 'TM8_MIGRATIONS_DIR', group: 'CLI', summary: 'sadhan doctor migrations directory.', default: '<repo>/db/migrations', definedIn: DOCTOR },
 ];
 
 /**

@@ -109,7 +109,7 @@ describe('retired desktop addresses land in Work (replace history)', () => {
     await waitFor(() =>
       expect(view.container.querySelector('.tws-rail-kind[data-kind="doc"][aria-current="true"]')).not.toBeNull(),
     );
-    expect(target.getHash()).toBe(`#/s/${SPACE}/home`);
+    await waitFor(() => expect(target.getHash()).toBe(`#/s/${SPACE}/home`));
   });
 
   it('k/{slug} for a Work kind → Work with that kind in the browser', async () => {
@@ -198,14 +198,15 @@ describe('who is NOT redirected', () => {
  * the retired word here — which is why it joins the retired list below.
  */
 describe('the selector is Work · Craft · Observe · Settings', () => {
-  it('in Work: the view menu lists exactly the four modes, Work current', async () => {
+  it('in Work: the mode menu lists work surfaces, with Settings in the footer', async () => {
     const view = mount(at('/work'));
     await waitFor(() => view.getByTestId('tab-workspace'));
     const trigger = view.getByTestId('tws-view-select');
     expect(trigger.textContent).toContain('Work');
     fireEvent.click(trigger);
     const rows = within(view.getByRole('menu', { name: 'Views' })).getAllByRole('menuitemradio');
-    expect(rows.map((row) => row.textContent?.trim())).toEqual(['Work', 'Craft', 'Observe', 'Settings']);
+    expect(rows.map((row) => row.textContent?.trim())).toEqual(['Work', 'Craft', 'Observe']);
+    expect(view.getByRole('group', { name: 'Rail controls' }).querySelector('[data-mode=settings]')).toBeTruthy();
     expect(rows[0]!.getAttribute('aria-checked')).toBe('true');
   });
 
@@ -237,7 +238,7 @@ describe('the selector is Work · Craft · Observe · Settings', () => {
     await waitFor(() => view.getByTestId('tab-workspace'));
     const controls = view.getByRole('group', { name: 'Rail controls' });
     const bottom = [...controls.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
-    expect(bottom).toEqual(['Needs you', 'Account: Ada', 'Expand sidebar']);
+    expect(bottom).toEqual(['Needs you', 'Settings', 'Account: Ada', 'Expand sidebar']);
     expect(view.queryByTestId('tws-rail-switch')).toBeNull();
     expect(view.queryByRole('group', { name: 'Settings and tools' })).toBeNull();
   });

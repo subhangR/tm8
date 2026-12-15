@@ -450,7 +450,7 @@ describe('a message end to end (ac1, ac10, ac6)', () => {
     expect(send.media).not.toHaveProperty('data');
     expect(Buffer.from(await (await download(send)).arrayBuffer()).equals(png)).toBe(true);
     expect(send.media!.caption).toContain('the error screen');
-    expect(send.media!.caption).toContain('[notes.txt: in tm8]');
+    expect(send.media!.caption).toContain('[notes.txt: in sadhan]');
     // The caption carries the text; storage paths never reach the runtime.
     expect(send).not.toHaveProperty('text');
     expect(send).not.toHaveProperty('files');

@@ -42,14 +42,14 @@ export const SERVER = {
      It says so in words rather than by naming the operation — this line is
      rendered in the LIVE gate (SignInFrames' AuthStage meta), so `auth.login`
      was implementation vocabulary shown to somebody about to type a password. */
-  localMeta: 'sign in to this tm8 server',
+  localMeta: 'sign in to this sadhan server',
   localEndpoint: 'account on this server',
 } as const;
 
 /** 1a — the claim step. Oracle L39–L44. */
 export const CLAIM = {
   title: 'This server is unclaimed.',
-  body: 'tm8 is running with no owner. The first account created here becomes the owner — full admin over accounts, projects, and spaces.',
+  body: 'sadhan is running with no owner. The first account created here becomes the owner — full admin over accounts, projects, and spaces.',
   name: 'amber',
   nameHint: 'handle @amber — how agents and members mention you',
   password: '••••••••••',
@@ -79,7 +79,7 @@ export const CLAIM = {
    * what will happen, and what do I do if it refuses.
    */
   gateBody:
-    'Accounts live on this tm8 server, not in the cloud. Creating one here signs you in on this machine. If someone else runs this server they may not allow new accounts — ask them to send you an invite link instead.',
+    'Accounts live on this sadhan server, not in the cloud. Creating one here signs you in on this machine. If someone else runs this server they may not allow new accounts — ask them to send you an invite link instead.',
   /**
    * The UNCLAIMED first-run body — and a different act from `gateBody`. On a
    * node nobody has claimed the card performs `auth.claim`, authorized by the
@@ -89,7 +89,7 @@ export const CLAIM = {
    * dead end, which describes the door this lane was built to remove. Contains
    * "on the tm8 node" because that is literally where the credential is set.
    */
-  claimTitle: 'Set up this tm8 server.',
+  claimTitle: 'Set up this sadhan server.',
   /**
    * WRITTEN FOR THE PERSON, NOT THE REVIEWER. This is the first screen a human
    * ever sees. Off the server's machine the setup code is still needed, but it
@@ -104,16 +104,16 @@ export const CLAIM = {
    * server's own machine, which the node already trusts as its owner, so there
    * is no code to find. Just the account.
    */
-  claimLocalTitle: 'Welcome to tm8.',
+  claimLocalTitle: 'Welcome to sadhan.',
   claimLocalBody:
-    'You are on the machine tm8 runs on, so no setup code is needed. Pick a name and a password. They are stored on this server only, and you will use them to sign in from your phone or another laptop.',
+    'You are on the machine sadhan runs on, so no setup code is needed. Pick a name and a password. They are stored on this server only, and you will use them to sign in from your phone or another laptop.',
   /** The setup link carried the code; this replaces a field nobody has to read. */
   tokenFromLink: 'Setup link recognised — it is used up when you create the account.',
-  tokenHint: 'from the setup link tm8 printed when it started — or run tm8 auth claim --show on the server',
+  tokenHint: 'from the setup link sadhan printed when it started — or run sadhan auth claim --show on the server',
   handleHintTail: 'how agents and members mention you',
   nameHintEmpty: 'your handle is derived from this name',
   gatePasswordHint: '8+ characters · sent to this server, stored only as a hash — use HTTPS off this machine',
-  gateFooter: 'the password goes to this tm8 node and nowhere else',
+  gateFooter: 'the password goes to this sadhan node and nowhere else',
   toSignIn: 'already have an account? sign in',
   backToSignIn: '← back to sign in',
   anotherTitle: 'Create another account.',
@@ -298,7 +298,7 @@ export const INVITE_DEAD = {
 /** 1k — the add-server dialog. Oracle L288–L292. */
 export const ADD_SERVER = {
   title: 'Add server',
-  body: 'Connect another tm8 server. Its spaces and menu appear in your rail as a group — one client, many servers.',
+  body: 'Connect another sadhan server. Its spaces and menu appear in your rail as a group — one client, many servers.',
   endpoint: 'wss://forge.tm8.dev',
   endpointHint: 'a server, or a gateway that hosts several — we resolve it',
   nicknamePlaceholder: 'defaults to the server’s own name',
@@ -384,7 +384,7 @@ export const ACCOUNT_MENU = {
 export const TOKENS = {
   eyebrow: 'ACCOUNT · ACCESS TOKENS',
   action: 'New token',
-  body: 'Tokens sign other clients into forge as you — the laptop at home, the CLI, another tm8 app adding forge as a remote (1l). Revoking one signs that client out within 60s.',
+  body: 'Tokens sign other clients into forge as you — the laptop at home, the CLI, another sadhan app adding forge as a remote (1l). Revoking one signs that client out within 60s.',
   fresh: {
     name: 'studio-laptop',
     pill: 'NEW',

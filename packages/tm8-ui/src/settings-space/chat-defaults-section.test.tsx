@@ -78,6 +78,20 @@ describe('Chat defaults — the section', () => {
     expect(order.indexOf('chat-defaults-scope')).toBeLessThan(order.indexOf('chat-defaults-table'));
   });
 
+  it('filters built-in and custom kinds without changing a saved choice', async () => {
+    const { seam, setChatDefaults } = fakeSeam();
+    mount(seam, [{ kind: 'c:bug', label: 'Bug', custom: true }]);
+    const search = await screen.findByRole('searchbox', { name: 'Find a kind' });
+    fireEvent.change(search, { target: { value: '  BUG' } });
+    expect(screen.queryByTestId(`chat-default-row-${FIRST.kind}`)).toBeNull();
+    expect(screen.getByTestId('chat-default-row-c:bug')).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'absent-kind' } });
+    expect(screen.getByText('No matches')).toBeTruthy();
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(screen.getByTestId(`chat-default-row-${FIRST.kind}`)).toBeTruthy();
+    expect(setChatDefaults).not.toHaveBeenCalled();
+  });
+
   it('one row per registry kind a chat can be about, plus custom kinds — never message, chat or the fallback', async () => {
     const { seam } = fakeSeam();
     mount(seam, [{ kind: 'c:bug', label: 'Bug', custom: true }]);

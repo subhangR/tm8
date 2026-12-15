@@ -1099,7 +1099,7 @@ export function GraphView(props: GraphViewProps) {
             {
               id: 'every',
               label: 'Every message as a node',
-              hint: 'Draw every message as its own card, with its anchored_to and authored_from edges. This is the whole graph, exactly as tm8 records it.',
+              hint: 'Draw every message as its own card, with its anchored_to and authored_from edges. This is the whole graph, exactly as sadhan records it.',
             },
           ]}
           value={rollUp ? 'rolled' : 'every'}

@@ -968,7 +968,14 @@ export function EntityListPanel(input: EntityListPanelProps) {
   const singleTier =
     tabCounts.length > 0 &&
     tabCounts.every((c) => c.exact && (c.tab.id === activeTab?.id || c.n === 0));
-  const tierRow = toolbar && mode !== 'board' && (list.categories?.length ?? 0) > 0 && !singleTier;
+  // The workflow list keeps its status choices visible even when every task
+  // is in one category. The browser can be narrower than a phone.
+  const labelled = toolbar && props.toolbarInline === true && list.tile.anatomy === 'control-card';
+  const tierRow = toolbar && mode !== 'board' && tabCounts.length > 0 && (!singleTier || labelled);
+  const bodyId = useId();
+  const tabPanelId = labelled && tierRow ? bodyId : undefined;
+  // Keep the single-tier status picker and any remembered selection reachable.
+  const keepStatusFilter = labelled && (singleTier || (selected.status?.length ?? 0) > 0);
   /* Spec D1 §5.3.1 case 7: every session this panel has loaded, across its
      tabs, so a child whose parent sits in ANOTHER tab can name it ("↳ under
      Coordinator X (Completed)"). The same reads the tab counts just made. */
@@ -1025,8 +1032,8 @@ export function EntityListPanel(input: EntityListPanelProps) {
       merged
       glyph={props.toolbarInline ? 'settings' : 'funnel'}
       allInOne={props.toolbarInline}
-      /* The tiers are tabs in that layout, so status is not a filter too. */
-      {...(props.toolbarInline && tierRow ? { omitFilterIds: ['status'] } : {})}
+      showLabel={labelled}
+      {...(props.toolbarInline && tierRow && !keepStatusFilter ? { omitFilterIds: ['status'] } : {})}
     />
   ) : null;
   /* The `⋯` half of the same component — View and Sort. One `FilterRow`
@@ -1068,6 +1075,7 @@ export function EntityListPanel(input: EntityListPanelProps) {
       className={`${props.compact ? 'lp lp--compact' : 'lp'}${toolbar ? ' lp--toolbar' : ''}`}
       data-testid="entity-list-panel"
       data-kind={config.kind}
+      data-labelled={labelled || undefined}
       aria-label={config.labelPlural}
     >
       {/* The host's own kind cell replaces this row when it declares one —
@@ -1170,7 +1178,8 @@ export function EntityListPanel(input: EntityListPanelProps) {
                   tabLabel={(tab: StatusCategoryTab) =>
                     tabCounts.find((c) => c.tab.id === tab.id)?.label ?? '0'
                   }
-                  compactWhenNarrow
+                  compactWhenNarrow={!labelled}
+                  panelId={tabPanelId}
                 />
               ) : null}
             </>
@@ -1277,7 +1286,14 @@ export function EntityListPanel(input: EntityListPanelProps) {
         <LensNote set={lensSet} filter={lensFilter} props={props} config={config} />
       ) : null}
 
-      <div className="lp__body" ref={props.bodyRef} onPointerOver={placeHoverBar}>
+      <div
+        className="lp__body"
+        ref={props.bodyRef}
+        onPointerOver={placeHoverBar}
+        id={tabPanelId}
+        role={tabPanelId ? 'tabpanel' : undefined}
+        aria-labelledby={tabPanelId ? `${tabPanelId}-${categoryTabId}` : undefined}
+      >
         {needsMeActive ? (
           /* ATTENTION v2 — "Needs me" is the attention QUEUE, one flat list in
              queue order (needs-me.ts). Tabs, sections, people chips and the
@@ -2179,6 +2195,7 @@ function CategoryTabs({
   onTab,
   tabLabel,
   compactWhenNarrow = false,
+  panelId,
 }: {
   tabs?: readonly StatusCategoryTab[];
   activeTabId: string | null;
@@ -2192,6 +2209,8 @@ function CategoryTabs({
    * words when the column is wider again than where it switched.
    */
   compactWhenNarrow?: boolean;
+  /** The workspace's labelled tabs share a results panel and one Tab stop. */
+  panelId?: string;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const [narrow, setNarrow] = useState(false);
@@ -2258,10 +2277,10 @@ function CategoryTabs({
    */
   const { oneSurface } = useMobileSurface();
   if (!tabs || tabs.length === 0) return null;
-  const marks = narrow && tabs.every((tab) => hasTabGlyph(tab.id));
+  const marks = compactWhenNarrow && narrow && tabs.every((tab) => hasTabGlyph(tab.id));
   return (
     <div className="lp__tierrow" role="tablist" aria-label="Lifecycle" ref={rowRef} data-marks={marks || undefined}>
-      {tabs.map((tab) => {
+      {tabs.map((tab, index) => {
         // A kind's own tabs (skills) have no category mark, so on one surface
         // they keep their word rather than render an empty glyph.
         const glyph = oneSurface && hasCategoryGlyph(tab.id) ? tab.id : null;
@@ -2296,6 +2315,24 @@ function CategoryTabs({
           role="tab"
           aria-selected={tab.id === activeTabId}
           className={tab.id === activeTabId ? 'lp__tab lp__tab--active' : 'lp__tab'}
+          id={panelId ? `${panelId}-${tab.id}` : undefined}
+          aria-controls={panelId}
+          tabIndex={panelId ? (tab.id === activeTabId ? 0 : -1) : undefined}
+          onKeyDown={panelId ? (event) => {
+            if (event.altKey || event.ctrlKey || event.metaKey) return;
+            let next: number;
+            switch (event.key) {
+              case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+              case 'ArrowRight': next = (index + 1) % tabs.length; break;
+              case 'Home': next = 0; break;
+              case 'End': next = tabs.length - 1; break;
+              default: return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            onTab(tabs[next]!.id);
+            rowRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+          } : undefined}
           onClick={() => onTab(tab.id)}
           {...(glyph ? { 'aria-label': `${tab.label}, ${tabLabel(tab)}` } : {})}
         >
@@ -2310,7 +2347,7 @@ function CategoryTabs({
                   as the numbers tick. The word is the part allowed to shorten
                   (see .lp__tab-word in panels.css) — a count that truncates is
                   a wrong number, which is worse than a shortened one. */}
-              <span className="lp__tab-word">{tab.label}</span>
+              <span className="lp__tab-word">{tab.label}</span>{panelId ? ' ' : null}
               {/* Spec D1 §5.3: an alerting tab's count is a red badge above zero. */}
               <span
                 className={tab.alert && tabLabel(tab) !== '0' ? 'lp__tab-count lp__tab-count--alert' : 'lp__tab-count'}
@@ -2383,6 +2420,7 @@ function FilterRow({
   section = 'narrow',
   glyph = 'funnel',
   allInOne = false,
+  showLabel = false,
   omitFilterIds,
 }: {
   config: KindConfig;
@@ -2429,11 +2467,13 @@ function FilterRow({
    * sub-items), and there is no `⋯`. Only read when `merged`.
    */
   allInOne?: boolean;
+  showLabel?: boolean;
   /** Filter specs not offered here (the status filter where tiers are tabs). */
   omitFilterIds?: readonly string[];
 }) {
   const setPicker = onPicker;
   const barRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   /*
    * THE PHONE'S SHEETS ARE PORTALLED, SO OUTSIDE-CLICK IS THE WRONG DISMISSAL.
    *
@@ -2455,7 +2495,16 @@ function FilterRow({
      funnel closed the `⋯` before the option's click landed. */
   const mine =
     picker !== null && (section === 'view' ? picker === 'view' : !merged || picker !== 'view');
-  useDismissable(!inSheet && mine, barRef, useCallback(() => setPicker(null), [setPicker]));
+  const closePicker = useCallback(() => {
+    if (barRef.current?.contains(document.activeElement)) triggerRef.current?.focus({ preventScroll: true });
+    setPicker(null);
+  }, [setPicker]);
+  useDismissable(!inSheet && mine, barRef, closePicker);
+  useLayoutEffect(() => {
+    if (merged && mine && !inSheet) {
+      barRef.current?.querySelector<HTMLButtonElement>('[role="menu"] button:enabled')?.focus({ preventScroll: true });
+    }
+  }, [merged, mine, inSheet]);
   const sort = config.list.sort;
   const current = sort.find((s) => s.key === sortKey) ?? sort[0];
   /* VIEW — which facts each row draws (row-view.ts). Only the facets this
@@ -2506,7 +2555,23 @@ function FilterRow({
     if (picker !== key) return null;
     if (!inSheet) {
       return (
-        <div className={menuClass} role="menu" data-testid={testId}>
+        <div
+          className={menuClass}
+          role="menu"
+          aria-label={title}
+          data-testid={testId}
+          onKeyDown={(event) => {
+            if (!merged || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled'));
+            const index = items.findIndex((item) => item === event.target);
+            const step = event.key === 'ArrowUp' ? -1 : 1;
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+              : (index + step + items.length) % items.length;
+            items[next]?.focus();
+          }}
+        >
           {body}
         </div>
       );
@@ -2680,7 +2745,7 @@ function FilterRow({
        looking broken. */
     const linkGroupsHidden = hiddenLinkGroups(view.hidden).size;
     const linksSection = viewFacets.some((spec) => spec.id === 'counts') ? (
-      <section className="lp__funnelsection" aria-label="Links on rows" data-testid="list-links-section">
+      <section role="group" className="lp__funnelsection" aria-label="Links on rows" data-testid="list-links-section">
         <div className="t-eyebrow">Links on rows</div>
         {TILE_LINK_GROUPS.map((group) => {
           const facet = linkFacet(group.id);
@@ -2726,18 +2791,19 @@ function FilterRow({
        read as the other being open. `view` is already in `ListPicker`. */
     const key: ListPicker = section === 'view' ? 'view' : 'filters';
     const open = picker === key;
-    const label = section === 'view' ? 'View and sort' : allInOne ? 'List settings' : 'Filters';
+    const filterLabel = showLabel ? 'Filters and list settings' : allInOne ? 'List settings' : 'Filters';
+    const label = section === 'view' ? 'View and sort' : filterLabel;
     const body =
       section === 'view' ? (
         <>
           {viewFacets.length > 0 ? (
-            <section className="lp__funnelsection" aria-label="View">
+            <section role="group" className="lp__funnelsection" aria-label="View">
               <div className="t-eyebrow">View</div>
               {viewOptions}
             </section>
           ) : null}
           {current ? (
-            <section className="lp__funnelsection" aria-label="Sort">
+            <section role="group" className="lp__funnelsection" aria-label="Sort">
               <div className="t-eyebrow">Sort</div>
               {sortOptions}
             </section>
@@ -2747,31 +2813,31 @@ function FilterRow({
       ) : (
         <>
           {filterSpecs.length > 0 ? (
-            <section className="lp__funnelsection" aria-label="Filter">
+            <section role="group" className="lp__funnelsection" aria-label="Filter">
               <div className="t-eyebrow">Filter</div>
               {filterOptions}
             </section>
           ) : null}
           {people.length > 1 ? (
-            <section className="lp__funnelsection" aria-label="People">
+            <section role="group" className="lp__funnelsection" aria-label="People">
               <div className="t-eyebrow">People</div>
               {peopleOptions}
             </section>
           ) : null}
           {membership && membershipSets !== undefined ? (
-            <section className="lp__funnelsection" aria-label={membership.label}>
+            <section role="group" className="lp__funnelsection" aria-label={membership.label}>
               <div className="t-eyebrow">{membership.label}</div>
               {setsOptions}
             </section>
           ) : null}
           {allInOne && current ? (
-            <section className="lp__funnelsection" aria-label="Sort">
+            <section role="group" className="lp__funnelsection" aria-label="Sort">
               <div className="t-eyebrow">Sort</div>
               {sortOptions}
             </section>
           ) : null}
           {allInOne && groupOptions.length > 1 ? (
-            <section className="lp__funnelsection" aria-label="Group by">
+            <section role="group" className="lp__funnelsection" aria-label="Group by">
               <div className="t-eyebrow">Group by</div>
               {groupOptions.map((option) => {
                 const on = listPrefs.groupBy === option.id;
@@ -2793,7 +2859,7 @@ function FilterRow({
             </section>
           ) : null}
           {allInOne && (viewFacets.length > 0 || config.list.tree) ? (
-            <section className="lp__funnelsection" aria-label="View">
+            <section role="group" className="lp__funnelsection" aria-label="View">
               <div className="t-eyebrow">View</div>
               {viewOptions}
               {config.list.tree ? (
@@ -2818,6 +2884,7 @@ function FilterRow({
     return (
       <div className="lp__filterbar lp__filterbar--merged" ref={barRef}>
         <button
+          ref={triggerRef}
           type="button"
           className={section === 'view' ? 'lp__chip lp__chip--icon lp__more' : 'lp__chip lp__chip--icon lp__funnel'}
           onClick={() => setPicker(open ? null : key)}
@@ -2832,6 +2899,7 @@ function FilterRow({
           ) : (
             <VectorIcon paths={glyph === 'settings' ? SETTINGS_MARK : FILTER_MARK} size={16} />
           )}
+          {showLabel ? <span>Filters</span> : null}
           {changed > 0 ? <span className="lp__chip-count">{changed}</span> : null}
         </button>
         {narrowing(
@@ -2845,6 +2913,7 @@ function FilterRow({
               <div className="lp__filterfoot">
                 <button
                   type="button"
+                  role="menuitem"
                   className="lp__filterclear"
                   data-testid={section === 'view' ? 'list-more-clear-all' : 'filter-clear-all'}
                   disabled={changed === 0}
@@ -2868,9 +2937,10 @@ function FilterRow({
                 </button>
                 <button
                   type="button"
+                  role="menuitem"
                   className="lp__filterdone"
                   data-testid={section === 'view' ? 'list-more-done' : 'filter-done'}
-                  onClick={() => setPicker(null)}
+                  onClick={closePicker}
                 >
                   Done
                 </button>
@@ -5150,9 +5220,12 @@ export function Tile({
   const signalAvatar = signalIsAvatar(signalSpec) && avatar != null && view.shows('avatar');
   const urgent = isUrgent(row);
 
-  /* rowLead="icon": one leading icon replaces the chevron and the status mark. */
+  /* A task leaf only needs its status. Keep the larger kind icon as the
+     disclosure target wherever there are children to open. */
   const leadMode = props.rowLead === 'icon';
-  const leadIcon = (
+  const leadIcon = controlCard && childCount === 0 ? (
+    <MaestroStatusGlyph tone={statusTone} hollow={statusHollow} streaming={streaming} />
+  ) : (
     <ToneKindIcon
       kind={row.kind}
       tone={statusWord ? statusTone : null}

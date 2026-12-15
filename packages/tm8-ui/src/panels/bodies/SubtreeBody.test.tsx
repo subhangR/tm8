@@ -263,6 +263,7 @@ describe('DESCRIPTION — a stance, not a permanent textarea', () => {
 
     fireEvent.click(getByText('Edit'));
     const input = getByTestId('task-description-editor').querySelector('textarea')!;
+    expect(document.activeElement).toBe(input);
     // EDITING IS UNCHANGED — the source, in the same growing field.
     expect((input as HTMLTextAreaElement).value).toBe('## Plan\n\n- one\n- two');
   });
@@ -352,7 +353,7 @@ describe('ACCEPTANCE — the conditions that decide whether the work is done', (
     const section = getByTestId('acceptance-section');
     // The fixture carries four criteria, two of them done. The fold head
     // carries the label and the right-aligned n/m count.
-    expect(section.textContent).toContain('ACCEPTANCE');
+    expect(section.textContent).toContain('Acceptance criteria');
     expect(section.textContent).toContain('2/4');
     expect(section.textContent).toContain('Crash reproduced under fixture data');
     expect(section.textContent).toContain('Reviewed by a human');

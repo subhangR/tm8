@@ -294,7 +294,7 @@ describe('what the runtime answers', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
 
     expect(screen.getByTestId('slack-connected').textContent)
-      .toBe('✓ Connected to Acme · Acme Corp (acme.enterprise.slack.com) as @tm8');
+      .toBe('✓ Connected to Acme · Acme Corp (acme.enterprise.slack.com) as @sadhan');
     /* The result STAYS on screen: the hosts close this dialog in onLinked, so
        handing the connection over here would take the line off the screen in
        the same tick (#1509 review 4). Done is what hands it over. */
@@ -489,7 +489,7 @@ describe('Accounts & secrets with a Slack workspace', () => {
     const t = await openBlock();
     const slack = (await t.client.connections.list()).find((c) => c.provider === 'slack')!;
     expect(screen.getByTestId(`connection-account-${slack.id}`).textContent)
-      .toBe('Connected to Acme · Acme Corp (acme.enterprise.slack.com) as @tm8');
+      .toBe('Connected to Acme · Acme Corp (acme.enterprise.slack.com) as @sadhan');
   });
 
   it('rotates by pasting, and says so in the menu', async () => {

@@ -7,7 +7,7 @@
  * - step 1 lists MY numbers; one not offered here offers first, then is usable
  * - step 2 is the live group list: a conversation already connected in this
  *   space is greyed with where it goes (D20); a read-only group says why and
- *   starts as WhatsApp → tm8 only (D28)
+ *   starts as WhatsApp → sadhan only (D28)
  * - step 3's policy follows §2.2 (chat vs channel); nothing is created before
  *   Create, and widening choices confirm first (§1.5)
  * - step 4 shows the created bridge; Finish hands it back
@@ -89,7 +89,7 @@ describe('the add-bridge wizard', () => {
     expect(port.create).not.toHaveBeenCalled();
     await waitFor(() => expect(within(screen.getByLabelText('Target')).getAllByRole('option').length).toBe(2));
     fireEvent.change(screen.getByLabelText('Target'), { target: { value: chatLaunchPlan.id } });
-    expect((screen.getByLabelText('Only when someone writes @tm8 or replies to tm8') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Only when someone writes @tm8 or replies to sadhan') as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Create bridge' }));
 
     await screen.findByTestId('wizard-step-test');
@@ -107,7 +107,7 @@ describe('the add-bridge wizard', () => {
     expect(created.map((b) => b.title)).toEqual(['Gaming']);
   });
 
-  it('starts a read-only group as WhatsApp → tm8 only and says why', async () => {
+  it('starts a read-only group as WhatsApp → sadhan only and says why', async () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Use Ada · work phone' }));
     const family = await screen.findByRole('option', { name: /Family/ });
@@ -115,7 +115,7 @@ describe('the add-bridge wizard', () => {
     fireEvent.click(family);
     fireEvent.click(screen.getByRole('button', { name: 'Next: where it lands' }));
     await screen.findByTestId('wizard-step-target');
-    expect((screen.getByLabelText('WhatsApp → tm8 only') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('WhatsApp → sadhan only') as HTMLInputElement).checked).toBe(true);
   });
 
   it('a channel target asks only what applies; switching kind re-derives the defaults; widening choices confirm before Create', async () => {
@@ -131,7 +131,7 @@ describe('the add-bridge wizard', () => {
     expect((screen.getByLabelText('Both ways') as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByLabelText(/^💬 Chat/));
     // The chat's own defaults, not the channel's carried over.
-    expect((screen.getByLabelText('Only when someone writes @tm8 or replies to tm8') as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText('Only when someone writes @tm8 or replies to sadhan') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText(/^Answers, and anything posted on the bridge/) as HTMLInputElement).checked).toBe(true);
     await waitFor(() => expect(within(screen.getByLabelText('Target')).getAllByRole('option').length).toBe(2));
     fireEvent.change(screen.getByLabelText('Target'), { target: { value: chatLaunchPlan.id } });
@@ -192,7 +192,8 @@ describe('the add-bridge wizard', () => {
     expect(port.create).toHaveBeenCalledWith(SPACE, expect.objectContaining({ targetId: chatLaunchPlan.id, teammateId: teamMemberForge.id }));
   });
 
-  it('lands in a NEW chat, started as the chosen teammate and model at Create', async () => {
+  it.each(['claude-sonnet-5', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol'])(
+    'lands in a NEW chat with the chosen teammate and model %s at Create', async (model) => {
     const t = wizardPort();
     const startChat = vi.fn(async () => 'ent-chat-new');
     const create = vi.fn(async (spaceId: string, input: Parameters<typeof t.client.create>[1]) =>
@@ -211,12 +212,14 @@ describe('the add-bridge wizard', () => {
     const runsAs = await screen.findByLabelText('Runs as');
     await waitFor(() => expect(within(runsAs).getAllByRole('option')).toHaveLength(2));
     fireEvent.change(runsAs, { target: { value: teamMemberScout.id } });
-    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-sonnet-5' } });
+    const modelPicker = screen.getByLabelText('Model') as HTMLSelectElement;
+    expect(Array.from(modelPicker.options).map((option) => option.value)).toContain(model);
+    fireEvent.change(modelPicker, { target: { value: model } });
     expect(startChat).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Create bridge' }));
     await screen.findByTestId('wizard-step-test');
     expect(startChat).toHaveBeenCalledWith(SPACE, expect.objectContaining({
-      teammateId: teamMemberScout.id, model: 'claude-sonnet-5', title: 'Release 1.4 (WhatsApp)',
+      teammateId: teamMemberScout.id, model, title: 'Release 1.4 (WhatsApp)',
       body: expect.stringContaining('"Release 1.4"'),
     }));
     expect(create).toHaveBeenCalledWith(SPACE, expect.objectContaining({ targetId: 'ent-chat-new' }));
@@ -281,7 +284,7 @@ describe('review #1447 round 1', () => {
     expect((await screen.findByTestId('bridge-link-code')).textContent).toBe('EARLY-123');
   });
 
-  it('confirms direction tm8 → WhatsApp only, and holds Create on a retention out of bounds', async () => {
+  it('confirms direction sadhan → WhatsApp only, and holds Create on a retention out of bounds', async () => {
     const t = wizardPort();
     render(<AddBridgeWizard port={t.port} spaceId={SPACE} onClose={() => {}} onCreated={() => {}} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Use Ada · work phone' }));
@@ -295,9 +298,9 @@ describe('review #1447 round 1', () => {
     expect((screen.getByRole('button', { name: 'Create bridge' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Keep messages for 1 to 3650 days.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Keep messages for days'), { target: { value: '30' } });
-    fireEvent.click(screen.getByLabelText('tm8 → WhatsApp only'));
+    fireEvent.click(screen.getByLabelText('sadhan → WhatsApp only'));
     fireEvent.click(screen.getByRole('button', { name: 'Create bridge' }));
-    expect((await screen.findByTestId('bridge-consequences')).textContent).toContain("Nothing from Gaming will reach tm8");
+    expect((await screen.findByTestId('bridge-consequences')).textContent).toContain("Nothing from Gaming will reach sadhan");
     expect(t.port.create).not.toHaveBeenCalled();
   });
 

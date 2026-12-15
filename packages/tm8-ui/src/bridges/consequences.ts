@@ -35,7 +35,7 @@ export function consequencesOf(view: BridgeView, patch: BridgePatch): string[] {
     out.push(`Everything posted in ${view.target.title} — including agents' working notes — will appear in ${provider}.`);
   }
   if (policy.direction === 'out' && view.policy.direction !== 'out') {
-    out.push(`Nothing from ${group} will reach tm8; you won't see replies.`);
+    out.push(`Nothing from ${group} will reach sadhan; you won't see replies.`);
   }
   /* Thread mode (Slack §1.2): widening is anything that starts MORE sessions.
      off → mention starts one per @mention; → every starts one per message,
@@ -44,11 +44,11 @@ export function consequencesOf(view: BridgeView, patch: BridgePatch): string[] {
     const was = view.policy.threadMode ?? 'off';
     if (policy.threadMode === 'every' && was !== 'every') {
       out.push(
-        `EVERY top-level message in ${group} will start its own session — not only the ones that @mention tm8 — `
+        `EVERY top-level message in ${group} will start its own session — not only the ones that @mention sadhan — `
         + 'each spending from the space\'s credits. This is for a low-traffic intake channel only.',
       );
     } else if (policy.threadMode === 'mention' && was === 'off') {
-      out.push(`Every message in ${group} that @mentions tm8 will start its own session, living in that Slack thread.`);
+      out.push(`Every message in ${group} that @mentions sadhan will start its own session, living in that Slack thread.`);
     }
   }
   if (patch.workerWake === 'all' && view.workers.wake !== 'all') {
@@ -57,7 +57,7 @@ export function consequencesOf(view: BridgeView, patch: BridgePatch): string[] {
   if (patch.retentionDays !== undefined && patch.retentionDays !== null
       && (view.retentionDays === null || patch.retentionDays < view.retentionDays)) {
     out.push(
-      `This deletes messages older than ${plural(patch.retentionDays, 'day', 'days')} from tm8. `
+      `This deletes messages older than ${plural(patch.retentionDays, 'day', 'days')} from sadhan. `
       + `Search and agents will no longer see them. ${provider} keeps its own copy.`,
     );
   }

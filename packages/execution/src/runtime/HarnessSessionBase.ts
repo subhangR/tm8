@@ -1,6 +1,7 @@
 import { harnessFailure } from './HarnessRegistry.js';
 import type {
   AttemptRef,
+  HarnessKind,
   Json,
   HarnessObservation,
   HarnessSession,
@@ -235,7 +236,7 @@ export abstract class HarnessSessionBase implements HarnessSession {
 
 export function validateLaunch(
   input: OpenHarnessInput,
-  harness: 'claude' | 'codex',
+  harness: HarnessKind,
   nodeId: string,
 ): void {
   if (

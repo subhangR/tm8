@@ -281,12 +281,12 @@ export function inboxEmptyNote(
   error: string | null,
   filters: InboxFilters,
 ): string {
-  if (error) return `The inbox read failed — ${error}. Nothing is hidden; this list has no data to show.`;
+  if (error) return `Couldn’t load your notifications. ${error}`;
   if (items == null) return 'Loading your inbox…';
   if (items.length > 0 && filtersActive(filters)) {
     return `${items.length} notification${items.length === 1 ? '' : 's'} loaded, none match this filter. Clear the filter to see them.`;
   }
-  return 'Nothing in your inbox. Mentions, assignments and replies land here as they happen.';
+  return 'Mentions, assignments and replies will appear here.';
 }
 
 // ---------------------------------------------------------------------------
@@ -323,7 +323,7 @@ export const SEND_AGAIN_REASON = {
  * (is there a handler?), so it cannot drift out of sync with the wiring.
  */
 export const ROW_NOT_WIRED_REASON = {
-  cause: 'This row can’t open its entity yet',
+  cause: 'Open the workspace to view linked items.',
   remedy: 'the screen is mounted without an open handler in this build',
 } as const;
 

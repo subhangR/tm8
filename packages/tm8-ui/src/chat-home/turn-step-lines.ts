@@ -82,6 +82,7 @@ export function segmentTurn(projected: readonly ProjectedTurnPart[]): TurnSegmen
 
 /** One tool call as the step list shows it. */
 export interface StepView {
+  position: number;
   seq: number;
   state: ToolStepState;
   words: ToolStepWords;
@@ -102,21 +103,19 @@ export function buildStepViews(
 ): ReadonlyMap<number, StepView> {
   const views = new Map<number, StepView>();
   const signatures = steps.map(signature);
+  const lastSuccess = new Map<string, number>();
+  steps.forEach((part, i) => {
+    const key = signatures[i];
+    if (key && toolStepState(part, true) === 'completed') lastSuccess.set(key, i);
+  });
   steps.forEach((part, index) => {
     const state = toolStepState(part, options.settled || part.seq < options.endSeq);
     const own = signatures[index];
     // FAILS CLOSED: a call whose target cannot be named never claims a retry.
     // "The agent retried" over a different target would hide a real failure.
-    const retried =
-      state === 'error' &&
-      own !== null &&
-      steps.some(
-        (later, j) =>
-          j > index &&
-          signatures[j] === own &&
-          toolStepState(later, true) === 'completed',
-      );
+    const retried = state === 'error' && own != null && (lastSuccess.get(own) ?? -1) > index;
     views.set(part.seq, {
+      position: index + 1,
       seq: part.seq,
       state,
       words: describeToolStep(part.name, part.args, part.result, options.labels),
@@ -172,6 +171,8 @@ export type StepLine =
       state: ToolStepState;
       /** Steps folded into this line. */
       count: number;
+      position: number;
+      members?: readonly StepView[];
       text: string;
       detail: string | null;
     }
@@ -189,7 +190,9 @@ export function buildStepLines(
     const last = group[group.length - 1]!;
     lines.push({
       kind: 'step',
-      key: `s${last.seq}`,
+      key: `s${group[0]!.seq}`,
+      position: group[0]!.position,
+      ...(group.length > 1 ? { members: group } : {}),
       state: 'completed',
       count: group.length,
       text: groupDone(group.map((view) => view.words)),
@@ -237,6 +240,7 @@ function singleLine(view: StepView): StepLine {
     key: `s${view.seq}`,
     state,
     count: 1,
+    position: view.position,
     text,
     detail: state === 'error' ? view.reason : words.detail,
   };
@@ -278,7 +282,7 @@ export function summarizeRun(
       if (receipt.retried?.has(view.seq)) retried += 1;
       else failed += 1;
     }
-    if (view.state === 'running') running = true;
+    if (view.state === 'running') { running = true; continue; }
     if (receipt.drawn?.has(view.seq)) continue;
     const bucket = byCategory.get(view.words.category);
     if (bucket) bucket.push(view.words);

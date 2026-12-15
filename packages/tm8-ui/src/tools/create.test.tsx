@@ -62,7 +62,7 @@ describe('ToolCreateControl', () => {
     expect((screen.getByRole('combobox', { name: 'Runtime' }) as HTMLSelectElement).value).toBe(starter.runtime);
     expect((screen.getByRole('textbox', { name: 'Source' }) as HTMLTextAreaElement).value).toBe(starter.source);
     expect(field('Help (Markdown)').value).toBe(starter.spec.help);
-    expect((screen.getByRole('combobox', { name: 'tm8 API access' }) as HTMLSelectElement).value).toBe(starter.spec.tm8Access);
+    expect((screen.getByRole('combobox', { name: 'sadhan API access' }) as HTMLSelectElement).value).toBe(starter.spec.tm8Access);
     expect(field('Timeout (seconds)').value).toBe(String(starter.spec.timeoutSeconds));
     expect((screen.getByTestId('header-input-when') as HTMLTextAreaElement).value).toBe(starter.whenToUse);
     expect((screen.getByTestId('header-input-summary') as HTMLTextAreaElement).value).toBe(starter.summary);

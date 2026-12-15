@@ -100,6 +100,13 @@ describe('task panel composition', () => {
     render(<EntityDetailPanel detail={detail} reasons={reasons} ctx={ctx} activeTab={activeTab}
       taskGitSection={<div data-testid="git-slot">Git</div>}
       taskAccessSection={taskAccessSectionFor(h.seam, detail)} />);
+    if (activeTab === 'content') {
+      const access = screen.getByRole('button', { name: 'Access' });
+      expect(access.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByTestId('task-access-section')).toBeNull();
+      fireEvent.click(access);
+      expect(access.getAttribute('aria-expanded')).toBe('true');
+    }
     await screen.findByText('Plan · read only (inherited)');
     expect(screen.getAllByTestId('task-access-section')).toHaveLength(1);
     if (activeTab === 'content') expect(screen.getByTestId('git-slot')).toBeTruthy();

@@ -51,6 +51,24 @@ function call(
 const lines = (root: HTMLElement) => within(root).queryAllByTestId('chat-step-line');
 const states = (root: HTMLElement) => lines(root).map((li) => li.dataset.state);
 
+it('opens a mixed Claude, Codex and DeepSeek read group in execution order', () => {
+  const parts = [
+    ...call(0, 'a', 'Read', { file_path: '/repo/first.ts' }, { result: 'ok' }),
+    ...call(3, 'b', 'tm8.repo_read_file', { path: 'dir/second.ts' }, { result: 'ok' }),
+    ...call(6, 'c', 'mcp__tm8__repo_read_file', { path: 'third.ts' }, { result: 'ok' }),
+  ];
+  const view = render(<TurnParts parts={parts} />);
+  const button = view.getByRole('button', { name: 'Read 3 files' });
+  expect(button.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(button);
+  const list = view.getByRole('list', { name: /Read 3 files/i });
+  expect(within(list).getAllByRole('listitem').map(li => li.textContent)).toEqual([
+    'Read first.ts', 'Read second.ts', 'Read third.ts',
+  ]);
+  fireEvent.click(button);
+  expect(list.isConnected).toBe(false);
+});
+
 describe('a running call is visible from its first part (L1 → L3 repro)', () => {
   it('draws a live step line before any result lands', () => {
     /* Before: `TurnParts` returned null for a plain call with no ledger line,

@@ -116,7 +116,7 @@ export function TeamCard(props: StoryBlockProps) {
         </div>
       )}
       <div className="stc-tfoot">
-        <span>modes are tm8’s own:</span>
+        <span>modes are sadhan’s own:</span>
         {MODES.map((m) => (
           <code key={m}>{m}</code>
         ))}

@@ -70,3 +70,24 @@
 @media (forced-colors: active) {
   .fa-attachment { border-color: CanvasText; }
 }
+
+.fa-attachments > li,
+.fa-file,
+.fa-attachment { min-width: 0; max-width: 100%; }
+.fa-attachment__name { min-width: 0; overflow-wrap: anywhere; }
+.fa-attachment__mime { overflow-wrap: anywhere; }
+.fa-file__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.fa-download { color: var(--pn-ink-2); font-size: var(--pn-fs-fine); }
+.fa-file video, .fa-file audio {
+  display: block;
+  width: min(100%, 420px);
+  margin-block-end: 6px;
+  border-radius: var(--pn-r-md);
+}
+.fa-file video { aspect-ratio: 16 / 9; object-fit: contain; background: var(--pn-surface); }
+.fa-file audio { width: min(100%, 320px); }

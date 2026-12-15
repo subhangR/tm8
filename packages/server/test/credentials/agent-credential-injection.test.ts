@@ -96,6 +96,9 @@ describe('DbAgentCredentialHome', () => {
       cursor: ['cursor'],
       kimi: ['claude-code'],
       groq: ['codex'],
+      grok: ['codex'],
+      deepseek: ['deepseek'],
+      antigravity: ['antigravity'],
     });
 
     // THE REVERSE DIRECTION IS NO LONGER ONE-TO-ONE, AND IS DELIBERATELY NOT
@@ -236,6 +239,7 @@ describe('DbAgentCredentialHome', () => {
 
   it.each([
     ['gpt-6-astra', 'openai'],
+    ['grok-4.7', 'grok'],
     ['llama-3.3-70b-versatile', 'groq'],
     // THE SHARP CASE, with BOTH keys connected: an `openai/`-named model that
     // still goes to Groq, because the serving vendor decides and `openai` is
@@ -243,11 +247,11 @@ describe('DbAgentCredentialHome', () => {
     // `moonshotai/kimi-k2-instruct-0905`, was retired by Groq on 2026-04-15.
     ['openai/gpt-oss-120b', 'groq'],
   ] as const)(
-    'with Groq AND OpenAI connected, codex model %s runs on %s',
+    'with Grok, Groq and OpenAI connected, codex model %s runs on %s',
     async (model, expected) => {
       const recorded: RecordedQuery[] = [];
       const home = await resolver(
-        [{ provider: 'groq' }, { provider: 'openai' }],
+        [{ provider: 'groq' }, { provider: 'openai' }, { provider: 'grok' }],
         recorded,
       ).resolve(CLAIMS, { agentTool: 'codex', model });
 

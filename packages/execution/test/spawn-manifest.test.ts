@@ -27,7 +27,7 @@ import {
 } from '../src/spawn/manifest.js';
 import type { SpawnContext, SpawnRequest } from '../src/spawn/types.js';
 import { DEFAULT_PROMPT_VERSION } from '@tm8/prompt';
-import { CODEX_EFFORTS, launchModel } from '@tm8/contract';
+import { CODEX_EFFORTS, CODEX_ULTRA_EFFORTS, launchModel } from '@tm8/contract';
 
 function context(overrides: Partial<SpawnContext['teamMember']> = {}): SpawnContext {
   return {
@@ -53,6 +53,47 @@ function context(overrides: Partial<SpawnContext['teamMember']> = {}): SpawnCont
 }
 
 const base: SpawnRequest = { spaceId: 'space-1', teamMemberId: 'tm-1' };
+
+it('launches DeepSeek through the ACP terminal with the requested model and one briefing', () => {
+  const launch = resolveLaunchConfig({ ...base, model: 'deepseek-v4-pro', reasoningEffort: 'high', accessMode: 'safe' }, context(), {});
+  expect(launch.agentTool).toBe('deepseek');
+  expect(supportsPositionalPrompt(launch, {})).toBe(true);
+  const command = buildAgentCommand(launch, {});
+  expect(command).toContain('deepseek-session.js');
+  expect(command).toContain('"model":"deepseek-v4-pro"');
+  expect(command).toContain('"access":"safe"');
+  expect(withAgentPrompt(command, { system: 'System', task: 'The task' }, launch, {}))
+    .toBe(`${command} 'System\n\nThe task'`);
+});
+
+describe('Antigravity session launch', () => {
+  const launch = (accessMode: NonNullable<SpawnRequest['accessMode']>) => resolveLaunchConfig({
+    ...base, model: 'gemini-4-hydrogen-medium', reasoningEffort: 'xhigh', accessMode,
+  }, context(), {});
+
+  it('routes catalog models to agy and gives its TUI the briefing once', () => {
+    const resolved = launch('safe');
+    expect(resolved.agentTool).toBe('antigravity');
+    expect(agentToolForModel('gemini-2.5-pro')).toBe('gemini');
+    expect(supportsPositionalPrompt(resolved, {})).toBe(true);
+    const command = buildAgentCommand(resolved, {}, { antigravityCwd: '/test/project' });
+    expect(command).toContain("agy '--model' 'gemini-4-hydrogen-xhigh'");
+    expect(command).toContain('"toolPermission":"request-review"');
+    expect(command).toContain('"trustedWorkspaces":["/test/project"]');
+    expect(command).not.toContain('--dangerously-skip-permissions');
+    expect(withAgentPrompt(command, { system: 'System instructions', task: 'The task' }, resolved, {}))
+      .toBe(`${command} --prompt-interactive 'System instructions\n\nThe task'`);
+  });
+
+  it.each([
+    ['auto', "'--sandbox' '--mode' 'auto'"],
+    ['acceptEdits', "'--sandbox' '--mode' 'accept-edits'"],
+    ['plan', "'--sandbox' '--mode' 'plan'"],
+    ['fullAccess', "'--dangerously-skip-permissions'"],
+  ] as const)('maps %s to the vendor permission flags', (mode, flags) => {
+    expect(buildAgentCommand(launch(mode), {})).toContain(flags);
+  });
+});
 
 describe('resolveLaunchConfig', () => {
   it('names the link of the chain that chose the access mode', () => {
@@ -296,11 +337,14 @@ describe('resolveLaunchConfig', () => {
       anthropic: null,
       openai: null,
       gemini: null,
+      antigravity: null,
       hermes: null,
       cursor: null,
       github: null,
       kimi: null,
       groq: null,
+      grok: null,
+      deepseek: null,
     });
 
     expect(resolveLaunchConfig({
@@ -315,11 +359,14 @@ describe('resolveLaunchConfig', () => {
       anthropic: 'node',
       openai: null,
       gemini: 'member',
+      antigravity: null,
       hermes: null,
       cursor: 'node',
       github: 'member',
       kimi: null,
       groq: null,
+      grok: null,
+      deepseek: null,
     });
 
     // A new provider-specific choice overrides only its own legacy/global arm.
@@ -331,11 +378,14 @@ describe('resolveLaunchConfig', () => {
       anthropic: 'node',
       openai: 'node',
       gemini: 'node',
+      antigravity: 'node',
       hermes: 'node',
       cursor: 'node',
       github: 'member',
       kimi: 'node',
       groq: 'node',
+      grok: 'node',
+      deepseek: 'node',
     });
 
     // Existing manifests remain inheritable: their one source fans out only
@@ -349,11 +399,14 @@ describe('resolveLaunchConfig', () => {
       anthropic: 'member',
       openai: 'member',
       gemini: 'member',
+      antigravity: 'member',
       hermes: 'member',
       cursor: 'member',
       github: 'node',
       kimi: 'member',
       groq: 'member',
+      grok: 'member',
+      deepseek: 'member',
     });
   });
 
@@ -604,11 +657,30 @@ describe('buildAgentCommand', () => {
     },
   );
 
-  // GPT-6.1 Terra and GPT-6 Luna reach the terminal by their exact Codex slugs
-  // (the ids `codex debug models` lists on Codex 0.161.0), with the catalog's
-  // own effort stops — never `ultra`, which the catalog does not offer them.
-  it.each(['gpt-6.1-terra', 'gpt-6-luna'] as const)('launches %s in Codex by its exact id', (model) => {
-    expect(launchModel(model)).toMatchObject({ provider: 'openai', agentTool: 'codex', efforts: CODEX_EFFORTS });
+  it.each(['grok-4.7', 'grok-4.6'] as const)('keeps %s on the named Responses provider on launch and resume', model => {
+    const resolved = resolveLaunchConfig({ ...base, reasoningEffort: 'xhigh' }, context({ model, agentTool: 'claude-code' }), {});
+    expect(resolved).toMatchObject({ model, agentTool: 'codex' });
+    const command = buildAgentCommand(resolved, {});
+    for (const invocation of [command, withAgentResume(command, 'instructions', resolved, 'native-id', {})]) {
+      expect(invocation).toContain(`--model '${model}'`);
+      expect(invocation).toContain('model_provider="grok"');
+      expect(invocation).toContain('model_providers.grok.base_url="https://api.x.ai/v1"');
+      expect(invocation).toContain('model_providers.grok.env_key="XAI_API_KEY"');
+      expect(invocation).toContain('model_providers.grok.wire_api="responses"');
+      expect(invocation).toContain('model_providers.grok.requires_openai_auth=false');
+      expect(invocation).toContain('model_providers.grok.supports_websockets=false');
+    }
+    expect(buildAgentCommand({ ...resolved, model: 'gpt-6-astra' }, {})).not.toContain('model_providers.grok');
+    expect(() => buildAgentCommand({ ...resolved, reasoningEffort: 'max' }, {})).toThrow(/does not support reasoning effort/);
+  });
+
+  // A GPT pick overrides an inherited Claude tool and reaches Codex with its
+  // exact id and the catalog's supported effort stops.
+  it.each(['gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-sol'] as const)('launches %s in Codex by its exact id', (model) => {
+    expect(launchModel(model)).toMatchObject({
+      provider: 'openai', agentTool: 'codex',
+      efforts: model === 'gpt-6-sol' ? CODEX_ULTRA_EFFORTS : CODEX_EFFORTS,
+    });
     expect(resolveLaunchConfig({ ...base, reasoningEffort: 'max' }, context({ model, agentTool: 'claude-code' }), {}))
       .toMatchObject({ model, agentTool: 'codex', reasoningEffort: 'max' });
     const command = buildAgentCommand({ ...launch, agentTool: 'codex', model, reasoningEffort: 'xhigh' }, {});

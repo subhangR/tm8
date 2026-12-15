@@ -212,7 +212,7 @@ export function SlackTokensDialog({
         ) : (<>
         <ol className="brg-dialog__list">
           <li>
-            At api.slack.com/apps, choose <em>Create New App → From a manifest</em> and paste tm8's manifest
+            At api.slack.com/apps, choose <em>Create New App → From a manifest</em> and paste sadhan's manifest
             (on Enterprise Grid, pick the org; an org admin approves the app and chooses its workspaces).
           </li>
           <li>Copy the two tokens below out of that app.</li>
@@ -290,7 +290,7 @@ export function SlackTokensDialog({
           ) : null}
 
           <p className="brg-hint">
-            tm8 checks the tokens with Slack (<code>auth.test</code>) and seals them where the runtime runs. They are
+            sadhan checks the tokens with Slack (<code>auth.test</code>) and seals them where the runtime runs. They are
             never stored by the server, never shown again and never logged — rotating them means pasting new ones here.
           </p>
 

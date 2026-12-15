@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { PG_PIN } from './vendor-pg.mjs';
 
 const DESKTOP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const APP = process.argv[2] ?? join(DESKTOP_ROOT, 'release', 'mac-arm64', 'tm8.app');
+const APP = process.argv[2] ?? join(DESKTOP_ROOT, 'release', 'mac-arm64', 'sadhan.app');
 
 const failures = [];
 const checks = [];
@@ -95,17 +95,17 @@ function main() {
   check('packages/cli/dist is unpacked from the ASAR', existsSync(cliDir), cliDir);
   check('cli entry is present', existsSync(join(cliDir, 'index.js')));
 
-  const tm8 = join(cliDir, 'tm8');
-  // `existsSync` follows symlinks, so this is already a dangling-link check.
-  check('the `tm8` bin resolves (not a dangling symlink)', existsSync(tm8));
-  if (existsSync(tm8)) {
-    const probe = spawnSync(process.execPath, [tm8, '--version'], {
+  for (const name of ['sadhan', 'tm8']) {
+    const bin = join(cliDir, name);
+    check(`the ${name} bin resolves`, existsSync(bin));
+    if (!existsSync(bin)) continue;
+    const probe = spawnSync(process.execPath, [bin, '--version'], {
       encoding: 'utf8',
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       timeout: 30_000,
     });
     check(
-      'the packaged `tm8` actually EXECUTES',
+      `the packaged ${name} executes`,
       probe.status === 0,
       probe.status === 0 ? undefined : `exit ${probe.status}: ${(probe.stderr || '').trim().slice(0, 200)}`,
     );

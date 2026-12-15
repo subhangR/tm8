@@ -99,7 +99,7 @@ async function jsonData<T>(url: string, init?: RequestInit): Promise<T> {
     | { data?: unknown; error?: { message?: string } }
     | undefined;
   if (!response.ok) {
-    throw new Error(body?.error?.message ?? `tm8 returned HTTP ${response.status}`);
+    throw new Error(body?.error?.message ?? `sadhan returned HTTP ${response.status}`);
   }
   return body?.data as T;
 }
@@ -151,7 +151,7 @@ export function useServerRegistry(): ServerRegistryState {
     try {
       const raw = await jsonData<unknown>('/v2/server-connections');
       const parsed = ServerConnectionSchema.array().safeParse(raw);
-      if (!parsed.success) throw new Error('local tm8 returned invalid Server connection data');
+      if (!parsed.success) throw new Error('local sadhan returned invalid Server connection data');
       const next = [LOCAL_SERVER, ...parsed.data.map(toUiServer)];
       setServers(next);
       if (!next.some((server) => server.id === activeId)) {
@@ -222,7 +222,7 @@ export function useServerRegistry(): ServerRegistryState {
       createdAt: server.createdAt,
       updatedAt: server.updatedAt,
     });
-    if (!parsed.success) throw new Error('local tm8 returned an invalid Server connection');
+    if (!parsed.success) throw new Error('local sadhan returned an invalid Server connection');
     const added = toUiServer(parsed.data);
     setServers((current) => [...current.filter((server) => server.id !== added.id), added]);
     setActiveId(added.id);

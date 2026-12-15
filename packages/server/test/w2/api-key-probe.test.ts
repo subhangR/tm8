@@ -18,25 +18,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { API_KEY_FILENAME, API_KEY_PROVIDER_VERIFY_URL } from '@tm8/execution';
+import { API_KEY_FILENAME, API_KEY_PROVIDER_VERIFY_URL, type ApiKeyCredentialProvider } from '@tm8/execution';
 import type { CredentialBinaryResolver } from '../../src/facade/services/w2/credential-probe.js';
 import { runCredentialProbe } from '../../src/facade/services/w2/credential-probe.js';
 
 /** The harness binary is `node`; this suite is not testing PATH resolution. */
 const BINARY_PRESENT: CredentialBinaryResolver = ({ binary }) => `/test/bin/${binary}`;
 
-function homeWith(key: string | null): string {
+function homeWith(key: string | null, provider: ApiKeyCredentialProvider = 'kimi'): string {
   const home = mkdtempSync(join(tmpdir(), 'tm8-apikey-probe-'));
   if (key !== null) {
-    mkdirSync(join(home, 'kimi'), { recursive: true, mode: 0o700 });
-    writeFileSync(join(home, 'kimi', API_KEY_FILENAME), key, { mode: 0o600 });
+    mkdirSync(join(home, provider), { recursive: true, mode: 0o700 });
+    writeFileSync(join(home, provider, API_KEY_FILENAME), key, { mode: 0o600 });
   }
   return home;
 }
 
-function probe(home: string) {
+function probe(home: string, provider: ApiKeyCredentialProvider = 'kimi') {
   return runCredentialProbe({
-    provider: 'kimi',
+    provider,
     env: { HOME: home, PATH: '/usr/bin:/bin' },
     cwd: home,
     resolveBinary: BINARY_PRESENT,
@@ -69,6 +69,26 @@ afterEach(() => {
 });
 
 describe('the API-key probe', () => {
+  it.each([200, 401, 403])('checks the personal DeepSeek key and interprets HTTP %s', async status => {
+    const calls = stubFetch(new Response('{"data":[]}', { status }));
+    const result = await probe(homeWith('test-deepseek-key\n', 'deepseek'), 'deepseek');
+    expect(result).toMatchObject({ provider: 'deepseek', connected: status === 200, authMethod: status === 200 ? 'api_key' : null });
+    expect(calls).toEqual([{
+      url: 'https://api.deepseek.com/models', headers: { Authorization: 'Bearer test-deepseek-key', Accept: 'application/json' },
+    }]);
+  });
+
+  it.each([200, 401, 403])('probes Grok at xAI’s model endpoint and interprets HTTP %s', async status => {
+    const calls = stubFetch(new Response('{"data":[]}', { status }));
+    const home = homeWith('xai-test-key\n', 'grok');
+    const result = await probe(home, 'grok');
+    expect(result).toMatchObject({ provider: 'grok', connected: status === 200, authMethod: status === 200 ? 'api_key' : null });
+    expect(calls).toEqual([{
+      url: 'https://api.x.ai/v1/models', headers: { Authorization: 'Bearer xai-test-key', Accept: 'application/json' },
+    }]);
+    expect(await probe(home)).toMatchObject({ provider: 'kimi', connected: false });
+    expect(calls).toHaveLength(1);
+  });
   it('asks the vendor with the stored key, and reports a 200 as connected', async () => {
     const calls = stubFetch(new Response('{"data":[]}', { status: 200 }));
     const result = await probe(homeWith('sk-real-key-value\n'));

@@ -158,7 +158,7 @@ export const WORKTREE_HELP: KindHelpModule = {
     opening: (
       <>
         <p>
-          A worktree is a lane. When a session is spawned with <code>--workdir worktree</code>, tm8 gives it a
+          A worktree is a lane. When a session is spawned with <code>--workdir worktree</code>, sadhan gives it a
           private Git checkout of the project on a fresh branch named <code>tm8/&lt;worktree-id&gt;</code>. The
           session edits, stages and commits there. Your own tree, and every other lane, stays exactly as it was.
         </p>
@@ -194,7 +194,7 @@ export const WORKTREE_HELP: KindHelpModule = {
             A live session holds a lease on its checkout, and a leased worktree cannot be handed to a second
             session. That reuse is refused outright rather than queued. Paths are unique and branches are unique
             per project, so a collision is an error, never a quiet share of someone else&apos;s files. When lanes
-            touch the same files anyway, <code>tm8 project contention</code> names the overlap before the merge
+            touch the same files anyway, <code>sadhan project contention</code> names the overlap before the merge
             does.
           </p>
         ),
@@ -261,65 +261,65 @@ export const WORKTREE_HELP: KindHelpModule = {
         title: 'Cut a lane',
         narrative: (
           <p>
-            <code>tm8 session spawn</code> with the worktree workdir resolves the base, checks out the lane and
-            files the session into it through an <code>in_worktree</code> edge. <code>tm8 worktree status</code>{' '}
+            <code>sadhan session spawn</code> with the worktree workdir resolves the base, checks out the lane and
+            files the session into it through an <code>in_worktree</code> edge. <code>sadhan worktree status</code>{' '}
             then shows the ref beside the commit it resolved to, and the path on disk.
           </p>
         ),
         commands: ['session spawn', 'worktree status', 'worktree list'],
         demo: [
           '# one session, one checkout, one pinned base',
-          'tm8 session spawn --teammate <team-member-id> --task <task-id> --workdir worktree --base-ref origin/main',
-          'tm8 worktree list --status active',
-          'tm8 worktree status <worktree-id>',
+          'sadhan session spawn --teammate <team-member-id> --task <task-id> --workdir worktree --base-ref origin/main',
+          'sadhan worktree list --status active',
+          'sadhan worktree status <worktree-id>',
         ],
       },
       {
         title: 'Read first, then commit',
         narrative: (
           <p>
-            With no paths, <code>tm8 worktree stage</code> only lists what changed and stages nothing. Name the
-            paths you mean, then <code>tm8 worktree commit</code> commits exactly the index. An empty index is a
+            With no paths, <code>sadhan worktree stage</code> only lists what changed and stages nothing. Name the
+            paths you mean, then <code>sadhan worktree commit</code> commits exactly the index. An empty index is a
             refusal, never an empty commit.
           </p>
         ),
         commands: ['worktree stage', 'worktree commit'],
         demo: [
-          'tm8 worktree stage <session-id>',
-          'tm8 worktree stage <session-id> src/a.ts',
-          "tm8 worktree commit <session-id> --message 'feat: …'",
+          'sadhan worktree stage <session-id>',
+          'sadhan worktree stage <session-id> src/a.ts',
+          "sadhan worktree commit <session-id> --message 'feat: …'",
         ],
       },
       {
         title: 'Stay current without leaving',
         narrative: (
           <p>
-            Other lanes move. <code>tm8 project contention</code> shows where active lanes touch the same paths.
-            <code> tm8 worktree merge</code> and <code>tm8 worktree cherry-pick</code> only ever bring work into the
+            Other lanes move. <code>sadhan project contention</code> shows where active lanes touch the same paths.
+            <code> sadhan worktree merge</code> and <code>sadhan worktree cherry-pick</code> only ever bring work into the
             lane; a conflict aborts, is verified clean, and lands as a message and an attention signal on the owning
-            task. <code>tm8 worktree stash</code> keeps unfinished edits aside per lane.
+            task. <code>sadhan worktree stash</code> keeps unfinished edits aside per lane.
           </p>
         ),
         commands: ['project contention', 'worktree merge', 'worktree cherry-pick', 'worktree stash'],
         demo: [
           '# who else is in these files',
-          'tm8 project contention <project-resource-id>',
-          'tm8 worktree merge <session-id> --from main',
+          'sadhan project contention <project-resource-id>',
+          'sadhan worktree merge <session-id> --from main',
         ],
       },
       {
         title: 'Record the ending',
         narrative: (
           <p>
-            The status is the one field a worktree lets you change, through <code>tm8 entity update</code> with a
+            The status is the one field a worktree lets you change, through <code>sadhan entity update</code> with a
             version guard. Merged and abandoned are each final for the story; deleted is final for the record.
           </p>
         ),
         commands: ['entity update', 'worktree list'],
         demo: [
           '# nothing infers a merge; you record it',
-          'tm8 entity update <worktree-id> --expect-version <n> --content \'{"status":"merged"}\'',
-          'tm8 worktree list --status merged',
+          'sadhan entity update <worktree-id> --expect-version <n> --content \'{"status":"merged"}\'',
+          'sadhan worktree list --status merged',
         ],
       },
     ],
@@ -330,7 +330,7 @@ export const WORKTREE_HELP: KindHelpModule = {
       <p>
         Every piece of work in a lane reaches it through one edge. Sessions, tasks, commits and pull requests can each
         be filed <code>in_worktree</code>, and several sessions may read one lane. Start from the session: its newest{' '}
-        <code>in_worktree</code> edge is how tm8 finds the checkout to read status, diff or commit.
+        <code>in_worktree</code> edge is how sadhan finds the checkout to read status, diff or commit.
       </p>
     ),
     notes: {

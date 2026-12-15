@@ -27,7 +27,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PtyHostService } from '../src/pty/PtyHostService.js';
 import { SpawnService } from '../src/spawn/SpawnService.js';
@@ -568,6 +568,9 @@ describe('SpawnService injects the resolved credential home into a real spawn', 
       github: 'node',
       kimi: 'node',
       groq: 'node',
+      grok: 'node',
+      deepseek: 'node',
+      antigravity: 'node',
     });
   }, 30000);
 
@@ -599,6 +602,9 @@ describe('SpawnService injects the resolved credential home into a real spawn', 
       github: 'member',
       kimi: 'member',
       groq: 'member',
+      grok: 'member',
+      deepseek: 'member',
+      antigravity: 'member',
     });
   }, 30000);
 
@@ -670,6 +676,22 @@ describe('SpawnService injects the resolved credential home into a real spawn', 
     expect(result.envVarNames).toContain('CLAUDE_CONFIG_DIR');
   }, 30000);
 
+  it('routes a Grok session to the authorizing member’s Codex home and xAI key', async () => {
+    const resolve = vi.fn(async () => ({
+      provider: 'grok' as const,
+      homeDir: `${dataDir}/credentials/${AUTH.identityId}`,
+      configDir: `${dataDir}/credentials/${AUTH.identityId}/grok`,
+      apiKey: 'xai-test-member-key',
+    }));
+    const result = await serviceWith({ resolve }).spawn(AUTH, {
+      spaceId: SPACE_ID, teamMemberId: MEMBER_ID, model: 'grok-4.7',
+    });
+    expect(resolve).toHaveBeenCalledExactlyOnceWith(AUTH, { agentTool: 'codex', model: 'grok-4.7' });
+    expect(result.envVarNames).toEqual(expect.arrayContaining(['XAI_API_KEY', 'CODEX_HOME']));
+    expect(result.envVarNames).not.toContain('OPENAI_API_KEY');
+    expect(JSON.stringify(graph.manifests)).not.toContain('xai-test-member-key');
+  }, 30000);
+
   it.each([null, 'member', 'node'] as const)(
     'a Kimi model with no Kimi key connected is refused, naming the key (source %s)',
     async (credentialSource) => {
@@ -687,7 +709,9 @@ describe('SpawnService injects the resolved credential home into a real spawn', 
         code: 'conflict',
         detail: { agentTool: 'claude-code', model: KIMI_MODEL, provider: 'kimi' },
       });
-      await expect(spawn).rejects.toThrow(/no Kimi \(Moonshot AI\) key is connected/);
+      await expect(spawn).rejects.toThrow(credentialSource === 'node'
+        ? /credentialSources.anthropic 'node' cannot serve it/
+        : /no Kimi \(Moonshot AI\) key is connected/);
       // Nothing was launched on some other vendor's account instead.
       expect(graph.manifests).toHaveLength(0);
     },
@@ -754,6 +778,9 @@ describe('SpawnService injects the resolved credential home into a real spawn', 
       github: null,
       kimi: null,
       groq: null,
+      grok: null,
+      deepseek: null,
+      antigravity: null,
     });
   }, 30000);
 });

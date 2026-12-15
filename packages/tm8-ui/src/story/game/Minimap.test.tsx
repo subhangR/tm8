@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STORY_FIXTURE } from '../fixture';
 import { createControl } from './control';
 import { Minimap } from './Minimap';
-import { MINIMAP_SIZE, minimapModel } from './minimap';
+import { MINIMAP_SIZE, minimapModel } from './minimap-model';
 import { readPalette } from './palette';
 import { storyGameStore } from './store';
 import { buildWorld } from './world';

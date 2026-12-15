@@ -282,7 +282,7 @@ function Accounts({ load }: { load: () => Promise<NodeAccountListView> }) {
     <SectionFrame title="Accounts">
       <p>
         Accounts registered on this node. To provision an account, use{' '}
-        <code>tm8 auth signup</code> from a node-admin CLI session, then invite
+        <code>sadhan auth signup</code> from a node-admin CLI session, then invite
         the person to a space.
       </p>
       {error ? (
@@ -329,8 +329,9 @@ function Configuration({ load }: { load: () => Promise<SpaceConfigsView> }) {
             },
             { title: 'Code constants', knobs: value.code },
           ].map(({ title, knobs }) => (
-            <section key={title}>
-              <h3>{title}</h3>
+            <details className="node-admin__part" key={title} open={knobs.length > 0 && title === 'Code constants'}>
+              <summary>{title} ({knobs.length})</summary>
+              {!knobs.length && <p>No settings available.</p>}
               <ul className="node-admin__list">
                 {knobs.map((knob) => (
                   <li key={knob.name}>
@@ -351,7 +352,7 @@ function Configuration({ load }: { load: () => Promise<SpaceConfigsView> }) {
                   </li>
                 ))}
               </ul>
-            </section>
+            </details>
           ))}
         </>
       )}

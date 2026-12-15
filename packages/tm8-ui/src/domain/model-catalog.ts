@@ -27,7 +27,7 @@ import { LAUNCH_MODEL_CATALOG, type LaunchModelCatalogEntry, type LaunchModelEff
 
 /** The tools this UI knows how to launch. Free strings on the wire; a closed
     set here, because the launcher builds a different CLI invocation per tool. */
-export const KNOWN_AGENT_TOOLS = ['claude-code', 'codex'] as const;
+export const KNOWN_AGENT_TOOLS = ['claude-code', 'codex', 'antigravity', 'deepseek'] as const;
 export type KnownAgentTool = (typeof KNOWN_AGENT_TOOLS)[number];
 
 export interface CatalogModel {
@@ -94,7 +94,11 @@ function readDelta(nodeKey: string): CatalogDelta {
       custom: Array.isArray(parsed?.custom)
         ? parsed.custom.filter(
             (c): c is CustomModel =>
-              !!c && typeof c.model === 'string' && c.model.trim() !== '' && typeof c.label === 'string',
+              !!c && typeof c.model === 'string' && c.model.trim() !== '' && typeof c.label === 'string'
+              // A release can promote a browser-added model into the shared
+              // catalog. Use its routing/effort metadata and let edits, hide,
+              // and reset operate on the built-in instead of an obsolete copy.
+              && !LAUNCH_MODEL_CATALOG.some((entry) => entry.model === c.model),
           )
         : [],
       overrides:

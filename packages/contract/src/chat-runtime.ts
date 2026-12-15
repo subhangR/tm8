@@ -1,8 +1,13 @@
 import type { ChatCredentialSelection, EntityId } from './contract.js';
-import { launchModel, type LaunchModelEffort } from './launch-models.js';
+import { storedLaunchModel, type LaunchModelEffort } from './launch-models.js';
 
 /** Credential provider differs from the catalog's inference vendor for Kimi. */
-export type ChatCredentialProvider = 'anthropic' | 'openai' | 'kimi' | 'groq';
+export type ChatCredentialProvider = 'anthropic' | 'openai' | 'kimi' | 'groq' | 'grok' | 'antigravity' | 'deepseek';
+
+/** These providers both support the full member, space and node source ladder. */
+function usesSharedDefault(provider: ChatCredentialProvider): boolean {
+  return provider === 'anthropic' || provider === 'openai';
+}
 
 export interface ChatCredentialIntent {
   defaultChoice: Pick<ChatCredentialSelection, 'source'>;
@@ -10,7 +15,7 @@ export interface ChatCredentialIntent {
 }
 
 export function chatCredentialProviderForModel(model: string): ChatCredentialProvider | null {
-  const entry = launchModel(model);
+  const entry = storedLaunchModel(model);
   if (!entry) return null;
   return entry.provider === 'moonshot' ? 'kimi' : entry.provider;
 }
@@ -19,7 +24,7 @@ export function chatCredentialProviderForModel(model: string): ChatCredentialPro
 export function chatCredentialChoice(
   intent: ChatCredentialIntent, provider: ChatCredentialProvider,
 ): ChatCredentialSelection {
-  return intent.byProvider[provider] ?? intent.defaultChoice;
+  return intent.byProvider[provider] ?? (usesSharedDefault(provider) ? intent.defaultChoice : { source: 'auto' });
 }
 
 export function withChatCredentialChoice(
@@ -28,7 +33,7 @@ export function withChatCredentialChoice(
 ): ChatCredentialIntent {
   const byProvider = { ...intent.byProvider };
   byProvider[provider] = { ...choice };
-  if (choice.credentialId) {
+  if (choice.credentialId || !usesSharedDefault(provider)) {
     return { defaultChoice: { ...intent.defaultChoice }, byProvider };
   }
   return { defaultChoice: { source: choice.source }, byProvider };

@@ -55,6 +55,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
   const [options, setOptions] = useState<ChatDefaultsOptions | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
   const [refusals, setRefusals] = useState<Record<string, string>>({});
+  const [filter, setFilter] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
   /** Phone only: the kind whose sheet is open. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -84,9 +85,8 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
     <div className="set-chatdef__scope" data-testid="chat-defaults-scope">
       <span className="set-chatdef__scope-head">Shared with the whole space</span>
       <p className="set-chatdef__scope-body">
-        These defaults are stored on the server for EVERY MEMBER of this space. When anyone opens
-        Chat on an entity, its kind&rsquo;s teammate and model are used; if a kind has both, the chat
-        opens straight into the composer. Only owners and admins can change them.
+        Choose a teammate and model to open new chats directly in the composer for every member.
+        Only owners and admins can change these defaults.
       </p>
     </div>
   );
@@ -123,6 +123,21 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
 
   const teammateLabel = new Map(options.teammates.map((t) => [t.id, t.label]));
   const modelLabel = new Map(models.map((m) => [m.model, m.label]));
+  const query = filter.trim().toLowerCase();
+  const kinds = options.kinds.filter(row => row.label.toLowerCase().includes(query));
+  const search = (
+    <div className="set-chatdef__filter">
+      <input type="search" value={filter} placeholder="Find a kind" aria-label="Find a kind"
+        onChange={event => setFilter(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && filter) {
+            event.stopPropagation();
+            setFilter('');
+          }
+        }} />
+      <span role="status">{kinds.length === 0 ? 'No matches' : `${kinds.length} of ${options.kinds.length}`}</span>
+    </div>
+  );
 
   const write = async (kind: string, next: ChatDefault): Promise<boolean> => {
     const entry: ChatDefault = {
@@ -147,8 +162,9 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
     return (
       <SectionFrame title={heading}>
         {scope}
+        {search}
         <ul className="set-chatdef__rows" data-testid="chat-defaults-rows">
-          {options.kinds.map((row) => {
+          {kinds.map((row) => {
             const current = defaults[row.kind] ?? {};
             const teammate = current.teammateId
               ? teammateLabel.get(current.teammateId) ?? null
@@ -215,6 +231,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
   return (
     <SectionFrame title={heading}>
       {scope}
+      {search}
       <table className="set-chatdef__table" data-testid="chat-defaults-table">
         <thead>
           <tr>
@@ -224,7 +241,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
           </tr>
         </thead>
         <tbody>
-          {options.kinds.map((row) => {
+          {kinds.map((row) => {
             const current = defaults[row.kind] ?? {};
             const staleTeammate = current.teammateId && !teammateLabel.has(current.teammateId) ? current.teammateId : null;
             const staleModel = current.model && !modelLabel.has(current.model) ? current.model : null;
@@ -232,6 +249,9 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
             return (
               <tr key={row.kind} data-testid={`chat-default-row-${row.kind}`} data-complete={current.teammateId && current.model ? 'true' : 'false'}>
                 <th scope="row" className="set-chatdef__kind">
+                  <span className="set-chatdef__mark" aria-hidden>
+                    <KindIcon kind={row.kind} size={15} />
+                  </span>
                   {row.label}
                   {row.custom ? <span className="set-chatdef__custom">custom</span> : null}
                 </th>
@@ -242,7 +262,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
                     disabled={busy}
                     onChange={(e) => void write(row.kind, { ...current, teammateId: e.target.value || undefined })}
                   >
-                    <option value={NONE}>— none —</option>
+                    <option value={NONE}>None</option>
                     {staleTeammate ? <option value={staleTeammate}>{`${staleTeammate} (no longer in this space)`}</option> : null}
                     {options.teammates.map((t) => (
                       <option key={t.id} value={t.id}>{t.label}</option>
@@ -256,7 +276,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
                     disabled={busy}
                     onChange={(e) => void write(row.kind, { ...current, model: e.target.value || undefined })}
                   >
-                    <option value={NONE}>— none —</option>
+                    <option value={NONE}>None</option>
                     {staleModel ? <option value={staleModel}>{`${staleModel} (no longer offered)`}</option> : null}
                     {models.map((m) => (
                       <option key={m.model} value={m.model}>{m.label}</option>

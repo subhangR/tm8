@@ -132,13 +132,65 @@ const CONTAINER = phrase('container', 'Working in a container', 'Worked in a con
 const FORM = phrase('form', 'Creating a form', 'Created a form', (n) => `Created ${n} forms`);
 const PRESENTATION = phrase('present', 'Preparing a presentation', 'Prepared a presentation', (n) => `Prepared ${n} presentations`);
 const OVERVIEW = phrase('overview', 'Reading the space overview', 'Read the space overview', (n) => `Read the space overview ${n} times`);
-const GUIDE = phrase('guide', 'Looking up what tm8 can do', 'Looked up what tm8 can do', (n) => `Looked up what tm8 can do ${n} times`);
+const GUIDE = phrase('guide', 'Looking up what sadhan can do', 'Looked up what sadhan can do', (n) => `Looked up what sadhan can do ${n} times`);
+const DELEGATE = phrase('delegate', 'Asking an agent for help', 'Asked an agent for help', n => `Delegated ${n} tasks`);
+const WAIT = phrase('wait', 'Waiting for an agent', 'Waited for an agent', n => `Waited for agents ${n} times`);
+const IMAGE = phrase('image', 'Generating an image', 'Generated an image', n => `Generated ${n} images`);
+const VIEW_IMAGE = phrase('view-image', 'Viewing an image', 'Viewed an image', n => `Viewed ${n} images`);
+const LIST_FILES = phrase('list-files', 'Listing files', 'Listed files', n => `Listed files ${n} times`);
 /** D6: anything unclassified. Never the tool's name. */
 const OTHER = phrase('other', 'Working', 'Did a step', (n) => `Did ${n} steps`);
 
 /** Direct tools, by BARE name (`mcp__tm8__` stripped). Provider built-ins and
  *  the tm8 direct set both land here; their names do carry their verb. */
 const TOOL_PHRASES: Readonly<Record<string, Phrase>> = {
+  bash: COMMAND,
+  read: FILE_READ,
+  write: FILE_EDIT,
+  edit: FILE_EDIT,
+  grep: CODE_SEARCH,
+  glob: CODE_SEARCH,
+  todo_write: PLAN,
+  skill: SKILL,
+  run_command: COMMAND,
+  view_file: FILE_READ,
+  write_to_file: FILE_EDIT,
+  replace_file_content: FILE_EDIT,
+  multi_replace_file_content: FILE_EDIT,
+  list_dir: LIST_FILES,
+  find_by_name: CODE_SEARCH,
+  grep_search: CODE_SEARCH,
+  search_web: WEB_SEARCH,
+  generate_image: IMAGE,
+  commandExecution: COMMAND,
+  exec_command: COMMAND,
+  shell_command: COMMAND,
+  write_stdin: phrase('input', 'Checking a running command', 'Checked a running command', n => `Checked ${n} commands`),
+  fileChange: FILE_EDIT,
+  apply_patch: FILE_EDIT,
+  read_file: FILE_READ,
+  list_files: LIST_FILES,
+  search_files: CODE_SEARCH,
+  webSearch: WEB_SEARCH,
+  imageGeneration: IMAGE,
+  imagegen: IMAGE,
+  imageView: VIEW_IMAGE,
+  view_image: VIEW_IMAGE,
+  file_create: phrase('file-create', 'Saving a file', 'Saved a file', n => `Saved ${n} files`),
+  update_plan: PLAN,
+  plan: PLAN,
+  TaskCreate: PLAN,
+  TaskUpdate: PLAN,
+  TaskList: phrase('tasks', 'Checking tasks', 'Checked tasks', n => `Checked tasks ${n} times`),
+  Agent: DELEGATE,
+  Task: DELEGATE,
+  spawn_agent: DELEGATE,
+  collabAgentToolCall: DELEGATE,
+  wait_agent: WAIT,
+  TaskOutput: WAIT,
+  SendMessage: SESSION_MESSAGE,
+  send_message: SESSION_MESSAGE,
+  ToolSearch: phrase('tools', 'Finding a tool', 'Looked up a tool', n => `Looked up ${n} tools`),
   Read: FILE_READ,
   repo_read_file: FILE_READ,
   Glob: CODE_SEARCH,
@@ -214,14 +266,49 @@ export function describeToolStep(
     const id = str(a?.docId);
     return editWords(str(a?.title) ?? (id ? labels?.get(id)?.title : undefined) ?? titleIn(result) ?? null, 'doc');
   }
-  const known = TOOL_PHRASES[bare];
+  if (bare === 'collabAgentToolCall') {
+    if (a?.tool === 'wait') return { ...WAIT, detail: null };
+    if (a?.tool === 'sendInput') return { ...SESSION_MESSAGE, detail: null };
+    if (a?.tool === 'closeAgent') return { ...SESSION_STOP, detail: null };
+  }
+  if (bare === 'webSearch') {
+    const action = record(a?.action);
+    if (action?.type === 'openPage' || action?.type === 'findInPage') {
+      return { ...WEB_FETCH, detail: directDetail(WEB_FETCH, action) };
+    }
+  }
+  if (bare === 'fileChange' && Array.isArray(a?.changes) && a.changes.length > 1) {
+    return { ...FILE_EDIT, done: FILE_EDIT.counted(a.changes.length), detail: null };
+  }
+  let known = Object.hasOwn(TOOL_PHRASES, bare) ? TOOL_PHRASES[bare] : undefined;
+  if (known === COMMAND) {
+    if (a?.action === 'read') known = FILE_READ;
+    if (a?.action === 'search') known = CODE_SEARCH;
+    if (a?.action === 'listFiles') known = LIST_FILES;
+  }
   if (known === FILE_READ || known === FILE_EDIT) {
     // D6: the basename rides in the settled words — `Read TurnParts.tsx`.
-    const file = basename(str(a?.file_path) ?? str(a?.path) ?? str(a?.notebook_path));
+    const change = Array.isArray(a?.changes) ? record(a.changes[0]) : null;
+    const file = basename(str(a?.file_path) ?? str(a?.path) ?? str(a?.notebook_path) ?? str(change?.path));
     const verb = known === FILE_READ ? 'Read' : 'Edited';
     return { ...known, done: file ? `${verb} ${file}` : known.done, detail: null };
   }
   if (known) return { ...known, detail: directDetail(known, args) };
+  // A connector's registered name can describe a common action. Only say
+  // words from this vocabulary. Never expose raw tool IDs or call payloads.
+  if (bare !== name) {
+    const [, verb, subject] = /^(search|list|get|read|send|create|update)_(messages?|emails?|events?|files?|documents?|issues?|pull_requests?|threads?|channels?)$/.exec(bare) ?? [];
+    if (verb && subject) {
+      const verbs: Record<string, [string, string]> = {
+        search: ['Searching', 'Searched'], list: ['Listing', 'Listed'], get: ['Getting', 'Got'],
+        read: ['Reading', 'Read'], send: ['Sending', 'Sent'], create: ['Creating', 'Created'], update: ['Updating', 'Updated'],
+      };
+      const [present, past] = verbs[verb]!;
+      const noun = subject.replace('_', ' ');
+      const object = noun.endsWith('s') ? noun : (/^[aeiou]/.test(noun) ? 'an ' : 'a ') + noun;
+      return { ...OTHER, category: 'connector', active: present + ' ' + object, done: past + ' ' + object, detail: null };
+    }
+  }
   return { ...OTHER, detail: null };
 }
 
@@ -470,6 +557,7 @@ function directDetail(known: Phrase, args: unknown): string | null {
   switch (known) {
     case CODE_SEARCH:
       return quoted(clipOrNull(str(a.pattern) ?? str(a.query), 48));
+    case DELEGATE:
     case COMMAND:
       // The agent's OWN one-line description of the command. Never the
       // command itself: a shell line can carry a token, and it is a payload.

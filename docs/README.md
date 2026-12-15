@@ -1,24 +1,24 @@
-# tm8 documentation
+# sadhan documentation
 
 Every document lives under one of the ten sections below. Each section has its own
 `README.md` that says what is in it and which file is the one to read first.
 
-**New here, with tm8 running and no idea what to do?** Start at
+**New here, with sadhan running and no idea what to do?** Start at
 [`GETTING-STARTED.md`](GETTING-STARTED.md) — the first hour, end to end. Nothing
-below is a substitute for it; this map is written for people building tm8, not
+below is a substitute for it; this map is written for people building sadhan, not
 using it.
 
-**If you are building tm8, read one thing:** `architecture/01-LAWS.md`. Everything else is downstream of it.
+**If you are building sadhan, read one thing:** `architecture/01-LAWS.md`. Everything else is downstream of it.
 
 | Section | What lives here | Start with |
 |---|---|---|
-| [`architecture/`](architecture/) | What tm8 is, the laws it obeys, the domain vocabulary, the decision log | [`01-LAWS.md`](architecture/01-LAWS.md) |
+| [`architecture/`](architecture/) | What sadhan is, the laws it obeys, the domain vocabulary, the decision log | [`01-LAWS.md`](architecture/01-LAWS.md) |
 | [`api-and-cli/`](api-and-cli/) | The operation catalog and the CLI grammar built on it | [`API-CATALOG-GROUPED-GUIDE.md`](api-and-cli/API-CATALOG-GROUPED-GUIDE.md) |
 | [`harness/`](harness/) | How an agent session is composed, prompted and discovers commands | [`HARNESS-ARCHITECTURE-EXPLAINED.md`](harness/HARNESS-ARCHITECTURE-EXPLAINED.md) |
 | [`chat-and-messaging/`](chat-and-messaging/) | Messages, channels, the chat surface, session↔session communication | [`CHAT-SYSTEM-DESIGN.md`](chat-and-messaging/CHAT-SYSTEM-DESIGN.md) |
 | [`ui/`](ui/) | The UI spec, the gap audit, and the build orchestration behind `packages/tm8-ui` | [`UI-SPEC-FINAL.md`](ui/UI-SPEC-FINAL.md) |
 | [`identity/`](identity/) | Who is acting, everywhere — auth, actors, agent identity | [`IDENTITY-DESIGN.md`](identity/IDENTITY-DESIGN.md) |
-| [`remote/`](remote/) | Phase 2: reaching a tm8 node that is not on this machine | [`REMOTE-END-TO-END-DESIGN.md`](remote/REMOTE-END-TO-END-DESIGN.md) |
+| [`remote/`](remote/) | Phase 2: reaching a sadhan node that is not on this machine | [`REMOTE-END-TO-END-DESIGN.md`](remote/REMOTE-END-TO-END-DESIGN.md) |
 | [`features/`](features/) | One directory per shipped or designed feature | [`features/README.md`](features/) |
 | [`ops/`](ops/) | Running it: config, environments, the Postgres sidecar, runbooks | [`CONFIG.md`](ops/CONFIG.md) |
 | [`history/`](history/) | Closed programs and the inherited Collab V2 design. Record, not law | [`history/README.md`](history/) |

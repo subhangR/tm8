@@ -6,7 +6,7 @@
  * - the channel picker lists Slack's `channel` AND `private_channel` kinds —
  *   the picker filtered to group/self, so every Slack channel fell out of it
  *   (#1504 review); rows read `#name`, a private one carries a lock
- * - the empty list says how to make a channel appear (`/invite @tm8`)
+ * - the empty list says how to make a channel appear (`/invite @sadhan`)
  * - thread mode is on the wizard, defaults to Mention, and rides `bridges.create`
  * - *Every message* is a widening change: it confirms first (§1.5)
  * - thread mode is editable on the Routing tab and saved as a policy patch
@@ -134,7 +134,7 @@ describe('the channel picker (§1.2)', () => {
   it('says to /invite the bot for a channel tm8 is not in', async () => {
     const { step2 } = await toChannels();
     const announce = within(step2).getByRole('option', { name: /#announcements/ });
-    expect(announce.textContent).toMatch(/\/invite @tm8 there first/);
+    expect(announce.textContent).toMatch(/\/invite @sadhan there first/);
   });
 
   it('tells an admin how to make a channel appear when the list is empty', async () => {
@@ -145,7 +145,7 @@ describe('the channel picker (§1.2)', () => {
     await act(async () => { fireEvent.click(use); });
     const empty = await screen.findByTestId('wizard-conversations-empty');
     expect(empty.textContent).toMatch(/only sees a channel it has been invited to/);
-    expect(empty.textContent).toContain('/invite @tm8');
+    expect(empty.textContent).toContain('/invite @sadhan');
   });
 
   it('asks Slack for channels, not WhatsApp for groups', async () => {

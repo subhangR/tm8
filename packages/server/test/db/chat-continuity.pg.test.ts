@@ -94,6 +94,27 @@ it('atomically switches the entire desired target and idempotently replays the r
   expect((await database.query('select model,agent_tool,config_revision from chats where entity_id=$1',[id]))[0])
     .toMatchObject({model:target.model,agent_tool:target.agentTool,config_revision:'2'});
 });
+
+it('stores Grok alongside old Groq intent and keeps the native default across member-key choices', async () => {
+  const id = await chat();
+  const native = {
+    ...target, credentialSelection: { source: 'node' },
+    credentialIntent: { defaultChoice: { source: 'node' }, byProvider: { groq: { source: 'member' } } },
+  };
+  await caller(q => q.query('select public.set_chat_configuration($1,1,$2,$3)', [id, native, randomUUID()]));
+  await caller(q => q.query("select public.set_chat_model($1,'grok-4.7','grok','codex')", [id]));
+  const [selected] = await database.query('select provider, credential_selection from chats where entity_id=$1', [id]);
+  expect(selected).toEqual({ provider: 'grok', credential_selection: { source: 'auto' } });
+  await caller(q => q.query("select public.set_chat_credentials($1, '{\"source\":\"member\"}'::jsonb)", [id]));
+  await caller(q => q.query("select public.set_chat_model($1,'claude-opus-5','anthropic','claude-code')", [id]));
+  const [claude] = await database.query('select credential_selection, credential_intent from chats where entity_id=$1', [id]);
+  expect(claude).toEqual({
+    credential_selection: { source: 'node' },
+    credential_intent: {
+      defaultChoice: { source: 'node' }, byProvider: { grok: { source: 'member' }, groq: { source: 'member' } },
+    },
+  });
+});
 it('captures original queued input and gives each later input an increasing logical ordinal',async () => {
   const id=await chat();
   await caller(q => q.query(`select public.w2_post_message_batch($1::uuid[],'future input',null,
@@ -102,6 +123,20 @@ it('captures original queued input and gives each later input an increasing logi
   expect(turns.map(t => t.turn_ordinal)).toEqual(['1','2']);
   expect(turns.map(t => t.input_snapshot.body)).toEqual(['original input','future input']);
   expect(turns[1].input_history_seq).not.toEqual(turns[0].input_history_seq);
+});
+
+it('stages and claims the Antigravity tool, model and member credential intent', async () => {
+  const id = await chat();
+  const selection = { source: 'member' };
+  const antigravity = { ...target, model: 'gemini-4-hydrogen-medium', provider: 'antigravity', agentTool: 'antigravity',
+    reasoningEffort: 'xhigh', credentialSelection: selection,
+    credentialIntent: { defaultChoice: { source: 'auto' }, byProvider: { antigravity: selection, openai: { source: 'node' } } },
+  };
+  await caller(q => q.query('select public.set_chat_configuration($1,1,$2,$3)', [id, antigravity, randomUUID()]));
+  const claim = await caller(async q => (await q.query('select public.claim_next_chat_turn($1,2,$2) result', [
+    id, { nodeId: 'node-a', bootId: 'boot-a', leaseTokenHash: 'e'.repeat(64) },
+  ])).rows[0].result);
+  expect(claim.claimedConfiguration).toMatchObject(antigravity);
 });
 it('rejects malformed intent and does not change revision or target',async () => {
   const id=await chat();

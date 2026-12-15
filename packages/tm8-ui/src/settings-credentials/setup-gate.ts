@@ -1,3 +1,4 @@
+import { personalLogins } from './provider-presentation';
 /**
  * IS THIS ACCOUNT SET UP? — the one derivation, so the welcome, the dialog's
  * step list and the account menu's nudge cannot disagree about it.
@@ -95,7 +96,8 @@ function standingOf(
   return {
     provider: entry.provider,
     verdict,
-    connected: verdict === 'connected-named' || verdict === 'connected-unnamed',
+    connected: (verdict === 'connected-named' || verdict === 'connected-unnamed')
+      && entry.status !== 'stale' && entry.status !== 'revoked',
     unmeasured: verdict === 'unknown',
     unavailable: verdict === 'unavailable',
     // Filled in by the caller: it depends on ANOTHER provider's standing, which
@@ -107,7 +109,8 @@ function standingOf(
 export function credentialSetupState(
   status: CredentialsStatusView,
 ): CredentialSetupState {
-  const measured = status.providers.map((entry) =>
+  const providers = personalLogins(status);
+  const measured = providers.map((entry) =>
     standingOf(entry, status.gitCredentialStore),
   );
 
@@ -117,7 +120,7 @@ export function credentialSetupState(
   // different provider.
   const unavailable = new Set(measured.filter((s) => s.unavailable).map((s) => s.provider));
   const standings = measured.map((s, i) => {
-    const routing = status.providers[i]?.routing ?? null;
+    const routing = providers[i]?.routing ?? null;
     return routing?.role === 'backend' && unavailable.has(routing.counterpart)
       ? { ...s, borrowsMissingBinary: true }
       : s;

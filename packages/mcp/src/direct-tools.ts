@@ -11,6 +11,8 @@ import { Agent } from 'undici';
 import { OutboundGuardError, resolvePublicAddresses, type ResolvedAddress } from './outbound-guard.js';
 
 import {
+  FILE_MAX_SIZE_BYTES_DEFAULT,
+  type FileUploadGrant,
   ARTIFACT_MANIFEST_SCHEMA_ID,
   ARTIFACT_MAX_FILE_BYTES,
   ARTIFACT_MAX_FILES,
@@ -24,6 +26,7 @@ import {
 } from '@tm8/contract';
 
 import type { CatalogTransport } from './catalog-client.js';
+import { DocumentInputError, generateDocument, inferMediaType } from './generated-documents.js';
 import { DIRECT_TOOL_NAMES, type DirectToolName } from './modes.js';
 
 const execFileAsync = promisify(execFile);
@@ -173,6 +176,18 @@ export const DIRECT_TOOLS: readonly DirectToolDefinition[] = [
       },
     }),
     annotations: annotations(true),
+  },
+  {
+    name: 'file_create',
+    description: 'Create a real PowerPoint (.pptx), Word (.docx), Excel (.xlsx), PDF (.pdf), dashboard (.html), or text file directly in chat with name and content. Alternatively upload a generated workspace file of any type, including images and videos, using path. Never send binary bytes in chat.',
+    inputSchema: objectSchema({
+      path: stringProp('Workspace-relative path of a generated file. Mutually exclusive with content.'),
+      content: stringProp('UTF-8, up to 128 KiB. For slides, Word and PDF use # headings and - points, one slide per heading. For Excel use tab-separated rows with headers, optionally start each worksheet with # Sheet name. Use complete self-contained HTML with inline CSS and JS for dashboards.'),
+      name: stringProp('Download filename including extension. Defaults to the basename of path.'),
+      mimeType: stringProp('Media type, inferred for common extensions. Supply for other files.'),
+      caption: stringProp('Optional caption or description.'),
+    }),
+    annotations: annotations(false),
   },
   {
     name: 'explain_asset',
@@ -394,6 +409,7 @@ export async function callDirectTool(
     case 'explain_diagram': return explainDiagram(args);
     case 'explain_graph': return explainGraph(args, context);
     case 'explain_code': return explainCode(args, context);
+    case 'file_create': return createChatFile(args, context);
     case 'explain_asset': return explainAsset(args, context);
     case 'doc_create': return docCreate(args, context);
     case 'form_create': return formCreate(args, context);
@@ -999,6 +1015,73 @@ function normalizeCodeHighlights(raw: unknown, firstLine: number, lastLine: numb
       tone: (row.tone as CodeHighlight['tone'] | undefined) ?? 'focus',
     };
   });
+}
+
+async function createChatFile(args: Record<string, unknown>, context: DirectToolContext) {
+  const { spaceId, transport } = context;
+  if (!spaceId || !transport.transferFile) throw new DirectToolError('thread_scope_unavailable', 'File creation is unavailable');
+  if ((args.path === undefined) === (args.content === undefined)) {
+    throw new DirectToolError('invalid_input', 'Provide exactly one of path or content');
+  }
+  const path = args.path === undefined ? null : boundedString(args.path, 'path', 4096);
+  const name = boundedString(args.name ?? (path && basename(path)), 'name', 500);
+  const inferred = inferMediaType(name);
+  const mimeType = boundedString(args.mimeType ?? inferred ?? 'application/octet-stream', 'mimeType', 200).toLowerCase();
+  if (!path && inferred && inferred !== mimeType) {
+    throw new DirectToolError('invalid_input', 'Use the media type matching the filename or omit mimeType.');
+  }
+  const caption = args.caption === undefined ? undefined : boundedString(args.caption, 'caption', 1000);
+  if (/[\\/\x00-\x1f\x7f]/.test(name) || !/^[a-z0-9][a-z0-9.+_-]*\/[a-z0-9][a-z0-9.+_-]*$/.test(mimeType)) {
+    throw new DirectToolError('invalid_input', 'Use a plain filename and media type without parameters');
+  }
+
+  // Hash and stream the same open file. Large videos stay out of both the
+  // transcript and the MCP process heap. Do not follow links to other files.
+  let bytes: Buffer | null = null;
+  if (!path) {
+    try {
+      bytes = await generateDocument(name, mimeType, boundedString(args.content, 'content', MAX_EXPLANATION_BYTES, true));
+    } catch (error) {
+      if (error instanceof DocumentInputError) throw new DirectToolError('invalid_input', error.message);
+      throw error;
+    }
+  }
+  const handle = path ? await open(await confinedWritablePath(context, path),
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK) : null;
+  try {
+    const info = await handle?.stat();
+    if (info && (!info.isFile() || info.nlink !== 1)) throw new DirectToolError('invalid_input', 'Use a regular file');
+    const sizeBytes = info?.size ?? bytes!.length;
+    if (!sizeBytes) throw new DirectToolError('invalid_input', 'Cannot upload an empty file');
+    if (sizeBytes > FILE_MAX_SIZE_BYTES_DEFAULT) throw new DirectToolError('payload_too_large', 'File exceeds the upload limit');
+    async function* chunks() {
+      if (handle) yield* handle.createReadStream({ start: 0, autoClose: false });
+      else if (bytes?.length) yield bytes;
+    }
+    const hash = createHash('sha256');
+    for await (const chunk of chunks()) hash.update(chunk);
+    const grant = await transport.invoke('files.uploadInit', { body: {
+      spaceId, name, mime: mimeType, sizeBytes, checksumSha256: hash.digest('hex'), clientMutationId: randomUUID(),
+    } }) as FileUploadGrant;
+    if (!UUID.test(grant?.uploadId)) throw new DirectToolError('upstream_error', 'Invalid upload grant');
+    const params = { uploadId: grant.uploadId };
+    try {
+      await transport.transferFile(grant, chunks(), sizeBytes);
+      const completed = await transport.invoke('files.uploadComplete', {
+        params, body: { clientMutationId: randomUUID() },
+      }) as { entity?: { id?: string } };
+      const fileEntityId = completed?.entity?.id;
+      if (!fileEntityId || !UUID.test(fileEntityId)) throw new DirectToolError('upstream_error', 'File id unavailable');
+      return result('file_create', {
+        presentation: 'asset', fileEntityId, name, mimeType, sizeBytes, title: name, alt: caption ?? name, caption,
+      });
+    } catch (error) {
+      await transport.invoke('files.uploadAbort', { params, body: { clientMutationId: randomUUID() } }).catch(() => {});
+      throw error;
+    }
+  } finally {
+    await handle?.close();
+  }
 }
 
 async function explainAsset(args: Record<string, unknown>, context: DirectToolContext) {

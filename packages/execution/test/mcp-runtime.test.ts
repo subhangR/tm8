@@ -2,10 +2,31 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isolateCodexMcpHome } from '../src/spawn/mcp-home.js';
+import { isolateAntigravityMcpHome, isolateCodexMcpHome, sessionManifestPath, sweepCodexMcpHomeSecrets } from '../src/spawn/mcp-home.js';
 import { connectorBridgeConfig, connectorManifestRecord } from '../src/spawn/manifest.js';
 let dir:string|undefined;
 afterEach(async()=>{if(dir)await rm(dir,{recursive:true,force:true});});
+it('isolates Antigravity bridges, scopes browser credentials and scrubs a stopped session', async () => {
+  dir = await mkdtemp(join(tmpdir(), 'agy-home-'));
+  const source = join(dir, 'login');
+  const token = join('.gemini', 'antigravity-cli', 'antigravity-oauth-token');
+  await mkdir(join(source, '.gemini', 'antigravity-cli'), { recursive: true });
+  await writeFile(join(source, token), 'fixture');
+  const id = '019f0000-0000-7000-8000-000000000101';
+  const env = { HOME: source, TM8_SESSION_ID: id, TM8_AGENT_TOKEN: 'agent', TM8_BROWSER_HOST_TOKEN: 'browser', GH_TOKEN: 'private' };
+  const bridge = { command: process.execPath, args: ['bridge'] };
+  await isolateAntigravityMcpHome(sessionManifestPath(dir, id), env, { calendar: bridge, browser: bridge }, dir);
+  const path = join(env.HOME, '.gemini', 'config', 'mcp_config.json');
+  const { mcpServers } = JSON.parse(await readFile(path, 'utf8'));
+  expect(mcpServers.calendar.env).toEqual({ TM8_SESSION_ID: id, TM8_AGENT_TOKEN: 'agent' });
+  expect(mcpServers.browser.env).toEqual({ ...mcpServers.calendar.env, TM8_BROWSER_HOST_TOKEN: 'browser' });
+  expect(await readFile(join(env.HOME, token), 'utf8')).toBe('fixture');
+  await sweepCodexMcpHomeSecrets(dir, () => false);
+  await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' });
+  await expect(readFile(join(env.HOME, token))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await readFile(join(source, token), 'utf8')).toBe('fixture');
+});
+
 it('isolates Codex connector config per session and re-clears it on resume',async()=>{
  dir=await mkdtemp(join(tmpdir(),'mcp-home-'));const source=join(dir,'source');await mkdir(source);await writeFile(join(source,'auth.json'),'{"fixture":"login"}');await writeFile(join(source,'config.toml'),'model="fixture-model"\n[model_providers.fixture]\nname="Fixture"\n[mcp_servers.ambient]\ncommand="untrusted"');
  const first={CODEX_HOME:source};const second={CODEX_HOME:source};

@@ -160,12 +160,11 @@ async function verifyKey(verifyUrl, key) {
     const response = await fetch(verifyUrl, {
       method: 'GET',
       headers: {
-        // Both vendors authenticate a bearer token on their OpenAI-compatible
-        // model list. This request lists models; it runs no inference and costs
-        // the member nothing.
+        // The model list authenticates the bearer token without running inference.
         Authorization: `Bearer ${key}`,
         Accept: 'application/json',
       },
+      redirect: 'error',
       signal: controller.signal,
     });
     if (response.ok) return { outcome: 'ok' };

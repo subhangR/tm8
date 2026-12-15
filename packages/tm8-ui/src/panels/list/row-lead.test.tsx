@@ -100,6 +100,27 @@ describe.each([
   });
 });
 
+it('keeps the task disclosure on parents and gives a leaf a status mark and a separate parent link', () => {
+  const familyRows = family(taskGuideLines, 1);
+  const leaf = { ...familyRows[2]!, parentId: 'missing-parent' };
+  const onSelect = vi.fn();
+  const { container } = render(
+    <EntityListPanel
+      kind="task" ctx={ctx} rowLead="icon" chrome="toolbar" toolbarInline
+      rowsFor={rowsFor([familyRows[0]!, familyRows[1]!, leaf])} onSelect={onSelect}
+    />,
+  );
+  const parent = tileTitled(container, 'Parent');
+  expect(leadOf(parent)?.querySelector('.lp-lead__kind')).not.toBeNull();
+  const row = tileTitled(container, 'Leaf');
+  expect(leadOf(row)?.querySelector('.pn-stat')).not.toBeNull();
+  expect(row.querySelector('.pn-tt__status-text')?.textContent).toBeTruthy();
+  const crumb = row.querySelector('.pn-tt__badges .lp__upcrumb');
+  expect(crumb).not.toBeNull();
+  fireEvent.click(crumb!);
+  expect(onSelect).toHaveBeenCalledWith('missing-parent');
+});
+
 describe('rowLead="icon" — the reveal latches', () => {
   const rows = family(taskGuideLines, 2);
   const panel = (selectedId: string | null) => (

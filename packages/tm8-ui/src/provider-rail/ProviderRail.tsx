@@ -27,6 +27,7 @@ import { LiveTerminal, TerminalHost, isLiveTerminalEnabled } from '../terminal';
 import {
   CREDENTIAL_PROVIDER_PRESENTATIONS,
   presentationOf,
+  isActiveLogin,
 } from '../settings-credentials/provider-presentation';
 import {
   verdictOf,
@@ -56,7 +57,7 @@ type RailOutcome =
 
 const PROVIDERS = Object.keys(
   CREDENTIAL_PROVIDER_PRESENTATIONS,
-) as CredentialProviderName[];
+).filter(isActiveLogin) as CredentialProviderName[];
 
 const VERDICT_STATE: Record<ConnectionVerdict, ProviderRailState> = {
   'connected-named': 'connected',

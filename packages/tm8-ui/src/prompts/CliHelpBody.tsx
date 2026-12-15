@@ -41,7 +41,7 @@ const EXPOSURE_MEANING: Record<string, string> = {
 
 /** `tm8 task complete` — how a reader would actually type it. */
 function commandOf(row: OperationDiscovery): string {
-  return row.command && row.command.length > 0 ? `tm8 ${row.command.join(' ')}` : '';
+  return row.command && row.command.length > 0 ? `sadhan ${row.command.join(' ')}` : '';
 }
 
 function matches(row: OperationDiscovery, needle: string): boolean {
@@ -223,7 +223,7 @@ function ElsewhereNote({ noun }: { noun: string }) {
       <br />
       {elsewhere.map((r) => (
         <span key={r.operation} className="pr-elsewhere">
-          <code>tm8 {r.command!.join(' ')}</code> → {r.operation} (under “{r.noun}”)
+          <code>sadhan {r.command!.join(' ')}</code> → {r.operation} (under “{r.noun}”)
         </span>
       ))}
     </>
@@ -262,7 +262,7 @@ function CliHelpDetail({ row }: { row: OperationDiscovery }) {
       ) : null}
 
       <div className="pr-textbar">
-        <Eyebrow faint>as `tm8 help` presents it</Eyebrow>
+        <Eyebrow faint>as `sadhan help` presents it</Eyebrow>
         <button type="button" className="pr-copy" onClick={copy}>
           {copied ? 'copied' : 'copy'}
         </button>

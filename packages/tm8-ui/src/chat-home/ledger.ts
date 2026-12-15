@@ -931,14 +931,28 @@ function absorbSummaries(
  * over a few hundred small records, and it is memoised on the turns array
  * identity so a re-render that changed nothing re-folds nothing.
  */
-let lastTurns: readonly ChatTurn[] | null = null;
-let lastLedger: ChatLedger | null = null;
+// Text, thoughts and usage never enter the ledger. Reuse it through those
+// updates, including when several chat panes are streaming at once.
+const byThread = new WeakMap<ChatTurn, { turns: readonly ChatTurn[]; ledger: ChatLedger }>();
+
+function sameTools(previous: ChatTurn, next: ChatTurn): boolean {
+  if (previous === next) return true;
+  if (previous.messageId !== next.messageId || previous.parts.length > next.parts.length) return false;
+  return next.parts.every((part, i) => {
+    const old = previous.parts[i];
+    return part === old || (part.kind !== 'tool_call' && part.kind !== 'tool_result'
+      && old?.kind !== 'tool_call' && old?.kind !== 'tool_result');
+  });
+}
 
 export function foldChatLedger(turns: readonly ChatTurn[]): ChatLedger {
-  if (lastTurns === turns && lastLedger) return lastLedger;
-  const ledger = buildChatLedger(turns);
-  lastTurns = turns;
-  lastLedger = ledger;
+  const first = turns[0];
+  if (!first) return buildChatLedger(turns);
+  const cached = byThread.get(first);
+  if (cached?.turns === turns) return cached.ledger;
+  const ledger = cached && turns.length === cached.turns.length &&
+    turns.every((turn, i) => sameTools(cached.turns[i]!, turn)) ? cached.ledger : buildChatLedger(turns);
+  byThread.set(first, { turns, ledger });
   return ledger;
 }
 

@@ -21,6 +21,7 @@
 import { useId, useState } from 'react';
 import type { SpaceSummary, UpdateSpaceInput } from '@tm8/contract';
 import { SectionAbsent, SectionFrame } from './SectionFrame';
+import { SettingsGroup, SettingsRow } from './SettingsGroup';
 import { SHARING_DEFAULTS_NOT_ADMIN } from './reasons';
 import './sharing-section.css';
 
@@ -93,9 +94,7 @@ export function SharingSection({
     <SectionFrame title={heading} bodyTestId="sharing-body">
       <div className="set-sharing">
         <p className="set-prose set-sharing__lead" data-testid="sharing-scope">
-          <strong>Defaults for new sessions.</strong> A session started in this space from now
-          on begins with these settings. Changing them does not touch any session that already
-          exists — each one keeps its own, and its owner changes them from the session’s row.
+          <strong>Defaults for new sessions.</strong> Changing these defaults does not touch any session that already exists.
         </p>
 
         {share === undefined && drive === undefined ? (
@@ -106,6 +105,10 @@ export function SharingSection({
           />
         ) : (
           <>
+            <SettingsGroup
+              title="Who can watch and type"
+              footer="Members need permission to watch a session before they can type."
+            >
             <Dial
               name="watch"
               legend="Who can watch a new session"
@@ -125,18 +128,20 @@ export function SharingSection({
               busy={pending === 'sessionDriveDefault'}
               failure={failure?.key === 'sessionDriveDefault' ? failure.message : null}
               onPick={(v) => void write('sessionDriveDefault', v)}
-              footnote="Typing needs watching: a session nobody else can watch is not typed into by anyone else either."
             />
+            </SettingsGroup>
             {locked ? (
               <p className="set-note set-sharing__lock" data-testid="sharing-lock">
                 {SHARING_DEFAULTS_NOT_ADMIN.cause} — {SHARING_DEFAULTS_NOT_ADMIN.remedy}
               </p>
             ) : null}
-            <p className="set-prose set-sharing__agents" data-testid="sharing-agents">
-              <strong>Sessions a teammate launches</strong> are open to everyone in the space —
-              to watch and to type — until someone sets that session’s sharing. From then on its
-              settings apply to every member, including whoever launched it.
-            </p>
+            <SettingsGroup title="Sessions a teammate launches">
+              <SettingsRow
+                testId="sharing-agents"
+                label="Open to everyone in the space"
+                description="Anyone can watch and type until someone sets that session’s sharing. From then on its settings apply to every member, including whoever launched it."
+              />
+            </SettingsGroup>
           </>
         )}
       </div>
@@ -153,7 +158,6 @@ function Dial<V extends string>({
   busy,
   failure,
   onPick,
-  footnote,
 }: {
   name: string;
   legend: string;
@@ -163,48 +167,54 @@ function Dial<V extends string>({
   busy: boolean;
   failure: string | null;
   onPick: (value: V) => void;
-  footnote?: string;
 }) {
   const hintBase = useId();
+  const picked = options.find((o) => o.value === current);
   return (
-    <fieldset className="set-sharing__dial" data-testid={`sharing-dial-${name}`} aria-busy={busy || undefined}>
-      <legend className="set-eyebrow">{legend}</legend>
-      <div className="set-sharing__opts" role="radiogroup" aria-label={legend}>
-        {options.map((o) => {
-          const on = current === o.value;
-          const hintId = `${hintBase}-${o.value}`;
-          return (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              className={`set-sharing__opt${on ? ' set-sharing__opt--on' : ''}`}
-              disabled={locked || busy}
-              data-value={o.value}
-              aria-label={o.label}
-              aria-describedby={hintId}
-              onClick={() => {
-                if (!on) onPick(o.value);
-              }}
-            >
-              <span className="set-sharing__label">{o.label}</span>
-              <span className="set-sharing__hint" id={hintId}>{o.hint}</span>
-            </button>
-          );
-        })}
+    <fieldset className="set-sharing__dial set-row" data-testid={`sharing-dial-${name}`} aria-busy={busy || undefined}>
+      <div className="set-row__text">
+        <span className="set-row__label">{legend}</span>
+        <span className="set-row__desc">
+          {picked ? picked.hint : 'this node did not report a value for this default'}
+        </span>
+        {current === undefined ? (
+          <span className="set-visually-hidden" data-testid={`sharing-${name}-unreported`}>
+            this node did not report a value for this default
+          </span>
+        ) : null}
+        {failure ? (
+          <span className="set-sharing__fail" role="alert" data-testid={`sharing-${name}-failure`}>
+            {failure}
+          </span>
+        ) : null}
       </div>
-      {current === undefined ? (
-        <p className="set-note" data-testid={`sharing-${name}-unreported`}>
-          this node did not report a value for this default
-        </p>
-      ) : null}
-      {footnote ? <p className="set-note set-sharing__foot">{footnote}</p> : null}
-      {failure ? (
-        <p className="set-note set-sharing__fail" role="alert" data-testid={`sharing-${name}-failure`}>
-          {failure}
-        </p>
-      ) : null}
+      <div className="set-row__control">
+        <div className="set-seg" role="radiogroup" aria-label={legend}>
+          {options.map((o) => {
+            const on = current === o.value;
+            const hintId = `${hintBase}-${o.value}`;
+            return (
+              <button
+                key={o.value}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className="set-seg__opt"
+                disabled={locked || busy}
+                data-value={o.value}
+                aria-label={o.label}
+                aria-describedby={hintId}
+                onClick={() => {
+                  if (!on) onPick(o.value);
+                }}
+              >
+                {o.label}
+                <span className="set-visually-hidden" id={hintId}>{o.hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </fieldset>
   );
 }

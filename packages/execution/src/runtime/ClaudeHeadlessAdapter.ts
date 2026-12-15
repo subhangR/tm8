@@ -87,6 +87,23 @@ interface ActiveTurn {
   toolCalls: Map<string, ToolCallTurnItem>;
   textRevisions: Map<string, number>;
   textSequence: number;
+  streamMessages: Map<string, string>;
+  streamedBlocks: Map<string, number[]>;
+  pendingText?: { id: string; text: string; timer: ReturnType<typeof setTimeout> };
+}
+
+function emitText(active: ActiveTurn, id: string, text: string, operation: 'append' | 'replace'): void {
+  const revision = (active.textRevisions.get(id) ?? 0) + 1;
+  active.textRevisions.set(id, revision);
+  active.queue.push({ kind: 'text', text, itemId: id, revision, operation });
+}
+
+function flushText(active: ActiveTurn): void {
+  const pending = active.pendingText;
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  delete active.pendingText;
+  emitText(active, pending.id, pending.text, 'append');
 }
 
 interface ThreadState {
@@ -372,6 +389,8 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
       toolCalls: new Map(),
       textRevisions: new Map(),
       textSequence: 0,
+      streamMessages: new Map(),
+      streamedBlocks: new Map(),
     };
     state.active = active;
 
@@ -514,6 +533,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
       'stream-json',
       '--output-format',
       'stream-json',
+      ...(this.options.normalizedEvidence ? ['--include-partial-messages'] : []),
       '--model',
       input.model,
       ...(input.reasoningEffort ? ['--effort', input.reasoningEffort] : []),
@@ -624,10 +644,15 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
 
     const sessionId = stringField(event, 'session_id');
     if (sessionId && sessionId !== state.input.nativeSessionId) {
-      this.failActiveTurn(state, 'native_session_mismatch', 'Claude emitted a different native session than TM8 selected');
+      this.failActiveTurn(state, 'native_session_mismatch', 'Claude emitted a different native session than sadhan selected');
       return;
     }
     const type = stringField(event, 'type');
+    if (type === 'stream_event' && this.options.normalizedEvidence) {
+      if (state.active) this.handleStreamEvent(state.active, event);
+      return;
+    }
+    if (state.active) flushText(state.active);
     if (type === 'system') {
       this.handleSystemEvent(state, event);
       return;
@@ -659,8 +684,60 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
       this.failActiveTurn(
         state,
         'native_session_mismatch',
-        'Claude initialized a different native session than TM8 pre-minted',
+        'Claude initialized a different native session than sadhan pre-minted',
       );
+    }
+  }
+
+  private handleStreamEvent(active: ActiveTurn, envelope: JsonObject): void {
+    const event = objectField(envelope, 'event');
+    if (!event) return;
+    const parent = stringField(envelope, 'parent_tool_use_id') ?? '';
+    const type = event['type'];
+    if (type !== 'content_block_delta') flushText(active);
+    if (type === 'message_start') {
+      const message = objectField(event, 'message');
+      const id = message && stringField(message, 'id');
+      if (id) active.streamMessages.set(parent, id);
+      else active.streamMessages.delete(parent);
+      return;
+    }
+    if (type === 'message_stop') {
+      active.streamMessages.delete(parent);
+      return;
+    }
+    const messageId = active.streamMessages.get(parent);
+    const index = event['index'];
+    if (!messageId || typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) return;
+    const block = objectField(event, 'content_block');
+    if (type === 'content_block_start' && block?.['type'] === 'tool_use') {
+      const id = stringField(block, 'id');
+      const name = stringField(block, 'name');
+      if (id && name && !active.toolCalls.has(id)) {
+        // Never expose partial input JSON. The assistant snapshot supplies the arguments.
+        const call: ToolCallTurnItem = { kind: 'tool_call', id, name, args: {}, state: 'running' };
+        active.toolCalls.set(id, call);
+        active.queue.push(call);
+      }
+      return;
+    }
+    const delta = objectField(event, 'delta');
+    const text = type === 'content_block_delta' && delta?.['type'] === 'text_delta'
+      ? stringField(delta, 'text')
+      : type === 'content_block_start' && block?.['type'] === 'text' ? stringField(block, 'text') : null;
+    if (!text) return;
+    const id = `${messageId}/${index}`;
+    if (active.pendingText?.id !== id) flushText(active);
+    // Show the first token immediately, then bound the rate of durable chat writes.
+    if (!active.textRevisions.has(id)) {
+      const blocks = active.streamedBlocks.get(messageId) ?? [];
+      blocks.push(index);
+      active.streamedBlocks.set(messageId, blocks);
+      emitText(active, id, text, 'append');
+    } else if (active.pendingText) {
+      active.pendingText.text += text;
+    } else {
+      active.pendingText = { id, text, timer: setTimeout(() => flushText(active), 40) };
     }
   }
 
@@ -681,10 +758,11 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
         const text = stringField(rawBlock, 'text');
         if (text !== null) {
           if (this.options.normalizedEvidence) {
-            const id = `${stringField(message!, 'id') ?? stringField(event, 'uuid') ?? `event-${++active.textSequence}`}/${blockIndex}`;
-            const revision = (active.textRevisions.get(id) ?? 0) + 1;
-            active.textRevisions.set(id, revision);
-            active.queue.push({ kind: 'text', text, itemId: id, revision, operation: 'replace' });
+            const messageId = stringField(message!, 'id') ?? stringField(event, 'uuid') ?? `event-${++active.textSequence}`;
+            // Stream-json can deliver one assistant snapshot per block. Its
+            // local array index then starts at zero even after a tool call.
+            const index = active.streamedBlocks.get(messageId)?.shift() ?? blockIndex;
+            emitText(active, `${messageId}/${index}`, text, 'replace');
           } else active.queue.push({ kind: 'text', text });
         }
       } else if (blockType === 'tool_use') {
@@ -867,6 +945,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
   private finishActiveTurn(state: ThreadState, reason: TurnDoneReason, evidence: 'provider_terminal' | 'process_exit' | 'reconciliation' = 'provider_terminal'): void {
     const active = state.active;
     if (!active) return;
+    flushText(active);
     active.queue.push({ kind: 'done', reason, ...(this.options.normalizedEvidence ? { evidence } : {}) });
     active.queue.end();
     state.active = null;
@@ -877,6 +956,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
     state.unusable = true;
     const active = state.active;
     if (active) {
+      flushText(active);
       active.queue.push({ kind: 'error', code, message });
       this.finishActiveTurn(state, 'error', 'reconciliation');
     }

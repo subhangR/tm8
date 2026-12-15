@@ -173,7 +173,7 @@ describe('the bridge panel', () => {
     fireEvent.click(within(await screen.findByTestId('bridge-consequences')).getByRole('button', { name: 'Yes, change it' }));
     await waitFor(() => expect(port.update).toHaveBeenCalledTimes(1));
     // Narrow back: saves at once, offers Undo.
-    fireEvent.click(await screen.findByLabelText('Only people who have verified their number in tm8'));
+    fireEvent.click(await screen.findByLabelText('Only people who have verified their number in sadhan'));
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(port.update).toHaveBeenCalledTimes(2));
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
@@ -206,7 +206,7 @@ describe('the bridge panel', () => {
     fireEvent.change(screen.getByLabelText('Keep messages for days'), { target: { value: '30' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect((await screen.findByTestId('bridge-consequences')).textContent)
-      .toContain('This deletes messages older than 30 days from tm8');
+      .toContain('This deletes messages older than 30 days from sadhan');
   });
 
   it('moves the bridge only after a confirm, through retarget', async () => {

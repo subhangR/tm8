@@ -40,8 +40,8 @@ export interface HelpChapterDefinition {
  * each plate's own `section`.
  */
 export const HELP_CHAPTERS: readonly HelpChapterDefinition[] = [
-  { id: '0', number: '00', eyebrow: 'Orientation', title: 'What tm8 does', summary: 'One conversation, one graph, and the three shapes that hold the work.' },
-  { id: 'A', number: 'A', eyebrow: 'Under the hood', title: 'How tm8 is built', summary: 'The catalog, the terminal stream, and the identities allowed to act.' },
+  { id: '0', number: '00', eyebrow: 'Orientation', title: 'What sadhan does', summary: 'One conversation, one graph, and the three shapes that hold the work.' },
+  { id: 'A', number: 'A', eyebrow: 'Under the hood', title: 'How sadhan is built', summary: 'The catalog, the terminal stream, and the identities allowed to act.' },
   { id: '1', number: '01', eyebrow: 'Arrival', title: 'Getting going', summary: 'Install, claim, diagnose, and invite another person in.' },
   { id: '2', number: '02', eyebrow: 'Foundation', title: 'The graph', summary: 'Entities, connections, collections, and the rules that keep them coherent.' },
   { id: '3', number: '03', eyebrow: 'Agency', title: 'Teammates & sessions', summary: 'Who works, where execution lives, and how identity carries through.' },

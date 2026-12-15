@@ -134,7 +134,7 @@ import type {
   GateTaskInput,
   TickCriteriaInput,
   GraphEdgeView, GraphQuery, GraphResult, GrantPointsInput, HandoffListQuery, HandoffView,
-  Hierarchy, HomeSnapshot, IdentityProfileUpdateInput, IdentityProfileView,
+  Hierarchy, HomeSnapshot, IdentityProfileContacts, IdentityProfileUpdateInput, IdentityProfileView,
   InboxListQuery, InboxMarkReadInput, InboxRecipient,
   InteractionProfileDraft, InteractionProfilePinView, InteractionProfilePreview,
   InteractionProfileView, LeaderboardRow, LinkCommitInput, LinkedPullRequestBadge, LinkPrInput,
@@ -1637,11 +1637,14 @@ export const ChatCredentialIntentSchema: z.ZodType<ChatCredentialIntent> = z.obj
     openai: ChatCredentialSelectionSchema.optional(),
     kimi: ChatCredentialSelectionSchema.optional(),
     groq: ChatCredentialSelectionSchema.optional(),
+    grok: ChatCredentialSelectionSchema.optional(),
+    deepseek: ChatCredentialSelectionSchema.optional(),
+    antigravity: ChatCredentialSelectionSchema.optional(),
   }).strict(),
 }).strict();
 
 export const ChatCredentialDisplaySchema: z.ZodType<ChatCredentialDisplay> = z.object({
-  provider: z.enum(['anthropic', 'openai', 'kimi', 'groq']),
+  provider: z.enum(['anthropic', 'openai', 'kimi', 'groq', 'grok', 'antigravity', 'deepseek']),
   source: z.enum(['member', 'space', 'node']),
   credentialId: EntityIdSchema.optional(),
   label: z.string().optional(),
@@ -2290,6 +2293,24 @@ export const ServerConnectionDeleteInputSchema: z.ZodType<ServerConnectionDelete
   clientMutationId: z.string().min(1),
 }).strict();
 
+/** Profile links point to an individual profile. Reject credentials, other
+ * hosts, repositories and tracking parameters in the stored URL. */
+export const IdentityProfileContactsSchema: z.ZodType<IdentityProfileContacts> = z.object({
+  email: z.string().max(320).email('Enter a valid email address.').nullish(),
+  phone: z.string().max(40).refine((phone) => {
+    const digits = phone.replace(/\D/g, '').length;
+    return /^\+?[\d ().-]+$/.test(phone) && digits >= 7 && digits <= 15;
+  }, 'Enter a phone number with 7 to 15 digits.').nullish(),
+  linkedin: z.string().max(512).regex(
+    /^https:\/\/(?:www\.|[a-z]{2}\.)?linkedin\.com\/in\/(?:[\p{L}\p{N}_-]|%[a-f\d]{2})+\/?$/iu,
+    'Use a LinkedIn profile URL like https://www.linkedin.com/in/your-name.',
+  ).nullish(),
+  github: z.string().max(100).regex(
+    /^https:\/\/(?:www\.)?github\.com\/[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}\/?$/i,
+    'Use a GitHub profile URL like https://github.com/your-name.',
+  ).nullish(),
+}).strict();
+
 /**
  * No `commandContextShape` here: the DTO declares no `actorId` on purpose
  * (see the interface), so an actor on the wire is refused by strictness.
@@ -2298,6 +2319,7 @@ export const ServerConnectionDeleteInputSchema: z.ZodType<ServerConnectionDelete
  */
 export const IdentityProfileUpdateInputSchema: z.ZodType<IdentityProfileUpdateInput> = z.object({
   clientMutationId: z.string().min(1),
+  contacts: IdentityProfileContactsSchema.optional(),
   displayName: z.string().min(1).max(200).optional(),
   avatar: z.string().min(1).max(2000).optional(),
   email: z.string().min(3).max(320).optional(),
@@ -2573,15 +2595,15 @@ export const AuthInviteSignupResultSchema: z.ZodType<AuthInviteSignupResult> = z
  * Every declared login-terminal provider; credential storage remains
  * shape-specific.
  *
- * `kimi` and `groq` are login-terminal providers like the rest — same Connect
+ * `kimi`, `groq` and `grok` are login-terminal providers like the rest — same Connect
  * button, same PTY, same probe — but the program that terminal runs is tm8's
- * own paste harness rather than a vendor CLI, because neither vendor ships one.
+ * own paste harness for vendor API keys.
  * The wire does not distinguish them, and deliberately so: a client rendering
  * a connection card needs the provider name and its status, not the mechanism
  * by which the secret was captured.
  */
 export const CredentialProviderNameSchema: z.ZodType<CredentialProviderName> =
-  z.enum(['anthropic', 'openai', 'github', 'gemini', 'hermes', 'cursor', 'kimi', 'groq']);
+  z.enum(['anthropic', 'openai', 'github', 'gemini', 'hermes', 'cursor', 'kimi', 'groq', 'grok', 'antigravity', 'deepseek']);
 
 /** Mirrors 083's `account_agent_credentials.status` CHECK exactly. */
 const CredentialStatusSchema = z.enum(['active', 'stale', 'revoked']);
@@ -4165,6 +4187,8 @@ const CredentialSourcesSchema = z.object({
   anthropic: CredentialSourceSchema.optional(),
   openai: CredentialSourceSchema.optional(),
   github: CredentialSourceSchema.optional(),
+  antigravity: z.literal('member').optional(),
+  deepseek: z.literal('member').optional(),
 }).strict();
 const SpaceCredentialIdsSchema = z.object({
   anthropic: SpawnUuidSchema.optional(),

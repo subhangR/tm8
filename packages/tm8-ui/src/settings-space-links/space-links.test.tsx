@@ -64,12 +64,22 @@ describe('SpaceLinksSection', () => {
   it('draws the P8 warning: the link is visible to every member, and agents act as you', async () => {
     render(<SpaceLinksSection port={fakePort([])} />);
     const warning = await screen.findByTestId('space-links-warning');
-    expect(warning.textContent).toMatch(/Every member of this space can see that a link to the target space exists/);
-    expect(warning.textContent).toMatch(/Only you can use your own sign-in/);
-    expect(warning.textContent).toMatch(/Agents working for you in this space can act in the target space as you while you are signed in/);
-    expect(warning.textContent).toMatch(/Allow spawn/);
-    // The enforced-switch wording (W7b).
-    expect(warning.textContent).toContain(SPAWN_OFF_TEXT);
+    expect(warning.textContent).toContain('Everyone in this space can see these links');
+    expect(warning.textContent).toContain('While you’re signed in, your agents can act as you in the linked space');
+    const info = screen.getByRole('button', { name: 'How space links work' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.pointerEnter(info);
+    expect(screen.getByRole('tooltip').textContent).toContain('Only you can use your own sign-in');
+    expect(screen.getByRole('tooltip').textContent).toContain(SPAWN_OFF_TEXT);
+    fireEvent.pointerLeave(info);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(info);
+    expect(screen.getByRole('tooltip').id).toBe(info.getAttribute('aria-describedby'));
+    fireEvent.keyDown(info, { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.click(info);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('tooltip')).toBeNull();
     // Control: an empty list still draws it.
     expect(await screen.findByTestId('space-links-empty')).toBeTruthy();
   });

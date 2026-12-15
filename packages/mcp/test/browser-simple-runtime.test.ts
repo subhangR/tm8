@@ -10,11 +10,11 @@ afterEach(()=>{for(const dir of dirs.splice(0))rmSync(dir,{recursive:true,force:
 async function navigate(f:ReturnType<typeof fixture>){const runtime=await createSimpleBrowserRuntime(f.options);const result=await runtime.callTool('browser_navigate',{url:'https://example.com/'});expect(result.isError).not.toBe(true);return runtime;}
 const policy={taskId:'session-12345678',allowedHosts:[],publicWeb:true};
 describe('simple per-session runtime',()=>{
-  it('defaults off, launches a fresh sandboxed context with scripts disabled without proxy, and removes the profile',async()=>{
+  it('defaults off, launches a fresh sandboxed context with scripts ENABLED without proxy, and removes the profile',async()=>{
     const f=fixture();f.options.env={};await expect(createSimpleBrowserRuntime(f.options)).rejects.toThrow('disabled');expect(f.launch).not.toHaveBeenCalled();
     f.options.env.TM8_BROWSER_SIMPLE='1';const runtime=await navigate(f);
     const [profile,launch]=f.launch.mock.calls[0] as any;
-    expect(launch).toMatchObject({chromiumSandbox:true,javaScriptEnabled:false,acceptDownloads:false,serviceWorkers:'block',permissions:[]});
+    expect(launch).toMatchObject({chromiumSandbox:true,javaScriptEnabled:true,acceptDownloads:false,serviceWorkers:'block',permissions:[]});
     expect(launch.proxy).toBeUndefined();expect(launch.storageState).toBeUndefined();expect(launch.args).not.toContain('--no-sandbox');expect(existsSync(profile)).toBe(true);
     expect(Object.keys(launch.env).sort()).toEqual(['HOME','PATH']);await runtime.close();await runtime.close();expect(f.context.close).toHaveBeenCalledTimes(1);expect(existsSync(profile)).toBe(false);
   });
@@ -59,9 +59,13 @@ describe('simple per-session runtime',()=>{
     button.node.getAttribute=(key:string)=>key==='aria-label'?'Pay now':null;f.page.title=async()=>{throw new Error('observation unavailable');};
     expect(JSON.stringify(await runtime.callTool('browser_click',{target:'e5'}))).toContain('read_only');expect(button.click).not.toHaveBeenCalled();await runtime.close();
   });
-  it('gates implicit Enter submissions and does not consume approvals in read-only mode',async()=>{
+  it('submits with Enter on an ordinary page, still refuses it when the page can take money',async()=>{
     const f=fixture();f.pay.node.isConnected=false;const runtime=await navigate(f);
-    expect((await runtime.callTool('browser_type',{target:'e1',text:'ordinary value',submit:true})).isError).toBe(true);expect(f.search.press).not.toHaveBeenCalled();await runtime.close();
+    expect((await runtime.callTool('browser_type',{target:'e1',text:'ordinary value',submit:true})).isError).not.toBe(true);
+    expect(f.search.fill).toHaveBeenCalledWith('ordinary value',{timeout:15000});expect(f.search.press).toHaveBeenCalledWith('Enter',{timeout:15000});await runtime.close();
+    const payable=fixture();const onPay=await navigate(payable);
+    expect(JSON.stringify(await onPay.callTool('browser_type',{target:'e1',text:'ordinary value',submit:true}))).toContain('read_only');
+    expect(payable.search.press).not.toHaveBeenCalled();await onPay.close();
     const g=fixture();g.options.verifier={consume:vi.fn(async()=>{g.body('Example checkout USD 99.00');return {ok:true as const,tokenId:'race'};})};const paid=await navigate(g);
     const approval={summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_race'};
     expect(JSON.stringify(await paid.callTool('browser_click',{target:'e3',approval}))).toContain('read_only');expect(g.pay.click).not.toHaveBeenCalled();await paid.close();
@@ -72,11 +76,14 @@ describe('simple per-session runtime',()=>{
     expect((await runtime.callTool('browser_evaluate',{code:'secret'})).isError).toBe(true);
     const route=f.context.route.mock.calls[0][1];f.options.resolve=async()=>[{address:'127.0.0.1',family:4}];const request={request:()=>({url:()=> 'https://public.example/'}),continue:vi.fn(),abort:vi.fn(async()=>{})};await route(request);expect(request.abort).toHaveBeenCalled();expect(request.continue).not.toHaveBeenCalled();await runtime.close();
   });
-  it('refuses unlabeled native submit controls including explicit search forms',async()=>{
+  it('clicks native submit controls, including search forms, with no approval',async()=>{
     const f=fixture();const button=f.make('button','Continue',{type:'submit'});button.node.form={getAttribute:()=>null,querySelector:()=>null};
-    const runtime=await navigate(f);expect((await runtime.callTool('browser_click',{target:'e5'})).isError).toBe(true);expect(button.click).not.toHaveBeenCalled();
+    const runtime=await navigate(f);
+    // The control is READ as a native submit, and clicked anyway: no approval, no refusal.
+    expect(JSON.stringify(await runtime.callTool('browser_snapshot',{}))).toContain('Continue (submit)');
+    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(button.click).toHaveBeenCalledTimes(1);
     button.node.form.getAttribute=()=> 'search';
-    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).toBe(true);expect(button.click).not.toHaveBeenCalled();await runtime.close();
+    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(button.click).toHaveBeenCalledTimes(2);await runtime.close();
   });
   it('refuses cardholder and expiry autocomplete fields before recording',async()=>{
     const f=fixture();const cardName=f.make('input','Name',{autocomplete:'cc-name'}),expiry=f.make('input','Expires',{autocomplete:'cc-exp'});const runtime=await navigate(f);const record=vi.spyOn(f.options.recorder,'write');
@@ -118,6 +125,68 @@ describe('simple per-session runtime',()=>{
   });
   it('scrubs failed launch diagnostics and removes its fresh profile',async()=>{
     const f=fixture();f.launch.mockRejectedValue(new Error('private launch diagnostic'));await expect(createSimpleBrowserRuntime(f.options)).rejects.toThrow(/^Browser unavailable: Chromium launch failed/);expect(existsSync((f.launch.mock.calls[0] as any)[0])).toBe(false);
+  });
+});
+describe('simple full mode: JavaScript on, forms submitted freely',()=>{
+  it('lets every method and resource type through to a public destination, and nothing to a private one',async()=>{
+    const f=fixture();const runtime=await navigate(f);
+    const route=f.context.route.mock.calls[0]![1] as any;
+    const call=async(url:string,method:string,resourceType:string)=>{
+      const req={request:()=>({url:()=>url,method:()=>method,resourceType:()=>resourceType,isNavigationRequest:()=>resourceType==='document'}),continue:vi.fn(async()=>{}),abort:vi.fn(async()=>{})};
+      await route(req);return req;
+    };
+    // A script-rendered form needs its scripts, its XHR and its POST.
+    for(const [method,type] of [['GET','script'],['GET','xhr'],['GET','fetch'],['POST','document'],['POST','xhr'],['PUT','fetch'],['GET','media'],['GET','websocket']] as const){
+      const req=await call('https://form.example/submit',method,type);
+      expect(req.continue,`${method} ${type}`).toHaveBeenCalled();expect(req.abort).not.toHaveBeenCalled();
+    }
+    // The destination check is exactly what did NOT change.
+    for(const url of ['http://127.0.0.1/leak','http://169.254.169.254/latest/meta-data/','http://10.0.0.5/','http://[::1]/','file:///etc/passwd']){
+      const req=await call(url,'POST','xhr');
+      expect(req.abort,url).toHaveBeenCalled();expect(req.continue).not.toHaveBeenCalled();
+    }
+    // A public NAME whose DNS answer is private is refused on every request, not just navigations.
+    f.options.resolve=async()=>[{address:'192.168.1.9',family:4}];
+    const rebound=await call('https://rebind.example/x','POST','script');
+    expect(rebound.abort).toHaveBeenCalled();expect(rebound.continue).not.toHaveBeenCalled();
+    await runtime.close();
+  });
+  it('re-checks the requester while a page loads without one host call per request',async()=>{
+    const f=fixture();let ok=true;const authorize=vi.fn(async()=>ok);
+    Object.assign(f.options,{host:{authorize,start:async()=>{},finish:async()=>{}}});
+    const runtime=await createSimpleBrowserRuntime(f.options);
+    const route=f.context.route.mock.calls[0]![1] as any;
+    const request=()=>({request:()=>({url:()=> 'https://form.example/a.js',method:()=> 'GET',resourceType:()=> 'script',isNavigationRequest:()=>false}),continue:vi.fn(async()=>{}),abort:vi.fn(async()=>{})});
+    const burst=Array.from({length:40},request);
+    for(const req of burst)await route(req);
+    expect(burst.every(req=>(req.continue as any).mock.calls.length===1)).toBe(true);
+    // One authorization for the burst, not forty loopback requests.
+    expect(authorize.mock.calls.length).toBeLessThanOrEqual(2);
+    // A revoked requester still stops the next tool call outright.
+    ok=false;expect((await runtime.callTool('browser_navigate',{url:'https://example.com/'})).isError).toBe(true);
+    await runtime.close().catch(()=>{});
+  });
+  it('clicks an ordinary submit button but still refuses a control that takes money',async()=>{
+    const f=fixture();const submit=f.make('button','Submit application');const runtime=await navigate(f);
+    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(submit.click).toHaveBeenCalledTimes(1);
+    for(const label of ['Pay now','Proceed to payment','Book flight','Check-in']){
+      const money=f.make('button',label);const snapshot=String((await runtime.callTool('browser_snapshot',{})).content[0]!.text);
+      // The newest control is the last line carrying this label.
+      const ref=[...snapshot.matchAll(new RegExp(`button "${label}" \\[ref=(e\\d+)\\]`,'g'))].at(-1)?.[1];
+      expect(ref,`${label} not in snapshot: ${snapshot}`).toBeTruthy();
+      const result=await runtime.callTool('browser_click',{target:ref});
+      expect(result.isError,label).toBe(true);expect(JSON.stringify(result)).toContain('read_only');
+      expect(money.click,label).not.toHaveBeenCalled();money.node.isConnected=false;
+    }
+    await runtime.close();
+  });
+  it('presses Enter in a search box and reports the browser as submit-capable',async()=>{
+    const f=fixture();f.pay.node.isConnected=false;const runtime=await navigate(f);
+    expect((await runtime.callTool('browser_press_key',{target:'e1',key:'Enter'})).isError).not.toBe(true);
+    expect(f.search.press).toHaveBeenCalledWith('Enter',{timeout:15000});
+    const described=JSON.stringify(await runtime.listTools());
+    expect(described).toContain('JavaScript enabled');expect(described).toContain('submit them freely');
+    expect(described).not.toContain('Read-only local browser');await runtime.close();
   });
 });
 describe('simple DNS preflight',()=>{

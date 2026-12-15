@@ -1,32 +1,11 @@
-/**
- * MODEL ON TOP, EFFORT UNDERNEATH — one popover, not a fourth control.
- *
- *   🔍 Search models            (only when the list is long)
- *   ANTHROPIC
- *    Opus 5.5        [1M]   ✓    one row per model; the 1M-context variant is
- *    Opus 5          [1M]        an inline toggle on its base row, not a row
- *   OPENAI
- *    GPT 6.1 Sol
- *   ───────────────────────
- *   Effort              High
- *   ●━━━━━━━━━━◉──────○          a draggable slider over the stops THIS model
- *   Low  Medium  High  Max       accepts; notches snap, labels click, arrows step
- *   slower · deeper reasoning
- *
- * Effort is a property of the model: the stops come from the catalog's
- * `efforts`, and a model that declares none shows why instead of a slider.
- * The trigger reads `Opus 5.5 1M · High ▾`.
- *
- * The rows come from `coordinatorModelChoices` or `workerModelChoices`, so a
- * codex model in the coordinator slot is LISTED, disabled, with the reason —
- * the lists are different and the difference must be visible.
- */
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { LaunchModelEffort } from '@tm8/contract';
+import { useMobileSurface } from '../../mobile';
 import type { ChatModelOption } from '../types';
 import { ComposerIcon } from './ComposerIcons';
 import { ComposerPopover } from './ComposerPopover';
-import { EFFORT_LABELS, effortAvailability, shortModelLabel, type ModelChoice } from './composer-model';
+import { EFFORT_LABELS, effortAvailability, type ModelChoice } from './composer-model';
+import { modelGroups, namedModelChoices } from './model-groups';
 
 export interface ModelEffortPickerProps {
   label: string;
@@ -44,57 +23,15 @@ export interface ModelEffortPickerProps {
   testId: string;
 }
 
-/** Past this many rows the list grows a search box. */
-const SEARCH_AT = 8;
-const LONG_CONTEXT = '[1m]';
-
-/** One drawn row: a base model and, when the catalog has it, its 1M variant. */
-interface ModelRow {
-  base: ModelChoice;
-  long: ModelChoice | null;
-  provider: string;
-}
-
-function rowsOf(choices: readonly ModelChoice[], models: readonly ChatModelOption[]): ModelRow[] {
-  const byId = new Map(choices.map((choice) => [choice.id, choice]));
-  const rows: ModelRow[] = [];
-  for (const choice of choices) {
-    // A variant whose base is listed rides on the base's row.
-    if (choice.id.endsWith(LONG_CONTEXT) && byId.has(choice.id.slice(0, -LONG_CONTEXT.length))) continue;
-    const long = byId.get(`${choice.id}${LONG_CONTEXT}`) ?? null;
-    const provider = models.find((model) => model.model === choice.id)?.provider ?? 'other';
-    rows.push({ base: choice, long, provider: provider.toLowerCase() });
-  }
-  return rows;
-}
-
-/**
- * `Claude Opus 5.5 (1M)` → `Opus 5.5`: the row name, with the 1M pill beside
- * it, and without a leading provider word its section header already says.
- */
-function rowName(choice: ModelChoice, provider = ''): string {
-  const name = shortModelLabel(choice.label.replace(/\s*\(1M\)\s*$/i, ''));
-  return provider && name.toLowerCase().startsWith(`${provider} `) ? name.slice(provider.length + 1) : name;
-}
-
-export function ModelEffortPicker({
-  label,
-  models,
-  choices,
-  value,
-  onChange,
-  effort,
-  onEffortChange,
-  disabled = false,
-  disabledReason,
-  className,
-  testId,
-}: ModelEffortPickerProps) {
-  const selected = models.find((model) => model.model === value);
-  const selectedChoice = choices.find((choice) => choice.id === value);
+/** The popover stays open after selection so the model and its effort can be set together. */
+export function ModelEffortPicker(props: ModelEffortPickerProps) {
+  const { label, testId, models, value, effort, disabled, disabledReason, className } = props;
+  const choices = useMemo(() => namedModelChoices(props.choices), [props.choices]);
+  const selected = models.find(model => model.model === value);
+  const choice = choices.find(item => item.id === value);
+  const name = choice?.label ?? selected?.label ?? (value || 'Choose model');
   const availability = effortAvailability(selected);
   const effortWord = effort && availability.stops.includes(effort) ? EFFORT_LABELS[effort].short : null;
-  const shortLabel = shortModelLabel(selectedChoice?.label ?? selected?.label ?? (value || '—'));
 
   return (
     <ComposerPopover
@@ -103,143 +40,139 @@ export function ModelEffortPicker({
       disabled={disabled}
       disabledReason={disabledReason}
       className={className}
-      title={selected ? `${selected.label}${effortWord ? ` · ${effortWord}` : ''}` : undefined}
-      menuHeight={420}
-      menuWidth={300}
+      title={effortWord ? `${name} · ${effortWord}` : name}
+      menuHeight={490}
+      menuWidth={370}
       fitViewport
+      searchable
       trigger={<>
-        <span className="tch-pop__value">{shortLabel}</span>
+        <span className="tch-pop__value">{name}</span>
         {effortWord ? <span className="tch-pop__sub">· {effortWord}</span> : null}
         <ComposerIcon name="chevronDown" size={14} className="tch-pick__caret" />
       </>}
     >
-      {() => (
-        <ModelMenu
-          label={label}
-          models={models}
-          choices={choices}
-          value={value}
-          onChange={onChange}
-          effort={effort}
-          onEffortChange={onEffortChange}
-          disabled={disabled}
-          {...(disabledReason ? { disabledReason } : {})}
-          testId={testId}
-        />
-      )}
+      {close => <ModelMenu {...props} choices={choices} name={name} close={close} />}
     </ComposerPopover>
   );
 }
 
 function ModelMenu({
-  label,
-  models,
-  choices,
-  value,
-  onChange,
-  effort,
-  onEffortChange,
-  disabled,
-  disabledReason,
-  testId,
-}: Omit<ModelEffortPickerProps, 'compact' | 'className'> & { disabled: boolean }) {
+  label, models, choices, value, onChange, effort, onEffortChange,
+  disabled, disabledReason, testId, name, close,
+}: ModelEffortPickerProps & { name: string; close: () => void }) {
+  const { oneSurface } = useMobileSurface();
+  const listId = useId();
   const [query, setQuery] = useState('');
-  const rows = useMemo(() => rowsOf(choices, models), [choices, models]);
-  const needle = query.trim().toLowerCase();
-  const shown = needle
-    ? rows.filter((row) => `${row.base.label} ${row.provider}`.toLowerCase().includes(needle))
-    : rows;
-  const providers = [...new Set(shown.map((row) => row.provider))];
-  const selected = models.find((model) => model.model === value);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const groups = useMemo(() => modelGroups(choices, models, query), [choices, models, query]);
+  const visible = groups.flatMap(group => group.choices);
+  const available = visible.filter(choice => !choice.disabledReason);
+  const active = available.find(choice => choice.id === (cursor ?? value)) ?? available[0];
+  const optionId = (choice: ModelChoice) => `${listId}-${encodeURIComponent(choice.id)}`;
+  const selected = models.find(model => model.model === value);
   const availability = effortAvailability(selected);
-  /* A locked picker must LOOK locked, and stay inert while open (a lock can
-     flip while the menu is up — its own onChange failing). */
-  const pick = (choice: ModelChoice) => { if (!disabled && !choice.disabledReason) onChange(choice.id); };
+  const current = effort && availability.stops.includes(effort) ? effort : null;
+
+  // Keep the active option in view on open, search and keyboard navigation.
+  useLayoutEffect(() => {
+    if (active) document.getElementById(optionId(active))?.scrollIntoView?.({ block: 'nearest' });
+  }, [active?.id, query]);
+
+  const pick = (choice: ModelChoice) => {
+    if (disabled || choice.disabledReason) return;
+    setCursor(choice.id);
+    if (value !== choice.id) onChange(choice.id);
+  };
 
   return (
     <div className="tch-modelmenu">
-      {rows.length > SEARCH_AT ? (
-        <label className="tch-modelmenu__search">
-          <ComposerIcon name="search" size={14} />
-          <input
-            type="search"
-            placeholder="Search models"
-            aria-label="Search models"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-      ) : null}
-      <div role="listbox" aria-label={`${label} models`} className="tch-modelmenu__list">
-        {choices.length === 0 ? (
-          <p className="tch-pickmenu__note">No model is available from the launch catalog.</p>
-        ) : null}
-        {choices.length > 0 && shown.length === 0 ? <p className="tch-pickmenu__note">No model matches.</p> : null}
-        {providers.map((provider) => (
-          <div key={provider} role="group" aria-label={provider}>
-            <p className="tch-menu__heading">{provider}</p>
-            {shown.filter((row) => row.provider === provider).map((row) => {
-              const onLong = row.long !== null && value === row.long.id;
-              const isSelected = value === row.base.id || onLong;
-              const reason = row.base.disabledReason ?? (disabled ? disabledReason : undefined);
-              return (
-                <div
-                  key={row.base.id}
-                  role="option"
-                  tabIndex={0}
-                  className="tch-modelrow"
-                  data-testid={`${testId}-${row.base.id}`}
-                  aria-selected={isSelected}
-                  aria-disabled={(disabled || row.base.disabledReason) ? true : undefined}
-                  title={reason ?? row.base.label}
-                  onClick={() => pick(onLong && row.long ? row.long : row.base)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      pick(onLong && row.long ? row.long : row.base);
-                    }
-                  }}
-                >
-                  <span className="tch-modelrow__name">{rowName(row.base, row.provider)}</span>
-                  {/* The full reason is the row's tooltip; the row says it short. */}
-                  {row.base.disabledReason ? <span className="tch-modelrow__why">chat: Claude Code only</span> : null}
-                  {row.long ? (
-                    <button
-                      type="button"
-                      className="tch-modelrow__ctx"
-                      data-testid={`${testId}-${row.base.id}-1m`}
-                      aria-pressed={onLong}
-                      aria-label={`${rowName(row.base, row.provider)} with 1M context`}
-                      title={onLong ? 'Using the 1M-context variant' : 'Switch to the 1M-context variant'}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (row.long) pick(onLong ? row.base : row.long);
-                      }}
-                    >
-                      1M
-                    </button>
-                  ) : null}
-                  <span className="tch-modelrow__mark" aria-hidden>
-                    {isSelected ? <ComposerIcon name="check" size={14} /> : null}
-                  </span>
-                </div>
-              );
-            })}
+      <div className="tch-modelmenu__group">Meta Harness</div>
+      <label className="tch-modelmenu__search">
+        <ComposerIcon name="search" />
+        <input
+          type="search"
+          role="combobox"
+          aria-expanded="true"
+          aria-autocomplete="list"
+          aria-controls={listId}
+          aria-activedescendant={active ? optionId(active) : undefined}
+          autoFocus={!oneSurface}
+          placeholder="Search models or providers"
+          aria-label="Search models"
+          value={query}
+          onChange={(event) => {
+            setCursor(null);
+            setQuery(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (!active || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+            const index = available.indexOf(active);
+            const key = event.key;
+            if (key === 'Enter') {
+              event.preventDefault();
+              pick(active);
+            } else if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
+              event.preventDefault();
+              const next = key === 'Home' ? 0 : key === 'End' ? available.length - 1
+                : (index + (key === 'ArrowDown' ? 1 : -1) + available.length) % available.length;
+              setCursor(available[next]!.id);
+            }
+          }}
+        />
+      </label>
+      <div role="listbox" id={listId} aria-label={`${label} options`} className="tch-modelmenu__list">
+        {groups.map(({ provider, family, choices: rows }) => (
+          <div key={`${provider}/${family}`} role="group" aria-label={[provider, family].filter(Boolean).join(' · ')}>
+            <div className="tch-modelmenu__group" aria-hidden="true">
+              {provider}{family && <span>{family}</span>}
+            </div>
+            {rows.map(choice => (
+              <div
+                key={choice.id}
+                id={optionId(choice)}
+                role="option"
+                className="tch-modelrow"
+                data-testid={`${testId}-${choice.id}`}
+                data-active={active?.id === choice.id || undefined}
+                aria-selected={value === choice.id}
+                aria-disabled={disabled || !!choice.disabledReason || undefined}
+                title={choice.disabledReason ?? (disabled ? disabledReason : choice.id)}
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => pick(choice)}
+              >
+                <span className="tch-modelrow__name">
+                  {choice.label}
+                  {choice.disabledReason && <span className="tch-modelrow__why">{choice.disabledReason}</span>}
+                </span>
+                {value === choice.id && <ComposerIcon name="check" />}
+              </div>
+            ))}
           </div>
         ))}
       </div>
-      <div className="tch-effort" data-testid={`${testId}-effort`} aria-disabled={availability.disabledReason ? true : undefined}>
-        <div className="tch-effort__head">
-          <span className="tch-effort__label">Effort</span>
-          <span className="tch-effort__now" data-testid={`${testId}-effort-now`}>
-            {effort && !availability.disabledReason ? EFFORT_LABELS[effort].short : ''}
-          </span>
-        </div>
+      {!visible.length && (
+        <p className="tch-modelmenu__empty" role="status">
+          {choices.length ? 'No matching models. Try another name or provider.' : 'No model is available from the launch catalog.'}
+        </p>
+      )}
+      <div className="tch-effort" data-testid={`${testId}-effort`} aria-disabled={availability.disabledReason || disabled ? true : undefined}>
         {availability.disabledReason ? (
-          <span className="tch-effort__why" role="note">{availability.disabledReason}</span>
+          <span className="tch-effort__why" role="note">
+            {value && !selected ? 'Reasoning effort is unavailable for this saved model.' : availability.disabledReason}
+          </span>
         ) : (
-          <EffortSlider stops={availability.stops} value={effort} onChange={onEffortChange} testId={`${testId}-effort`} disabled={disabled} />
+          <>
+            <div className="tch-effort__label">
+              Reasoning effort
+              <span data-testid={`${testId}-effort-now`}>{current ? EFFORT_LABELS[current].short : 'Default'}</span>
+            </div>
+            <EffortSlider key={value} stops={availability.stops} value={current} onChange={onEffortChange} testId={`${testId}-effort`} disabled={disabled} />
+          </>
         )}
+      </div>
+      <div className="tch-modelmenu__selection">
+        <span aria-live="polite" aria-atomic="true">Selected <strong title={value}>{name}</strong></span>
+        {!oneSurface && <button type="button" onClick={close}>Done</button>}
       </div>
     </div>
   );
@@ -264,9 +197,9 @@ export function EffortSlider({ stops, value, onChange: change, testId, disabled 
   const track = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
   const last = Math.max(1, stops.length - 1);
-  const index = Math.max(0, value ? stops.indexOf(value) : 0);
+  const index = drag === null ? Math.max(0, value ? stops.indexOf(value) : 0) : Math.round(drag * last);
   const at = drag ?? index / last;
-  const current = stops[index];
+  const current = drag === null ? value : stops[index];
 
   const fractionAt = (clientX: number) => {
     const box = track.current?.getBoundingClientRect();
@@ -291,22 +224,24 @@ export function EffortSlider({ stops, value, onChange: change, testId, disabled 
       <div
         ref={track}
         className="tch-slider"
+        style={{ marginInline: `${50 / stops.length}%` }}
         data-dragging={drag !== null || undefined}
         onPointerDown={(event: ReactPointerEvent<HTMLDivElement>) => {
-          if (event.button !== 0) return;
+          if (disabled || event.button !== 0) return;
           event.currentTarget.setPointerCapture?.(event.pointerId);
           const fraction = fractionAt(event.clientX);
           setDrag(fraction);
-          settle(fraction);
           event.currentTarget.querySelector<HTMLElement>('[role="slider"]')?.focus();
         }}
         onPointerMove={(event) => {
           if (drag === null) return;
-          const fraction = fractionAt(event.clientX);
-          setDrag(fraction);
-          settle(fraction);
+          setDrag(fractionAt(event.clientX));
         }}
-        onPointerUp={() => setDrag(null)}
+        onPointerUp={(event) => {
+          // An open chat serializes writes. Save only the final stop of a drag.
+          if (drag !== null) settle(fractionAt(event.clientX));
+          setDrag(null);
+        }}
         onPointerCancel={() => setDrag(null)}
       >
         <span className="tch-slider__rail" aria-hidden />
@@ -322,14 +257,15 @@ export function EffortSlider({ stops, value, onChange: change, testId, disabled 
         ))}
         <span
           role="slider"
-          tabIndex={0}
+          tabIndex={disabled ? -1 : 0}
+          aria-disabled={disabled || undefined}
           className="tch-slider__thumb"
           style={{ left: `${at * 100}%` }}
           aria-label="Reasoning effort"
           aria-valuemin={0}
           aria-valuemax={stops.length - 1}
           aria-valuenow={index}
-          aria-valuetext={current ? EFFORT_LABELS[current].short : undefined}
+          aria-valuetext={current ? EFFORT_LABELS[current].short : 'Default'}
           data-testid={`${testId}-thumb`}
           onKeyDown={(event) => {
             if (event.key === 'ArrowRight' || event.key === 'ArrowUp') { event.preventDefault(); step(1); }
@@ -340,15 +276,15 @@ export function EffortSlider({ stops, value, onChange: change, testId, disabled 
         />
       </div>
       <div className="tch-slider__labels">
-        {stops.map((stop, i) => (
+        {stops.map((stop) => (
           <button
             key={stop}
             type="button"
             className="tch-slider__label"
             data-testid={`${testId}-${stop}`}
-            aria-pressed={stop === value}
+            tabIndex={-1}
+            aria-pressed={stop === current}
             disabled={disabled}
-            style={{ left: `${(i / last) * 100}%` }}
             onClick={() => onChange(stop)}
           >
             {EFFORT_LABELS[stop].short}

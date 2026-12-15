@@ -294,7 +294,7 @@ function localProblems(draft: Draft, tool: ToolView | null, toolGate: string | n
     if (!draft.toolId) errors.toolId = 'Pick the tool to run.';
     else if (toolGate) errors.toolId = toolGate;
     else if (tool) {
-      if (personaRequired(tool) && !draft.teamMemberId) errors.teamMemberId = 'This tool works in tm8, so pick the teammate it runs as.';
+      if (personaRequired(tool) && !draft.teamMemberId) errors.teamMemberId = 'This tool works in sadhan, so pick the teammate it runs as.';
       for (const input of tool.definition.inputs) {
         if (input.type === 'secret') continue;
         const text = draft.toolInputs[input.name] ?? '';
@@ -763,7 +763,7 @@ export function LoopForm(props: LoopFormProps) {
                 value={draft.teamMemberId ?? DEFAULT}
                 onChange={id => set('teamMemberId', id || null)}
                 emptyNote={emptyNoteOf(teammates, 'No teammates in this space.', 'Loading teammates…')}
-                note={needsPersona ? 'This tool works in tm8, so it runs as a teammate.' : 'The teammate the tool acts as, if it reaches tm8.'}
+                note={needsPersona ? 'This tool works in sadhan, so it runs as a teammate.' : 'The teammate the tool acts as, if it reaches sadhan.'}
                 variant="quiet"
                 tall
                 disabled={saving}

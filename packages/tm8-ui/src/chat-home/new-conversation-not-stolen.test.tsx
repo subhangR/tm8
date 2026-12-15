@@ -103,7 +103,7 @@ function PhoneHost({ port }: { port: ChatHomePort }) {
   );
 }
 
-const GREETING = /Ask anything\. The agent works with your graph/;
+const GREETING = /Ask about your workspace or start something new/;
 
 describe('a new conversation the viewer opened survives the space being busy', () => {
   /**

@@ -16,7 +16,7 @@ export function jevKeyUsable(view: CredentialsServiceKeysStatusView): boolean | 
 }
 
 /**
- * Where a missing TypeSafe key is fixed: Settings → Agent credentials, whose
+ * Where a missing TypeSafe key is fixed: Settings → Agent logins, whose
  * Service keys block takes the paste (Lane K). A route, not a callback threaded
  * through every launch surface — `/settings/credentials` opens that section.
  */

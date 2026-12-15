@@ -13,6 +13,7 @@ import type { LaunchModelEffort } from '@tm8/contract';
 
 import {
   ACCESS_MODE_CYCLE,
+  personalModelLogin,
   ADDITIONAL_PROJECTS_UNAVAILABLE_REASON,
   agentTool,
   describeAccessMode,
@@ -226,7 +227,9 @@ const PROVIDER_WORD: Readonly<Record<string, string>> = {
   anthropic: 'Anthropic',
   openai: 'OpenAI',
   moonshot: 'Moonshot AI',
-  groq: 'Groq',
+  grok: 'xAI',
+  deepseek: 'DeepSeek',
+  antigravity: 'Google Antigravity',
   custom: 'Added in this browser',
 };
 
@@ -500,6 +503,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
   const current = models.find((m) => m.id === model) ?? null;
   const modelName = current?.label ?? model ?? 'Model';
   const vendor = VENDOR_PREFIX.exec(modelName)?.[0] ?? '';
+  const personalLogin = personalModelLogin(model);
   const toolWord = current?.agentTool ? agentTool(current.agentTool)?.label ?? current.agentTool : '';
   const shownAccess = accessLock ? 'fullAccess' : accessMode;
   const access = accessWords(shownAccess);
@@ -866,6 +870,8 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
                   <div className="lcd-s">pinned at launch — kept for the session’s whole life, including resumes</div>
                 </div>
                 <div className="lcd-field">
+                  {personalLogin ? <><h4>{personalLogin} credential</h4>
+                    <div className="lcd-s" data-testid="lcd-personal-login">Uses your personal {personalLogin} login.</div></> : <>
                   <h4>{credentialProviderLabel ? `${credentialProviderLabel} credential` : 'Agent credential'}</h4>
                   <select
                     data-testid="lcd-credential"
@@ -879,6 +885,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
                   >
                     {CREDENTIAL_OPTIONS.map((o) => <option key={o.label} value={o.value ?? ''}>{o.label}</option>)}
                   </select>
+                  </>}
                 </div>
                 <div className="lcd-field">
                   <h4>GitHub credential</h4>
@@ -968,6 +975,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
           </button>
           {open === 'model' ? (
             <div {...menuProps('model', 'lcd-menu--up')} role="menu" data-testid="nsx-model-menu">
+              <div className="lcd-grp">Meta Harness</div>
               {jevModel ? <JevSuggestRow s={jevModel} testId="lcd3-jev-model" onDone={close} /> : null}
               {models.length === 0 ? <div className="lcd-note">no known models on this node</div> : null}
               {groups.map((g) => {

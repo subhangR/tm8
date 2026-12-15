@@ -51,7 +51,7 @@
 #  12  an agent CLI (claude or codex) the node's OS user is LOGGED IN to, for
 #      sessions on the node's own credential. (Members can also connect their
 #      own, or a space's, under Settings → Credentials; those need no host login.)
-#      Checked as the run user (warn, never block) and by `tm8 doctor`; a spawn
+#      Checked as the run user (warn, never block) and by `sadhan doctor`; a spawn
 #      on the node's login with none is refused by name.
 #
 # Seeding is the one thing that already worked and still needs no step: once the
@@ -766,7 +766,7 @@ fi
 # --status
 # =============================================================================
 if [[ "$MODE" == status ]]; then
-  printf '\n%stm8 %s%s\n' "$BOLD" "$SLOT" "$OFF"
+  printf '\n%ssadhan %s%s\n' "$BOLD" "$SLOT" "$OFF"
   printf '      checkout   %s\n' "$TM8_ENV_CHECKOUT"
   # -e before -r. /etc/tm8/<slot>.env is root-owned, so a non-root reader gets
   # "not readable" — reporting that as MISSING sends someone off to recreate a
@@ -852,7 +852,7 @@ fi
 # --uninstall
 # =============================================================================
 if [[ "$MODE" == uninstall ]]; then
-  printf '\n%stm8 %s — uninstall%s\n' "$BOLD" "$SLOT" "$OFF"
+  printf '\n%ssadhan %s — uninstall%s\n' "$BOLD" "$SLOT" "$OFF"
   info "this stops and removes the service. The database, the data directory and"
   info "the checkout are LEFT ALONE — removing data is a separate, explicit act."
   if (( ! ASSUME_YES )) && (( ! DRY_RUN )); then
@@ -899,7 +899,7 @@ fi
 # install / reset
 # =============================================================================
 started_at=$(date +%s)
-printf '\n%stm8 install%s  env %s · %s layout · %s\n' "$BOLD" "$OFF" "$SLOT" "$LAYOUT" "$PLATFORM"
+printf '\n%ssadhan install%s  env %s · %s layout · %s\n' "$BOLD" "$OFF" "$SLOT" "$LAYOUT" "$PLATFORM"
 dim "server $TM8_ENV_SERVER_PORT · pg $TM8_ENV_PG_PORT · database $TM8_ENV_DATABASE"
 dim "checkout $TM8_ENV_CHECKOUT"
 (( DRY_RUN )) && printf '      %s--dry-run: nothing will be changed%s\n' "$YEL" "$OFF"
@@ -987,7 +987,7 @@ fi
 # WARN, never block. tm8 is useful without an agent (browsing the graph, the
 # CLI, message history), and refusing to install over a missing agent CLI would
 # be a worse outcome than saying so loudly. The authoritative check — presence
-# AND login, honouring TM8_AGENT_CMD — is `tm8 doctor`; this phase runs before
+# AND login, honouring TM8_AGENT_CMD — is `sadhan doctor`; this phase runs before
 # the CLI is built, so it is the early, cheap surfacing of the same fact, and it
 # points there.
 # Run a command as another OS user, for the agent-login check below. The
@@ -1027,7 +1027,7 @@ check_agent_cli() {
     else
       # An older claude without `auth status`, or a Keychain login not readable
       # here: unknown is reported as unknown, not as broken.
-      ok "agent CLI: claude — present for $user; login state unknown (verify: tm8 doctor)"
+      ok "agent CLI: claude — present for $user; login state unknown (verify: sadhan doctor)"
     fi
   fi
   if as_user "$user" bash -c 'command -v codex' >/dev/null 2>&1; then
@@ -1041,7 +1041,7 @@ check_agent_cli() {
     fi
   fi
   if (( ! found )); then
-    warn "no agent CLI (claude or codex) on $user's PATH — tm8 will install fine but cannot run an agent"
+    warn "no agent CLI (claude or codex) on $user's PATH — sadhan will install fine but cannot run an agent"
     info "on the node's own login, sessions are refused until one is installed and logged in as $user"
     info "(members can still launch on their own or a space credential). Install and log in:"
     printf '        npm i -g @anthropic-ai/claude-code && %sclaude auth login\n' "$prefix"
@@ -1766,7 +1766,7 @@ verify_running() {
 
   # /health passing is not proof the product works — a real read through the
   # catalog is. This is the check that would have caught "graph: NOT CONFIGURED".
-  local cli="$TM8_ENV_CHECKOUT/packages/cli/dist/tm8"
+  local cli="$TM8_ENV_CHECKOUT/packages/cli/dist/sadhan"
   if [[ "${NODE_MODE:-single}" == multi ]]; then
     # No loopback owner in multi mode, so an anonymous read is refused by
     # design — that is the mode working, not the graph failing.
@@ -1776,9 +1776,9 @@ verify_running() {
     if [[ -r "$TM8_ENV_DATA_DIR/setup-token" ]]; then
       local claim_origin="${PUBLIC_ORIGIN:-http://127.0.0.1:$TM8_ENV_SERVER_PORT}"
       info "claim the node: ${claim_origin%/}/#claim=$(tr -d '[:space:]' < "$TM8_ENV_DATA_DIR/setup-token")"
-      dim "lost it later? on this machine: tm8 auth claim --show"
+      dim "lost it later? on this machine: sadhan auth claim --show"
     else
-      dim "claim the node with the link in the boot log (or, on this machine: tm8 auth claim --show)"
+      dim "claim the node with the link in the boot log (or, on this machine: sadhan auth claim --show)"
     fi
   elif [[ -x "$cli" ]]; then
     # A CLEAN env, then our own base URL. Without the strip, an installer run
@@ -1787,9 +1787,9 @@ verify_running() {
     local -a clean; while IFS= read -r w; do clean+=("$w"); done < <(clean_env_prefix)
     if "${clean[@]}" TM8_BASE_URL="http://127.0.0.1:$TM8_ENV_SERVER_PORT" \
          "$NODE_BIN" "$cli" space list >/dev/null 2>&1; then
-      ok "a real catalog read succeeds (tm8 space list)"
+      ok "a real catalog read succeeds (sadhan space list)"
     else
-      warn "the server is healthy but \`tm8 space list\` failed — the graph may not be wired"
+      warn "the server is healthy but \`sadhan space list\` failed — the graph may not be wired"
     fi
   fi
   return 0
@@ -1834,7 +1834,7 @@ elif (( DO_START )); then
   # starting still PROVES the install rather than merely launching something.
   ( sleep 4
     if verify_running >/dev/null 2>&1; then
-      printf '\n      %s✓%s tm8 is up and healthy on %s\n' "$GRN" "$OFF" "$TM8_ENV_SERVER_PORT"
+      printf '\n      %s✓%s sadhan is up and healthy on %s\n' "$GRN" "$OFF" "$TM8_ENV_SERVER_PORT"
       [[ -n "$TM8_ENV_VITE_PORT" ]] && printf '      %s✓%s open http://127.0.0.1:%s\n' "$GRN" "$OFF" "$TM8_ENV_VITE_PORT"
     fi ) &
 
@@ -1851,7 +1851,7 @@ elif (( DO_START )); then
   # all. scripts/dev.mjs runs both and reloads them; it reads .env.<slot>.local
   # itself, so the env file does not need sourcing first.
   if [[ -n "$TM8_ENV_VITE_PORT" && -f "$TM8_ENV_CHECKOUT/scripts/dev.mjs" && "$LAYOUT" == user ]]; then
-    info "starting tm8 — server on $TM8_ENV_SERVER_PORT, UI on $TM8_ENV_VITE_PORT (Ctrl-C stops both)"
+    info "starting sadhan — server on $TM8_ENV_SERVER_PORT, UI on $TM8_ENV_VITE_PORT (Ctrl-C stops both)"
     cd "$TM8_ENV_CHECKOUT"
     exec "${clean[@]}" TM8_ENV="$SLOT" "$NODE_BIN" scripts/dev.mjs
   fi
@@ -1874,11 +1874,11 @@ fi
 elapsed=$(( $(date +%s) - started_at ))
 if (( DRY_RUN )); then
   printf '\n%s— dry run complete: nothing was changed.%s\n' "$YEL" "$OFF"
-  printf '  Re-run without --dry-run to install tm8 %s.\n' "$SLOT"
+  printf '  Re-run without --dry-run to install sadhan %s.\n' "$SLOT"
   printf '  target: %s\n' "$TM8_ENV_CHECKOUT"
   exit 0
 fi
-printf '\n%s✓ tm8 %s installed%s  (%dm%02ds)\n' "$GRN" "$SLOT" "$OFF" $((elapsed / 60)) $((elapsed % 60))
+printf '\n%s✓ sadhan %s installed%s  (%dm%02ds)\n' "$GRN" "$SLOT" "$OFF" $((elapsed / 60)) $((elapsed % 60))
 if [[ -n "${PUBLIC_ORIGIN:-}" ]]; then
   printf '  open %s   ·  server 127.0.0.1:%s  ·  db %s\n' \
     "$PUBLIC_ORIGIN" "$TM8_ENV_SERVER_PORT" "$TM8_ENV_DATABASE"
@@ -1898,9 +1898,9 @@ printf '  status:    %s --env %s%s --status\n' "$0" "$SLOT" \
 printf '  env file:  %s\n' "$TM8_ENV_ENVFILE"
 # The agent login is the one prerequisite this installer can only WARN about, so
 # it earns a line in the summary: a healthy node with no logged-in agent spawns
-# sessions that sit at "running" forever. `tm8 doctor` reports presence AND login.
-if [[ -x "$TM8_ENV_CHECKOUT/packages/cli/dist/tm8" ]]; then
-  printf '  agents:    %s/packages/cli/dist/tm8 doctor   (claude/codex logged in as the node OS user? members can also bring their own)\n' "$TM8_ENV_CHECKOUT"
+# sessions that sit at "running" forever. `sadhan doctor` reports presence AND login.
+if [[ -x "$TM8_ENV_CHECKOUT/packages/cli/dist/sadhan" ]]; then
+  printf '  agents:    %s/packages/cli/dist/sadhan doctor   (claude/codex logged in as the node OS user? members can also bring their own)\n' "$TM8_ENV_CHECKOUT"
 else
-  printf '  agents:    tm8 doctor   (claude/codex logged in as the node OS user? members can also bring their own)\n'
+  printf '  agents:    sadhan doctor   (claude/codex logged in as the node OS user? members can also bring their own)\n'
 fi

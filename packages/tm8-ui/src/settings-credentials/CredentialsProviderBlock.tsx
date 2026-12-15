@@ -14,7 +14,7 @@ import type {
 } from '@tm8/contract';
 import { LiveTerminal, TerminalHost, isLiveTerminalEnabled } from '../terminal';
 import { CREDENTIAL_PROVIDER_LABEL } from '../domain/launch';
-import { presentationOf, providerBinaryLabel } from './provider-presentation';
+import { personalLogins, presentationOf, providerBinaryLabel } from './provider-presentation';
 import { ShareCredentialPanel } from './ShareCredentialPanel';
 import {
   disconnectVerdictOf,
@@ -27,6 +27,7 @@ import './credentials.css';
 
 export interface CredentialsProviderBlockProps {
   port: CredentialsPort;
+  showIntro?: boolean;
   /** Same-origin route prefix for the node that owns the login session. */
   serverBaseUrl?: string;
   sharePort?: CredentialsSharePort;
@@ -58,6 +59,7 @@ export function CredentialsProviderBlock({
   port,
   serverBaseUrl,
   sharePort,
+  showIntro = true,
 }: CredentialsProviderBlockProps) {
   const [status, setStatus] = useState<CredentialsStatusView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -127,12 +129,17 @@ export function CredentialsProviderBlock({
     }
   }
 
+  const providers = status ? personalLogins(status) : [];
+  const groups = [
+    { title: 'Agent accounts', entries: providers.filter(entry =>
+      entry.provider !== 'github' && entry.routing?.role !== 'backend' && presentationOf(entry.provider).binary !== null) },
+    { title: 'Model API keys', entries: providers.filter(entry =>
+      entry.provider !== 'github' && (entry.routing?.role === 'backend' || presentationOf(entry.provider).binary === null)) },
+    { title: 'Developer tools', entries: providers.filter(entry => entry.provider === 'github') },
+  ];
   return (
     <div className="cred-block" data-testid="credentials-provider-block">
-      <p className="cred-intro">
-        Sign in once to let agents you launch use your account. These credentials are yours;
-        nobody else in this space can read or use them. Connecting opens a real terminal here.
-      </p>
+      {showIntro && <p className="cred-intro">Connect your accounts in a private terminal.</p>}
 
       {loadError ? (
         <div className="cred-notice" data-testid="credentials-load-error">
@@ -169,18 +176,28 @@ export function CredentialsProviderBlock({
         />
       ) : null}
 
-      {status ? (
+      {status && !providers.length ? (
+        <p className="cred-notice" data-testid="credentials-empty">This node listed no providers for personal login. Check the node’s configuration.</p>
+      ) : null}
+      {status && providers.length > 0 ? (
         <div className="cred-grid" data-testid="credential-provider-grid">
-          {status.providers.map((entry) => (
-            <ProviderCard
-              key={entry.provider}
-              entry={entry}
-              gitCredentialStore={status.gitCredentialStore}
-              busy={busy === entry.provider || sharing !== null}
-              onConnect={() => void connect(entry.provider)}
-              onDisconnect={() => void disconnect(entry.provider)}
-              onShare={sharePort && !pending ? () => setSharing(entry.provider) : undefined}
-            />
+          {groups.map(({ title, entries }) => entries.length > 0 && (
+            <section key={title} aria-label={title}>
+              <h3 className="cred-group-title">{title}</h3>
+              <div className="cred-rows">
+                {entries.map(entry => (
+                  <ProviderCard
+                    key={entry.provider}
+                    entry={entry}
+                    gitCredentialStore={status.gitCredentialStore}
+                    busy={busy !== null || sharing !== null || pending !== null}
+                    onConnect={() => void connect(entry.provider)}
+                    onDisconnect={() => void disconnect(entry.provider)}
+                    onShare={sharePort && !pending && !['kimi', 'grok', 'antigravity', 'deepseek'].includes(entry.provider) ? () => setSharing(entry.provider) : undefined}
+                  />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       ) : null}
@@ -188,10 +205,6 @@ export function CredentialsProviderBlock({
   );
 }
 
-/**
- * One provider. `verdictOf` owns the measurement interpretation; this renderer
- * owns only the sentence and action belonging to that verdict.
- */
 function ProviderCard({
   entry,
   gitCredentialStore,
@@ -210,118 +223,66 @@ function ProviderCard({
   const verdict = verdictOf(entry, gitCredentialStore);
   const presentation = presentationOf(entry.provider);
   const ProviderIcon = presentation.icon;
+  const connected = verdict === 'connected-named' || verdict === 'connected-unnamed';
+  const expired = connected && (entry.status === 'stale' || entry.status === 'revoked');
+  const provider = entry.provider;
+  const state = expired ? 'Expired' : connected ? 'Connected'
+    : verdict === 'unknown' ? 'Unknown' : verdict === 'unavailable' ? 'Unavailable' : 'Not connected';
+  const connect = (
+    <button type="button" className="cred-action cred-action--primary" disabled={busy}
+      onClick={onConnect} data-testid={`credential-connect-${provider}`}>
+      {connected ? 'Reconnect' : 'Connect'}
+    </button>
+  );
 
   return (
-    <article
-      className={`cred-card cred-card--${VERDICT_TONE[verdict]}`}
-      data-testid={`credential-card-${entry.provider}`}
-      data-credential-state={VERDICT_TONE[verdict]}
-    >
+    <article className={`cred-card cred-card--${VERDICT_TONE[verdict]}`}
+      data-testid={`credential-card-${provider}`} data-credential-state={VERDICT_TONE[verdict]}>
       <header className="cred-card__head">
-        <span className="cred-card__mark">
-          <ProviderIcon />
-        </span>
-        <span className="cred-card__name">{presentation.name}</span>
-        <code className="cred-card__binary">{providerBinaryLabel(entry.provider)}</code>
+        <span className="cred-card__mark"><ProviderIcon /></span>
+        <div className="cred-card__identity">
+          <span className="cred-card__name">{presentation.name}</span>
+          <span className="cred-card__binary">{providerBinaryLabel(provider)}
+            {verdict === 'connected-named' && <> · <span data-testid={`credential-login-${provider}`}>{entry.login}</span></>}
+          </span>
+        </div>
       </header>
-
-      <div className="cred-card__state" data-testid={`credential-verdict-${entry.provider}`}>
-        <VerdictLine verdict={verdict} login={entry.login} binary={presentation.binary} />
+      <div className="cred-card__state" data-expired={expired || undefined} data-testid={`credential-verdict-${provider}`}>
+        <span data-testid={`credential-pill-${provider}`}>{state}</span>
       </div>
-
-      {/* The routing disclosure. It sits directly under the verdict because it
-          is part of the same answer: "connected" and "used for these models
-          on claude-code" are one fact told in two sentences. */}
-      {entry.routing ? <RoutingLine provider={entry.provider} routing={entry.routing} /> : null}
-
-      {/* A connected-null result is a complete probe answer, not an account
-          name that is still loading. Only a real name earns an Account row. */}
-      {verdict === 'connected-named' ? (
-        <div className="cred-card__account">
-          <span>Account</span>
-          <span className="cred-card__account-value" data-testid={`credential-login-${entry.provider}`}>
-            {entry.login}
-          </span>
-        </div>
+      {verdict === 'unavailable' ? (
+        <span className="cred-install" data-testid={`credential-install-${provider}`}>
+          {presentation.binary ? <>Install <code>{presentation.binary}</code> on this node.</> : 'Check the connection on this node.'}
+        </span>
+      ) : verdict === 'disconnected' ? connect : (
+        <details className="cred-manage">
+          <summary className="cred-action" aria-label={`Manage ${presentation.name}`}>Manage</summary>
+          <div className="cred-card__actions">
+            {onShare && connected && !expired ? (
+              <button type="button" className="cred-action" disabled={busy}
+                onClick={onShare} data-testid={`credential-share-${provider}`}>Share to</button>
+            ) : null}
+            {connect}
+            <button type="button" className="cred-action" disabled={busy}
+              onClick={onDisconnect} data-testid={`credential-disconnect-${provider}`}>Disconnect</button>
+          </div>
+          {entry.lastVerifiedAt && <time dateTime={entry.lastVerifiedAt}>Verified {new Date(entry.lastVerifiedAt).toLocaleString()}</time>}
+        </details>
+      )}
+      {expired ? (
+        <span className="cred-card__hint" data-testid={`credential-expired-why-${provider}`}>
+          This login is {entry.status}. Reconnect before launching or the session will fail.
+        </span>
+      ) : verdict === 'unknown' ? (
+        <span className="cred-card__hint" data-testid="credential-unknown-why">
+          This node couldn’t verify your login. You may already be signed in.
+        </span>
       ) : null}
-
-      {entry.lastVerifiedAt ? (
-        <div className="cred-card__account">
-          <span>Verified</span>
-          <span className="cred-card__account-value">{entry.lastVerifiedAt}</span>
-        </div>
-      ) : null}
-
-      <div className="cred-card__actions">
-        {onShare && (verdict === 'connected-named' || verdict === 'connected-unnamed') ? <button
-          type="button"
-          className="cred-action"
-          disabled={busy}
-          onClick={onShare}
-          data-testid={`credential-share-${entry.provider}`}
-        >Share to</button> : null}
-        {verdict === 'unavailable' ? (
-          <span className="cred-install" data-testid={`credential-install-${entry.provider}`}>
-            {presentation.binary === null ? (
-              <>This provider cannot be reached from this node.</>
-            ) : (
-              <>
-                Install <code>{presentation.binary}</code> on this node to enable sign-in.
-              </>
-            )}
-          </span>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="cred-action cred-action--primary"
-              onClick={onConnect}
-              disabled={busy}
-              data-testid={`credential-connect-${entry.provider}`}
-            >
-              {verdict === 'connected-named' || verdict === 'connected-unnamed'
-                ? 'Reconnect'
-                : 'Connect'}
-            </button>
-            {/* Unknown may already be connected. Keep the escape hatch that
-                can revoke it; only a measured disconnection hides Disconnect. */}
-            {verdict === 'disconnected' ? null : (
-              <button
-                type="button"
-                className="cred-action"
-                onClick={onDisconnect}
-                disabled={busy}
-                data-testid={`credential-disconnect-${entry.provider}`}
-              >
-                Disconnect
-              </button>
-            )}
-          </>
-        )}
-      </div>
+      {entry.routing && <RoutingLine provider={provider} routing={entry.routing} />}
     </article>
   );
 }
 
-/**
- * Say, on the card, which sessions this credential serves.
- *
- * Kimi and Groq are backends for a tool that already exists, so a member can
- * reasonably wonder whether connecting one moves their Claude Code or Codex
- * sessions off Anthropic or OpenAI. It does not: routing is per model, and
- * this line says so — the key serves its own models on the tool, and every
- * other session on that tool keeps its native login. Only a backend card
- * carries routing; a native provider's card needs no warning.
- *
- * `agentTool` and the counterpart come from the server, which computes them
- * from the same table spawn resolves against. Nothing here is hardcoded to
- * "kimi" or "anthropic".
- *
- * BOTH NAMES COME FROM THE VENDOR TABLE, NOT THE PRESENTATION TABLE. This line
- * is about whose service answers and whose account is billed, so it says
- * "Moonshot AI" and "Anthropic"; `presentationOf` would say "Claude Code",
- * which is the tool — the one thing that does not change.
- */
 function RoutingLine({
   provider,
   routing,
@@ -331,7 +292,7 @@ function RoutingLine({
 }) {
   const vendor = CREDENTIAL_PROVIDER_LABEL[provider];
   const counterpart = CREDENTIAL_PROVIDER_LABEL[routing.counterpart];
-  const tool = <code>{routing.agentTool}</code>;
+
 
   return (
     <p
@@ -339,57 +300,12 @@ function RoutingLine({
       data-testid={`credential-routing-${routing.role}`}
       data-routing-active={routing.active ? 'true' : 'false'}
     >
-      {routing.active ? (
-        <>Used only for models served by {vendor} on {tool}. Every other {tool} session keeps using {counterpart}.</>
-      ) : (
-        <>Connect this to run models served by {vendor} on {tool}. Other {tool} sessions keep using {counterpart}.</>
-      )}
+      {vendor} models only. {counterpart} keeps its own login.
     </p>
   );
 }
 
 /** Four meanings, stated in words so colour is never the only state signal. */
-function VerdictLine({
-  verdict,
-  login,
-  binary,
-}: {
-  verdict: ConnectionVerdict;
-  login: string | null;
-  // Null for providers with no vendor CLI. Only the `unavailable` arm reads it,
-  // and that arm is unreachable for those providers — the binary their probe
-  // measures is `node`, which ships with the server. The fallback below is
-  // correctness insurance, not a case anyone should see.
-  binary: string | null;
-}) {
-  switch (verdict) {
-    case 'connected-named':
-      return <span>{`Connected as ${login}`}</span>;
-    case 'connected-unnamed':
-      return <span>Connected — inference access</span>;
-    case 'unavailable':
-      return (
-        <span>
-          {binary === null
-            ? 'Unavailable — this node cannot reach the provider.'
-            : `Unavailable — ${binary} is not installed on this node.`}
-        </span>
-      );
-    case 'unknown':
-      return (
-        <span>
-          Could not be measured — this node cannot tell whether you are connected.
-          <span className="cred-card__detail" data-testid="credential-unknown-why">
-            No confident connection answer is available; you may already be signed in.
-          </span>
-        </span>
-      );
-    case 'disconnected':
-      return <span>Not connected</span>;
-  }
-}
-
-/** What the last write actually did, including partial disconnect. */
 function OutcomeNotice({ outcome }: { outcome: Outcome }) {
   if (outcome.kind === 'error') {
     const provider = presentationOf(outcome.provider);

@@ -30,7 +30,7 @@
  * failed to apply. ===
  */
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { fireEvent, render, within } from '@testing-library/react';
 import type { ActorSummary, EntityDetail, EntityId } from '@tm8/contract';
 import {
   REASONS as DOMAIN_REASONS,
@@ -420,7 +420,35 @@ describe('a doc on a phone is its body', () => {
     const { getByTestId } = onPhone({ beforeLinked: MESSAGES, attachments });
     expect(getByTestId('panel-header')).not.toBeNull();
     expect(getByTestId('attachment-strip')).not.toBeNull();
+    expect(getByTestId('injected-messages')).not.toBeNull();
     expect(getByTestId('panel-footer')).not.toBeNull();
+  });
+
+  it('shows the empty checklist on the phone page without a 0/0 count', () => {
+    const content = { ...(TASK.content as object), acceptanceCriteria: [] } as EntityDetail['content'];
+    const { getByTestId } = onPhone({ detail: { ...TASK, content } });
+    const criteria = getByTestId('acceptance-section');
+    expect(criteria.textContent).toContain('No acceptance criteria');
+    expect(criteria.textContent).not.toContain('0/0');
+  });
+
+  it('puts phone task controls and facts in Details while keeping the checklist visible', () => {
+    const { getByTestId } = onPhone({ taskAccessSection: <div>Permissions</div> });
+    const main = getByTestId('subtree-main');
+    const description = within(main).getByTestId('task-description-editor');
+    const criteria = within(main).getByTestId('acceptance-section');
+    expect(description.compareDocumentPosition(criteria) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const toggle = within(main).getByTestId('subtree-details-toggle');
+    expect(criteria.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const rail = getByTestId('subtree-rail');
+    expect(rail.hidden).toBe(true);
+    expect(within(main).getByRole('button', { name: 'Access' }).getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(rail.hidden).toBe(false);
+    expect(within(rail).getByTestId('subtree-grid')).toBeTruthy();
+    expect(within(rail).getByTestId('row-state-select')).toBeTruthy();
+    expect(within(rail).getByTestId('row-assign-trigger')).toBeTruthy();
+    fireEvent.click(toggle);
   });
 
   it('the desktop doc panel is unchanged', () => {

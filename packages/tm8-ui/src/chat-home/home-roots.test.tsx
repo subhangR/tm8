@@ -4,11 +4,9 @@
  * 01a00932 — rulings R3/R4/R5, plus the surviving lettered rulings D6–D10,
  * D15/D16).
  *
- * The header is the quick-create icons [task · chat · terminal] (task
- * 01a0df28, which removed the [Chats ＋] cell) and one cell, [Kind ＋ ▾]. The
- * cell's LABEL switches the root (browsing, D6); its ＋ creates (the D10
- * exception), as does every icon; the
- * caret menu only ever SWITCHES — picking a kind never creates (R5). Every
+ * The header offers labeled actions for task, chat and terminal. When a host
+ * supplies a list, the kind label switches the root (D6), its ＋ creates (D10)
+ * and picking a kind from the caret menu only switches the list (R5). Every
  * kind root's list content is the host's `renderRootList` (the workspace's
  * own EntityListPanel); the tab-era built-in task/session rows are retired.
  */
@@ -36,10 +34,10 @@ const ROOT_OPTIONS: ListRootOption[] = [
   { kind: 'doc', label: 'Docs', single: 'Doc' },
 ];
 
-/** The kind cell — inside the roots tablist, apart from the quick icons. */
+/** The kind cell lives in the roots tablist. */
 const rootsOf = (view: ReturnType<typeof render>) =>
   within(view.getByRole('tablist', { name: 'Home roots' }));
-/** The quick-create icons — a group beside the tablist, never inside it. */
+/** The quick-create actions have their own group. */
 const quickOf = (view: ReturnType<typeof render>) =>
   within(view.getByRole('group', { name: 'Create' }));
 
@@ -58,12 +56,24 @@ function renderHome(over: Partial<ChatHomeScreenProps> = {}) {
 }
 
 describe('Home root column', () => {
-  it('R5/D16 + 01a0df28: the header is [☐ ❝ ▮][Kind ＋ ▾] — ONE root tab, no Chats cell, no counts', () => {
+  it('keeps visible labels and conversation history without an empty tab strip in standalone chat', async () => {
+    const view = renderHome({ kindCell: undefined, rootKindOptions: undefined });
+    await waitFor(() => expect(view.getByText(OPENED_FIXTURE_TURN)).toBeTruthy());
+    expect(view.queryByRole('tablist', { name: 'Home roots' })).toBeNull();
+    expect(quickOf(view).getAllByRole('button').map(button => button.textContent))
+      .toEqual(['New task', 'New chat', 'New terminal']);
+    expect(quickOf(view).getByRole('button', { name: 'New terminal' }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(quickOf(view).getByRole('button', { name: 'New chat' }));
+    expect(view.getByRole('searchbox', { name: /Find a conversation/ })).toBeTruthy();
+    expect(view.getByLabelText('Message the chat agent')).toBeTruthy();
+  });
+
+  it('R5/D16: a hosted list has one root tab, no Chats cell, no counts', () => {
     const view = renderHome();
     const tabs = view.getAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent)).toEqual(['Tasks']);
     expect(view.queryByRole('tab', { name: 'Chats' })).toBeNull();
-    /* The icons, in order, named by what each makes. */
+    /* The actions, in order, named by what each makes. */
     expect(
       quickOf(view)
         .getAllByRole('button')
@@ -73,7 +83,7 @@ describe('Home root column', () => {
     expect(view.getByRole('button', { name: 'Choose which list to show' })).toBeTruthy();
   });
 
-  it('the icons sit OUTSIDE the tablist — a create is not a root', () => {
+  it('the create buttons sit outside the tablist', () => {
     const view = renderHome();
     const group = view.getByRole('group', { name: 'Create' });
     expect(group.closest('[role="tablist"]')).toBeNull();
@@ -154,7 +164,7 @@ describe('Home root column', () => {
       expect(onRoot).toHaveBeenCalledWith('chat');
       expect(onCreateKind).not.toHaveBeenCalled();
       /* The open thread gave way to the new-conversation composer. */
-      expect(await view.findByText(/Ask anything\. The agent works with your graph/)).toBeTruthy();
+      expect(await view.findByText(/Ask about your workspace or start something new/)).toBeTruthy();
       await waitFor(() => expect(document.activeElement?.tagName).toBe('TEXTAREA'));
     });
 
@@ -171,7 +181,7 @@ describe('Home root column', () => {
       fireEvent.click(rootsOf(view).getByRole('button', { name: 'Chat' }));
       expect(onShowChat).toHaveBeenCalled();
       expect(onNewEntity).not.toHaveBeenCalled();
-      expect(await view.findByText(/Ask anything\. The agent works with your graph/)).toBeTruthy();
+      expect(await view.findByText(/Ask about your workspace or start something new/)).toBeTruthy();
     });
 
     it('an unwired host refuses task and terminal WITH a reason, never hides them', () => {

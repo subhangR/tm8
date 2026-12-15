@@ -82,9 +82,9 @@ const TRUST_WORD: Record<BridgeTrust, string> = {
 };
 
 const TRUST_TITLE: Record<BridgeTrust, string> = {
-  linked: 'Their number is linked to their tm8 account',
+  linked: 'Their number is linked to their sadhan account',
   asserted: 'A space admin said who this is; not verified from their phone',
-  guest: 'Not linked to anyone in tm8; posted by the bridge with their name',
+  guest: 'Not linked to anyone in sadhan; posted by the bridge with their name',
 };
 
 /** *◍ via WhatsApp · guest* — the byline mark of a bubble that crossed in. */
@@ -163,7 +163,7 @@ export function bridgeDeliveryWords(delivery: BridgeDelivery, provider: BridgePr
     case 'failed_retryable':
       return {
         tone: 'wait', glyph: '↻', label: 'retrying',
-        title: `${to} did not take it yet${delivery.detail ? `: ${delivery.detail}` : ''}; tm8 retries on its own`,
+        title: `${to} did not take it yet${delivery.detail ? `: ${delivery.detail}` : ''}; sadhan retries on its own`,
         timed: false,
       };
     case 'failed_permanent':
@@ -177,7 +177,7 @@ export function bridgeDeliveryWords(delivery: BridgeDelivery, provider: BridgePr
       return {
         tone: delivery.reason === 'rate_limited' ? 'wait' : 'idle', glyph: '⊘',
         label: `not sent: ${why}${delivery.reason === 'rate_limited' ? retryIn(delivery.retryAfterMs) : ''}`,
-        title: `Kept in tm8, not sent to ${to}: ${why}`,
+        title: `Kept in sadhan, not sent to ${to}: ${why}`,
         timed: false,
       };
     }

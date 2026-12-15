@@ -86,7 +86,7 @@ describe('the phone list replaces the squeezed desktop list on the phone shell',
     expect(first.querySelector('.pl-l2')).toBeTruthy();
     /* The header: a count, ⚙ and — tasks can be created — ＋. */
     expect(view.getByTestId('phone-list-count').textContent).toMatch(/task/);
-    expect(view.getByTestId('phone-list-tune')).toBeTruthy();
+    expect(view.getByTestId('phone-list-tune').textContent).toBe('Sort and filter');
     expect(view.getByTestId('phone-list-new')).toBeTruthy();
     /* The search field is 16px so iOS does not zoom on focus — asserted in CSS. */
     expect(view.getByTestId('phone-list-search').getAttribute('type')).toBe('search');

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ChatCredentialIntentSchema, ChatRuntimeStateSchema, MessagePartSchema,
+  ChatCredentialIntentSchema, ChatRuntimeStateSchema, CredentialProviderNameSchema, MessagePartSchema,
   SetChatCredentialsInputSchema, SetChatModelInputSchema,
-  chatCredentialChoice, chatCredentialProviderForModel, withChatCredentialChoice,
+  LAUNCH_MODEL_CATALOG, chatCredentialChoice, chatCredentialProviderForModel, launchModel,
+  storedLaunchModel, withChatCredentialChoice,
   type ChatCredentialIntent,
 } from '../src/index.js';
 
@@ -16,7 +17,6 @@ describe('chat configuration and public runtime boundaries', () => {
     const codex = withChatCredentialChoice(claude, 'openai', { source: 'space', credentialId: PIN_B });
     expect(chatCredentialChoice(codex, 'anthropic')).toEqual({ source: 'space', credentialId: PIN_A });
     expect(chatCredentialChoice(codex, 'openai')).toEqual({ source: 'space', credentialId: PIN_B });
-    expect(chatCredentialChoice(codex, 'groq')).toEqual({ source: 'member' });
     expect(initial.byProvider).toEqual({});
     expect(ChatCredentialIntentSchema.parse(codex)).toEqual(codex);
   });
@@ -28,9 +28,32 @@ describe('chat configuration and public runtime boundaries', () => {
     };
     const next = withChatCredentialChoice(intent, 'openai', { source: 'node' });
     expect(chatCredentialChoice(next, 'openai')).toEqual({ source: 'node' });
-    expect(chatCredentialChoice(next, 'groq')).toEqual({ source: 'node' });
     expect(chatCredentialChoice(next, 'anthropic')).toEqual(intent.byProvider.anthropic);
     expect(next.defaultChoice).toEqual({ source: 'node' });
+  });
+
+  it.each(['kimi', 'grok', 'groq'] as const)('keeps %s account choices independent of native defaults', provider => {
+    const intent: ChatCredentialIntent = { defaultChoice: { source: 'node' }, byProvider: {} };
+    expect(chatCredentialChoice(intent, provider)).toEqual({ source: 'auto' });
+    const selected = withChatCredentialChoice(intent, provider, { source: 'member' });
+    expect(chatCredentialChoice(selected, provider)).toEqual({ source: 'member' });
+    expect(chatCredentialChoice(selected, 'anthropic')).toEqual({ source: 'node' });
+    expect(chatCredentialChoice(selected, 'openai')).toEqual({ source: 'node' });
+    expect(ChatCredentialIntentSchema.parse(selected)).toEqual(selected);
+  });
+
+  it('offers the Grok Responses models and retains the old Groq model metadata', () => {
+    const grokModels = LAUNCH_MODEL_CATALOG.filter(entry => entry.provider === 'grok');
+    expect(grokModels.map(entry => entry.model)).toEqual(['grok-4.7', 'grok-4.6']);
+    for (const entry of grokModels) {
+      expect(entry).toMatchObject({ agentTool: 'codex', efforts: ['low', 'medium', 'high', 'xhigh'] });
+      expect(chatCredentialProviderForModel(entry.model)).toBe('grok');
+    }
+    expect(CredentialProviderNameSchema.parse('grok')).toBe('grok');
+    expect(CredentialProviderNameSchema.parse('groq')).toBe('groq');
+    expect(launchModel('openai/gpt-oss-120b')).toBeUndefined();
+    expect(storedLaunchModel('openai/gpt-oss-120b')?.provider).toBe('groq');
+    expect(chatCredentialProviderForModel('openai/gpt-oss-120b')).toBe('groq');
   });
 
   it('derives credential providers from catalog models and never accepts a client provider override', () => {

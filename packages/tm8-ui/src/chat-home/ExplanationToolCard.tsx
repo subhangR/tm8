@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import type { EntityId } from '@tm8/contract';
+import { OpenChatFile, fileTypeLabel } from '../files/OpenChatFile';
 import { Mermaid, ZoomableFigure } from '../kit';
 import type { ChatEntityResolver } from './EntityChip';
 import {
@@ -32,7 +33,7 @@ export function ExplanationToolCard(props: ExplanationToolCardProps) {
   const explainName = explanationToolName(part.name);
   if (!explainName) return null;
 
-  const presentation = explanationPresentation(part.name, part.args, part.result);
+  const presentation = part.state === 'error' ? null : explanationPresentation(part.name, part.args, part.result);
   return (
     <ExplanationFrame part={part}>
       {presentation?.kind === 'diagram' ? (
@@ -53,7 +54,9 @@ export function ExplanationToolCard(props: ExplanationToolCardProps) {
       ) : (
         <div className="tch-explain__pending" role="status">
           {part.state === 'error'
-            ? 'This presentation could not be prepared.'
+            ? explainName === 'file_create' ? 'Could not save this file.' : 'This presentation could not be prepared.'
+            : part.state === 'completed' ? 'No preview was returned.'
+            : explainName === 'file_create' ? 'Saving your file…'
             : explainName === 'explain_code'
               ? 'Reading the exact code excerpt…'
               : explainName === 'explain_asset'
@@ -163,7 +166,7 @@ function GraphCard({
     <section className="tch-explain__body" data-testid="explain-graph">
       <PresentationHeading title={graph.title} eyebrow="Focused graph" glyph="⋔" />
       <div className="tch-xgraph__legend" aria-label="Relationship legend">
-        <span data-basis="persisted">solid · persisted tm8 relationship</span>
+        <span data-basis="persisted">solid · persisted sadhan relationship</span>
         <span data-basis="inferred">dashed · agent-inferred explanation</span>
         {!graph.verified ? <span data-basis="pending">dotted · awaiting verification</span> : null}
       </div>
@@ -207,7 +210,7 @@ function GraphCard({
                   <text x={edge.labelX} y={edge.labelY}>{shorten(edge.label, 30)}</text>
                   <title>
                     {edge.basis === 'persisted'
-                      ? `Persisted tm8 relationship: ${edge.label}`
+                      ? `Persisted sadhan relationship: ${edge.label}`
                       : edge.basis === 'inferred'
                         ? `Agent-inferred explanatory link: ${edge.label}`
                         : `Persisted relationship awaiting verification: ${edge.label}`}
@@ -243,9 +246,9 @@ function GraphCard({
                     {shorten(placed.label, 24)}
                   </text>
                   <text className="tch-xgraph__node-kind" x={layout.nodeWidth / 2} y="40">
-                    {placed.entityId ? placed.kind ?? 'tm8 entity' : placed.kind ?? 'concept'}
+                    {placed.entityId ? placed.kind ?? 'sadhan entity' : placed.kind ?? 'concept'}
                   </text>
-                  <title>{placed.description ?? placed.label}{placed.entityId ? ' — open tm8 entity' : ' — explanatory concept'}</title>
+                  <title>{placed.description ?? placed.label}{placed.entityId ? ' — open sadhan entity' : ' — explanatory concept'}</title>
                 </g>
               );
             })}
@@ -331,30 +334,36 @@ function AssetCard({
   href: string | null;
   onOpenEntity?: ((id: EntityId) => void) | undefined;
 }) {
+  const [failedHref, setFailedHref] = useState<string | null>(null);
   if (!asset) return null;
-  const image = /^image\//i.test(asset.mimeType) && !/^image\/svg(?:\+xml)?$/i.test(asset.mimeType);
+  const media = href && failedHref !== href ? href : null;
+  const image = /^image\//i.test(asset.mimeType) && !/^image\/svg/i.test(asset.mimeType);
   const audio = /^audio\//i.test(asset.mimeType);
   const video = /^video\//i.test(asset.mimeType);
+  const showTitle = asset.title !== asset.name;
+  const label = fileTypeLabel(asset.mimeType);
+  const mark = ({ PowerPoint: 'P', Word: 'W', PDF: 'PDF', Excel: 'X', HTML: '</>' } as Record<string, string>)[label] ?? '◇';
   return (
     <section className="tch-explain__body tch-asset" data-testid="explain-asset">
-      <div className="tch-asset__head">
-        <PresentationHeading title={asset.title} eyebrow="tm8 file" glyph="◫" />
-        {onOpenEntity ? (
-          <button type="button" onClick={() => onOpenEntity(asset.fileEntityId as EntityId)}>
-            Open entity
-          </button>
-        ) : null}
-      </div>
-      {href && image ? <img src={href} alt={asset.alt} loading="lazy" /> : null}
-      {href && audio ? <audio src={href} controls preload="metadata" aria-label={asset.alt} /> : null}
-      {href && video ? <video src={href} controls preload="metadata" aria-label={asset.alt} /> : null}
-      {!href || (!image && !audio && !video) ? (
-        <div className="tch-asset__file">
-          <span aria-hidden>◇</span>
-          <div><strong>{asset.name}</strong><small>{asset.mimeType} · {formatBytes(asset.sizeBytes)}</small></div>
-          {href ? <a href={href} target="_blank" rel="noreferrer">Download</a> : <em>bytes unavailable</em>}
+      {showTitle && <div className="tch-asset__head">
+        <PresentationHeading title={asset.title} eyebrow="sadhan file" glyph="◫" />
+      </div>}
+      {media && image ? <img src={media} alt={asset.alt} loading="lazy" decoding="async" onError={() => setFailedHref(media)} /> : null}
+      {media && audio ? <audio src={media} controls preload="none" aria-label={asset.alt} onError={() => setFailedHref(media)} /> : null}
+      {media && video ? <video src={media} controls playsInline preload="none" aria-label={asset.alt} onError={() => setFailedHref(media)} /> : null}
+      {href && failedHref === href ? <p role="status">Preview unavailable. Download the file to open it.</p> : null}
+      <div className="tch-asset__file">
+        <span aria-hidden data-format={label}>{mark}</span>
+        <div>
+          {onOpenEntity ? <button type="button" className="tch-asset__name" title={asset.name}
+            aria-label={'View file details for ' + asset.name}
+            onClick={() => onOpenEntity(asset.fileEntityId as EntityId)}>{asset.name}</button> :
+            <strong title={asset.name}>{asset.name}</strong>}
+          <small>{label} · {formatBytes(asset.sizeBytes)}</small>
         </div>
-      ) : null}
+        {href && <OpenChatFile href={href} name={asset.name} mime={asset.mimeType} />}
+        {href ? <a href={href} download={asset.name} aria-label={`Download ${asset.name}`}>Download</a> : <em>bytes unavailable</em>}
+      </div>
       {asset.caption ? <p className="tch-explain__caption">{asset.caption}</p> : null}
     </section>
   );

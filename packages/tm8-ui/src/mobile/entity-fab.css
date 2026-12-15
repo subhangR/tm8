@@ -116,41 +116,9 @@
   outline-offset: 2px;
 }
 
-/* THE MARK IS NOT BRAND HERE. This button is FILLED with brand, so the mark's
-   default ink would be its own background and it would disappear into the
-   circle. `--pn-ribbon-ink` hands it a paper ink instead. Both themes are
-   covered because it is a token and not a literal.
-
-   PAPER, NOT CARD, and this is the trap: card is the button's foreground, which
-   is exactly what makes it the tempting wrong answer. `shade()` posterizes
-   AROUND the base ink — down toward black for the unlit half of the band, up
-   toward white for the lit half — and `--pn-card` is #FFFFFF in the LIGHT theme,
-   where the lit branch `c + (255 - c) * f` is 255 for every f, in every channel.
-   That half of the ramp collapses to one flat wall of white BY ARITHMETIC, not
-   by measurement. Paper is the same ink to a reader and keeps the headroom.
-
-   The full derivation, the two tidier rules it refutes ("avoid railed channels",
-   "pick a mid-tone" — both false), and the sweep behind it are in
-   `chat-home.css` over `.tch-send__mark` and in `gate-evidence/chat-ribbon.md`.
-   No digits here on purpose: the count depends on where in the 2s loop you
-   sample, so a number written down is one a re-measurement will disagree with,
-   and then the warning gets distrusted rather than the method. */
 .cv2-root[data-shell='mobile'] .efab__mark {
-  --pn-ribbon-ink: var(--pn-paper);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* The mark is 4:5, so the box is taller than it is wide at equal optical
-     weight. It overflows this box on purpose (`overflow: visible` in the
-     component) — which is what gives a 26px slot a mark that fills the circle
-     without the circle having to grow. */
-  inline-size: 26px;
-  block-size: 26px;
-}
-
-.cv2-root[data-shell='mobile'] .efab__ribbon {
-  inline-size: 100%;
-  block-size: 100%;
+  inline-size: 24px;
+  block-size: 24px;
 }
 
 /* --------------------------------------------------------------------------

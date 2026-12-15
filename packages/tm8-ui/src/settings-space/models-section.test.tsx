@@ -96,6 +96,7 @@ it('offers DELETE for a custom model and HIDE for a built-in — never the same 
 
 it('edits a label and marks the built-in as edited', () => {
   renderSection();
+  fireEvent.click(within(screen.getByTestId('models-group-claude-code')).getByText('Claude Code'));
   fireEvent.click(screen.getByLabelText('Edit Claude Opus 5'));
   fireEvent.change(screen.getByLabelText('Label for claude-opus-5'), { target: { value: 'Opus (mine)' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -204,4 +205,20 @@ it('names an UNRECOGNISED agent tool instead of heaping it under "other"', () =>
   // The row is still offerable and still listed — omitting it would make this
   // screen and the launch picker disagree about the same catalog.
   expect(within(group).getByTestId('model-row-gemini-3-pro')).toBeTruthy();
+});
+
+it('opens matching providers for a query and can show just hidden models', () => {
+  renderSection();
+  const search = screen.getByRole('searchbox', { name: 'Search models' });
+  expect(screen.getByTestId('models-group-grok').hasAttribute('open')).toBe(false);
+  fireEvent.change(search, { target: { value: 'xAI' } });
+  expect(screen.getByTestId('models-group-grok').hasAttribute('open')).toBe(true);
+  expect(screen.queryByTestId('models-group-claude-code')).toBeNull();
+  fireEvent.change(search, { target: { value: 'claude-opus-5' } });
+  fireEvent.click(screen.getByLabelText('Hide Claude Opus 5'));
+  fireEvent.change(search, { target: { value: '' } });
+  fireEvent.click(screen.getByLabelText('Hidden only'));
+  expect(screen.queryAllByTestId(/^model-row-/)).toHaveLength(1);
+  fireEvent.click(screen.getByLabelText('Reset Claude Opus 5'));
+  expect(screen.getByRole('status').textContent).toBe('No hidden models.');
 });

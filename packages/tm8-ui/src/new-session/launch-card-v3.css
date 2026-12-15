@@ -6,7 +6,7 @@
  * layer's container units — never `vw`, which a zoomed `.cv2-root` would
  * multiply. CONTENT-SIZED in height (owner, task 01a182d2: "the session
  * launch panel is a bit big"): as tall as what it holds, never more than the
- * layer. The rhythm is 4/8px: bands 48, chips 28, gutters 8/12/16.
+ * layer. The rhythm is 4/8px: bands 48, chips 30, gutters 8/12/16.
  *
  * MENUS HANG PAST THE CARD. A 300px card cannot hold a 420px menu, so v3
  * lets them overflow over the scrim; `useFitInside` keeps them inside the
@@ -16,9 +16,14 @@
  * ellipsizes, and long unbroken text wraps anywhere.
  */
 
+/* The generic popup adds 24px on each side. The card already owns its
+   viewport gutter, and the phone sheet must reach the bottom safe area. */
+.nsx-popup.nsx-popup--card { padding: 0; }
+
 .lcd--v3 {
   /* Jev's violet is the palette's one violet (the merged-PR hue); the verbs
      take the palette's info and run hues. No raw colours (hex-ban). */
+  --lcd3-selection: color-mix(in srgb, var(--pn-info) 78%, var(--pn-ink));
   --lcd3-jev: var(--pn-pr-merged);
   --lcd3-jev-soft: var(--pn-pr-merged-soft);
   width: clamp(min(640px, calc(100cqw - 24px)), 56cqw, 920px);
@@ -28,9 +33,12 @@
 }
 
 /* The shell's bands, tightened to the 4/8 rhythm. */
-.lcd--v3 .lcd-band { padding: 8px var(--g); }
-.lcd--v3 .lcd-band--top { min-height: 48px; }
-.lcd--v3 .lcd-band--bot { min-height: 52px; }
+.lcd--v3 .lcd-band {
+  padding: var(--pn-space-2) var(--g);
+  background: var(--pn-surface);
+}
+.lcd--v3 .lcd-band--top { min-height: 48px; border-radius: var(--pn-r-lg) var(--pn-r-lg) 0 0; }
+.lcd--v3 .lcd-band--bot { min-height: 52px; border-radius: 0 0 var(--pn-r-lg) var(--pn-r-lg); }
 /* The stage stacks: the center, then the refusal in flow — a content-sized
    center has no empty space for a floating one to sit over. */
 .lcd--v3 .lcd-stage { flex: 0 1 auto; flex-direction: column; min-height: 0; }
@@ -43,11 +51,20 @@
 .lcd--v3 .lcd3-center { flex: 0 1 auto; min-height: 0; }
 .lcd3-body { display: flex; flex: 0 1 auto; flex-direction: column; min-height: 36px; overflow-y: auto; }
 .lcd--v3 .lcd-refusal { position: static; margin: 0 var(--g) 8px; box-shadow: none; }
-/* One accent: a control's keyboard focus is the brand ring the shell's
-   controls use. A TEXT FIELD draws none (#1212, app.css): the caret already
-   says where focus is, and a ring round the autofocused notes read as a gold
-   box inside the card. */
-.lcd--v3 button:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+.lcd--v3 button:focus-visible { outline: 2px solid var(--pn-info); outline-offset: 1px; }
+.lcd--v3 .lcd-mi[aria-checked='true'],
+.lcd--v3 .lcd-tool[aria-expanded='true'],
+.lcd--v3 .lcd-seg button[aria-checked='true'] {
+  background: var(--pn-info-soft);
+  color: var(--lcd3-selection) !important;
+}
+.lcd--v3 .lcd-ck { color: var(--lcd3-selection); }
+.lcd--v3 .lcd-field h4, .lcd--v3 .lcd-grp {
+  color: var(--pn-ink-2);
+  font: 600 var(--pn-fs-label)/1.4 var(--pn-ui);
+  letter-spacing: normal;
+  text-transform: none;
+}
 
 /* -------------------------------------------------------- launching */
 
@@ -71,7 +88,7 @@
   width: 16px;
   height: 16px;
   border: 2px solid var(--pn-line-2);
-  border-top-color: var(--pn-brand);
+  border-top-color: var(--pn-info);
   border-radius: 50%;
   animation: lcd3-spin 0.8s linear infinite;
 }
@@ -87,18 +104,17 @@
   flex: none;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  height: 30px;
   padding: 0 9px 0 10px;
   border: 0;
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-brand-soft);
-  color: var(--pn-brand) !important;
+  border-radius: var(--pn-r-md);
+  background: var(--pn-info-soft);
+  color: var(--lcd3-selection) !important;
   cursor: pointer;
-  font: 700 10.5px/1 var(--pn-ui) !important;
-  letter-spacing: 0.09em;
+  font: 600 11px/1 var(--pn-ui) !important;
+  letter-spacing: 0.035em;
 }
 .lcd3-verb .lcd-caret { color: inherit; opacity: 0.7; }
-.lcd3-verb--coordinator { background: var(--pn-info-soft); color: var(--pn-info) !important; }
 .lcd3-verb--dispatcher { background: var(--pn-run-soft); color: var(--pn-run) !important; }
 .lcd3-verb--sm { height: 20px; padding: 0 7px; font-size: 9.5px !important; }
 .lcd3-verbmenu { width: 340px; }
@@ -112,7 +128,7 @@
 .lcd3-titlerow {
   position: relative;
   flex: none;
-  padding: 12px var(--g) 4px;
+  padding: var(--pn-space-3) var(--g) var(--pn-space-2);
 }
 .lcd3-titleline { display: flex; align-items: center; gap: 8px; min-width: 0; }
 
@@ -149,7 +165,8 @@
   background: none;
   cursor: pointer;
   color: var(--pn-ink) !important;
-  font: 500 18px/1.3 var(--pn-serif) !important;
+  font: 600 16px/1.35 var(--pn-ui) !important;
+  letter-spacing: var(--pn-track-tight);
 }
 .lcd3-subject:hover, .lcd3-subject[aria-expanded='true'] { background: var(--pn-hover); }
 .lcd3-subject__k {
@@ -159,8 +176,8 @@
   width: 24px;
   height: 24px;
   border-radius: var(--pn-r-xs);
-  background: var(--pn-brand-soft);
-  color: var(--pn-brand);
+  background: var(--pn-hover);
+  color: var(--pn-ink-2);
   font: 13px var(--pn-ui);
 }
 .lcd3-subject__t { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
@@ -225,19 +242,25 @@
   font-size: 12.5px !important;
 }
 
-/* The notes' text sits 8px inside its own box, and the box 8px outside the
-   gutter, so the text still lines up with the subject above it. */
+/* Inset strokes keep the notes auto-height measurement independent of focus. */
 .lcd3-notes {
   flex: none;
   width: auto;
   min-height: 0;
-  margin: 0 calc(var(--g) - 8px);
-  padding: 4px 8px 8px;
-  border-radius: var(--pn-r-sm);
+  margin: 0 var(--g) var(--pn-space-2);
+  padding: 10px var(--pn-space-3);
+  border-radius: var(--pn-r-md);
+  background: var(--pn-surface);
+  box-shadow: inset 0 0 0 1px var(--pn-line);
   overflow-wrap: anywhere;
   overflow-y: auto;
   font-size: 14px;
   line-height: 1.6;
+}
+.lcd3-notes::placeholder { color: var(--pn-ink-2); }
+.lcd3-notes:focus {
+  background: var(--pn-card);
+  box-shadow: inset 0 0 0 1px var(--pn-info);
 }
 /* The chips line up with the notes and the title: one gutter, not mcp.css's
    padding on top of it — 2px kept inside the scroller so a chip's focus ring
@@ -256,7 +279,7 @@
   min-width: 0;
   padding: 4px var(--g) 12px;
 }
-.lcd3-attach { flex: none; height: 28px; padding: 0 12px; }
+.lcd3-attach { flex: none; height: 30px; padding: 0 12px; border-style: solid; border-radius: var(--pn-r-md); }
 .lcd3-suggestn { color: var(--pn-ink-3); }
 .lcd3-lane--strip { gap: 6px; }
 
@@ -265,11 +288,11 @@
   align-items: center;
   gap: 6px;
   max-width: 260px;
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-pill);
-  background: var(--pn-surface);
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--pn-r-md);
+  background: var(--pn-hover);
   cursor: pointer;
   white-space: nowrap;
   color: var(--pn-ink-2) !important;
@@ -402,7 +425,12 @@
 /* Dispatch is the secondary go: a quiet ghost beside Launch. */
 .lcd3-ghost { height: 32px; padding: 0 12px; border-color: transparent; background: none; color: var(--pn-ink-2) !important; }
 .lcd3-ghost:hover { border-color: var(--pn-line-2); background: var(--pn-hover); }
-.lcd--v3 .lcd-btn--go { height: 32px; }
+.lcd--v3 .lcd-btn--go { height: 34px; border-radius: var(--pn-r-md); }
+.lcd--v3 .lcd-btn--go:not([aria-disabled='true']) {
+  background: var(--pn-info);
+  border-color: transparent;
+  color: var(--pn-card) !important;
+}
 .lcd3-dispatch[data-live] {
   border-color: color-mix(in srgb, var(--pn-run) 60%, transparent);
   color: var(--pn-run) !important;
@@ -428,12 +456,32 @@
 }
 
 @container card (max-width: 680px) {
-  .lcd3-subject { font-size: 18px !important; }
+  .lcd3-subject { font-size: var(--pn-fs-title) !important; }
   .lcd3-fullchip { max-width: 180px; }
   .lcd3-grp { padding: 0 9px; }
 }
 @container card (max-width: 560px) {
+  .lcd--v3 .lcd-band--top { padding-top: var(--pn-space-4); }
+  .lcd--v3 .lcd-band--bot {
+    padding-bottom: max(var(--pn-space-2), env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  .lcd--v3 .lcd3-dispatch .lcd-btn__label, .lcd--v3 .lcd-attbtn__label { display: inline; }
+  .lcd3-subject__t {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .lcd3-notes { font-size: 16px; }
   .lcd3-strip { flex-wrap: wrap; }
+  .lcd--v3 .lcd3-strip > .lcd-anchor:last-child { margin-inline-start: auto; }
+  .lcd--v3 .lcd-band--bot .lcd-tool { padding-inline: 5px; gap: 4px; }
+  .lcd--v3 .lcd-band--bot > .lcd-a-first .lcd-tool { margin-left: -5px; }
+  .lcd--v3 .lcd-band--bot .lcd-btn { min-height: 44px; }
+  .lcd--v3 .lcd-mi { min-height: 44px; }
   .lcd3-lane--strip { order: 3; flex-basis: 100%; }
 }
 
@@ -441,4 +489,15 @@
    the width; this sheet loads after it, so it has to say it again. */
 @container lcpop (max-width: 600px) {
   .lcd--v3 { width: 100%; height: auto; max-height: 92cqh; }
+}
+
+@container lcpop (max-width: 600px) and (min-height: 580px) {
+  .lcd--v3 { --h: 40px; }
+  .lcd--v3 .lcd3-attach, .lcd--v3 .lcd3-grp, .lcd--v3 .lcd-more { min-height: 36px; }
+  .lcd--v3 .lcd3-verb:not(.lcd3-verb--sm) { min-height: 36px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lcd--v3 .lcd-btn--go { transition: none; }
+  .lcd--v3 .lcd-btn--go:active { transform: none; }
 }

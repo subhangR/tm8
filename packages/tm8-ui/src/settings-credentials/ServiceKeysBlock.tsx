@@ -1,5 +1,5 @@
 /**
- * Service keys in Settings → Agent credentials: keys the SERVER uses for this
+ * Service keys in Settings → Agent logins: keys the SERVER uses for this
  * member. Today one row, TypeSafe · Jev, the key ✦ Ask Jev spends.
  *
  * It sits in the agent credentials section because that is where a member
@@ -63,7 +63,7 @@ export function ServiceKeysBlock({ port }: ServiceKeysBlockProps) {
     <section className="cred-block cred-svc" data-testid="service-keys-block" aria-labelledby="service-keys-title">
       <h4 className="cred-svc__title" id="service-keys-title">Service keys</h4>
       <p className="cred-intro">
-        Keys tm8 uses on the server, for you alone. Unlike the logins above, an agent you
+        Keys sadhan uses on the server, for you alone. Unlike the logins above, an agent you
         launch never receives them.
       </p>
       {loadError ? (

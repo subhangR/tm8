@@ -263,3 +263,15 @@
   line-height: 1.6;
   text-wrap: pretty;
 }
+
+.set-workflows__row { display: block; padding: 0; border-color: var(--pn-line-2); }
+.set-workflows__head { padding: 16px; cursor: pointer; align-items: center; }
+.set-workflows__head::after { content: '›'; font-size: 20px; line-height: 1; }
+.set-workflows__row[open] > summary::after { transform: rotate(90deg); }
+.set-workflows__head::-webkit-details-marker { display: none; }
+.set-workflows__name { font: 600 14px/1.45 var(--pn-ui); }
+.set-workflows__summary, .set-workflows__stamp, .set-workflows__legend {
+  font: 12px/1.5 var(--pn-ui); color: var(--pn-ink-2); text-transform: none; letter-spacing: normal;
+}
+.set-workflows__editor { display: grid; gap: 16px; padding: 16px; border-top: 1px solid var(--pn-line); }
+.set-workflows__editor > * { min-width: 0; }

@@ -35,7 +35,7 @@ export const MENU_SAVE_UNAVAILABLE = reason(
 );
 
 export const MENU_SAVE_VERSION_LOCKED = reason(
-  'read-only — this menu was edited by a newer tm8',
+  'read-only — this menu was edited by a newer sadhan',
   'update this node to edit',
 );
 
@@ -227,8 +227,8 @@ export const DANGER_ZONE_UNAVAILABLE = reason(
  * silent void this whole pass exists to remove.
  */
 export const SECTION_NOT_MOUNTED = reason(
-  'This section has no body mounted here',
-  'it is built in another module and wired by the host — pass it through the `sections` prop.',
+  'This view cannot load these settings',
+  'open Settings from the connected workspace or contact your administrator.',
 );
 
 /** Every reason above, in one array. Counted and shape-checked by the tests. */

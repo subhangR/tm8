@@ -51,7 +51,7 @@
    the announcement are one fact, so they cannot disagree. */
 .mthreads__row[aria-current] {
   background: var(--pn-active);
-  color: var(--pn-brand);
+  color: var(--pn-ink);
   font-weight: 600;
 }
 

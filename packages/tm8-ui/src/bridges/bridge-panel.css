@@ -15,14 +15,22 @@
 .brg-subhead { margin: 14px 0 4px; }
 
 /* --- Settings → Bridges --------------------------------------------------- */
-.brg-set { padding: 4px 0 20px; }
+.brg-set { padding: 4px 0 20px; max-width: 1000px; margin-inline: auto; }
 .brg-set__lede, .brg-set__notice { margin: 8px var(--set-gutter, 18px) 0; }
-.brg-set__group { padding: 12px 0 4px; border-bottom: 1px solid var(--pn-x-hairline-soft); }
-.brg-set__grouphead { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--set-gutter, 18px) 6px; }
-.brg-set__rows { list-style: none; margin: 0; padding: 0; }
+.brg-set__group { padding: 20px 0 4px; }
+.brg-set__grouphead { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--set-gutter, 18px) 10px; }
+.brg-set__grouphead .set-eyebrow { color: var(--pn-ink); }
+.brg-set__rows {
+  list-style: none;
+  margin: 0 var(--set-gutter, 18px);
+  padding: 0 14px;
+  background: var(--set-group, var(--pn-hover));
+  border-radius: 14px;
+}
+.brg-set__conn:first-child { border-top: 0; }
 .brg-set__conn {
   display: grid; grid-template-columns: auto minmax(90px, max-content) minmax(110px, 1fr) auto minmax(90px, auto) auto auto;
-  align-items: center; gap: 10px; padding: 7px var(--set-gutter, 18px);
+  align-items: center; gap: 10px; padding: 12px 0;
   border-top: 1px solid var(--pn-x-hairline-soft); font-size: var(--pn-fs-body);
 }
 .brg-set__provider { font-weight: 600; }
@@ -30,13 +38,11 @@
 .brg-set__muted { color: var(--pn-ink-3); font-size: var(--pn-fs-sm); }
 .brg-set__count { color: var(--pn-ink-2); font-size: var(--pn-fs-sm); text-align: right; }
 .brg-set__note, .brg-set__empty { margin: 6px var(--set-gutter, 18px); }
-.brg-set__secrets {
-  display: flex; gap: 12px; padding: 7px var(--set-gutter, 18px); border-top: 1px dashed var(--pn-line-2); margin-top: 6px;
-}
-.brg-set__table { width: 100%; border-collapse: collapse; font-size: var(--pn-fs-body); }
+.brg-set .brg-set__note { font: 12px/1.5 var(--pn-ui); margin-top: 10px; }
+.brg-set__table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .brg-set__table th {
-  text-align: left; font-family: var(--pn-mono); font-size: var(--pn-fs-micro); font-weight: 600; letter-spacing: 0.08em;
-  text-transform: uppercase; color: var(--pn-ink-4); padding: 6px 8px; border-bottom: 1px solid var(--pn-line);
+  text-align: left; font: 600 12px/1.5 var(--pn-ui); background: var(--set-group, var(--pn-hover));
+  color: var(--pn-ink-2); padding: 9px 8px; border-bottom: 1px solid var(--pn-line);
 }
 .brg-set__table th:first-child, .brg-set__table td:first-child { padding-left: var(--set-gutter, 18px); }
 .brg-set__table th:last-child, .brg-set__table td:last-child { padding-right: var(--set-gutter, 18px); }

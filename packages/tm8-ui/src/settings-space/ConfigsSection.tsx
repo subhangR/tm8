@@ -143,39 +143,38 @@ export function ConfigsSection({ heading, load }: ConfigsSectionProps) {
     <SectionFrame title={heading} bodyTestId="configs-body">
       <div className="set-configs">
         <p className="set-configs__lede">
-          Every setting and policy constant that shapes how tm8 behaves, with its current value and
-          where it comes from. Read-only. Secrets show only whether they are set.
+          Read-only. View current settings and their sources. Secrets show only whether they are set.
         </p>
 
-        <section className="set-configs__part">
-          <h3 className="set-configs__part-title">Node environment</h3>
+        <details className="set-configs__part">
+          <summary className="set-configs__part-title">Node environment</summary>
           {view.node.visible ? (
             grouped(view.node.knobs).map(([group, knobs]) => <Group key={group} title={group} knobs={knobs} />)
           ) : (
             <p className="set-configs__note" data-testid="configs-node-hidden">{view.node.reason}</p>
           )}
-        </section>
+        </details>
 
-        <section className="set-configs__part">
-          <h3 className="set-configs__part-title">Teammate launch</h3>
+        <details className="set-configs__part">
+          <summary className="set-configs__part-title">Teammate launch</summary>
           <Subjects subjects={view.teammates} empty="No teammates in this space." />
-        </section>
+        </details>
 
-        <section className="set-configs__part">
-          <h3 className="set-configs__part-title">Interaction profiles</h3>
+        <details className="set-configs__part">
+          <summary className="set-configs__part-title">Interaction profiles</summary>
           <Subjects subjects={view.profiles} empty="No interaction profiles in this space; sessions use the core default." />
-        </section>
+        </details>
 
-        <section className="set-configs__part">
-          <h3 className="set-configs__part-title">Code constants</h3>
+        <details className="set-configs__part">
+          <summary className="set-configs__part-title">Code constants</summary>
           {grouped(view.code).map(([group, knobs]) => <Group key={group} title={group} knobs={knobs} />)}
-        </section>
+        </details>
 
         {view.cli.length > 0 ? (
-          <section className="set-configs__part">
-            <h3 className="set-configs__part-title">CLI environment</h3>
-            <Group title="Read by tm8 in your own shell" knobs={view.cli} cli />
-          </section>
+          <details className="set-configs__part">
+            <summary className="set-configs__part-title">CLI environment</summary>
+            <Group title="Read by sadhan in your own shell" knobs={view.cli} cli />
+          </details>
         ) : null}
       </div>
     </SectionFrame>

@@ -38,13 +38,13 @@ export function HelpHome({ set, onOpen, onChapter }: HelpHomeProps) {
     <article className="hlp-home" data-testid="help-home" aria-labelledby="hlp-home-title">
       <header className="hlp-home__hero">
         <p className="hlp-home__kicker">
-          <span>tm8</span>
+          <span>sadhan</span>
           <span aria-hidden>◆</span>
           <span>Field guide</span>
           <span aria-hidden>◆</span>
           <span>Start here</span>
         </p>
-        <h1 id="hlp-home-title" className="hlp-home__title">What is tm8?</h1>
+        <h1 id="hlp-home-title" className="hlp-home__title">What is sadhan?</h1>
         <p className="hlp-home__answer">
           A shared workspace where people and AI teammates work side by side —
           one team, one graph, one durable record.
@@ -58,7 +58,7 @@ export function HelpHome({ set, onOpen, onChapter }: HelpHomeProps) {
         </p>
       </header>
 
-      <ul className="hlp-home__pillars" aria-label="What tm8 is made of">
+      <ul className="hlp-home__pillars" aria-label="What sadhan is made of">
         <li className="hlp-home__pillar">
           <h2>One graph</h2>
           <p>Every piece of work is an entity you can link, open and build on. Nothing lives in a silo; nothing drifts apart.</p>

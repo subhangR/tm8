@@ -10,7 +10,7 @@ import type {
 import type { ArtifactRevisionsList, ArtifactRevisionSummary } from '../../data/seam';
 import type { ContentBlockRef } from '../../domain';
 import { KindIcon, getKind } from '../../domain';
-import { Chip, Eyebrow, Markdown } from '../../kit';
+import { Chip, Eyebrow, Markdown, VectorIcon } from '../../kit';
 import { canThumbnail } from '../../files/AttachmentStrip';
 import type { DownloadHref } from '../../files/FilesScreen';
 import { EmptyBody } from '../detail/PanelStates';
@@ -33,6 +33,7 @@ import type { ManagedPort } from '../../managed/port';
 import { ManagedBlock } from './ManagedBlock';
 import { ConnectorEntityBlock } from '../../mcp/ConnectorEntityBlock';
 import type { EntityListPanelProps } from '../EntityListPanel';
+import './artifact-viewer.css';
 
 /**
  * The artifact viewer's port (threaded from the host's seam assignment, like
@@ -142,7 +143,8 @@ export function GenericBody({
     );
   }
   return (
-    <div className="pn-body" id="tabpanel-content" role="tabpanel" aria-labelledby="tab-content">
+    <div className={blocks.some(b => b.block === 'file-preview') ? 'pn-body pn-file' : 'pn-body'}
+      id="tabpanel-content" role="tabpanel" aria-labelledby="tab-content">
       <StoryMessagesSlot.Provider value={messagesSurface ?? null}>
       {blocks.map((block, i) => (
         <ContentBlock
@@ -447,7 +449,8 @@ function FilePreviewBlock({
   const mime = typeof state.mimeType === 'string' ? state.mimeType : '';
   const fallbackUrl = typeof content.downloadUrl === 'string' ? content.downloadUrl : null;
   const href = (downloadHref ? downloadHref(detail.id) : null) ?? fallbackUrl;
-  const shown = href !== null && canThumbnail(mime);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const shown = href !== null && failedUrl !== href && canThumbnail(mime);
 
   return (
     <div className="pn-preview">
@@ -455,6 +458,7 @@ function FilePreviewBlock({
         <img
           className="pn-preview__img"
           data-testid="file-preview-image"
+          onError={() => setFailedUrl(href)}
           src={href}
           alt={detail.title}
           loading="lazy"
@@ -465,7 +469,7 @@ function FilePreviewBlock({
         />
       ) : (
         <div className="pn-preview__box pn-preview__box--none">
-          <span className="pn-preview__label">{noPreviewWords(mime, href !== null)}</span>
+          <span className="pn-preview__label">{href && failedUrl === href ? 'Preview unavailable. Download the file to view it.' : noPreviewWords(mime, href !== null)}</span>
         </div>
       )}
       {href ? (
@@ -733,7 +737,7 @@ function ArtifactPreviewBlock({
     `published by ${detail.createdBy.displayName} (${detail.createdBy.isAgent ? 'agent' : 'human'})`,
     ...(shownRevision != null ? [`revision ${shownRevision}`] : []),
     ...facts,
-    "third-party content — this page is the artifact's own code, not tm8 UI; never enter tm8 credentials into it",
+    "third-party content — this page is the artifact's own code, not sadhan UI; never enter sadhan credentials into it",
   ].join(' · ');
 
   /*
@@ -816,7 +820,7 @@ function ArtifactPreviewBlock({
         disabled={previewArtifact === undefined || run.phase === 'starting'}
         onClick={() => setRestartNonce((n) => n + 1)}
       >
-        <span aria-hidden>▷</span>
+        <VectorIcon paths={['M2.5 3v4h4', 'M2.7 6.5A5.5 5.5 0 1 1 3 10.5']} />
       </button>
       <button
         type="button"
@@ -826,7 +830,10 @@ function ArtifactPreviewBlock({
         aria-pressed={fullscreen}
         onClick={() => setFullscreen((f) => !f)}
       >
-        <span aria-hidden>{fullscreen ? '⛶̸' : '⛶'}</span>
+        <VectorIcon paths={fullscreen
+          ? ['M2 5.5h3.5V2M10.5 2v3.5H14M14 10.5h-3.5V14M5.5 14v-3.5H2']
+          : ['M2 5.5V2h3.5M10.5 2H14v3.5M14 10.5V14h-3.5M5.5 14H2v-3.5']}
+        />
       </button>
       <button
         type="button"
@@ -843,7 +850,7 @@ function ArtifactPreviewBlock({
         disabled={exportArtifactRevision === undefined || exporting || shownRevision == null}
         onClick={() => void onDownload()}
       >
-        <span aria-hidden>⇩</span>
+        <VectorIcon paths={['M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 10.5v3h11v-3']} />
       </button>
     </div>
   );

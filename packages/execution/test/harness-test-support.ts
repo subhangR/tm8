@@ -1,5 +1,6 @@
 import type {
   HarnessObservation,
+  HarnessKind,
   HarnessSession,
   LaunchMaterial,
   OpenHarnessInput,
@@ -8,7 +9,7 @@ import type {
   TurnCommand,
 } from '../src/runtime/index.js';
 export function config(
-  harness: 'claude' | 'codex',
+  harness: HarnessKind,
   overrides: Partial<RuntimeConfig> = {},
 ): RuntimeConfig {
   return {
@@ -16,7 +17,7 @@ export function config(
     revision: 1,
     target: {
       harness,
-      provider: harness === 'codex' ? 'openai' : 'anthropic',
+      provider: harness === 'claude' ? 'anthropic' : harness === 'codex' ? 'openai' : harness,
       model: 'test-model',
       reasoningEffort: 'high',
       serviceTier: null,

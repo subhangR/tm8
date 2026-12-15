@@ -591,7 +591,7 @@ function TranscriptComposer({
             remedy:
               liveness === 'not-running'
                 ? 'the session is not running — resume it to send input'
-                : 'tm8 cannot currently see a live PTY for this session',
+                : 'sadhan cannot currently see a live PTY for this session',
           }}
         >
           Input unavailable

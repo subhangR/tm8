@@ -74,6 +74,7 @@ import type {
 import {
   CREDENTIAL_PROVIDERS,
   apiKeyBackendAgentTool,
+  apiKeyBackendForModel,
   apiKeyBackendNativeProvider,
   isApiKeyCredentialProvider,
   type Logger,
@@ -134,7 +135,7 @@ function routingFor(
   provider: CredentialProviderName,
   activeProviders: ReadonlySet<CredentialProviderName>,
 ): CredentialRoutingView | null {
-  if (!isApiKeyCredentialProvider(provider)) return null;
+  if (!isApiKeyCredentialProvider(provider) || apiKeyBackendNativeProvider(provider) === provider) return null;
   return {
     agentTool: apiKeyBackendAgentTool(provider),
     role: 'backend',
@@ -166,6 +167,8 @@ interface OpenCredentialSessionRow {
 
 interface LiveAgentSessionRow {
   work_session_id: string;
+  agent_tool: string | null;
+  model: string | null;
 }
 
 /**
@@ -640,7 +643,7 @@ export class W2CredentialCatalogService {
     try {
       rows = await this.db.query<LiveAgentSessionRow>(
         principal.claims,
-        `select ws.entity_id::text as work_session_id
+        `select ws.entity_id::text as work_session_id, ws.agent_tool, ws.model
            from public.work_sessions ws
            join public.entities e on e.id = ws.entity_id
            left join public.members m on m.entity_id = e.created_by
@@ -665,6 +668,13 @@ export class W2CredentialCatalogService {
     }
 
     for (const row of rows) {
+      // One binary can carry multiple vendors' credentials. Match the model in
+      // addition to the tool so disconnecting a key leaves other vendors running.
+      if (provider !== 'github') {
+        const backend = apiKeyBackendForModel(row.agent_tool, row.model);
+        if (backend ? backend !== provider :
+          isApiKeyCredentialProvider(provider) && apiKeyBackendNativeProvider(provider) !== provider) continue;
+      }
       // Kill, then record the ending — one stop path with `terminate`, so the
       // row does not read `running` after its process is gone. A failed kill
       // leaves the row as it was.

@@ -158,7 +158,7 @@ describe('T2-2 — projects & trust', () => {
     // The empty state is ACTIONABLE: the refusal to link here is honest, but it
     // names the real way — the CLI — instead of dead-ending.
     expect(container.querySelector('[data-testid="empty-region"]')?.textContent).toContain(
-      'tm8 project link',
+      'sadhan project link',
     );
   });
 
@@ -496,7 +496,7 @@ describe('T2-5 — custom-kind authoring', () => {
     const row = container.querySelector('[data-testid="existing-kind-row"]') as HTMLElement;
     expect(row.textContent).toContain('c:ritual');
     expect(row.textContent).toContain('cadence: text (req)');
-    expect(container.textContent).toContain('only typed rendering is missing');
+    expect(container.textContent).toContain('fallback mark and show the stored fields');
   });
 
   it('says the space defines none rather than rendering a bare list', () => {

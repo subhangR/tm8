@@ -120,7 +120,7 @@ export function repositoryLabel(raw: string | null): string | null {
 }
 
 const PROVIDERS: Record<CredentialProviderName, true> = {
-  anthropic: true, openai: true, github: true, gemini: true, hermes: true, cursor: true, kimi: true, groq: true,
+  anthropic: true, openai: true, github: true, gemini: true, hermes: true, cursor: true, kimi: true, groq: true, grok: true, deepseek: true, antigravity: true,
 };
 const MODES = new Set<LaunchAccessMode>(['safe', 'acceptEdits', 'auto', 'plan', 'fullAccess']);
 const SOURCES = new Set(['requested', 'env', 'inherited', 'persona', 'default', 'dispatcher']);

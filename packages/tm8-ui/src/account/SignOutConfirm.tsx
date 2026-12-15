@@ -39,7 +39,7 @@ export function SignOutConfirm({ runningLabel, onCancel, onConfirm }: SignOutCon
         ref={ref}
       >
         <div className="acct-confirm__title" id="acct-confirm-title">
-          Sign out of tm8?
+          Sign out of sadhan?
         </div>
         <p className="acct-confirm__body">
           This ends your browser session. On a local node that is all it does —{' '}

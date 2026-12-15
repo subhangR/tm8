@@ -1,196 +1,46 @@
-/* ==========================================================================
-   T3-7 — INBOX. Tokens only: zero raw hex, zero new custom properties, zero
-   per-theme overrides (design law 8 — if a surface needs one, it is probably
-   mis-tokenized). `src/hex-ban.test.ts` walks the whole package and this file
-   is not excluded; `src/inbox/inbox-guards.test.ts` echoes the ban locally so
-   a violation here fails with this directory's name on it.
-
-   Sizes are the oracle's own micro literals (D5-verbatim: 8.5 / 9 / 9.5 / 10 /
-   11 / 11.5 / 12 / 17px). They stay as-is in source — the one global scale
-   lever is `zoom` on `.cv2-root`, and a per-element bump would destroy
-   canvas-diff comparability.
-   ========================================================================== */
-
 .ibx-root {
   height: 100%;
   overflow: auto;
-  padding: var(--pn-space-6);
   box-sizing: border-box;
-}
-
-/* T3-7 draws the personal inbox as a 470px card; this build lets it grow to a
-   comfortable reading measure instead of pinning the canvas width, because the
-   screen replaces the whole centre rather than sitting on a demo board. */
-.ibx-card {
-  max-width: 620px;
-  background: var(--pn-surface);
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-md);
-  box-shadow: var(--pn-sh-sm);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-
-/* --- header ------------------------------------------------------------- */
-
-.ibx-head {
-  padding: 12px 14px 8px;
-  /* --pn-line BOUNDS a component (D-ledgered hairline rule): this is the
-     card's header edge, not a divider between siblings. */
-  border-bottom: 1px solid var(--pn-line);
-  display: flex;
-  flex-direction: column;
-  gap: var(--pn-space-2);
-}
-
-.ibx-head__line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.ibx-title {
-  font-family: var(--pn-serif);
-  font-size: 17px;
-  font-weight: 500;
-}
-
-.ibx-spacer {
-  flex: 1;
-}
-
-.ibx-muted {
-  font-family: var(--pn-mono);
-  font-size: 9px;
-  color: var(--pn-ink-3);
-}
-
-.ibx-link {
-  font-family: var(--pn-mono);
-  font-size: 9.5px;
-  color: var(--pn-ink-3);
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-}
-
-.ibx-link:hover:not(:disabled) {
+  background: var(--pn-card);
+  padding: clamp(20px, 4vw, 48px) clamp(14px, 4vw, 40px);
   color: var(--pn-ink);
+  font: 13px/1.5 var(--pn-ui);
 }
-
-.ibx-link:disabled {
-  cursor: progress;
+.ibx-card { max-width: 780px; margin: 0 auto; }
+.ibx-head { border-bottom: 1px solid var(--pn-line); padding-bottom: 18px; }
+.ibx-head__line, .ibx-filters, .ibx-seg { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ibx-title { font: 600 23px/1.25 var(--pn-ui); margin: 0; letter-spacing: -.03em; }
+.ibx-filters { margin-top: 20px; }
+.ibx-count, .ibx-note { font-size: 12px; color: var(--pn-ink-2); }
+.ibx-count { border-radius: 20px; padding: 2px 9px; background: var(--pn-hover); }
+.ibx-card :is(button,summary) { font: inherit; color: inherit; cursor: pointer; }
+.ibx-link,.ibx-clear,.ibx-seg button,.ibx-menu-host summary {
+  background: transparent; border: 0; padding: 7px 12px; border-radius: 8px;
 }
-
-/* --- audience segmented control ----------------------------------------- */
-
-.ibx-seg {
-  display: inline-flex;
-  align-items: stretch;
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-xs);
-  overflow: hidden;
-  background: var(--pn-card);
-}
-
-.ibx-seg__on {
-  font-family: var(--pn-mono);
-  font-size: 9px;
-  font-weight: 600;
-  padding: 2px 8px;
-  background: var(--pn-active);
-}
-
-/* The refused half. The reason lives inside via DisabledAction, so this only
-   provides the divider and the padding the segment shape needs. */
-.ibx-seg__off {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-left: 1px solid var(--pn-line);
-  font-family: var(--pn-mono);
-  font-size: 9px;
-}
-
-/* --- filter chips -------------------------------------------------------- */
-
-.ibx-chip {
-  font-family: var(--pn-mono);
-  font-size: 9px;
-  color: var(--pn-ink-3);
-  background: var(--pn-card);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-pill);
-  padding: 1px 7px;
-  cursor: pointer;
-}
-
-.ibx-chip:hover {
-  background: var(--pn-hover);
-}
-
-.ibx-chip--on {
-  font-weight: 600;
-  color: var(--pn-brand-2);
-  background: var(--pn-brand-soft);
-  border-color: rgba(var(--pn-brand-rgb), 0.5);
-}
-
-.ibx-menu-host {
-  position: relative;
-  display: inline-flex;
-}
-
+.ibx-card .ibx-link { margin-left: auto; border: 1px solid var(--pn-line-2); font-weight: 500; }
+.ibx-card .ibx-link:disabled { opacity: .6; cursor: wait; }
+.ibx-seg { gap: 2px; padding: 3px; border-radius: 10px; background: var(--pn-hover); }
+.ibx-seg button[aria-pressed=true] { font-weight: 600; background: var(--pn-card); box-shadow: var(--pn-sh-sm); }
+.ibx-link:hover, .ibx-clear:hover, .ibx-menu-host summary:hover, .ibx-menu label:hover { background: var(--pn-hover); }
+.ibx-menu-host { position: relative; }
+.ibx-menu-host summary { list-style: none; }
+.ibx-menu-host summary::after { content: '⌄'; margin-left: 8px; }
 .ibx-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 2;
-  min-width: 150px;
-  background: var(--pn-card);
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-sm);
-  box-shadow: var(--pn-sh-pop);
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 2; padding: 6px; background: var(--pn-card);
+  border-radius: 12px; box-shadow: var(--pn-sh-pop); border: 1px solid var(--pn-line);
+  width: min(206px, 60vw); max-height: 45vh; overflow-y: auto;
 }
-
-.ibx-menu__item {
-  font-family: var(--pn-mono);
-  font-size: 9.5px;
-  text-align: left;
-  color: var(--pn-ink-2);
-  background: none;
-  border: 0;
-  border-radius: var(--pn-r-xs);
-  padding: 4px 6px;
-  cursor: pointer;
-}
-
-.ibx-menu__item:hover {
-  background: var(--pn-hover);
-}
-
-/* --- list ---------------------------------------------------------------- */
-
-.ibx-list {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.ibx-gh {
-  padding: 8px 14px 3px;
-}
-
-.ibx-gh--alarm :where(.kit-eyebrow) {
-  color: var(--pn-block);
-}
-
+.ibx-menu label { display: flex; gap: 8px; border-radius: 6px; padding: 8px; cursor: pointer; text-transform: capitalize; }
+.ibx-menu input { accent-color: var(--pn-ink); }
+.ibx-gh h2 { font: 600 14px/1.4 var(--pn-ui); padding: 18px 0 6px; margin: 0; }
+.ibx-gh h2::first-letter { text-transform: uppercase; }
+.ibx-gh h2 span { color: var(--pn-ink-3); padding-left: 4px; }
+.ibx-gh--alarm, .ibx-note--block { color: var(--pn-block); }
+.ibx-empty { display: grid; justify-items: center; text-align: center; padding: clamp(64px, 17vh, 155px) 12px; }
+.ibx-empty svg { color: var(--pn-ink-2); padding: 14px; border-radius: 50%; background: var(--pn-hover); }
+.ibx-empty h2 { font: 600 18px/1.4 var(--pn-ui); letter-spacing: -.02em; margin: 18px 0 0; }
+.ibx-empty p { margin: 6px 0 0; color: var(--pn-ink-2); overflow-wrap: anywhere; }
 .ibx-row {
   display: flex;
   flex-direction: column;
@@ -209,7 +59,7 @@
   align-items: flex-start;
   width: 100%;
   text-align: left;
-  padding: 7px 14px;
+  padding: 14px; border-radius: 10px; box-sizing: border-box;
   background: none;
   border: 0;
   font: inherit;
@@ -238,7 +88,7 @@
 
 /* Read ≠ resolved: read rows FADE, they never vanish (oracle annotation 1). */
 .ibx-row--read .ibx-row__hit {
-  opacity: 0.65;
+  opacity: 0.92;
 }
 
 .ibx-row--alarm .ibx-row__hit {
@@ -264,7 +114,7 @@
   flex: none;
   width: 20px;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--pn-block);
   text-align: center;
 }
@@ -285,7 +135,7 @@
 }
 
 .ibx-row__title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -295,50 +145,15 @@
 }
 
 .ibx-row__meta {
-  font-family: var(--pn-mono);
-  font-size: 8.5px;
-  color: var(--pn-ink-4);
+  font-family: var(--pn-ui);
+  font-size: 11.5px;
+  color: var(--pn-ink-3);
 }
 
 .ibx-row__preview {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--pn-ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.ibx-row__action {
-  padding: 0 14px 8px 43px;
-}
-
-/* --- empty + footer ------------------------------------------------------ */
-
-.ibx-empty {
-  margin: 0;
-  padding: 18px 14px;
-  font-size: 11.5px;
-  line-height: var(--pn-lh-body);
-  color: var(--pn-ink-3);
-}
-
-.ibx-foot {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 8px 14px 12px;
-  border-top: 1px solid var(--pn-line);
-}
-
-/* An absence is STATED, not shouted (design law 9) — hence ink-3 mono micro
-   rather than a banner. */
-.ibx-note {
-  font-family: var(--pn-mono);
-  font-size: 9.5px;
-  line-height: 1.45;
-  color: var(--pn-ink-3);
-}
-
-.ibx-note--block {
-  color: var(--pn-block);
 }

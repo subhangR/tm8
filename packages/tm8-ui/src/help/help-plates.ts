@@ -68,7 +68,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 1,
     slug: 'one-conversation-one-graph',
     title: 'One conversation, one graph',
-    lede: 'A request becomes durable work while you watch. Drive the five-frame record: the thread and the graph are two views of the same tm8 run.',
+    lede: 'A request becomes durable work while you watch. Drive the five-frame record: the thread and the graph are two views of the same sadhan run.',
     section: '0',
     provenance: {
       artifactId: '01a01e1d-1c94-7bb1-8574-9bc28ffa0458',
@@ -82,7 +82,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 2,
     slug: 'three-shapes-of-the-same-thing',
     title: 'Three shapes of the same thing',
-    lede: 'A tm8 Server does not change its nature when its address changes. Drive the switch to see one node unfold, become a shared hub, then join named routes to other complete nodes.',
+    lede: 'A sadhan Server does not change its nature when its address changes. Drive the switch to see one node unfold, become a shared hub, then join named routes to other complete nodes.',
     section: 'A',
     provenance: {
       artifactId: '01a01e1b-da8e-769a-8b0e-2a096d41e68c',
@@ -138,7 +138,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 6,
     slug: 'from-zero-to-claimed',
     title: 'From zero to claimed',
-    lede: 'Drive one representative Linux service install from a fresh checkout to a claimed tm8 node. The terminal carries source-shaped output; the plate beside it shows what each line makes true.',
+    lede: 'Drive one representative Linux service install from a fresh checkout to a claimed sadhan node. The terminal carries source-shaped output; the plate beside it shows what each line makes true.',
     section: '1',
     provenance: {
       artifactId: '01a01e3c-810c-79b0-8049-8e82799d4007',
@@ -152,7 +152,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 7,
     slug: 'the-doctors-office',
     title: 'The doctor’s office',
-    lede: 'tm8 doctor asks eight concrete questions before you trust a node. Replay the healthy examination, then open any drawer to see the failure tm8 reports and the repair it prescribes.',
+    lede: 'sadhan doctor asks eight concrete questions before you trust a node. Replay the healthy examination, then open any drawer to see the failure sadhan reports and the repair it prescribes.',
     section: '1',
     provenance: {
       artifactId: '01a01e36-59ac-7444-b243-a04ce7fa4068',
@@ -208,7 +208,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 11,
     slug: 'build-one',
     title: 'Build one',
-    lede: 'The shared design layer every tm8 Help artifact is built on. This page is the spec and the living demo at once: every token, component, convention and motion rule below is rendered by the same foundation block you will copy into your artifact. Read it once; a fresh session with no other context should produce work indistinguishable in style from the rest of the fleet.',
+    lede: 'The shared design layer every sadhan Help artifact is built on. This page is the spec and the living demo at once: every token, component, convention and motion rule below is rendered by the same foundation block you will copy into your artifact. Read it once; a fresh session with no other context should produce work indistinguishable in style from the rest of the fleet.',
     section: '2',
     provenance: {
       artifactId: '01a01e7a-f2da-76b5-bff0-a8d09421daa0',
@@ -236,7 +236,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 13,
     slug: 'anatomy-of-a-teammate',
     title: 'Anatomy of a teammate',
-    lede: 'A teammate is a durable team_member entity: identity outside, a mission inside, and one catalog model underneath. Change the model and tm8 stays tm8.',
+    lede: 'A teammate is a durable team_member entity: identity outside, a mission inside, and one catalog model underneath. Change the model and sadhan stays sadhan.',
     section: '3',
     provenance: {
       artifactId: '01a01e8f-3367-72c8-8f40-3374c3bc47f0',
@@ -320,7 +320,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 19,
     slug: 'the-four-questions',
     title: 'The four questions',
-    lede: 'A session is a real process, but no single field tells you its whole story. Ask four separate questions to learn whether it is alive, what it said, what it was told, and what tm8 commands it ran.',
+    lede: 'A session is a real process, but no single field tells you its whole story. Ask four separate questions to learn whether it is alive, what it said, what it was told, and what sadhan commands it ran.',
     section: '3',
     provenance: {
       artifactId: '01a01e9d-1b7f-73c6-82f0-49ba8d6d2d68',
@@ -334,7 +334,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 20,
     slug: 'allowed-and-how-hard-to-think',
     title: 'Allowed, and how hard to think',
-    lede: 'A session launch has two separate controls: its access posture and its reasoning effort. Set both, then drive the child-spawn sequence to see the one inheritance rule tm8 promises.',
+    lede: 'A session launch has two separate controls: its access posture and its reasoning effort. Set both, then drive the child-spawn sequence to see the one inheritance rule sadhan promises.',
     section: '3',
     provenance: {
       artifactId: '01a01e8f-2cbe-72e9-b7ba-2d9869427056',
@@ -362,7 +362,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 22,
     slug: 'dispatch',
     title: 'Dispatch',
-    lede: 'Give tm8 the work before you know who should take it. The space’s Dispatcher routes the entity, prepares the context, and records its reason; it does not do the work.',
+    lede: 'Give sadhan the work before you know who should take it. The space’s Dispatcher routes the entity, prepares the context, and records its reason; it does not do the work.',
     section: '3',
     provenance: {
       artifactId: '01a01e8e-c5ae-768d-b331-b6deb6eb665d',
@@ -404,7 +404,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 25,
     slug: 'four-categories-your-words',
     title: 'Four categories, your words',
-    lede: 'You name the statuses. Your workflow chooses the columns. Underneath, four categories keep every entity legible to tm8.',
+    lede: 'You name the statuses. Your workflow chooses the columns. Underneath, four categories keep every entity legible to sadhan.',
     section: '4',
     provenance: {
       artifactId: '01a01eae-3fea-7511-b21f-ed7d7fc74655',
@@ -460,7 +460,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 29,
     slug: 'the-discussion-lives-on-the-task',
     title: 'The discussion lives on the task',
-    lede: 'A tm8 task is not followed by a disposable chat room. The task is the conversational place: every turn becomes a durable message entity anchored back to it.',
+    lede: 'A sadhan task is not followed by a disposable chat room. The task is the conversational place: every turn becomes a durable message entity anchored back to it.',
     section: '4',
     provenance: {
       artifactId: '01a01eac-febc-7091-9d51-990784529f38',
@@ -558,7 +558,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 36,
     slug: 'human-or-agent-on-the-record',
     title: 'Human or agent, on the record',
-    lede: 'A message does not merely look human or agent-authored. tm8 records who wrote it, where it belongs, and which parts an agent may trust as control.',
+    lede: 'A message does not merely look human or agent-authored. sadhan records who wrote it, where it belongs, and which parts an agent may trust as control.',
     section: '5',
     provenance: {
       artifactId: '01a01eda-737c-76cf-9182-df9ee6eca46e',
@@ -768,7 +768,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 51,
     slug: 'the-ladder',
     title: 'The ladder',
-    lede: 'The shared design layer every tm8 Help artifact is built on. This page is the spec and the living demo at once: every token, component, convention and motion rule below is rendered by the same foundation block you will copy into your artifact. Read it once; a fresh session with no other context should produce work indistinguishable in style from the rest of the fleet.',
+    lede: 'The shared design layer every sadhan Help artifact is built on. This page is the spec and the living demo at once: every token, component, convention and motion rule below is rendered by the same foundation block you will copy into your artifact. Read it once; a fresh session with no other context should produce work indistinguishable in style from the rest of the fleet.',
     section: '8',
     provenance: {
       artifactId: '01a0202b-b893-7a54-ac3a-e4b7e2e702d4',
@@ -810,7 +810,7 @@ export const HELP_PLATES: readonly HelpPlateDefinition[] = [
     number: 54,
     slug: 'same-room-own-identity',
     title: 'Same room, own identity',
-    lede: 'The shared design layer every tm8 Help artifact is built on. This page is the spec and the living demo at once: every token, component, convention and motion rule below is rendered by the same foundation block you will copy into your artifact. Read it once; a fresh session with no other context should produce work indistinguishable in style from the rest of the fleet.',
+    lede: 'The shared design layer every sadhan Help artifact is built on. This page is the spec and the living demo at once: every token, component, convention and motion rule below is rendered by the same foundation block you will copy into your artifact. Read it once; a fresh session with no other context should produce work indistinguishable in style from the rest of the fleet.',
     section: '8',
     provenance: {
       artifactId: '01a0202b-3eb2-7e1c-9462-ffdacd13a0e1',

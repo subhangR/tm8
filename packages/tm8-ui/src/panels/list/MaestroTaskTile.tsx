@@ -153,6 +153,14 @@ export function MaestroTaskTile(props: MaestroTaskTileProps) {
   const { oneSurface } = useMobileSurface();
   const hasChildren = childCount > 0 && onToggleChildren != null;
   const glow = useFreshGlow(id);
+  const attentionMark = attentionChip ?? (
+    attention ? <span className="pn-tt__attention" title={attentionReason}>Needs attention</span> : null
+  );
+  // In the workspace sidebar a parent link or attention chip can consume
+  // most of the title's line. Group them with the other facts below it.
+  const facts = lead && (parentCrumb || attentionMark)
+    ? <>{parentCrumb}{attentionMark}{badges}</>
+    : badges;
 
   return (
     <div
@@ -251,7 +259,7 @@ export function MaestroTaskTile(props: MaestroTaskTileProps) {
           {glow.srSuffix ? <span className="sr-only">{glow.srSuffix}</span> : null}
         </button>
 
-        {parentCrumb}
+        {!lead && parentCrumb}
 
         <TaskProgressFigure progress={progress} />
 
@@ -297,7 +305,7 @@ export function MaestroTaskTile(props: MaestroTaskTileProps) {
           </div>
         ) : null}
 
-        {attentionChip ?? (attention ? <span className="pn-tt__attention" title={attentionReason}>Needs attention</span> : null)}
+        {!lead && attentionMark}
 
         {/* THE TIME, AND THE `⋯` THAT TAKES ITS SLOT ON HOVER (§6). Both are
             `flex: none` in the same trailing position and only one is drawn at
@@ -322,7 +330,7 @@ export function MaestroTaskTile(props: MaestroTaskTileProps) {
         </div>
       </div>
 
-      {badges ? <div className="pn-tt__badges">{badges}</div> : null}
+      {facts ? <div className="pn-tt__badges">{facts}</div> : null}
 
       {detailsExpanded ? (
         <div className="pn-tt__meta" onClick={(event) => event.stopPropagation()}>

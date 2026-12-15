@@ -50,7 +50,7 @@ describe('the scene catalog', () => {
     expect(nextScene(first.id).id).toBe(PANEL_SCENE_CATALOG[1]!.id);
   });
 
-  it('is on by default; a choice — None included — is remembered', () => {
+  it('starts plain and remembers a scene or None', () => {
     window.localStorage.clear();
     expect(readPanelScene()).toBe(DEFAULT_PANEL_SCENE);
     setPanelScene('forest');

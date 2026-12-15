@@ -84,10 +84,9 @@ export function NodeCredentialsSection({ port, heading = 'Node credentials', nod
 
   return (
     <SectionFrame title={heading}>
-      <div className="set-spc" data-testid="node-credentials">
+      <div className="set-spc set-spc--server" data-testid="node-credentials">
         <p className="set-spc__lede">
-          The keys this server holds for itself. A launch falls back to them last, after yours and the
-          space&apos;s, and only where node fallback is allowed. They are never shown, only whether one is present.
+          When no personal or space credential is available, launches can use a server key for the providers you allow.
         </p>
         {!admin ? <p className="set-spc__muted" data-testid="node-cred-not-admin">{NODE_POLICY_ADMIN_ONLY}</p> : null}
         {statusError ? (
@@ -178,7 +177,7 @@ function NodeProviderRow({
           disabled={busy || !admin}
           onChange={() => { if (admin) void flip(); }}
         />
-        Allow launches to fall back to the node&apos;s key
+        Allow fallback
       </label>
       {failure ? (
         <p className={`set-spc__fail set-spc__fail--${failure.kind}`} role="alert" data-testid={`node-cred-failure-${failure.kind}`}>

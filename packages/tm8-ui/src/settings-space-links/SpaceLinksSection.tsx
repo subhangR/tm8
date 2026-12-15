@@ -22,6 +22,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { SpaceLinkStatus, SpaceLinkView } from '@tm8/contract';
 import { shortDate } from '../kit/time';
 import { SectionAbsent, SectionFrame } from '../settings-space';
+import { SettingInfo } from '../settings-space/SettingInfo';
 import { InboundLinks } from './InboundLinks';
 import type { SpaceLinkCandidate, SpaceLinksPort } from './port';
 import '../settings-credentials/credentials.css';
@@ -36,6 +37,8 @@ export interface SpaceLinksSectionProps {
 
 /** The server's typed refusal for a non-human session (251). */
 export const SPACE_LINKS_HUMAN_ONLY = 'space_links_human_only';
+
+const SPAWN_HELP = 'Allow spawn lets agents working for you start, resume or dispatch sessions in the target space through this link. Turning it off stops new ones; sessions already running keep running.';
 
 const STATUS_WORD: Record<SpaceLinkStatus, string> = {
   signed_in: 'Signed in',
@@ -100,18 +103,16 @@ export function SpaceLinksSection({ port, heading = 'Space links', onOpen }: Spa
   return (
     <SectionFrame title={heading}>
       <div className="set-spl" data-testid="space-links">
-        <p className="set-spl__lede">
-          Link this space to another space you are a member of, then sign in to it once. Each member signs in
-          for themselves.
-        </p>
-        <div className="set-spl__warning" role="note" data-testid="space-links-warning">
-          <p>
-            Every member of this space can see that a link to the target space exists. Only you can use your
-            own sign-in.
-          </p>
-          <p>
-            Agents working for you in this space can act in the target space as you while you are signed in.
-            Allow spawn lets agents working for you start, resume or dispatch sessions in the target space through this link. Turning it off stops new ones; sessions already running keep running.
+        <div className="set-spl__intro" role="note" data-testid="space-links-warning">
+          <h3 className="set-spl__subhead">
+            Links to other spaces
+            <SettingInfo label="How space links work">
+              Link a space you belong to. Each member signs in separately. Only you can use your own sign-in.
+              {' '}{SPAWN_HELP}
+            </SettingInfo>
+          </h3>
+          <p className="set-spl__lede">
+            Everyone in this space can see these links. While you’re signed in, your agents can act as you in the linked space.
           </p>
         </div>
         {notice ? (
@@ -169,26 +170,28 @@ function LinkRow({
 
   return (
     <li className="set-spl__row" data-testid={`space-link-${link.id}`}>
-      <div className="set-spl__row-head">
-        <span className="set-spl__name">{name}</span>
-        <span className="set-spl__status" data-testid={`space-link-status-${link.id}`}>
-          {mine ? STATUS_WORD[mine.status] : 'You have not signed in'}
-        </span>
+      <div className="set-spl__identity">
+        <div className="set-spl__row-head">
+          <span className="set-spl__name">{name}</span>
+          <span className="set-spl__status" data-testid={`space-link-status-${link.id}`}>
+            {mine ? STATUS_WORD[mine.status] : 'You have not signed in'}
+          </span>
+        </div>
+        {link.targetRevokedAt ? (
+          <p className="set-spl__fail" data-testid={`space-link-revoked-${link.id}`}>
+            An admin of {name} revoked this link {shortDate(link.targetRevokedAt)}. Signing in is refused until they restore it.
+          </p>
+        ) : null}
+        <p className="set-spl__muted">
+          {link.statusSummary.signedIn} {link.statusSummary.signedIn === 1 ? 'member' : 'members'} signed in
+          {mine?.expiresAt ? ` · your sign-in expires ${shortDate(mine.expiresAt)}` : ''}
+        </p>
+      </div>
+      <div className="set-spl__actions">
         {onOpen ? (
           <button type="button" className="cred-action" data-testid={`space-link-open-${link.id}`}
             aria-label={`Open ${name}`} onClick={() => onOpen(link.id)}>Open</button>
         ) : null}
-      </div>
-      {link.targetRevokedAt ? (
-        <p className="set-spl__fail" data-testid={`space-link-revoked-${link.id}`}>
-          An admin of {name} revoked this link {shortDate(link.targetRevokedAt)}. Signing in is refused until they restore it.
-        </p>
-      ) : null}
-      <p className="set-spl__muted">
-        {link.statusSummary.signedIn} of this space&apos;s members signed in
-        {mine?.expiresAt ? ` · your sign-in expires ${shortDate(mine.expiresAt)}` : ''}
-      </p>
-      <div className="set-spl__actions">
         {signedIn ? (
           <>
             <button type="button" className="cred-action" aria-label={`Sign in again to ${name}`} disabled={busy}
@@ -206,37 +209,35 @@ function LinkRow({
             Sign in
           </button>
         )}
-        {mine ? (
-          <>
-            <label className="set-spl__spawn">
-              <input
-                type="checkbox"
-                aria-label={`Allow spawn in ${name}`}
-                aria-describedby={`set-spl-spawn-help-${link.id}`}
-                checked={mine.allowSpawn}
-                disabled={busy}
-                onChange={(e) => {
-                  const next = e.currentTarget.checked;
-                  void run(
-                    () => port.setSpawn(link.id, next),
-                    next
-                      ? `Allow spawn is on for ${name}. Allow spawn lets agents working for you start, resume or dispatch sessions in the target space through this link. Turning it off stops new ones; sessions already running keep running.`
-                      : `Allow spawn is off for ${name}. Allow spawn lets agents working for you start, resume or dispatch sessions in the target space through this link. Turning it off stops new ones; sessions already running keep running.`,
-                  );
-                }}
-              />
-              Allow spawn
-              <span className="set-spl__spawn-help" id={`set-spl-spawn-help-${link.id}`} data-testid="space-links-spawn-help">
-                Allow spawn lets agents working for you start, resume or dispatch sessions in the target space through this link. Turning it off stops new ones; sessions already running keep running.
-              </span>
-            </label>
-            <button type="button" className="cred-action" aria-label={`Remove ${name}`} disabled={busy}
-              onClick={() => void run(() => port.remove(link.id), `Removed your sign-in row for ${name}. The link stays for other members.`)}>
-              Remove
-            </button>
-          </>
-        ) : null}
       </div>
+      {mine ? (
+        <div className="set-spl__permission">
+          <label className="set-spl__spawn">
+            <input
+              type="checkbox"
+              aria-label={`Allow spawn in ${name}`}
+              aria-describedby={`set-spl-spawn-help-${link.id}`}
+              checked={mine.allowSpawn}
+              disabled={busy}
+              onChange={(e) => {
+                const next = e.currentTarget.checked;
+                void run(
+                  () => port.setSpawn(link.id, next),
+                  `Allow spawn is ${next ? 'on' : 'off'} for ${name}.${next ? '' : ' Existing sessions will keep running.'}`,
+                );
+              }}
+            />
+            Allow spawn
+          </label>
+          <SettingInfo label={`About spawning in ${name}`} id={`set-spl-spawn-help-${link.id}`} testId="space-links-spawn-help">
+            {SPAWN_HELP}
+          </SettingInfo>
+          <button type="button" className="cred-action" aria-label={`Remove ${name}`} disabled={busy}
+            onClick={() => void run(() => port.remove(link.id), `Removed your sign-in for ${name}. The link stays for other members.`)}>
+            Remove
+          </button>
+        </div>
+      ) : null}
       {failure ? (
         <p className="set-spl__fail" role="alert" data-testid={`space-link-failure-${link.id}`}>{failure}</p>
       ) : null}
@@ -283,8 +284,8 @@ function AddLink({
           {candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       ) : null}
-      <input className="set-spl__input" aria-label="Target space id" placeholder="or paste a space id"
-        value={target} disabled={busy} onChange={(e) => setTarget(e.currentTarget.value)} />
+      <input className="set-spl__input" aria-label="Target space id" placeholder={candidates.length ? 'Or paste a space ID' : 'Paste a space ID'}
+        value={candidates.some(c => c.id === target) ? '' : target} disabled={busy} onChange={(e) => setTarget(e.currentTarget.value)} />
       <button type="submit" className="cred-action cred-action--primary" aria-label="Add link" disabled={busy || !target.trim()}>
         Add link
       </button>

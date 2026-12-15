@@ -1,3 +1,4 @@
+import { VectorIcon } from '../kit/VectorIcon';
 /**
  * THE SETTINGS OVERVIEW (settings redesign, 2026-10-18) — what a bare
  * `/settings` opens. Before it, the address dropped you on Members & roles
@@ -21,6 +22,7 @@ import { stateOf } from './InviteFrames';
 import {
   SETTINGS_NAV_GROUPS,
   SETTINGS_SCOPE_CHIP,
+  settingsIcon,
   settingsNavRowLabel,
   settingsNavRowMatches,
   visibleSettingsNav,
@@ -53,6 +55,7 @@ const NODE_HINTS: Record<NodeAdminRouteSection, string> = {
 };
 
 export interface OverviewSectionProps {
+  framed?: boolean;
   data: SettingsData;
   access: SettingsAccess;
   /** The space sections this shell can open; rows outside it are not drawn. */
@@ -62,7 +65,7 @@ export interface OverviewSectionProps {
   onOpenNode?: ((section: NodeAdminRouteSection) => void) | undefined;
 }
 
-export function OverviewSection({ data, access, openable, onOpen, onOpenNode }: OverviewSectionProps) {
+export function OverviewSection({ framed, data, access, openable, onOpen, onOpenNode }: OverviewSectionProps) {
   const [query, setQuery] = useState('');
   const searchId = useId();
   const groups = useMemo(
@@ -92,9 +95,9 @@ export function OverviewSection({ data, access, openable, onOpen, onOpenNode }: 
       <div className="set-ov">
         <p className="set-ov__lede">
           {data.space ? <>Settings for <strong>{data.space.name}</strong>. </> : null}
-          Grouped by who a change reaches — only you, everyone in this space, or the whole server.
+          Choose a category or search by name.
         </p>
-        <div className="set-ov__search">
+        {!framed && <div className="set-ov__search">
           <label htmlFor={searchId} className="set-ov__search-label">Find a setting</label>
           <input
             id={searchId}
@@ -114,7 +117,7 @@ export function OverviewSection({ data, access, openable, onOpen, onOpenNode }: 
           <span className="set-ov__count" role="status" aria-live="polite">
             {query.trim() ? (shownRows === 0 ? `Nothing matches “${query.trim()}”.` : `${shownRows} setting${shownRows === 1 ? '' : 's'} match`) : ''}
           </span>
-        </div>
+        </div>}
         <div className="set-ov__grid">
           {groups.map((group) => (
             <ScopeCard key={group.id} group={group} data={data} onOpen={onOpen} onOpenNode={onOpenNode} />
@@ -201,6 +204,7 @@ function OverviewRow({
       data-section={`${target.scope}:${target.section}`}
       onClick={() => (target.scope === 'node' ? onOpenNode?.(target.section) : onOpen(target.section))}
     >
+      <VectorIcon paths={settingsIcon(target.section)} />
       <span className="set-ov__row-label">{label}</span>
       {scope !== groupScope ? <span className="set-scope-chip set-scope-chip--quiet" data-scope={scope}>{SETTINGS_SCOPE_CHIP[scope]}</span> : null}
       {hint ? <span className="set-ov__row-hint">{hint}</span> : null}

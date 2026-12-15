@@ -65,6 +65,7 @@ const IDENTITY: IdentityView = {
   displayName: 'Ada Osei',
   avatar: null,
   email: null,
+  contacts: {},
   globalId: null,
   isNodeAdmin: false,
   isOwner: true,
@@ -167,7 +168,7 @@ const LIVE_VERBS = [
   /^Linked projects$/,
   /^Sidebar menu$/,
   /^Custom kinds$/,
-  // Agent credentials: the NAV ROW only. Live for the `Your profile` reason,
+  // Agent logins: the NAV ROW only. Live for the `Your profile` reason,
   // not the `Models` one — the four `credentials.*` operations are real
   // executors on the seam, so every control the injected section draws
   // performs its act completely. The section body itself is owned by
@@ -218,12 +219,16 @@ const LIVE_VERBS = [
   /^.+ allows .+$/,
   /^Save workflow for /,
   /^remove workflow for /,
-  // Your profile (067): the nav row plus the FOUR live controls — live
-  // because `identity.profile.update` is a real executor in seam.commands
-  // (Amendment 4), the first write this surface has ever been allowed.
+  // Profile and private contacts save through identity.profile.update.
+  // Discard resets the local draft.
   /^Profile$/,
   /^Display name$/,
   /^Avatar URL$/,
+  /^Email$/,
+  /^Phone$/,
+  /^LinkedIn$/,
+  /^GitHub$/,
+  /^Discard$/,
   /^Global id$/,
   /^Save profile$/,
   // Models: the nav row plus every control in the section. Live for a DIFFERENT
@@ -233,6 +238,11 @@ const LIVE_VERBS = [
   // performs its act completely. The section states its per-browser scope in its
   // own body, which is where that limit belongs.
   /^Models$/,
+  /^Search models$/,
+  /^Hidden only$/,
+  /^About .+/,
+  /^\+ Add a custom model$/,
+  /^Close$/,
   /^Model id$/,
   /^Display label$/,
   /^Agent tool$/,
@@ -267,7 +277,7 @@ const LIVE_VERBS = [
   // person it acts on, so an offender in this sweep says whose row it was.
   /^role for /,
   // Space credentials and Node credentials (SC-5): the NAV ROWS only, for the
-  // `Agent credentials` reason — `credentials.space.*` and
+  // `Agent logins` reason — `credentials.space.*` and
   // `node.credentials.*` are real executors on the seam. Both bodies are
   // owned by `settings-credentials/` and are not injected in this file's
   // renders; their own controls are held in space-credentials.test.tsx.
@@ -298,7 +308,7 @@ const LIVE_VERBS = [
   /^Overview$/,
   /^Find a setting$/,
   /^Go to .+ settings$/,
-  // MCP tokens (§10.7 / D9): the NAV ROW only, for the `Agent credentials`
+  // MCP tokens (§10.7 / D9): the NAV ROW only, for the `Agent logins`
   // reason — `mcp.tokens.create|list|revoke` are real executors on the seam
   // (357). The body is owned by `settings-mcp-tokens/` and is injected by
   // GateApp, not here, so this shell shows its honest not-mounted state and
@@ -365,7 +375,7 @@ describe('T2-1a — the settings shell has no dead nav row', () => {
     render(<SettingsShell port={fakePort()} />);
     await screen.findByText(/^Settings for /);
     fireEvent.click(screen.getByRole('button', { name: 'Linked projects' }));
-    expect(screen.getByTestId('section-absent').textContent).toMatch(/not mounted|another module/i);
+    expect(screen.getByTestId('section-absent').textContent).toMatch(/unavailable here/i);
   });
 
   it('an injected section body wins over the placeholder', async () => {
@@ -515,12 +525,11 @@ describe('T2-1b — members & roles', () => {
     expect(document.body.textContent).toMatch(/removing a member needs admin or owner here/);
   });
 
-  it('the handle is REAL for the viewer and hollow for everyone else', () => {
+  it('renders only known handles and omits placeholders for other members', () => {
     renderMembers();
     expect(screen.getByText('@ada')).toBeTruthy();
-    // Two hollow handles — never a slugged guess like "@noa-lindqvist".
-    expect(screen.getAllByText('@—')).toHaveLength(2);
-    expect(document.body.textContent).toMatch(/carry no username in this build/);
+    expect(screen.queryByText('@—')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/carry no username in this build/);
   });
 
   it('states that the legend’s fourth role is not representable', () => {
@@ -556,7 +565,7 @@ describe('T2-1c — invites', () => {
 
   it('a measured-empty list says it was measured', () => {
     render(<InvitesPanel invites={[]} />);
-    expect(screen.getByTestId('invites-none-active').textContent).toMatch(/read and carries none/);
+    expect(screen.getByTestId('invites-none-active').textContent).toMatch(/No live invitations/);
   });
 
   it('with no write handlers every invite control renders refused', () => {

@@ -135,7 +135,7 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
               <option value="all">Any</option><option value="personal">Just me</option><option value="shared">Shared</option>
             </select></label>
             <label>Type<select value={filter.type} onChange={e => setFilter({ ...filter, type: e.target.value as ConnectorFilter['type'] })}>
-              <option value="all">Any</option><option value="first_party">tm8-hosted</option><option value="remote">Remote</option><option value="local">Local</option>
+              <option value="all">Any</option><option value="first_party">sadhan-hosted</option><option value="remote">Remote</option><option value="local">Local</option>
             </select></label>
             {FILTERING(filter) && <button type="button" onClick={() => setFilter(NO_FILTER)}>Clear filter</button>}
           </div>
@@ -245,7 +245,7 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
       </div>}
 
       {tab === 'admin' && servers.some(server => server.transport === 'stdio') && <p className="mcp-note">
-        Local connectors run on the tm8 host and can hold an API key only.
+        Local connectors run on the sadhan host and can hold an API key only.
       </p>}
     </>}
 

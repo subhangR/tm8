@@ -124,6 +124,37 @@ describe('Claude shared-port conformance', () => {
       ),
     ).toBe(true);
   });
+  it('streams Claude text and tool starts, then reconciles single-block snapshots without duplicating either', async () => {
+    const stream = (event: object) => ({ type: 'stream_event', event });
+    const delta = (text: string) => stream({ type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text } });
+    const call = { type: 'tool_use', id: 'read-1', name: 'Read' };
+    const fixturePath = join(root, 'partials.json');
+    await writeFile(fixturePath, JSON.stringify({ partials: [
+      stream({ type: 'message_start', message: { id: 'msg' } }),
+      stream({ type: 'content_block_start', index: 1, content_block: call }),
+      { type: 'assistant', message: { id: 'msg', content: [{ ...call, input: { file_path: 'index.ts' } }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'read-1', content: 'ok' }] } },
+      delta('First'), delta(' draft'), delta('.'),
+      { type: 'assistant', message: { id: 'msg', content: [{ type: 'text', text: 'Final.' }] } },
+      { type: 'result', subtype: 'success', is_error: false, result: 'Final.' },
+    ] }));
+    const data = input(material({ TM8_FAKE_STREAM_FIXTURE: fixturePath }));
+    const session = await open(data), record = new Recorder(session);
+    await session.submit(command(data.config, 'partials'));
+    await record.terminal();
+    const events = record.events.map(e => e.payload);
+    expect(events.filter(e => e.kind === 'tool')).toMatchObject([
+      { tool: { state: 'running', name: 'Read', args: {} } },
+      { tool: { state: 'running', args: { file_path: 'index.ts' } } },
+      { tool: { state: 'completed', result: 'ok' } },
+    ]);
+    expect(events.filter(e => e.kind === 'text')).toMatchObject([
+      { itemId: 'msg/2', text: 'First', revision: 1, operation: 'append' },
+      { itemId: 'msg/2', text: ' draft.', revision: 2, operation: 'append' },
+      { itemId: 'msg/2', text: 'Final.', revision: 3, operation: 'replace' },
+    ]);
+    expect(JSON.parse(await readFile(join(root, 'argv.json'), 'utf8')).args).toContain('--include-partial-messages');
+  });
   it('injects inert bootstrap at launch and replaces repeated assistant snapshots without duplicate text', async () => {
     const event = (text: string) => ({
       type: 'assistant',

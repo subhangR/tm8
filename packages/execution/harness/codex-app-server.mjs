@@ -72,6 +72,20 @@ lines.on('line', (line) => {
       result(frame.id, { turn: turn(id, 'inProgress') });
       return;
     }
+    if (text === 'activity') {
+      for (const action of [
+        { type: 'commandExecution', command: 'cat index.ts', commandActions: [{ type: 'read', path: 'index.ts' }], exitCode: 0, status: 'completed' },
+        { type: 'webSearch', query: 'release notes' },
+        { type: 'imageGeneration', status: 'completed', result: 'not transcript text' },
+        { type: 'fileChange', status: 'completed', changes: [{ path: 'index.ts' }] },
+        { type: 'dynamicToolCall', tool: 'update_plan', success: false },
+      ]) {
+        const item = { id: action.type, ...action };
+        notify('item/started', { ...params, item: { ...item, status: 'inProgress' } });
+        notify('item/completed', { ...params, item });
+        notify('item/started', { ...params, item });
+      }
+    }
     if (text === 'crash') {
       notify('item/agentMessage/delta', { ...params, itemId: 'partial', delta: 'partial' });
       process.exit(9);

@@ -93,8 +93,14 @@ function instructionFor(provider: CredentialProviderName): string {
       return 'The terminal below prints a short code and a link. Open the link, enter the code, and approve.';
     case 'github':
       return 'A browser tab will open to authorise GitHub. Approve it there, then come back to this window.';
-    case 'gemini':
-      return 'Follow the prompts in the terminal below — Gemini asks which account to sign in with.';
+    case 'antigravity':
+      return 'Open the Google sign-in link, then enter the authorization code in the terminal.';
+    case 'deepseek':
+      return 'Paste your DeepSeek API key in the private terminal.';
+    case 'grok':
+      return 'Paste your xAI API key in the private terminal.';
+    case 'kimi':
+      return 'Paste your Moonshot API key in the private terminal. Only Kimi models use this key.';
     default:
       return 'Follow the prompts in the terminal below, then come back to this window.';
   }
@@ -317,7 +323,7 @@ function IntroPane({
   return (
     <>
       <header className="cset-head">
-        <span className="cset-eyebrow">Welcome to tm8</span>
+        <span className="cset-eyebrow">Welcome to sadhan</span>
         <h2 className="cset-title" id={headingId}>Set up your agent tools</h2>
       </header>
 
@@ -575,7 +581,7 @@ function DonePane({ headingId, onClose }: { headingId: string; onClose(): void }
           can push branches and open pull requests.
         </p>
         <p className="cset-prose cset-prose--quiet">
-          You can add more tools, or disconnect any of them, from Settings → Agent credentials.
+          You can add more tools, or disconnect any of them, from Settings → Agent logins.
         </p>
       </div>
       <footer className="cset-foot">

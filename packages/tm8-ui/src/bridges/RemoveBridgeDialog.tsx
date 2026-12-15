@@ -54,7 +54,7 @@ export function RemoveBridgeDialog({
       <div ref={dialog} className="brg-dialog" role="dialog" aria-modal="true" aria-label={`Remove the ${bridge.title} bridge`}>
         <h2 className="brg-dialog__title">Remove the {bridge.title} bridge?</h2>
         <ul className="brg-dialog__list">
-          <li>The {provider} {bridge.conversation.kind === 'dm' ? 'conversation' : bridge.conversation.kind} is not touched. tm8 stops reading and writing it.</li>
+          <li>The {provider} {bridge.conversation.kind === 'dm' ? 'conversation' : bridge.conversation.kind} is not touched. sadhan stops reading and writing it.</li>
           <li>Logged messages stay here, read-only.</li>
           <li>Loops that post here will be turned off; you can point them elsewhere later.</li>
           <li>

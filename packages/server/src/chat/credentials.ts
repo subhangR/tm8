@@ -9,10 +9,11 @@ import {
   resolveSessionCredentials,
   type AgentCredentialHomePort,
   type AgentCredentialHome,
+  type HarnessKind,
   type ResolvedLaunchConfig,
   type SpaceCredentialPort,
 } from '@tm8/execution';
-import { launchModel } from '@tm8/contract';
+import { storedLaunchModel, type ChatCredentialProvider, type LaunchModelCatalogEntry } from '@tm8/contract';
 import { join } from 'node:path';
 import type { Db, DbClaims } from '../db/types.js';
 import { DbAgentCredentialHome } from '../credentials/agent-credential-injection.js';
@@ -32,24 +33,29 @@ export type ChatCredentialInput = ChatLaunchConfigInput & { readonly requesterAu
 
 export interface ChatCredentialRoute {
   readonly model: string;
-  readonly agentTool: 'claude-code' | 'codex';
-  readonly harness: 'claude' | 'codex';
-  readonly nativeProvider: 'anthropic' | 'openai';
-  readonly inferenceProvider: 'anthropic' | 'openai' | 'kimi' | 'groq';
-  readonly policyProvider: 'anthropic' | 'openai';
+  readonly agentTool: LaunchModelCatalogEntry['agentTool'];
+  readonly harness: HarnessKind;
+  readonly nativeProvider: 'anthropic' | 'openai' | 'antigravity' | 'deepseek';
+  readonly inferenceProvider: ChatCredentialProvider;
+  readonly policyProvider: 'anthropic' | 'openai' | 'antigravity' | 'deepseek';
   readonly catalogProvider: string;
+}
+
+export function chatHarnessForAgentTool(agentTool: string): HarnessKind | null {
+  if (agentTool === 'claude-code') return 'claude';
+  return agentTool === 'codex' || agentTool === 'antigravity' || agentTool === 'deepseek' ? agentTool : null;
 }
 
 /** Provider authority is the admitted catalog, never the request's provider text. */
 export function chatCredentialRoute(input: { model: string; agentTool: string }): ChatCredentialRoute {
-  const entry = launchModel(input.model);
+  const entry = storedLaunchModel(input.model);
   const native = agentCredentialProviderFor(input.agentTool);
-  if (!entry || entry.agentTool !== input.agentTool || (native !== 'anthropic' && native !== 'openai')) {
+  const harness = chatHarnessForAgentTool(input.agentTool);
+  if (!entry || !harness || entry.agentTool !== input.agentTool || (native !== 'anthropic' && native !== 'openai' && native !== 'antigravity' && native !== 'deepseek')) {
     throw new SpawnError('The selected model and chat harness are not an admitted combination', 'invalid_input');
   }
   return {
-    model: entry.model, agentTool: entry.agentTool,
-    harness: entry.agentTool === 'codex' ? 'codex' : 'claude',
+    model: entry.model, agentTool: entry.agentTool, harness,
     nativeProvider: native, policyProvider: native,
     inferenceProvider: apiKeyBackendForModel(entry.agentTool, entry.model) ?? native,
     catalogProvider: entry.provider,
@@ -89,9 +95,6 @@ export function createChatCredentialResolver(options: ChatCredentialResolverOpti
     const selection = input.credentialSelection ?? { source: 'auto' };
     const route = chatCredentialRoute(input);
     const provider = route.nativeProvider;
-    if (selection.source === 'node' && apiKeyBackendForModel(input.agentTool, input.model)) {
-      throw new SpawnError('This model requires your own connected provider key; server credentials cannot serve it', 'invalid_input');
-    }
     const source = selection.source === 'auto' ? null : selection.source;
     const launch: ResolvedLaunchConfig = {
       mode: 'worker', model: input.model, agentTool: input.agentTool,
@@ -115,14 +118,16 @@ export function createChatCredentialResolver(options: ChatCredentialResolverOpti
     });
     // Match session precedence, with no other ambient secrets copied into chat.
     const env: Record<string, string> = {};
-    const nodeKeyVar = provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY';
-    const nodeKey = (options.parentEnv ?? process.env)[nodeKeyVar];
-    if (nodeKey) env[nodeKeyVar] = nodeKey;
+    if (provider !== 'antigravity' && provider !== 'deepseek') {
+      const nodeKeyVar = provider === 'openai' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY';
+      const nodeKey = (options.parentEnv ?? process.env)[nodeKeyVar];
+      if (nodeKey) env[nodeKeyVar] = nodeKey;
+    }
     if (resolved.credentialHome) applyAgentCredentialEnv(env, resolved.credentialHome);
     return {
       binding: {
         route, source: resolved.launch.effectiveCredentialSources?.[provider] ?? 'node',
-        credentialId: resolved.launch.spaceCredentialIds?.[provider] ?? null,
+        credentialId: provider === 'antigravity' || provider === 'deepseek' ? null : resolved.launch.spaceCredentialIds?.[provider] ?? null,
         requesterIdentityId: input.requesterIdentityId, requesterAuthKind: input.requesterAuthKind,
         spaceId: input.spaceId, accountGeneration: null, materialRevision: null, hotReuse: false,
       },
@@ -137,10 +142,11 @@ export function createChatCredentialEnvResolver(options: ChatCredentialResolverO
   return async input => {
     const selected = await resolve(input);
     const home = selected.credentialHome;
-    if (!input.credentialValidationOnly && home?.space?.apiKey) {
+    const provider = selected.binding.route.nativeProvider;
+    if (provider !== 'antigravity' && provider !== 'deepseek' && !input.credentialValidationOnly && home?.space?.apiKey) {
       const materialized = await materializeSpaceApiKeyHome({
         dataDir: options.dataDir, sessionId: input.chatId,
-        provider: selected.binding.route.nativeProvider,
+        provider,
         credentialId: home.space.credentialId, apiKey: home.space.apiKey,
       });
       const env = { ...selected.env };

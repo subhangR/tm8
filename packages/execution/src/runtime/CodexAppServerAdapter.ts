@@ -655,7 +655,7 @@ class CodexSession extends HarnessSessionBase {
   private item(item: WireObject, completed: boolean): void {
     const id = string(item['id']),
       type = string(item['type']);
-    if (completed && this.completedItems.has(id)) return;
+    if (this.completedItems.has(id)) return;
     if (completed) this.completedItems.add(id);
     if (type === 'agentMessage') {
       if (!completed) return;
@@ -692,38 +692,66 @@ class CodexSession extends HarnessSessionBase {
       });
       return;
     }
-    if (!['commandExecution', 'mcpToolCall', 'fileChange'].includes(type)) return;
-    const existing = this.tools.get(id),
-      status = item['status'];
-    const state = !completed
-      ? 'running'
-      : status === 'failed'
-        ? 'failed'
-        : status === 'declined'
-          ? 'declined'
-          : status === 'completed'
-            ? 'completed'
-            : 'unresolved';
+    const existing = this.tools.get(id);
+    let name = type;
+    let args: unknown = null;
+    let result: unknown = null;
+    switch (type) {
+      case 'mcpToolCall':
+        name = `${string(item['server'])}.${string(item['tool'])}`;
+        args = item['arguments'];
+        result = item['result'] ?? item['error'];
+        break;
+      case 'commandExecution': {
+        name = 'Bash';
+        const actions = item['commandActions'];
+        const action = Array.isArray(actions) && actions.length === 1 ? actions[0] : null;
+        args = {
+          command: item['command'] ?? null,
+          ...(action?.type === 'read' ? { action: 'read', path: action.path } : {}),
+          ...(action?.type === 'search' ? { action: 'search', query: action.query } : {}),
+          ...(action?.type === 'listFiles' ? { action: 'listFiles' } : {}),
+        };
+        result = { output: item['aggregatedOutput'] ?? null, exitCode: item['exitCode'] ?? null };
+        break;
+      }
+      case 'fileChange':
+        args = { changes: item['changes'] ?? null };
+        break;
+      case 'dynamicToolCall':
+        name = string(item['tool']);
+        args = item['arguments'];
+        break;
+      case 'webSearch':
+        args = { query: item['query'] ?? null, action: item['action'] ?? null };
+        break;
+      case 'imageView':
+        args = { path: item['path'] ?? null };
+        break;
+      case 'collabAgentToolCall':
+        args = { tool: item['tool'] ?? null };
+        break;
+      case 'imageGeneration':
+      case 'plan':
+        // Record activity only. Binary output belongs in the file store.
+        break;
+      default:
+        return;
+    }
+    const status = item['status'];
+    const failed = status === 'failed' || item['success'] === false || !!item['failure'] ||
+      !!item['error'] || (type === 'commandExecution' && typeof item['exitCode'] === 'number' && item['exitCode'] !== 0) ||
+      (type === 'mcpToolCall' && (result as { isError?: boolean } | null)?.isError === true);
+    const state = !completed ? 'running' : status === 'declined' ? 'declined' : failed ? 'failed'
+      : status === 'completed' || status == null ? 'completed' : 'unresolved';
     this.tool({
       toolKey: this.toolKey(id),
       nativeCallId: id,
-      name:
-        type === 'mcpToolCall'
-          ? `${string(item['server'])}.${string(item['tool'])}`
-          : type === 'commandExecution'
-            ? 'Bash'
-            : 'fileChange',
-      args: (type === 'mcpToolCall'
-        ? (item['arguments'] ?? null)
-        : type === 'commandExecution'
-          ? { command: item['command'] ?? null }
-          : { changes: item['changes'] ?? null }) as Json,
+      name,
+      args: (args ?? existing?.args ?? null) as Json,
       state,
-      result: (type === 'mcpToolCall'
-        ? (item['result'] ?? item['error'] ?? null)
-        : type === 'commandExecution'
-          ? { output: item['aggregatedOutput'] ?? null, exitCode: item['exitCode'] ?? null }
-          : null) as Json,
+      // A non-null result closes the running tool in the chat worker.
+      result: completed ? (result ?? null) as Json : null,
       origin: type === 'mcpToolCall' ? 'mcp' : 'native',
       evidence: completed ? (existing ? 'completed' : 'completion_only') : 'started',
     });

@@ -135,3 +135,60 @@
   color: var(--pn-ink-2);
   overflow-wrap: anywhere;
 }
+
+/* Size to the space left by Back, details and the message count. Only fall
+   back to icons when three full labels cannot share a row. */
+.cv2-root[data-shell='mobile'] .pn-work-session-content .pn-surface-switch__tabs {
+  container: session-tabs / inline-size;
+  flex: 1 1 0;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--pn-r-md);
+  background: var(--pn-hover);
+}
+
+.cv2-root[data-shell='mobile'] .pn-work-session-content .pn-surface-switch__tabs .pn-surface-switch__tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  white-space: nowrap;
+  font: 500 var(--pn-fs-label)/1.25 var(--pn-ui);
+  letter-spacing: normal;
+}
+
+@container session-tabs (min-width: 196px) {
+  .cv2-root .pn-surface-switch__tab .kit-vicon { display: none; }
+}
+@container session-tabs (max-width: 195.99px) {
+  .pn-surface-switch__tab span { display: none; }
+}
+
+/* Leave room to scroll the final message clear of the session actions. */
+.cv2-root[data-shell='mobile'] .pn-work-session-content .tr-surface__scroll {
+  padding-block-end: calc(var(--mobile-fab-size, 56px) + var(--pn-space-4));
+}
+
+/* The action menu retains its accessible name and its open-state close icon. */
+.cv2-root[data-shell='mobile'] .mobile-frame:has(.pn-work-session-content) .efab__trigger {
+  background: var(--pn-info);
+  color: var(--pn-card);
+}
+.cv2-root[data-shell='mobile'] .mobile-frame:has(.pn-work-session-content) .efab__ribbon {
+  /* RibbonMark sets display inline. */
+  display: none !important;
+}
+.cv2-root[data-shell='mobile'] .mobile-frame:has(.pn-work-session-content) .efab__mark:has(.efab__ribbon)::before {
+  content: '•••';
+  white-space: nowrap;
+  font: 600 15px/1 var(--pn-ui);
+  letter-spacing: 1px;
+}
+
+.cv2-root[data-shell='mobile'] .pn-surface-switch[data-arrangement='own-row'] {
+  overflow-x: hidden;
+  flex-wrap: wrap;
+}
