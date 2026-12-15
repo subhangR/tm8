@@ -2,6 +2,7 @@ import type { ComponentPropsWithoutRef, ComponentType } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Mermaid } from './Mermaid';
+import { CodeFence } from './CodeFence';
 // Imported HERE rather than by the app bootstrap so any surface that renders
 // markdown gets its vocabulary with it, and none can end up half-styled.
 import './markdown.css';
@@ -210,10 +211,9 @@ function componentsFor(source: string, fileHref?: MarkdownFileHref, extra?: Comp
  * Code fences render as REAL CODE — monospace, bordered, whitespace preserved,
  * scrolling in their own box.
  *
- * There is no syntax highlighting and none is implied: the language rides as a
- * small label, but the tokens are not coloured because no highlighter ships in
- * this build. Showing the true source under an honest label beats the old
- * placeholder, which hid the content entirely behind the words "not rendered".
+ * The language rides as a label beside a Copy button, and the tokens are
+ * coloured with the file viewer's CodeMirror grammars, loaded lazily
+ * (`CodeFence`, `code-highlight.ts`): plain source first, colours when ready.
  *
  * `mermaid` is the exception and is routed to `Mermaid` to be DRAWN. No other
  * language is special-cased, and `excalidraw` deliberately is not: there is no
@@ -286,14 +286,7 @@ const COMPONENTS: Components = {
     if (match?.[1] === 'mermaid') {
       return <Mermaid source={text.replace(/\n$/, '')} />;
     }
-    return (
-      <span className="md-fence" data-testid="markdown-fence" data-lang={match?.[1] ?? ''}>
-        {match ? <span className="md-fence__lang">{match[1]}</span> : null}
-        <pre className="md-fence__pre">
-          <code>{text.replace(/\n$/, '')}</code>
-        </pre>
-      </span>
-    );
+    return <CodeFence info={match?.[1] ?? null} code={text.replace(/\n$/, '')} />;
   },
   // `pre` is unwrapped: the fence above already provides its own block, and
   // leaving react-markdown's <pre> in place would nest one inside the other.

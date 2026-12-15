@@ -424,10 +424,10 @@ describe('DrawingBlock', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const css = readFileSync(join(here, 'drawing-block.css'), 'utf8');
     const app = readFileSync(join(here, '../../styles/app.css'), 'utf8');
-    const scale = /\.cv2-root\s*\{\s*zoom:\s*([\d.]+);/.exec(app)?.[1];
-    expect(scale).toBeDefined();
+    // The app scale is one variable on `.cv2-root`; the reciprocal divides by it.
+    expect(app).toMatch(/\.cv2-root\s*\{\s*--pn-app-zoom:\s*[\d.]+;\s*zoom:\s*var\(--pn-app-zoom\);/);
     const root = /\.drw__stage > \.excalidraw \{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(root).toMatch(new RegExp(`zoom:\\s*calc\\(1 / ${scale!.replace('.', '\\.')}\\)`));
+    expect(root).toMatch(/zoom:\s*calc\(1 \/ var\(--pn-app-zoom, 1\)\)/);
     // The mobile shell declines the 1.1, so it must decline the reciprocal too.
     expect(css).toMatch(/\.cv2-root\[data-shell='mobile'\] \.drw__stage > \.excalidraw \{\s*zoom:\s*1;/);
   });

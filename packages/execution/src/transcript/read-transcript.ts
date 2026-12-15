@@ -1012,6 +1012,17 @@ export async function locateTranscript(opts: LocateTranscriptOptions): Promise<L
     return { found: true, path, agentTool, searchedPaths };
   }
   if (opts.agentTool === 'codex') {
+    // A Grok session is filed under codex but runs on xAI's own API
+    // (`runtime/api-session.ts`), which names its transcript by the row's
+    // native id and writes it in the Claude line format. Codex itself never
+    // writes there, so a codex row only takes this path when that file exists.
+    if (opts.nativeSessionId && opts.cwd && opts.agentConfigDir) {
+      const direct = join(opts.agentConfigDir, 'projects', encodeClaudeProjectDir(opts.cwd), `${opts.nativeSessionId}.jsonl`);
+      try {
+        await stat(direct);
+        return { found: true, path: direct, agentTool: 'claude-code', searchedPaths: [direct] };
+      } catch { /* not a direct-provider session: scan for the Codex rollout */ }
+    }
     const agentTool = 'codex';
     // Codex mints its own rollout id, so the file is found by the ownership
     // marker rather than by name — the same scan resume already relies on.

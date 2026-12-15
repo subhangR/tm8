@@ -21,6 +21,7 @@ export const CLAUDE_CODE_EFFORTS = ['low', 'medium', 'high', 'max'] as const sat
 export const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly LaunchModelEffort[];
 export const CODEX_ULTRA_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const satisfies readonly LaunchModelEffort[];
 const GROK_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const satisfies readonly LaunchModelEffort[];
+const KIMI_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const satisfies readonly LaunchModelEffort[];
 /**
  * The three stops OpenAI's open-weight models accept when Codex is pointed at
  * Groq. Deliberately NOT `CODEX_EFFORTS`: `xhigh` and `max` are OpenAI-hosted
@@ -273,11 +274,9 @@ export const LAUNCH_MODEL_CATALOG = [
   // cannot see credential state (a per-member fact), so each `note` says which
   // key the row needs, and the picker renders the note.
   //
-  // EFFORT IS EMPTY, not merely unspecified. Claude Code's `--effort` maps to
-  // Anthropic's extended-thinking budget; Moonshot's models decide their own,
-  // and Moonshot documents no reasoning-effort parameter for any of them. An
-  // empty list makes the composer draw the dial disabled with "has one fixed
-  // effort level" rather than offering four stops the backend would ignore.
+  // EFFORT. Moonshot's Responses API takes `reasoning.effort`, and the direct
+  // provider runner (chat and sessions) sends it, so each Kimi row offers the
+  // stops Moonshot accepted when measured (see below).
   //
   // THESE IDS ROT. The four K2 rows this replaces (`kimi-k2-thinking`,
   // `-thinking-turbo`, `kimi-k2-turbo-preview`, `kimi-k2-0905-preview`) were
@@ -287,29 +286,61 @@ export const LAUNCH_MODEL_CATALOG = [
   // platform.kimi.ai/docs/models rather than assuming a once-correct id is
   // still served.
   //
-  // WHY ONLY TWO OF MOONSHOT'S FOUR CURRENT MODELS. `kimi-k2.7-code` and
-  // `kimi-k2.7-code-highspeed` are live and are deliberately NOT offered: they
-  // are reported to reject a request with thinking disabled, Moonshot documents
-  // no reasoning-effort parameter we could use to guarantee the other mode, and
-  // our Kimi rows send no effort at all. The two kept rows have no such
-  // question — `kimi-k2.6` is documented for thinking AND non-thinking modes,
-  // and `kimi-k3` is the model Moonshot's own Claude Code guide points at this
-  // very endpoint. Re-test the K2.7 pair with a real key before adding them.
+  // EVERY ROW BELOW WAS MEASURED ON 2026-12-15 with a real member key against the
+  // provider's own Responses API (the route chat and sessions use for these
+  // providers): each model answered, completed a function-tool round trip, and
+  // took exactly the efforts listed. Moonshot accepts low|medium|high|xhigh on
+  // all six Kimi models and refuses `minimal`; xAI takes efforts on Grok 4.3-4.7
+  // and refuses the parameter outright on the two Grok 4.20 rows. Not offered:
+  // `grok-4.20-multi-agent-0309` (client-side tools need xAI beta access) and
+  // the grok-imagine image/video models (not chat models).
+  {
+    model: 'kimi-k3.1-pro',
+    label: 'Kimi K3.1 Pro',
+    provider: 'moonshot',
+    agentTool: 'claude-code',
+    note: "Moonshot's newest flagship, 1M context, vision and reasoning, on Moonshot's own API with your Kimi key (Settings → Agent logins)",
+    efforts: KIMI_EFFORTS,
+  },
+  {
+    model: 'kimi-k3.1-pro-highspeed',
+    label: 'Kimi K3.1 Pro Highspeed',
+    provider: 'moonshot',
+    agentTool: 'claude-code',
+    note: "K3.1 Pro on faster serving, 1M context, vision and reasoning, on Moonshot's own API with your Kimi key (Settings → Agent logins)",
+    efforts: KIMI_EFFORTS,
+  },
   {
     model: 'kimi-k3',
     label: 'Kimi K3',
     provider: 'moonshot',
     agentTool: 'claude-code',
-    note: "Moonshot's flagship, 1M context and native vision — runs on your own Kimi key (Settings → Agent logins)",
-    efforts: [],
+    note: "1M context, vision and reasoning, on Moonshot's own API with your Kimi key (Settings → Agent logins)",
+    efforts: KIMI_EFFORTS,
+  },
+  {
+    model: 'kimi-k2.7-code',
+    label: 'Kimi K2.7 Code',
+    provider: 'moonshot',
+    agentTool: 'claude-code',
+    note: "Coding model, 256k context, vision and reasoning, on Moonshot's own API with your Kimi key (Settings → Agent logins)",
+    efforts: KIMI_EFFORTS,
+  },
+  {
+    model: 'kimi-k2.7-code-highspeed',
+    label: 'Kimi K2.7 Code Highspeed',
+    provider: 'moonshot',
+    agentTool: 'claude-code',
+    note: "K2.7 Code on faster serving, 256k context, vision and reasoning, on Moonshot's own API with your Kimi key (Settings → Agent logins)",
+    efforts: KIMI_EFFORTS,
   },
   {
     model: 'kimi-k2.6',
     label: 'Kimi K2.6',
     provider: 'moonshot',
     agentTool: 'claude-code',
-    note: 'General model with thinking and non-thinking modes, 256k — runs on your own Kimi key (Settings → Agent logins)',
-    efforts: [],
+    note: "General model, 256k context, vision and reasoning, on Moonshot's own API with your Kimi key (Settings → Agent logins)",
+    efforts: KIMI_EFFORTS,
   },
 
   {
@@ -317,7 +348,7 @@ export const LAUNCH_MODEL_CATALOG = [
     label: 'Grok 4.7',
     provider: 'grok',
     agentTool: 'codex',
-    note: 'Grok 4.7 via the xAI Responses API using your connected Grok key',
+    note: 'Grok 4.7 on xAI\'s own API with your Grok key (Settings → Agent logins)',
     efforts: GROK_EFFORTS,
   },
   {
@@ -325,8 +356,40 @@ export const LAUNCH_MODEL_CATALOG = [
     label: 'Grok 4.6',
     provider: 'grok',
     agentTool: 'codex',
-    note: 'Grok 4.6 via the xAI Responses API using your connected Grok key',
+    note: 'Grok 4.6 on xAI\'s own API with your Grok key (Settings → Agent logins)',
     efforts: GROK_EFFORTS,
+  },
+  {
+    model: 'grok-4.5',
+    label: 'Grok 4.5',
+    provider: 'grok',
+    agentTool: 'codex',
+    note: 'Grok 4.5 on xAI\'s own API with your Grok key (Settings → Agent logins)',
+    efforts: GROK_EFFORTS,
+  },
+  {
+    model: 'grok-4.3',
+    label: 'Grok 4.3',
+    provider: 'grok',
+    agentTool: 'codex',
+    note: 'Grok 4.3 on xAI\'s own API with your Grok key (Settings → Agent logins)',
+    efforts: GROK_EFFORTS,
+  },
+  {
+    model: 'grok-4.20-0309-reasoning',
+    label: 'Grok 4.20 Reasoning',
+    provider: 'grok',
+    agentTool: 'codex',
+    note: 'xAI reasoning model; xAI fixes its reasoning depth on xAI\'s own API with your Grok key (Settings → Agent logins)',
+    efforts: [],
+  },
+  {
+    model: 'grok-4.20-0309-non-reasoning',
+    label: 'Grok 4.20 Non-reasoning',
+    provider: 'grok',
+    agentTool: 'codex',
+    note: 'xAI fast model without reasoning on xAI\'s own API with your Grok key (Settings → Agent logins)',
+    efforts: [],
   },
 
   // Stable slugs listed by agy models, with the default medium effort pinned.

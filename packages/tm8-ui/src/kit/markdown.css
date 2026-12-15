@@ -136,17 +136,51 @@
   background: var(--pn-card);
   overflow: hidden;
 }
-.cv2-root .md-fence__lang {
-  display: block;
-  font-family: var(--pn-mono);
-  font-size: var(--pn-fs-micro);
-  text-transform: lowercase;
-  letter-spacing: var(--pn-track-mega);
-  color: var(--pn-ink-4);
-  padding: 4px 10px;
+.cv2-root .md-fence__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 6px 3px 10px;
   border-bottom: 1px solid var(--pn-line);
   background: var(--pn-surface);
 }
+.cv2-root .md-fence__lang {
+  font-size: var(--pn-fs-micro);
+  color: var(--pn-ink-3);
+}
+.cv2-root .md-fence__copy {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  background: none;
+  color: var(--pn-ink-3);
+  font: inherit;
+  font-size: var(--pn-fs-micro);
+  cursor: pointer;
+}
+.cv2-root .md-fence__copy:hover { background: var(--pn-line); color: var(--pn-ink); }
+
+/* Syntax colours (`classHighlighter` classes), from the palette's own hues so
+   both themes and every built-in style carry them. */
+.cv2-root .md-fence__pre .tok-keyword,
+.cv2-root .md-fence__pre .tok-operatorKeyword,
+.cv2-root .md-fence__pre .tok-modifier { color: var(--pn-pr-merged); }
+.cv2-root .md-fence__pre .tok-string,
+.cv2-root .md-fence__pre .tok-string2 { color: var(--pn-run); }
+.cv2-root .md-fence__pre .tok-number,
+.cv2-root .md-fence__pre .tok-bool,
+.cv2-root .md-fence__pre .tok-atom { color: var(--pn-block); }
+.cv2-root .md-fence__pre .tok-comment { color: var(--pn-ink-4); font-style: italic; }
+.cv2-root .md-fence__pre .tok-typeName,
+.cv2-root .md-fence__pre .tok-className,
+.cv2-root .md-fence__pre .tok-namespace { color: var(--pn-info); }
+.cv2-root .md-fence__pre .tok-propertyName,
+.cv2-root .md-fence__pre .tok-attributeName { color: var(--pn-info); }
+.cv2-root .md-fence__pre .tok-variableName.tok-definition,
+.cv2-root .md-fence__pre .tok-function { color: var(--pn-wait); }
+.cv2-root .md-fence__pre .tok-meta,
+.cv2-root .md-fence__pre .tok-punctuation { color: var(--pn-ink-3); }
 .cv2-root .md-fence__pre {
   margin: 0;
   padding: 10px 12px;

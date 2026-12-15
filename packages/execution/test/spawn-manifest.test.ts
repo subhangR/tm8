@@ -657,20 +657,14 @@ describe('buildAgentCommand', () => {
     },
   );
 
-  it.each(['grok-4.7', 'grok-4.6'] as const)('keeps %s on the named Responses provider on launch and resume', model => {
+  it.each(['grok-4.7', 'grok-4.6'] as const)('runs %s on xAI\'s own API, never inside Codex', model => {
     const resolved = resolveLaunchConfig({ ...base, reasoningEffort: 'xhigh' }, context({ model, agentTool: 'claude-code' }), {});
     expect(resolved).toMatchObject({ model, agentTool: 'codex' });
     const command = buildAgentCommand(resolved, {});
-    for (const invocation of [command, withAgentResume(command, 'instructions', resolved, 'native-id', {})]) {
-      expect(invocation).toContain(`--model '${model}'`);
-      expect(invocation).toContain('model_provider="grok"');
-      expect(invocation).toContain('model_providers.grok.base_url="https://api.x.ai/v1"');
-      expect(invocation).toContain('model_providers.grok.env_key="XAI_API_KEY"');
-      expect(invocation).toContain('model_providers.grok.wire_api="responses"');
-      expect(invocation).toContain('model_providers.grok.requires_openai_auth=false');
-      expect(invocation).toContain('model_providers.grok.supports_websockets=false');
-    }
-    expect(buildAgentCommand({ ...resolved, model: 'gpt-6-astra' }, {})).not.toContain('model_providers.grok');
+    expect(command).toContain('api-session.js');
+    expect(command).toContain(`"provider":"grok","model":"${model}","effort":"xhigh"`);
+    expect(command).not.toContain('model_providers');
+    expect(buildAgentCommand({ ...resolved, model: 'gpt-6-astra' }, {})).not.toContain('api-session.js');
     expect(() => buildAgentCommand({ ...resolved, reasoningEffort: 'max' }, {})).toThrow(/does not support reasoning effort/);
   });
 

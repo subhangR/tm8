@@ -157,7 +157,7 @@
 .drw__stage > .excalidraw {
   height: 100%;
   width: 100%;
-  zoom: calc(1 / 1.1);
+  zoom: calc(1 / var(--pn-app-zoom, 1));
 }
 
 .cv2-root[data-shell='mobile'] .drw__stage > .excalidraw {

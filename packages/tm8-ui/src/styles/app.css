@@ -48,8 +48,13 @@ body {
    EXPERIMENTAL: this is a taste test the user asked to see live, not a ruled
    constant. If it stays, it needs a ledger entry of its own.
    --------------------------------------------------------------------------- */
+/* 2026-12-15: back to 1.0. At 1.1 the desktop app read a size larger than
+   other desktop tools (user compared it with LM Studio: "fonts are bigger
+   than usual"). The lever is now one variable; the terminal and drawing
+   reciprocals read it, and JS measures the applied zoom (`zoomOf`). */
 .cv2-root {
-  zoom: 1.1;
+  --pn-app-zoom: 1;
+  zoom: var(--pn-app-zoom);
 }
 
 /* THE NESTED-SCOPE RESET — the bug the paragraph above walked straight into.

@@ -16,6 +16,7 @@ import { BLUEPRINT_NODE_URI, CollabError, confirmOnlyNodeKinds, type ChatMode } 
 import {
   AntigravityHarnessAdapter,
   DeepSeekHarnessAdapter,
+  DirectApiHarnessAdapter,
   ClaudeHeadlessAdapter,
   ClaudeHarnessAdapter, CodexAppServerAdapter, HarnessRegistry,
   connectorBridgeConfig,
@@ -450,6 +451,7 @@ export function composeChatHarnessFoundation(ctx: Omit<ChatHarnessComposition, '
     new CodexAppServerAdapter({ nodeId: ctx.nodeId }),
     new AntigravityHarnessAdapter({ nodeId: ctx.nodeId }),
     new DeepSeekHarnessAdapter({ nodeId: ctx.nodeId }),
+    new DirectApiHarnessAdapter({ nodeId: ctx.nodeId }),
   ]);
   return { harnessRegistry, resolvePreparedLaunch: createChatPreparedLaunchResolver({ ...ctx, registry: harnessRegistry }) };
 }

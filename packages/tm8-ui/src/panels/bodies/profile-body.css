@@ -647,6 +647,7 @@
 .cv2-root .pn-file > .pn-section { padding-block: 16px; gap: 12px; }
 .cv2-root .pn-file .pn-preview { align-items: center; gap: 12px; }
 .cv2-root .pn-file .pn-preview__box { border: none; background: var(--pn-surface); min-height: 144px; }
+.cv2-root .pn-preview__pdf { display: block; width: 100%; height: min(78vh, 900px); border: 1px solid var(--pn-line); border-radius: var(--pn-r-sm); background: var(--pn-surface); }
 .cv2-root .pn-file .pn-preview__label { font: 13px/1.5 var(--pn-ui); color: var(--pn-ink-2); }
 .cv2-root .pn-file .pn-preview .pn-btn { min-height: 36px; padding-inline: 14px; align-self: end; }
 .cv2-root .pn-file .kit-eyebrow, .cv2-root .pn-profile .sk-equip__head .kit-eyebrow {

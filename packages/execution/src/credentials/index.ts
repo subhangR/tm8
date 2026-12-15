@@ -23,6 +23,7 @@ export {
   API_KEY_PROVIDER_KEY_PREFIX,
   API_KEY_PROVIDER_VERIFY_URL,
   apiKeyBackendAgentTool,
+  apiKeyBackendKeyVar,
   apiKeyBackendNativeProvider,
   apiKeyBackendEnv,
   apiKeyBackendForModel,

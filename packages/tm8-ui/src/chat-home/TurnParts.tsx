@@ -21,6 +21,7 @@ import {
 } from './turn-step-lines';
 import { toolStepState, turnEndSeq, type ToolStepPart, type ToolStepState } from './turn-steps';
 import { StepErrorLine, TurnSteps } from './TurnSteps';
+import { EditDiffCards } from './EditDiffCards';
 import type { ChatTurn, ChatTurnPart, ChatUsage } from './types';
 
 export interface TurnPartsProps {
@@ -271,6 +272,7 @@ export function TurnParts({
         {receipt && receipt.rows.length > 0 ? (
           <TurnReceipt receipt={receipt} ledger={threadLedger} onOpenEntity={onOpenEntity} />
         ) : null}
+        <EditDiffCards steps={steps} settled={(part) => views.get(part.seq)?.state === 'completed'} />
         {foldFailures(failed).map((group) => (
           <StepErrorLine key={`err:${group.first.seq}`} view={group.first} count={group.count} retried={group.retried} />
         ))}

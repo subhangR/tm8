@@ -3,6 +3,7 @@ import { CODEX_ULTRA_EFFORTS } from '@tm8/contract';
 import { boundedLines, HARNESS_FRAME_MAX_CHARS } from './BoundedLines.js';
 import { composeChatEnv } from './chat-env.js';
 import { harnessFailure } from './HarnessRegistry.js';
+import { redactSecretTokens } from '../spawn/secret-redaction.js';
 import { HarnessSessionBase, validateLaunch } from './HarnessSessionBase.js';
 import {
   CODEX_PROTOCOL_REVISION,
@@ -597,7 +598,7 @@ class CodexSession extends HarnessSessionBase {
         failure: harnessFailure(
           'provider_error',
           'stream',
-          'Codex reported an inference error',
+          codexErrorMessage(data['error']),
           'reconcile_before_retry',
         ).failure,
         willRetry: data['willRetry'] === true,
@@ -880,4 +881,26 @@ function zeroUsage(): UsageFact {
     evidence: 'reported',
     baselineId: null,
   };
+}
+
+/** Longest provider error text a chat turn may show. */
+export const CODEX_ERROR_DETAIL_MAX_CHARS = 300;
+
+/**
+ * The chat-facing message for a Codex `error` notification. Codex relays the
+ * model provider's own rejection here (for an OpenAI-compatible backend such
+ * as xAI, "tools[2].type: unknown variant namespace"), and without it a member
+ * sees only that something failed. The text is the provider's, so secret-shaped
+ * tokens are redacted, whitespace is folded and the length is capped.
+ */
+export function codexErrorMessage(error: unknown): string {
+  const base = 'Codex reported an inference error';
+  const raw = error && typeof error === 'object' ? (error as Record<string, unknown>)['message'] : undefined;
+  if (typeof raw !== 'string') return base;
+  const detail = redactSecretTokens(raw).replace(/\s+/g, ' ').trim();
+  if (!detail) return base;
+  const capped = detail.length > CODEX_ERROR_DETAIL_MAX_CHARS
+    ? `${detail.slice(0, CODEX_ERROR_DETAIL_MAX_CHARS - 1)}…`
+    : detail;
+  return `${base}: ${capped}`;
 }

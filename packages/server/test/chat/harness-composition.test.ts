@@ -4,10 +4,10 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  ANTIGRAVITY_TOKEN_FILE, HarnessRegistry, type GenerationFence, type HarnessAdapter, type HarnessCapabilities,
+  ANTIGRAVITY_TOKEN_FILE, DIRECT_API_KEY_ENV, HarnessRegistry, type GenerationFence, type HarnessAdapter, type HarnessCapabilities,
   type SpaceCredentialPort,
 } from '@tm8/execution';
-import { createChatPreparedLaunchResolver, type ChatPreparedLaunchInput } from '../../src/chat/harness-composition.js';
+import { createChatPreparedLaunchResolver, directApiEnv, type ChatPreparedLaunchInput } from '../../src/chat/harness-composition.js';
 import { describeError } from '../../src/chat/fenced-turn.js';
 import type { Db } from '../../src/db/types.js';
 import type { ResolvedAuthSession } from '../../src/identity/pg-auth.js';
@@ -68,8 +68,8 @@ async function rig() {
     sessionId: CHAT, spaceId: SPACE, identityId: input.requesterIdentityId, serverId: CONNECTOR,
     credentialId: state.connectorCredential, launcherIdentityId: input.requesterIdentityId, launcherAuthKind: 'browser',
   }));
-  const adapters: HarnessAdapter[] = ['claude', 'codex'].map(kind => ({
-    kind: kind as 'claude' | 'codex', capabilities: async () => ({ ...caps, harness: kind as 'claude' | 'codex' }),
+  const adapters: HarnessAdapter[] = (['claude', 'codex', 'api'] as const).map(kind => ({
+    kind, capabilities: async () => ({ ...caps, harness: kind }),
     open: async () => { throw new Error('not opened in composition'); },
   }));
   const registry = new HarnessRegistry(adapters);
@@ -134,7 +134,7 @@ describe('private generation launch composition', () => {
     await prepared.launch.release();
   });
 
-  it('routes Groq and Kimi through only the selected backend account', async () => {
+  it('routes Groq through Codex and Kimi to Moonshot directly, each on only the selected account', async () => {
     const { options, dataDir, rpc } = await rig();
     const groq = createChatPreparedLaunchResolver({ ...options, memberCredentials: { resolve: async () => ({
       provider: 'groq', homeDir: dataDir, configDir: join(dataDir, 'groq'), apiKey: KEY,
@@ -155,10 +155,12 @@ describe('private generation launch composition', () => {
     }) } });
     const next = await kimi({ ...input, model: 'kimi-k3', agentTool: 'claude-code', provider: 'moonshot' }, owner, fence);
     const kimiMaterial = await next.launch.materialize();
-    expect(kimiMaterial.env.ANTHROPIC_BASE_URL).toBe('https://api.moonshot.ai/anthropic');
-    expect(kimiMaterial.env.ANTHROPIC_AUTH_TOKEN).toBe(KEY);
-    expect(kimiMaterial.env.ANTHROPIC_API_KEY).toBeUndefined();
-    expect(kimiMaterial.env.OPENAI_API_KEY).toBeUndefined();
+    // Kimi is Moonshot's own API, not Claude Code: no Anthropic routing variable reaches the runner.
+    expect(next.target).toMatchObject({ harness: 'api', provider: 'moonshot', model: 'kimi-k3' });
+    expect(kimiMaterial.harness).toBe('api');
+    expect(kimiMaterial.env[DIRECT_API_KEY_ENV]).toBe(KEY);
+    expect(Object.keys(kimiMaterial.env).filter(name => /^(ANTHROPIC|OPENAI)_/.test(name))).toEqual([]);
+    expect(JSON.stringify(kimiMaterial.mcpServers)).not.toContain(KEY);
     await next.launch.release();
     rpc.mockClear();
     await expect(groq({ ...input, model: 'openai/gpt-oss-120b', credentialSelection: { source: 'node' } }, owner, fence)).rejects.toThrow();
@@ -189,7 +191,7 @@ describe('private generation launch composition', () => {
     await prepared.launch.release();
   });
 
-  it('uses a named xAI Responses provider and keeps its key out of Codex auth files', async () => {
+  it('calls xAI directly for Grok, with only the member key and no Codex settings or auth files', async () => {
     const { options, dataDir } = await rig();
     const resolve = createChatPreparedLaunchResolver({
       ...options,
@@ -200,16 +202,15 @@ describe('private generation launch composition', () => {
     });
     const prepared = await resolve({ ...input, model: 'grok-4.7', reasoningEffort: 'xhigh' }, owner, fence);
     const material = await prepared.launch.materialize();
-    expect(prepared.target).toMatchObject({ harness: 'codex', provider: 'grok', model: 'grok-4.7', reasoningEffort: 'xhigh' });
+    expect(prepared.target).toMatchObject({ harness: 'api', provider: 'grok', model: 'grok-4.7', reasoningEffort: 'xhigh' });
     expect(prepared.credentialBinding).toMatchObject({ route: { inferenceProvider: 'grok' }, source: 'member' });
-    expect(material.providerConfig).toMatchObject({ model_providers: { grok: {
-      name: 'Grok (xAI)', base_url: 'https://api.x.ai/v1', wire_api: 'responses',
-      env_key: 'XAI_API_KEY', requires_openai_auth: false, supports_websockets: false,
-    } } });
-    expect(material.env.XAI_API_KEY).toBe(KEY);
-    expect(material.env.OPENAI_API_KEY).toBeUndefined();
-    expect(material.env.OPENAI_BASE_URL).toBeUndefined();
-    expect(JSON.stringify(material.providerConfig)).not.toContain(KEY);
+    expect(material.harness).toBe('api');
+    expect(material.providerConfig).toEqual({});
+    // The member's key under the one neutral name; never the node's, never an OpenAI/xAI routing variable.
+    expect(material.env[DIRECT_API_KEY_ENV]).toBe(KEY);
+    expect(Object.keys(material.env).filter(name => /^(ANTHROPIC|OPENAI|XAI)_/.test(name))).toEqual([]);
+    expect(JSON.stringify(material.mcpServers)).not.toContain(KEY);
+    expect(material.allowedTools).toContain('mcp__tm8__file_create');
     await expect(stat(join(material.modelConfigDir, 'auth.json'))).rejects.toMatchObject({ code: 'ENOENT' });
     await prepared.launch.release();
   });
@@ -480,5 +481,21 @@ describe('simple browser in unattached chat sessions', () => {
     await expect(resolve(input, owner, fence)).rejects.toThrow('imageInputs');
     expect(r.rpc).not.toHaveBeenCalled();
     expect(r.bind).not.toHaveBeenCalled();
+  });
+});
+
+describe('directApiEnv', () => {
+  it('keeps the chat env, drops every vendor routing variable and names the key once', () => {
+    const env = directApiEnv({
+      ANTHROPIC_BASE_URL: 'https://api.moonshot.ai/anthropic', ANTHROPIC_AUTH_TOKEN: 'kimi-key',
+      ANTHROPIC_CUSTOM_HEADERS: 'x: y', OPENAI_API_KEY: 'node', CLAUDE_CONFIG_DIR: '/c', GH_TOKEN: 'gh', TM8_X: '1',
+    }, 'kimi');
+    expect(env).toEqual({ [DIRECT_API_KEY_ENV]: 'kimi-key', CLAUDE_CONFIG_DIR: '/c', GH_TOKEN: 'gh', TM8_X: '1' });
+    expect(directApiEnv({ XAI_API_KEY: 'xai-key', CODEX_HOME: '/h' }, 'grok')).toEqual({ [DIRECT_API_KEY_ENV]: 'xai-key', CODEX_HOME: '/h' });
+  });
+
+  it('refuses a launch with no key, or for a provider with no API key route', () => {
+    expect(() => directApiEnv({ OPENAI_API_KEY: 'k' }, 'grok')).toThrow('Direct provider key unavailable');
+    expect(() => directApiEnv({ OPENAI_API_KEY: 'k' }, 'openai')).toThrow('Direct provider key unavailable');
   });
 });

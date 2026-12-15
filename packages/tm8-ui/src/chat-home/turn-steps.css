@@ -173,13 +173,15 @@
 
 /* D13: a failed step's durable record, with the run's outcomes. */
 .tch-errline {
-  padding: 5px 10px;
-  border-radius: var(--pn-r-sm);
-  background: var(--pn-block-soft);
-  color: var(--pn-block);
+  /* Every failure keeps its own line (R5), drawn as a quiet note rather than
+     a banner: the red ✕ marks it, the text stays the step list's grey. */
+  padding: 1px 0;
+  color: var(--pn-ink-3);
   font-size: var(--pn-fs-fine);
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.tch-errline > span:first-child { color: var(--pn-block); }
 
 @keyframes tch-step-pulse {
   0%, 100% { opacity: 1; }

@@ -12,6 +12,7 @@ import type { ContentBlockRef } from '../../domain';
 import { KindIcon, getKind } from '../../domain';
 import { Chip, Eyebrow, Markdown, VectorIcon } from '../../kit';
 import { canThumbnail } from '../../files/AttachmentStrip';
+import { PdfFrame } from '../../files/PdfFrame';
 import type { DownloadHref } from '../../files/FilesScreen';
 import { EmptyBody } from '../detail/PanelStates';
 import type { AuthoringCommands } from '../../authoring';
@@ -451,10 +452,13 @@ function FilePreviewBlock({
   const href = (downloadHref ? downloadHref(detail.id) : null) ?? fallbackUrl;
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const shown = href !== null && failedUrl !== href && canThumbnail(mime);
+  const pdf = href !== null && failedUrl !== href && mime.trim().toLowerCase() === 'application/pdf';
 
   return (
     <div className="pn-preview">
-      {shown ? (
+      {pdf ? (
+        <PdfFrame href={href} title={detail.title} onFail={() => setFailedUrl(href)} />
+      ) : shown ? (
         <img
           className="pn-preview__img"
           data-testid="file-preview-image"

@@ -71,7 +71,7 @@ describe('276: changing an open chat’s model from the composer', () => {
     expect(opus.getByRole('option', { name: 'Claude Opus 5.5 (1M)' })).toBeTruthy();
     fireEvent.change(search, { target: { value: 'xAI 4.' } });
     const grok = within(view.getByRole('group', { name: 'xAI · Grok' }));
-    expect(grok.getAllByRole('option').map(row => row.textContent)).toEqual(['Grok 4.7', 'Grok 4.6']);
+    expect(grok.getAllByRole('option').map(row => row.textContent)).toEqual(['Grok 4.7', 'Grok 4.6', 'Grok 4.5', 'Grok 4.3', 'Grok 4.20 Reasoning', 'Grok 4.20 Non-reasoning']);
     fireEvent.keyDown(search, { key: 'ArrowDown' });
     expect(search.getAttribute('aria-activedescendant')).toBe(grok.getByRole('option', { name: 'Grok 4.6' }).id);
     fireEvent.keyDown(search, { key: 'ArrowUp' });

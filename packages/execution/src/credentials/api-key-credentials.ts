@@ -348,6 +348,11 @@ export function apiKeyBackendNativeProvider(
   return API_KEY_BACKEND_ROUTING[provider].nativeProvider;
 }
 
+/** The environment variable a materialized `provider` credential carries its key in. */
+export function apiKeyBackendKeyVar(provider: ApiKeyCredentialProvider): string {
+  return API_KEY_BACKEND_ROUTING[provider].keyVar;
+}
+
 /** The tool a connected `provider` key runs its models on, for display. */
 export function apiKeyBackendAgentTool(provider: ApiKeyCredentialProvider): string {
   return API_KEY_BACKEND_ROUTING[provider].agentTool;
