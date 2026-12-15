@@ -1,0 +1,66 @@
+#!/bin/sh
+# tm8-agent-exec — the ONE command the sudoers rule names (review F03, design doc 01a1fe13 §4).
+#
+# Installed at /usr/local/lib/tm8/tm8-agent-exec, root-owned, 0755, in a root-owned directory. The
+# spawner never execs it directly: it execs
+#
+#     sudo -n -u '#<agent uid>' --preserve-env=<names> -- /usr/local/lib/tm8/tm8-agent-exec \
+#          --set PATH=... --set HOME=... --unset-sudo -- <shell> -c <agent command>
+#
+# WHY THIS SCRIPT HOLDS NO PRIVILEGE. The target uid is pinned by the sudoers Runas_Spec, not by an
+# argument, so sudo has already dropped to the agent uid (and run initgroups for it, which is what
+# clears the server's docker group) before this runs. There is no setuid bit here and nothing here
+# runs as root: a bug in this file cannot be an escalation. It refuses outright if it ever finds
+# itself as root, because that would mean the sudoers rule was written with a root Runas_Spec.
+#
+# WHY IT EXISTS AT ALL. sudoers must name a fixed command path, and the agent command varies; and
+# sudo re-sets a few environment names of its own (`secure_path` replaces PATH whatever the caller
+# asked for), so those have to be restored after the drop. Only names that are paths or account
+# names are ever passed this way — argv is world-readable in /proc/<pid>/cmdline, so no secret may
+# travel on it. The secrets ride in the environment sudo preserves.
+set -eu
+
+if [ "$(id -u)" = "0" ]; then
+  echo "tm8-agent-exec: refusing to run as root — the sudoers Runas_Spec must name one non-root agent uid" >&2
+  exit 70
+fi
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --set)
+      if [ $# -lt 2 ]; then
+        echo "tm8-agent-exec: --set needs NAME=VALUE" >&2
+        exit 64
+      fi
+      case $2 in
+        [A-Za-z_]*=*) export "$2" ;;
+        *)
+          echo "tm8-agent-exec: --set expects NAME=VALUE, got '$2'" >&2
+          exit 64
+          ;;
+      esac
+      shift 2
+      ;;
+    --unset-sudo)
+      # sudo's own breadcrumbs name the server's account; the agent's environment is the manifest's,
+      # exactly, and nothing else.
+      unset SUDO_USER SUDO_UID SUDO_GID SUDO_COMMAND
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    *)
+      echo "tm8-agent-exec: unknown option '$1'" >&2
+      exit 64
+      ;;
+  esac
+done
+
+if [ $# -eq 0 ]; then
+  echo "tm8-agent-exec: no command to exec" >&2
+  exit 64
+fi
+
+exec "$@"

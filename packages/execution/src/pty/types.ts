@@ -5,6 +5,8 @@
 // host core carries none of the old repo/file-store imports. tm8's SpawnService
 // + the server's WS layer wire the real implementations in through params.
 
+import type { AgentIsolation } from '../spawn/agent-isolation.js';
+
 /**
  * Outcome of {@link PtyHostService.kill}, so an EXPLICIT caller (the terminate
  * path) can distinguish the three cases it must report differently:
@@ -174,6 +176,18 @@ export interface PtyHostOptions {
   outputCapBytes?: number;
   /** Default shell when neither the spawn env nor process env sets SHELL. */
   defaultShell?: string;
+  /**
+   * Where agent sessions run (review F03). THREE-VALUED on purpose:
+   * - omitted — read the host: `TM8_VAULT_AGENT_RUN_AS` unset is today's behaviour, and set but
+   *   unenforceable THROWS here rather than spawning agents as the server (`resolveAgentIsolation`).
+   * - `null` — explicitly off. What tests and the harness pass.
+   * - a resolved {@link AgentIsolation} — wrap every PTY through the launcher as that uid.
+   *
+   * It is a construction option and not a per-spawn parameter deliberately: the fact the vault gate
+   * consumes is "EVERY PTY this process spawns runs as an agent uid", and a per-call parameter is a
+   * thing a new call site can forget.
+   */
+  agentIsolation?: AgentIsolation | null;
 }
 
 /**
