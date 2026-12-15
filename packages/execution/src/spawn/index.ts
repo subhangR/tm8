@@ -33,6 +33,7 @@ export {
   connectorBridgeConfig,
   codexLoopbackConfigArgs,
   codexUpdateCheckConfigArgs,
+  applyGitHubCredentialEnv,
   composeEnv,
   composeManifest,
   asPermissionMode,

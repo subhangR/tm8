@@ -6378,6 +6378,31 @@ export interface ProjectCloneJob {
   finishedAt: string | null;
 }
 
+/** One repository the caller's GitHub login can reach (`github.repos.list`). */
+export interface GitHubRepoSummary {
+  fullName: string;
+  name: string;
+  owner: string;
+  private: boolean;
+  description: string | null;
+  defaultBranch: string;
+  cloneUrl: string;
+  htmlUrl: string;
+  pushedAt: string | null;
+}
+
+/**
+ * `github.repos.list`: read with the caller's own Agent-logins GitHub token,
+ * never the node's. `connected: false` means the caller has no GitHub login.
+ */
+export interface GitHubReposListResult {
+  connected: boolean;
+  login: string | null;
+  repos: GitHubRepoSummary[];
+  /** True when the listing stopped at the server's page cap. */
+  truncated: boolean;
+}
+
 export interface GateFolderGrant {
   spaceId: SpaceId;
   spaceName: string;

@@ -344,3 +344,99 @@
   position: relative;
   cursor: pointer;
 }
+
+/* GitHub repository picker (Add project → GitHub). */
+.gh-picker {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  background: var(--pn-surface);
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-sm);
+}
+.gh-picker__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink);
+}
+.gh-picker__count {
+  font-family: var(--pn-mono);
+  font-size: var(--pn-fs-micro);
+  color: var(--pn-idle);
+}
+.gh-picker__search {
+  width: 100%;
+}
+.gh-picker__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  display: grid;
+  gap: 2px;
+}
+.gh-picker__row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 7px 9px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.gh-picker__row:hover:not(:disabled) {
+  background: var(--pn-hover);
+}
+.gh-picker__row:focus-visible {
+  outline: 2px solid var(--pn-info);
+  outline-offset: 1px;
+}
+.gh-picker__row--selected {
+  background: var(--pn-brand-soft);
+  border-color: var(--pn-line);
+}
+.gh-picker__name {
+  font-family: var(--pn-mono);
+  font-size: var(--pn-fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gh-picker__badge {
+  font-size: var(--pn-fs-micro);
+  color: var(--pn-wait);
+  background: var(--pn-wait-soft);
+  padding: 1px 6px;
+  border-radius: 999px;
+  align-self: center;
+}
+.gh-picker__desc {
+  grid-column: 1 / -1;
+  font-size: var(--pn-fs-label);
+  color: var(--pn-idle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gh-picker__more,
+.gh-picker__status {
+  margin: 0;
+  font-size: var(--pn-fs-label);
+}
+.gh-picker__retry {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}

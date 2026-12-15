@@ -311,3 +311,41 @@ describe('generation-owned chat credentials', () => {
     expect(await readFile(join(directory.path, 'successor'), 'utf8')).toBe('keep');
   });
 });
+
+describe('generation-owned chat credentials: the requester\'s GitHub login', () => {
+  const GH = `ghp_${'B'.repeat(36)}`;
+
+  async function gitHubRig() {
+    const dataDir = await mkdtemp(join(tmpdir(), 'tm8-chat-prepare-gh-'));
+    dirs.push(dataDir);
+    const grant: SpaceCredentialGrant = { kind: 'secret', provider: 'anthropic', credentialId: CRED, shape: 'api_key',
+      label: 'key', displayLogin: null, secret: KEY };
+    const space = {
+      readPolicies: async () => ({ space: {}, node: {} }),
+      myDefaultId: async () => null,
+      read: async () => ({ ok: true as const, grant }),
+    } as unknown as SpaceCredentialPort;
+    const gitHub = vi.fn(async () => ({ provider: 'github' as const, login: 'octo-human', token: GH }));
+    const port = createChatCredentialPreparation({
+      db: {} as Db, dataDir, platform: 'linux', spaceCredentials: space,
+      memberCredentials: { resolve: async () => null }, gitHubCredentials: { resolve: gitHub },
+      parentEnv: { GH_TOKEN: 'node-gh-token' },
+    });
+    return { port, gitHub };
+  }
+
+  it('reaches the materialized chat env once, and revalidation never re-reads it', async () => {
+    const { port, gitHub } = await gitHubRig();
+    const prepared = await port.prepare(input, owner);
+    expect(gitHub).toHaveBeenCalledOnce();
+    expect(JSON.stringify(prepared)).not.toContain(GH);
+    const { env } = await prepared.materialize();
+    expect(env.GH_TOKEN).toBe(GH);
+    expect(env.GITHUB_TOKEN).toBe(GH);
+    expect(env.TM8_GIT_LOGIN).toBe('octo-human');
+    await prepared.revalidate();
+    await prepared.materialize();
+    expect(gitHub).toHaveBeenCalledOnce();
+    await prepared.release();
+  });
+});

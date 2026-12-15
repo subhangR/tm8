@@ -250,6 +250,7 @@ import type {
   ProjectDirectoryListing,
   ProjectCloneInput,
   ProjectCloneJob,
+  GitHubReposListResult,
   SpaceProject,
   SpaceProjectCreateInput,
   ProjectFileAttachInput,
@@ -838,6 +839,15 @@ export interface Seam {
     add(spaceId: SpaceId, input: SpaceProjectCreateInput): Promise<SpaceProject>;
     clone(spaceId: SpaceId, input: ProjectCloneInput): Promise<ProjectCloneJob>;
     cloneJob(spaceId: SpaceId, jobId: string): Promise<ProjectCloneJob>;
+  };
+  /**
+   * The repositories the viewer's own GitHub login can reach
+   * (`github.repos.list`, read with their Agent-logins token, never the
+   * node's), for the add-project repository picker. Optional: a fixture seam
+   * has no GitHub.
+   */
+  github?: {
+    repos(): Promise<GitHubReposListResult>;
   };
   /**
    * Reading an ALREADY-CONNECTED project folder, for the same reason

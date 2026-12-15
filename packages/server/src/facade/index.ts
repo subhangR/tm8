@@ -11,6 +11,7 @@ import { registerMcpAuditHandlers } from '../mcp/audit.js';
 import { registerMcpTokenHandlers } from '../mcp/tokens.js';
 import { installedPluginsFor, registerSkillHandlers } from '../skills/handlers.js';
 import { registerSkillMutations } from '../skills/mutations.js';
+import { registerGitHubRepoHandlers } from '../github/repos.js';
 import { registerJevHandlers } from '../jev/handlers.js';
 import { registerLaunchDefaultsHandler } from '../launch/defaults.js';
 import { registerChatDefaultsHandlers } from '../chat/defaults.js';
@@ -308,6 +309,7 @@ export function registerFacadeHandlers(
     ? { installedPluginsFor: (identityId) => installedPluginsFor(credentialRoot, identityId) }
     : {});
   registerSkillMutations(registry, facade);
+  registerGitHubRepoHandlers(registry, facade, credentialRoot ? { dataDir: credentialRoot } : {});
   // launch.suggest (Jev, UI-only advice). One registration; see jev/handlers.ts.
   registerJevHandlers(registry, facade, deps.resolveJevAdvisor ? { resolveAdvisor: deps.resolveJevAdvisor } : {});
   // launch.defaults (I9): spawn's own default loaders, for the launch sheet's pre-ticks.

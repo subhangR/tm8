@@ -440,6 +440,9 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
       clone: (spaceId, input) => ops.cloneSpaceProject(spaceId, input),
       cloneJob: (spaceId, jobId) => ops.spaceProjectCloneJob(spaceId, jobId),
     },
+    github: {
+      repos: () => ops.githubRepos(),
+    },
     projectFiles: {
       list: (projectId, path) => ops.projectFiles(projectId, path),
       read: (projectId, path) => ops.readProjectFile(projectId, path),

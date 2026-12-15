@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { projectHomeDisplayPath } from '@tm8/contract';
 import type {
+  GitHubReposListResult,
   ProjectCloneInput,
   ProjectCloneJob,
   ProjectDirectoryListing,
@@ -40,6 +41,8 @@ export interface AddProjectPort {
   add(input: SpaceProjectCreateInput): Promise<SpaceProject>;
   clone(input: ProjectCloneInput): Promise<ProjectCloneJob>;
   cloneJob(jobId: string): Promise<ProjectCloneJob>;
+  /** The viewer's GitHub repositories, for the picker. Absent when the node cannot list them. */
+  githubRepos?(): Promise<GitHubReposListResult>;
   /** Absent when this node does not serve the folder-upload operations. */
   importFolder?(input: {
     projectName: string;
@@ -50,7 +53,7 @@ export interface AddProjectPort {
 }
 
 /** The port over a seam for one space, or null when the node cannot add projects here. */
-export function addProjectPort(seam: Pick<Seam, 'spaceProjects' | 'projectFolderUploads' | 'files'>, spaceId: SpaceId | null | undefined): AddProjectPort | null {
+export function addProjectPort(seam: Pick<Seam, 'spaceProjects' | 'projectFolderUploads' | 'files' | 'github'>, spaceId: SpaceId | null | undefined): AddProjectPort | null {
   const projects = seam.spaceProjects;
   if (!projects || !spaceId) return null;
   const folderUploads = seam.projectFolderUploads;
@@ -60,6 +63,7 @@ export function addProjectPort(seam: Pick<Seam, 'spaceProjects' | 'projectFolder
     add: (input) => projects.add(spaceId, input),
     clone: (input) => projects.clone(spaceId, input),
     cloneJob: (jobId) => projects.cloneJob(spaceId, jobId),
+    ...(seam.github ? { githubRepos: seam.github.repos } : {}),
     ...(folderUploads
       ? {
           importFolder: (input) => {
@@ -251,6 +255,7 @@ export function AddProjectSheet(props: AddProjectSheetProps) {
               draft={draft}
               nodeLabel={props.nodeLabel}
               githubMode="clone"
+              {...(props.port.githubRepos ? { githubRepos: props.port.githubRepos } : {})}
               uploadUnavailableReason={props.port.importFolder ? null : FOLDER_UPLOAD_UNAVAILABLE}
               defaultWorkingDir={projectHomeDisplayPath(projectName)}
             />

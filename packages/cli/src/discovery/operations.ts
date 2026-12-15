@@ -2381,6 +2381,7 @@ const ROWS: Record<OperationName, Row> = {
   'skills.unequip': { cmd: ['skill', 'unequip'], syn: 'tm8 skill unequip <skill-id> --teammate <teammate-id>', sum: 'Remove a skill from a teammate', authz: 'entity', input: 'bound' },
   'skills.create': { cmd: ['skill', 'create'], syn: 'tm8 skill create --root <project-id|home> --name <name> [--provider agents|claude|codex|hermes] [--level project|user] [--description <text>] [--body <text-source>]', sum: 'Write SKILL.md and scan its reference', authz: 'space', input: 'bound' },
   'skills.edit': { cmd: ['skill', 'edit'], syn: 'tm8 skill edit <skill-id> --expected-version <version> [--content-hash <hash>] [--name <name>] [--description <text>] [--body <text-source>]', sum: 'Edit a writable skill, preserving unknown frontmatter', authz: 'entity', input: 'bound', ver: 'expectedVersion' },
+  'github.repos.list': { cmd: null, sum: 'List the GitHub repositories your connected login can reach', authz: 'server', input: 'none', tags: ['projects'] },
   'skills.roots': { cmd: null, sum: 'List authorized skill authoring roots', authz: 'space', input: 'none', tags: ['skills'] },
   'launch.suggest': { cmd: null, sum: 'Ask Jev for model, teammate, memory and skill suggestions for a launch', authz: 'space', input: 'bound', tags: ['jev', 'launch', 'skills', 'memory', 'model'], notes: ['Launch-sheet API; no CLI — Jev is UI-only (design 01a0cb80).'] },
   'skills.preview': { cmd: null, sum: 'Preview equipped skill metadata for a launch', authz: 'space', input: 'none', tags: ['skills'], notes: ['Read-only launch-sheet API; effective CLI is deferred.'] },
@@ -4419,6 +4420,8 @@ const NOUN_BY_FAMILY: Record<string, string> = {
   // `meta.get` (TM8 Mobile S2): the command is `tm8 node meta`, so the noun is
   // `node`. generator.ts nounForOperation says the same.
   meta: 'node',
+  // `github.repos.list` (repo picker): read-only, no CLI command; grouped with projects.
+  github: 'project',
 };
 
 function nounFor(operation: OperationName): string {
@@ -4472,6 +4475,7 @@ function exposureFor(operation: OperationName): Exposure {
 // to 161 rows. RECOMPUTED from `JSON.stringify(OPERATIONS)`, not adjusted.
 // Tools 3: re-computed from JSON.stringify(OPERATIONS); CLI wiring does not alter the catalog.
 export const CATALOG_DIGEST =
+  /* +1 github.repos.list (repo picker): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +3 bridges.asks.open|get|consume (L4, 448): RECOMPUTED, equal to the regenerated manifest digest. MEASURED. */
   /* batch 7a (+bridges.work.start, memories.proposals.*, links.*, participants.*, B1b-6 ops): RECOMPUTED by the bridges merger from JSON.stringify(OPERATIONS) on the merged tree. MEASURED. */
   /* +2 bridges.memories.proposals.list|resolve (Bridges R, 416): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
@@ -4566,7 +4570,7 @@ export const CATALOG_DIGEST =
   /* +4 bridges.handover.* (Q7/Q8, 424) over #1443 94bcc78f7: RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.conversations.create (a new WhatsApp group, bridged in one call): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
-  'sha256:3c52fd747a34ef6759dd4489564b12257017f7387165802ed3878b7d853506ef';
+  'sha256:bc31b0071cb8a80b31f45ae4a4b6c0dc6a85acd799884d9b28c9e01f32a5d7f5';
 
 export const GRAMMAR_VERSION = '2';
 

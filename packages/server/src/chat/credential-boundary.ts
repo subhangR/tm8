@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { CollabError } from '@tm8/contract';
 import { ANTIGRAVITY_TOKEN_FILE, applyAgentCredentialEnv, harnessFailure, type AgentCredentialHome } from '@tm8/execution';
 import {
-  createChatCredentialResolver, type ChatCredentialBinding,
+  chatGitHubEnvApplier, createChatCredentialResolver, type ChatCredentialBinding,
   type ChatCredentialResolverOptions, type ResolvedChatCredential,
 } from './credentials.js';
 import type { ChatLaunchConfigInput } from './runtime.js';
@@ -168,6 +168,7 @@ export function createChatCredentialPreparation(options: ChatCredentialResolverO
 }): ChatCredentialPreparationPort {
   const platform = options.platform ?? process.platform;
   const resolve = createChatCredentialResolver(options);
+  const applyGitHub = chatGitHubEnvApplier(options);
   const live = new WeakSet<PreparedChatCredential>();
   return {
     preview: async input => (await resolve({ ...input, credentialValidationOnly: true })).binding,
@@ -239,6 +240,8 @@ export function createChatCredentialPreparation(options: ChatCredentialResolverO
         };
         const env = { ...selected.env };
         applyAgentCredentialEnv(env, isolated);
+        // Once per launch, outside `revalidate`, which must stay a pure re-check.
+        await applyGitHub(env, input);
         // A member home's Keychain entry is found through CLAUDE_CONFIG_DIR; only
         // the node's own ~/.claude is found without it.
         if (sharedConfigDir && !home) delete env['CLAUDE_CONFIG_DIR'];

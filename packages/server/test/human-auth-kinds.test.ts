@@ -71,6 +71,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     // runtime bridge, only a member and a Space.
     'packages/server/src/mcp/definitions.ts',
     'packages/server/src/mcp/handlers.ts',
+    // The add-project repository picker (`github.repos.list`).
+    'packages/server/src/github/repos.ts',
     // §5.5 (357): all three `mcp.tokens.*` are human-only. A token that acts as
     // a member is minted and revoked by that member at a keyboard — never by
     // their agent carrying their identity, and never by another MCP token.
