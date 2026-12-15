@@ -71,7 +71,13 @@ export function RegistrySearch({ port, servers, admin, busy, run, onAdded, onOpe
     } finally { setLoading(false); }
   }
 
-  function submit(event: FormEvent) { event.preventDefault(); void load(null); }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const text = query.trim();
+    // The registry refuses a search shorter than three characters.
+    if (text && text.length < 3) { setError('Search for at least 3 characters, or leave the search empty to list recent servers.'); return; }
+    void load(null);
+  }
 
   async function open(item: McpRegistryItem) {
     if (!port.registryResolve) return;

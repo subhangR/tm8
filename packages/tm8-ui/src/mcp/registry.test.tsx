@@ -80,6 +80,16 @@ describe('From the MCP Registry', () => {
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
+  it('asks for three characters before searching, as the registry requires', async () => {
+    const registrySearch = vi.fn(async () => ({ items: [], nextCursor: null }));
+    renderSearch(port({ registrySearch }));
+    await search('ab');
+    expect((await screen.findByRole('alert')).textContent).toContain('at least 3 characters');
+    expect(registrySearch).not.toHaveBeenCalled();
+    await search('');
+    expect(registrySearch).toHaveBeenCalledWith('', null);
+  });
+
   it('shows a registry failure in words', async () => {
     renderSearch(port({ registrySearch: vi.fn(async () => { throw new Error('The MCP Registry did not answer (HTTP 503).'); }) }));
     await search();

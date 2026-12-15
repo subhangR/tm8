@@ -153,6 +153,8 @@ export function registerMcpRegistryHandlers(registry: HandlerRegistry, client = 
       const query = (ctx.query.get('q') ?? '').trim();
       const cursor = ctx.query.get('cursor');
       if (query.length > 100) throw new CollabError('invalid_input', 'Search for 100 characters or fewer.');
+      // The registry refuses (422) a search shorter than three characters; say so instead of "unavailable".
+      if (query && query.length < 3) throw new CollabError('invalid_input', 'Search for at least 3 characters, or leave the search empty to list recent servers.');
       if (cursor !== null && (cursor.length > 300 || !cursor)) throw new CollabError('invalid_input', 'cursor is not one this search returned');
       return client.search(query, cursor);
     }),
