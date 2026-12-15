@@ -185,6 +185,7 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_LAUNCH_BOOTSTRAP', group: 'Lane launch', summary: 'Seeds launchable personas and the current project at boot (0 turns it off).', default: 'on', definedIn: CONFIG },
   { name: 'TM8_PROJECT_DIR', group: 'Lane launch', summary: 'Project the launch bootstrap registers.', default: 'the server\'s working directory', definedIn: CONFIG },
   { name: 'TM8_PROJECT_ROOTS', group: 'Lane launch', summary: 'Directories offered when linking a project.', default: null, definedIn: 'packages/server/src/facade/services/w2/project-directories.ts' },
+  { name: 'TM8_PROJECTS_HOME', group: 'Lane launch', summary: 'Folder new projects default into (else the node user\'s home).', default: null, definedIn: 'packages/server/src/facade/services/w2/project-directories.ts' },
   { name: 'CLAUDE_CONFIG_DIR', group: 'Lane launch', summary: 'Claude Code config home a lane uses when no credential home is chosen.', default: '~/.claude', definedIn: SPAWN },
   { name: 'CODEX_HOME', group: 'Lane launch', summary: 'Codex config home a lane uses when no credential home is chosen; also scanned for skills.', default: '~/.codex', definedIn: SPAWN },
   { name: 'HERMES_HOME', group: 'Lane launch', summary: 'Hermes home scanned for skills.', default: null, definedIn: 'packages/server/src/skills/service.ts' },
