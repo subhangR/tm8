@@ -317,7 +317,13 @@ export const McpUnavailableToolSchema = z.object({
 }).strict();
 export type McpUnavailableTool = z.infer<typeof McpUnavailableToolSchema>;
 export const McpTestResultSchema = z.object({ ready: z.boolean(), reason: McpReadinessReasonSchema, tools: z.array(McpToolSchema), checkedAt: z.string(),
-  unavailableTools: z.array(McpUnavailableToolSchema).max(64).optional() }).strict();
+  unavailableTools: z.array(McpUnavailableToolSchema).max(64).optional(),
+  /**
+   * Why a `server_unavailable` check failed, in a few technical words: "HTTP 404",
+   * "ENOTFOUND", "exited with code 1". Built from status and error codes only,
+   * never from a provider response or subprocess output.
+   */
+  detail: z.string().min(1).max(200).optional() }).strict();
 export type McpTestResult = z.infer<typeof McpTestResultSchema>;
 export const McpServerViewSchema = z.object({
   id: Id, spaceId: Id, version: z.number().int(), definition: McpServerDefinitionSchema,

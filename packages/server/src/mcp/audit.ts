@@ -54,6 +54,21 @@ export function mcpDenyReason(error:unknown):string|null {
  return null;
 }
 
+/*
+ * The cause after one of these fixed prefixes, for the person running a test:
+ * "HTTP 404", "ENOTFOUND", "exited with code 1". Each suffix is built only from
+ * a status number, an errno code or an exit status (`@tm8/integrations`
+ * transport and protocol, `stdio.ts`), never from a provider body or from
+ * subprocess output, so it cannot carry a secret.
+ */
+const DETAIL_PREFIXES=['MCP subprocess unavailable: ','MCP endpoint unavailable: ','MCP upstream request failed: '];
+export function mcpFailureDetail(error:unknown):string|undefined {
+ const message=error instanceof Error?error.message:'';
+ const prefix=DETAIL_PREFIXES.find(candidate=>message.startsWith(candidate));
+ const detail=prefix?message.slice(prefix.length).trim():'';
+ return detail?detail.slice(0,200):undefined;
+}
+
 export interface McpCallAuditEntry {
  sessionId:string; serverId:string; method:'tools/list'|'tools/call'; tool:string|null;
  outcome:'started'|'succeeded'|'failed'|'denied'|'refreshed';

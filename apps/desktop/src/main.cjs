@@ -25,6 +25,7 @@ const { app, BrowserWindow, shell, dialog } = require('electron');
 const { fork } = require('node:child_process');
 const { existsSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
+const { inheritedEnv } = require('./server-env.cjs');
 
 const PG_VERSION = '18.6.0';
 const PG_MAJOR = '18';
@@ -156,42 +157,6 @@ function installTitleBarChrome() {
     .catch(() => undefined);
 }
 
-/**
- * Every `node_modules/.bin` directory is removed from PATH.
- *
- * `bun run` and `npm run` PREPEND the `node_modules/.bin` of the package AND
- * EVERY ANCESTOR directory, up to `/node_modules/.bin`. The server hands this
- * PATH to every agent it spawns, and only APPENDS the real install dirs
- * (`withAgentBinDirs`), so any `claude` a package manager happened to leave in
- * an ancestor wins. Measured 2026-09-25: a stray `~/package.json` pinned
- * `@anthropic-ai/claude-code@2.1.77` into `~/node_modules/.bin`, and under
- * `bun run desktop` every lane ran it instead of `/opt/homebrew/bin/claude`
- * (2.1.280). Opus 5.5 then refused with a 400 ("2.1.280 or newer is
- * required"). A packaged `.app` never has these entries; a dev launch
- * should not either.
- */
-function withoutPackageManagerBins(pathValue) {
-  if (!pathValue) return pathValue;
-  return pathValue
-    .split(':')
-    .filter((dir) => dir !== '' && !/(^|\/)node_modules\/\.bin\/?$/.test(dir))
-    .join(':');
-}
-
-/**
- * The launching shell's environment, minus every `TM8_*` variable.
- *
- * Started from a terminal inside a sadhan agent lane, the shell inherits that
- * lane's `TM8_AGENT_TOKEN`, `TM8_SESSION_ID`, `TM8_BASE_URL`, … and the server
- * hands its own env to every agent it spawns — so without this, desktop agents
- * would authenticate as, and report to, a session on a different server. This
- * node's `TM8_*` configuration is exactly the set written below, nothing more.
- */
-function inheritedEnv() {
-  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('TM8_')));
-  if (env.PATH !== undefined) env.PATH = withoutPackageManagerBins(env.PATH);
-  return env;
-}
 
 function startServer() {
   const layout = resolveLayout();
@@ -222,7 +187,7 @@ function startServer() {
     // inherits `execArgv` by default. Source maps match `deploy/prod/run-server.sh`.
     execArgv: ['--enable-source-maps'],
     env: {
-      ...inheritedEnv(),
+      ...inheritedEnv(process.env),
       ELECTRON_RUN_AS_NODE: '1',
       TM8_DESKTOP: '1',
       TM8_DATA_DIR: layout.dataDir,

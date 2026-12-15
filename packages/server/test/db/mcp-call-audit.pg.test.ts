@@ -451,7 +451,11 @@ describe('connector test calls (359, B51)', () => {
     } as unknown as RequestContext) as Promise<{ ready: boolean }>;
     expect(await test()).toMatchObject({ ready: true });
     failUpstream = true;
-    try { expect(await test()).toMatchObject({ ready: false }); } finally { failUpstream = false; }
+    let failed: unknown;
+    try { failed = await test(); } finally { failUpstream = false; }
+    // The cause is the status alone; the provider's body ("down") never reaches the caller.
+    expect(failed).toMatchObject({ ready: false, reason: 'server_unavailable', detail: 'HTTP 500' });
+    expect(JSON.stringify(failed)).not.toContain('down');
     const rows = await scratch.query<Record<string, unknown>>("select * from public.mcp_call_audit where via = 'test' order by id");
     expect(rows.map(r => r.outcome)).toEqual(['started', 'succeeded', 'started', 'failed']);
     for (const row of rows) expect(row).toMatchObject({ space_id: space, server_id: server, session_id: null, chain: null,

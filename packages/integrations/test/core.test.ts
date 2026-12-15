@@ -53,4 +53,27 @@ describe('reusable integration runtime', () => {
     expect(() => mcpResult(response, 7)).toThrow('invalid');
     expect(() => mcpResult({ ...response, body: JSON.stringify({ id: 7, error: { message: 'secret' } }) }, 7)).toThrow('MCP upstream request failed');
   });
+
+  it('names a failure by status or code only, never by the provider body', () => {
+    const failure = (run: () => unknown) => { try { run(); } catch (error) { return (error as Error).message; } return ''; };
+    expect(failure(() => mcpResult({ status: 404, headers: {}, body: 'secret page' }, 1))).toBe('MCP upstream request failed: HTTP 404');
+    expect(failure(() => mcpResult({ status: 200, headers: {}, body: JSON.stringify({ id: 1, error: { code: -32601, message: 'secret' } }) }, 1)))
+      .toBe('MCP upstream request failed: JSON-RPC error -32601');
+    expect(failure(() => mcpResult({ status: 200, headers: {}, body: JSON.stringify({ id: 1, error: { code: 'secret', message: 'secret' } }) }, 1)))
+      .toBe('MCP upstream request failed');
+  });
+
+  it('reports a refused connection by its errno code', async () => {
+    const server = createServer();
+    server.listen(0, '127.0.0.1'); await once(server, 'listening');
+    const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
+    await new Promise<void>(resolve => server.close(() => resolve()));
+    await expect(mcpHttp({ url: `http://127.0.0.1:${address.port}/mcp`, method: 'POST', body: '{}' }, true))
+      .rejects.toThrow(/^MCP endpoint unavailable: ECONNREFUSED$/);
+  });
+
+  it('reports an unresolvable host by its code, not by the host name', async () => {
+    await expect(mcpHttp({ url: 'http://tm8-probe-does-not-exist.invalid/mcp', method: 'POST', body: '{}' }, true))
+      .rejects.toThrow(/^MCP endpoint unavailable: (ENOTFOUND|EAI_AGAIN)$/);
+  });
 });
