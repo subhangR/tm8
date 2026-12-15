@@ -40,8 +40,8 @@
 /* The card names the file and counts; the diff's own chrome would repeat
    them, and its line numbers are placeholders for an edit (edit-diff.ts). */
 .cv2-root .tch-edit .kit-diff__summary,
+.cv2-root .tch-edit .kit-diff__files,
 .cv2-root .tch-edit .kit-diff__file-head,
 .cv2-root .tch-edit .kit-diff__num,
 .cv2-root .tch-edit .kit-diff__hunk { display: none; }
-.cv2-root .tch-edit .kit-diff__files,
 .cv2-root .tch-edit .kit-diff__file { margin: 0; border: 0; border-radius: 0; }
