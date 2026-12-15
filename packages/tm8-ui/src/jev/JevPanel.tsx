@@ -184,7 +184,12 @@ function EntityRow({ row, view, refusal, onToggle }: {
   );
 }
 
-function EntitySection({ group, jev, say }: { group: JevEntityGroup; jev: JevPanelSource; say(text: string | null): void }) {
+function Review({ compact, label, children }: { compact: boolean; label: string; children: ReactNode }) {
+  if (!compact) return <>{children}</>;
+  return <details className="jev-review"><summary>{label}</summary>{children}</details>;
+}
+
+function EntitySection({ group, jev, say, compact }: { compact: boolean; group: JevEntityGroup; jev: JevPanelSource; say(text: string | null): void }) {
   const view = jev.entity[group];
   const state = view.state;
   return (
@@ -223,17 +228,19 @@ function EntitySection({ group, jev, say }: { group: JevEntityGroup; jev: JevPan
             </span>
           ) : null}
           {view.rows.length === 0 ? <p className="jev-status">✦ Jev ranked nothing here.</p> : (
-            <ul className="jev-panel__rows">
-              {view.rows.map((row) => (
-                <EntityRow
-                  key={row.entityId}
-                  row={row}
-                  view={view}
-                  refusal={jev.tickRefusal?.group === group && jev.tickRefusal.id === row.entityId ? jev.tickRefusal.reason : null}
-                  onToggle={() => { jev.toggle(group, row.entityId); }}
-                />
-              ))}
-            </ul>
+            <Review compact={compact} label={`Review picks (${view.ticked.length} of ${view.rows.length} selected)`}>
+              <ul className="jev-panel__rows">
+                {view.rows.map((row) => (
+                  <EntityRow
+                    key={row.entityId}
+                    row={row}
+                    view={view}
+                    refusal={jev.tickRefusal?.group === group && jev.tickRefusal.id === row.entityId ? jev.tickRefusal.reason : null}
+                    onToggle={() => { jev.toggle(group, row.entityId); }}
+                  />
+                ))}
+              </ul>
+            </Review>
           )}
         </>
       )}
@@ -317,7 +324,8 @@ export const JevPanel = forwardRef<HTMLHeadingElement, {
   note?: string;
   /** A surface's own recommendation rows (the new chat's mode), above Model. */
   extra?: ReactNode;
-}>(function JevPanel({ jev, modelLabel, onClose, id, note, extra }, headingRef) {
+  compact?: boolean;
+}>(function JevPanel({ jev, modelLabel, onClose, id, note, extra, compact = false }, headingRef) {
   /* The last refusal an action returned — Undo teammate with nobody to go
      back to, Apply all's skipped groups — said here instead of swallowed. */
   const [notice, setNotice] = useState<string | null>(null);
@@ -394,7 +402,9 @@ export const JevPanel = forwardRef<HTMLHeadingElement, {
             </p>
             {jev.modelRefusal ? <p className="jev-hint__refusal" data-testid="jev-panel-model-refusal">{jev.modelRefusal}</p> : null}
             {model.value.reasons.length > 0 ? (
-              <ul className="jev-panel__reasons">{model.value.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+              <Review compact={compact} label="Why this model?">
+                <ul className="jev-panel__reasons">{model.value.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+              </Review>
             ) : null}
           </>
         )}
@@ -410,7 +420,7 @@ export const JevPanel = forwardRef<HTMLHeadingElement, {
             applied={Boolean(jev.applied.teammate)}
             replaced={jev.replaced.teammate}
             refusal={jev.teammateRefusal}
-            label={top ? `Apply ${top.title}` : 'Apply teammate'}
+            label={top && !compact ? `Apply ${top.title}` : 'Apply teammate'}
             onApply={() => setNotice(jev.applyTeammate())}
             onUndo={() => setNotice(jev.undo('teammate'))}
             onReapply={() => setNotice(jev.reapply('teammate'))}
@@ -420,27 +430,30 @@ export const JevPanel = forwardRef<HTMLHeadingElement, {
         {teammates.status !== 'ok' ? <JevGroupStatus group="teammates" state={teammates} onRetry={jev.retry} /> : (
           <>
             {teammates.value.noFit ? <p className="jev-ranks__nofit" data-testid="jev-panel-nofit">Nobody fits this work well.</p> : null}
-            <ol className="jev-panel__rows">
-              {[...teammates.value.items].sort((a, b) => b.score - a.score).map((item) => (
-                <li key={item.entityId} className="jev-prow" data-testid={`jev-prow-${item.entityId}`}>
-                  <span className="jev-prow__line">
-                    <span className="jev-prow__title" title={item.title}>{item.title}</span>
-                  </span>
-                  <Chips item={item} />
-                  <HeaderText item={item} />
-                  {item.suggested ? null : (
-                    <p className="jev-prow__why" data-testid={`jev-why-${item.entityId}`}>
-                      {untickedWhy(item, { floor: teammates.value.floor })}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
+            {compact && top && <p className="jev-panel__value">{top.title}</p>}
+            <Review compact={compact} label={`View teammate rankings (${teammates.value.items.length})`}>
+              <ol className="jev-panel__rows">
+                {[...teammates.value.items].sort((a, b) => b.score - a.score).map((item) => (
+                  <li key={item.entityId} className="jev-prow" data-testid={`jev-prow-${item.entityId}`}>
+                    <span className="jev-prow__line">
+                      <span className="jev-prow__title" title={item.title}>{item.title}</span>
+                    </span>
+                    <Chips item={item} />
+                    <HeaderText item={item} />
+                    {item.suggested ? null : (
+                      <p className="jev-prow__why" data-testid={`jev-why-${item.entityId}`}>
+                        {untickedWhy(item, { floor: teammates.value.floor })}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </Review>
           </>
         )}
       </Section>
 
-      {JEV_ENTITY_GROUPS.map((group) => <EntitySection key={group} group={group} jev={jev} say={setNotice} />)}
+      {JEV_ENTITY_GROUPS.map((group) => <EntitySection compact={compact} key={group} group={group} jev={jev} say={setNotice} />)}
 
       <section className="jev-panel__section jev-ledger" aria-labelledby={ledgerId} data-testid="jev-ledger">
         <h3 className="jev-panel__eyebrow" id={ledgerId}>Applied to this launch</h3>

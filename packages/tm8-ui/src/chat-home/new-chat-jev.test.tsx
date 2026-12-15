@@ -163,6 +163,26 @@ describe('✦ Ask Jev in the new-chat composer', () => {
     expect(jev.inputs[0]?.subjectId).toBe(HOME);
   });
 
+  it('opens compact rankings without changing picks and closes on Escape or outside press', async () => {
+    const { view, box } = await renderChat(chatJev(answeringPort(GROUPS)));
+    type(box, 'Fix the invite flow');
+    const entry = view.getByTestId('jev-entry-button');
+    fireEvent.click(entry);
+    const summary = await view.findByText(/View teammate rankings/);
+    const details = summary.closest('details')!;
+    expect(details.open).toBe(false);
+    fireEvent.click(summary);
+    expect(details.open).toBe(true);
+    expect(details.querySelectorAll('li').length).toBeGreaterThan(0);
+    expect(view.getByTestId('tch-model').textContent).toContain('Sonnet 5');
+    fireEvent.keyDown(summary, { key: 'Escape' });
+    expect(view.queryByTestId('jev-panel')).toBeNull();
+    expect(document.activeElement).toBe(entry);
+    fireEvent.click(entry);
+    fireEvent.pointerDown(box);
+    expect(view.queryByTestId('jev-panel')).toBeNull();
+  });
+
   it('changes nothing until Apply; applied picks go out through chat.start and the opening message', async () => {
     const { view, box, controls } = await renderChat(chatJev(answeringPort(GROUPS)));
     type(box, 'Fix the invite flow');
