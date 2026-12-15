@@ -14,7 +14,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { McpCatalogEntry } from '@tm8/contract';
+import { MCP_CATALOG, type McpCatalogEntry } from '@tm8/contract';
 import { McpProvider } from './context';
 import { ConnectorsTable } from './ConnectorsTable';
 import { connectorGlyph, GENERIC_GLYPH } from './connector-logos';
@@ -70,6 +70,10 @@ describe('S14(c)/S2 — a logo slug is a bundled mark, never an address', () => 
     for (const inherited of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
       expect(connectorGlyph(inherited), inherited).toBe(GENERIC_GLYPH);
     }
+  });
+
+  it('draws a mark of its own for every catalog entry', () => {
+    expect(MCP_CATALOG.filter(item => connectorGlyph(item.logo) === GENERIC_GLYPH).map(item => item.id)).toEqual([]);
   });
 
   it('uses only reviewed local brand assets and no provider fetch', async () => {

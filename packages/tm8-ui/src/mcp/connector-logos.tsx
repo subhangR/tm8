@@ -10,6 +10,11 @@ const GLYPHS = new Map<string, string>([
   ['notion', 'N'],
   ['slack', '#'],
   ['figma', '◆'], ['github', '●'], ['atlassian', 'A'], ['linear', '◒'],
+  // Catalog entries with no bundled brand asset: the vendor's initial.
+  ['sentry', 'S'], ['vercel', '▲'], ['netlify', 'N'], ['cloudflare', 'C'], ['grafana', 'G'],
+  ['neon', 'N'], ['prisma', 'P'], ['canva', 'C'], ['webflow', 'W'], ['wix', 'W'],
+  ['intercom', 'I'], ['fireflies', 'F'], ['zapier', 'Z'], ['monday', 'M'], ['clickup', 'C'], ['close', 'C'],
+  ['tavily', 'T'], ['exa', 'E'], ['huggingface', 'H'], ['deepwiki', 'D'],
 ]);
 
 /** The generic mark: a custom connector, or a catalog slug this build has no glyph for. */
