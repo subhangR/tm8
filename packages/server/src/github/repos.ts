@@ -13,6 +13,7 @@ import type { FacadeDeps } from '../facade/deps.js';
 import type { HandlerRegistry } from '../facade/registry.js';
 import { claimsFor } from '../facade/context.js';
 import { DbGitHubCredentialStore } from '../credentials/github-credential-store.js';
+import { requireHumanSession } from '../facade/handlers/w2/credentials.js';
 
 const PER_PAGE = 100;
 const MAX_PAGES = 10;
@@ -68,14 +69,19 @@ export function registerGitHubRepoHandlers(
   deps: FacadeDeps,
   options: { dataDir?: string; fetchImpl?: FetchLike } = {},
 ): void {
-  registry.register('github.repos.list', async (ctx) => {
-    if (!options.dataDir) return { connected: false, login: null, repos: [], truncated: false } satisfies GitHubReposListResult;
-    const owner = await deps.owner();
-    const claims = claimsFor(owner, ctx);
-    const store = new DbGitHubCredentialStore({ db: deps.db, dataDir: options.dataDir });
-    const credential = await store.resolve(claims).catch(() => null);
-    if (!credential?.token) return { connected: false, login: null, repos: [], truncated: false } satisfies GitHubReposListResult;
-    const { repos, truncated } = await listReposForToken(credential.token, options.fetchImpl);
-    return { connected: true, login: credential.login ?? null, repos, truncated } satisfies GitHubReposListResult;
+  // humanOnly in the catalog: a person's picker, never an agent's read. The
+  // literal registration shape below is what human-auth-kinds.test.ts scans for.
+  registry.registerAll({
+    'github.repos.list': requireHumanSession(async (ctx) => {
+      const empty: GitHubReposListResult = { connected: false, login: null, repos: [], truncated: false };
+      if (!options.dataDir) return empty;
+      const owner = await deps.owner();
+      const claims = claimsFor(owner, ctx);
+      const store = new DbGitHubCredentialStore({ db: deps.db, dataDir: options.dataDir });
+      const credential = await store.resolve(claims).catch(() => null);
+      if (!credential?.token) return empty;
+      const { repos, truncated } = await listReposForToken(credential.token, options.fetchImpl);
+      return { connected: true, login: credential.login ?? null, repos, truncated } satisfies GitHubReposListResult;
+    }, 'listing your GitHub repositories is available to human sessions only'),
   });
 }

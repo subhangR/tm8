@@ -1,7 +1,10 @@
 /** `github.repos.list`: the caller's repositories, read with their own GitHub login. */
 import { describe, expect, it, vi } from 'vitest';
 import { CollabError } from '@tm8/contract';
-import { listReposForToken } from '../../src/github/repos.js';
+import { listReposForToken, registerGitHubRepoHandlers } from '../../src/github/repos.js';
+import { HandlerRegistry } from '../../src/facade/registry.js';
+import type { FacadeDeps } from '../../src/facade/deps.js';
+import type { RequestContext } from '../../src/http/types.js';
 
 const TOKEN = `ghp_${'R'.repeat(36)}`;
 
@@ -78,5 +81,41 @@ describe('listReposForToken', () => {
     const err = await listReposForToken(TOKEN, fakeFetch([], 503)).catch(e => e);
     expect(err).toBeInstanceOf(CollabError);
     expect((err as CollabError).message).toContain('503');
+  });
+});
+
+describe('github.repos.list handler', () => {
+  function rig(dataDir: string | null = '/data') {
+    const rpc = vi.fn(async () => null);
+    const fetchImpl = fakeFetch([[repo(1)]]);
+    const deps = { db: { rpc }, owner: async () => ({ identityId: 'loopback-owner', actorId: null }) } as unknown as FacadeDeps;
+    const registry = new HandlerRegistry();
+    registerGitHubRepoHandlers(registry, deps, { ...(dataDir ? { dataDir } : {}), fetchImpl });
+    const call = async (authKind: string) => registry.get('github.repos.list')!({
+      params: {}, body: undefined, headers: {}, query: new URLSearchParams(),
+      identity: { kind: 'bearer', identityId: 'human-a', authKind },
+    } as unknown as RequestContext);
+    return { call, rpc, fetchImpl };
+  }
+
+  it('refuses an agent session before reading any credential', async () => {
+    const { call, rpc, fetchImpl } = rig();
+    await expect(call('agent_runtime')).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(call('link')).rejects.toMatchObject({ code: 'forbidden' });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('answers connected: false for a human with no GitHub login, without calling GitHub', async () => {
+    const { call, rpc, fetchImpl } = rig();
+    await expect(call('browser')).resolves.toEqual({ connected: false, login: null, repos: [], truncated: false });
+    expect(rpc).toHaveBeenCalledWith(expect.objectContaining({ identityId: 'human-a' }), 'read_account_git_credential', expect.anything());
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('answers connected: false on a node with no credential root', async () => {
+    const { call, rpc } = rig(null);
+    await expect(call('cli')).resolves.toMatchObject({ connected: false });
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
