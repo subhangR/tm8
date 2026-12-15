@@ -138,7 +138,12 @@ export class DirectApiError extends Error {
 }
 
 export const DIRECT_API_ERROR_MAX_CHARS = 300;
-const DEFAULT_MAX_STEPS = 40;
+/**
+ * A runaway guard, not a budget. 40 stopped a real build turn (Kimi writing,
+ * running and checking a deck) partway; a Claude chat turn has no cap at all.
+ * 150 still ends a model that loops on one call.
+ */
+const DEFAULT_MAX_STEPS = 150;
 
 /**
  * Key shapes of the providers this client calls that the shared redactor does

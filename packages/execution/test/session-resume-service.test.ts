@@ -191,6 +191,22 @@ describe('SpawnService.resume — guards and orchestration', () => {
     expect(graph.resumes).toHaveLength(0);
   });
 
+  it('refuses a Claude session whose own home holds no saved conversation, before touching its status', async () => {
+    // The live case: a session crashed seconds after boot, before Claude wrote
+    // its first turn. `claude --resume <id>` would exit 1 and read as a broken
+    // runner; the refusal says what happened and what to do instead.
+    const home = await mkdtemp(join(tmpdir(), 'tm8-resume-home-'));
+    try {
+      graph.resumeInfo = { ...RESUME_INFO, agentConfigDir: home };
+      const error = await expectRefusal(serviceWith().resume(AUTH, { sessionId: SESSION_ID }), 'conflict');
+      expect(error.message).toContain('ended before Claude saved its conversation');
+      expect(error.message).toContain('start a new session');
+      expect(graph.resumes).toHaveLength(0);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
   // --- defect C: node ownership moves with the resume -----------------------
 
   it('hands the RESUMING node id to the RPC, so the row follows the PTY', async () => {

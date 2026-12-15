@@ -105,7 +105,7 @@ import {
 import { applyDispatcherTeammates, contextHeaderIds, contextIndexForResume, contextIndexSwitch, DISPATCHER_ROSTER_READ_MAX, TOOL_INDEX_READ_MAX, type ContextIndexSource } from './context-index.js';
 import { resolveCodexNativeSessionId } from './native-session.js';
 import { knownAgentConfigDirs } from '../transcript/agent-config-dirs.js';
-import { encodeClaudeProjectDir } from '../transcript/read-transcript.js';
+import { encodeClaudeProjectDir, locateTranscript } from '../transcript/read-transcript.js';
 import { API_SESSION_TRANSCRIPT_ENV } from '../runtime/api-session-transcript.js';
 import {
   readSessionUsage,
@@ -3234,6 +3234,40 @@ export class SpawnService {
         'conflict',
         { sessionId, agentTool: launch.agentTool },
       );
+    }
+
+    // A Claude session that ended before Claude saved its first turn has an id
+    // and no conversation. `claude --resume <id>` then exits 1 a few seconds
+    // in, which a caller reads as "the runner fails at startup" and retries.
+    // Refuse before any state change, and say what to do instead.
+    // Only where the session's own Claude home is on this disk, so the absence
+    // is a measured fact about that home, not about a node that never had it.
+    const ownHome = launch.agentTool === 'claude-code' && info.agentConfigDir
+      ? await stat(info.agentConfigDir).then((st) => st.isDirectory(), () => false)
+      : false;
+    if (ownHome) {
+      const located = await locateTranscript({
+        sessionId,
+        agentTool: 'claude-code',
+        home: this.env.HOME ?? homedir(),
+        agentConfigDir: info.agentConfigDir ?? null,
+        fallbackAgentConfigDirs: await knownAgentConfigDirs({
+          agentTool: launch.agentTool,
+          dataDir: this.dataDir,
+          home: this.env.HOME ?? homedir(),
+          sessionId,
+        }),
+        nativeSessionId,
+        cwd,
+      });
+      const saved = located.found && await stat(located.path).then(() => true, () => false);
+      if (!saved) {
+        throw new SpawnError(
+          `work session ${sessionId} ended before Claude saved its conversation, so there is nothing to resume — start a new session instead`,
+          'conflict',
+          { sessionId, agentTool: launch.agentTool, reason: 'no_saved_conversation' },
+        );
+      }
     }
 
     const { commandResult, replayed } = await this.graph.resumeWorkSession(auth, {
