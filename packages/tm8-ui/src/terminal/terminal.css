@@ -221,7 +221,7 @@
   overflow: hidden;
   background: var(--pn-x-term-bg);
   position: relative;
-  zoom: calc(1 / 1.1);
+  zoom: calc(1 / var(--pn-app-zoom, 1));
 }
 .cv2-root .term-host__ghost {
   position: absolute;

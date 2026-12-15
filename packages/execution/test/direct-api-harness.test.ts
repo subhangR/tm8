@@ -272,3 +272,12 @@ describe('McpStdioClient', () => {
     }
   });
 });
+
+describe('CitationFilter', () => {
+  it('drops inline search citations, even when a link is split across deltas, and keeps ordinary links', async () => {
+    const { CitationFilter } = await import('../src/runtime/provider-responses.js');
+    const f = new CitationFilter();
+    const out = ['Nvidia paused shipments', ' [[', '1]](https://tech', 'crunch.com/a) and', ' see [docs](https://x.dev) [2](https://a.b/c).', ' Done [3'].map(d => f.feed(d)).join('') + f.end();
+    expect(out).toBe('Nvidia paused shipments and see [docs](https://x.dev). Done [3');
+  });
+});

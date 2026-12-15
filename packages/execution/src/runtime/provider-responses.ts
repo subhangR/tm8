@@ -71,6 +71,36 @@ export function modelIdentity(provider: DirectApiProvider, model: string): strin
   return `You are ${model}, served by ${DIRECT_API_PROVIDERS[provider].label} through its own API. If asked which model you are, say ${model}.`;
 }
 
+/** `[[1]](https://…)` as xAI's search writes it, and `[1](https://…)`, with the space before it. */
+const CITATION = / ?\[\[\d+\]\]\([^)\s]*\)| ?\[\d+\]\(https?:\/\/[^)\s]*\)/g;
+/** What could still grow into a citation: held back until the next delta decides. */
+const CITATION_PREFIX = / ?\[\[?\d*\]?\]?(\([^)\s]*)?$| $/;
+
+/**
+ * Drops the inline citation links hosted search adds to answer text. Readers
+ * asked for the answer without them; the sources stay in the model's own
+ * history. Streaming splits a link across deltas, so a tail that could still
+ * become one is held until it resolves (or the text ends).
+ */
+export class CitationFilter {
+  private held = '';
+
+  feed(delta: string): string {
+    this.held += delta;
+    const text = this.held.replace(CITATION, '');
+    const tail = CITATION_PREFIX.exec(text);
+    const cut = tail && text.length - tail.index < 400 ? tail.index : text.length;
+    this.held = text.slice(cut);
+    return text.slice(0, cut);
+  }
+
+  end(): string {
+    const text = this.held.replace(CITATION, '');
+    this.held = '';
+    return text;
+  }
+}
+
 export interface DirectApiUsage {
   inputTokens: number;
   outputTokens: number;
@@ -246,6 +276,12 @@ export class DirectApiClient {
     const decoder = new TextDecoder();
     let buffer = '';
     let finished = false;
+    const filters = new Map<string, CitationFilter>();
+    const release = (itemId: string) => {
+      const rest = filters.get(itemId)?.end();
+      filters.delete(itemId);
+      if (rest) this.options.onEvent({ kind: 'text', itemId, delta: rest });
+    };
     const handle = (data: string) => {
       if (data === '[DONE]') return;
       let event: Item;
@@ -253,10 +289,15 @@ export class DirectApiClient {
       const type = event['type'];
       const item = (event['item'] ?? {}) as Item;
       if (type === 'response.output_text.delta' && typeof event['delta'] === 'string') {
-        this.options.onEvent({ kind: 'text', itemId: String(event['item_id'] ?? 'text'), delta: event['delta'] });
+        const itemId = String(event['item_id'] ?? 'text');
+        let filter = filters.get(itemId);
+        if (!filter) filters.set(itemId, filter = new CitationFilter());
+        const text = filter.feed(event['delta']);
+        if (text) this.options.onEvent({ kind: 'text', itemId, delta: text });
       } else if (type === 'response.reasoning_summary_text.delta' && typeof event['delta'] === 'string') {
         this.options.onEvent({ kind: 'thinking', itemId: String(event['item_id'] ?? 'reasoning'), delta: event['delta'] });
       } else if (type === 'response.output_item.done') {
+        if (typeof item['id'] === 'string') release(item['id']);
         output.push(item);
         if (typeof item['type'] === 'string' && item['type'] !== 'function_call' && item['type'].endsWith('_call')) {
           // A search the provider ran itself: shown as a step, already folded into the answer.
@@ -266,6 +307,7 @@ export class DirectApiClient {
         }
       } else if (type === 'response.completed' || type === 'response.incomplete' || type === 'response.failed') {
         finished = true;
+        for (const itemId of [...filters.keys()]) release(itemId);
         const response = (event['response'] ?? {}) as Item;
         this.addUsage(response['usage']);
         if (typeof response['model'] === 'string') this.servedModel = response['model'];
