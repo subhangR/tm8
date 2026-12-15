@@ -849,6 +849,9 @@ describe('AC4 / AC8 — start, the cap, the TTL and the one-per-pair rule', () =
       'PATH',
       'SHELL',
       'TERM',
+      // The OS user name, not a credential: macOS Claude Code files its
+      // Keychain login under USER, so the login terminal must carry it.
+      'USER',
       'XDG_CONFIG_HOME',
     ]);
     expect(env['HOME']).toBe(credentialHomeDir(dataDir, 'pr2-bob'));
