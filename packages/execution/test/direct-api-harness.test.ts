@@ -10,7 +10,7 @@ import {
   type HarnessSession,
   type LaunchMaterial,
 } from '../src/runtime/index.js';
-import { DirectApiClient, providerErrorDetail } from '../src/runtime/provider-responses.js';
+import { DirectApiClient, modelIdentity, providerErrorDetail } from '../src/runtime/provider-responses.js';
 import { McpStdioClient } from '../src/runtime/mcp-stdio-client.js';
 import { command, config, input, Recorder } from './harness-test-support.js';
 
@@ -113,12 +113,25 @@ describe('direct provider runner', () => {
     expect(record.events.find((e) => e.payload.kind === 'terminal')?.payload).toMatchObject({ outcome: 'completed' });
     const [request] = requests;
     expect(request!.headers.authorization).toBe('Bearer xai-test-key-0000000000000000');
-    expect(request!.body).toMatchObject({ model: 'grok-4.6', instructions: 'trusted policy', stream: true, store: false, reasoning: { effort: 'high' } });
+    expect(request!.body).toMatchObject({ model: 'grok-4.6', instructions: `${modelIdentity('grok', 'grok-4.6')}\n\ntrusted policy`, stream: true, store: false, reasoning: { effort: 'high' } });
     // xAI's own hosted search tools; only function tools besides them, never Codex namespaces.
     const tools = request!.body.tools as { type: string; name?: string }[];
     expect(tools.filter((t) => t.type !== 'function').map((t) => t.type)).toEqual(['web_search', 'x_search']);
     expect(tools.filter((t) => t.type === 'function').map((t) => t.name).sort()).toEqual(['mcp__tm8__echo', 'mcp__tm8__fail', 'mcp__tm8__slow']);
     expect(record.events.find((e) => e.payload.kind === 'usage')?.payload).toMatchObject({ usage: { inputTokens: 10, outputTokens: 5 } });
+  });
+
+  it('sends streamed reasoning as one thinking block per reasoning item, not one per token', async () => {
+    replies.push({ events: [
+      ...['Let ', 'me ', 'think', '.'].map((delta) => ({ type: 'response.reasoning_summary_text.delta', item_id: 'rs1', delta })),
+      ...['Second ', 'pass'].map((delta) => ({ type: 'response.reasoning_summary_text.delta', item_id: 'rs2', delta })),
+      ...textReply('Done').events,
+    ] });
+    const { session, runtimeConfig, record } = await open('moonshot');
+    await session.submit(command(runtimeConfig, 'think'));
+    await record.terminal();
+    const thinking = record.events.filter((e) => e.payload.kind === 'thinking').map((e) => (e.payload as { text: string }).text);
+    expect(thinking).toEqual(['Let me think.', 'Second pass']);
   });
 
   it('runs a tool the model calls through MCP and sends its output back in the same turn', async () => {

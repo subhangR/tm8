@@ -92,6 +92,7 @@ class DirectApiSession extends HarnessSessionBase {
   private readonly servers: McpStdioClient[] = [];
   private readonly routes = new Map<string, { client: McpStdioClient; tool: string }>();
   private readonly revisions = new Map<string, number>();
+  private thinking: { itemId: string; text: string } | null = null;
   private abort: AbortController | null = null;
   private sent = false;
   private closePromise?: Promise<CloseReceipt>;
@@ -198,7 +199,19 @@ class DirectApiSession extends HarnessSessionBase {
     return { delivery: 'sent', acknowledgement: 'local_write', nativeTurnId: null };
   }
 
+  /**
+   * Reasoning arrives a few tokens at a time, and the chat records every
+   * thinking event as its own block, so deltas are held per item and sent as
+   * one block when the model moves on (text, a tool, another item, turn end).
+   */
+  private flushThinking(): void {
+    const pending = this.thinking;
+    this.thinking = null;
+    if (pending && pending.text.trim() && this.active) this.emit({ kind: 'thinking', itemId: pending.itemId, text: pending.text });
+  }
+
   private reportUsage(attempt: AttemptRef, before: DirectApiClient['usage']): void {
+    this.flushThinking();
     const now = this.client.usage;
     if (now.requests === before.requests) return;
     this.emit({
@@ -221,10 +234,15 @@ class DirectApiSession extends HarnessSessionBase {
 
   private update(event: DirectApiEvent): void {
     if (!this.active) return;
+    if (event.kind === 'thinking') {
+      if (this.thinking && this.thinking.itemId !== event.itemId) this.flushThinking();
+      this.thinking ??= { itemId: event.itemId, text: '' };
+      this.thinking.text += event.delta;
+      return;
+    }
+    this.flushThinking();
     if (event.kind === 'text') {
       this.emit({ kind: 'text', itemId: event.itemId, revision: this.revision(event.itemId), text: event.delta, operation: 'append', phase: 'unknown' });
-    } else if (event.kind === 'thinking') {
-      this.emit({ kind: 'thinking', itemId: event.itemId, text: event.delta });
     } else {
       const started = this.tools.has(event.callId);
       this.tool({

@@ -63,6 +63,14 @@ export interface TurnImage {
   readonly data: string;
 }
 
+/**
+ * The first line of every conversation's instructions. Without it a model asked
+ * who it is guesses, and inside tm8's long agent prompt Grok has answered "GPT".
+ */
+export function modelIdentity(provider: DirectApiProvider, model: string): string {
+  return `You are ${model}, served by ${DIRECT_API_PROVIDERS[provider].label} through its own API. If asked which model you are, say ${model}.`;
+}
+
 export interface DirectApiUsage {
   inputTokens: number;
   outputTokens: number;
@@ -138,6 +146,8 @@ export class DirectApiClient {
   private readonly history: Item[] = [];
   private readonly spec: DirectApiProviderSpec;
   readonly usage: DirectApiUsage = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, reasoningTokens: 0, requests: 0 };
+  /** The model the provider reports it served on the last completed response. */
+  servedModel: string | null = null;
 
   constructor(private readonly options: DirectApiClientOptions) {
     this.spec = DIRECT_API_PROVIDERS[options.provider];
@@ -197,7 +207,7 @@ export class DirectApiClient {
     const fetchImpl = this.options.fetchImpl ?? fetch;
     const body: Record<string, unknown> = {
       model: this.options.model,
-      instructions: this.options.instructions,
+      instructions: [modelIdentity(this.options.provider, this.options.model), this.options.instructions].filter(Boolean).join('\n\n'),
       input: this.history,
       tools: [
         ...this.spec.hostedTools,
@@ -258,6 +268,7 @@ export class DirectApiClient {
         finished = true;
         const response = (event['response'] ?? {}) as Item;
         this.addUsage(response['usage']);
+        if (typeof response['model'] === 'string') this.servedModel = response['model'];
         if (type === 'response.failed') {
           const error = response['error'] as Item | undefined;
           throw new DirectApiError(`${this.spec.label} failed the request: ${providerErrorDetail(JSON.stringify(error ?? {}), [this.options.apiKey])}`, null);
