@@ -78,7 +78,8 @@ export interface McpPort {
    * the form has no input for.
    */
   patch(server: McpServer, patch: Partial<McpServerDefinition>): Promise<void>;
-  register(input: McpDefinition): Promise<void>;
+  /** Resolves to the new connector's ID, so the page can open it. */
+  register(input: McpDefinition): Promise<string>;
   update(server: McpServer, input: McpDefinition & { enabled: boolean }): Promise<void>;
   remove(server: McpServer): Promise<void>;
   /** Resolves with the member-facing summary of what was imported and what still needs a credential. */

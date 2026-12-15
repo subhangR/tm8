@@ -218,6 +218,43 @@ describe('an administrator\'s custom connector', () => {
     await waitFor(() => expect(live.register).toHaveBeenCalledWith(expect.objectContaining({ approved: true })));
     expect(live.request).not.toHaveBeenCalled();
   });
+
+  function addCustom(added: McpServer) {
+    const live = port({ register: vi.fn(async () => added.id) });
+    render(<McpProvider port={live}>
+      <ConnectorsTable catalog={{ servers: [added], defaults: [], canRegister: true, canAttach: true }} port={live}
+        admin busy={false} run={async action => { await action(); }} refresh={() => {}} loading={false}
+        tab="yours" setTab={() => {}} sheet={{ kind: 'custom' }} setSheet={() => {}} />
+    </McpProvider>);
+    return live;
+  }
+  async function submit(name: string) {
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText('Server URL'), { target: { value: 'https://mcp.example.com/mcp' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
+  }
+
+  it('opens the connector it just added and checks it once, so the admin sees at once whether it works', async () => {
+    const added = server({ title: 'deepwiki', auth: 'none' });
+    const live = addCustom(added);
+    await submit('deepwiki');
+    await screen.findByRole('complementary', { name: 'deepwiki connector' });
+    await waitFor(() => expect(live.test).toHaveBeenCalledTimes(1));
+    expect(live.test).toHaveBeenCalledWith({ serverId: added.id });
+    // Reopening it later is an ordinary visit: no probe of the provider.
+    fireEvent.click(screen.getByRole('button', { name: 'Close connector details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open deepwiki' }));
+    await screen.findByRole('complementary', { name: 'deepwiki connector' });
+    expect(live.test).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not probe a connector that needs an account: it waits for the Connect', async () => {
+    const added = server({ title: 'keyed', auth: 'api_key' });
+    const live = addCustom(added);
+    await submit('keyed');
+    await screen.findByRole('complementary', { name: 'keyed connector' });
+    expect(live.test).not.toHaveBeenCalled();
+  });
 });
 
 describe('Connect Apps browsing', () => {

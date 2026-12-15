@@ -332,7 +332,10 @@ export function createMcpPort(http: HttpClient, seam: Pick<Seam, 'query' | 'conn
       if (!server.source) throw new McpUiError('This connector could not be read. Reload and try again.');
       await http.call('mcp.servers.update', { params: { serverId: server.id }, body: { ...command(), serverId: server.id, expectedVersion: server.version, definition: McpServerDefinitionSchema.parse({ ...server.source, ...patch }) } });
     },
-    async register(input) { await http.call('mcp.servers.create', { params: { spaceId }, body: { ...command(), spaceId, definition: definitionFor(input) } }); },
+    async register(input) {
+      const created = await http.call<McpServerView>('mcp.servers.create', { params: { spaceId }, body: { ...command(), spaceId, definition: definitionFor(input) } });
+      return created.id;
+    },
     async update(server, input) { await http.call('mcp.servers.update', { params: { serverId: server.id }, body: { ...command(), serverId: server.id, expectedVersion: server.version, definition: definitionFor(input, server.source) } }); },
     async remove(server) { await http.call('mcp.servers.delete', { params: { serverId: server.id }, body: { ...command(), serverId: server.id, expectedVersion: server.version } }); },
     async importConfig(json, trustedCode) {

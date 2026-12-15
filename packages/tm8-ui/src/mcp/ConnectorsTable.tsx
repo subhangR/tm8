@@ -74,6 +74,8 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ConnectorFilter>(NO_FILTER);
   const [active, setActive] = useState<string | null>(() => deepLinkedConnector());
+  /** The connector just added here: its drawer checks it once, as it opens. */
+  const [justAdded, setJustAdded] = useState<string | null>(null);
   const [entries, setEntries] = useState<McpCatalogEntry[] | null>(null);
   const [entriesError, setEntriesError] = useState(false);
 
@@ -151,7 +153,10 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
         // Since 405 any member registers, and the connector is live at once.
         // `approved: true` stays explicit for a node that predates it. Only a
         // viewer the server does not let register still goes to request.
-        if (admin) await port.register({ ...input, approved: true }); else await port.request({ definition: input }, note);
+        if (admin) {
+          const serverId = await port.register({ ...input, approved: true });
+          setActive(serverId); setJustAdded(serverId); setTab('yours');
+        } else await port.request({ definition: input }, note);
         setSheet(null);
       }, admin ? `${input.title} added. Connect an account to start using it.` : 'Request sent to the administrators.')} />
     </section>}
@@ -250,7 +255,8 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
     </>}
 
 
-    {drawer && <ConnectorDrawer server={drawer} port={port} admin={admin} busy={busy} run={run} onClose={() => setActive(null)} />}
+    {drawer && <ConnectorDrawer server={drawer} port={port} admin={admin} busy={busy} run={run} checkNow={drawer.id === justAdded}
+      onClose={() => { setActive(null); setJustAdded(null); }} />}
   </>;
 }
 
