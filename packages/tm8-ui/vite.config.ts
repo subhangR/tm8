@@ -101,6 +101,10 @@ export default defineConfig({
     proxy: {
       '/v2': { target, changeOrigin: false, ws: true },
       '/health': { target, changeOrigin: false },
+      // The server's MCP endpoint for outside clients (Claude Desktop, Cursor),
+      // whose URL is built from TM8_PUBLIC_ORIGIN. EXACT path only: a plain
+      // '/mcp' prefix key would also capture the UI route /mcp/oauth/callback.
+      '^/mcp(\\?.*)?$': { target, changeOrigin: false },
     },
   },
   test: {
