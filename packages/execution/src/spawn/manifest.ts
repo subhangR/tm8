@@ -1596,6 +1596,16 @@ function isolateGitHubCredential(
 }
 
 /**
+ * The member-GitHub half of `isolateGitHubCredential`, for runtimes other than
+ * a spawned session (chat). Sets `GH_TOKEN`/`GITHUB_TOKEN`, a process-local git
+ * credential helper and the commit identity; a null credential is a no-op.
+ */
+export function applyGitHubCredentialEnv(env: Record<string, string>, credential: GitHubCredential | null): void {
+  if (!credential) return;
+  isolateGitHubCredential(env, credential, true);
+}
+
+/**
  * Compose the agent's environment.
  *
  * The session id, manifest path, base URL, and session-bound agent credential

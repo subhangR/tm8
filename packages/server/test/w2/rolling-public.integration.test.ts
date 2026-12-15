@@ -488,6 +488,9 @@ const FORMS_NET_NEW_OPERATIONS = [
   'forms.update',
 ] as const;
 
+/** The add-project repository picker: the caller's own GitHub repositories. Net-new. */
+const GITHUB_NET_NEW_OPERATIONS = ['github.repos.list'] as const;
+
 /**
  * W11 (234, decision 29): space-scoped projects and gate folders. Net-new;
  * projects.link stays, so nothing is replaced. MEASURED.
@@ -571,6 +574,7 @@ const EXPECTED_TRANCHE_V3_FACADE_OPERATIONS: readonly string[] = [
   ...WORKFLOW_NET_NEW_OPERATIONS,
   ...CONTAINER_NET_NEW_OPERATIONS,
   ...SKILLS_NET_NEW_OPERATIONS,
+  ...GITHUB_NET_NEW_OPERATIONS,
   ...JEV_NET_NEW_OPERATIONS,
   ...FORMS_NET_NEW_OPERATIONS,
   ...W11_NET_NEW_OPERATIONS,
@@ -766,7 +770,7 @@ describe('W2.I02 tranche-v2 public composition', () => {
     // The facade baseline is 263 including tools, read markers and credential selection. MCP handlers add only when the
     // runtime bridge is mounted in this fixture.
     // Spec D1 (301): +1 entities.commands.release. MEASURED.
-    expect(registry.size).toBe(320 /* +3 bridges.asks.open|get|consume (L4, 448). MEASURED. */ /* +1 bridges.groups.fork (D83, 432). MEASURED. */ /* +1 bridges.conversations.create (new WhatsApp group). MEASURED. */ /* +4 bridges.handover.offer|accept|decline|withdraw (Q7/Q8, 424). MEASURED. */  /* +2 bridges.connections.remove, bridges.conversations.list (B1b-7, 423). MEASURED. */ /* +4 bridges.connections.* (B1b-5, 421). MEASURED. */ /* +2 bridges.participants.list|update (Bridges P, 420). MEASURED. */ /* +3 bridges.links.* (B3, 417). */ /* +2 bridges.memories.proposals.* (Bridges R, 416). MEASURED. */ /* +1 bridges.work.start (B1b-6). MEASURED. */ /* +4 labels.* (417): registered by registerLabelHandlers. MEASURED. */ /* +13 loops.* (loops PR1, 01a182d5): registered by registerLoopHandlers (9) and registerLoopRunHandlers (4, loops PR2), outside the mcp tranche term. MEASURED. */ /* 357's three token ops are UNCHANGED here on purpose: they are in MCP_NET_NEW_OPERATIONS, so they arrive through the `mountedMcpOperations` term and adding them to the base as well would double-count them. MEASURED: 267 + 13 = registry.size 280. */ /* +1 chat.setMcpSelections (G4, 345): a chat registration, so it is not in the mcp tranche term. MEASURED. */ /* +1 chat.interrupt (chat turn management). MEASURED. */ /* +2 spaces.projects.clone|cloneJobs.get (Projects add, 01a13574). MEASURED. */ + mountedMcpOperations); // -5 the request noun (325). MEASURED. /* TM8 Mobile server batch 1, fourth build: S2 meta.get (GET /v2/meta) on main a991cf6ca, whose catalog already carries Bridges B0a and the #1404/#1389 execution rows: S2 delta +1 applied to main's value. MEASURED on the batch head (merge of S2 47d56d78c into 9e6352403, server batch 1 fourth build). */
+    expect(registry.size).toBe(321 /* +1 github.repos.list. MEASURED. */ /* +3 bridges.asks.open|get|consume (L4, 448). MEASURED. */ /* +1 bridges.groups.fork (D83, 432). MEASURED. */ /* +1 bridges.conversations.create (new WhatsApp group). MEASURED. */ /* +4 bridges.handover.offer|accept|decline|withdraw (Q7/Q8, 424). MEASURED. */  /* +2 bridges.connections.remove, bridges.conversations.list (B1b-7, 423). MEASURED. */ /* +4 bridges.connections.* (B1b-5, 421). MEASURED. */ /* +2 bridges.participants.list|update (Bridges P, 420). MEASURED. */ /* +3 bridges.links.* (B3, 417). */ /* +2 bridges.memories.proposals.* (Bridges R, 416). MEASURED. */ /* +1 bridges.work.start (B1b-6). MEASURED. */ /* +4 labels.* (417): registered by registerLabelHandlers. MEASURED. */ /* +13 loops.* (loops PR1, 01a182d5): registered by registerLoopHandlers (9) and registerLoopRunHandlers (4, loops PR2), outside the mcp tranche term. MEASURED. */ /* 357's three token ops are UNCHANGED here on purpose: they are in MCP_NET_NEW_OPERATIONS, so they arrive through the `mountedMcpOperations` term and adding them to the base as well would double-count them. MEASURED: 267 + 13 = registry.size 280. */ /* +1 chat.setMcpSelections (G4, 345): a chat registration, so it is not in the mcp tranche term. MEASURED. */ /* +1 chat.interrupt (chat turn management). MEASURED. */ /* +2 spaces.projects.clone|cloneJobs.get (Projects add, 01a13574). MEASURED. */ + mountedMcpOperations); // -5 the request noun (325). MEASURED. /* TM8 Mobile server batch 1, fourth build: S2 meta.get (GET /v2/meta) on main a991cf6ca, whose catalog already carries Bridges B0a and the #1404/#1389 execution rows: S2 delta +1 applied to main's value. MEASURED on the batch head (merge of S2 47d56d78c into 9e6352403, server batch 1 fourth build). */
     expect(registry.has('search.query')).toBe(false);
     expect(registry.has('bridge.fetchBlob')).toBe(false);
   });

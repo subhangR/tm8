@@ -4,10 +4,13 @@ import {
   apiKeyBackendForModel,
   SpawnError,
   applyAgentCredentialEnv,
+  applyGitHubCredentialEnv,
   materializeSpaceApiKeyHome,
   resolveMemberCredentialHome,
   resolveSessionCredentials,
   type AgentCredentialHomePort,
+  type GitHubCredential,
+  type GitHubCredentialPort,
   type AgentCredentialHome,
   type HarnessKind,
   type ResolvedLaunchConfig,
@@ -17,6 +20,7 @@ import { storedLaunchModel, type ChatCredentialProvider, type LaunchModelCatalog
 import { join } from 'node:path';
 import type { Db, DbClaims } from '../db/types.js';
 import { DbAgentCredentialHome } from '../credentials/agent-credential-injection.js';
+import { DbGitHubCredentialStore } from '../credentials/github-credential-store.js';
 import { spaceCredentialPort } from '../credentials/space-credential-port.js';
 import type { ChatLaunchConfigInput, ResolveChatCredentialEnv } from './runtime.js';
 
@@ -26,6 +30,8 @@ export interface ChatCredentialResolverOptions {
   dataDir: string;
   memberCredentials?: AgentCredentialHomePort;
   spaceCredentials?: SpaceCredentialPort;
+  /** The requester's own GitHub login (Settings → Agent logins); defaults to the DB store. */
+  gitHubCredentials?: GitHubCredentialPort;
   parentEnv?: NodeJS.ProcessEnv;
 }
 
@@ -86,6 +92,7 @@ export interface ResolvedChatCredential {
 export function createChatCredentialResolver(options: ChatCredentialResolverOptions) {
   const member = options.memberCredentials ?? new DbAgentCredentialHome(options);
   const space = options.spaceCredentials ?? spaceCredentialPort(options.db, options.dataDir);
+  const applyChatGitHubEnv = chatGitHubEnvApplier({ ...options, spaceCredentials: space });
   return async (input: ChatCredentialInput): Promise<ResolvedChatCredential> => {
     const auth: DbClaims = {
       identityId: input.requesterIdentityId,
@@ -124,6 +131,9 @@ export function createChatCredentialResolver(options: ChatCredentialResolverOpti
       if (nodeKey) env[nodeKeyVar] = nodeKey;
     }
     if (resolved.credentialHome) applyAgentCredentialEnv(env, resolved.credentialHome);
+    // GitHub joins the env once per launch, never on a validation-only pass:
+    // the boundary revalidates by re-running this resolver and must stay pure.
+    if (!input.credentialValidationOnly) await applyChatGitHubEnv(env, input);
     return {
       binding: {
         route, source: resolved.launch.effectiveCredentialSources?.[provider] ?? 'node',
@@ -133,6 +143,35 @@ export function createChatCredentialResolver(options: ChatCredentialResolverOpti
       },
       credentialHome: resolved.credentialHome, env,
     } satisfies ResolvedChatCredential;
+  };
+}
+
+/**
+ * The requester's own GitHub login (Settings → Agent logins), as a session gets
+ * it, so chat can run `gh` and `git` against their repositories. Only the
+ * caller's RLS-scoped row is read; no login means no token, never the node's.
+ * A link-bound caller and a space whose GitHub policy excludes `member` get
+ * none: the same gates a session launch applies.
+ */
+export function chatGitHubEnvApplier(options: ChatCredentialResolverOptions) {
+  const gitHub = options.gitHubCredentials ?? new DbGitHubCredentialStore({ db: options.db, dataDir: options.dataDir });
+  const space = options.spaceCredentials ?? spaceCredentialPort(options.db, options.dataDir);
+  return async (env: Record<string, string>, input: Pick<ChatCredentialInput,
+    'requesterIdentityId' | 'requesterAuthKind' | 'requesterAuthSessionId' | 'spaceId'>): Promise<void> => {
+    if (input.requesterAuthKind === 'link') return;
+    const auth: DbClaims = {
+      identityId: input.requesterIdentityId,
+      ...(input.requesterAuthKind ? { authKind: input.requesterAuthKind } : {}),
+      ...(input.requesterAuthSessionId ? { authSessionId: input.requesterAuthSessionId } : {}),
+    };
+    let credential: GitHubCredential | null = null;
+    try {
+      const policy = (await space.readPolicies(auth, input.spaceId)).space.github;
+      if (policy === undefined || policy.includes('member')) credential = await gitHub.resolve(auth);
+    } catch {
+      // An unreadable policy or credential row degrades to "no GitHub", never to a failed turn.
+    }
+    applyGitHubCredentialEnv(env, credential);
   };
 }
 

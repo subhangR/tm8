@@ -156,6 +156,7 @@ import {
   type ProjectDirectoryListing,
   type ProjectCloneInput,
   type ProjectCloneJob,
+  type GitHubReposListResult,
   type SpaceProjectCreateInput,
   type SpaceProject,
   type ProjectFileAttachInput,
@@ -1141,6 +1142,10 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
 
     cloneSpaceProject(spaceId: SpaceId, input: ProjectCloneInput): Promise<ProjectCloneJob> {
       return http.call<ProjectCloneJob>('spaces.projects.clone', { params: { spaceId }, body: input });
+    },
+
+    githubRepos(): Promise<GitHubReposListResult> {
+      return http.call<GitHubReposListResult>('github.repos.list', {});
     },
 
     spaceProjectCloneJob(spaceId: SpaceId, jobId: string): Promise<ProjectCloneJob> {

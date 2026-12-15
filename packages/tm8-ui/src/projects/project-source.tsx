@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import type { ProjectDirectoryListing } from '@tm8/contract';
+import type { GitHubReposListResult, ProjectDirectoryListing } from '@tm8/contract';
 
 import type { PickedFile } from '../files-explorer/picker';
 import { filesFromInput } from '../files-explorer/picker';
 import { broadWorkingDirReason, broadWorkingDirWarning } from './working-dir-risk';
+import { GitHubRepoPicker } from './GitHubRepoPicker';
 
 /**
  * THE PROJECT-SOURCE PARTS, SHARED (task 01a13574).
@@ -283,6 +284,8 @@ export function ProjectSourceFields(props: {
    * absent, a folder is required.
    */
   defaultWorkingDir?: string | null;
+  /** Lists the viewer's GitHub repositories; set, a picker sits above the URL field. */
+  githubRepos?: () => Promise<GitHubReposListResult>;
 }) {
   const { draft, nodeLabel, githubMode } = props;
   const uploadUnavailable = Boolean(props.uploadUnavailableReason);
@@ -360,6 +363,13 @@ export function ProjectSourceFields(props: {
 
       {draft.sourceKind === 'github' ? (
         <>
+          {props.githubRepos ? (
+            <GitHubRepoPicker
+              load={props.githubRepos}
+              selectedUrl={draft.repoUrl}
+              onPick={(repo) => draft.setRepoUrl(repo.htmlUrl)}
+            />
+          ) : null}
           <label>
             <span>GitHub repository URL</span>
             <input
