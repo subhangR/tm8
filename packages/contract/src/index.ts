@@ -47,6 +47,7 @@ export * from './mcp.js';
 export * from './mcp-catalog.js';
 export * from './mcp-google.js';
 export * from './mcp-import.js';
+export * from './mcp-registry.js';
 export * from './workspace-bridge.js';
 export * from './craft-workspace.js';
 

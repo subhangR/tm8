@@ -9,6 +9,7 @@ import { registerMcpRuntimeHandlers, type McpRuntimeHandlerOptions } from '../mc
 import { registerMcpDefinitionHandlers } from '../mcp/definitions.js';
 import { registerMcpAuditHandlers } from '../mcp/audit.js';
 import { registerMcpTokenHandlers } from '../mcp/tokens.js';
+import { registerMcpRegistryHandlers, type McpRegistryClient } from '../mcp/registry.js';
 import { installedPluginsFor, registerSkillHandlers } from '../skills/handlers.js';
 import { registerSkillMutations } from '../skills/mutations.js';
 import { registerGitHubRepoHandlers } from '../github/repos.js';
@@ -117,6 +118,12 @@ import type { BridgeAsks } from '../bridges/asks/service.js';
 
 export interface RegisterFacadeHandlersDeps {
   readonly tools?: ToolRuntime;
+  /**
+   * The MCP Registry reader behind `mcp.registry.*`. Absent means the live
+   * registry. A harness passes one with a fixture fetch so a test run never
+   * calls registry.modelcontextprotocol.io.
+   */
+  readonly mcpRegistry?: McpRegistryClient;
   /** Bridges B1b-4: the command executor main.ts builds once; it becomes `FacadeDeps.bridgeCommands`. */
   readonly bridgeCommands?: BridgeCommandHook;
   /** L4 bridge asks; becomes `FacadeDeps.bridgeAsks`. */
@@ -278,6 +285,7 @@ export function registerFacadeHandlers(
   // needs no MCP runtime — it mints and revokes rows — and a node whose
   // `/mcp` endpoint is not wired still lets a member revoke a token.
   registerMcpTokenHandlers(registry, facade);
+  registerMcpRegistryHandlers(registry, deps.mcpRegistry);
   registerToolHandlers(registry, facade, deps.tools);
   registerLoopHandlers(registry, facade);
   // Bridges L (D26): a bridge loop's worker asks its owner before what cannot be undone.

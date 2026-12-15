@@ -1,15 +1,15 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:bc31b0071cb8a80b31f45ae4a4b6c0dc6a85acd799884d9b28c9e01f32a5d7f5",
+  "catalogDigest": "sha256:a7238186394721fa802a6bf5694985e179575c9e42b3483d9e2b6cb190d4d4e7",
   "catalog": {
-    "total": 438,
-    "v1": 436,
+    "total": 440,
+    "v1": 438,
     "reserved": 2,
-    "http": 436,
+    "http": 438,
     "ws": 1,
-    "registerableV1Http": 434,
+    "registerableV1Http": 436,
     "methods": {
-      "GET": 146,
+      "GET": 148,
       "POST": 220,
       "PATCH": 25,
       "DELETE": 23,
@@ -17,12 +17,12 @@
       "WS": 2
     },
     "kinds": {
-      "read": 153,
+      "read": 155,
       "command": 283,
       "stream": 2
     },
-    "uniqueNames": 438,
-    "uniqueBindings": 437
+    "uniqueNames": 440,
+    "uniqueBindings": 439
   },
   "reservedOperations": [
     "search.query",
@@ -792,6 +792,20 @@
         "operation": "mcp.catalog.list",
         "method": "GET",
         "path": "/v2/mcp/catalog",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "mcp.registry.search",
+        "method": "GET",
+        "path": "/v2/mcp/registry",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "mcp.registry.resolve",
+        "method": "GET",
+        "path": "/v2/mcp/registry/resolve",
         "status": "registered",
         "source": "server-router"
       },
@@ -3470,7 +3484,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 406
+    "unimplementedV1Http": 408
   },
   "schemas": {
     "additive": {
@@ -5048,6 +5062,40 @@
           "mcp",
           "catalog",
           "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "mcp.registry.search",
+        "noun": "mcp",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/mcp.registry.search",
+        "intentTags": [
+          "mcp",
+          "registry",
+          "search"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "mcp.registry.resolve",
+        "noun": "mcp",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/mcp.registry.resolve",
+        "intentTags": [
+          "mcp",
+          "registry",
+          "resolve"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,

@@ -174,6 +174,11 @@ export const OPERATIONS = [
   // already registered there, which is what Discover's "Added" / "Requested"
   // states read (B16).
   { name: 'mcp.catalog.list', method: 'GET', path: '/v2/mcp/catalog', kind: 'read', status: 'v1' },
+  // The official MCP Registry, read live (contract/mcp-registry.ts). humanOnly:
+  // both make this node reach the registry, and resolve also asks one listed
+  // server whether it wants a sign-in, so an agent must not be able to drive them.
+  { name: 'mcp.registry.search', method: 'GET', path: '/v2/mcp/registry', kind: 'read', status: 'v1', humanOnly: true },
+  { name: 'mcp.registry.resolve', method: 'GET', path: '/v2/mcp/registry/resolve', kind: 'read', status: 'v1', humanOnly: true },
   // A MEMBER asks the Space's admins to add a connector. It creates the
   // connector UNAPPROVED — inert until an admin approves with
   // `mcp.servers.update` — plus an attention request on it (B13, §10.1).
