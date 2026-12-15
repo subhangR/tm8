@@ -1,0 +1,47 @@
+/* A run's file changes: one quiet card per file, opening to its diff. */
+.tch-edits { display: grid; gap: 6px; margin: 4px 0 8px; }
+.tch-edit {
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-card);
+  overflow: hidden;
+}
+.tch-edit__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  color: var(--pn-ink-2);
+  font: inherit;
+  font-size: var(--pn-fs-label);
+  text-align: left;
+  cursor: pointer;
+}
+.tch-edit__head:hover { background: var(--pn-surface); }
+.tch-edit__chev { color: var(--pn-ink-4); width: 10px; }
+.tch-edit__path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--pn-mono);
+}
+.tch-edit__dir { color: var(--pn-ink-4); }
+.tch-edit__base { color: var(--pn-ink); font-weight: 500; }
+.tch-edit__tag { color: var(--pn-ink-3); font-size: var(--pn-fs-micro); }
+.tch-edit__count { display: inline-flex; gap: 6px; font-family: var(--pn-mono); font-size: var(--pn-fs-micro); }
+.tch-edit__add { color: var(--pn-run); }
+.tch-edit__del { color: var(--pn-block); }
+.tch-edit__body { border-top: 1px solid var(--pn-line); max-height: 420px; overflow: auto; }
+/* The card names the file and counts; the diff's own chrome would repeat
+   them, and its line numbers are placeholders for an edit (edit-diff.ts). */
+.cv2-root .tch-edit .kit-diff__summary,
+.cv2-root .tch-edit .kit-diff__file-head,
+.cv2-root .tch-edit .kit-diff__num,
+.cv2-root .tch-edit .kit-diff__hunk { display: none; }
+.cv2-root .tch-edit .kit-diff__files,
+.cv2-root .tch-edit .kit-diff__file { margin: 0; border: 0; border-radius: 0; }
