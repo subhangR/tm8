@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentCredentialHome, SpaceCredentialGrant, SpaceCredentialPort } from '@tm8/execution';
-import { createChatCredentialEnvResolver } from '../../src/chat/credentials.js';
+import { chatCredentialRoute, createChatCredentialEnvResolver } from '../../src/chat/credentials.js';
 import type { ChatLaunchConfigInput } from '../../src/chat/runtime.js';
 import type { Db } from '../../src/db/types.js';
 
@@ -186,5 +186,17 @@ describe('chat model credentials', () => {
     await expect((await rig({ member: { ...grokHome, provider: 'groq' } })).resolve(grok)).rejects.toThrow(/no Grok.* key is connected/);
     await expect((await rig({ member: { ...grokHome, apiKey: ' ' } })).resolve(grok)).rejects.toThrow(/could not be read/);
     await expect(rigged.resolve({ ...grok, agentTool: 'claude-code' })).rejects.toThrow(/not an admitted combination/);
+  });
+});
+
+describe('chatCredentialRoute runner choice', () => {
+  it('sends each provider to its own runner: API-key providers straight to their API, CLIs only for their own vendors', () => {
+    const runner = (model: string, agentTool: string) => chatCredentialRoute({ model, agentTool });
+    expect(runner('grok-4.7', 'codex')).toMatchObject({ harness: 'api', catalogProvider: 'grok', inferenceProvider: 'grok' });
+    expect(runner('kimi-k3', 'claude-code')).toMatchObject({ harness: 'api', catalogProvider: 'moonshot', inferenceProvider: 'kimi' });
+    expect(runner('claude-opus-5', 'claude-code')).toMatchObject({ harness: 'claude', catalogProvider: 'anthropic' });
+    expect(runner('gpt-6.3-astra', 'codex')).toMatchObject({ harness: 'codex', catalogProvider: 'openai' });
+    expect(runner('deepseek-v4-flash', 'deepseek')).toMatchObject({ harness: 'deepseek' });
+    expect(runner('gemini-4-hydrogen-medium', 'antigravity')).toMatchObject({ harness: 'antigravity' });
   });
 });

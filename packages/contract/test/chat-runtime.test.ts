@@ -42,12 +42,28 @@ describe('chat configuration and public runtime boundaries', () => {
     expect(ChatCredentialIntentSchema.parse(selected)).toEqual(selected);
   });
 
-  it('offers the Grok Responses models and retains the old Groq model metadata', () => {
+  it('offers every measured Grok and Kimi model with the efforts its provider accepts', () => {
     const grokModels = LAUNCH_MODEL_CATALOG.filter(entry => entry.provider === 'grok');
-    expect(grokModels.map(entry => entry.model)).toEqual(['grok-4.7', 'grok-4.6']);
+    expect(grokModels.map(entry => [entry.model, entry.efforts])).toEqual([
+      ['grok-4.7', ['low', 'medium', 'high', 'xhigh']],
+      ['grok-4.6', ['low', 'medium', 'high', 'xhigh']],
+      ['grok-4.5', ['low', 'medium', 'high', 'xhigh']],
+      ['grok-4.3', ['low', 'medium', 'high', 'xhigh']],
+      // xAI refuses reasoning effort on the 4.20 pair.
+      ['grok-4.20-0309-reasoning', []],
+      ['grok-4.20-0309-non-reasoning', []],
+    ]);
     for (const entry of grokModels) {
-      expect(entry).toMatchObject({ agentTool: 'codex', efforts: ['low', 'medium', 'high', 'xhigh'] });
+      expect(entry.agentTool).toBe('codex');
       expect(chatCredentialProviderForModel(entry.model)).toBe('grok');
+    }
+    const kimiModels = LAUNCH_MODEL_CATALOG.filter(entry => entry.provider === 'moonshot');
+    expect(kimiModels.map(entry => entry.model)).toEqual([
+      'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k3', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed', 'kimi-k2.6',
+    ]);
+    for (const entry of kimiModels) {
+      expect(entry).toMatchObject({ agentTool: 'claude-code', efforts: ['low', 'medium', 'high', 'xhigh'] });
+      expect(chatCredentialProviderForModel(entry.model)).toBe('kimi');
     }
     expect(CredentialProviderNameSchema.parse('grok')).toBe('grok');
     expect(CredentialProviderNameSchema.parse('groq')).toBe('groq');

@@ -12,6 +12,7 @@ import {
   type HarnessKind,
   type ResolvedLaunchConfig,
   type SpaceCredentialPort,
+  isDirectApiProvider,
 } from '@tm8/execution';
 import { storedLaunchModel, type ChatCredentialProvider, type LaunchModelCatalogEntry } from '@tm8/contract';
 import { join } from 'node:path';
@@ -55,7 +56,10 @@ export function chatCredentialRoute(input: { model: string; agentTool: string })
     throw new SpawnError('The selected model and chat harness are not an admitted combination', 'invalid_input');
   }
   return {
-    model: entry.model, agentTool: entry.agentTool, harness,
+    // A model sold by its own provider's API key (xAI's Grok, Moonshot's Kimi)
+    // is called on that provider's API directly, never through another
+    // vendor's coding CLI. Credentials still resolve by the catalog's tool.
+    model: entry.model, agentTool: entry.agentTool, harness: isDirectApiProvider(entry.provider) ? 'api' : harness,
     nativeProvider: native, policyProvider: native,
     inferenceProvider: apiKeyBackendForModel(entry.agentTool, entry.model) ?? native,
     catalogProvider: entry.provider,

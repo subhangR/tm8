@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { CollabError, type McpSelection } from '@tm8/contract';
 import {
-  ANTIGRAVITY_BINARY, HarnessRegistry, codexApiKeyProviderConfig, connectorBridgeConfig, generalBrowserSurface,
+  ANTIGRAVITY_BINARY, DIRECT_API_KEY_ENV, HarnessRegistry, apiKeyBackendKeyVar, codexApiKeyProviderConfig,
+  isApiKeyCredentialProvider, connectorBridgeConfig, generalBrowserSurface,
   type GeneralBrowserSurfaceInput,
   type GenerationFence, type HarnessTarget, type Json, type LaunchMaterial,
   type McpDescriptor, type PreparedLaunch,
@@ -145,7 +146,11 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       const modelMaterial = await credential.materialize();
       const codexSettings = chatCodexMcpSettings([]) as Record<string, Json>;
       const provider = route.inferenceProvider;
-      if (provider === 'grok' || provider === 'groq') {
+      if (route.harness === 'api') {
+        if (!isApiKeyCredentialProvider(provider) || !modelMaterial.env[apiKeyBackendKeyVar(provider)]) {
+          throw new Error('Direct provider key unavailable');
+        }
+      } else if (provider === 'grok' || provider === 'groq') {
         const config = codexApiKeyProviderConfig(provider);
         if (!modelMaterial.env[config.env_key]) throw new Error(`${config.name} route unavailable`);
         codexSettings.model_providers = { [provider]: config };
@@ -237,8 +242,11 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
         runtimeGrantId: minted.sessionId, capabilityPlanId,
         async materialize(): Promise<LaunchMaterial> {
           await revalidate();
-          const currentMaterial = await credential.materialize();
+          const resolvedMaterial = await credential.materialize();
           await revalidate();
+          const currentMaterial = route.harness === 'api'
+            ? { ...resolvedMaterial, env: directApiEnv(resolvedMaterial.env, route.inferenceProvider) }
+            : resolvedMaterial;
           return {
             harness: route.harness,
             command: options.commands?.[route.harness] ?? (route.harness === 'antigravity' ? ANTIGRAVITY_BINARY : route.harness === 'deepseek' ? 'dsh' : route.harness),
@@ -269,4 +277,22 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       throw Object.assign(new CollabError('forbidden', 'Chat launch could not be prepared'), { cause });
     }
   };
+}
+
+/**
+ * The direct runner's environment: the chat env with every vendor-CLI routing
+ * variable removed and the member's key under one neutral name. A Kimi chat so
+ * never carries `ANTHROPIC_*` and a Grok chat never carries `OPENAI_*`.
+ */
+export function directApiEnv(env: Readonly<Record<string, string>>, provider: string): Record<string, string> {
+  if (!isApiKeyCredentialProvider(provider)) throw new Error('Direct provider key unavailable');
+  const key = env[apiKeyBackendKeyVar(provider)];
+  if (!key) throw new Error('Direct provider key unavailable');
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (/^(ANTHROPIC|OPENAI|XAI|MOONSHOT|GROQ|DEEPSEEK)_/.test(name) || name === 'CLAUDE_CODE_OAUTH_TOKEN') continue;
+    out[name] = value;
+  }
+  out[DIRECT_API_KEY_ENV] = key;
+  return out;
 }

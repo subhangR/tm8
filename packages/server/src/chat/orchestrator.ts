@@ -894,8 +894,12 @@ export class ChatOrchestrator {
           // reached a harness-run chat.
           const about=await this.readAbout(turn);
           const team=await this.readTeam(turn);
-          // Only the Claude harness takes content blocks (imageInputs).
-          const delivered=await this.readAttachments(turn,turn.agentTool==='claude-code');
+          // Content blocks go to the runners that take them (imageInputs): Claude, and
+          // the direct provider runner. Route by runner, not tool: Kimi is filed under
+          // claude-code but runs on Moonshot's API.
+          let harness:string|null=null;
+          try { harness=chatCredentialRoute({model:turn.model,agentTool:turn.agentTool}).harness; } catch { /* launch refuses it below */ }
+          const delivered=await this.readAttachments(turn,harness==='claude'||harness==='api');
           const prompt=promptFor(turn,about,team,delivered);
           await executeFencedTurn({db:this.options.db,registry:this.options.registry,
             ...(this.options.leaseDb ? {leaseDb:this.options.leaseDb} : {}),claimedAt,
