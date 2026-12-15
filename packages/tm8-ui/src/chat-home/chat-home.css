@@ -3316,11 +3316,11 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 }
 .tch-jev .jev-panel__title { font: 600 14px/1.35 var(--pn-ui); }
 .tch-jev .jev-cost--run { order: 5; flex-basis: 100%; }
-.tch-jev .jev-panel__note { padding-block: 10px; color: var(--pn-ink-2); font-size: 12px; }
+.tch-jev .jev-panel__note { padding-block: 10px; color: var(--pn-ink-2); font-size: var(--pn-fs-label); }
 .tch-jev .jev-panel__section { padding: 10px 0; border-top: 1px solid var(--pn-line-2); gap: 5px; }
 .tch-jev .jev-panel__eyebrow { font: 600 13px/1.35 var(--pn-ui); text-transform: none; color: var(--pn-ink); letter-spacing: normal; }
-.tch-jev .jev-panel__value, .tch-jev .jev-prow__title { font-size: 12.5px; white-space: normal; overflow-wrap: anywhere; }
-.tch-jev .jev-panel .jev-cost, .tch-jev .jev-panel .jev-mark { font-size: 10px; white-space: normal; }
+.tch-jev .jev-panel__value, .tch-jev .jev-prow__title { font-size: var(--pn-fs-mono); white-space: normal; overflow-wrap: anywhere; }
+.tch-jev .jev-panel .jev-cost, .tch-jev .jev-panel .jev-mark { font-size: var(--pn-fs-fine); white-space: normal; }
 .tch-jev .jev-panel button {
   font: 500 12px/1.3 var(--pn-ui);
   min-height: 30px;
