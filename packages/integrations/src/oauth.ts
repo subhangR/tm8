@@ -319,10 +319,15 @@ export async function discoverOAuth(input: OAuthDiscoveryInput): Promise<Metadat
 
 export class McpOAuth<Claims extends OAuthIdentity = OAuthIdentity> {
   constructor(
-    private readonly callbackUrl: string,
+    /** A function when the node's address is known only once it listens (desktop binds port 0). */
+    private readonly callbackSource: string | (() => string),
     private readonly pending: McpOAuthPendingStore<Claims>,
     private readonly keys: KeyProvider,
   ) {}
+
+  private get callbackUrl(): string {
+    return typeof this.callbackSource === 'function' ? this.callbackSource() : this.callbackSource;
+  }
 
   async begin(claims: Claims, input: {
     spaceId: string;

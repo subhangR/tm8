@@ -38,7 +38,8 @@ export interface ToolLaunchRequest {
 export interface ToolSessionLauncherOptions {
   pty: PtyHostService;
   dataDir: string;
-  baseUrl: string;
+  /** A function when the address is known only once the node listens (desktop binds port 0). */
+  baseUrl: string | (() => string);
   env?: NodeJS.ProcessEnv;
   logger?: Logger;
   pollMs?: number;
@@ -150,7 +151,7 @@ export class ToolSessionLauncher {
     await writeFile(sourceFile, request.definition.source, { mode: 0o600 });
     await writeFile(join(runDir, 'run'), toolWrapper(request, runDir, shell, request.inputs.secretEnvKeys), { mode: 0o700 });
     const env = {
-      ...composeShellEnv({ shell: '/bin/bash', parentEnv: this.options.env ?? process.env, baseUrl: this.options.baseUrl }),
+      ...composeShellEnv({ shell: '/bin/bash', parentEnv: this.options.env ?? process.env, baseUrl: typeof this.options.baseUrl === 'function' ? this.options.baseUrl() : this.options.baseUrl }),
       ...request.inputs.env,
       TM8_TOOL: request.definition.name, TM8_TOOL_SESSION: request.sessionId, TM8_RUN_DIR: runDir,
       TM8_SESSION_ID: request.sessionId, TM8_CREDENTIALS_MODE: 'off',

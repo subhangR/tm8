@@ -17,7 +17,7 @@ import { openSecret, sealSecret } from '../credentials/secret-box.js';
 import { randomUUID } from 'node:crypto';
 
 export interface ToolRuntimeOptions {
-  db: Db; pty: PtyHostService; spawnService: SpawnService; dataDir: string; baseUrl: string; nodeId: string;
+  db: Db; pty: PtyHostService; spawnService: SpawnService; dataDir: string; baseUrl: string | (() => string); nodeId: string;
 }
 export function toolTokenScope(access: 'read' | 'write', invokerScope: 'read' | 'write' | undefined): 'read' | 'write' {
   return access === 'read' || invokerScope === 'read' ? 'read' : 'write';

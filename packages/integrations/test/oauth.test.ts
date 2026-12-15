@@ -49,3 +49,30 @@ it('standalone OAuth seals owner-bound one-time state, exchanges with PKCE, refr
     expect(await revokeOAuth(result.secret, true)).toBe(true);
   } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
 });
+
+it('reads a callback given as a function on every begin, so a node that learns its port late registers the real one', async () => {
+  let origin = '';
+  const registered: string[] = [];
+  const server = createServer(async (request, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    if (request.url === '/register') registered.push(JSON.parse(Buffer.concat(chunks).toString()).redirect_uris[0]);
+    response.setHeader('content-type', 'application/json');
+    const metadata = { issuer: origin, authorization_endpoint: origin + '/authorize', token_endpoint: origin + '/token', registration_endpoint: origin + '/register', code_challenge_methods_supported: ['S256'] };
+    response.end(JSON.stringify(request.url?.startsWith('/.well-known/') ? metadata : { client_id: 'owned-client' }));
+  });
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const address = server.address(); if (!address || typeof address === 'string') throw new Error('No address');
+  origin = `http://127.0.0.1:${address.port}`;
+  let nodeOrigin = 'http://127.0.0.1:0';
+  const oauth = new McpOAuth(() => `${nodeOrigin}/mcp/oauth/callback`, {
+    async insert(_claims: OAuthIdentity, row: McpOAuthPendingRow) { return row.expiresAt.toISOString(); },
+    async take() { return null; },
+  }, { activeKeyId: 'test:key', keyFor: async () => randomBytes(32) });
+  try {
+    nodeOrigin = 'http://127.0.0.1:63812';
+    const begun = await oauth.begin({ identityId: 'alice' }, { spaceId: 'tenant', serverId: 'provider', resource: origin + '/mcp', issuer: origin, label: 'Work', allowPrivateNetwork: true });
+    expect(new URL(begun.authorizationUrl).searchParams.get('redirect_uri')).toBe('http://127.0.0.1:63812/mcp/oauth/callback');
+    expect(registered).toEqual(['http://127.0.0.1:63812/mcp/oauth/callback']);
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())); }
+});

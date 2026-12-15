@@ -294,6 +294,11 @@ export interface BootstrappedServer {
 
 export async function bootstrap(opts: BootstrapOptions = {}): Promise<BootstrappedServer> {
   const config = opts.config ?? loadConfig();
+  // The address agents and OAuth providers come back to. Desktop binds port 0, so
+  // `config.port` stays 0 and only the listening socket knows the real port: read
+  // it per use, after `server.listen()` below has filled `listeningOrigin` in.
+  let listeningOrigin: string | undefined;
+  const nodeOrigin = (): string => config.publicOrigin ?? listeningOrigin ?? `http://${config.host}:${config.port}`;
   const registry = opts.registry ?? new HandlerRegistry();
 
   /**
@@ -630,7 +635,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     const serviceKeys = new DbServiceKeyStore({ db, dataDir });
     const spaceServiceKeys = new DbSpaceCredentialStore({ db, dataDir });
     tools = execution ? new ToolRuntime({ db, pty: execution.pty, spawnService: execution.spawnService, dataDir,
-      baseUrl: config.publicOrigin ?? `http://${config.host}:${config.port}`, nodeId }) : undefined;
+      baseUrl: nodeOrigin, nodeId }) : undefined;
     if (tools && owner) {
       const o = await owner();
       await tools.reconcile({ identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId: 'tool-startup-reconcile' });
@@ -666,7 +671,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       ...(loopExecutor ? { loops: { executor: loopExecutor } } : {}),
       mcp: {
         dataDir,
-        callbackUrl: `${config.publicOrigin ?? `http://${config.host}:${config.port}`}/mcp/oauth/callback`,
+        callbackUrl: () => `${nodeOrigin()}/mcp/oauth/callback`,
         definition: (claims, serverId) => db.tx(claims, q => loadMcpServer(q, serverId)),
         google: opts.googleConnectors ?? {
           client: () => {
@@ -1197,6 +1202,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     void chatLeaseDb?.end().catch(() => undefined);
   });
   const { url } = await server.listen();
+  listeningOrigin = new URL(url).origin;
 
   // Bridges (§2.5): the hub starts pushing once a runtime connects; with a
   // token file configured, the node mints the runtime's bridge_runtime session

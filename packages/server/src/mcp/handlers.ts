@@ -27,7 +27,7 @@ import { FirstPartyRefused, type FirstPartyOAuthHost } from './first-party/host.
 import { createMcpEndpointRoute, type McpEndpointRoute } from './endpoint.js';
 
 export interface McpRuntimeHandlerOptions {
- dataDir:string; callbackUrl:string;
+ dataDir:string; callbackUrl:string|(()=>string);
  /** Reads a preregistered OAuth client secret by its declared variable name. Defaults to process.env. */
  clientSecret?:(envName:string)=>string|undefined;
  definition(claims:DbClaims,serverId:string):Promise<McpServerView & {securityRevision?:number}>;
