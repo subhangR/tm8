@@ -1088,8 +1088,26 @@ function failure(error: unknown): McpToolResult {
   };
 }
 
+/**
+ * What an agent should do after a refusal it cannot fix itself. An untrusted
+ * project is a person's decision: without this line an agent read only
+ * "requires explicit confirmation", did not know who confirms or where, and
+ * improvised around the gate (shell containers, ad hoc tools) instead of
+ * asking.
+ */
+export function nextStepFor(details: unknown): string | null {
+  if (!details || typeof details !== 'object') return null;
+  const { trust, projectId } = details as { trust?: unknown; projectId?: unknown };
+  if (trust !== 'untrusted') return null;
+  return `The project${typeof projectId === 'string' ? ` ${projectId}` : ''} is untrusted, and only a person can allow agents to run there. `
+    + 'Stop and tell the person: open the project (Projects list) and choose "Trust this project", or reply that this one run may go ahead. '
+    + 'Retry after they trust it; pass confirmUntrusted: true only when the person has confirmed this run in the conversation. '
+    + 'Do not work around the refusal with containers, tools or other runners.';
+}
+
 function errorValue(error: unknown): Record<string, unknown> {
   if (error instanceof CatalogHttpError) {
+    const next = nextStepFor(error.details);
     return {
       schemaVersion: 'tm8.mcp.error.v1',
       error: {
@@ -1097,6 +1115,7 @@ function errorValue(error: unknown): Record<string, unknown> {
         message: error.message,
         retryable: error.retryable,
         ...(error.details === undefined ? {} : { details: error.details }),
+        ...(next ? { nextStep: next } : {}),
       },
     };
   }
