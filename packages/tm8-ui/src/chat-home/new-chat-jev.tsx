@@ -128,7 +128,7 @@ const NOTHING_LOADED: LaunchSelectionDefaults = {
 
 export const CHAT_JEV_TITLE =
   'Jev’s recommendations for this chat: model, mode, teammate, skills and context. Nothing changes until you apply it.';
-export const CHAT_JEV_NOTE = 'Nothing changes until you apply it. What you apply goes out when you send the first message.';
+export const CHAT_JEV_NOTE = 'Only applied picks go with your first message.';
 
 export interface NewChatJevArgs {
   port?: ChatJevPort | undefined;
@@ -345,6 +345,7 @@ export function useNewChatJev(args: NewChatJevArgs): NewChatJev {
   const label = suggestion ? modelLabel(suggestion, catalog) : '';
   const entry = port ? (
     <JevEntryPoint
+      floating
       jev={source}
       modelLabel={label}
       title={CHAT_JEV_TITLE}

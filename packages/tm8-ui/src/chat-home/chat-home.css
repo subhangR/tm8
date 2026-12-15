@@ -3281,15 +3281,76 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
 /* The panel states what asking cost; the foot chip stays short. */
 .tch-jev .jev-entry__button > .jev-cost { display: none; }
 .tch-jev .jev-entry__pop {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 6px);
+  position: fixed;
+  inset: auto;
   z-index: 30;
-  width: min(520px, calc(100vw - 32px));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--pn-ink);
+  overflow: visible;
   box-shadow: var(--pn-shadow-pop, 0 8px 28px rgba(0, 0, 0, 0.18));
-  border-radius: 12px;
+  border-radius: 14px;
+  container-type: inline-size;
 }
-.tch-jev .jev-panel { max-height: min(60vh, 520px); }
+.tch-jev .jev-panel {
+  display: block;
+  max-height: var(--jev-height, 45dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 80px 12px;
+  padding: 0 14px 12px;
+  font: 400 13px/1.45 var(--pn-ui);
+  overflow-wrap: anywhere;
+  border-radius: inherit;
+}
+.tch-jev .jev-panel__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 14px;
+  margin: 0 -14px;
+  background: var(--pn-card);
+  border-bottom: 1px solid var(--pn-line-2);
+}
+.tch-jev .jev-panel__title { font: 600 14px/1.35 var(--pn-ui); }
+.tch-jev .jev-cost--run { order: 5; flex-basis: 100%; }
+.tch-jev .jev-panel__note { padding-block: 10px; color: var(--pn-ink-2); font-size: 12px; }
+.tch-jev .jev-panel__section { padding: 10px 0; border-top: 1px solid var(--pn-line-2); gap: 5px; }
+.tch-jev .jev-panel__eyebrow { font: 600 13px/1.35 var(--pn-ui); text-transform: none; color: var(--pn-ink); letter-spacing: normal; }
+.tch-jev .jev-panel__value, .tch-jev .jev-prow__title { font-size: 12.5px; white-space: normal; overflow-wrap: anywhere; }
+.tch-jev .jev-panel .jev-cost, .tch-jev .jev-panel .jev-mark { font-size: 10px; white-space: normal; }
+.tch-jev .jev-panel button {
+  font: 500 12px/1.3 var(--pn-ui);
+  min-height: 30px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  text-decoration: none;
+  white-space: normal;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.tch-jev .jev-panel .jev-apply { color: var(--pn-ink); border: 1px solid var(--pn-line); background: var(--pn-card); }
+.tch-jev .jev-panel .jev-link { color: var(--pn-ink-2); }
+.tch-jev .jev-panel button:hover, .tch-jev .jev-review summary:hover { background: var(--pn-hover); }
+.tch-jev .jev-panel__head .jev-apply { background: var(--pn-ink); color: var(--pn-paper); }
+.tch-jev .jev-review summary { cursor: pointer; color: var(--pn-ink-2); font: 500 12px/1.45 var(--pn-ui); padding-block: 5px; }
+.tch-jev .jev-review .jev-prow { padding: 9px 8px; gap: 5px; }
+.tch-jev .jev-review .jev-prow + .jev-prow { border-top: 1px solid var(--pn-line-2); }
+.tch-jev .jev-panel :is(button, summary):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+@container (max-width: 380px) {
+  .tch-jev .jev-panel__title { flex: 1 0 100%; }
+  .tch-jev .jev-panel__head .jev-panel__spacer { display: none; }
+  .tch-jev .jev-panel__section-head .jev-cost { order: 5; flex-basis: 100%; }
+  .tch-jev .jev-panel { scroll-padding-top: 132px; }
+}
+@media (pointer: coarse) {
+  .tch-jev .jev-panel button, .tch-jev .jev-review summary { min-height: 40px; }
+}
+.tch-jev .jev-entry__pop[data-short="true"] .jev-panel__head { position: static; }
+.tch-jev .jev-panel { scrollbar-gutter: stable; scrollbar-width: thin; }
+.tch-jev .jev-entry__pop[data-short="true"] .jev-panel { scroll-padding-top: 8px; }
 
 /* What Apply put in the first message: removable, above the field. */
 .tch-jev-refs { display: flex; flex-wrap: wrap; gap: 4px 6px; padding: 2px 0; min-width: 0; }

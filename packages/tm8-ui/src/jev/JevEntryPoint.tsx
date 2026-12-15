@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { LAUNCH_SUGGEST_GROUPS } from '@tm8/contract';
 
 import { openJevKeySettings } from './credentials-link';
@@ -66,7 +66,7 @@ export function entryBadge(jev: JevPanelSource): string {
  * launch config stays reachable. Opening moves focus to the panel's heading;
  * Escape or Close puts it back on the button.
  */
-export function JevEntryPoint({ jev, modelLabel, open: controlledOpen, onOpenChange, defaultOpen = false, title, panelNote, panelExtra }: {
+export function JevEntryPoint({ jev, modelLabel, open: controlledOpen, onOpenChange, defaultOpen = false, floating = false, title, panelNote, panelExtra }: {
   /** `useJevSuggestions(...)` with the surface's `host`: every Apply goes through it, so the ledger knows. */
   jev: JevPanelSource;
   /** The catalog's words for Jev's model (`modelLabel(suggestion, catalog)`). */
@@ -75,6 +75,8 @@ export function JevEntryPoint({ jev, modelLabel, open: controlledOpen, onOpenCha
   open?: boolean;
   onOpenChange?(open: boolean): void;
   defaultOpen?: boolean;
+  /** Chat floats above its composer. Launch sheets keep their inline panel. */
+  floating?: boolean;
   /** The button's tooltip when Jev can be asked. Default `ENTRY_TITLE`. */
   title?: string;
   /** Pass-through to `JevPanel`'s `note` and `extra`. */
@@ -95,12 +97,78 @@ export function JevEntryPoint({ jev, modelLabel, open: controlledOpen, onOpenCha
     onOpenChange?.(next);
   };
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const trigger = buttonRef.current;
+    if (!open || !floating || !panel || !trigger) return;
+    // The top layer avoids clipping by the composer's scroll and stacking contexts.
+    panel.showPopover?.();
+    const viewport = window.visualViewport;
+    const pane = trigger.closest('.tch-conversation');
+    const composer = trigger.closest('.tch-composer-wrap');
+    const place = () => {
+      const anchor = trigger.getBoundingClientRect();
+      const bounds = pane?.getBoundingClientRect();
+      // Client rects are already scaled by the desktop shell's CSS zoom.
+      const zoom = (trigger as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom
+        ?? (trigger.offsetWidth ? anchor.width / trigger.offsetWidth : 1);
+      const px = (value: number) => value / zoom + 'px';
+      const left = viewport?.offsetLeft ?? 0;
+      const top = viewport?.offsetTop ?? 0;
+      const right = left + (viewport?.width ?? window.innerWidth);
+      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const start = Math.max(left, bounds?.left ?? left) + 10;
+      const end = Math.min(right, bounds?.right ?? right) - 10;
+      const ceiling = Math.max(top, bounds?.top ?? top) + 10;
+      // In a short split pane the composer can extend below its flex parent.
+      const floor = Math.min(bottom, Math.max(anchor.bottom, bounds?.bottom ?? bottom)) - 10;
+      const width = Math.min(440, Math.max(0, end - start));
+      const above = anchor.top - ceiling - 8;
+      const below = floor - anchor.bottom - 8;
+      const available = floor - ceiling;
+      const room = Math.max(above, below);
+      const height = Math.min(396, Math.max(210, (bottom - top) * .48));
+      // Keep the trigger accessible whenever there is room on either side.
+      const sheet = room < 180;
+      panel.style.width = px(width);
+      panel.style.left = px(Math.max(start, Math.min(anchor.right - width, end - width)));
+      const maxHeight = Math.max(0, Math.min(available, sheet ? 320 : Math.min(room, height)));
+      panel.style.setProperty('--jev-height', px(maxHeight));
+      panel.dataset.short = String(maxHeight < 195);
+      panel.style.top = px(sheet ? ceiling : above >= below
+        ? Math.min(anchor.top - 8, floor) : Math.max(anchor.bottom + 8, ceiling));
+      panel.style.transform = !sheet && above >= below ? 'translateY(-100%)' : 'none';
+    };
+    place();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place);
+    for (const node of [trigger, pane, composer]) if (node) observer?.observe(node);
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !panel.contains(event.target) && !trigger.contains(event.target)) {
+        if (controlledOpen === undefined) setOwnOpen(false);
+        onOpenChange?.(false);
+      }
+    };
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('resize', place);
+    viewport?.addEventListener('resize', place);
+    viewport?.addEventListener('scroll', place);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('resize', place);
+      viewport?.removeEventListener('resize', place);
+      viewport?.removeEventListener('scroll', place);
+      if (panel.isConnected) panel.hidePopover?.();
+    };
+  }, [open, floating, controlledOpen, onOpenChange]);
+
   useEffect(() => {
     if (open && focusOnOpen.current) {
       focusOnOpen.current = false;
-      headingRef.current?.focus();
+      headingRef.current?.focus({ preventScroll: floating });
     }
-  }, [open]);
+  }, [open, floating]);
 
   const close = () => {
     setOpen(false);
@@ -151,6 +219,8 @@ export function JevEntryPoint({ jev, modelLabel, open: controlledOpen, onOpenCha
       {open ? (
         <div
           className="jev-entry__pop"
+          ref={panelRef}
+          popover={floating ? 'manual' : undefined}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.stopPropagation();
@@ -161,6 +231,7 @@ export function JevEntryPoint({ jev, modelLabel, open: controlledOpen, onOpenCha
         >
           <JevPanel
             ref={headingRef}
+            compact={floating}
             id={panelId}
             jev={jev}
             modelLabel={modelLabel}
