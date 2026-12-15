@@ -3,12 +3,12 @@ import { unzip, type Unzipped } from 'fflate';
 type Paragraph = { text: string; heading: boolean; bullet: boolean };
 export type OfficePreview =
   | { kind: 'word'; paragraphs: Paragraph[] }
-  | { kind: 'slides'; pages: string[][] }
+  | { kind: 'slides'; pages: string[][]; layouts?: (SlideLayout | null)[] }
   | { kind: 'sheets'; sheets: { name: string; rows: string[][] }[] };
 
 // Read only the text and grid parts. No embedded objects, fonts, macros,
 // linked resources or formulas are executed or sent to a hosted viewer.
-const visibleXml = /^(word\/document|ppt\/slides\/slide\d+|xl\/(workbook|sharedStrings|worksheets\/sheet\d+))\.xml$/;
+const visibleXml = /^(word\/document|ppt\/presentation|ppt\/slides\/slide\d+|xl\/(workbook|sharedStrings|worksheets\/sheet\d+))\.xml$/;
 function unpack(bytes: Uint8Array, signal: AbortSignal) {
   return new Promise<Unzipped>((resolve, reject) => {
     let remaining = 8 * 1024 * 1024;
@@ -64,6 +64,52 @@ function readRow(row: Element, strings: string[]) {
   return values;
 }
 
+// A small, inert subset of DrawingML for editable decks. Never inject XML,
+// load relationships, or copy arbitrary style values from the document.
+export type SlideLayout = {
+  background: string;
+  shapes: Array<{
+    x: number; y: number; width: number; height: number;
+    fill?: string | undefined; circle: boolean; text: string;
+    size: number; bold: boolean; center: boolean; right: boolean;
+    color?: string | undefined; anchor?: string | null | undefined;
+  }>;
+};
+function slideLayout(doc: Document): SlideLayout | null {
+  const color = (node?: Element) => {
+    const hex = node && all(node, 'srgbClr')[0]?.getAttribute('val');
+    return hex && /^[\da-f]{6}$/i.test(hex) ? '#' + hex : undefined;
+  };
+  const background = color(all(doc, 'bg')[0]);
+  const shapes = all(doc, 'sp');
+  if (!background || !shapes.length || shapes.length > 180 ||
+    ['pic', 'graphicFrame', 'grpSp', 'cxnSp'].some(kind => all(doc, kind).length)) return null;
+  const layout: SlideLayout = { background, shapes: [] };
+  for (const shape of shapes) {
+    const props = all(shape, 'spPr')[0];
+    if (!props) return null;
+    const off = all(props, 'off')[0], ext = all(props, 'ext')[0];
+    const geom = all(props, 'prstGeom')[0]?.getAttribute('prst');
+    if (!off || !ext || (geom !== 'rect' && geom !== 'ellipse')) return null;
+    // Wide PowerPoint canvas in English Metric Units.
+    const x = Number(off.getAttribute('x')) / 121920;
+    const y = Number(off.getAttribute('y')) / 68580;
+    const width = Number(ext.getAttribute('cx')) / 121920;
+    const height = Number(ext.getAttribute('cy')) / 68580;
+    if (!(x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 100.1 && y + height <= 100.1)) return null;
+    const value = all(shape, 'p').map(text).join('\n');
+    const run = all(shape, 'rPr')[0];
+    const size = Number(run?.getAttribute('sz')) / 960;
+    const align = all(shape, 'pPr')[0]?.getAttribute('algn');
+    const foreground = color(run);
+    if (value && (!foreground || !(size > 0 && size <= 16))) return null;
+    layout.shapes.push({ x, y, width, height, text: value, fill: color(props),
+      color: foreground, size, bold: run?.getAttribute('b') === '1', circle: geom === 'ellipse',
+      center: align === 'ctr', right: align === 'r', anchor: all(shape, 'bodyPr')[0]?.getAttribute('anchor') });
+  }
+  return layout;
+}
+
 export async function readOffice(bytes: Uint8Array, signal: AbortSignal): Promise<OfficePreview> {
   const files = await unpack(bytes, signal);
   signal.throwIfAborted();
@@ -79,14 +125,20 @@ export async function readOffice(bytes: Uint8Array, signal: AbortSignal): Promis
     .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   const slides = ordered('ppt/slides/');
   if (slides.length) {
+    const presentation = files['ppt/presentation.xml'];
+    const dimensions = presentation && all(xml(presentation), 'sldSz')[0];
+    const wide = dimensions?.getAttribute('cx') === '12192000' && dimensions.getAttribute('cy') === '6858000';
+    const layouts: (SlideLayout | null)[] = [];
     const pages = slides.map(path => {
       const doc = xml(files[path]);
+      layouts.push(wide ? slideLayout(doc) : null);
       for (const shape of all(doc, 'sp')) {
-        if (all(shape, 'cNvPr')[0]?.getAttribute('name') === 'Slide number') shape.remove();
+        const name = all(shape, 'cNvPr')[0]?.getAttribute('name');
+        if (name === 'Slide number' || name === 'Point number') shape.remove();
       }
       return all(doc, 'p').map(text).filter(Boolean);
     });
-    if (pages.some(page => page.length)) return { kind: 'slides', pages };
+    if (pages.some(page => page.length)) return { kind: 'slides', pages, ...(layouts.some(Boolean) ? { layouts } : {}) };
   }
   if (files['xl/workbook.xml']) {
     const strings = files['xl/sharedStrings.xml'] ? all(xml(files['xl/sharedStrings.xml']), 'si').map(text) : [];

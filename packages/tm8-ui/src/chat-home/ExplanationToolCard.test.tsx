@@ -189,3 +189,11 @@ describe('Explain-mode presentation tools', () => {
     expect(live.getByText('Resolving the file preview…')).toBeTruthy();
   });
 });
+
+it('makes the presentation cover the open action and keeps direct download', () => {
+  const result = { tool: 'file_create', name: 'team-overview.pptx', fileEntityId: FILE_ID,
+    mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', sizeBytes: 500 };
+  const view = render(<TurnParts parts={toolParts('tm8.file_create', {}, result)} assetHref={() => '/deck'} />);
+  expect(view.getByRole('button', { name: 'Open team-overview.pptx' }).textContent).toContain('team overview');
+  expect(view.getByRole('link', { name: 'Download team-overview.pptx' }).getAttribute('href')).toBe('/deck');
+});

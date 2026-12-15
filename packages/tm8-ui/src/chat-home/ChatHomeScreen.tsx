@@ -1365,6 +1365,51 @@ export function ChatHomeScreen({
     [loadDetail, port, refreshThreads],
   );
 
+  // A single lost done need not cause a socket reconnect. Silence triggers a
+  // check, never a timeout verdict. Refresh the list first because readThread
+  // uses its cached turn state, including queued turns without a placeholder.
+  useEffect(() => {
+    if (phase !== 'streaming' || !selectedRootId || turnClock?.stopping) return;
+    const rootId = selectedRootId;
+    let disposed = false;
+    let checking = false;
+    const check = async () => {
+      if (checking || document.hidden) return;
+      checking = true;
+      const seq = frameSeqRef.current;
+      const stale = () => disposed || activeRootRef.current !== rootId ||
+        seq !== frameSeqRef.current || stoppedRootRef.current === rootId;
+      try {
+        const list = await port.listThreads(spaceId);
+        const row = list.find(item => item.rootId === rootId);
+        if (stale() || !row || row.state === 'streaming') return;
+        const next = await port.readThread(rootId);
+        if (stale() || next.summary.state === 'streaming' || next.turns.some(t => t.turnInFlight)) return;
+        liveTurnsRef.current.clear();
+        expectingRootRef.current = null;
+        preTurnIdsRef.current = null;
+        recentFramesRef.current = [];
+        setThreads(current => current.map(item => item.rootId === rootId ? row : item));
+        setDetail(current => reconcileDetails(current, next));
+        setPhase(phaseForThreadState(next.summary.state));
+        const id = turnClock?.messageId;
+        const error = id ? turnFailureOf(id, [], next) : null;
+        setTurnClock(error && turnClock ? { ...turnClock, error, endedAt: Date.now() } : null);
+      } catch {
+        // Offline or transient read failure. Leave the live turn intact and retry.
+      } finally {
+        checking = false;
+      }
+    };
+    const timer = window.setInterval(check, 15000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [phase, selectedRootId, turnClock, port, spaceId]);
+
   // Live context readings, per chat: a frame for one chat must never draw on
   // another's header, and a chat switched away from and back keeps the newest
   // reading this screen saw rather than the older one its list row carried.

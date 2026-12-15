@@ -217,3 +217,36 @@ describe('CONTAINER_GUIDES ride the closed catalog, adding no row', () => {
     expect(MCP_MAPPED_OPERATIONS).not.toContain('containers.proxy');
   });
 });
+
+it('passes Python source as one argument to an authorized container', async () => {
+  const transport = new ContainerTransport();
+  const router = new Tm8ToolRouter(transport, { spaceId: SPACE });
+  const code = 'print("a b")\nprint(4 * 5)';
+  transport.result = { exitCode: 0, stdout: 'a b\n20\n' };
+  const result = await router.call('python_run', { containerId: CTR, code, timeoutMs: 2500 });
+  expect(transport.calls.at(-1)?.options.body).toMatchObject({ argv: ['python3', '-c', code], timeoutMs: 2500 });
+  expect(result.structuredContent).toMatchObject({ tool: 'python_run', exitCode: 0, stdout: 'a b\n20\n' });
+  transport.result = { exitCode: 1, stderr: 'Python error' };
+  expect((await router.call('python_run', { containerId: CTR, code })).isError).toBe(true);
+  transport.kind = 'task';
+  expect((await router.call('python_run', { containerId: CTR, code })).isError).toBe(true);
+  expect(transport.calls.filter(call => call.operation === 'containers.run')).toHaveLength(2);
+});
+
+it('only loads a skill from the space page and keeps source paths out of discovery', async () => {
+  const router = new Tm8ToolRouter({
+    async invoke(operation, options) {
+      if (operation === 'skills.show') return { title: 'Slides', content: { content: 'Design tips' } };
+      expect(operation).toBe('skills.list');
+      expect(options?.params).toEqual({ spaceId: SPACE });
+      return { items: [
+        { id: 'slides', spaceId: SPACE, title: 'Slides', state: { sourcePath: 'private' } },
+        { id: 'other', spaceId: 'elsewhere', title: 'Secret' },
+      ], nextCursor: null };
+    },
+  }, { spaceId: SPACE });
+  const list = await router.call('skill_catalog', {});
+  expect(list.structuredContent.items).toEqual([{ id: 'slides', name: 'Slides' }]);
+  expect((await router.call('skill_catalog', { skillId: 'slides' })).structuredContent.content).toBe('Design tips');
+  expect((await router.call('skill_catalog', { skillId: 'other' })).isError).toBe(true);
+});

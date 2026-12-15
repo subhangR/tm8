@@ -246,3 +246,15 @@ describe('toolStepError — one line of reason, never a dump', () => {
     expect(toolStepError('x'.repeat(500))!.length).toBeLessThanOrEqual(120);
   });
 });
+
+it('recognizes common work across native and MCP tools without showing source', () => {
+  for (const [name, args] of [
+    ['Bash', { command: 'python3 -c "private"' }],
+    ['exec_command', { cmd: 'uv run python script.py --private' }],
+    ['mcp__tm8__python_run', { code: 'private' }],
+  ] as const) {
+    expect(describeToolStep(name, args)).toMatchObject({ active: 'Running Python', done: 'Ran Python', detail: null });
+  }
+  expect(describeToolStep('exec_command', { cmd: 'bun test' }).done).toBe('Ran tests');
+  expect(describeToolStep('tm8.file_create', { name: 'demo.pptx' }).detail).toBe('demo.pptx');
+});

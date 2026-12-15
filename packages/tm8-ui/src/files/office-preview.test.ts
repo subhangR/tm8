@@ -29,3 +29,16 @@ it('extracts Word headings as plain text and rejects document type declarations'
   })).resolves.toEqual({ kind: 'word', paragraphs: [{ heading: true, text: 'Q1 & Q2', bullet: false }] });
   await expect(read({ 'word/document.xml': '<!DOCTYPE test><test/>' })).rejects.toThrow('Unsupported XML');
 });
+
+it('preserves safe wide slide geometry and falls back to text for unsupported artwork', async () => {
+  const slide = '<sld><bg><srgbClr val="172943"/></bg><sp><spPr><off x="1219200" y="685800"/>' +
+    '<ext cx="6096000" cy="3429000"/><prstGeom prst="rect"/></spPr>' +
+    '<p><rPr sz="2400"><srgbClr val="FAF8F2"/></rPr><t>Launch brief</t></p></sp></sld>';
+  const file = await read({
+    'ppt/presentation.xml': '<presentation><sldSz cx="12192000" cy="6858000"/></presentation>',
+    'ppt/slides/slide1.xml': slide,
+    'ppt/slides/slide2.xml': slide.replace('172943', 'url(other)'),
+  });
+  expect(file).toMatchObject({ kind: 'slides', pages: [['Launch brief'], ['Launch brief']],
+    layouts: [{ shapes: [{ x: 10, y: 10, width: 50, height: 50, text: 'Launch brief' }] }, null] });
+});

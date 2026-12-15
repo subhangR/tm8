@@ -123,7 +123,7 @@ describe('R5 · no failure counts as recovered (signed off: "never")', () => {
         ]}
       />,
     );
-    expect(errlines(view.container)).toEqual([expect.stringContaining('Running a shell command failed: Exit code 1')]);
+    expect(errlines(view.container)).toEqual([expect.stringContaining('Running tests failed: Exit code 1')]);
     expect(view.getByTestId('chat-steps-head').textContent).toContain('· 1 failed');
   });
 });

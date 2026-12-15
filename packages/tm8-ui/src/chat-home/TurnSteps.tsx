@@ -153,6 +153,9 @@ function ActionLine({ line }: { line: Extract<StepLine, { kind: 'step' }> }) {
   return (
     <li className="tch-steps__line" data-testid="chat-step-line"
       data-state={line.state} data-count={line.count} value={position}>
+      <span className="tch-steps__index" aria-hidden>
+        {position}{members ? '–' + members[members.length - 1]!.position : ''}
+      </span>
       <span className="tch-steps__icon" aria-hidden>{ICON[line.state]}</span>
       <div className="tch-steps__action">
         {members ? (
@@ -184,6 +187,7 @@ function ThoughtLine({ text }: { text: string }) {
   const id = useId();
   return (
     <li className="tch-steps__line tch-steps__line--thought" data-testid="chat-step-thought">
+      <span className="tch-steps__index" aria-hidden />
       <span className="tch-steps__icon" aria-hidden>·</span>
       <span className="tch-steps__text">
         <button

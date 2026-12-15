@@ -3463,3 +3463,15 @@ button.tch-ledger-tree__row:focus-visible { outline: 2px solid var(--pn-brand); 
   }
   .cv2-root[data-shell='mobile'] .ri-card__foot > .tch-pick--model { flex-shrink: 0; }
 }
+
+.tch-explain:has(.chat-deck) { max-width: 620px; }
+.tch-asset:has(.chat-deck) { padding: 8px; }
+.chat-deck + .tch-asset__file { padding: 0 8px; margin-top: 6px; }
+.chat-deck + .tch-asset__file > a {
+  border: 1px solid var(--pn-line);
+  border-radius: var(--pn-r-sm);
+  padding: 9px 12px;
+  text-decoration: none;
+}
+.chat-deck + .tch-asset__file > a:hover { background: var(--pn-surface); }
+.tch-asset:has(.chat-deck) .tch-explain__caption { margin: 6px 8px; font-size: var(--pn-fs-sm); }

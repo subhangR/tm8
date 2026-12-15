@@ -163,7 +163,7 @@ describe('failures are shown, once, where they happened', () => {
     /* Before: an isError result on a plain call drew nothing at all. */
     const view = render(<TurnParts parts={failing()} />);
     const errline = view.getByTestId('chat-step-errline');
-    expect(errline.textContent).toContain('Running a shell command failed: Exit code 1');
+    expect(errline.textContent).toContain('Running tests failed: Exit code 1');
     // A later identical call succeeded (D13).
     expect(errline.textContent).toContain('The agent retried');
     expect(view.getByTestId('chat-steps-head').textContent).toContain('· 1 failed');
