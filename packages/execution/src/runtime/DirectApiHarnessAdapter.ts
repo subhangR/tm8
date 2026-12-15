@@ -9,7 +9,7 @@
  * and are executed here. Web search is the provider's own hosted tool.
  */
 import { composeChatEnv } from './chat-env.js';
-import { harnessFailure } from './HarnessRegistry.js';
+import { HarnessRuntimeError, harnessFailure } from './HarnessRegistry.js';
 import { HarnessSessionBase, validateLaunch } from './HarnessSessionBase.js';
 import { McpStdioClient } from './mcp-stdio-client.js';
 import {
@@ -91,6 +91,11 @@ class DirectApiSession extends HarnessSessionBase {
   private client!: DirectApiClient;
   private readonly servers: McpStdioClient[] = [];
   private readonly routes = new Map<string, { client: McpStdioClient; tool: string }>();
+  /** Started at open, listed at the first send: see `listTools`. */
+  private readonly started: { name: string; client: McpStdioClient }[] = [];
+  /** The client reads this array on every request, so filling it later reaches the model. */
+  private readonly functionTools: FunctionTool[] = [];
+  private listing: Promise<void> | null = null;
   private readonly revisions = new Map<string, number>();
   private thinking: { itemId: string; text: string } | null = null;
   private abort: AbortController | null = null;
@@ -112,28 +117,22 @@ class DirectApiSession extends HarnessSessionBase {
     // Tool servers get the chat environment without the provider key.
     const { [DIRECT_API_KEY_ENV]: _key, ...childEnv } = this.material.env;
     const baseEnv = { ...composeChatEnv(process.env), ...childEnv };
-    const tools: FunctionTool[] = [];
     for (const server of this.material.mcpServers) {
       if (!allowed.some(rule => rule.startsWith(`mcp__${server.name}__`))) continue;
       const client = new McpStdioClient(server, baseEnv);
       this.servers.push(client);
       try {
         await client.initialize();
-        for (const tool of await client.listTools()) {
-          const name = mcpFunctionName(server.name, tool.name);
-          if (!toolAllowed(allowed, name) || name.length > 64 || !/^[A-Za-z0-9_-]+$/.test(name)) continue;
-          this.routes.set(name, { client, tool: tool.name });
-          tools.push({ name, description: tool.description, parameters: tool.inputSchema });
-        }
       } catch {
         throw harnessFailure('spawn_failed', 'open', `The ${server.name} tool server could not start.`, 'retry_before_dispatch');
       }
+      this.started.push({ name: server.name, client });
     }
     const { target } = this.input.config;
     const baseUrl = this.options.baseUrlFor?.(this.provider);
     this.client = new DirectApiClient({
       provider: this.provider, apiKey: this.apiKey, model: target.model, reasoningEffort: target.reasoningEffort,
-      instructions: this.material.instructionText, tools,
+      instructions: this.material.instructionText, tools: this.functionTools,
       executeTool: (name, args, signal) => this.execute(name, args, signal),
       onEvent: event => this.update(event),
       ...(baseUrl ? { baseUrl } : {}),
@@ -158,6 +157,43 @@ class DirectApiSession extends HarnessSessionBase {
     };
   }
 
+  /**
+   * Asks every started tool server for its tools, once, at the first send.
+   *
+   * Not at open: a connector is reached through tm8's proxy with this chat's
+   * runtime bearer, and the server answers that bearer only once the turn is
+   * dispatched (`internal.identity_id()` holds a runtime to its live, dispatched
+   * generation). Listing at open was refused, and every chat with a connector
+   * failed before it started. The Claude and Codex runners list after dispatch
+   * too. A server that cannot start still fails at open: `initialize` above.
+   *
+   * A failed listing clears what it added, so the next turn tries again from nothing.
+   */
+  private listTools(): Promise<void> {
+    return this.listing ??= (async () => {
+      const allowed = this.material.allowedTools;
+      for (const { name: server, client } of this.started) {
+        let listed: Awaited<ReturnType<McpStdioClient['listTools']>>;
+        try {
+          listed = await client.listTools();
+        } catch {
+          throw harnessFailure('spawn_failed', 'stream', `The ${server} tool server did not list its tools.`, 'reconcile_before_retry');
+        }
+        for (const tool of listed) {
+          const name = mcpFunctionName(server, tool.name);
+          if (!toolAllowed(allowed, name) || name.length > 64 || !/^[A-Za-z0-9_-]+$/.test(name)) continue;
+          this.routes.set(name, { client, tool: tool.name });
+          this.functionTools.push({ name, description: tool.description, parameters: tool.inputSchema });
+        }
+      }
+    })().catch((error: unknown) => {
+      this.listing = null;
+      this.routes.clear();
+      this.functionTools.length = 0;
+      throw error;
+    });
+  }
+
   private async execute(name: string, args: unknown, signal: AbortSignal) {
     const route = this.routes.get(name);
     if (!route) return { text: `The tool ${name} is not available in this chat.`, isError: true };
@@ -180,7 +216,7 @@ class DirectApiSession extends HarnessSessionBase {
     const abort = new AbortController();
     this.abort = abort;
     const before = { ...this.client.usage };
-    void this.client.runTurn(text, abort.signal, images).then(outcome => {
+    void this.listTools().then(() => this.client.runTurn(text, abort.signal, images)).then(outcome => {
       if (!this.isActive(command.attempt)) return;
       this.reportUsage(command.attempt, before);
       this.terminal(outcome, 'provider_terminal');
@@ -191,7 +227,9 @@ class DirectApiSession extends HarnessSessionBase {
         : `${this.client.label} could not finish this turn.`;
       const code = error instanceof DirectApiError && (error.status === 401 || error.status === 403)
         ? 'credential_unavailable' : 'provider_error';
-      this.emit({ kind: 'failure', willRetry: false, failure: harnessFailure(code, 'stream', message, 'reconcile_before_retry').failure });
+      const failure = error instanceof HarnessRuntimeError ? error.failure
+        : harnessFailure(code, 'stream', message, 'reconcile_before_retry').failure;
+      this.emit({ kind: 'failure', willRetry: false, failure });
       this.terminal('failed', 'provider_terminal');
     }).finally(() => {
       if (this.abort === abort) this.abort = null;

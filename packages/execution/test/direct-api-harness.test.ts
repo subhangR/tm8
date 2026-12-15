@@ -195,6 +195,42 @@ describe('direct provider runner', () => {
     expect(record.events.find((e) => e.payload.kind === 'terminal')?.payload).toMatchObject({ outcome: 'interrupted' });
   });
 
+  it('starts tool servers at open but lists their tools at the first send, after dispatch, and only once', async () => {
+    // A connector answers a chat runtime only after dispatch, so listing at
+    // open failed every chat that had one selected.
+    replies.push(textReply('first'), textReply('second'));
+    const log = join(root, 'mcp-log');
+    const m = material();
+    const { session, runtimeConfig, record } = await open('grok', { ...m, mcpServers: m.mcpServers.map((s) => ({ ...s, env: { ...s.env, FAKE_MCP_LOG: log } })) });
+    expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual(['initialize']);
+    await session.submit(command(runtimeConfig, 'one', 1));
+    await record.terminal(1);
+    await session.submit(command(runtimeConfig, 'two', 2));
+    await record.terminal(2);
+    expect((await readFile(log, 'utf8')).trim().split('\n')).toEqual(['initialize', 'tools/list']);
+    for (const request of requests) {
+      expect((request.body.tools as { name?: string }[]).flatMap((t) => (t.name ? [t.name] : [])))
+        .toEqual(['mcp__tm8__echo', 'mcp__tm8__fail', 'mcp__tm8__slow']);
+    }
+  });
+
+  it('fails the turn, not the open, when a tool server will not list its tools, and lists afresh next turn', async () => {
+    replies.push(textReply('second'));
+    const m = material();
+    const { session, runtimeConfig, record } = await open('grok', { ...m, mcpServers: m.mcpServers.map((s) => ({ ...s, env: { ...s.env, FAKE_MCP_LIST_FAILS: '1' } })) });
+    await session.submit(command(runtimeConfig, 'one', 1));
+    await record.terminal(1);
+    expect(requests).toHaveLength(0);
+    expect(record.events.find((e) => e.payload.kind === 'failure')?.payload).toMatchObject({
+      failure: { code: 'spawn_failed', stage: 'stream', safeMessage: 'The tm8 tool server did not list its tools.' },
+    });
+    await session.submit(command(runtimeConfig, 'two', 2));
+    await record.terminal(2);
+    expect(requests).toHaveLength(1);
+    expect((requests[0]!.body.tools as { name?: string }[]).flatMap((t) => (t.name ? [t.name] : [])))
+      .toEqual(['mcp__tm8__echo', 'mcp__tm8__fail', 'mcp__tm8__slow']);
+  });
+
   it('never hands the provider key to tool servers, and refuses to open without one', async () => {
     replies.push(textReply('ok'));
     await open();
