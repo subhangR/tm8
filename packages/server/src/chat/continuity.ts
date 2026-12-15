@@ -230,6 +230,22 @@ export function projectHistory(turns: readonly HistoricalTurn[], options: Projec
     rendered = render(records);
     allowance = Math.floor(allowance / 2);
   }
+  // 4. Still over: a turn that made hundreds of tool calls cannot fit even as
+  // bare references, and step 2 never drops the newest turn. That used to end
+  // in an overflow on EVERY later turn, so the chat could never start again.
+  // Collapse each kept turn's tool evidence into one notice that counts it;
+  // the messages stay, and the notice says how to read the detail.
+  if (!fits(rendered)) {
+    kept = collapseToolEvidence(kept);
+    allowance = 8192;
+    records = [...kept];
+    rendered = render(records);
+    while (!fits(rendered) && allowance >= 32) {
+      records = reduce(kept, allowance);
+      rendered = render(records);
+      allowance = Math.floor(allowance / 2);
+    }
+  }
   if (Buffer.byteLength(rendered, 'utf8') > options.maxBytes) {
     throw new Error('continuity_context_overflow: required attribution and uncertainty exceed budget');
   }
@@ -266,6 +282,38 @@ const DROPPED_REASON = 'omitted to fit the history budget; details require a cur
  * every later turn of that chat failed with "snapshot seal failed" (UHN AI
  * main chat, 2026-11-08). `whole` collapses the range into a single row.
  */
+/** Each turn's tool evidence, replaced in place by one notice that counts it. */
+function collapseToolEvidence(source: readonly Evidence[]): Evidence[] {
+  const out: Evidence[] = [];
+  const byTurn = new Map<number, Evidence[]>();
+  for (const record of source) {
+    if (record.role !== 'tool_evidence') { out.push(record); continue; }
+    const list = byTurn.get(record.turnOrdinal);
+    if (list) { list.push(record); continue; }
+    const fresh = [record];
+    byTurn.set(record.turnOrdinal, fresh);
+    out.push({ sourceId: `collapsed-tools:${record.turnOrdinal}`, role: 'continuity_notice', turnOrdinal: record.turnOrdinal, content: fresh });
+  }
+  return out.map(record => {
+    if (record.role !== 'continuity_notice' || !Array.isArray(record.content)) return record;
+    const tools = record.content as Evidence[];
+    const names = new Map<string, number>();
+    let errors = 0;
+    let unknown = 0;
+    for (const tool of tools) {
+      const content = tool.content as { call?: { name?: unknown } | null; status?: unknown };
+      const name = typeof content.call?.name === 'string' ? content.call.name : 'unknown';
+      names.set(name, (names.get(name) ?? 0) + 1);
+      if (content.status === 'error') errors += 1;
+      if (content.status === 'effect_unknown') unknown += 1;
+    }
+    const top = [...names].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([name, count]) => `${name}×${count}`);
+    return { ...record, content: { collapsedToolCalls: { count: tools.length, errors, effectUnknown: unknown, tools: top },
+      omittedDetail: true, instruction: 'This turn\'s tool calls were collapsed to fit the history budget. '
+        + 'Their effects already happened; do not replay them. Read the detail through authorized tm8 tools if it matters.' } };
+  });
+}
+
 function droppedReferences(dropped: readonly Evidence[], whole = false) {
   const turns = new Map<number, string>();
   for (const record of dropped) {

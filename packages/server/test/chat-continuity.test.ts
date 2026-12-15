@@ -87,6 +87,24 @@ describe('portable history',() => {
     expect(references.every(x => x.sourceId.startsWith('u'))).toBe(true);
     expect(new Set(references.map(x => x.sourceId)).size).toBe(references.length);
   });
+  it('collapses the newest turn\'s tool calls instead of failing every later turn (Kimi deck build, 2026-12-15)',() => {
+    // One turn with 400 tool calls: step 2 never drops the newest turn, and 400
+    // bare references cannot fit 32KB, so every following turn used to fail with
+    // "required attribution and uncertainty exceed budget" and the chat never ran again.
+    const calls=Array.from({length:400},(_,i)=>[
+      {seq:i*2,kind:'tool_call',payload:{id:`c-${i}-${'k'.repeat(40)}`,name:i%3?'mcp__tm8__repo_read_file':'mcp__tm8__tm8_act',args:{path:'x'.repeat(80)},state:'completed'}},
+      {seq:i*2+1,kind:'tool_result',payload:{tool_call_id:`c-${i}-${'k'.repeat(40)}`,content:'y'.repeat(300),is_error:i===7}},
+    ]).flat();
+    const turns=[turn(1,{parts:[{seq:9999,kind:'text',payload:{text:'built the deck'}},...calls]})];
+    const result=projectHistory(turns,{...options,currentTurnOrdinal:2,maxBytes:32768});
+    expect(Buffer.byteLength(result.renderedContext)).toBeLessThanOrEqual(32768);
+    expect(result.renderedContext).toContain('collapsedToolCalls');
+    expect(result.renderedContext).toContain('"count":400');
+    expect(result.renderedContext).toContain('"errors":1');
+    expect(result.renderedContext).toContain('built the deck');
+    expect(result.renderedContext).toContain('request 1');
+    expect(projectHistory(turns,{...options,currentTurnOrdinal:2,maxBytes:32768})).toEqual(result);
+  });
   it('ignores excluded future-input capture changes for semantic resume equality',() => {
     const a=projectHistory([turn(1)],options).coverage;
     expect(sameCoverage(a,{...a,captureHighWater:100})).toBe(true);
