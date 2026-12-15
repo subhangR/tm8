@@ -8,7 +8,7 @@ import type { Db, DbClaims } from '../db/types.js';
 import type { ClaimedTurn } from './orchestrator.js';
 import type { ChatTurnPublisher } from './publisher.js';
 import type { createChatPreparedLaunchResolver, PreparedChatLaunch } from './harness-composition.js';
-import { chatHarnessForAgentTool } from './credentials.js';
+import { chatCredentialRoute, chatHarnessForAgentTool } from './credentials.js';
 import { historyDigest, projectHistory, readPortableHistory } from './continuity.js';
 import { GROUP_CONTEXT_MAX_BYTES, readGroupContext, type GroupContextRecord } from '../bridges/summary.js';
 import { ChatLeaseLostError, ChatPhaseTimeoutError, StepTimeoutError, TurnLease, deadline, retryTransient } from './lease.js';
@@ -397,7 +397,11 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
   };
   try {
     agentMessageId ??= await bounded('creating the reply message',options.createAgentMessage());
-    const harness = chatHarnessForAgentTool(turn.agentTool);
+    // The same runner the launch was prepared for (`chatCredentialRoute`): a Grok
+    // or Kimi turn runs on the provider's own API, not on its catalog tool's CLI.
+    let harness: ReturnType<typeof chatHarnessForAgentTool> = null;
+    try { harness = chatCredentialRoute({model:turn.model,agentTool:turn.agentTool}).harness; }
+    catch { harness = chatHarnessForAgentTool(turn.agentTool); }
     if (!harness) throw new Error('unsupported chat harness');
     const requested={harness,provider:turn.provider,model:turn.model,
       reasoningEffort:typeof turn.claimedConfiguration.reasoningEffort==='string' ? turn.claimedConfiguration.reasoningEffort : null,serviceTier:null} as const;
