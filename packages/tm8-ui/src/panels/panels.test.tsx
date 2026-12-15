@@ -2487,6 +2487,27 @@ describe('file-preview renders the real image', () => {
     expect(img.getAttribute('src')).toBe(`/v2/files/${base.id}/download`);
   });
 
+  it('shows a PDF in the built-in viewer from its fetched bytes, and falls back to Download when they are not a PDF', async () => {
+    const real = globalThis.fetch;
+    const created = URL.createObjectURL;
+    URL.createObjectURL = () => 'blob:pdf-1';
+    URL.revokeObjectURL = () => undefined;
+    try {
+      globalThis.fetch = (async () => new Response('%PDF-1.3 body', { status: 200 })) as typeof fetch;
+      const first = render(<EntityDetailPanel detail={withMime('application/pdf')} reasons={REASONS} ctx={ctx} attachments={port} />);
+      const frame = await first.findByTestId('file-preview-pdf');
+      expect(frame.getAttribute('src')).toBe('blob:pdf-1');
+      first.unmount();
+      globalThis.fetch = (async () => new Response('<html>not a pdf', { status: 200 })) as typeof fetch;
+      const second = render(<EntityDetailPanel detail={withMime('application/pdf')} reasons={REASONS} ctx={ctx} attachments={port} />);
+      await second.findByText('Preview unavailable. Download the file to view it.');
+      expect(second.queryByTestId('file-preview-pdf')).toBeNull();
+    } finally {
+      globalThis.fetch = real;
+      URL.createObjectURL = created;
+    }
+  });
+
   it('refuses SVG inline and SAYS SO — the server will not serve it inline either', () => {
     const { getByTestId } = render(
       <EntityDetailPanel detail={withMime('image/svg+xml')} reasons={REASONS} ctx={ctx} attachments={port} />,
