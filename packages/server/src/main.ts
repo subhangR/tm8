@@ -112,6 +112,7 @@ import { directoryTargetResolver } from './remote/directory-resolver.js';
 import { createW2FileUploadRoute } from './http/w2-file-upload.js';
 import { createClipboardUploadRoute } from './http/clipboard-upload.js';
 import { createVaultCapturePage } from './vault/capture-page.js';
+import { productionAttestation } from './vault/agent-isolation.js';
 import { vaultPasteGuardFromEnv, vaultRelayConfigFromEnv } from './vault/config.js';
 import { createPasteGuard } from './vault/paste-guard.js';
 import { createVaultRelay } from './vault/relay.js';
@@ -1076,13 +1077,31 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
    * vault_disabled and /vault/capture/* answers 404, never the SPA. Any other
    * mode refuses to boot on a missing or unsafe key file, socket or URL
    * (vault/config.ts) rather than start a vault that cannot keep its promises.
+   *
+   * production ALSO has to pass the gate in vault/agent-isolation.ts, and its
+   * first check (G1) asks the SPAWNER where agent processes end up. Nothing in
+   * this process can answer that, so the fact is injected. The third argument
+   * is left at its default, {@link unenforcedAgentIsolation}, which reports
+   * "not enforced": while it stands, TM8_VAULT_MODE=production refuses to boot
+   * HERE, whatever the host checks say. packages/execution now exports
+   * `agentIsolationFact` (task 01a25228-5f70, PR #1567); the moment that is on
+   * main, wiring it is this one argument:
+   *   vaultRelayConfigFromEnv(process.env, systemHostView, agentIsolationFact)
+   * Do not hand this a hand-written probe that returns `enforced: true`: it is
+   * the only thing standing between production mode and agent-readable keys.
    */
   const vaultRelayConfig = vaultRelayConfigFromEnv(process.env);
   const vaultRelay = db && owner
     ? createVaultRelay({ config: vaultRelayConfig, deps: { db, config, owner } })
     : undefined;
   const vaultCapturePage = createVaultCapturePage({ enabled: vaultRelayConfig !== null && vaultRelay !== undefined });
-  if (vaultRelayConfig) console.info(`[tm8] vault relay on (mode=${vaultRelayConfig.mode}, broker=${vaultRelayConfig.broker.kind})`);
+  if (vaultRelayConfig) {
+    console.info(`[tm8] vault relay on (mode=${vaultRelayConfig.mode}, broker=${vaultRelayConfig.broker.kind})`);
+    // The operator's attestation that the staging forgery test passed (gate G3). Printed so the
+    // boot log carries it: the gate required it, and nothing at boot can verify it.
+    const attestation = vaultRelayConfig.mode === 'production' ? productionAttestation(process.env) : null;
+    if (attestation !== null) console.info(`[tm8] vault production attestation: ${attestation}`);
+  }
 
   /**
    * The LiveKit webhook, and the FIRST PRODUCTION CALLER `publishPresence` has

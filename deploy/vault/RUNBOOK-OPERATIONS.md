@@ -187,7 +187,11 @@ outage could restore matching cert/pin/public-key configuration on both sides.
 After retirement or suspected exposure, never remove a hash or re-enable an old
 key to regain availability: issue a second fresh pair and roll forward. Keep the
 vault unavailable until keys and boundary agree. Shared environments remain OFF
-throughout this program; no instruction here lifts the production relay refusal.
+throughout this program; no instruction here opens the production gate. Note the
+opposite dependency: once a key is retired and its hash is listed,
+`TM8_VAULT_RETIRED_KEY_SHA256` is non-empty, which is what gate check G2 requires
+of a production boot (an empty list means the exposed `pre_review` keys were never
+rotated).
 
 ### Checkpoint signing key version
 
@@ -372,10 +376,16 @@ must themselves be audited; a hash chain alone cannot defeat colluding admins.
 This is a reviewable future procedure, not a paste-and-run production script. Do
 not run any command in this section on this production box. Topology A requires
 a dedicated broker host; no host or spend is approved here. A second UID on the
-current box is not the supported production topology. The relay currently refuses
-production even after checks pass. Removing that refusal requires reviewed code,
-actual spawned-agent isolation, positive/negative reach tests and the staging
-cross-member forgery test, not an environment override.
+current box is not the supported production topology. The relay's blanket refusal
+of production is now a gate (`packages/server/src/vault/agent-isolation.ts`): a
+boot passes only with the spawner reporting enforced agent isolation on exactly
+the `TM8_VAULT_AGENT_RUN_AS` range (G1), at least one retired key hash (G2) and
+`TM8_VAULT_PRODUCTION_ATTESTATION` recording the staging forgery test (G3).
+Passing the host checks R1-R8 does not open it. No environment override does
+either: G1 comes from the spawner's own report, so it stays closed until actual
+spawned-agent isolation ships and is wired into the relay's boot. The reach tests
+and the staging cross-member forgery test are still the owner's prerequisites —
+G3 records that they ran and verifies nothing.
 
 1. Inventory admin-selected host/unit paths, exact UIDs/GIDs, existing group/ACL/
    sudo/NSS access, container sockets and namespaces. Agree agent isolation and
