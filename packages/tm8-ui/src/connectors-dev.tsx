@@ -73,7 +73,7 @@ const catalog: McpCatalog = { servers, defaults: [], canRegister: true, canAttac
 const ok = async () => undefined;
 const port: McpPort = {
   catalog: async () => catalog, catalogEntries: async () => [], addFromCatalog: async () => ({ serverId: servers[0]!.id, adopted: false }),
-  request: ok, patch: ok, register: ok, update: ok, remove: ok, importConfig: async () => '', importMany: ok, attach: ok, detach: ok,
+  request: ok, patch: ok, register: async () => 'dev-server', update: ok, remove: ok, importConfig: async () => '', importMany: ok, attach: ok, detach: ok,
   test: async () => ({ ok: true, message: 'ready', tools: servers[0]!.health!.tools }),
   createKey: ok, rotateKey: ok, startOAuth: async () => ({ authorizationUrl: 'https://id.example/a' }),
   share: ok, revoke: ok, members: async () => [],

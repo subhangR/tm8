@@ -27,7 +27,7 @@
  *    does not report a gap, none is drawn.
  */
 import { absTime, relTime } from '../kit/time';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { mcpServerKey, type McpCredentialScope } from '@tm8/contract';
 import { Eyebrow } from '../kit';
 import { ConnectorForm } from './ConnectorForm';
@@ -321,6 +321,8 @@ export interface ConnectorDetailProps {
   provenance?: ConnectorProvenance;
   /** Sections only one surface draws (the entity page's Used by and Recent calls), placed before the danger zone. */
   extra?: ReactNode;
+  /** The connector was added a moment ago: check it once as the view opens, if it needs no account. */
+  checkNow?: boolean;
 }
 
 /**
@@ -331,7 +333,7 @@ export interface ConnectorDetailProps {
  * It is the BODY both surfaces draw — the Connectors page's row drawer and the
  * `mcp_server` entity page — so the two can never disagree about a connector.
  */
-export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, provenance, extra }: ConnectorDetailProps) {
+export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, provenance, extra, checkNow = false }: ConnectorDetailProps) {
   const [report, setReport] = useState<McpTestReport | null>(null);
   const [confirming, setConfirming] = useState<{ kind: 'disconnect'; account: McpAccount } | { kind: 'gate'; gate: string; open: boolean } | { kind: 'delete' } | { kind: 'disable' } | { kind: 'config'; input: McpDefinition } | null>(null);
   const [editing, setEditing] = useState(false);
@@ -393,6 +395,26 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
     // which renders again — a loop that only a first-party connector reaches.
   }, [port, server.id, definition?.firstParty, usableId]);
 
+  const canCheck = server.auth === 'none' || !!usable;
+  const check = () => run(async () => {
+    const result = await port.test({ serverId: server.id, ...(usable ? { credentialId: usable.id } : {}) });
+    setReport(result);
+    if (!result.ok) throw new McpUiError(testFailure(result.message));
+  }, 'Connection tested.');
+  /**
+   * The one remote probe this view makes unasked: right after someone added
+   * the connector, which is when "does it work?" is the question. Once per
+   * opening. A connector that needs an account waits for the Connect below.
+   */
+  const checkedOnOpen = useRef(false);
+  useEffect(() => {
+    if (!checkNow || checkedOnOpen.current || busy || !canCheck || !server.approved || !server.enabled) return;
+    checkedOnOpen.current = true;
+    void check();
+    // `check` is rebuilt each render; the guard above makes this run once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkNow, busy, canCheck, server.approved, server.enabled]);
+
   const tools = report?.tools ?? server.health?.tools ?? [];
   const unavailable = report?.unavailableTools ?? [];
   const unavailableByName = new Map(unavailable.map(tool => [tool.name, tool.scopes]));
@@ -417,11 +439,7 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
       <StatusPill server={server} row={row} />
       <span className="mcp-note">{checked ? `Checked ${checked}` : 'Not tested yet'}</span>
       <div className="mcp-detail__grow" />
-      <button type="button" disabled={busy || (server.auth !== 'none' && !usable)} onClick={() => void run(async () => {
-        const result = await port.test({ serverId: server.id, ...(usable ? { credentialId: usable.id } : {}) });
-        setReport(result);
-        if (!result.ok) throw new McpUiError(testFailure(result.message));
-      }, 'Connection tested.')}>Test connection</button>
+      <button type="button" disabled={busy || !canCheck} onClick={() => void check()}>Test connection</button>
     </div>
     {health.length > 0 && <div className="mcp-health" role="status">{health.map(line => <p key={line}>{line}</p>)}</div>}
     {server.description && <p className="mcp-detail__desc">{server.description}</p>}
@@ -647,12 +665,14 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
 }
 
 /** The Connectors page's row drawer: the connector's name and a close, over the shared detail body. */
-export function ConnectorDrawer({ server, port, admin, busy, run, onClose }: {
+export function ConnectorDrawer({ server, port, admin, busy, run, checkNow = false, onClose }: {
   server: McpServer;
   port: McpPort;
   admin: boolean;
   busy: boolean;
   run(action: () => Promise<unknown>, success: string): Promise<void>;
+  /** Set for a connector added a moment ago: see `ConnectorDetail`'s `checkNow`. */
+  checkNow?: boolean;
   onClose(): void;
 }) {
   return <aside className="mcp-drawer" aria-label={`${server.title} connector`}>
@@ -664,7 +684,7 @@ export function ConnectorDrawer({ server, port, admin, busy, run, onClose }: {
       </div>
       <button type="button" className="mcp-drawer__close" onClick={onClose} aria-label="Close connector details">×</button>
     </header>
-    <ConnectorDetail server={server} port={port} admin={admin} busy={busy} run={run} onDeleted={onClose} />
+    <ConnectorDetail server={server} port={port} admin={admin} busy={busy} run={run} checkNow={checkNow} onDeleted={onClose} />
   </aside>;
 }
 
