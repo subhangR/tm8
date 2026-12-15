@@ -37,6 +37,7 @@ import { McpUiError, testFailure, type ConnectFailure } from './errors';
 import { useConnect, type ConnectPhase } from './useConnect';
 import { isPrivateHost } from './private-host';
 import type { McpAccount, McpDefinition, McpPort, McpServer, McpTestReport } from './port';
+import { failureCause } from './failure-cause';
 import './connectors.css';
 
 const GOOGLE_PERMISSIONS = 'https://myaccount.google.com/permissions';
@@ -171,8 +172,9 @@ const ACCOUNT_STATUS: Record<string, string> = {
 
 /**
  * The health result in plain words: what is wrong, where, and the likeliest
- * fix — not just the pill. The probe reports a REASON, never the transport's
- * own error text (that stays server-side), so the hints below are read off the
+ * fix — not just the pill. The probe reports a REASON and, when it knows one, a
+ * `detail` built from status and error codes ("HTTP 404", "ENOTFOUND"), never
+ * the transport's own error text. With no detail, the hints are read off the
  * definition: a local address over https, or private networks switched off.
  */
 function healthSentence(server: McpServer, report: McpTestReport | null): string[] {
@@ -182,6 +184,8 @@ function healthSentence(server: McpServer, report: McpTestReport | null): string
   const reason = report?.message ?? server.health?.reason ?? '';
   const where = server.transport === 'http' ? server.url : server.command;
   if (reason === 'server_unavailable' || reason === '') {
+    const cause = failureCause(report ? report.detail : server.health?.detail, server);
+    if (cause.length) return [`The last check of ${where ?? server.title} failed.`, ...cause];
     lines.push(`Can't reach ${where ?? server.title}. sadhan got no MCP answer from it on the last check.`);
     if (server.transport === 'http' && isPrivateHost(server.url)) {
       if (server.url?.startsWith('https://')) lines.push(`This is a local address over https. Most local MCP servers speak plain http — try ${server.url.replace(/^https:/, 'http:')}.`);

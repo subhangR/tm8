@@ -349,7 +349,7 @@ describe('independent OAuth binding and lifecycle', () => {
     });
     const request = proxy.request({ identityId: 'human' }, 'session', 'server', 'tools/list');
     if (recover) await expect(request).resolves.toEqual({ echoed: Array(4).fill('[redacted]') });
-    else await expect(request).rejects.toThrow(/^MCP upstream request failed$/);
+    else await expect(request).rejects.toThrow(/^MCP upstream request failed: HTTP 401$/);
     expect(requests).toBe(recover ? 4 : 2); expect(refreshes).toBe(1);
     expect(seenTokens[0]).toBe('Bearer access-secret');
     expect(seenTokens.slice(1).every(token => token === 'Bearer rotated-access')).toBe(true);

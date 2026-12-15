@@ -16,7 +16,7 @@ import { McpProxy, type McpProxyPorts } from './proxy.js';
 import { DbMcpOAuthPendingStore, McpOAuth, revokeOAuth, type McpOAuthPendingStore } from './oauth.js';
 import { localKeyProvider, type KeyProvider } from '../credentials/key-provider.js';
 import type { DbClaims } from '../db/types.js';
-import { byteSize, mcpDenyReason, mcpToolName, recordMcpCall, recordMcpCallSafely, recordMcpTestCall, recordMcpTestCallSafely, type McpCallAuditEntry, type McpTestAuditEntry } from './audit.js';
+import { byteSize, mcpDenyReason, mcpFailureDetail, mcpToolName, recordMcpCall, recordMcpCallSafely, recordMcpTestCall, recordMcpTestCallSafely, type McpCallAuditEntry, type McpTestAuditEntry } from './audit.js';
 import { GOOGLE_OAUTH_ISSUER, McpToolSchema } from '@tm8/contract';
 import { GoogleFirstPartyHost } from './first-party/google/host.js';
 import { GOOGLE_NOT_CONFIGURED, type GoogleHostOptions } from './first-party/google/endpoints.js';
@@ -263,7 +263,8 @@ export function registerMcpRuntimeHandlers(registry:HandlerRegistry,deps:FacadeD
     }catch(error){
      const denyReason=mcpDenyReason(error);
      await recordMcpTestCallSafely(deps.db,auth,testRow(denyReason?{outcome:'denied',denyReason}:{outcome:'failed'}));
-     result={ready:false,reason:'server_unavailable',tools:[],checkedAt:new Date().toISOString()};
+     const detail=mcpFailureDetail(error);
+     result={ready:false,reason:'server_unavailable',tools:[],checkedAt:new Date().toISOString(),...(detail?{detail}:{})};
     }
    }
    // B41: a partial Google grant stays usable with fewer tools; say which are missing and which scope would restore each.

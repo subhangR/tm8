@@ -46,6 +46,8 @@ export interface McpCatalog {
 export interface McpTestReport {
   ok: boolean; message: string; tools: { name: string; description?: string; inputSchema?: Record<string, unknown> }[];
   unavailableTools?: McpUnavailableTool[];
+  /** Why a failed check failed, from status and error codes only ("HTTP 404", "ENOTFOUND"). */
+  detail?: string;
 }
 export interface McpDefinition {
   title: string; description: string; transport: 'http' | 'stdio';

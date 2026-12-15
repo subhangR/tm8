@@ -121,6 +121,6 @@ describe('independent MCP outbound call-site defenses', () => {
   });
   it('bounds hostile response size and returns a sanitized transport error', async () => {
     const origin = await fixture((_req, res) => res.end('provider-secret'.repeat(170_000)));
-    await expect(mcpHttp({ url: origin, method: 'GET' }, true)).rejects.toThrow(/^MCP endpoint unavailable$/);
+    await expect(mcpHttp({ url: origin, method: 'GET' }, true)).rejects.toThrow(/^MCP endpoint unavailable: response over 2 MiB$/);
   });
 });

@@ -1,4 +1,4 @@
-import { mcpResult, providerRequestHeaders } from '@tm8/integrations';
+import { mcpResult, providerRequestHeaders, upstreamStatus } from '@tm8/integrations';
 import type { DbClaims } from '../db/types.js';
 import type { McpCredentialBinding, McpCredentialStore, McpOAuthSecret, McpRefreshFailure } from './credential-store.js';
 import { FirstPartyUnauthorized, type FirstPartyHost } from './first-party/host.js';
@@ -181,7 +181,7 @@ export class McpProxy {
           await recheck();
           response=await send(); // exactly one recovery; never retry a failed tool result
         }
-        if(response.status<200 || response.status>=300)throw new Error('MCP upstream request failed');
+        if(response.status<200 || response.status>=300)throw upstreamStatus(response.status);
         if(response.headers['mcp-session-id'])connection.upstreamSession=response.headers['mcp-session-id'];
         if(notification)return null;
         return redactMcpResult(mcpResult(response, 1),redactions);

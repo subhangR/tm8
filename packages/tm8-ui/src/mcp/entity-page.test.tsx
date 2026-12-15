@@ -72,6 +72,17 @@ describe('the mcp_server entity page', () => {
   });
 });
 
+describe('a failed check with a known cause', () => {
+  it('names the cause instead of guessing from the URL', async () => {
+    const refused: McpServer = { ...local, health: { ...local.health!, detail: 'ECONNREFUSED' } };
+    const p = port({ catalog: vi.fn(async () => ({ servers: [refused], defaults: [], canRegister: true, canAttach: true })) });
+    render(<McpProvider port={p}><ConnectorEntityBlock detail={detail} onOpenEntity={() => {}} /></McpProvider>);
+    expect(await screen.findByText('The last check of https://127.0.0.1:8787/mcp failed.')).toBeTruthy();
+    expect(screen.getByText(/Nothing is listening at that address/)).toBeTruthy();
+    expect(screen.queryByText(/local address over https/)).toBeNull();
+  });
+});
+
 describe('the connector form, for a local server', () => {
   it('keeps http exactly as typed and warns about https and private networks', async () => {
     const onSave = vi.fn(async () => {});

@@ -353,7 +353,8 @@ export function createMcpPort(http: HttpClient, seam: Pick<Seam, 'query' | 'conn
       const result = await http.call<McpTestResult>('mcp.servers.test', { params: { serverId: selection.serverId }, body: { ...command(), ...selection } });
       // The partial-grant list comes straight from the first-party host (#1323)
       // and is passed through untouched: S10 keeps scope coverage on the server.
-      return { ok: result.ready, message: result.reason, tools: result.tools, ...(result.unavailableTools?.length ? { unavailableTools: result.unavailableTools } : {}) };
+      return { ok: result.ready, message: result.reason, tools: result.tools, ...(result.unavailableTools?.length ? { unavailableTools: result.unavailableTools } : {}),
+        ...(result.detail ? { detail: result.detail } : {}) };
     },
     async createKey(serverId, label, secret, scope) { await http.call('mcp.credentials.create', { params: { serverId }, body: { ...command(), serverId, label, secret, ...(scope ? { scope } : {}) } }); },
     async rotateKey(_serverId, credentialId, secret) { await http.call('mcp.credentials.rotate', { params: { credentialId }, body: { ...command(), credentialId, secret } }); },
