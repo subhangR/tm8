@@ -177,6 +177,7 @@ paths "$FIX" packages/tm8-ui/src/x.tsx;      expect "tm8-ui -> ui only" '["typec
 paths "$FIX" tools/conformance/src/x.ts;     expect "conformance -> server, cli" '["typecheck","server","cli","small"]'
 paths "$FIX" deploy/nginx/site.conf;         expect "deploy -> server" '["typecheck","server"]'
 paths "$FIX" integrations/whatsapp-bridge/src/core.ts; expect "WhatsApp bridge -> small" '["typecheck","small"]'
+paths "$FIX" apps/desktop/src/server-env.cjs; expect "desktop shell -> small (its node:test suite)" '["typecheck","small"]'
 paths "$FIX" integrations/slack-bridge/src/runtime/connection.ts; expect "integrations/slack-bridge -> server (the server suite runs the runtime)" '["typecheck","server"]'
 paths "$FIX" integrations/slack-bridge/slack-app-manifest.yaml; expect "the Slack manifest -> server (slack-manifest.test.ts pins it)" '["typecheck","server"]'
 paths "$FIX" integrations/slack-bridge-old/x.ts; expect "a sibling sharing the prefix is not slack-bridge -> typecheck only" '["typecheck"]'

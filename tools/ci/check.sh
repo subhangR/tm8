@@ -482,6 +482,8 @@ if selected "test:packages/integrations"; then
   fi
   run_stage "typecheck WhatsApp bridge" npm --prefix integrations/whatsapp-bridge run typecheck
   run_stage "test WhatsApp bridge" npm --prefix integrations/whatsapp-bridge test
+  # The Electron shell is outside the workspace too; its suite needs nothing but Node.
+  run_stage "test desktop shell env" node --test apps/desktop/test/server-env.test.cjs
 fi
 
 # --- 4. migrations ----------------------------------------------------------

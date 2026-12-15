@@ -80,9 +80,10 @@ declare -A MODULE_OF=(
   [packages/vault]=small
   # Standalone browse-chat uses Bun test, included in test-small.
   [packages/browse-chat]=small
-  # The Electron shell (bun run desktop): no suite of its own and no @tm8/* edges — it
-  # forks packages/server/dist, which the server module already tests.
-  [apps/desktop]=
+  # The Electron shell (bun run desktop): no @tm8/* edges — it forks
+  # packages/server/dist, which the server module already tests. Its own node:test
+  # suite (the env it hands that server) runs in test-small, see check.sh.
+  [apps/desktop]=small
   # Standalone services outside the bun workspace, each with its own npm lockfile and
   # Docker build (integrations/whatsapp-bridge). Nothing in the workspace imports them,
   # WhatsApp runs its npm typecheck/node:test suite in test-small.
