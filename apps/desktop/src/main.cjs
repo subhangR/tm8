@@ -107,6 +107,9 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      // Chromium's built-in PDF viewer, nothing else: Electron has no other
+      // plugins. Without it a PDF in the chat preview frame draws a blank box.
+      plugins: true,
     },
   });
 
