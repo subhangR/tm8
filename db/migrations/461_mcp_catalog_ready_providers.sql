@@ -1,4 +1,4 @@
--- Connect Apps grows from 10 to 31 entries: 21 provider-hosted MCP servers that
+-- Connect Apps grows from 10 to 30 entries: 20 provider-hosted MCP servers that
 -- register tm8 as a client themselves (or need no account), each checked live
 -- against its own OAuth metadata. Keep in step with MCP_CATALOG; the
 -- mcp-catalog-parity test compares the two.
@@ -22,7 +22,6 @@ language sql immutable set search_path=pg_temp as $$
       ('netlify', 'https://netlify-mcp.netlify.app/mcp', false),
       ('cloudflare', 'https://bindings.mcp.cloudflare.com/mcp', false),
       ('grafana', 'https://mcp.grafana.com/mcp', false),
-      ('supabase', 'https://mcp.supabase.com/mcp', false),
       ('neon', 'https://mcp.neon.tech/mcp', false),
       ('prisma', 'https://mcp.prisma.io/mcp', false),
       ('canva', 'https://mcp.canva.com/mcp', false),
