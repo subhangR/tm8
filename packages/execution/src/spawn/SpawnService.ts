@@ -74,6 +74,7 @@ import {
 import {
   agentMcpBridgeConfig,
   buildAgentCommand,
+  directApiSessionProvider,
   childLaunchPosture,
   composeEnv,
   composeManifest,
@@ -104,6 +105,8 @@ import {
 import { applyDispatcherTeammates, contextHeaderIds, contextIndexForResume, contextIndexSwitch, DISPATCHER_ROSTER_READ_MAX, TOOL_INDEX_READ_MAX, type ContextIndexSource } from './context-index.js';
 import { resolveCodexNativeSessionId } from './native-session.js';
 import { knownAgentConfigDirs } from '../transcript/agent-config-dirs.js';
+import { encodeClaudeProjectDir } from '../transcript/read-transcript.js';
+import { API_SESSION_TRANSCRIPT_ENV } from '../runtime/api-session-transcript.js';
 import {
   readSessionUsage,
   type WorkSessionUsage,
@@ -1143,8 +1146,10 @@ export class SpawnService {
     if (launch.agentTool === 'antigravity' && !override) {
       await assertAntigravityLogin(resolved, [], env, env.HOME ?? process.cwd());
     }
+    // A Grok or Kimi session runs on the provider's API, not on its catalog tool's CLI.
+    const direct = directApiSessionProvider(launch, this.env) !== null;
     if (
-      launch.agentTool === 'codex' &&
+      launch.agentTool === 'codex' && !direct &&
       launch.permissionMode !== 'bypassPermissions' &&
       (!override || override === 'codex')
     ) {
@@ -1159,7 +1164,7 @@ export class SpawnService {
       this.nodeAgentLogin
       && provider !== null
       && launch.credentialSources[provider] === 'node'
-      && !override
+      && !override && !direct
     ) {
       await this.nodeAgentLogin.assertUsable({ provider, env, cwd: env.HOME ?? process.cwd() });
     }
@@ -1314,7 +1319,7 @@ export class SpawnService {
    * `TM8_AGENT_CMD` wrapper, which replaces the whole command line.
    */
   private managesClaudeHarness(launch: ResolvedLaunchConfig): boolean {
-    return launch.agentTool === 'claude-code' && !this.env.TM8_AGENT_CMD?.trim();
+    return launch.agentTool === 'claude-code' && !this.env.TM8_AGENT_CMD?.trim() && !directApiSessionProvider(launch, this.env);
   }
 
   private installedClaudePluginsFor(
@@ -1402,7 +1407,7 @@ export class SpawnService {
     // Only codex has an OS-level sandbox tm8 drives through flags. Claude Code's
     // permission modes are enforced inside the agent, so there is nothing here
     // to probe and nothing that can silently fail this way.
-    if (launch.agentTool !== 'codex') return CONFINED;
+    if (launch.agentTool !== 'codex' || directApiSessionProvider(launch, this.env)) return CONFINED;
     if (launch.permissionMode === 'bypassPermissions') return CONFINED;
 
     const availability = await probeCodexSandbox({
@@ -1976,7 +1981,7 @@ export class SpawnService {
     // (see native-session.ts). An operator wrapper gets neither: tm8 must not
     // guess flags into a command it does not own.
     const nativeSessionId =
-      !this.env.TM8_AGENT_CMD?.trim() && launch.agentTool === 'claude-code' ? randomUUID() : null;
+      !this.env.TM8_AGENT_CMD?.trim() && (launch.agentTool === 'claude-code' || directApiSessionProvider(launch, this.env)) ? randomUUID() : null;
     const title = resolveSessionTitle(request, context);
     const workdir = resolveWorkdir(request, context, {
       scratchRoot: join(this.dataDir, 'scratch'),
@@ -2361,6 +2366,13 @@ export class SpawnService {
         launch.generalBrowser,
       );
       Object.assign(env, harnessSurfaceEnv(launch));
+      // A Grok or Kimi session writes its transcript where the session reader
+      // looks for one (`locateTranscript`), in the Claude Code line format.
+      const apiTranscriptHome = directApiSessionProvider(launch, this.env) && admitted.nativeSessionId
+        ? join(this.dataDir, 'api-sessions') : null;
+      if (apiTranscriptHome) {
+        env[API_SESSION_TRANSCRIPT_ENV] = join(apiTranscriptHome, 'projects', encodeClaudeProjectDir(cwd), `${admitted.nativeSessionId}.jsonl`);
+      }
       const envVarNames = Object.keys(env).sort();
 
       // Refuse BEFORE spawning, and before writing anything, if the agent CLI
@@ -2412,14 +2424,14 @@ export class SpawnService {
         // leaving the child untrusted and reintroducing shared mutable provider
         // state. The stable trust root is what survives a booting claude's stale
         // rewrite of the shared config; see trustClaudeWorkspace.
-        launch.agentTool === 'claude-code'
+        (launch.agentTool === 'claude-code' && !directApiSessionProvider(launch, this.env))
           ? timer.time('seedClaudeTrust', () => this.seedClaudeTrust(sessionId, cwd, workdir.mode, manifest.project, env))
           : Promise.resolve(),
       ]);
       if (launch.agentTool === 'antigravity' && !this.env.TM8_AGENT_CMD?.trim()) {
         await isolateAntigravityMcpHome(manifestPath, env, agentMcpBridgeConfig(launch), cwd);
       }
-      if (launch.agentTool === 'codex') {
+      if (launch.agentTool === 'codex' && !directApiSessionProvider(launch, this.env)) {
         // After the manifest FILE: the session's Codex home sits beside it in
         // the private data layout that write established.
         await timer.time('codexHomeAndTrust', async () => {
@@ -2440,7 +2452,7 @@ export class SpawnService {
       await timer.time('recordManifest', () => this.graph.recordManifest(auth, sessionId, manifest, envVarNames, {
         system: envelope.system,
         task,
-      }, launch.agentTool === 'claude-code'
+      }, apiTranscriptHome ?? (launch.agentTool === 'claude-code'
         ? env.CLAUDE_CONFIG_DIR ?? join(env.HOME ?? homedir(), '.claude')
         : launch.agentTool === 'codex'
           // The home the child RUNS with, not `env.CODEX_HOME` as it stood
@@ -2449,7 +2461,7 @@ export class SpawnService {
           // where Codex writes the rollouts resume and the transcript reader
           // look for.
           ? codexMcpHomeFor(manifestPath)
-          : null));
+          : null)));
       const briefingPhase = this.reportBootPhase(auth, sessionId, 'briefing');
 
       // R1 (W10a): the manifest was recorded under the recorder's lock, but a
@@ -2509,7 +2521,7 @@ export class SpawnService {
       // first prompt can never land: the settlement wait below would run its
       // whole budget and the lane would sit there. Watch for that screen WHILE
       // waiting, and fail by name the moment it is up.
-      const onboarding = launch.agentTool === 'claude-code' && !reused
+      const onboarding = (launch.agentTool === 'claude-code' && !directApiSessionProvider(launch, this.env)) && !reused
         ? this.detectClaudeOnboarding(sessionId)
         : null;
       // Reported while the settlement window runs, and awaited before
@@ -2570,7 +2582,7 @@ export class SpawnService {
 
       this.logger?.info('SpawnService: session spawned', { sessionId, cwd, reused });
       this.notifySessionLive(sessionId, 'spawn');
-      if (launch.agentTool === 'claude-code' && !reused) {
+      if ((launch.agentTool === 'claude-code' && !directApiSessionProvider(launch, this.env)) && !reused) {
         this.watchWorkspaceTrust(sessionId, manifestPath, manifest, env);
       }
 
@@ -3103,6 +3115,13 @@ export class SpawnService {
     applyDispatcherTeammates(context, launch.mode);
     if (resumeIndex) await this.loadIndexHeaders(auth, context, launch.mode);
 
+    if (directApiSessionProvider(launch, this.env)) {
+      throw new SpawnError(
+        'A Grok or Kimi session keeps its conversation in the running terminal and cannot be resumed; start a new session.',
+        'invalid_input',
+        { sessionId, agentTool: launch.agentTool },
+      );
+    }
     if (launch.agentTool !== 'claude-code' && launch.agentTool !== 'codex') {
       throw new SpawnError(
         `agent tool '${launch.agentTool}' has no resume-by-id contract`,

@@ -66,7 +66,7 @@ import type {
 } from './types.js';
 import { SpawnError, isSpaceCredentialProvider } from './types.js';
 import { applyAgentCredentialEnv } from './agent-credential-injection.js';
-import { codexApiKeyProviderConfig } from '../credentials/api-key-credentials.js';
+import { apiKeyBackendForModel, codexApiKeyProviderConfig } from '../credentials/api-key-credentials.js';
 import { ANTIGRAVITY_BINARY, antigravityModelArgs } from '../credentials/antigravity.js';
 import {
   AGENT_CREDENTIAL_CONFIG_DIR_VAR,
@@ -1109,6 +1109,23 @@ export function buildAgentCommand(
     return `node ${shellQuote(echoAgentPath())}`;
   }
 
+  const directProvider = directApiSessionProvider(launch, env);
+  if (directProvider) {
+    const efforts: readonly string[] = storedLaunchModel(launch.model ?? '')?.efforts ?? [];
+    if (launch.reasoningEffort && !efforts.includes(launch.reasoningEffort)) {
+      throw new SpawnError(`${launch.model} does not support reasoning effort ${launch.reasoningEffort}`, 'invalid_input', {
+        model: launch.model, reasoningEffort: launch.reasoningEffort,
+      });
+    }
+    const entry = fileURLToPath(new URL('../runtime/api-session.js', import.meta.url));
+    const settings = {
+      provider: directProvider, model: launch.model, effort: launch.reasoningEffort,
+      access: launch.accessMode ?? accessModeForPermissionMode(launch.permissionMode),
+      servers: agentMcpBridgeConfig(launch),
+    };
+    return [process.execPath, entry, JSON.stringify(settings)].map(shellQuote).join(' ');
+  }
+
   if (raw === 'codex') {
     return renderCodexCommand(
       buildCodexArgs(launch, { sandboxUnavailable: opts.sandboxUnavailable === true }),
@@ -1399,11 +1416,28 @@ export function withAgentResume(
  * in one place only. Returns false for `echo-agent` (it reads the typed
  * manifest) and for any operator `TM8_AGENT_CMD` wrapper.
  */
+/**
+ * The provider whose own API runs this session, or null for a session that
+ * runs its catalog tool's CLI. A Grok or Kimi model runs on xAI's or Moonshot's
+ * Responses API (`runtime/api-session.ts`), never inside Codex or Claude Code:
+ * those CLIs speak their own vendor's wire format and pin their own versions.
+ * An operator `TM8_AGENT_CMD` wrapper replaces the whole command, so it wins.
+ */
+export function directApiSessionProvider(
+  launch: Pick<ResolvedLaunchConfig, 'agentTool' | 'model'>,
+  env: NodeJS.ProcessEnv = process.env,
+): 'grok' | 'moonshot' | null {
+  if (env.TM8_AGENT_CMD?.trim()) return null;
+  const backend = apiKeyBackendForModel(launch.agentTool, launch.model);
+  return backend === 'grok' ? 'grok' : backend === 'kimi' ? 'moonshot' : null;
+}
+
 export function supportsPositionalPrompt(
   launch: ResolvedLaunchConfig,
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
   const override = env.TM8_AGENT_CMD?.trim();
+  if (directApiSessionProvider(launch, env)) return true;
   const raw = override || AGENT_TOOL_BINARIES[launch.agentTool];
   return raw === 'claude' || raw === 'codex' || (!override && (raw === ANTIGRAVITY_BINARY || raw === 'dsh'));
 }
@@ -1421,6 +1455,8 @@ export function withAgentPrompt(
   // echo-agent reads the typed manifest directly. An operator-provided wrapper
   // is a complete command whose private flag vocabulary tm8 must not guess.
   if (!supportsPositionalPrompt(launch, env)) return command;
+  // The direct runner takes the system prompt as instructions and the task as its first turn.
+  if (directApiSessionProvider(launch, env)) return `${command} ${shellQuote(system)} ${shellQuote(task)}`;
   const raw = env.TM8_AGENT_CMD?.trim() || AGENT_TOOL_BINARIES[launch.agentTool];
   if (raw === 'dsh') return `${command} ${shellQuote([system, task].filter(Boolean).join('\n\n'))}`;
   if (raw === ANTIGRAVITY_BINARY) {
