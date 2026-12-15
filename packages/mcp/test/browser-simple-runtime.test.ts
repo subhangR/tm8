@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { createSimpleBrowserRuntime,checkPublicDestination } from '../src/browser/simple-runtime.js';
 import { StepRecorder } from '../src/browser/step-log.js';
 import { fixture } from './fixtures/simple-browser.js';
+/** Real clicks only: the runtime's actionability check is a {trial:true} click that does nothing. */
+const realClicks=(fn:any)=>fn.mock.calls.filter((call:any[])=>!call[0]?.trial).length;
 const dirs:string[]=[];
 afterEach(()=>{for(const dir of dirs.splice(0))rmSync(dir,{recursive:true,force:true});});
 async function navigate(f:ReturnType<typeof fixture>){const runtime=await createSimpleBrowserRuntime(f.options);const result=await runtime.callTool('browser_navigate',{url:'https://example.com/'});expect(result.isError).not.toBe(true);return runtime;}
@@ -81,9 +83,9 @@ describe('simple per-session runtime',()=>{
     const runtime=await navigate(f);
     // The control is READ as a native submit, and clicked anyway: no approval, no refusal.
     expect(JSON.stringify(await runtime.callTool('browser_snapshot',{}))).toContain('Continue (submit)');
-    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(button.click).toHaveBeenCalledTimes(1);
+    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(realClicks(button.click)).toBe(1);
     button.node.form.getAttribute=()=> 'search';
-    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(button.click).toHaveBeenCalledTimes(2);await runtime.close();
+    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(realClicks(button.click)).toBe(2);await runtime.close();
   });
   it('refuses cardholder and expiry autocomplete fields before recording',async()=>{
     const f=fixture();const cardName=f.make('input','Name',{autocomplete:'cc-name'}),expiry=f.make('input','Expires',{autocomplete:'cc-exp'});const runtime=await navigate(f);const record=vi.spyOn(f.options.recorder,'write');
@@ -168,7 +170,7 @@ describe('simple full mode: JavaScript on, forms submitted freely',()=>{
   });
   it('clicks an ordinary submit button but still refuses a control that takes money',async()=>{
     const f=fixture();const submit=f.make('button','Submit application');const runtime=await navigate(f);
-    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(submit.click).toHaveBeenCalledTimes(1);
+    expect((await runtime.callTool('browser_click',{target:'e5'})).isError).not.toBe(true);expect(realClicks(submit.click)).toBe(1);
     for(const label of ['Pay now','Proceed to payment','Book flight','Check-in']){
       const money=f.make('button',label);const snapshot=String((await runtime.callTool('browser_snapshot',{})).content[0]!.text);
       // The newest control is the last line carrying this label.

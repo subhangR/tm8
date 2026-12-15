@@ -19,12 +19,12 @@ export function readSimpleLaunchEnv(env:NodeJS.ProcessEnv) {
 }
 export async function serveSimpleBrowser(env:NodeJS.ProcessEnv,input:Readable,output:Writable):Promise<void> {
   const config=readSimpleLaunchEnv(env);
-  const {createSimpleBrowserRuntime}=await import('./simple-runtime.js');
+  const {createRestartingSimpleBrowserRuntime}=await import('./simple-runtime.js');
   const recorder=new StepRecorder(mkdtempSync(join(tmpdir(),'tm8-simple-browser-')));
   const host=simpleBrowserHost(env);
-  const runtime=await createSimpleBrowserRuntime({env,...config,recorder,host,
+  const runtime=await createRestartingSimpleBrowserRuntime({env,...config,recorder,host,
     // A session identifier is not a fabricated task approval. Ordinary interaction needs no task.
     ...(config.binding.taskId?{verifier:new BridgeCliApprovalVerifier(config.binding.taskId)}:{}),
-  });
+  },undefined,undefined,()=>simpleBrowserHost(env));
   try{await serveGuardStdio(runtime,input,output);}finally{await runtime.close();}
 }

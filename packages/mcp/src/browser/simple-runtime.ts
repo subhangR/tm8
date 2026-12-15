@@ -38,19 +38,61 @@ export interface SimpleBrowserRuntimeOptions {
   resolve?: HostResolver;
 }
 const INPUTS = 'input, textarea, select, [contenteditable]';
-const CONTROLS = 'a, button, input, textarea, select, [contenteditable], [role="button"], [role="link"]';
+/**
+ * Interactive ARIA widgets are controls too: a date picker's days (role=checkbox/gridcell/option),
+ * tabs, menu items, radios and switches were invisible to the agent, so no date could be picked on
+ * Booking.com (found live, 2026-12-11). They pass the same private-label and money checks as buttons.
+ */
+const CONTROLS = 'a, button, input, textarea, select, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="gridcell"][tabindex], [role="treeitem"], [role="combobox"]';
 const PRIVATE_FIELD = /(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i;
 // Private page labels are conservative: suppress even when the value lacks chat punctuation.
 const privatePageContent=(text:string)=>privateChatValue(text)||PRIVATE_FIELD.test(text);
+/**
+ * Page TEXT is prose, not field names: the short codes need word boundaries there, or "Show less"
+ * followed by a reviewer called "Natasha" reads as "ssN" and blanks the whole page (found live on
+ * Booking.com, 2026-12-11). Field names and labels keep PRIVATE_FIELD's substring match ("user_ssn").
+ */
+const PRIVATE_TEXT=/(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|\bssn\b|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|\bcvv\b|\bcvc\b|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i;
+/**
+ * A private VALUE is judged per text node: joining a page's separate numbers (calendar days,
+ * prices, counts) used to manufacture a "card number" out of text that never contained one.
+ */
+const privatePageText=(page:{text:string;parts:string[]})=>PRIVATE_TEXT.test(page.text)||page.parts.some(part=>privateChatValue(part));
+/** Visible page prose: inputs, scripts and styles removed; text nodes kept apart for value checks. */
+const PAGE_TEXT=(body:HTMLElement)=>{
+  const copy=body.cloneNode(true) as HTMLElement;
+  for(const element of copy.querySelectorAll('input,textarea,select,[contenteditable],script,style,noscript,template,iframe'))element.remove();
+  const parts:string[]=[];const walker=document.createTreeWalker(copy,NodeFilter.SHOW_TEXT);
+  for(let node=walker.nextNode();node&&parts.length<20000;node=walker.nextNode()){const value=(node.textContent??'').trim();if(value)parts.push(value.slice(0,200));}
+  return {text:(copy.textContent??'').slice(0,50000),parts};
+};
 /**
  * The control kinds an agent may activate on its own (owner decision 2026-12-07: forms are
  * submitted freely). Everything else `classifyControl` recognises -- pay, checkout, book,
  * check_in -- stays with the payment-link flow and is refused here and again in the guard.
  */
+/** Thrown by the trial-click check: the control could not be acted on and NOTHING was done. */
+class NotActionable extends Error { constructor(readonly cover?:string){super();} }
+const NOT_ACTIONABLE='Not done: that control is covered (often by a sign-in or cookie pop-up) or not ready yet. Nothing was clicked or typed. Take a snapshot, close the pop-up (for example a Dismiss, Close or Accept button), then retry.';
 const FREE_KINDS: readonly GatedKind[] = ['submit'];
 const MONEY_REFUSAL = 'read_only: Paying, checking out, booking and checking in are not agent actions. Use browser_payment: it asks the original requester in chat and delivers the merchant link so they pay in their own browser. Ordinary form submission is allowed.';
 const names = ['browser_navigate','browser_snapshot','browser_click','browser_type','browser_select_option','browser_press_key','browser_take_screenshot','browser_close'];
-const failure = (): McpToolResult => ({ isError:true,content:[{type:'text',text:'Browser action refused or unavailable; private fields require a secure no-save handoff.'}] });
+/**
+ * Every refusal used to read "private fields require a secure no-save handoff", whatever the cause,
+ * so neither the agent nor the user could tell a blocked site from a stale ref or a safety refusal
+ * (found live, 2026-12-11). Reasons are fixed strings plus, for a load failure, Chromium's net::ERR
+ * code only: never page text, URLs or values.
+ */
+const REASON={
+  generic:'Browser action refused or unavailable; private fields require a secure no-save handoff.',
+  destination:'Refused: that address is not on the public internet or failed the safety check. Nothing was opened.',
+  privateValue:'Refused: that field or value looks private (password, card, ID, OTP). Nothing was typed. Ask the user to use the secure no-save link (browser_secure_input).',
+  stale:'Not done: that element reference is stale or no longer visible. Take a new snapshot and use the new ref.',
+} as const;
+const failure = (reason:string=REASON.generic): McpToolResult => ({ isError:true,content:[{type:'text',text:reason}] });
+const loadFailure=(code:string)=>failure(`The site did not load (${code}). ${/HTTP2_PROTOCOL|CONNECTION_(RESET|CLOSED|REFUSED)|BLOCKED|ACCESS_DENIED/.test(code)?'This site appears to block automated browsers; do not retry repeatedly. Try another site, or send the user the link to open themselves.':'Check the address or try again once.'}`);
+/** target() refusal: the ref no longer points at a visible, connected element. */
+class StaleRef extends Error {}
 const unavailable = (text: string): McpToolResult => ({isError:true,content:[{type:'text',text}]});
 
 /** Report known launch categories without reflecting Chromium's private arguments or logs. */
@@ -73,9 +115,15 @@ export async function checkPublicDestination(raw: string, policy: BrowserTaskPol
   if (!checkUrl(raw,policy).ok) return false;
   try { await resolvePublicAddresses(new URL(raw), resolve ? {resolve} : {}); return true; } catch { return false; }
 }
+const MIN_SCRUB=3;
+/** Inputs whose value is page-defined, not typed: never a user secret, so never a scrub term. */
+const NON_TEXT_INPUTS=new Set(['checkbox','radio','hidden','submit','button','reset','image','range','color','file']);
 function clean(raw: string, values: readonly string[]): string {
   let text=raw;
-  for(const value of [...values].filter(Boolean).sort((a,b)=>b.length-a.length)) text=text.split(value).join('[input hidden]');
+  // Values shorter than MIN_SCRUB characters are not scrubbed: a page's checkbox default "on" or a
+  // select's "en" would otherwise be cut out of every word that contains it ("Champi[input hidden]ship").
+  // Private fields never reach here as plain values: they go through the no-save handoff.
+  for(const value of [...values].filter(v=>v.length>=MIN_SCRUB).sort((a,b)=>b.length-a.length)) text=text.split(value).join('[input hidden]');
   return text.replace(/\b(?:\d[ -]?){13,19}\b/g,'[private details hidden]')
     .replace(/\b(?:password|passport(?: number)?|cvv|cvc|otp|verification code)\s*(?:is|:|=)\s*\S+/gi,'[private details hidden]');
 }
@@ -95,12 +143,13 @@ async function metadata(handle: ElementHandle): Promise<Meta> {
     if(nativeSubmit&&!searchForm)name=`${name} (submit)`;
     const attrs=[type,el.getAttribute('name'),el.id,el.getAttribute('autocomplete'),name].join(' ');
     const sensitive=type==='password'||/(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i.test(attrs);
-    const role=el.getAttribute('role')||(tag==='a'?'link':tag==='button'||type==='submit'||type==='button'?'button':tag==='select'?'combobox':type==='search'?'searchbox':input?'textbox':'generic');
+    const role=el.getAttribute('role')||(tag==='a'?'link':tag==='button'||type==='submit'||type==='button'?'button':tag==='select'?'combobox':type==='search'?'searchbox':type==='checkbox'||type==='radio'?type:input?'textbox':'generic');
     return {connected:el.isConnected,visible:el.getClientRects().length>0,role,name:name.trim().slice(0,500),sensitive,input,submit:nativeSubmit};
   });
 }
 
-export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOptions): Promise<UpstreamMcp & {close():Promise<void>}> {
+export type SimpleBrowserRuntime=UpstreamMcp&{close():Promise<void>;isClosed():boolean};
+export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOptions): Promise<SimpleBrowserRuntime> {
   if(options.env.TM8_BROWSER_SIMPLE!=='1'||!options.binding.ownerId||!options.binding.sessionId
     ||(options.executablePath&&!isAbsolute(options.executablePath))) throw new Error('Simple browser disabled or unavailable: TM8_BROWSER_SIMPLE=1 and authenticated session configuration are required. Open the public site in your own browser.');
   const taskId=options.binding.taskId??options.binding.sessionId;
@@ -161,7 +210,34 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     });
     await owned.routeWebSocket('**/*',route=>route.close());
     const page=owned.pages()[0]??await owned.newPage();
-    owned.on('page',other=>{if(other!==page)void other.close().catch(()=>{});});
+    /**
+     * One tab only, still. But a link that opens a NEW tab (target=_blank: Booking.com's hotel cards)
+     * used to be lost: the tab was closed and the agent stayed where it was. Its address is now kept,
+     * the tab closed, and the click that opened it continues in the agent's own tab after the same
+     * public-destination check (found live, 2026-12-11).
+     */
+    let popup:Promise<string|undefined>|undefined;
+    owned.on('page',other=>{
+      if(other===page)return;
+      popup=(async()=>{
+        // A new tab starts at about:blank; its real address exists once its first navigation commits.
+        try{await other.waitForURL(url=>url.href!=='about:blank',{waitUntil:'commit',timeout:5000}).catch(()=>{});const url=other.url();return url&&url!=='about:blank'?url:undefined;}
+        finally{await other.close().catch(()=>{});}
+      })();
+    });
+    /**
+     * A plain link that opens another tab is followed in this tab instead: same address, same
+     * public-destination check, no second tab (deterministic; the popup event can arrive late).
+     */
+    const newTabHref=async(handle:ElementHandle)=>handle.evaluate(el=>{
+      const a=(el as Element).closest('a');const target=a?.getAttribute('target')??'';
+      return a&&target&&!['_self','_top','_parent'].includes(target)&&/^https?:/i.test((a as HTMLAnchorElement).href)?(a as HTMLAnchorElement).href:'';
+    }).catch(()=>'');
+    const followPopup=async()=>{
+      const pending=popup;popup=undefined;
+      const url=pending?await pending:undefined;
+      if(url&&await checkPublicDestination(url,policy,options.resolve)){refs.clear();await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});await settle();}
+    };
     page.on('download',download=>{void download.cancel().catch(()=>{});});
     page.on('dialog',dialog=>{void dialog.dismiss().catch(()=>{});});
     page.on('filechooser',()=>{void close().catch(()=>{});});
@@ -177,23 +253,41 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
         try{await page.waitForLoadState(state,{timeout:5000});}catch{}
       }
     };
+    /**
+     * Actionability first, with Playwright's TRIAL click: it waits for the control to be visible,
+     * stable and not covered, and performs NO click. A timeout here means nothing happened (typically
+     * a sign-in or cookie pop-up over the page), so it is reported as retryable and the browser stays
+     * open. Only a timeout during the real action, whose outcome is unknown, still disposes of it.
+     */
+    const ready=async(handle:ElementHandle)=>{
+      try{await handle.click({trial:true,timeout:8000});}
+      catch(error){
+        if(!(error instanceof Error&&error.name==='TimeoutError'))throw error;
+        // Name what sits on top of the control, so the agent knows what to close. Only a short visible
+        // label is read, and it goes through the same private-label check as every control name.
+        const cover=await handle.evaluate(el=>{
+          const r=(el as Element).getBoundingClientRect();const top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          if(!top||(el as Element).contains(top))return '';
+          const box=top.closest('[role=dialog],[aria-modal=true],[role=alertdialog],[role=listbox],[role=grid],[aria-label]')??top;
+          return (box.getAttribute('aria-label')||box.getAttribute('title')||(box.textContent??'')).replace(/\s+/g,' ').trim().slice(0,60);
+        }).catch(()=>'');
+        throw new NotActionable(cover&&!privatePageContent(cover)?cover:undefined);
+      }
+    };
     const target=async(raw:unknown)=>{
-      if(typeof raw!=='string'||!/^e\d+$/.test(raw))throw new Error();
-      const handle=refs.get(raw);if(!handle)throw new Error();
-      const meta=await metadata(handle);if(!meta.connected||!meta.visible)throw new Error();
+      if(typeof raw!=='string'||!/^e\d+$/.test(raw))throw new StaleRef();
+      const handle=refs.get(raw);if(!handle)throw new StaleRef();
+      const meta=await metadata(handle);if(!meta.connected||!meta.visible)throw new StaleRef();
       return {handle,meta};
     };
     const observations=async()=>{
       // Values are used only for scrubbing, never included in observations or step arguments.
-      const values=await page.locator(INPUTS).evaluateAll(elements=>elements.map(element=>
-        element instanceof HTMLInputElement||element instanceof HTMLTextAreaElement||element instanceof HTMLSelectElement ? element.value : element.textContent??''));
+      const values=await page.locator(INPUTS).evaluateAll((elements,nonText:string[])=>elements.map(element=>
+        element instanceof HTMLInputElement ? (nonText.includes(element.type.toLowerCase()) ? '' : element.value)
+          : element instanceof HTMLTextAreaElement||element instanceof HTMLSelectElement ? element.value : element.textContent??'',),[...NON_TEXT_INPUTS]);
       if(values.length>1000||values.some(value=>value.length>65536))throw new Error();
       const hidden=[...typedValues,...values];
-      const text=await page.locator('body').evaluate(body=>{
-        const copy=body.cloneNode(true) as HTMLElement;
-        for(const element of copy.querySelectorAll('input,textarea,select,[contenteditable],script,style,noscript,template,iframe'))element.remove();
-        return (copy.textContent??'').slice(0,50000);
-      });
+      const pageText=await page.locator('body').evaluate(PAGE_TEXT);const text=pageText.text;
       const previous:Array<[string,ElementHandle]>=[];
       for(const [ref,handle]of refs){try{if((await metadata(handle)).connected)previous.push([ref,handle]);}catch{}}
       const handles=(await page.locator(CONTROLS).elementHandles()).slice(0,300);
@@ -212,7 +306,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       for(const handle of new Set([...previous.map(([,handle])=>handle),...handles]))if(!retained.has(handle))await handle.dispose().catch(()=>{});
       const safeUrl=new URL(page.url());
       const title=await page.title();
-      return {content:[{type:'text',text:`- Page URL: ${safeUrl.origin}/\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageContent(text)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
+      return {content:[{type:'text',text:`- Page URL: ${safeUrl.origin}/\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageText(pageText)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
     };
     const upstream:UpstreamMcp={
       async listTools(){return names.map(name=>({name,description:'Local sandboxed browser with website JavaScript enabled: open public sites, fill forms and submit them freely, no per-action approval. Private fields (passport/ID, card, password, OTP) require the authenticated no-save handoff. Paying, checking out and booking are not agent actions: use browser_payment.',inputSchema:{type:'object' as const,properties:name==='browser_navigate'?{url:{type:'string'}}:name==='browser_type'?{target:{type:'string'},text:{type:'string'},submit:{type:'boolean'}}:name==='browser_select_option'?{target:{type:'string'},values:{type:'array',items:{type:'string'}}}:name==='browser_press_key'?{target:{type:'string'},key:{type:'string'}}:name==='browser_click'?{target:{type:'string'}}:{}}}));},
@@ -221,13 +315,24 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           if(!active())return failure();
           if(name==='browser_close'){await close();return{content:[]};}
           if(name==='browser_navigate'){
-            if(typeof args.url!=='string'||!await checkPublicDestination(args.url,policy,options.resolve))return failure();
-            refs.clear();await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});await settle();
+            if(typeof args.url!=='string'||!await checkPublicDestination(args.url,policy,options.resolve))return failure(REASON.destination);
+            refs.clear();
+            // Loading a page has no side effect, so ONE retry on a transient network error is safe.
+            // Sites that refuse automated browsers (HTTP/2 resets, blocks) are not retried.
+            try{await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});}
+            catch(error){
+              if(!(error instanceof Error&&/net::ERR_(TIMED_OUT|NETWORK_CHANGED|INTERNET_DISCONNECTED|NAME_NOT_RESOLVED|EMPTY_RESPONSE)/.test(error.message)))throw error;
+              await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});
+            }
+            await settle();
           }else if(!await destination())return failure();
-          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure();await handle.click({timeout:15000});await settle();}
+          if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure(REASON.privateValue);// A new-tab link is followed by address, not clicked, so a pop-up over it does not matter.
+            const href=await newTabHref(handle);
+            if(href){if(!await checkPublicDestination(href,policy,options.resolve))return failure(REASON.destination);refs.clear();await page.goto(href,{waitUntil:'domcontentloaded',timeout:30000});await settle();}
+            else{await ready(handle);await handle.click({timeout:15000});await settle();await followPopup();}}
           if(name==='browser_type'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!meta.input||typeof args.text!=='string'||privateChatValue(args.text))return failure();
-            typedValues.add(args.text);await handle.fill(args.text,{timeout:15000});if(args.submit===true){await handle.press('Enter',{timeout:15000});await settle();}
+            typedValues.add(args.text);await ready(handle);await handle.fill(args.text,{timeout:15000});if(args.submit===true){await handle.press('Enter',{timeout:15000});await settle();}
           }
           if(name==='browser_select_option'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!Array.isArray(args.values)||!args.values.every(v=>typeof v==='string'&&!privateChatValue(v)))return failure();
@@ -240,8 +345,10 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           }
           if(!await destination())return failure();
           if(name==='browser_take_screenshot'){
-            const bodyText=await page.locator('body').evaluate(body=>body.textContent??'');
-            const shot=await page.screenshot({type:'png',mask:[page.locator(privatePage||privatePageContent(bodyText)?'body':INPUTS)]});
+            // Judge the page by its visible text, as the snapshot does: script, style and template source
+            // often mention "password" or "otp" and used to blank the whole screenshot of ordinary pages.
+            const pageText=await page.locator('body').evaluate(PAGE_TEXT);
+            const shot=await page.screenshot({type:'png',mask:[page.locator(privatePage||privatePageText(pageText)?'body':INPUTS)]});
             // A filename can only be supplied internally by BrowserGuard, never the model.
             let screenshotPath:string|undefined;
             if(typeof args.filename==='string'&&/^\/out\/steps\/step-\d+\.png$/.test(args.filename)){
@@ -251,11 +358,15 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           }
           return await observations();
         }catch(error){
+          if(error instanceof NotActionable)return unavailable(error.cover?`${NOT_ACTIONABLE} It is covered by: "${clean(error.cover,[...typedValues])}".`:NOT_ACTIONABLE);
           if(error instanceof Error&&error.name==='TimeoutError'){
             let cleanup='The disposable browser was closed and its profile deleted.';
             try{await close();}catch{cleanup='Browser cleanup failed; an operator must check the disposable process and profile.';}
             return unavailable(`Browser action timed out. ${cleanup} Completion of any action is unknown; check the site before retrying. Open the public site in your own browser.`);
           }
+          if(error instanceof StaleRef)return failure(REASON.stale);
+          const code=error instanceof Error?/net::ERR_[A-Z0-9_]+/.exec(error.message)?.[0]:undefined;
+          if(code)return loadFailure(code);
           return failure();
         }
       },
@@ -353,15 +464,15 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             if(approval?.summary_lines&&(!Array.isArray(approval.summary_lines)||approval.summary_lines.some(value=>typeof value!=='string'||privateChatValue(value))))return failure();
             if(name==='browser_navigate'){
               if(payment&&args.url!==payment.url)payment=undefined;
-              if(typeof args.url!=='string'||privateChatValue(args.url)||!await checkPublicDestination(args.url,policy,options.resolve))return failure();
-              const url=new URL(args.url);if([...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateChatValue(value)))return failure();
+              if(typeof args.url!=='string'||privateChatValue(args.url))return failure(REASON.privateValue);if(!await checkPublicDestination(args.url,policy,options.resolve))return failure(REASON.destination);
+              const url=new URL(args.url);if([...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateChatValue(value)))return failure(REASON.privateValue);
             }
             // A native submit button is an ordinary control now. A control that commits MONEY is
             // not: that stays with browser_payment, so the user pays on the merchant page. The
             // guard re-classifies on its own fresh snapshot, so this is the first of two checks.
             if(name==='browser_click'){const {meta}=await target(args.target);const kind=classifyControl(meta.name);if(kind&&!FREE_KINDS.includes(kind))return unavailable(MONEY_REFUSAL);if(meta.sensitive||privatePageContent(meta.name))return failure();}
             if(['browser_type','browser_select_option','browser_press_key'].includes(name)){
-              const {meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||PRIVATE_FIELD.test(String(args.element??'')))return failure();
+              const {meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||PRIVATE_FIELD.test(String(args.element??'')))return failure(REASON.privateValue);
               // Enter submits, and submitting is allowed; the guard still classifies the form's
               // own controls, so Enter on a page that can take money is refused there. Modifier
               // +Enter and Space-on-a-button are still refused: they activate a control WITHOUT
@@ -369,19 +480,62 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               // could be pressed without being read.
               if(name==='browser_press_key'&&typeof args.key==='string'&&((args.key.endsWith('Enter')&&args.key!=='Enter')||(args.key.endsWith('Space')&&meta.role==='button')))return failure();
               const values=name==='browser_type'?[args.text]:name==='browser_select_option'?args.values:[args.key];
-              if(!Array.isArray(values)||!values.every(value=>typeof value==='string'&&!privateChatValue(value)))return failure();
+              if(!Array.isArray(values)||!values.every(value=>typeof value==='string'&&!privateChatValue(value)))return failure(REASON.privateValue);
             }
             return await guard.callTool(name,args);
-          }catch{return failure();}
+          }catch(error){return failure(error instanceof StaleRef?REASON.stale:undefined);}
         });
         tail=run.then(()=>{},()=>{});return run;
       },
       // Close first so a navigation in flight is interrupted rather than delaying cleanup.
       async close(){await close();await tail;},
+      isClosed(){return closed;},
     };
   }catch(error){
     let cleanup='';
     try{await close();}catch{cleanup=' Cleanup failed; an operator must check the disposable process and profile.';}
     throw new Error(launchFailure(error)+cleanup);
   }
+}
+
+/** Most fresh browsers one serving process will start after the first one closes. */
+export const MAX_BROWSER_RESTARTS=10;
+/**
+ * A closed simple browser stays closed: that is its disposal guarantee. What USED to follow was
+ * that one `browser_close` (or a timeout, a file chooser, a revoked requester) left the whole
+ * session without a browser, every later call refused. This wrapper keeps the guarantee and
+ * removes that dead end: once the current browser has closed, the next tool call starts a NEW
+ * one through `createSimpleBrowserRuntime` -- a fresh empty profile, no cookies, refs, typed
+ * values, private-page or payment state carried over, and the host's start() authorization run
+ * again under a NEW job id (the server replaces the chat's previous browser job), so a requester
+ * the host now refuses gets no browser. `browser_close` itself never
+ * starts one. Restarts are capped per serving process.
+ */
+export async function createRestartingSimpleBrowserRuntime(options: SimpleBrowserRuntimeOptions,
+  create:(options:SimpleBrowserRuntimeOptions)=>Promise<SimpleBrowserRuntime>=createSimpleBrowserRuntime,
+  maxRestarts=MAX_BROWSER_RESTARTS,
+  /** A new host client per browser: the server journals one job per jobId and never restarts a finished one. */
+  freshHost?:()=>NonNullable<SimpleBrowserRuntimeOptions['host']>): Promise<UpstreamMcp&{close():Promise<void>}> {
+  let current=await create(options);
+  let restarts=0;
+  let shut=false;
+  let tail:Promise<unknown>=Promise.resolve();
+  const unavailableNow=(text:string)=>({isError:true,content:[{type:'text' as const,text}]});
+  return {
+    listTools(){return current.listTools();},
+    callTool(name,args){
+      const run=tail.then(async()=>{
+        if(!shut&&current.isClosed()&&name!=='browser_close'){
+          if(restarts>=maxRestarts)return unavailableNow('Browser unavailable: the restart limit for this session was reached. Open the public site in your own browser.');
+          restarts++;
+          try{await current.close();}catch{/* the old browser already reported its own cleanup state */}
+          try{current=await create(freshHost?{...options,host:freshHost()}:options);}
+          catch(error){return unavailableNow(error instanceof Error?error.message:'Browser unavailable. Open the public site in your own browser.');}
+        }
+        return current.callTool(name,args);
+      });
+      tail=run.then(()=>{},()=>{});return run;
+    },
+    async close(){shut=true;await tail;await current.close();},
+  };
 }
