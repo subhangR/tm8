@@ -20,6 +20,17 @@ describe('simple per-session runtime',()=>{
     expect(launch.proxy).toBeUndefined();expect(launch.storageState).toBeUndefined();expect(launch.args).not.toContain('--no-sandbox');expect(existsSync(profile)).toBe(true);
     expect(Object.keys(launch.env).sort()).toEqual(['HOME','PATH']);await runtime.close();await runtime.close();expect(f.context.close).toHaveBeenCalledTimes(1);expect(existsSync(profile)).toBe(false);
   });
+  it('headed Chrome gets only a validated local X display; the default stays headless with no DISPLAY',async()=>{
+    const before=process.env.DISPLAY;
+    try{
+      for(const [headed,display,shown]of[[true,':99',':99'],[true,'evil.host:0',undefined],[false,':99',undefined]] as const){
+        process.env.DISPLAY=display;const f=fixture();(f.options as any).headed=headed;const runtime=await navigate(f);
+        const launch=(f.launch.mock.calls[0] as any)[1];
+        expect(launch.headless).toBe(!headed);expect(launch.chromiumSandbox).toBe(true);expect(launch.env.DISPLAY).toBe(shown);
+        expect(Object.keys(launch.env).filter(k=>k!=='DISPLAY').sort()).toEqual(['HOME','PATH']);await runtime.close();
+      }
+    }finally{if(before===undefined)delete process.env.DISPLAY;else process.env.DISPLAY=before;}
+  });
   it('supports search/select and stable DOM refs, masks values and refuses private typing before recording',async()=>{
     const f=fixture();const runtime=await navigate(f);const record=vi.spyOn(f.options.recorder,'write');
     const snap=await runtime.callTool('browser_snapshot',{});const text=JSON.stringify(snap);expect(text).toContain('[ref=e1]');expect(text).not.toContain('private-page-canary');expect(text).toContain('Private input');

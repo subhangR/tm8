@@ -333,7 +333,8 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       executablePath:options.executablePath??chromium.executablePath(),
       headless:options.headed!==true,chromiumSandbox:true,javaScriptEnabled:true,
       acceptDownloads:false,serviceWorkers:'block',permissions:[],ignoreHTTPSErrors:false,
-      env:{PATH:process.env.PATH??'/usr/bin:/bin',HOME:profile},
+      // Headed Chrome needs the X display; it is passed only when headed and only as a validated local ":N".
+      env:{PATH:process.env.PATH??'/usr/bin:/bin',HOME:profile,...(options.headed===true&&/^:\d{1,4}$/.test(process.env.DISPLAY??'')?{DISPLAY:process.env.DISPLAY!}:{})},
       args:['--disable-background-networking','--disable-component-update','--disable-sync','--disable-extensions','--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
     });
     const owned=context;
