@@ -13,6 +13,7 @@
  *    delivers a merchant link and the user completes payment in their own browser;
  *  - Chromium keeps its sandbox, a fresh empty profile per child, no downloads and no secrets.
  */
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
@@ -201,6 +202,62 @@ export async function checkPublicDestination(raw: string, policy: BrowserTaskPol
 const MIN_SCRUB=3;
 /** Inputs whose value is page-defined, not typed: never a user secret, so never a scrub term. */
 const NON_TEXT_INPUTS=new Set(['checkbox','radio','hidden','submit','button','reset','image','range','color','file']);
+/** The decoded query values of the page's URL: the agent sent them, so a field showing one is not a secret. */
+export function queryValues(raw: string): string[] {
+  try { return [...new URL(raw).searchParams.values()].map(value=>value.trim()).filter(Boolean).slice(0,100); } catch { return []; }
+}
+/**
+ * Runs IN THE PAGE (self-contained). Marks, with `mark`, the fields a screenshot must mask: any
+ * field whose type, name, id, autocomplete, aria-label, placeholder or label names a secret
+ * (password, card, CVV, OTP, passport, national id…), and any text field or editable region holding
+ * a value the agent did not type or send in the URL (a person's or the page's prefilled details).
+ * Checkboxes, radios, buttons, empty fields, ordinary dropdowns and the agent's own search text stay
+ * visible. Open shadow roots are walked, as the CSS locator it replaces did. Returns the count.
+ */
+export function markPrivateFields(args:{mark:string;inputs:string;nonText:string[];sensitive:string;agent:string[]}): number {
+  const secret=new RegExp(args.sensitive,'i');
+  const agent=new Set(args.agent.map(value=>value.trim()));
+  const roots:Array<Document|ShadowRoot>=[document];
+  let count=0;
+  for(let r=0;r<roots.length&&r<1000;r++){
+    const all=roots[r]!.querySelectorAll('*');
+    for(let i=0;i<all.length&&i<200000;i++){
+      const element=all[i]!;
+      if(element.shadowRoot)roots.push(element.shadowRoot);
+      if(!element.matches(args.inputs))continue;
+      const type=(element.getAttribute('type')||'').toLowerCase();
+      const labels=element instanceof HTMLInputElement||element instanceof HTMLTextAreaElement||element instanceof HTMLSelectElement
+        ? [...(element.labels??[])].map(label=>label.textContent||'').join(' ') : '';
+      const attrs=[type,element.getAttribute('name'),element.id,element.getAttribute('autocomplete'),element.getAttribute('aria-label'),
+        element.getAttribute('placeholder'),labels].join(' ');
+      const sensitive=type==='password'||secret.test(attrs);
+      let mask=sensitive;
+      if(!mask&&!(element instanceof HTMLSelectElement)&&!(element instanceof HTMLInputElement&&args.nonText.includes(type))){
+        const value=(element instanceof HTMLInputElement||element instanceof HTMLTextAreaElement?element.value:element.textContent||'').trim();
+        mask=value!==''&&!agent.has(value);
+      }
+      if(mask){element.setAttribute(args.mark,'');count++;}
+    }
+  }
+  return count;
+}
+/** Runs IN THE PAGE: how many fields still carry the mark (open shadow roots included). */
+export function countMarked(mark:string): number {
+  const roots:Array<Document|ShadowRoot>=[document];let count=0;
+  for(let r=0;r<roots.length&&r<1000;r++){
+    const all=roots[r]!.querySelectorAll('*');
+    for(let i=0;i<all.length&&i<200000;i++){const element=all[i]!;if(element.shadowRoot)roots.push(element.shadowRoot);if(element.hasAttribute(mark))count++;}
+  }
+  return count;
+}
+/** Runs IN THE PAGE: removes the mark again so the page is left as it was. */
+export function unmarkFields(mark:string): void {
+  const roots:Array<Document|ShadowRoot>=[document];
+  for(let r=0;r<roots.length&&r<1000;r++){
+    const all=roots[r]!.querySelectorAll('*');
+    for(let i=0;i<all.length&&i<200000;i++){const element=all[i]!;if(element.shadowRoot)roots.push(element.shadowRoot);element.removeAttribute(mark);}
+  }
+}
 function clean(raw: string, values: readonly string[]): string {
   let text=raw;
   // Values shorter than MIN_SCRUB characters are not scrubbed: a page's checkbox default "on" or a
@@ -382,7 +439,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       // turned a search results page into "[input hidden]" everywhere (Wikipedia "Chromium",
       // 2026-12-16). Private values never arrive here as typing: browser_type refuses them and
       // they go through the no-save handoff, which masks the page whole. Values the page or a
-      // person put in a field are still scrubbed. Screenshots still mask every input.
+      // person put in a field are still scrubbed. Screenshots mask every private or prefilled field (markPrivateFields).
       const hidden=values.filter(value=>!typedValues.has(value));
       const pageText=await page.locator('body').evaluate(PAGE_TEXT);const text=pageText.text;
       const previous:Array<[string,ElementHandle]>=[];
@@ -455,7 +512,24 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             // Judge the page by its visible text, as the snapshot does: script, style and template source
             // often mention "password" or "otp" and used to blank the whole screenshot of ordinary pages.
             const pageText=await page.locator('body').evaluate(PAGE_TEXT);
-            const shot=await page.screenshot({type:'png',mask:[page.locator(privatePage||privatePageText(pageText)?'body':INPUTS)]});
+            const whole=privatePage||privatePageText(pageText);
+            // Only the fields that could hold a private value are masked (found live 2026-12-16: every
+            // input was painted over, so Booking.com's and Amazon.in's search boxes and filter checkboxes
+            // were magenta and the screenshot could not show what the agent had searched for).
+            let mark=whole?'':`data-tm8-mask-${randomBytes(6).toString('hex')}`;
+            const before=page.url();
+            let marked=0;
+            // If the fields cannot be judged, every field is masked, as before: never fewer.
+            if(mark)try{marked=await page.evaluate(markPrivateFields,{mark,inputs:INPUTS,nonText:[...NON_TEXT_INPUTS],sensitive:PRIVATE_FIELD.source,
+              agent:[...typedValues,...queryValues(before)]});}catch{mark='';}
+            let shot:Buffer;
+            try{
+              shot=await page.screenshot({type:'png',mask:[page.locator(whole?'body':mark?`[${mark}]`:INPUTS)]});
+              // If the page moved or re-rendered its fields meanwhile, the marks may be gone: never send
+              // that frame; mask every field instead, as before.
+              if(mark&&(page.url()!==before||await page.evaluate(countMarked,mark).catch(()=>-1)!==marked))
+                shot=await page.screenshot({type:'png',mask:[page.locator(INPUTS)]});
+            }finally{if(mark)await page.evaluate(unmarkFields,mark).catch(()=>{});}
             // A filename can only be supplied internally by BrowserGuard, never the model.
             let screenshotPath:string|undefined;
             if(typeof args.filename==='string'&&/^\/out\/steps\/step-\d+\.png$/.test(args.filename)){
