@@ -88,6 +88,12 @@ export function generalBrowserSurface(input: GeneralBrowserSurfaceInput): Genera
     if (executablePath && (!isAbsolute(executablePath) || /[\r\n\0]/.test(executablePath))) {
       throw new Error('Simple browser blocked: Chromium executable path must be absolute');
     }
+    // Headed Chrome (owner decision 2026-12-16, default off): a NORMAL Chrome window on a virtual
+    // display, default flags, no user-agent or fingerprint change. Some sites reset headless Chrome
+    // (ERR_HTTP2_PROTOCOL_ERROR on Myntra, noon, Emirates); this tests whether an honest headed
+    // browser is treated differently. Both switches are node config, never model input.
+    const display = input.env.TM8_BROWSER_DISPLAY;
+    const headed = input.env.TM8_BROWSER_HEADED === '1' && typeof display === 'string' && /^:\d{1,4}$/.test(display);
     const tasks = [...new Set(input.taskIds.filter(id => UUID.test(id)))];
     const taskId = tasks.length === 1 ? tasks[0] : undefined;
     return {
@@ -99,6 +105,7 @@ export function generalBrowserSurface(input: GeneralBrowserSurfaceInput): Genera
           TM8_BROWSER_SIMPLE: '1',
           ...(input.env.TM8_BROWSER_HOST_URL&&input.env.TM8_BROWSER_HOST_TOKEN?{TM8_BROWSER_HOST_URL:input.env.TM8_BROWSER_HOST_URL,TM8_BROWSER_HOST_TOKEN:input.env.TM8_BROWSER_HOST_TOKEN}:{}),
           ...(executablePath ? { TM8_BROWSER_EXECUTABLE_PATH: executablePath } : {}),
+          ...(headed ? { TM8_BROWSER_HEADED: '1', DISPLAY: display! } : {}),
           TM8_BROWSER_SESSION_ID: input.sessionId,
           TM8_BROWSER_OWNER_ID: input.ownerId,
           ...(taskId ? { TM8_BROWSER_TASK_ID: taskId } : {}),
