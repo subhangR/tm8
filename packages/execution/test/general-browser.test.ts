@@ -92,6 +92,15 @@ describe('trusted worker launch provider', () => {
 
 describe('session-scoped simple browser launch', () => {
   const simple = { env: { TM8_BROWSER_SIMPLE: '1' }, sessionId, ownerId, taskIds: [] };
+  it('passes headed Chrome and its display to the child only when both node switches are valid', () => {
+    const headed = generalBrowserSurface({ ...simple, env: { TM8_BROWSER_SIMPLE: '1', TM8_BROWSER_HEADED: '1', TM8_BROWSER_DISPLAY: ':99' } })!;
+    expect(headed.descriptor.env).toMatchObject({ TM8_BROWSER_HEADED: '1', DISPLAY: ':99' });
+    for (const env of [{ TM8_BROWSER_HEADED: '1' }, { TM8_BROWSER_DISPLAY: ':99' }, { TM8_BROWSER_HEADED: '1', TM8_BROWSER_DISPLAY: 'evil.example:0' }]) {
+      const surface = generalBrowserSurface({ ...simple, env: { TM8_BROWSER_SIMPLE: '1', ...env } })!;
+      expect(surface.descriptor.env).not.toHaveProperty('TM8_BROWSER_HEADED');
+      expect(surface.descriptor.env).not.toHaveProperty('DISPLAY');
+    }
+  });
   it('admits an authenticated unattached session without broker configuration', () => {
     const surface = generalBrowserSurface(simple)!;
     expect(surface.descriptor.args.at(-1)).toBe('serve-simple');

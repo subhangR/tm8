@@ -33,6 +33,8 @@ export interface SimpleBrowserRuntimeOptions {
   /** Authenticated host; production CLI requires it. Tests may supply a trusted fake. */
   host?: SimpleBrowserHost;
   executablePath?: string;
+  /** Normal headed Chrome on the node's virtual display (TM8_BROWSER_HEADED). Same flags, same guard. */
+  headed?: boolean;
   /** Trusted host seam for deterministic tests; not part of the model's tools. */
   launch?: typeof chromium.launchPersistentContext;
   resolve?: HostResolver;
@@ -272,7 +274,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     profile=await mkdtemp(join(tmpdir(),'tm8-simple-browser-'));
     context=await (options.launch??chromium.launchPersistentContext.bind(chromium))(profile,{
       executablePath:options.executablePath??chromium.executablePath(),
-      headless:true,chromiumSandbox:true,javaScriptEnabled:true,
+      headless:options.headed!==true,chromiumSandbox:true,javaScriptEnabled:true,
       acceptDownloads:false,serviceWorkers:'block',permissions:[],ignoreHTTPSErrors:false,
       env:{PATH:process.env.PATH??'/usr/bin:/bin',HOME:profile},
       args:['--disable-background-networking','--disable-component-update','--disable-sync','--disable-extensions','--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
