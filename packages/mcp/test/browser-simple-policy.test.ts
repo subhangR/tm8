@@ -21,4 +21,10 @@ describe('simple public web and launch boundary',()=>{
   for(const override of [{TM8_BROWSER_SIMPLE:'0'},{TM8_BROWSER_OWNER_ID:''},{TM8_BROWSER_OWNER_ID:'owner\u0085'},{TM8_BROWSER_TASK_ID:'unknown'},{TM8_BROWSER_EXECUTABLE_PATH:'relative/chrome'}])expect(()=>readSimpleLaunchEnv({...env,...override})).toThrow();
   expect(readSimpleLaunchEnv({...env,TM8_BROWSER_EXECUTABLE_PATH:'/private/chrome'}).executablePath).toBe('/private/chrome');
  });
+ it('runs headed only with the flag AND a real X display name; otherwise stays headless',()=>{
+  const env={TM8_BROWSER_SIMPLE:'1',TM8_BROWSER_SESSION_ID:session,TM8_BROWSER_OWNER_ID:owner};
+  expect(readSimpleLaunchEnv({...env,TM8_BROWSER_HEADED:'1',DISPLAY:':99'}).headed).toBe(true);
+  for(const extra of [{DISPLAY:':99'},{TM8_BROWSER_HEADED:'1'},{TM8_BROWSER_HEADED:'1',DISPLAY:'remote.example:0'},{TM8_BROWSER_HEADED:'true',DISPLAY:':99'}])
+   expect(readSimpleLaunchEnv({...env,...extra}).headed).toBeUndefined();
+ });
 });
