@@ -17,7 +17,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { chromium, type BrowserContext, type ElementHandle } from 'playwright-core';
-import { privateChatValue, paymentPrompt, type GatedKind } from '@tm8/contract';
+import { privateChatValue, privateValueShape, paymentPrompt, type GatedKind } from '@tm8/contract';
 import {readPaymentCheckout} from './payment-page.js';
 import { resolvePublicAddresses, type HostResolver } from '@tm8/integrations';
 import { classifyControl } from './approval.js';
@@ -46,18 +46,73 @@ const INPUTS = 'input, textarea, select, [contenteditable]';
 const CONTROLS = 'a, button, input, textarea, select, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="gridcell"][tabindex], [role="treeitem"], [role="combobox"]';
 const PRIVATE_FIELD = /(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i;
 // Private page labels are conservative: suppress even when the value lacks chat punctuation.
-const privatePageContent=(text:string)=>privateChatValue(text)||PRIVATE_FIELD.test(text);
+/**
+ * Labels, titles and pop-up text are private only when they show a private VALUE. A word such as
+ * "password" or "credit card" in a label is not a secret, and hiding it hid ordinary sites.
+ */
+const privatePageContent=(text:string)=>privateArg(text);
+/** A field the agent may not type into: secret by its attributes or by its label. */
+const privateField=(meta:{sensitive:boolean;name:string})=>meta.sensitive||PRIVATE_FIELD.test(meta.name)||privateArg(meta.name);
 /**
  * Page TEXT is prose, not field names: the short codes need word boundaries there, or "Show less"
  * followed by a reviewer called "Natasha" reads as "ssN" and blanks the whole page (found live on
  * Booking.com, 2026-12-11). Field names and labels keep PRIVATE_FIELD's substring match ("user_ssn").
  */
 const PRIVATE_TEXT=/(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|\bssn\b|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|\bcvv\b|\bcvc\b|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i;
+/** Luhn checksum: a 13-19 digit run that fails it cannot be a payment card number. */
+function luhn(digits: string): boolean {
+  let sum=0;
+  for(let i=0;i<digits.length;i++){let d=Number(digits[digits.length-1-i]);if(i%2===1){d*=2;if(d>9)d-=9;}sum+=d;}
+  return sum%10===0;
+}
+/** A card-shaped number: 13-19 digits, issuer prefix 2-6, Luhn-valid, and not an ISBN-13 (978/979). */
+const cardNumber=(part:string)=>(part.match(/\b(?:\d[ -]?){12,18}\d\b/g)??[]).some(run=>{
+  const digits=run.replace(/\D/g,'');
+  return /^[2-6]/.test(digits)&&!(digits.length===13&&/^97[89]/.test(digits))&&luhn(digits);
+});
 /**
- * A private VALUE is judged per text node: joining a page's separate numbers (calendar days,
- * prices, counts) used to manufacture a "card number" out of text that never contained one.
+ * A value the agent sends (URL query value, typed text, chosen option) is private when its shape
+ * says so on its own: a labelled secret, a passport/PAN id, or a Luhn-valid card number. A bare
+ * number is not: the field (`meta.sensitive`, private label) or the query key decides that.
  */
-const privatePageText=(page:{text:string;parts:string[]})=>PRIVATE_TEXT.test(page.text)||page.parts.some(part=>privateChatValue(part));
+const privateArg=(value:string)=>privateValueShape(value)||cardNumber(value);
+/**
+ * A private VALUE is judged per text node, and a bare number only counts NEXT TO a private label.
+ *
+ * Found live after deploy (2026-12-16, en.wikipedia.org/wiki/Chromium): `privateChatValue` reads
+ * any text node that is just 4-10 digits as a one-time code, so a year ("1797"), a price ("1299")
+ * or a count blanked the whole page AND the whole screenshot. Agents then truthfully reported
+ * that they could not browse. A public page's number is public; a code is private because of the
+ * label beside it ("Your one-time code" / "482913"), or because the node says so itself
+ * ("OTP: 482913"). Card-shaped numbers stay private on their own, but only when they could
+ * actually be a card (Luhn, issuer prefix), so ISBNs and order ids do not blank a page.
+ * A private WORD alone ("Enter your password", "HDFC Credit Card offer") no longer blanks a page
+ * either: it names a field, it is not a secret. The fields themselves are masked in every
+ * screenshot, refused for typing, and filled only through the no-save handoff, after which the
+ * page is masked whole.
+ */
+const BARE_CODE=/^\s*\d(?:[ -]?\d){3,9}\s*$/;
+const privatePageText=(page:{text:string;parts:string[]})=>page.parts.some((part,i)=>cardNumber(part)
+  ||(privateValueShape(part)&&/\d/.test(part))
+  ||(BARE_CODE.test(part)&&page.parts.slice(Math.max(0,i-2),i).some(label=>PRIVATE_TEXT.test(label))));
+/**
+ * Bot walls. A site that refuses automated browsers serves a challenge page, and without a plain
+ * notice the agent read it as an empty or broken page and told the user it "cannot browse". The
+ * agent cannot solve a CAPTCHA (that would be evading the site's control); it says so and offers
+ * another site or the public link instead.
+ */
+const BOT_WALL_TEXT=/\b(?:verify (?:that )?you(?: are|'re) (?:a )?human|are you (?:a )?(?:robot|human)|i'?m not a robot|unusual traffic|automated (?:queries|requests|access|traffic)|captcha|just a moment\.{0,3}|checking (?:if the site connection is secure|your browser)|access denied|request (?:was )?blocked|attention required|pardon our interruption|press (?:&|and) hold)\b/i;
+/** A title that IS a challenge page, not one that mentions a word: "Just a moment...", "Access Denied". */
+const BOT_WALL_TITLE=/^\s*(?:just a moment\.{0,3}|attention required!?(?: \| cloudflare)?|access denied|pardon our interruption|are you a (?:robot|human)\??|verify(?:ing)? you are human|security check|request blocked|captcha|robot check)\s*$/i;
+const BOT_WALL_FRAMES='iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"], iframe[src*="captcha-delivery"], iframe[src*="arkoselabs"]';
+export const BOT_WALL_NOTICE='- Notice: this site appears to block automated browsers (CAPTCHA or bot check). Do not try to solve or get around it. Tell the user plainly that this site blocks the browser, and suggest another site with the same information or the public link for them to open themselves.';
+/** A challenge page is short: a long article that merely mentions "captcha" is not a wall. */
+const botWall=(title:string,text:string,frames:number)=>{
+  // Ordinary pages embed an invisible reCAPTCHA badge for their forms (volunteers.ae, dm.gov.ae):
+  // a challenge frame or challenge words only mean a wall when the page has little else on it.
+  const short=text.replace(/\s+/g,' ').trim().length<1500;
+  return BOT_WALL_TITLE.test(title)||(short&&(frames>0||BOT_WALL_TEXT.test(text)));
+};
 /** Visible page prose: inputs, scripts and styles removed; text nodes kept apart for value checks. */
 const PAGE_TEXT=(body:HTMLElement)=>{
   const copy=body.cloneNode(true) as HTMLElement;
@@ -84,8 +139,13 @@ const names = ['browser_navigate','browser_snapshot','browser_click','browser_ty
  * code only: never page text, URLs or values.
  */
 const REASON={
-  generic:'Browser action refused or unavailable; private fields require a secure no-save handoff.',
+  // Neutral on purpose: this is the fallback for ANY unexpected error. It used to say "private
+  // fields require a secure no-save handoff", so a crash on omanair.com read as a privacy refusal.
+  generic:'Not done: the browser could not complete that action. Take a snapshot and try again once, or try another site.',
   destination:'Refused: that address is not on the public internet or failed the safety check. Nothing was opened.',
+  dns:'Not opened: that site name does not exist or could not be found (DNS). Check the spelling, or search for the official site address. Nothing was opened.',
+  notText:'Not done: that element is not a text field. Take a snapshot and pick the field itself.',
+  key:'Not done: that key is not allowed here. Without a target only Escape, Tab, arrows, Home, End, PageUp, PageDown, Backspace and Delete are sent; use browser_click or Enter on a field for anything that activates a control.',
   privateValue:'Refused: that field or value looks private (password, card, ID, OTP). Nothing was typed. Ask the user to use the secure no-save link (browser_secure_input).',
   stale:'Not done: that element reference is stale or no longer visible. Take a new snapshot and use the new ref.',
 } as const;
@@ -109,6 +169,29 @@ function launchFailure(error: unknown): string {
   return `Browser unavailable: ${reason}. No page was opened. Open the requested public site in your own browser; an operator must restore the browser prerequisite.`;
 }
 
+const SECRET_KEY=/(?:token|session|sid$|auth|key|sig|secret|code|state|nonce|ticket|jwt|password|otp)/i;
+/**
+ * The page URL the agent is shown. Origin-only made navigation impossible to verify (Booking.com
+ * dropping dates, 2026-12-16); the full URL can carry tokens. So: path and query are shown, and a
+ * value is replaced by [hidden] when its key names a secret or a token, when it is long and opaque,
+ * or when it is private by shape. The fragment is dropped. A private page shows its origin only.
+ */
+export function shownUrl(raw: string, privatePage = false): string {
+  let url: URL; try { url = new URL(raw); } catch { return '[unreadable URL]'; }
+  if (privatePage || !/^https?:$/.test(url.protocol)) return `${url.origin}/`;
+    // Opaque = long, and mixes letters with digits: a token. "Bangalore_Electricity_Supply_Company" is not.
+  const hide=(value:string)=>privateArg(value)||(/^[A-Za-z0-9_\-.~%+/=]{32,}$/.test(value)&&/\d/.test(value)&&/[A-Za-z]/.test(value));
+  const path=url.pathname.split('/').map(segment=>{let d=segment;try{d=decodeURIComponent(segment);}catch{}return hide(d)?'[hidden]':segment;}).join('/');
+  const query=[...url.searchParams].map(([key,value])=>`${encodeURIComponent(key)}=${PRIVATE_FIELD.test(key)||SECRET_KEY.test(key)||hide(value)?'[hidden]':encodeURIComponent(value)}`).join('&');
+  return `${url.origin}${path}${query?`?${query}`:''}`;
+}
+/** Why a destination was refused: DNS (no such site) is not the same as a private address. */
+export async function destinationRefusal(raw: string, policy: BrowserTaskPolicy, resolve?: HostResolver): Promise<string|null> {
+  if (raw === 'about:blank') return null;
+  if (!checkUrl(raw,policy).ok) return REASON.destination;
+  try { await resolvePublicAddresses(new URL(raw), resolve ? {resolve} : {}); return null; }
+  catch (error) { return error instanceof Error && 'reason' in error && error.reason === 'dns' ? REASON.dns : REASON.destination; }
+}
 /** DNS preflight is best effort: Chromium resolves again, so this is not network isolation. */
 export async function checkPublicDestination(raw: string, policy: BrowserTaskPolicy, resolve?: HostResolver): Promise<boolean> {
   if (raw === 'about:blank') return true;
@@ -124,7 +207,7 @@ function clean(raw: string, values: readonly string[]): string {
   // select's "en" would otherwise be cut out of every word that contains it ("Champi[input hidden]ship").
   // Private fields never reach here as plain values: they go through the no-save handoff.
   for(const value of [...values].filter(v=>v.length>=MIN_SCRUB).sort((a,b)=>b.length-a.length)) text=text.split(value).join('[input hidden]');
-  return text.replace(/\b(?:\d[ -]?){13,19}\b/g,'[private details hidden]')
+  return text.replace(/\b(?:\d[ -]?){12,18}\d\b/g,run=>cardNumber(run)?'[private details hidden]':run)
     .replace(/\b(?:password|passport(?: number)?|cvv|cvc|otp|verification code)\s*(?:is|:|=)\s*\S+/gi,'[private details hidden]');
 }
 interface Meta { connected:boolean; visible:boolean; role:string; name:string; sensitive:boolean; input:boolean; submit:boolean }
@@ -142,7 +225,10 @@ async function metadata(handle: ElementHandle): Promise<Meta> {
     const searchForm=form?.getAttribute('role')==='search'||Boolean(form?.querySelector('input[type=search]'));
     if(nativeSubmit&&!searchForm)name=`${name} (submit)`;
     const attrs=[type,el.getAttribute('name'),el.id,el.getAttribute('autocomplete'),name].join(' ');
-    const sensitive=type==='password'||/(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|ssn|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i.test(attrs);
+    // Only a FIELD can hold a secret. A button or link that merely mentions one ("Bank offer on
+    // HDFC Credit Card", "Forgot password?") is ordinary page chrome (Amazon.in, 2026-12-16).
+    // "ssn" needs a non-letter on both sides: "businessName" and "className" are not SSNs.
+    const sensitive=type==='password'||input&&/(?:password|passwd|passcode|passport|national.?id|aadhaar|aadhar|social.?security|(?:^|[^a-z])ssn(?:[^a-z]|$)|credit.?card|debit.?card|card.?number|card.?holder|card.?name|card.?expir|cc-|cvv|cvc|one.?time|verification.?code|security.?code|\botp\b|\bpin\b)/i.test(attrs);
     const role=el.getAttribute('role')||(tag==='a'?'link':tag==='button'||type==='submit'||type==='button'?'button':tag==='select'?'combobox':type==='search'?'searchbox':type==='checkbox'||type==='radio'?type:input?'textbox':'generic');
     return {connected:el.isConnected,visible:el.getClientRects().length>0,role,name:name.trim().slice(0,500),sensitive,input,submit:nativeSubmit};
   });
@@ -282,11 +368,22 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     };
     const observations=async()=>{
       // Values are used only for scrubbing, never included in observations or step arguments.
-      const values=await page.locator(INPUTS).evaluateAll((elements,nonText:string[])=>elements.map(element=>
-        element instanceof HTMLInputElement ? (nonText.includes(element.type.toLowerCase()) ? '' : element.value)
-          : element instanceof HTMLTextAreaElement||element instanceof HTMLSelectElement ? element.value : element.textContent??'',),[...NON_TEXT_INPUTS]);
+      // Only a SENSITIVE field's value is a scrub term (password, card, OTP, ID by type, name, id or
+      // autocomplete). A site's own prefilled "Dubai" in its search box is not a secret, and scrubbing
+      // it put 58 "[input hidden]" on one Agoda results page (2026-12-16).
+      const values=await page.locator(INPUTS).evaluateAll((elements,args:{nonText:string[];sensitive:string})=>elements.map(element=>{
+        const field=element as HTMLInputElement;
+        const attrs=[field.type,field.getAttribute('name'),field.id,field.getAttribute('autocomplete'),field.getAttribute('aria-label')].join(' ');
+        if(field.type!=='password'&&!new RegExp(args.sensitive,'i').test(attrs))return '';
+        return element instanceof HTMLInputElement ? (args.nonText.includes(element.type.toLowerCase()) ? '' : element.value)
+          : element instanceof HTMLTextAreaElement||element instanceof HTMLSelectElement ? element.value : element.textContent??'';}),{nonText:[...NON_TEXT_INPUTS],sensitive:PRIVATE_FIELD.source});
       if(values.length>1000||values.some(value=>value.length>65536))throw new Error();
-      const hidden=[...typedValues,...values];
+      // What the agent typed came from the agent: hiding it from the agent's own snapshot only
+      // turned a search results page into "[input hidden]" everywhere (Wikipedia "Chromium",
+      // 2026-12-16). Private values never arrive here as typing: browser_type refuses them and
+      // they go through the no-save handoff, which masks the page whole. Values the page or a
+      // person put in a field are still scrubbed. Screenshots still mask every input.
+      const hidden=values.filter(value=>!typedValues.has(value));
       const pageText=await page.locator('body').evaluate(PAGE_TEXT);const text=pageText.text;
       const previous:Array<[string,ElementHandle]>=[];
       for(const [ref,handle]of refs){try{if((await metadata(handle)).connected)previous.push([ref,handle]);}catch{}}
@@ -306,7 +403,9 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       for(const handle of new Set([...previous.map(([,handle])=>handle),...handles]))if(!retained.has(handle))await handle.dispose().catch(()=>{});
       const safeUrl=new URL(page.url());
       const title=await page.title();
-      return {content:[{type:'text',text:`- Page URL: ${safeUrl.origin}/\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageText(pageText)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
+      let frames=0;try{frames=Number(await page.locator(BOT_WALL_FRAMES).count())||0;}catch{}
+      const wall=botWall(title,text,frames)?`${BOT_WALL_NOTICE}\n`:'';
+      return {content:[{type:'text',text:`${wall}- Page URL: ${shownUrl(safeUrl.href,privatePage)}\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageText(pageText)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
     };
     const upstream:UpstreamMcp={
       async listTools(){return names.map(name=>({name,description:'Local sandboxed browser with website JavaScript enabled: open public sites, fill forms and submit them freely, no per-action approval. Private fields (passport/ID, card, password, OTP) require the authenticated no-save handoff. Paying, checking out and booking are not agent actions: use browser_payment.',inputSchema:{type:'object' as const,properties:name==='browser_navigate'?{url:{type:'string'}}:name==='browser_type'?{target:{type:'string'},text:{type:'string'},submit:{type:'boolean'}}:name==='browser_select_option'?{target:{type:'string'},values:{type:'array',items:{type:'string'}}}:name==='browser_press_key'?{target:{type:'string'},key:{type:'string'}}:name==='browser_click'?{target:{type:'string'}}:{}}}));},
@@ -315,7 +414,8 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           if(!active())return failure();
           if(name==='browser_close'){await close();return{content:[]};}
           if(name==='browser_navigate'){
-            if(typeof args.url!=='string'||!await checkPublicDestination(args.url,policy,options.resolve))return failure(REASON.destination);
+            if(typeof args.url!=='string')return failure(REASON.destination);
+            const refused=await destinationRefusal(args.url,policy,options.resolve);if(refused)return failure(refused);
             refs.clear();
             // Loading a page has no side effect, so ONE retry on a transient network error is safe.
             // Sites that refuse automated browsers (HTTP/2 resets, blocks) are not retried.
@@ -325,25 +425,32 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               await page.goto(args.url,{waitUntil:'domcontentloaded',timeout:30000});
             }
             await settle();
-          }else if(!await destination())return failure();
+          }else if(!await destination())return failure(REASON.destination);
           if(name==='browser_click'){const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name))return failure(REASON.privateValue);// A new-tab link is followed by address, not clicked, so a pop-up over it does not matter.
             const href=await newTabHref(handle);
             if(href){if(!await checkPublicDestination(href,policy,options.resolve))return failure(REASON.destination);refs.clear();await page.goto(href,{waitUntil:'domcontentloaded',timeout:30000});await settle();}
             else{await ready(handle);await handle.click({timeout:15000});await settle();await followPopup();}}
           if(name==='browser_type'){
-            const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!meta.input||typeof args.text!=='string'||privateChatValue(args.text))return failure();
+            const {handle,meta}=await target(args.target);if(typeof args.text!=='string')return failure();if(!meta.input)return failure(REASON.notText);if(privateField(meta)||privateArg(args.text))return failure(REASON.privateValue);
             typedValues.add(args.text);await ready(handle);await handle.fill(args.text,{timeout:15000});if(args.submit===true){await handle.press('Enter',{timeout:15000});await settle();}
           }
           if(name==='browser_select_option'){
-            const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||!Array.isArray(args.values)||!args.values.every(v=>typeof v==='string'&&!privateChatValue(v)))return failure();
+            const {handle,meta}=await target(args.target);if(!Array.isArray(args.values))return failure();if(privateField(meta)||!args.values.every(v=>typeof v==='string'&&!privateArg(v)))return failure(REASON.privateValue);
             for(const value of args.values)typedValues.add(value as string);await handle.selectOption(args.values as string[],{timeout:15000});
           }
-          if(name==='browser_press_key'){
+          if(name==='browser_press_key'&&(args.target===undefined||args.target==='')){
+            // No target: the key goes to whatever has focus (closing a pop-up with Escape, moving
+            // with Tab or arrows). Enter and Space are refused here: they activate a control that
+            // was never read, which is how a pay button could be pressed unclassified.
+            if(typeof args.key!=='string'||!/^(Tab|Shift\+Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Backspace|Delete)$/.test(args.key))return failure(REASON.key);
+            if(await page.evaluate(()=>{const el=document.activeElement as HTMLInputElement|null;return Boolean(el&&(el.type==='password'||/password|otp|one.?time|cvv|cvc|card/i.test([el.name,el.id,el.autocomplete].join(' '))));}).catch(()=>true))return failure(REASON.privateValue);
+            await page.keyboard.press(args.key);await settle();
+          }else if(name==='browser_press_key'){
             const {handle,meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||typeof args.key!=='string'||!/^((Control|Meta|Alt|Shift)\+)*(Enter|Tab|Escape|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Home|End|PageUp|PageDown|Backspace|Delete|Space)$/.test(args.key)
               ||(args.key.endsWith('Enter')&&args.key!=='Enter')||(args.key.endsWith('Space')&&meta.role==='button'))return failure();
             await handle.press(args.key,{timeout:15000});await settle();
           }
-          if(!await destination())return failure();
+          if(!await destination())return failure(REASON.destination);
           if(name==='browser_take_screenshot'){
             // Judge the page by its visible text, as the snapshot does: script, style and template source
             // often mention "password" or "otp" and used to blank the whole screenshot of ordinary pages.
@@ -358,7 +465,17 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
           }
           return await observations();
         }catch(error){
-          if(error instanceof NotActionable)return unavailable(error.cover?`${NOT_ACTIONABLE} It is covered by: "${clean(error.cover,[...typedValues])}".`:NOT_ACTIONABLE);
+          if(error instanceof NotActionable)return unavailable(error.cover?`${NOT_ACTIONABLE} It is covered by: "${clean(error.cover,[])}".`:NOT_ACTIONABLE);
+          if(error instanceof Error&&error.name==='TimeoutError'&&name==='browser_navigate'){
+            // Loading a page has no side effect, so a slow site fails THIS navigation only. It used
+            // to close the browser and delete its profile (bescom, u.ae, globalvillage.ae, 2026-12-16).
+            // Bounded: mid-navigation the page may have no context to evaluate in, and an
+            // unbounded stop() hung the whole call. If it cannot stop, reset to a blank page.
+            const bounded=(work:Promise<unknown>)=>Promise.race([work.then(()=>true,()=>false),new Promise<boolean>(done=>setTimeout(()=>done(false),3000))]);
+            const stopped=await bounded((async()=>page.evaluate(()=>window.stop()))());
+            if(!stopped)await bounded((async()=>page.goto('about:blank',{waitUntil:'commit',timeout:3000}))());
+            return unavailable(`The site did not finish loading within 30 seconds. The browser is still open${stopped?'; take a snapshot to see what did load':''}. Try once more later, or use another site.`);
+          }
           if(error instanceof Error&&error.name==='TimeoutError'){
             let cleanup='The disposable browser was closed and its profile deleted.';
             try{await close();}catch{cleanup='Browser cleanup failed; an operator must check the disposable process and profile.';}
@@ -464,15 +581,18 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             if(approval?.summary_lines&&(!Array.isArray(approval.summary_lines)||approval.summary_lines.some(value=>typeof value!=='string'||privateChatValue(value))))return failure();
             if(name==='browser_navigate'){
               if(payment&&args.url!==payment.url)payment=undefined;
-              if(typeof args.url!=='string'||privateChatValue(args.url))return failure(REASON.privateValue);if(!await checkPublicDestination(args.url,policy,options.resolve))return failure(REASON.destination);
-              const url=new URL(args.url);if([...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateChatValue(value)))return failure(REASON.privateValue);
+              if(typeof args.url!=='string')return failure(REASON.destination);{const refused=await destinationRefusal(args.url,policy,options.resolve);if(refused)return failure(refused);}
+              // Judged per part, not on the whole URL string: a path slug like "/pan-india" or a
+              // city id like "?city=2994" is not a secret. A private KEY ("otp=", "cvv=") still is.
+              const url=new URL(args.url);let path='';try{path=decodeURIComponent(url.pathname);}catch{path=url.pathname;}
+              if(cardNumber(path)||[...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateArg(value)))return failure(REASON.privateValue);
             }
             // A native submit button is an ordinary control now. A control that commits MONEY is
             // not: that stays with browser_payment, so the user pays on the merchant page. The
             // guard re-classifies on its own fresh snapshot, so this is the first of two checks.
             if(name==='browser_click'){const {meta}=await target(args.target);const kind=classifyControl(meta.name);if(kind&&!FREE_KINDS.includes(kind))return unavailable(MONEY_REFUSAL);if(meta.sensitive||privatePageContent(meta.name))return failure();}
-            if(['browser_type','browser_select_option','browser_press_key'].includes(name)){
-              const {meta}=await target(args.target);if(meta.sensitive||privatePageContent(meta.name)||PRIVATE_FIELD.test(String(args.element??'')))return failure(REASON.privateValue);
+            if(['browser_type','browser_select_option','browser_press_key'].includes(name)&&!(name==='browser_press_key'&&(args.target===undefined||args.target===''))){
+              const {meta}=await target(args.target);if(privateField(meta)||PRIVATE_FIELD.test(String(args.element??'')))return failure(REASON.privateValue);
               // Enter submits, and submitting is allowed; the guard still classifies the form's
               // own controls, so Enter on a page that can take money is refused there. Modifier
               // +Enter and Space-on-a-button are still refused: they activate a control WITHOUT
@@ -480,7 +600,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               // could be pressed without being read.
               if(name==='browser_press_key'&&typeof args.key==='string'&&((args.key.endsWith('Enter')&&args.key!=='Enter')||(args.key.endsWith('Space')&&meta.role==='button')))return failure();
               const values=name==='browser_type'?[args.text]:name==='browser_select_option'?args.values:[args.key];
-              if(!Array.isArray(values)||!values.every(value=>typeof value==='string'&&!privateChatValue(value)))return failure(REASON.privateValue);
+              if(!Array.isArray(values)||!values.every(value=>typeof value==='string'&&!privateArg(value)))return failure(REASON.privateValue);
             }
             return await guard.callTool(name,args);
           }catch(error){return failure(error instanceof StaleRef?REASON.stale:undefined);}

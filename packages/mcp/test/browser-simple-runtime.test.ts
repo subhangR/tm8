@@ -28,7 +28,7 @@ describe('simple per-session runtime',()=>{
     expect(record).toHaveBeenCalledTimes(before);expect(f.pass.fill).not.toHaveBeenCalled();
     expect((await runtime.callTool('browser_type',{target:'e1',text:'window seats'})).isError).not.toBe(true);expect(f.search.fill).toHaveBeenCalledWith('window seats',{timeout:15000});
     expect((await runtime.callTool('browser_select_option',{target:'e4',values:['window']})).isError).not.toBe(true);expect(f.select.selectOption).toHaveBeenCalledWith(['window'],{timeout:15000});
-    f.body('You searched window seats and private-page-canary');const hiddenSnapshot=JSON.stringify(await runtime.callTool('browser_snapshot',{}));expect(hiddenSnapshot).not.toContain('private-page-canary');expect(hiddenSnapshot).not.toContain('window seats');
+    f.body('You searched window seats and private-page-canary');const hiddenSnapshot=JSON.stringify(await runtime.callTool('browser_snapshot',{}));expect(hiddenSnapshot).not.toContain('private-page-canary');expect(hiddenSnapshot).toContain('You searched window seats');
     expect(readFileSync(join(f.dir,'actions.jsonl'),'utf8')).not.toContain('window seats');
     await runtime.callTool('browser_take_screenshot',{});expect(f.page.screenshot).toHaveBeenCalledWith({type:'png',mask:[f.inputLocator]});await runtime.close();
   });
@@ -38,11 +38,15 @@ describe('simple per-session runtime',()=>{
     const screenshot=await runtime.callTool('browser_take_screenshot',{});expect(f.page.screenshot).toHaveBeenLastCalledWith({type:'png',mask:[f.bodyLocator]});
     expect(JSON.stringify(screenshot)).toContain('Masked screenshot file:');expect(readFileSync(join(f.dir,'actions.jsonl'),'utf8')).not.toContain('A1234567');await runtime.close();
   });
-  it('refuses private-labelled controls before recording and never exposes redirected URL paths',async()=>{
+  it('refuses private-labelled controls before recording and shows the URL with secrets hidden',async()=>{
     const f=fixture();const button=f.make('button','Pay card 4111 1111 1111 1111');const runtime=await navigate(f);const record=vi.spyOn(f.options.recorder,'write');
     expect((await runtime.callTool('browser_click',{target:'e5'})).isError).toBe(true);expect(button.click).not.toHaveBeenCalled();expect(record).not.toHaveBeenCalled();
-    f.page.goto.mockImplementation(async()=>{});f.page.url=()=> 'https://example.com/private-path-canary';
-    expect(JSON.stringify(await runtime.callTool('browser_snapshot',{}))).not.toContain('private-path-canary');await runtime.close();
+    f.page.goto.mockImplementation(async()=>{});f.page.url=()=> 'https://example.com/search/hotels?city=2994&checkin=2027-01-15&token=tok-canary&session_id=sess-canary&card=4111111111111111#frag-canary';
+    const shown=JSON.stringify(await runtime.callTool('browser_snapshot',{}));
+    // Path and ordinary query values are shown, so the agent can verify where it is (2026-12-16).
+    expect(shown).toContain('https://example.com/search/hotels?city=2994&checkin=2027-01-15');
+    for(const canary of ['tok-canary','sess-canary','4111111111111111','frag-canary'])expect(shown).not.toContain(canary);
+    await runtime.close();
   });
   it('keeps commits disabled even with an exact-price single-use approval',async()=>{
     const f=fixture();const consume=vi.fn(async()=>({ok:true as const,tokenId:'approved'}));f.options.verifier={consume};const runtime=await navigate(f);
@@ -111,10 +115,18 @@ describe('simple per-session runtime',()=>{
       expect(existsSync((f.launch.mock.calls[0] as any)[0])).toBe(false);
     }
   });
-  it('closes and removes the profile on a page timeout without echoing the diagnostic',async()=>{
+  it('fails only the navigation on a slow site and keeps the browser, without echoing the diagnostic',async()=>{
     const f=fixture();const runtime=await createSimpleBrowserRuntime(f.options);
-    const error=new Error('private timeout diagnostic');error.name='TimeoutError';f.page.goto.mockRejectedValue(error);
+    const error=new Error('private timeout diagnostic');error.name='TimeoutError';f.page.goto.mockRejectedValueOnce(error);
     const result=await runtime.callTool('browser_navigate',{url:'https://example.com/'});
+    expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('did not finish loading');expect(JSON.stringify(result)).toContain('still open');
+    expect(JSON.stringify(result)).not.toContain('private timeout diagnostic');expect(f.context.close).not.toHaveBeenCalled();expect(runtime.isClosed()).toBe(false);
+    await runtime.close();
+  });
+  it('closes and removes the profile when a click times out, because its outcome is unknown',async()=>{
+    const f=fixture();const runtime=await navigate(f);
+    const error=new Error('private timeout diagnostic');error.name='TimeoutError';f.search.click=vi.fn(async(o?:{trial?:boolean})=>{if(o?.trial)return;throw error;});
+    const result=await runtime.callTool('browser_click',{target:'e1'});
     expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('timed out');expect(JSON.stringify(result)).not.toContain('private timeout diagnostic');
     expect(f.context.close).toHaveBeenCalledTimes(1);expect(existsSync((f.launch.mock.calls[0] as any)[0])).toBe(false);await runtime.close();
   });

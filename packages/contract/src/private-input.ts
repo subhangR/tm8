@@ -20,6 +20,20 @@ export function privateChatValue(text: string): boolean {
     || /\b(?:\d[ -]?){13,19}\b/.test(text)
     || /^\s*[a-z]\d{7}\s*$/i.test(text) || /^\s*[a-z]{5}\d{4}[a-z]\s*$/i.test(text);
 }
+/**
+ * A value that is private by its OWN shape, with no field label to go on: a labelled secret
+ * ("OTP: 482913", "password=x") or a passport/PAN-shaped id. Unlike {@link privateChatValue} a bare
+ * digit run is NOT private here: in a URL query or an ordinary form field it is a city id, a ZIP
+ * code, a phone number or a year (Agoda `city=2994` was refused as an OTP, 2026-12-16). Whether a
+ * bare number is a code is decided by the field or key it goes into, by the caller.
+ */
+const LABELLED_CODE = /\b(?:passport(?:\s*(?:number|no\.?))?|(?:national\s+)?id\s*(?:number|no\.?)|aadhaar|aadhar|pan|card(?:\s*number)?|cvv|cvc|otp|verification\s*code|password)\s*(?:is|:|=)\s*\S*\d/i;
+const LABELLED_PASSWORD = /\b(?:password|passcode)\s*[:=]\s*\S+/i;
+export function privateValueShape(text: string): boolean {
+  // Stricter than VALUE: "Debit Card- Buy 1 Get 1" (PVR offer) and "Password is required" are page
+  // prose, not secrets. A labelled code needs is/:/= and a digit in the value; a password needs :/=.
+  return LABELLED_CODE.test(text) || LABELLED_PASSWORD.test(text) || /^\s*[a-z]\d{7}\s*$/i.test(text) || /^\s*[a-z]{5}\d{4}[a-z]\s*$/i.test(text);
+}
 export function requestsPrivateChatInput(text: string): boolean {
   if (!FIELD.test(text)) return false;
   // Safety instructions are allowed. A later positive request in the same message is still blocked.

@@ -7,8 +7,14 @@
  *  2. The screenshot decision read body.textContent INCLUDING script/style source, so an ordinary
  *     page whose JavaScript merely mentions "password" or "otp" was screenshotted as one solid
  *     mask. The snapshot already judged visible text only; the screenshot now does the same.
+ * Found live after deploy on 2026-12-16 (en.wikipedia.org/wiki/Chromium), the reason agents said
+ * they could not browse:
+ *  3. A text node that was only a year ("1797") read as a one-time code and blanked the whole page
+ *     and the whole screenshot. A bare number is now private only beside a private label.
+ *  4. The agent's own search term was scrubbed from the results page it led to.
  * The private-page boundary does not move: a page whose VISIBLE text asks for a password is still
- * masked whole, and a value the agent typed is still scrubbed.
+ * masked whole, a labelled code or a real card number still masks it, and screenshots still mask
+ * every input.
  *
  * Needs a Chromium (TM8_BROWSER_EXECUTABLE_PATH); skipped without one, like browser-simple-e2e.
  */
@@ -44,7 +50,13 @@ const pages: Record<string, string> = {
     <p>Hotel review: lovely stay</p></body></html>`,
   '/card': `<!doctype html><html><body><p>Saved card</p><span>4111 1111 1111 1111</span></body></html>`,
   '/ssn': `<!doctype html><html><body><p>Enter your SSN to continue</p></body></html>`,
-  '/login': `<!doctype html><html><body><p>Enter your account password to continue</p><input aria-label="Notes"></body></html>`,
+  '/article': `<!doctype html><html><body><h1>Chromium</h1><p>Discovered in</p><span>1797</span>
+    <p>Price</p><span>1299</span><span>9780199605637</span><p>Ref 4111-2222</p></body></html>`,
+  '/code': `<!doctype html><html><body><p>Your one-time code</p><b>482913</b></body></html>`,
+  '/wall': `<!doctype html><html><head><title>Just a moment...</title></head><body><p>Checking your browser before accessing the site.</p></body></html>`,
+  '/otp': `<!doctype html><html><body><p>Your OTP: 482913</p></body></html>`,
+  '/login': `<!doctype html><html><body><p>Enter your account password to continue</p><p>Bank offer on HDFC Credit Card</p>
+    <input type="password" aria-label="Password"><button>Forgot password?</button><input aria-label="Notes"></body></html>`,
 };
 
 async function serve() {
@@ -107,24 +119,50 @@ it.skipIf(!hasChromium)('keeps ordinary page text intact and screenshots it with
   expect(masks.at(-1)).not.toMatch(/locator\('body'\)$/);
 });
 
-it.skipIf(!hasChromium)('still masks a page whose visible text asks for a password, and still scrubs typed values', async () => {
+it.skipIf(!hasChromium)('reads a page that only NAMES a secret, masks and refuses its private field, and shows the agent its own typed text', async () => {
   const masks: string[] = [];
   const runtime = await runtimeFor(await serve(), masks);
-  await runtime.callTool('browser_navigate', { url: `http://${HOST}/login` });
+  const login = String((await runtime.callTool('browser_navigate', { url: `http://${HOST}/login` })).content[0]!.text);
+  // Words are not secrets (Amazon.in "Credit Card" offers blanked whole product pages, 2026-12-16).
+  expect(login).toContain('Bank offer on HDFC Credit Card');
+  expect(login).toContain('button "Forgot password?"');
+  const field = /textbox "Private input \(secure handoff required\)" \[ref=(e\d+)\]/.exec(login)?.[1];
+  expect(field).toBeTruthy();
+  expect((await runtime.callTool('browser_type', { target: field, text: 'hunter22' })).isError).toBe(true);
   await runtime.callTool('browser_take_screenshot', {});
-  expect(masks.at(-1)).toMatch(/locator\('body'\)$/);
+  // The field itself is still masked in every screenshot.
+  expect(masks.at(-1)).toContain('input, textarea, select');
 
   const opened = await runtime.callTool('browser_navigate', { url: `http://${HOST}/ordinary` });
   const ref = /textbox "Team name" \[ref=(e\d+)\]/.exec(String(opened.content[0]!.text))?.[1];
   expect(ref).toBeTruthy();
   await runtime.callTool('browser_type', { target: ref, text: 'Championship' });
   const after = String((await runtime.callTool('browser_snapshot', {})).content[0]!.text);
-  // A typed value of 3+ characters is still scrubbed wherever the page echoes it.
-  expect(after).toContain('[input hidden] registration is open');
-  expect(after).not.toContain('Championship');
+  // The agent's own typed text is not hidden from the agent (search results stay readable).
+  expect(after).toContain('Championship registration is open');
+  expect(after).not.toContain('[input hidden]');
+  await runtime.callTool('browser_take_screenshot', {});
+  expect(masks.at(-1)).toContain('input, textarea, select');
 });
 
-it.skipIf(!hasChromium)('does not read words or separate numbers as private, but still masks a real card number or SSN request', async () => {
+it.skipIf(!hasChromium)('reads years, prices and ISBNs as public, but masks a code shown beside its label', async () => {
+  const masks: string[] = [];
+  const runtime = await runtimeFor(await serve(), masks);
+  const article = String((await runtime.callTool('browser_navigate', { url: `http://${HOST}/article` })).content[0]!.text);
+  expect(article).toContain('1797');
+  expect(article).toContain('1299');
+  expect(article).toContain('9780199605637');
+  expect(article).not.toContain('[private page content hidden]');
+  await runtime.callTool('browser_take_screenshot', {});
+  expect(masks.at(-1)).not.toMatch(/locator\('body'\)$/);
+  const code = String((await runtime.callTool('browser_navigate', { url: `http://${HOST}/code` })).content[0]!.text);
+  expect(code).toContain('[private page content hidden]');
+  expect(code).not.toContain('482913');
+  await runtime.callTool('browser_take_screenshot', {});
+  expect(masks.at(-1)).toMatch(/locator\('body'\)$/);
+});
+
+it.skipIf(!hasChromium)('does not read words or separate numbers as private, but still masks a real card number or a labelled code', async () => {
   const masks: string[] = [];
   const runtime = await runtimeFor(await serve(), masks);
   const reviews = await runtime.callTool('browser_navigate', { url: `http://${HOST}/reviews` });
@@ -132,10 +170,21 @@ it.skipIf(!hasChromium)('does not read words or separate numbers as private, but
   expect(String(reviews.content[0]!.text)).toContain('Hotel review: lovely stay');
   await runtime.callTool('browser_take_screenshot', {});
   expect(masks.at(-1)).not.toMatch(/locator\('body'\)$/);
-  for (const path of ['/card', '/ssn']) {
+  const ssn = String((await runtime.callTool('browser_navigate', { url: `http://${HOST}/ssn` })).content[0]!.text);
+  expect(ssn).toContain('Enter your SSN to continue');
+  for (const path of ['/card', '/otp']) {
     const opened = await runtime.callTool('browser_navigate', { url: `http://${HOST}${path}` });
     expect(String(opened.content[0]!.text), path).toContain('[private page content hidden]');
     await runtime.callTool('browser_take_screenshot', {});
     expect(masks.at(-1), path).toMatch(/locator\('body'\)$/);
   }
+});
+
+it.skipIf(!hasChromium)('says plainly when a site serves a bot wall, and not on an ordinary page', async () => {
+  const runtime = await runtimeFor(await serve(), []);
+  const wall = String((await runtime.callTool('browser_navigate', { url: `http://${HOST}/wall` })).content[0]!.text);
+  expect(wall).toContain('appears to block automated browsers');
+  expect(wall).toContain('suggest another site');
+  const ordinary = String((await runtime.callTool('browser_navigate', { url: `http://${HOST}/ordinary` })).content[0]!.text);
+  expect(ordinary).not.toContain('block automated browsers');
 });
