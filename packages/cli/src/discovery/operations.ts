@@ -276,6 +276,8 @@ const ROWS: Record<OperationName, Row> = {
       '`rootStillAdmitted:false` means the recorded human has since left one of the Spaces the chain crossed, so the connectors have stopped working',
       '`chain` is nearest hop first, and `chainSpaceIds` is positional with it',
       'human sessions only; a link caller is refused by the RPC itself']},
+  'mcp.registry.search': { cmd: null, sum: 'Search the official MCP Registry for servers to add as connectors', authz: 'server', input: 'none', tags: ['mcp','connector','registry','discover'] },
+  'mcp.registry.resolve': { cmd: null, sum: 'Turn one MCP Registry server into a connector definition pinned to its latest version', authz: 'server', input: 'none', tags: ['mcp','connector','registry'] },
   'mcp.catalog.list': {cmd:['mcp','catalog','list'], syn:'tm8 mcp catalog list',sum:'List the connector catalog — the connectors tm8 knows how to add',authz:'server',input:'none',
     tags:['mcp','connector','catalog','directory','discover','gmail','slack','notion','figma'],
     notes:['node-level static data: it answers with no Space, and the ambient --space only adds, per entry, where it is already registered there',
@@ -4475,6 +4477,7 @@ function exposureFor(operation: OperationName): Exposure {
 // to 161 rows. RECOMPUTED from `JSON.stringify(OPERATIONS)`, not adjusted.
 // Tools 3: re-computed from JSON.stringify(OPERATIONS); CLI wiring does not alter the catalog.
 export const CATALOG_DIGEST =
+  /* +2 mcp.registry.search|resolve (MCP Registry import): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +1 github.repos.list (repo picker): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +3 bridges.asks.open|get|consume (L4, 448): RECOMPUTED, equal to the regenerated manifest digest. MEASURED. */
   /* batch 7a (+bridges.work.start, memories.proposals.*, links.*, participants.*, B1b-6 ops): RECOMPUTED by the bridges merger from JSON.stringify(OPERATIONS) on the merged tree. MEASURED. */
@@ -4570,7 +4573,7 @@ export const CATALOG_DIGEST =
   /* +4 bridges.handover.* (Q7/Q8, 424) over #1443 94bcc78f7: RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.conversations.create (a new WhatsApp group, bridged in one call): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
-  'sha256:bc31b0071cb8a80b31f45ae4a4b6c0dc6a85acd799884d9b28c9e01f32a5d7f5';
+  'sha256:a7238186394721fa802a6bf5694985e179575c9e42b3483d9e2b6cb190d4d4e7';
 
 export const GRAMMAR_VERSION = '2';
 

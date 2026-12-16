@@ -55,6 +55,7 @@ import { createDefaultScheduler, type Scheduler } from './scheduler/index.js';
 import { commandEnvelope } from './facade/context.js';
 import { createW2ExecutionDelivery, verifyDeliveryPrincipal } from './facade/services/w2/execution.js';
 import { HandlerRegistry, registerFacadeHandlers } from './facade/index.js';
+import type { McpRegistryClient } from './mcp/registry.js';
 import { jevAdvisorForKey } from './jev/jev-adapter.js';
 import { createJevAdvisorResolver } from './jev/advisor.js';
 import type { SpaceCredentialProbe } from './credentials/space-credential-probe.js';
@@ -227,6 +228,11 @@ export interface BootstrapOptions {
    * run never calls Google.
    */
   readonly googleConnectors?: GoogleHostOptions;
+  /**
+   * The MCP Registry reader (`mcp.registry.*`). Absent means the live registry.
+   * A harness passes one with a fixture fetch so a test run never calls it.
+   */
+  readonly mcpRegistry?: McpRegistryClient;
 }
 
 export interface BootstrappedServer {
@@ -656,6 +662,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         })
       : undefined;
     registerFacadeHandlers(registry, {
+      ...(opts.mcpRegistry ? { mcpRegistry: opts.mcpRegistry } : {}),
       ...(tools ? { tools } : {}),
       // Bridges B1b-5/B1b-7: the QR relay, and the runtime hub (built further down,
       // so reached per call; B1b-7 closed the gap where begin answered 'offline').

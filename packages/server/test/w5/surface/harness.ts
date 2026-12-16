@@ -25,6 +25,7 @@ import { basename, join } from 'node:path';
 import { bootstrap, type BootstrappedServer } from '../../../src/main.js';
 import { loadConfig } from '../../../src/http/config.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from '../../db/w1-pg.js';
+import { McpRegistryClient } from '../../../src/mcp/registry.js';
 
 export interface SurfaceResponse {
   readonly status: number;
@@ -75,6 +76,15 @@ export async function startSurfaceServer(label: string): Promise<SurfaceServer> 
       // SC-3: never call a vendor from the sweep. The synthetic key is refused
       // deterministically, exactly as a real vendor would refuse it.
       spaceCredentialProbe: async () => ({ ok: false, reason: 'rejected', detail: 'HTTP 401' }),
+      // Phase 4: never call the MCP Registry from the sweep either. An empty
+      // listing answers search; every resolve is a 404, which is not_found.
+      mcpRegistry: new McpRegistryClient({
+        fetch: (async (input: string | URL) =>
+          String(input).includes('/versions/latest')
+            ? new Response('{}', { status: 404 })
+            : Response.json({ servers: [], metadata: {} })) as typeof fetch,
+        probe: async () => { throw new Error('the sweep never probes a remote'); },
+      }),
     });
   } catch (error) {
     await database.destroy();

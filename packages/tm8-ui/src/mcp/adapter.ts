@@ -1,6 +1,6 @@
 import { rememberMcpOAuth } from './oauth-callback';
 import { McpUiError } from './errors';
-import { CollabError, detectMcpImportFormat, literalCredentialIn, literalCredentialInPath, McpImportError, McpServerDefinitionSchema, mcpCatalogEntry, selectMcpImports, translateMcpConfigText, type ChatMcpSelectionsResult, type McpAuditListResult, type McpCatalogEntry, type McpCatalogListResult, type McpCredentialView, type McpResolveResult, type McpServerDefinition, type McpServerListResult, type McpServerView, type McpSessionProvenance, type McpTestResult, type Cursor } from '@tm8/contract';
+import { CollabError, detectMcpImportFormat, literalCredentialIn, literalCredentialInPath, McpImportError, McpServerDefinitionSchema, mcpCatalogEntry, parseRegistryProvenance, selectMcpImports, translateMcpConfigText, type ChatMcpSelectionsResult, type McpAuditListResult, type McpRegistryResolveResult, type McpRegistrySearchResult, type McpCatalogEntry, type McpCatalogListResult, type McpCredentialView, type McpResolveResult, type McpServerDefinition, type McpServerListResult, type McpServerView, type McpSessionProvenance, type McpTestResult, type Cursor } from '@tm8/contract';
 import type { HttpClient } from '../data/real/http';
 import type { Seam } from '../data/seam';
 import type { McpAddOutcome, McpDefinition, McpPort, McpServer } from './port';
@@ -33,7 +33,9 @@ export function definitionFor(input: McpDefinition, previous?: McpServerDefiniti
     : {};
   const definition = {
     ...carried,
-    name: input.title, provenance: input.description || undefined, transport: input.transport,
+    // A registry pin is shown as a sentence (`describeProvenance`); an edit that
+    // leaves that sentence alone keeps the pin, so the update check still works.
+    name: input.title, provenance: (previous?.provenance && input.description === describeProvenance(previous.provenance) ? previous.provenance : input.description) || undefined, transport: input.transport,
     ...(input.transport === 'http' ? { url: input.url } : { command: input.command, args: input.args ?? [], stdioTrusted: input.trustedCode ?? previous?.stdioTrusted ?? false }),
     approved: input.approved ?? previous?.approved ?? false,
     allowPrivateNetwork: input.allowPrivateNetwork ?? previous?.allowPrivateNetwork ?? false,
@@ -46,9 +48,15 @@ export function definitionFor(input: McpDefinition, previous?: McpServerDefiniti
   };
   return McpServerDefinitionSchema.parse(definition);
 }
+/** A registry pin reads as words; any other provenance is the description someone typed. */
+function describeProvenance(provenance: string | undefined): string {
+  const pinned = parseRegistryProvenance(provenance);
+  return pinned ? `From the MCP Registry: ${pinned.name}, version ${pinned.version}.` : provenance ?? '';
+}
+
 export function viewOf(server: McpServerView, accounts: McpCredentialView[]): McpServer {
   const d = server.definition;
-  return { id: server.id, version: server.version, title: (d.catalogId ? mcpCatalogEntry(d.catalogId)?.title : undefined) ?? d.name, description: d.provenance ?? '', source: d,
+  return { id: server.id, version: server.version, title: (d.catalogId ? mcpCatalogEntry(d.catalogId)?.title : undefined) ?? d.name, description: describeProvenance(d.provenance), source: d,
     transport: d.transport, url: d.url, command: d.command, args: d.args, auth: d.auth.type === 'oauth2' ? 'oauth' : d.auth.type,
     approved: d.approved, enabled: d.enabled !== false, canApprove: server.allowed.approve,
     canManage: server.allowed.manage, canAttach: server.allowed.attach, health: server.health,
@@ -331,6 +339,14 @@ export function createMcpPort(http: HttpClient, seam: Pick<Seam, 'query' | 'conn
     async patch(server, patch) {
       if (!server.source) throw new McpUiError('This connector could not be read. Reload and try again.');
       await http.call('mcp.servers.update', { params: { serverId: server.id }, body: { ...command(), serverId: server.id, expectedVersion: server.version, definition: McpServerDefinitionSchema.parse({ ...server.source, ...patch }) } });
+    },
+    async registrySearch(query, cursor) {
+      return http.call<McpRegistrySearchResult>('mcp.registry.search', { query: { ...(query ? { q: query } : {}), ...(cursor ? { cursor } : {}) } });
+    },
+    async registryResolve(name) { return http.call<McpRegistryResolveResult>('mcp.registry.resolve', { query: { name } }); },
+    async registerDefinition(definition) {
+      const created = await http.call<McpServerView>('mcp.servers.create', { params: { spaceId }, body: { ...command(), spaceId, definition } });
+      return created.id;
     },
     async register(input) {
       const created = await http.call<McpServerView>('mcp.servers.create', { params: { spaceId }, body: { ...command(), spaceId, definition: definitionFor(input) } });

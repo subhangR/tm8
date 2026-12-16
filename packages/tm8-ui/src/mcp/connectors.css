@@ -1316,3 +1316,19 @@
 .connect-apps__dialog .mcp-drawer__head { align-items: center; margin-bottom: 20px; }
 .connect-apps__dialog .mcp-drawer__head h3 { font-size: 22px; }
 .connect-apps__dialog .mcp-drawer__head > button { margin-left: auto; }
+
+/* Phase 4: From the MCP Registry, under Browse apps. */
+.connect-registry { margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--pn-line); }
+.connect-registry__search { display: flex; gap: 8px; align-items: center; }
+.connect-registry__search .connect-apps__search { flex: 1; margin: 0; }
+.connect-registry__list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; }
+.connect-registry__row { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; padding: 14px 16px; border: 1px solid var(--pn-line); background: var(--pn-card); border-radius: 10px; }
+.connect-registry__what { min-width: 0; display: grid; gap: 4px; }
+.connect-registry__what small { font-size: 11px; color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.connect-registry__what p { margin: 2px 0 0; font-size: 13px; color: var(--pn-ink-2); }
+.connect-registry__act { flex: none; }
+.connect-registry__act button { min-height: 30px; font-size: 12px; padding: 5px 10px; }
+.connect-registry__more { margin-top: 12px; }
+.connect-registry__target { margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--pn-line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.connect-registry__name { display: grid; gap: 6px; font-size: 13px; }
+.connect-registry__trust { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 8px 0; }

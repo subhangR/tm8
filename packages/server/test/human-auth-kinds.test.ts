@@ -77,6 +77,7 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     // a member is minted and revoked by that member at a keyboard — never by
     // their agent carrying their identity, and never by another MCP token.
     'packages/server/src/mcp/tokens.ts',
+    'packages/server/src/mcp/registry.ts',
     // §5.6 (346): the audit read is a human oversight surface (lead ruling on #1321).
     'packages/server/src/mcp/audit.ts',
     'packages/server/src/tools/handlers.ts',

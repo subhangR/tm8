@@ -28,7 +28,7 @@
  */
 import { absTime, relTime } from '../kit/time';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { mcpServerKey, type McpCredentialScope } from '@tm8/contract';
+import { mcpServerKey, parseRegistryProvenance, type McpCredentialScope, type McpRegistryResolveResult, type McpServerDefinition } from '@tm8/contract';
 import { Eyebrow } from '../kit';
 import { ConnectorForm } from './ConnectorForm';
 import { ConnectorLogo, serverLogo } from './connector-logos';
@@ -337,6 +337,30 @@ export interface ConnectorDetailProps {
  * It is the BODY both surfaces draw — the Connectors page's row drawer and the
  * `mcp_server` entity page — so the two can never disagree about a connector.
  */
+/** Where a connector runs and how it signs in, without the version: equal shapes may be updated in place. */
+function connectorShape(definition: McpServerDefinition): string {
+  let where: string;
+  if (definition.transport === 'http') {
+    try { where = new URL(definition.url ?? '').host; } catch { where = definition.url ?? ''; }
+  } else {
+    // `npx -y pkg@1.2.0` or `uvx pkg==1.2.0`: the package, version dropped.
+    const pinned = definition.args?.find(arg => arg !== '-y') ?? '';
+    where = `${definition.command} ${pinned.replace(/==.*$/, '').replace(/(.)@[^@/]*$/, '$1')}`;
+  }
+  return JSON.stringify([definition.transport, where, definition.auth, [...definition.headerKeys].sort(), [...definition.envKeys].sort()]);
+}
+
+/** The fields a registry update re-pins. Name, approval, gates and defaults stay as the Space set them. */
+function registryUpdate(next: McpServerDefinition): Partial<McpServerDefinition> {
+  return {
+    transport: next.transport, auth: next.auth, envKeys: next.envKeys, headerKeys: next.headerKeys,
+    ...(next.url !== undefined ? { url: next.url } : {}),
+    ...(next.command !== undefined ? { command: next.command } : {}),
+    ...(next.args !== undefined ? { args: next.args } : {}),
+    ...(next.provenance !== undefined ? { provenance: next.provenance } : {}),
+  };
+}
+
 export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, provenance, extra, checkNow = false }: ConnectorDetailProps) {
   const [report, setReport] = useState<McpTestReport | null>(null);
   const [confirming, setConfirming] = useState<{ kind: 'disconnect'; account: McpAccount } | { kind: 'gate'; gate: string; open: boolean } | { kind: 'delete' } | { kind: 'disable' } | { kind: 'config'; input: McpDefinition } | null>(null);
@@ -419,6 +443,34 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkNow, busy, canCheck, server.approved, server.enabled]);
 
+  /**
+   * Phase 4: a connector added from the MCP Registry is pinned to the version
+   * it was added at (its provenance). An admin opening it asks tm8 for the
+   * registry's latest; tm8 keeps that answer in memory for a few minutes, so
+   * this is a read of tm8, not of the provider.
+   */
+  const pinned = parseRegistryProvenance(definition?.provenance);
+  const [latest, setLatest] = useState<McpRegistryResolveResult | null>(null);
+  useEffect(() => {
+    let active = true;
+    setLatest(null);
+    if (!admin || !pinned || !port.registryResolve) return;
+    void port.registryResolve(pinned.name).then(
+      result => { if (active) setLatest(result); },
+      () => { /* No banner when the registry cannot be read. */ },
+    );
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [port, admin, pinned?.name, pinned?.version]);
+  const newer = latest?.definition && pinned && latest.version !== pinned.version ? latest.definition : null;
+  /**
+   * Updated in place only when the new version keeps WHERE it runs (the same
+   * remote host, or the same package) and HOW it signs in (the same auth, key
+   * header or variable). Otherwise existing keys would go to a new host, or a
+   * new package would run on the old trust grant, so the admin re-adds it.
+   */
+  const sameShape = !!newer && !!definition && connectorShape(newer) === connectorShape(definition);
+
   const tools = report?.tools ?? server.health?.tools ?? [];
   const unavailable = report?.unavailableTools ?? [];
   const unavailableByName = new Map(unavailable.map(tool => [tool.name, tool.scopes]));
@@ -447,6 +499,13 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
     </div>
     {health.length > 0 && <div className="mcp-health" role="status">{health.map(line => <p key={line}>{line}</p>)}</div>}
     {server.description && <p className="mcp-detail__desc">{server.description}</p>}
+
+    {newer && latest && pinned && <div className="mcp-banner mcp-banner--wait" role="status">
+      <p>Version {latest.version} is in the MCP Registry. This connector is pinned to {pinned.version}.
+        {sameShape ? <> It will use <code>{newer.transport === 'http' ? newer.url : [newer.command, ...(newer.args ?? [])].join(' ')}</code>.</>
+          : ' It changes where the server runs or how it signs in, so remove this connector and add it again from Browse apps.'}</p>
+      {sameShape && <button type="button" disabled={busy} onClick={() => void patchDefinition(registryUpdate(newer), `${server.title} updated to ${latest.version}.`)}>Update to {latest.version}</button>}
+    </div>}
 
     {/* S10/S12: a partial grant is ACTIVE. The banner states the gap and offers
         the reconnect that closes it; Google then asks only for what is missing. */}

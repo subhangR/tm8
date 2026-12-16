@@ -1,4 +1,4 @@
-import type { McpAuditListResult, McpCatalogEntry, McpCredentialScope, McpCredentialStatusReason, McpServerDefinition, McpSessionProvenance, McpTestResult, McpUnavailableTool } from '@tm8/contract';
+import type { McpAuditListResult, McpCatalogEntry, McpRegistryResolveResult, McpRegistrySearchResult, McpCredentialScope, McpCredentialStatusReason, McpServerDefinition, McpSessionProvenance, McpTestResult, McpUnavailableTool } from '@tm8/contract';
 /** UI-only values. Account metadata never contains provider credentials. */
 export interface McpSelection { serverId: string; credentialId?: string }
 export interface McpAccount {
@@ -80,6 +80,20 @@ export interface McpPort {
   patch(server: McpServer, patch: Partial<McpServerDefinition>): Promise<void>;
   /** Resolves to the new connector's ID, so the page can open it. */
   register(input: McpDefinition): Promise<string>;
+  /**
+   * Phase 4: the official MCP Registry, read live through tm8 (humanOnly).
+   * OPTIONAL: a host without `mcp.registry.*` still satisfies the port, and
+   * Browse apps then simply has no registry section.
+   */
+  registrySearch?(query: string, cursor?: string | null): Promise<McpRegistrySearchResult>;
+  /** One registry server mapped to a definition pinned to its latest version, or the reason tm8 cannot run it. */
+  registryResolve?(name: string): Promise<McpRegistryResolveResult>;
+  /**
+   * Adds a COMPLETE definition (a resolved registry server, provenance and all)
+   * and resolves to the new connector's ID. `register` cannot carry it: that
+   * path rebuilds the definition from form fields and would drop provenance.
+   */
+  registerDefinition?(definition: McpServerDefinition): Promise<string>;
   update(server: McpServer, input: McpDefinition & { enabled: boolean }): Promise<void>;
   remove(server: McpServer): Promise<void>;
   /** Resolves with the member-facing summary of what was imported and what still needs a credential. */

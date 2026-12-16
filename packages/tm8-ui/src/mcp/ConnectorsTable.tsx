@@ -6,6 +6,7 @@ import { ConnectorLogo, serverLogo } from './connector-logos';
 import { ConnectorDrawer } from './ConnectorDrawer';
 import { ConnectorForm } from './ConnectorForm';
 import { ImportMcpJson } from './ImportMcpJson';
+import { RegistrySearch } from './RegistrySearch';
 import { accessLabel, limitedAccessCount, matchesFilter, matchesSearch, rowStatusOf, statusLabel, typeLabel, FILTERING, NO_FILTER, STATUS_ROWS, type ConnectorFilter } from './connector-rows';
 import { useMcpCatalog } from './context';
 import { takeConnectedToast, takeConnectionFailure } from './oauth-callback';
@@ -179,6 +180,9 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
         }, `${entry.title} added to this Space.`)}
         onRequest={entry => void run(() => port.request({ catalogId: entry.id }), `${entry.title} requested. The administrators have been asked.`)}
       />}
+      <RegistrySearch port={port} servers={servers} admin={admin} busy={busy} run={run}
+        onOpen={serverId => { setActive(serverId); setTab('yours'); }}
+        onAdded={serverId => { setActive(serverId); setJustAdded(serverId); setTab('yours'); }} />
     </>}
 
     {(tab === 'yours' || tab === 'admin') && <>
