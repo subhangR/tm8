@@ -15,7 +15,9 @@ export function readSimpleLaunchEnv(env:NodeJS.ProcessEnv) {
   const taskId=env.TM8_BROWSER_TASK_ID;
   const executablePath=env.TM8_BROWSER_EXECUTABLE_PATH;
   if((taskId!==undefined&&!UUID.test(taskId))||(executablePath!==undefined&&(!isAbsolute(executablePath)||/[\0\r\n]/.test(executablePath))))throw new Error('Simple browser session configuration invalid');
-  return {binding:{sessionId:env.TM8_BROWSER_SESSION_ID!,ownerId:env.TM8_BROWSER_OWNER_ID!,...(taskId?{taskId}:{})},...(executablePath?{executablePath}:{})};
+  // Headed only with a real X display name; anything else stays headless rather than failing.
+  const headed=env.TM8_BROWSER_HEADED==='1'&&/^:\d{1,4}$/.test(env.DISPLAY??'');
+  return {binding:{sessionId:env.TM8_BROWSER_SESSION_ID!,ownerId:env.TM8_BROWSER_OWNER_ID!,...(taskId?{taskId}:{})},...(executablePath?{executablePath}:{}),...(headed?{headed:true}:{})};
 }
 export async function serveSimpleBrowser(env:NodeJS.ProcessEnv,input:Readable,output:Writable):Promise<void> {
   const config=readSimpleLaunchEnv(env);
