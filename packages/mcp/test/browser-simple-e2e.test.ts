@@ -158,11 +158,10 @@ it.skipIf(!hasChromium)('renders a script-built form, fills and submits it, and 
   // The claim this test exists for: the server received the agent's POST, with the typed value.
   expect(fixture.posted).toEqual([{ travellerName: 'Jane Traveller' }]);
   expect(fixture.requests).toContain('POST /apply');
-  // The server's own echo comes back, with the agent's typed value still scrubbed out of
-  // everything the model is shown -- submitting freely did not loosen that.
+  // The server's own echo comes back readable: the agent typed this value, so hiding it from the
+  // agent only stopped it from confirming what the site answered (2026-12-16).
   const landed = String(submitted.content[0]!.text);
-  expect(landed).toContain('Application received for [input hidden]');
-  expect(landed).not.toContain('Jane Traveller');
+  expect(landed).toContain('Application received for Jane Traveller');
 
   // ... and the page's own scripts reached neither loopback nor the metadata address.
   expect(fixture.requests.filter(line => line.includes('leak'))).toEqual([]);

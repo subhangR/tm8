@@ -7,7 +7,7 @@ import type { Readable, Writable } from 'node:stream';
 import { simpleBrowserHost } from './simple-host.js';
 import { BridgeCliApprovalVerifier } from './bridge-verifier.js';
 import { StepRecorder } from './step-log.js';
-import { serveGuardStdio } from './server.js';
+import { serveGuardStdio, SIMPLE_BROWSER_SERVER_INSTRUCTIONS } from './server.js';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const validOwner=(raw:string|undefined):raw is string=>!!raw&&raw.length<=200&&!/\p{Cc}/u.test(raw)&&raw.trim().length>0;
 export function readSimpleLaunchEnv(env:NodeJS.ProcessEnv) {
@@ -26,5 +26,5 @@ export async function serveSimpleBrowser(env:NodeJS.ProcessEnv,input:Readable,ou
     // A session identifier is not a fabricated task approval. Ordinary interaction needs no task.
     ...(config.binding.taskId?{verifier:new BridgeCliApprovalVerifier(config.binding.taskId)}:{}),
   },undefined,undefined,()=>simpleBrowserHost(env));
-  try{await serveGuardStdio(runtime,input,output);}finally{await runtime.close();}
+  try{await serveGuardStdio(runtime,input,output,SIMPLE_BROWSER_SERVER_INSTRUCTIONS);}finally{await runtime.close();}
 }
