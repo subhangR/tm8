@@ -134,6 +134,33 @@ describe('private generation launch composition', () => {
     await prepared.launch.release();
   });
 
+  it('plan: a plan launch is read-only, narrows tools, and changes the tool policy hash', async () => {
+    const { resolve } = await rig();
+    const claude = { ...input, agentTool: 'claude-code', model: 'claude-opus-5', provider: 'anthropic' };
+    const ask = await resolve(claude, owner, fence);
+    const askMaterial = await ask.launch.materialize();
+    const askHash = ask.toolPolicyHash;
+    expect(askMaterial.readOnly).toBe(false);
+    await ask.launch.release();
+    const plan = await resolve({ ...claude, chatMode: 'plan' }, owner, fence);
+    const material = await plan.launch.materialize();
+    expect(material.readOnly).toBe(true);
+    for (const absent of ['Bash', 'Edit', 'Write']) expect(material.nativeTools).not.toContain(absent);
+    expect(material.allowedTools).not.toContain('mcp__tm8__tm8_delegate');
+    expect(material.allowedTools).not.toContain('mcp__tm8__tm8_act');
+    expect(material.allowedTools).toContain('mcp__tm8__tm8_read');
+    expect(material.mcpServers[0]!.env.TM8_CHAT_MODE).toBe('plan');
+    // A different hash is what makes the fenced port open a new generation on the switch.
+    expect(plan.toolPolicyHash).not.toBe(askHash);
+    await plan.launch.release();
+    // Codex: the same flag reaches the adapter, which picks its read-only sandbox.
+    const codex = await resolve({ ...input, chatMode: 'plan' }, owner, fence);
+    const codexMaterial = await codex.launch.materialize();
+    expect(codexMaterial.readOnly).toBe(true);
+    expect(codexMaterial.allowedTools).not.toContain('mcp__tm8__repo_write');
+    await codex.launch.release();
+  });
+
   it('routes Groq through Codex and Kimi to Moonshot directly, each on only the selected account', async () => {
     const { options, dataDir, rpc } = await rig();
     const groq = createChatPreparedLaunchResolver({ ...options, memberCredentials: { resolve: async () => ({

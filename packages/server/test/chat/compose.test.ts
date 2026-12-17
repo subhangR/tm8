@@ -61,8 +61,10 @@ function fakeDb(): Db {
 describe('chat launch composition', () => {
   const MODES: readonly ChatMode[] = ['ask', 'explain', 'plan', 'build', 'orchestrate', 'craft'];
 
-  it('gives every mode the same native surface and prefers it over duplicate MCP tools', () => {
-    for (const mode of MODES) {
+  const WRITE_MODES = MODES.filter((mode) => mode !== 'plan');
+
+  it('gives every mode but plan the same native surface and prefers it over duplicate MCP tools', () => {
+    for (const mode of WRITE_MODES) {
       // Every mode sees the SAME built-ins, Bash included. THIS ARRAY IS THE
       // ONLY REAL GATE, which is why it is pinned exactly rather than probed
       // with `.toContain`: `--tools` decides which tools exist at all, and
@@ -111,6 +113,26 @@ describe('chat launch composition', () => {
     }
   });
 
+  it('gives plan a read-only surface: no Bash, Edit or Write, and no write MCP tools', () => {
+    // Plan is enforced, not just described (2026-12-17). The native list is the
+    // real gate (--tools), so it is pinned exactly.
+    const policy = chatProviderToolPolicy('plan');
+    expect(policy.availableTools).toEqual(['Read', 'Glob', 'Grep', 'WebFetch', 'WebSearch', 'TodoWrite', 'Skill']);
+    for (const absent of ['Bash', 'Edit', 'Write']) expect(policy.availableTools).not.toContain(absent);
+    expect(policy.allowedTools).not.toContain('Edit(/**)');
+    for (const denied of [
+      'mcp__tm8__tm8_act', 'mcp__tm8__tm8_delegate', 'mcp__tm8__repo_multi_edit', 'mcp__tm8__memory_write',
+      'mcp__tm8__session_followup', 'mcp__tm8__session_stop', 'mcp__tm8__git_pr', 'mcp__tm8__git_branch',
+      'mcp__tm8__python_run', 'mcp__tm8__file_create', 'mcp__tm8__container_run',
+    ]) expect([denied, policy.allowedTools.includes(denied)]).toEqual([denied, false]);
+    // What a plan turn still needs: read the graph, write the plan, render it, read git.
+    for (const kept of [
+      'Read(/**)', 'WebFetch', 'WebSearch', 'TodoWrite', 'mcp__tm8__tm8_read', 'mcp__tm8__tm8_overview',
+      'mcp__tm8__tm8_messages', 'mcp__tm8__doc_create', 'mcp__tm8__doc_update', 'mcp__tm8__artifact_create',
+      'mcp__tm8__explain_diagram', 'mcp__tm8__git_diff', 'mcp__tm8__git_status', 'mcp__tm8__memory_search',
+    ]) expect([kept, policy.allowedTools.includes(kept)]).toEqual([kept, true]);
+  });
+
   it('has no project-less tool surface left to fall into', () => {
     // REPLACES 'withholds only the repository half when no trusted project is
     // linked'. That test pinned a second, smaller tool set reached whenever the
@@ -125,7 +147,7 @@ describe('chat launch composition', () => {
     // merely stopped asserting the old behaviour would not notice a `hasProject`
     // branch being reintroduced.
     expect(chatProviderToolPolicy.length).toBe(1);
-    for (const mode of MODES) {
+    for (const mode of WRITE_MODES) {
       const policy = chatProviderToolPolicy(mode);
       expect([mode, policy.availableTools.includes('Read')]).toEqual([mode, true]);
       expect([mode, policy.availableTools.includes('Bash')]).toEqual([mode, true]);
@@ -151,13 +173,15 @@ describe('chat launch composition', () => {
     expect(base).not.toContain('project_unavailable');
     // The shared rules and the per-turn mode mechanism.
     expect(base).toContain('every mode carries the full tool surface');
+    expect(base).toContain('except PLAN, which is read-only');
     expect(base).toContain('[mode: <name>]');
     expect(base).toContain('Having a tool is not a reason to use it');
     // Every mode's guidance is present, in every prompt.
     expect(base).toContain('ASK answers the question');
     expect(base).toContain('explain_diagram for Mermaid');
     expect(base).toContain('basis="persisted"');
-    expect(base).toContain('Approve → dispatch');
+    expect(base).toContain('Approve → Build');
+    expect(base).toContain('a PLAN turn is READ-ONLY');
     expect(base).toContain('edits are real writes');
     expect(base).toContain('ORCHESTRATE coordinates');
     expect(base).toContain('CRAFT builds with the human');

@@ -763,6 +763,72 @@ describe('TM8 Chat durable orchestration', () => {
     expect(db.completed[1]?.[1]).toBe('error');
   });
 
+  /**
+   * PLAN IS READ-ONLY (2026-12-17). Its tool list is fixed at spawn, so a live
+   * child is reused only while "plan or not plan" is unchanged. Crossing the
+   * boundary closes the child and RESUMES the same native session under the
+   * new mode's tools; any other switch still costs nothing.
+   */
+  function modeSwitch(modes: readonly string[]) {
+    const events: string[] = [];
+    const base = {
+      ...claim('cold'), model: 'claude-sonnet-4-5', provider: 'anthropic', agentTool: 'claude-code',
+      agentMessageId: AGENT_MESSAGE, requestedByIdentityId: IDENTITY, requestedByAuthKind: 'browser',
+    };
+    const rows = modes.map((chatMode, index) => index === 0 ? { ...base, chatMode } : {
+      ...base, chatMode, runtimeState: 'live',
+      turnId: `10000000-0000-4000-8000-0000000001${String(index).padStart(2, '0')}`,
+      userMessageId: `10000000-0000-4000-8000-0000000002${String(index).padStart(2, '0')}`,
+    });
+    const db = new FakeDb(rows, events);
+    const runtime = new FakeRuntime([{ kind: 'text', text: 'ok' }, { kind: 'done', reason: 'success' }]);
+    const resolvedFor: Array<{ chatMode: string; mode: string }> = [];
+    const orchestrator = new ChatOrchestrator({
+      db, runtime, publisher: new ChatTurnPublisher(new SubscriptionRegistry()),
+      resolveLaunchConfig: async (input) => {
+        resolvedFor.push({ chatMode: input.chatMode, mode: input.mode });
+        return { systemPrompt: '', mcpConfigPath: '/tmp/mcp.json', availableTools: [], allowedTools: ['mcp__tm8__tm8_read'] };
+      },
+    });
+    return { db, runtime, resolvedFor, orchestrator };
+  }
+
+  it('plan: switching INTO plan relaunches under plan and resumes the same native session', async () => {
+    const { runtime, resolvedFor, orchestrator, db } = modeSwitch(['ask', 'plan']);
+    await orchestrator.wake(CHAT, IDENTITY);
+    expect(resolvedFor).toEqual([
+      { chatMode: 'ask', mode: 'new' },
+      { chatMode: 'plan', mode: 'resume-after-interrupt' },
+    ]);
+    expect(runtime.closes).toEqual([CHAT]);
+    expect(runtime.starts).toHaveLength(2);
+    expect(runtime.starts[1]?.resume).toEqual({ nativeSessionId: NATIVE, cwd: '/tmp/tm8-chat-test' });
+    expect(db.states).toEqual(['live', 'stopped', 'live']);
+  });
+
+  it('plan: switching OUT of plan to build relaunches with the full surface again', async () => {
+    const { runtime, resolvedFor, orchestrator } = modeSwitch(['plan', 'build']);
+    await orchestrator.wake(CHAT, IDENTITY);
+    expect(resolvedFor.map((r) => r.chatMode)).toEqual(['plan', 'build']);
+    expect(runtime.closes).toEqual([CHAT]);
+    expect(runtime.starts[1]?.resume).toEqual({ nativeSessionId: NATIVE, cwd: '/tmp/tm8-chat-test' });
+  });
+
+  it('plan: a switch between two non-plan modes still reuses the live child', async () => {
+    const { runtime, resolvedFor, orchestrator } = modeSwitch(['ask', 'build']);
+    await orchestrator.wake(CHAT, IDENTITY);
+    expect(resolvedFor).toEqual([{ chatMode: 'ask', mode: 'new' }]);
+    expect(runtime.closes).toEqual([]);
+    expect(runtime.starts).toHaveLength(1);
+  });
+
+  it('plan: two plan turns in a row reuse the live child', async () => {
+    const { runtime, orchestrator } = modeSwitch(['plan', 'plan']);
+    await orchestrator.wake(CHAT, IDENTITY);
+    expect(runtime.closes).toEqual([]);
+    expect(runtime.starts).toHaveLength(1);
+  });
+
   it('276: an unchanged model reuses the live child — no close, no second start', async () => {
     const events: string[] = [];
     const base = {

@@ -11,6 +11,7 @@ import {
   type SessionTranscriptContext,
 } from '@tm8/contract';
 import type { HarnessRegistry } from '@tm8/execution';
+import { isReadOnlyMode } from '@tm8/mcp';
 import { executeFencedTurn, type ActiveChatHarness, type FencedClaim, type FencedTurnOptions } from './fenced-turn.js';
 import { chatCredentialRoute } from './credentials.js';
 import { deadline, retryTransient } from './lease.js';
@@ -564,6 +565,8 @@ export class ChatOrchestrator {
     readonly authorizationAuthKind: string | null;
     readonly credentialFingerprint: string;
     readonly credentialInput: ChatLaunchConfigInput;
+    /** Whether the live child was spawned with plan's read-only tool surface. */
+    readonly readOnly: boolean;
     // 276: the model the LIVE CHILD was spawned on, which is not always the
     // model the chat is set to any more — `chat.setModel` moves the row while
     // this process keeps a child running on the old one. Recording what
@@ -1221,6 +1224,9 @@ export class ChatOrchestrator {
       live?.authorizationIdentityId === authorizationIdentityId
       && live.authorizationAuthKind === authorizationAuthKind
       && live.model === turn.model
+      // Plan is read-only, and its tool list is argv/env fixed at spawn, so
+      // crossing the plan boundary relaunches and resumes (modes.ts).
+      && live.readOnly === isReadOnlyMode(turn.chatMode)
       && live.credentialFingerprint === fingerprint
       && live.mcpSelectionFingerprint === mcpFingerprint
     ) return live.threadId;
@@ -1280,6 +1286,7 @@ export class ChatOrchestrator {
       authorizationIdentityId,
       authorizationAuthKind,
       model: turn.model,
+      readOnly: isReadOnlyMode(turn.chatMode),
       credentialFingerprint: fingerprint,
       mcpSelectionFingerprint: mcpFingerprint,
       credentialInput,
