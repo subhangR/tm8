@@ -64,7 +64,7 @@ export function modeSpec(mode: ChatMode): ModeSpec {
 // The three composer roles — what the ⚙ button offers in place of six modes
 // ---------------------------------------------------------------------------
 
-export type ComposerRole = 'worker' | 'coordinator' | 'dispatcher';
+export type ComposerRole = 'worker' | 'planner' | 'coordinator' | 'dispatcher';
 
 export interface ComposerRoleSpec {
   id: ComposerRole;
@@ -77,20 +77,24 @@ export interface ComposerRoleSpec {
 }
 
 /**
- * THREE ROLES OVER SIX SERVER MODES. The wire still speaks `ChatMode`, so a
- * role is a label over the mode it sends: Worker → `build`, Coordinator →
- * `ask`, Dispatcher → `orchestrate`. The other read/shape modes (explain,
- * plan, craft) still exist server-side and a thread already in one shows as
- * Coordinator; picking Coordinator sends `ask`.
+ * FOUR ROLES OVER SIX SERVER MODES. The wire still speaks `ChatMode`, so a
+ * role is a label over the mode it sends: Worker → `build`, Planner → `plan`,
+ * Coordinator → `ask`, Dispatcher → `orchestrate`. Planner is the read-only
+ * mode (packages/mcp/src/modes.ts): it was reachable only as `/plan`, and a
+ * plan thread showed as Coordinator (Tharak, 17 Dec 2026). The other modes
+ * (explain, craft) still exist server-side and a thread already in one shows
+ * as Coordinator; picking Coordinator sends `ask`.
  */
 export const COMPOSER_ROLES: readonly ComposerRoleSpec[] = [
   { id: 'worker', label: 'Worker', mode: 'build', hint: 'does the work', consequence: 'does the work itself — edits files and the graph' },
-  { id: 'coordinator', label: 'Coordinator', mode: 'ask', hint: 'plans with you', consequence: 'talks it through and hands work to the team' },
+  { id: 'planner', label: 'Planner', mode: 'plan', hint: 'read-only plan', consequence: 'studies the requirement and writes a plan; changes nothing — switch to Worker to carry it out' },
+  { id: 'coordinator', label: 'Coordinator', mode: 'ask', hint: 'talks it through', consequence: 'talks it through and hands work to the team' },
   { id: 'dispatcher', label: 'Dispatcher', mode: 'orchestrate', hint: 'runs workers', consequence: 'splits the work and dispatches worker sessions' },
 ];
 
 export function roleOfMode(mode: ChatMode): ComposerRole {
   if (mode === 'build') return 'worker';
+  if (mode === 'plan') return 'planner';
   if (mode === 'orchestrate') return 'dispatcher';
   return 'coordinator';
 }

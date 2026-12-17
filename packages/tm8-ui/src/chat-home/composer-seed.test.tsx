@@ -32,7 +32,8 @@ describe('composer seed (host hook)', () => {
     const view = render(<ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} />);
     await waitFor(() => view.getByLabelText('Message the chat agent'));
     expect(draftOf(view)).toBe('');
-    expect(view.getByTestId('tch-settings-role').textContent).toBe('Coordinator');
+    // The fixture chat opens in `plan`, which the ⚙ names Planner (17 Dec 2026).
+    expect(view.getByTestId('tch-settings-role').textContent).toBe('Planner');
   });
 
   it('appends once per nonce, after what the viewer typed, and never on a re-render', async () => {

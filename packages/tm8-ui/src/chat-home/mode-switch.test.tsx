@@ -45,7 +45,7 @@ afterEach(() => {
 const modeOf = (view: ReturnType<typeof render>) =>
   view.getByTestId('tch-settings-role').getAttribute('data-mode');
 
-function pickRole(view: ReturnType<typeof render>, role: 'worker' | 'coordinator' | 'dispatcher') {
+function pickRole(view: ReturnType<typeof render>, role: 'worker' | 'planner' | 'coordinator' | 'dispatcher') {
   fireEvent.click(view.getByTestId('tch-settings'));
   fireEvent.click(view.getByTestId(`tch-settings-${role}`));
 }
@@ -59,8 +59,8 @@ async function openChat() {
   /* The fixture thread's DEFAULT mode is `plan`; waiting for it is waiting for
      the served config, which is what makes `pinned` true. */
   await waitFor(() => expect(modeOf(view)).toBe('plan'));
-  // `plan` is one of the read/shape modes the ⚙ names Coordinator.
-  expect(view.getByTestId('tch-settings-role').textContent).toBe('Coordinator');
+  // `plan` has its own role now (17 Dec 2026): the ⚙ names it Planner, not Coordinator.
+  expect(view.getByTestId('tch-settings-role').textContent).toBe('Planner');
   return { view, controls };
 }
 
@@ -70,6 +70,20 @@ async function send(view: Awaited<ReturnType<typeof openChat>>['view'], body: st
 }
 
 describe('changing an open chat’s mode from the composer', () => {
+  it('switches an open chat out of Planner, and back into it from another role', async () => {
+    const { view, controls } = await openChat();
+    pickRole(view, 'worker');
+    expect(modeOf(view)).toBe('build');
+    expect(view.getByTestId('tch-settings-role').textContent).toBe('Worker');
+    pickRole(view, 'coordinator');
+    pickRole(view, 'planner');
+    expect(modeOf(view)).toBe('plan');
+    expect(view.getByTestId('tch-settings-role').textContent).toBe('Planner');
+    await send(view, 'plan the next step');
+    await waitFor(() => expect(controls.posts).toHaveLength(1));
+    expect(controls.posts[0]!.mode).toBe('plan');
+  });
+
   it('leaves the mode chip ENABLED on an open chat', async () => {
     const { view } = await openChat();
     // The regression this guards is the reported defect verbatim.
