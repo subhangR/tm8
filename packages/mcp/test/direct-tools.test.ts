@@ -462,7 +462,8 @@ describe('memory tools', () => {
     });
     let invoked = 0;
     const counting: CatalogTransport = { invoke: async () => { invoked += 1; return { ok: true }; } };
-    const router = new Tm8ToolRouter(counting, { mode: 'plan', spaceId: 'space-a' });
+    // build, not plan: plan is read-only and refuses memory_write outright (modes.ts).
+    const router = new Tm8ToolRouter(counting, { mode: 'build', spaceId: 'space-a' });
     await expect(router.call('memory_write', { spaceId: 'space-a', statement: 'scoped tsc is faster' })).resolves.toMatchObject({
       isError: true, structuredContent: { error: { code: 'invalid_input', message: 'mechanism must be a non-empty string' } },
     });

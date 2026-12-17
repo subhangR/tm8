@@ -185,6 +185,8 @@ describe('Codex pinned-v2 conformance', () => {
     expect(start).toMatchObject({
       model: 'groq-model',
       modelProvider: 'groq',
+      // Not a plan launch: Codex keeps full access, as before.
+      sandbox: 'danger-full-access',
       config: {
         model_reasoning_effort: 'medium',
         features:{apps:false,plugins:false},
@@ -199,6 +201,16 @@ describe('Codex pinned-v2 conformance', () => {
       record.events.find((e) => e.payload.kind === 'seed_acknowledged')?.payload,
     ).toMatchObject({ seed: { acknowledgement: 'turn_accepted' } });
   });
+  it('plan: a read-only launch starts Codex in its read-only sandbox', async () => {
+    const data = input({ ...material(), readOnly: true });
+    const session = await open(data), record = new Recorder(session);
+    const start = (await frames()).find((f) => f.method === 'thread/start').params;
+    expect(start).toMatchObject({ sandbox: 'read-only', approvalPolicy: 'never' });
+    await session.close('shutdown');
+    await record.finished;
+    await data.launch.release();
+  });
+
   it('resumes only exact ID in compatible scope; refuses missing/mismatched native state', async () => {
     const native = {
       schemaVersion: 1 as const,

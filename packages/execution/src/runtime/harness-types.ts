@@ -127,6 +127,8 @@ export interface LaunchMaterial {
   readonly mcpServers: readonly McpDescriptor[];
   readonly nativeTools: readonly string[];
   readonly allowedTools: readonly string[];
+  /** A plan-mode chat: the adapter must not give the vendor process write or shell access of its own. */
+  readonly readOnly?: boolean;
 }
 
 export interface PreparedLaunch {

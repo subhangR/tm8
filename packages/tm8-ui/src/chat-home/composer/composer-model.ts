@@ -48,7 +48,7 @@ export const MODE_GROUPS: readonly { id: ModeGroupId; label: string }[] = [
 export const MODE_SPECS: readonly ModeSpec[] = [
   { id: 'ask', label: 'ask', group: 'read', consequence: 'answers and proposes; changes nothing', minPermission: 'read-only', defaultEffort: 'low' },
   { id: 'explain', label: 'explain', group: 'read', consequence: 'turns context into diagrams, excerpts and docs', minPermission: 'read-only', defaultEffort: 'medium' },
-  { id: 'plan', label: 'plan', group: 'shape', consequence: 'shapes steps into a plan you approve before anything runs', minPermission: 'read-only', defaultEffort: 'high' },
+  { id: 'plan', label: 'plan', group: 'shape', consequence: 'read-only: shapes steps into a plan; switch to build to carry it out', minPermission: 'read-only', defaultEffort: 'high' },
   { id: 'craft', label: 'craft', group: 'shape', consequence: 'sketches a blueprint row; edits only that row', minPermission: 'read-only', defaultEffort: 'high' },
   { id: 'build', label: 'build', group: 'act', consequence: 'edits files and the graph for real', minPermission: 'ask-first', defaultEffort: 'high' },
   { id: 'orchestrate', label: 'orchestrate', group: 'act', consequence: 'dispatches, steers and stops worker sessions', minPermission: 'ask-first', defaultEffort: 'high' },

@@ -29,7 +29,8 @@ export type DirectToolName = (typeof DIRECT_TOOL_NAMES)[number];
 /**
  * Central mode policy — now fully unified.
  *
- * A chat mode states INTENT, not permission. Every mode carries the SAME full
+ * A chat mode states INTENT, not permission — except PLAN, which is read-only
+ * (see PLAN IS READ-ONLY below). Every other mode carries the SAME full
  * tool surface — repository reads/edits, web, the whole tm8 graph including
  * mutation and delegation, docs, artifacts, memory, git, and the `explain_*`
  * inline presentation tools — so no mode is crippled by its own label. What
@@ -74,13 +75,48 @@ export type DirectToolName = (typeof DIRECT_TOOL_NAMES)[number];
  * per-mode narrowing owns making the switch respawn (as a model change does, via
  * `ensureRuntime` + resume) or refusing the mid-chat switch for that mode.
  */
-export function toolPermission(_mode: ChatMode, _tool: string, _operation?: string): ToolPermission {
+/**
+ * PLAN IS READ-ONLY (2026-12-17). Every other mode keeps the whole surface and
+ * states intent only. Plan is the one exception: a plan turn may read anything
+ * and write its plan (docs, artifacts, forms, inline explain_* renders), but it
+ * cannot edit the repository, run code, change the graph, delegate, steer a
+ * session, post messages, or touch git refs.
+ *
+ * This keeps the per-turn switch above honest because the two spawn-time
+ * consumers now follow the switch across the plan boundary. A live runtime is
+ * reused only while "plan or not plan" is unchanged; crossing it relaunches and
+ * resumes the native session. The legacy port compares it in
+ * `ensureRuntime`. The fenced port gets a new tool policy hash, so it starts a
+ * new generation. Switching between the other modes still costs nothing.
+ */
+export const PLAN_DENIED_DIRECT_TOOLS: ReadonlySet<string> = new Set([
+  'repo_write', 'repo_edit', 'repo_multi_edit',
+  'session_followup', 'session_stop',
+  'file_create', 'memory_write',
+  'git_branch', 'git_pr',
+  'python_run', 'container_computer', 'container_run',
+]);
+
+/** Graph groups a plan turn may not call at all: commands and delegation. */
+export const PLAN_DENIED_GROUPS: ReadonlySet<string> = new Set(['tm8_act', 'tm8_delegate']);
+
+/** Operations refused inside an otherwise allowed group during a plan turn. */
+export const PLAN_DENIED_OPERATIONS: ReadonlySet<string> = new Set(['messages.post']);
+
+/** Whether this mode runs with the read-only plan surface. */
+export function isReadOnlyMode(mode: ChatMode): boolean {
+  return mode === 'plan';
+}
+
+export function toolPermission(mode: ChatMode, tool: string, operation?: string): ToolPermission {
+  if (!isReadOnlyMode(mode)) return 'allow';
+  if (PLAN_DENIED_DIRECT_TOOLS.has(tool) || PLAN_DENIED_GROUPS.has(tool)) return 'deny';
+  if (operation && PLAN_DENIED_OPERATIONS.has(operation)) return 'deny';
   return 'allow';
 }
 
 export function exposedToolNames(mode: ChatMode, names: readonly string[]): string[] {
-  // Retained for call-site stability. With the gate collapsed to `allow`, this
-  // is the identity filter — every named tool is exposed in every mode.
+  // The identity filter in every mode but plan, which drops its denied tools.
   return names.filter((name) => toolPermission(mode, name) === 'allow');
 }
 

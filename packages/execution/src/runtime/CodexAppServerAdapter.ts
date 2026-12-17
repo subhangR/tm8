@@ -269,7 +269,9 @@ class CodexSession extends HarnessSessionBase {
       serviceTier: target.serviceTier,
       cwd: this.material.cwd,
       approvalPolicy: 'never',
-      sandbox: 'danger-full-access',
+      // A plan chat is read-only (packages/mcp/src/modes.ts): Codex's own shell and
+      // patch tools run in its read-only sandbox, not with full access.
+      sandbox: this.material.readOnly ? 'read-only' : 'danger-full-access',
       config: settings,
       developerInstructions: instructions,
       ephemeral: false,

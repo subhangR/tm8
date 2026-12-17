@@ -9,7 +9,7 @@ import {
   type GenerationFence, type HarnessTarget, type Json, type LaunchMaterial,
   type McpDescriptor, type PreparedLaunch,
 } from '@tm8/execution';
-import { MCP_TOOL_NAMES, exposedToolNames } from '@tm8/mcp';
+import { isReadOnlyMode, MCP_TOOL_NAMES, exposedToolNames } from '@tm8/mcp';
 import type { Db, DbClaims } from '../db/types.js';
 import { hashToken, parseToken } from '../identity/crypto.js';
 import {
@@ -174,6 +174,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
         ownerId:input.requesterIdentityId, cwd:input.cwd,
       }) : null;
       const tools = chatProviderToolPolicy(input.chatMode);
+      const readOnly = isReadOnlyMode(input.chatMode);
       const nativeTools = route.harness === 'claude' ? tools.availableTools : [];
       const tm8Tools = exposedToolNames(input.chatMode, MCP_TOOL_NAMES);
       const hiddenTools = route.harness === 'claude' ? tm8Tools.filter(name => !tools.allowedTools.includes(`mcp__tm8__${name}`)) : [];
@@ -199,7 +200,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       ];
       const instructionText = [chatSystemPrompt(input),browserSurface?.instructions].filter(Boolean).join('\n\n');
       const capabilityDescriptor = {
-        harness: route.harness, nativeTools, allowedTools,
+        harness: route.harness, nativeTools, allowedTools, readOnly,
         browser: browserSurface ? {mode:simpleBrowser?'simple':'approved',binding:browserLease?.config.binding,configSha256:browserLease?.config.configSha256} : null,
         selections: selections.map((s: McpSelection) => ({ serverId: s.serverId, credentialId: s.credentialId ?? null })),
         // This existing node plugin is a Claude plugin; do not claim Codex loaded it.
@@ -254,7 +255,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
             providerConfig: route.harness === 'codex' ? { ...codexSettings, ...chatCodexMcpSettings(descriptors) as Record<string, Json> } : {
               ...(route.harness === 'claude' && options.skillsPluginDir ? { pluginDir: options.skillsPluginDir } : {}),
             },
-            mcpConfigPath, mcpServers: descriptors, nativeTools, allowedTools,
+            mcpConfigPath, mcpServers: descriptors, nativeTools, allowedTools, readOnly,
           };
         },
         release,
