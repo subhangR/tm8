@@ -24,6 +24,8 @@ export const COMPOSER_ICON_ART = {
   ],
   /** Worker — a hammer. */
   worker: ['M9.1 2.6l4.3 4.3-2 2-4.3-4.3z', 'M2.75 13.25l6.5-6.5'],
+  /** Planner — a clipboard with two lines: a plan, nothing done yet. */
+  planner: ['M4 3.25h8v10.5H4z', 'M6.25 2h3.5v2.25h-3.5z', 'M6 7.5h4', 'M6 10h4'],
   /** Coordinator — a compass. */
   coordinator: ['M8 2a6 6 0 1 1 0 12a6 6 0 1 1 0-12', 'M10.6 5.4L9.1 9.1L5.4 10.6L6.9 6.9z'],
   /** Dispatcher — one source fanning out to three. */

@@ -40,7 +40,7 @@ async function openNewChat(port: ChatHomePort, extra: Partial<Parameters<typeof 
 const modeOf = (view: ReturnType<typeof render>) =>
   view.getByTestId('tch-settings-role').getAttribute('data-mode');
 
-function pickRole(view: ReturnType<typeof render>, role: 'worker' | 'coordinator' | 'dispatcher') {
+function pickRole(view: ReturnType<typeof render>, role: 'worker' | 'planner' | 'coordinator' | 'dispatcher') {
   fireEvent.click(view.getByTestId('tch-settings'));
   fireEvent.click(view.getByTestId(`tch-settings-${role}`));
 }
@@ -90,12 +90,12 @@ describe('composer acceptance', () => {
     expect(view.getByTestId('tch-settings-menu')).toBeTruthy();
   });
 
-  it('ac_2 · the ⚙ offers exactly Worker / Coordinator / Dispatcher, each over its server mode', async () => {
+  it('ac_2 · the ⚙ offers exactly Worker / Planner / Coordinator / Dispatcher, each over its server mode', async () => {
     const view = await openNewChat(portWith().port);
     expect(view.getByTestId('tch-settings-role').textContent).toBe('Coordinator');
     fireEvent.click(view.getByTestId('tch-settings'));
     const roles = within(view.getByRole('radiogroup', { name: 'Chat mode' })).getAllByRole('radio');
-    expect(roles.map((r) => r.querySelector('.tch-menu__modename')!.textContent)).toEqual(['Worker', 'Coordinator', 'Dispatcher']);
+    expect(roles.map((r) => r.querySelector('.tch-menu__modename')!.textContent)).toEqual(['Worker', 'Planner', 'Coordinator', 'Dispatcher']);
     expect(view.getByTestId('tch-settings-worker').textContent).toContain('does the work');
     expect(view.getByTestId('tch-settings-worker').getAttribute('title')).toContain('edits files');
     fireEvent.click(view.getByTestId('tch-settings-worker'));
@@ -105,6 +105,14 @@ describe('composer acceptance', () => {
     expect(modeOf(view)).toBe('orchestrate');
     pickRole(view, 'coordinator');
     expect(modeOf(view)).toBe('ask');
+    // Planner is the read-only plan mode, and says so on its row.
+    pickRole(view, 'planner');
+    expect(modeOf(view)).toBe('plan');
+    expect(view.getByTestId('tch-settings-role').textContent).toBe('Planner');
+    fireEvent.click(view.getByTestId('tch-settings'));
+    expect(view.getByTestId('tch-settings-planner').textContent).toContain('read-only plan');
+    // A Planner cannot delegate (plan refuses tm8_delegate), so it has no team chip.
+    expect(view.queryByTestId('tch-team')).toBeNull();
   });
 
   it('ac_3 · effort lives in the model popover and is disabled with a reason where unsupported', async () => {
@@ -274,6 +282,9 @@ describe('the Coordinator team chip', () => {
       <ChatHomeScreen port={port} spaceId={SPACE_ID} models={MODELS} routeThreadId={CHAT_HOME_FIXTURE_THREAD.summary.rootId} />,
     );
     await waitFor(() => expect(view.getByTestId('tch-settings-role').getAttribute('data-mode')).toBe('plan'));
+    // The fixture chat opens as Planner, which has no team; the team belongs to the Coordinator.
+    expect(view.queryByTestId('tch-team')).toBeNull();
+    pickRole(view, 'coordinator');
     fireEvent.click(view.getByTestId('tch-team'));
     fireEvent.click(view.getByTestId(`tch-team-${BUILDER!.id}`));
     fireEvent.change(view.getByLabelText('Message the chat agent'), { target: { value: 'Next step.' } });
