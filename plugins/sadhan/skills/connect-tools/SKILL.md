@@ -1,32 +1,25 @@
 ---
 name: connect-tools
-description: Explain or troubleshoot connecting Sadhan (tm8) connected-app tools to an external MCP client, including token scope, endpoint setup, and empty tool lists. Use for tm8 MCP setup questions.
+description: Help connect or troubleshoot Sadhan (tm8) browser sign-in, selected space, and remote MCP access. Use for Sadhan public plugin setup questions.
 ---
 
-# Connect Sadhan tools
+# Connect Sadhan
 
-Read [the connection guide](../../references/mcp-connection.md) first.
-The existing external endpoint exposes connected-app tools, not tm8 graph
-operations. Do not promise task editing through it or route an external MCP
-token through the CLI REST API.
+Read [the connection guide](../../references/mcp-connection.md). The prepared
+public task/document endpoint is `https://tm8.sh/sadhan/mcp` and uses OAuth
+browser sign-in. Do not send users to a terminal for passwords or install a
+local tm8 checkout. Never accept credentials in chat.
 
-Identify the client and whether the user wants local installation, private
-remote use, or public directory publication. Use the installed `tm8 help` for
-commands and current official client docs for configuration. Keep these three
-outcomes separate: valid package, working authenticated connection, approved
-directory listing.
+A validated ZIP does not prove the endpoint is deployed or a directory listing
+approved. This is a release candidate until the hosted deployment is verified.
+Report the observed stage accurately.
 
-Use only the endpoint the user's tm8 instance reports. Have the user create
-and store their scoped MCP token through tm8's normal private interface; never
-ask them to send it in chat. Do not copy the current agent session's credentials
-or create a token on their behalf.
+Guide the user through Connect/Authenticate, Sadhan sign-in, space selection
+and permission review. Test with `sadhan_connected_space`, without creating or
+editing records. Distinguish expired login, missing membership, wrong space,
+missing write scope, unsupported OAuth client, and incomplete deployment.
+Never broaden membership or permissions automatically.
 
-For an empty tool list, check the selected spaces, live membership, connector
-approval/enabled state, external-client setting, account connection, and provider
-availability. Read-only inspection is enough; do not broaden access automatically.
-
-When testing a connection, initialize and list tools first. Choose a harmless
-read-only tool only if the user requested a live test. Supply the `spaceId`
-declared in its schema. Do not test by sending a message, making a purchase, or
-changing records. Report the observed protocol response without tokens or
-private tool output.
+The older `/mcp` endpoint is for connected-app tools using dedicated member MCP
+tokens. It is separate from this task/document connector. Internal runtime
+credentials and those member MCP tokens cannot replace this OAuth sign-in.

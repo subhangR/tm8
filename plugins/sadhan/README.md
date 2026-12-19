@@ -1,82 +1,54 @@
 # Sadhan (tm8)
 
-Manage tasks, save documents, and hand off work in your existing tm8 space from
-an assistant that can run your local `tm8` CLI. Sadhan is the product name for tm8.
+Connect your assistant to tasks and documents in one Sadhan space through
+browser sign-in. No local tm8 CLI, repository checkout, pasted token, or
+password in chat is required.
 
-Version 0.1.0 is a CLI workflow plugin. It supplies two skills and no executable
-hooks, downloads, bundled server, or credentials. It does not install tm8.
+**0.2.0 release candidate: deploy and verify the hosted connector before public
+distribution. This package does not imply a live endpoint or directory listing.**
 
-## Prerequisites
+## Connect after deployment
 
-- Install tm8 using the [repository instructions](https://github.com/subhangR/tm8#readme).
-- Make `tm8` available on the assistant's PATH and sign in through tm8's own
-  authentication flow. A plugin installation does not create a login or grant access.
-- Use a client with local shell execution: Claude Code, a compatible Cursor/Grok
-  Build client, or GitHub Copilot CLI/VS Code. Verify access with `tm8 help routine`.
-- Use your existing authorized space. Read-only workflows need only read access;
-  creating or changing work requires the corresponding tm8 permissions.
+1. Install Sadhan in a client supporting remote MCP and OAuth, or add
+   `https://tm8.sh/sadhan/mcp` as a custom connector.
+2. Select Connect or Authenticate. Sign in on Sadhan in the browser.
+3. Choose your space, review the requested access, and select Allow connection.
+4. Ask: "Show the blocked tasks in my connected Sadhan space."
 
-## Install and try
+Public installation does not create an account or make private spaces public.
+Existing membership rules still apply. Use `https://tm8.sh` without `www`.
+Reconnect to select another space.
 
-From a checkout containing this plugin, test Claude Code locally:
+For a Claude Code package preview, unzip and run
+`claude --plugin-dir /path/to/unpacked/sadhan`, then authenticate its MCP server
+through the client UI. Use `/sadhan:manage-work` or `/sadhan:connect-tools`.
+After merge, deployment and verification, add the repository marketplace with
+`/plugin marketplace add subhangR/tm8` and install
+`/plugin install sadhan@sadhan-plugins`. Portable and Claude manifests are
+included; each target client still needs an authenticated acceptance run.
 
-```sh
-claude --plugin-dir ./plugins/sadhan
-```
+## Available work
 
-Then try `/sadhan:manage-work` or `/sadhan:connect-tools`.
+- Show the connected space; list and search task/document titles.
+- Read task descriptions and documents, with paging for large text.
+- With `sadhan:write`: create tasks/documents, rename them, and replace Markdown
+  document content using optimistic version checks.
 
-After the marketplace files are merged into the repository's default branch:
-
-```text
-/plugin marketplace add subhangR/tm8
-/plugin install sadhan@sadhan-plugins
-```
-
-Copilot CLI can test the local portable plugin:
-
-```sh
-copilot plugin install ./plugins/sadhan
-```
-
-After merge, register the repository with `copilot plugin marketplace add
-subhangR/tm8` and install `sadhan@sadhan-plugins`. Cursor/Grok Build supports the
-root Agent Plugins manifest; follow its local or marketplace installation flow.
-Other clients may load the manifest but still lack the shell access this version
-requires. ChatGPT web and Claude web are not supported by this CLI workflow.
-
-## Example requests
-
-- "Show the blocked tasks in my tm8 space and explain what each is waiting for."
-- "Save these meeting notes as a tm8 document and link it to this task."
-- "Update this task with the completed work and a clear handoff."
-- "Explain how to connect my tm8 apps to an external MCP client."
-
-`manage-work` discovers the installed CLI's commands, reads current versions,
-and records requested changes and their entity IDs. `connect-tools` explains
-the existing remote MCP connection and its limits without creating credentials.
+This release does not change task lifecycle states, send messages, execute
+agents, expose credentials, or provide arbitrary API access.
 
 ## Data and permissions
 
-The skills instruct the assistant to send requested operations to the tm8 server
-already configured for the CLI. Reads can return workspace content to the host
-assistant; writes can change tasks, documents, relationships, and messages.
-The plugin adds no telemetry or storage service. tm8, connected services, and the
-host assistant retain their own data handling and access policies. Never paste
-passwords or tokens into a prompt, commit, plugin package, or public issue.
+`sadhan:read` enables curated reads. `sadhan:write` additionally enables the
+listed edits. Both remain within the selected space and current membership.
+The assistant receives the requested workspace content. The service encrypts
+OAuth records and the space-scoped Sadhan session on the server; this plugin
+contains no credentials or telemetry code.
 
-## MCP scope
-
-tm8's `POST /mcp` endpoint uses a member's dedicated MCP token and exposes only
-eligible connected-app tools. It does not expose the tm8 task/document graph.
-The internal `tm8-mcp` stdio server and session runtime tokens are separate;
-do not substitute them for an external MCP token. See the bundled
+Disconnect in your assistant, or revoke the Sadhan assistant connection session
+in Sadhan. Access is rechecked on subsequent calls. See the
 [connection guide](references/mcp-connection.md).
 
-## Support and license
-
-Report reproducible problems at [tm8 issues](https://github.com/subhangR/tm8/issues)
-with client version, plugin version, and a redacted error. This plugin uses the
-repository's AGPL-3.0-only license; a complete copy is included in `LICENSE`.
-The bundled icon is the existing tm8 app icon, reused without modification.
-No marketplace approval or public directory listing is implied by installation.
+Report reproducible issues at [tm8 issues](https://github.com/subhangR/tm8/issues)
+without passwords, tokens or private content. Licensed AGPL-3.0-only; the full
+license and existing tm8 app icon are bundled.

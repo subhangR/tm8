@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+const origin = process.argv[2] || 'https://tm8.sh';
+const metadataPath = '/.well-known/oauth-protected-resource/sadhan/mcp';
+const request = (path, init) => fetch(new URL(path, origin), { ...init, redirect: 'error', signal: AbortSignal.timeout(15000) });
+const challenge = await request('/sadhan/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+assert.equal(challenge.status, 401, 'The public MCP route must challenge anonymous requests');
+assert.ok(challenge.headers.get('www-authenticate')?.includes(metadataPath));
+const metadata = await (await request(metadataPath)).json();
+assert.equal(metadata.resource, `${origin}/sadhan/mcp`);
+assert.deepEqual(metadata.authorization_servers, [`${origin}/connect`]);
+const issuer = await (await request('/.well-known/oauth-authorization-server/connect')).json();
+assert.equal(issuer.issuer, `${origin}/connect`);
+assert.ok(issuer.code_challenge_methods_supported.includes('S256'));
+assert.equal((await request('/connect/privacy')).status, 200);
+console.log('Public routing and anonymous OAuth discovery passed. No user signed in; authenticated client verification is still required.');

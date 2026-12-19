@@ -11,6 +11,8 @@ PLUGIN = REPO / "plugins" / "sadhan"
 FILES = (
     ".claude-plugin/plugin.json",
     "plugin.json",
+    ".mcp.json",
+    "mcp.json",
     "README.md",
     "LICENSE",
     "assets/icon.png",
@@ -36,6 +38,10 @@ def package(output: Path) -> None:
     for field in ("name", "version", "description", "author", "license", "repository"):
         if claude.get(field) != portable.get(field):
             raise ValueError(f"Plugin manifests disagree on {field}")
+    for filename, transport in ((".mcp.json", "http"), ("mcp.json", "streamable-http")):
+        servers = json.loads(contents[filename])["mcpServers"]
+        if servers != {"sadhan": {"type": transport, "url": "https://tm8.sh/sadhan/mcp"}}:
+            raise ValueError(f"Unexpected endpoint or credential-bearing configuration in {filename}")
     if contents["LICENSE"].rstrip(b"\n") != (REPO / "LICENSE").read_bytes().rstrip(b"\n"):
         raise ValueError("Bundled license must match the repository license")
     for name, content in contents.items():

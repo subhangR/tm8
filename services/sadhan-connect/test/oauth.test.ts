@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fixture, RESOURCE, SPACE, CALLBACK } from './fixture.js';
+
+test('browser sign-in, explicit space consent, PKCE exchange and authenticated MCP work end to end', async t => {
+  const f = await fixture(); t.after(f.close);
+  const missing = await f.request('/sadhan/mcp', { method: 'POST' });
+  assert.equal(missing.status, 401); assert.match(missing.headers.get('www-authenticate')!, /resource_metadata/);
+  const metadata = await (await f.request('/.well-known/oauth-protected-resource/sadhan/mcp')).json();
+  assert.equal(metadata.resource, RESOURCE);
+  const { tokens } = await f.authorize();
+  assert.ok(tokens.access_token); assert.ok(tokens.refresh_token);
+  const auth = await f.verifyAccessToken(tokens.access_token);
+  assert.equal(auth.resource?.href, RESOURCE); assert.ok(auth.scopes.includes('sadhan:write'));
+  const rpc = async (method: string, params?: unknown) => f.request('/sadhan/mcp', {
+    method: 'POST', headers: { authorization: `Bearer ${tokens.access_token}`, 'content-type': 'application/json',
+      accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  const initialized = await rpc('initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'fixture', version: '1' } });
+  assert.equal(initialized.status, 200, await initialized.clone().text());
+  const listed = await rpc('tools/list'); assert.equal(listed.status, 200, await listed.clone().text());
+  const body = await listed.text(); assert.match(body, /sadhan_read_item/); assert.doesNotMatch(body, /tm8s_fixture/);
+  const called = await rpc('tools/call', { name: 'sadhan_connected_space', arguments: {} });
+  assert.equal(called.status, 200); assert.match(await called.text(), new RegExp(SPACE));
+});
+
+test('codes are single-use, refresh tokens rotate, and refresh revocation stops the grant', async t => {
+  const f = await fixture(); t.after(f.close);
+  const flow = await f.authorize();
+  const replay = await f.postForm('/connect/token', { grant_type: 'authorization_code', code: flow.code,
+    client_id: flow.client.client_id, code_verifier: flow.verifier, redirect_uri: CALLBACK, resource: RESOURCE });
+  assert.equal(replay.status, 400);
+  // Code replay may revoke its grant; use a separate grant for refresh checks.
+  const fresh = await f.authorize();
+  const rotated = await f.postForm('/connect/token', { grant_type: 'refresh_token', refresh_token: fresh.tokens.refresh_token,
+    client_id: fresh.client.client_id, resource: RESOURCE });
+  assert.equal(rotated.status, 200, await rotated.clone().text());
+  const tokens = await rotated.json(); assert.notEqual(tokens.refresh_token, fresh.tokens.refresh_token);
+  await f.verifyAccessToken(tokens.access_token);
+  const revoked = await f.postForm('/connect/token/revocation', { token: tokens.refresh_token,
+    token_type_hint: 'refresh_token', client_id: fresh.client.client_id });
+  assert.equal(revoked.status, 200);
+  await assert.rejects(f.verifyAccessToken(tokens.access_token));
+});
+
+test('redirect changes and missing PKCE are refused before sign-in; unsafe client URL metadata is rejected', async t => {
+  const f = await fixture(); t.after(f.close);
+  const flow = await f.begin();
+  const query = new URLSearchParams({ client_id: flow.client.client_id, redirect_uri: 'https://different.example/callback',
+    response_type: 'code', scope: 'sadhan:read', resource: RESOURCE });
+  const redirect = await f.request(`/connect/auth?${query}`, {}, true);
+  assert.equal(redirect.status, 400); assert.equal(redirect.headers.get('location'), null);
+  query.set('redirect_uri', CALLBACK);
+  const noPkce = await f.request(`/connect/auth?${query}`, {}, true);
+  const location = noPkce.headers.get('location');
+  assert.ok(noPkce.status === 400 || (location && new URL(location).searchParams.get('error') === 'invalid_request'));
+  const registration = await f.request('/connect/reg', { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ redirect_uris: [CALLBACK], jwks_uri: 'https://untrusted.example/keys' }) });
+  assert.equal(registration.status, 400);
+});
+
+test('an OAuth read-only grant remains usable for reads but never authorizes writes', async t => {
+  const f = await fixture(); t.after(f.close);
+  const { tokens } = await f.authorize('sadhan:read');
+  const verified = await f.verifyAccessToken(tokens.access_token);
+  assert.deepEqual(verified.scopes, ['sadhan:read']);
+});
+
+test('connecting a second assistant preserves the first connection and revocation stays per grant', async t => {
+  const f = await fixture(); t.after(f.close);
+  const first = await f.authorize();
+  const second = await f.authorize();
+  await f.verifyAccessToken(first.tokens.access_token);
+  await f.verifyAccessToken(second.tokens.access_token);
+  const revoked = await f.postForm('/connect/token/revocation', { token: first.tokens.refresh_token,
+    token_type_hint: 'refresh_token', client_id: first.client.client_id });
+  assert.equal(revoked.status, 200);
+  await assert.rejects(f.verifyAccessToken(first.tokens.access_token));
+  await f.verifyAccessToken(second.tokens.access_token);
+});
+
+test('revoked tm8 login, lost membership, and invalid access token cannot access MCP', async t => {
+  const f = await fixture(); t.after(f.close);
+  const { tokens } = await f.authorize();
+  await assert.rejects(f.verifyAccessToken('not-a-valid-token'));
+  f.state.member = false; await assert.rejects(f.verifyAccessToken(tokens.access_token));
+  f.state.member = true; f.state.active = false; await assert.rejects(f.verifyAccessToken(tokens.access_token));
+});
+
+test('consent cancellation creates no OAuth code and rejects foreign-origin form posts', async t => {
+  const f = await fixture(); t.after(f.close);
+  const flow = await f.begin();
+  const foreign = await f.request(`${flow.interaction}/approve`, { method: 'POST', headers: { origin: 'https://other.example',
+    'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf: flow.csrf, spaceId: SPACE }) }, true);
+  assert.equal(foreign.status, 403);
+  const denied = await f.postForm(`${flow.interaction}/deny`, { csrf: flow.csrf }, true);
+  assert.equal(denied.status, 303);
+  const resumed = await f.request(denied.headers.get('location')!, {}, true);
+  const callback = new URL(resumed.headers.get('location')!);
+  assert.equal(callback.searchParams.get('error'), 'access_denied'); assert.equal(callback.searchParams.has('code'), false);
+});

@@ -1,42 +1,27 @@
-# Existing tm8 MCP connection
+# Sadhan connection
 
-The external endpoint is `POST /mcp` on the configured tm8 instance. It uses
-stateless Streamable HTTP JSON responses. Take the exact endpoint from tm8's
-MCP token setup; do not guess a public domain or expose a local development port.
+Prepared endpoint: `https://tm8.sh/sadhan/mcp`. Deploy and verify it before
+public distribution. It uses remote MCP, OAuth authorization-code sign-in and
+PKCE. The package has no fixed Authorization header or bundled credential.
 
-In tm8 settings, the member creates a dedicated MCP token for the needed spaces
-and stores it privately in the client. It is distinct from a login/session token
-or an agent runtime token. Expiration, revocation, membership, connector
-permissions, and connected-account availability are rechecked by tm8.
+Use Connect/Authenticate in the assistant. Sign in in the Sadhan browser page,
+choose one accessible space, review permissions and approve. Sadhan passwords
+and internal sessions stay with Sadhan; the assistant gets an OAuth credential.
 
-Only approved, enabled connectors explicitly allowing external clients can
-appear. Tool names identify their connector, and each tool schema includes the
-required `spaceId`. An empty list can be a valid authenticated result when no
-eligible connector is configured. Do not enable extra connectors to hide that.
+| Observation | Next step |
+| --- | --- |
+| Authentication requested | Use the client's browser sign-in flow |
+| Sign-in refused | Check the username/password privately on Sadhan |
+| No spaces | Check existing account membership in Sadhan |
+| Wrong space | Reconnect and choose the intended space |
+| Write refused | Reconnect requesting `sadhan:write` for requested edits |
+| Login expired/revoked | Reconnect; do not reuse old credentials |
+| HTML/404 instead of OAuth challenge | Deployment/routing is incomplete |
+| Client lacks OAuth support | Use a supported remote-MCP client |
 
-For a user-managed Claude Code configuration, the following is a TEMPLATE, not
-a working endpoint or a credential. Replace the endpoint privately; set
-`SADHAN_MCP_TOKEN` in the client process environment using your normal secret
-management. Check current client support for environment substitution before use.
+`sadhan_connected_space` tests access without mutations. Installation alone
+is not a connection test. Do not ask users to paste tokens or passwords.
 
-```json
-{
-  "mcpServers": {
-    "sadhan": {
-      "type": "http",
-      "url": "https://YOUR-TM8-HOST/mcp",
-      "headers": { "Authorization": "Bearer ${SADHAN_MCP_TOKEN}" }
-    }
-  }
-}
-```
-
-Do not add this template to the plugin as `.mcp.json`: the plugin deliberately
-does not choose an instance or copy a user's token. Use tm8's client-specific
-setup for Cursor or Claude Desktop. A local installation can use its supported
-bearer configuration; a cloud marketplace may require OAuth instead.
-
-The CLI workflow in this plugin manages tm8 tasks and documents. The external
-MCP endpoint proxies connected-app tools. Publishing a remote graph API needs
-an explicitly designed permission surface; it is not achieved by relabeling
-the internal `tm8-mcp` bridge or reusing its runtime credential.
+The older `/mcp` route exposes connected-app tools with member MCP tokens.
+The internal `tm8-mcp` stdio runtime is different again. Neither substitutes
+for this connector's task/document access and browser authorization.
