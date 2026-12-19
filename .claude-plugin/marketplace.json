@@ -10,7 +10,7 @@
     {
       "name": "sadhan",
       "source": "./plugins/sadhan",
-      "description": "Connect to Sadhan tasks and documents with browser sign-in. Requires the hosted connector deployment."
+      "description": "Connect to Sadhan tasks and documents with browser sign-in. Requires an invited Sadhan account."
     }
   ]
 }

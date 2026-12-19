@@ -1,6 +1,6 @@
 {
   "name": "sadhan",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Connect Sadhan (tm8) tasks and documents through browser sign-in and space-scoped MCP access.",
   "author": {
     "name": "tm8"
