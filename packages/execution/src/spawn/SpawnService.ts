@@ -1,4 +1,4 @@
-import { prepareGeneralBrowserSurface, type GeneralBrowserLaunchProvider } from './general-browser.js';
+import { prepareGeneralBrowserSurface } from './general-browser.js';
 import {
   codexMcpHomeFor,
   isolateAntigravityMcpHome,
@@ -260,8 +260,6 @@ export type SessionLiveCause = 'spawn' | 'resume' | 'running' | 'idle';
 export type SessionLiveListener = (sessionId: string, cause: SessionLiveCause) => void | Promise<void>;
 
 export interface SpawnServiceOptions {
-  /** Trusted server composition; absent plus enabled flags fails closed. */
-  generalBrowserProvider?: GeneralBrowserLaunchProvider;
   /**
    * Resolves and durably authorizes exact connector references after runtime
    * token mint. It answers with `serverKey` on each selection — the tool prefix
@@ -834,11 +832,9 @@ export class SpawnService {
   private readonly sessionLiveListeners = new Set<SessionLiveListener>();
 
   private readonly mcpBindings: SpawnServiceOptions['mcpBindings'];
-  private readonly generalBrowserProvider: GeneralBrowserLaunchProvider | undefined;
 
   constructor(options: SpawnServiceOptions) {
     this.mcpBindings = options.mcpBindings;
-    this.generalBrowserProvider = options.generalBrowserProvider;
     this.graph = options.graph;
     this.pty = options.pty;
     this.baseUrl = options.baseUrl;
@@ -2285,7 +2281,7 @@ export class SpawnService {
       // its own child. `agentToken` is this session's own grant, minted above;
       // there is no node-wide browser token for a launch to inherit, which is
       // why the pair is passed rather than read from `this.env`.
-      launch.generalBrowser = await prepareGeneralBrowserSurface(this.generalBrowserProvider, auth, {
+      launch.generalBrowser = await prepareGeneralBrowserSurface(auth, {
         sessionId, spaceId: request.spaceId, teamMemberId: request.teamMemberId,
         taskIds: context.tasks.map(task => task.id), cwd, resume: false,
       }, this.env, { baseUrl: this.baseUrl, token: agentToken });
@@ -3409,7 +3405,7 @@ export class SpawnService {
 
       // Same pair on resume, with the credential this resume just minted: a
       // restored conversation gets a browser that connects, or none at all.
-      launch.generalBrowser = await prepareGeneralBrowserSurface(this.generalBrowserProvider, auth, {
+      launch.generalBrowser = await prepareGeneralBrowserSurface(auth, {
         sessionId, spaceId: info.spaceId, teamMemberId: info.teamMemberId,
         taskIds: context.tasks.map(task => task.id), cwd, resume: true,
       }, this.env, { baseUrl: this.baseUrl, token: agentToken });

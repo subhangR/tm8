@@ -31,12 +31,6 @@
     },
     {
       "path": "../vault"
-    },
-    {
-      "path": "../browse"
-    },
-    {
-      "path": "../browse-chat/tsconfig.build.json"
     }
   ]
 }

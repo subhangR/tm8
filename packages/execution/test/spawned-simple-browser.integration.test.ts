@@ -74,7 +74,6 @@ async function host(options: { authorize: boolean }): Promise<{
 /** Compose the child env exactly as the launch boundary does, then run the child. */
 async function composedChild(grant: { baseUrl: string; token: string } | undefined) {
   const surface = await prepareGeneralBrowserSurface(
-    async () => { throw new Error('broker must not run'); },
     { identityId: ownerId },
     context,
     { TM8_BROWSER_SIMPLE: '1', ...(chromium ? { TM8_BROWSER_EXECUTABLE_PATH: chromium } : {}) },

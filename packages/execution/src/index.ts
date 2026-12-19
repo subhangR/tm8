@@ -128,6 +128,6 @@ export { connectorBridgeConfig } from './spawn/manifest.js';
 
 export * from './tool/index.js';
 
-export { generalBrowserSurface, validateGeneralBrowserBinding, GENERAL_BROWSER_INSTRUCTIONS, type GeneralBrowserBinding, type GeneralBrowserSurfaceInput, type GeneralBrowserSurface } from './spawn/general-browser.js';
+export { generalBrowserSurface, SIMPLE_BROWSER_INSTRUCTIONS, type GeneralBrowserSurfaceInput, type GeneralBrowserSurface } from './spawn/general-browser.js';
 
-export { prepareGeneralBrowserSurface, simpleBrowserHostEnv, type GeneralBrowserLaunchProvider, type GeneralBrowserLaunchContext, type SimpleBrowserHostGrant } from './spawn/general-browser.js';
+export { prepareGeneralBrowserSurface, simpleBrowserHostEnv, type GeneralBrowserLaunchContext, type SimpleBrowserHostGrant } from './spawn/general-browser.js';

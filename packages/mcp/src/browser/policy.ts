@@ -89,22 +89,6 @@ export function checkUrl(url: string, policy: BrowserTaskPolicy): UrlVerdict {
   return { ok: true, origin: parsed.origin.toLowerCase() };
 }
 
-/**
- * Chromium switches that enforce the allowlist inside the browser. Every request goes to a
- * proxy that does not exist (connection refused) unless its host is on the bypass list;
- * `<-loopback>` removes Chromium's implicit loopback bypass, so a page cannot reach the CDP
- * port. The resolver rules additionally fail DNS for any non-listed name.
- */
-export function chromiumEgressArgs(policy: BrowserTaskPolicy): string[] {
-  const bypass = [...policy.allowedHosts, '<-loopback>'].join(';');
-  const exclude = policy.allowedHosts.map((h) => `EXCLUDE ${h}`).join(', ');
-  return [
-    '--proxy-server=http://0.0.0.0:9',
-    `--proxy-bypass-list=${bypass}`,
-    `--host-resolver-rules=MAP * ~NOTFOUND, ${exclude}`,
-  ];
-}
-
 const PRIVATE_WEB = new BlockList();
 for (const [address,bits] of [['0.0.0.0',8],['10.0.0.0',8],['100.64.0.0',10],['127.0.0.0',8],['169.254.0.0',16],['172.16.0.0',12],['192.0.0.0',24],['192.0.2.0',24],['192.168.0.0',16],['198.18.0.0',15],['198.51.100.0',24],['203.0.113.0',24],['224.0.0.0',4],['240.0.0.0',4]] as const) PRIVATE_WEB.addSubnet(address,bits,'ipv4');
 const PUBLIC_V6 = new BlockList(); PUBLIC_V6.addSubnet('2000::',3,'ipv6');
