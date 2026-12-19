@@ -1,0 +1,16 @@
+{
+  "name": "sadhan-plugins",
+  "owner": {
+    "name": "tm8"
+  },
+  "metadata": {
+    "description": "Sadhan workflows for tasks, documents, and connected tools in tm8."
+  },
+  "plugins": [
+    {
+      "name": "sadhan",
+      "source": "./plugins/sadhan",
+      "description": "Connect to Sadhan tasks and documents with browser sign-in. Requires the hosted connector deployment."
+    }
+  ]
+}

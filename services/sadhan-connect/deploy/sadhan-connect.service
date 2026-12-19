@@ -1,0 +1,24 @@
+[Unit]
+Description=Sadhan public assistant connector
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tm8
+Group=tm8
+WorkingDirectory=/opt/tm8/services/sadhan-connect
+Environment=NODE_ENV=production
+Environment=SADHAN_CONFIG_FILE=/etc/sadhan-connect/config.json
+ExecStart=/usr/bin/node dist/main.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/sadhan-connect
+
+[Install]
+WantedBy=multi-user.target

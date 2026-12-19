@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "sadhan": { "type": "http", "url": "https://tm8.sh/sadhan/mcp" }
+  }
+}

@@ -1,0 +1,83 @@
+import * as z from 'zod';
+
+const sessionSchema = z.object({
+  sessionId: z.string().uuid(), kind: z.enum(['browser', 'cli']),
+  spaceId: z.string().uuid().nullable().optional(), expiresAt: z.string().datetime(),
+});
+const identitySchema = z.object({ authKind: z.literal('bearer'),
+  account: z.object({ identityId: z.string().uuid(), username: z.string() }), session: sessionSchema });
+const spaceSchema = z.object({ id: z.string().uuid(), name: z.string() });
+export type Connection = { token: string; identityId: string; spaceId: string; spaceName: string;
+  clientId: string; expiresAt: string; grantId?: string; parentToken?: string };
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string) {
+    super(status === 401 ? 'Your Sadhan session has expired. Reconnect Sadhan.' :
+      status === 403 ? 'Sadhan refused access. Check your space membership or space password.' :
+      status === 409 ? 'This item changed. Read its latest version before retrying.' :
+      status === 404 ? 'This item is unavailable in the connected space.' :
+      status === 429 ? 'Too many requests. Please try again shortly.' : 'Sadhan could not complete this request.');
+  }
+}
+
+/** Fixed first-party origin; credentials never follow redirects or enter tool output. */
+export class Api {
+  constructor(readonly origin: string, private readonly fetcher: typeof fetch = fetch) {}
+  async request(path: string, token?: string, method = 'GET', body?: unknown): Promise<any> {
+    if (!path.startsWith('/v2/') || new URL(path, this.origin).origin !== this.origin) throw new Error('Invalid API path');
+    const response = await this.fetcher(new URL(path, this.origin), {
+      method, redirect: 'error', signal: AbortSignal.timeout(20000),
+      headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}),
+        ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new ApiError(response.status, 'request_refused');
+    }
+    // Limit the body before decoding; upstream content is untrusted too.
+    const reader = response.body?.getReader();
+    if (!reader) throw new ApiError(502, 'empty_response');
+    const chunks: Uint8Array[] = []; let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read(); if (done) break;
+      bytes += value.length;
+      if (bytes > 2_000_000) { await reader.cancel(); throw new ApiError(502, 'response_too_large'); }
+      chunks.push(value);
+    }
+    const json = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!json || typeof json !== 'object' || !('data' in json)) throw new ApiError(502, 'invalid_response');
+    return json.data;
+  }
+  async identity(token: string) { return identitySchema.parse(await this.request('/v2/auth/session', token)); }
+  async login(username: string, password: string) {
+    const result = z.object({ token: z.string().startsWith('tm8s_') }).parse(await this.request('/v2/auth/login', undefined, 'POST', {
+      username, password, kind: 'browser', label: 'Sadhan assistant connection',
+    }));
+    return { token: result.token, identity: await this.identity(result.token) };
+  }
+  async spaces(token: string, cursor?: string) {
+    // spaces.list is an ARRAY in the v2 contract, unlike collections.query.
+    // Page the chooser locally; do not invent upstream cursor/limit parameters.
+    if (cursor !== undefined && !/^\d{1,8}$/.test(cursor)) throw new ApiError(400, 'invalid_cursor');
+    const offset = cursor === undefined ? 0 : Number(cursor);
+    const spaces = z.array(spaceSchema).parse(await this.request('/v2/spaces', token));
+    return { items: spaces.slice(offset, offset + 100), nextCursor: offset + 100 < spaces.length ? String(offset + 100) : null };
+  }
+  async enter(token: string, spaceId: string, spacePassword?: string) {
+    return z.object({ token: z.string().startsWith('tm8s_'), spaceId: z.string().uuid(), session: sessionSchema }).parse(
+      await this.request('/v2/auth/space/enter', token, 'POST', {
+        spaceId, ...(spacePassword ? { spacePassword } : {}), label: 'Sadhan assistant connection',
+      }));
+  }
+  async verify(connection: Connection): Promise<void> {
+    const current = await this.identity(connection.token);
+    if (current.account.identityId !== connection.identityId || current.session.spaceId !== connection.spaceId ||
+      Date.parse(current.session.expiresAt) <= Date.now() || Date.parse(connection.expiresAt) <= Date.now()) {
+      throw new ApiError(401, 'connection_expired');
+    }
+    // Membership is checked again by the API, not frozen in the OAuth grant.
+    await this.request(`/v2/spaces/${connection.spaceId}`, connection.token);
+  }
+  async logout(token: string) { await this.request('/v2/auth/logout', token, 'POST', {}); }
+}

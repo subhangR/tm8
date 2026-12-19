@@ -1,0 +1,36 @@
+name: Sadhan public connector
+on:
+  pull_request:
+    paths:
+      - 'services/sadhan-connect/**'
+      - 'plugins/sadhan/**'
+      - 'scripts/package-sadhan.py'
+      - '.github/workflows/sadhan-connect.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: services/sadhan-connect
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: services/sadhan-connect/package-lock.json
+      - run: npm ci --ignore-scripts --workspaces=false
+      - run: npm run build --workspaces=false
+      - run: npm test --workspaces=false
+      - run: npm audit --omit=dev --workspaces=false --audit-level=high
+      - name: Package candidate without credentials
+        working-directory: .
+        run: python3 scripts/package-sadhan.py --output "$RUNNER_TEMP/sadhan-0.2.0.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sadhan-plugin-candidate
+          path: ${{ runner.temp }}/sadhan-0.2.0.zip

@@ -1,0 +1,20 @@
+{
+  "name": "sadhan",
+  "version": "0.2.0",
+  "description": "Connect Sadhan (tm8) tasks and documents through browser sign-in and space-scoped MCP access.",
+  "author": {
+    "name": "tm8"
+  },
+  "homepage": "https://tm8.sh",
+  "repository": "https://github.com/subhangR/tm8",
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "sadhan",
+    "tm8",
+    "tasks",
+    "collaboration"
+  ],
+  "supportUrl": "https://github.com/subhangR/tm8/issues",
+  "icon": "./assets/icon.png",
+  "privacyPolicyUrl": "https://tm8.sh/connect/privacy"
+}
