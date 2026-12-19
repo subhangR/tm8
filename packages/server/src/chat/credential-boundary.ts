@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { CollabError } from '@tm8/contract';
-import { ANTIGRAVITY_TOKEN_FILE, antigravityTokenFilename, applyAgentCredentialEnv, harnessFailure, type AgentCredentialHome } from '@tm8/execution';
+import { ANTIGRAVITY_TOKEN_FILE, antigravitySessionCompanion, antigravityTokenFilename, applyAgentCredentialEnv, harnessFailure, type AgentCredentialHome } from '@tm8/execution';
 import {
   chatGitHubEnvApplier, createChatCredentialResolver, type ChatCredentialBinding,
   type ChatCredentialResolverOptions, type ResolvedChatCredential,
@@ -122,6 +122,22 @@ async function readAuthFile(configDir: string, name: string): Promise<string> {
   } finally { await file.close(); }
 }
 
+/** The raw contents of a non-JSON sibling credential file; empty when it is absent. Never follows a link. */
+async function readCompanionFile(configDir: string, name: string): Promise<string> {
+  let file;
+  try {
+    file = await open(join(configDir, name), constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw error;
+  }
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('Invalid credential file');
+    return await file.readFile('utf8');
+  } finally { await file.close(); }
+}
+
 /**
  * A cause safe to log and store: the error's class and code, never its message,
  * which may quote credential material read from disk or a provider.
@@ -200,6 +216,9 @@ export function createChatCredentialPreparation(options: ChatCredentialResolverO
           if (await realpath(sourceConfig) !== sourceConfig) throw new Error('Unsafe Antigravity credential path');
           const material = await readAuthFile(sourceConfig, filename);
           await directory.write(filename, material, [gemini, cli]);
+          const companion = antigravitySessionCompanion(filename);
+          // agy 1.6.1 reads a home without this sibling as signed out; it is empty after login.
+          if (companion) await directory.write(companion, await readCompanionFile(sourceConfig, companion), [gemini, cli]);
         } else if (key) {
           if (provider === 'openai') {
             // The named Grok provider consumes XAI_API_KEY directly from its child environment.

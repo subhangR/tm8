@@ -22,7 +22,7 @@ afterEach(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-async function fixture(connected: boolean, tokenName: string = ANTIGRAVITY_TOKEN_FILE[2]) {
+async function fixture(connected: boolean, tokenName: string = ANTIGRAVITY_TOKEN_FILE[2], companion = false) {
   root = await mkdtemp(join(tmpdir(), 'tm8-agy-session-'));
   const bin = join(root, 'bin');
   const project = join(root, 'repo');
@@ -33,16 +33,21 @@ async function fixture(connected: boolean, tokenName: string = ANTIGRAVITY_TOKEN
   const tokenFile = join(configDir, ANTIGRAVITY_TOKEN_FILE[0], ANTIGRAVITY_TOKEN_FILE[1], tokenName);
   await mkdir(dirname(tokenFile), { recursive: true });
   await writeFile(tokenFile, '{"fixture":true}');
+  if (companion) await writeFile(`${tokenFile}-session`, '');
   await writeFile(join(bin, 'agy'), `#!${process.execPath}
-const { readFileSync, writeFileSync } = require('node:fs');
+const { existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
+// Like agy 1.6.1: a -unified token without its -session sibling is a signed-out home.
+const tokenDir = join(process.env.HOME, '.gemini/antigravity-cli');
+const signedIn = ${JSON.stringify(tokenName)}.endsWith('-unified')
+  ? existsSync(join(tokenDir, ${JSON.stringify(tokenName)} + '-session')) : true;
 const args = process.argv.slice(2);
 if (args[0] === 'login') {
-  process.exit(args[1] === '--status' && process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE === '1'
+  process.exit(args[1] === '--status' && process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE === '1' && signedIn
     && JSON.parse(readFileSync(join(process.env.HOME, '.gemini/antigravity-cli', ${JSON.stringify(tokenName)}), 'utf8')).fixture ? 0 : 2);
 }
 writeFileSync(join(process.env.HOME, 'launch.json'), JSON.stringify({
-  args, cwd: process.cwd(), home: process.env.HOME,
+  args, signedIn, cwd: process.cwd(), home: process.env.HOME,
   googleKey: Boolean(process.env.GEMINI_API_KEY), openaiKey: Boolean(process.env.OPENAI_API_KEY),
 }));
 setInterval(() => {}, 1000);
@@ -80,11 +85,14 @@ it('starts the agy TUI on the member credential and passes the model, mode and f
 it('starts on the agy 1.6.1 token filename and copies it under the same name', async () => {
   const unified = ANTIGRAVITY_TOKEN_FILENAMES[0];
   expect(unified).toBe('antigravity-oauth-token-unified');
-  const { service } = await fixture(true, unified);
+  const { service } = await fixture(true, unified, true);
   const result = await service.spawn(auth, request);
   const sessionHome = join(root!, 'node', 'manifests', 'mcp-homes', result.sessionId, 'antigravity');
-  await vi.waitFor(async () => JSON.parse(await readFile(join(sessionHome, 'launch.json'), 'utf8')));
+  const call = await vi.waitFor(async () => JSON.parse(await readFile(join(sessionHome, 'launch.json'), 'utf8')));
   expect(await readFile(join(sessionHome, '.gemini', 'antigravity-cli', unified), 'utf8')).toBe('{"fixture":true}');
+  // agy 1.6.1 reads a home without the -session sibling as signed out, so the agent sat at a blank TUI.
+  expect(await readFile(join(sessionHome, '.gemini', 'antigravity-cli', `${unified}-session`), 'utf8')).toBe('');
+  expect(call.signedIn).toBe(true);
 });
 
 it('refuses to start the agy TUI without the caller’s connected credential', async () => {
