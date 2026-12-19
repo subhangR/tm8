@@ -32,6 +32,12 @@ export async function isolateAntigravityMcpHome(
     else await writeFile(to, '', { mode: 0o600, flag: 'wx' });
     await chmod(to, 0o600);
   }
+  // A fresh agy home opens on the first-run "Choose your color scheme" picker, which
+  // swallows --prompt-interactive: the agent idles there and the task never starts.
+  // Measured on agy 1.6.1 (2026-12-19): only settings.json's `onboardingComplete`
+  // skips it; `--settings` refuses the key as unknown.
+  await writeFile(join(target, gemini, cli, 'settings.json'), JSON.stringify({ onboardingComplete: true }),
+    { mode: 0o600, flag: 'wx' });
   const config = join(target, '.gemini', 'config');
   await mkdir(config, { mode: 0o700 });
   const mcpServers = Object.fromEntries(sessionMcpServers(commands, env, cwd).map(({ name, ...server }) => [name, server]));
