@@ -55,5 +55,6 @@ export {
   ANTIGRAVITY_TOKEN_FILE,
   ANTIGRAVITY_TOKEN_FILENAMES,
   antigravityTokenFilename,
+  antigravitySessionCompanion,
   hasAntigravityToken,
 } from './antigravity.js';

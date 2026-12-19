@@ -50,6 +50,17 @@ export function antigravityModelArgs(model: string | null, effort: string | null
 
 const exec = promisify(execFile);
 
+/**
+ * The file agy 1.6.1 keeps BESIDE a `-unified` token. It is empty after a fresh
+ * login, but agy treats a home without it as signed out: measured 2026-12-19, a
+ * home holding only `antigravity-oauth-token-unified` answered `login --status`
+ * with "not signed in" and refused `agy models`, and adding the empty sibling
+ * made both succeed. A copied login must carry it. Null for the 1.5.x name.
+ */
+export function antigravitySessionCompanion(tokenFilename: string): string | null {
+  return tokenFilename === ANTIGRAVITY_TOKEN_FILENAMES[0] ? `${tokenFilename}-session` : null;
+}
+
 /** The filename of the saved login in this profile's agy config dir, or null when there is none. */
 export async function antigravityTokenFilename(profile: string): Promise<string | null> {
   let dir: string;

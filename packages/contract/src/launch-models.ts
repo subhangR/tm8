@@ -418,6 +418,15 @@ export const LAUNCH_MODEL_CATALOG = [
     efforts: ['low', 'medium', 'high'],
   },
   {
+    // Listed by `agy models` on 1.6.1 (2026-12-19) as gemini-helium-{low,medium,high,xhigh}; no `4-` in the slug.
+    model: 'gemini-helium-medium',
+    label: 'Gemini Helium',
+    provider: 'antigravity',
+    agentTool: 'antigravity',
+    note: 'Google Antigravity CLI model',
+    efforts: ['low', 'medium', 'high', 'xhigh'],
+  },
+  {
     model: 'deepseek-v4-flash',
     label: 'DeepSeek V4 Flash',
     provider: 'deepseek',

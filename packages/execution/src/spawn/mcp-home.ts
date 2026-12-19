@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile, chmod, copyFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { ANTIGRAVITY_TOKEN_FILE, antigravityHomeEnv, antigravityTokenFilename } from '../credentials/antigravity.js';
+import { ANTIGRAVITY_TOKEN_FILE, antigravityHomeEnv, antigravitySessionCompanion, antigravityTokenFilename } from '../credentials/antigravity.js';
 import { sessionMcpServers, type SessionMcpCommands } from './session-mcp.js';
 
 /** Materialize only the selected account and bridges in this session's private agy home.
@@ -22,6 +22,16 @@ export async function isolateAntigravityMcpHome(
   await mkdir(dirname(token), { recursive: true, mode: 0o700 });
   await copyFile(join(source, gemini, cli, filename), token);
   await chmod(token, 0o600);
+  const companion = antigravitySessionCompanion(filename);
+  if (companion) {
+    const from = join(source, gemini, cli, companion);
+    const to = join(target, gemini, cli, companion);
+    const info = await lstat(from).catch(() => null);
+    // Never follow a link out of the member's profile; an absent sibling is recreated empty, as agy writes it.
+    if (info?.isFile()) await copyFile(from, to);
+    else await writeFile(to, '', { mode: 0o600, flag: 'wx' });
+    await chmod(to, 0o600);
+  }
   const config = join(target, '.gemini', 'config');
   await mkdir(config, { mode: 0o700 });
   const mcpServers = Object.fromEntries(sessionMcpServers(commands, env, cwd).map(({ name, ...server }) => [name, server]));
