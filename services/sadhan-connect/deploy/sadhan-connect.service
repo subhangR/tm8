@@ -5,14 +5,15 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=tm8
-Group=tm8
-WorkingDirectory=/opt/tm8/services/sadhan-connect
+User=sadhan-connect
+Group=sadhan-connect
+WorkingDirectory=/opt/sadhan-connect
 Environment=NODE_ENV=production
 Environment=SADHAN_CONFIG_FILE=/etc/sadhan-connect/config.json
 ExecStart=/usr/bin/node dist/main.js
 Restart=on-failure
 RestartSec=5
+TimeoutStopSec=10
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true

@@ -12,4 +12,6 @@ const server = app.listen(config.port, '127.0.0.1', () => console.log(`Sadhan co
 for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => {
   clearInterval(sweep);
   server.close(() => { store.close(); process.exit(0); });
+  // Assistants hold streams open indefinitely; give requests in flight a moment, then end them.
+  setTimeout(() => server.closeAllConnections(), 3000).unref();
 });

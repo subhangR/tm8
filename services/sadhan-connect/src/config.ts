@@ -15,7 +15,7 @@ export function loadConfig(path: string): Config {
     encryptionKey: z.string().regex(/^[a-f0-9]{64}$/i),
     cookieKeys: z.array(z.string().min(32)).min(1),
     jwks: z.object({ keys: z.array(z.record(z.string(), z.unknown())).min(1) }),
-    port: z.number().int().min(1024).max(65535).default(17779),
+    port: z.number().int().min(1024).max(65535).default(17790),
   }).strict().parse(JSON.parse(readFileSync(path, 'utf8')));
   if (input.origin !== input.upstream) throw new Error('Deploy on the same HTTPS origin as Sadhan');
   return { ...input, encryptionKey: Buffer.from(input.encryptionKey, 'hex'), jwks: input.jwks as { keys: JWK[] } };
