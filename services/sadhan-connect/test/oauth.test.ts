@@ -65,6 +65,7 @@ test('an OAuth read-only grant remains usable for reads but never authorizes wri
   const { tokens } = await f.authorize('sadhan:read');
   const verified = await f.verifyAccessToken(tokens.access_token);
   assert.deepEqual(verified.scopes, ['sadhan:read']);
+  assert.equal(tokens.scope, 'sadhan:read');
 });
 
 test('connecting a second assistant preserves the first connection and revocation stays per grant', async t => {

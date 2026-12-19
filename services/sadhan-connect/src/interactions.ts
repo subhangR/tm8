@@ -124,7 +124,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         ...(pending.owned ? { parentToken: pending.token } : {}) };
       await api.verify(connection);
       const grant = new provider.Grant({ accountId, clientId });
-      grant.addOIDCScope(scopes.filter(scope => ['openid', 'offline_access'].includes(scope)).join(' '));
+      grant.addOIDCScope(scopes.join(' ')); // already checked against the supported list above
       grant.addResourceScope(`${config.origin}${MCP_PATH}`, scopes.filter(scope => [READ, WRITE].includes(scope)).join(' '));
       const grantId = await grant.save();
       connection.grantId = grantId;

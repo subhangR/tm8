@@ -99,7 +99,7 @@ export async function fixture() {
   const csrf = (html: string) => { const match = html.match(/name="csrf" value="([a-f0-9]+)"/); assert.ok(match, html.slice(0, 200)); return match[1]!; };
   async function begin(scope = 'sadhan:read sadhan:write') {
     const registration = await request('/connect/reg', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-      client_name: 'Fixture assistant', redirect_uris: [CALLBACK], response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], token_endpoint_auth_method: 'none',
+      client_name: 'Fixture assistant', scope: 'sadhan:read sadhan:write', redirect_uris: [CALLBACK], response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], token_endpoint_auth_method: 'none',
     }) });
     assert.equal(registration.status, 201, await registration.clone().text());
     const client = await registration.json();
