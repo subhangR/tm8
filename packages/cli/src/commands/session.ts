@@ -64,6 +64,7 @@ import type { CommandContext, CommandModule } from '../run.js';
 import { callerMutationId, spawnPostureText, spawnedWorktreeId, successReceipt } from '../receipt.js';
 import { errorInput, withErrorReceipt } from '../receipt-error.js';
 import { isRecord } from '../guards.js';
+import { resolveLaunchModelFlags } from '../launch-model-flags.js';
 
 /** §4.13's closed workdir set. Kept as a tuple so the diagnostic renders it. */
 const WORKDIRS = ['project', 'scratch', 'worktree'] as const;
@@ -475,8 +476,14 @@ async function sessionSpawn(cmd: CommandContext): Promise<ExitCode> {
   }
   const projectId = cmd.options.value('launch-project');
   const profileId = cmd.options.value('interaction-profile');
-  const model = cmd.options.value('model');
-  const agentTool = cmd.options.value('agent-tool');
+  // Per-spawn provider/model override: the teammate keeps its persona, this
+  // one session runs on the named tool and model. Resolved against the launch
+  // catalog so a short name (`neon`) or tool alias (`agy`) lands on real ids.
+  const { model, agentTool } = resolveLaunchModelFlags(
+    cmd.options.value('model'),
+    cmd.options.value('agent-tool'),
+    reasoningEffort,
+  );
   const title = cmd.options.value('title');
   const contextSource = cmd.options.value('context');
 

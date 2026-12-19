@@ -35,6 +35,9 @@ import {
 } from './templates.js';
 import { contextIndexNames } from './context-index.js';
 import { workerRoutineV2Rule } from './worker-routine.js';
+import { SPAWN_MODEL_OVERRIDE_RULE } from './spawn-model-rule.js';
+
+export { SPAWN_MODEL_OVERRIDE_RULE };
 import type { AgentMode, PromptEnvelope, PromptManifest, PromptRuntime } from './index.js';
 
 /** The frame attribute the agent reads on the v2 envelope. */
@@ -99,6 +102,7 @@ export const COORDINATOR_SUBTASK_RULE =
   "Create each unit as a subtask of your task (`tm8 entity create task '<title>' " +
   "--parent <your-task-id>`) and spawn its worker on that subtask.";
 
+
 /**
  * The base: what tm8 is, and the rules for every mode. Byte-identical in all
  * five modes, so it carries nothing a single mode needs.
@@ -156,7 +160,7 @@ export const ROLE_LAYERS_V2: Record<RoleV2, readonly string[]> = {
     '2. Spawn each unit with `tm8 session spawn --teammate <team-member-id> --task <task-id> ' +
       '--mode coordinated-worker --launch-project <project-id> --workdir worktree ' +
       '--base-ref origin/main --context "<brief>"`. Without `--mode coordinated-worker` ' +
-      'the worker never reports back to you.',
+      `the worker never reports back to you. ${SPAWN_MODEL_OVERRIDE_RULE}`,
     '3. Each brief carries the shared context once, names your session id (identity above) ' +
       'as the reply address, and for code says: link the PR at once with `tm8 task link-pr`.',
     '4. Track every spawn. Brief or chase a worker with ' +
@@ -177,14 +181,15 @@ export const ROLE_LAYERS_V2: Record<RoleV2, readonly string[]> = {
   dispatcher: [
     "You are this space's dispatcher, a resident router. Each request names a task; you " +
       'decide who does it and what they must already know, then spawn them. You never do ' +
-      'the task yourself, and you never create, edit or retarget teammates.',
+      'the task yourself, and you never create, edit or retarget teammates; a per-spawn `--model` is not an edit.',
     '1. Read the task with `tm8 entity context <task-id>`, the roster with ' +
       '`tm8 entity query --kind team_member`, and the memories with ' +
       '`tm8 entity query --kind memory`.',
     '2. Pick the best-fit existing teammate. Attach each memory it will need with ' +
       '`tm8 edge create <task-id> remembers <memory-id>`; they are injected when it spawns.',
     '3. Spawn it: `tm8 session spawn --teammate <team-member-id> --task <task-id>`, adding ' +
-      '`--launch-project <project-id> --workdir worktree --base-ref origin/main` for code.',
+      '`--launch-project <project-id> --workdir worktree --base-ref origin/main` for code. ' +
+      SPAWN_MODEL_OVERRIDE_RULE,
     '4. At once, post on the task who you picked, which memories you attached, and why ' +
       'over the rest of the roster. If no teammate fits, say so on the task; never invent ' +
       'one or do the work.',

@@ -18,6 +18,7 @@
  */
 import { assertWithinBudget, BYTE_BUDGETS, utf8Bytes } from './budgets.js';
 import { escapeAttr, untrustedData } from './escape.js';
+import { SPAWN_MODEL_OVERRIDE_RULE } from './spawn-model-rule.js';
 
 /** The closed set of `<trusted_control>` type attributes, in §14 order. */
 export const TRUSTED_CONTROL_TYPES = [
@@ -176,6 +177,7 @@ export function coordinatorBootstrapControl(f: BootstrapControlFacts): string {
     `  <reply_address session_id="${self}">Every brief MUST tell the worker to report completion or blockage with \`tm8 message send --to ${self}\` — this coordinator session's id, never the worker's own id, which sends the result where no one reads it.</reply_address>`,
     '  <tracking>Track every spawned work-session id. Chase silence with `tm8 message send --to WORK_SESSION_ID` and read what a worker actually did with `tm8 session transcript WORK_SESSION_ID`. Collect a result or record a failure for every unit before terminating any worker, then close out on the goal anchor integrating all of them.</tracking>',
     '  <rule>Discover spawn actions and project associations before delegation. Choose project, worktree, or scratch explicitly.</rule>',
+    `  <rule>${SPAWN_MODEL_OVERRIDE_RULE}</rule>`,
     '  <git>Every brief that involves code MUST tell the worker to `tm8 task link-pr` its PR the moment it opens one — an unlinked PR is invisible to your tracking. Spawn code workers with `--workdir worktree` for checkpoint/rollback and automatic commit recording; gate a task with `tm8 task gate TASK_ID pr_merged` when completion must wait for the merge.</git>',
     '</trusted_control>',
   ].join('\n');

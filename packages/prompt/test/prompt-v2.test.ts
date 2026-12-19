@@ -277,12 +277,14 @@ describe('v2 sizes, measured on doc 01a0d456\'s own fixture', () => {
     // the two coordinator layers for the subtask sentence, then +196 B for
     // base rule 6, tools (Tools v2 PR-E, design doc 01a182cb §5), then +92 B on
     // the two coordinator layers for the recurring-work (`tm8 loop`) sentence
-    // (loops PR6). MEASURED on the loops integration branch.
+    // (loops PR6). MEASURED on the loops integration branch. Then +365 B on the
+    // coordinator and dispatcher layers for SPAWN_MODEL_OVERRIDE_RULE (+38 B more
+    // on the dispatcher's "a per-spawn `--model` is not an edit").
     worker: { bytes: 4881, ceiling: 4890, graph: true },
     'coordinated-worker': { bytes: 5223, ceiling: 5232, graph: true },
-    coordinator: { bytes: 5363, ceiling: 5372, graph: true },
-    'coordinated-coordinator': { bytes: 5705, ceiling: 5714, graph: true },
-    dispatcher: { bytes: 4206, ceiling: 4246, graph: false },
+    coordinator: { bytes: 5728, ceiling: 5737, graph: true },
+    'coordinated-coordinator': { bytes: 6070, ceiling: 6079, graph: true },
+    dispatcher: { bytes: 4609, ceiling: 4649, graph: false },
   };
 
   it('renders each mode at the doc\'s size, within its ceiling', () => {

@@ -341,6 +341,62 @@ describe('session spawn', () => {
     expect(body().reasoningEffort).toBe(effort);
   });
 
+  it('advertises the per-spawn --model and --agent-tool override', () => {
+    const d = discoveryFor('execution.spawn');
+    expect(d.syntax).toContain('[--model <model-id>] [--agent-tool antigravity|claude-code|codex|deepseek]');
+    expect(d.notes.join('\n')).toContain('never a reason to create or edit a teammate');
+  });
+
+  it.each([
+    ['neon', undefined, 'gemini-4-neon-medium', 'antigravity'],
+    ['carbon', 'agy', 'gemini-4-carbon-medium', 'antigravity'],
+    ['gemini-4-neon-medium', undefined, 'gemini-4-neon-medium', 'antigravity'],
+    ['claude-opus-5-5[1m]', undefined, 'claude-opus-5-5[1m]', 'claude-code'],
+  ])('resolves --model %s (--agent-tool %s) to %s on %s', async (model, tool, wantModel, wantTool) => {
+    const r = await drive([
+      'session', 'spawn', '--space', SPACE, '--teammate', TEAMMATE, '--model', model,
+      ...(tool ? ['--agent-tool', tool] : []),
+    ]);
+    expect(r.code).toBe(0);
+    expect(body().model).toBe(wantModel);
+    expect(body().agentTool).toBe(wantTool);
+  });
+
+  it('refuses an unknown --model without --agent-tool, naming the catalog', async () => {
+    const r = await drive(['session', 'spawn', '--space', SPACE, '--teammate', TEAMMATE, '--model', 'neonx']);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('gemini-4-neon-medium');
+    expect(seen).toEqual([]);
+  });
+
+  it('refuses a --model whose tool disagrees with --agent-tool', async () => {
+    const r = await drive([
+      'session', 'spawn', '--space', SPACE, '--teammate', TEAMMATE,
+      '--model', 'gemini-4-carbon-medium', '--agent-tool', 'claude-code',
+    ]);
+    expect(r.code).toBe(2);
+    expect(seen).toEqual([]);
+  });
+
+  it('refuses a --reasoning-effort the chosen model does not take', async () => {
+    const r = await drive([
+      'session', 'spawn', '--space', SPACE, '--teammate', TEAMMATE,
+      '--model', 'carbon', '--reasoning-effort', 'xhigh',
+    ]);
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain('low|medium|high');
+    expect(seen).toEqual([]);
+  });
+
+  it('carries a model and effort the catalog accepts', async () => {
+    const r = await drive([
+      'session', 'spawn', '--space', SPACE, '--teammate', TEAMMATE,
+      '--model', 'neon', '--reasoning-effort', 'xhigh',
+    ]);
+    expect(r.code).toBe(0);
+    expect(body().reasoningEffort).toBe('xhigh');
+  });
+
   it('refuses a reasoning effort outside the closed set', async () => {
     const r = await drive([
       'session', 'spawn', '--space', SPACE, '--teammate', TEAMMATE, '--reasoning-effort', 'extreme',

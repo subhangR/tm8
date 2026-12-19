@@ -3072,13 +3072,17 @@ const ROWS: Record<OperationName, Row> = {
   // ── execution ────────────────────────────────────────────────────────────
   'execution.spawn': {
     cmd: ['session', 'spawn'],
-    syn: 'tm8 session spawn [--space <space-id>] --teammate <team-member-id> [--task <task-id>... | --story <story-id>] [--about <entity-id>] [--memory <memory-id>...] [--launch-project <project-resource-id>] [--workdir project|scratch|worktree] [--base-ref <ref>] [--mode worker|coordinator|coordinated-worker|coordinated-coordinator|dispatcher] [--access-mode safe|acceptEdits|auto|plan|fullAccess] [--reasoning-effort low|medium|high|xhigh|max|ultra] [--credential-source <provider=member|space|node[:<space-credential-id>]>...] [--interaction-profile <active-profile-id>] [--context <text-source>] [--confirm-untrusted] [--force-new-task] [--no-wait] [--mutation-id <id>]',
+    syn: 'tm8 session spawn [--space <space-id>] --teammate <team-member-id> [--task <task-id>... | --story <story-id>] [--about <entity-id>] [--memory <memory-id>...] [--launch-project <project-resource-id>] [--workdir project|scratch|worktree] [--base-ref <ref>] [--mode worker|coordinator|coordinated-worker|coordinated-coordinator|dispatcher] [--access-mode safe|acceptEdits|auto|plan|fullAccess] [--model <model-id>] [--agent-tool antigravity|claude-code|codex|deepseek] [--reasoning-effort low|medium|high|xhigh|max|ultra] [--credential-source <provider=member|space|node[:<space-credential-id>]>...] [--interaction-profile <active-profile-id>] [--context <text-source>] [--confirm-untrusted] [--force-new-task] [--no-wait] [--mutation-id <id>]',
     sum: 'Start a server-hosted work session for a Teammate',
     authz: 'space',
     input: 'bound',
     side: 'execution',
     tags: ['launch', 'start', 'agent', 'delegate', 'pty', 'terminal'],
     notes: [
+      'provider, model and effort are PER-SPAWN choices, never a reason to create or edit a teammate: `--teammate <id> --model gemini-4-neon-medium --reasoning-effort high` runs that teammate\'s persona on Antigravity for this one session; the teammate\'s stored model and tool are untouched, and live sessions keep theirs',
+      '--model takes a launch-catalog id or a short name that names exactly one (`neon`, `carbon`, `helium`); the model picks its tool, so --agent-tool is needed only for an id outside the catalog; `agy` is accepted for antigravity. A wrong id is refused before sending, with the valid ids',
+      '--reasoning-effort is checked against the chosen model (Antigravity Carbon stops at high; GPT 6 Astra goes to ultra); without --model it applies to the teammate\'s own model',
+      'a non-claude provider runs on the TEAMMATE OWNER\'s connected login (Settings → Agent logins); the spawn fails with that message when the owner has not connected one',
       'the server-hosted PTY is the only spawn path; cwd is always Server-computed',
       '--story anchors a session directly to a story without making a task; exclusive with --task and --force-new-task (the API also excludes newTask). The story context is injected and inherited by authenticated children',
       '--about <entity-id> records session -[about]-> entity in the spawn itself (you must be able to read it); only that edge lets the session\'s agent command your workspace on a craft — an about edge added later does not; --about is for a person (browser or cli): an agent token gets 403 about_not_allowed',
