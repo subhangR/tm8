@@ -20,11 +20,21 @@ function page(res: Response, title: string, body: string, status = 200) {
 }
 export const css = `*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#1c2925;font:17px/1.5 system-ui,sans-serif}main{max-width:560px;margin:8vh auto;padding:36px;background:white;border:1px solid #d9dfd8;border-radius:18px}.brand{font-weight:750;color:#186e51;text-decoration:none}h1{font-size:30px;line-height:1.2}label{display:block;font-weight:600;margin-top:20px}input,select{width:100%;font:inherit;padding:12px;border:1px solid #9aa79f;border-radius:8px;margin-top:6px}button{font:inherit;padding:12px 20px;background:#186e51;color:#fff;border:0;border-radius:8px;cursor:pointer;margin:24px 12px 0 0}.secondary{background:#e9eee9;color:#1c2925}small{display:block;color:#5c665f;overflow-wrap:anywhere}a{color:#186e51}.notice{background:#eff5ef;padding:16px;border-radius:8px} @media(max-width:600px){main{margin:16px;padding:24px}}`;
 
+// Chrome applies form-action to redirects too, so approving or cancelling must be
+// allowed to reach the registered callback. Anything unusual (IPv6 loopback) falls back to the scheme.
+function formAction(redirect: string) {
+  const url = new URL(redirect);
+  return /^https?:\/\/[a-z0-9.-]+(:\d+)?$/.test(url.origin) ? url.origin : url.protocol;
+}
+const policy = (callback = '') =>
+  `default-src 'none'; style-src 'self'; form-action 'self'${callback && ` ${callback}`}; frame-ancestors 'none'; base-uri 'none'`;
+
 export function addInteractions(app: Express, provider: Provider, store: Store, api: Api, config: Config) {
   app.get('/connect/ui.css', (_req, res) => res.type('css').send(css));
   app.use('/connect/interaction', (_req, res, next) => {
-    res.set({ 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff',
-      'content-security-policy': "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'" });
+    // Not no-referrer: browsers then post the forms with `Origin: null`, which csrf() rejects.
+    res.set({ 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff',
+      'content-security-policy': policy() });
     next();
   });
   const body = express.urlencoded({ extended: false, limit: '8kb' });
@@ -62,6 +72,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
           } catch { /* An expired or space-pinned browser login needs a new gate login. */ }
         }
       }
+      res.set('content-security-policy', policy(formAction(String(detail.params.redirect_uri))));
       const nonce = randomBytes(32).toString('hex');
       res.cookie(CSRF, nonce, { httpOnly: true, secure: true, sameSite: 'strict', path: '/', maxAge: 600000 });
       const field = `<input type="hidden" name="csrf" value="${nonce}">`;

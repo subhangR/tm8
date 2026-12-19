@@ -89,6 +89,15 @@ test('revoked tm8 login, lost membership, and invalid access token cannot access
   f.state.member = true; f.state.active = false; await assert.rejects(f.verifyAccessToken(tokens.access_token));
 });
 
+test('interaction pages let a real browser post the forms and follow the redirect to the callback', async t => {
+  const f = await fixture(); t.after(f.close);
+  const flow = await f.begin();
+  const page = await f.request(flow.interaction, {}, true);
+  // no-referrer makes browsers send `Origin: null`; form-action also governs the redirect after a submit.
+  assert.equal(page.headers.get('referrer-policy'), 'same-origin');
+  assert.ok(page.headers.get('content-security-policy')!.includes(`form-action 'self' ${new URL(CALLBACK).origin};`));
+});
+
 test('consent cancellation creates no OAuth code and rejects foreign-origin form posts', async t => {
   const f = await fixture(); t.after(f.close);
   const flow = await f.begin();
