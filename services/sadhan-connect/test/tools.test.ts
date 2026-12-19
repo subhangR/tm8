@@ -16,7 +16,7 @@ async function connected(f: Awaited<ReturnType<typeof fixture>>, scopes: string[
 test('read tools page results and never return another space or expose a raw API operation', async t => {
   const f = await fixture(); t.after(f.close);
   const c = await connected(f, ['sadhan:read']); t.after(c.close);
-  const tools = await c.client.listTools(); assert.equal(tools.tools.length, 38);
+  const tools = await c.client.listTools(); assert.equal(tools.tools.length, 62);
   assert.equal(tools.tools.some(tool => /exec|credential|invoke|spawn/.test(tool.name)), false);
   const listed = await c.client.callTool({ name: 'sadhan_list_items', arguments: {} });
   assert.equal(listed.isError, undefined); assert.equal((listed.structuredContent as any).nextCursor, 'next-fixture-page');
@@ -56,6 +56,9 @@ test('every agent tool needs the agents permission, and no tool reaches credenti
     sadhan_create_skill: { name: 'A', description: 'x', instructions: 'x', mutationId }, sadhan_update_skill: { id, expectedVersion, description: 'x', mutationId },
     sadhan_set_teammate_skill: { teammateId: id, skillId: id, equipped: true, mutationId }, sadhan_start_session: { teammateId: id, taskId: id, mutationId },
     sadhan_start_chat: { teammateId: id, message: 'x', model: 'm', mutationId }, sadhan_send_to_agent: { id, message: 'x', mutationId },
+    sadhan_create_loop: { title: 'A', teammateId: id, schedule: '* * * * *', instructions: 'x', mutationId }, sadhan_update_loop: { id, expectedVersion, title: 'x', mutationId },
+    sadhan_set_loop_enabled: { id, expectedVersion, enabled: true, mutationId }, sadhan_run_loop: { id, mutationId }, sadhan_list_project_folders: {},
+    sadhan_add_github_project: { repository: 'a/b', folder: '/x', mutationId },
     sadhan_stop_agent: { id, mutationId }, sadhan_resume_session: { id, mutationId } };
   for (const [name, args] of Object.entries(agents)) {
     const result = await c.client.callTool({ name, arguments: args });

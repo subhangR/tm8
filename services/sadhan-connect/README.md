@@ -84,8 +84,9 @@ The provider account ID is stable for a Sadhan identity; each grant has its own
 space connection, so connecting another assistant does not switch OAuth users.
 
 Read scope: `sadhan:read`. Write scope: `sadhan:write`. Agents
-scope: `sadhan:agents`, granted only when the person ticks it on the consent
-page. Clients should request the scopes they need; read-only consent is also
+scope: `sadhan:agents`, granted only when its box is ticked on the consent page.
+The box starts ticked; set `"agentsByDefault": false` in the config to start it
+unticked. The person can always change it. Clients should request the scopes they need; read-only consent is also
 supported. Writes cannot step outside
 the selected space. The service exposes named tools, not a generic API or
 shell. Anything that runs an agent, or edits the instructions agents follow, needs

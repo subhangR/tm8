@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { ApiError, type Api, type Connection } from './api.js';
+import { addContentTools } from './content-tools.js';
 import { addEntityTools, entity, mutationId, READABLE, split, Tools, uuid, version } from './entity-tools.js';
 import { READ, WRITE } from './provider.js';
 
@@ -58,5 +59,6 @@ export function createTools(api: Api, connection: Connection, scopes: string[]):
       return { receipt: await t.send('PATCH', `/v2/entities/${input.id}`, { title: input.title, expectedVersion: input.expectedVersion, clientMutationId: input.mutationId }) };
     });
   addEntityTools(t);
+  addContentTools(t);
   return server;
 }

@@ -71,7 +71,7 @@ try a different space, revoke access, and reconnect. Record client/version and
 actual results using sample data. Test repeated connections without losing the
 previous assistant's grant. Do not publish a ZIP pointing to an undeployed route.
 
-Running agents and chats needs the separate `sadhan:agents` permission, which is
-off unless the person ticks it. Credentials, member roles, bridges and terminals
+Running agents and chats needs the separate `sadhan:agents` permission, a box
+the person can untick on the consent page. Credentials, member roles, bridges and terminals
 are not exposed. The directory blocks text changes to a published plugin, so
 collect plugin text changes into one version and appeal it once.

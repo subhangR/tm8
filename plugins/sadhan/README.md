@@ -34,12 +34,14 @@ Use `/sadhan:manage-work` or `/sadhan:connect-tools`.
 - **Read:** find and read tasks, documents, channels, memories, skills, teammates,
   chats and agent sessions; comments, links, history, people and projects.
 - **Create and edit** (`sadhan:write`): tasks and their status, documents,
-  memories, channels, collections, labels, comments, links and moves. Deleted
+  memories, channels, collections, labels, stories, crafts, diagrams, drawings,
+  forms, text files, web pages, comments, links and moves. Deleted
   items go to the trash and can be restored.
 - **Run agents** (`sadhan:agents`): start, message, stop and resume chats and
-  agent sessions; create and edit AI teammates and skills. This is off unless the
-  person ticks it while connecting, because agents run on the Sadhan server and
-  use that person's AI account.
+  agent sessions; create loops that run on a schedule; add GitHub projects; create
+  and edit AI teammates and skills. The sign-in page shows this as a ticked box
+  that the person can untick. Agents run on the Sadhan server and use that
+  person's AI account.
 
 The plugin cannot reach credentials, account settings, member roles, invites,
 WhatsApp settings or server terminals, and it cannot start an agent with full

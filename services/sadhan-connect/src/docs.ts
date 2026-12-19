@@ -22,16 +22,18 @@ has its own password, you need that too. Your space administrator manages accoun
 <h3>Read</h3><ul><li>Find and read tasks, documents, channels, memories, skills, teammates, chats, agent sessions, files' details and more</li>
 <li>Read comments, chat messages and what an agent did in a session</li><li>Show people, projects, sub-items, links and history</li></ul>
 <h3>Create and edit</h3><ul><li>Tasks: create, edit, change status, finish</li><li>Documents, memories, channels, collections and labels</li>
+<li>Stories, crafts, diagrams, drawings, forms, text files and web pages</li>
 <li>Comment, move, link and rename items</li><li>Delete items to the trash, and restore them</li></ul>
-<h3>Run agents and chats (off unless you tick it)</h3><ul><li>Start a chat or an agent session, send it messages, stop or resume it</li>
-<li>Create and edit AI teammates and skills</li></ul>
+<h3>Run agents and chats (you can untick this when you connect)</h3><ul><li>Start a chat or an agent session, send it messages, stop or resume it</li>
+<li>Create and edit AI teammates and skills</li><li>Create loops that run a teammate on a schedule</li><li>Add a GitHub project to the space</li></ul>
 <p>Agents run on the Sadhan server and use your AI account, so they can cost money.
-In a chat connected to WhatsApp, an agent's reply may be sent there. Tick this only if you need it.</p>
+A loop uses it every time it runs. New loops start switched off.
+In a chat connected to WhatsApp, an agent's reply may be sent there. Untick it if you do not need it.</p>
 <h2>Limits</h2><p>The connector cannot reach passwords, keys, credentials, account settings, member roles, invites, WhatsApp
 settings or server terminals. It cannot start an agent with full access. Search matches titles, not body text.</p>
 <h2>If something goes wrong</h2><ul>
 <li><strong>Asked to reconnect for write access:</strong> connect again and allow editing.</li>
-<li><strong>May not run agents:</strong> connect again and tick "Let it run agents and chats".</li>
+<li><strong>May not run agents:</strong> connect again and leave "Let it run agents and chats" ticked.</li>
 <li><strong>Version conflict:</strong> someone else changed the item. Ask Claude to read it again, then retry.</li>
 <li><strong>Stopped working after some days:</strong> a connection lasts at most seven days. Connect again.</li>
 <li><strong>Wrong space:</strong> disconnect, connect again and pick the other space.</li></ul>

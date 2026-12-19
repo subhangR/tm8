@@ -21,7 +21,7 @@ test('browser sign-in, explicit space consent, PKCE exchange and authenticated M
   assert.equal(initialized.status, 200, await initialized.clone().text());
   const listed = await rpc('tools/list'); assert.equal(listed.status, 200, await listed.clone().text());
   const body = await listed.text(); assert.match(body, /sadhan_read_item/); assert.doesNotMatch(body, /tm8s_fixture/);
-  assert.equal(body.match(/"title":"/g)?.length, 38, 'the Claude directory requires a title on every tool');
+  assert.equal(body.match(/"title":"/g)?.length, 62, 'the Claude directory requires a title on every tool');
   const called = await rpc('tools/call', { name: 'sadhan_connected_space', arguments: {} });
   assert.equal(called.status, 200); assert.match(await called.text(), new RegExp(SPACE));
 });
@@ -173,12 +173,14 @@ test('a connection keeps refreshing after the one-hour browser sign-in ends, unt
   await assert.rejects(f.verifyAccessToken(tokens.access_token));
 });
 
-test('running agents is granted only when the person ticks it, even if the assistant asks', async t => {
+test('running agents follows the box on the sign-in page, whatever the assistant asks for', async t => {
   const f = await fixture(); t.after(f.close);
   const all = 'sadhan:read sadhan:write sadhan:agents';
   const started = await f.begin(all);
   const page = await (await f.request(started.interaction, {}, true)).text();
-  assert.match(page, /name="agents"/); assert.doesNotMatch(page, /name="agents"[^>]*checked/);
+  assert.match(page, /name="agents"[^>]* checked/);
+  f.config.agentsByDefault = false;
+  assert.doesNotMatch(await (await f.request(started.interaction, {}, true)).text(), /name="agents"[^>]* checked/);
   const plain = await f.authorize(all);
   assert.deepEqual((await f.verifyAccessToken(plain.tokens.access_token)).scopes.sort(), ['sadhan:read', 'sadhan:write']);
   const refreshed = await (await f.postForm('/connect/token', { grant_type: 'refresh_token', refresh_token: plain.tokens.refresh_token,

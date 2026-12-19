@@ -20,7 +20,7 @@ export async function fixture() {
   const { privateKey } = await generateKeyPair('RS256', { extractable: true });
   const jwk = { ...await exportJWK(privateKey), kid: 'fixture-key', alg: 'RS256', use: 'sig' };
   const config: Config = { origin: ORIGIN, upstream: ORIGIN, database: ':memory:',
-    encryptionKey: randomBytes(32), cookieKeys: [randomBytes(32).toString('hex')], jwks: { keys: [jwk] }, port: 17779 };
+    encryptionKey: randomBytes(32), cookieKeys: [randomBytes(32).toString('hex')], jwks: { keys: [jwk] }, port: 17779, agentsByDefault: true };
   const store = new Store(':memory:', config.encryptionKey);
   const state = { spacePassword: '', active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1 };
   const calls: { path: string; method: string; token: string }[] = [];

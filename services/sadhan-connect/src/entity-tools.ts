@@ -14,7 +14,7 @@ export const READABLE = ['task', 'doc', 'channel', 'member', 'team_member', 'mem
 const AGENT_THREADS = ['chat', 'work_session'];
 /** Instructions that agents follow when they run. */
 const AGENT_KINDS = ['team_member', 'skill', 'spell', 'loop', 'chat', 'work_session'];
-const DELETABLE = ['task', 'doc', 'channel', 'memory', 'collection', 'story', 'team_member', 'skill'];
+const DELETABLE = ['task', 'doc', 'channel', 'memory', 'collection', 'story', 'craft', 'graph', 'drawing', 'form', 'file', 'loop', 'team_member', 'skill'];
 
 export const uuid = z.string().uuid();
 export const mutationId = uuid.describe('A new UUID for this requested change. Reuse the same UUID if retrying an uncertain result.');
@@ -34,6 +34,7 @@ export function split(content: Record<string, unknown> = {}): { text: string; de
   return { text: field ? String(content[field]) : '', details };
 }
 
+export const withoutUndefined = (input: Record<string, unknown>) => Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
 const annotations = (readOnly: boolean) => ({ readOnlyHint: readOnly, destructiveHint: !readOnly, idempotentHint: true, openWorldHint: false });
 const RECONNECT: Record<string, string> = {
   [WRITE]: 'Reconnect Sadhan requesting sadhan:write to make this change.',
@@ -95,8 +96,8 @@ export class Tools {
   }
 }
 
-const title = z.string().trim().min(1).max(250);
-const text = (max: number) => z.string().max(max);
+export const title = z.string().trim().min(1).max(250);
+export const text = (max: number) => z.string().max(max);
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('YYYY-MM-DD');
 const page = { cursor: z.string().max(4096).optional(), limit: z.number().int().min(1).max(50).default(20) };
 const query = (input: Record<string, unknown>) => new URLSearchParams(Object.entries(input).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)])).toString();
@@ -152,8 +153,8 @@ export function addEntityTools(t: Tools): void {
     { id: uuid, expectedVersion: version, statement: z.string().trim().min(1).max(4000).optional(), howKnown: text(2000).optional(), covers: text(1000).optional(), doesNotProve: text(1000).optional(), mutationId },
     async input => t.patch(input.id, 'memory', input.expectedVersion, input.mutationId, undefined,
       { statement: input.statement, mechanism: input.howKnown, subjectScope: input.covers, doesNotEstablish: input.doesNotProve }));
-  t.add('sadhan_create_channel', WRITE, 'Create a channel', 'Create a channel for discussion in the connected space.', { title, topic: text(2000).default(''), mutationId },
-    async input => t.create('channel', input.title, input.mutationId, { topic: input.topic }));
+  t.add('sadhan_create_channel', WRITE, 'Create a channel', 'Create a text channel, or a voice channel, in the connected space.', { title, topic: text(2000).default('').describe('Text channels only.'), voice: z.boolean().default(false), mutationId },
+    async input => input.voice ? t.create('voice_channel', input.title, input.mutationId, {}) : t.create('channel', input.title, input.mutationId, { topic: input.topic }));
   t.add('sadhan_update_channel', WRITE, 'Edit a channel', 'Change the name or topic of a channel.', { id: uuid, expectedVersion: version, title: title.optional(), topic: text(2000).optional(), mutationId },
     async input => t.patch(input.id, 'channel', input.expectedVersion, input.mutationId, input.title, { topic: input.topic }));
   t.add('sadhan_create_collection', WRITE, 'Create a collection', 'Create a collection to group items.', { title, description: text(5000).default(''), mutationId },
@@ -177,15 +178,15 @@ export function addEntityTools(t: Tools): void {
       if (input.parentId) await t.read(input.parentId, [item.kind]);
       return { receipt: await t.send('POST', `/v2/entities/${input.id}/move`, { parentId: input.parentId, position: input.position, expectedVersion: input.expectedVersion, clientMutationId: input.mutationId }) };
     });
-  t.add('sadhan_link_items', WRITE, 'Link two items', 'Link two items. depends_on means the first waits for the second.',
-    { fromId: uuid, toId: uuid, type: z.enum(['relates_to', 'depends_on', 'attached_to']), mutationId },
+  t.add('sadhan_link_items', WRITE, 'Link two items', 'Link two items. depends_on means the first waits for the second. contains puts the second inside a story or craft.',
+    { fromId: uuid, toId: uuid, type: z.enum(['relates_to', 'depends_on', 'attached_to', 'contains']), mutationId },
     async input => { await t.read(input.fromId); await t.read(input.toId);
       return { receipt: await t.send('POST', '/v2/edges', { srcId: input.fromId, dstId: input.toId, type: input.type, clientMutationId: input.mutationId }) }; });
-  t.add('sadhan_unlink_items', WRITE, 'Remove a link', 'Remove a relates_to, depends_on or attached_to link. Get the link id from sadhan_list_related.', { id: uuid.describe('An item on either end of the link.'), linkId: uuid, mutationId },
+  t.add('sadhan_unlink_items', WRITE, 'Remove a link', 'Remove a relates_to, depends_on, attached_to or contains link. Get the link id from sadhan_list_related.', { id: uuid.describe('An item on either end of the link.'), linkId: uuid, mutationId },
     async input => {
       await t.read(input.id);
       const links = z.object({ items: z.array(z.object({ id: z.string(), type: z.string() })) }).parse(
-        await t.get(`/v2/entities/${input.id}/connections?limit=100&types=relates_to,depends_on,attached_to`));
+        await t.get(`/v2/entities/${input.id}/connections?limit=100&types=relates_to,depends_on,attached_to,contains`));
       if (!links.items.some(link => link.id === input.linkId)) throw new ApiError(404, 'no_such_link');
       return { receipt: await t.send('DELETE', `/v2/edges/${input.linkId}`, { clientMutationId: input.mutationId }) };
     });
