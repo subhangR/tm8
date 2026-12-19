@@ -30,7 +30,6 @@ import { sendWireError } from '../../http/errors.js';
 import type { IdentityResolver, RequestIdentity } from '../../http/types.js';
 import type { BridgeInboundInterceptor, BridgeInterception } from '../asks/service.js';
 import type { BridgeBrowserConversations } from '../browser-conversations.js';
-import { guardInboundFrame, type PasteGuard, type PasteKind } from '../../vault/paste-guard.js';
 import { postBridgeNotice } from '../outbox.js';
 import { guardPrivateInbound, PRIVATE_INPUT_NOTICE } from '../private-input.js';
 import type { BridgeCommandHook } from './command-hook.js';
@@ -91,12 +90,6 @@ export interface BridgeRuntimeRouteOptions {
   /** A media frame carries base64 bytes; everything else is small. */
   readonly maxBodyBytes?: number;
   readonly log?: (line: string) => void;
-  /**
-   * Secure Vault's chat paste guard, present only with TM8_VAULT_PASTE_GUARD=on (vault/paste-guard.ts).
-   * A person's message (not a bot's) is stored with its secret-shaped text redacted, and tm8 answers
-   * it in the chat with a notice to rotate. Absent changes nothing.
-   */
-  readonly pasteGuard?: PasteGuard;
 }
 
 export type BridgeRuntimeRoute = (
@@ -115,23 +108,6 @@ interface InboundResult {
   bridgeId?: string;
   /** 425: a routed copy for a session target, and whether that session is running. */
   targetSession?: { sessionId: string; live: boolean } | null;
-}
-
-/**
- * The paste guard's answer in the chat: a bridge notice, threaded on the stored copy, that names the kinds
- * removed and says the message is still with the provider. Once per message, and once per edit. It never
- * holds up or fails the frame, which is already stored.
- */
-function pasteNotice(o: BridgeRuntimeRouteOptions, result: InboundResult, kinds: readonly PasteKind[], key: string): void {
-  const guard = o.pasteGuard;
-  const bridgeId = result.bridgeId;
-  if (!guard || !bridgeId || !result.messageId) return;
-  void postBridgeNotice(o.db, {
-    bridgeId,
-    text: guard.bridgeNotice(kinds),
-    replyToMessageId: result.messageId,
-    idempotencyKey: `vault-paste:${bridgeId}:${key}`,
-  }).catch((err) => o.log?.(`[bridges] the paste notice on ${bridgeId} failed: ${(err as Error).message}`));
 }
 
 function claimsOf(identity: RequestIdentity, requestId: string): DbClaims {
@@ -297,12 +273,8 @@ async function inbound(
   received: InboundFrame,
   claims: DbClaims,
 ): Promise<{ status: number; body: unknown }> {
-  // Secure Vault's paste guard (MSG 6 Journey A step 3): a person's secret-shaped text is redacted
-  // before anything below stores, matches or routes the frame. The message itself stays in the chat
-  // and with the provider, so tm8 says so there once its copy is stored.
   const privateInput = guardPrivateInbound(received);
-  const guarded = o.pasteGuard ? guardInboundFrame(o.pasteGuard, privateInput.frame) : null;
-  const frame = guarded?.frame ?? privateInput.frame;
+  const frame = privateInput.frame;
   // v4: an edit or a delete at the provider changes the stored copies (443 §5)
   // and is never a new turn: no command, no routing, no wake, no delivery.
   if ((frame.edit !== undefined && frame.edit !== null) || frame.deleted === true) {
@@ -313,9 +285,6 @@ async function inbound(
         replyToMessageId: changed.messageId,
         idempotencyKey: `private-input:${changed.messageId}:edit:${frame.edit?.editedAt ?? 0}`,
       }).catch(() => o.log?.('[bridges] private-input notice failed'));
-    }
-    if (guarded && guarded.kinds.length > 0 && changed.status === 'edited') {
-      pasteNotice(o, changed, guarded.kinds, `${frame.externalMessageId}:edit:${frame.edit?.editedAt ?? 0}`);
     }
     return { status: changed.status === 'refused' ? 409 : 200, body: changed };
   }
@@ -377,9 +346,6 @@ async function inbound(
     void answered.afterCommit(result.messageId ?? null)
       .catch((err) => o.log?.(`[bridges] ask acknowledgement failed: ${(err as Error).message}`));
   }
-  if (guarded && guarded.kinds.length > 0 && result.status === 'stored') {
-    pasteNotice(o, result, guarded.kinds, frame.externalMessageId);
-  }
   if (result.status === 'stored' && result.command && !privateInput.hidden && result.messageId && hook) {
     const messageId = result.messageId;
     void hook.run(messageId).catch((err) => o.log?.(`[bridges] command ${messageId} failed: ${(err as Error).message}`));
@@ -394,7 +360,7 @@ async function inbound(
   // Browser routing never sees hidden ask replies, commands, bots, refused or duplicate frames.
   // It admits quickly; long browser work and user asks run outside this HTTP request.
   const browserHandled = result.status === 'stored' && !result.command && !answered && person
-    && !privateInput.hidden && !(guarded && guarded.kinds.length > 0) && !!result.messageId && !!o.browserConversations
+    && !privateInput.hidden && !!result.messageId && !!o.browserConversations
     ? await o.browserConversations()?.accept(result.messageId!).catch(() => {
         o.log?.('[bridges] browser request admission failed'); return false;
       }) ?? false

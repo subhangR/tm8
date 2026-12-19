@@ -97,7 +97,6 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroupDef[] = [
              so it is an ACCOUNT row — it is minted outside any one Space, and a
              Space admin cannot revoke it (§5.5: their lever is the membership). */
           space('mcp-tokens', { keywords: ['token', 'claude desktop', 'cursor', 'external client', 'bearer'] }),
-          space('vault', { keywords: ['vault', 'passwords', 'secrets', 'api key', 'passkey', 'card', 'fill'] }),
           space('space-links', { keywords: ['links', 'other spaces', 'connect space'] }),
           space('models', { scope: 'browser', keywords: ['model', 'llm', 'catalog', 'launch'] }),
         ],
@@ -255,7 +254,6 @@ const sectionIcons: Record<string, readonly string[]> = {
   overview: VIEW_ART.settings,
   account: KIND_ART.member, 'my-sessions': KIND_ART.work_session, 'linked-identities': KIND_ART.space_link,
   credentials: KIND_ART.credential, 'mcp-tokens': KIND_ART.mcp_server,
-  vault: ['M3 7h10v7H3z', 'M5 7V5a3 3 0 0 1 6 0v2M8 10v1'],
   'space-links': KIND_ART.space_link, models: KIND_ART.artifact,
   profile: VIEW_ART.dashboard, menu: ['M2 3h12v10H2z M6 3v10'],
   members: KIND_ART.member, invites: ['M2 4h12v8H2z M2 4l6 5 6-5'],
