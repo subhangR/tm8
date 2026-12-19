@@ -64,12 +64,20 @@ export function createApp(config: Config, store: Store, api = new Api(config.ups
     if (!connection) throw new Error('Expired connection');
     return createTools(api, connection, authInfo!.scopes);
   }));
+  const challenge = `Bearer resource_metadata="${config.origin}${metadataPath}", scope="${SCOPES.join(' ')}"`;
   app.all(MCP_PATH, (req, res, next) => {
     if (req.headers.origin && req.headers.origin !== config.origin) { res.status(403).end(); return; }
     if (!req.headers.authorization) {
-      res.status(401).set('www-authenticate', `Bearer resource_metadata="${config.origin}${metadataPath}", scope="${SCOPES.join(' ')}"`)
+      res.status(401).set('www-authenticate', challenge)
         .json({ error: 'invalid_token', error_description: 'Connect Sadhan to sign in.' }); return;
     }
+    // The library's challenge names only the scope it requires. A person signing in again after an expired
+    // connection would then be offered read access alone, so every 401 asks for the full set.
+    const writeHead = res.writeHead.bind(res) as (...args: unknown[]) => typeof res;
+    res.writeHead = ((...args: unknown[]) => {
+      if (args[0] === 401) res.setHeader('www-authenticate', `${challenge}, error="invalid_token"`);
+      return writeHead(...args);
+    }) as typeof res.writeHead;
     next();
   }, auth, express.json({ limit: '128kb' }), (req, res) => void handler(req, res, req.body));
   addInteractions(app, provider, store, api, config);

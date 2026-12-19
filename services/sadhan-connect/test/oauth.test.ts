@@ -192,3 +192,13 @@ test('running agents follows the box on the sign-in page, whatever the assistant
   const forged = await f.authorize('sadhan:read', { agents: 'on' });
   assert.deepEqual((await f.verifyAccessToken(forged.tokens.access_token)).scopes, ['sadhan:read']);
 });
+
+test('signing in again after an expired connection asks for every permission, not just read', async t => {
+  const f = await fixture(); t.after(f.close);
+  const scopeOf = (response: Response) => response.headers.get('www-authenticate')!.match(/scope="([^"]+)"/)![1];
+  const first = await f.request('/sadhan/mcp', { method: 'POST' });
+  const expired = await f.request('/sadhan/mcp', { method: 'POST', headers: { authorization: 'Bearer no-longer-valid', 'content-type': 'application/json' }, body: '{}' });
+  assert.equal(expired.status, 401);
+  assert.equal(scopeOf(expired), 'sadhan:read sadhan:write sadhan:agents'); assert.equal(scopeOf(expired), scopeOf(first));
+  assert.match(expired.headers.get('www-authenticate')!, /resource_metadata=/);
+});
