@@ -1,0 +1,12 @@
+{
+  "name": "sadhan-plugins",
+  "owner": { "name": "tm8" },
+  "metadata": { "description": "Sadhan workflows for tasks, documents, and connected tools in tm8." },
+  "plugins": [
+    {
+      "name": "sadhan",
+      "source": "./plugins/sadhan",
+      "description": "Manage Sadhan (tm8) work through your authenticated tm8 CLI."
+    }
+  ]
+}
