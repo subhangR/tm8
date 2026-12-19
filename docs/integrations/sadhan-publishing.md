@@ -75,3 +75,16 @@ Running agents and chats needs the separate `sadhan:agents` permission, a box
 the person can untick on the consent page. Credentials, member roles, bridges and terminals
 are not exposed. The directory blocks text changes to a published plugin, so
 collect plugin text changes into one version and appeal it once.
+
+## The Claude directory build
+
+`plugins/sadhan-directory` is what the Claude directory serves, from the
+`sadhan-plugin` branch. The directory refuses any text change to a plugin whose
+files hold web addresses, commands or code, so this build is plain prose: the
+only addresses are the connector and the privacy policy. Keep it that way.
+
+To release: edit it, raise the version, run
+`claude plugin validate plugins/sadhan-directory --strict --profile directory`,
+then commit its contents to the `sadhan-plugin` branch. Describe every new
+behaviour in its README. Never reword a disclosure to get past the check;
+appeal instead.
