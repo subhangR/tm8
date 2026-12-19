@@ -36,6 +36,9 @@ const capabilities: HarnessCapabilities = {
   },
 };
 
+/** tm8's own tool server. A chat cannot work without it; connectors and the browser are extras. */
+const REQUIRED_SERVER = 'tm8';
+
 /** `mcp__<server>__<tool>`, the name every runner reports an MCP tool under. */
 export function mcpFunctionName(server: string, tool: string): string {
   return `mcp__${server}__${tool}`;
@@ -117,6 +120,7 @@ class DirectApiSession extends HarnessSessionBase {
     // Tool servers get the chat environment without the provider key.
     const { [DIRECT_API_KEY_ENV]: _key, ...childEnv } = this.material.env;
     const baseEnv = { ...composeChatEnv(process.env), ...childEnv };
+    const missing: string[] = [];
     for (const server of this.material.mcpServers) {
       if (!allowed.some(rule => rule.startsWith(`mcp__${server.name}__`))) continue;
       const client = new McpStdioClient(server, baseEnv);
@@ -124,7 +128,14 @@ class DirectApiSession extends HarnessSessionBase {
       try {
         await client.initialize();
       } catch {
-        throw harnessFailure('spawn_failed', 'open', `The ${server.name} tool server could not start.`, 'retry_before_dispatch');
+        if (server.name === REQUIRED_SERVER) {
+          throw harnessFailure('spawn_failed', 'open', `The ${server.name} tool server could not start.`, 'retry_before_dispatch');
+        }
+        // As in the Claude and Codex runners, an extra that will not start costs the chat
+        // that extra, not the answer. The browser refuses every chat with no WhatsApp requester.
+        client.kill();
+        missing.push(server.name);
+        continue;
       }
       this.started.push({ name: server.name, client });
     }
@@ -132,7 +143,9 @@ class DirectApiSession extends HarnessSessionBase {
     const baseUrl = this.options.baseUrlFor?.(this.provider);
     this.client = new DirectApiClient({
       provider: this.provider, apiKey: this.apiKey, model: target.model, reasoningEffort: target.reasoningEffort,
-      instructions: this.material.instructionText, tools: this.functionTools,
+      instructions: missing.length === 0 ? this.material.instructionText
+        : `${this.material.instructionText}\n\nThese tool servers could not start in this chat: ${missing.join(', ')}. Do not claim to have or use their tools.`,
+      tools: this.functionTools,
       executeTool: (name, args, signal) => this.execute(name, args, signal),
       onEvent: event => this.update(event),
       ...(baseUrl ? { baseUrl } : {}),
@@ -165,7 +178,8 @@ class DirectApiSession extends HarnessSessionBase {
    * dispatched (`internal.identity_id()` holds a runtime to its live, dispatched
    * generation). Listing at open was refused, and every chat with a connector
    * failed before it started. The Claude and Codex runners list after dispatch
-   * too. A server that cannot start still fails at open: `initialize` above.
+   * too. tm8's own server still fails at open when it
+   * cannot start, and any other server is left out: `initialize` above.
    *
    * A failed listing clears what it added, so the next turn tries again from nothing.
    */

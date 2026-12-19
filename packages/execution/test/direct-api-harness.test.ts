@@ -231,6 +231,29 @@ describe('direct provider runner', () => {
       .toEqual(['mcp__tm8__echo', 'mcp__tm8__fail', 'mcp__tm8__slow']);
   });
 
+  it('answers without a tool server that will not start, and tells the model it is missing', async () => {
+    replies.push(textReply('Hello there'));
+    const base = material();
+    const { session, runtimeConfig, record } = await open('grok', {
+      ...base,
+      // The browser exits at start in a chat that has no WhatsApp requester.
+      mcpServers: [{ name: 'browser', command: process.execPath, args: ['-e', 'process.exit(1)'], cwd: root, env: {} }, ...base.mcpServers],
+      allowedTools: [...base.allowedTools, 'mcp__browser__*'],
+    });
+    await session.submit(command(runtimeConfig, 'who are you'));
+    await record.terminal();
+    expect(record.events.find((e) => e.payload.kind === 'terminal')?.payload).toMatchObject({ outcome: 'completed' });
+    const tools = requests[0]!.body.tools as { type: string; name?: string }[];
+    expect(tools.filter((t) => t.type === 'function').map((t) => t.name).sort()).toEqual(['mcp__tm8__echo', 'mcp__tm8__fail', 'mcp__tm8__slow']);
+    expect(requests[0]!.body.instructions).toContain('could not start in this chat: browser.');
+  });
+
+  it("still refuses to open without tm8's own tool server", async () => {
+    const base = material();
+    await expect(open('grok', { ...base, mcpServers: [{ ...base.mcpServers[0]!, args: ['-e', 'process.exit(1)'] }] }))
+      .rejects.toMatchObject({ failure: { code: 'spawn_failed', stage: 'open', safeMessage: 'The tm8 tool server could not start.' } });
+  });
+
   it('never hands the provider key to tool servers, and refuses to open without one', async () => {
     replies.push(textReply('ok'));
     await open();
