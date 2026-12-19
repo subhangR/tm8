@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
+import { Api } from '../src/api.js';
 import { createTools } from '../src/tools.js';
 import { fixture, ENTITY, SPACE, IDENTITY } from './fixture.js';
 
@@ -65,4 +66,22 @@ test('every agent tool needs the agents permission, and no tool reaches credenti
     assert.equal(result.isError, true, name); assert.match((result.content as any)[0].text, /may not run agents/, name);
   }
   assert.equal(f.calls.length, before, 'a refused tool never reaches Sadhan'); assert.equal(f.state.writeCount, 0);
+});
+
+test('a session gets the access the user asked for, and auto when they did not say', async t => {
+  const sent: any[] = [];
+  const api = new Api('https://tm8.test', async (input, init) => {
+    const path = new URL(String(input)).pathname; const ok = (data: unknown) => Response.json({ data });
+    if (path === '/v2/auth/session') return ok({ authKind: 'bearer', account: { identityId: IDENTITY, username: 'fixture' },
+      session: { sessionId: ENTITY, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 600000).toISOString() } });
+    if (path === '/v2/execution/spawn') { sent.push(JSON.parse(String(init?.body))); return ok({ started: true }); }
+    return ok({ id: ENTITY, spaceId: SPACE, kind: 'team_member', title: 'Helper', version: 1 });
+  });
+  const c = await connected({ api } as any, ['sadhan:read', 'sadhan:agents']); t.after(c.close);
+  const start = (more: object) => c.client.callTool({ name: 'sadhan_start_session', arguments: { teammateId: ENTITY, newTaskTitle: 'Ship it',
+    instructions: 'Commit, open a PR, merge it and deploy.', mutationId: ENTITY, ...more } });
+  assert.equal((await start({ access: 'fullAccess', projectId: ENTITY })).isError, undefined);
+  assert.equal(sent[0].accessMode, 'fullAccess'); assert.equal(sent[0].promptExtra, 'Commit, open a PR, merge it and deploy.');
+  assert.equal(sent[0].projectId, ENTITY);
+  await start({}); assert.equal(sent[1].accessMode, 'auto');
 });

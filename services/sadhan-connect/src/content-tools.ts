@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import * as z from 'zod';
 import { ApiError } from './api.js';
-import { mutationId, text, title, Tools, uuid, version, withoutUndefined } from './entity-tools.js';
+import { access, mutationId, text, title, Tools, uuid, version, withoutUndefined } from './entity-tools.js';
 import { AGENTS, READ, WRITE } from './provider.js';
 
 const FILE_LIMIT = 1_000_000;
@@ -33,7 +33,6 @@ function bundle(files: z.output<typeof pageFile>[]) {
   return { manifest: { schema: 'tm8.web-artifact/1', runtime: 'web-static-v1', entrypoint: 'index.html', files: parts.map(part => part.entry) }, files: parts.map(part => part.inline) };
 }
 const elements = z.array(z.record(z.string(), z.unknown())).max(2000).describe('Excalidraw elements.');
-const access = z.enum(['plan', 'safe', 'acceptEdits', 'auto']);
 
 export function addContentTools(t: Tools): void {
   const space = t.connection.spaceId;
@@ -110,7 +109,7 @@ export function addContentTools(t: Tools): void {
   // ---- loops run agents on a schedule; projects put code on the server for them
   t.add('sadhan_create_loop', AGENTS, 'Create a loop', 'Create a loop: an AI teammate that runs on a schedule, using the connected person\'s AI account every time. It is created switched off unless enabled is true. Use only when the user asks.',
     { title, teammateId: uuid, schedule: z.string().trim().min(1).max(200).describe('Cron, for example 0 9 * * 1-5 for weekdays at 9.'), timezone: z.string().min(1).max(64).default('UTC').describe('For example Asia/Kolkata.'),
-      instructions: z.string().trim().min(1).max(20000), aboutId: uuid.optional().describe('An item the loop works on.'), projectId: uuid.optional(), access: access.default('auto'), enabled: z.boolean().default(false), mutationId },
+      instructions: z.string().trim().min(1).max(20000), aboutId: uuid.optional().describe('An item the loop works on.'), projectId: uuid.optional(), access, enabled: z.boolean().default(false), mutationId },
     async input => {
       await t.read(input.teammateId, ['team_member']); if (input.aboutId) await t.read(input.aboutId);
       return { receipt: await t.send('POST', `/v2/spaces/${space}/loops`, { enabled: input.enabled, clientMutationId: input.mutationId, definition: withoutUndefined({ title: input.title, schedule: input.schedule, timezone: input.timezone, action: 'spawn',

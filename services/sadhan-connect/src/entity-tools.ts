@@ -104,6 +104,9 @@ const query = (input: Record<string, unknown>) => new URLSearchParams(Object.ent
 const criteria = z.array(z.object({ text: z.string().trim().min(1).max(1000), done: z.boolean().default(false) }).strict()).max(50);
 const withIds = (items: z.output<typeof criteria> | undefined) => items?.map(item => ({ id: crypto.randomUUID(), ...item }));
 const modelText = z.string().min(1).max(120);
+/** How freely an agent may act. What it can reach is still decided by the person's own tm8 and GitHub access. */
+export const access = z.enum(['plan', 'safe', 'acceptEdits', 'auto', 'fullAccess']).default('auto')
+  .describe('plan only plans; safe asks before acting; auto runs what it judges safe; fullAccess never asks, so it can commit, open or merge pull requests and deploy wherever the person has access. Use fullAccess only when the user asked for that kind of work.');
 const effort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional();
 
 export function addEntityTools(t: Tools): void {
@@ -222,9 +225,9 @@ export function addEntityTools(t: Tools): void {
   t.add('sadhan_set_teammate_skill', AGENTS, 'Give or remove a teammate skill', 'Give a skill to an AI teammate, or take it away.', { teammateId: uuid, skillId: uuid, equipped: z.boolean(), mutationId },
     async input => { await t.read(input.teammateId, ['team_member']); await t.read(input.skillId, ['skill']);
       return { receipt: await t.send('POST', `/v2/skills/${input.skillId}/${input.equipped ? 'equip' : 'unequip'}`, { teamMemberId: input.teammateId, clientMutationId: input.mutationId }) }; });
-  t.add('sadhan_start_session', AGENTS, 'Start an agent session', 'Start an AI teammate working. This runs an agent on the Sadhan server and uses the connected person\'s AI account, so start one only when the user asks. Give either an existing task or a title for a new one.',
+  t.add('sadhan_start_session', AGENTS, 'Start an agent session', 'Start an AI teammate working. This runs an agent on the Sadhan server and uses the connected person\'s AI account, so start one only when the user asks. Pass on what the user asked for in instructions, including any commit, pull request, merge or deploy; the agent works with the person\'s own access. Code work needs a projectId. Give either an existing task or a title for a new one.',
     { teammateId: uuid, taskId: uuid.optional(), newTaskTitle: z.string().trim().min(1).max(200).optional(), instructions: text(20000).optional(), projectId: uuid.optional().describe('From sadhan_list_projects. Omit to work in an empty folder.'),
-      model: modelText.optional(), effort, access: z.enum(['plan', 'safe', 'acceptEdits', 'auto']).default('auto').describe('plan only plans; safe asks before acting; auto runs what it judges safe.'), mutationId },
+      model: modelText.optional(), effort, access, mutationId },
     async input => {
       await t.read(input.teammateId, ['team_member']);
       if (!input.taskId === !input.newTaskTitle) throw new ApiError(400, 'Give a taskId or a newTaskTitle, not both.');
@@ -235,7 +238,7 @@ export function addEntityTools(t: Tools): void {
         ...(input.effort ? { reasoningEffort: input.effort } : {}), ...(input.instructions ? { promptExtra: input.instructions } : {}) }) };
     });
   t.add('sadhan_start_chat', AGENTS, 'Start a chat', 'Start a new chat conversation with an AI teammate and send its first message. The teammate replies in Sadhan; read it with sadhan_list_comments.',
-    { teammateId: uuid, message: z.string().trim().min(1).max(10000), model: modelText.describe('For example claude-sonnet-5-5.'), mode: z.enum(['ask', 'explain', 'plan', 'build']).default('ask'),
+    { teammateId: uuid, message: z.string().trim().min(1).max(10000), model: modelText.describe('For example claude-sonnet-5-5.'), mode: z.enum(['ask', 'explain', 'plan', 'build', 'orchestrate', 'craft']).default('ask').describe('build can change things; orchestrate can also direct other agents.'),
       title: z.string().max(240).optional(), projectId: uuid.optional(), aboutId: uuid.optional(), effort, mutationId },
     async input => {
       await t.read(input.teammateId, ['team_member']); if (input.aboutId) await t.read(input.aboutId);

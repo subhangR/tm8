@@ -28,9 +28,10 @@ has its own password, you need that too. Your space administrator manages accoun
 <li>Create and edit AI teammates and skills</li><li>Create loops that run a teammate on a schedule</li><li>Add a GitHub project to the space</li></ul>
 <p>Agents run on the Sadhan server and use your AI account, so they can cost money.
 A loop uses it every time it runs. New loops start switched off.
+If you ask for it, an agent can commit, open and merge pull requests and deploy, but only where your own account can.
 In a chat connected to WhatsApp, an agent's reply may be sent there. Untick it if you do not need it.</p>
 <h2>Limits</h2><p>The connector cannot reach passwords, keys, credentials, account settings, member roles, invites, WhatsApp
-settings or server terminals. It cannot start an agent with full access. Search matches titles, not body text.</p>
+settings or server terminals. Search matches titles, not body text.</p>
 <h2>If something goes wrong</h2><ul>
 <li><strong>Asked to reconnect for write access:</strong> connect again and allow editing.</li>
 <li><strong>May not run agents:</strong> connect again and leave "Let it run agents and chats" ticked.</li>

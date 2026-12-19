@@ -44,8 +44,8 @@ Use `/sadhan:manage-work` or `/sadhan:connect-tools`.
   person's AI account.
 
 The plugin cannot reach credentials, account settings, member roles, invites,
-WhatsApp settings or server terminals, and it cannot start an agent with full
-access. In a chat connected to WhatsApp, an agent's reply may be sent there.
+WhatsApp settings or server terminals. When asked, agents can commit, open and merge
+pull requests and deploy, but only where the person's own account can. In a chat connected to WhatsApp, an agent's reply may be sent there.
 
 ## Data and permissions
 
