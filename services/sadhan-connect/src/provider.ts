@@ -68,6 +68,9 @@ export function createProvider(config: Config, store: Store, api: Api): Provider
       await api.verify(connection);
       return true;
     },
+    // The browser sign-in lasts an hour; a connection must outlive it. Its own limits are the
+    // seven-day grant and the Sadhan session, which every call rechecks.
+    expiresWithSession: async () => false,
     rotateRefreshToken: true,
     renderError: async ctx => {
       ctx.type = 'html';
