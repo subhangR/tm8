@@ -19,7 +19,7 @@ export function SpaceAccessRefusal({ onOpenAvailableSpace }: SpaceAccessRefusalP
       title="You do not have access to this link’s Space."
       onAction={onOpenAvailableSpace}
     >
-      <div>The Space may be on a different sadhan node, or you may need an invite from the sender.</div>
+      <div>The Space may be on a different tm8 node, or you may need an invite from the sender.</div>
       <div>Nothing else was opened in its place.</div>
     </LinkRefusalCard>
   );

@@ -110,7 +110,7 @@ describe('§10.0 — one status, one row, everywhere', () => {
 
   it('substitutes the connector name and the reason the plan asks for', () => {
     expect(statusLabel('server_unavailable', { name: 'Figma' })).toBe("Can't reach Figma");
-    expect(statusLabel('provider_blocked', { name: 'Figma' })).toBe("Figma hasn't approved sadhan yet");
+    expect(statusLabel('provider_blocked', { name: 'Figma' })).toBe("Figma hasn't approved tm8 yet");
     expect(statusLabel('needs_reconnect', { name: 'Gmail', statusReason: 'scope_reduced' }))
       .toBe('Needs reconnect · access was reduced in Google');
     expect(statusLabel('ready', { name: 'Gmail' })).toBe('Connected');
@@ -161,7 +161,7 @@ describe('§10.0 — one status, one row, everywhere', () => {
     expect(typeLabel(server({ source: { ...server().source!, catalogId: 'notion' } }))).toBe('Remote');
     // S8: first-party plus a `google.` catalog id. A custom connector pointed at
     // a Google URL is NOT a tm8-hosted Google connection.
-    expect(typeLabel(server({ source: { ...server().source!, firstParty: true, catalogId: 'google.gmail' } }))).toBe('Google · sadhan');
+    expect(typeLabel(server({ source: { ...server().source!, firstParty: true, catalogId: 'google.gmail' } }))).toBe('Google · tm8');
     expect(typeLabel(server({ transport: 'stdio', command: 'x' }))).toBe('Local');
   });
 });

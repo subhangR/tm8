@@ -95,7 +95,7 @@ export function FileHistoryBrowser({ seam, projectId, path, onOpenEntity }: File
     return (
       <p className="pn-project-git__error" data-testid="file-history-error" role="alert">
         {state.invalidInput
-          ? `This path cannot be read as a pathspec of the project's repository — a fact about the project or the path, not a sadhan fault. (${state.message})`
+          ? `This path cannot be read as a pathspec of the project's repository — a fact about the project or the path, not a tm8 fault. (${state.message})`
           : `The history read failed: ${state.message}`}
       </p>
     );

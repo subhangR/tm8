@@ -115,8 +115,8 @@ export function entityMenuItems(facts: EntityMenuFacts, ports: EntityMenuPorts):
     {
       key: 'copy-cli',
       label: 'Copy CLI command',
-      hint: `sadhan entity context ${entityId}`,
-      run: () => ports.copy(`sadhan entity context ${entityId}`, 'CLI command'),
+      hint: `tm8 entity context ${entityId}`,
+      run: () => ports.copy(`tm8 entity context ${entityId}`, 'CLI command'),
     },
   );
   if (session) {
@@ -168,7 +168,7 @@ function transcriptUnavailable(reason: SessionTranscriptPage['unavailableReason'
     case 'no_native_session_id':
       return 'This session predates transcript capture.';
     case 'unsupported_agent_tool':
-      return 'This session’s tool has no transcript sadhan can read.';
+      return 'This session’s tool has no transcript tm8 can read.';
     case 'no_transcript_file':
       return 'No transcript has been written for this session.';
     case 'unreadable':

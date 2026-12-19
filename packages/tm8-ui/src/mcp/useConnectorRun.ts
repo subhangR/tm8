@@ -22,14 +22,14 @@ export function failureCopy(error: unknown): string {
       case 'forbidden': case 'unauthenticated': return 'You don’t have permission to change this connector.';
       case 'not_found': return 'This connector no longer exists. It may have been deleted.';
       case 'version_conflict': case 'conflict': return 'Someone else changed this connector just now. The page has been refreshed — try again.';
-      case 'invalid_input': case 'invariant_violation': return 'sadhan refused these settings. Check the fields and try again.';
+      case 'invalid_input': case 'invariant_violation': return 'tm8 refused these settings. Check the fields and try again.';
       case 'rate_limited': case 'limit_exceeded': return 'Too many requests. Wait a moment and try again.';
       case 'upstream_unavailable': return 'The connector’s server did not answer. Check it is running, then try again.';
       default: break;
     }
   }
   // A `fetch` that never reached tm8 rejects with a TypeError.
-  if (error instanceof TypeError) return 'Couldn’t reach sadhan. Check your connection and try again.';
+  if (error instanceof TypeError) return 'Couldn’t reach tm8. Check your connection and try again.';
   return 'That didn’t work. Try again; if it keeps failing, reload the page.';
 }
 

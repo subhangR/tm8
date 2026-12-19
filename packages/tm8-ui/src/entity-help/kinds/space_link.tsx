@@ -54,9 +54,9 @@ export const SPACE_LINK_HELP: KindHelpModule = {
         title: 'A human opens it, then signs in',
         body: (
           <p>
-            <code>sadhan link add</code> needs you to already be a member of the target, and it answers the same way for a
+            <code>tm8 link add</code> needs you to already be a member of the target, and it answers the same way for a
             space that does not exist and one you are not in, so it cannot be used to probe. The new row is{' '}
-            <em>signed out</em>. <code>sadhan link login</code> mints a 90-day session in the target, seals it under the
+            <em>signed out</em>. <code>tm8 link login</code> mints a 90-day session in the target, seals it under the
             node key, and shows it on the target’s Sessions page where it can be revoked. Both are refused to agents: an
             agent asks its human.
           </p>
@@ -77,9 +77,9 @@ export const SPACE_LINK_HELP: KindHelpModule = {
               title="through the link"
               lines={[
                 '# from a session in home; design is a link alias',
-                'sadhan task list --space design',
+                'tm8 task list --space design',
                 '# home forwards it as you, and keeps the receipt',
-                'sadhan link audit design --limit 1',
+                'tm8 link audit design --limit 1',
               ]}
             />
           </>
@@ -92,7 +92,7 @@ export const SPACE_LINK_HELP: KindHelpModule = {
           <p>
             Some things stay home no matter who asks. Credential management, link management, minting sessions, starting
             processes and handing out grants are refused on the home server before anything is forwarded. So are
-            commands that open their own connection, like <code>sadhan event watch</code> or a file upload. The audit keeps
+            commands that open their own connection, like <code>tm8 event watch</code> or a file upload. The audit keeps
             the operation, the outcome and a reason, never the token or the request body.
           </p>
         ),
@@ -136,7 +136,7 @@ export const SPACE_LINK_HELP: KindHelpModule = {
     intro: (
       <p>
         Two people use a link from a terminal. The human opens and signs in, because only a human session may. The agent
-        reads, routes and reads the receipt. Every <code>sadhan link</code> verb takes an alias or a link id, and none of
+        reads, routes and reads the receipt. Every <code>tm8 link</code> verb takes an alias or a link id, and none of
         them ever returns a secret.
       </p>
     ),
@@ -146,19 +146,19 @@ export const SPACE_LINK_HELP: KindHelpModule = {
         title: 'Open the door',
         narrative: (
           <p>
-            <code>sadhan link add</code> takes the target space id and an optional alias, which is yours alone and is what
-            you and your agents will type afterwards. Then <code>sadhan link login</code> with that alias stores your
+            <code>tm8 link add</code> takes the target space id and an optional alias, which is yours alone and is what
+            you and your agents will type afterwards. Then <code>tm8 link login</code> with that alias stores your
             sealed session. Run it again after a sign-out; there is no silent refresh.
           </p>
         ),
         commands: ['link add', 'link login'],
-        demo: ['# human session only', 'sadhan link add <target-space-id> --alias design', 'sadhan link login design'],
+        demo: ['# human session only', 'tm8 link add <target-space-id> --alias design', 'tm8 link login design'],
       },
       {
         title: 'See where you can go',
         narrative: (
           <p>
-            <code>sadhan link list</code> is open to every member, agents included. It shows each link from this space with
+            <code>tm8 link list</code> is open to every member, agents included. It shows each link from this space with
             your own sign-in status on it. A target’s name only shows when you are a member of it, so the list never
             leaks a space you cannot see.
           </p>
@@ -169,7 +169,7 @@ export const SPACE_LINK_HELP: KindHelpModule = {
         title: 'Read the receipt',
         narrative: (
           <p>
-            <code>sadhan link audit</code> reads the calls made through a link: your own rows, or every member’s if you are
+            <code>tm8 link audit</code> reads the calls made through a link: your own rows, or every member’s if you are
             an admin of the home space. It pages backwards with a limit and a timestamp, and it is the first place to
             look when an agent says it did something in the other space.
           </p>

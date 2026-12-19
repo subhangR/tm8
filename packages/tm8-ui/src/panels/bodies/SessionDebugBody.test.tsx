@@ -369,7 +369,7 @@ describe('the agent transcript section', () => {
   // misattribute a data-model gap to an agent that produced nothing.
   it.each([
     ['no_native_session_id', /cannot be identified/i],
-    ['unsupported_agent_tool', /no transcript sadhan can read/i],
+    ['unsupported_agent_tool', /no transcript tm8 can read/i],
     ['no_transcript_file', /has not written its first turn/i],
     ['unreadable', /could not be read/i],
   ] as const)('explains %s rather than showing an empty conversation', async (reason, matcher) => {

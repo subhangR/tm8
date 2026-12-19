@@ -3092,6 +3092,9 @@ export function ChatHomeScreen({
               <div className="tch-welcome tch-welcome--host">{newThreadIntro}</div>
             ) : (
             <div className="tch-welcome">
+              {/* The empty canvas names the app: tm8's Möbius ribbon mark, not
+                  animated (turning is reserved for wait states). */}
+              <RibbonMark className="tch-welcome__mark" animated={false} />
               <h1>{greetingLine(viewerName)}</h1>
               <p>Ask about your workspace or start something new.</p>
             </div>
@@ -3413,7 +3416,7 @@ function fileSize(bytes: number): string {
 
 /* -- the two waiting marks -------------------------------------------------
 
-   Both are the sadhan figure-8 from `kit/RibbonMark`, and both are DECORATIVE:
+   Both are the tm8 figure-8 from `kit/RibbonMark`, and both are DECORATIVE:
    every site that mounts them already carries the words — `role="status"` on
    the transcript rows, `aria-label` on the send button — so the mark adds
    nothing a reader needs and the `aria-hidden` wrapper keeps it from adding

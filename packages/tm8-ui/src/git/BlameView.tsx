@@ -75,7 +75,7 @@ export function BlameView({ seam, projectId, path, onOpenEntity }: BlameViewProp
     return (
       <p className="pn-project-git__error" data-testid="blame-error" role="alert">
         {state.invalidInput
-          ? `This path cannot be blamed — it is missing from the working tree or is not a valid pathspec; a fact about the path, not a sadhan fault. (${state.message})`
+          ? `This path cannot be blamed — it is missing from the working tree or is not a valid pathspec; a fact about the path, not a tm8 fault. (${state.message})`
           : `The blame read failed: ${state.message}`}
       </p>
     );

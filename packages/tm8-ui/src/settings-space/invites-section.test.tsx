@@ -79,7 +79,7 @@ describe('the invites section is built on the section frame', () => {
     expect(absent).toMatch(/has not been read/);
     expect(absent).toMatch(/unread, not a measured empty/);
     // The state a viewer is USUALLY in should tell them what to do about it.
-    expect(absent).toMatch(/sadhan space invite list/);
+    expect(absent).toMatch(/tm8 space invite list/);
   });
 });
 

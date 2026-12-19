@@ -115,7 +115,7 @@ export function importPlan(
   if (!register.length) {
     throw new McpUiError(skipped.length
       ? `No connectors were registered. Skipped ${skipped.join('; ')}.`
-      : 'No connectors sadhan can register in this configuration.');
+      : 'No connectors tm8 can register in this configuration.');
   }
   const definitions = register.map(candidate => McpServerDefinitionSchema.parse(candidate.definition));
   const needCredential = register.filter(candidate => candidate.definition.auth.type === 'api_key');

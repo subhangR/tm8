@@ -41,11 +41,11 @@ export function transcriptUnavailableReason(page: SessionTranscriptPage): Unavai
       return {
         cause: 'This session’s agent transcript cannot be identified',
         remedy:
-          'it was spawned before sadhan recorded the agent’s own session id — unrecoverable, not an error',
+          'it was spawned before tm8 recorded the agent’s own session id — unrecoverable, not an error',
       };
     case 'unsupported_agent_tool':
       return {
-        cause: 'This agent writes no transcript sadhan can read',
+        cause: 'This agent writes no transcript tm8 can read',
         remedy:
           'only Claude Code and Codex keep a native transcript; other tools leave nothing behind',
       };

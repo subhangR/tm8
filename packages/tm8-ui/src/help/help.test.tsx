@@ -124,7 +124,7 @@ describe('the help screen', () => {
        the URL still reads a bare `/help`: nothing was opened on the reader's
        behalf, so there is nothing to correct or to Back out of. */
     expect(view.getByTestId('help-home')).toBeTruthy();
-    expect(view.getByRole('heading', { level: 1, name: 'What is sadhan?' })).toBeTruthy();
+    expect(view.getByRole('heading', { level: 1, name: 'What is tm8?' })).toBeTruthy();
     expect(view.queryByTestId('help-plate')).toBeNull();
     expect(navStore.getState().view).toEqual({ view: 'help', plate: null });
     view.unmount();

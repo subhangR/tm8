@@ -116,7 +116,7 @@ function Mark({ word, tone }: { word: string; tone: Tone }) {
 function GateReel() {
   return (
     <div data-testid="pull-request-gate-reel" style={{ marginTop: 'var(--pn-space-4)' }}>
-      <span className="eh-eyebrow">sadhan task complete, asked four times</span>
+      <span className="eh-eyebrow">tm8 task complete, asked four times</span>
       <Stagger step={260} start={180}>
         {GATE_FRAMES.map((frame, index) => (
           <div
@@ -156,13 +156,13 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
   kind: 'pull_request',
 
   story: {
-    logline: 'The forge decides when code has landed, and this is where sadhan hears the verdict.',
+    logline: 'The forge decides when code has landed, and this is where tm8 hears the verdict.',
 
     opening: (
       <>
         <p>
           A pull request here is a mirror. The real one lives on GitHub, with its branch, its checks and its merge
-          button. This entity holds what sadhan last saw of it: which repository and number, whether it is open, draft,
+          button. This entity holds what tm8 last saw of it: which repository and number, whether it is open, draft,
           merged or closed, whether CI is passing, failing or still running, and whether it merges cleanly.
         </p>
         <p>
@@ -179,7 +179,7 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
         title: 'Linked, not authored',
         body: (
           <p>
-            A pull request arrives by being linked. An agent runs <code>sadhan task link-pr</code> with the URL, and the
+            A pull request arrives by being linked. An agent runs <code>tm8 task link-pr</code> with the URL, and the
             server finds or makes the mirror by repository and number, so linking the same PR from two tasks gives
             one entity with two <code>tracks</code> edges. It starts life as <em>open</em> with a placeholder title;
             the real title arrives with the first observation. The CLI also records the session it was linked from,
@@ -195,7 +195,7 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
             A watcher polls GitHub every ninety seconds for every open or draft PR a task tracks, and rolls the
             check runs on its head commit into one word. Any failing check makes it <em>failing</em>; any check
             still running makes it <em>pending</em>; no checks at all is left unknown rather than called green.
-            When you cannot wait, <code>sadhan tracking refresh</code> queues an immediate re-read. Merged and closed
+            When you cannot wait, <code>tm8 tracking refresh</code> queues an immediate re-read. Merged and closed
             PRs drop out of the watch: their story is over.
           </p>
         ),
@@ -206,7 +206,7 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
         body: (
           <>
             <p>
-              A task set to <code>pr_merged</code> with <code>sadhan task gate</code> cannot move to done until every
+              A task set to <code>pr_merged</code> with <code>tm8 task gate</code> cannot move to done until every
               pull request it tracks is merged and none of them is CI-red. The check sits on the status move
               itself rather than on one command, so every writer of the status is asked it.
             </p>
@@ -219,7 +219,7 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
         title: 'The PR comes looking for you',
         body: (
           <p>
-            When a check turns red, or the branch starts to conflict, sadhan does not wait to be asked. It writes a
+            When a check turns red, or the branch starts to conflict, tm8 does not wait to be asked. It writes a
             message straight into the session that made the PR, carrying the failing check, the commit and the tail
             of the job log. The agent learns about its own red build in its own terminal, while the context is
             still warm.
@@ -231,8 +231,8 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
         title: 'Merged is a fact, not a claim',
         body: (
           <p>
-            <code>sadhan pr merge</code> lands it on the forge as you, with your own GitHub credential, and only when
-            the mirror says it is open, conflict-free and not red. Then sadhan re-reads the PR and records the merge the
+            <code>tm8 pr merge</code> lands it on the forge as you, with your own GitHub credential, and only when
+            the mirror says it is open, conflict-free and not red. Then tm8 re-reads the PR and records the merge the
             way it records everything else: by observing it. A PR closed without merging stays <em>closed</em>, and
             a gated task stays open.
           </p>
@@ -270,8 +270,8 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
         ),
         commands: ['task link-pr'],
         demo: [
-          '# the forge has the PR; now sadhan does too',
-          'sadhan task link-pr <task-id> https://github.com/acme/api/pull/412',
+          '# the forge has the PR; now tm8 does too',
+          'tm8 task link-pr <task-id> https://github.com/acme/api/pull/412',
         ],
       },
       {
@@ -284,24 +284,24 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
         ),
         commands: ['task gate', 'task complete'],
         demo: [
-          'sadhan task gate <task-id> pr_merged --expect-version 3',
+          'tm8 task gate <task-id> pr_merged --expect-version 3',
           '# refused until every tracked PR is merged and none is CI-red',
-          'sadhan task complete <task-id> --expect-version 4 --by <actor-id>',
+          'tm8 task complete <task-id> --expect-version 4 --by <actor-id>',
         ],
       },
       {
         title: 'Read the forge now, then land it',
         narrative: (
           <p>
-            The watcher is patient; you may not be. Queue a refresh to pull the latest state, then merge through sadhan
+            The watcher is patient; you may not be. Queue a refresh to pull the latest state, then merge through tm8
             so the refusals the mirror knows about are checked before GitHub is asked.
           </p>
         ),
         commands: ['tracking refresh', 'pr merge'],
         demo: [
-          'sadhan tracking refresh <pull-request-id>',
+          'tm8 tracking refresh <pull-request-id>',
           '# open, clean and not red, or the merge is refused here',
-          'sadhan pr merge <pull-request-id>',
+          'tm8 pr merge <pull-request-id>',
         ],
       },
     ],

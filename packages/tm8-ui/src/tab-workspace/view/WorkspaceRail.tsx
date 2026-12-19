@@ -38,6 +38,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useStore } from 'zustand';
 import { homeRailGroups, homeRootKinds, KindIcon, type KindConfig } from '../../domain';
 import { VectorIcon } from '../../kit/VectorIcon';
+import { BrandMark } from '../../kit/BrandMark';
 import { browserSources, type BrowserSource } from '../adapters/browserSources';
 import { getRailStore, workspacePinnedKinds } from '../runtime/railStore';
 import { useShellFrame } from './context';
@@ -163,7 +164,7 @@ export function WorkspaceRail() {
               title now). */}
           <div className="tws-rail-logo" data-testid="tws-rail-logo">
             <button type="button" className="tws-rail-logo__btn" aria-label="Home" title="Home" onClick={gate.goHome}>
-              <VectorIcon paths={['M1.5 7 8 1.8 14.5 7v7H10V9.5H6V14H1.5Z']} size={18} />
+              <BrandMark />
             </button>
           </div>
           {/* THE MODES (Work · Craft · Observe), icons only, above

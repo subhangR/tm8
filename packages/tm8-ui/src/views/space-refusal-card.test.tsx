@@ -71,7 +71,7 @@ describe('the boot card names the failure it actually got', () => {
     // member" and cannot act on a generic failure.
     expect(screen.getByText(/not a member of this space/)).toBeTruthy();
     // And the two sentences that sent the last reader off to wait are gone.
-    expect(screen.queryByText(/Can’t reach the sadhan node/)).toBeNull();
+    expect(screen.queryByText(/Can’t reach the tm8 node/)).toBeNull();
     expect(screen.queryByText(/clears itself the moment the node answers/)).toBeNull();
   });
 
@@ -84,7 +84,7 @@ describe('the boot card names the failure it actually got', () => {
       />,
     );
 
-    await waitFor(() => expect(screen.getByText(/Can’t reach the sadhan node/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Can’t reach the tm8 node/)).toBeTruthy());
     expect(screen.getByText(/clears itself the moment the node answers/)).toBeTruthy();
     expect(screen.queryByText(/The node refused this Space/)).toBeNull();
   });

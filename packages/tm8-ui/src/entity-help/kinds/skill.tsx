@@ -29,7 +29,7 @@ export const SKILL_HELP: KindHelpModule = {
         <p>
           A skill is a <code>SKILL.md</code> file: a name, a line on when to use it, and a body of instructions. It lives
           where agents already look for it, under a project&rsquo;s <code>.claude/skills</code> or{' '}
-          <code>.agents/skills</code>, or in a home directory. sadhan does not keep the body. It keeps a reference to the
+          <code>.agents/skills</code>, or in a home directory. tm8 does not keep the body. It keeps a reference to the
           file, so the file stays the one source of truth.
         </p>
         <p>
@@ -46,9 +46,9 @@ export const SKILL_HELP: KindHelpModule = {
         body: (
           <p>
             A scan stores a skill&rsquo;s name, description, frontmatter and content hash, but never its body.{' '}
-            <code>sadhan skill show</code> reads the body from disk each time, and flags the skill when the file no longer
-            matches the hash it last saw. So an edit in your editor and an edit through sadhan land in the same file. When
-            they disagree, <code>sadhan skill edit</code> refuses to overwrite and tells you to reload first.
+            <code>tm8 skill show</code> reads the body from disk each time, and flags the skill when the file no longer
+            matches the hash it last saw. So an edit in your editor and an edit through tm8 land in the same file. When
+            they disagree, <code>tm8 skill edit</code> refuses to overwrite and tells you to reload first.
           </p>
         ),
       },
@@ -57,10 +57,10 @@ export const SKILL_HELP: KindHelpModule = {
         title: 'Found, not filed',
         body: (
           <p>
-            Most skills are not created in sadhan at all. They are found. A scan walks the project roots linked to the
+            Most skills are not created in tm8 at all. They are found. A scan walks the project roots linked to the
             space and the configured home directories, and every <code>SKILL.md</code> it finds becomes a reference,
             one per space per file path. Spawns run a scan before loading context, so a file added this morning is
-            there for this afternoon&rsquo;s run. <code>sadhan skill create</code> writes a new file first, then scans it
+            there for this afternoon&rsquo;s run. <code>tm8 skill create</code> writes a new file first, then scans it
             in, the same as any other.
           </p>
         ),
@@ -151,8 +151,8 @@ export const SKILL_HELP: KindHelpModule = {
         commands: ['skill scan', 'skill list'],
         demo: [
           '# a teammate just merged a new SKILL.md',
-          'sadhan skill scan --root <project-id>',
-          'sadhan skill list --limit 20',
+          'tm8 skill scan --root <project-id>',
+          'tm8 skill list --limit 20',
         ],
       },
       {
@@ -168,9 +168,9 @@ export const SKILL_HELP: KindHelpModule = {
         commands: ['skill create', 'skill edit', 'skill show'],
         demo: [
           '# write the file, then read it back from disk',
-          'sadhan skill create --root <project-id> --name release-notes --description "Draft notes from merged PRs"',
-          'sadhan skill show <skill-id>',
-          'sadhan skill edit <skill-id> --expected-version <version> --body @notes.md',
+          'tm8 skill create --root <project-id> --name release-notes --description "Draft notes from merged PRs"',
+          'tm8 skill show <skill-id>',
+          'tm8 skill edit <skill-id> --expected-version <version> --body @notes.md',
         ],
       },
       {
@@ -184,10 +184,10 @@ export const SKILL_HELP: KindHelpModule = {
         ),
         commands: ['skill equip', 'skill unequip', 'entity context'],
         demo: [
-          'sadhan skill equip <skill-id> --teammate <teammate-id>',
+          'tm8 skill equip <skill-id> --teammate <teammate-id>',
           '# the next session this teammate runs carries it',
-          'sadhan entity context <skill-id>',
-          'sadhan skill unequip <skill-id> --teammate <teammate-id>',
+          'tm8 entity context <skill-id>',
+          'tm8 skill unequip <skill-id> --teammate <teammate-id>',
         ],
       },
     ],

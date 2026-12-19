@@ -36,7 +36,7 @@ for arg in "$@"; do
 done
 
 if [[ "$(uname -s)/$(uname -m)" != Darwin/arm64 ]]; then
-  echo "sadhan desktop currently runs on macOS arm64 only (got $(uname -s)/$(uname -m))." >&2
+  echo "tm8 desktop currently runs on macOS arm64 only (got $(uname -s)/$(uname -m))." >&2
   exit 1
 fi
 
@@ -80,6 +80,6 @@ fi
 node "$DESKTOP/scripts/vendor-pg.mjs"
 
 # --- 4. open -------------------------------------------------------------------
-step "opening sadhan desktop (quit the app to stop it)"
+step "opening tm8 desktop (quit the app to stop it)"
 cd "$DESKTOP"
 exec "$(node -p "require('$ELECTRON_PKG')")" .

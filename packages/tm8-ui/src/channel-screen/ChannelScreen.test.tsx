@@ -178,7 +178,7 @@ describe('the feed region', () => {
     // is a real zero and says where the agent's output actually lives (S07).
     const { unmount } = render(<ChannelScreen {...base} page={page([])} />);
     expect(screen.getByTestId('chs-empty')).toBeTruthy();
-    expect(screen.getByText(/No explicit sadhan messages or activity yet/i)).toBeTruthy();
+    expect(screen.getByText(/No explicit tm8 messages or activity yet/i)).toBeTruthy();
     unmount();
 
     render(<ChannelScreen {...base} />);

@@ -115,7 +115,7 @@ describe('failure copy', () => {
   it('words a failure from its code, never from upstream text', () => {
     expect(failureCopy(new CollabError('forbidden', 'secret upstream detail'))).toBe('You don’t have permission to change this connector.');
     expect(failureCopy(new CollabError('version_conflict', 'x'))).toMatch(/Someone else changed/);
-    expect(failureCopy(new TypeError('Failed to fetch'))).toMatch(/Couldn’t reach sadhan/);
+    expect(failureCopy(new TypeError('Failed to fetch'))).toMatch(/Couldn’t reach tm8/);
     expect(failureCopy(new Error('secret upstream detail'))).not.toContain('secret');
   });
 });

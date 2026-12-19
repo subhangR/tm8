@@ -57,16 +57,16 @@ describe('EntityFab / trigger', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('draws the more-actions icon by default and a caller’s own face when given one', () => {
+  it('draws the Möbius mark by default and a caller’s own face when given one', () => {
     const { container, rerender } = mount(<EntityFab items={[LIVE]} label="Task actions" />);
-    expect(container.querySelector('svg.efab__mark')).not.toBeNull();
+    expect(container.querySelector('[data-testid="ribbon-mark"]')).not.toBeNull();
 
     rerender(
       <MobileSurfaceProvider sheetHost={document.body}>
         <EntityFab items={[LIVE]} label="Surfaces" face={<span>◫</span>} />
       </MobileSurfaceProvider>,
     );
-    expect(container.querySelector('svg.efab__mark')).toBeNull();
+    expect(container.querySelector('[data-testid="ribbon-mark"]')).toBeNull();
   });
 
   /**
@@ -89,10 +89,11 @@ describe('EntityFab / trigger', () => {
     raf.mockRestore();
   });
 
-  it('uses a single three-dot glyph for the actions menu', () => {
+  it('spends a glyph-size quad budget, not the full-size one', () => {
     const { container } = mount(<EntityFab items={[LIVE]} label="Task actions" />);
-    expect(container.querySelectorAll('.efab__mark > *')).toHaveLength(3);
-    expect(container.querySelectorAll('.efab__mark > circle')).toHaveLength(3);
+    const quads = container.querySelectorAll('polygon').length;
+    expect(quads).toBeGreaterThanOrEqual(3);
+    expect(quads).toBeLessThan(150);
   });
 });
 

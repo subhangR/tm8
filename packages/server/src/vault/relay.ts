@@ -241,7 +241,7 @@ export function createVaultRelay(options: VaultRelayOptions): VaultRelay {
  */
 function admit(identity: RequestIdentity): void {
   if (identity.kind !== 'bearer' || !identity.identityId) {
-    throw new CollabError('unauthenticated', 'vault: sign in to sadhan first');
+    throw new CollabError('unauthenticated', 'vault: sign in to tm8 first');
   }
   const kind = identity.authKind;
   if (kind !== 'browser' && kind !== 'cli' && kind !== 'agent' && kind !== 'agent_runtime') {

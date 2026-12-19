@@ -120,13 +120,13 @@ const PROFILES = ['shell', 'desktop', 'browser', 'android', 'ios', 'dind', 'cust
 const ISOLATION = ['process', 'container', 'gvisor', 'microvm', 'vm'];
 
 const DOORS: readonly { name: string; path: string; note: ReactNode }[] = [
-  { name: 'Run', path: 'sadhan container run', note: 'One command, its output back. The argv after -- is never parsed by the CLI.' },
-  { name: 'Terminal', path: 'sadhan container terminal', note: 'A PTY in the image’s login shell, opened as a work session you attach to.' },
-  { name: 'Screen', path: 'sadhan container attach', note: 'A fresh grant for screen, browser, adb or docker, to view or to drive.' },
-  { name: 'Computer', path: 'sadhan container computer', note: 'One click, key or scroll, and a screenshot back. Same words for desktop, browser and android.' },
-  { name: 'Browser', path: 'sadhan container browser', note: 'A CDP endpoint for a browser machine, or goto and text in one line.' },
-  { name: 'Ports', path: 'sadhan container expose', note: 'A port published through the node, shared with nobody, the Space, or a link.' },
-  { name: 'Files', path: 'sadhan container cp', note: 'A tar stream in or out. The ctr: prefix says which side is the machine.' },
+  { name: 'Run', path: 'tm8 container run', note: 'One command, its output back. The argv after -- is never parsed by the CLI.' },
+  { name: 'Terminal', path: 'tm8 container terminal', note: 'A PTY in the image’s login shell, opened as a work session you attach to.' },
+  { name: 'Screen', path: 'tm8 container attach', note: 'A fresh grant for screen, browser, adb or docker, to view or to drive.' },
+  { name: 'Computer', path: 'tm8 container computer', note: 'One click, key or scroll, and a screenshot back. Same words for desktop, browser and android.' },
+  { name: 'Browser', path: 'tm8 container browser', note: 'A CDP endpoint for a browser machine, or goto and text in one line.' },
+  { name: 'Ports', path: 'tm8 container expose', note: 'A port published through the node, shared with nobody, the Space, or a link.' },
+  { name: 'Files', path: 'tm8 container cp', note: 'A tar stream in or out. The ctr: prefix says which side is the machine.' },
 ];
 
 /** THE MACHINE AND ITS DOORS — the signature moment. */
@@ -215,8 +215,8 @@ export const CONTAINER_HELP: KindHelpModule = {
         title: 'Created by its own verb, and started by default',
         body: (
           <p>
-            <code>sadhan container create</code> takes a profile and is the only way to make one. A generic{' '}
-            <code>sadhan entity create</code> is refused, because a machine without a provider behind it would be a
+            <code>tm8 container create</code> takes a profile and is the only way to make one. A generic{' '}
+            <code>tm8 entity create</code> is refused, because a machine without a provider behind it would be a
             record of nothing. Creation starts the machine unless you pass <code>--no-start</code>. CPU, memory and
             mounts are fixed at birth, so a machine that needs different hardware is a new machine. <code>--env</code>{' '}
             refuses keys that look like credentials, and a mount&rsquo;s host path is never shown back.
@@ -252,7 +252,7 @@ export const CONTAINER_HELP: KindHelpModule = {
         title: 'Destroyed on purpose, or kept as a template',
         body: (
           <p>
-            <code>sadhan container destroy</code> takes the version you last read, and that version is the deliberate
+            <code>tm8 container destroy</code> takes the version you last read, and that version is the deliberate
             act. <code>--force</code> changes how the machine stops, never who may stop it. Before that, a machine
             worth keeping can be snapshotted into a template that others are forked and pooled from. The fork remembers
             where it came from through a <code>snapshot_of</code> edge.
@@ -284,50 +284,50 @@ export const CONTAINER_HELP: KindHelpModule = {
         title: 'Ask the node, then make a machine',
         narrative: (
           <p>
-            <code>sadhan container providers</code> reports what this node can actually run. Its probe verdict comes
+            <code>tm8 container providers</code> reports what this node can actually run. Its probe verdict comes
             from really creating and destroying a container, not from finding a binary on the PATH. Then{' '}
-            <code>sadhan container create</code> with a profile. Network is a preset, open, balanced or locked, plus an
-            allowlist, and <code>sadhan container policy</code> changes it later.
+            <code>tm8 container create</code> with a profile. Network is a preset, open, balanced or locked, plus an
+            allowlist, and <code>tm8 container policy</code> changes it later.
           </p>
         ),
         commands: ['container providers', 'container create', 'container policy'],
         demo: [
           '# what can this node run?',
-          'sadhan container providers',
+          'tm8 container providers',
           '# a browser that may only reach one host',
-          'sadhan container create browser --network locked --allow <hostname>',
+          'tm8 container create browser --network locked --allow <hostname>',
         ],
       },
       {
         title: 'Work inside it',
         narrative: (
           <p>
-            <code>sadhan container run</code> is one command with its output returned. Output past 64 KiB is cut from
-            the recorded result, and the whole of it stays in <code>sadhan container logs</code> for 24 hours. For a
-            conversation with the shell, <code>sadhan container terminal</code> opens a PTY as a work session. Files move
-            with <code>sadhan container cp</code>.
+            <code>tm8 container run</code> is one command with its output returned. Output past 64 KiB is cut from
+            the recorded result, and the whole of it stays in <code>tm8 container logs</code> for 24 hours. For a
+            conversation with the shell, <code>tm8 container terminal</code> opens a PTY as a work session. Files move
+            with <code>tm8 container cp</code>.
           </p>
         ),
         commands: ['container run', 'container logs', 'container terminal', 'container cp'],
         demo: [
-          'sadhan container run <container-id> -- ls -la /workspace',
+          'tm8 container run <container-id> -- ls -la /workspace',
           '# the full output of a long run',
-          'sadhan container logs <container-id> --tail 200',
+          'tm8 container logs <container-id> --tail 200',
         ],
       },
       {
         title: 'Drive its screen',
         narrative: (
           <p>
-            <code>sadhan container computer</code> performs one action and returns a screenshot. Coordinates are in the
+            <code>tm8 container computer</code> performs one action and returns a screenshot. Coordinates are in the
             pixels of the last screenshot, and the node keeps the mapping. Pass <code>--keep</code> to store the
             screenshot on the container as an artifact revision, which is the record a reviewer reads later.
           </p>
         ),
         commands: ['container computer', 'container screenshot', 'container browser', 'container attach'],
         demo: [
-          'sadhan container screenshot <container-id>',
-          'sadhan container computer <container-id> click --x <n> --y <n>',
+          'tm8 container screenshot <container-id>',
+          'tm8 container computer <container-id> click --x <n> --y <n>',
         ],
       },
       {
@@ -335,9 +335,9 @@ export const CONTAINER_HELP: KindHelpModule = {
         narrative: (
           <p>
             Pause is refused by a provider that cannot pause, rather than faked with a stop.{' '}
-            <code>sadhan container snapshot</code> captures the disk, and <code>--make-template</code> turns it into a
-            base. <code>sadhan container fork</code> needs no version because it only reads the source.{' '}
-            <code>sadhan container pool</code> keeps up to eight machines warm from a template.
+            <code>tm8 container snapshot</code> captures the disk, and <code>--make-template</code> turns it into a
+            base. <code>tm8 container fork</code> needs no version because it only reads the source.{' '}
+            <code>tm8 container pool</code> keeps up to eight machines warm from a template.
           </p>
         ),
         commands: [

@@ -22,7 +22,7 @@ const SIGN_IN: Record<NonNullable<McpRegistryResolveResult['signIn']>, string> =
   key: 'Needs an API key. You add it after the server is in this Space.',
   oauth: 'Signs in with the provider’s own sign-in page.',
   none: 'Needs no sign-in.',
-  unknown: 'sadhan could not tell whether it needs a sign-in. Add it and test the connection.',
+  unknown: 'tm8 could not tell whether it needs a sign-in. Add it and test the connection.',
 };
 
 /** What will actually run or be called, exactly as it will be stored. */
@@ -32,7 +32,7 @@ function target(definition: McpServerDefinition): string {
 
 /**
  * Phase 4: servers from the official MCP Registry, searched live through
- * sadhan. Nothing here is curated by sadhan, so the review step shows exactly
+ * tm8. Nothing here is curated by tm8, so the review step shows exactly
  * what will be called or run before an admin adds it.
  */
 export function RegistrySearch({ port, servers, admin, busy, run, onAdded, onOpen }: {
@@ -112,7 +112,7 @@ export function RegistrySearch({ port, servers, admin, busy, run, onAdded, onOpe
   return <section className="connect-registry" aria-labelledby="connect-registry-title">
     <div className="connect-apps__heading">
       <h4 id="connect-registry-title">From the MCP Registry</h4>
-      <span>Community servers. sadhan has not reviewed them.</span>
+      <span>Community servers. tm8 has not reviewed them.</span>
     </div>
     <form className="connect-registry__search" role="search" onSubmit={submit}>
       <label className="connect-apps__search"><span aria-hidden="true">⌕</span><span className="mcp-sr">Search the MCP Registry</span>
@@ -145,7 +145,7 @@ export function RegistrySearch({ port, servers, admin, busy, run, onAdded, onOpe
       <header className="mcp-drawer__head"><div><h3>{review.title}</h3><p>{publisherLabel(review)} · v{review.version}</p></div>
         <button type="button" onClick={() => setReview(null)} aria-label="Close review">×</button></header>
       {review.description && <p>{review.description}</p>}
-      {!definition && <p role="alert" className="mcp-banner mcp-banner--warn">Can’t add: {review.refusal ?? 'sadhan cannot run this server.'}</p>}
+      {!definition && <p role="alert" className="mcp-banner mcp-banner--warn">Can’t add: {review.refusal ?? 'tm8 cannot run this server.'}</p>}
       {definition && <>
         <section className="mcp-drawer__group"><h4>{stdio ? 'Runs on this machine' : 'Calls'}</h4>
           <pre className="connect-registry__target"><code>{target(definition)}</code></pre>
@@ -157,7 +157,7 @@ export function RegistrySearch({ port, servers, admin, busy, run, onAdded, onOpe
           <input value={name} maxLength={80} onChange={event => setName(event.target.value)} aria-invalid={!!nameProblem} aria-describedby={nameProblem ? 'connect-registry-name-problem' : undefined} />
         </label>{nameProblem && <p id="connect-registry-name-problem" className="mcp-note" role="alert">{nameProblem}</p>}</section>
         {stdio && <label className="connect-registry__trust"><input type="checkbox" checked={trusted} onChange={event => setTrusted(event.target.checked)} />
-          I trust this package. It runs on this machine with sadhan’s access.</label>}
+          I trust this package. It runs on this machine with tm8’s access.</label>}
       </>}
       <div className="mcp-actions">
         {definition && <button type="button" className="mcp-btn--primary" disabled={!canAdd} onClick={add}>Add to Space</button>}

@@ -265,7 +265,7 @@ describe('http: error mapping — the server owns the code', () => {
     const http = createHttpClient({ fetch: f.fetch });
     const err = await http.call('identity.get').catch((e: unknown) => e) as CollabError;
     expect(err.code).toBe('upstream_unavailable');
-    expect(err.message).toBe('sadhan returned HTTP 500');
+    expect(err.message).toBe('tm8 returned HTTP 500');
     expect(err.details).toMatchObject({ httpStatus: 500 });
   });
 });

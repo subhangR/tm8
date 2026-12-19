@@ -219,8 +219,8 @@ export function LinkedIdentitiesSection({
     >
       <div className="set-links">
         <p className="set-links__lede">
-          Accounts on the networks sadhan bridges — a WhatsApp number, a Slack account — that count as you. When a
-          linked account writes in a conversation bridged to sadhan, the message is yours, in your name, in every space
+          Accounts on the networks tm8 bridges — a WhatsApp number, a Slack account — that count as you. When a
+          linked account writes in a conversation bridged to tm8, the message is yours, in your name, in every space
           you are in. Linking grants nothing you do not already have.
         </p>
 
@@ -232,7 +232,7 @@ export function LinkedIdentitiesSection({
                 Slack's word for a conversation happens to be one. */}
             <span className="set-links__code-how">
               {code.provider === 'slack'
-                ? <>Send this in Slack, in any channel sadhan is bridged to:</>
+                ? <>Send this in Slack, in any channel tm8 is bridged to:</>
                 : <>Send this from your phone, in any {PROVIDER_LABEL[code.provider]} group connected to tm8:</>}
             </span>
             <div className="set-links__code-row">

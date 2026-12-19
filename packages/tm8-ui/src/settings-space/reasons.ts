@@ -35,7 +35,7 @@ export const MENU_SAVE_UNAVAILABLE = reason(
 );
 
 export const MENU_SAVE_VERSION_LOCKED = reason(
-  'read-only — this menu was edited by a newer sadhan',
+  'read-only — this menu was edited by a newer tm8',
   'update this node to edit',
 );
 

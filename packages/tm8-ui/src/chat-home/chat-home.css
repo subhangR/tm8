@@ -251,6 +251,14 @@
   text-align: left;
 }
 
+/* The welcome mark sizes `kit/RibbonMark` (design box 560x700, so the width
+   follows the height at that ratio) and draws nothing else. */
+.tch-welcome__mark {
+  height: 46px;
+  width: calc(46px * 560 / 700);
+  margin-bottom: var(--pn-space-3);
+  color: var(--pn-brand);
+}
 
 .tch-welcome h1 {
   margin: 0;
@@ -2014,6 +2022,12 @@ button.tch-entity-chip:hover {
   padding-inline: var(--pn-space-4);
 }
 
+.cv2-root[data-shell='mobile'] .tch-welcome__mark {
+  height: 58px;
+  width: calc(58px * 560 / 700);
+  margin-bottom: var(--pn-space-4);
+}
+
 /* Mockup §1a: h1 22/28, caption 14. */
 .cv2-root[data-shell='mobile'] .tch-welcome h1 {
   font-size: var(--pn-fs-h2);
@@ -2036,6 +2050,9 @@ button.tch-entity-chip:hover {
 /* `RibbonMark` draws itself with an inline `display: block`, which beats any
    stylesheet rule but an important one: without it the mark stayed at 58px
    with the keyboard up (capture-keyboard-geometry, once its frame matched). */
+.cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome__mark {
+  display: none !important;
+}
 .cv2-root[data-shell='mobile'] .mobile-frame[data-keyboard='up'] .tch-welcome h1 {
   font-size: 17px;
   line-height: 22px;

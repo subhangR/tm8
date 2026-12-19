@@ -69,7 +69,7 @@ function LaneMap() {
       </div>
       <p className="ehs-note">
         Each session that asks for a worktree gets its own checkout on its own <code>tm8/</code> branch, cut from the
-        default branch. <code>sadhan project contention</code> reports where active lanes have touched the same paths,
+        default branch. <code>tm8 project contention</code> reports where active lanes have touched the same paths,
         before anyone tries to merge.
       </p>
     </SignatureStage>
@@ -103,7 +103,7 @@ export const PROJECT_HELP: KindHelpModule = {
           <p>
             The node keeps a record for the folder, with its path, its trust and its repository URL. The Space keeps
             its own project entity over that folder, with its own name and no path. Renaming the folder does not
-            rename the project. <code>sadhan project link</code> returns both ids, and they are never interchangeable.
+            rename the project. <code>tm8 project link</code> returns both ids, and they are never interchangeable.
             That is also why editing, deleting or moving a project from the Space is refused by design. The folder is
             managed on the node, and the Space can only let go of it.
           </p>
@@ -141,7 +141,7 @@ export const PROJECT_HELP: KindHelpModule = {
             <p>
               A project is where parallel work happens. Every session launched with a worktree gets its own isolated
               checkout of the project, so ten agents can change one repository at once without sharing a working
-              tree. The project remembers who did what. <code>sadhan project blame</code> and{' '}
+              tree. The project remembers who did what. <code>tm8 project blame</code> and{' '}
               <code>file-history</code> join each commit to the session that produced it, and they say plainly when
               no session was recorded.
             </p>
@@ -172,27 +172,27 @@ export const PROJECT_HELP: KindHelpModule = {
         title: 'Which projects does this Space have?',
         narrative: (
           <p>
-            <code>sadhan project space-list</code> lists the Space&rsquo;s own project entities, each over a folder
-            granted to it, and never prints a path. Use <code>sadhan entity context</code> on one to see the sessions,
+            <code>tm8 project space-list</code> lists the Space&rsquo;s own project entities, each over a folder
+            granted to it, and never prints a path. Use <code>tm8 entity context</code> on one to see the sessions,
             tasks and pull requests attached to it.
           </p>
         ),
         commands: ['project space-list', 'entity context'],
-        demo: ['sadhan project space-list', 'sadhan entity context <project-id>'],
+        demo: ['tm8 project space-list', 'tm8 entity context <project-id>'],
       },
       {
         title: 'Bring a folder in (node admins)',
         narrative: (
           <p>
             A node admin registers the folder, optionally granting it to a Space in the same call. The Space&rsquo;s
-            owner or admin then names the Space&rsquo;s project on it. <code>sadhan project folders</code> is the one view
+            owner or admin then names the Space&rsquo;s project on it. <code>tm8 project folders</code> is the one view
             that shows every folder with its Space, and only node admins can run it.
           </p>
         ),
         commands: ['project folders', 'project folder-add', 'project add', 'project link', 'project unlink'],
         demo: [
-          'sadhan project folder-add billing --working-dir /srv/repos/billing --grant-space <space-id> --trust trusted',
-          'sadhan project add <folder-id> --name "Billing"',
+          'tm8 project folder-add billing --working-dir /srv/repos/billing --grant-space <space-id> --trust trusted',
+          'tm8 project add <folder-id> --name "Billing"',
         ],
       },
       {
@@ -207,8 +207,8 @@ export const PROJECT_HELP: KindHelpModule = {
         ),
         commands: ['project branches', 'project file-history', 'project blame'],
         demo: [
-          'sadhan project branches <project-resource-id> --stale-after-days 14',
-          'sadhan project blame <project-resource-id> src/invoice.ts --max-lines 80',
+          'tm8 project branches <project-resource-id> --stale-after-days 14',
+          'tm8 project blame <project-resource-id> src/invoice.ts --max-lines 80',
         ],
       },
       {
@@ -216,15 +216,15 @@ export const PROJECT_HELP: KindHelpModule = {
         narrative: (
           <p>
             Every worktree lane in the Space is listed with its branch, status and base commit. Before two lanes
-            collide at merge time, <code>sadhan project contention</code> intersects the files each active lane has
+            collide at merge time, <code>tm8 project contention</code> intersects the files each active lane has
             touched and names the overlapping pairs. A lane it could not read is listed as skipped, never silently
             dropped.
           </p>
         ),
         commands: ['worktree list', 'project contention', 'session spawn'],
         demo: [
-          'sadhan worktree list --space <space-id> --status active',
-          'sadhan project contention <project-resource-id>',
+          'tm8 worktree list --space <space-id> --status active',
+          'tm8 project contention <project-resource-id>',
         ],
       },
     ],
@@ -241,7 +241,7 @@ export const PROJECT_HELP: KindHelpModule = {
     ),
     notes: {
       in_project:
-        'Space-local association to this project. Sessions and tasks carry it for the work, and pull requests and commits for attribution, which sadhan project association correct can fix.',
+        'Space-local association to this project. Sessions and tasks carry it for the work, and pull requests and commits for attribution, which tm8 project association correct can fix.',
       mounts: 'A container that bind-mounts the project folder. An untrusted project needs explicit confirmation first.',
     },
     spotlight: ['work_session', 'task', 'pull_request', 'commit'],

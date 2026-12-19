@@ -559,7 +559,7 @@ describe('W3: error states', () => {
     setDefaultFormsPort(null);
     const f = FORM_FIXTURE_FORMS.find((x) => x.id === FORM_FIXTURE_IDS.migration)!;
     render(<QuestionnaireBlock detail={{ id: f.id, title: f.title, version: f.version, content: { kind: 'form', ...f.content } } as never} />);
-    expect((await screen.findByTestId('questionnaire-error')).textContent).toMatch(/need a connection to a sadhan node/);
+    expect((await screen.findByTestId('questionnaire-error')).textContent).toMatch(/need a connection to a tm8 node/);
     expect(screen.queryByText('Loading…')).toBeNull();
   });
 

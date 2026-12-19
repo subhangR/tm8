@@ -355,7 +355,7 @@ describe('§7.3 item 11: /tasks and /docs read the provenance edges (ac3)', () =
     expect(tasks!.text).toContain('Fix the login timeout on mobile');
     expect(tasks!.text).toContain('Add retries to the upload client');
     expect(tasks!.text.split('\n')).toHaveLength(9);
-    expect(tasks!.text).toMatch(/… and \d+ more in sadhan$/);
+    expect(tasks!.text).toMatch(/… and \d+ more in tm8$/);
 
     // A doc a worker made: it carries the edge (B1b-3's recorder), so it is listed.
     const docId = randomUUID(), folder = randomUUID();
@@ -373,7 +373,7 @@ describe('§7.3 item 11: /tasks and /docs read the provenance edges (ac3)', () =
     const { reply: after } = await command('rahul', '/docs');
     expect(after!.text).toBe('1 Release notes draft');
     const { reply: open } = await command('rahul', '/docs #1');
-    expect(open!.text).toMatch(/^Release notes draft — open it in sadhan/);
+    expect(open!.text).toMatch(/^Release notes draft — open it in tm8/);
   });
 });
 
@@ -585,7 +585,7 @@ describe('§4.6 confirms: YES quoting the notice, same sender, once', () => {
     const text = (await command('rahul', `/result ${handle}`)).reply!.text.split('\n');
     expect(text[0]).toMatch(new RegExp(`\\(${handle}\\):$`));
     expect(text.slice(1, 3)).toEqual(['line 1', 'line 2']);
-    expect(text.at(-1)).toBe('… more in sadhan');
+    expect(text.at(-1)).toBe('… more in tm8');
     expect(text.length).toBeLessThanOrEqual(10);
     // whoMayTrigger 'linked': a guest is not a reader here.
     expect((await command('guest', `/result ${handle}`)).reply!.text).toMatch(/^link your number first/);
@@ -636,7 +636,7 @@ describe('§4.6 confirms: YES quoting the notice, same sender, once', () => {
       'select body from public.bridge_command_guest_result($1, $2) as body', [bridgeId, session]))[0]!.body.split('\n')[0]).toBe('line 1');
     await new Promise(resolve => setTimeout(resolve, 5));
     await report('done. token: ghp_' + 'a'.repeat(36));
-    expect((await command('rahul', `/result ${handle}`)).reply!.text).toMatch(/looks like it holds a secret — read it in sadhan$/);
+    expect((await command('rahul', `/result ${handle}`)).reply!.text).toMatch(/looks like it holds a secret — read it in tm8$/);
   });
 
   it('B1b-6 /tell: directs the message to a live worker (origin /tell, answerer); unknown handles are answered', async () => {
@@ -737,7 +737,7 @@ describe('/remember (Bridges R, 416: D29, D61)', () => {
   it('from a linked member: one proposal, never a memory, one inbox item; a re-run adds none', async () => {
     const before = await memories();
     const { messageId, reply } = await command('rahul', '/remember deploy windows are Tue/Thu\n14:00-16:00 IST');
-    expect(reply!.text).toMatch(/^memory proposed — a linked member of this group accepts it in sadhan/);
+    expect(reply!.text).toMatch(/^memory proposed — a linked member of this group accepts it in tm8/);
     expect(await proposals(messageId)).toEqual([{ status: 'pending', statement: 'deploy windows are Tue/Thu\n14:00-16:00 IST',
       proposed_by: people.rahul.member, proposer_trust: 'linked', memory_id: null }]);
     expect(await memories()).toBe(before);
@@ -801,7 +801,7 @@ describe('the rest of the slice', () => {
     // The number is rahul's proof: maya's code does not take it, and is burned
     // because the whole group has now read it.
     const mayaCode = await mint(people.maya.identity);
-    expect(await from(newPhone, `/link ${mayaCode}`)).toMatch(/linked to another sadhan account.*used up now/);
+    expect(await from(newPhone, `/link ${mayaCode}`)).toMatch(/linked to another tm8 account.*used up now/);
     expect(await from('919000000073@s.whatsapp.net', `/link ${mayaCode}`)).toMatch(/already used/);
     await expect(db.rpc(memberClaims(people.owner.identity), 'bridge_command_link_redeem', [bridgeId, newPhone, mayaCode]))
       .rejects.toMatchObject({ code: 'forbidden' });
@@ -825,7 +825,7 @@ describe('the rest of the slice', () => {
   });
   it('/who and /bridge describe the group', async () => {
     expect((await command('guest', '/bridge')).reply!.text).toMatch(/^Infra → Infra main \(chat\) · (live|muted until .*)\nanswers: messages that mention tm8, from linked members\ncrosses back: replies to this group$/);
-    expect((await command('rahul', '/who')).reply!.text).toMatch(/^chat: Infra main \(sadhan\)\n/);
+    expect((await command('rahul', '/who')).reply!.text).toMatch(/^chat: Infra main \(tm8\)\n/);
     expect((await command('rahul', '/mute 1h')).reply!.text).toMatch(/needs a space admin/);
   });
   it('/mute twice is one mute (ac4)', async () => {
@@ -897,8 +897,8 @@ describe('/new (R11, 425): the bridge starts its own session and moves to it', (
   it('a guest may not; a bare /new or /new chat on a chat bridge says where a chat is started', async () => {
     const before = spawns.length;
     expect((await command('guest', '/new session')).reply!.text).toMatch(/link your number first/);
-    expect((await command('rahul', '/new')).reply!.text).toMatch(/new chat is started in sadhan/);
-    expect((await command('rahul', '/new chat')).reply!.text).toMatch(/new chat is started in sadhan/);
+    expect((await command('rahul', '/new')).reply!.text).toMatch(/new chat is started in tm8/);
+    expect((await command('rahul', '/new chat')).reply!.text).toMatch(/new chat is started in tm8/);
     expect((await command('rahul', '/new everything')).reply!.text).toBe('usage: /new, or /new session');
     expect(spawns.length).toBe(before);
     expect((await target()).target_id).toBe(chat);
@@ -945,7 +945,7 @@ describe('/split and /invite (426): the bridge makes and fills groups on its num
     for (const body of ['/split Crew with Maya', '/invite +919000000077']) {
       const text = (await command('guest', body)).reply!.text;
       expect(text).toMatch(/^\/(split|invite) is for linked members of this group, and your number isn't linked yet/);
-      expect(text).toMatch(/send \/link TM8-XXXXXX here, or ask a space admin in sadhan to link your number/);
+      expect(text).toMatch(/send \/link TM8-XXXXXX here, or ask a space admin in tm8 to link your number/);
     }
     expect(groupCalls.length).toBe(before);
   });

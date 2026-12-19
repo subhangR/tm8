@@ -232,7 +232,7 @@ export function AccountMenu({
                 type="button"
                 className="auth-menu__row auth-menu__row--live"
                 data-testid="open-prompts"
-                title="System prompts — everything sadhan says to an agent"
+                title="System prompts — everything tm8 says to an agent"
                 onClick={() => {
                   close();
                   onOpenPrompts();

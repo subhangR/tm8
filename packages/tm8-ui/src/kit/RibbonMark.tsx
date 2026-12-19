@@ -164,7 +164,7 @@ const smoothstep = (e0: number, e1: number, x: number) => {
 /* -- finish ----------------------------------------------------------------
    HOW THE BAND IS COLOURED, separate from how it is lit. `ink` is the design
    source's own: one base colour walked toward black and white by `shade`.
-   `eclipse` is the sadhan mark's monochrome finish (task 01a14b96 — Subhang
+   `eclipse` is the tm8 mark's monochrome finish (task 01a14b96 — Subhang
    picked "Eclipse × Moon phase" from the variants artifact 01a14b99):
 
    - ECLIPSE. The band is split between two poles, black and white, by a

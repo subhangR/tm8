@@ -33,7 +33,7 @@ describe('failureCause', () => {
   it('points a local server that exited at the command to run by hand', () => {
     expect(failureCause('exited with code 1', stdio)).toEqual([
       'The command exited with code 1.',
-      'Run “npx -y @acme/mcp” in a terminal on the server to see its error output; sadhan hides it because it can contain the key.',
+      'Run “npx -y @acme/mcp” in a terminal on the server to see its error output; tm8 hides it because it can contain the key.',
     ]);
   });
 

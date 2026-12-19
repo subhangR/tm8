@@ -100,7 +100,7 @@ const MATCH = { ignoreVary: true };
 
 /** Paths that are cacheable static build output. Everything else falls through. */
 const STATIC_PREFIXES = ['/assets/', '/fonts/', '/icons/'];
-const STATIC_FILES = ['/favicon.ico', '/sadhan.svg', '/manifest.webmanifest'];
+const STATIC_FILES = ['/favicon.ico', '/tm8-mark.png', '/tm8-mark.svg', '/manifest.webmanifest'];
 
 /**
  * The guard for the ruling at the top of this file.

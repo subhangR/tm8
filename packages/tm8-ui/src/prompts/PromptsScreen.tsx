@@ -119,14 +119,14 @@ export function PromptsScreen(props: PromptsScreenProps) {
           <p className="pr-head__sub">
             {mode === 'prompts' ? (
               <>
-                Every prompt sadhan sends an agent, read from the composers themselves.{' '}
+                Every prompt tm8 sends an agent, read from the composers themselves.{' '}
                 <strong>{stats.total}</strong> entries · <strong>{stats.live}</strong> live ·{' '}
                 <strong>{stats.unwired}</strong> not wired · <strong>{stats.reference}</strong>{' '}
                 stored elsewhere
               </>
             ) : (
               <>
-                Every operation <code>sadhan help</code> can describe — the surface an agent
+                Every operation <code>tm8 help</code> can describe — the surface an agent
                 discovers instead of memorising. <strong>{DISCOVERY.length}</strong> operations
                 across <strong>{NOUNS.length}</strong> nouns
               </>
@@ -248,7 +248,7 @@ export function PromptsScreen(props: PromptsScreenProps) {
           ))}
           {visible.length === 0 ? (
             <li className="pr-list__empty">
-              No prompt matches “{query.trim()}”. The catalog covers what sadhan itself composes —
+              No prompt matches “{query.trim()}”. The catalog covers what tm8 itself composes —
               task and message bodies are authored content and live on their own entities.
             </li>
           ) : null}

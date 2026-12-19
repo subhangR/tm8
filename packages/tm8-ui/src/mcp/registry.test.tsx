@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Phase 4: the MCP Registry under Browse apps, and the update banner in the
- * drawer. The registry is not curated by sadhan, so what matters is that an
- * admin sees exactly what will run before adding it, that a server sadhan
+ * drawer. The registry is not curated by tm8, so what matters is that an
+ * admin sees exactly what will run before adding it, that a server tm8
  * cannot run says why, and that an update never changes the sign-in in place.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';

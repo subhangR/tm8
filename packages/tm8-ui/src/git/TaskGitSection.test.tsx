@@ -43,16 +43,16 @@ describe('tracked artifacts', () => {
     const commits = screen.getByTestId('task-git-commits');
     expect(commits.textContent).toContain('9b1c2d3e4f');
     expect(commits.textContent).toContain('A0 foundation');
-    expect(commits.textContent).toContain('forge · sadhan UI kit');
+    expect(commits.textContent).toContain('forge · tm8 UI kit');
     // The distinct worked-by trail names the session once.
-    expect(screen.getByTestId('task-git-sessions').textContent).toContain('forge · sadhan UI kit');
+    expect(screen.getByTestId('task-git-sessions').textContent).toContain('forge · tm8 UI kit');
   });
 
   it('click-through opens the owning session', async () => {
     const opened: string[] = [];
     mount({ onOpen: (id) => opened.push(id) });
     await screen.findByTestId('task-git-commits');
-    fireEvent.click(screen.getByTitle('produced by forge · sadhan UI kit'));
+    fireEvent.click(screen.getByTitle('produced by forge · tm8 UI kit'));
     expect(opened).toContain('019f0000-0000-7000-8000-000000000031');
   });
 

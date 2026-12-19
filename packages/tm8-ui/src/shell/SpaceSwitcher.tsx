@@ -208,7 +208,7 @@ export function SpaceSwitcher(props: SpaceSwitcherProps) {
               type="button"
               className="shell-switcher__add"
               aria-disabled={props.onAddServer ? undefined : 'true'}
-              title={props.onAddServer ? 'Connect another sadhan server' : props.addServerReason ?? SWITCHER_ADD_SERVER_REASON}
+              title={props.onAddServer ? 'Connect another tm8 server' : props.addServerReason ?? SWITCHER_ADD_SERVER_REASON}
               onClick={
                 props.onAddServer
                   ? () => {

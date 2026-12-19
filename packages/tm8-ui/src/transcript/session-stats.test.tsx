@@ -246,7 +246,7 @@ describe('unavailable says WHICH kind of unavailable', () => {
   // A single "no data" banner throws that away.
   const REASONS = [
     ['no_native_session_id', /cannot be identified/i],
-    ['unsupported_agent_tool', /no transcript sadhan can read/i],
+    ['unsupported_agent_tool', /no transcript tm8 can read/i],
     ['no_transcript_file', /no transcript file exists/i],
     ['unreadable', /could not be read/i],
   ] as const;

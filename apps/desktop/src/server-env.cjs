@@ -41,7 +41,7 @@ function withoutPackageManagerBins(pathValue) {
  * The launching shell's environment, minus every `TM8_*` variable except the
  * connector OAuth clients.
  *
- * Started from a terminal inside a sadhan agent lane, the shell inherits that
+ * Started from a terminal inside a tm8 agent lane, the shell inherits that
  * lane's `TM8_AGENT_TOKEN`, `TM8_SESSION_ID`, `TM8_BASE_URL`, … and the server
  * hands its own env to every agent it spawns — so without this, desktop agents
  * would authenticate as, and report to, a session on a different server. This

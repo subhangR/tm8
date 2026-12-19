@@ -52,7 +52,7 @@ function IndexCard() {
         <>
           <dt className="eh-eyebrow">Load pointer · only now does the body arrive</dt>
           <dd style={VALUE}>
-            <code>sadhan entity context &lt;doc-id&gt;</code>
+            <code>tm8 entity context &lt;doc-id&gt;</code>
           </dd>
         </>
       </Stagger>
@@ -119,7 +119,7 @@ export const DOC_HELP: KindHelpModule = {
           <p>
             Every edit carries the version it was made against. If someone else saved in between, yours is refused with
             a version conflict instead of silently erasing theirs. You re-read, merge, and save again. Nothing is lost
-            to a race, and <code>sadhan entity versions</code> pages the history of what changed.
+            to a race, and <code>tm8 entity versions</code> pages the history of what changed.
           </p>
         ),
       },
@@ -168,9 +168,9 @@ export const DOC_HELP: KindHelpModule = {
         commands: ['entity create', 'entity header set'],
         demo: [
           '# the body and the reason to read it, in one write',
-          'sadhan entity create doc "Rounding policy" --content @body.json --when-to-use "Open when changing rounding"',
+          'tm8 entity create doc "Rounding policy" --content @body.json --when-to-use "Open when changing rounding"',
           '# a sharper line later replaces the whole header',
-          'sadhan entity header set <doc-id> --when-to-use "Open when changing rounding" --summary "Ledger vs invoices"',
+          'tm8 entity header set <doc-id> --when-to-use "Open when changing rounding" --summary "Ledger vs invoices"',
         ],
       },
       {
@@ -185,10 +185,10 @@ export const DOC_HELP: KindHelpModule = {
         commands: ['entity context', 'entity update', 'entity versions'],
         demo: [
           '# version 7 is what you read',
-          'sadhan entity context <doc-id>',
-          'sadhan entity update <doc-id> --expect-version 7 --content @body.json',
+          'tm8 entity context <doc-id>',
+          'tm8 entity update <doc-id> --expect-version 7 --content @body.json',
           '# refused with version_conflict? someone saved first; see what changed',
-          'sadhan entity versions <doc-id> --limit 5',
+          'tm8 entity versions <doc-id> --limit 5',
         ],
       },
       {
@@ -203,9 +203,9 @@ export const DOC_HELP: KindHelpModule = {
         commands: ['entity context', 'entity header set'],
         demo: [
           '# the body moved; the card still says it was written for version 7',
-          'sadhan entity context <doc-id>',
+          'tm8 entity context <doc-id>',
           '# same words, re-saved, now pinned to version 8',
-          'sadhan entity header set <doc-id> --when-to-use "Open when changing rounding" --summary "Ledger vs invoices"',
+          'tm8 entity header set <doc-id> --when-to-use "Open when changing rounding" --summary "Ledger vs invoices"',
         ],
       },
       {

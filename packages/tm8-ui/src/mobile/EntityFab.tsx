@@ -49,8 +49,23 @@ import {
 } from 'react';
 
 import { createPortal } from 'react-dom';
+import { RibbonMark } from '../kit';
 import { useMobileSurface } from './surface';
 import './entity-fab.css';
+
+/**
+ * THE SEGMENT BUDGET FOR THE TRIGGER'S MARK.
+ *
+ * `RibbonMark` rebuilds a z-sorted polygon band through React on every frame, so
+ * the count is a per-mount budget rather than a constant — 150 quads at glyph
+ * size cover a third of a pixel of arc each, which is under the device's own
+ * sampling grid and so cannot be seen, only paid for.
+ *
+ * 60 is the larger of the two budgets the chat surfaces ship (`WAIT_SEGMENTS`;
+ * the 10px send mark takes 44). This mark is bigger than either and still far
+ * under the 150 the design authored for a mark large enough to show them.
+ */
+const TRIGGER_SEGMENTS = 60;
 
 export interface EntityFabItem {
   /** Action ref or tab id. OPAQUE to the FAB — it never interprets this. */
@@ -77,18 +92,29 @@ export interface EntityFabProps {
   /** `'secondary'` stacks this FAB above the primary one — work_session's
       content-surface switch. Default `'primary'`. */
   readonly slot?: 'primary' | 'secondary';
-  /** Trigger face. The default is the more-actions icon. A secondary FAB passes its own. */
+  /** Trigger face. Default: the Möbius mark. A secondary FAB passes its own. */
   readonly face?: ReactNode;
   readonly testId?: string;
 }
 
+/**
+ * The Möbius mark, at trigger size.
+ *
+ * `animated={false}`: this sits on screen for as long as the reader is on the
+ * entity, and a mark that turns for a whole session burns a rAF forever while
+ * asking the eye to track something that never resolves. `RibbonMark`'s own
+ * comment says as much — turning is for a transient wait state.
+ *
+ * The ink is NOT set here. It is `--pn-ribbon-ink` on the button in
+ * `entity-fab.css`, because a brand-inked mark on a brand-FILLED circle is its
+ * own background; see the note there for which token and why the obvious one is
+ * wrong.
+ */
 function TriggerMark() {
   return (
-    <svg className="efab__mark" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
-      <circle cx="5" cy="12" r="2" />
-      <circle cx="12" cy="12" r="2" />
-      <circle cx="19" cy="12" r="2" />
-    </svg>
+    <span className="efab__mark" aria-hidden>
+      <RibbonMark className="efab__ribbon" animated={false} segments={TRIGGER_SEGMENTS} />
+    </span>
   );
 }
 

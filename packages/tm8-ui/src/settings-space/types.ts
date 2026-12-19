@@ -112,7 +112,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
   /* §10.7 / D9 — the tokens an EXTERNAL MCP client (Claude Desktop, Cursor)
      presents on this node's `/mcp` endpoint to act as the viewer. Directly
      after their own logins because it answers the mirror question: those are
-     what sadhan signs in to for you, this is what signs in to sadhan as you. Built
+     what tm8 signs in to for you, this is what signs in to tm8 as you. Built
      in `settings-mcp-tokens/` and injected through `sections`. */
   { id: 'mcp-tokens', label: 'MCP tokens', heading: 'MCP tokens', externallyOwned: true },
   /* Secure Vault (task 01a1fa87): the viewer's own vault items in this space,

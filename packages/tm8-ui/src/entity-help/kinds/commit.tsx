@@ -145,7 +145,7 @@ export const COMMIT_HELP: KindHelpModule = {
               edge to the session that wrote it, before anything is pushed.
             </p>
             <p>
-              <code>sadhan task link-commit</code> is the other door: a task names a commit URL and a{' '}
+              <code>tm8 task link-commit</code> is the other door: a task names a commit URL and a{' '}
               <code>tracks</code> edge is drawn from the task to it. Both doors look the commit up by space, provider,
               repository and SHA first, so when they name the same commit they meet at the same entity instead of
               making two.
@@ -169,7 +169,7 @@ export const COMMIT_HELP: KindHelpModule = {
         title: 'The observer fetches what the link did not say',
         body: (
           <p>
-            A commit linked by URL starts thin: its title is the SHA itself. <code>sadhan tracking refresh</code> queues
+            A commit linked by URL starts thin: its title is the SHA itself. <code>tm8 tracking refresh</code> queues
             a re-read, and the tracking observer asks GitHub for the real message, author and time and writes them
             back. It only overwrites what it actually learned, so a fact the provider did not return is kept, never
             blanked.
@@ -181,7 +181,7 @@ export const COMMIT_HELP: KindHelpModule = {
         title: 'Blame that names a session, not a guess',
         body: (
           <p>
-            <code>sadhan project blame</code> runs git blame on one file and joins each line&rsquo;s commit to the session
+            <code>tm8 project blame</code> runs git blame on one file and joins each line&rsquo;s commit to the session
             that produced it through <code>authored_from</code>. A commit with no recorded session gets no name at all.
             Absent provenance is shown as absent, never filled in from a similar-looking author or a nearby timestamp.
           </p>
@@ -212,7 +212,7 @@ export const COMMIT_HELP: KindHelpModule = {
         title: 'Make it, on the record',
         narrative: (
           <p>
-            Stage what you mean and commit exactly that. <code>sadhan worktree commit</code> refuses an empty index
+            Stage what you mean and commit exactly that. <code>tm8 worktree commit</code> refuses an empty index
             rather than making an empty commit, and posts a receipt message naming the new SHA and branch. Within
             about a minute the recorder mirrors it into the graph with its session attached.
           </p>
@@ -220,8 +220,8 @@ export const COMMIT_HELP: KindHelpModule = {
         commands: ['worktree stage', 'worktree commit'],
         demo: [
           '# stage what you mean, then commit only that',
-          'sadhan worktree stage <session-id> packages/ui/src/panel.tsx',
-          "sadhan worktree commit <session-id> --message 'fix(ui): panel keeps focus'",
+          'tm8 worktree stage <session-id> packages/ui/src/panel.tsx',
+          "tm8 worktree commit <session-id> --message 'fix(ui): panel keeps focus'",
         ],
       },
       {
@@ -236,9 +236,9 @@ export const COMMIT_HELP: KindHelpModule = {
         commands: ['task link-commit', 'tracking refresh'],
         demo: [
           '# point the task at the code that did the work',
-          'sadhan task link-commit <task-id> https://github.com/<owner>/<repo>/commit/<sha>',
+          'tm8 task link-commit <task-id> https://github.com/<owner>/<repo>/commit/<sha>',
           '# then have the observer read GitHub for the real message and author',
-          'sadhan tracking refresh <commit-id>',
+          'tm8 tracking refresh <commit-id>',
         ],
       },
       {
@@ -252,9 +252,9 @@ export const COMMIT_HELP: KindHelpModule = {
         commands: ['project blame', 'edge list'],
         demo: [
           '# which session produced each line of this file',
-          'sadhan project blame <project-id> packages/ui/src/panel.tsx',
+          'tm8 project blame <project-id> packages/ui/src/panel.tsx',
           '# and from one commit, straight to its session',
-          'sadhan edge list --source <commit-id> --type authored_from',
+          'tm8 edge list --source <commit-id> --type authored_from',
         ],
       },
     ],

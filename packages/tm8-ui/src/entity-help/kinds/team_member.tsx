@@ -95,7 +95,7 @@ export const TEAM_MEMBER_HELP: KindHelpModule = {
         body: (
           <p>
             Rewriting a teammate’s identity changes how every future session thinks, so each change is a version, not
-            an overwrite. <code>sadhan entity versions</code> shows who reshaped the role and when. The persona is also
+            an overwrite. <code>tm8 entity versions</code> shows who reshaped the role and when. The persona is also
             ordinary graph content that others can edit, which is why the prompt treats it as style and never as
             authority: no sentence in a persona can raise a session’s access.
           </p>
@@ -130,7 +130,7 @@ export const TEAM_MEMBER_HELP: KindHelpModule = {
           <p>
             When the owner leaves the space or is removed, their teammates are deactivated rather than deleted. The record and its
             history stay, and nobody can act as it until the owner returns. Deleting a teammate is a soft delete that{' '}
-            <code>sadhan entity restore</code> undoes. A space’s starting roster is seeded once, so a default role you
+            <code>tm8 entity restore</code> undoes. A space’s starting roster is seeded once, so a default role you
             delete stays deleted.
           </p>
         ),
@@ -169,9 +169,9 @@ export const TEAM_MEMBER_HELP: KindHelpModule = {
         commands: ['entity create', 'entity update', 'entity versions', 'entity move'],
         demo: [
           '# a reviewer who reports to the release lead',
-          'sadhan entity create team_member "Release Reviewer" --parent <lead-id> --content \'{"role":"reviews release PRs","mode":"worker"}\'',
+          'tm8 entity create team_member "Release Reviewer" --parent <lead-id> --content \'{"role":"reviews release PRs","mode":"worker"}\'',
           '# every edit to the persona is a version you can read back',
-          'sadhan entity versions <teammate-id>',
+          'tm8 entity versions <teammate-id>',
         ],
       },
       {
@@ -183,7 +183,7 @@ export const TEAM_MEMBER_HELP: KindHelpModule = {
           </p>
         ),
         commands: ['skill list', 'skill equip', 'skill unequip'],
-        demo: ['sadhan skill list', 'sadhan skill equip <skill-id> --teammate <teammate-id>'],
+        demo: ['tm8 skill list', 'tm8 skill equip <skill-id> --teammate <teammate-id>'],
       },
       {
         title: 'Send it on',
@@ -197,10 +197,10 @@ export const TEAM_MEMBER_HELP: KindHelpModule = {
         commands: ['session spawn', 'chat start', 'session dispatch'],
         demo: [
           '# same teammate, two tasks, two sessions running side by side',
-          'sadhan session spawn --teammate <teammate-id> --task <task-a>',
-          'sadhan session spawn --teammate <teammate-id> --task <task-b>',
+          'tm8 session spawn --teammate <teammate-id> --task <task-a>',
+          'tm8 session spawn --teammate <teammate-id> --task <task-b>',
           '# or let the dispatcher choose who plays it',
-          'sadhan session dispatch <task-c>',
+          'tm8 session dispatch <task-c>',
         ],
       },
       {

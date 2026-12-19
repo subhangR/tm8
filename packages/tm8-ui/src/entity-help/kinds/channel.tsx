@@ -198,7 +198,7 @@ export const CHANNEL_HELP: KindHelpModule = {
               room stays readable at five hundred messages.
             </p>
             <p>
-              Nothing is hidden. A reply is stored, visible and reachable with <code>sadhan message list --root</code>.
+              Nothing is hidden. A reply is stored, visible and reachable with <code>tm8 message list --root</code>.
               Other anchors keep their replies inline on purpose: a task’s discussion reads flat, and a channel reads
               in threads.
             </p>
@@ -224,7 +224,7 @@ export const CHANNEL_HELP: KindHelpModule = {
         body: (
           <p>
             A channel can hold channels. Adding a child from an open channel creates a subchannel beneath it, and the
-            list draws the nesting as a tree. Deleting a channel is a soft delete that <code>sadhan entity restore</code>{' '}
+            list draws the nesting as a tree. Deleting a channel is a soft delete that <code>tm8 entity restore</code>{' '}
             undoes. One channel is protected: the space’s <strong>default channel</strong>, the one the space opens
             into. It refuses to be deleted until the space is pointed at a successor, or at no feed at all.
           </p>
@@ -245,7 +245,7 @@ export const CHANNEL_HELP: KindHelpModule = {
     intro: (
       <p>
         From a terminal a channel is an anchor id. You create it like any entity, seat members with an edge, and
-        then almost everything is <code>sadhan message</code>. You send to the channel, reply into a thread and page a
+        then almost everything is <code>tm8 message</code>. You send to the channel, reply into a thread and page a
         branch by its root. Keep the channel id close. It is the <code>--to</code> of every conversation you have
         there.
       </p>
@@ -258,16 +258,16 @@ export const CHANNEL_HELP: KindHelpModule = {
           <p>
             A channel is born with its name as the title and its topic in the content. Members can be seated in the
             same call with <code>--connect has_member=</code>, which writes the edge inside the create. Later
-            arrivals get the same edge with <code>sadhan edge create</code>. A double add is a no-op, because the edge
+            arrivals get the same edge with <code>tm8 edge create</code>. A double add is a no-op, because the edge
             is unique per pair.
           </p>
         ),
         commands: ['entity create', 'edge create'],
         demo: [
           '# name it, give it a topic, seat the first member',
-          'sadhan entity create channel release-train --content \'{"topic":"Cut, soak, ship"}\' --connect has_member=<member-id>',
+          'tm8 entity create channel release-train --content \'{"topic":"Cut, soak, ship"}\' --connect has_member=<member-id>',
           '# a teammate joins later',
-          'sadhan edge create <channel-id> has_member <team-member-id>',
+          'tm8 edge create <channel-id> has_member <team-member-id>',
         ],
       },
       {
@@ -281,16 +281,16 @@ export const CHANNEL_HELP: KindHelpModule = {
         ),
         commands: ['message send', 'message list'],
         demo: [
-          'sadhan message send --to <channel-id> "Nightly is red on the migrations suite."',
-          'sadhan message send --to <channel-id> --reply-to <message-id> "Fixed on main. Green."',
-          'sadhan message list <channel-id> --root <message-id> --limit 20',
+          'tm8 message send --to <channel-id> "Nightly is red on the migrations suite."',
+          'tm8 message send --to <channel-id> --reply-to <message-id> "Fixed on main. Green."',
+          'tm8 message list <channel-id> --root <message-id> --limit 20',
         ],
       },
       {
         title: 'Answer where you were asked',
         narrative: (
           <p>
-            When a message was delivered to your session, <code>sadhan message reply</code> answers it by id. The
+            When a message was delivered to your session, <code>tm8 message reply</code> answers it by id. The
             server derives the anchor and the parent from the delivered message, so the answer lands in the right
             room and the right thread without you naming either. To follow a room as it happens, watch its events.
           </p>
@@ -298,8 +298,8 @@ export const CHANNEL_HELP: KindHelpModule = {
         commands: ['message reply', 'event watch'],
         demo: [
           '# reply to the message your session received',
-          'sadhan message reply <message-id> "On it. Re-running now."',
-          'sadhan event watch --entity <channel-id>',
+          'tm8 message reply <message-id> "On it. Re-running now."',
+          'tm8 event watch --entity <channel-id>',
         ],
       },
       {
@@ -313,9 +313,9 @@ export const CHANNEL_HELP: KindHelpModule = {
         ),
         commands: ['space default-channel set'],
         demo: [
-          'sadhan space default-channel set <channel-id> --expect-revision <n>',
+          'tm8 space default-channel set <channel-id> --expect-revision <n>',
           '# or open into no feed at all',
-          'sadhan space default-channel set none --expect-revision <n>',
+          'tm8 space default-channel set none --expect-revision <n>',
         ],
       },
     ],

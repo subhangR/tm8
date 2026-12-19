@@ -109,7 +109,7 @@ export function createBridgeSessionKeeper(o: {
     }
 
     if (!ctx.teammateId) {
-      await notice('the session has stopped and could not be resumed; set a teammate on the bridge in sadhan to start a new one', `stuck:${messageId}`);
+      await notice('the session has stopped and could not be resumed; set a teammate on the bridge in tm8 to start a new one', `stuck:${messageId}`);
       return 'failed';
     }
     try {
@@ -125,7 +125,7 @@ export function createBridgeSessionKeeper(o: {
       return 'replaced';
     } catch (err) {
       o.log?.(`[bridges] ${bridgeId}: could not start a new session: ${(err as Error).message}`);
-      await notice('the session has stopped and a new one could not be started; check the bridge in sadhan', `failed:${messageId}`);
+      await notice('the session has stopped and a new one could not be started; check the bridge in tm8', `failed:${messageId}`);
       return 'failed';
     }
   }

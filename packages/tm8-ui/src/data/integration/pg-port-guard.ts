@@ -27,7 +27,7 @@ export function testPgPort(env: Env): string {
   if (port && (port !== PROD_PG_PORT || env['GITHUB_ACTIONS'] === 'true')) return port;
   throw new TestPgPortRefusal(
     `refusing to run: the test Postgres port is ${port ? `TM8_PG_PORT=${port}` : 'unset (TM8_PG_PORT)'}. ` +
-      `5442 is the PROD cluster on the sadhan host and a test run must name its port explicitly. ` +
+      `5442 is the PROD cluster on the tm8 host and a test run must name its port explicitly. ` +
       `Set TM8_PG_PORT=${TEST_PG_PORT} — the test cluster is on ${TEST_PG_PORT}.`,
   );
 }

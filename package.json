@@ -30,7 +30,7 @@
     "prod:restart": "bash deploy/prod/deploy.sh --restart",
     "prod:rollback": "bash deploy/prod/deploy.sh --rollback",
     "prod:stop": "bash deploy/prod/deploy.sh --stop",
-    "build": "tsc -b packages/browse packages/contract packages/jev packages/prompt packages/server packages/execution packages/cli packages/mcp tools/conformance && chmod +x packages/cli/dist/index.js packages/mcp/dist/cli.js && ln -sf index.js packages/cli/dist/tm8 && ln -sf index.js packages/cli/dist/sadhan",
+    "build": "tsc -b packages/browse packages/contract packages/jev packages/prompt packages/server packages/execution packages/cli packages/mcp tools/conformance && chmod +x packages/cli/dist/index.js packages/mcp/dist/cli.js && ln -sf index.js packages/cli/dist/tm8",
     "typecheck": "bun run typecheck:core && bun run typecheck:ui",
     "typecheck:core": "tsc -b packages/browse packages/contract packages/jev packages/prompt packages/server packages/execution packages/cli packages/mcp tools/conformance",
     "typecheck:ui": "tsc -p packages/tm8-ui/tsconfig.json --noEmit",

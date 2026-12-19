@@ -158,5 +158,5 @@ describe('with no link, off the server\'s machine', () => {
 it('a refused code is never described as a refused password', () => {
   const copy = failureCopy({ kind: 'setup-code-refused' });
   expect(`${copy.lead}${copy.body}`).not.toMatch(/password|handle/i);
-  expect(copy.body).toMatch(/sadhan auth claim --show/);
+  expect(copy.body).toMatch(/tm8 auth claim --show/);
 });

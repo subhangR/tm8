@@ -200,7 +200,7 @@ async function enterWithSpacePassword(
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await client.call<AuthSpaceEnterResult>('auth.space.enter', {
-        body: { spaceId, label: 'sadhan web', ...(spacePassword ? { spacePassword } : {}) },
+        body: { spaceId, label: 'tm8 web', ...(spacePassword ? { spacePassword } : {}) },
       });
     } catch (error) {
       if (!isSpacePasswordRefusal(error) || attempt >= MAX_SPACE_PASSWORD_ATTEMPTS) throw error;

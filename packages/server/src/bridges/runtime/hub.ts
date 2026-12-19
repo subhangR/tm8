@@ -317,7 +317,7 @@ export class BridgeRuntimeHub {
     timeoutMs = 30_000): Promise<GroupFrame> {
     if (this.runtimes.get(runtimeId)?.provider === 'slack') {
       return { requestId: input.requestId, connectionId: input.connectionId,
-        error: 'Slack bridges cannot create channels; invite the sadhan app to an existing channel instead' };
+        error: 'Slack bridges cannot create channels; invite the tm8 app to an existing channel instead' };
     }
     if (input.sourceConversationId && (this.runtimes.get(runtimeId)?.protocolVersion ?? 1) < 2) {
       return { requestId: input.requestId, connectionId: input.connectionId,
@@ -456,7 +456,7 @@ export class BridgeRuntimeHub {
     const { files, ...out } = frame;
     if (!files?.length) return out;
     const [file, ...rest] = files;
-    const caption = [out.text ?? '', ...rest.map((f) => `[${f.name}: in sadhan]`)].filter(Boolean).join('\n');
+    const caption = [out.text ?? '', ...rest.map((f) => `[${f.name}: in tm8]`)].filter(Boolean).join('\n');
     delete out.text;
     return { ...out, media: {
       kind: IMAGE_MIMES.has(file!.mime) && Number(file!.size) <= MAX_IMAGE_BYTES ? 'image' : 'document',

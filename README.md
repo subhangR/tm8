@@ -1,14 +1,14 @@
-# sadhan
+# tm8
 
-sadhan brings projects, tasks, documents, chat and agent sessions into one workspace.
+Unified entity-graph rebuild of Maestro. Phase 1 (v1: the node) — one from-contract build (graph engine + facade) + one transplant (execution), shipping a full local-maestro replacement that is natively a collab space.
 
-Run `bun run build` to build the CLI, then `packages/cli/dist/sadhan help` to explore commands. The `tm8` command remains available for existing scripts. Both use the same configuration. Package names, data directories, environment variables and `tm8://` links remain compatible.
+**Execution bible:** `docs/architecture/09-IMPLEMENTATION-PLAN.md`. Architecture is FINAL (`docs/architecture/00-08`) — implement, do not relitigate. Amendments in `STATE.md` (AM-1: **no Tauri — server + web only**; user-directed 2026-07-25).
 
 **Documentation:** [`docs/README.md`](docs/README.md) is the map — ten sections, each with its own index. Paths changed on 2026-08-02; [`docs/MOVED-PATHS.md`](docs/MOVED-PATHS.md) translates the old ones.
 
-**Which install?** Using sadhan by yourself on a Mac: the **desktop app**. A
+**Which install?** Using tm8 by yourself on a Mac: the **desktop app**. A
 long-running node on Linux, or one other people reach: the **server install**,
-then [`docs/ops/OPERATOR-GUIDE.md`](docs/ops/OPERATOR-GUIDE.md). Hacking on sadhan
+then [`docs/ops/OPERATOR-GUIDE.md`](docs/ops/OPERATOR-GUIDE.md). Hacking on tm8
 itself: the server install's default `dev` slot.
 
 ## Desktop app — one command (macOS, Apple silicon)
@@ -19,9 +19,9 @@ bun run desktop
 ```
 
 That's it. The first run installs dependencies (including Electron), builds the
-server and the UI, downloads a checksum-verified Postgres 18, and opens sadhan in
+server and the UI, downloads a checksum-verified Postgres 18, and opens tm8 in
 its own window. Later runs open in a few seconds; `bun run desktop --no-build`
-skips the rebuild. If sadhan is already open, the command just focuses that
+skips the rebuild. If tm8 is already open, the command just focuses that
 window. Quitting the app stops its server and its Postgres; nothing else on the
 machine is touched.
 
@@ -29,16 +29,15 @@ machine is touched.
   on the first run. No Postgres, Docker or service install.
 - **Its own node:** its own Postgres (socket-only, so it cannot collide with a
   dev cluster on 5442), an ephemeral HTTP port, and its data under
-  `~/Library/Application Support/sadhan`. Upgrades keep using the existing
-  `~/Library/Application Support/tm8` profile.
+  `~/Library/Application Support/tm8`.
 - **Agents** need a logged-in `claude` or `codex` on the machine, or connect an
   Anthropic/OpenAI account from the launch page when you start a session.
 
 `bun run desktop` is the only launcher; the app is `apps/desktop`, a thin
 Electron shell that forks the SAME `packages/server/dist` and serves the SAME
 `packages/tm8-ui/dist` a server install does. Icons (tab favicon, PWA, dock)
-are all cut from the sadhan vector by
-`packages/tm8-ui/scripts/generate-icons.mjs`.
+are all cut from the in-app ribbon mark by
+`packages/tm8-ui/scripts/gen-pwa-icons.py`.
 
 ## Getting started — server install
 
@@ -58,10 +57,10 @@ reports what is installed, migrated and running. Full guide: [`docs/ops/INSTALL.
 
 **Agents need a login to run on.** Two ways, as in the desktop app: the
 machine's own `claude` or `codex` login (the node's credential, the default), or
-an account a member or a space connects under **Settings → Credentials**, which sadhan
+an account a member or a space connects under **Settings → Credentials**, which tm8
 stores encrypted. For the first, the login must belong to the OS user the node runs
 as: on a Linux service that is `tm8`, so `sudo -u tm8 -H claude auth login`. The
-installer warns when it is missing, `sadhan doctor` reports presence AND login, and a
+installer warns when it is missing, `tm8 doctor` reports presence AND login, and a
 spawn on the node's login with none is refused with that command. Install:
 `npm i -g @anthropic-ai/claude-code` then `claude auth login` (or
 `npm i -g @openai/codex` then `codex login`).

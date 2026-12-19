@@ -75,7 +75,7 @@ export function ConversationTab({ view, port }: { view: BridgeView; port: Pick<B
               view={view}
               workspaceUrl={workspaceUrl}
               /* The thread root's Slack ts, so a reply's link opens the THREAD
-                 rather than the channel. `rootMessageId` is a sadhan id, so it is
+                 rather than the channel. `rootMessageId` is a tm8 id, so it is
                  resolved against this page; a root on an older page gives no
                  thread_ts and the link still opens the message. */
               threadRootTs={rootTsOf(items, m)}
@@ -87,7 +87,7 @@ export function ConversationTab({ view, port }: { view: BridgeView; port: Pick<B
       <p className="brg-conv__where brg-hint" data-testid="bridge-conversation-where">
         {crosses
           ? view.status === 'paused'
-            ? `Paused: a message written in this bridge's Messages stays in sadhan until the bridge is resumed.`
+            ? `Paused: a message written in this bridge's Messages stays in tm8 until the bridge is resumed.`
             : `Write in this bridge's Messages to reply in ${provider}${view.policy.outbound === 'replies' ? ' (replies to a bridged message cross; other notes stay here)' : ''}.`
           : `Nothing written here crosses to ${provider}: the bridge only brings messages in.`}
       </p>
@@ -124,7 +124,7 @@ function Bubble({
   const dir = entry.origin?.direction ?? null;
   const who = dir === 'in'
     ? entry.origin?.participant ?? entry.authorName
-    : entry.handle ? `${entry.authorName} (${entry.handle})` : entry.authorName || 'sadhan';
+    : entry.handle ? `${entry.authorName} (${entry.handle})` : entry.authorName || 'tm8';
   return (
     <li className={`brg-bubble brg-bubble--${dir ?? 'local'}`}>
       <div className="brg-bubble__meta">

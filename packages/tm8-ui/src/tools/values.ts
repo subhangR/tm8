@@ -70,6 +70,6 @@ export const shortSha = (sha: string) => sha.slice(0, 8);
 /** What a run of a tool with tm8 API access may do as the person running it. */
 export function apiAccessNotice(access: 'read' | 'write'): string {
   return access === 'read'
-    ? 'This tool can read sadhan as you while it runs. Its access ends when it exits.'
-    : 'This tool can read and change sadhan as you while it runs. Its access ends when it exits.';
+    ? 'This tool can read tm8 as you while it runs. Its access ends when it exits.'
+    : 'This tool can read and change tm8 as you while it runs. Its access ends when it exits.';
 }

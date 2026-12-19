@@ -59,7 +59,7 @@ export function FilesNodeBoard({ theme = 'light' }: { theme?: Theme }) {
           notes
           port={staticNodePort(SPECIMEN_NODE_FACTS)}
           nodeName="dockyard"
-          version="sadhan v0.8.2"
+          version="tm8 v0.8.2"
           providers={SPECIMEN_PROVIDERS}
         />
       </BoardFrame>
@@ -73,7 +73,7 @@ export function FilesNodeBoard({ theme = 'light' }: { theme?: Theme }) {
           notes
           port={staticNodePort(SPECIMEN_NODE_FACTS_DEGRADED)}
           nodeName="dockyard"
-          version="sadhan v0.8.2"
+          version="tm8 v0.8.2"
           providers={SPECIMEN_PROVIDERS}
         />
       </BoardFrame>

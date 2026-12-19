@@ -18,9 +18,9 @@ import type { KindHelpModule } from '../types';
 
 const PUBLISH_DEMO = [
   '# a folder of HTML, JS and CSS becomes an entity',
-  'sadhan artifact publish ./site --name "Launch dashboard" --summary "Weekly launch metrics"',
+  'tm8 artifact publish ./site --name "Launch dashboard" --summary "Weekly launch metrics"',
   '# later, the same artifact gets its next revision',
-  'sadhan artifact publish ./site --artifact <artifact-id> --expect-version <n>',
+  'tm8 artifact publish ./site --artifact <artifact-id> --expect-version <n>',
 ];
 
 const JOURNEY = [
@@ -39,8 +39,8 @@ export const ARTIFACT_HELP: KindHelpModule = {
     opening: (
       <>
         <p>
-          An artifact is a small website living inside sadhan. Someone, often an agent at the end of a job, points{' '}
-          <code>sadhan artifact publish</code> at a directory of HTML, JavaScript and CSS, and what comes back is an
+          An artifact is a small website living inside tm8. Someone, often an agent at the end of a job, points{' '}
+          <code>tm8 artifact publish</code> at a directory of HTML, JavaScript and CSS, and what comes back is an
           entity you can open in the panel and watch run.
         </p>
         <p>
@@ -85,7 +85,7 @@ export const ARTIFACT_HELP: KindHelpModule = {
         body: (
           <p>
             A published revision cannot be edited or deleted; the database refuses both. A change is a new revision,
-            numbered after the last. Even <code>sadhan artifact restore</code> leaves history alone: it republishes an older
+            numbered after the last. Even <code>tm8 artifact restore</code> leaves history alone: it republishes an older
             revision&apos;s exact bytes as the newest one, so the timeline only ever grows.
           </p>
         ),
@@ -155,39 +155,39 @@ export const ARTIFACT_HELP: KindHelpModule = {
         commands: ['artifact publish', 'entity header set'],
         demo: [
           '# first publish: a new artifact, revision 1',
-          'sadhan artifact publish ./dist --name "Pricing prototype" --when-to-use "Open when reviewing pricing UI"',
+          'tm8 artifact publish ./dist --name "Pricing prototype" --when-to-use "Open when reviewing pricing UI"',
           '# next revision of the same artifact',
-          'sadhan artifact publish ./dist --artifact <artifact-id> --expect-version <n>',
+          'tm8 artifact publish ./dist --artifact <artifact-id> --expect-version <n>',
         ],
       },
       {
         title: 'Read the timeline',
         narrative: (
           <p>
-            <code>sadhan artifact revisions</code> lists every revision, newest first. When the latest one is wrong, restore a
+            <code>tm8 artifact revisions</code> lists every revision, newest first. When the latest one is wrong, restore a
             good one: it becomes the newest revision and the bad one stays in the record, where you can still see it.
           </p>
         ),
         commands: ['artifact revisions', 'artifact restore'],
         demo: [
-          'sadhan artifact revisions <artifact-id>',
+          'tm8 artifact revisions <artifact-id>',
           '# bring revision 2 back as the newest',
-          'sadhan artifact restore <artifact-id> --revision 2 --expect-version <n>',
+          'tm8 artifact restore <artifact-id> --revision 2 --expect-version <n>',
         ],
       },
       {
         title: 'Hand it over',
         narrative: (
           <p>
-            <code>sadhan artifact preview</code> mints a ten-minute session bound to you and prints exactly what the server
-            returns; it never opens a browser. <code>sadhan artifact export</code> downloads one revision as a zip, the
+            <code>tm8 artifact preview</code> mints a ten-minute session bound to you and prints exactly what the server
+            returns; it never opens a browser. <code>tm8 artifact export</code> downloads one revision as a zip, the
             current one unless you ask for another.
           </p>
         ),
         commands: ['artifact preview', 'artifact export'],
         demo: [
-          'sadhan artifact preview <artifact-id> --revision 3',
-          'sadhan artifact export <artifact-id> --out ./pricing.zip',
+          'tm8 artifact preview <artifact-id> --revision 3',
+          'tm8 artifact export <artifact-id> --out ./pricing.zip',
         ],
       },
     ],

@@ -123,7 +123,7 @@ describe('§10.2 — the DCR 403 is the provider_blocked row', () => {
 
     const member = connectFailure(refusal, { name: 'Figma', admin: false });
     expect(member).toMatchObject({ status: 'provider_blocked', retry: false });
-    expect(member.message).toBe("Figma hasn't approved sadhan as an MCP client yet.");
+    expect(member.message).toBe("Figma hasn't approved tm8 as an MCP client yet.");
     // A member gets no server diagnosis and no settings button they cannot use.
     expect(member.cause).toBeUndefined();
     expect(member.adminHint).toBeUndefined();
@@ -139,9 +139,9 @@ describe('§10.2 — the DCR 403 is the provider_blocked row', () => {
       run={async action => { await action(); }} onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("hasn't approved sadhan as an MCP client yet"));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("hasn't approved tm8 as an MCP client yet"));
     // §10.0's row, which only a failed begin can produce.
-    expect(screen.getByText(/Figma hasn't approved sadhan yet/)).toBeTruthy();
+    expect(screen.getByText(/Figma hasn't approved tm8 yet/)).toBeTruthy();
     // No provider text crosses into the view for a member.
     expect(document.body.textContent).not.toContain('www.figma.com');
   });

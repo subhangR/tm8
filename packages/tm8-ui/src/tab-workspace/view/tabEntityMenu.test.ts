@@ -34,7 +34,7 @@ describe('entityMenuItems', () => {
     expect(items.find((i) => i.key === 'view-connections')?.checked).toBe(true);
     expect(items.find((i) => i.key === 'copy-id')?.divider).toBe(true);
     items.find((i) => i.key === 'copy-cli')!.run('click');
-    expect(p.copy).toHaveBeenCalledWith('sadhan entity context e1', 'CLI command');
+    expect(p.copy).toHaveBeenCalledWith('tm8 entity context e1', 'CLI command');
     items.find((i) => i.key === 'view-messages')!.run('click');
     expect(p.showSubview).toHaveBeenCalledWith('messages');
   });
