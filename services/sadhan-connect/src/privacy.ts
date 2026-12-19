@@ -2,14 +2,15 @@
 export const privacy = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Sadhan connector privacy</title>
 <link rel="stylesheet" href="/connect/ui.css"></head><body><main><a class="brand" href="/">Sadhan</a>
-<h1>Connector privacy notice</h1><p>This notice describes the Sadhan assistant connector, version 0.2.0,
+<h1>Connector privacy notice</h1><p>This notice describes the Sadhan assistant connector, version 1.0.0,
 published by Saadhana.</p>
 <h2>What the connection uses</h2><p>When you sign in, your credentials are verified by Sadhan.
 The connector does not store your password or give it to the assistant. It stores encrypted authorization
 records and a Sadhan session restricted to the space you selected.</p>
 <p>Authorization records include the client registration, requested scopes, chosen space and your Sadhan
-identity identifier. The assistant receives a separate OAuth credential and the task or document content
-you ask its tools to read. Requested edits are saved in Sadhan under your existing permissions.</p>
+identity identifier. The assistant receives a separate OAuth credential and the content
+you ask its tools to read, which can include tasks, documents, comments, chats, memories and agent transcripts. Requested edits are saved in Sadhan under your existing permissions. If you allow it to run agents, messages
+you send through the assistant are passed to AI teammates, which run on the Sadhan server with the AI provider account chosen there.</p>
 <h2>Storage and retention</h2><p>The connector does not save copies of returned workspace documents or use
 them for advertising. Pending sign-in records expire after ten minutes. Connector grants and their
 encrypted space sessions expire within seven days, access tokens within fifteen minutes, and dynamic

@@ -17,9 +17,13 @@ export type Connection = { token: string; identityId: string; spaceId: string; s
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(status === 401 ? 'Your Sadhan session has expired. Reconnect Sadhan.' :
+      status === 403 && code === 'folder_not_allowed' ? 'Your Sadhan account has no server folder for projects. Ask the server admin to grant one.' :
       status === 403 ? 'Sadhan refused access. Check your space membership or space password.' :
+      status === 409 && code === 'not_allowed_now' ? 'Sadhan did not allow this in the current state of the item. Nothing was changed.' :
       status === 409 ? 'This item changed. Read its latest version before retrying.' :
       status === 404 ? 'This item is unavailable in the connected space.' :
+      // Codes with a space are our own sentences, never text from the server.
+      status === 400 && code.includes(' ') ? code :
       status === 429 ? 'Too many requests. Please try again shortly.' : 'Sadhan could not complete this request.');
   }
 }
@@ -41,6 +45,13 @@ export class Api {
       if (response.status === 403 && path === '/v2/auth/space/enter') {
         const reason = (await response.json().catch(() => null))?.error?.details?.reason;
         if (PASSWORD_REASONS.includes(reason)) code = reason;
+      } else if (response.status === 403) {
+        const reason = (await response.json().catch(() => null))?.error?.details?.reason;
+        if (reason === 'path_grant_required' || reason === 'project_roots_unset') code = 'folder_not_allowed';
+      } else if (response.status === 409) {
+        // Tell a stale version from a rule of the item itself; the server's own text is still not passed on.
+        const upstream = (await response.json().catch(() => null))?.error?.code;
+        if (upstream === 'invariant_violation') code = 'not_allowed_now';
       } else await response.body?.cancel();
       throw new ApiError(response.status, code);
     }
@@ -57,6 +68,25 @@ export class Api {
     const json = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     if (!json || typeof json !== 'object' || !('data' in json)) throw new ApiError(502, 'invalid_response');
     return json.data;
+  }
+  /** Sends file bytes to an upload slot this connection just opened. */
+  async upload(path: string, token: string, uploadToken: string | undefined, bytes: Uint8Array): Promise<void> {
+    const response = await this.fetcher(new URL(path, this.origin), { method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(60000),
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/octet-stream', ...(uploadToken ? { 'x-tm8-upload-token': uploadToken } : {}) }, body: new Uint8Array(bytes) });
+    await response.body?.cancel();
+    if (!response.ok) throw new ApiError(response.status, 'upload_refused');
+  }
+  /** Reads a small text file. The size is checked while reading, not trusted from a header. */
+  async download(path: string, token: string): Promise<string> {
+    const response = await this.fetcher(new URL(path, this.origin), { redirect: 'error', signal: AbortSignal.timeout(60000), headers: { authorization: `Bearer ${token}` } });
+    if (!response.ok || !response.body) { await response.body?.cancel(); throw new ApiError(response.ok ? 502 : response.status, 'download_refused'); }
+    const chunks: Uint8Array[] = []; let bytes = 0;
+    for await (const chunk of response.body) {
+      bytes += chunk.length;
+      if (bytes > 2_000_000) throw new ApiError(400, 'This file is too large to read here. Open it in Sadhan.');
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks).toString('utf8');
   }
   async identity(token: string) { return identitySchema.parse(await this.request('/v2/auth/session', token)); }
   async login(username: string, password: string) {

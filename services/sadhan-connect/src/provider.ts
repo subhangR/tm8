@@ -5,6 +5,9 @@ import type { Api, Connection } from './api.js';
 
 export const READ = 'sadhan:read';
 export const WRITE = 'sadhan:write';
+/** Run agents and chats, and change the instructions agents follow. Off unless the person ticks it. */
+export const AGENTS = 'sadhan:agents';
+export const SCOPES = [READ, WRITE, AGENTS];
 export const MCP_PATH = '/sadhan/mcp';
 
 export function createProvider(config: Config, store: Store, api: Api): Provider {
@@ -19,7 +22,7 @@ export function createProvider(config: Config, store: Store, api: Api): Provider
     clientBasedCORS: (_ctx, origin, client) => origin === config.origin || (client.redirectUris ?? []).some(uri => new URL(uri).origin === origin),
     pkce: { required: () => true },
     // Clients such as Claude Code send the resource scopes when they register.
-    scopes: ['openid', 'offline_access', READ, WRITE],
+    scopes: ['openid', 'offline_access', ...SCOPES],
     features: {
       devInteractions: { enabled: false }, registration: { enabled: true, initialAccessToken: false },
       registrationManagement: { enabled: false }, revocation: { enabled: true,
@@ -30,7 +33,7 @@ export function createProvider(config: Config, store: Store, api: Api): Provider
         useGrantedResource: async () => true,
         getResourceServerInfo: async (_ctx, indicator) => {
           if (indicator !== resource) throw new errors.InvalidTarget('Unknown Sadhan resource');
-          return { scope: `${READ} ${WRITE}`, audience: resource, accessTokenTTL: 900, accessTokenFormat: 'opaque' };
+          return { scope: SCOPES.join(' '), audience: resource, accessTokenTTL: 900, accessTokenFormat: 'opaque' };
         },
       },
     },

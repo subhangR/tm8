@@ -1,7 +1,7 @@
 # Publishing Sadhan (tm8)
 
 Sadhan is tm8. The public product origin is `https://tm8.sh`, without `www`.
-The 0.2.2 package replaces the earlier 0.1.0 CLI workflow starter with
+The 1.0.0 package replaces the earlier 0.1.0 CLI workflow starter with
 a remote MCP connection. The connector is
 deployed at `https://tm8.sh/sadhan/mcp`. **It is not yet listed in any directory.**
 
@@ -12,7 +12,7 @@ Existing accounts and private-space membership remain required.
 ## Deliverables
 
 - `services/sadhan-connect`: independently deployable OAuth + MCP service, with
-  encrypted persistent state, browser consent, six scoped tools and tests.
+  encrypted persistent state, browser consent, scoped tools and tests.
 - `plugins/sadhan`: portable and Claude plugin manifests, remote MCP definitions,
   icon, license and two skills. No credentials or local commands.
 - `scripts/package-sadhan.py`: deterministic ten-file ZIP builder with an exact
@@ -57,7 +57,7 @@ OAuth capability and manifest validation alone do not establish client support.
 ```sh
 claude plugin validate ./plugins/sadhan --strict --profile directory
 claude plugin validate ./.claude-plugin/marketplace.json --strict
-python3 scripts/package-sadhan.py --output /tmp/sadhan-0.2.2.zip
+python3 scripts/package-sadhan.py --output /tmp/sadhan-1.0.0.zip
 ```
 
 Also validate `plugin.json` and `mcp.json` against the official Agent Plugins 1.0
@@ -71,6 +71,7 @@ try a different space, revoke access, and reconnect. Record client/version and
 actual results using sample data. Test repeated connections without losing the
 previous assistant's grant. Do not publish a ZIP pointing to an undeployed route.
 
-This first public release does not change task lifecycle status, send messages,
-start agents or proxy arbitrary catalog operations. Those need separately scoped
-tools and review if added later.
+Running agents and chats needs the separate `sadhan:agents` permission, a box
+the person can untick on the consent page. Credentials, member roles, bridges and terminals
+are not exposed. The directory blocks text changes to a published plugin, so
+collect plugin text changes into one version and appeal it once.

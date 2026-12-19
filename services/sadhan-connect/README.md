@@ -83,11 +83,15 @@ resource requests and tool calls recheck the tm8 session and membership.
 The provider account ID is stable for a Sadhan identity; each grant has its own
 space connection, so connecting another assistant does not switch OAuth users.
 
-Read scope: `sadhan:read`. Write scope: `sadhan:write`. Clients should request
-both for editing; read-only consent is also supported. Writes cannot step outside
-the selected space. The service exposes six named tools, not a generic API or
-shell. This version supports reads, task/document creation, document replacement
-and renaming; task lifecycle changes and messages are not included.
+Read scope: `sadhan:read`. Write scope: `sadhan:write`. Agents
+scope: `sadhan:agents`, granted only when its box is ticked on the consent page.
+The box starts ticked; set `"agentsByDefault": false` in the config to start it
+unticked. The person can always change it. Clients should request the scopes they need; read-only consent is also
+supported. Writes cannot step outside
+the selected space. The service exposes named tools, not a generic API or
+shell. Anything that runs an agent, or edits the instructions agents follow, needs
+the agents scope. Credentials, bridges, servers, member roles and terminals have
+no tool.
 
 Access tokens last 15 minutes, codes 60 seconds, and grants/connections at most
 seven days. Pending interactions last ten minutes. Registration metadata lasts

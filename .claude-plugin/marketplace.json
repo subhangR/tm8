@@ -10,7 +10,7 @@
     {
       "name": "sadhan",
       "source": "./plugins/sadhan",
-      "description": "Connect to Sadhan tasks and documents with browser sign-in. Requires an invited Sadhan account."
+      "description": "Work with Sadhan tasks, documents, memories, chats and AI teammates with browser sign-in. Requires an invited Sadhan account."
     }
   ]
 }
