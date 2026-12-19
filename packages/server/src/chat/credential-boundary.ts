@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { CollabError } from '@tm8/contract';
-import { ANTIGRAVITY_TOKEN_FILE, applyAgentCredentialEnv, harnessFailure, type AgentCredentialHome } from '@tm8/execution';
+import { ANTIGRAVITY_TOKEN_FILE, antigravityTokenFilename, applyAgentCredentialEnv, harnessFailure, type AgentCredentialHome } from '@tm8/execution';
 import {
   chatGitHubEnvApplier, createChatCredentialResolver, type ChatCredentialBinding,
   type ChatCredentialResolverOptions, type ResolvedChatCredential,
@@ -193,7 +193,9 @@ export function createChatCredentialPreparation(options: ChatCredentialResolverO
         } else if (provider === 'antigravity') {
           stage = 'snapshot';
           if (!home || home.provider !== provider || home.space) throw new Error('Missing member Antigravity profile');
-          const [gemini, cli, filename] = ANTIGRAVITY_TOKEN_FILE;
+          const [gemini, cli] = ANTIGRAVITY_TOKEN_FILE;
+          const filename = await antigravityTokenFilename(home.configDir);
+          if (!filename) throw new Error('Missing member Antigravity login');
           const sourceConfig = join(await realpath(home.configDir), gemini, cli);
           if (await realpath(sourceConfig) !== sourceConfig) throw new Error('Unsafe Antigravity credential path');
           const material = await readAuthFile(sourceConfig, filename);
