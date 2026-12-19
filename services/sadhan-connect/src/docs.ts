@@ -1,0 +1,34 @@
+/** Public setup and usage guide, used as the directory listing's documentation URL. */
+export const docs = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Sadhan connector guide</title>
+<link rel="stylesheet" href="/connect/ui.css"></head><body><main><a class="brand" href="/">Sadhan</a>
+<h1>Connect Sadhan to Claude</h1><p>Sadhan is the tm8 workspace for your team's tasks and documents.
+This connector lets Claude find, read, create and edit them in one space that you choose.</p>
+<h2>Before you connect</h2><p>You need a Sadhan account and membership of at least one space. If the space
+has its own password, you need that too. Your space administrator manages accounts and membership.</p>
+<h2>Connect in Claude</h2><ol><li>Open Settings, then Connectors.</li>
+<li>Add a custom connector with the URL <small>https://tm8.sh/sadhan/mcp</small></li>
+<li>Choose Connect and sign in with your Sadhan username and password.</li>
+<li>Pick one space and choose Allow connection.</li></ol>
+<h2>Connect in Claude Code</h2><p>Run this command, then type /mcp and authenticate.</p>
+<small>claude mcp add --transport http sadhan https://tm8.sh/sadhan/mcp</small>
+<h2>What you can ask</h2><ul><li>Which Sadhan space are you connected to?</li>
+<li>List the blocked tasks in my space.</li><li>Find the document about onboarding and summarise it.</li>
+<li>Create a document called Meeting notes with these points.</li></ul>
+<h2>Tools</h2><ul><li><strong>Show connected space</strong> (read)</li>
+<li><strong>Find tasks and documents</strong> (read): filter by type or status, search by title</li>
+<li><strong>Read a task or document</strong> (read): long text is returned in parts</li>
+<li><strong>Create a task or document</strong> (write)</li>
+<li><strong>Update a document</strong> (write): replaces the whole Markdown body</li>
+<li><strong>Rename a task or document</strong> (write)</li></ul>
+<h2>Limits</h2><p>The connector cannot delete anything, change a task's status, send messages, run agents
+or reach account settings. Search matches titles, not body text.</p>
+<h2>If something goes wrong</h2><ul>
+<li><strong>Asked to reconnect for write access:</strong> connect again and allow editing.</li>
+<li><strong>Version conflict:</strong> someone else changed the item. Ask Claude to read it again, then retry.</li>
+<li><strong>Stopped working after some days:</strong> a connection lasts at most seven days. Connect again.</li>
+<li><strong>Wrong space:</strong> disconnect, connect again and pick the other space.</li></ul>
+<h2>Disconnect</h2><p>Disconnect in Claude, or revoke "Sadhan assistant connection" in Sadhan's session settings.</p>
+<h2>Help</h2><p>Email <a href="mailto:support@saadhana.io">support@saadhana.io</a>. Do not send passwords or tokens.
+Read the <a href="/connect/privacy">connector privacy notice</a>.</p>
+<p>About TM8: <a href="https://tm8-hub.com">tm8-hub.com</a></p></main></body></html>`;

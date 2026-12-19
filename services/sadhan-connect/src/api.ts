@@ -2,11 +2,15 @@ import * as z from 'zod';
 
 const sessionSchema = z.object({
   sessionId: z.string().uuid(), kind: z.enum(['browser', 'cli']),
-  spaceId: z.string().uuid().nullable().optional(), expiresAt: z.string().datetime(),
+  spaceId: z.string().uuid().nullable().optional(),
+  // The database sends an offset (+00:00) here, not Z.
+  expiresAt: z.string().datetime({ offset: true }),
 });
 const identitySchema = z.object({ authKind: z.literal('bearer'),
-  account: z.object({ identityId: z.string().uuid(), username: z.string() }), session: sessionSchema });
-const spaceSchema = z.object({ id: z.string().uuid(), name: z.string() });
+  account: z.object({ identityId: z.string().min(1).max(200), username: z.string() }), session: sessionSchema });
+const spaceSchema = z.object({ id: z.string().uuid(), name: z.string(),
+  description: z.string().nullish(), memberCount: z.number().nullish() });
+const PASSWORD_REASONS = ['space_password_required', 'space_password_rejected'] as const;
 export type Connection = { token: string; identityId: string; spaceId: string; spaceName: string;
   clientId: string; expiresAt: string; grantId?: string; parentToken?: string };
 
@@ -32,8 +36,13 @@ export class Api {
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     if (!response.ok) {
-      await response.body?.cancel();
-      throw new ApiError(response.status, 'request_refused');
+      let code = 'request_refused';
+      // Keep only the two refusals the consent page can act on; nothing else from the body is used.
+      if (response.status === 403 && path === '/v2/auth/space/enter') {
+        const reason = (await response.json().catch(() => null))?.error?.details?.reason;
+        if (PASSWORD_REASONS.includes(reason)) code = reason;
+      } else await response.body?.cancel();
+      throw new ApiError(response.status, code);
     }
     // Limit the body before decoding; upstream content is untrusted too.
     const reader = response.body?.getReader();

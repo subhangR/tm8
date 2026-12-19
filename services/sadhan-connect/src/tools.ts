@@ -31,9 +31,9 @@ export function createTools(api: Api, connection: Connection, scopes: string[]):
     if (value.spaceId !== connection.spaceId) throw new ApiError(404, 'outside_connected_space');
     return value;
   };
-  server.registerTool('sadhan_connected_space', { description: 'Show the space this Sadhan connection can access.',
+  server.registerTool('sadhan_connected_space', { title: 'Show connected space', description: 'Show the space this Sadhan connection can access.',
     inputSchema: z.object({}).strict(), annotations: annotations(true) }, run(false, async () => ({ spaceId: connection.spaceId, name: connection.spaceName })));
-  server.registerTool('sadhan_list_items', {
+  server.registerTool('sadhan_list_items', { title: 'Find tasks and documents',
     description: 'List or search tasks and documents in the connected space. Search matches titles; follow nextCursor for more results.',
     inputSchema: z.object({ kind: z.enum(['task', 'doc']).optional(), title: z.string().trim().min(1).max(200).optional(),
       status: z.enum(['open', 'pulled', 'working', 'in_review', 'blocked', 'done', 'cancelled']).optional(),
@@ -50,7 +50,7 @@ export function createTools(api: Api, connection: Connection, scopes: string[]):
     if (response.items.some(item => item.spaceId !== connection.spaceId)) throw new ApiError(502, 'invalid_space');
     return { items: response.items.map(({ content: _content, ...item }) => item), nextCursor: response.nextCursor };
   })());
-  server.registerTool('sadhan_read_item', {
+  server.registerTool('sadhan_read_item', { title: 'Read a task or document',
     description: 'Read a task or document and its current version. Large text is paged using offset and nextOffset.',
     inputSchema: z.object({ id: uuid, offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(20000).default(12000) }).strict(),
     annotations: annotations(true),
@@ -60,7 +60,7 @@ export function createTools(api: Api, connection: Connection, scopes: string[]):
     return { ...item, text: text.slice(input.offset, input.offset + input.limit), totalCharacters: text.length,
       nextOffset: input.offset + input.limit < text.length ? input.offset + input.limit : null };
   })());
-  server.registerTool('sadhan_create_item', {
+  server.registerTool('sadhan_create_item', { title: 'Create a task or document',
     description: 'Create a task or Markdown document only when the user requests it. Parent must be the same kind. Returns the saved receipt.',
     inputSchema: z.object({ kind: z.enum(['task', 'doc']), title: z.string().min(1).max(250), text: z.string().max(100000),
       parentId: uuid.optional(), summary: z.string().min(1).max(500), whenToUse: z.string().min(1).max(1000), mutationId }).strict(),
@@ -75,7 +75,7 @@ export function createTools(api: Api, connection: Connection, scopes: string[]):
     });
     return { receipt };
   })());
-  server.registerTool('sadhan_update_document', {
+  server.registerTool('sadhan_update_document', { title: 'Update a document',
     description: 'Replace a Markdown document body using its latest version. Confirm that a full replacement is what the user requested.',
     inputSchema: z.object({ id: uuid, text: z.string().max(100000), expectedVersion: version, mutationId }).strict(),
     annotations: annotations(false),
@@ -87,7 +87,7 @@ export function createTools(api: Api, connection: Connection, scopes: string[]):
       expectedVersion: input.expectedVersion, clientMutationId: input.mutationId, content: { kind: 'doc', body: input.text, format: 'markdown' },
     }) };
   })());
-  server.registerTool('sadhan_rename_item', {
+  server.registerTool('sadhan_rename_item', { title: 'Rename a task or document',
     description: 'Rename a task or document using the version from its latest read.',
     inputSchema: z.object({ id: uuid, title: z.string().min(1).max(250), expectedVersion: version, mutationId }).strict(),
     annotations: annotations(false),

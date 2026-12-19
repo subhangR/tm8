@@ -21,6 +21,7 @@ test('browser sign-in, explicit space consent, PKCE exchange and authenticated M
   assert.equal(initialized.status, 200, await initialized.clone().text());
   const listed = await rpc('tools/list'); assert.equal(listed.status, 200, await listed.clone().text());
   const body = await listed.text(); assert.match(body, /sadhan_read_item/); assert.doesNotMatch(body, /tm8s_fixture/);
+  assert.equal(body.match(/"title":"/g)?.length, 6, 'the Claude directory requires a title on every tool');
   const called = await rpc('tools/call', { name: 'sadhan_connected_space', arguments: {} });
   assert.equal(called.status, 200); assert.match(await called.text(), new RegExp(SPACE));
 });
@@ -65,6 +66,7 @@ test('an OAuth read-only grant remains usable for reads but never authorizes wri
   const { tokens } = await f.authorize('sadhan:read');
   const verified = await f.verifyAccessToken(tokens.access_token);
   assert.deepEqual(verified.scopes, ['sadhan:read']);
+  assert.equal(tokens.scope, 'sadhan:read');
 });
 
 test('connecting a second assistant preserves the first connection and revocation stays per grant', async t => {
@@ -88,6 +90,51 @@ test('revoked tm8 login, lost membership, and invalid access token cannot access
   f.state.member = true; f.state.active = false; await assert.rejects(f.verifyAccessToken(tokens.access_token));
 });
 
+test('interaction pages let a real browser post the forms and follow the redirect to the callback', async t => {
+  const f = await fixture(); t.after(f.close);
+  const flow = await f.begin();
+  const page = await f.request(flow.interaction, {}, true);
+  // no-referrer makes browsers send `Origin: null`; form-action also governs the redirect after a submit.
+  assert.equal(page.headers.get('referrer-policy'), 'same-origin');
+  assert.ok(page.headers.get('content-security-policy')!.includes(`form-action 'self' ${new URL(CALLBACK).origin};`));
+});
+
+test('a space password is asked for only when the space needs it, and a mistake can be retried', async t => {
+  const f = await fixture(); t.after(f.close);
+  f.state.spacePassword = 'fixture-space-password';
+  const flow = await f.begin();
+  const chooser = await (await f.request(flow.interaction, {}, true)).text();
+  assert.doesNotMatch(chooser, /name="spacePassword"/);
+  let csrf = chooser.match(/name="csrf" value="([a-f0-9]+)"/)![1]!;
+  for (const [sent, problem] of [['', 'space_password_required'], ['wrong', 'space_password_rejected']] as const) {
+    const refused = await f.postForm(`${flow.interaction}/approve`, { csrf, spaceId: SPACE, spacePassword: sent }, true);
+    assert.equal(refused.status, 303);
+    assert.match(refused.headers.get('location')!, new RegExp(`problem=${problem}`));
+    const step = await (await f.request(refused.headers.get('location')!, {}, true)).text();
+    assert.match(step, /name="spacePassword"/);
+    csrf = step.match(/name="csrf" value="([a-f0-9]+)"/)![1]!;
+  }
+  const approved = await f.postForm(`${flow.interaction}/approve`, { csrf, spaceId: SPACE, spacePassword: 'fixture-space-password' }, true);
+  assert.equal(approved.status, 303);
+  assert.doesNotMatch(approved.headers.get('location')!, /problem=/);
+});
+
+test('the consent page names the account and can switch away from the browser login', async t => {
+  const f = await fixture(); t.after(f.close);
+  const flow = await f.begin();
+  const chooser = await (await f.request(flow.interaction, {}, true)).text();
+  assert.match(chooser, /Signed in as <strong>fixture<\/strong>/);
+  const csrf = chooser.match(/name="csrf" value="([a-f0-9]+)"/)![1]!;
+  const foreign = await f.request(`${flow.interaction}/switch`, { method: 'POST', headers: { origin: 'https://other.example',
+    'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf }) }, true);
+  assert.equal(foreign.status, 403);
+  const before = f.calls.filter(call => call.path === '/v2/auth/logout').length;
+  const switched = await f.postForm(`${flow.interaction}/switch`, { csrf }, true);
+  assert.equal(switched.status, 303);
+  assert.equal(f.calls.filter(call => call.path === '/v2/auth/logout').length, before + 1);
+  assert.match(await (await f.request(flow.interaction, {}, true)).text(), /name="username"/);
+});
+
 test('consent cancellation creates no OAuth code and rejects foreign-origin form posts', async t => {
   const f = await fixture(); t.after(f.close);
   const flow = await f.begin();
@@ -99,4 +146,14 @@ test('consent cancellation creates no OAuth code and rejects foreign-origin form
   const resumed = await f.request(denied.headers.get('location')!, {}, true);
   const callback = new URL(resumed.headers.get('location')!);
   assert.equal(callback.searchParams.get('error'), 'access_denied'); assert.equal(callback.searchParams.has('code'), false);
+});
+
+test('the public guide and privacy notice are served without sign-in and name every tool', async t => {
+  const f = await fixture(); t.after(f.close);
+  const guide = await f.request('/connect/docs');
+  assert.equal(guide.status, 200); assert.match(guide.headers.get('content-type')!, /text\/html/);
+  const html = await guide.text();
+  for (const title of ['Show connected space', 'Find tasks and documents', 'Read a task or document',
+    'Create a task or document', 'Update a document', 'Rename a task or document']) assert.ok(html.includes(title), title);
+  assert.equal((await f.request('/connect/privacy')).status, 200);
 });

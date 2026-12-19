@@ -18,7 +18,8 @@ export function createProvider(config: Config, store: Store, api: Api): Provider
     responseTypes: ['code'], clientAuthMethods: ['none', 'client_secret_post', 'client_secret_basic'],
     clientBasedCORS: (_ctx, origin, client) => origin === config.origin || (client.redirectUris ?? []).some(uri => new URL(uri).origin === origin),
     pkce: { required: () => true },
-    scopes: ['openid', 'offline_access'],
+    // Clients such as Claude Code send the resource scopes when they register.
+    scopes: ['openid', 'offline_access', READ, WRITE],
     features: {
       devInteractions: { enabled: false }, registration: { enabled: true, initialAccessToken: false },
       registrationManagement: { enabled: false }, revocation: { enabled: true,
