@@ -223,6 +223,13 @@ export async function readSessionUsage(opts: LocateTranscriptOptions): Promise<R
   if (!located.found) {
     return { available: false, reason: located.reason, searchedPaths: located.searchedPaths };
   }
+  // An agy transcript is readable (the page reader shows it), but its usage
+  // has no stored dialect yet: `usage_source` admits only claude_transcript and
+  // codex_rollout (migration 185), and labelling agy's numbers as either would
+  // be a false provenance. Unrecorded, exactly as before agy was readable.
+  if (located.agentTool === 'antigravity') {
+    return { available: false, reason: 'unsupported_agent_tool', searchedPaths: located.searchedPaths };
+  }
 
   let transcriptBytes: number;
   try {

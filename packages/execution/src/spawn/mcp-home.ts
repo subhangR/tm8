@@ -15,7 +15,7 @@ export async function isolateAntigravityMcpHome(
   const filename = source ? await antigravityTokenFilename(source) : null;
   if (!source || !filename) throw new Error('Connect an Antigravity login first.');
   const [gemini, cli] = ANTIGRAVITY_TOKEN_FILE;
-  const target = join(dirname(codexMcpHomeFor(manifestPath)), 'antigravity');
+  const target = antigravityMcpHomeFor(manifestPath);
   await mkdir(dirname(target), { recursive: true, mode: 0o700 });
   await mkdir(target, { mode: 0o700 });
   const token = join(target, gemini, cli, filename);
@@ -64,6 +64,19 @@ const SESSION_UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 export function codexSessionHome(dataDir:string,sessionId:string):string|null {
  if(!SESSION_UUID_RE.test(sessionId))return null;
  return codexMcpHomeFor(sessionManifestPath(dataDir,sessionId));
+}
+/**
+ * The HOME a session's agy child runs with (`isolateAntigravityMcpHome`). agy
+ * writes its conversations beneath it, so the transcript reader looks here and
+ * nowhere else.
+ */
+export function antigravityMcpHomeFor(manifestPath:string):string {
+ return join(dirname(codexMcpHomeFor(manifestPath)),'antigravity');
+}
+/** `antigravityMcpHomeFor` from a data dir and session id; null for a non-uuid id. */
+export function antigravitySessionHome(dataDir:string,sessionId:string):string|null {
+ if(!SESSION_UUID_RE.test(sessionId))return null;
+ return antigravityMcpHomeFor(sessionManifestPath(dataDir,sessionId));
 }
 /** Session-owned Codex home: share the model login, never inherited connector configuration. */
 export async function isolateCodexMcpHome(manifestPath:string,env:Record<string,string>):Promise<void> {
