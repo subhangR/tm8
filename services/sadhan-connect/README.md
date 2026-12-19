@@ -26,22 +26,23 @@ restarts. This first release supports one service replica.
 No deployment script runs automatically. Review the PR, privacy notice and
 following configuration before enabling traffic.
 
-1. Install the reviewed checkout at `/opt/tm8` or adjust paths in the service
-   unit. Build using the commands above. Confirm `/usr/bin/node` meets the floor.
+1. Copy this directory to `/opt/sadhan-connect`, owned by root and not writable by
+   the service or by `tm8`. Create a system user `sadhan-connect` with no login. Build using the commands above. Confirm `/usr/bin/node` meets the floor.
 2. Create `/etc/sadhan-connect` and `/var/lib/sadhan-connect`, owned by the service
-   user `tm8`, mode 0700. As that user, generate configuration once:
+   user `sadhan-connect`, mode 0700. As that user, generate configuration once:
 
 ```sh
 node scripts/init-config.mjs /etc/sadhan-connect/config.json /var/lib/sadhan-connect/oauth.sqlite https://tm8.sh
 ```
 
-The command refuses to overwrite a file and prints no keys. Keep the file 0600.
+The command refuses to overwrite a file and prints no keys. Then make the directory
+`root:sadhan-connect` 0750 and the file 0640, so the service can read but not change it.
 Back up the configuration and encrypted database together, under operator access
 controls. Losing or rotating the encryption key invalidates stored connections;
 use a planned reconnect window. Do not copy configuration into the plugin ZIP.
 
 3. Install `deploy/sadhan-connect.service`, adjust paths if necessary, and start
-   it through the normal service manager. It listens only on `127.0.0.1:17779`.
+   it through the normal service manager. It listens only on `127.0.0.1:17790`.
 4. Add `deploy/nginx.conf` inside the existing **HTTPS tm8.sh** server block.
    Check nginx configuration before reloading. Forwarded host/protocol/client-IP
    headers must be overwritten as shown; do not expose the sidecar port publicly.
