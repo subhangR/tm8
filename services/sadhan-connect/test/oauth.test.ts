@@ -21,7 +21,7 @@ test('browser sign-in, explicit space consent, PKCE exchange and authenticated M
   assert.equal(initialized.status, 200, await initialized.clone().text());
   const listed = await rpc('tools/list'); assert.equal(listed.status, 200, await listed.clone().text());
   const body = await listed.text(); assert.match(body, /sadhan_read_item/); assert.doesNotMatch(body, /tm8s_fixture/);
-  assert.equal(body.match(/"title":"/g)?.length, 6, 'the Claude directory requires a title on every tool');
+  assert.equal(body.match(/"title":"/g)?.length, 38, 'the Claude directory requires a title on every tool');
   const called = await rpc('tools/call', { name: 'sadhan_connected_space', arguments: {} });
   assert.equal(called.status, 200); assert.match(await called.text(), new RegExp(SPACE));
 });
@@ -148,13 +148,12 @@ test('consent cancellation creates no OAuth code and rejects foreign-origin form
   assert.equal(callback.searchParams.get('error'), 'access_denied'); assert.equal(callback.searchParams.has('code'), false);
 });
 
-test('the public guide and privacy notice are served without sign-in and name every tool', async t => {
+test('the public guide and privacy notice are served without sign-in and state what each permission allows', async t => {
   const f = await fixture(); t.after(f.close);
   const guide = await f.request('/connect/docs');
   assert.equal(guide.status, 200); assert.match(guide.headers.get('content-type')!, /text\/html/);
   const html = await guide.text();
-  for (const title of ['Show connected space', 'Find tasks and documents', 'Read a task or document',
-    'Create a task or document', 'Update a document', 'Rename a task or document']) assert.ok(html.includes(title), title);
+  for (const part of ['Read', 'Create and edit', 'Run agents and chats', 'cannot reach passwords']) assert.ok(html.includes(part), part);
   assert.equal((await f.request('/connect/privacy')).status, 200);
   const listed = await f.request('/connect/docs.', { redirect: 'manual' });
   assert.equal(listed.status, 301); assert.equal(listed.headers.get('location'), '/connect/docs');
@@ -172,4 +171,22 @@ test('a connection keeps refreshing after the one-hour browser sign-in ends, unt
   await f.verifyAccessToken(tokens.access_token);
   f.state.active = false;
   await assert.rejects(f.verifyAccessToken(tokens.access_token));
+});
+
+test('running agents is granted only when the person ticks it, even if the assistant asks', async t => {
+  const f = await fixture(); t.after(f.close);
+  const all = 'sadhan:read sadhan:write sadhan:agents';
+  const started = await f.begin(all);
+  const page = await (await f.request(started.interaction, {}, true)).text();
+  assert.match(page, /name="agents"/); assert.doesNotMatch(page, /name="agents"[^>]*checked/);
+  const plain = await f.authorize(all);
+  assert.deepEqual((await f.verifyAccessToken(plain.tokens.access_token)).scopes.sort(), ['sadhan:read', 'sadhan:write']);
+  const refreshed = await (await f.postForm('/connect/token', { grant_type: 'refresh_token', refresh_token: plain.tokens.refresh_token,
+    client_id: plain.client.client_id, resource: RESOURCE })).json();
+  assert.equal((await f.verifyAccessToken(refreshed.access_token)).scopes.includes('sadhan:agents'), false);
+  const ticked = await f.authorize(all, { agents: 'on' });
+  assert.ok((await f.verifyAccessToken(ticked.tokens.access_token)).scopes.includes('sadhan:agents'));
+  // A tick cannot add a permission the assistant did not ask for.
+  const forged = await f.authorize('sadhan:read', { agents: 'on' });
+  assert.deepEqual((await f.verifyAccessToken(forged.tokens.access_token)).scopes, ['sadhan:read']);
 });

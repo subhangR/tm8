@@ -18,8 +18,11 @@ export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string) {
     super(status === 401 ? 'Your Sadhan session has expired. Reconnect Sadhan.' :
       status === 403 ? 'Sadhan refused access. Check your space membership or space password.' :
+      status === 409 && code === 'not_allowed_now' ? 'Sadhan did not allow this in the current state of the item. Nothing was changed.' :
       status === 409 ? 'This item changed. Read its latest version before retrying.' :
       status === 404 ? 'This item is unavailable in the connected space.' :
+      // Codes with a space are our own sentences, never text from the server.
+      status === 400 && code.includes(' ') ? code :
       status === 429 ? 'Too many requests. Please try again shortly.' : 'Sadhan could not complete this request.');
   }
 }
@@ -41,6 +44,10 @@ export class Api {
       if (response.status === 403 && path === '/v2/auth/space/enter') {
         const reason = (await response.json().catch(() => null))?.error?.details?.reason;
         if (PASSWORD_REASONS.includes(reason)) code = reason;
+      } else if (response.status === 409) {
+        // Tell a stale version from a rule of the item itself; the server's own text is still not passed on.
+        const upstream = (await response.json().catch(() => null))?.error?.code;
+        if (upstream === 'invariant_violation') code = 'not_allowed_now';
       } else await response.body?.cancel();
       throw new ApiError(response.status, code);
     }

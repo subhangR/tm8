@@ -6,7 +6,7 @@ import { createMcpHandler, OAuthError, OAuthErrorCode, type AuthInfo } from '@mo
 import { Api, type Connection } from './api.js';
 import type { Config } from './config.js';
 import { Store } from './store.js';
-import { createProvider, MCP_PATH, READ, WRITE } from './provider.js';
+import { createProvider, MCP_PATH, READ, SCOPES } from './provider.js';
 import { addInteractions } from './interactions.js';
 import { createTools } from './tools.js';
 import { docs } from './docs.js';
@@ -27,7 +27,7 @@ export function createApp(config: Config, store: Store, api = new Api(config.ups
   const resource = `${config.origin}${MCP_PATH}`;
   const metadataPath = '/.well-known/oauth-protected-resource/sadhan/mcp';
   const metadata = { resource, authorization_servers: [`${config.origin}/connect`],
-    scopes_supported: [READ, WRITE], bearer_methods_supported: ['header'], resource_name: 'Sadhan' };
+    scopes_supported: SCOPES, bearer_methods_supported: ['header'], resource_name: 'Sadhan' };
   for (const path of [metadataPath, '/.well-known/oauth-protected-resource']) {
     app.get(path, (_req, res) => res.set('access-control-allow-origin', '*').json(metadata));
   }
@@ -36,7 +36,7 @@ export function createApp(config: Config, store: Store, api = new Api(config.ups
       authorization_endpoint: `${config.origin}/connect/auth`, token_endpoint: `${config.origin}/connect/token`,
       registration_endpoint: `${config.origin}/connect/reg`, revocation_endpoint: `${config.origin}/connect/token/revocation`,
       jwks_uri: `${config.origin}/connect/jwks`, response_types_supported: ['code'],
-      grant_types_supported: ['authorization_code', 'refresh_token'], scopes_supported: [READ, WRITE],
+      grant_types_supported: ['authorization_code', 'refresh_token'], scopes_supported: SCOPES,
       code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none', 'client_secret_basic', 'client_secret_post'],
       authorization_response_iss_parameter_supported: true,
     });
@@ -67,7 +67,7 @@ export function createApp(config: Config, store: Store, api = new Api(config.ups
   app.all(MCP_PATH, (req, res, next) => {
     if (req.headers.origin && req.headers.origin !== config.origin) { res.status(403).end(); return; }
     if (!req.headers.authorization) {
-      res.status(401).set('www-authenticate', `Bearer resource_metadata="${config.origin}${metadataPath}", scope="${READ} ${WRITE}"`)
+      res.status(401).set('www-authenticate', `Bearer resource_metadata="${config.origin}${metadataPath}", scope="${SCOPES.join(' ')}"`)
         .json({ error: 'invalid_token', error_description: 'Connect Sadhan to sign in.' }); return;
     }
     next();

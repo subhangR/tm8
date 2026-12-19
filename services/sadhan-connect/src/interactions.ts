@@ -5,7 +5,7 @@ import * as z from 'zod';
 import { Api, ApiError, type Connection } from './api.js';
 import type { Config } from './config.js';
 import type { Store } from './store.js';
-import { MCP_PATH, READ, WRITE } from './provider.js';
+import { AGENTS, MCP_PATH, READ, SCOPES, WRITE } from './provider.js';
 
 interface Pending { token: string; identityId: string; username: string; owned: boolean }
 const CSRF = '__Host-sadhan-csrf';
@@ -112,7 +112,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
       const account = `<form class="account" method="post" action="${action}/switch">${field}
         <span>Signed in as <strong>${escape(pending.username)}</strong></span><button>Use a different account</button></form>`;
       const scopes = String(detail.params.scope ?? '').split(' ');
-      if (!scopes.includes(READ) || scopes.some(scope => ![READ, WRITE, 'openid', 'offline_access'].includes(scope))) {
+      if (!scopes.includes(READ) || scopes.some(scope => ![...SCOPES, 'openid', 'offline_access'].includes(scope))) {
         throw new Error('The assistant must request a supported Sadhan scope');
       }
       const selected = typeof req.query.space === 'string' ? req.query.space : undefined;
@@ -122,7 +122,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         if (space) {
           page(res, 'Enter the space password', `<p><strong>${escape(space.name)}</strong> is protected by its own password.</p>${account}
             ${problem === 'space_password_rejected' ? alert('That space password was not accepted. Try again.') : ''}
-            <form method="post" action="${action}/approve">${field}<input type="hidden" name="spaceId" value="${escape(space.id)}">
+            <form method="post" action="${action}/approve">${field}<input type="hidden" name="spaceId" value="${escape(space.id)}">${req.query.agents === 'on' ? '<input type="hidden" name="agents" value="on">' : ''}
             <label>Space password<input type="password" name="spacePassword" autocomplete="off" required autofocus maxlength="1024"></label>
             <button type="submit">Allow connection</button></form>
             <p><a href="${action}">Choose a different space</a></p>${cancel}${callback}</footer>`);
@@ -138,8 +138,10 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         <fieldset><legend>Space</legend><div class="spaces">${options}</div></fieldset>
         ${spaces.nextCursor ? `<p><a href="?cursor=${encodeURIComponent(spaces.nextCursor)}">More spaces</a></p>` : ''}
         ${spaces.items.length ? '' : '<p>No accessible spaces were found. Open Sadhan to check your membership.</p>'}
-        <div class="access"><strong>It will be able to</strong><ul><li>Read tasks and documents</li>${scopes.includes(WRITE) ? '<li>Create tasks and documents</li><li>Edit document content and titles</li>' : ''}</ul>
-        <small>Not account settings, credentials or running agents.</small></div>
+        <div class="access"><strong>It will be able to</strong><ul><li>Read everything you can see in this space, including chats and agent sessions</li>${scopes.includes(WRITE) ? '<li>Create, edit, move and delete tasks, documents, memories, channels and collections, and post comments</li>' : ''}</ul>
+        ${scopes.includes(AGENTS) ? `<label class="space"><input type="checkbox" name="agents" value="on"><span><strong>Let it run agents and chats</strong>
+        <small>Start and message AI teammates, and edit teammates and skills. Agents run on the Sadhan server and use your AI account. Leave this off unless you need it.</small></span></label>` : ''}
+        <small>Never account settings, credentials, member roles or WhatsApp settings.</small></div>
         <button ${spaces.items.length ? '' : 'disabled'}>Allow connection</button></form>${cancel}
         ${callback}<small>Disconnect any time in your assistant, or revoke “Sadhan assistant connection” in Sadhan’s session settings.</small></footer>`);
     } catch (error) { failure(res, error); }
@@ -173,9 +175,9 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
     let pending: Pending | undefined; let connection: Connection | undefined; let accountId: string | undefined;
     try {
       csrf(req); const detail = await details(req, res);
-      const input = z.object({ spaceId: z.string().uuid(), spacePassword: z.string().max(1024).optional() }).parse(req.body);
+      const input = z.object({ spaceId: z.string().uuid(), spacePassword: z.string().max(1024).optional(), agents: z.literal('on').optional() }).parse(req.body);
       const scopes = String(detail.params.scope ?? '').split(' ');
-      if (!scopes.includes(READ) || scopes.some(scope => ![READ, WRITE, 'openid', 'offline_access'].includes(scope))) throw new Error('Invalid scope');
+      if (!scopes.includes(READ) || scopes.some(scope => ![...SCOPES, 'openid', 'offline_access'].includes(scope))) throw new Error('Invalid scope');
       // Single consumer: two clicks cannot create two grants from one login.
       pending = await store.take<Pending>('Pending', detail.uid);
       if (!pending) throw new Error('Sign in again');
@@ -191,7 +193,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         if (!(error instanceof ApiError) || !error.code.startsWith('space_password_')) throw error;
         // Keep the sign-in and ask for the password this space needs.
         await store.put('Pending', detail.uid, { ...pending }, 600);
-        res.redirect(303, `/connect/interaction/${detail.uid}?space=${input.spaceId}&problem=${error.code}`); return;
+        res.redirect(303, `/connect/interaction/${detail.uid}?space=${input.spaceId}&problem=${error.code}${input.agents ? '&agents=on' : ''}`); return;
       }
       if (entered.spaceId !== input.spaceId || entered.session.spaceId !== input.spaceId) throw new Error('Invalid space pin');
       accountId = pending.identityId;
@@ -201,8 +203,12 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         ...(pending.owned ? { parentToken: pending.token } : {}) };
       await api.verify(connection);
       const grant = new provider.Grant({ accountId, clientId });
-      grant.addOIDCScope(scopes.join(' ')); // already checked against the supported list above
-      grant.addResourceScope(`${config.origin}${MCP_PATH}`, scopes.filter(scope => [READ, WRITE].includes(scope)).join(' '));
+      const resource = `${config.origin}${MCP_PATH}`;
+      // The assistant may ask for agents; only the person's tick grants it.
+      const granted = scopes.filter(scope => scope !== AGENTS || input.agents === 'on');
+      grant.addOIDCScope(granted.join(' ')); // already checked against the supported list above
+      grant.addResourceScope(resource, granted.filter(scope => SCOPES.includes(scope)).join(' '));
+      if (granted.length !== scopes.length) { grant.rejectOIDCScope(AGENTS); grant.rejectResourceScope(resource, AGENTS); }
       const grantId = await grant.save();
       connection.grantId = grantId;
       await store.put('Account', accountId, { identityId: accountId }, 7 * 86400);

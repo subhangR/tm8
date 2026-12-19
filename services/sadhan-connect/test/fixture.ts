@@ -102,7 +102,7 @@ export async function fixture() {
   const csrf = (html: string) => { const match = html.match(/name="csrf" value="([a-f0-9]+)"/); assert.ok(match, html.slice(0, 200)); return match[1]!; };
   async function begin(scope = 'sadhan:read sadhan:write') {
     const registration = await request('/connect/reg', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-      client_name: 'Fixture assistant', scope: 'sadhan:read sadhan:write', redirect_uris: [CALLBACK], response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], token_endpoint_auth_method: 'none',
+      client_name: 'Fixture assistant', scope: 'sadhan:read sadhan:write sadhan:agents', redirect_uris: [CALLBACK], response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], token_endpoint_auth_method: 'none',
     }) });
     assert.equal(registration.status, 201, await registration.clone().text());
     const client = await registration.json();
@@ -121,9 +121,9 @@ export async function fixture() {
     assert.equal(consent.status, 200, await consent.clone().text());
     return { client, verifier, interaction, csrf: csrf(await consent.text()) };
   }
-  async function authorize(scope?: string) {
+  async function authorize(scope?: string, form: Record<string, string> = {}) {
     const started = await begin(scope);
-    const approved = await postForm(`${started.interaction}/approve`, { csrf: started.csrf, spaceId: SPACE }, true);
+    const approved = await postForm(`${started.interaction}/approve`, { csrf: started.csrf, spaceId: SPACE, ...form }, true);
     assert.equal(approved.status, 303, await approved.clone().text());
     const resumed = await request(approved.headers.get('location')!, {}, true);
     assert.equal(resumed.status, 303, await resumed.clone().text());
