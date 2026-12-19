@@ -48,6 +48,7 @@ import type {
   ProjectResource,
 } from '@tm8/contract';
 import { CollabError, launchModel } from '@tm8/contract';
+import { BOOT_WARMUP_GRACE_MS, bootIsWarming, isBusyRefusal } from './boot-warmup';
 import { subscribeToSession } from '../auth/session';
 import {
   loadSkillTriggerOptions,
@@ -598,6 +599,12 @@ export interface GateData {
    * copying the only headline this shell would show them.
    */
   bootErrorCode: string | null;
+  /**
+   * The boot read failed, but only the way a node that is starting up fails:
+   * it answered busy, or has not answered for less than the warm-up grace.
+   * The shell keeps its loader up instead of the outage card. See `boot-warmup.ts`.
+   */
+  bootWarming: boolean;
   /**
    * The active server ANSWERED the boot read with `unauthenticated`. A node
    * that refuses the credential is a different fact from a node that cannot be
@@ -1313,6 +1320,33 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
   // the code can never describe two different failures. See the field's
   // docblock for why the code has to survive the trip.
   const [bootErrorCode, setBootErrorCode] = useState<string | null>(null);
+  const [bootBusy, setBootBusy] = useState(false);
+  const [bootFailingSince, setBootFailingSince] = useState<number | null>(null);
+  const [bootNow, setBootNow] = useState(() => Date.now());
+  /** Every failed boot read reports here, so the message, the code and the warm-up facts never disagree. */
+  const reportBootFailure = useCallback((error: unknown) => {
+    setBootError(String((error as { message?: string })?.message ?? error));
+    setBootErrorCode(error instanceof CollabError ? error.code : null);
+    setBootBusy(isBusyRefusal(error));
+    const now = Date.now();
+    setBootFailingSince((since) => since ?? now);
+    setBootNow(now);
+  }, []);
+  // A cleared or synthesized boot error ends the failing streak.
+  useEffect(() => {
+    if (bootError === null || bootErrorCode !== 'upstream_unavailable') setBootFailingSince(null);
+  }, [bootError, bootErrorCode]);
+  // Re-render once the grace runs out, even if no retry lands exactly then.
+  useEffect(() => {
+    if (bootFailingSince === null || bootBusy) return;
+    const left = bootFailingSince + BOOT_WARMUP_GRACE_MS - Date.now();
+    if (left <= 0) return;
+    const timer = setTimeout(() => setBootNow(Date.now()), left + 50);
+    return () => clearTimeout(timer);
+  }, [bootFailingSince, bootBusy]);
+  const bootWarming =
+    bootError !== null &&
+    bootIsWarming({ code: bootErrorCode, busy: bootBusy, failingSinceMs: bootFailingSince, nowMs: bootNow });
   const [authRequired, setAuthRequired] = useState(false);
 
   /**
@@ -1362,8 +1396,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
           signal,
           onFailure: (error: unknown) => {
             if (!isCurrent()) return;
-            setBootError(String((error as { message?: string })?.message ?? error));
-            setBootErrorCode(error instanceof CollabError ? error.code : null);
+            reportBootFailure(error);
           },
         });
       /* A read that runs AFTER first paint. Retries on a budget, silently, and
@@ -1818,8 +1851,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
           const unauthenticated =
             error instanceof CollabError && error.code === 'unauthenticated';
           setAuthRequired(unauthenticated);
-          setBootError(String((error as { message?: string })?.message ?? error));
-          setBootErrorCode(error instanceof CollabError ? error.code : null);
+          reportBootFailure(error);
           await new Promise<void>((resolve) => {
             if (unauthenticated) {
               unsubscribe = subscribeToSession(() => {
@@ -2015,8 +2047,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
              version, exactly like the first attempt would have been. */
           if (cancelled || generation !== spaceGeneration.current) return;
           seam.closeSpace(spaceId);
-          setBootError(String((error as { message?: string })?.message ?? error));
-          setBootErrorCode(error instanceof CollabError ? error.code : null);
+          reportBootFailure(error);
           await new Promise<void>((resolve) => {
             delayHandle = setTimeout(resolve, bootRetryDelayMs(attempt, error));
           });
@@ -3374,6 +3405,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
       connection,
       bootError,
       bootErrorCode,
+      bootWarming,
       authRequired,
       liveIds,
       livenessOf,
@@ -3407,7 +3439,7 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
       domain,
       pull: (id: string) => void pull(id),
     }),
-    [ready, spaceId, spaces, members, taskAxes, taskWorkflows, refreshTaskAxes, refreshMenu, mentionOptions, skillOptions, viewerActor, menu, connection, bootError, bootErrorCode, authRequired, liveIds, livenessOf, rowsFor, boardFor, pageStateOf, loadMore, countsFor, refreshCounts, detailOf, refetchDetail, staleDetails, freshenDetail, connectionsOf, activity, messagePulses, graph, linkedPullRequestsOf, launch, ensureKind, selectSpace, acceptSpace, forgetSpace, spawn, postAndRefresh, messagesByAnchor, reconcileCommand, seam, options.serverBaseUrl, domain, pull],
+    [ready, spaceId, spaces, members, taskAxes, taskWorkflows, refreshTaskAxes, refreshMenu, mentionOptions, skillOptions, viewerActor, menu, connection, bootError, bootErrorCode, bootWarming, authRequired, liveIds, livenessOf, rowsFor, boardFor, pageStateOf, loadMore, countsFor, refreshCounts, detailOf, refetchDetail, staleDetails, freshenDetail, connectionsOf, activity, messagePulses, graph, linkedPullRequestsOf, launch, ensureKind, selectSpace, acceptSpace, forgetSpace, spawn, postAndRefresh, messagesByAnchor, reconcileCommand, seam, options.serverBaseUrl, domain, pull],
   );
 
   return data;

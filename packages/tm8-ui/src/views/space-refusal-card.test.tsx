@@ -13,12 +13,13 @@
  * `unauthenticated`. Every boot failure that is not a transport failure has an
  * answer behind it, and the card has to say which.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { CollabError } from '@tm8/contract';
 import { createFixtureSeam } from '../data';
 import type { Seam } from '../data/seam';
 import { GateApp } from './GateApp';
+import { BOOT_WARMUP_GRACE_MS } from './boot-warmup';
 import { resetNav } from '../stores/navStore';
 import { screenStackStore } from '../stores/screenStackStore';
 
@@ -75,17 +76,53 @@ describe('the boot card names the failure it actually got', () => {
     expect(screen.queryByText(/clears itself the moment the node answers/)).toBeNull();
   });
 
-  it('still calls an unreachable node unreachable', async () => {
-    render(
-      <GateApp
-        seam={seamRefusing(
-          new CollabError('upstream_unavailable', 'cannot reach the tm8 node: TypeError: fetch failed'),
-        )}
-      />,
-    );
+  it('still calls an unreachable node unreachable, once the warm-up grace has passed', async () => {
+    const start = Date.now();
+    let now = start;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      render(
+        <GateApp
+          seam={seamRefusing(
+            new CollabError('upstream_unavailable', 'cannot reach the tm8 node: TypeError: fetch failed'),
+          )}
+        />,
+      );
+      // Inside the grace a restart looks like a load, not an outage.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(screen.queryByText(/Can’t reach the tm8 node/)).toBeNull();
 
-    await waitFor(() => expect(screen.getByText(/Can’t reach the tm8 node/)).toBeTruthy());
-    expect(screen.getByText(/clears itself the moment the node answers/)).toBeTruthy();
-    expect(screen.queryByText(/The node refused this Space/)).toBeNull();
-  });
+      now = start + BOOT_WARMUP_GRACE_MS + 1_000;
+      await waitFor(() => expect(screen.getByText(/Can’t reach the tm8 node/)).toBeTruthy(), { timeout: 8_000 });
+      expect(screen.getByText(/clears itself the moment the node answers/)).toBeTruthy();
+      expect(screen.queryByText(/The node refused this Space/)).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  }, 15_000);
+
+  it('never shows the outage card for a node that answers busy while it starts', async () => {
+    const start = Date.now();
+    let now = start;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      render(
+        <GateApp
+          seam={seamRefusing(
+            new CollabError('upstream_unavailable', 'the node is busy serving reads, retry shortly', {
+              details: { reason: 'read_admission_queue_full' },
+              retryable: true,
+            }),
+          )}
+        />,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      now = start + 10 * BOOT_WARMUP_GRACE_MS;
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      expect(screen.queryByText(/Can’t reach the tm8 node/)).toBeNull();
+      expect(screen.queryByText(/busy serving reads/)).toBeNull();
+    } finally {
+      clock.mockRestore();
+    }
+  }, 15_000);
 });

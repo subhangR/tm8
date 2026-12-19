@@ -2739,6 +2739,11 @@ export function GateApp(props: GateAppProps = {}) {
    * After every hook above, so hook order is identical on both branches;
    * `JoinScreen` owns its own state and does its own reads.
    */
+  /* A boot error the reader must see. A node that is only warming up (busy, or
+     not answering for less than the warm-up grace) keeps the ordinary loading
+     screen instead of the outage card; see `boot-warmup.ts`. */
+  const bootBlocking = data.bootError !== null && !data.bootWarming;
+
   if (joinCode !== null) {
     return (
       <div className="cv2-root" data-theme={theme === 'dark' ? 'dark' : undefined}>
@@ -3004,14 +3009,14 @@ export function GateApp(props: GateAppProps = {}) {
       data-theme={theme === 'dark' ? 'dark' : undefined}
     >
       <div className="shell-root">
-        {desktopRedirect && !(data.authRequired || data.bootError) ? (
+        {desktopRedirect && !(data.authRequired || bootBlocking) ? (
           /* D31: a retired address is redirecting into Work this frame; the
              retired screen is never mounted on the way. A boot that failed
              never resolves the redirect (it waits on the viewer), so it falls
              through to the boot cards below — bare /home is still the
              default address, so a sign-in lands there routinely. */
           <BootLoader label="opening the workspace" />
-        ) : navView.view === 'tabs' && (data.ready || !(data.authRequired || data.bootError)) ? (
+        ) : navView.view === 'tabs' && (data.ready || !(data.authRequired || bootBlocking)) ? (
           /* WORK (tabs view, Spec A §2–§3): full-bleed, and the ONLY view
              that renders WITHOUT the top bar — its own left header and rail
              carry the view selector, space switcher, palette and account. */
@@ -3656,7 +3661,7 @@ export function GateApp(props: GateAppProps = {}) {
                 // writing the session, and boot resumes off the store.
               }}
             />
-          ) : data.bootError ? (
+          ) : bootBlocking && data.bootError ? (
             /* GAP-1 (data-wiring handover): with the real seam now the
                default, an unreachable node is a NORMAL state and must be
                STATED — never a spinner that resolves for nobody, never a
