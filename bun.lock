@@ -45,7 +45,6 @@
       "name": "@tm8/cli",
       "version": "0.1.0",
       "bin": {
-        "sadhan": "./dist/index.js",
         "tm8": "./dist/index.js",
       },
       "dependencies": {

@@ -60,7 +60,7 @@ export type ToolVersionChange = typeof EXECUTABLE_FIELDS[number] | 'name' | 'des
 const DEFINITION_FIELDS: readonly (keyof ToolDefinition & ToolVersionChange)[] = [...EXECUTABLE_FIELDS, 'name', 'description', 'help'];
 /** Reader-facing names for the table and the "also changed" line. */
 export const CHANGE_LABELS: Record<ToolVersionChange, string> = {
-  source: 'source', runtime: 'runtime', inputs: 'inputs', tm8Access: 'sadhan access', timeoutSeconds: 'timeout',
+  source: 'source', runtime: 'runtime', inputs: 'inputs', tm8Access: 'tm8 access', timeoutSeconds: 'timeout',
   name: 'name', description: 'description', help: 'help', config: 'config', secrets: 'secrets',
 };
 export const changeLabels = (changed: readonly ToolVersionChange[]): string => changed.map(field => CHANGE_LABELS[field]).join(', ');

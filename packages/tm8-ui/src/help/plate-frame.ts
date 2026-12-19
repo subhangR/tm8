@@ -66,9 +66,9 @@ export const PLATE_REPORTER = `<script>(function () {
   var text;
   while ((text = walker.nextNode())) {
     if (text.parentElement.closest('script,style,code,pre,kbd,samp,textarea,[contenteditable]')) continue;
-    text.data = text.data.replace(/(?<![\\w@./-])tm8(?![\\w/-]|[.:]\\w)/g, 'sadhan');
+    text.data = text.data.replace(/(?<![\\w@./-])tm8(?![\\w/-]|[.:]\\w)/g, 'tm8');
   }
-  document.title = document.title.replace(/\\btm8\\b/g, 'sadhan');
+  document.title = document.title.replace(/\\btm8\\b/g, 'tm8');
   var last = -1;
   function measure() {
     var b = document.body;

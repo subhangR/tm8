@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { PG_PIN } from './vendor-pg.mjs';
 
 const DESKTOP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const APP = process.argv[2] ?? join(DESKTOP_ROOT, 'release', 'mac-arm64', 'sadhan.app');
+const APP = process.argv[2] ?? join(DESKTOP_ROOT, 'release', 'mac-arm64', 'tm8.app');
 
 const failures = [];
 const checks = [];
@@ -95,7 +95,7 @@ function main() {
   check('packages/cli/dist is unpacked from the ASAR', existsSync(cliDir), cliDir);
   check('cli entry is present', existsSync(join(cliDir, 'index.js')));
 
-  for (const name of ['sadhan', 'tm8']) {
+  for (const name of ['tm8']) {
     const bin = join(cliDir, name);
     check(`the ${name} bin resolves`, existsSync(bin));
     if (!existsSync(bin)) continue;

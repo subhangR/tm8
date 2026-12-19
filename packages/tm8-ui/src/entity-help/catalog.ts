@@ -94,7 +94,7 @@ export function kindToolkitCatalog(
 
 /** `tm8 task tick …` — the syntax as a reader types it. */
 export function invocationOf(row: CommandDiscovery): string {
-  return `sadhan ${row.syntax.replace(/^(?:tm8|sadhan) /, '')}`;
+  return `tm8 ${row.syntax.replace(/^(?:tm8|tm8) /, '')}`;
 }
 
 /**
@@ -107,7 +107,7 @@ export function demoLinesFor(rows: readonly CommandDiscovery[], limit = 4): stri
   for (const row of rows.slice(0, limit)) {
     lines.push(`# ${row.summary}`);
     const example = row.examples[0] ?? invocationOf(row);
-    lines.push(`sadhan ${example.replace(/^(?:tm8|sadhan) /, '')}`);
+    lines.push(`tm8 ${example.replace(/^(?:tm8|tm8) /, '')}`);
   }
   return lines;
 }

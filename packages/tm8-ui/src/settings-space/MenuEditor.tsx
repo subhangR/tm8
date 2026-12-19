@@ -236,7 +236,7 @@ export function MenuEditor({
                   ⚿
                 </span>
                 <div className="set-state__text">
-                  <span className="set-state__title">Edited by a newer sadhan</span>
+                  <span className="set-state__title">Edited by a newer tm8</span>
                   <span className="set-state__body">
                     This menu uses features this build doesn’t know. Read-only here — the rail
                     still renders what it understands, and unknown refs fall back to ◇.

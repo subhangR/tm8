@@ -172,7 +172,7 @@ export function TaskGitSection({ seam, taskId, completionGate, onOpenEntity }: T
 
       {nothingTracked ? (
         <p className="pn-task-git__note" data-testid="task-git-empty">
-          No linked pull requests or commits — link one with `sadhan task link-pr` / `link-commit`, or let the
+          No linked pull requests or commits — link one with `tm8 task link-pr` / `link-commit`, or let the
           session observer record them.
         </p>
       ) : (

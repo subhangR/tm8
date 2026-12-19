@@ -65,7 +65,7 @@ export const STATUS_ROWS: Record<ConnectorStatus, StatusRow> = {
   server_unavailable: { icon: '⚠', label: "Can't reach this connector", toggle: true, action: 'test', tone: 'warn', group: 'attention' },
   access_denied: UNUSABLE,
   credential_unavailable: UNUSABLE,
-  provider_blocked: { icon: '⛔', label: "This provider hasn't approved sadhan yet", toggle: false, action: 'settings', adminOnly: true, tone: 'off', group: 'attention' },
+  provider_blocked: { icon: '⛔', label: "This provider hasn't approved tm8 yet", toggle: false, action: 'settings', adminOnly: true, tone: 'off', group: 'attention' },
   /**
    * S5. The connector and the account are both fine and only the launch's
    * provenance is missing, so there is nothing for the person to connect —
@@ -93,7 +93,7 @@ export const STATUS_REASON_COPY: Record<McpCredentialStatusReason, string> = {
  */
 export function statusLabel(status: ConnectorStatus, context: { name: string; statusReason?: McpCredentialStatusReason | null }): string {
   if (status === 'server_unavailable') return `Can't reach ${context.name}`;
-  if (status === 'provider_blocked') return `${context.name} hasn't approved sadhan yet`;
+  if (status === 'provider_blocked') return `${context.name} hasn't approved tm8 yet`;
   const row = STATUS_ROWS[status];
   if (row === RECONNECT && context.statusReason) return `${row.label} · ${STATUS_REASON_COPY[context.statusReason]}`;
   return row.label;
@@ -195,8 +195,8 @@ export function isGoogleConnector(definition: Pick<McpServerDefinition, 'firstPa
 /** §10.1's Type column, derived from the definition (S2: no `typeLabel` on the wire). */
 export function typeLabel(server: Pick<McpServer, 'transport' | 'source'>): string {
   if (server.transport === 'stdio') return 'Local';
-  if (isGoogleConnector(server.source)) return 'Google · sadhan';
-  if (server.source?.firstParty) return 'sadhan';
+  if (isGoogleConnector(server.source)) return 'Google · tm8';
+  if (server.source?.firstParty) return 'tm8';
   return server.source?.catalogId ? 'Remote' : 'Remote Custom';
 }
 

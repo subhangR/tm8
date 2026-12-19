@@ -69,7 +69,7 @@ export function HandoverDialog({
         <h2 className="brg-dialog__title">Hand over the {bridge.title} bridge?</h2>
         <ul className="brg-dialog__list">
           <li>The bridge moves onto another {provider} number. It keeps its history, handles, routing and loops.</li>
-          <li>Nothing moves yet: the number’s owner accepts in sadhan, and that number must already be in the {bridge.conversation.kind === 'dm' ? 'conversation' : bridge.conversation.kind}.</li>
+          <li>Nothing moves yet: the number’s owner accepts in tm8, and that number must already be in the {bridge.conversation.kind === 'dm' ? 'conversation' : bridge.conversation.kind}.</li>
           <li>Until then it keeps running on this number. You can withdraw the offer.</li>
         </ul>
         <form onSubmit={(event) => { event.preventDefault(); void submit(); }}>

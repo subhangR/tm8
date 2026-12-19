@@ -28,7 +28,7 @@ export function failureCause(detail: string | undefined, server: Pick<McpServer,
   if (/^(CERT_|ERR_TLS_|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT|UNABLE_TO_VERIFY_LEAF_SIGNATURE)/.test(detail)) return [`Its TLS certificate was rejected (${detail}).`];
   if (server.transport === 'stdio' && /^exited with code \d+$/.test(detail)) {
     const command = [server.command, ...(server.args ?? [])].filter(Boolean).join(' ');
-    return [`The command ${detail}.`, ...(command ? [`Run “${command}” in a terminal on the server to see its error output; sadhan hides it because it can contain the key.`] : [])];
+    return [`The command ${detail}.`, ...(command ? [`Run “${command}” in a terminal on the server to see its error output; tm8 hides it because it can contain the key.`] : [])];
   }
   return [`Cause: ${detail}.`];
 }

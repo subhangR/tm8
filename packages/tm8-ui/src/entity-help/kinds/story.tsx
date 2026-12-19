@@ -130,8 +130,8 @@ export const STORY_HELP: KindHelpModule = {
         commands: ['entity create', 'collection add'],
         demo: [
           '# the idea, then what it is made of',
-          'sadhan entity create story "Story as an Entity"',
-          'sadhan collection add <story-id> <task-id>',
+          'tm8 entity create story "Story as an Entity"',
+          'tm8 collection add <story-id> <task-id>',
         ],
       },
       {
@@ -143,7 +143,7 @@ export const STORY_HELP: KindHelpModule = {
           </p>
         ),
         commands: ['entity context'],
-        demo: ['# the whole idea, in one bounded read', 'sadhan entity context <story-id>'],
+        demo: ['# the whole idea, in one bounded read', 'tm8 entity context <story-id>'],
       },
       {
         title: 'Take a root out',

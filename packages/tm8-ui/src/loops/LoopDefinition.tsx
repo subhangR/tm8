@@ -78,7 +78,7 @@ function WhatItRuns({ view, reader, onOpenEntity }: SectionProps) {
       ) : (
         <>
           <Row term="Runs tool">{d.toolId ? chip(d.toolId, 'Tool') : 'A tool (none set — the loop cannot fire)'}</Row>
-          <Row term="Runs as">{d.teamMemberId ? chip(d.teamMemberId, 'Teammate') : 'No persona (the tool runs without sadhan access)'}</Row>
+          <Row term="Runs as">{d.teamMemberId ? chip(d.teamMemberId, 'Teammate') : 'No persona (the tool runs without tm8 access)'}</Row>
           <Row term="Inputs">
             {inputs.length === 0 ? 'None' : (
               <ul className="loop-page__inputs">

@@ -12,8 +12,8 @@ describe('shared-link refusal surfaces', () => {
   it('names a Space that is absent from this node without navigating elsewhere', () => {
     render(<WrongNodeRefusal />);
 
-    expect(screen.getByRole('alert').textContent).toContain('not on this sadhan node');
-    expect(screen.getByText(/different sadhan node/)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('not on this tm8 node');
+    expect(screen.getByText(/different tm8 node/)).toBeTruthy();
     expect(screen.getByText(/Nothing else was opened/)).toBeTruthy();
   });
 
@@ -29,7 +29,7 @@ describe('shared-link refusal surfaces', () => {
     render(<SpaceAccessRefusal />);
 
     expect(screen.getByRole('alert').textContent).toContain('do not have access to this link’s Space');
-    expect(screen.getByText(/different sadhan node, or you may need an invite/)).toBeTruthy();
+    expect(screen.getByText(/different tm8 node, or you may need an invite/)).toBeTruthy();
   });
 
   it('renders an unavailable entity alone and provides a live way back', () => {

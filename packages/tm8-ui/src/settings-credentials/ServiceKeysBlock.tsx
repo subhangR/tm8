@@ -63,7 +63,7 @@ export function ServiceKeysBlock({ port }: ServiceKeysBlockProps) {
     <section className="cred-block cred-svc" data-testid="service-keys-block" aria-labelledby="service-keys-title">
       <h4 className="cred-svc__title" id="service-keys-title">Service keys</h4>
       <p className="cred-intro">
-        Keys sadhan uses on the server, for you alone. Unlike the logins above, an agent you
+        Keys tm8 uses on the server, for you alone. Unlike the logins above, an agent you
         launch never receives them.
       </p>
       {loadError ? (

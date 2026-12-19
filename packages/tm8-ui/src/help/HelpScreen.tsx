@@ -181,13 +181,13 @@ function HelpContents({ set, selectedSlug, onSelect, stacked }: {
     <div className="hlp-contents__body">
       {stacked ? (
         /* The phone has ONE surface, so the front page and the shelf share it:
-           the home reads first — what sadhan is, then the map — and a chapter card
+           the home reads first — what tm8 is, then the map — and a chapter card
            scrolls to that chapter's shelf section below, where the plates are. */
         <HelpHome set={set} onOpen={onSelect} onChapter={scrollToChapterShelf} />
       ) : (
         <>
           <header className="hlp-masthead">
-            <div className="hlp-masthead__kicker"><span>sadhan</span><span aria-hidden>◆</span><span>Field guide</span></div>
+            <div className="hlp-masthead__kicker"><span>tm8</span><span aria-hidden>◆</span><span>Field guide</span></div>
             <h1 className="hlp-masthead__title">Help</h1>
             <p className="hlp-masthead__lede">A practical library for understanding the graph, finding your footing, and working well together.</p>
             <p className="hlp-masthead__measure" aria-label={`${set.pages.length} plates across ${openChapters} populated chapters`}>

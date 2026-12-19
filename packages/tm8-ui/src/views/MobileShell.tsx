@@ -777,7 +777,7 @@ export function MobileShell(props: MobileShellProps) {
           every screen that does, the title names something nothing else on
           the screen can (a channel, an entity, a refusal). */}
       <span className="mobile-header__titles">
-        <span className="mobile-header__space">{props.spaceLabel ?? 'sadhan'}</span>
+        <span className="mobile-header__space">{props.spaceLabel ?? 'tm8'}</span>
         {/*
           DEF-033 — THE `title=` IS GONE, AND NOT REPLACED WITH ANOTHER TOOLTIP.
 
@@ -876,7 +876,7 @@ export function MobileShell(props: MobileShellProps) {
           {drawerPresence.mounted ? (
             <MobileDrawer
               closing={drawerPresence.closing}
-              spaceLabel={props.spaceLabel ?? 'sadhan'}
+              spaceLabel={props.spaceLabel ?? 'tm8'}
               spaceId={spaceId}
               activeTarget={activeTarget}
               navigateTo={drawerNavigateTo}
@@ -1356,7 +1356,7 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
       /* HELP IS ON THE PHONE, and that is the point of it. The refusal card
          says "this still works on a desktop" — an honest thing to say about a
          three-pane workspace and an absurd one to say about the screen that
-         explains what sadhan is. It is also the only screen here whose content is
+         explains what tm8 is. It is also the only screen here whose content is
          a DOCUMENT, which is the one shape a narrow column suits.
          `stacked` makes it one column: the contents, then a page over them
          with a back verb. */

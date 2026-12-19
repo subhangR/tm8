@@ -323,7 +323,7 @@ function IntroPane({
   return (
     <>
       <header className="cset-head">
-        <span className="cset-eyebrow">Welcome to sadhan</span>
+        <span className="cset-eyebrow">Welcome to tm8</span>
         <h2 className="cset-title" id={headingId}>Set up your agent tools</h2>
       </header>
 

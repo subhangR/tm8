@@ -143,7 +143,7 @@ export const CHAT_HELP: KindHelpModule = {
               A chat reports two separate facts. The <strong>runtime</strong> is whether a process exists (cold, live
               or stopped). The <strong>turn</strong> is what the conversation is doing (idle, queued or running). They
               move independently. A stopped chat with a queued turn means the node restarted and your message is still
-              coming. <code>sadhan chat list</code> prints both for exactly that reason.
+              coming. <code>tm8 chat list</code> prints both for exactly that reason.
             </p>
             <TwoClocks />
           </>
@@ -154,7 +154,7 @@ export const CHAT_HELP: KindHelpModule = {
         title: 'Chosen once, kept for life',
         body: (
           <p>
-            <code>sadhan chat start</code> requires a teammate, a model, a mode and a workdir, and it has no default for
+            <code>tm8 chat start</code> requires a teammate, a model, a mode and a workdir, and it has no default for
             any of them. That is deliberate: the teammate, the model and the working directory are fixed for the
             chat&rsquo;s whole life, and an invented default would be a chat nobody chose. The mode is the one
             exception. It is the chat&rsquo;s default posture (ask, explain, plan, build, orchestrate or craft), and a
@@ -182,7 +182,7 @@ export const CHAT_HELP: KindHelpModule = {
         body: (
           <p>
             A chat anchors its own transcript, so anyone who can post a message can reach it: you, a work session, or
-            another chat. <code>sadhan chat send</code> and <code>sadhan message send --to</code> are the same call. Every
+            another chat. <code>tm8 chat send</code> and <code>tm8 message send --to</code> are the same call. Every
             message lands as a turn, except the ones this chat wrote itself. That guard is keyed on where a message
             came from, not who wrote it, so the same teammate writing from somewhere else still gets through.
           </p>
@@ -211,7 +211,7 @@ export const CHAT_HELP: KindHelpModule = {
         title: 'Open one',
         narrative: (
           <p>
-            <code>sadhan chat start</code> needs a human credential, the same way the browser composer is the human door.
+            <code>tm8 chat start</code> needs a human credential, the same way the browser composer is the human door.
             It writes the chat and its opening message together, so there is no empty chat waiting for a first post.
             Pass <code>--about</code> to record what the chat concerns, such as a task, a pull request or a blueprint.
             The teammate is shown that on every turn.
@@ -220,7 +220,7 @@ export const CHAT_HELP: KindHelpModule = {
         commands: ['chat start'],
         demo: [
           '# every flag below is required, and each is fixed for the chat’s life',
-          'sadhan chat start --teammate <team-member-id> --model <model> --mode ask --workdir project --project <project-id> --about <task-id> "Why does the arm64 build fail?"',
+          'tm8 chat start --teammate <team-member-id> --model <model> --mode ask --workdir project --project <project-id> --about <task-id> "Why does the arm64 build fail?"',
         ],
       },
       {
@@ -235,23 +235,23 @@ export const CHAT_HELP: KindHelpModule = {
         ),
         commands: ['chat send', 'message send'],
         demo: [
-          'sadhan chat send <chat-id> "Now try the same on the release branch"',
+          'tm8 chat send <chat-id> "Now try the same on the release branch"',
           '# from inside a work session, the identical call',
-          'sadhan message send --to <chat-id> "CI is green on arm64"',
+          'tm8 message send --to <chat-id> "CI is green on arm64"',
         ],
       },
       {
         title: 'Read the two clocks',
         narrative: (
           <p>
-            <code>sadhan chat list</code> shows each chat&rsquo;s runtime and turn state side by side.{' '}
-            <code>sadhan chat show</code> is the bounded view: configuration, a recent excerpt and what the chat is about.{' '}
-            <code>sadhan chat turns</code> pages the transcript. Given <code>--message</code>, it shows the one turn that
+            <code>tm8 chat list</code> shows each chat&rsquo;s runtime and turn state side by side.{' '}
+            <code>tm8 chat show</code> is the bounded view: configuration, a recent excerpt and what the chat is about.{' '}
+            <code>tm8 chat turns</code> pages the transcript. Given <code>--message</code>, it shows the one turn that
             message queued, with its own queued, running, completed or error state.
           </p>
         ),
         commands: ['chat list', 'chat show', 'chat turns'],
-        demo: ['sadhan chat list --limit 20', 'sadhan chat turns <chat-id> --limit 10', '# which turn did my message start, and how is it going?', 'sadhan chat turns --message <message-id>'],
+        demo: ['tm8 chat list --limit 20', 'tm8 chat turns <chat-id> --limit 10', '# which turn did my message start, and how is it going?', 'tm8 chat turns --message <message-id>'],
       },
       {
         title: 'Space defaults',

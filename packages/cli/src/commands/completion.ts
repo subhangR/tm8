@@ -11,7 +11,6 @@
  * wrong thing to redirect into a completion file, so the human default is what
  * the help text shows.
  */
-import { sadhanCli } from '../brand.js';
 import { completionScript, isShell, SHELLS } from '../discovery/completion.js';
 import { CliError, EXIT_OK, EXIT_USAGE, type ExitCode } from '../exit.js';
 import type { Output } from '../output.js';
@@ -34,7 +33,6 @@ export function completion(args: readonly string[], out: Output): ExitCode {
     );
   }
   // `data` with an identity renderer: the script IS the DTO here.
-  const source = completionScript(shell);
-  out.data(sadhanCli ? source.replaceAll('tm8', 'sadhan') : source, (script) => script.replace(/\n$/, ''));
+  out.data(completionScript(shell), (script) => script.replace(/\n$/, ''));
   return EXIT_OK;
 }

@@ -237,7 +237,7 @@ export function createBridgeAsks(deps: BridgeAsksDeps): BridgeAsks {
         ? `✓ approved once. The agent may now do exactly this, within ${Math.round(DEFAULT_TOKEN_TTL_SECONDS / 60)} min.`
         : '✗ declined. Nothing was done.';
     }
-    return `🔒 ${formatLabel(row.inputFormat ?? 'text')} received and passed to the task. It is hidden in sadhan and not saved.`;
+    return `🔒 ${formatLabel(row.inputFormat ?? 'text')} received and passed to the task. It is hidden in tm8 and not saved.`;
   }
 
   return {

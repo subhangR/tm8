@@ -148,10 +148,10 @@ interface ListRow {
   origins: Array<{ sender?: { memberId?: string }; command?: string | null; providerMessageId?: string | null }>;
 }
 
-const GUEST_FIRST = 'link your number first: ask a space admin in sadhan to link it. /whoami to check';
+const GUEST_FIRST = 'link your number first: ask a space admin in tm8 to link it. /whoami to check';
 /** A guest's /split or /invite: what it needs, and both ways to get there. */
 const GUEST_GROUPS = (verb: string) =>
-  `/${verb} is for linked members of this group, and your number isn't linked yet. Get a code in sadhan (Account → Linked identities) and send /link TM8-XXXXXX here, or ask a space admin in sadhan to link your number. /whoami to check`;
+  `/${verb} is for linked members of this group, and your number isn't linked yet. Get a code in tm8 (Account → Linked identities) and send /link TM8-XXXXXX here, or ask a space admin in tm8 to link your number. /whoami to check`;
 
 /** A refusal the sender should read; never retried. */
 class Refusal extends Error {}
@@ -309,7 +309,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
 
   // ---------------------------------------------------------------- verbs
   function help(cmd: Command, topic: string): Answer {
-    const lines = ['sadhan commands here:'];
+    const lines = ['tm8 commands here:'];
     const t = topic.toLowerCase();
     if (cmd.sender.memberId && (t === '' || t.startsWith('work'))) {
       lines.push('/work <one item per line> — start a worker per item');
@@ -317,7 +317,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
       lines.push('/stop <worker> — stop your worker');
     }
     if (cmd.sender.memberId && (t === '' || t.startsWith('rem') || t.startsWith('mem'))) {
-      lines.push('/remember <text> — propose a memory; a linked member accepts it in sadhan');
+      lines.push('/remember <text> — propose a memory; a linked member accepts it in tm8');
     }
     if (cmd.sender.reader && (t === '' || t.startsWith('work') || t.startsWith('task') || t.startsWith('doc'))) {
       lines.push('/workers [all] · /status <worker> — what is running');
@@ -332,7 +332,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
       lines.push('/new session — start a fresh session for this group; @tm8 goes there');
     }
     if (cmd.sender.admin && (t === '' || t.startsWith('admin') || t.startsWith('mute'))) {
-      lines.push('/mute 1h · /unmute — hold sadhan\'s posts here; commands keep working');
+      lines.push('/mute 1h · /unmute — hold tm8\'s posts here; commands keep working');
     }
     if (cmd.sender.memberId && (t.startsWith('group') || t.startsWith('split') || t.startsWith('invite'))) {
       lines.push('/split <name> with @a @b — a new group with them, on its own session');
@@ -361,7 +361,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
   const REMEMBER_REFUSALS: Readonly<Record<string, string>> = {
     remember_needs_link: GUEST_FIRST,
     proposal_holds_secret: 'that looks like a password or key — a memory never holds one, so nothing was saved. Send it again without the secret',
-    too_many_proposals: 'this group already has 20 memory proposals waiting — accept or drop some in sadhan first',
+    too_many_proposals: 'this group already has 20 memory proposals waiting — accept or drop some in tm8 first',
     bridge_ended: 'this group is no longer connected',
   };
 
@@ -380,7 +380,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
         messageId: cmd.input.messageId, providerMessageId: cmd.input.externalMessageId,
       }));
       const warn = proposal.mentionsSecret ? ' It mentions a secret: whoever accepts it should check it holds none.' : '';
-      return { text: `memory proposed — a linked member of this group accepts it in sadhan within 14 days.${warn}` };
+      return { text: `memory proposed — a linked member of this group accepts it in tm8 within 14 days.${warn}` };
     } catch (error) {
       const reason = error instanceof CollabError ? (error.details as { reason?: string } | undefined)?.reason : undefined;
       const text = reason ? REMEMBER_REFUSALS[reason] : undefined;
@@ -446,7 +446,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     return [
       `no teammate to run this as: this bridge has none, and its ${cmd.bridge.targetKind === 'chat' ? 'chat' : 'session'} has none either.`,
       `Name one in the command: /work teammate:${example} <what to do>`,
-      `Or set the bridge's teammate in sadhan: the bridge's page → Routing → Teammate.`,
+      `Or set the bridge's teammate in tm8: the bridge's page → Routing → Teammate.`,
       ...(names.length ? [`Teammates here: ${names.join(', ')}`] : []),
     ].join('\n');
   }
@@ -573,7 +573,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     remember(cmd, rows.map(r => r.id));
     const at = now();
     const lines = rows.slice(0, MAX_LIST_LINES).map((r, i) => `${i + 1} ${named(r)} · ${sessionWord(r.status)} ${ago(r.created_at, at)}`);
-    if (rows.length > MAX_LIST_LINES) lines.push(`… and ${rows.length - MAX_LIST_LINES} more in sadhan`);
+    if (rows.length > MAX_LIST_LINES) lines.push(`… and ${rows.length - MAX_LIST_LINES} more in tm8`);
     return { text: lines.join('\n') };
   }
 
@@ -694,7 +694,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     if (rows.length === 0) return { text: open ? 'no open tasks from this group' : 'no tasks from this group yet' };
     remember(cmd, rows.map(r => r.id));
     const lines = rows.slice(0, MAX_LIST_LINES).map((r, i) => `${i + 1} ${r.title} · ${taskWord(r.status)}`);
-    if (rows.length > MAX_LIST_LINES) lines.push(`… and ${rows.length - MAX_LIST_LINES} more in sadhan`);
+    if (rows.length > MAX_LIST_LINES) lines.push(`… and ${rows.length - MAX_LIST_LINES} more in tm8`);
     return { text: lines.join('\n') };
   }
 
@@ -706,7 +706,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
       const id = fromList(cmd, Number(index[1]));
       const rows = id ? (await provenance(cmd, DOC_KINDS.all)).filter(r => r.id === id) : [];
       if (!rows[0]) throw new Refusal('that number is not on your last /docs list — send /docs again');
-      return { text: `${rows[0].title} — open it in sadhan (${rows[0].kind})` };
+      return { text: `${rows[0].title} — open it in tm8 (${rows[0].kind})` };
     }
     const which = a.startsWith('artifact') ? 'artifacts' : a.startsWith('drawing') ? 'drawings' : a === '' ? 'all' : null;
     if (!which) throw new Refusal('usage: /docs, /docs artifacts or /docs drawings');
@@ -715,7 +715,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     if (rows.length === 0) return { text: `no ${noun} from this group yet` };
     remember(cmd, rows.map(r => r.id));
     const lines = rows.slice(0, MAX_LIST_LINES).map((r, i) => `${i + 1} ${r.title}${which === 'all' && r.kind !== 'doc' ? ` (${r.kind})` : ''}`);
-    if (rows.length > MAX_LIST_LINES) lines.push(`… and ${rows.length - MAX_LIST_LINES} more in sadhan`);
+    if (rows.length > MAX_LIST_LINES) lines.push(`… and ${rows.length - MAX_LIST_LINES} more in tm8`);
     return { text: lines.join('\n') };
   }
 
@@ -727,31 +727,31 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
    */
   async function link(cmd: Command, args: string): Promise<Answer> {
     const code = linkCodeText(args);
-    if (!code) return { text: 'usage: /link TM8-XXXXXX — get a code in sadhan: Account → Linked identities' };
+    if (!code) return { text: 'usage: /link TM8-XXXXXX — get a code in tm8: Account → Linked identities' };
     const r = await exec(q => q.rpc<{ ok: boolean; reason?: string; already?: boolean; burned?: boolean }>(
       'bridge_command_link_redeem', [cmd.input.bridgeId, cmd.input.senderExternalId, code]));
     if (r.ok) {
       return {
         text: r.already
           ? 'this number is already linked to you'
-          : 'linked ✓ — messages from this number now count as you in sadhan, in every space you are in. Unlink any time in sadhan: Account → Linked identities',
+          : 'linked ✓ — messages from this number now count as you in tm8, in every space you are in. Unlink any time in tm8: Account → Linked identities',
       };
     }
     const fresh = r.burned ? ' That code is used up now: make a new one.' : '';
     switch (r.reason) {
       case 'rate_limited': return { text: `too many wrong codes from this number — try again in an hour.${fresh}` };
-      case 'expired': return { text: 'that code has expired — make a new one in sadhan: Account → Linked identities' };
-      case 'used': return { text: 'that code was already used — make a new one in sadhan: Account → Linked identities' };
+      case 'expired': return { text: 'that code has expired — make a new one in tm8: Account → Linked identities' };
+      case 'used': return { text: 'that code was already used — make a new one in tm8: Account → Linked identities' };
       case 'wrong_provider': return { text: `that code is for another network.${fresh}` };
-      case 'linked_elsewhere': return { text: `this number is linked to another sadhan account; unlink it there first.${fresh}` };
-      case 'bridge_ended': return { text: 'this group is no longer connected to sadhan' };
-      default: return { text: `that is not a valid code — copy it exactly from sadhan: Account → Linked identities.${fresh}` };
+      case 'linked_elsewhere': return { text: `this number is linked to another tm8 account; unlink it there first.${fresh}` };
+      case 'bridge_ended': return { text: 'this group is no longer connected to tm8' };
+      default: return { text: `that is not a valid code — copy it exactly from tm8: Account → Linked identities.${fresh}` };
     }
   }
 
   /** Today's /who (§4.4): the chat that answers here, and everyone's live workers. */
   async function who(cmd: Command): Promise<Answer> {
-    const head = `chat: ${cmd.bridge.targetTitle ?? 'the group chat'} (sadhan)`;
+    const head = `chat: ${cmd.bridge.targetTitle ?? 'the group chat'} (tm8)`;
     const list = await workers(cmd, 'all');
     return { text: list.text.startsWith('no workers') ? `${head}\nno workers running` : `${head}\n${list.text}` };
   }
@@ -763,10 +763,10 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     const muted = b.mutedUntil && new Date(b.mutedUntil) > at ? `muted until ${hhmm(new Date(b.mutedUntil))}` : null;
     const state = b.pausedAt ? 'paused' : muted ?? 'live';
     const trigger = b.trigger === 'every' ? 'every message' : b.trigger === 'mention' ? 'messages that mention tm8' : 'commands only';
-    const back = b.direction === 'in' ? 'nothing (listen only)' : b.direction === 'out' ? 'sadhan posts only' : 'replies to this group';
+    const back = b.direction === 'in' ? 'nothing (listen only)' : b.direction === 'out' ? 'tm8 posts only' : 'replies to this group';
     return {
       text: [
-        `${b.title || 'this group'} → ${b.targetTitle ?? 'a sadhan chat'} (${b.targetKind.replace('_', ' ')}) · ${state}`,
+        `${b.title || 'this group'} → ${b.targetTitle ?? 'a tm8 chat'} (${b.targetKind.replace('_', ' ')}) · ${state}`,
         `answers: ${trigger}, from ${b.whoMayTrigger === 'anyone' ? 'anyone' : 'linked members'}`,
         `crosses back: ${back}`,
       ].join('\n'),
@@ -936,15 +936,15 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     const claims = requireLinked(cmd);
     const word = stripTail(args).toLowerCase();
     if (cmd.bridge.targetKind === 'channel') {
-      throw new Refusal('this group mirrors a sadhan channel, so there is no session to replace');
+      throw new Refusal('this group mirrors a tm8 channel, so there is no session to replace');
     }
     if (word !== '' && word !== 'session' && word !== 'chat') throw new Refusal('usage: /new, or /new session');
     if (word === 'chat' || (word === '' && cmd.bridge.targetKind === 'chat')) {
-      throw new Refusal('a new chat is started in sadhan: open this bridge → New chat. /new session starts a session from here');
+      throw new Refusal('a new chat is started in tm8: open this bridge → New chat. /new session starts a session from here');
     }
     const facts = await exec(q => q.rpc<{ teammateId: string | null } | null>('bridge_managed_context', [cmd.input.bridgeId]));
     const teammate = cmd.bridge.teammateId ?? cmd.bridge.targetTeammateId ?? facts?.teammateId ?? null;
-    if (!teammate) throw new Refusal('this bridge has no teammate to run a session as: set one on the bridge in sadhan');
+    if (!teammate) throw new Refusal('this bridge has no teammate to run a session as: set one on the bridge in tm8');
     const provider = PROVIDER_NAMES[cmd.bridge.provider] ?? cmd.bridge.provider;
     const { sessionId } = await ports.spawnWorker(claims, {
       spaceId: cmd.input.spaceId, teamMemberId: teammate, taskId: null, projectId: null, effort: null,
@@ -1049,7 +1049,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     const facts = await exec(q => q.rpc<{ teammateId: string | null } | null>('bridge_managed_context', [cmd.input.bridgeId]));
     const teammate = cmd.bridge.teammateId ?? cmd.bridge.targetTeammateId ?? facts?.teammateId ?? null;
     if (!teammate) {
-      return { text: `made "${title}"${community ? ` in *${community.name}*` : ''}${outcome ? `: ${outcome}` : ''}. It isn't connected to tm8: this bridge has no teammate for its session — connect it in sadhan` };
+      return { text: `made "${title}"${community ? ` in *${community.name}*` : ''}${outcome ? `: ${outcome}` : ''}. It isn't connected to tm8: this bridge has no teammate for its session — connect it in tm8` };
     }
     const provider = PROVIDER_NAMES[cmd.bridge.provider] ?? cmd.bridge.provider;
     const { sessionId } = await ports.spawnWorker(claims, {
@@ -1066,7 +1066,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
   async function sourceConversation(cmd: Command, claims: DbClaims): Promise<string> {
     const [row] = await ports.db.query<{ conv: string }>(claims,
       'select external_conversation_id conv from public.bridges where entity_id = $1', [cmd.input.bridgeId]);
-    if (!row) throw new CollabError('not_found', 'this group is no longer connected to sadhan');
+    if (!row) throw new CollabError('not_found', 'this group is no longer connected to tm8');
     return row.conv;
   }
 
@@ -1081,7 +1081,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     if (unknown.length) throw new Refusal(`I don't know ${unknown.join(', ')} — give a +number for someone who isn't in this group`);
     const [row] = await ports.db.query<{ conv: string }>(claims,
       'select external_conversation_id conv from public.bridges where entity_id = $1', [cmd.input.bridgeId]);
-    if (!row) throw new Refusal('this group is no longer connected to sadhan');
+    if (!row) throw new Refusal('this group is no longer connected to tm8');
     let g: BridgeGroupResult;
     try {
       g = await ports.groups.add({ connectionId: cmd.input.connectionId, conversationId: row.conv, participants: [...jids.keys()], requestId: `${cmd.key}:invite` });
@@ -1110,10 +1110,10 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
         [cmd.input.bridgeId, row.id]));
     const body = rows[0]?.body;
     if (!body) return { text: `${named(row)} hasn't reported yet` };
-    if (looksSecret(body)) return { text: `${named(row)}'s latest report looks like it holds a secret — read it in sadhan` };
+    if (looksSecret(body)) return { text: `${named(row)}'s latest report looks like it holds a secret — read it in tm8` };
     const lines = body.split('\n').map(l => l.trimEnd()).filter(l => l !== '');
     const shown = lines.slice(0, MAX_LIST_LINES);
-    if (lines.length > shown.length) shown.push('… more in sadhan');
+    if (lines.length > shown.length) shown.push('… more in tm8');
     return { text: [`${named(row)}:`, ...shown].join('\n') };
   }
 

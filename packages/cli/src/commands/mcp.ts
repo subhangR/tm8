@@ -166,7 +166,7 @@ async function mcpConnect(cmd:CommandContext):Promise<ExitCode> {
   const data=await observedInvoke<unknown>(client,'mcp.oauth.begin',{params:{serverId},body});
   cmd.out.data(data,dto=>{
     const begun=(dto??{}) as {authorizationUrl?:unknown;expiresAt?:unknown};
-    return [`Open this URL in a browser signed in to sadhan to finish connecting ${definition.name}:`,
+    return [`Open this URL in a browser signed in to tm8 to finish connecting ${definition.name}:`,
       String(begun.authorizationUrl??'(no authorization url returned)'),
       ...(begun.expiresAt?[`The link expires at ${String(begun.expiresAt)}.`]:[])].join('\n');
   });

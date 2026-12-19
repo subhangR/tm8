@@ -181,7 +181,7 @@ export function BridgePeopleTab({ bridgeId, port, onOpenEntity, renderInvite }: 
                   <div className="brp__line">
                     <span className="brp__name">{name}</span>
                     <Pill tone={trust.tone} title={trust.title}>{trust.word}</Pill>
-                    {p.muted ? <Pill tone="block" title="Their messages are not delivered to sadhan">muted</Pill> : null}
+                    {p.muted ? <Pill tone="block" title="Their messages are not delivered to tm8">muted</Pill> : null}
                     {p.you ? <span className="brp__you">you</span> : null}
                   </div>
                   <div className="brp__line brp__meta">

@@ -54,21 +54,21 @@ export interface UpgradeDeps {
 export function refuseDowngrade(bundled: number, cluster: number, pgDataDir: string): never {
   throw new SidecarError(
     'MajorDowngrade',
-    `sadhan: FATAL — this sadhan build bundles Postgres ${bundled} but your data dir was created by\n` +
-      `Postgres ${cluster} (${pgDataDir}). sadhan will not start and will NOT touch your data.\n` +
-      `Install a sadhan build with Postgres ${cluster} or newer to open this workspace.`,
+    `tm8: FATAL — this tm8 build bundles Postgres ${bundled} but your data dir was created by\n` +
+      `Postgres ${cluster} (${pgDataDir}). tm8 will not start and will NOT touch your data.\n` +
+      `Install a tm8 build with Postgres ${cluster} or newer to open this workspace.`,
   );
 }
 
 /** The exact operator-facing text §4 specifies for a failed major upgrade. */
 export function upgradeFailureMessage(from: number, to: number, backupPath: string, database: string): string {
   return (
-    `sadhan: FATAL — Postgres major upgrade ${from} -> ${to} failed and sadhan will not start.\n` +
+    `tm8: FATAL — Postgres major upgrade ${from} -> ${to} failed and tm8 will not start.\n` +
     `Your data was NOT modified. A complete pre-migration backup was written to:\n` +
     `  ${backupPath}\n` +
-    `Restore it into a matching sadhan build (Postgres ${from}) with:\n` +
+    `Restore it into a matching tm8 build (Postgres ${from}) with:\n` +
     `  pg_restore --clean --if-exists -d ${database} ${backupPath}\n` +
-    `Nothing was upgraded. Report this with the log above to the sadhan team.`
+    `Nothing was upgraded. Report this with the log above to the tm8 team.`
   );
 }
 
@@ -140,7 +140,7 @@ export async function performMajorUpgrade(
     await stopPostmaster(oldTarget, logger).catch(() => {});
     throw asSidecarError(
       'MigrationBackupFailed',
-      `sadhan: FATAL — the pre-migration backup for the Postgres ${args.from} -> ${to} upgrade failed.\n` +
+      `tm8: FATAL — the pre-migration backup for the Postgres ${args.from} -> ${to} upgrade failed.\n` +
         `Your data was NOT modified and nothing was upgraded.`,
       cause,
     );

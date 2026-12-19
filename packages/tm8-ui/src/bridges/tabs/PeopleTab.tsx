@@ -54,7 +54,7 @@ function Posters({ view }: { view: BridgeDetailView }) {
     <>
       <h3 className="set-eyebrow brg-subhead">Posting through this bridge</h3>
       {view.recentPosters.length === 0 ? (
-        <p className="brg-hint">Nobody in sadhan has posted through this bridge yet.</p>
+        <p className="brg-hint">Nobody in tm8 has posted through this bridge yet.</p>
       ) : (
         <table className="brg-table">
           <thead><tr><th scope="col">Who</th><th scope="col">Handle</th><th scope="col">Posts</th><th scope="col">Last</th></tr></thead>

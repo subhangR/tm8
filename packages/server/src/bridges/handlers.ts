@@ -800,7 +800,7 @@ export function registerBridgeHandlers(registry: HandlerRegistry, deps: FacadeDe
           readdressed: Number(result.readdressed ?? 0),
         };
       });
-    }, 'bridges.handover.accept is for a human: the receiving number\'s owner, in sadhan (D9)'),
+    }, 'bridges.handover.accept is for a human: the receiving number\'s owner, in tm8 (D9)'),
     'bridges.handover.decline': requireHumanSession(handoverClose('decline_bridge_handover'),
       'bridges.handover.decline is for a human: the receiving number\'s owner'),
     'bridges.handover.withdraw': requireHumanSession(handoverClose('withdraw_bridge_handover'),
@@ -838,6 +838,6 @@ export function registerBridgeHandlers(registry: HandlerRegistry, deps: FacadeDe
         if (row.bridgeId !== bridgeId) throw new CollabError('not_found', 'Memory proposal is unavailable');
         return row;
       });
-    }, 'memory proposals are accepted in sadhan by a person, never by an agent or from WhatsApp (D29)'),
+    }, 'memory proposals are accepted in tm8 by a person, never by an agent or from WhatsApp (D29)'),
   });
 }

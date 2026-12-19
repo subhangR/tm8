@@ -546,7 +546,7 @@ export function SessionChangesBody({ seam, sessionId, live }: SessionChangesBody
   const conflictCause = `${conflicted.length} path(s) are unresolved in a merge: ${conflicted
     .slice(0, 3)
     .join(', ')}${conflicted.length > 3 ? '…' : ''}`;
-  const conflictRemedy = 'resolve or abort the merge in a terminal — sadhan never finishes a merge for you';
+  const conflictRemedy = 'resolve or abort the merge in a terminal — tm8 never finishes a merge for you';
   const selectedPaths = [...selected];
 
   /*

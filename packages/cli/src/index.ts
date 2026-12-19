@@ -41,7 +41,7 @@ void run(process.argv.slice(2)).then(
   (err: unknown) => {
     // run() funnels every classified failure itself; reaching here means the
     // kernel threw, which is a protocol/implementation failure of this CLI.
-    process.stderr.write(`sadhan: fatal: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
+    process.stderr.write(`tm8: fatal: ${err instanceof Error ? err.stack ?? err.message : String(err)}\n`);
     process.exitCode = EXIT_PROTOCOL;
   },
 );

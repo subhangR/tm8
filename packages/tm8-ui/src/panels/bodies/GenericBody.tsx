@@ -741,7 +741,7 @@ function ArtifactPreviewBlock({
     `published by ${detail.createdBy.displayName} (${detail.createdBy.isAgent ? 'agent' : 'human'})`,
     ...(shownRevision != null ? [`revision ${shownRevision}`] : []),
     ...facts,
-    "third-party content — this page is the artifact's own code, not sadhan UI; never enter sadhan credentials into it",
+    "third-party content — this page is the artifact's own code, not tm8 UI; never enter tm8 credentials into it",
   ].join(' · ');
 
   /*

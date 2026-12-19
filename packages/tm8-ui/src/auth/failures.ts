@@ -49,7 +49,7 @@ export function failureCopy(failure: AuthFailure): { lead: string; body: string 
     case 'setup-code-refused':
       return {
         lead: 'That setup code did not work',
-        body: ' — it may be mistyped or already used. On the server, run sadhan auth claim --show for the current one.',
+        body: ' — it may be mistyped or already used. On the server, run tm8 auth claim --show for the current one.',
       };
     case 'storage-blocked':
       return {

@@ -113,7 +113,7 @@ export function BridgePageBlock({
         port={port}
         onView={accept}
         onMove={() => setTab('routing')}
-        onHandoverOffered={() => { setHandoverNote('Offer sent. Nothing moves until the number’s owner accepts in sadhan.'); reread(); }}
+        onHandoverOffered={() => { setHandoverNote('Offer sent. Nothing moves until the number’s owner accepts in tm8.'); reread(); }}
         onOpenEntity={onOpenEntity}
       />
       {pending ? (
@@ -230,7 +230,7 @@ function BridgeHeader({
               {view.status === 'paused' ? (
                 <button type="button" role="menuitem" onClick={() => void lifecycle('resume')}>
                   ▶ Resume bridge
-                  <span className="brg-menu__help">Messages sent to the group while it was paused were not received and are not in sadhan.</span>
+                  <span className="brg-menu__help">Messages sent to the group while it was paused were not received and are not in tm8.</span>
                 </button>
               ) : (
                 <>
@@ -280,7 +280,7 @@ function BridgeHeader({
                 type="button"
                 role="menuitem"
                 disabled={ended || Boolean(handoverReason)}
-                title={handoverReason ?? 'Move this bridge onto another number; its owner accepts in sadhan.'}
+                title={handoverReason ?? 'Move this bridge onto another number; its owner accepts in tm8.'}
                 onClick={() => { setOpen(null); setHandingOver(true); }}
               >
                 Hand over to another number…

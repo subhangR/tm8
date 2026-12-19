@@ -56,7 +56,7 @@ export function loopAuthorityGuard(deps: Pick<FacadeDeps, 'db' | 'owner'>): Oper
         q.rpc<ApprovalRequest | null>('loop_request_approval', [sessionId, name, target === '' ? name : `${name} ${target}`]));
       if (request === null) return;
       throw new CollabError('forbidden',
-        `${name} needs the loop owner's approval: a request is waiting for them in sadhan (attention ${request.requestId}). Do not ask for it in a group.`,
+        `${name} needs the loop owner's approval: a request is waiting for them in tm8 (attention ${request.requestId}). Do not ask for it in a group.`,
         { details: { reason: 'approval_required', operation: name, loopId: request.loopId, requestId: request.requestId } });
     },
   };

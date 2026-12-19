@@ -131,11 +131,11 @@ function Station({
 export const SERVER_HELP: KindHelpModule = {
   kind: 'server',
   story: {
-    logline: 'A server is a name your Space gives to another sadhan node, so everyone in it can find the same road.',
+    logline: 'A server is a name your Space gives to another tm8 node, so everyone in it can find the same road.',
     opening: (
       <>
         <p>
-          A <strong>server</strong> is a short name, like <code>staging</code>, pinned to the address of another sadhan
+          A <strong>server</strong> is a short name, like <code>staging</code>, pinned to the address of another tm8
           node. It lives in one Space, so every member of that Space sees the same name, the same address and the
           last time anyone checked that the other end was alive. It holds no password and no token.
         </p>
@@ -164,11 +164,11 @@ export const SERVER_HELP: KindHelpModule = {
       },
       {
         eyebrow: 'How it is born',
-        title: 'Added only after the other end answers as sadhan',
+        title: 'Added only after the other end answers as tm8',
         body: (
           <p>
-            <code>sadhan server add</code> is a human act. It is refused to agents, and it first asks the address for its{' '}
-            <code>/health</code>. The answer must say it is a sadhan Server on the same contract version as your CLI, or
+            <code>tm8 server add</code> is a human act. It is refused to agents, and it first asks the address for its{' '}
+            <code>/health</code>. The answer must say it is a tm8 Server on the same contract version as your CLI, or
             nothing is written. A server that exists has, at least once, been who it claimed to be.
           </p>
         ),
@@ -202,7 +202,7 @@ export const SERVER_HELP: KindHelpModule = {
         title: 'Removed for everyone, and not while a link leans on it',
         body: (
           <p>
-            <code>sadhan server remove</code> belongs to whoever added the server or to a Space admin. It asks for{' '}
+            <code>tm8 server remove</code> belongs to whoever added the server or to a Space admin. It asks for{' '}
             <code>--yes</code> because the name disappears for every member at once. While a space link still targets
             the server, removal is refused. Remove the link first, so no link is left pointing at nothing.
           </p>
@@ -210,7 +210,7 @@ export const SERVER_HELP: KindHelpModule = {
       },
     ],
     lifecycle: [
-      { name: 'Health-checked', note: 'The address answers /health as a sadhan Server on your contract version.' },
+      { name: 'Health-checked', note: 'The address answers /health as a tm8 Server on your contract version.' },
       { name: 'Added', note: 'Written to one Space by a human. Every member now sees the name.' },
       { name: 'Not checked yet', note: 'Reachability starts unknown. Nobody has asked since it was added.' },
       { name: 'Checked', note: 'Reachable, unreachable or offline, stamped with when it was asked.' },
@@ -231,19 +231,19 @@ export const SERVER_HELP: KindHelpModule = {
         title: 'Find the roads you already have',
         narrative: (
           <p>
-            <code>sadhan server list</code> shows every server in your Spaces. For a node admin it also shows the node&rsquo;s
-            older local routes that no server has adopted yet. <code>sadhan server get</code> reads one by name. If two
+            <code>tm8 server list</code> shows every server in your Spaces. For a node admin it also shows the node&rsquo;s
+            older local routes that no server has adopted yet. <code>tm8 server get</code> reads one by name. If two
             of your Spaces use the same name, it refuses instead of guessing.
           </p>
         ),
         commands: ['server list', 'server get'],
-        demo: ['# which nodes does this Space know by name?', 'sadhan server list', 'sadhan server get staging'],
+        demo: ['# which nodes does this Space know by name?', 'tm8 server list', 'tm8 server get staging'],
       },
       {
         title: 'Name a new node',
         narrative: (
           <p>
-            Give <code>sadhan server add</code> a short lowercase name and the node&rsquo;s base URL. It checks{' '}
+            Give <code>tm8 server add</code> a short lowercase name and the node&rsquo;s base URL. It checks{' '}
             <code>/health</code> before it writes anything. Without <code>--space</code>, the server joins your first
             Space. <code>--username</code> records which account you use over there, for the panel. It is not a
             credential.
@@ -256,18 +256,18 @@ export const SERVER_HELP: KindHelpModule = {
         narrative: (
           <p>
             Before you trust a call made with <code>--server</code>, ask the node you reached who it thinks you are.{' '}
-            <code>sadhan identity get</code> reports the actor that node resolved, and <code>sadhan node mode</code> reports
+            <code>tm8 identity get</code> reports the actor that node resolved, and <code>tm8 node mode</code> reports
             whether it runs single or multi. You only get an honest answer from a node you are really talking to.
           </p>
         ),
         commands: ['identity get', 'node mode'],
-        demo: ['# which node, and as whom?', 'sadhan identity get', 'sadhan node mode'],
+        demo: ['# which node, and as whom?', 'tm8 identity get', 'tm8 node mode'],
       },
       {
         title: 'Retire a name',
         narrative: (
           <p>
-            <code>sadhan server remove</code> takes a name or an id and <code>--yes</code>. If a space link still targets
+            <code>tm8 server remove</code> takes a name or an id and <code>--yes</code>. If a space link still targets
             the server, the refusal names the link as the reason. Remove the link first and try again.
           </p>
         ),

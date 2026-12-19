@@ -23,7 +23,7 @@ export function SessionAttribution({
   if (session === null) {
     return (
       <span className="pn-attribution pn-attribution--none" data-testid="attribution-none">
-        <Pill tone="idle">no sadhan session recorded</Pill>
+        <Pill tone="idle">no tm8 session recorded</Pill>
       </span>
     );
   }
@@ -32,7 +32,7 @@ export function SessionAttribution({
     : session.sessionTitle;
   return (
     <span className="pn-attribution" data-testid="attribution-session">
-      <Pill tone="info">sadhan session</Pill>
+      <Pill tone="info">tm8 session</Pill>
       <button
         type="button"
         className="pn-project-git__link"

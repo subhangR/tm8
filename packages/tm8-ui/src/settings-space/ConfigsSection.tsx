@@ -173,7 +173,7 @@ export function ConfigsSection({ heading, load }: ConfigsSectionProps) {
         {view.cli.length > 0 ? (
           <details className="set-configs__part">
             <summary className="set-configs__part-title">CLI environment</summary>
-            <Group title="Read by sadhan in your own shell" knobs={view.cli} cli />
+            <Group title="Read by tm8 in your own shell" knobs={view.cli} cli />
           </details>
         ) : null}
       </div>

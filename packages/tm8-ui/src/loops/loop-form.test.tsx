@@ -262,7 +262,7 @@ describe('a tool loop runs as a persona', () => {
     fireEvent.click(await screen.findByTestId(`loop-tool-${TOOL}`));
     fireEvent.change(await screen.findByLabelText('depth'), { target: { value: '3' } });
     submit();
-    expect(await screen.findByText('This tool works in sadhan, so pick the teammate it runs as.')).toBeTruthy();
+    expect(await screen.findByText('This tool works in tm8, so pick the teammate it runs as.')).toBeTruthy();
     expect(create).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('loop-tool-persona'));

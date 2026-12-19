@@ -142,7 +142,7 @@ export function createBridgeThreadKeeper(o: {
 
   async function start(ctx: ThreadContext, attempt: string, context: { except: string | null } | null): Promise<boolean> {
     if (!ctx.teammateId) {
-      await notice(ctx, 'no session could start for this thread: set a teammate on the bridge in sadhan', 'no-teammate');
+      await notice(ctx, 'no session could start for this thread: set a teammate on the bridge in tm8', 'no-teammate');
       return false;
     }
     try {
@@ -161,7 +161,7 @@ export function createBridgeThreadKeeper(o: {
       return true;
     } catch (err) {
       o.log?.(`[bridges] ${ctx.bridgeId}: could not start the session of thread ${ctx.rootExternalId}: ${(err as Error).message}`);
-      await notice(ctx, 'a session could not be started for this thread; check the bridge in sadhan', `failed:${attempt}`);
+      await notice(ctx, 'a session could not be started for this thread; check the bridge in tm8', `failed:${attempt}`);
       return false;
     }
   }

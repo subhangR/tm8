@@ -58,7 +58,7 @@ export function AddServerDialog({ open, onDismiss, onAdd }: AddServerDialogProps
     <div className="server-dialog__backdrop" role="presentation" onMouseDown={() => !submitting && onDismiss()}>
       <form className="server-dialog" role="dialog" aria-modal="true" aria-labelledby="add-server-title" onSubmit={submit} onMouseDown={stop}>
         <h2 id="add-server-title">Add server</h2>
-        <p>Connect another sadhan node. Its spaces and menu appear in this rail as a group.</p>
+        <p>Connect another tm8 node. Its spaces and menu appear in this rail as a group.</p>
 
         <label className="server-dialog__field">
           <span>SERVER URL</span>

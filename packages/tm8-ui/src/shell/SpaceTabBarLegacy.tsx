@@ -98,14 +98,14 @@ export function SpaceTabBarLegacy(props: SpaceTabBarProps) {
           type="button"
           className="shell-tabbar__mark shell-tabbar__mark--door"
           data-testid="go-home"
-          aria-label="sadhan — back to conversations"
+          aria-label="tm8 — back to conversations"
           title="Back to conversations"
           onClick={props.onGoHome}
         >
           <BrandMark />
         </button>
       ) : (
-        <div className="shell-tabbar__mark" aria-label="sadhan">
+        <div className="shell-tabbar__mark" aria-label="tm8">
           <BrandMark />
         </div>
       )}
@@ -146,7 +146,7 @@ export function SpaceTabBarLegacy(props: SpaceTabBarProps) {
           className="shell-tabbar__prompts"
           onClick={props.onOpenPrompts}
           data-testid="open-prompts"
-          title="System prompts — everything sadhan says to an agent"
+          title="System prompts — everything tm8 says to an agent"
         >
           prompts
         </button>

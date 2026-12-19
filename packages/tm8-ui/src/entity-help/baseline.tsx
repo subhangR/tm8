@@ -165,7 +165,7 @@ export function baselineStory(kind: string): StoryContent {
     },
   ];
   return {
-    logline: `One of the ${config.labelPlural.toLowerCase()} — an entity kind in the sadhan graph, with its own list, its own panel and its own commands.`,
+    logline: `One of the ${config.labelPlural.toLowerCase()} — an entity kind in the tm8 graph, with its own list, its own panel and its own commands.`,
     opening: (
       <>
         <p>
@@ -200,7 +200,7 @@ export function baselineToolkit(kind: string): ToolkitContent {
               {catalog.nouns.map((noun, i) => (
                 <span key={noun.name}>
                   {i > 0 ? ' and ' : ''}
-                  <code>sadhan {noun.name}</code>
+                  <code>tm8 {noun.name}</code>
                 </span>
               ))}
               {' — '}
@@ -221,7 +221,7 @@ export function baselineToolkit(kind: string): ToolkitContent {
     title: 'Every entity, including this one',
     narrative: (
       <p>
-        Orient with <code>sadhan entity context</code> before any other read — it returns the summary, the hierarchy,
+        Orient with <code>tm8 entity context</code> before any other read — it returns the summary, the hierarchy,
         recent messages and the actions you are allowed, with the current version, in one bounded call. Then read,
         change, relate and talk with the rest.
       </p>
@@ -232,7 +232,7 @@ export function baselineToolkit(kind: string): ToolkitContent {
     intro: (
       <p>
         These commands are read from the CLI’s own catalog at render time — the same rows{' '}
-        <code>sadhan help &lt;noun&gt; --format json</code> prints — so what you see here is what the binary in this
+        <code>tm8 help &lt;noun&gt; --format json</code> prints — so what you see here is what the binary in this
         build answers to.
       </p>
     ),

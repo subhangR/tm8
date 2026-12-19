@@ -60,8 +60,8 @@ export const TRANSCRIPT_POLL_MS = 30_000;
 
 const TRANSCRIPT_UNAVAILABLE: Readonly<Record<NonNullable<SessionTranscriptPage['unavailableReason']>, string>> = {
   no_native_session_id:
-    'This session started before sadhan recorded transcript ids, so there is no transcript to read its edits from.',
-  unsupported_agent_tool: 'This agent writes no transcript sadhan can read, so its edits cannot be listed.',
+    'This session started before tm8 recorded transcript ids, so there is no transcript to read its edits from.',
+  unsupported_agent_tool: 'This agent writes no transcript tm8 can read, so its edits cannot be listed.',
   no_transcript_file:
     'The agent has not written a transcript yet — it has edited nothing so far, or the file was cleaned up.',
   unreadable: 'The agent’s transcript exists but could not be read on this node.',
@@ -177,7 +177,7 @@ export function SessionTranscriptChanges({ seam, sessionId, live, cause, noWorkt
 
   const remedy = noWorktree ? (
     <p className="pn-chg__remedy" data-testid="session-changes-readonly">
-      Read-only. Staging and committing need a sadhan worktree lane — spawn with workdir mode “worktree”.
+      Read-only. Staging and committing need a tm8 worktree lane — spawn with workdir mode “worktree”.
     </p>
   ) : null;
 
@@ -191,7 +191,7 @@ export function SessionTranscriptChanges({ seam, sessionId, live, cause, noWorkt
             ? read.reason
             : // Codex records patches in an envelope the server does not parse
               // yet; it says null rather than guess, and so does this.
-              'This agent’s transcript format does not record file edits sadhan can read yet, so its changed files cannot be listed.';
+              'This agent’s transcript format does not record file edits tm8 can read yet, so its changed files cannot be listed.';
     return (
       <div className="pn-chg" data-testid="session-changes-body" data-source="transcript">
         <div className="pn-chg__empty" data-testid="session-changes-unavailable">

@@ -599,7 +599,7 @@ function DebugHeader({ page }: { page: SessionJournalPage }) {
         ) : null}
       </div>
       <p className="pn-debug__boundary" data-testid="session-debug-boundary">
-        {BOUNDARY_NOTE}. Only <code>sadhan</code> commands are recorded — a teammate’s other
+        {BOUNDARY_NOTE}. Only <code>tm8</code> commands are recorded — a teammate’s other
         shell commands are absent, so this is not a shell history. Token counts are
         byte-derived estimates ({totals.estimator}), never the model’s reported usage.
       </p>
@@ -620,7 +620,7 @@ function DebugTable({ records, hasMore }: { records: SessionJournalRecord[]; has
   if (records.length === 0) {
     return (
       <p className="pn-debug__no-rows" role="status">
-        The journal exists but has recorded no <code>sadhan</code> commands yet.
+        The journal exists but has recorded no <code>tm8</code> commands yet.
       </p>
     );
   }
@@ -690,7 +690,7 @@ function CommandRow({ record }: { record: SessionJournalRecord }) {
           </button>
         </td>
         <td className="pn-debug__time">{formatTime(record.startedAt)}</td>
-        <td className="pn-debug__cmd"><code>sadhan {commandPath}</code></td>
+        <td className="pn-debug__cmd"><code>tm8 {commandPath}</code></td>
         <td className="pn-debug__num" data-tone={failed ? 'bad' : 'plain'}>{record.result.exitCode}</td>
         <td className="pn-debug__num">{record.durationMs}</td>
         <td className="pn-debug__num">{record.calls.length}</td>

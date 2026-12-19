@@ -45,7 +45,7 @@ const GOOGLE_PERMISSIONS = 'https://myaccount.google.com/permissions';
 /** S8: what a single [Disconnect] really does, per provider. */
 function disconnectCopy(server: McpServer, account: McpAccount): { confirm: string; google: boolean } {
   if (isGoogleConnector(server.source)) {
-    return { google: true, confirm: `Disconnect ${account.accountLabel ?? account.label}? sadhan stops using this connection. To remove sadhan's access from your Google account entirely, use Google's permissions page.` };
+    return { google: true, confirm: `Disconnect ${account.accountLabel ?? account.label}? tm8 stops using this connection. To remove tm8's access from your Google account entirely, use Google's permissions page.` };
   }
   return { google: false, confirm: `Disconnect ${account.label}? Sessions using this connection will lose access on their next tool call.` };
 }
@@ -186,10 +186,10 @@ function healthSentence(server: McpServer, report: McpTestReport | null): string
   if (reason === 'server_unavailable' || reason === '') {
     const cause = failureCause(report ? report.detail : server.health?.detail, server);
     if (cause.length) return [`The last check of ${where ?? server.title} failed.`, ...cause];
-    lines.push(`Can't reach ${where ?? server.title}. sadhan got no MCP answer from it on the last check.`);
+    lines.push(`Can't reach ${where ?? server.title}. tm8 got no MCP answer from it on the last check.`);
     if (server.transport === 'http' && isPrivateHost(server.url)) {
       if (server.url?.startsWith('https://')) lines.push(`This is a local address over https. Most local MCP servers speak plain http — try ${server.url.replace(/^https:/, 'http:')}.`);
-      if (!server.source?.allowPrivateNetwork) lines.push('“Allow private networks” is off, so sadhan refuses to call a localhost or LAN address. Turn it on in Edit configuration.');
+      if (!server.source?.allowPrivateNetwork) lines.push('“Allow private networks” is off, so tm8 refuses to call a localhost or LAN address. Turn it on in Edit configuration.');
     } else if (server.transport === 'http') {
       lines.push('Check the server is running and the URL path is its MCP endpoint (often /mcp).');
     }
@@ -246,7 +246,7 @@ function ConnectStatus({ connect, admin, busy, onRetry, onSettings }: {
   if (phase.kind === 'starting') return <p role="status" className="mcp-note">Starting sign-in with {phase.provider}&hellip;</p>;
   if (phase.kind === 'waiting') {
     return <div className="mcp-banner mcp-banner--wait" role="status">
-      <p>Waiting for {phase.provider}&hellip; finish signing in in the window sadhan opened.</p>
+      <p>Waiting for {phase.provider}&hellip; finish signing in in the window tm8 opened.</p>
       <div className="mcp-actions">
         <a href={phase.url} rel="noreferrer" onClick={connect.cancel}>Continue in this tab</a>
         <button type="button" onClick={connect.cancel}>Cancel</button>
@@ -255,7 +255,7 @@ function ConnectStatus({ connect, admin, busy, onRetry, onSettings }: {
   }
   if (phase.kind === 'blocked') {
     return <div className="mcp-banner mcp-banner--warn" role="alert">
-      <p>Your browser blocked the sign-in window. Continue in this tab instead &mdash; sadhan brings you back here when you are done.</p>
+      <p>Your browser blocked the sign-in window. Continue in this tab instead &mdash; tm8 brings you back here when you are done.</p>
       <div className="mcp-actions">
         {/* NOT `noopener`: the same-tab path leaves this page entirely, and the
             callback completes against the server's pending row, not an opener. */}
@@ -671,7 +671,7 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
             await port.revoke(server.id, confirming.account.id);
             setConfirming(null);
           }, copy.google
-            ? "sadhan stops using this connection. To remove sadhan's access from your Google account entirely, use Google's permissions page."
+            ? "tm8 stops using this connection. To remove tm8's access from your Google account entirely, use Google's permissions page."
             : 'Connection disconnected.')}>Confirm disconnect</button>
           <button type="button" className="mcp-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
         </div>

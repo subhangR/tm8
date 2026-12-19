@@ -202,7 +202,7 @@ export const WORK_SESSION_HELP: KindHelpModule = {
     intro: (
       <p>
         From a terminal, a session is something you start, watch, read back and end. The reads are unusually
-        honest. The transcript is what the agent said, the journal is what it ran through <code>sadhan</code>, and the
+        honest. The transcript is what the agent said, the journal is what it ran through <code>tm8</code>, and the
         launch record is exactly what it was told. Each one says which it is and never stands in for another.
       </p>
     ),
@@ -211,45 +211,45 @@ export const WORK_SESSION_HELP: KindHelpModule = {
         title: 'Launch',
         narrative: (
           <p>
-            <code>sadhan session spawn</code> is for when you know who should do the work. <code>--workdir worktree</code>{' '}
+            <code>tm8 session spawn</code> is for when you know who should do the work. <code>--workdir worktree</code>{' '}
             gives the session its own lane, and <code>--context</code> adds launch-manifest context, not a prompt.{' '}
-            <code>sadhan session dispatch</code> is for when you do not know who. You name the work, and the Space&rsquo;s
+            <code>tm8 session dispatch</code> is for when you do not know who. You name the work, and the Space&rsquo;s
             dispatcher picks the teammate. The first dispatch in a Space is the slow one, because it may have to start
             the dispatcher first.
           </p>
         ),
         commands: ['session spawn', 'session dispatch'],
         demo: [
-          'sadhan session spawn --teammate <team-member-id> --task <task-id> --workdir worktree --reasoning-effort high',
+          'tm8 session spawn --teammate <team-member-id> --task <task-id> --workdir worktree --reasoning-effort high',
           '# or hand it over and let the dispatcher decide who',
-          'sadhan session dispatch <task-id> --note "touches the billing schema"',
+          'tm8 session dispatch <task-id> --note "touches the billing schema"',
         ],
       },
       {
         title: 'Watch and steer',
         narrative: (
           <p>
-            <code>sadhan session liveness</code> is a point-in-time observation of which sessions have a live terminal on
+            <code>tm8 session liveness</code> is a point-in-time observation of which sessions have a live terminal on
             this server right now. Trust it over a stored status, because a crashed session can keep its last status
             forever. Attach in <em>view</em> or <em>drive</em> mode. Sharing has two independent dials, who may watch
             and who may type, and opening one never implies the other.
           </p>
         ),
         commands: ['session liveness', 'session attach', 'session share'],
-        demo: ['sadhan session liveness', 'sadhan session attach <work-session-id> --mode view', 'sadhan session share <work-session-id> --share space'],
+        demo: ['tm8 session liveness', 'tm8 session attach <work-session-id> --mode view', 'tm8 session share <work-session-id> --share space'],
       },
       {
         title: 'Read it back',
         narrative: (
           <p>
             The <strong>transcript</strong> is the agent&rsquo;s own turns, with tool names but never tool bodies,
-            because file contents and secrets travel there. The <strong>journal</strong> is every <code>sadhan</code>{' '}
+            because file contents and secrets travel there. The <strong>journal</strong> is every <code>tm8</code>{' '}
             command it ran and what came back, with byte-derived token estimates. The <strong>launch</strong> record is
             the exact bytes of its system and first prompts, read back from storage and never recomposed.
           </p>
         ),
         commands: ['session transcript', 'session journal', 'session launch'],
-        demo: ['sadhan session transcript <work-session-id> --last 20', 'sadhan session journal <work-session-id> --limit 50', 'sadhan session launch <work-session-id>'],
+        demo: ['tm8 session transcript <work-session-id> --last 20', 'tm8 session journal <work-session-id> --limit 50', 'tm8 session launch <work-session-id>'],
       },
       {
         title: 'Save points and endings',
@@ -263,10 +263,10 @@ export const WORK_SESSION_HELP: KindHelpModule = {
         ),
         commands: ['session checkpoint', 'session rollback', 'session terminate', 'session resume'],
         demo: [
-          'sadhan session checkpoint <work-session-id> --message "before the schema change"',
-          'sadhan session rollback <work-session-id> --to <checkpoint-ref>',
-          'sadhan session terminate <work-session-id> --yes',
-          'sadhan session resume <work-session-id>',
+          'tm8 session checkpoint <work-session-id> --message "before the schema change"',
+          'tm8 session rollback <work-session-id> --to <checkpoint-ref>',
+          'tm8 session terminate <work-session-id> --yes',
+          'tm8 session resume <work-session-id>',
         ],
       },
     ],

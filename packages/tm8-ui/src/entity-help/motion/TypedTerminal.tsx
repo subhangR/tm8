@@ -82,7 +82,7 @@ export function TypedTerminal({ lines, title, speed = 16, lineGap = 320, delay =
           <i />
           <i />
         </span>
-        <span className="eh-term__title">{title ?? 'sadhan'}</span>
+        <span className="eh-term__title">{title ?? 'tm8'}</span>
         {!reduced && done ? (
           <button
             type="button"

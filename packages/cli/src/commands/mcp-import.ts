@@ -188,7 +188,7 @@ export const MCP_IMPORT_COMMAND: CommandModule = {
     if (register.length) hints.push('imported connectors start unapproved: an administrator approves them before any session can attach one');
     const oauth = register.filter(candidate => candidate.definition.auth.type === 'oauth2');
     if (oauth.length) {
-      hints.push(`connect in sadhan (tm8 mcp oauth begin <server-id> --input @label.json): ${oauth.map(c => c.definition.name).join(', ')}`);
+      hints.push(`connect in tm8 (tm8 mcp oauth begin <server-id> --input @label.json): ${oauth.map(c => c.definition.name).join(', ')}`);
     }
     const secrets = register.filter(candidate => candidate.secret !== undefined);
     if (secrets.length && !withCredentials) {

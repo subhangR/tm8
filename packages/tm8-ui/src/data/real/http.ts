@@ -190,7 +190,7 @@ function toCollabError(status: number, body: unknown): CollabError {
   const rawCode = typeof err?.code === 'string' ? err.code : undefined;
   const message = typeof err?.message === 'string'
     ? err.message
-    : `sadhan returned HTTP ${status}`;
+    : `tm8 returned HTTP ${status}`;
   const rawDetails = err?.details;
   const details: Record<string, unknown> =
     rawDetails !== null && typeof rawDetails === 'object'
@@ -353,8 +353,8 @@ export function createHttpClient(options: HttpOptions = {}): HttpClient {
         throw new CollabError(
           'upstream_unavailable',
           guard.timedOut()
-            ? `the sadhan node did not answer within ${timeoutMs}ms`
-            : `cannot reach the sadhan node: ${String(cause)}`,
+            ? `the tm8 node did not answer within ${timeoutMs}ms`
+            : `cannot reach the tm8 node: ${String(cause)}`,
           { retryable: true, details: { url } },
         );
       }
@@ -368,8 +368,8 @@ export function createHttpClient(options: HttpOptions = {}): HttpClient {
       } catch (cause) {
         onTransport?.(false);
         throw new CollabError('upstream_unavailable', guard.timedOut()
-          ? `the sadhan node did not answer within ${timeoutMs}ms`
-          : 'the sadhan response was interrupted before its receipt could be read', {
+          ? `the tm8 node did not answer within ${timeoutMs}ms`
+          : 'the tm8 response was interrupted before its receipt could be read', {
           retryable: true,
           details: { url },
         });
@@ -381,7 +381,7 @@ export function createHttpClient(options: HttpOptions = {}): HttpClient {
         // `httpStatus` alongside the legacy `status` key: a proxy's own 502/503
         // error page is non-JSON and lands here, and the boot retry must read
         // it as "answered, overloaded" — same marker toCollabError sets.
-        throw new CollabError('upstream_unavailable', `sadhan returned non-JSON (HTTP ${res.status})`, {
+        throw new CollabError('upstream_unavailable', `tm8 returned non-JSON (HTTP ${res.status})`, {
           details: { url, status: res.status, httpStatus: res.status },
         });
       }
@@ -389,7 +389,7 @@ export function createHttpClient(options: HttpOptions = {}): HttpClient {
       if (!res.ok) throw toCollabError(res.status, parsed);
       if ((op === 'files.uploadInit' || op === 'files.uploadComplete')
         && (parsed === null || typeof parsed !== 'object' || !Object.hasOwn(parsed, 'data'))) {
-        throw new CollabError('upstream_unavailable', 'the sadhan response did not contain a receipt', { retryable: true });
+        throw new CollabError('upstream_unavailable', 'the tm8 response did not contain a receipt', { retryable: true });
       }
 
       return (parsed as { data?: T } | undefined)?.data as T;
@@ -434,8 +434,8 @@ export function createHttpClient(options: HttpOptions = {}): HttpClient {
         throw new CollabError(
           'upstream_unavailable',
           guard.timedOut()
-            ? `the sadhan node did not answer within ${defaultTimeoutMs}ms`
-            : `cannot reach the sadhan node: ${String(cause)}`,
+            ? `the tm8 node did not answer within ${defaultTimeoutMs}ms`
+            : `cannot reach the tm8 node: ${String(cause)}`,
           { retryable: true, details: { url } },
         );
       }
@@ -451,7 +451,7 @@ export function createHttpClient(options: HttpOptions = {}): HttpClient {
         try {
           parsed = text === '' ? undefined : JSON.parse(text);
         } catch {
-          throw new CollabError('upstream_unavailable', `sadhan returned non-JSON (HTTP ${res.status})`, {
+          throw new CollabError('upstream_unavailable', `tm8 returned non-JSON (HTTP ${res.status})`, {
             details: { url, status: res.status, httpStatus: res.status },
           });
         }
@@ -463,7 +463,7 @@ export function createHttpClient(options: HttpOptions = {}): HttpClient {
       } catch (cause) {
         if (!guard.timedOut()) throw cause;
         onTransport?.(false);
-        throw new CollabError('upstream_unavailable', `the sadhan node did not answer within ${defaultTimeoutMs}ms`, {
+        throw new CollabError('upstream_unavailable', `the tm8 node did not answer within ${defaultTimeoutMs}ms`, {
           retryable: true,
           details: { url },
         });

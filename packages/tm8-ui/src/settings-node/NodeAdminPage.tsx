@@ -282,7 +282,7 @@ function Accounts({ load }: { load: () => Promise<NodeAccountListView> }) {
     <SectionFrame title="Accounts">
       <p>
         Accounts registered on this node. To provision an account, use{' '}
-        <code>sadhan auth signup</code> from a node-admin CLI session, then invite
+        <code>tm8 auth signup</code> from a node-admin CLI session, then invite
         the person to a space.
       </p>
       {error ? (

@@ -94,9 +94,9 @@ function HostSegments({ host, stale }: { host: NodeMetricsView; stale: boolean }
         />
       ) : null}
       <StatusSegment
-        label="sadhan"
+        label="tm8"
         value={formatBytes(host.process.rssBytes)}
-        title={`sadhan server process: ${formatBytes(host.process.rssBytes)} resident, ${formatBytes(host.process.heapUsedBytes)} JS heap, up ${formatDuration(host.process.uptimeSeconds)}${staleNote}`}
+        title={`tm8 server process: ${formatBytes(host.process.rssBytes)} resident, ${formatBytes(host.process.heapUsedBytes)} JS heap, up ${formatDuration(host.process.uptimeSeconds)}${staleNote}`}
         testId="status-strip-rss"
         shed={1}
       />
