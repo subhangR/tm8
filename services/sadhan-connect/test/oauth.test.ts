@@ -157,3 +157,17 @@ test('the public guide and privacy notice are served without sign-in and name ev
     'Create a task or document', 'Update a document', 'Rename a task or document']) assert.ok(html.includes(title), title);
   assert.equal((await f.request('/connect/privacy')).status, 200);
 });
+
+test('a connection keeps refreshing after the one-hour browser sign-in ends, until access is revoked', async t => {
+  const f = await fixture(); t.after(f.close);
+  const flow = await f.authorize();
+  const refresh = (token: string) => f.postForm('/connect/token', { grant_type: 'refresh_token', refresh_token: token,
+    client_id: flow.client.client_id, resource: RESOURCE });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 2 * 3600 * 1000 });
+  const later = await refresh(flow.tokens.refresh_token);
+  assert.equal(later.status, 200, await later.clone().text());
+  const tokens = await later.json();
+  await f.verifyAccessToken(tokens.access_token);
+  f.state.active = false;
+  await assert.rejects(f.verifyAccessToken(tokens.access_token));
+});
