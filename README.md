@@ -1,64 +1,90 @@
 # Sadhan (tm8)
 
-Connect your assistant to the work in one Sadhan space through browser sign-in.
-No local tm8 CLI, repository checkout, pasted token, or password in chat is
-required.
+Sadhan, also called tm8, is a team workspace from Saadhana. This plugin lets
+your assistant work in one Sadhan space that you choose.
 
-The plugin contains two skills and one remote MCP server, hosted at
-`https://tm8.sh/sadhan/mcp`. It runs no local programs. You need an existing
-Sadhan account, which is by invitation, and membership of a space. To request
-access, email support@saadhana.io.
+## What the plugin contains
 
-## Connect
+The plugin has two skills and a connection to one remote server run by
+Saadhana. One skill helps you connect. The other guides the assistant while it
+works in your space. Nothing runs on your computer. The plugin files contain no
+passwords, keys or tracking code.
 
-1. Install Sadhan in a client supporting remote MCP and OAuth, or add
-   `https://tm8.sh/sadhan/mcp` as a custom connector.
-2. Select Connect or Authenticate. Sign in on Sadhan in the browser.
-3. Choose your space, review the requested access, and select Allow connection.
-4. Ask: "Show the blocked tasks in my connected Sadhan space."
+## What you need
 
-Public installation does not create an account or make private spaces public.
-Existing membership rules still apply. Use `https://tm8.sh` without `www`.
-Reconnect to select another space.
+You need a Sadhan account and membership of a space. Accounts are by
+invitation. Adding the plugin does not create an account.
 
-In Claude Code, add the repository marketplace with
-`/plugin marketplace add subhangR/tm8`, install with
-`/plugin install sadhan@sadhan-plugins`, then run `/mcp` and sign in to Sadhan.
-Use `/sadhan:manage-work` or `/sadhan:connect-tools`.
+## How to connect
 
-- Guide: <https://tm8.sh/connect/docs>
-- Privacy: <https://tm8.sh/connect/privacy>
+Add the plugin, then connect Sadhan from the list of connectors in your
+assistant. A Sadhan page opens in your browser. Sign in there, pick one space,
+check the permissions and allow the connection. To use another space, connect
+again and pick it. A connection lasts up to seven days. After that you connect
+again.
 
-## Available work
+Then ask in plain words. You can ask for the blocked tasks in your space, or
+for a new task with a due date.
 
-- **Read:** find and read tasks, documents, channels, memories, skills, teammates,
-  chats and agent sessions; comments, links, history, people and projects.
-- **Create and edit** (`sadhan:write`): tasks and their status, documents,
-  memories, channels, collections, labels, stories, crafts, diagrams, drawings,
-  forms, text files, web pages, comments, links and moves. Deleted
-  items go to the trash and can be restored.
-- **Run agents** (`sadhan:agents`): start, message, stop and resume chats and
-  agent sessions; create loops that run on a schedule; add GitHub projects; create
-  and edit AI teammates and skills. The sign-in page shows this as a ticked box
-  that the person can untick. Agents run on the Sadhan server and use that
-  person's AI account.
+## What it can do
 
-The plugin cannot reach credentials, account settings, member roles, invites,
-WhatsApp settings or server terminals. When asked, agents can commit, open and merge
-pull requests and deploy, but only where the person's own account can. In a chat connected to WhatsApp, an agent's reply may be sent there.
+The assistant acts as you. It has your own permissions and stays inside the
+space you picked.
 
-## Data and permissions
+It can read tasks, documents, channels, memories, skills, AI teammates, chats
+and agent sessions. It can also read comments, links, history, projects, form
+answers and text files. It can list the people in the space with their roles.
 
-`sadhan:read` enables reads, `sadhan:write` adds edits and `sadhan:agents` adds
-running agents. All remain within the selected space and current membership.
-The assistant receives the requested workspace content. The service encrypts
-OAuth records and the space-scoped Sadhan session on the server; this plugin
-contains no credentials or telemetry code.
+It can create and edit tasks and their status, documents, memories, channels,
+collections, stories, crafts, diagrams, drawings, forms and web pages. It can
+create labels and text files. It can comment on items, link them, move them and
+rename them. It can delete most of these. Deleted items go to the trash and can
+be restored.
 
-Disconnect in your assistant, or revoke the Sadhan assistant connection session
-in Sadhan. Access is rechecked on subsequent calls. See the
-[connection guide](references/mcp-connection.md).
+It can run AI teammates. This is a separate permission. The sign-in page shows
+it as a ticked box, and you can untick it. With it, the assistant can start,
+message, stop and resume chats and agent sessions. It can create, edit and
+delete AI teammates, their skills and loops. A loop runs a teammate on a
+schedule. The assistant can switch a loop on or off and run it once. It can
+also copy a GitHub repository onto the Sadhan server as a project, and see the
+server folders where a project may go.
 
-Report reproducible issues at [tm8 issues](https://github.com/subhangR/tm8/issues)
-without passwords, tokens or private content. Licensed AGPL-3.0-only; the full
-license and existing tm8 app icon are bundled.
+AI teammates run on the Sadhan server and use your AI account, so they can
+cost money. A loop uses your AI account every time it runs. A new loop is
+switched off unless you ask for it to be on. A teammate works with the access
+your account has. When you ask for it, a teammate can commit code, open and
+merge pull requests, and deploy, wherever your account has access. In a chat
+that is connected to WhatsApp, a reply from a teammate may be sent to WhatsApp.
+
+## What it cannot reach
+
+The tools in this plugin cannot read or change credentials such as passwords
+and keys, account settings, invites or WhatsApp settings. They cannot change
+member roles. They cannot open server terminals. An AI teammate that you run
+still works on the Sadhan server, as described above.
+
+## Your data
+
+The assistant receives what you ask it to read. That can include tasks,
+documents, comments, chats, memories and records of what agents did. It becomes
+part of your conversation with the assistant. What you ask it to write is sent
+to the Sadhan server and saved under your account. Messages for AI teammates
+are passed to them on that server.
+
+The connection service keeps an encrypted record of your connection. It makes
+no extra copies of the content it returns. Your work stays stored in Sadhan as
+before. The [privacy policy](https://tm8.sh/connect/privacy) says what is
+stored and for how long.
+
+To stop, disconnect Sadhan in your assistant. You can also end the session
+called Sadhan assistant connection in your Sadhan session settings.
+
+## Help
+
+For access or help, ask the person who manages your Sadhan space, or contact
+Saadhana support. Leave passwords and private content out of any report.
+
+## Licence
+
+GNU Affero General Public License, version 3 only. The full licence text is in
+the tm8 source repository.
