@@ -29,8 +29,8 @@ jobs:
       - run: npm audit --omit=dev --workspaces=false --audit-level=high
       - name: Package candidate without credentials
         working-directory: .
-        run: python3 scripts/package-sadhan.py --output "$RUNNER_TEMP/sadhan-0.2.1.zip"
+        run: python3 scripts/package-sadhan.py --output "$RUNNER_TEMP/sadhan-0.2.2.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: sadhan-plugin-candidate
-          path: ${{ runner.temp }}/sadhan-0.2.1.zip
+          path: ${{ runner.temp }}/sadhan-0.2.2.zip

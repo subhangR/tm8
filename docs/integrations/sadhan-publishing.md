@@ -1,7 +1,7 @@
 # Publishing Sadhan (tm8)
 
 Sadhan is tm8. The public product origin is `https://tm8.sh`, without `www`.
-The 0.2.1 package replaces the earlier 0.1.0 CLI workflow starter with
+The 0.2.2 package replaces the earlier 0.1.0 CLI workflow starter with
 a remote MCP connection. The connector is
 deployed at `https://tm8.sh/sadhan/mcp`. **It is not yet listed in any directory.**
 
@@ -57,7 +57,7 @@ OAuth capability and manifest validation alone do not establish client support.
 ```sh
 claude plugin validate ./plugins/sadhan --strict --profile directory
 claude plugin validate ./.claude-plugin/marketplace.json --strict
-python3 scripts/package-sadhan.py --output /tmp/sadhan-0.2.1.zip
+python3 scripts/package-sadhan.py --output /tmp/sadhan-0.2.2.zip
 ```
 
 Also validate `plugin.json` and `mcp.json` against the official Agent Plugins 1.0
