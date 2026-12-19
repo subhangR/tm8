@@ -21,6 +21,7 @@ test('browser sign-in, explicit space consent, PKCE exchange and authenticated M
   assert.equal(initialized.status, 200, await initialized.clone().text());
   const listed = await rpc('tools/list'); assert.equal(listed.status, 200, await listed.clone().text());
   const body = await listed.text(); assert.match(body, /sadhan_read_item/); assert.doesNotMatch(body, /tm8s_fixture/);
+  assert.equal(body.match(/"title":"/g)?.length, 6, 'the Claude directory requires a title on every tool');
   const called = await rpc('tools/call', { name: 'sadhan_connected_space', arguments: {} });
   assert.equal(called.status, 200); assert.match(await called.text(), new RegExp(SPACE));
 });
