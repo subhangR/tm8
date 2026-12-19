@@ -183,10 +183,6 @@ const REQUIRED_MIGRATIONS = [
 // only green cannot be told apart from a check that cannot fail — which is the
 // defect this replaced, one level up.
 const APPLIED_MIGRATIONS: readonly string[] = migrationFiles();
-const CHAIN: readonly { file: string; sql: string }[] = APPLIED_MIGRATIONS.map((file) => ({
-  file,
-  sql: readFileSync(join(MIGRATIONS_DIR, file), 'utf8'),
-}));
 
 /**
  * Top-level objects a migration file declares, as `schema.name`.
@@ -276,6 +272,19 @@ const DROPPED_BY_LATER_MIGRATION: ReadonlyMap<string, string> = new Map([
   ['public.deny_op_request', '325_drop_op_requests.sql'],
   ['public.get_op_request', '325_drop_op_requests.sql'],
   ['public.list_op_requests', '325_drop_op_requests.sql'],
+  // 462 removes the bridge ask ledger (reminders are tm8 loops, asks are tasks): 448's table and its ten functions
+  // (452 re-declared three of them) are dropped, not left orphaned. See db/migrations/462_drop_bridge_ask_reminders.sql.
+  ['public.bridge_items', '462_drop_bridge_ask_reminders.sql'],
+  ['internal.validate_ask_reminder_int', '462_drop_bridge_ask_reminders.sql'],
+  ['internal.bridge_item_rank', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_ask_reminders_due', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_items_sync', '462_drop_bridge_ask_reminders.sql'],
+  ['internal.bridge_items_live_json', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_items_mark_reminded', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_ask_reminders_settings', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_items_list', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_items_set_state', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_set_ask_reminders', '462_drop_bridge_ask_reminders.sql'],
 ]);
 
 function declaredObjects(sql: string): string[] {
@@ -289,24 +298,6 @@ function declaredObjects(sql: string): string[] {
     for (const match of sql.matchAll(pattern)) found.add(`${match[1]}.${match[2]}`);
   }
   return [...found];
-}
-
-/**
- * Objects whose LAST statement in the chain is a top-level `drop table|view|function`, in file order and in statement
- * order within a file (so 020's drop-then-recreate of `undo_command` stays expected). A drop is written in a migration
- * file, so it is as deliberate and reviewable as an entry in DROPPED_BY_LATER_MIGRATION; an object that was never
- * applied has no drop in the chain and still reds. 462 (the bridge ask ledger) is the first file this covers.
- */
-function droppedByChain(files: readonly { file: string; sql: string }[]): Set<string> {
-  const pattern =
-    /^(create\s+table\s+(?:if\s+not\s+exists\s+)?|create\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\s+|create\s+(?:or\s+replace\s+)?function\s+|drop\s+(?:table|(?:materialized\s+)?view|function)\s+(?:if\s+exists\s+)?)([a-z_]+)\.([a-z0-9_]+)/gim;
-  const last = new Map<string, 'create' | 'drop'>();
-  for (const { sql } of files) {
-    for (const match of sql.matchAll(pattern)) {
-      last.set(`${match[2]}.${match[3]}`, /^drop/i.test(match[1]!) ? 'drop' : 'create');
-    }
-  }
-  return new Set([...last].filter(([, event]) => event === 'drop').map(([object]) => object));
 }
 
 const OWNER_IDENTITY = 'w2-sec1b-owner';
@@ -448,20 +439,16 @@ describe.sequential('W2.SEC-1b ledger_replay principal pin', () => {
   // ---------------------------------------------------------------------------
   describe('fixture', () => {
     /** Every object the chain's FILE TEXT declares but the DATABASE does not have. */
-    function missingFromCatalog(
-      present: ReadonlySet<string>,
-      chain: readonly { file: string; sql: string }[] = CHAIN,
-    ): {
+    function missingFromCatalog(present: ReadonlySet<string>): {
       missing: string[];
       expectedCount: number;
     } {
       const missing: string[] = [];
       let expectedCount = 0;
-      const dropped = droppedByChain(chain);
-      for (const { file, sql } of chain) {
-        for (const object of declaredObjects(sql)) {
+      for (const file of APPLIED_MIGRATIONS) {
+        for (const object of declaredObjects(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'))) {
           // A later migration dropping this on purpose is not a truncated chain.
-          if (DROPPED_BY_LATER_MIGRATION.has(object) || dropped.has(object)) continue;
+          if (DROPPED_BY_LATER_MIGRATION.has(object)) continue;
           expectedCount += 1;
           if (!present.has(object)) missing.push(`${file} -> ${object}`);
         }
@@ -533,28 +520,6 @@ describe.sequential('W2.SEC-1b ledger_replay principal pin', () => {
       // ...and it names WHICH migration's objects went missing, so a real red is
       // actionable rather than just failing.
       expect(after.missing.join('\n')).toContain(skipped);
-    });
-
-    // The drop subtraction discriminates: dropped-and-not-recreated is subtracted, dropped-then-recreated is
-    // still expected, and an object that was never applied still reds. Synthetic chain, in memory.
-    it('...subtracts only what a later migration drops for good, and still notices what was never applied', () => {
-      const chain = [
-        { file: '900_make.sql', sql: 'create table public.gone (id int);\ncreate table public.kept (id int);\n' +
-          'create or replace function public.redo() returns int language sql as $$ select 1 $$;\n' +
-          'create table public.never (id int);' },
-        { file: '901_drop.sql', sql: 'drop table public.gone;\ndrop function public.redo();\n' +
-          'create or replace function public.redo() returns int language sql as $$ select 2 $$;\n' +
-          '  drop table public.kept; -- indented: inside a body, not a top-level drop' },
-      ];
-      expect([...droppedByChain(chain)]).toEqual(['public.gone']);
-      // The database has kept and redo; gone was dropped for good; never was never applied.
-      const { missing, expectedCount } = missingFromCatalog(new Set(['public.kept', 'public.redo']), chain);
-      expect(missing).toEqual(['900_make.sql -> public.never']);
-      expect(expectedCount).toBe(4); // kept, redo, never (900) and redo again (901)
-      // And once redo is absent, it reds too: its re-create in 901 makes it expected again.
-      expect(missingFromCatalog(new Set(['public.kept']), chain).missing).toEqual([
-        '900_make.sql -> public.never', '900_make.sql -> public.redo', '901_drop.sql -> public.redo',
-      ]);
     });
 
     // THE CONTROL FOR EVERY NEGATIVE IN THIS FILE. If the harness bound no
