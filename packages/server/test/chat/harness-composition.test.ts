@@ -448,27 +448,15 @@ describe('private generation launch composition', () => {
 });
 
 
-describe('trusted general browser in every chat harness', () => {
-  for (const harness of ['claude','codex'] as const) it(`adds guarded browser to ${harness} after authorization and preserves connector policy`, async () => {
-    const r=await rig(); let authorized=true; const release=vi.fn(async()=>{});
-    const identity='019f0000-0000-7000-8000-000000000499';
-    const taskId='019f0000-0000-7000-8000-000000000498';
-    const revalidate=vi.fn(async()=>{if(!authorized) throw new Error('private lease detail');});
-    const prepare=vi.fn(async(i,_owner,_fence,selections)=>{
-      expect(r.bind).toHaveBeenCalledOnce(); expect(selections).toEqual([{serverId:CONNECTOR,credentialId:CREDENTIAL}]);
-      return {config:{env:{TM8_GENERAL_BROWSER:'1',TM8_GENERAL_BROWSER_READONLY:'1'},binding:{sessionId:i.chatId,taskId,ownerId:i.requesterIdentityId,allowedHosts:['example.com']},configPath:'/private/browser.json',configSha256:'a'.repeat(64),cliPath:'/server/browser-cli.js'},revalidate,release};
-    });
-    const resolve=createChatPreparedLaunchResolver({...r.options,generalBrowser:{prepare}});
-    const prepared=await resolve({...input,requesterIdentityId:identity,agentTool:harness==='claude'?'claude-code':'codex',provider:harness==='claude'?'anthropic':'openai',model:harness==='claude'?'claude-opus-5':input.model},owner,fence);
+describe('no browser without simple mode', () => {
+  for (const harness of ['claude','codex'] as const) it(`adds no browser to ${harness} under the retired remote switches`, async () => {
+    const r=await rig();
+    const resolve=createChatPreparedLaunchResolver({...r.options,browserEnv:{TM8_GENERAL_BROWSER:'1',TM8_GENERAL_BROWSER_READONLY:'1'}});
+    const prepared=await resolve({...input,agentTool:harness==='claude'?'claude-code':'codex',provider:harness==='claude'?'anthropic':'openai',model:harness==='claude'?'claude-opus-5':input.model},owner,fence);
     const material=await prepared.launch.materialize();
-    const browser=material.mcpServers.find(s=>s.name==='browser')!;
-    expect(browser.args).toEqual(['/server/browser-cli.js','serve-remote']);
-    expect(browser.env.TM8_BROWSER_OWNER_ID).toBe(identity);expect(browser.env.TM8_BROWSER_CONFIG_SHA256).toBe('a'.repeat(64));
-    expect(JSON.stringify(browser)).not.toContain(KEY);expect(material.instructionText).toContain('Never request raw secrets');
-    expect(material.allowedTools).toContain('mcp__browser__*');expect(material.mcpServers).toHaveLength(3);
-    expect(r.authorize).toHaveBeenCalled();expect(revalidate).toHaveBeenCalled();
-    authorized=false;await expect(prepared.revalidate()).rejects.toThrow('Chat launch authorization is no longer available');
-    await prepared.launch.release();await prepared.launch.release();expect(release).toHaveBeenCalledOnce();
+    expect(material.mcpServers.find(s=>s.name==='browser')).toBeUndefined();
+    expect(material.allowedTools).not.toContain('mcp__browser__*');
+    await prepared.launch.release();
   });
 });
 
@@ -477,10 +465,8 @@ describe('simple browser in unattached chat sessions', () => {
   for (const harness of ['claude', 'codex'] as const) it(`admits ${harness} after existing authorization without a task or broker`, async () => {
     const r = await rig();
     const identity = '019f0000-0000-7000-8000-000000000499';
-    const prepare = vi.fn(async () => { throw new Error('broker must not run'); });
     const resolve = createChatPreparedLaunchResolver({ ...r.options,
-      browserEnv: { TM8_BROWSER_SIMPLE: '1', TM8_BROWSER_EXECUTABLE_PATH: '/opt/chromium' },
-      generalBrowser: { prepare } });
+      browserEnv: { TM8_BROWSER_SIMPLE: '1', TM8_BROWSER_EXECUTABLE_PATH: '/opt/chromium' } });
     const prepared = await resolve({ ...input, requesterIdentityId: identity,
       agentTool: harness === 'claude' ? 'claude-code' : 'codex',
       provider: harness === 'claude' ? 'anthropic' : 'openai',
@@ -491,7 +477,6 @@ describe('simple browser in unattached chat sessions', () => {
     expect(browser.env).toEqual({ TM8_BROWSER_SIMPLE: '1', TM8_BROWSER_SESSION_ID: CHAT,
       TM8_BROWSER_OWNER_ID: identity, TM8_BROWSER_EXECUTABLE_PATH: '/opt/chromium',
       TM8_BROWSER_HOST_URL:r.options.baseUrl,TM8_BROWSER_HOST_TOKEN:expect.any(String) });
-    expect(prepare).not.toHaveBeenCalled();
     expect(r.bind).toHaveBeenCalledOnce();
     expect(r.authorize).toHaveBeenCalled();
     expect(material.allowedTools).toContain('mcp__browser__*');
