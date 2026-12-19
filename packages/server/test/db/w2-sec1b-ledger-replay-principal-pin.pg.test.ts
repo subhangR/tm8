@@ -272,6 +272,19 @@ const DROPPED_BY_LATER_MIGRATION: ReadonlyMap<string, string> = new Map([
   ['public.deny_op_request', '325_drop_op_requests.sql'],
   ['public.get_op_request', '325_drop_op_requests.sql'],
   ['public.list_op_requests', '325_drop_op_requests.sql'],
+  // 462 removes the bridge ask ledger (reminders are tm8 loops, asks are tasks): 448's table and its ten functions
+  // (452 re-declared three of them) are dropped, not left orphaned. See db/migrations/462_drop_bridge_ask_reminders.sql.
+  ['public.bridge_items', '462_drop_bridge_ask_reminders.sql'],
+  ['internal.validate_ask_reminder_int', '462_drop_bridge_ask_reminders.sql'],
+  ['internal.bridge_item_rank', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_ask_reminders_due', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_items_sync', '462_drop_bridge_ask_reminders.sql'],
+  ['internal.bridge_items_live_json', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_items_mark_reminded', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_ask_reminders_settings', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_items_list', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_items_set_state', '462_drop_bridge_ask_reminders.sql'],
+  ['public.bridge_set_ask_reminders', '462_drop_bridge_ask_reminders.sql'],
 ]);
 
 function declaredObjects(sql: string): string[] {

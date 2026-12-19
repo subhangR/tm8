@@ -152,50 +152,15 @@ export type RouteRow = {
 
 export type ChannelRow = { id: string; main_chat_id: string | null; epoch: number; pending_mutation_id: string | null }
 
-const SCHEMA = `
-  CREATE TABLE IF NOT EXISTS user_timezones (
-    channel_id TEXT NOT NULL, person TEXT NOT NULL, timezone TEXT, asked INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (channel_id, person)
-  );
-  CREATE TABLE IF NOT EXISTS follow_up_items (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, channel_id TEXT NOT NULL, source_key TEXT NOT NULL,
-    source_message_id TEXT NOT NULL, parent_id TEXT, requester_key TEXT NOT NULL, requester_alt TEXT,
-    requester_name TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL, snoozed_until INTEGER,
-    last_day TEXT, reconfirmed_at INTEGER, timed_id INTEGER,
-    UNIQUE(channel_id, source_key)
-  );
-  CREATE INDEX IF NOT EXISTS follow_up_open ON follow_up_items(channel_id, status);
-  CREATE TABLE IF NOT EXISTS follow_up_days (
-    channel_id TEXT NOT NULL, day TEXT NOT NULL, outbox_id INTEGER NOT NULL,
-    PRIMARY KEY(channel_id, day)
-  );
+const RETIRED_TABLES = `
+  DROP TABLE IF EXISTS timed_reminder_mutations;
+  DROP TABLE IF EXISTS timed_reminders;
+  DROP TABLE IF EXISTS follow_up_days;
+  DROP TABLE IF EXISTS follow_up_items;
+  DROP TABLE IF EXISTS user_timezones;
+`
 
-  CREATE TABLE IF NOT EXISTS timed_reminders (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    channel_id TEXT NOT NULL,
-    requester_key TEXT NOT NULL,
-    requester_name TEXT NOT NULL,
-    source_message_id TEXT NOT NULL,
-    mutation_key TEXT NOT NULL,
-    text TEXT NOT NULL,
-    timezone TEXT NOT NULL,
-    schedule_json TEXT NOT NULL,
-    next_due INTEGER NOT NULL,
-    revision INTEGER NOT NULL DEFAULT 1,
-    status TEXT NOT NULL CHECK (status IN ('active', 'completed', 'cancelled')),
-    last_outbox_id INTEGER,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    UNIQUE (channel_id, mutation_key)
-  );
-  CREATE INDEX IF NOT EXISTS timed_reminders_due ON timed_reminders(status, next_due);
-  CREATE TABLE IF NOT EXISTS timed_reminder_mutations (
-    channel_id TEXT NOT NULL,
-    mutation_key TEXT NOT NULL,
-    result_json TEXT NOT NULL,
-    PRIMARY KEY (channel_id, mutation_key)
-  );
+const SCHEMA = `
   CREATE TABLE IF NOT EXISTS messages (
     wa_msg_id TEXT PRIMARY KEY,
     chat_jid TEXT NOT NULL,
@@ -340,6 +305,8 @@ export class Store {
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('busy_timeout = 5000')
     this.db.exec(SCHEMA)
+    // Timed reminders, daily follow-ups and learned timezones were removed: reminders are tm8 loops, asks are tasks.
+    this.db.exec(RETIRED_TABLES)
     this.migrate()
   }
 
@@ -617,9 +584,9 @@ export class Store {
   queued(): OutboxRow[] {
     return this.db.prepare(`SELECT * FROM outbox_v1 WHERE status = 'queued' ORDER BY id`).all() as OutboxRow[]
   }
-  /** Ordinary API keys live 24h. Durable scheduler keys must survive offline days/restarts. */
+  /** Idempotency keys live 24 h; after that a repeat key is a new message. */
   expireIdempotencyKeys() {
-    this.db.prepare(`UPDATE outbox_v1 SET idempotency_key = NULL WHERE idempotency_key IS NOT NULL AND created_at < ? AND idempotency_key NOT LIKE 'timed-reminder:%' AND idempotency_key NOT LIKE 'follow-up:%' AND idempotency_key NOT LIKE 'timezone-question:%'`).run(this.now() - 24 * 3600_000)
+    this.db.prepare(`UPDATE outbox_v1 SET idempotency_key = NULL WHERE idempotency_key IS NOT NULL AND created_at < ?`).run(this.now() - 24 * 3600_000)
   }
 
   // ---- routes ----
