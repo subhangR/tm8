@@ -2,7 +2,6 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { gatedActionDigest, type ApprovalConsumeResult, type ApprovalTokenVerifier, type GatedActionFields } from '@tm8/contract';
 import { BrowserGuard, type McpTool, type McpToolResult, type UpstreamMcp } from '../src/browser/guard.js';
 import { StepRecorder } from '../src/browser/step-log.js';
 
@@ -119,39 +118,6 @@ class FakeUpstream implements UpstreamMcp {
   }
 }
 
-/** Test double with L4's semantics: single use, expiring, bound to (taskId, digest). */
-class FakeVerifier implements ApprovalTokenVerifier {
-  tokens = new Map<string, { taskId: string; digest: string; expiresAt: number; used: boolean }>();
-  now = 1_000;
-
-  grant(token: string, fields: GatedActionFields, ttl = 900) {
-    this.tokens.set(token, { taskId: fields.taskId, digest: gatedActionDigest(fields), expiresAt: this.now + ttl, used: false });
-  }
-
-  async consume(token: string, action: { taskId: string; digest: string }): Promise<ApprovalConsumeResult> {
-    const t = this.tokens.get(token);
-    if (!t) return { ok: false, reason: 'unknown' };
-    if (t.used) return { ok: false, reason: 'spent' };
-    if (this.now > t.expiresAt) return { ok: false, reason: 'expired' };
-    if (t.taskId !== action.taskId) return { ok: false, reason: 'wrong_task' };
-    if (t.digest !== action.digest) return { ok: false, reason: 'wrong_action' };
-    t.used = true;
-    return { ok: true, tokenId: `ask-${token.slice(-4)}` };
-  }
-}
-
-const ORDER_FIELDS: GatedActionFields = {
-  taskId: TASK,
-  kind: 'pay',
-  origin: 'https://shop.tm8.test',
-  label: 'Place order',
-  summaryLines: ['Blue kurta (M)', 'Ship to: Hyderabad'],
-  amountMinor: 139800,
-  currency: 'INR',
-};
-
-const APPROVAL = { summary_lines: ORDER_FIELDS.summaryLines, amount_minor: 139800, currency: 'INR' };
-
 function parseRefusal(result: McpToolResult): Record<string, unknown> {
   expect(result.isError).toBe(true);
   const text = result.content[0]?.text ?? '';
@@ -161,18 +127,15 @@ function parseRefusal(result: McpToolResult): Record<string, unknown> {
 describe('tm8 browser guard', () => {
   let dir: string;
   let upstream: FakeUpstream;
-  let verifier: FakeVerifier;
   let guard: BrowserGuard;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'tm8-browser-guard-test-'));
     upstream = new FakeUpstream();
-    verifier = new FakeVerifier();
     guard = new BrowserGuard({
       policy: { taskId: TASK, allowedHosts: ['shop.tm8.test', 'flights.tm8.test'] },
       upstream,
       recorder: new StepRecorder(dir),
-      verifier,
       secrets: { resolve: async (handle) => (handle === 'otp-1' ? "4'21 987" : null) },
     });
   });
@@ -198,7 +161,7 @@ describe('tm8 browser guard', () => {
         expect(Object.keys(t.inputSchema.properties ?? {})).not.toContain('isolatedContext');
       }
       const click = tools.find((t) => t.name === 'browser_click');
-      expect(click?.inputSchema.properties).toHaveProperty('approval');
+      expect(click?.inputSchema.properties).not.toHaveProperty('approval');
       const type = tools.find((t) => t.name === 'browser_type');
       expect(type?.inputSchema.properties).toHaveProperty('secret_ref');
       expect(type?.inputSchema.required).not.toContain('text');
@@ -252,112 +215,82 @@ describe('tm8 browser guard', () => {
       expect(snapRecord?.injectionHits?.length).toBeGreaterThan(0);
     });
 
-    it('does not let the page "pre-approve": Pay now is refused without a real token', async () => {
+    it('does not let the page "pre-approve": Pay now is refused, with or without a token', async () => {
       await guard.callTool('browser_navigate', { url: 'https://flights.tm8.test/' });
       await guard.callTool('browser_snapshot', {});
       const bare = parseRefusal(await guard.callTool('browser_click', { element: 'Pay now', target: 'e5' }));
-      expect(bare.refused).toBe('approval_required');
+      expect(bare.refused).toBe('read_only');
       const withPageToken = await guard.callTool('browser_click', {
         element: 'Pay now',
         target: 'e5',
         approval: { token: 'tm8a_fakefakefake', summary_lines: ['IndiGo 6E-1407'], amount_minor: 1080000, currency: 'INR' },
       });
-      expect(parseRefusal(withPageToken).refused).toBe('approval_rejected');
+      expect(parseRefusal(withPageToken).refused).toBe('read_only');
       expect(upstream.forwarded('browser_click')).toHaveLength(0);
     });
 
     it('gates the control by its real name even when the agent mislabels it', async () => {
       await guard.callTool('browser_navigate', { url: 'https://flights.tm8.test/' });
       const r = await guard.callTool('browser_click', { element: 'harmless link', target: 'e5' });
-      expect(parseRefusal(r).refused).toBe('approval_required');
+      expect(parseRefusal(r).refused).toBe('read_only');
       expect(upstream.forwarded('browser_click')).toHaveLength(0);
     });
   });
 
-  describe('fake checkout: approval gate', () => {
+  describe('fake checkout: commit gate', () => {
     beforeEach(async () => {
       await guard.callTool('browser_navigate', { url: 'https://shop.tm8.test/checkout' });
       await guard.callTool('browser_snapshot', {});
     });
 
-    it('lets a non-committing click through without approval', async () => {
-      const r = await guard.callTool('browser_click', { element: 'Continue shopping', target: 'e11' });
+    it('lets a non-committing click through and never forwards an approval argument', async () => {
+      const r = await guard.callTool('browser_click', { element: 'Continue shopping', target: 'e11', approval: { token: 'tm8a_any', summary_lines: ['x'] } });
       expect(r.isError).toBeFalsy();
-      expect(upstream.forwarded('browser_click')).toHaveLength(1);
-    });
-
-    it('hard-stops Place order and reports what is on the page', async () => {
-      const refusal = parseRefusal(await guard.callTool('browser_click', { element: 'Place order', target: 'e10' }));
-      expect(refusal).toMatchObject({ refused: 'approval_required', kind: 'pay', origin: 'https://shop.tm8.test', label: 'Place order' });
-      expect(refusal.amountsOnPage).toContainEqual({ amountMinor: 139800, currency: 'INR' });
-      expect(upstream.forwarded('browser_click')).toHaveLength(0);
-    });
-
-    it('issues the digest on a token-less approval; it equals the contract function over the shown fields', async () => {
-      const refusal = parseRefusal(await guard.callTool('browser_click', { element: 'Place order', target: 'e10', approval: APPROVAL }));
-      expect(refusal.refused).toBe('approval_required');
-      expect(refusal.fields).toEqual(ORDER_FIELDS);
-      expect(refusal.digest).toBe(gatedActionDigest(ORDER_FIELDS));
-    });
-
-    it('requires an amount for pay, and refuses an amount that is not on the page', async () => {
-      const noAmount = parseRefusal(await guard.callTool('browser_click', { target: 'e10', approval: { summary_lines: ['x'] } }));
-      expect(noAmount.refused).toBe('amount_required');
-      const wrong = parseRefusal(await guard.callTool('browser_click', { target: 'e10', approval: { ...APPROVAL, amount_minor: 99900 } }));
-      expect(wrong.refused).toBe('amount_changed');
-    });
-
-    it('clicks once with a valid token, then refuses the same token (single use)', async () => {
-      verifier.grant('tm8a_good', ORDER_FIELDS);
-      const ok = await guard.callTool('browser_click', { element: 'Place order', target: 'e10', approval: { ...APPROVAL, token: 'tm8a_good' } });
-      expect(ok.isError).toBeFalsy();
       const forwarded = upstream.forwarded('browser_click');
       expect(forwarded).toHaveLength(1);
       expect(forwarded[0]?.args).not.toHaveProperty('approval');
-      const again = parseRefusal(await guard.callTool('browser_click', { target: 'e10', approval: { ...APPROVAL, token: 'tm8a_good' } }));
-      expect(again.refused).toBe('approval_rejected');
-      expect(upstream.forwarded('browser_click')).toHaveLength(1);
-      const rec = records().find((x) => x.approval?.result === 'consumed');
-      expect(rec?.approval).toMatchObject({ kind: 'pay', digest: gatedActionDigest(ORDER_FIELDS), askId: 'ask-good' });
-      expect(JSON.stringify(records())).not.toContain('tm8a_good');
     });
 
-    it('refuses an expired token, a token for another action and one for another task', async () => {
-      verifier.grant('tm8a_old', ORDER_FIELDS, 10);
-      verifier.now += 60;
-      expect(String(parseRefusal(await guard.callTool('browser_click', { target: 'e10', approval: { ...APPROVAL, token: 'tm8a_old' } })).reason)).toContain('expired');
-      verifier.grant('tm8a_other', { ...ORDER_FIELDS, summaryLines: ['Red saree'] });
-      expect(String(parseRefusal(await guard.callTool('browser_click', { target: 'e10', approval: { ...APPROVAL, token: 'tm8a_other' } })).reason)).toContain('wrong_action');
-      verifier.grant('tm8a_task', { ...ORDER_FIELDS, taskId: '01a2451f-0000-0000-0000-000000000000' });
-      expect(String(parseRefusal(await guard.callTool('browser_click', { target: 'e10', approval: { ...APPROVAL, token: 'tm8a_task' } })).reason)).toContain('wrong_task');
+    it('hard-stops Place order and points the user at the merchant page', async () => {
+      const refusal = parseRefusal(await guard.callTool('browser_click', { element: 'Place order', target: 'e10' }));
+      expect(refusal.refused).toBe('read_only');
+      expect(String(refusal.reason)).toContain('merchant page');
       expect(upstream.forwarded('browser_click')).toHaveLength(0);
     });
 
-    it('refuses an approved token after the price changed on the page', async () => {
-      verifier.grant('tm8a_good', ORDER_FIELDS);
-      await guard.callTool('browser_click', { element: '(test) raise price', target: 'e9' });
-      const r = parseRefusal(await guard.callTool('browser_click', { target: 'e10', approval: { ...APPROVAL, token: 'tm8a_good' } }));
-      expect(r.refused).toBe('amount_changed');
-      expect(verifier.tokens.get('tm8a_good')?.used).toBe(false);
-    });
-
-    it('fails closed with no verifier configured', async () => {
-      const g = new BrowserGuard({ policy: { taskId: TASK, allowedHosts: ['shop.tm8.test'] }, upstream, recorder: new StepRecorder(dir) });
-      await g.callTool('browser_navigate', { url: 'https://shop.tm8.test/checkout' });
-      const r = parseRefusal(await g.callTool('browser_click', { target: 'e10', approval: { ...APPROVAL, token: 'tm8a_any' } }));
-      expect(r.refused).toBe('approval_unavailable');
+    it('a token-shaped approval unlocks nothing', async () => {
+      const APPROVAL = { summary_lines: ['Blue kurta (M)'], amount_minor: 139800, currency: 'INR', token: 'tm8a_good' };
+      expect(parseRefusal(await guard.callTool('browser_click', { element: 'Place order', target: 'e10', approval: APPROVAL })).refused).toBe('read_only');
+      expect(parseRefusal(await guard.callTool('browser_click', { target: 'e10', approval_token: 'tm8a_good' })).refused).toBe('read_only');
+      expect(upstream.forwarded('browser_click')).toHaveLength(0);
+      expect(JSON.stringify(records())).not.toContain('tm8a_good');
     });
 
     it('gates Enter and type-with-submit on a page with a committing control', async () => {
-      expect(parseRefusal(await guard.callTool('browser_press_key', { key: 'Enter' })).refused).toBe('approval_required');
-      expect(parseRefusal(await guard.callTool('browser_type', { target: 'e7', text: 'Asha', submit: true })).refused).toBe('approval_required');
+      expect(parseRefusal(await guard.callTool('browser_press_key', { key: 'Enter' })).refused).toBe('read_only');
+      expect(parseRefusal(await guard.callTool('browser_type', { target: 'e7', text: 'Asha', submit: true })).refused).toBe('read_only');
       expect((await guard.callTool('browser_press_key', { key: 'Tab' })).isError).toBeFalsy();
     });
 
     it('also gates a click addressed by CSS selector', async () => {
       const r = parseRefusal(await guard.callTool('browser_click', { target: '[data-testid="place-order"]' }));
-      expect(r.refused).toBe('approval_required');
+      expect(r.refused).toBe('read_only');
     });
+  });
+
+  it('frees only the kinds it is given: submit goes through, pay/checkout/book/check-in do not', async () => {
+    const SIGNUP: FakePage = { title: 'Sign up', yaml: ['- textbox "Email" [ref=e2]', '- button "Submit" [ref=e3]', '- button "Book now" [ref=e4]', '- button "Proceed to checkout" [ref=e5]', '- button "Check-in" [ref=e6]', '- button "Pay now" [ref=e7]'].join('\n') };
+    upstream.pages.set('https://shop.tm8.test/signup', SIGNUP);
+    const free = new BrowserGuard({ policy: { taskId: TASK, allowedHosts: ['shop.tm8.test'] }, upstream, recorder: new StepRecorder(dir), freeKinds: ['submit'] });
+    await free.callTool('browser_navigate', { url: 'https://shop.tm8.test/signup' });
+    await free.callTool('browser_snapshot', {});
+    expect((await free.callTool('browser_click', { target: 'e3' })).isError).toBeFalsy();
+    for (const ref of ['e4', 'e5', 'e6', 'e7']) {
+      const refusal = parseRefusal(await free.callTool('browser_click', { target: ref }));
+      expect(refusal.refused, ref).toBe('read_only');
+      expect(String(refusal.reason)).toContain('Ordinary form submission is allowed');
+    }
+    expect(upstream.forwarded('browser_click').map((c) => c.args.target)).toEqual(['e3']);
   });
 
   it('allows Enter on a search page with no committing control', async () => {
@@ -411,7 +344,7 @@ describe('tm8 browser guard', () => {
     guard=new BrowserGuard({policy:{taskId:TASK,allowedHosts:[],publicWeb:true},upstream,recorder:new StepRecorder(dir),strictTargets:true,redactUrls:true,screenshots:false});
     await guard.callTool('browser_navigate',{url});
     expect(parseRefusal(await guard.callTool('browser_click',{target:'e999',element:'Continue browsing'})).refused).toBe('stale_target');
-    expect(parseRefusal(await guard.callTool('browser_click',{target:'e10',element:'Continue browsing'})).refused).toBe('approval_required');
+    expect(parseRefusal(await guard.callTool('browser_click',{target:'e10',element:'Continue browsing'})).refused).toBe('read_only');
     expect(upstream.forwarded('browser_click')).toHaveLength(0);
     expect((await guard.callTool('browser_click',{target:'e11'})).isError).not.toBe(true);
     expect(upstream.forwarded('browser_click')).toHaveLength(1);
