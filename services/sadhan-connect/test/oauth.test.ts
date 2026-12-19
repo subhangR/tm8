@@ -156,6 +156,8 @@ test('the public guide and privacy notice are served without sign-in and name ev
   for (const title of ['Show connected space', 'Find tasks and documents', 'Read a task or document',
     'Create a task or document', 'Update a document', 'Rename a task or document']) assert.ok(html.includes(title), title);
   assert.equal((await f.request('/connect/privacy')).status, 200);
+  const listed = await f.request('/connect/docs.', { redirect: 'manual' });
+  assert.equal(listed.status, 301); assert.equal(listed.headers.get('location'), '/connect/docs');
 });
 
 test('a connection keeps refreshing after the one-hour browser sign-in ends, until access is revoked', async t => {

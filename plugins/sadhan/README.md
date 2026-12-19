@@ -26,7 +26,8 @@ In Claude Code, add the repository marketplace with
 `/plugin install sadhan@sadhan-plugins`, then run `/mcp` and sign in to Sadhan.
 Use `/sadhan:manage-work` or `/sadhan:connect-tools`.
 
-Guide: https://tm8.sh/connect/docs. Privacy: https://tm8.sh/connect/privacy.
+- Guide: <https://tm8.sh/connect/docs>
+- Privacy: <https://tm8.sh/connect/privacy>
 
 ## Available work
 

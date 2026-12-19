@@ -73,6 +73,8 @@ export function createApp(config: Config, store: Store, api = new Api(config.ups
     next();
   }, auth, express.json({ limit: '128kb' }), (req, res) => void handler(req, res, req.body));
   addInteractions(app, provider, store, api, config);
+  // The plugin directory lists the guide with the full stop that followed it in the README.
+  app.get('/connect/docs.', (_req, res) => { res.redirect(301, '/connect/docs'); });
   for (const [path, html] of [['/connect/privacy', privacy], ['/connect/docs', docs]] as const) {
     app.get(path, (_req, res) => res.set({ 'content-security-policy': "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'",
       'referrer-policy': 'no-referrer' }).type('html').send(html));
