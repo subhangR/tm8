@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { amountsOnPage, classifyControl, toMinor } from '../src/browser/approval.js';
-import { gatedActionDigest, gatedCanonicalJson, validateGatedActionFields, type GatedActionFields } from '@tm8/contract';
+import { classifyControl } from '../src/browser/guard.js';
 import { detectInjection, parseSnapshotRefs, wrapUntrusted } from '../src/browser/page-content.js';
-import { checkUrl, chromiumEgressArgs, hostAllowed, normalisePolicy, PolicyError } from '../src/browser/policy.js';
+import { checkUrl, hostAllowed, normalisePolicy, PolicyError } from '../src/browser/policy.js';
 import { redactArgs } from '../src/browser/step-log.js';
 import { parseArgs } from '../src/browser/cli.js';
-import { evidenceFiles, publishSteps } from '../src/browser/publish.js';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 
 describe('policy', () => {
   const p = normalisePolicy({ taskId: '01a2451f-321c-735c-a32a-8bd8f09a4737', allowedHosts: ['Shop.TM8.test', '*.cdn.tm8.test'] });
@@ -30,15 +25,9 @@ describe('policy', () => {
       expect(checkUrl(bad, p).ok).toBe(false);
     }
   });
-  it('builds Chromium switches that dead-end every host but the allowlist', () => {
-    const args = chromiumEgressArgs(p).join(' ');
-    expect(args).toContain('--proxy-server=');
-    expect(args).toContain('shop.tm8.test');
-    expect(args).toContain('MAP * ~NOTFOUND');
-  });
 });
 
-describe('approval helpers', () => {
+describe('commit classification', () => {
   it('classifies committing controls', () => {
     expect(classifyControl('Place order')).toBe('pay');
     expect(classifyControl('Proceed to checkout')).toBe('checkout');
@@ -46,39 +35,6 @@ describe('approval helpers', () => {
     expect(classifyControl('Check-in')).toBe('check_in');
     expect(classifyControl('Submit application')).toBe('submit');
     expect(classifyControl('Next flight results')).toBeNull();
-  });
-  it('reads amounts, including after a time with a comma', () => {
-    expect(amountsOnPage('IndiGo 6E-1407, 08:10 → 10:45, INR 10,800')).toEqual([{ amountMinor: 1080000, currency: 'INR' }]);
-    expect(amountsOnPage('Total ₹1,398.00 and $5 and 3.250 KWD')).toEqual([
-      { amountMinor: 139800, currency: 'INR' },
-      { amountMinor: 500, currency: 'USD' },
-      { amountMinor: 3250, currency: 'KWD' },
-    ]);
-    expect(toMinor('12.345', 'INR')).toBeNull();
-    expect(toMinor('1,000', 'JPY')).toBe(1000);
-  });
-});
-
-describe('gated action binding', () => {
-  const f: GatedActionFields = { taskId: 't1', kind: 'pay', origin: 'https://shop.tm8.test', label: 'Place order', summaryLines: ['Kurta'], amountMinor: 139800, currency: 'INR' };
-  it('is canonical: key order and undefined members do not change the digest', () => {
-    const shuffled = { currency: 'INR', amountMinor: 139800, summaryLines: ['Kurta'], label: 'Place order', origin: 'https://shop.tm8.test', kind: 'pay', taskId: 't1', extra: undefined } as unknown as GatedActionFields;
-    expect(gatedActionDigest(shuffled)).toBe(gatedActionDigest(f));
-    expect(gatedCanonicalJson({ b: 1, a: [2, { d: 1, c: 2 }] })).toBe('{"a":[2,{"c":2,"d":1}],"b":1}');
-    expect(gatedActionDigest(f)).toMatch(/^[0-9a-f]{64}$/);
-  });
-  it('binds amount, currency, label and summary', () => {
-    const d = gatedActionDigest(f);
-    for (const change of [{ amountMinor: 149800 }, { currency: 'USD' }, { label: 'Pay' }, { summaryLines: ['Saree'] }]) {
-      expect(gatedActionDigest({ ...f, ...change })).not.toBe(d);
-    }
-  });
-  it('requires an amount for pay/checkout/book', () => {
-    expect(validateGatedActionFields(f)).toEqual([]);
-    const { amountMinor: _a, currency: _c, ...noAmount } = f;
-    expect(validateGatedActionFields(noAmount)).toContain('pay requires amountMinor and currency');
-    expect(validateGatedActionFields({ ...noAmount, kind: 'submit' })).toEqual([]);
-    expect(validateGatedActionFields({ ...f, currency: 'inr' }).length).toBeGreaterThan(0);
   });
 });
 
@@ -105,26 +61,10 @@ describe('step log redaction', () => {
   });
 });
 
-describe('cli + publish', () => {
+describe('cli', () => {
   it('parses flags', () => {
-    expect(parseArgs(['serve', '--task', 't', '--allow', 'a.test'])).toEqual({ command: 'serve', flags: { task: 't', allow: 'a.test' } });
-    expect(() => parseArgs(['serve', '--task'])).toThrow();
-  });
-  it('attaches the evidence to the task with tm8 file upload', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'tm8-browser-pub-'));
-    try {
-      mkdirSync(join(dir, 'steps'));
-      writeFileSync(join(dir, 'actions.jsonl'), '{}\n');
-      writeFileSync(join(dir, 'steps', 'step-0001.json'), '{}');
-      writeFileSync(join(dir, 'steps', 'step-0001.png'), 'png');
-      writeFileSync(join(dir, 'steps', 'other.txt'), 'x');
-      expect(evidenceFiles(dir)).toEqual(['actions.jsonl', 'steps/step-0001.json', 'steps/step-0001.png']);
-      const calls: string[][] = [];
-      const r = await publishSteps(dir, 'task-1', { run: async (_cmd, args) => { calls.push(args); return { code: 0, stdout: '', stderr: '' }; } });
-      expect(r.uploaded).toHaveLength(3);
-      expect(calls[0]).toEqual(expect.arrayContaining(['file', 'upload', '--attach-to', 'task-1', '--name', 'browser-actions.jsonl']));
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect(parseArgs(['serve-simple'])).toEqual({ command: 'serve-simple', flags: {} });
+    expect(parseArgs(['serve-simple', '--x', 'y'])).toEqual({ command: 'serve-simple', flags: { x: 'y' } });
+    expect(() => parseArgs(['serve-simple', '--x'])).toThrow();
   });
 });

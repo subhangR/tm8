@@ -19,7 +19,6 @@ export interface StepRecord {
   outcome: StepOutcome;
   reason?: string;
   pageUrl?: string;
-  approval?: { kind: string; digest: string; askId?: string; result: string };
   injectionHits?: string[];
   screenshot?: string;
 }

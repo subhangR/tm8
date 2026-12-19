@@ -16,8 +16,6 @@
   "include": [
     "../../src/browser/simple-runtime.ts",
     "../browser-simple-runtime.test.ts",
-    "../browser-payment*.test.ts",
-    "../../../server/test/browser/payment*.test.ts",
     "../../../server/test/browser/capture-origin.test.ts"
   ]
 }

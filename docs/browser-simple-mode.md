@@ -15,14 +15,14 @@ destinations are refused, including the page's own `fetch`.
 
 Submitting is free: `BrowserGuard` is constructed with `freeKinds: ['submit']`, so a native submit
 control or Enter in a form needs no approval token. Everything else `classifyControl` recognises -
-pay, checkout, book, check-in - stays gated, and in SIMPLE mode `readOnly` refuses gated actions
-outright, pointing the agent at `browser_payment`. The sentence below about gated implicit Enter
+pay, checkout, book, check-in - is refused outright, with no approval path that unlocks it; the
+agent gives the user the page link to finish on the merchant page (2026-12-19: the payment-link
+checkout tool `browser_payment` and the approval-token path were removed). The sentence below about gated implicit Enter
 describes the pre-full-mode behaviour and no longer applies to ordinary submission.
 
 Unchanged: the secure no-save handoff for passport/ID, card, password and OTP, whole-page masking
 once a private entry has happened (proven against real Chromium while the site's own script echoes
-the field back into page text), the payment-link flow where the user pays in their own browser,
-`chromiumSandbox`, `acceptDownloads: false`, blocked service workers, a fresh empty profile per
+the field back into page text), `chromiumSandbox`, `acceptDownloads: false`, blocked service workers, a fresh empty profile per
 child, and requester binding. WebSocket routing is not intercepted and dialogs are still dismissed.
 
 ## Merge and server checklist
@@ -63,7 +63,7 @@ child, and requester binding. WebSocket routing is not intercepted and dialogs a
    TM8_BROWSER_EXECUTABLE_PATH=/home/tm8/.cache/ms-playwright/chromium-1208/chrome-linux64/chrome
    ```
 
-   Keep vault and seat fixture flags off. Simple mode takes precedence over the older broker-backed general mode and does not read its node configuration. Worker/session/owner values come from trusted launch code; do not add fabricated task IDs to the env file. To disable simple mode, set `TM8_BROWSER_SIMPLE=0` and restart.
+   Keep vault and seat fixture flags off. The older broker-backed general mode was removed on 2026-12-19; simple mode is the only browser. Worker/session/owner values come from trusted launch code; do not add fabricated task IDs to the env file. To disable simple mode, set `TM8_BROWSER_SIMPLE=0` and restart.
 7. Before the chat test, run the fixed non-airline read-only diagnostic from deployed code, without changing service flags:
 
    ```sh
@@ -90,7 +90,7 @@ One-line operator checklist: **merge #1548 → #1545 with a merge commit → ret
 
 Private fields (passport/ID, password, card, OTP and related labels/autocomplete) refuse typed values before recording. All inputs, selects, textareas and editable regions are masked in screenshots and removed from snapshots. Recognizable private text in body/title/control labels is suppressed; private page markers conservatively mask the whole body, including when a label and value are separated by whitespace or a newline. This can hide an otherwise harmless page mentioning private details. URL observations/evidence contain origins only. Raw secrets must never be supplied through chat, tool arguments, screenshots or logs. Secure input requires an already implemented authenticated no-save handoff; this mode does not invent a link or enable vault access.
 
-The existing canonical single-use approval verifier remains the commit boundary. Fresh DOM refs determine classified submit/pay/book/check-in controls; changing the agent's target description does not override them. Implicit Enter submissions are gated, except explicit search inputs. Type first, then press Enter in a separate tool call so review sees the resulting form. Multiple distinct visible amounts now refuse before token consumption because a matching subtotal does not establish the exact payable total. After token consumption the observed page is reread; a changed review refuses execution with the token remaining spent. Taskless chats have session scope for ordinary interaction, not a fabricated task approval: when a real task-bound verifier is absent, classified commits stop at review/handoff. No payment QR generator or saved-card executor is introduced. Only merchant-issued QR/links may be returned through existing safe attachment paths.
+Fresh DOM refs determine classified submit/pay/book/check-in controls; changing the agent's target description does not override them. Ordinary submits go through; pay, checkout, book and check-in controls, and Enter in a form whose page carries one, are refused with no approval path (the approval-token verifier was removed on 2026-12-19). Taskless chats have session scope for ordinary interaction, not a fabricated task approval. No payment QR generator or saved-card executor exists. Only merchant-issued QR/links may be returned through existing safe attachment paths.
 
 Control classification and page redaction use semantics and patterns, not proof of arbitrary website JavaScript. Ordinary navigation, clicking or typing can have effects on some sites (including onchange/GET handlers). Do not treat simple mode as a transaction sandbox, or use it to bypass the requirement for explicit approval. A fresh profile has no saved login/card state. Downloads, extra pages, service workers, WebSockets and private field entry are blocked.
 
@@ -98,4 +98,4 @@ Public URL and DNS preflight reject loopback, private, link-local and metadata d
 
 ## Evidence
 
-The implementation has fake-browser, guard, launch-surface and registry tests; these are not a real browser session. On this host the actual opt-in sandboxed launch and fixed public probe both failed before navigation. The pinned regular binary was absent; the different cached binary had missing libraries, and the unprivileged namespace check failed. No install, sysctl, container start, production restart, real booking or spend was performed by this follow-up. The earlier failed local attempt remains recorded in [seat browser evidence](whatsapp-seat-browser-evidence.md). Successful real browsing remains an operator verification step until a `PASS` receipt exists.
+The implementation has fake-browser, guard, launch-surface and registry tests; these are not a real browser session. On this host the actual opt-in sandboxed launch and fixed public probe both failed before navigation. The pinned regular binary was absent; the different cached binary had missing libraries, and the unprivileged namespace check failed. No install, sysctl, container start, production restart, real booking or spend was performed by this follow-up. Successful real browsing remains an operator verification step until a `PASS` receipt exists.

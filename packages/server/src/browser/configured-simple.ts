@@ -4,9 +4,8 @@ import type { Db, DbClaims } from '../db/types.js';
 import type { RequestIdentity, IdentityResolver } from '../http/types.js';
 import { bridgesWorkerClaims } from '../bridges/outbox.js';
 import { BrowserSimpleService, type BrowserJobBinding } from './simple-service.js';
-import type {BridgeAsks} from '../bridges/asks/service.js';
 import { createSimpleBrowserRoute } from './simple-route.js';
-export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;resolveIdentity:IdentityResolver;captureOrigin?:string;asks?:BridgeAsks}){
+export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;resolveIdentity:IdentityResolver;captureOrigin?:string}){
   const {db}=options;
   const claims=(identity:RequestIdentity):DbClaims=>({identityId:identity.identityId,authKind:identity.authKind,authSessionId:identity.sessionId,sessionSpaceId:identity.sessionSpaceId,viaLinkId:identity.viaLinkId});
   /**
@@ -18,8 +17,8 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
    * session has not exited, which is what makes the capability end with the run.
    *
    * No chat, no bridge and no member: the binding is deliberately narrower than
-   * the chat one, and `simple-route` refuses payment and private-entry for a
-   * binding shaped like this.
+   * the chat one, and `simple-route` refuses private entry for a binding shaped
+   * like this.
    */
   async function sessionBinding(identity:RequestIdentity,jobId:string):Promise<BrowserJobBinding|null>{
     const rows=await db.query<{spaceId:string}>(claims(identity),`
@@ -51,19 +50,6 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
     const row=rows[0];return row?{...row,jobId}:null;
   }
   const service:BrowserSimpleService=new BrowserSimpleService({file:join(options.dataDir,'browser-simple','jobs.json'),captureOrigin:options.captureOrigin,
-    ...(options.asks?{payments:{
-      async ask(b:BrowserJobBinding,prompt:string,ttlSeconds:number){
-        // No approver member means no human to approve: a session-scoped job is
-        // already refused at the route, and this is the second lock on the same door.
-        if(!b.bridgeId||!b.memberId)throw new Error('Payment blocked: WhatsApp bridge unavailable.');
-        return options.asks!.open(b.ownerId,{bridgeId:b.bridgeId,approverMemberId:b.memberId,ttlSeconds,ask:{kind:'choice',prompt,options:[{id:'approve',label:'Approve this payment-link handoff once'},{id:'decline',label:'Decline'}]}});
-      },
-      async answer(b:BrowserJobBinding,id:string):Promise<'pending'|'approve'|'decline'>{
-        const a=await options.asks!.get(b.ownerId,id);
-        if(a.bridgeId!==b.bridgeId)return 'decline';
-        return a.status==='open'?'pending':a.status==='answered'&&a.optionId==='approve'?'approve':'decline';
-      },
-    }}:{}),
     async authorize(b):Promise<boolean>{
       // A session-scoped job stays authorised exactly as long as its session runs.
       // Re-read it on every call rather than trusting the binding we stored, so a

@@ -59,17 +59,18 @@ describe('simple per-session runtime',()=>{
     for(const canary of ['tok-canary','sess-canary','4111111111111111','frag-canary'])expect(shown).not.toContain(canary);
     await runtime.close();
   });
-  it('keeps commits disabled even with an exact-price single-use approval',async()=>{
-    const f=fixture();const consume=vi.fn(async()=>({ok:true as const,tokenId:'approved'}));f.options.verifier={consume};const runtime=await navigate(f);
+  it('refuses a pay control, and an approval argument is not even accepted',async()=>{
+    const f=fixture();const runtime=await navigate(f);
+    expect(JSON.stringify(await runtime.callTool('browser_click',{target:'e3'}))).toContain('read_only');
     const approval={summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_fake'};
-    for(const args of [{target:'e3'},{target:'e3',approval}])expect(JSON.stringify(await runtime.callTool('browser_click',args))).toContain('read_only');
-    expect(consume).not.toHaveBeenCalled();expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
+    expect((await runtime.callTool('browser_click',{target:'e3',approval})).isError).toBe(true);
+    expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
   });
-  it('refuses even ambiguous payable totals in read-only mode before consuming approval',async()=>{
-    const f=fixture();const consume=vi.fn(async()=>({ok:true as const,tokenId:'approved'}));f.options.verifier={consume};const runtime=await navigate(f);
-    f.body('Subtotal USD 12.00; Total USD 13.00');
-    const result=await runtime.callTool('browser_click',{target:'e3',approval:{summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_fixture'}});
-    expect(result.isError).toBe(true);expect(JSON.stringify(result)).toContain('read_only');expect(consume).not.toHaveBeenCalled();expect(f.pay.click).not.toHaveBeenCalled();await runtime.close();
+  it('offers no payment tool and refuses one called by name',async()=>{
+    const f=fixture();const runtime=await navigate(f);
+    expect((await runtime.listTools()).map(t=>t.name)).not.toContain('browser_payment');
+    expect((await runtime.callTool('browser_payment',{action:'review'})).isError).toBe(true);
+    await runtime.close();
   });
   it('refuses a live commit label even when a fresh review cannot be read',async()=>{
     const f=fixture();const button=f.make('button','Continue');const runtime=await navigate(f);
@@ -83,9 +84,6 @@ describe('simple per-session runtime',()=>{
     const payable=fixture();const onPay=await navigate(payable);
     expect(JSON.stringify(await onPay.callTool('browser_type',{target:'e1',text:'ordinary value',submit:true}))).toContain('read_only');
     expect(payable.search.press).not.toHaveBeenCalled();await onPay.close();
-    const g=fixture();g.options.verifier={consume:vi.fn(async()=>{g.body('Example checkout USD 99.00');return {ok:true as const,tokenId:'race'};})};const paid=await navigate(g);
-    const approval={summary_lines:['Pay USD 12.00'],amount_minor:1200,currency:'USD',token:'tm8a_race'};
-    expect(JSON.stringify(await paid.callTool('browser_click',{target:'e3',approval}))).toContain('read_only');expect(g.pay.click).not.toHaveBeenCalled();await paid.close();
   });
   it('refuses stale/selector refs, arbitrary tools and private network resolutions',async()=>{
     const f=fixture();const runtime=await navigate(f);f.search.node.isConnected=false;

@@ -1704,7 +1704,7 @@ export function composeEnv(
   };
   if (generalBrowser) {
     for (const [key, value] of Object.entries(generalBrowser.descriptor.env)) {
-      if (key === 'TM8_GENERAL_BROWSER' || key === 'TM8_GENERAL_BROWSER_READONLY' || key.startsWith('TM8_BROWSER_')) env[key] = value;
+      if (key.startsWith('TM8_BROWSER_')) env[key] = value;
     }
   }
   if (journalPath) env.TM8_JOURNAL_PATH = journalPath;

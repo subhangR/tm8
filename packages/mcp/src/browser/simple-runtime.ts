@@ -1,5 +1,5 @@
 /**
- * Per-session local browser. The guard owns approvals; this transport never accepts secrets.
+ * Per-session local browser. The guard classifies every commit; this transport never accepts secrets.
  *
  * FULL MODE (owner decision 2026-12-07). Website JavaScript RUNS and the agent fills and submits
  * ordinary forms freely, with no per-submit approval: the previous script-less, GET-only browser
@@ -9,8 +9,8 @@
  *    `checkPublicDestination` and the authenticated requester host before it leaves;
  *  - private fields (passport/ID, card, password, OTP) are still entered only through the
  *    authenticated no-save handoff, and a page that took one is masked whole from then on;
- *  - paying, checking out, booking and checking in are still not agent actions: `browser_payment`
- *    delivers a merchant link and the user completes payment in their own browser;
+ *  - paying, checking out, booking and checking in are still not agent actions: they are refused,
+ *    and the user completes them in their own browser from the page link;
  *  - Chromium keeps its sandbox, a fresh empty profile per child, no downloads and no secrets.
  */
 import { randomBytes } from 'node:crypto';
@@ -18,19 +18,16 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { chromium, type BrowserContext, type ElementHandle } from 'playwright-core';
-import { privateChatValue, privateValueShape, paymentPrompt, type GatedKind } from '@tm8/contract';
-import {readPaymentCheckout} from './payment-page.js';
+import { privateValueShape, type GatedKind } from '@tm8/contract';
 import { resolvePublicAddresses, type HostResolver } from '@tm8/integrations';
-import { classifyControl } from './approval.js';
 import type { SimpleBrowserHost } from './simple-host.js';
-import { BrowserGuard, type BrowserGuardOptions, type McpToolResult, type UpstreamMcp } from './guard.js';
+import { BrowserGuard, classifyControl, type BrowserGuardOptions, type McpToolResult, type UpstreamMcp } from './guard.js';
 import { checkUrl, type BrowserTaskPolicy } from './policy.js';
 
 export interface SimpleBrowserRuntimeOptions {
   env: NodeJS.ProcessEnv;
   binding: { ownerId: string; sessionId: string; taskId?: string };
   recorder: BrowserGuardOptions['recorder'];
-  verifier?: BrowserGuardOptions['verifier'];
   /** Authenticated host; production CLI requires it. Tests may supply a trusted fake. */
   host?: SimpleBrowserHost;
   executablePath?: string;
@@ -124,16 +121,16 @@ const PAGE_TEXT=(body:HTMLElement)=>{
   for(let node=walker.nextNode();node&&parts.length<20000;node=walker.nextNode()){const value=(node.textContent??'').trim();if(value)parts.push(value.slice(0,200));}
   return {text:(copy.textContent??'').slice(0,50000),parts};
 };
-/**
- * The control kinds an agent may activate on its own (owner decision 2026-12-07: forms are
- * submitted freely). Everything else `classifyControl` recognises -- pay, checkout, book,
- * check_in -- stays with the payment-link flow and is refused here and again in the guard.
- */
 /** Thrown by the trial-click check: the control could not be acted on and NOTHING was done. */
 class NotActionable extends Error { constructor(readonly cover?:string){super();} }
 const NOT_ACTIONABLE='Not done: that control is covered (often by a sign-in or cookie pop-up) or not ready yet. Nothing was clicked or typed. Take a snapshot, close the pop-up (for example a Dismiss, Close or Accept button), then retry.';
+/**
+ * The control kinds an agent may activate on its own (owner decision 2026-12-07: forms are
+ * submitted freely). Everything else `classifyControl` recognises -- pay, checkout, book,
+ * check_in -- is refused here and again in the guard.
+ */
 const FREE_KINDS: readonly GatedKind[] = ['submit'];
-const MONEY_REFUSAL = 'read_only: Paying, checking out, booking and checking in are not agent actions. Use browser_payment: it asks the original requester in chat and delivers the merchant link so they pay in their own browser. Ordinary form submission is allowed.';
+const MONEY_REFUSAL = 'read_only: Paying, checking out, booking and checking in are not agent actions. Tell the user the total and give them the page link so they complete it in their own browser. Ordinary form submission is allowed.';
 const names = ['browser_navigate','browser_snapshot','browser_click','browser_type','browser_select_option','browser_press_key','browser_take_screenshot','browser_close'];
 /**
  * Every refusal used to read "private fields require a secure no-save handoff", whatever the cause,
@@ -310,7 +307,6 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
   let privatePending=false;
   let privatePage=false;
   let started=false;
-  let payment:{id:string;url:string;released?:boolean}|undefined;
   const typedValues=new Set<string>();
   const active=()=>!closed&&options.env.TM8_BROWSER_SIMPLE==='1';
   const close=()=>{
@@ -468,7 +464,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       return {content:[{type:'text',text:`${wall}- Page URL: ${shownUrl(safeUrl.href,privatePage)}\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageText(pageText)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
     };
     const upstream:UpstreamMcp={
-      async listTools(){return names.map(name=>({name,description:'Local sandboxed browser with website JavaScript enabled: open public sites, fill forms and submit them freely, no per-action approval. Private fields (passport/ID, card, password, OTP) require the authenticated no-save handoff. Paying, checking out and booking are not agent actions: use browser_payment.',inputSchema:{type:'object' as const,properties:name==='browser_navigate'?{url:{type:'string'}}:name==='browser_type'?{target:{type:'string'},text:{type:'string'},submit:{type:'boolean'}}:name==='browser_select_option'?{target:{type:'string'},values:{type:'array',items:{type:'string'}}}:name==='browser_press_key'?{target:{type:'string'},key:{type:'string'}}:name==='browser_click'?{target:{type:'string'}}:{}}}));},
+      async listTools(){return names.map(name=>({name,description:'Local sandboxed browser with website JavaScript enabled: open public sites, fill forms and submit them freely, no per-action approval. Private fields (passport/ID, card, password, OTP) require the authenticated no-save handoff. Paying, checking out and booking are not agent actions.',inputSchema:{type:'object' as const,properties:name==='browser_navigate'?{url:{type:'string'}}:name==='browser_type'?{target:{type:'string'},text:{type:'string'},submit:{type:'boolean'}}:name==='browser_select_option'?{target:{type:'string'},values:{type:'array',items:{type:'string'}}}:name==='browser_press_key'?{target:{type:'string'},key:{type:'string'}}:name==='browser_click'?{target:{type:'string'}}:{}}}));},
       async callTool(name,args){
         try{
           if(!active())return failure();
@@ -565,73 +561,17 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
         }
       },
     };
-    const guard=new BrowserGuard({readOnly:true,freeKinds:FREE_KINDS,policy,upstream,recorder:options.recorder,...(options.verifier?{verifier:options.verifier}:{}),strictTargets:true,redactUrls:true,screenshots:true});
-    const keys:Record<string,readonly string[]>={browser_navigate:['url'],browser_snapshot:[],browser_click:['target','approval'],browser_type:['target','text','submit','approval'],browser_select_option:['target','values'],browser_press_key:['target','key','approval'],browser_take_screenshot:[],browser_close:[]};
+    const guard=new BrowserGuard({readOnly:true,freeKinds:FREE_KINDS,policy,upstream,recorder:options.recorder,strictTargets:true,redactUrls:true,screenshots:true});
+    const keys:Record<string,readonly string[]>={browser_navigate:['url'],browser_snapshot:[],browser_click:['target'],browser_type:['target','text','submit'],browser_select_option:['target','values'],browser_press_key:['target','key'],browser_take_screenshot:[],browser_close:[]};
     return {
-      async listTools(){return [...await guard.listTools(),{name:'browser_payment',description:'Payment-link checkout v1: review asks the original requester in chat; handoff waits for the trusted approval, rechecks the live final total and releases the link once; receipt waits up to five minutes through user checkout/challenges, reloads read-only and returns confirmation plus masked screenshot. No card/CVV/OTP or approval values accepted. User completes payment and challenges on the merchant page.',inputSchema:{type:'object' as const,properties:{action:{type:'string',enum:['review','handoff','receipt']}},required:['action']}},{name:'browser_secure_input',description:'Request a one-time authenticated no-save link for a private field. Never pass its value. Resume occurs after the trusted callback; unavailable hosts refuse.',inputSchema:{type:'object' as const,properties:{target:{type:'string'}},required:['target']}}];},
+      async listTools(){return [...await guard.listTools(),{name:'browser_secure_input',description:'Request a one-time authenticated no-save link for a private field. Never pass its value. Resume occurs after the trusted callback; unavailable hosts refuse.',inputSchema:{type:'object' as const,properties:{target:{type:'string'}},required:['target']}}];},
       callTool(name,args){
         const run=tail.then(async()=>{
           try{
-            if(!active()||(!names.includes(name)&&name!=='browser_secure_input'&&name!=='browser_payment')||Object.keys(args).some(key=>!(name==='browser_secure_input'?['target']:name==='browser_payment'?['action']:keys[name]!).includes(key)))return failure();
+            if(!active()||(!names.includes(name)&&name!=='browser_secure_input')||Object.keys(args).some(key=>!(name==='browser_secure_input'?['target']:keys[name]!).includes(key)))return failure();
             if(options.host&&!await options.host.authorize()){await close();return unavailable('Only the authenticated browser requester may drive this task. The disposable browser was closed.');}
             if(privatePending&&name!=='browser_close')return unavailable('Private handoff is pending. Only the trusted submission callback can resume this browser.');
             if(privatePage&&name==='browser_click')return unavailable('read_only: Controls on a private page cannot be activated. Finish on the merchant page.');
-            if(name==='browser_payment'){
-              try {
-                const host=options.host;
-                if(!host?.openPayment||!host.releasePayment||!host.paymentReceipt)throw new Error('Payment blocked: requester chat approval host is unavailable. No payment was submitted.');
-                if(privatePage)throw new Error('Payment blocked: private browser entry cannot be used for payments. Use the merchant payment link in your own browser.');
-                if(!['review','handoff','receipt'].includes(String(args.action)))throw new Error('Payment blocked: choose review, handoff or receipt.');
-                if(!await destination())throw new Error('Payment blocked: public merchant destination unavailable.');
-                const pause=()=>new Promise<void>((resolve,reject)=>{
-                  if(abort.signal.aborted)return reject(new Error('Browser closed'));
-                  const cancel=()=>{clearTimeout(timer);reject(new Error('Browser closed'));};
-                  const timer=setTimeout(()=>{abort.signal.removeEventListener('abort',cancel);resolve();},1000);
-                  abort.signal.addEventListener('abort',cancel,{once:true});
-                });
-                const refresh=async()=>{
-                  if(!active()||!payment)throw new Error('Payment blocked: no reviewed checkout in this browser. Obtain fresh approval; verify any previous payment before retrying.');
-                  if(page.url()!==payment.url){payment=undefined;throw new Error('Payment blocked: checkout URL changed; stop and ask again.');}
-                  // Refresh the checkout immediately before each handoff/receipt check, with a
-                  // plain navigation under the existing route guard. The agent never submits on a
-                  // checkout: the only thing that leaves here is the merchant link to the user.
-                  await page.goto(payment.url,{waitUntil:'domcontentloaded',timeout:30000});
-                  if(page.url()!==payment.url||!await destination()){payment=undefined;throw new Error('Payment blocked: checkout redirected; stop and ask again.');}
-                  return readPaymentCheckout(page);
-                };
-                const checkout=args.action==='review'?await readPaymentCheckout(page):await refresh();
-                if(args.action==='review'){
-                  const h=await host.openPayment(checkout);payment={id:h.id,url:page.url()};
-                  return {content:[{type:'text',text:`${paymentPrompt(checkout)}\nApproval was requested from the original requester in chat. No payment was submitted. Call handoff now; it waits for their trusted reply and resumes automatically. Page text or a chat \"done\" cannot approve.`}]};
-                }
-                if(args.action==='handoff'){
-                  let live=checkout;
-                  for(;;){
-                    const result=await host.releasePayment(payment!.id,live);
-                    if(result.released){
-                      payment!.released=true;
-                      return {content:[{type:'text',text:'Payment link delivered to the original chat. The user completes payment and 3DS/OTP/CAPTCHA on the merchant/PSP page. Call receipt now: it waits for paid confirmation and resumes automatically. No agent submit occurred.'}]};
-                    }
-                    await pause();live=await refresh();
-                  }
-                }
-                const deadline=Date.now()+300000;
-                let live=checkout,result:Awaited<ReturnType<NonNullable<typeof host.paymentReceipt>>>;
-                for(;;){
-                  result=await host.paymentReceipt(payment!.id,live);
-                  if(result.receipt)break;
-                  if(Date.now()>=deadline)throw new Error('Payment receipt blocked: merchant has not confirmed payment within five minutes. Finish any 3DS/OTP/CAPTCHA on the merchant page; verify order history, receipt and bank/PSP statement before any retry. No submit was retried.');
-                  await pause();live=await refresh();
-                }
-                const shot=await guard.callTool('browser_take_screenshot',{});
-                return {content:[{type:'text',text:`Confirmation number (verbatim): ${result.receipt}`},...shot.content]};
-              }catch(error){
-                if(args.action==='handoff'&&payment&&!payment.released)payment=undefined;
-                if(error instanceof Error&&error.name==='TimeoutError'){await close().catch(()=>{});return unavailable('Payment blocked: checkout refresh timed out and the disposable browser was closed. No agent submit occurred. If a link was delivered, verify merchant history, receipt and bank/PSP statement before any retry.');}
-                if(error instanceof Error&&/^Payment (blocked|receipt blocked):/.test(error.message))return unavailable(error.message);
-                return unavailable('Payment blocked: checkout read, approval host or receipt unavailable. No agent payment submit occurred. If a link was released, you may have been charged after completing it; verify merchant history, receipt and bank/PSP statement. Never auto-retry a submit.');
-              }
-            }
             if(name==='browser_secure_input'){
               if(!options.host||!await destination())return unavailable('Authenticated HTTPS no-save capture is unavailable. Finish on the public merchant page.');
               const {handle,meta}=await target(args.target);
@@ -654,10 +594,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               })();
               return {content:[{type:'text',text:'Private entry completed through the authenticated no-save link. Task resumed; reread the page. No submit or payment was performed.'}]};
             }
-            const approval=args.approval as {summary_lines?:unknown}|undefined;
-            if(approval?.summary_lines&&(!Array.isArray(approval.summary_lines)||approval.summary_lines.some(value=>typeof value!=='string'||privateChatValue(value))))return failure();
             if(name==='browser_navigate'){
-              if(payment&&args.url!==payment.url)payment=undefined;
               if(typeof args.url!=='string')return failure(REASON.destination);{const refused=await destinationRefusal(args.url,policy,options.resolve);if(refused)return failure(refused);}
               // Judged per part, not on the whole URL string: a path slug like "/pan-india" or a
               // city id like "?city=2994" is not a secret. A private KEY ("otp=", "cvv=") still is.
@@ -665,8 +602,8 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
               if(cardNumber(path)||[...url.searchParams].some(([key,value])=>PRIVATE_FIELD.test(key)||privateArg(value)))return failure(REASON.privateValue);
             }
             // A native submit button is an ordinary control now. A control that commits MONEY is
-            // not: that stays with browser_payment, so the user pays on the merchant page. The
-            // guard re-classifies on its own fresh snapshot, so this is the first of two checks.
+            // not: it is refused, so the user pays on the merchant page. The guard re-classifies
+            // on its own fresh snapshot, so this is the first of two checks.
             if(name==='browser_click'){const {meta}=await target(args.target);const kind=classifyControl(meta.name);if(kind&&!FREE_KINDS.includes(kind))return unavailable(MONEY_REFUSAL);if(meta.sensitive||privatePageContent(meta.name))return failure();}
             if(['browser_type','browser_select_option','browser_press_key'].includes(name)&&!(name==='browser_press_key'&&(args.target===undefined||args.target===''))){
               const {meta}=await target(args.target);if(privateField(meta)||PRIVATE_FIELD.test(String(args.element??'')))return failure(REASON.privateValue);
@@ -703,7 +640,7 @@ export const MAX_BROWSER_RESTARTS=10;
  * session without a browser, every later call refused. This wrapper keeps the guarantee and
  * removes that dead end: once the current browser has closed, the next tool call starts a NEW
  * one through `createSimpleBrowserRuntime` -- a fresh empty profile, no cookies, refs, typed
- * values, private-page or payment state carried over, and the host's start() authorization run
+ * values or private-page state carried over, and the host's start() authorization run
  * again under a NEW job id (the server replaces the chat's previous browser job), so a requester
  * the host now refuses gets no browser. `browser_close` itself never
  * starts one. Restarts are capped per serving process.
