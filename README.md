@@ -1,8 +1,8 @@
 # Sadhan (tm8)
 
-Connect your assistant to tasks and documents in one Sadhan space through
-browser sign-in. No local tm8 CLI, repository checkout, pasted token, or
-password in chat is required.
+Connect your assistant to the work in one Sadhan space through browser sign-in.
+No local tm8 CLI, repository checkout, pasted token, or password in chat is
+required.
 
 The plugin contains two skills and one remote MCP server, hosted at
 `https://tm8.sh/sadhan/mcp`. It runs no local programs. You need an existing
@@ -26,22 +26,31 @@ In Claude Code, add the repository marketplace with
 `/plugin install sadhan@sadhan-plugins`, then run `/mcp` and sign in to Sadhan.
 Use `/sadhan:manage-work` or `/sadhan:connect-tools`.
 
-Guide: https://tm8.sh/connect/docs. Privacy: https://tm8.sh/connect/privacy.
+- Guide: <https://tm8.sh/connect/docs>
+- Privacy: <https://tm8.sh/connect/privacy>
 
 ## Available work
 
-- Show the connected space; list and search task/document titles.
-- Read task descriptions and documents, with paging for large text.
-- With `sadhan:write`: create tasks/documents, rename them, and replace Markdown
-  document content using optimistic version checks.
+- **Read:** find and read tasks, documents, channels, memories, skills, teammates,
+  chats and agent sessions; comments, links, history, people and projects.
+- **Create and edit** (`sadhan:write`): tasks and their status, documents,
+  memories, channels, collections, labels, stories, crafts, diagrams, drawings,
+  forms, text files, web pages, comments, links and moves. Deleted
+  items go to the trash and can be restored.
+- **Run agents** (`sadhan:agents`): start, message, stop and resume chats and
+  agent sessions; create loops that run on a schedule; add GitHub projects; create
+  and edit AI teammates and skills. The sign-in page shows this as a ticked box
+  that the person can untick. Agents run on the Sadhan server and use that
+  person's AI account.
 
-This release does not change task lifecycle states, send messages, execute
-agents, expose credentials, or provide arbitrary API access.
+The plugin cannot reach credentials, account settings, member roles, invites,
+WhatsApp settings or server terminals. When asked, agents can commit, open and merge
+pull requests and deploy, but only where the person's own account can. In a chat connected to WhatsApp, an agent's reply may be sent there.
 
 ## Data and permissions
 
-`sadhan:read` enables curated reads. `sadhan:write` additionally enables the
-listed edits. Both remain within the selected space and current membership.
+`sadhan:read` enables reads, `sadhan:write` adds edits and `sadhan:agents` adds
+running agents. All remain within the selected space and current membership.
 The assistant receives the requested workspace content. The service encrypts
 OAuth records and the space-scoped Sadhan session on the server; this plugin
 contains no credentials or telemetry code.

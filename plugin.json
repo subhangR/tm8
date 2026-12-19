@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sadhan",
-  "version": "0.2.1",
-  "description": "Connect Sadhan (tm8) tasks and documents through browser sign-in and space-scoped MCP access.",
+  "version": "1.0.0",
+  "description": "Work with Sadhan (tm8) tasks, documents, memories, chats and AI teammates through browser sign-in, in one space you choose.",
   "author": {
     "name": "tm8"
   },
