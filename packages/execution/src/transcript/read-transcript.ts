@@ -36,6 +36,11 @@ import type {
   SessionTranscriptStuck,
 } from '@tm8/contract';
 import { resolveCodexRollout } from '../spawn/native-session.js';
+import {
+  ANTIGRAVITY_BRAIN_DIR,
+  normalizeAntigravityLine,
+  resolveAntigravityTranscript,
+} from './antigravity-transcript.js';
 import { collectFileChanges } from './file-changes.js';
 
 /** Tail window, doubled up to MAX when a window parses to nothing — a single
@@ -911,7 +916,8 @@ async function readTail(path: string, before?: number): Promise<TailResult> {
       at += Buffer.byteLength(line, 'utf8') + 1;
       if (line.trim() === '') continue;
       try {
-        lines.push(JSON.parse(line));
+        // An agy step becomes its Claude equivalent here, 1:1 — see antigravity-transcript.ts.
+        lines.push(normalizeAntigravityLine(JSON.parse(line)));
         offsets.push(lineStart);
       } catch {
         malformed += 1;
@@ -967,7 +973,7 @@ export interface LocateTranscriptOptions {
 }
 
 export type LocatedTranscript =
-  | { found: true; path: string; agentTool: 'claude-code' | 'codex'; searchedPaths: string[] }
+  | { found: true; path: string; agentTool: 'claude-code' | 'codex' | 'antigravity'; searchedPaths: string[] }
   | {
       found: false;
       reason: NonNullable<SessionTranscriptPage['unavailableReason']>;
@@ -1039,6 +1045,17 @@ export async function locateTranscript(opts: LocateTranscriptOptions): Promise<L
     }
     if (!rollout) return { found: false, reason: 'no_transcript_file', agentTool, searchedPaths };
     return { found: true, path: rollout.path, agentTool, searchedPaths };
+  }
+  if (opts.agentTool === 'antigravity') {
+    const agentTool = 'antigravity';
+    // ONLY the session's own isolated home (`knownAgentConfigDirs`): the row's
+    // config dir and the node's ~/.gemini hold other agy conversations.
+    for (const home of opts.fallbackAgentConfigDirs ?? []) {
+      searchedPaths.push(join(home, ANTIGRAVITY_BRAIN_DIR));
+      const path = await resolveAntigravityTranscript(home);
+      if (path) return { found: true, path, agentTool, searchedPaths };
+    }
+    return { found: false, reason: 'no_transcript_file', agentTool, searchedPaths };
   }
   return { found: false, reason: 'unsupported_agent_tool', agentTool: null, searchedPaths };
 }
@@ -1217,7 +1234,7 @@ export async function readSessionTranscript(
   const partialWindow = windowStart > 0 || tail.windowEnd < tail.size;
   // Only a claude `[1m]` launch has a capacity a switch could invalidate.
   const switchedBeforeWindow =
-    !pagingBack && !codex && (opts.runtimeModel ?? '').endsWith(ONE_M_SUFFIX)
+    !pagingBack && !codex && agentTool !== 'antigravity' && (opts.runtimeModel ?? '').endsWith(ONE_M_SUFFIX)
       ? await modelSwitchedBefore(path, windowStart)
       : false;
   const page: SessionTranscriptPage = {
@@ -1252,11 +1269,15 @@ export async function readSessionTranscript(
       ? null
       : collectContext(lines, codex, partialWindow, opts.runtimeModel ?? null, switchedBeforeWindow),
   };
+  // An agy page's context is computed over the Claude-shaped records, so its
+  // `source` reads claude_request_usage (input + cache read + a cache write agy
+  // reports as 0). `agentTool: 'antigravity'` is the provenance; a source of its
+  // own would widen the chat path's stored enum (migration 231) for nothing.
 
   if (opts.includeFileChanges) {
     // Codex records patches in a different envelope; null is the honest
     // answer until that parser exists — never a half-parsed accounting.
-    if (codex) {
+    if (codex || agentTool === 'antigravity') {
       page.fileChanges = null;
     } else {
       try {

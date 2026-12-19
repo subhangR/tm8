@@ -31,7 +31,7 @@
  *     unbuildable until a producer projects it. A red number invented here
  *     would be the exact lie the hollow rule exists to stop.
  */
-import type { SessionFileChanges, SessionTranscriptStats } from '@tm8/contract';
+import type { SessionFileChanges, SessionTranscriptPage, SessionTranscriptStats } from '@tm8/contract';
 import { transcriptUnavailableReason, type TranscriptState } from './transcript-model';
 import { HOLLOW, formatCount, formatTokens, tokenShares, tokenTotal } from './session-stats';
 import './session-stats.css';
@@ -292,7 +292,7 @@ function Files({
   agentTool,
 }: {
   changes: SessionFileChanges | null;
-  agentTool: 'claude-code' | 'codex' | null;
+  agentTool: SessionTranscriptPage['agentTool'];
 }) {
   return (
     <section className="sst__section" data-testid="session-stats-files">

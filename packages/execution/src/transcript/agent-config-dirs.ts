@@ -7,7 +7,7 @@ import {
   AGENT_CREDENTIAL_NODE_CONFIG_DIR,
   agentCredentialProviderFor,
 } from '../spawn/agent-credentials.js';
-import { codexSessionHome } from '../spawn/mcp-home.js';
+import { antigravitySessionHome, codexSessionHome } from '../spawn/mcp-home.js';
 
 /** Finite provider homes this node can have written to; never a recursive scan. */
 export async function knownAgentConfigDirs(opts: {
@@ -23,6 +23,13 @@ export async function knownAgentConfigDirs(opts: {
    */
   sessionId?: string;
 }): Promise<string[]> {
+  // agy keeps EVERY conversation on the machine under its HOME, so only the
+  // session's own isolated home proves ownership; the member and node homes
+  // would hand back someone else's conversation.
+  if (opts.agentTool === 'antigravity') {
+    const home = opts.dataDir && opts.sessionId ? antigravitySessionHome(opts.dataDir, opts.sessionId) : null;
+    return home ? [home] : [];
+  }
   const provider = agentCredentialProviderFor(opts.agentTool);
   // Preserve the historical Claude fallback for an unknown/null tool, but get
   // every admitted tool and node directory from the credential table. There is

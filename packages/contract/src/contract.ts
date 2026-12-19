@@ -8110,7 +8110,7 @@ export interface SessionTranscriptPage {
   /** Exact bounded set of candidate files/directories checked when unavailable. */
   searchedPaths: string[];
   /** Which transcript dialect was parsed. Null when unavailable. */
-  agentTool: 'claude-code' | 'codex' | null;
+  agentTool: 'claude-code' | 'codex' | 'antigravity' | null;
   /** Oldest-first. The NEWEST `last` entries, so a tail reads in order. */
   entries: SessionTranscriptEntry[];
   stats: SessionTranscriptStats | null;
