@@ -4,10 +4,12 @@ Connect your assistant to tasks and documents in one Sadhan space through
 browser sign-in. No local tm8 CLI, repository checkout, pasted token, or
 password in chat is required.
 
-**0.2.0 release candidate: deploy and verify the hosted connector before public
-distribution. This package does not imply a live endpoint or directory listing.**
+The plugin contains two skills and one remote MCP server, hosted at
+`https://tm8.sh/sadhan/mcp`. It runs no local programs. You need an existing
+Sadhan account, which is by invitation, and membership of a space. To request
+access, email support@saadhana.io.
 
-## Connect after deployment
+## Connect
 
 1. Install Sadhan in a client supporting remote MCP and OAuth, or add
    `https://tm8.sh/sadhan/mcp` as a custom connector.
@@ -19,13 +21,12 @@ Public installation does not create an account or make private spaces public.
 Existing membership rules still apply. Use `https://tm8.sh` without `www`.
 Reconnect to select another space.
 
-For a Claude Code package preview, unzip and run
-`claude --plugin-dir /path/to/unpacked/sadhan`, then authenticate its MCP server
-through the client UI. Use `/sadhan:manage-work` or `/sadhan:connect-tools`.
-After merge, deployment and verification, add the repository marketplace with
-`/plugin marketplace add subhangR/tm8` and install
-`/plugin install sadhan@sadhan-plugins`. Portable and Claude manifests are
-included; each target client still needs an authenticated acceptance run.
+In Claude Code, add the repository marketplace with
+`/plugin marketplace add subhangR/tm8`, install with
+`/plugin install sadhan@sadhan-plugins`, then run `/mcp` and sign in to Sadhan.
+Use `/sadhan:manage-work` or `/sadhan:connect-tools`.
+
+Guide: https://tm8.sh/connect/docs. Privacy: https://tm8.sh/connect/privacy.
 
 ## Available work
 

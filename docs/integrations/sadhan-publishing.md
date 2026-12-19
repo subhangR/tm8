@@ -1,8 +1,9 @@
 # Publishing Sadhan (tm8)
 
 Sadhan is tm8. The public product origin is `https://tm8.sh`, without `www`.
-The prepared 0.2.0 package replaces the earlier 0.1.0 CLI workflow starter with
-a remote MCP connection. **The connector is not deployed or publicly listed.**
+The 0.2.1 package replaces the earlier 0.1.0 CLI workflow starter with
+a remote MCP connection. The connector is
+deployed at `https://tm8.sh/sadhan/mcp`. **It is not yet listed in any directory.**
 
 Public users add Sadhan, sign in in a browser, choose one space, and approve
 access. They do not install the tm8 CLI or use a developer checkout path.
@@ -27,7 +28,7 @@ internal `tm8-mcp` runtime credentials remain separate.
 
 | Platform | Prepared integration | Remaining publication work |
 | --- | --- | --- |
-| Claude Code | `.claude-plugin`, `.mcp.json`, skills, repository marketplace | Deploy, authenticate in a real client, merge/release, submit plugin |
+| Claude Code | `.claude-plugin`, `.mcp.json`, skills, repository marketplace | Submit the connector, then the plugin bundle (path `plugins/sadhan`) |
 | Claude web/Desktop connectors | Hosted OAuth MCP URL | Verify actual client sign-in and submit connector separately as required |
 | ChatGPT/Codex | Hosted OAuth MCP plus portable package | Verify publisher/domain, reviewer account, scopes and platform packaging; submit through current portal |
 | Cursor / Grok Build | Portable plugin and HTTP MCP URL | Real-client OAuth test and current marketplace submission |
@@ -56,7 +57,7 @@ OAuth capability and manifest validation alone do not establish client support.
 ```sh
 claude plugin validate ./plugins/sadhan --strict --profile directory
 claude plugin validate ./.claude-plugin/marketplace.json --strict
-python3 scripts/package-sadhan.py --output /tmp/sadhan-0.2.0.zip
+python3 scripts/package-sadhan.py --output /tmp/sadhan-0.2.1.zip
 ```
 
 Also validate `plugin.json` and `mcp.json` against the official Agent Plugins 1.0
