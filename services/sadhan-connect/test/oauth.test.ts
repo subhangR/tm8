@@ -147,3 +147,13 @@ test('consent cancellation creates no OAuth code and rejects foreign-origin form
   const callback = new URL(resumed.headers.get('location')!);
   assert.equal(callback.searchParams.get('error'), 'access_denied'); assert.equal(callback.searchParams.has('code'), false);
 });
+
+test('the public guide and privacy notice are served without sign-in and name every tool', async t => {
+  const f = await fixture(); t.after(f.close);
+  const guide = await f.request('/connect/docs');
+  assert.equal(guide.status, 200); assert.match(guide.headers.get('content-type')!, /text\/html/);
+  const html = await guide.text();
+  for (const title of ['Show connected space', 'Find tasks and documents', 'Read a task or document',
+    'Create a task or document', 'Update a document', 'Rename a task or document']) assert.ok(html.includes(title), title);
+  assert.equal((await f.request('/connect/privacy')).status, 200);
+});

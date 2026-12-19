@@ -9,6 +9,7 @@ import { Store } from './store.js';
 import { createProvider, MCP_PATH, READ, WRITE } from './provider.js';
 import { addInteractions } from './interactions.js';
 import { createTools } from './tools.js';
+import { docs } from './docs.js';
 import { privacy } from './privacy.js';
 
 export function createApp(config: Config, store: Store, api = new Api(config.upstream)) {
@@ -72,8 +73,10 @@ export function createApp(config: Config, store: Store, api = new Api(config.ups
     next();
   }, auth, express.json({ limit: '128kb' }), (req, res) => void handler(req, res, req.body));
   addInteractions(app, provider, store, api, config);
-  app.get('/connect/privacy', (_req, res) => res.set({ 'content-security-policy': "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-    'referrer-policy': 'no-referrer' }).type('html').send(privacy));
+  for (const [path, html] of [['/connect/privacy', privacy], ['/connect/docs', docs]] as const) {
+    app.get(path, (_req, res) => res.set({ 'content-security-policy': "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+      'referrer-policy': 'no-referrer' }).type('html').send(html));
+  }
   app.use('/connect', provider.callback());
   app.use((_req, res) => res.status(404).json({ error: 'not_found' }));
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
