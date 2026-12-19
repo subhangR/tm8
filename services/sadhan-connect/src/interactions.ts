@@ -125,7 +125,10 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
       if (!pending) throw new Error('Sign in again');
       const identity = await api.identity(pending.token);
       if (identity.account.identityId !== pending.identityId || identity.session.spaceId) throw new Error('Invalid login');
-      const space = z.object({ id: z.string().uuid(), name: z.string() }).parse(await api.request(`/v2/spaces/${input.spaceId}`, pending.token));
+      // Read the name from the list: a login that has not entered a space may not read one directly.
+      const space = z.array(z.object({ id: z.string().uuid(), name: z.string() }))
+        .parse(await api.request('/v2/spaces', pending.token)).find(item => item.id === input.spaceId);
+      if (!space) throw new ApiError(403, 'not_a_member');
       const entered = await api.enter(pending.token, input.spaceId, input.spacePassword);
       if (entered.spaceId !== input.spaceId || entered.session.spaceId !== input.spaceId) throw new Error('Invalid space pin');
       accountId = pending.identityId;

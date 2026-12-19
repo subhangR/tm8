@@ -2,10 +2,12 @@ import * as z from 'zod';
 
 const sessionSchema = z.object({
   sessionId: z.string().uuid(), kind: z.enum(['browser', 'cli']),
-  spaceId: z.string().uuid().nullable().optional(), expiresAt: z.string().datetime(),
+  spaceId: z.string().uuid().nullable().optional(),
+  // The database sends an offset (+00:00) here, not Z.
+  expiresAt: z.string().datetime({ offset: true }),
 });
 const identitySchema = z.object({ authKind: z.literal('bearer'),
-  account: z.object({ identityId: z.string().uuid(), username: z.string() }), session: sessionSchema });
+  account: z.object({ identityId: z.string().min(1).max(200), username: z.string() }), session: sessionSchema });
 const spaceSchema = z.object({ id: z.string().uuid(), name: z.string() });
 export type Connection = { token: string; identityId: string; spaceId: string; spaceName: string;
   clientId: string; expiresAt: string; grantId?: string; parentToken?: string };
