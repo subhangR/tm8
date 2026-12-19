@@ -883,6 +883,26 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
       moment any one of them was reworded, so there is one. */
   const saveRefusal = refusalSentence(save);
   /**
+   * A LAUNCH READS THE TASK FROM THE NODE, NOT FROM THIS PANEL.
+   *
+   * The description (and every other inline edit) is STAGED here until Save,
+   * and the staged text is what the panel shows — so a task typed and left
+   * unsaved looked saved, and the session it launched opened an empty task.
+   * Every launch surface this panel opens therefore saves the staged edits
+   * first, and stays shut when that save does not land (the Save controls
+   * then show the refusal or conflict, with the draft intact).
+   */
+  const saveBeforeLaunch = async (): Promise<boolean> => !save.dirty || save.save();
+  const openFlow = (ref: ActionRef | null) => {
+    if (ref === null || !save.dirty || resolveAction(ref).flow !== 'launch') {
+      setFlowRef(ref);
+      return;
+    }
+    void saveBeforeLaunch().then((saved) => {
+      if (saved) setFlowRef(ref);
+    });
+  };
+  /**
    * DOES THIS PANEL OFFER A SAVE AT ALL?
    *
    * The registry's `inlineEdit` says what a kind WANTS to be editable; the
@@ -1335,7 +1355,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
            the expand would open an empty card — and a config that cannot
            configure is a worse answer than the honest "not wired here"
            refusal. Which surface opens is decided below, by the verb. */
-        onFlow={props.launch || mergePr ? setFlowRef : undefined}
+        onFlow={props.launch || mergePr ? openFlow : undefined}
         /*
          * DEF-004 — RUN OPENS THE FULL SHEET WHERE THE HOST MOUNTS ONE.
          *
@@ -1370,7 +1390,14 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
          * smuggled in under a phone fix.
          */
         {...(oneSurface && props.launch?.onFullOptions
-          ? { onOpenLaunch: props.launch.onFullOptions, launchSubjectId: detail.id }
+          ? {
+              onOpenLaunch: (entityId: string) => {
+                void saveBeforeLaunch().then((saved) => {
+                  if (saved) props.launch?.onFullOptions?.(entityId);
+                });
+              },
+              launchSubjectId: detail.id,
+            }
           : {})}
         flowSurface={flowInCommonBar ? null : flowSurface}
       />
@@ -1435,7 +1462,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
             wiredActions={props.wiredActions}
             primaryCounts={props.primaryCounts}
             openFlow={flowRef}
-            onFlow={props.launch || mergePr ? setFlowRef : undefined}
+            onFlow={props.launch || mergePr ? openFlow : undefined}
             flowSurface={flowInCommonBar ? flowSurface : null}
           />
           </>,
@@ -2349,6 +2376,7 @@ function PanelBody(
         onDescriptionChange={
           save.unavailable ? undefined : (description) => save.edit({ description })
         }
+        onDescriptionCommit={save.unavailable ? undefined : () => void save.save()}
         descriptionUnavailableReason={saveRefusal}
         criteriaDraft={save.edits.acceptanceCriteria}
         onCriteriaChange={

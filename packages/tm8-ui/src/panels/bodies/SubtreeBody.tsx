@@ -105,6 +105,12 @@ export interface SubtreeBodyProps {
   descriptionDraft?: string;
   /** Present only when this task can actually be patched. */
   onDescriptionChange?: (description: string) => void;
+  /**
+   * Leaving the description editor (Done) commits it. Without this, Done only
+   * flipped to the preview — which renders the unsaved draft, so the task
+   * looked saved while the node (and any session launched on it) had none.
+   */
+  onDescriptionCommit?: () => void;
   descriptionUnavailableReason?: string;
   /** Staged criteria; undefined means use the persisted ones. */
   criteriaDraft?: readonly AcceptanceCriterion[];
@@ -203,6 +209,7 @@ export function SubtreeBody({
   onAddChild,
   descriptionDraft,
   onDescriptionChange,
+  onDescriptionCommit,
   descriptionUnavailableReason,
   criteriaDraft,
   onCriteriaChange,
@@ -285,6 +292,7 @@ export function SubtreeBody({
       detail={detail}
       draft={descriptionDraft}
       onChange={onDescriptionChange}
+      onCommit={onDescriptionCommit}
       unavailableReason={descriptionUnavailableReason}
       skillOptions={skillOptions}
       attach={attach}
@@ -830,6 +838,7 @@ function DescriptionEditor({
   detail,
   draft,
   onChange,
+  onCommit,
   unavailableReason,
   skillOptions,
   attach,
@@ -839,6 +848,7 @@ function DescriptionEditor({
   detail: EntityDetail;
   draft?: string;
   onChange?: (description: string) => void;
+  onCommit?: () => void;
   unavailableReason?: string;
   skillOptions?: readonly TriggerOption[];
   attach?: (file: File) => FileUploadTask;
@@ -892,7 +902,12 @@ function DescriptionEditor({
           editing={showEditor}
           // Nothing to leave the editor FOR while the text is empty, so the
           // verb is withheld rather than offered as a no-op.
-          onToggle={onChange && !(showEditor && empty) ? () => setEditing(!showEditor) : undefined}
+          onToggle={onChange && !(showEditor && empty)
+            ? () => {
+              if (showEditor && draft !== undefined) onCommit?.();
+              setEditing(!showEditor);
+            }
+            : undefined}
           unavailableReason={unavailableReason}
         />
       </div>

@@ -670,3 +670,104 @@ describe('which kinds get an edit surface is REGISTRY DATA', () => {
     }
   });
 });
+
+/**
+ * "I TYPED THE TASK, IT WAS SAVED, THE SESSION SAID THE TASK WAS EMPTY."
+ *
+ * The description editor STAGES its text until Save, and both the editor and
+ * its preview render the staged draft — so a typed, unsaved task looked saved.
+ * A launch reads the task from the node (`task_description`), not from this
+ * panel, so the session opened an empty task. Two fixes are pinned here:
+ * leaving the editor (Done) commits it, and Run saves staged edits before the
+ * launch surface opens — and stays shut if that save is refused.
+ */
+describe('a launch never runs on text that is only staged in the panel', () => {
+  const LAUNCH = {
+    spaceId: FIXTURE_SPACE_ID,
+    teammates: [{ id: 'tm-forge', label: 'forge', agentTool: 'claude-code', model: 'claude-opus-5' }],
+    projects: [],
+    onSpawn: () => {},
+    mutationId: (entityId: string) => `launch:${entityId}`,
+  };
+  const emptyTask = (): EntityDetail => {
+    if (TASK.content.kind !== 'task') throw new Error('the task fixture must carry task content');
+    return { ...TASK, content: { ...TASK.content, description: '' } };
+  };
+
+  it('Done on the description editor sends the typed text', async () => {
+    const patchTask = patchSpy();
+    const { getByRole, getByTestId } = render(
+      <div className="cv2-root">
+        <EntityDetailPanel detail={emptyTask()} reasons={REASONS} ctx={ctx} commands={{ createEntity: vi.fn(ok), patchTask }} />
+      </div>,
+    );
+    fireEvent.change(getByRole('textbox', { name: 'Description' }), { target: { value: 'Do the thing.' } });
+    fireEvent.click(getByTestId('task-description-stance'));
+    await waitFor(() => expect(patchTask).toHaveBeenCalledTimes(1));
+    expect(patchTask.mock.calls[0]![1]).toMatchObject({ description: 'Do the thing.', expectedVersion: TASK.version });
+  });
+
+  it('Run saves the staged description BEFORE the launch config opens', async () => {
+    const detail = emptyTask();
+    const patchTask = patchSpy();
+    const { getByRole, getByTestId, queryByTestId } = render(
+      <div className="cv2-root">
+        <EntityDetailPanel
+          detail={detail}
+          reasons={REASONS}
+          ctx={{ ...ctx, capabilities: detail.capabilities }}
+          commands={{ createEntity: vi.fn(ok), patchTask }}
+          launch={LAUNCH}
+        />
+      </div>,
+    );
+    fireEvent.change(getByRole('textbox', { name: 'Description' }), { target: { value: 'Do the thing.' } });
+    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: /run/i }));
+    expect(queryByTestId('launch-quick-config')).toBeNull();
+    await waitFor(() => expect(getByTestId('launch-quick-config')).toBeTruthy());
+    expect(patchTask).toHaveBeenCalledTimes(1);
+    expect(patchTask.mock.calls[0]![1]).toMatchObject({ description: 'Do the thing.' });
+  });
+
+  it('a refused save keeps the launch shut (and the draft intact)', async () => {
+    const detail = emptyTask();
+    const patchTask = vi.fn((_id: EntityId, _input: PatchTaskInput) => Promise.reject(conflictError(TASK.version + 1)));
+    const { getByRole, getByTestId, queryByTestId } = render(
+      <div className="cv2-root">
+        <EntityDetailPanel
+          detail={detail}
+          reasons={REASONS}
+          ctx={{ ...ctx, capabilities: detail.capabilities }}
+          commands={{ createEntity: vi.fn(ok), patchTask }}
+          launch={LAUNCH}
+        />
+      </div>,
+    );
+    const description = getByRole('textbox', { name: 'Description' }) as HTMLTextAreaElement;
+    fireEvent.change(description, { target: { value: 'Do the thing.' } });
+    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: /run/i }));
+    await waitFor(() => expect(patchTask).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(queryByTestId('launch-quick-config')).toBeNull();
+    expect(description.value).toBe('Do the thing.');
+  });
+
+  it('a clean task opens Run at once, with no patch', () => {
+    const detail = emptyTask();
+    const patchTask = patchSpy();
+    const { getByTestId } = render(
+      <div className="cv2-root">
+        <EntityDetailPanel
+          detail={detail}
+          reasons={REASONS}
+          ctx={{ ...ctx, capabilities: detail.capabilities }}
+          commands={{ createEntity: vi.fn(ok), patchTask }}
+          launch={LAUNCH}
+        />
+      </div>,
+    );
+    fireEvent.click(within(getByTestId('panel-action-bar')).getByRole('button', { name: /run/i }));
+    expect(getByTestId('launch-quick-config')).toBeTruthy();
+    expect(patchTask).not.toHaveBeenCalled();
+  });
+});

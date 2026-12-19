@@ -75,8 +75,14 @@ export interface TaskSaveHandle {
   edit(patch: TaskEdits): void;
   /** Stage and flush in one gesture — the oracle's "enter commits". */
   commitNow(patch: TaskEdits): Promise<void>;
-  /** Flush the whole dirty set in ONE patch. */
-  save(): Promise<void>;
+  /**
+   * Flush the whole dirty set in ONE patch. Resolves true when nothing is left
+   * unsaved (clean, or the patch landed) and false when edits remain pending —
+   * refused, conflicted or unsavable here. A caller about to hand the task to
+   * someone else (a launch) must not proceed on false: the server still holds
+   * the old text.
+   */
+  save(): Promise<boolean>;
   /** Drop the draft. Sends nothing. */
   cancel(): void;
   /** Conflict resolution — TAKE THEIRS. */
@@ -196,15 +202,16 @@ export function useTaskSave(options: TaskSaveOptions): TaskSaveHandle {
 
   /** THE one place a patch is sent. Every path above lands here. */
   const flush = useCallback(
-    async (expectedVersion: number) => {
-      if (commands === null || detail === null) return;
+    async (expectedVersion: number): Promise<boolean> => {
       const patch = draft.current;
-      if (Object.keys(patch).length === 0) return;
+      if (Object.keys(patch).length === 0) return true;
+      if (commands === null || detail === null) return false;
       setState({ phase: 'saving' });
       try {
         const result = await commands.patchTask(detail.id, taskPatchInput(patch, expectedVersion));
         settle();
         onSaved?.(result);
+        return true;
       } catch (error) {
         const failure = classifyFailure(error, 'save');
         // THE DRAFT SURVIVES BOTH ARMS. "your text is kept right here" is the
@@ -215,6 +222,7 @@ export function useTaskSave(options: TaskSaveOptions): TaskSaveHandle {
             ? { phase: 'conflict', failure }
             : { phase: 'refused', failure },
         );
+        return false;
       }
     },
     [commands, detail, onSaved, settle],
@@ -229,9 +237,10 @@ export function useTaskSave(options: TaskSaveOptions): TaskSaveHandle {
     [stage, unavailable],
   );
 
-  const save = useCallback(async () => {
-    if (unavailable || base.current === null) return;
-    await flush(base.current);
+  const save = useCallback(async (): Promise<boolean> => {
+    if (Object.keys(draft.current).length === 0) return true;
+    if (unavailable || base.current === null) return false;
+    return flush(base.current);
   }, [flush, unavailable]);
 
   const commitNow = useCallback(
