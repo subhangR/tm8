@@ -7,7 +7,7 @@ import type { Config } from './config.js';
 import type { Store } from './store.js';
 import { MCP_PATH, READ, WRITE } from './provider.js';
 
-interface Pending { token: string; identityId: string; owned: boolean }
+interface Pending { token: string; identityId: string; username: string; owned: boolean }
 const CSRF = '__Host-sadhan-csrf';
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
 const cookie = (req: Request, name: string) => req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -31,6 +31,8 @@ input[type=text],input:not([type]),input[type=password]{width:100%;font:inherit;
 .access{margin:18px 0 0;padding:14px 16px;background:#f3f6f2;border-radius:10px;font-size:14px}.access ul{margin:6px 0 0;padding-left:18px}
 .error{margin-top:16px;padding:12px 14px;background:#fdf0ee;border:1px solid #efc4bd;border-radius:8px;color:#8c2b1c}
 button{width:100%;font:inherit;font-weight:600;padding:12px;margin-top:20px;background:#186e51;color:#fff;border:1px solid #186e51;border-radius:8px;cursor:pointer}
+.account{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between;margin-top:16px;padding:10px 14px;border:1px solid #d9dfd8;border-radius:10px;font-size:14px;overflow-wrap:anywhere}
+.account button{width:auto;margin:0;padding:0;background:none;border:0;color:#186e51;font-weight:400;font-size:14px;text-decoration:underline}
 .secondary{background:#fff;color:#1c2925;border-color:#d9dfd8;margin-top:10px}
 :focus-visible{outline:3px solid #7ab8a0;outline-offset:2px}
 footer{margin-top:20px;border-top:1px solid #e5e9e4;padding-top:14px}@media(max-width:520px){main{margin:0 auto;padding:22px}}`;
@@ -75,13 +77,13 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
       const client = await provider.Client.find(String(detail.params.client_id));
       if (!client) throw new Error('Client not registered');
       let pending = await store.get<Pending>('Pending', detail.uid);
-      if (!pending) {
+      if (!pending && !await store.get('Switched', detail.uid)) {
         const existing = cookie(req, '__Host-tm8-session');
         if (existing?.startsWith('tm8s_')) {
           try {
             const identity = await api.identity(existing);
             if (!identity.session.spaceId) {
-              pending = { token: existing, identityId: identity.account.identityId, owned: false };
+              pending = { token: existing, identityId: identity.account.identityId, username: identity.account.username, owned: false };
               await store.put('Pending', detail.uid, { ...pending }, 600);
             }
           } catch { /* An expired or space-pinned browser login needs a new gate login. */ }
@@ -106,6 +108,9 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
           <button type="submit">Continue</button></form>${cancel}${callback}<small>Your password stays with Sadhan. It is never sent to your assistant.</small></footer>`);
         return;
       }
+      // Say whose access is being granted: an existing browser login is reused without a password.
+      const account = `<form class="account" method="post" action="${action}/switch">${field}
+        <span>Signed in as <strong>${escape(pending.username)}</strong></span><button>Use a different account</button></form>`;
       const scopes = String(detail.params.scope ?? '').split(' ');
       if (!scopes.includes(READ) || scopes.some(scope => ![READ, WRITE, 'openid', 'offline_access'].includes(scope))) {
         throw new Error('The assistant must request a supported Sadhan scope');
@@ -115,7 +120,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         const all = z.array(z.object({ id: z.string(), name: z.string() })).parse(await api.request('/v2/spaces', pending.token));
         const space = all.find(item => item.id === selected);
         if (space) {
-          page(res, 'Enter the space password', `<p><strong>${escape(space.name)}</strong> is protected by its own password.</p>
+          page(res, 'Enter the space password', `<p><strong>${escape(space.name)}</strong> is protected by its own password.</p>${account}
             ${problem === 'space_password_rejected' ? alert('That space password was not accepted. Try again.') : ''}
             <form method="post" action="${action}/approve">${field}<input type="hidden" name="spaceId" value="${escape(space.id)}">
             <label>Space password<input type="password" name="spacePassword" autocomplete="off" required autofocus maxlength="1024"></label>
@@ -128,7 +133,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
       const spaces = await api.spaces(pending.token, cursor);
       const options = spaces.items.map((space, index) => `<label class="space"><input type="radio" name="spaceId" value="${escape(space.id)}" required${index === 0 ? ' checked' : ''}>
         <span><strong>${escape(space.name)}</strong>${space.description ? `<small>${escape(space.description.slice(0, 120))}</small>` : ''}${space.memberCount ? `<small>${space.memberCount} ${space.memberCount === 1 ? 'member' : 'members'}</small>` : ''}</span></label>`).join('');
-      page(res, `Connect ${client.clientName || 'your assistant'}`, `<p class="muted">Choose the one space it can use.</p>
+      page(res, `Connect ${client.clientName || 'your assistant'}`, `<p class="muted">Choose the one space it can use.</p>${account}
         <form method="post" action="${action}/approve">${field}
         <fieldset><legend>Space</legend><div class="spaces">${options}</div></fieldset>
         ${spaces.nextCursor ? `<p><a href="?cursor=${encodeURIComponent(spaces.nextCursor)}">More spaces</a></p>` : ''}
@@ -149,7 +154,18 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
         res.redirect(303, `/connect/interaction/${detail.uid}?problem=login`); return;
       }
-      await store.put('Pending', detail.uid, { token: result.token, identityId: result.identity.account.identityId, owned: true }, 600);
+      await store.put('Pending', detail.uid, { token: result.token, identityId: result.identity.account.identityId,
+        username: result.identity.account.username, owned: true }, 600);
+      res.redirect(303, `/connect/interaction/${detail.uid}`);
+    } catch (error) { failure(res, error); }
+  });
+  app.post('/connect/interaction/:uid/switch', body, async (req, res) => {
+    try {
+      csrf(req); const detail = await details(req, res);
+      const pending = await store.take<Pending>('Pending', detail.uid);
+      // End only a login made here; the browser's own Sadhan session stays signed in.
+      if (pending?.owned) await api.logout(pending.token).catch(() => {});
+      await store.put('Switched', detail.uid, {}, 600);
       res.redirect(303, `/connect/interaction/${detail.uid}`);
     } catch (error) { failure(res, error); }
   });

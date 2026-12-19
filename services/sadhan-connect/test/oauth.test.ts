@@ -119,6 +119,22 @@ test('a space password is asked for only when the space needs it, and a mistake 
   assert.doesNotMatch(approved.headers.get('location')!, /problem=/);
 });
 
+test('the consent page names the account and can switch away from the browser login', async t => {
+  const f = await fixture(); t.after(f.close);
+  const flow = await f.begin();
+  const chooser = await (await f.request(flow.interaction, {}, true)).text();
+  assert.match(chooser, /Signed in as <strong>fixture<\/strong>/);
+  const csrf = chooser.match(/name="csrf" value="([a-f0-9]+)"/)![1]!;
+  const foreign = await f.request(`${flow.interaction}/switch`, { method: 'POST', headers: { origin: 'https://other.example',
+    'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ csrf }) }, true);
+  assert.equal(foreign.status, 403);
+  const before = f.calls.filter(call => call.path === '/v2/auth/logout').length;
+  const switched = await f.postForm(`${flow.interaction}/switch`, { csrf }, true);
+  assert.equal(switched.status, 303);
+  assert.equal(f.calls.filter(call => call.path === '/v2/auth/logout').length, before + 1);
+  assert.match(await (await f.request(flow.interaction, {}, true)).text(), /name="username"/);
+});
+
 test('consent cancellation creates no OAuth code and rejects foreign-origin form posts', async t => {
   const f = await fixture(); t.after(f.close);
   const flow = await f.begin();
