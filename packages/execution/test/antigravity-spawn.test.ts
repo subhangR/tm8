@@ -93,6 +93,9 @@ it('starts on the agy 1.6.1 token filename and copies it under the same name', a
   // agy 1.6.1 reads a home without the -session sibling as signed out, so the agent sat at a blank TUI.
   expect(await readFile(join(sessionHome, '.gemini', 'antigravity-cli', `${unified}-session`), 'utf8')).toBe('');
   expect(call.signedIn).toBe(true);
+  // A fresh home would open agy's first-run theme picker and swallow the task prompt.
+  expect(JSON.parse(await readFile(join(sessionHome, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')))
+    .toEqual({ onboardingComplete: true });
 });
 
 it('refuses to start the agy TUI without the caller’s connected credential', async () => {
