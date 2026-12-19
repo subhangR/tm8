@@ -2,7 +2,8 @@
 export const privacy = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Sadhan connector privacy</title>
 <link rel="stylesheet" href="/connect/ui.css"></head><body><main><a class="brand" href="/">Sadhan</a>
-<h1>Connector privacy notice</h1><p>This notice describes the Sadhan assistant connector, version 0.2.0.</p>
+<h1>Connector privacy notice</h1><p>This notice describes the Sadhan assistant connector, version 0.2.0,
+published by Saadhana.</p>
 <h2>What the connection uses</h2><p>When you sign in, your credentials are verified by Sadhan.
 The connector does not store your password or give it to the assistant. It stores encrypted authorization
 records and a Sadhan session restricted to the space you selected.</p>
@@ -19,6 +20,7 @@ storage, have their own retention rules. Operator backups may also retain encryp
 <h2>Your controls</h2><p>Review the client callback and requested permissions before approving. You can
 cancel, choose a different space by reconnecting, disconnect in your assistant, or revoke the
 Sadhan assistant connection in Sadhan's session settings. The connector rechecks access on subsequent calls.</p>
-<h2>Questions</h2><p>Contact your Sadhan workspace administrator for account, access or deletion requests.
+<h2>Questions</h2><p>For privacy questions, or access and deletion requests, contact Saadhana at
+<a href="mailto:support@saadhana.io">support@saadhana.io</a>. Your Sadhan workspace administrator manages accounts and workspace access.
 Report software defects through <a href="https://github.com/subhangR/tm8/issues">tm8 issues</a>.
 Do not include passwords, tokens or private workspace content in a public issue.</p></main></body></html>`;
