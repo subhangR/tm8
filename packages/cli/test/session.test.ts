@@ -343,7 +343,7 @@ describe('session spawn', () => {
 
   it('advertises the per-spawn --model and --agent-tool override', () => {
     const d = discoveryFor('execution.spawn');
-    expect(d.syntax).toContain('[--model <model-id>] [--agent-tool claude-code|codex|antigravity|deepseek]');
+    expect(d.syntax).toContain('[--model <model-id>] [--agent-tool antigravity|claude-code|codex|deepseek]');
     expect(d.notes.join('\n')).toContain('never a reason to create or edit a teammate');
   });
 
