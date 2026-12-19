@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { pwaShell } from './vite-plugin-pwa-shell';
+import { BUILD_TARGET } from './build-target';
 
 /**
  * tm8-ui — the new UI, built from the approved design suite (charter R1).
@@ -93,6 +94,22 @@ export default defineConfig({
    */
   optimizeDeps: {
     entries: ['index.html', '*-dev.html', 'mobile-audit.html'],
+    esbuildOptions: { target: BUILD_TARGET },
+  },
+  /**
+   * ES2021, not Vite 5's es2020 default, so esbuild never lowers `||=`.
+   *
+   * Lowering it miscompiled xterm.js 6.0's `requestMode` (the DECRQM handler,
+   * `CSI ? Ps $ p`): `let r; (…)(r ||= {})` came out as `(void 0 || (n = {}))`,
+   * an assignment to an undeclared name. It threw ReferenceError on the first
+   * mode query, the replay's write callback never ran, and LiveTerminal left the
+   * terminal at `visibility: hidden` for good. The Antigravity CLI sends
+   * `CSI ?2026$p` before it draws anything, so every agy session showed a blank
+   * panel (2026-12-19); Claude Code and Codex never query modes. Every browser
+   * tm8 supports runs ES2021 natively. `build-target.test.ts` pins this.
+   */
+  build: {
+    target: BUILD_TARGET,
   },
   server: {
     port: 4612,
