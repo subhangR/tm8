@@ -22,7 +22,7 @@ export async function fixture() {
   const config: Config = { origin: ORIGIN, upstream: ORIGIN, database: ':memory:',
     encryptionKey: randomBytes(32), cookieKeys: [randomBytes(32).toString('hex')], jwks: { keys: [jwk] }, port: 17779 };
   const store = new Store(':memory:', config.encryptionKey);
-  const state = { active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1 };
+  const state = { spacePassword: '', active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1 };
   const calls: { path: string; method: string; token: string }[] = [];
   const api = new Api(ORIGIN, async (input, init) => {
     const url = new URL(String(input)); const path = url.pathname;
@@ -46,6 +46,8 @@ export async function fixture() {
     if (path === '/v2/auth/space/enter') {
       assert.ok(!('clientMutationId' in body));
       if (body.spaceId !== SPACE || !state.member) return fail(403);
+      if (state.spacePassword && body.spacePassword !== state.spacePassword) return Response.json({ error: { code: 'forbidden',
+        details: { reason: body.spacePassword ? 'space_password_rejected' : 'space_password_required' } } }, { status: 403 });
       return ok({ token: 'tm8s_fixture_pin', spaceId: SPACE,
         session: { sessionId: SESSION, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 86400000).toISOString().replace('Z', '+00:00') } });
     }

@@ -98,6 +98,26 @@ test('interaction pages let a real browser post the forms and follow the redirec
   assert.ok(page.headers.get('content-security-policy')!.includes(`form-action 'self' ${new URL(CALLBACK).origin};`));
 });
 
+test('a space password is asked for only when the space needs it, and a mistake can be retried', async t => {
+  const f = await fixture(); t.after(f.close);
+  f.state.spacePassword = 'fixture-space-password';
+  const flow = await f.begin();
+  const chooser = await (await f.request(flow.interaction, {}, true)).text();
+  assert.doesNotMatch(chooser, /name="spacePassword"/);
+  let csrf = chooser.match(/name="csrf" value="([a-f0-9]+)"/)![1]!;
+  for (const [sent, problem] of [['', 'space_password_required'], ['wrong', 'space_password_rejected']] as const) {
+    const refused = await f.postForm(`${flow.interaction}/approve`, { csrf, spaceId: SPACE, spacePassword: sent }, true);
+    assert.equal(refused.status, 303);
+    assert.match(refused.headers.get('location')!, new RegExp(`problem=${problem}`));
+    const step = await (await f.request(refused.headers.get('location')!, {}, true)).text();
+    assert.match(step, /name="spacePassword"/);
+    csrf = step.match(/name="csrf" value="([a-f0-9]+)"/)![1]!;
+  }
+  const approved = await f.postForm(`${flow.interaction}/approve`, { csrf, spaceId: SPACE, spacePassword: 'fixture-space-password' }, true);
+  assert.equal(approved.status, 303);
+  assert.doesNotMatch(approved.headers.get('location')!, /problem=/);
+});
+
 test('consent cancellation creates no OAuth code and rejects foreign-origin form posts', async t => {
   const f = await fixture(); t.after(f.close);
   const flow = await f.begin();
