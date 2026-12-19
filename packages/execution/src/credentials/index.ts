@@ -53,5 +53,7 @@ export {
   ANTIGRAVITY_INSTALL,
   ANTIGRAVITY_STATUS_ARGS,
   ANTIGRAVITY_TOKEN_FILE,
+  ANTIGRAVITY_TOKEN_FILENAMES,
+  antigravityTokenFilename,
   hasAntigravityToken,
 } from './antigravity.js';

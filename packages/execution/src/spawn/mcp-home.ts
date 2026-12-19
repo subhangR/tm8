@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile, chmod, copyFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { ANTIGRAVITY_TOKEN_FILE, antigravityHomeEnv, hasAntigravityToken } from '../credentials/antigravity.js';
+import { ANTIGRAVITY_TOKEN_FILE, antigravityHomeEnv, antigravityTokenFilename } from '../credentials/antigravity.js';
 import { sessionMcpServers, type SessionMcpCommands } from './session-mcp.js';
 
 /** Materialize only the selected account and bridges in this session's private agy home.
@@ -12,13 +12,15 @@ export async function isolateAntigravityMcpHome(
   manifestPath: string, env: Record<string, string>, commands: SessionMcpCommands, cwd: string,
 ): Promise<void> {
   const source = env.HOME;
-  if (!source || !(await hasAntigravityToken(source))) throw new Error('Connect an Antigravity login first.');
+  const filename = source ? await antigravityTokenFilename(source) : null;
+  if (!source || !filename) throw new Error('Connect an Antigravity login first.');
+  const [gemini, cli] = ANTIGRAVITY_TOKEN_FILE;
   const target = join(dirname(codexMcpHomeFor(manifestPath)), 'antigravity');
   await mkdir(dirname(target), { recursive: true, mode: 0o700 });
   await mkdir(target, { mode: 0o700 });
-  const token = join(target, ...ANTIGRAVITY_TOKEN_FILE);
+  const token = join(target, gemini, cli, filename);
   await mkdir(dirname(token), { recursive: true, mode: 0o700 });
-  await copyFile(join(source, ...ANTIGRAVITY_TOKEN_FILE), token);
+  await copyFile(join(source, gemini, cli, filename), token);
   await chmod(token, 0o600);
   const config = join(target, '.gemini', 'config');
   await mkdir(config, { mode: 0o700 });

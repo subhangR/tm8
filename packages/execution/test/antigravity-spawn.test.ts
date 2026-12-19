@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { ANTIGRAVITY_TOKEN_FILE } from '../src/credentials/antigravity.js';
+import { ANTIGRAVITY_TOKEN_FILE, ANTIGRAVITY_TOKEN_FILENAMES } from '../src/credentials/antigravity.js';
 import { PtyHostService } from '../src/pty/PtyHostService.js';
 import { SpawnService } from '../src/spawn/SpawnService.js';
 import { FakeGraph } from './fake-graph.js';
@@ -22,7 +22,7 @@ afterEach(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 
-async function fixture(connected: boolean) {
+async function fixture(connected: boolean, tokenName: string = ANTIGRAVITY_TOKEN_FILE[2]) {
   root = await mkdtemp(join(tmpdir(), 'tm8-agy-session-'));
   const bin = join(root, 'bin');
   const project = join(root, 'repo');
@@ -30,7 +30,7 @@ async function fixture(connected: boolean) {
   const configDir = join(homeDir, 'antigravity');
   await mkdir(bin);
   await mkdir(project);
-  const tokenFile = join(configDir, ...ANTIGRAVITY_TOKEN_FILE);
+  const tokenFile = join(configDir, ANTIGRAVITY_TOKEN_FILE[0], ANTIGRAVITY_TOKEN_FILE[1], tokenName);
   await mkdir(dirname(tokenFile), { recursive: true });
   await writeFile(tokenFile, '{"fixture":true}');
   await writeFile(join(bin, 'agy'), `#!${process.execPath}
@@ -39,7 +39,7 @@ const { join } = require('node:path');
 const args = process.argv.slice(2);
 if (args[0] === 'login') {
   process.exit(args[1] === '--status' && process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE === '1'
-    && JSON.parse(readFileSync(join(process.env.HOME, '.gemini/antigravity-cli/antigravity-oauth-token'), 'utf8')).fixture ? 0 : 2);
+    && JSON.parse(readFileSync(join(process.env.HOME, '.gemini/antigravity-cli', ${JSON.stringify(tokenName)}), 'utf8')).fixture ? 0 : 2);
 }
 writeFileSync(join(process.env.HOME, 'launch.json'), JSON.stringify({
   args, cwd: process.cwd(), home: process.env.HOME,
@@ -75,6 +75,16 @@ it('starts the agy TUI on the member credential and passes the model, mode and f
   expect(promptIndex).toBeGreaterThan(0);
   expect(call.args.slice(0, 5)).toEqual(['--model', request.model, '--sandbox', '--mode', 'accept-edits']);
   expect(call.args[promptIndex + 1]).toContain(prompts?.task);
+});
+
+it('starts on the agy 1.6.1 token filename and copies it under the same name', async () => {
+  const unified = ANTIGRAVITY_TOKEN_FILENAMES[0];
+  expect(unified).toBe('antigravity-oauth-token-unified');
+  const { service } = await fixture(true, unified);
+  const result = await service.spawn(auth, request);
+  const sessionHome = join(root!, 'node', 'manifests', 'mcp-homes', result.sessionId, 'antigravity');
+  await vi.waitFor(async () => JSON.parse(await readFile(join(sessionHome, 'launch.json'), 'utf8')));
+  expect(await readFile(join(sessionHome, '.gemini', 'antigravity-cli', unified), 'utf8')).toBe('{"fixture":true}');
 });
 
 it('refuses to start the agy TUI without the caller’s connected credential', async () => {

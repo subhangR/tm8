@@ -9,6 +9,13 @@ export const ANTIGRAVITY_BINARY = 'agy';
 export const ANTIGRAVITY_STATUS_ARGS = ['login', '--status'] as const;
 export const ANTIGRAVITY_INSTALL = 'Install Google Antigravity CLI 1.5.28 or newer from https://antigravity.google/docs/cli/getting-started/ and make agy available on the node.';
 export const ANTIGRAVITY_TOKEN_FILE = ['.gemini', 'antigravity-cli', 'antigravity-oauth-token'] as const;
+/**
+ * Every filename agy has saved its file-stored OAuth login under, newest first.
+ * agy 1.6.1 renamed `antigravity-oauth-token` to `antigravity-oauth-token-unified`
+ * (measured 2026-12-19: a fresh `agy login` under AGY_CLI_FORCE_FILE_TOKEN_STORAGE
+ * wrote only the new name), while nodes on 1.5.x still write the old one.
+ */
+export const ANTIGRAVITY_TOKEN_FILENAMES = ['antigravity-oauth-token-unified', ANTIGRAVITY_TOKEN_FILE[2]] as const;
 
 // Verified in 1.5.30. File storage keeps this login out of the shared OS keyring.
 export const ANTIGRAVITY_PROCESS_ENV = {
@@ -43,14 +50,28 @@ export function antigravityModelArgs(model: string | null, effort: string | null
 
 const exec = promisify(execFile);
 
-export async function hasAntigravityToken(profile: string): Promise<boolean> {
+/** The filename of the saved login in this profile's agy config dir, or null when there is none. */
+export async function antigravityTokenFilename(profile: string): Promise<string | null> {
+  let dir: string;
   try {
-    const token = join(await realpath(profile), ...ANTIGRAVITY_TOKEN_FILE);
-    const info = await lstat(token);
-    return info.isFile() && info.size > 0 && await realpath(token) === token;
+    dir = join(await realpath(profile), ANTIGRAVITY_TOKEN_FILE[0], ANTIGRAVITY_TOKEN_FILE[1]);
   } catch {
-    return false;
+    return null;
   }
+  for (const name of ANTIGRAVITY_TOKEN_FILENAMES) {
+    try {
+      const token = join(dir, name);
+      const info = await lstat(token);
+      if (info.isFile() && info.size > 0 && await realpath(token) === token) return name;
+    } catch {
+      // Not this name; try the next.
+    }
+  }
+  return null;
+}
+
+export async function hasAntigravityToken(profile: string): Promise<boolean> {
+  return (await antigravityTokenFilename(profile)) !== null;
 }
 
 /** Fail before opening an agent process that could fall through to sign-in. */
