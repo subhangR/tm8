@@ -48,7 +48,7 @@ import {
 } from './templates.js';
 import { LEGACY_PROMPT_VERSION, PROMPT_V2_MODES, PROMPT_VERSION_V2 } from './prompt-version.js';
 import {
-  composePromptV2, COORDINATOR_SUBTASK_RULE, HEADER_AUTHORING_RULE, PLACEMENT_RULE, type TaskContextSnapshot,
+  composePromptV2, COORDINATOR_SUBTASK_RULE, HEADER_AUTHORING_RULE, SPAWN_MODEL_OVERRIDE_RULE, PLACEMENT_RULE, type TaskContextSnapshot,
 } from './prompt-v2.js';
 import { WORKER_ROUTINE_V1 } from './worker-routine.js';
 
@@ -346,7 +346,7 @@ const COORDINATOR_IDENTITY_INSTRUCTION =
   '`tm8 session spawn --teammate <team-member-id> --task <task-id> ' +
   '--mode coordinated-worker --context <brief>`; discover its spawn ' +
   'actions and the project associations first, and choose project, worktree or ' +
-  'scratch explicitly. `--mode coordinated-worker` is what tells the spawned agent ' +
+  'scratch explicitly. ' + SPAWN_MODEL_OVERRIDE_RULE + ' `--mode coordinated-worker` is what tells the spawned agent ' +
   'a coordinator is waiting on a durable answer, so never omit it. Do a unit ' +
   'yourself only when writing its brief would cost more than doing it — a ' +
   'coordinator who quietly does the work has stopped coordinating. Every brief ' +
@@ -404,6 +404,7 @@ const COORDINATED_COORDINATOR_IDENTITY_INSTRUCTION =
   'with explicit deliverables and verify each against its success criteria. ' +
   COORDINATOR_SUBTASK_RULE + ' Delegate ' +
   'with `tm8 session spawn` and brief each child by messaging its work session; ' +
+  SPAWN_MODEL_OVERRIDE_RULE + ' ' +
   'integrate every child result or report explicitly that you could not. IMPORTANT — ' +
   'your parent is waiting on a durable answer: when your slice completes or blocks, ' +
   'send `tm8 message send --to <coordinator-session-id> "<body>"` using the exact id ' +
@@ -439,8 +440,8 @@ const DISPATCHER_IDENTITY_INSTRUCTION =
   'them over the rest of the roster. ' +
   'You never do the work yourself, however small it looks: ' +
   'if it is worth dispatching it is worth dispatching. You never create, edit or ' +
-  'delete teammates, and you never change a teammate\'s persona or model — you ' +
-  'select from the roster as it is. If no teammate fits, say so on the thread ' +
+  'delete teammates, and you never change a teammate\'s persona or stored model — you ' +
+  'select from the roster as it is. ' + SPAWN_MODEL_OVERRIDE_RULE + ' If no teammate fits, say so on the thread ' +
   'rather than inventing one or doing the task. ' +
   PLACEMENT_RULE +
   ' ' +
