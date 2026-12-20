@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fixture, RESOURCE, SPACE, CALLBACK } from './fixture.js';
+import { fixture, RESOURCE, SPACE, CALLBACK, SESSION } from './fixture.js';
+import { destination } from '../src/interactions.js';
 
 test('browser sign-in, explicit space consent, PKCE exchange and authenticated MCP work end to end', async t => {
   const f = await fixture(); t.after(f.close);
@@ -201,4 +202,51 @@ test('signing in again after an expired connection asks for every permission, no
   assert.equal(expired.status, 401);
   assert.equal(scopeOf(expired), 'sadhan:read sadhan:write sadhan:agents'); assert.equal(scopeOf(expired), scopeOf(first));
   assert.match(expired.headers.get('www-authenticate')!, /resource_metadata=/);
+});
+
+test('full access starts unticked, needs the agents box, and is stored with the connection', async t => {
+  const f = await fixture(); t.after(f.close);
+  const all = 'sadhan:read sadhan:write sadhan:agents';
+  const started = await f.begin(all);
+  const page = await (await f.request(started.interaction, {}, true)).text();
+  assert.match(page, /name="fullAccess" value="on">/);
+  const stored = async (scope: string, form: Record<string, string>) => {
+    const flow = await f.authorize(scope, form); const auth = await f.verifyAccessToken(flow.tokens.access_token);
+    return f.store.get<any>('Connection', String(auth.extra!.connectionId));
+  };
+  assert.equal((await stored(all, { agents: 'on' })).fullAccess, false);
+  assert.equal((await stored(all, { fullAccess: 'on' })).fullAccess, false);
+  assert.equal((await stored('sadhan:read', { agents: 'on', fullAccess: 'on' })).fullAccess, false);
+  const full = await stored(all, { agents: 'on', fullAccess: 'on' });
+  assert.equal(full.fullAccess, true);
+  // Only the id of the wider sign-in is kept.
+  assert.equal(full.parentSessionId, SESSION); assert.equal(JSON.stringify(full).includes('tm8s_fixture_gate'), false);
+});
+
+test('the space password step keeps both agent boxes', async t => {
+  const f = await fixture(); t.after(f.close); f.state.spacePassword = 'fixture-space-password';
+  const flow = await f.begin('sadhan:read sadhan:write sadhan:agents');
+  const asked = await f.postForm(`${flow.interaction}/approve`, { csrf: flow.csrf, spaceId: SPACE, agents: 'on', fullAccess: 'on' }, true);
+  const page = await (await f.request(asked.headers.get('location')!, {}, true)).text();
+  assert.match(page, /type="hidden" name="agents" value="on"/); assert.match(page, /type="hidden" name="fullAccess" value="on"/);
+});
+
+test('disconnecting ends the Sadhan session and the sign-in behind it', async t => {
+  const f = await fixture(); t.after(f.close);
+  const flow = await f.authorize(); f.calls.length = 0;
+  const revoked = await f.postForm('/connect/token/revocation', { token: flow.tokens.refresh_token, token_type_hint: 'refresh_token', client_id: flow.client.client_id });
+  assert.equal(revoked.status, 200);
+  const logouts = f.calls.filter(call => call.path === '/v2/auth/logout');
+  assert.equal(logouts.length, 1); assert.match(logouts[0]!.token, /tm8s_fixture_pin$/); assert.deepEqual(logouts[0]!.body, { sessionId: SESSION });
+  await assert.rejects(f.verifyAccessToken(flow.tokens.access_token));
+});
+
+test('the sign-in page says where the request comes from and warns about an unknown app', async t => {
+  const f = await fixture(); t.after(f.close);
+  const started = await f.begin();
+  const page = await (await f.request(started.interaction, {}, true)).text();
+  assert.match(page, /role="alert">This request comes from <strong>assistant\.example<\/strong>, which Sadhan does not know/);
+  assert.deepEqual(destination('https://claude.ai/api/mcp/auth_callback'), { text: 'claude.ai', known: true });
+  assert.deepEqual(destination('http://localhost:4000/callback'), { text: 'an app on this computer', known: true });
+  for (const fake of ['https://claude.ai.example/callback', 'https://notclaude.ai/callback', 'https://claude.ai:8443/callback']) assert.equal(destination(fake).known, false, fake);
 });

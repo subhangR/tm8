@@ -90,15 +90,22 @@ unticked. The person can always change it. Clients should request the scopes the
 supported. Writes cannot step outside
 the selected space. The service exposes named tools, not a generic API or
 shell. Anything that runs an agent, or edits the instructions agents follow, needs
-the agents scope. Credentials, bridges, servers, member roles and terminals have
+the agents scope. Starting an agent or loop with `fullAccess` also needs the
+separate full-access box, which always starts unticked and is stored with the
+connection, not as a scope. Connections made before this box existed do not have
+it. It does not cover messages to a session that already has full access. Credentials, bridges, servers, member roles and terminals have
 no tool.
 
 Access tokens last 15 minutes, codes 60 seconds, and grants/connections at most
 seven days. Pending interactions last ten minutes. Registration metadata lasts
 30 days. SQLite IDs are hashed and payloads encrypted using `jose` JWE. The
 service does not log passwords, token bodies, cookies, or tool content.
-Revocation removes OAuth access; underlying Sadhan sessions can also be revoked
-from Sadhan session settings and otherwise follow their normal expiry.
+It writes one JSON line when a connection is approved or ends and when an agent
+tool succeeds, with a hashed connection id and no personal data.
+Revocation and expiry remove OAuth access first, then end the Sadhan session. The
+connector keeps the id of the sign-in made on the connect page, not its token;
+Sadhan ends a space session together with the sign-in it came from, so logging out
+that sign-in earlier would break the connection.
 
 ## Validation limits
 

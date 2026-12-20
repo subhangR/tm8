@@ -5,11 +5,18 @@ import * as z from 'zod';
 import { Api, ApiError, type Connection } from './api.js';
 import type { Config } from './config.js';
 import type { Store } from './store.js';
+import { log } from './log.js';
 import { AGENTS, MCP_PATH, READ, SCOPES, WRITE } from './provider.js';
 
-interface Pending { token: string; identityId: string; username: string; owned: boolean }
+interface Pending { token: string; sessionId: string; identityId: string; username: string; owned: boolean }
 const CSRF = '__Host-sadhan-csrf';
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]!));
+/** Where the person is sent back to. Anyone can register an app under any name, so the address is what to trust. */
+export function destination(redirect: string): { text: string; known: boolean } {
+  const url = new URL(redirect);
+  if (['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname)) return { text: 'an app on this computer', known: true };
+  return { text: url.host, known: ['claude.ai', 'claude.com'].includes(url.host) };
+}
 const cookie = (req: Request, name: string) => req.headers.cookie?.split(';').map(x => x.trim()).find(x => x.startsWith(`${name}=`))?.slice(name.length + 1);
 
 function page(res: Response, title: string, body: string, status = 200) {
@@ -83,7 +90,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
           try {
             const identity = await api.identity(existing);
             if (!identity.session.spaceId) {
-              pending = { token: existing, identityId: identity.account.identityId, username: identity.account.username, owned: false };
+              pending = { token: existing, sessionId: identity.session.sessionId, identityId: identity.account.identityId, username: identity.account.username, owned: false };
               await store.put('Pending', detail.uid, { ...pending }, 600);
             }
           } catch { /* An expired or space-pinned browser login needs a new gate login. */ }
@@ -96,11 +103,14 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
       const field = `<input type="hidden" name="csrf" value="${nonce}">`;
       const cancel = `<form method="post" action="${action}/deny">${field}<button class="secondary">Cancel</button></form>`;
       const name = escape(client.clientName || 'your assistant');
+      const target = destination(String(detail.params.redirect_uri));
+      const origin = target.known ? `<p class="muted">The request comes from <strong>${escape(target.text)}</strong>.</p>`
+        : `<p class="error" role="alert">This request comes from <strong>${escape(target.text)}</strong>, which Sadhan does not know. The name above was chosen by that app. Continue only if you started this yourself.</p>`;
       const callback = `<footer><small>You will return to ${escape(String(detail.params.redirect_uri))}</small>`;
       const problem = typeof req.query.problem === 'string' ? req.query.problem : '';
       const alert = (text: string) => `<p class="error" role="alert">${text}</p>`;
       if (!pending) {
-        page(res, 'Sign in to Sadhan', `<p class="muted">To connect <strong>${name}</strong>.</p>
+        page(res, 'Sign in to Sadhan', `<p class="muted">To connect <strong>${name}</strong>.</p>${origin}
           ${problem === 'login' ? alert('That username or password was not accepted. Try again.') : ''}
           <form method="post" action="${action}/login">${field}
           <label>Username<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus maxlength="100"></label>
@@ -120,9 +130,9 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         const all = z.array(z.object({ id: z.string(), name: z.string() })).parse(await api.request('/v2/spaces', pending.token));
         const space = all.find(item => item.id === selected);
         if (space) {
-          page(res, 'Enter the space password', `<p><strong>${escape(space.name)}</strong> is protected by its own password.</p>${account}
+          page(res, 'Enter the space password', `<p><strong>${escape(space.name)}</strong> is protected by its own password.</p>${origin}${account}
             ${problem === 'space_password_rejected' ? alert('That space password was not accepted. Try again.') : ''}
-            <form method="post" action="${action}/approve">${field}<input type="hidden" name="spaceId" value="${escape(space.id)}">${req.query.agents === 'on' ? '<input type="hidden" name="agents" value="on">' : ''}
+            <form method="post" action="${action}/approve">${field}<input type="hidden" name="spaceId" value="${escape(space.id)}">${['agents', 'fullAccess'].map(box => req.query[box] === 'on' ? `<input type="hidden" name="${box}" value="on">` : '').join('')}
             <label>Space password<input type="password" name="spacePassword" autocomplete="off" required autofocus maxlength="1024"></label>
             <button type="submit">Allow connection</button></form>
             <p><a href="${action}">Choose a different space</a></p>${cancel}${callback}</footer>`);
@@ -133,14 +143,16 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
       const spaces = await api.spaces(pending.token, cursor);
       const options = spaces.items.map((space, index) => `<label class="space"><input type="radio" name="spaceId" value="${escape(space.id)}" required${index === 0 ? ' checked' : ''}>
         <span><strong>${escape(space.name)}</strong>${space.description ? `<small>${escape(space.description.slice(0, 120))}</small>` : ''}${space.memberCount ? `<small>${space.memberCount} ${space.memberCount === 1 ? 'member' : 'members'}</small>` : ''}</span></label>`).join('');
-      page(res, `Connect ${client.clientName || 'your assistant'}`, `<p class="muted">Choose the one space it can use.</p>${account}
+      page(res, `Connect ${client.clientName || 'your assistant'}`, `<p class="muted">Choose the one space it can use.</p>${origin}${account}
         <form method="post" action="${action}/approve">${field}
         <fieldset><legend>Space</legend><div class="spaces">${options}</div></fieldset>
         ${spaces.nextCursor ? `<p><a href="?cursor=${encodeURIComponent(spaces.nextCursor)}">More spaces</a></p>` : ''}
         ${spaces.items.length ? '' : '<p>No accessible spaces were found. Open Sadhan to check your membership.</p>'}
         <div class="access"><strong>It will be able to</strong><ul><li>Read everything you can see in this space, including chats and agent sessions</li>${scopes.includes(WRITE) ? '<li>Create, edit, move and delete tasks, documents, memories, forms, files and other items, and post comments</li>' : ''}</ul>
         ${scopes.includes(AGENTS) ? `<label class="space"><input type="checkbox" name="agents" value="on"${config.agentsByDefault ? ' checked' : ''}><span><strong>Let it run agents and chats</strong>
-        <small>Start and message AI teammates, run them on a schedule, and edit teammates and skills. Agents run on the Sadhan server and use your AI account. When asked, they can commit, merge and deploy wherever you have access. Untick this to keep it off.</small></span></label>` : ''}
+        <small>Start and message AI teammates, run them on a schedule, and edit teammates and skills. Agents run on the Sadhan server, use your AI account and can change code in your projects, doing what they judge safe. Untick this to keep it off.</small></span></label>
+        <label class="space"><input type="checkbox" name="fullAccess" value="on"><span><strong>Let agents work without asking (full access)</strong>
+        <small>Your assistant can then start agents that never stop to ask, and can commit, merge and deploy wherever you have access. Text in a document or message could mislead it into doing this. Tick it only if you need it. It works only with the box above.</small></span></label>` : ''}
         <small>Never account settings, credentials or WhatsApp settings. It can see member roles but not change them.</small></div>
         <button ${spaces.items.length ? '' : 'disabled'}>Allow connection</button></form>${cancel}
         ${callback}<small>Disconnect any time in your assistant, or revoke “Sadhan assistant connection” in Sadhan’s session settings.</small></footer>`);
@@ -156,7 +168,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         if (!(error instanceof ApiError) || error.status !== 401) throw error;
         res.redirect(303, `/connect/interaction/${detail.uid}?problem=login`); return;
       }
-      await store.put('Pending', detail.uid, { token: result.token, identityId: result.identity.account.identityId,
+      await store.put('Pending', detail.uid, { token: result.token, sessionId: result.identity.session.sessionId, identityId: result.identity.account.identityId,
         username: result.identity.account.username, owned: true }, 600);
       res.redirect(303, `/connect/interaction/${detail.uid}`);
     } catch (error) { failure(res, error); }
@@ -175,7 +187,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
     let pending: Pending | undefined; let connection: Connection | undefined; let accountId: string | undefined;
     try {
       csrf(req); const detail = await details(req, res);
-      const input = z.object({ spaceId: z.string().uuid(), spacePassword: z.string().max(1024).optional(), agents: z.literal('on').optional() }).parse(req.body);
+      const input = z.object({ spaceId: z.string().uuid(), spacePassword: z.string().max(1024).optional(), agents: z.literal('on').optional(), fullAccess: z.literal('on').optional() }).parse(req.body);
       const scopes = String(detail.params.scope ?? '').split(' ');
       if (!scopes.includes(READ) || scopes.some(scope => ![...SCOPES, 'openid', 'offline_access'].includes(scope))) throw new Error('Invalid scope');
       // Single consumer: two clicks cannot create two grants from one login.
@@ -193,14 +205,16 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         if (!(error instanceof ApiError) || !error.code.startsWith('space_password_')) throw error;
         // Keep the sign-in and ask for the password this space needs.
         await store.put('Pending', detail.uid, { ...pending }, 600);
-        res.redirect(303, `/connect/interaction/${detail.uid}?space=${input.spaceId}&problem=${error.code}${input.agents ? '&agents=on' : ''}`); return;
+        res.redirect(303, `/connect/interaction/${detail.uid}?space=${input.spaceId}&problem=${error.code}${input.agents ? '&agents=on' : ''}${input.fullAccess ? '&fullAccess=on' : ''}`); return;
       }
       if (entered.spaceId !== input.spaceId || entered.session.spaceId !== input.spaceId) throw new Error('Invalid space pin');
       accountId = pending.identityId;
       const clientId = String(detail.params.client_id);
       connection = { token: entered.token, identityId: pending.identityId, spaceId: input.spaceId,
         spaceName: space.name, clientId, expiresAt: entered.session.expiresAt,
-        ...(pending.owned ? { parentToken: pending.token } : {}) };
+        // The other box means nothing without the first, or if the assistant never asked to run agents.
+        fullAccess: input.fullAccess === 'on' && input.agents === 'on' && scopes.includes(AGENTS),
+        ...(pending.owned ? { parentSessionId: pending.sessionId } : {}) };
       await api.verify(connection);
       const grant = new provider.Grant({ accountId, clientId });
       const resource = `${config.origin}${MCP_PATH}`;
@@ -213,10 +227,12 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
       connection.grantId = grantId;
       await store.put('Account', accountId, { identityId: accountId }, 7 * 86400);
       await store.put('Connection', grantId, { ...connection }, Math.min(7 * 86400, Math.floor((Date.parse(connection.expiresAt) - Date.now()) / 1000)));
+      log('connection_approved', grantId, { to: destination(String(detail.params.redirect_uri)).text, write: granted.includes(WRITE),
+        agents: granted.includes(AGENTS), fullAccess: connection.fullAccess === true });
       await provider.interactionFinished(req, res, { login: { accountId }, consent: { grantId } }, { mergeWithLastSubmission: false });
     } catch (error) {
-      if (connection?.grantId) store.revokeGrant(connection.grantId);
-      if (connection) await api.logout(connection.token).catch(() => {});
+      if (connection?.grantId) await store.revokeGrant(connection.grantId);
+      if (connection) await api.end(connection).catch(() => {});
       if (pending?.owned) await api.logout(pending.token).catch(() => {});
       failure(res, error);
     }

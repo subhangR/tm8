@@ -10,9 +10,15 @@ import { createProvider, MCP_PATH, READ, SCOPES } from './provider.js';
 import { addInteractions } from './interactions.js';
 import { createTools } from './tools.js';
 import { docs } from './docs.js';
+import { log } from './log.js';
 import { privacy } from './privacy.js';
 
 export function createApp(config: Config, store: Store, api = new Api(config.upstream)) {
+  store.onEnded = async payload => {
+    const connection = payload as unknown as Connection;
+    log('connection_ended', connection.grantId);
+    await api.end(connection);
+  };
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 'loopback');

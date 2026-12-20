@@ -12,6 +12,7 @@ export const OTHER = '22222222-2222-4222-8222-222222222222';
 export const ENTITY = '33333333-3333-4333-8333-333333333333';
 export const IDENTITY = 'id_44444444-4444-4444-8444-444444444444';
 export const SESSION = '55555555-5555-4555-8555-555555555555';
+export const PINNED = '77777777-7777-4777-8777-777777777777';
 export const CALLBACK = 'https://assistant.example/callback';
 export const ORIGIN = 'https://tm8.test';
 export const RESOURCE = `${ORIGIN}/sadhan/mcp`;
@@ -23,12 +24,12 @@ export async function fixture() {
     encryptionKey: randomBytes(32), cookieKeys: [randomBytes(32).toString('hex')], jwks: { keys: [jwk] }, port: 17779, agentsByDefault: true };
   const store = new Store(':memory:', config.encryptionKey);
   const state = { spacePassword: '', active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1 };
-  const calls: { path: string; method: string; token: string }[] = [];
+  const calls: { path: string; method: string; token: string; body?: any }[] = [];
   const api = new Api(ORIGIN, async (input, init) => {
     const url = new URL(String(input)); const path = url.pathname;
     const headers = new Headers(init?.headers); const token = headers.get('authorization') ?? '';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    calls.push({ path, method: init?.method ?? 'GET', token });
+    calls.push({ path, method: init?.method ?? 'GET', token, body });
     assert.equal(init?.redirect, 'error');
     const ok = (data: unknown) => Response.json({ data });
     const fail = (status: number) => Response.json({ error: { code: 'test_error' } }, { status });
@@ -38,7 +39,7 @@ export async function fixture() {
     }
     if (!state.active || !token.startsWith('Bearer tm8s_fixture_')) return fail(401);
     if (path === '/v2/auth/session') return ok({ authKind: 'bearer', account: { identityId: IDENTITY, username: 'fixture' },
-      session: { sessionId: SESSION, kind: 'browser', spaceId: token.endsWith('_pin') ? SPACE : null, expiresAt: new Date(Date.now() + 86400000).toISOString().replace('Z', '+00:00') } });
+      session: { sessionId: token.endsWith('_pin') ? PINNED : SESSION, kind: 'browser', spaceId: token.endsWith('_pin') ? SPACE : null, expiresAt: new Date(Date.now() + 86400000).toISOString().replace('Z', '+00:00') } });
     // Source contract: facade/handlers/spaces.ts spacesList returns an array.
     if (path === '/v2/spaces') return ok([{ id: SPACE, name: 'Fixture team' }]);
     // Enforced space sessions: only a pinned session may read a space directly.
@@ -49,7 +50,7 @@ export async function fixture() {
       if (state.spacePassword && body.spacePassword !== state.spacePassword) return Response.json({ error: { code: 'forbidden',
         details: { reason: body.spacePassword ? 'space_password_rejected' : 'space_password_required' } } }, { status: 403 });
       return ok({ token: 'tm8s_fixture_pin', spaceId: SPACE,
-        session: { sessionId: SESSION, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 86400000).toISOString().replace('Z', '+00:00') } });
+        session: { sessionId: PINNED, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 86400000).toISOString().replace('Z', '+00:00') } });
     }
     if (path === '/v2/auth/logout') return ok({ revoked: true, sessionId: SESSION });
     const item = { id: ENTITY, spaceId: state.foreign ? OTHER : SPACE, kind: 'doc', title: 'Fixture notes', version: state.version,
@@ -102,7 +103,7 @@ export async function fixture() {
   const csrf = (html: string) => { const match = html.match(/name="csrf" value="([a-f0-9]+)"/); assert.ok(match, html.slice(0, 200)); return match[1]!; };
   async function begin(scope = 'sadhan:read sadhan:write') {
     const registration = await request('/connect/reg', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
-      client_name: 'Fixture assistant', scope: 'sadhan:read sadhan:write sadhan:agents', redirect_uris: [CALLBACK], response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], token_endpoint_auth_method: 'none',
+      client_name: 'Fixture assistant', scope: 'sadhan:read sadhan:write sadhan:agents', redirect_uris: [CALLBACK, 'https://claude.ai/api/mcp/auth_callback'], response_types: ['code'], grant_types: ['authorization_code', 'refresh_token'], token_endpoint_auth_method: 'none',
     }) });
     assert.equal(registration.status, 201, await registration.clone().text());
     const client = await registration.json();

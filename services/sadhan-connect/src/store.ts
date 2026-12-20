@@ -7,11 +7,14 @@ import { EncryptJWT, jwtDecrypt } from 'jose';
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 type Payload = Record<string, unknown>;
 interface Row { key: string; ciphertext: string; consumed: number | null }
+type Stored = Row & { model: string };
 
 /** OAuth state lives in a dedicated database, never in tm8's graph tables.
  * Even opaque token IDs are hashed; payloads (including upstream sessions)
  * are encrypted using the operator's independent JWE key. */
 export class Store {
+  /** Called with each connection that was revoked or expired, after its records are gone. */
+  onEnded: (connection: Payload) => Promise<void> = async () => {};
   private readonly db: DatabaseSync;
   constructor(path: string, private readonly key: Uint8Array) {
     if (key.length !== 32) throw new Error('Storage key must contain 32 bytes');
@@ -68,8 +71,22 @@ export class Store {
     this.db.prepare('UPDATE records SET consumed=? WHERE model=? AND key=? AND consumed IS NULL')
       .run(Math.floor(Date.now() / 1000), model, digest(id));
   }
-  revokeGrant(id: string): void { this.db.prepare('DELETE FROM records WHERE grant_id=?').run(digest(id)); }
-  sweep(): void { this.db.prepare('DELETE FROM records WHERE expires<=?').run(Math.floor(Date.now() / 1000)); }
+  async revokeGrant(id: string): Promise<void> {
+    await this.ended(this.db.prepare("DELETE FROM records WHERE grant_id=? RETURNING *").all(digest(id)) as unknown as Stored[]);
+  }
+  async sweep(): Promise<void> {
+    await this.ended(this.db.prepare('DELETE FROM records WHERE expires<=? RETURNING *').all(Math.floor(Date.now() / 1000)) as unknown as Stored[]);
+  }
+  private async ended(rows: Stored[]): Promise<void> {
+    for (const row of rows) {
+      if (row.model !== 'Connection') continue;
+      // Access is already gone here. A failure upstream must not stop the others.
+      try {
+        const { payload } = await jwtDecrypt(row.ciphertext, this.key, { subject: `Connection:${row.key}`, currentDate: new Date(0) });
+        await this.onEnded(payload.data as Payload);
+      } catch { /* The Sadhan session then ends at its own expiry. */ }
+    }
+  }
   close(): void { this.db.close(); }
   adapter() {
     const store = this;
@@ -81,7 +98,7 @@ export class Store {
       async findByUserCode(_code: string) { return undefined; } // device flow is disabled
       async destroy(id: string) { store.remove(this.model, id); }
       async consume(id: string) { store.consume(this.model, id); }
-      async revokeByGrantId(id: string) { store.revokeGrant(id); }
+      async revokeByGrantId(id: string) { await store.revokeGrant(id); }
     };
   }
 }

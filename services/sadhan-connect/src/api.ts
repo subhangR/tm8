@@ -12,7 +12,11 @@ const spaceSchema = z.object({ id: z.string().uuid(), name: z.string(),
   description: z.string().nullish(), memberCount: z.number().nullish() });
 const PASSWORD_REASONS = ['space_password_required', 'space_password_rejected'] as const;
 export type Connection = { token: string; identityId: string; spaceId: string; spaceName: string;
-  clientId: string; expiresAt: string; grantId?: string; parentToken?: string };
+  clientId: string; expiresAt: string; grantId?: string;
+  /** The sign-in made on the connect page. Only its id is kept: ending it also ends this space session. */
+  parentSessionId?: string;
+  /** The person ticked the box that lets agents work without asking. */
+  fullAccess?: boolean };
 
 export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string) {
@@ -118,5 +122,7 @@ export class Api {
     // Membership is checked again by the API, not frozen in the OAuth grant.
     await this.request(`/v2/spaces/${connection.spaceId}`, connection.token);
   }
-  async logout(token: string) { await this.request('/v2/auth/logout', token, 'POST', {}); }
+  async logout(token: string, sessionId?: string) { await this.request('/v2/auth/logout', token, 'POST', sessionId ? { sessionId } : {}); }
+  /** End the Sadhan side of a connection. Sadhan ends a space session together with the sign-in it came from. */
+  async end(connection: Connection): Promise<void> { await this.logout(connection.token, connection.parentSessionId); }
 }

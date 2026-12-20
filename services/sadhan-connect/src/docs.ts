@@ -28,17 +28,20 @@ has its own password, you need that too. Your space administrator manages accoun
 <li>Create and edit AI teammates and skills</li><li>Create loops that run a teammate on a schedule</li><li>Add a GitHub project to the space</li></ul>
 <p>Agents run on the Sadhan server and use your AI account, so they can cost money.
 A loop uses it every time it runs. New loops start switched off.
-If you ask for it, an agent can commit, open and merge pull requests and deploy, but only where your own account can.
+Agents work in auto mode: they do what they judge safe. To let Claude start agents that never stop to ask, which can commit,
+merge and deploy wherever your account can, tick "Let agents work without asking" when you connect. It starts unticked.
+This limits agents Claude starts. A message to a session that someone started with full access in Sadhan still reaches it.
 In a chat connected to WhatsApp, an agent's reply may be sent there. Untick it if you do not need it.</p>
 <h2>Limits</h2><p>The connector cannot reach passwords, keys, credentials, account settings, invites, WhatsApp
 settings or server terminals. It can see the roles of people in the space but cannot change them. Search matches titles, not body text.</p>
 <h2>If something goes wrong</h2><ul>
 <li><strong>Asked to reconnect for write access:</strong> connect again and allow editing.</li>
 <li><strong>May not run agents:</strong> connect again and leave "Let it run agents and chats" ticked.</li>
+<li><strong>May not start agents with full access:</strong> connect again and tick "Let agents work without asking".</li>
 <li><strong>Version conflict:</strong> someone else changed the item. Ask Claude to read it again, then retry.</li>
 <li><strong>Stopped working after some days:</strong> a connection lasts at most seven days. Connect again.</li>
 <li><strong>Wrong space:</strong> disconnect, connect again and pick the other space.</li></ul>
-<h2>Disconnect</h2><p>Disconnect in Claude, or revoke "Sadhan assistant connection" in Sadhan's session settings.</p>
+<h2>Disconnect</h2><p>When Claude ends the connection, its Sadhan session ends too. You can also revoke "Sadhan assistant connection" in Sadhan's session settings.</p>
 <h2>Help</h2><p>Email <a href="mailto:support@saadhana.io">support@saadhana.io</a>. Do not send passwords or tokens.
 Read the <a href="/connect/privacy">connector privacy notice</a>.</p>
 <p>About TM8: <a href="https://tm8-hub.com">tm8-hub.com</a></p></main></body></html>`;
