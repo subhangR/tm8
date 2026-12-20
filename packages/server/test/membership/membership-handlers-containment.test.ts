@@ -23,10 +23,13 @@ const ACCOUNT = '01a0fe00-0000-7000-8000-000000000003';
 
 type Handler = (ctx: RequestContext) => Promise<unknown>;
 
-function harness(rpcResult: Record<string, unknown>) {
+function harness(rpcResult: Record<string, unknown>, authKind = 'browser') {
   const calls: string[] = [];
   const handlers = new Map<string, Handler>();
-  const registry = { register: (name: string, fn: Handler) => handlers.set(name, fn) } as unknown as HandlerRegistry;
+  const registry = {
+    register: (name: string, fn: Handler) => handlers.set(name, fn),
+    registerAll: (all: Record<string, Handler>) => Object.entries(all).forEach(([name, fn]) => handlers.set(name, fn)),
+  } as unknown as HandlerRegistry;
   const facade = {
     owner: async () => ({ identityId: 'owner-identity', isNodeAdmin: true }),
     db: {
@@ -57,7 +60,7 @@ function harness(rpcResult: Record<string, unknown>) {
       params,
       body: { clientMutationId: 'm-1' },
       requestId: 'req-1',
-      identity: { kind: 'bearer', identityId: 'admin-identity', nodeAdmin: true, authKind: 'browser' },
+      identity: { kind: 'bearer', identityId: 'admin-identity', nodeAdmin: true, authKind },
     } as unknown as RequestContext);
   return { calls, run };
 }
@@ -101,4 +104,10 @@ describe('containment after token revocation, on every composed path', () => {
       'contain:other-on-revoked:space_credential_deleted',
     ]);
   });
+});
+
+it('spaces.members.remove refuses an agent session before anything runs', async () => {
+  const { calls, run } = harness(listed, 'agent');
+  await expect((async () => run('spaces.members.remove', { spaceId: SPACE, memberId: MEMBER }))()).rejects.toThrow(/only a person can change who is in a space/);
+  expect(calls).toEqual([]);
 });
