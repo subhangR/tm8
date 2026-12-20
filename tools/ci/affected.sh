@@ -75,9 +75,6 @@ declare -A MODULE_OF=(
   [packages/mcp]=small
   [packages/prompt]=small
   [packages/pty-protocol]=small
-  # Secure Vault (task 01a1fa87): its suites, the capture page's included, belong to
-  # test-small. The closure still reaches packages/server, which depends on @tm8/vault.
-  [packages/vault]=small
   # Standalone browse-chat uses Bun test, included in test-small.
   [packages/browse-chat]=small
   # The Electron shell (bun run desktop): no @tm8/* edges — it forks
