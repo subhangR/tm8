@@ -11,18 +11,28 @@ export function stepId(mutationId: string, step: string): string {
 }
 
 const group = <T extends z.ZodType>(value: T) => z.union([z.object({ status: z.literal('ok'), value }), z.object({ status: z.string() })]).optional();
+const ranked = group(z.object({ items: z.array(z.object({ entityId: z.string().uuid(), suggested: z.boolean() })) }));
 const suggestion = z.object({ groups: z.object({
   model: group(z.object({ model: z.string(), effort: z.enum(EFFORTS), reasons: z.array(z.string()).default([]) })),
-  teammates: group(z.object({ items: z.array(z.object({ entityId: z.string().uuid(), suggested: z.boolean() })) })),
+  teammates: ranked, memories: ranked, skills: ranked, references: ranked,
 }) });
+const CONTEXT = { memories: 'memoryIds', skills: 'skillIds', references: 'referenceIds' } as const;
+const picked = (answer: z.output<typeof ranked>) => answer && 'value' in answer ? answer.value.items.filter(item => item.suggested).map(item => item.entityId) : [];
 
-/** Ask Jev, Sadhan's decision model, for what the person left open. No answer is never a reason not to launch. */
-export async function askJev(t: Tools, taskId: string, mutationId: string, groups: ('model' | 'teammates')[]) {
+/**
+ * Ask Jev, Sadhan's decision model, before every launch. It reads the task against what the space holds and ranks the
+ * memories, skills and documents worth giving the agent, and picks the teammate and model when the person named neither.
+ * A group Jev did not answer, or where it found nothing, keeps what the agent gets without Jev. No answer never stops a launch.
+ */
+export async function askJev(t: Tools, taskId: string, mutationId: string, open: ('model' | 'teammates')[], teammateId?: string) {
   try {
     const { groups: answer } = suggestion.parse(await t.send('POST', `/v2/spaces/${t.connection.spaceId}/launch/suggest`,
-      { runId: stepId(mutationId, 'jev-run'), requestId: stepId(mutationId, 'jev'), subjectId: taskId, groups }));
-    return { teammateId: answer.teammates && 'value' in answer.teammates ? answer.teammates.value.items.find(item => item.suggested)?.entityId : undefined,
-      model: answer.model && 'value' in answer.model ? answer.model.value : undefined };
+      { runId: stepId(mutationId, 'jev-run'), requestId: stepId(mutationId, 'jev'), subjectId: taskId, groups: [...open, 'memories', 'skills', 'references'],
+        ...(teammateId ? { teamMemberId: teammateId, rankForSuggestedTeammate: false } : {}) }));
+    const selection: Record<string, string[]> = {};
+    for (const [name, field] of Object.entries(CONTEXT)) { const ids = picked(answer[name as keyof typeof CONTEXT]); if (ids.length) selection[field] = ids; }
+    return { teammateId: picked(answer.teammates)[0], model: answer.model && 'value' in answer.model ? answer.model.value : undefined,
+      selection: Object.keys(selection).length ? selection : undefined };
   } catch { return {}; }
 }
 

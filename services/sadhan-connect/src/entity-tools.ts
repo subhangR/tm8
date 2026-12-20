@@ -272,7 +272,7 @@ export function addEntityTools(t: Tools): void {
   t.add('sadhan_set_teammate_skill', AGENTS, 'Give or take away a skill', 'Give a skill to an AI teammate, or take it away.', { teammateId: uuid, skillId: uuid, equipped: z.boolean(), mutationId },
     async input => { await t.read(input.teammateId, ['team_member']); await t.read(input.skillId, ['skill']);
       return { receipt: await t.send('POST', `/v2/skills/${input.skillId}/${input.equipped ? 'equip' : 'unequip'}`, { teamMemberId: input.teammateId, clientMutationId: input.mutationId }) }; });
-  t.add('sadhan_start_session', AGENTS, 'Put an AI agent to work', 'Start an AI agent working on something in Sadhan, in its own terminal. It can use Claude, OpenAI, Grok, Kimi, Gemini or DeepSeek. It uses the person\'s own AI account, which can cost money, so start one only when the user asks. When they do, start it: use the model they named, and leave out the teammate, model or effort they did not name instead of asking. Jev, the decision model in Sadhan, then picks those. Pass on everything the user asked for, including any commit, pull request, merge or deploy; the agent works with the person\'s own access. The result says whether the agent is really running and, if not, why.',
+  t.add('sadhan_start_session', AGENTS, 'Put an AI agent to work', 'Start an AI agent working on something in Sadhan, in its own terminal. It can use Claude, OpenAI, Grok, Kimi, Gemini or DeepSeek. It uses the person\'s own AI account, which can cost money, so start one only when the user asks. When they do, start it: use the model they named, and leave out the teammate, model or effort they did not name instead of asking. Jev, the decision model in Sadhan, then picks those, and before every start it also picks the saved facts, skills and documents from the space that the work needs. Pass on everything the user asked for, including any commit, pull request, merge or deploy; the agent works with the person\'s own access. The result says whether the agent is really running and, if not, why.',
     { teammateId: uuid.optional().describe('Only if the user named a teammate. It then uses its own model unless you give one.'), taskId: uuid.optional().describe('An existing task. Leave out to create one.'),
       newTaskTitle: z.string().trim().min(1).max(200).optional(), instructions: text(20000).optional(), projectId: uuid.optional().describe('From sadhan_list_projects. Omit to work in an empty folder.'),
       model: modelText.optional().describe(modelNames), effort, access, mutationId },
@@ -288,15 +288,15 @@ export function addEntityTools(t: Tools): void {
       let sent = false;
       try {
         // A named teammate keeps its own model. Otherwise Jev fills in only what the person left open.
-        const jev = named ? {} : await askJev(t, taskId, input.mutationId, input.model ? ['teammates'] : ['teammates', 'model']);
+        const jev = await askJev(t, taskId, input.mutationId, named ? [] : input.model ? ['teammates'] : ['teammates', 'model'], named?.id);
         const teammate = named ?? (jev.teammateId ? await t.read(jev.teammateId, ['team_member']).catch(() => undefined) : undefined) ?? await defaultTeammate(t);
-        const asked = input.model ? modelId(input.model) : jev.model?.model;
+        const asked = input.model ? modelId(input.model) : named ? undefined : jev.model?.model;
         const model = asked ?? (typeof teammate.state?.model === 'string' ? teammate.state.model : undefined);
-        const fitted = fitEffort(model, input.effort ?? (input.model ? undefined : jev.model?.effort));
+        const fitted = fitEffort(model, input.effort ?? (input.model || named ? undefined : jev.model?.effort));
         sent = true;
         const receipt = await t.send('POST', '/v2/execution/spawn', { spaceId: space, teamMemberId: teammate.id, clientMutationId: input.mutationId,
           taskIds: [taskId], projectId: input.projectId ?? null, workdir: { mode: input.projectId ? 'worktree' : 'scratch' }, accessMode: input.access,
-          ...(asked ? { model: asked } : {}), ...(fitted.effort ? { reasoningEffort: fitted.effort } : {}), ...(input.instructions ? { promptExtra: input.instructions } : {}) });
+          ...(asked ? { model: asked } : {}), ...(fitted.effort ? { reasoningEffort: fitted.effort } : {}), ...(input.instructions ? { promptExtra: input.instructions } : {}), ...(jev.selection ? { selection: jev.selection } : {}) });
         const session = z.object({ entity: z.object({ id: uuid, kind: z.literal('work_session') }) }).safeParse(receipt).data?.entity.id;
         const now = session ? await settled(t, session) : { status: 'starting' };
         if (now.status === 'failed') throw new ApiError(400, 'start_failed', now.reason ?? 'Sadhan gave no reason');
@@ -304,7 +304,8 @@ export function addEntityTools(t: Tools): void {
           now.status === 'exited' ? 'It has already ended. Read the session to see whether it finished the work.' : undefined,
           now.status === 'starting' ? 'It had not finished starting yet. Read the session to check.' : undefined].filter(Boolean);
         return { status: now.status, sessionId: session ?? null, taskId, teammate: { id: teammate.id, name: teammate.title }, model: model ?? null, effort: fitted.effort ?? null, access: input.access,
-          chosenByJev: [...(!named && jev.teammateId === teammate.id ? ['teammate'] : []), ...(!input.model && jev.model ? ['model', ...(input.effort ? [] : ['effort'])] : [])],
+          chosenByJev: [...(!named && jev.teammateId === teammate.id ? ['teammate'] : []), ...(!named && !input.model && jev.model ? ['model', ...(input.effort ? [] : ['effort'])] : [])],
+          contextFromJev: { memories: jev.selection?.memoryIds?.length ?? 0, skills: jev.selection?.skillIds?.length ?? 0, documents: jev.selection?.referenceIds?.length ?? 0 },
           ...(jev.model && !input.model ? { jevReasons: jev.model.reasons.slice(0, 3).map(sentence) } : {}), notes, receipt };
       } catch (error) { throw launchError(error, taskId, sent); }
     });

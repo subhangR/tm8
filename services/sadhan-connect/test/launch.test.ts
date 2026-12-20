@@ -34,7 +34,7 @@ async function server(over: { jev?: unknown; session?: object; spawn?: () => Res
     if (path === '/v2/collections/query') return ok({ page: { items: [body.kinds[0] === 'skill' ? skill : worker], nextCursor: null } });
     return ok(path.endsWith(PICK) ? (reads === skill ? skill : picked) : worker);
   });
-  const built = createTools(api, { token: 'tm8s_fixture_pin', spaceId: SPACE, identityId: IDENTITY, spaceName: 'Fixture', clientId: 'fixture',
+  const built = await createTools(api, { token: 'tm8s_fixture_pin', spaceId: SPACE, identityId: IDENTITY, spaceName: 'Fixture', clientId: 'fixture',
     expiresAt: new Date(Date.now() + 600000).toISOString() }, ['sadhan:read', 'sadhan:agents']);
   const client = new Client({ name: 'fixture', version: '1' }); const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([built.connect(b), client.connect(a)]);
@@ -43,8 +43,11 @@ async function server(over: { jev?: unknown; session?: object; spawn?: () => Res
     start: async (args: object) => { const result = await client.callTool({ name: 'sadhan_start_session', arguments: { mutationId: ENTITY, ...args } });
       return { error: result.isError ? (result.content as any)[0].text as string : undefined, value: result.structuredContent as any }; } };
 }
-const jev = { groups: { teammates: { status: 'ok', value: { items: [{ entityId: PICK, suggested: true }], noFit: false, floor: 1 } },
-  model: { status: 'ok', value: { model: 'claude-sonnet-5-5', effort: 'high', reasons: ['Small change'], tier: 'standard' } } } };
+const MEMORY = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', DOC = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const rank = (...ids: [string, boolean][]) => ({ status: 'ok', value: { items: ids.map(([entityId, suggested]) => ({ entityId, suggested })) } });
+const jev = { groups: { teammates: rank([PICK, true]),
+  model: { status: 'ok', value: { model: 'claude-sonnet-5-5', effort: 'high', reasons: ['Small change'], tier: 'standard' } },
+  memories: rank([MEMORY, true], [DOC, false]), skills: rank([PICK, false]), references: { status: 'failed', reason: 'timeout' } } };
 
 test('the model list is the one tm8 launches from', { skip: !existsSync(catalog) }, async () => {
   const { LAUNCH_MODEL_CATALOG } = await import(catalog.href);
@@ -67,20 +70,25 @@ test('"launch Grok 4.6 on max" starts Grok, with no teammate named, and says the
   const [spawn] = s.sent('/v2/execution/spawn');
   assert.deepEqual([spawn.model, spawn.reasoningEffort, spawn.accessMode, spawn.teamMemberId, spawn.taskIds], ['grok-4.6', 'xhigh', 'auto', PICK, [TASK]]);
   assert.equal(s.sent('/v2/entities')[0].title, 'Report the sessions.');
-  assert.deepEqual(s.sent(`/v2/spaces/${SPACE}/launch/suggest`)[0].groups, ['teammates'], 'Jev never overrules a named model');
+  assert.deepEqual(s.sent(`/v2/spaces/${SPACE}/launch/suggest`)[0].groups, ['teammates', 'memories', 'skills', 'references'], 'Jev never overrules a named model');
+  assert.deepEqual(spawn.selection, { memoryIds: [MEMORY] }, 'only what Jev picked; a group it skipped or failed keeps its usual context');
+  assert.deepEqual(value.contextFromJev, { memories: 1, skills: 0, documents: 0 });
 });
 
-test('Jev chooses what was left open, is not asked when a teammate is named, and is not needed', async t => {
+test('Jev chooses what was left open, picks context even for a named teammate, and is not needed', async t => {
   const s = await server({ jev }); t.after(s.close);
   const open = await s.start({ newTaskTitle: 'Fix it' });
   assert.deepEqual([open.value.model, open.value.effort, open.value.teammate.name], ['claude-sonnet-5-5', 'high', 'Reviewer']);
   assert.deepEqual(open.value.chosenByJev, ['teammate', 'model', 'effort']);
   const named = await s.start({ teammateId: ENTITY, taskId: TASK });
   assert.deepEqual([named.value.model, named.value.chosenByJev], ['claude-opus-5-5[1m]', []]);
-  assert.equal(s.sent(`/v2/spaces/${SPACE}/launch/suggest`).length, 1); assert.equal('model' in s.sent('/v2/execution/spawn')[1], false);
+  const asked = s.sent(`/v2/spaces/${SPACE}/launch/suggest`);
+  assert.deepEqual([asked.length, asked[1].groups, asked[1].teamMemberId], [2, ['memories', 'skills', 'references'], ENTITY]);
+  assert.equal('model' in s.sent('/v2/execution/spawn')[1], false); assert.deepEqual(s.sent('/v2/execution/spawn')[1].selection, { memoryIds: [MEMORY] });
   const down = await server(); t.after(down.close);
   const alone = await down.start({ instructions: 'Fix it' });
   assert.deepEqual([alone.value.status, alone.value.teammate.name, alone.value.chosenByJev], ['running', 'Worker', []]);
+  assert.equal('selection' in down.sent('/v2/execution/spawn')[0], false, 'without Jev the agent gets its usual context');
 });
 
 test('a launch that dies while booting is a failure with its reason, and the task is kept', async t => {
@@ -108,4 +116,13 @@ test('teammates and skills are listed briefly, and a skill is read in full', asy
   assert.deepEqual((await call('sadhan_list_skills', { name: 'release' })).skills, [{ id: PICK, name: 'release-check', description: 'Check a release', source: 'tm8' }]);
   s.readSkill(); const first = await call('sadhan_use_skill', { id: PICK }); assert.equal(first.nextOffset, 20000);
   assert.equal((await call('sadhan_use_skill', { id: PICK, offset: 20000 })).instructions, 'END');
+});
+
+test('every skill in the space is offered as a prompt, read from the server when picked', async t => {
+  const s = await server(); t.after(s.close); s.readSkill();
+  const { prompts } = await s.client.listPrompts();
+  assert.deepEqual(prompts.map(p => [p.name, p.title, p.description]), [['release-check', 'release-check', 'Check a release']]);
+  const got = await s.client.getPrompt({ name: 'release-check', arguments: { task: 'Check 2.1' } });
+  const text = (got.messages[0]!.content as { text: string }).text;
+  assert.match(text, /^Use the Sadhan skill "release-check"/); assert.match(text, /END\n\nThe work: Check 2\.1$/);
 });

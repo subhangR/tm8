@@ -6,7 +6,7 @@ import { createTools } from '../src/tools.js';
 import { fixture, ENTITY, SPACE, IDENTITY } from './fixture.js';
 
 async function connected(f: Awaited<ReturnType<typeof fixture>>, scopes: string[], fullAccess?: boolean) {
-  const server = createTools(f.api, { token: 'tm8s_fixture_pin', spaceId: SPACE, identityId: IDENTITY,
+  const server = await createTools(f.api, { token: 'tm8s_fixture_pin', spaceId: SPACE, identityId: IDENTITY,
     spaceName: 'Fixture team', clientId: 'fixture', expiresAt: new Date(Date.now() + 600000).toISOString(), fullAccess }, scopes);
   const client = new Client({ name: 'fixture', version: '1' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -77,6 +77,8 @@ test('a session gets full access only when the connection allows it, and auto wh
     if (path === '/v2/auth/session') return ok({ authKind: 'bearer', account: { identityId: IDENTITY, username: 'fixture' },
       session: { sessionId: ENTITY, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 600000).toISOString() } });
     if (path === '/v2/entities' && init?.method === 'POST') return ok({ entity: { id: ENTITY } }); // the task a session works on
+    // Jev and the skill list are not what this test is about: they answer busy, and the launch goes on without them.
+    if (path.endsWith('/launch/suggest') || path === '/v2/collections/query') return Response.json({ error: {} }, { status: 503 });
     if (path === '/v2/execution/spawn') { sent.push(JSON.parse(String(init?.body))); return ok({ patches: [] }); }
     if (init?.method !== 'GET') { sent.push({ path, ...JSON.parse(String(init?.body)) }); return ok({}); }
     return ok({ id: ENTITY, spaceId: SPACE, kind, title: 'Helper', version: 1, content: { kind, config } });

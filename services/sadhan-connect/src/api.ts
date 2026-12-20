@@ -43,7 +43,7 @@ export class Api {
   async request(path: string, token?: string, method = 'GET', body?: unknown): Promise<any> {
     if (!path.startsWith('/v2/') || new URL(path, this.origin).origin !== this.origin) throw new Error('Invalid API path');
     const ask = () => this.fetcher(new URL(path, this.origin), {
-      method, redirect: 'error', signal: AbortSignal.timeout(LAUNCH_PATHS.includes(path) ? 60000 : 20000),
+      method, redirect: 'error', signal: AbortSignal.timeout(LAUNCH_PATHS.includes(path) ? 60000 : path.endsWith('/launch/suggest') ? 30000 : 20000),
       headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
