@@ -15,8 +15,9 @@ you send through the assistant are passed to AI teammates, which run on the Sadh
 them for advertising. Pending sign-in records expire after ten minutes. Connector grants and their
 encrypted space sessions expire within seven days, access tokens within fifteen minutes, and dynamic
 client registrations within thirty days. Expired records are removed by the service's cleanup process.</p>
-<p>The underlying Sadhan login session can remain in your account's session list until it expires or you
-revoke it. Sadhan's normal workspace records and audit history, and your assistant provider's conversation
+<p>When your assistant revokes the connection, or it expires, the connector also ends the Sadhan session behind it,
+and the sign-in made on the connect page. If Sadhan cannot be reached then, that session ends at its own expiry. The service
+keeps a short log of connections approved and ended and of agent tools used. The log holds no names, titles or messages. Sadhan's normal workspace records and audit history, and your assistant provider's conversation
 storage, have their own retention rules. Operator backups may also retain encrypted records.</p>
 <h2>Your controls</h2><p>Review the client callback and requested permissions before approving. You can
 cancel, choose a different space by reconnecting, disconnect in your assistant, or revoke the

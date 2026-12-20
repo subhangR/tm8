@@ -19,7 +19,7 @@ test('OAuth state survives restart and stores neither opaque IDs nor upstream cr
   }
   store = new Store(path, key); t.after(() => store.close());
   assert.equal((await store.get<{ upstream: string }>('AccessToken', 'synthetic-opaque-token-id'))?.upstream, 'synthetic-private-upstream-session');
-  store.revokeGrant('grant-one'); assert.equal(await store.get('AccessToken', 'synthetic-opaque-token-id'), undefined);
+  await store.revokeGrant('grant-one'); assert.equal(await store.get('AccessToken', 'synthetic-opaque-token-id'), undefined);
 });
 
 test('pending consent is consumed atomically, expiry is enforced, and used authorization codes stay marked', async t => {
@@ -31,4 +31,16 @@ test('pending consent is consumed atomically, expiry is enforced, and used autho
   await store.put('AuthorizationCode', 'code', { grantId: 'g' }, 600);
   store.consume('AuthorizationCode', 'code');
   assert.ok((await store.get('AuthorizationCode', 'code'))?.consumed);
+});
+
+test('a revoked or expired connection is reported once, after its records are gone', async t => {
+  const store = new Store(':memory:', randomBytes(32)); t.after(() => store.close());
+  const ended: unknown[] = [];
+  store.onEnded = async connection => { ended.push([connection.grantId, await store.get('Connection', String(connection.grantId))]); throw new Error('Sadhan is down'); };
+  for (const id of ['one', 'two']) { await store.put('Connection', id, { grantId: id }, 600); await store.put('AccessToken', `t-${id}`, { grantId: id }, 600); }
+  await store.revokeGrant('one'); await store.revokeGrant('one');
+  assert.deepEqual(ended, [['one', undefined]]);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3600 * 1000 });
+  await store.sweep(); await store.sweep();
+  assert.deepEqual(ended, [['one', undefined], ['two', undefined]]);
 });

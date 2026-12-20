@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { ApiError, type Api, type Connection } from './api.js';
+import { log } from './log.js';
 import { AGENTS, READ, WRITE } from './provider.js';
 
 /**
@@ -41,6 +42,8 @@ const RECONNECT: Record<string, string> = {
   [AGENTS]: 'This connection may not run agents. Reconnect Sadhan and tick "Let it run agents and chats".',
 };
 
+const FULL_ACCESS = 'This connection may not start agents with full access. Use access auto, or reconnect Sadhan and tick "Let agents work without asking".';
+
 export class Tools {
   constructor(private readonly server: McpServer, readonly api: Api, readonly connection: Connection, private readonly scopes: string[]) {}
   add<S extends z.ZodRawShape>(name: string, scope: string, title: string, description: string, shape: S,
@@ -52,6 +55,7 @@ export class Tools {
         if (!this.scopes.includes(scope)) return refuse(RECONNECT[scope] ?? 'Reconnect Sadhan.');
         await this.api.verify(this.connection);
         const value = await run(input as z.output<z.ZodObject<S>>);
+        if (scope === AGENTS) log('agent_tool_used', this.connection.grantId, { tool: name });
         return { content: [{ type: 'text' as const, text: JSON.stringify(value) }], structuredContent: value };
       } catch (error) {
         return refuse(error instanceof ApiError ? error.message : 'Sadhan returned an invalid or unavailable result. No success is confirmed.');
@@ -66,6 +70,14 @@ export class Tools {
     if (!kinds.includes(value.kind)) throw new ApiError(400, `This works on: ${kinds.join(', ')}. That item is a ${value.kind}.`);
     return value;
   }
+  /** Sadhan will not open an item in the trash, but a search for its exact id still says what it is. */
+  async trashed(id: string): Promise<Entity> {
+    const { page } = z.object({ page: z.object({ items: z.array(entity) }) }).parse(await this.send('POST', '/v2/collections/query', {
+      spaceId: this.connection.spaceId, kinds: [...READABLE], filters: { idIn: [id], deleted: 'include' }, limit: 1, sort: 'activityAt_desc' }));
+    const item = page.items.find(found => found.id === id && found.spaceId === this.connection.spaceId);
+    if (!item) throw new ApiError(404, 'outside_connected_space');
+    return item;
+  }
   async current(id: string, expected: number, kinds?: readonly string[]): Promise<Entity> {
     const value = await this.read(id, kinds);
     if (value.version !== expected) throw new ApiError(409, 'version_conflict');
@@ -74,6 +86,16 @@ export class Tools {
   /** Text that agents follow is changed only with the agents permission, whichever tool asks. */
   requireAgents(kind: string): void {
     if (AGENT_KINDS.includes(kind) && !this.scopes.includes(AGENTS)) throw new ApiError(400, RECONNECT[AGENTS]!);
+  }
+  /** Full access is the person's choice on the connect page, never the assistant's. Checked before anything is sent. */
+  requireFullAccess(mode: unknown): void {
+    if (mode === 'fullAccess' && this.connection.fullAccess !== true) throw new ApiError(400, FULL_ACCESS);
+  }
+  /** A loop may have been given full access in Sadhan; running or changing it uses that access. */
+  async loop(id: string, expected?: number): Promise<Entity> {
+    const item = expected === undefined ? await this.read(id, ['loop']) : await this.current(id, expected, ['loop']);
+    this.requireFullAccess((item.content?.config as Record<string, unknown> | undefined)?.accessMode);
+    return item;
   }
   /** The connected person's member id in this space. */
   async me(): Promise<string> {
@@ -106,7 +128,7 @@ const withIds = (items: z.output<typeof criteria> | undefined) => items?.map(ite
 const modelText = z.string().min(1).max(120);
 /** How freely an agent may act. What it can reach is still decided by the person's own tm8 and GitHub access. */
 export const access = z.enum(['plan', 'safe', 'acceptEdits', 'auto', 'fullAccess']).default('auto')
-  .describe('plan only plans; safe asks before acting; auto runs what it judges safe; fullAccess never asks, so it can commit, open or merge pull requests and deploy wherever the person has access. Use fullAccess only when the user asked for that kind of work.');
+  .describe('plan only plans; safe asks before acting; auto runs what it judges safe; fullAccess never asks, so it can commit, open or merge pull requests and deploy wherever the person has access. Use fullAccess only when the user asked for that kind of work; the connection must also allow it.');
 const effort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional();
 
 export function addEntityTools(t: Tools): void {
@@ -203,7 +225,10 @@ export function addEntityTools(t: Tools): void {
       return { deleted: { id: item.id, kind: item.kind, title: item.title }, receipt: await t.send('DELETE', `/v2/entities/${input.id}`, { clientMutationId: input.mutationId }) };
     });
   t.add('sadhan_restore_item', WRITE, 'Restore a deleted item', 'Bring back an item that was deleted.', { id: uuid, mutationId },
-    async input => ({ receipt: await t.send('POST', `/v2/entities/${input.id}/restore`, { clientMutationId: input.mutationId }) }));
+    async input => {
+      t.requireAgents((await t.trashed(input.id)).kind); // the same rule as deleting it
+      return { receipt: await t.send('POST', `/v2/entities/${input.id}/restore`, { clientMutationId: input.mutationId }) };
+    });
 
   // ---- agents: anything that runs an agent or changes what agents are told to do
   t.add('sadhan_create_teammate', AGENTS, 'Create an AI teammate', 'Create an AI teammate with a role and instructions. Creating one does not run it.',
@@ -229,6 +254,7 @@ export function addEntityTools(t: Tools): void {
     { teammateId: uuid, taskId: uuid.optional(), newTaskTitle: z.string().trim().min(1).max(200).optional(), instructions: text(20000).optional(), projectId: uuid.optional().describe('From sadhan_list_projects. Omit to work in an empty folder.'),
       model: modelText.optional(), effort, access, mutationId },
     async input => {
+      t.requireFullAccess(input.access);
       await t.read(input.teammateId, ['team_member']);
       if (!input.taskId === !input.newTaskTitle) throw new ApiError(400, 'Give a taskId or a newTaskTitle, not both.');
       if (input.taskId) await t.read(input.taskId, ['task']);

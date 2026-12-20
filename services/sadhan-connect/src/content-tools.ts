@@ -111,22 +111,25 @@ export function addContentTools(t: Tools): void {
     { title, teammateId: uuid, schedule: z.string().trim().min(1).max(200).describe('Cron, for example 0 9 * * 1-5 for weekdays at 9.'), timezone: z.string().min(1).max(64).default('UTC').describe('For example Asia/Kolkata.'),
       instructions: z.string().trim().min(1).max(20000), aboutId: uuid.optional().describe('An item the loop works on.'), projectId: uuid.optional(), access, enabled: z.boolean().default(false), mutationId },
     async input => {
+      t.requireFullAccess(input.access);
       await t.read(input.teammateId, ['team_member']); if (input.aboutId) await t.read(input.aboutId);
       return { receipt: await t.send('POST', `/v2/spaces/${space}/loops`, { enabled: input.enabled, clientMutationId: input.mutationId, definition: withoutUndefined({ title: input.title, schedule: input.schedule, timezone: input.timezone, action: 'spawn',
         teamMemberId: input.teammateId, subjectId: input.aboutId, prompt: input.instructions, config: { accessMode: input.access, ...(input.projectId ? { projectId: input.projectId } : {}) } }) }) };
     });
   t.add('sadhan_update_loop', AGENTS, 'Edit a loop', 'Edit the title, schedule, instructions or teammate of a loop.', { id: uuid, expectedVersion: version, title: title.optional(), schedule: z.string().trim().min(1).max(200).optional(), timezone: z.string().min(1).max(64).optional(), instructions: z.string().trim().min(1).max(20000).optional(), teammateId: uuid.optional(), mutationId },
     async input => {
-      await t.current(input.id, input.expectedVersion, ['loop']); if (input.teammateId) await t.read(input.teammateId, ['team_member']);
+      await t.loop(input.id, input.expectedVersion); if (input.teammateId) await t.read(input.teammateId, ['team_member']);
       const definition = withoutUndefined({ title: input.title, schedule: input.schedule, timezone: input.timezone, prompt: input.instructions, teamMemberId: input.teammateId });
       if (!Object.keys(definition).length) throw new ApiError(400, 'Nothing to change: give at least one field.');
       return { receipt: await t.send('PATCH', `/v2/loops/${input.id}`, { expectedVersion: input.expectedVersion, definition, clientMutationId: input.mutationId }) };
     });
   t.add('sadhan_set_loop_enabled', AGENTS, 'Switch a loop on or off', 'Switch a loop on or off.', { id: uuid, expectedVersion: version, enabled: z.boolean(), mutationId },
-    async input => { await t.current(input.id, input.expectedVersion, ['loop']);
+    async input => {
+      // Switching a loop off is always allowed.
+      if (input.enabled) await t.loop(input.id, input.expectedVersion); else await t.current(input.id, input.expectedVersion, ['loop']);
       return { receipt: await t.send('POST', `/v2/loops/${input.id}/${input.enabled ? 'enable' : 'disable'}`, { expectedVersion: input.expectedVersion, clientMutationId: input.mutationId }) }; });
   t.add('sadhan_run_loop', AGENTS, 'Run a loop now', 'Run a loop once now. This starts an agent.', { id: uuid, mutationId },
-    async input => { await t.read(input.id, ['loop']); return { receipt: await t.send('POST', `/v2/loops/${input.id}/run`, { clientMutationId: input.mutationId }) }; });
+    async input => { await t.loop(input.id); return { receipt: await t.send('POST', `/v2/loops/${input.id}/run`, { clientMutationId: input.mutationId }) }; });
   t.add('sadhan_list_project_folders', AGENTS, 'List project folders', 'List the server folders where a project may be added.', { path: z.string().min(1).max(1000).optional() },
     async input => ({ folders: await t.get(`/v2/project-directories${input.path ? `?path=${encodeURIComponent(input.path)}` : ''}`) }));
   t.add('sadhan_add_github_project', AGENTS, 'Add a project from GitHub', 'Copy a GitHub repository to the Sadhan server and add it to the space as a project. It runs in the background; sadhan_list_projects shows it when it is ready.',

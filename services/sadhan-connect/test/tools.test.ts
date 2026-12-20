@@ -5,9 +5,9 @@ import { Api } from '../src/api.js';
 import { createTools } from '../src/tools.js';
 import { fixture, ENTITY, SPACE, IDENTITY } from './fixture.js';
 
-async function connected(f: Awaited<ReturnType<typeof fixture>>, scopes: string[]) {
+async function connected(f: Awaited<ReturnType<typeof fixture>>, scopes: string[], fullAccess?: boolean) {
   const server = createTools(f.api, { token: 'tm8s_fixture_pin', spaceId: SPACE, identityId: IDENTITY,
-    spaceName: 'Fixture team', clientId: 'fixture', expiresAt: new Date(Date.now() + 600000).toISOString() }, scopes);
+    spaceName: 'Fixture team', clientId: 'fixture', expiresAt: new Date(Date.now() + 600000).toISOString(), fullAccess }, scopes);
   const client = new Client({ name: 'fixture', version: '1' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -68,20 +68,57 @@ test('every agent tool needs the agents permission, and no tool reaches credenti
   assert.equal(f.calls.length, before, 'a refused tool never reaches Sadhan'); assert.equal(f.state.writeCount, 0);
 });
 
-test('a session gets the access the user asked for, and auto when they did not say', async t => {
-  const sent: any[] = [];
+test('a session gets full access only when the connection allows it, and auto when the user did not say', async t => {
+  const sent: any[] = []; let kind = 'team_member'; let config: unknown;
   const api = new Api('https://tm8.test', async (input, init) => {
     const path = new URL(String(input)).pathname; const ok = (data: unknown) => Response.json({ data });
     if (path === '/v2/auth/session') return ok({ authKind: 'bearer', account: { identityId: IDENTITY, username: 'fixture' },
       session: { sessionId: ENTITY, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 600000).toISOString() } });
     if (path === '/v2/execution/spawn') { sent.push(JSON.parse(String(init?.body))); return ok({ started: true }); }
-    return ok({ id: ENTITY, spaceId: SPACE, kind: 'team_member', title: 'Helper', version: 1 });
+    if (init?.method !== 'GET') { sent.push({ path, ...JSON.parse(String(init?.body)) }); return ok({}); }
+    return ok({ id: ENTITY, spaceId: SPACE, kind, title: 'Helper', version: 1, content: { kind, config } });
   });
-  const c = await connected({ api } as any, ['sadhan:read', 'sadhan:agents']); t.after(c.close);
+  const c = await connected({ api } as any, ['sadhan:read', 'sadhan:agents'], true); t.after(c.close);
   const start = (more: object) => c.client.callTool({ name: 'sadhan_start_session', arguments: { teammateId: ENTITY, newTaskTitle: 'Ship it',
     instructions: 'Commit, open a PR, merge it and deploy.', mutationId: ENTITY, ...more } });
   assert.equal((await start({ access: 'fullAccess', projectId: ENTITY })).isError, undefined);
   assert.equal(sent[0].accessMode, 'fullAccess'); assert.equal(sent[0].promptExtra, 'Commit, open a PR, merge it and deploy.');
   assert.equal(sent[0].projectId, ENTITY);
   await start({}); assert.equal(sent[1].accessMode, 'auto');
+
+  const limited = await connected({ api } as any, ['sadhan:read', 'sadhan:write', 'sadhan:agents']); t.after(limited.close);
+  const call = (name: string, args: object) => limited.client.callTool({ name, arguments: { mutationId: ENTITY, ...args } });
+  const refused = async (name: string, args: object) => { const before = sent.length; const result = await call(name, args);
+    assert.equal(result.isError, true, name); assert.match((result.content as any)[0].text, /full access/, name); assert.equal(sent.length, before, name); };
+  await refused('sadhan_start_session', { teammateId: ENTITY, newTaskTitle: 'Ship it', access: 'fullAccess' });
+  await refused('sadhan_create_loop', { title: 'Nightly', teammateId: ENTITY, schedule: '0 1 * * *', instructions: 'x', access: 'fullAccess' });
+  // A loop that was given full access in Sadhan may be switched off, not run or changed.
+  kind = 'loop'; config = { accessMode: 'fullAccess' };
+  await refused('sadhan_run_loop', { id: ENTITY });
+  await refused('sadhan_update_loop', { id: ENTITY, expectedVersion: 1, instructions: 'x' });
+  await refused('sadhan_set_loop_enabled', { id: ENTITY, expectedVersion: 1, enabled: true });
+  assert.equal((await call('sadhan_set_loop_enabled', { id: ENTITY, expectedVersion: 1, enabled: false })).isError, undefined);
+  config = { accessMode: 'auto' };
+  assert.equal((await call('sadhan_run_loop', { id: ENTITY })).isError, undefined);
+});
+
+test('restoring an item needs the same permission as deleting it', async t => {
+  const sent: string[] = []; let kind = 'skill'; let spaceId = SPACE;
+  const api = new Api('https://tm8.test', async (input, init) => {
+    const path = new URL(String(input)).pathname; const ok = (data: unknown) => Response.json({ data });
+    if (path === '/v2/auth/session') return ok({ authKind: 'bearer', account: { identityId: IDENTITY, username: 'fixture' },
+      session: { sessionId: ENTITY, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 600000).toISOString() } });
+    if (path === '/v2/collections/query') {
+      assert.deepEqual(JSON.parse(String(init?.body)).filters, { idIn: [ENTITY], deleted: 'include' });
+      return ok({ page: { items: [{ id: ENTITY, spaceId, kind, title: 'Trashed', version: 2 }] } });
+    }
+    if (path === `/v2/entities/${ENTITY}`) return Response.json({ error: { code: 'not_found' } }, { status: 404 }); // as tm8 answers for the trash
+    if (init?.method === 'POST') sent.push(path);
+    return ok({ id: SPACE, name: 'Fixture team' });
+  });
+  const c = await connected({ api } as any, ['sadhan:read', 'sadhan:write']); t.after(c.close);
+  const restore = () => c.client.callTool({ name: 'sadhan_restore_item', arguments: { id: ENTITY, mutationId: ENTITY } });
+  assert.equal((await restore()).isError, true); assert.deepEqual(sent, []);
+  kind = 'doc'; spaceId = IDENTITY.slice(3); assert.equal((await restore()).isError, true); assert.deepEqual(sent, []);
+  spaceId = SPACE; assert.equal((await restore()).isError, undefined); assert.equal(sent.length, 1);
 });
