@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import * as z from 'zod';
-import { ApiError } from './api.js';
+import { ApiError, sentence } from './api.js';
 import { entity, type Entity, type Tools } from './entity-tools.js';
 import { EFFORTS } from './models.js';
 
@@ -37,19 +37,22 @@ export async function defaultTeammate(t: Tools): Promise<Entity> {
 }
 
 /** What to tell the assistant when a launch was refused, or when nobody can say whether it was. */
-export function launchError(error: unknown, saved = ''): ApiError {
+/** `sent` is false while nothing has been asked to start yet, so a busy answer then is a plain failure. */
+export function launchError(error: unknown, taskId?: string, sent = true): ApiError {
+  const saved = taskId ? ` The task is saved as ${taskId}.` : '';
   if (error instanceof ApiError && error.status < 500) {
     const reason = error.reason ?? error.message;
-    return new ApiError(400, `It did not start: ${reason.replace(/\.?$/, '.')}${saved}`);
+    return new ApiError(400, `It did not start: ${reason.replace(/\.?$/, '.')}${saved}${taskId ? ' To try again, pass that taskId and a new mutationId.' : ''}`);
   }
-  return new ApiError(400, `Sadhan was too busy to answer, so it may or may not have started. List agent sessions before trying again.${saved}`);
+  if (!sent) return new ApiError(400, `It did not start: Sadhan was too busy to answer.${saved}${taskId ? ' To try again, pass that taskId.' : ''}`);
+  return new ApiError(400, `Sadhan was too busy to answer, so it may or may not have started. List agent sessions first.${saved} If you do try again, pass ${taskId ? 'that taskId and ' : ''}the same mutationId, so it cannot start twice.`);
 }
 
 /** Sadhan says "started" before the agent has booted, so wait until it is really running, or has failed and said why. */
-export async function settled(t: Tools, sessionId: string, waitMs = 20000, everyMs = 700): Promise<{ status: string; reason?: string }> {
+export async function settled(t: Tools, sessionId: string, waitMs = 12000, everyMs = 700): Promise<{ status: string; reason?: string }> {
   for (const end = Date.now() + waitMs; Date.now() < end; await new Promise(resolve => setTimeout(resolve, everyMs))) {
     const state = await t.read(sessionId, ['work_session']).then(item => item.state, () => undefined);
-    if (state?.status === 'failed' || state?.bootPhase === 'failed') return { status: 'failed', reason: typeof state.endedReason === 'string' ? state.endedReason : undefined };
+    if (state?.status === 'failed' || state?.bootPhase === 'failed') return { status: 'failed', reason: sentence(state.endedReason) };
     if (state?.bootPhase === 'live' || ['running', 'idle', 'exited'].includes(String(state?.status))) return { status: String(state!.status) };
   }
   return { status: 'starting' };

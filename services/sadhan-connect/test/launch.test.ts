@@ -84,13 +84,15 @@ test('Jev chooses what was left open, is not asked when a teammate is named, and
 });
 
 test('a launch that dies while booting is a failure with its reason, and the task is kept', async t => {
-  const s = await server({ jev, session: { status: 'failed', bootPhase: 'failed', endedReason: 'Failed to launch: Connect your own Grok key.' } }); t.after(s.close);
+  const s = await server({ jev, session: { status: 'failed', bootPhase: 'failed', endedReason: 'Failed to launch: Connect your own Grok key. Bearer abc.def /home/tm8/x/y 0123456789abcdef0123456789abcdef' } }); t.after(s.close);
   const { error } = await s.start({ model: 'grok-4.6', instructions: 'x' });
-  assert.match(error!, /did not start: Failed to launch: Connect your own Grok key\. The task is saved/); assert.match(error!, new RegExp(TASK));
+  assert.match(error!, /did not start: Failed to launch: Connect your own Grok key\. Bearer \(hidden\) \(path\) \(hidden\)\. The task is saved/); assert.match(error!, new RegExp(TASK));
   const refused = await server({ jev, spawn: () => Response.json({ error: { code: 'invalid_input', message: 'No folder /home/tm8/secret/x for xai-abcdefghijklmnop' } }, { status: 400 }) }); t.after(refused.close);
   assert.match((await refused.start({ instructions: 'x' })).error!, /No folder \(path\) for \(hidden\)/);
   const busy = await server({ jev, spawn: () => Response.json({ error: {} }, { status: 503 }) }); t.after(busy.close);
-  assert.match((await busy.start({ instructions: 'x' })).error!, /may or may not have started/);
+  assert.match((await busy.start({ instructions: 'x' })).error!, /may or may not have started.*the same mutationId/);
+  const gone = await server({ jev, session: { status: 'exited' } }); t.after(gone.close);
+  assert.match((await gone.start({ instructions: 'x' })).value.notes.join(' '), /already ended/);
 });
 
 test('plan mode on Grok says what it cannot do, and one busy read is tried again', async t => {

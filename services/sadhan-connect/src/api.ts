@@ -12,8 +12,9 @@ const spaceSchema = z.object({ id: z.string().uuid(), name: z.string(),
   description: z.string().nullish(), memberCount: z.number().nullish() });
 /** Starting an agent is refused for reasons the person can fix, such as a missing key, so these refusals keep the server's sentence. */
 const LAUNCH_PATHS = ['/v2/execution/spawn', '/v2/chats'];
-const sentence = (value: unknown) => typeof value !== 'string' ? undefined : value.replace(/(^|[\s'"(])\/[\w.@-]+(\/[\w.@-]+)+/g, '$1(path)')
-  .replace(/\b(sk-|xai-|gsk_|gh[pousr]_|github_pat_|tm8[a-z]_)[\w-]{8,}/g, '(hidden)').replace(/\s+/g, ' ').trim().slice(0, 300) || undefined;
+/** One short line of server text, without folders or anything shaped like a key. */
+export const sentence = (value: unknown) => typeof value !== 'string' ? undefined : value.replace(/(^|[\s'"(])\/[\w.@-]+(\/[\w.@-]+)+/g, '$1(path)')
+  .replace(/\b(sk-|xai-|gsk_|gh[pousr]_|github_pat_|tm8[a-z]_|AKIA|AIza)[\w-]{8,}/g, '(hidden)').replace(/\b(bearer\s+)\S+/gi, '$1(hidden)').replace(/\b(?=[\w.+=-]*\d)(?=[\w.+=-]*[a-z])(?![0-9a-f]{8}-[0-9a-f]{4}-)[\w.+=-]{32,}/gi, '(hidden)').replace(/\s+/g, ' ').trim().slice(0, 300) || undefined;
 const PASSWORD_REASONS = ['space_password_required', 'space_password_rejected'] as const;
 export type Connection = { token: string; identityId: string; spaceId: string; spaceName: string;
   clientId: string; expiresAt: string; grantId?: string;
