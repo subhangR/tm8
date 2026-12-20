@@ -141,7 +141,7 @@ export function addInteractions(app: Express, provider: Provider, store: Store, 
         <div class="access"><strong>It will be able to</strong><ul><li>Read everything you can see in this space, including chats and agent sessions</li>${scopes.includes(WRITE) ? '<li>Create, edit, move and delete tasks, documents, memories, forms, files and other items, and post comments</li>' : ''}</ul>
         ${scopes.includes(AGENTS) ? `<label class="space"><input type="checkbox" name="agents" value="on"${config.agentsByDefault ? ' checked' : ''}><span><strong>Let it run agents and chats</strong>
         <small>Start and message AI teammates, run them on a schedule, and edit teammates and skills. Agents run on the Sadhan server and use your AI account. When asked, they can commit, merge and deploy wherever you have access. Untick this to keep it off.</small></span></label>` : ''}
-        <small>Never account settings, credentials, member roles or WhatsApp settings.</small></div>
+        <small>Never account settings, credentials or WhatsApp settings. It can see member roles but not change them.</small></div>
         <button ${spaces.items.length ? '' : 'disabled'}>Allow connection</button></form>${cancel}
         ${callback}<small>Disconnect any time in your assistant, or revoke “Sadhan assistant connection” in Sadhan’s session settings.</small></footer>`);
     } catch (error) { failure(res, error); }
