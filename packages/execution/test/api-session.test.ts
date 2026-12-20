@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { builtinTools, keyVarFor, PromptReader, toolEnv } from '../src/runtime/api-session.js';
+import { builtinTools, keyVarFor, PromptReader, secretMask, toolEnv } from '../src/runtime/api-session.js';
 import { buildAgentCommand, directApiSessionProvider, supportsPositionalPrompt, withAgentPrompt, type ResolvedLaunchConfig } from '../src/spawn/manifest.js';
 
 let dir: string;
@@ -65,6 +65,22 @@ describe('the session environment', () => {
     expect(keyVarFor('moonshot')).toBe('ANTHROPIC_AUTH_TOKEN');
     const env = toolEnv({ PATH: '/bin', XAI_API_KEY: 'k', ANTHROPIC_AUTH_TOKEN: 'k', ANTHROPIC_BASE_URL: 'u', OPENAI_API_KEY: 'k', TM8_AGENT_TOKEN: 't' });
     expect(Object.keys(env).sort()).toEqual(['PATH', 'TM8_AGENT_TOKEN']);
+  });
+});
+
+describe('credentials in tool output', () => {
+  it('masks the session keys and dotenv secrets in files, searches and commands, and leaves code alone', async () => {
+    const key = 'provider-key-1234567890', token = 'agent.token/with+odd=chars';
+    const { run } = builtinTools(dir, 'auto', { PATH: process.env.PATH, TM8_AGENT_TOKEN: token }, secretMask({ XAI_API_KEY: key, TM8_AGENT_TOKEN: token }));
+    const code = 'const KEY=process.env.XAI_API_KEY; // TOKEN=short';
+    await writeFile(join(dir, 'environ'), `HOME=/x\0XAI_API_KEY=${key}\0TM8_AGENT_TOKEN=${token}\0`);
+    await writeFile(join(dir, '.env'), `OTHER_API_KEY=abcdefghij0123456789\nMODE=fast\n${code}\n`);
+    const outputs = [await run('read_file', { path: 'environ' }, signal), await run('read_file', { path: '.env' }, signal),
+      await run('search', { pattern: 'OTHER' }, signal), await run('shell', { command: 'echo $TM8_AGENT_TOKEN; cat .env' }, signal)].map(result => result!.text);
+    for (const secret of [key, token, 'abcdefghij0123456789']) expect(outputs.join('\n')).not.toContain(secret);
+    expect(outputs[0]).toContain('XAI_API_KEY=[credential-redacted]');
+    expect(outputs[1]).toContain('MODE=fast');
+    expect(outputs[1]).toContain(code);
   });
 });
 

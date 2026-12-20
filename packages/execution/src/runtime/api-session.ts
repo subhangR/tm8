@@ -16,6 +16,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { redactSecretTokens, REDACTION_MARKER } from '../spawn/secret-redaction.js';
 import { sessionMcpServers, type SessionMcpCommands } from '../spawn/session-mcp.js';
 import { apiKeyBackendKeyVar } from '../credentials/api-key-credentials.js';
 import { McpStdioClient } from './mcp-stdio-client.js';
@@ -47,6 +48,24 @@ export function toolEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !PROVIDER_ENV.test(name)));
 }
 
+const SECRET_NAME = /(?:KEY|TOKEN|SECRET|PASSWORD)$/;
+/** `NAME_KEY=value`, as a dotenv file or a process environment writes it. Code such as `KEY=process.env.X` does not match. */
+const SECRET_ASSIGNMENT = /\b([A-Z][A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD)=["']?)[A-Za-z0-9_+/=-]{16,}/g;
+
+/**
+ * Everything a tool returns is sent to the model's provider and kept in the
+ * transcript, so credentials are masked first: this session's own by value,
+ * and others by shape. It stops a key leaving by accident (a Grok session
+ * looking for the CLI read `/proc/self/environ`, which still holds what
+ * `toolEnv` removes). It is not a sandbox: a shell can re-encode what it reads.
+ */
+export function secretMask(...envs: NodeJS.ProcessEnv[]): (text: string) => string {
+  const values = [...new Set(envs.flatMap(env => Object.entries(env).flatMap(([name, value]) =>
+    SECRET_NAME.test(name) && value && value.length >= 12 ? [value] : [])))].sort((a, b) => b.length - a.length);
+  return text => redactSecretTokens(values.reduce((out, value) => out.split(value).join(REDACTION_MARKER), text))
+    .replace(SECRET_ASSIGNMENT, `$1${REDACTION_MARKER}`);
+}
+
 function cap(text: string): string {
   return text.length <= OUTPUT_CAP ? text : `${text.slice(0, OUTPUT_CAP)}\n… [${text.length - OUTPUT_CAP} more characters cut]`;
 }
@@ -57,7 +76,7 @@ const str = (value: unknown, name: string): string => {
 };
 
 /** Built-in tools for a session's checkout. Exported for tests. */
-export function builtinTools(cwd: string, access: ApiSessionAccess, env: NodeJS.ProcessEnv): {
+export function builtinTools(cwd: string, access: ApiSessionAccess, env: NodeJS.ProcessEnv, mask = secretMask(env)): {
   tools: DirectApiTool[];
   run: (name: string, args: Record<string, unknown>, signal: AbortSignal) => Promise<{ text: string; isError: boolean }> | null;
 } {
@@ -144,8 +163,8 @@ export function builtinTools(cwd: string, access: ApiSessionAccess, env: NodeJS.
     };
     const handler = handlers[name];
     if (!handler || !tools.some(tool => tool.name === name)) return null;
-    return handler().then(text => ({ text: cap(text), isError: false }),
-      (error: unknown) => ({ text: error instanceof Error ? error.message : String(error), isError: true }));
+    return handler().then(text => ({ text: cap(mask(text)), isError: false }),
+      (error: unknown) => ({ text: mask(error instanceof Error ? error.message : String(error)), isError: true }));
   };
   return { tools, run };
 }
@@ -197,6 +216,7 @@ export async function runApiSession(options: ApiSessionOptions, system: string, 
   if (!apiKey) throw new Error(`Connect your own ${DIRECT_API_PROVIDERS[options.provider].label} key in Settings → Agent logins.`);
   const transcript = new ApiSessionTranscript(process.env[API_SESSION_TRANSCRIPT_ENV], process.env.TM8_SESSION_ID ?? null);
   const env = toolEnv(process.env);
+  const mask = secretMask({ ...process.env });
   for (const name of Object.keys(process.env)) if (PROVIDER_ENV.test(name)) delete process.env[name];
   const cwd = process.cwd();
   const out = (text: string) => process.stdout.write(text);
@@ -220,7 +240,7 @@ export async function runApiSession(options: ApiSessionOptions, system: string, 
       out(`(the ${descriptor.name} tool server could not start; continuing without it)\n`);
     }
   }
-  const builtin = builtinTools(cwd, options.access, env);
+  const builtin = builtinTools(cwd, options.access, env, mask);
   tools.push(...builtin.tools);
 
   let thinking = false;
