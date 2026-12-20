@@ -90,6 +90,13 @@ const SUMMARY_WORD = 8;
 const NOTE_WORD = 4;
 /** Internal and reserved rows stay discoverable but must never be the answer. */
 const UNINVOCABLE_FACTOR = 0.25;
+/**
+ * A public operation with NO cli command cannot be typed either, only read about. It stays
+ * findable, but no longer outranks the command that answers the same words: scored equally,
+ * "session tree" led with `(execution.gitDiff)` and "who spawned me" with `(spaceLinks.setSpawn)`,
+ * so the first answer `tm8 help --query` gave was a line the caller could not run.
+ */
+const COMMANDLESS_FACTOR = 0.5;
 
 export interface Scored {
   row: OperationDiscovery;
@@ -109,6 +116,8 @@ export interface Searchable {
   summary: string;
   notes: readonly string[];
   exposure: OperationDiscovery['exposure'];
+  /** A public operation row with no cli command: readable, never typeable. */
+  commandless?: boolean;
 }
 
 function summaryWords(row: Searchable): Set<string> {
@@ -122,7 +131,11 @@ function noteWords(row: Searchable): Set<string> {
 }
 
 export function score(tokens: readonly string[], row: OperationDiscovery): Scored {
-  return { row, ...scoreText(tokens, row) };
+  const searchable: Searchable =
+    row.command === null
+      ? { intentTags: row.intentTags, summary: row.summary, notes: row.notes, exposure: row.exposure, commandless: true }
+      : row;
+  return { row, ...scoreText(tokens, searchable) };
 }
 
 export function scoreText(tokens: readonly string[], row: Searchable): { score: number; hits: string[] } {
@@ -157,6 +170,7 @@ export function scoreText(tokens: readonly string[], row: Searchable): { score: 
   }
 
   if (row.exposure === 'internal' || row.exposure === 'reserved') total *= UNINVOCABLE_FACTOR;
+  else if (row.commandless === true) total *= COMMANDLESS_FACTOR;
   return { score: total, hits };
 }
 
@@ -405,6 +419,38 @@ const LOOP_STEERING_WORDS = [
   'now', 'fire', 'trigger', 'again', 'once', 'immediately',
 ];
 
+/*
+ * THE AGENT GRAPH: who launched whom, which sessions are live, which tasks are open. Scored, these
+ * questions had no command to find ("list sessions" answered `auth sessions`, the login sessions;
+ * "who spawned me" a space-link policy operation), so an agent could not walk from its own session
+ * to its launcher, its workers or the task list. They are routed to the read commands that answer
+ * them. Every one of these routes is a READ or names a command the caller still has to fill in.
+ */
+/** Words that ask for lineage: who launched what. */
+const LINEAGE_WORDS = [
+  'tree', 'graph', 'lineage', 'hierarchy', 'ancestor', 'ancestors', 'descendant', 'descendants', 'child', 'children',
+  'parent', 'parents', 'launcher', 'launched', 'spawned', 'subagents', 'sub-agents', 'subsessions', 'sub-sessions',
+];
+/** Words that name a session or the agent in one. `spawned`/`launched` alone mean a session ("who spawned me"). */
+const SESSION_WORDS = [
+  'session', 'sessions', 'agent', 'agents', 'worker', 'workers', 'coordinator', 'subagents', 'sub-agents',
+  'subsessions', 'sub-sessions', 'launcher', 'launched', 'spawned',
+];
+/** Words that ask to see a set of things. Read from the query's WORDS: several are stopwords. */
+const LISTING_WORDS = ['list', 'lists', 'listing', 'show', 'see', 'view', 'find', 'which', 'what', 'all', 'every', 'enumerate', 'display', 'many', 'my', 'mine', 'open', 'ready', 'assigned', 'pending', 'todo', 'backlog', 'remaining', 'left'];
+/** A session's process or work state, as a caller says it. */
+const LIVENESS_WORDS = ['running', 'live', 'alive', 'active', 'idle', 'exited', 'failed', 'spawning'];
+/** Anything that changes, starts or ends a session, or names another noun's sessions: never a listing. */
+const NOT_A_SESSION_READ = [
+  'spawn', 'launch', 'start', 'create', 'new', 'make', 'add', 'stop', 'terminate', 'kill', 'cancel', 'end', 'abort', 'delete',
+  'remove', 'auth', 'login', 'logout', 'token', 'tokens', 'revoke', 'device', 'devices', 'mcp', 'share', 'sharing',
+  'attach', 'resume', 'complete', 'finish', 'post', 'report', 'send', 'tell', 'notify', 'reply', 'respond', 'answer',
+  'message', 'prompt', 'browser', 'terminal', 'voice', 'loop', 'loops', 'chat', 'chats', 'tool', 'tools', 'container',
+  'containers', 'git', 'diff', 'commit', 'branch', 'worktree', 'space', 'spaces', 'task', 'tasks', 'story', 'stories',
+  'edge', 'edges', 'link', 'set', 'change', 'update', 'edit', 'move', 'skill', 'skills', 'profile', 'persona', 'personas',
+];
+const hasAny = (words: readonly string[], list: readonly string[]): boolean => words.some((w) => list.includes(w));
+
 export const INTENT_ROUTES: readonly IntentRoute[] = [
   {
     intent: 'tick acceptance criteria',
@@ -415,6 +461,23 @@ export const INTENT_ROUTES: readonly IntentRoute[] = [
         path: ['entity', 'update'],
         example:
           'tm8 entity update <task-id> --expect-version <n> --content \'{"acceptanceCriteria":[{"id":"c1","text":"<same text>","done":true}]}\'  (the array is REPLACED: resend every criterion with its text; ids and texts are in `tm8 entity context <task-id>`)',
+      },
+    ],
+  },
+  {
+    // A SESSION is completed by its own command; scored, "complete the session" answered
+    // `task complete` through the route below. A query that also names a task keeps that route.
+    intent: 'complete (close out) a session',
+    all: [['complete', 'completed', 'completing', 'finish', 'finished', 'done', 'closeout'], ['session', 'sessions']],
+    none: [
+      ...CRITERIA_WORDS, 'story', 'stories', 'chapter', 'task', 'tasks', 'loop', 'loops', 'post', 'report', 'send', 'share',
+      'tell', 'notify', 'message', 'reply', 'respond', 'answer', 'list', 'show', 'which', 'spawn', 'launch', 'start',
+    ],
+    candidates: [
+      {
+        path: ['session', 'complete'],
+        example:
+          'tm8 session complete --receipt <message-id>  (settles your session as completed; its process then closes on its own unless you pass --keep-process or sessions it launched are still live)',
       },
     ],
   },
@@ -467,6 +530,28 @@ export const INTENT_ROUTES: readonly IntentRoute[] = [
       ['result', 'results', 'outcome', 'milestone', 'blocker', 'blocked', 'progress', 'status', 'coordinator', 'lead', 'session', 'summary', 'finding', 'findings'],
     ],
     candidates: [{ path: ['message', 'send'], example: 'tm8 message send --to <anchor-or-session-id> "<body>"' }],
+  },
+  {
+    // Before `create a task`: that route reads "open" as its verb, so "what tasks are open" answered `task create`.
+    intent: 'list tasks',
+    all: [['tasks', 'subtasks', 'backlog', 'todo', 'todos']],
+    none: [
+      'create', 'new', 'add', 'make', 'file', 'complete', 'finish', 'tick', 'claim', 'pull', 'release', 'assign', 'delete',
+      'remove', 'archive', 'update', 'edit', 'change', 'set', 'move', 'transition', 'import', 'axis', 'axes', 'workflow',
+      'label', 'labels', 'gate', 'gates', 'issue', 'issues', 'github', 'pr', 'commit', 'link', 'spawn', 'offer', 'post',
+      'report', 'send', 'tell', 'loop', 'loops', 'story', 'stories', 'export', 'search', ...CRITERIA_WORDS,
+    ],
+    // "open tasks" lists; "open a task" and "open tasks for each step" still file new ones (the route below).
+    when: (words) =>
+      hasAny(words, LISTING_WORDS.filter((w) => w !== 'open')) ||
+      (words.includes('open') && (words.length === 2 || hasAny(words, ['are', 'is', 'still']))),
+    candidates: [
+      {
+        path: ['task', 'list'],
+        example:
+          'tm8 task list --status open --status working  (--mine keeps the ones assigned to you, --ready the ones ready to pull, --subtree <entity-id> one branch)',
+      },
+    ],
   },
   {
     intent: 'create a task',
@@ -680,6 +765,80 @@ export const INTENT_ROUTES: readonly IntentRoute[] = [
     intent: "read a loop's runs",
     all: [['loop', 'loops'], ['runs', 'history', 'log', 'logs']],
     candidates: [{ path: ['loop', 'runs'], example: 'tm8 loop runs <id|title>' }],
+  },
+  {
+    intent: 'who launched what (the session tree)',
+    all: [LINEAGE_WORDS, SESSION_WORDS],
+    none: NOT_A_SESSION_READ,
+    candidates: [
+      {
+        path: ['session', 'tree'],
+        example:
+          'tm8 session tree [<session-or-chat-id>]  (who launched this session, and every session it launched; no id means your own session)',
+      },
+    ],
+  },
+  {
+    intent: 'list work sessions',
+    all: [['session', 'sessions', 'agent', 'agents', 'worker', 'workers', 'subagents', 'sub-agents']],
+    none: NOT_A_SESSION_READ,
+    // The plural with a listing word ("list sessions", "which workers"), or any of them with a
+    // liveness word ("running agents", "is my worker still alive"). Bare "agents" stays `teammate list`.
+    when: (words) =>
+      hasAny(words, LIVENESS_WORDS) ||
+      (hasAny(words, ['sessions', 'workers', 'subagents', 'sub-agents']) && hasAny(words, LISTING_WORDS)),
+    candidates: [
+      {
+        path: ['session', 'list'],
+        example:
+          'tm8 session list --status running --status idle  (work sessions in the Space; --mine keeps the ones your session launched, --launched-by <session-or-chat-id> another launcher\'s)',
+      },
+    ],
+  },
+  {
+    intent: 'pick a spawn mode',
+    all: [
+      ['mode', 'modes', 'coordinated', 'coordinated-worker', 'coordinated-coordinator'],
+      ['spawn', 'spawning', 'session', 'sessions', 'worker', 'workers', 'coordinator', 'coordinated', 'coordinated-worker', 'coordinated-coordinator', 'launch', 'agent', 'agents'],
+    ],
+    none: ['access', 'permission', 'permissions', 'drive', 'view', 'share', 'attach', 'workdir', 'node', 'credentials', 'plan'],
+    candidates: [
+      {
+        path: ['session', 'spawn'],
+        example:
+          'tm8 session spawn --teammate <team-member-id> --task <task-id> --mode coordinated-worker --context "<what to do and what to send back>"  (a plain `worker` does NOT report back; `tm8 help session spawn` explains all five modes)',
+      },
+    ],
+  },
+  {
+    intent: 'spawn a worker session',
+    all: [
+      ['spawn', 'spawning', 'launch', 'launching', 'delegate', 'delegating', 'start', 'starting'],
+      ['session', 'sessions', 'worker', 'workers', 'subagent', 'subagents', 'sub-agent', 'agent', 'agents', 'teammate', 'child'],
+    ],
+    none: [
+      'chat', 'chats', 'terminal', 'shell', 'auth', 'login', 'browser', 'mcp', 'loop', 'loops', 'tool', 'tools', 'voice',
+      'container', 'containers', 'policy', 'link', 'cross-space', 'prompt', 'manifest', 'told', 'stop', 'terminate', 'kill',
+      'cancel', 'who', 'which', 'list', 'model', 'models',
+    ],
+    candidates: [
+      {
+        path: ['session', 'spawn'],
+        example:
+          'tm8 session spawn --teammate <team-member-id> --task <task-id> --mode coordinated-worker --context "<what to do and what to send back>"  (omit --mode and a plain `worker` runs, which does NOT report back to you)',
+      },
+    ],
+  },
+  {
+    intent: 'read one task',
+    all: [['show', 'read', 'view', 'inspect', 'describe', 'details', 'detail', 'open'], ['task']],
+    none: ['tasks', 'create', 'new', 'update', 'edit', 'change', 'set', 'complete', 'tick', 'loop', 'loops', 'session', 'sessions', 'history', 'events', ...CRITERIA_WORDS],
+    candidates: [
+      {
+        path: ['task', 'show'],
+        example: 'tm8 task show <task-id>  (the bounded brief: status, criteria, parent, children, sessions; the same answer as `tm8 entity context <task-id>`)',
+      },
+    ],
   },
   {
     intent: 'list teammates',

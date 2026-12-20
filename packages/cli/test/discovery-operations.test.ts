@@ -403,7 +403,9 @@ describe('the CLI command projection', () => {
       'task import-issue',
       'task link-commit',
       'task link-pr',
+      'task list',
       'task release',
+      'task show',
       'task tick',
       'task transition',
     ]);

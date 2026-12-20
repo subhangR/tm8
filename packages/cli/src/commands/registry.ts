@@ -80,6 +80,7 @@ import { CONTAINER_COMMANDS } from './container.js';
 import { FORM_COMMANDS } from './form.js';
 import { LINK_COMMANDS } from './link.js';
 import { DISCOVERABILITY_COMMANDS } from './discoverability.js';
+import { GRAPH_VIEW_COMMANDS } from './graph-view.js';
 import { STYLE_COMMANDS } from './style.js';
 import { CREDENTIAL_COMMANDS } from './credential.js';
 
@@ -169,6 +170,7 @@ export const COMMANDS: CommandModule[] = [
   ...FORM_COMMANDS,
   ...LINK_COMMANDS,
   ...DISCOVERABILITY_COMMANDS,
+  ...GRAPH_VIEW_COMMANDS,
   ...STYLE_COMMANDS,
   ...CREDENTIAL_COMMANDS,
 ];

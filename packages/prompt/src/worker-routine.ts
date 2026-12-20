@@ -28,6 +28,12 @@ export interface WorkerRoutineStep {
   readonly name: string;
   readonly short: string;
   readonly rule: string;
+  /**
+   * What `tm8 help routine` prints INSTEAD of `rule`, for a step whose rule no longer matches the
+   * Server. `rule` is part of the v1 prompt, which stays byte-identical for manifests stamped "1"
+   * (prompt-v2.test.ts pins it), so a stale sentence there cannot be edited; help is not frozen.
+   */
+  readonly guide?: string;
 }
 
 export const WORKER_ROUTINE_STEPS: readonly WorkerRoutineStep[] = [
@@ -105,6 +111,17 @@ export const WORKER_ROUTINE_STEPS: readonly WorkerRoutineStep[] = [
       '`--receipt <message-id>`). Completing is a status marker, not an exit: you may ' +
       'still answer messages, and claiming a new task reopens the session. Never run ' +
       '`tm8 session terminate` on yourself; terminate is for operators.',
+    // The rule above says "not an exit". Since task 01a14b35 `execution.complete` CLOSES the process
+    // (execution-handlers.ts, closesOnCompletion), and `tm8 help session complete` says so: two help
+    // pages disagreed on whether a worker survives its own `session complete`.
+    guide:
+      'Run `tm8 session complete`. It refuses with `claims_open` while a claim is still ' +
+      '`working`, and takes your latest message on the anchor as the receipt (or pass ' +
+      '`--receipt <message-id>`). Your process then closes on its own, about a second after ' +
+      'the reply, so finish everything else first. It stays open only if you pass ' +
+      '`--keep-process`, or while sessions you launched are still live (it closes later). ' +
+      'Completed is a marker, not a lock: `tm8 session resume` or a new claim reopens the ' +
+      'session. Never run `tm8 session terminate` on yourself; terminate is for operators.',
   },
 ];
 

@@ -716,7 +716,8 @@ function refuseUnknownQueryValues(kinds: readonly string[], status: readonly str
     if (allowed.includes(value)) continue;
     throw new CliError(`--status ${value} is not a work status`, EXIT_USAGE, {
       hint: `--status filters the work status (${allowed.join('|')}), which only tasks carry; `
-        + 'a pull request\'s or session\'s own state is not a query filter: query the kind and read each row\'s state',
+        + 'a work session\'s process state and outcome are filtered by `tm8 session list --status <spawning|running|idle|exited|failed> --outcome <open|completed|stopped>`; '
+        + 'a pull request\'s own state is not a query filter: query the kind and read each row\'s state',
     });
   }
 }
