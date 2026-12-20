@@ -18,7 +18,7 @@ has its own password, you need that too. Your space administrator manages accoun
 <li>Save a memory that the staging server restarts at 2am.</li>
 <li>Start a session with the Reviewer teammate on that task.</li>
 <li>Launch a Grok 4.6 agent on extra-high effort to check the release notes.</li>
-<li>Use our release checklist skill on this draft.</li></ul>
+<li>Show me our release checklist skill.</li></ul>
 <h2>What it can do</h2>
 <p>You choose what to allow when you connect. Claude always works as you, in the one space you picked.</p>
 <h3>Read</h3><ul><li>Find and read tasks, documents, channels, memories, skills, teammates, chats, agent sessions, files' details and more</li>
