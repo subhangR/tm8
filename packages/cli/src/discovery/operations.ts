@@ -3077,8 +3077,12 @@ const ROWS: Record<OperationName, Row> = {
     authz: 'space',
     input: 'bound',
     side: 'execution',
-    tags: ['launch', 'start', 'agent', 'delegate', 'pty', 'terminal'],
+    tags: ['launch', 'start', 'agent', 'delegate', 'pty', 'terminal', 'spawn', 'worker', 'subagent', 'child', 'mode'],
     notes: [
+      '--mode says what the new session is: `worker` works its own tasks alone; `coordinator` splits work and delegates it; `coordinated-worker` is a worker that reports to the session that spawned it; `coordinated-coordinator` is a sub-coordinator that reports up and integrates its own workers; `dispatcher` picks a teammate for a request and spawns them, and does none of the work. Omit --mode and the teammate\'s stored mode applies, else `worker`',
+      'a plain `worker` does NOT report back: it has no coordinator and nothing waits on it. To get the result back in your session, spawn with `--mode coordinated-worker` (or `coordinated-coordinator`)',
+      'the coordinator of a coordinated-* session is the session you spawn FROM: its id (TM8_SESSION_ID) is sent as parentSessionId, and no flag sets it. Outside a tm8 session those two modes are refused (invalid_input, coordinator_session_required)',
+      'the session or chat you spawn from is recorded as the new session\'s launcher (the `launched_by` edge, never its parent); `tm8 session tree` shows who launched what, with each session\'s status',
       'provider, model and effort are PER-SPAWN choices, never a reason to create or edit a teammate: `--teammate <id> --model gemini-4-neon-medium --reasoning-effort high` runs that teammate\'s persona on Antigravity for this one session; the teammate\'s stored model and tool are untouched, and live sessions keep theirs',
       '--model takes a launch-catalog id or a short name that names exactly one (`neon`, `carbon`, `helium`); the model picks its tool, so --agent-tool is needed only for an id outside the catalog; `agy` is accepted for antigravity. A wrong id is refused before sending, with the valid ids',
       '--reasoning-effort is checked against the chosen model (Antigravity Carbon stops at high; GPT 6 Astra goes to ultra); without --model it applies to the teammate\'s own model',
@@ -3096,6 +3100,10 @@ const ROWS: Record<OperationName, Row> = {
       '`--launch-project` accepts the project entity id (`tm8 entity query --kind project`) or its folder/resource id; worktree mode requires it',
       'the server answers as soon as the launch is admitted (row written, slot counted, worktree reserved) and boots the session after; by default this command waits until it is running, printing each boot phase on stderr (admitted, lane, briefing, agent, live), and exits 6 with the reason if the boot fails — retry with a NEW --mutation-id, since the same one replays the failed launch',
       '`--no-wait` returns at admission with the session id and status `spawning`; follow the boot with `tm8 entity context <session-id>` (its bootPhase) or the space change feed',
+    ],
+    examples: [
+      'tm8 session spawn --teammate <team-member-id> --task <task-id> --mode coordinated-worker --context "<what to do and what to send back>"',
+      'tm8 session spawn --teammate <team-member-id> --task <task-id>',
     ],
   },
   'execution.terminal.start': {
@@ -3290,6 +3298,7 @@ const ROWS: Record<OperationName, Row> = {
     input: 'none',
     tags: ['manifest', 'prompt', 'spawn', 'config', 'teammate', 'debug', 'launch'],
     notes: [
+      'a READ, despite the name: nothing is launched. To START a session use `tm8 session spawn`; to see who launched a session use `tm8 session tree`',
       'the prompts are the BYTES that were sent to the agent, read back from storage — they are never recomposed from the manifest, so they cannot silently drift from what the agent actually received',
       'environment variable NAMES are recorded; VALUES are structurally absent and cannot be recovered here',
       'a session launched before prompt capture answers `prompts.unavailableReason: not_recorded` rather than an empty prompt',
@@ -5251,6 +5260,69 @@ const COMMAND_ALIASES = new Map<string, {
     ],
     examples: ['tm8 --space <alias> teammate list --limit <count>'],
   }],
+  // The agent graph (`commands/graph-view.ts`): sugar over collections.query,
+  // entities.get and entities.context. No catalog operation is added.
+  ['session list', {
+    path: ['session', 'list'],
+    syntax: 'tm8 session list [--space <space-id|link-alias>] [--status <spawning|running|idle|exited|failed>...] [--outcome <open|completed|stopped>...] [--launched-by <session-or-chat-id>...] [--mine] [--limit <count>] [--cursor <cursor>]',
+    summary: 'List work sessions with their process status, outcome, teammate and launcher — sugar over `tm8 entity query --kind work_session`',
+    tags: ['sessions', 'running', 'agents', 'workers', 'live', 'active', 'children'],
+    notes: [
+      'each line: <id>  <process> · <work>  <teammate> (<tool>)  <title>  launched-by <id>. The PROCESS is spawning|running|idle|exited|failed; the WORK is open|completed|stopped. They are separate facts: a completed session may still have a live process',
+      '--status filters the process, --outcome the work; `--status running --status idle` is every session with a process that is up',
+      '--launched-by <id> keeps the sessions that chat or session launched (the `launched_by` edge); --mine is that for the session you are in (TM8_SESSION_ID)',
+      'for the whole launch graph around one session, in one call: `tm8 session tree`',
+      'in a linked Space: `tm8 --space <alias> session list`',
+    ],
+    examples: [
+      'tm8 session list --status running --status idle --limit <count>',
+      'tm8 session list --launched-by <session-id>',
+    ],
+  }],
+  ['session tree', {
+    path: ['session', 'tree'],
+    syntax: 'tm8 session tree [<session-or-chat-id>] [--space <space-id|link-alias>] [--depth <1..6>]',
+    summary: 'Show who launched what: a session or chat, its launchers above it and every session it launched below it, each with status, teammate and tool',
+    tags: ['graph', 'lineage', 'launcher', 'launched', 'spawned', 'children', 'child', 'parent', 'ancestors', 'descendants', 'hierarchy', 'subagents', 'workers', 'agents'],
+    notes: [
+      'inside a tm8 session the id defaults to that session (TM8_SESSION_ID), so a bare `tm8 session tree` answers "who launched me, and what did I launch"',
+      'lineage is the `launched_by` edge, never parentId: a launched session has NO parent, so `tm8 entity children <session-id>` does not list the sessions it launched',
+      'each line: <id>  <process> · <work>  <teammate> (<tool>)  <title>. A session a person launched has no launcher line',
+      '--depth bounds the levels read below the focus (default 3); a cut tree says so and names the command that reads further',
+      'the tasks a session is on are in `tm8 entity context <session-id>` (its tasks section); a task\'s sessions are in `tm8 task show <task-id>`',
+    ],
+    examples: [
+      'tm8 session tree <session-id> --depth <1..6>',
+      'tm8 --space <alias> session tree <chat-id>',
+    ],
+  }],
+  ['task list', {
+    path: ['task', 'list'],
+    syntax: 'tm8 task list [--space <space-id|link-alias>] [--status <open|pulled|working|in_review|done|blocked|cancelled>...] [--assignee <actor-id>...] [--mine] [--ready] [--parent <task-id|none>] [--subtree <entity-id>] [--limit <count>] [--cursor <cursor>]',
+    summary: 'List tasks with their status — sugar over `tm8 entity query --kind task`',
+    tags: ['tasks', 'todo', 'backlog', 'assigned', 'mine', 'open', 'work'],
+    notes: [
+      'each line: <id>  <status>  <title>; --format json carries the whole row',
+      '--mine keeps the tasks assigned to the acting actor (`tm8 whoami` names it); --ready keeps the ones that can be pulled now',
+      '--parent <task-id> is the direct subtasks, --parent none the top level, --subtree <entity-id> everything under an entity',
+      'labels, title words and trees are on `tm8 entity query --kind task`, which takes every filter',
+    ],
+    examples: [
+      'tm8 task list --status working --status blocked --limit <count>',
+      'tm8 task list --mine --parent <task-id>',
+    ],
+  }],
+  ['task show', {
+    path: ['task', 'show'],
+    syntax: 'tm8 task show <task-id> [--sections <assignment|hierarchy|blockers|connections|messages|actions>[,...]] [--total-bytes <1024..32768>] [--section-bytes <512..8192>] [--cursor <c>] [--edge-type <type>]',
+    summary: 'Read one task with its status, acceptance criteria, subtasks, blockers, assignees and recent messages — alias of `tm8 entity context`',
+    tags: ['get', 'read', 'view', 'details', 'status', 'describe'],
+    notes: [
+      'sugar over entities.context; every `entity context` flag works unchanged, and the output is the same bounded snapshot',
+      'the unbounded record is `tm8 entity get <task-id> --full`',
+    ],
+    examples: ['tm8 task show <task-id> --sections <assignment|hierarchy|blockers|connections|messages|actions>'],
+  }],
   ['whoami', {
     path: ['whoami'],
     syntax: 'tm8 whoami',
@@ -5447,6 +5519,16 @@ COMMAND_ORDER.splice(taskTransitionIndex < 0 ? COMMAND_ORDER.length : taskTransi
 COMMAND_OPS.set('teammate list', ['collections.query']);
 const teammateIndex = COMMAND_ORDER.findIndex((k) => k.startsWith('teammate '));
 COMMAND_ORDER.splice(teammateIndex < 0 ? COMMAND_ORDER.length : teammateIndex, 0, 'teammate list');
+// The agent graph: reads only. `session tree` leads with the read that names
+// the focus; both session verbs open the noun, where a reader looks first.
+COMMAND_OPS.set('session list', ['collections.query']);
+COMMAND_OPS.set('session tree', ['entities.get', 'collections.query']);
+const sessionIndex = COMMAND_ORDER.findIndex((k) => k.startsWith('session '));
+COMMAND_ORDER.splice(sessionIndex < 0 ? COMMAND_ORDER.length : sessionIndex, 0, 'session list', 'session tree');
+COMMAND_OPS.set('task list', ['collections.query']);
+COMMAND_OPS.set('task show', ['entities.context']);
+const taskCreateIndex = COMMAND_ORDER.indexOf('task create');
+COMMAND_ORDER.splice(taskCreateIndex < 0 ? COMMAND_ORDER.length : taskCreateIndex, 0, 'task list', 'task show');
 COMMAND_OPS.set('whoami', ['identity.get']);
 const identityGetIndex = COMMAND_ORDER.indexOf('identity get');
 COMMAND_ORDER.splice(identityGetIndex < 0 ? COMMAND_ORDER.length : identityGetIndex + 1, 0, 'whoami');
@@ -5666,7 +5748,7 @@ const NOUN_SUMMARY: Record<string, string> = {
   space: 'Spaces — the authorization and event boundary, and their members, invites, axes, and menus',
   entity: 'Every entity kind: read, create, update, move, query, and relate',
   attention: 'Scored requests for human attention across every entity kind',
-  task: 'Task lifecycle: transition, complete, and link pull requests or commits',
+  task: 'Tasks: list them, show one, create, transition, complete, and link pull requests or commits',
   tracking: 'Refresh external pull-request and commit tracking state',
   edge: 'Typed relationships between entities, and the edge-type registry',
   'edge-type': 'The registered edge types and their endpoint rules',
@@ -5688,7 +5770,7 @@ const NOUN_SUMMARY: Record<string, string> = {
   action: 'What THIS actor may actually do on a target right now',
   event: 'Durable Space events, by poll or live stream',
   presence: 'Who is present on an entity',
-  session: 'Work sessions: inspect live PTYs, spawn, attach, terminate',
+  session: 'Work sessions: list them, see who launched what (tree), spawn, attach, complete, terminate',
   kind: 'The entity-kind registry, core and custom',
   handoff: 'Project a bounded entity snapshot into a work session',
   'interaction-profile': 'Interaction Profile lifecycle and defaults',
@@ -5702,6 +5784,14 @@ const NOUN_SUMMARY: Record<string, string> = {
   whoami: 'This process\'s session, Space, actor and access mode',
   style: 'UI styles: personal styles, push/pull to a Space, and the one you use',
   workspace: 'Drive your own live Workspace window: tabs, scope, layout, dialogs',
+  account: 'Node accounts, for a node admin (invoked as `node account`)',
+  credential: 'Agent-tool credentials: who they are shared with, and whether a Space is ready to spawn',
+  label: 'Labels on a Space: list, create, update, archive',
+  mcp: 'MCP servers a Space offers its agents: list, create, update, import, and credentials',
+  node: 'This tm8 node: its mode, metadata, accounts and path grants',
+  pr: 'Pull requests: merge one that a task tracks',
+  skill: 'Skills: create, edit, list, and equip a teammate with one',
+  worktree: 'Git worktrees of a session: status, stage, commit, merge, branch, stash',
 };
 
 /** Family nouns ∪ command nouns, sorted. Both resolve through `tm8 help <noun>`. */

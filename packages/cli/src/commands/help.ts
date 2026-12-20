@@ -73,10 +73,14 @@ function truncationLines(t: Truncation | undefined): string[] {
 function renderRoot(dto: RootHelp): string {
   const width = Math.max(...dto.nouns.map((n) => n.name.length));
   const optWidth = Math.max(...dto.globalOptions.map((o) => o.option.length));
+  const startWidth = Math.max(...dto.startHere.map((c) => c.command.length));
   return [
     'tm8 — the graph-native CLI for a tm8 Server',
     '',
     '  tm8 <noun> [<subnoun>] <verb> [arguments] [options]',
+    '',
+    'start here',
+    ...dto.startHere.map((c) => `  ${pad(c.command, startWidth)}  ${c.summary}`),
     '',
     'nouns',
     ...dto.nouns.map((n) => `  ${pad(n.name, width)}  ${n.summary}`),
@@ -92,26 +96,54 @@ function renderRoot(dto: RootHelp): string {
   ].join('\n');
 }
 
+/** Wrap comma-separated names to lines of at most `max` characters, each indented two spaces. */
+function wrapNames(names: readonly string[], max = 96): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const name of names) {
+    const next = line === '' ? name : `${line}, ${name}`;
+    if (next.length > max && line !== '') {
+      lines.push(`  ${line},`);
+      line = name;
+    } else {
+      line = next;
+    }
+  }
+  if (line !== '') lines.push(`  ${line}`);
+  return lines;
+}
+
 function renderNoun(dto: NounHelp): string {
   const width = Math.max(8, ...dto.commands.map((c) => c.command.length));
   const lines = [`${dto.noun} — ${dto.summary}`, ''];
   if (dto.commands.length > 0) {
-    lines.push('commands');
-    for (const c of dto.commands) {
-      lines.push(
-        `  ${pad(c.command, width)}  ${c.summary}`,
-        `  ${pad('', width)}  ${availabilityLabel(c.availability ?? dto.defaults.availability, null)}`,
-      );
-    }
+    /*
+     * Availability is stated ONCE when every command shares it, which is the usual case: static
+     * help has not asked the Server, so every row is `unknown`. Printed under each command it
+     * doubled the page and said nothing a reader could act on. A command whose availability
+     * DIFFERS from the page's keeps its own label, so "unknown" is still never shown as fine.
+     */
+    const labels = dto.commands.map((c) => availabilityLabel(c.availability ?? dto.defaults.availability, null));
+    const shared = labels.every((l) => l === labels[0]) ? labels[0] : undefined;
+    const common = shared ?? availabilityLabel(dto.defaults.availability, null);
+    lines.push(`commands  ${common}${common === '[availability unknown]' ? ': static help has not asked the Server; `tm8 action list --for <entity-id>` answers for one target' : ''}`);
+    dto.commands.forEach((c, i) => {
+      lines.push(`  ${pad(c.command, width)}  ${c.summary}`);
+      if (labels[i] !== common) lines.push(`  ${pad('', width)}  ${labels[i] as string}`);
+    });
   }
   if (dto.operationsWithoutCommand.length > 0) {
-    lines.push('', 'catalogued with NO cli command');
-    for (const o of dto.operationsWithoutCommand) {
-      lines.push(
-        `  ${o.operation}  (${o.exposure}${o.reason ? `: ${o.reason}` : ''})`,
-        o.publicComposite ? `    use instead: ${o.publicComposite}` : '    inspect: tm8 help --operation ' + o.operation,
-      );
-    }
+    /*
+     * Operations with no command cannot be typed. They stay NAMED (the DTO lists every one, with
+     * its reason), but two lines apiece buried the commands above them: `tm8 help session` spent
+     * more of the page on these than on what a caller can run. One with a public command to use
+     * instead keeps its own line, because that line is an answer.
+     */
+    const redirected = dto.operationsWithoutCommand.filter((o) => o.publicComposite);
+    const rest = dto.operationsWithoutCommand.filter((o) => !o.publicComposite);
+    lines.push('', `catalogued with NO cli command (${dto.operationsWithoutCommand.length}; read one: tm8 help --operation <name>)`);
+    for (const o of redirected) lines.push(`  ${o.operation}  use instead: ${o.publicComposite as string}`);
+    lines.push(...wrapNames(rest.map((o) => o.operation)));
   }
   for (const section of dto.guide ?? []) {
     lines.push('', section.title, ...section.lines.map((l) => `  ${l}`));
@@ -175,12 +207,16 @@ function renderSearch(dto: SearchHelp): string {
   const lines = [`matches for "${dto.query}"`, ''];
   for (const m of dto.matches) {
     lines.push(
-      `  ${m.command ?? `(no cli command) ${m.operation}`}  ${availabilityLabel(m.availability, null)}`,
+      // `unknown` is every static match: say it only when a match DIFFERS (see renderNoun).
+      `  ${m.command ?? `(no cli command) ${m.operation}`}${m.availability === 'unknown' ? '' : `  ${availabilityLabel(m.availability, null)}`}`,
       `    ${m.reason}`,
       ...(m.example === undefined ? [] : [`    e.g. ${m.example}`]),
       `    ${m.command ? `tm8 help ${m.command}` : `tm8 help --operation ${m.operation}`}`,
       '',
     );
+  }
+  if (dto.matches.some((m) => m.availability === 'unknown')) {
+    lines.push('availability unknown unless marked: static help has not asked the Server', '');
   }
   lines.push(`catalog ${dto.catalogDigest}`);
   lines.push(...truncationLines(dto.truncated));

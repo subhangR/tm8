@@ -2,13 +2,18 @@
  * `tm8 task …` — the closed kind-command namespace for tasks (§4.5).
  *
  * EIGHT commands: `transition`, `complete`, `tick`, `gate`, `axis`, `link-pr`,
- * `link-commit`, `import-issue`. There is deliberately no `task get` or
- * `task list`: a task is an entity, so it is read and queried through the
- * universal entity commands. A parallel task noun would be a second way to
- * say the same thing, drifting from the first. (`import-issue` is create-side
+ * `link-commit`, `import-issue`. This module deliberately has no read of its
+ * own: a task is an entity, so it is read and queried through the universal
+ * entity commands. A parallel task read path would be a second way to say
+ * the same thing, drifting from the first. (`import-issue` is create-side
  * sugar, not a read path — see its docblock. `task create` exists as a pure
  * alias of `entity create task`, registered in `./discoverability.ts`, because
- * agents type it and an alias that delegates cannot drift.)
+ * agents type it and an alias that delegates cannot drift. `task list` and
+ * `task show` exist for the same reason, registered in `./graph-view.ts`:
+ * `task show` IS `entity context`, and `task list` sends the body
+ * `entity query --kind task` sends, so neither adds an operation or a second
+ * meaning. Agents looked for both under `tm8 help task`, found neither, and
+ * had no route from the task noun to the task list.)
  *
  * WHY `complete` IS NOT A TRANSITION. `entities.commands.complete` is the only
  * operation that may write `done`: it alone checks acceptance criteria, writes

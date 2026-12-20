@@ -57,6 +57,7 @@ import type { AvailabilityLedger } from './availability.js';
 import { matchIntent, matchReason, rankAll } from './search.js';
 import { storyGuide } from './story-guide.js';
 import { routineGuide } from './routine-guide.js';
+import { sessionGuide } from './session-guide.js';
 import { workspaceGuide } from './workspace-guide.js';
 import { formGuide, type GuideSection } from './form-guide.js';
 import { edgeTypeGuide } from './edge-guide.js';
@@ -100,6 +101,11 @@ export interface RootHelp {
    */
   helpRefs: string;
   nouns: { name: string; summary: string }[];
+  /**
+   * The few commands that answer "where am I, who launched me, what is running, what is there to
+   * do". The noun list is alphabetical and ~50 long; these are the way into the agent graph.
+   */
+  startHere: { command: string; summary: string }[];
   globalOptions: { option: string; summary: string }[];
   discovery: {
     noun: string;
@@ -163,6 +169,7 @@ const NOUN_GUIDES: Readonly<Record<string, () => GuideSection[]>> = {
   form: formGuide,
   story: storyGuide,
   routine: routineGuide,
+  session: sessionGuide,
   'edge-type': edgeTypeGuide,
   workspace: workspaceGuide,
 };
@@ -278,6 +285,16 @@ const GLOBAL_OPTIONS: { option: string; summary: string }[] = [
   { option: '--full', summary: 'render complete envelopes; defeats --terse; on write receipts prints the full result (state after a write: tm8 entity context <id>)' },
 ];
 
+/** Root help's way in: each is a registered command, a read, and needs no id inside a tm8 session. */
+export const START_HERE: readonly { command: string; summary: string }[] = [
+  { command: 'tm8 whoami', summary: 'this process: its session, Space, actor and access mode' },
+  { command: 'tm8 session tree', summary: 'who launched this session, and every session it launched' },
+  { command: 'tm8 session list', summary: 'work sessions in the Space, by process and work state' },
+  { command: 'tm8 task list', summary: 'tasks in the Space; --mine, --ready, --status <status>' },
+  { command: 'tm8 task show <task-id>', summary: 'one task: status, criteria, parent, children, sessions' },
+  { command: 'tm8 help routine', summary: 'the worker routine, from claim to session complete' },
+];
+
 /** Every help ref's spelling, stated once per shard instead of once per row. */
 export const HELP_REFS = 'tm8://help/<noun>[/<verb>] · tm8://help/operation/<OperationName>';
 
@@ -293,6 +310,7 @@ export function rootHelp(opts: ShardOptions = {}): RootHelp {
       catalogDigest: CATALOG_DIGEST,
       helpRefs: HELP_REFS,
       nouns: items,
+      startHere: [...START_HERE],
       globalOptions: GLOBAL_OPTIONS,
       discovery: {
         noun: 'tm8 help <noun> --format json',

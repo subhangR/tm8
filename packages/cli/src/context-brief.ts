@@ -103,7 +103,7 @@ const KNOWN = new Set([
   'schemaVersion', 'id', 'kind', 'title', 'version', 'status', 'asOfSeq', 'priority', 'gate', 'assignees',
   'header', 'parent', 'assignment', 'acceptance', 'acceptanceWrite', 'blockers', 'children', 'outline', 'outlineTruncated', 'tasks',
   'anchor', 'parentMessage', 'attachments', 'connections', 'messages', 'omitted', 'notLoaded', 'errors', 'warnings', 'budget',
-  'story', 'pages',
+  'story', 'pages', 'launchedSessions',
 ]);
 
 export function renderContextBrief(view: Row): string {
@@ -158,6 +158,13 @@ export function renderContextBrief(view: Row): string {
     if (view[key] === undefined) continue;
     const list = rows(view[key]);
     out.push(`${label} (${list.length}):`);
+    for (const r of list) out.push(`  ${refLine(r)}`);
+  }
+  // A chat or work session (330): the sessions it launched, live first. NOT `children`: a launched
+  // session has no parent, only a `launched_by` edge, so before this the brief dropped them unseen.
+  if (view['launchedSessions'] !== undefined) {
+    const list = rows(view['launchedSessions']);
+    out.push(`launched sessions (${list.length}; whole tree: tm8 session tree ${str(view['id'])}):`);
     for (const r of list) out.push(`  ${refLine(r)}`);
   }
   if (view['connections'] !== undefined) {
