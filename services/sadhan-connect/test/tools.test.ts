@@ -50,6 +50,8 @@ test('every agent tool needs the agents permission, and no tool reaches credenti
   const { tools } = await c.client.listTools();
   assert.equal(tools.some(tool => /credential|password|token|invite|role|bridge|terminal/.test(tool.name)), false);
   for (const tool of tools) { assert.ok(tool.title, tool.name); assert.ok(tool.name.length <= 64);
+    // People read these in the plugin's tool list, so field names and tool names belong in the fields.
+    assert.doesNotMatch(tool.description!, /sadhan_|\b[a-z]+[A-Z]|\b[a-z]+_[a-z]+\b(?<!team_member)/, tool.name);
     assert.equal(tool.annotations?.readOnlyHint, !tool.annotations?.destructiveHint, tool.name); }
   const id = ENTITY, mutationId = '66666666-6666-4666-8666-666666666666', expectedVersion = 1; const before = f.calls.length;
   const agents: Record<string, Record<string, unknown>> = {
