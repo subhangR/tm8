@@ -173,7 +173,7 @@ A query that is a full entity id skips the index and returns that entity as hit 
 
 ## 6. Index data model
 
-Sketch of migration 462. Names and shapes are normative; exact DDL is settled in the PR. All objects are owned by `tm8_graph_owner`; `tm8_app` gets `SELECT` plus a policy; writes happen only inside definer doors.
+Sketch of the first search migration (it takes the next free number when its PR opens; 462 and 463 are already claimed by other work). Names and shapes are normative; exact DDL is settled in the PR. All objects are owned by `tm8_graph_owner`; `tm8_app` gets `SELECT` plus a policy; writes happen only inside definer doors.
 
 ```sql
 -- Contrib modules shipped with Postgres. Trusted, so no superuser is required.
@@ -724,7 +724,7 @@ Each phase is shippable and leaves the tree green.
 **Phase 1: keyword search, live (`search.query` at L1)**
 
 - PR 1, contract: flip the catalog row to `v1`; `SearchQuery` / `SearchHit` / `SearchResult` in `contract.ts`; strict zod schemas; schema disposition and regenerated conformance manifest. Reserved operations drop from two to one, so these change with it: `tools/conformance/test/w2-reserved-honesty.test.ts`, `packages/contract/test/contract.test.ts:172`, `w1-amendment.test.ts:117`, `packages/server/test/w2/reserved-honesty.test.ts`, the CLI discovery and help tests that expect exit 8, and the CLI integration probes that use `search.query` as their "always unavailable" control (switch them to `bridge.fetchBlob`).
-- PR 2, database: migration 462 (extensions, tables, policies, triggers, doors, `analyze`), a rollback file, pg tests for visibility (restricted project, tombstone, redacted message, non-member).
+- PR 2, database: the first search migration (extensions, tables, policies, triggers, doors, `analyze`), a rollback file, pg tests for visibility (restricted project, tombstone, redacted message, non-member).
 - PR 3, indexer: source assembly, chunker, the `search.indexer` job, backfill, reconciliation; `'search.indexer'` background claim.
 - PR 4, query: handler, parser, keyword leg, typo correction, collapse, snippets, byte budget, cursor.
 - PR 5, surfaces: CLI command and discovery rows; MCP guide, `search` tool, `memory_search` re-base; `sadhan_search`; prompt lines; `install.sh` contrib package on RHEL.
@@ -733,7 +733,7 @@ Each phase is shippable and leaves the tree green.
 **Phase 2: vectors (L2)**
 
 - `packages/embed` and the model host; `vendor/models/manifest.json`; `tm8 search models pull`; install and desktop bundling.
-- Migration 463 (`search_models`, `search_embeddings`); boot capability step; embedding stage; vector leg; RRF.
+- A second search migration (`search_models`, `search_embeddings`); boot capability step; embedding stage; vector leg; RRF.
 - `pgvector` install in `install.sh`; desktop vendoring; the extra CI job.
 - Exit: paraphrase class meets the gate; no class regresses; memory target met on the production node.
 
