@@ -1217,6 +1217,8 @@ export function buildCodexArgs(
   const args: string[] = [];
   asMcpServers(launch.mcpServers);
   args.push('-c', 'mcp_servers={}', '-c', 'features.apps=false', '-c', 'features.plugins=false');
+  // Codex saves the shell's whole environment, GitHub token included, to a file it never deletes. Skipping it costs a little start-up time.
+  args.push('-c', 'features.shell_snapshot=false');
   for (const [name, config] of Object.entries(agentMcpBridgeConfig(launch))) {
     args.push('-c', `mcp_servers.${name}.command=${JSON.stringify(config.command)}`);
     args.push('-c', `mcp_servers.${name}.args=${JSON.stringify(config.args)}`);

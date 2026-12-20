@@ -1,0 +1,28 @@
+import { getOperation } from '@tm8/contract';
+import { describe, expect, it } from 'vitest';
+
+import { assertPersonRequest } from '../src/http/person-only.js';
+import type { RequestIdentity } from '../src/http/types.js';
+
+const person: RequestIdentity = { kind: 'bearer', authKind: 'cli', identityId: 'i' };
+const toolRun: RequestIdentity = { ...person, workSessionId: 'w' };
+const agent: RequestIdentity = { ...toolRun, authKind: 'agent' };
+const refused = (identity: RequestIdentity, name: Parameters<typeof getOperation>[0]) => {
+  try { assertPersonRequest(identity, getOperation(name)); return false; } catch { return true; }
+};
+
+describe('what a tool run may not do as the person who ran it', () => {
+  it('refuses changes to keys, members and invites, and leaves the person alone', () => {
+    for (const name of ['mcp.tokens.create', 'spaces.invites.create', 'spaces.members.updateRole', 'credentials.space.create', 'tools.secrets.bind'] as const) {
+      expect(refused(toolRun, name), name).toBe(true);
+      expect(refused(person, name), name).toBe(false);
+    }
+  });
+  it('leaves ordinary work and reads alone', () => {
+    for (const name of ['entities.create', 'messages.post', 'tools.run', 'execution.spawn', 'mcp.tokens.list', 'entities.markSeen'] as const) expect(refused(toolRun, name), name).toBe(false);
+  });
+  it('lets only a person change a password', () => {
+    expect([refused(person, 'auth.password.change'), refused(toolRun, 'auth.password.change'), refused(agent, 'auth.password.change')]).toEqual([false, true, true]);
+    expect(refused({ kind: 'anonymous' }, 'auth.password.change'), 'the handler asks for sign-in').toBe(false);
+  });
+});

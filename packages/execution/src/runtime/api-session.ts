@@ -14,7 +14,7 @@
  * environment, so neither the shell tool nor any MCP server inherits it.
  */
 import { execFile, spawn } from 'node:child_process';
-import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { sessionMcpServers, type SessionMcpCommands } from '../spawn/session-mcp.js';
 import { apiKeyBackendKeyVar } from '../credentials/api-key-credentials.js';
@@ -56,6 +56,26 @@ const str = (value: unknown, name: string): string => {
   return value;
 };
 
+/** Sign-in files, by name, wherever they are. */
+const KEY_FILE = /(^|\/)(\.ssh|\.gnupg|\.aws|\.netrc|\.git-credentials|\.credentials\.json|\.codex\/auth\.json|\.config\/gh)(\/|$)|^\/(etc\/tm8|proc)(\/|$)/;
+const KEY_NAMES = ['.ssh', '.gnupg', '.aws'];
+
+/**
+ * Where the server keeps sign-in data. The read tools run inside this process, so they refuse it outright; the
+ * session's own checkout and every other folder (skills, other projects) read as before.
+ */
+export async function refuseKeyFile(full: string, cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
+  const real = await realpath(full).catch(() => full);
+  const inside = (folder: string) => { const rel = relative(folder, real); return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)); };
+  if (inside(await realpath(cwd).catch(() => cwd))) return;
+  const data = env.TM8_MANIFEST_PATH ? dirname(dirname(env.TM8_MANIFEST_PATH)) : null;
+  const folders = await Promise.all([...(data ? [resolve(data, 'credentials')] : []), ...(env.HOME ? [resolve(env.HOME, 'secrets')] : [])]
+    .map(folder => realpath(folder).catch(() => folder)));
+  if (KEY_FILE.test(real) || /(^|\/)\.env(\.(?!example$|sample$|template$)[^/]*)?$/.test(real) || folders.some(inside)) {
+    throw new Error(`${full} holds sign-in data, which this session may use but not read`);
+  }
+}
+
 /** Built-in tools for a session's checkout. Exported for tests. */
 export function builtinTools(cwd: string, access: ApiSessionAccess, env: NodeJS.ProcessEnv): {
   tools: DirectApiTool[];
@@ -90,22 +110,30 @@ export function builtinTools(cwd: string, access: ApiSessionAccess, env: NodeJS.
   const run = (name: string, args: Record<string, unknown>, signal: AbortSignal) => {
     const handlers: Record<string, () => Promise<string>> = {
       read_file: async () => {
-        const lines = (await readFile(at(str(args['path'], 'path')), 'utf8')).split('\n');
+        const path = at(str(args['path'], 'path'));
+        await refuseKeyFile(path, cwd, env);
+        const lines = (await readFile(path, 'utf8')).split('\n');
         const offset = typeof args['offset'] === 'number' ? args['offset'] : 1;
         const limit = typeof args['limit'] === 'number' ? args['limit'] : 2000;
         return lines.slice(offset - 1, offset - 1 + limit).map((line, i) => `${offset + i}\t${line}`).join('\n');
       },
       list_dir: async () => {
         const dir = at(typeof args['path'] === 'string' ? args['path'] : '.');
+        await refuseKeyFile(dir, cwd, env);
         const names = await readdir(dir, { withFileTypes: true });
         return names.map(entry => entry.name + (entry.isDirectory() ? '/' : '')).sort().join('\n') || '(empty)';
       },
-      search: () => new Promise<string>((done) => {
+      search: async () => {
         const target = at(typeof args['path'] === 'string' ? args['path'] : '.');
-        execFile('grep', ['-rnIE', '--exclude-dir=node_modules', '--exclude-dir=.git', '--', str(args['pattern'], 'pattern'), target],
+        await refuseKeyFile(target, cwd, env);
+        // A search from a parent folder skips the same places. Inside the checkout nothing is skipped.
+        const outside = relative(cwd, target).startsWith('..') || isAbsolute(relative(cwd, target));
+        const skip = outside ? [...KEY_NAMES.map(name => `--exclude-dir=${name}`), '--exclude=.env', '--exclude=.env.local', '--exclude=.env.production', '--exclude=.netrc',
+          '--exclude=.git-credentials', '--exclude=.credentials.json', '--exclude=auth.json', '--exclude=hosts.yml'] : [];
+        return new Promise<string>((done) => execFile('grep', ['-rnIE', '--exclude-dir=node_modules', '--exclude-dir=.git', ...skip, '--', str(args['pattern'], 'pattern'), target],
           { cwd, maxBuffer: 4 * 1024 * 1024, signal, env },
-          (error, stdout) => done(stdout || (error && (error as { code?: unknown }).code === 1 ? 'No matches.' : String(error?.message ?? 'No matches.'))));
-      }),
+          (error, stdout) => done(stdout || (error && (error as { code?: unknown }).code === 1 ? 'No matches.' : String(error?.message ?? 'No matches.')))));
+      },
       write_file: async () => {
         const path = writable(str(args['path'], 'path'));
         await mkdir(dirname(path), { recursive: true });
