@@ -19,6 +19,7 @@ verification specific to it.
 | Shareable links | [`sharing/`](sharing/) | [`SHAREABLE-LINKS-DESIGN.md`](sharing/SHAREABLE-LINKS-DESIGN.md) |
 | Mobile shell | [`mobile/`](mobile/) | [`BACK-CONTRACT.md`](mobile/BACK-CONTRACT.md) |
 | Bridges | [`bridges/`](bridges/) | [`BRIDGE-ENTITY-DESIGN.md`](bridges/BRIDGE-ENTITY-DESIGN.md) |
+| Search (proposal, not built) | [`search/`](search/) | [`DESIGN.md`](search/DESIGN.md) |
 
 Most feature directories also carry the lane brief they were built from:
 [`worktrees/BRIEF-WORKTREES.md`](worktrees/BRIEF-WORKTREES.md),
