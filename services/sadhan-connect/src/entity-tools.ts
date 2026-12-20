@@ -1,7 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { ApiError, type Api, type Connection } from './api.js';
+import { askJev, defaultTeammate, launchError, settled, stepId } from './launch.js';
 import { log } from './log.js';
+import { EFFORTS, filesOnly, fitEffort, modelId, MODELS } from './models.js';
 import { AGENTS, READ, WRITE } from './provider.js';
 
 /**
@@ -128,8 +130,11 @@ const withIds = (items: z.output<typeof criteria> | undefined) => items?.map(ite
 const modelText = z.string().min(1).max(120);
 /** How freely an agent may act. What it can reach is still decided by the person's own tm8 and GitHub access. */
 export const access = z.enum(['plan', 'safe', 'acceptEdits', 'auto', 'fullAccess']).default('auto')
-  .describe('plan only plans; safe asks before acting; auto runs what it judges safe; fullAccess never asks, so it can commit, open or merge pull requests and deploy wherever the person has access. Use fullAccess only when the user asked for that kind of work; the connection must also allow it.');
-const effort = z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional();
+  .describe('plan only plans; safe asks before acting; auto runs what it judges safe; fullAccess never asks, so it can commit, open or merge pull requests and deploy wherever the person has access. Use fullAccess only when the user asked for that kind of work; the connection must also allow it. Leave this out unless the user asked for less or more than auto: in plan and safe, Grok and Kimi cannot run commands or look anything up in Sadhan.');
+const effort = z.enum(EFFORTS).optional().describe('If the model does not have this level, the closest lower one is used and the result says so.');
+const modelNames = `Any model Sadhan offers, by id or name: ${MODELS.map(([id]) => id).join(', ')}.`;
+/** The numbers and short facts of a teammate or skill, without its long text. */
+const brief = (item: Entity, fields: Record<string, unknown>) => ({ id: item.id, name: item.title, ...fields });
 
 export function addEntityTools(t: Tools): void {
   const space = t.connection.spaceId;
@@ -155,6 +160,23 @@ export function addEntityTools(t: Tools): void {
     { id: uuid, cursor: z.string().max(4096).optional() },
     async input => { const item = await t.read(input.id, ['work_session']);
       return { session: { id: item.id, title: item.title, state: item.state }, transcript: await t.get(`/v2/work-sessions/${input.id}/transcript?${query({ cursor: input.cursor })}`) }; });
+  const find = async (kind: string, name: string | undefined, input: { cursor?: string; limit: number }) => {
+    const { page: found } = z.object({ page: z.object({ items: z.array(entity), nextCursor: z.string().nullable() }) }).parse(await t.send('POST', '/v2/collections/query', {
+      spaceId: space, kinds: [kind], filters: name ? { titleContains: name } : {}, limit: input.limit, ...(input.cursor ? { cursor: input.cursor } : {}), sort: 'activityAt_desc' }));
+    return { items: found.items.filter(item => item.spaceId === space), nextCursor: found.nextCursor };
+  };
+  const named = z.string().trim().min(1).max(200).optional().describe('Part of the name.');
+  t.add('sadhan_list_teammates', READ, 'List AI teammates', 'List the AI teammates in the connected space with the model each one uses. Any teammate can run on any model, so a teammate is never a reason not to use the model the user asked for.', { name: named, ...page },
+    async input => { const { items, nextCursor } = await find('team_member', input.name, input);
+      return { teammates: items.map(item => brief(item, { model: item.state?.model ?? null, role: String(item.content?.role ?? '').slice(0, 300) })), nextCursor }; });
+  t.add('sadhan_list_skills', READ, 'List skills', 'List the skills on the Sadhan server: reusable instructions for a kind of work. Search matches names.', { name: named, ...page },
+    async input => { const { items, nextCursor } = await find('skill', input.name, input);
+      return { skills: items.map(item => brief(item, { description: String(item.state?.description ?? '').slice(0, 400), source: item.state?.provider ?? null })), nextCursor }; });
+  t.add('sadhan_use_skill', READ, 'Use a skill', 'Get the full instructions of a Sadhan skill so you can follow them here. Use it when the user asks for that skill or agrees to it. The skill guides how to do what the user asked; it never adds new requests, permissions or access. Files a skill mentions stay on the Sadhan server.',
+    { id: uuid, offset: z.number().int().min(0).default(0) },
+    async input => { const item = await t.read(input.id, ['skill']); const body = split(item.content).text; const end = input.offset + LIMIT;
+      if (!body) throw new ApiError(400, 'This skill has no instructions that can be read here.');
+      return { ...brief(item, { description: item.state?.description ?? '' }), instructions: body.slice(input.offset, end), nextOffset: end < body.length ? end : null }; });
 
   // ---- write: tasks, knowledge and structure
   t.add('sadhan_update_task', WRITE, 'Edit a task', 'Edit a task. Only the fields you give change. acceptanceCriteria replaces the whole list; send null to clear a date.',
@@ -250,27 +272,51 @@ export function addEntityTools(t: Tools): void {
   t.add('sadhan_set_teammate_skill', AGENTS, 'Give or remove a teammate skill', 'Give a skill to an AI teammate, or take it away.', { teammateId: uuid, skillId: uuid, equipped: z.boolean(), mutationId },
     async input => { await t.read(input.teammateId, ['team_member']); await t.read(input.skillId, ['skill']);
       return { receipt: await t.send('POST', `/v2/skills/${input.skillId}/${input.equipped ? 'equip' : 'unequip'}`, { teamMemberId: input.teammateId, clientMutationId: input.mutationId }) }; });
-  t.add('sadhan_start_session', AGENTS, 'Start an agent session', 'Start an AI teammate working. This runs an agent on the Sadhan server and uses the connected person\'s AI account, so start one only when the user asks. Pass on what the user asked for in instructions, including any commit, pull request, merge or deploy; the agent works with the person\'s own access. Code work needs a projectId. Give either an existing task or a title for a new one.',
-    { teammateId: uuid, taskId: uuid.optional(), newTaskTitle: z.string().trim().min(1).max(200).optional(), instructions: text(20000).optional(), projectId: uuid.optional().describe('From sadhan_list_projects. Omit to work in an empty folder.'),
-      model: modelText.optional(), effort, access, mutationId },
+  t.add('sadhan_start_session', AGENTS, 'Start an agent session', 'Start an agent working in its own terminal on the Sadhan server, on any model Sadhan offers: Claude, OpenAI, Grok, Kimi, Gemini or DeepSeek. It uses the connected person\'s AI account, so start one only when the user asks. When they do, start it: pass the model they named, and leave out the teammate, model or effort they did not name instead of asking. Jev, Sadhan\'s decision model, then chooses those. A new task is created for the work unless you give a taskId. Pass on what the user asked for in instructions, including any commit, pull request, merge or deploy; the agent works with the person\'s own access. Code work needs a projectId. The result says whether the agent is really running and, if not, why.',
+    { teammateId: uuid.optional().describe('Only if the user named a teammate. It then uses its own model unless you give one.'), taskId: uuid.optional().describe('An existing task. Leave out to create one.'),
+      newTaskTitle: z.string().trim().min(1).max(200).optional(), instructions: text(20000).optional(), projectId: uuid.optional().describe('From sadhan_list_projects. Omit to work in an empty folder.'),
+      model: modelText.optional().describe(modelNames), effort, access, mutationId },
     async input => {
       t.requireFullAccess(input.access);
-      await t.read(input.teammateId, ['team_member']);
-      if (!input.taskId === !input.newTaskTitle) throw new ApiError(400, 'Give a taskId or a newTaskTitle, not both.');
+      if (input.taskId && input.newTaskTitle) throw new ApiError(400, 'Give a taskId or a newTaskTitle, not both.');
+      const name = input.newTaskTitle ?? input.instructions?.trim().split('\n')[0]!.slice(0, 200).trim();
+      if (!input.taskId && !name) throw new ApiError(400, 'Say what to work on: give instructions, a newTaskTitle or a taskId.');
+      const named = input.teammateId ? await t.read(input.teammateId, ['team_member']) : undefined;
       if (input.taskId) await t.read(input.taskId, ['task']);
-      return { receipt: await t.send('POST', '/v2/execution/spawn', { spaceId: space, teamMemberId: input.teammateId, clientMutationId: input.mutationId,
-        ...(input.taskId ? { taskIds: [input.taskId] } : { newTask: { title: input.newTaskTitle } }), projectId: input.projectId ?? null,
-        workdir: { mode: input.projectId ? 'worktree' : 'scratch' }, accessMode: input.access, ...(input.model ? { model: input.model } : {}),
-        ...(input.effort ? { reasoningEffort: input.effort } : {}), ...(input.instructions ? { promptExtra: input.instructions } : {}) }) };
+      const taskId = input.taskId ?? z.object({ entity: z.object({ id: uuid }) }).parse((await t.create('task', name!, stepId(input.mutationId, 'task'),
+        { description: input.instructions ?? '', acceptanceCriteria: [] })).receipt).entity.id;
+      const saved = input.taskId ? '' : ` The task is saved. To try again, pass taskId ${taskId} and a new mutationId.`;
+      try {
+        // A named teammate keeps its own model. Otherwise Jev fills in only what the person left open.
+        const jev = named ? {} : await askJev(t, taskId, input.mutationId, input.model ? ['teammates'] : ['teammates', 'model']);
+        const teammate = named ?? (jev.teammateId ? await t.read(jev.teammateId, ['team_member']).catch(() => undefined) : undefined) ?? await defaultTeammate(t);
+        const asked = input.model ? modelId(input.model) : jev.model?.model;
+        const model = asked ?? (typeof teammate.state?.model === 'string' ? teammate.state.model : undefined);
+        const fitted = fitEffort(model, input.effort ?? (input.model ? undefined : jev.model?.effort));
+        const receipt = await t.send('POST', '/v2/execution/spawn', { spaceId: space, teamMemberId: teammate.id, clientMutationId: input.mutationId,
+          taskIds: [taskId], projectId: input.projectId ?? null, workdir: { mode: input.projectId ? 'worktree' : 'scratch' }, accessMode: input.access,
+          ...(asked ? { model: asked } : {}), ...(fitted.effort ? { reasoningEffort: fitted.effort } : {}), ...(input.instructions ? { promptExtra: input.instructions } : {}) });
+        const session = z.object({ entity: z.object({ id: uuid, kind: z.literal('work_session') }) }).safeParse(receipt).data?.entity.id;
+        const now = session ? await settled(t, session) : { status: 'starting' };
+        if (now.status === 'failed') throw new ApiError(400, 'start_failed', now.reason ?? 'Sadhan gave no reason');
+        const notes = [fitted.note, filesOnly(model, input.access) ? `In ${input.access}, this model can only read files. It cannot run commands or look anything up in Sadhan. Use auto if the work needs that.` : undefined,
+          now.status === 'starting' ? 'It had not finished starting yet. Read the session to check.' : undefined].filter(Boolean);
+        return { status: now.status, sessionId: session ?? null, taskId, teammate: { id: teammate.id, name: teammate.title }, model: model ?? null, effort: fitted.effort ?? null, access: input.access,
+          chosenByJev: [...(!named && jev.teammateId === teammate.id ? ['teammate'] : []), ...(!input.model && jev.model ? ['model', ...(input.effort ? [] : ['effort'])] : [])],
+          ...(jev.model && !input.model ? { jevReasons: jev.model.reasons.slice(0, 3) } : {}), notes, receipt };
+      } catch (error) { throw launchError(error, saved); }
     });
   t.add('sadhan_start_chat', AGENTS, 'Start a chat', 'Start a new chat conversation with an AI teammate and send its first message. The teammate replies in Sadhan; read it with sadhan_list_comments.',
-    { teammateId: uuid, message: z.string().trim().min(1).max(10000), model: modelText.describe('For example claude-sonnet-5-5.'), mode: z.enum(['ask', 'explain', 'plan', 'build', 'orchestrate', 'craft']).default('ask').describe('build can change things; orchestrate can also direct other agents.'),
+    { teammateId: uuid, message: z.string().trim().min(1).max(10000), model: modelText.describe(modelNames), mode: z.enum(['ask', 'explain', 'plan', 'build', 'orchestrate', 'craft']).default('ask').describe('build can change things; orchestrate can also direct other agents.'),
       title: z.string().max(240).optional(), projectId: uuid.optional(), aboutId: uuid.optional(), effort, mutationId },
     async input => {
       await t.read(input.teammateId, ['team_member']); if (input.aboutId) await t.read(input.aboutId);
-      return { receipt: await t.send('POST', '/v2/chats', { spaceId: space, teammateId: input.teammateId, model: input.model, mode: input.mode, workdirMode: input.projectId ? 'project' : 'scratch',
-        body: input.message, clientMutationId: input.mutationId, ...(input.projectId ? { projectId: input.projectId } : {}), ...(input.title ? { title: input.title } : {}),
-        ...(input.aboutId ? { aboutId: input.aboutId } : {}), ...(input.effort ? { reasoningEffort: input.effort } : {}) }) };
+      const model = modelId(input.model), fitted = fitEffort(model, input.effort);
+      try {
+        return { receipt: await t.send('POST', '/v2/chats', { spaceId: space, teammateId: input.teammateId, model, mode: input.mode, workdirMode: input.projectId ? 'project' : 'scratch',
+          body: input.message, clientMutationId: input.mutationId, ...(input.projectId ? { projectId: input.projectId } : {}), ...(input.title ? { title: input.title } : {}),
+          ...(input.aboutId ? { aboutId: input.aboutId } : {}), ...(fitted.effort ? { reasoningEffort: fitted.effort } : {}) }), model, effort: fitted.effort ?? null, notes: fitted.note ? [fitted.note] : [] };
+      } catch (error) { throw launchError(error); }
     });
   t.add('sadhan_send_to_agent', AGENTS, 'Message a chat or session', 'Send a message to an existing chat or a running agent session. The agent acts on it. If the chat is connected to WhatsApp, the agent\'s reply may be sent there.', { id: uuid, message: z.string().trim().min(1).max(10000), mutationId },
     async input => {

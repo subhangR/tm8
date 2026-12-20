@@ -16,7 +16,9 @@ has its own password, you need that too. Your space administrator manages accoun
 <li>Find the document about onboarding and summarise it.</li>
 <li>Create a task to check the launch list, due Friday, with three acceptance criteria.</li>
 <li>Save a memory that the staging server restarts at 2am.</li>
-<li>Start a session with the Reviewer teammate on that task.</li></ul>
+<li>Start a session with the Reviewer teammate on that task.</li>
+<li>Launch a Grok 4.6 agent on extra-high effort to check the release notes.</li>
+<li>Use our release checklist skill on this draft.</li></ul>
 <h2>What it can do</h2>
 <p>You choose what to allow when you connect. Claude always works as you, in the one space you picked.</p>
 <h3>Read</h3><ul><li>Find and read tasks, documents, channels, memories, skills, teammates, chats, agent sessions, files' details and more</li>
@@ -26,6 +28,8 @@ has its own password, you need that too. Your space administrator manages accoun
 <li>Comment, move, link and rename items</li><li>Delete items to the trash, and restore them</li></ul>
 <h3>Run agents and chats (you can untick this when you connect)</h3><ul><li>Start a chat or an agent session, send it messages, stop or resume it</li>
 <li>Create and edit AI teammates and skills</li><li>Create loops that run a teammate on a schedule</li><li>Add a GitHub project to the space</li></ul>
+<p>An agent can run on any model Sadhan offers. The provider needs to be connected in Sadhan. If you do not name a teammate,
+Jev, Sadhan's decision model, chooses one, and the model too if you left it open. If a model lacks the effort you asked for, it runs on the closest lower one.</p>
 <p>Agents run on the Sadhan server and use your AI account, so they can cost money.
 A loop uses it every time it runs. New loops start switched off.
 Agents work in auto mode: they do what they judge safe. To let Claude start agents that never stop to ask, which can commit,

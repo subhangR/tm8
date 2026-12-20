@@ -17,7 +17,7 @@ async function connected(f: Awaited<ReturnType<typeof fixture>>, scopes: string[
 test('read tools page results and never return another space or expose a raw API operation', async t => {
   const f = await fixture(); t.after(f.close);
   const c = await connected(f, ['sadhan:read']); t.after(c.close);
-  const tools = await c.client.listTools(); assert.equal(tools.tools.length, 62);
+  const tools = await c.client.listTools(); assert.equal(tools.tools.length, 65);
   assert.equal(tools.tools.some(tool => /exec|credential|invoke|spawn/.test(tool.name)), false);
   const listed = await c.client.callTool({ name: 'sadhan_list_items', arguments: {} });
   assert.equal(listed.isError, undefined); assert.equal((listed.structuredContent as any).nextCursor, 'next-fixture-page');
@@ -74,7 +74,8 @@ test('a session gets full access only when the connection allows it, and auto wh
     const path = new URL(String(input)).pathname; const ok = (data: unknown) => Response.json({ data });
     if (path === '/v2/auth/session') return ok({ authKind: 'bearer', account: { identityId: IDENTITY, username: 'fixture' },
       session: { sessionId: ENTITY, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 600000).toISOString() } });
-    if (path === '/v2/execution/spawn') { sent.push(JSON.parse(String(init?.body))); return ok({ started: true }); }
+    if (path === '/v2/entities' && init?.method === 'POST') return ok({ entity: { id: ENTITY } }); // the task a session works on
+    if (path === '/v2/execution/spawn') { sent.push(JSON.parse(String(init?.body))); return ok({ patches: [] }); }
     if (init?.method !== 'GET') { sent.push({ path, ...JSON.parse(String(init?.body)) }); return ok({}); }
     return ok({ id: ENTITY, spaceId: SPACE, kind, title: 'Helper', version: 1, content: { kind, config } });
   });
