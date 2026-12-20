@@ -72,3 +72,39 @@ it('lets a member switch a trusted connector off, never change what it runs', as
   const remote = await add(member, http('turned-local'));
   await refused(edit(member, remote, stdio('turned-local')), /only a server admin can add or change a connector/);
 });
+
+it("465: an admin's tool run is not the admin, and an agent's token ends with its session", async () => {
+  const agentSession = randomUUID(), hash = 'a'.repeat(64);
+  await scratch.transaction(async c => {
+    await c.query('set local role tm8_graph_owner');
+    await c.query("select set_config('tm8.work_session_transition','on',true)");
+    const { rows: [who] } = await c.query('select m.entity_id member, a.id account from public.members m join public.accounts a on a.identity_id=m.identity_id where m.identity_id=$1', [admin]);
+    const mate = randomUUID();
+    await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'team_member',$3)", [mate, spaceId, who.member]);
+    await c.query("insert into public.team_members(entity_id,owner_member_id,name) values($1,$2,'Helper')", [mate, who.member]);
+    await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'work_session',$3)", [agentSession, spaceId, who.member]);
+    await c.query("insert into public.work_sessions(entity_id,title,node_id,workdir_mode,status) values($1,'Agent','n','scratch','running')", [agentSession]);
+    await c.query(`insert into public.auth_sessions(account_id,kind,acting_as_team_member_id,work_session_id,token_hash,expires_at,space_id)
+      values($1,'agent',$2,$3,$4,now()+interval '7 days',$5)`, [who.account, mate, agentSession, hash, spaceId]);
+  });
+  const tool = await as<{ entity: { id: string; version: number } }>(member, 'create_tool_entity', [spaceId, { name: 'by-a-member', description: 'x', help: 'x',
+    runtime: 'bash', source: 'true', tm8Access: 'write', timeoutSeconds: 900, inputs: [] }, null, randomUUID()]);
+  const run = await as<{ entity: { id: string } }>(admin, 'start_tool_session', [spaceId, tool.entity.id, tool.entity.version, {}, false, 'n', '/tmp', 8, null, randomUUID()]);
+  const inRun = (fn: string, args: unknown[]) => db.tx({ identityId: admin, authKind: 'cli', sessionSpaceId: spaceId, workSessionId: run.entity.id, requestId: randomUUID() }, q => q.rpc(fn, args));
+  await refused(inRun('start_shell_session', [spaceId, null, 'shell', null, null, false, 50, null, randomUUID()]), /not a tool run/);
+  await refused(inRun('create_mcp_server_entity', [spaceId, JSON.stringify(stdio('from-a-run')), null, randomUUID()]), /not a tool run/);
+  await inRun('create_mcp_server_entity', [spaceId, JSON.stringify(http('http-from-a-run')), null, randomUUID()]);
+
+  const resolves = async () => (await db.tx({}, q => q.rpc<unknown>('resolve_auth_session', [hash]))) !== null;
+  const end = (status: string, ago: string | null) => scratch.transaction(async c => {
+    await c.query('set local role tm8_graph_owner');
+    await c.query("select set_config('tm8.work_session_transition','on',true)");
+    await c.query('alter table public.work_sessions disable trigger user');
+    await c.query('update public.work_sessions set status=$2, exited_at=now()-$3::interval where entity_id=$1', [agentSession, status, ago]);
+    await c.query('alter table public.work_sessions enable trigger user');
+  });
+  expect(await resolves()).toBe(true);
+  await end('exited', '1 minute'); expect(await resolves(), 'its last calls still work').toBe(true);
+  for (const status of ['exited', 'failed']) { await end(status, '11 minutes'); expect(await resolves(), status).toBe(false); }
+  await end('running', null); expect(await resolves(), 'a resumed session works again').toBe(true);
+});

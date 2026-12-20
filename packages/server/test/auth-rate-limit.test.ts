@@ -246,3 +246,26 @@ describe('AuthRateLimiter — disabling', () => {
     }
   });
 });
+
+describe('a spent username', () => {
+  const home = '203.0.113.5', attacker = '198.51.100.9', login = 'auth.login';
+  it('does not lock out a place the account has signed in from, and still limits it', () => {
+    const clock = at();
+    const limiter = new AuthRateLimiter({}, clock.now);
+    limiter.recordOutcome(login, loginBody('ada'), false, undefined, home);
+    for (let i = 0; i < 10; i += 1) limiter.recordOutcome(login, loginBody('ada'), true, undefined, attacker);
+    expect(() => limiter.check(login, attacker, loginBody('ada'))).toThrow(/too many/);
+    expect(() => limiter.check(login, '192.0.2.1', loginBody('ada')), 'an unknown place is refused as before').toThrow(/too many/);
+    expect(() => limiter.check(login, home, loginBody('ada'))).not.toThrow();
+    limiter.recordOutcome(login, loginBody('ada'), false, undefined, home);
+    expect(() => limiter.check(login, attacker, loginBody('ada')), 'their sign-in gives the attacker nothing').toThrow(/too many/);
+    for (let i = 0; i < 10; i += 1) limiter.recordOutcome(login, loginBody('ada'), true, undefined, home);
+    expect(() => limiter.check(login, home, loginBody('ada'))).toThrow(/too many/);
+  });
+  it('counts wrong current passwords per account, whatever address they come from', () => {
+    const limiter = new AuthRateLimiter({}, at().now); const op = 'auth.password.change';
+    for (let i = 0; i < 10; i += 1) limiter.recordOutcome(op, {}, true, 'ada', `10.0.0.${i}`);
+    expect(() => limiter.checkIdentity(op, 'ada', {})).toThrow(/too many/);
+    expect(() => limiter.checkIdentity(op, 'bob', {})).not.toThrow();
+  });
+});

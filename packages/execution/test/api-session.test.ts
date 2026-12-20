@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -56,6 +56,24 @@ describe('built-in session tools', () => {
     const { run } = builtinTools(dir, 'auto', { PATH: process.env.PATH });
     expect((await run('shell', { command: 'pwd; exit 3' }, signal))!.text).toMatch(/\[exit 3\]$/);
     expect((await run('search', { pattern: 'need+le' }, signal))!.text).toContain('g.txt:1:needle here');
+  });
+});
+
+describe('sign-in files', () => {
+  it('are refused outside the checkout, also through a link, while other folders and the checkout read as before', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'tm8-home-')); const work = join(dir, 'work');
+    for (const folder of [work, join(home, '.config/gh'), join(home, 'skills'), join(home, 'data/credentials'), join(home, 'data/manifests'), join(home, 'repo/src/credentials')]) await mkdir(folder, { recursive: true });
+    const env = { PATH: process.env.PATH, HOME: home, TM8_MANIFEST_PATH: join(home, 'data/manifests/s.json') };
+    const closed = [join(home, '.config/gh/hosts.yml'), join(home, '.env.local'), join(home, 'data/credentials/key')];
+    const open = [join(home, 'skills/SKILL.md'), join(home, 'repo/src/credentials/index.ts'), join(home, '.env.example'), join(work, '.env')];
+    for (const file of [...closed, ...open]) await writeFile(file, 'needle');
+    await symlink(closed[0]!, join(work, 'link'));
+    const { run } = builtinTools(work, 'plan', env);
+    for (const path of [...closed, 'link', '/proc/self/environ']) expect(await run('read_file', { path }, signal), path).toMatchObject({ isError: true });
+    for (const path of [...open, '.env']) expect((await run('read_file', { path }, signal))!.text, path).toContain('needle');
+    const found = (await run('search', { pattern: 'needle', path: home }, signal))!.text;
+    expect(found).toContain('SKILL.md'); expect(found).not.toContain('hosts.yml'); expect(found).not.toContain('.env.local');
+    await rm(home, { recursive: true, force: true });
   });
 });
 

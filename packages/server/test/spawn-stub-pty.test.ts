@@ -218,7 +218,7 @@ describe('server spawn integration with a stub PTY', () => {
       // its own TUI down in ~1.7s, so its DISAPPEARANCE from this command line
       // is a production defect and must fail here.
       command: expect.stringMatching(
-        /^codex -c 'mcp_servers=\{\}' -c 'features.apps=false' -c 'features.plugins=false' --model 'gpt-5\.6-sol' -c 'check_for_update_on_startup=false' --ask-for-approval never --sandbox workspace-write .*--no-alt-screen -c /,
+        /^codex -c 'mcp_servers=\{\}' -c 'features.apps=false' -c 'features.plugins=false' -c 'features.shell_snapshot=false' --model 'gpt-5\.6-sol' -c 'check_for_update_on_startup=false' --ask-for-approval never --sandbox workspace-write .*--no-alt-screen -c /,
       ),
       env: expect.objectContaining({
         TM8_MODEL: 'gpt-5.6-sol',

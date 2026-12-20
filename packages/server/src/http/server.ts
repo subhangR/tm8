@@ -39,6 +39,7 @@ import { BASE_PATH, CONTRACT_VERSION, envelope } from '@tm8/contract';
 import type { ZodTypeAny } from 'zod';
 import { HandlerRegistry, INPUT_SCHEMAS } from '../facade/index.js';
 import { AuthRateLimiter } from './auth-rate-limit.js';
+import { assertPersonRequest } from './person-only.js';
 import { readJsonBody } from './body.js';
 import type { ServerConfig } from './config.js';
 import { fail, notImplemented, sendWireError } from './errors.js';
@@ -613,6 +614,8 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
       // W3 (T8c). Under enforce, a gate session reaches only the gate's ops.
       assertSpaceGate(config.spaceSessions, identity, match.opName);
 
+      assertPersonRequest(identity, match.op);
+
       // W5: the per-(identity, space) failure bucket for auth.space.enter —
       // it needs the verified identity, so it cannot sit with `check` above.
       authRateLimiter?.checkIdentity(match.opName, identity.identityId, body);
@@ -654,10 +657,10 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
       try {
         result = await handler(ctx);
       } catch (err) {
-        authRateLimiter?.recordOutcome(match.opName, body, true, identity.identityId);
+        authRateLimiter?.recordOutcome(match.opName, body, true, identity.identityId, wsClientKey(req));
         throw err;
       }
-      authRateLimiter?.recordOutcome(match.opName, body, false, identity.identityId);
+      authRateLimiter?.recordOutcome(match.opName, body, false, identity.identityId, wsClientKey(req));
       writeResult(res, requestId, result);
     } catch (err) {
       sendWireError(res, err, requestId);

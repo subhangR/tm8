@@ -108,6 +108,8 @@ const IDENTITY_SCOPE_FIELD: Readonly<Record<string, string>> = {
 };
 
 function identityPrincipalOf(opName: string, body: unknown, identityId: string | undefined): string | null {
+  // The current password is guessed by a signed-in caller, so the account is the scope.
+  if (opName === 'auth.password.change') return identityId ? `${opName}:${identityId.slice(0, 120)}` : null;
   const field = IDENTITY_SCOPE_FIELD[opName];
   if (!field || !identityId) return null;
   if (typeof body !== 'object' || body === null) return null;
@@ -150,6 +152,12 @@ export class AuthRateLimiter {
    */
   private readonly attempts: FixedWindowLimiter | null;
   private readonly failures: FixedWindowLimiter | null;
+  /**
+   * Places an account has signed in from, newest last. Ten wrong passwords cost an attacker nothing, so a spent
+   * username refuses only places it does not know; a known one has a failure budget of its own. A restart forgets
+   * them, and then everyone is simply treated as before.
+   */
+  private readonly known = new Set<string>();
 
   constructor(limits: Partial<AuthRateLimits> = {}, now: () => number = Date.now) {
     const resolved = { ...DEFAULT_AUTH_RATE_LIMITS, ...limits };
@@ -178,7 +186,8 @@ export class AuthRateLimiter {
   check(opName: string, clientKey: string, body: unknown): void {
     if (!RATE_LIMITED_AUTH_OPS.has(opName)) return;
 
-    const principal = this.failures === null ? null : principalOf(opName, body);
+    const named = this.failures === null ? null : principalOf(opName, body);
+    const principal = named === null ? null : this.bucket(named, clientKey);
     if (principal !== null && this.failures !== null) {
       // `peek`, never `hit`: this call is a check, not a failure. Only
       // `recordOutcome` gets to leave a mark.
@@ -214,12 +223,23 @@ export class AuthRateLimiter {
    * Called after the handler settles. `failed` is the ONLY thing that moves
    * the principal counter, and a success clears it outright.
    */
-  recordOutcome(opName: string, body: unknown, failed: boolean, identityId?: string): void {
+  recordOutcome(opName: string, body: unknown, failed: boolean, identityId?: string, clientKey?: string): void {
     if (this.failures === null || !RATE_LIMITED_AUTH_OPS.has(opName)) return;
-    const principal = principalOf(opName, body) ?? identityPrincipalOf(opName, body, identityId);
+    const named = principalOf(opName, body);
+    const principal = named === null ? identityPrincipalOf(opName, body, identityId) : this.bucket(named, clientKey);
     if (principal === null) return;
-    if (failed) this.failures.hit(principal);
-    else this.failures.clear(principal);
+    if (failed) { this.failures.hit(principal); return; }
+    this.failures.clear(principal);
+    if (opName !== 'auth.login' || named === null || clientKey === undefined) return;
+    const place = `${named}|${clientKey}`;
+    this.known.delete(place);
+    this.known.add(place);
+    if (this.known.size > 10_000) this.known.delete(this.known.values().next().value!);
+  }
+
+  private bucket(principal: string, clientKey: string | undefined): string {
+    const place = `${principal}|${clientKey}`;
+    return this.known.has(place) ? place : principal;
   }
 }
 
