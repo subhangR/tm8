@@ -10,6 +10,11 @@ const identitySchema = z.object({ authKind: z.literal('bearer'),
   account: z.object({ identityId: z.string().min(1).max(200), username: z.string() }), session: sessionSchema });
 const spaceSchema = z.object({ id: z.string().uuid(), name: z.string(),
   description: z.string().nullish(), memberCount: z.number().nullish() });
+/** Starting an agent is refused for reasons the person can fix, such as a missing key, so these refusals keep the server's sentence. */
+const LAUNCH_PATHS = ['/v2/execution/spawn', '/v2/chats'];
+/** One short line of server text, without folders or anything shaped like a key. */
+export const sentence = (value: unknown) => typeof value !== 'string' ? undefined : value.replace(/(^|[\s'"(])\/[\w.@-]+(\/[\w.@-]+)+/g, '$1(path)')
+  .replace(/\b(sk-|xai-|gsk_|gh[pousr]_|github_pat_|tm8[a-z]_|AKIA|AIza)[\w-]{8,}/g, '(hidden)').replace(/\b(bearer\s+)\S+/gi, '$1(hidden)').replace(/\b(?=[\w.+=-]*\d)(?=[\w.+=-]*[a-z])(?![0-9a-f]{8}-[0-9a-f]{4}-)[\w.+=-]{32,}/gi, '(hidden)').replace(/\s+/g, ' ').trim().slice(0, 300) || undefined;
 const PASSWORD_REASONS = ['space_password_required', 'space_password_rejected'] as const;
 export type Connection = { token: string; identityId: string; spaceId: string; spaceName: string;
   clientId: string; expiresAt: string; grantId?: string;
@@ -19,7 +24,7 @@ export type Connection = { token: string; identityId: string; spaceId: string; s
   fullAccess?: boolean };
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  constructor(readonly status: number, readonly code: string, readonly reason?: string) {
     super(status === 401 ? 'Your Sadhan session has expired. Reconnect Sadhan.' :
       status === 403 && code === 'folder_not_allowed' ? 'Your Sadhan account has no server folder for projects. Ask the server admin to grant one.' :
       status === 403 ? 'Sadhan refused access. Check your space membership or space password.' :
@@ -37,14 +42,23 @@ export class Api {
   constructor(readonly origin: string, private readonly fetcher: typeof fetch = fetch) {}
   async request(path: string, token?: string, method = 'GET', body?: unknown): Promise<any> {
     if (!path.startsWith('/v2/') || new URL(path, this.origin).origin !== this.origin) throw new Error('Invalid API path');
-    const response = await this.fetcher(new URL(path, this.origin), {
-      method, redirect: 'error', signal: AbortSignal.timeout(20000),
+    const ask = () => this.fetcher(new URL(path, this.origin), {
+      method, redirect: 'error', signal: AbortSignal.timeout(LAUNCH_PATHS.includes(path) ? 60000 : path.endsWith('/launch/suggest') ? 30000 : 20000),
       headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}),
         ...(token ? { authorization: `Bearer ${token}` } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
+    let response = await ask();
+    // A busy server sheds reads for a moment. One more try is safe for a read and saves the person a failed tool.
+    if (response.status === 503 && method === 'GET') {
+      await response.body?.cancel(); await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 500));
+      response = await ask();
+    }
     if (!response.ok) {
       let code = 'request_refused';
+      if (LAUNCH_PATHS.includes(path) && response.status < 500 && response.status !== 401) {
+        throw new ApiError(response.status, code, sentence((await response.json().catch(() => null))?.error?.message));
+      }
       // Keep only the two refusals the consent page can act on; nothing else from the body is used.
       if (response.status === 403 && path === '/v2/auth/space/enter') {
         const reason = (await response.json().catch(() => null))?.error?.details?.reason;

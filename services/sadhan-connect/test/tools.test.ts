@@ -6,7 +6,7 @@ import { createTools } from '../src/tools.js';
 import { fixture, ENTITY, SPACE, IDENTITY } from './fixture.js';
 
 async function connected(f: Awaited<ReturnType<typeof fixture>>, scopes: string[], fullAccess?: boolean) {
-  const server = createTools(f.api, { token: 'tm8s_fixture_pin', spaceId: SPACE, identityId: IDENTITY,
+  const server = await createTools(f.api, { token: 'tm8s_fixture_pin', spaceId: SPACE, identityId: IDENTITY,
     spaceName: 'Fixture team', clientId: 'fixture', expiresAt: new Date(Date.now() + 600000).toISOString(), fullAccess }, scopes);
   const client = new Client({ name: 'fixture', version: '1' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -17,7 +17,7 @@ async function connected(f: Awaited<ReturnType<typeof fixture>>, scopes: string[
 test('read tools page results and never return another space or expose a raw API operation', async t => {
   const f = await fixture(); t.after(f.close);
   const c = await connected(f, ['sadhan:read']); t.after(c.close);
-  const tools = await c.client.listTools(); assert.equal(tools.tools.length, 62);
+  const tools = await c.client.listTools(); assert.equal(tools.tools.length, 65);
   assert.equal(tools.tools.some(tool => /exec|credential|invoke|spawn/.test(tool.name)), false);
   const listed = await c.client.callTool({ name: 'sadhan_list_items', arguments: {} });
   assert.equal(listed.isError, undefined); assert.equal((listed.structuredContent as any).nextCursor, 'next-fixture-page');
@@ -50,6 +50,8 @@ test('every agent tool needs the agents permission, and no tool reaches credenti
   const { tools } = await c.client.listTools();
   assert.equal(tools.some(tool => /credential|password|token|invite|role|bridge|terminal/.test(tool.name)), false);
   for (const tool of tools) { assert.ok(tool.title, tool.name); assert.ok(tool.name.length <= 64);
+    // People read these in the plugin's tool list, so field names and tool names belong in the fields.
+    assert.doesNotMatch(tool.description!, /sadhan_|\b[a-z]+[A-Z]|\b[a-z]+_[a-z]+\b(?<!team_member)/, tool.name);
     assert.equal(tool.annotations?.readOnlyHint, !tool.annotations?.destructiveHint, tool.name); }
   const id = ENTITY, mutationId = '66666666-6666-4666-8666-666666666666', expectedVersion = 1; const before = f.calls.length;
   const agents: Record<string, Record<string, unknown>> = {
@@ -74,7 +76,10 @@ test('a session gets full access only when the connection allows it, and auto wh
     const path = new URL(String(input)).pathname; const ok = (data: unknown) => Response.json({ data });
     if (path === '/v2/auth/session') return ok({ authKind: 'bearer', account: { identityId: IDENTITY, username: 'fixture' },
       session: { sessionId: ENTITY, kind: 'browser', spaceId: SPACE, expiresAt: new Date(Date.now() + 600000).toISOString() } });
-    if (path === '/v2/execution/spawn') { sent.push(JSON.parse(String(init?.body))); return ok({ started: true }); }
+    if (path === '/v2/entities' && init?.method === 'POST') return ok({ entity: { id: ENTITY } }); // the task a session works on
+    // Jev and the skill list are not what this test is about: they answer busy, and the launch goes on without them.
+    if (path.endsWith('/launch/suggest') || path === '/v2/collections/query') return Response.json({ error: {} }, { status: 503 });
+    if (path === '/v2/execution/spawn') { sent.push(JSON.parse(String(init?.body))); return ok({ patches: [] }); }
     if (init?.method !== 'GET') { sent.push({ path, ...JSON.parse(String(init?.body)) }); return ok({}); }
     return ok({ id: ENTITY, spaceId: SPACE, kind, title: 'Helper', version: 1, content: { kind, config } });
   });
