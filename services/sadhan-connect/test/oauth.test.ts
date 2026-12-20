@@ -250,3 +250,25 @@ test('the sign-in page says where the request comes from and warns about an unkn
   assert.deepEqual(destination('http://localhost:4000/callback'), { text: 'an app on this computer', known: true });
   for (const fake of ['https://claude.ai.example/callback', 'https://notclaude.ai/callback', 'https://claude.ai:8443/callback']) assert.equal(destination(fake).known, false, fake);
 });
+
+test('a busy or restarting Sadhan is a retry, never a sign-out', async t => {
+  const f = await fixture(); t.after(f.close);
+  const { tokens } = await f.authorize();
+  const list = () => f.request('/sadhan/mcp', { method: 'POST', headers: { authorization: `Bearer ${tokens.access_token}`,
+    'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
+  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+  for (const down of ['busy', 'unreachable'] as const) {
+    f.state.down = down;
+    const refused = await list();
+    assert.equal(refused.status, 503, down);
+    assert.ok(Number(refused.headers.get('retry-after')) > 0);
+    // Either of these would send the assistant to the sign-in page.
+    assert.equal(refused.headers.get('www-authenticate'), null);
+    assert.doesNotMatch(await refused.text(), /invalid_token|fetch failed|tm8s_/);
+    f.state.down = undefined;
+    assert.equal((await list()).status, 200, 'the same token works once Sadhan is back');
+  }
+  // Real refusals still end in a sign-in.
+  f.state.member = false; assert.equal((await list()).status, 401);
+  f.state.member = true; f.state.active = false; assert.equal((await list()).status, 401);
+});

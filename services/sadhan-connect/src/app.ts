@@ -1,9 +1,8 @@
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { requireBearerAuth } from '@modelcontextprotocol/express';
 import { toNodeHandler } from '@modelcontextprotocol/node';
-import { createMcpHandler, OAuthError, OAuthErrorCode, type AuthInfo } from '@modelcontextprotocol/server';
-import { Api, type Connection } from './api.js';
+import { bearerAuthChallengeResponse, createMcpHandler, OAuthError, OAuthErrorCode, verifyBearerToken, type AuthInfo } from '@modelcontextprotocol/server';
+import { Api, ApiError, type Connection } from './api.js';
 import type { Config } from './config.js';
 import { Store } from './store.js';
 import { createProvider, MCP_PATH, READ, SCOPES } from './provider.js';
@@ -12,6 +11,9 @@ import { createTools } from './tools.js';
 import { docs } from './docs.js';
 import { log } from './log.js';
 import { privacy } from './privacy.js';
+
+/** Sadhan could not be asked whether the connection is still valid. Access is refused, but the sign-in is kept. */
+class Unavailable extends Error {}
 
 export function createApp(config: Config, store: Store, api = new Api(config.upstream)) {
   store.onEnded = async payload => {
@@ -59,10 +61,30 @@ export function createApp(config: Config, store: Store, api = new Api(config.ups
       await api.verify(connection);
       return { token: raw, clientId: token.clientId!, scopes: token.scope?.split(' ') ?? [], expiresAt: token.exp,
         resource: new URL(resource), extra: { connectionId: token.grantId } };
-    } catch { throw invalid(); }
+    } catch (error) {
+      if (error instanceof OAuthError || (error instanceof ApiError && [401, 403, 404].includes(error.status))) throw invalid();
+      // Calling a busy or restarting server an invalid sign-in makes assistants drop a good connection.
+      throw new Unavailable();
+    }
   };
-  const auth = requireBearerAuth({ verifier: { verifyAccessToken }, requiredScopes: [READ],
-    expectedResource: new URL(resource), resourceMetadataUrl: new URL(metadataPath, config.origin).href });
+  const bearer = { verifier: { verifyAccessToken }, requiredScopes: [READ],
+    expectedResource: new URL(resource), resourceMetadataUrl: new URL(metadataPath, config.origin).href };
+  // The library's own middleware has no answer for "try again later": it would send 500.
+  const auth: express.RequestHandler = async (req, res, next) => {
+    try { (req as { auth?: AuthInfo }).auth = await verifyBearerToken(req.headers.authorization, bearer); } catch (error) {
+      if (error instanceof Unavailable) {
+        log('sadhan_unavailable');
+        res.status(503).set('retry-after', '5').json({ error: 'temporarily_unavailable',
+          error_description: 'Sadhan is busy or restarting. You are still connected. Try again shortly.' });
+        return;
+      }
+      const refused = bearerAuthChallengeResponse(error, bearer);
+      refused.headers.forEach((value, name) => res.set(name, value));
+      res.status(refused.status).send(await refused.text());
+      return;
+    }
+    next();
+  };
   const handler = toNodeHandler(createMcpHandler(async ({ authInfo }) => {
     const id = authInfo?.extra?.connectionId;
     if (typeof id !== 'string') throw new Error('Missing connection');

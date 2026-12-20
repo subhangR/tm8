@@ -23,7 +23,7 @@ export async function fixture() {
   const config: Config = { origin: ORIGIN, upstream: ORIGIN, database: ':memory:',
     encryptionKey: randomBytes(32), cookieKeys: [randomBytes(32).toString('hex')], jwks: { keys: [jwk] }, port: 17779, agentsByDefault: true };
   const store = new Store(':memory:', config.encryptionKey);
-  const state = { spacePassword: '', active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1 };
+  const state = { spacePassword: '', down: undefined as 'busy' | 'unreachable' | undefined, active: true, member: true, writeCount: 0, lastWrite: undefined as unknown, foreign: false, version: 1 };
   const calls: { path: string; method: string; token: string; body?: any }[] = [];
   const api = new Api(ORIGIN, async (input, init) => {
     const url = new URL(String(input)); const path = url.pathname;
@@ -33,6 +33,8 @@ export async function fixture() {
     assert.equal(init?.redirect, 'error');
     const ok = (data: unknown) => Response.json({ data });
     const fail = (status: number) => Response.json({ error: { code: 'test_error' } }, { status });
+    if (state.down === 'unreachable') throw new TypeError('fetch failed');
+    if (state.down === 'busy') return fail(503);
     if (path === '/v2/auth/login') {
       assert.deepEqual(Object.keys(body).sort(), ['kind', 'label', 'password', 'username']);
       return body.username === 'fixture' && body.password === 'fixture-password' ? ok({ token: 'tm8s_fixture_gate' }) : fail(401);
