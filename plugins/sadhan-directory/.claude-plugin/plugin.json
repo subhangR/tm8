@@ -1,7 +1,7 @@
 {
   "name": "sadhan",
-  "version": "1.0.1",
-  "description": "Work with Sadhan (tm8) tasks, documents, memories, chats and AI teammates through browser sign-in, in one space you choose.",
+  "version": "1.0.2",
+  "description": "Work with Sadhan (tm8) tasks, documents, memories, skills, chats and AI teammates through browser sign-in, in one space you choose. Put AI agents to work on any model, with Sadhan choosing the right teammate and context.",
   "author": {
     "name": "tm8"
   },

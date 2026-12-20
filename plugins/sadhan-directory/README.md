@@ -41,10 +41,25 @@ create labels and text files. It can comment on items, link them, move them and
 rename them. It can delete most of these. Deleted items go to the trash and can
 be restored.
 
+Every skill saved in your space is listed in your assistant, ready to use. A
+skill is a set of written instructions for one kind of work. Pick one from the
+list of prompts, or ask for it by name, and the assistant follows it. Skills are
+read from your space each time, so a new or changed skill shows up without
+updating the plugin.
+
 It can run AI teammates. This is a separate permission. The sign-in page shows
 it as a ticked box, and you can untick it. With it, the assistant can start,
-message, stop and resume chats and agent sessions. It can create, edit and
-delete AI teammates, their skills and loops. A loop runs a teammate on a
+message, stop and resume chats and agent sessions.
+
+An AI agent can work on any model that Sadhan offers, such as Claude, OpenAI,
+Grok, Kimi, Gemini or DeepSeek. Name the model you want, or leave it out. Jev,
+the decision model inside Sadhan, then chooses the teammate and model for the
+work. Before every start, Jev also picks the saved facts, skills and documents
+from your space that the work needs. If a model does not offer the effort you
+asked for, the agent runs on the nearest lower one. The assistant tells you
+whether the agent really started and, if it did not, why.
+
+The assistant can also create, edit and delete AI teammates, their skills and loops. A loop runs a teammate on a
 schedule. The assistant can switch a loop on or off and run it once. It can
 also copy a GitHub repository onto the Sadhan server as a project, and see the
 server folders where a project may go.
@@ -64,6 +79,10 @@ member roles. They cannot open server terminals. An AI teammate that you run
 still works on the Sadhan server, as described above.
 
 ## Your data
+
+When an agent is started, the title and text of its task are also sent to Jev,
+run by TypeSafe for Sadhan. Jev uses them to choose the context, and the
+teammate and model when you did not name them.
 
 The assistant receives what you ask it to read. That can include tasks,
 documents, comments, chats, memories and records of what agents did. It becomes
