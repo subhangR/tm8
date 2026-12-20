@@ -140,7 +140,7 @@ function context(
     query: new URLSearchParams(options.query),
     body: options.body,
     requestId: 'req-g01',
-    identity: options.identity ?? { kind: 'auto-owner', identityId: 'identity-owner' },
+    identity: options.identity ?? { kind: 'auto-owner', identityId: 'identity-owner', authKind: 'browser' },
     headers: {},
     method: 'GET',
     path: '/test',

@@ -89,6 +89,9 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     'packages/server/src/chat/handlers.ts',
     // 395: bridges.create/retarget/remove (design §3.4: human-only).
     'packages/server/src/bridges/handlers.ts',
+    // Who is in a space: invites, roles and removal (464's PR).
+    'packages/server/src/facade/handlers/w2/identity-spaces.ts',
+    'packages/server/src/membership/handlers.ts',
   ];
 
   it('matches op by op, not by prefix', () => {

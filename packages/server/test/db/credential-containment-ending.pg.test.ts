@@ -139,7 +139,12 @@ async function liveAgentSession(
   launcher: string,
   spaceCredentialIds: Record<string, string> = {},
 ): Promise<string> {
-  const shell = await runtime.spawnService.startShell(claims(launcher), { spaceId: ids.S!, projectId: null });
+  // 464: a terminal needs a server admin. The launcher is one only for that call,
+  // so every assertion below still runs against an ordinary member.
+  const admin = (on: boolean) => asOwner(c => c.query('update public.accounts set is_node_admin = $2 where identity_id = $1', [launcher, on]));
+  await admin(true);
+  const shell = await runtime.spawnService.startShell(claims(launcher), { spaceId: ids.S!, projectId: null })
+    .finally(() => admin(false));
   const sessionId = shell.sessionId;
   started.push(sessionId);
   await asOwner(async (c) => {

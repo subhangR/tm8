@@ -13,6 +13,13 @@ import {
   spacesNavigation,
 } from '../spaces.js';
 import { W2IdentitySpacesService } from '../../services/w2/identity-spaces.js';
+import { requireHumanSession } from './credentials.js';
+
+/**
+ * An agent session carries its launcher's role. Without this, text an admin's
+ * agent reads could have it invite, promote or remove someone.
+ */
+export const MEMBERSHIP_HUMAN_ONLY = 'only a person can change who is in a space; ask them to do it in Settings';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -58,10 +65,10 @@ export function registerW2IdentitySpacesHandlers(
     'spaces.counts': spacesCounts(deps),
     'spaces.settings': service.spacesSettings,
     'spaces.members.list': service.spacesMembersList,
-    'spaces.members.updateRole': service.spacesMembersUpdateRole,
+    'spaces.members.updateRole': requireHumanSession(service.spacesMembersUpdateRole, MEMBERSHIP_HUMAN_ONLY),
     'spaces.invites.list': service.spacesInvitesList,
-    'spaces.invites.create': service.spacesInvitesCreate,
-    'spaces.invites.revoke': service.spacesInvitesRevoke,
+    'spaces.invites.create': requireHumanSession(service.spacesInvitesCreate, MEMBERSHIP_HUMAN_ONLY),
+    'spaces.invites.revoke': requireHumanSession(service.spacesInvitesRevoke, MEMBERSHIP_HUMAN_ONLY),
     'spaces.invites.redeem': service.spacesInvitesRedeem,
     'spaces.taskAxes.list': service.spacesTaskAxesList,
     'spaces.taskAxes.create': service.spacesTaskAxesCreate,

@@ -47,7 +47,8 @@ beforeAll(async () => {
     await q.query('set local role tm8_graph_owner');
     for (const identity of [adminId, accountOwnerId]) {
       await q.query('insert into public.user_profiles(identity_id,display_name) values($1,$1)', [identity]);
-      await q.query('insert into public.accounts(identity_id,username,display_name,is_node_admin,is_owner) values($1,$1,$1,false,false)', [identity]);
+      // 464: only a server admin may change a trusted stdio command, and this suite changes one.
+      await q.query('insert into public.accounts(identity_id,username,display_name,is_node_admin,is_owner) values($1,$1,$1,$2,false)', [identity, identity === adminId]);
     }
     await q.query("insert into public.spaces(id,name,created_by_identity) values($1,'Binding fixture',$2)", [spaceId, adminId]);
     for (const [identity, role] of [[adminId, 'owner'], [accountOwnerId, 'member']]) {

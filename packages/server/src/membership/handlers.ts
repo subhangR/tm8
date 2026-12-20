@@ -46,6 +46,8 @@ import type { ZodTypeAny } from 'zod';
 
 import { claimsFor, commandEnvelope, requireUuidParam } from '../facade/context.js';
 import type { FacadeDeps } from '../facade/deps.js';
+import { requireHumanSession } from '../facade/handlers/w2/credentials.js';
+import { MEMBERSHIP_HUMAN_ONLY } from '../facade/handlers/w2/identity-spaces.js';
 import type { HandlerRegistry } from '../facade/registry.js';
 import { fail } from '../http/errors.js';
 import type { RequestContext } from '../http/types.js';
@@ -104,7 +106,7 @@ export function registerMembershipHandlers(
     return publicShape(result);
   });
 
-  registry.register('spaces.members.remove', async (ctx) => {
+  registry.registerAll({ 'spaces.members.remove': requireHumanSession(async (ctx) => {
     const spaceId = requireUuidParam(ctx, 'spaceId');
     const memberId = requireUuidParam(ctx, 'memberId');
     const { clientMutationId } = parseBody(SpacesMembersRemoveInputSchema, ctx);
@@ -116,7 +118,7 @@ export function registerMembershipHandlers(
     );
     await afterMembershipEnded(result, deps, log);
     return publicShape(result);
-  });
+  }, MEMBERSHIP_HUMAN_ONLY) });
 
   registry.register('accounts.disable', async (ctx) => {
     const accountId = requireUuidParam(ctx, 'accountId');
