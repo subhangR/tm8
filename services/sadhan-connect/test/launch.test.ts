@@ -110,19 +110,17 @@ test('plan mode on Grok says what it cannot do, and one busy read is tried again
   assert.match((await s.start({})).error!, /Say what to work on/);
 });
 
-test('teammates and skills are listed briefly, and a skill is read in full', async t => {
+test('teammates and skills are listed briefly, and a skill is shown in full', async t => {
   const s = await server(); t.after(s.close); const call = async (name: string, args = {}) => (await s.client.callTool({ name, arguments: args })).structuredContent as any;
   assert.deepEqual((await call('sadhan_list_teammates')).teammates, [{ id: ENTITY, name: 'Worker', model: 'claude-opus-5-5[1m]', role: 'Does the work' }]);
   assert.deepEqual((await call('sadhan_list_skills', { name: 'release' })).skills, [{ id: PICK, name: 'release-check', description: 'Check a release', source: 'tm8' }]);
-  s.readSkill(); const first = await call('sadhan_use_skill', { id: PICK }); assert.equal(first.nextOffset, 20000);
-  assert.equal((await call('sadhan_use_skill', { id: PICK, offset: 20000 })).instructions, 'END');
+  s.readSkill(); const first = await call('sadhan_read_skill', { id: PICK }); assert.equal(first.nextOffset, 20000);
+  assert.equal((await call('sadhan_read_skill', { id: PICK, offset: 20000 })).text, 'END');
 });
 
-test('every skill in the space is offered as a prompt, read from the server when picked', async t => {
+test('skills are never offered as prompts or as instructions to follow', async t => {
   const s = await server(); t.after(s.close); s.readSkill();
-  const { prompts } = await s.client.listPrompts();
-  assert.deepEqual(prompts.map(p => [p.name, p.title, p.description]), [['release-check', 'release-check', 'Check a release']]);
-  const got = await s.client.getPrompt({ name: 'release-check', arguments: { task: 'Check 2.1' } });
-  const text = (got.messages[0]!.content as { text: string }).text;
-  assert.match(text, /^Use the Sadhan skill "release-check"/); assert.match(text, /END\n\nThe work: Check 2\.1$/);
+  assert.deepEqual((await s.client.listPrompts().catch(() => ({ prompts: [] }))).prompts, []);
+  const { tools } = await s.client.listTools();
+  for (const tool of tools) assert.doesNotMatch(`${tool.title} ${tool.description}`, /\bfollow\b|\buse (a|the) skill\b/i, tool.name);
 });

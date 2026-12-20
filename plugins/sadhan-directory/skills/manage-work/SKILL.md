@@ -1,6 +1,6 @@
 ---
 name: manage-work
-description: Read and manage work in a Sadhan (tm8) space through the connected Sadhan tools. Covers tasks, documents, memories, chats, agent sessions, AI teammates and skills. Use when the user asks about work in their Sadhan space.
+description: Read and manage work in a Sadhan (tm8) space through the connected Sadhan tools. Covers tasks, documents, memories, chats, agent sessions, AI teammates and skills, and starting agent sessions on a model the user names. Use when the user asks about work in their Sadhan space.
 ---
 
 # Manage Sadhan work
@@ -102,6 +102,20 @@ These limits apply.
 - A teammate works with the access the person already has. If something is
   refused, report it. Do not look for a way around it.
 - Leave a new loop switched off unless the user asked for it to be on.
+
+## Putting an agent to work
+
+- When the user asks for an agent on a model, start it on the model the user
+  named.
+- Pass on the model, teammate and effort the user named. Leave out the ones they
+  did not name; Sadhan chooses those, and before every start it also chooses
+  the saved facts, skills and documents the agent gets.
+- A task is created for the work unless the user named one.
+- Report what the result says: whether the agent is running, which teammate,
+  model and effort it got, and any note about a changed effort.
+- If the start failed, give the reason the result names. If the result cannot
+  say whether it started, check the agent sessions before trying again, and try
+  again with the same change id so it cannot start twice.
 
 ## When permission is missing
 
