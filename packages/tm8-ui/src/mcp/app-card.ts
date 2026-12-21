@@ -37,6 +37,17 @@ export function displayName(server: Pick<McpServer, 'title'>): string {
   return words.map(word => ACRONYMS.has(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
 }
 
+/**
+ * A tool's id as a short phrase: `search_issues` reads "Search issues" and
+ * `getUserById` reads "Get user by ID". The id itself stays one click away.
+ */
+export function toolLabel(name: string): string {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[\s_.\-/:]+/).filter(Boolean).map(word => word.toLowerCase());
+  if (words.length === 0) return name;
+  const text = words.map(word => ACRONYMS.has(word) ? word.toUpperCase() : word).join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** Text that belongs to the maintainer: versions, hashes, package specs, paths, flags, ids. */
 const TECHNICAL = [
   /sha\d{3}/i, /\b[0-9a-f]{12,}\b/i, /\bv?\d+\.\d+\.\d+/, /@\d/, /(^|\s)--?[a-z][\w-]*/i,

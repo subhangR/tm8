@@ -5,7 +5,12 @@
  * the connection they own, the connection the Space owns, what tools it has,
  * what it does by default, and only then the ways to break it.
  *
- * THREE RULES THIS FILE KEEPS, each from a ruling rather than from taste:
+ * THE VIEW IS BUILT AROUND ONE STATE PANEL. Whatever the app's state is for
+ * this viewer (needs setup, not connected, signing in, connected, off), the
+ * panel says it and offers at most one main action. It never draws a button
+ * that cannot work: it says what has to happen instead.
+ *
+ * THE RULES THIS FILE KEEPS, each from a ruling rather than from taste:
  *
  *  - S8/B39. [Disconnect] on a first-party GOOGLE connection says what it
  *    actually does. One Google grant spans every Google connector and every
@@ -28,16 +33,16 @@
  */
 import { absTime, relTime } from '../kit/time';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { mcpServerKey, parseRegistryProvenance, type McpCredentialScope, type McpRegistryResolveResult, type McpServerDefinition } from '@tm8/contract';
-import { Eyebrow } from '../kit';
+import { mcpCatalogEntry, mcpServerKey, parseRegistryProvenance, type McpCredentialScope, type McpRegistryResolveResult, type McpServerDefinition } from '@tm8/contract';
 import { ConnectorForm } from './ConnectorForm';
-import { ConnectorLogo, serverLogo } from './connector-logos';
-import { accessLabel, isGoogleConnector, rowStatusOf, statusLabel, typeLabel, STATUS_ROWS, type ConnectorRowStatus } from './connector-rows';
-import { McpUiError, testFailure } from './errors';
+import { ConnectorLogo, monogram, serverLogo } from './connector-logos';
+import { isGoogleConnector, kindLabel, rowStatusOf, statusLabel, STATUS_REASON_COPY } from './connector-rows';
+import { failureTitle, McpUiError, testFailure } from './errors';
 import { useConnect } from './useConnect';
 import { AppDetail } from './AppDetail';
-import { ConnectStatus } from './ConnectAlert';
-import { displayName, plainSummary, technicalNote } from './app-card';
+import { ConnectStatus, Notice, NoticeMark, SetupNeeded } from './ConnectAlert';
+import { appCardState, displayName, plainSummary, technicalNote, toolLabel, type CardTone } from './app-card';
+import { forgetSetup, isSetupFailure, rememberSetup, useSetupNeeded } from './setup-needed';
 import { isPrivateHost } from './private-host';
 import type { McpAccount, McpDefinition, McpPort, McpServer, McpTestReport } from './port';
 import { failureCause } from './failure-cause';
@@ -58,30 +63,51 @@ function when(value: string | null | undefined): string {
 }
 
 /**
- * One titled band of the detail view. The title is the kit's eyebrow — the
- * same mono caps every entity page draws its section labels in — and the
- * band's own actions sit on the title's line, so a section never spends a row
- * on one button.
+ * One titled part of the detail view. The title is a plain heading in sentence
+ * case, and the part's own action sits on the title's line.
  */
 export function Section({ title, count, actions, className, children }: {
   title: string; count?: number; actions?: ReactNode; className?: string; children?: ReactNode;
 }) {
   return <section className={`mcp-sec${className ? ` ${className}` : ''}`} aria-label={title}>
     <header className="mcp-sec__head">
-      <h4><Eyebrow>{title}{count !== undefined ? ` · ${count}` : ''}</Eyebrow></h4>
+      <h4>{title}{count !== undefined && <span className="mcp-sec__count">{count}</span>}</h4>
       {actions && <div className="mcp-sec__actions">{actions}</div>}
     </header>
     {children}
   </section>;
 }
 
-/** §10.0's status as a pill: tone from `STATUS_ROWS`, wording from `statusLabel`. */
-export function StatusPill({ server, row }: { server: McpServer; row: ConnectorRowStatus }) {
-  const spec = STATUS_ROWS[row.status];
-  return <span className={`mcp-state mcp-state--${spec.tone}`}>
-    <span aria-hidden="true">{spec.icon}</span>
-    {statusLabel(row.status, { name: server.title, statusReason: row.statusReason ?? null })}
-  </span>;
+/** The status as a dot and two or three words. Colour is never the only signal. */
+function StatusChip({ tone, label }: { tone: CardTone; label: string }) {
+  return <span className={`app-status app-status--${tone} app-chip`}><span className="app-status__dot" aria-hidden="true" />{label}</span>;
+}
+
+/** A setting that is on or off, with one line saying what it does. */
+function SwitchRow({ label, help, checked, disabled, onChange }: {
+  label: string; help: string; checked: boolean; disabled: boolean; onChange(next: boolean): void;
+}) {
+  return <label className="app-switch">
+    <span className="app-switch__text"><strong>{label}</strong><span>{help}</span></span>
+    <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={event => onChange(event.target.checked)} />
+  </label>;
+}
+
+/** The same setting for someone who cannot change it: what it is set to, in a sentence. */
+function ReadOnlyRow({ label, text }: { label: string; text: string }) {
+  return <div className="app-switch app-switch--read"><span className="app-switch__text"><strong>{label}</strong><span>{text}</span></span></div>;
+}
+
+/** A question asked in place, right where the person pressed. It takes focus so the keyboard lands on it. */
+function Confirm({ label, danger = false, children }: { label: string; danger?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    if (typeof box.scrollIntoView === 'function') box.scrollIntoView({ block: 'nearest' });
+  }, []);
+  return <div ref={ref} tabIndex={-1} className={`mcp-confirm${danger ? ' mcp-confirm--danger' : ''}`} role="alertdialog" aria-label={label}>{children}</div>;
 }
 
 /**
@@ -115,12 +141,12 @@ function ConnectionControls({ account, server, port, busy, run }: {
   const changed = sharing !== account.sharing || (sharing === 'members' && memberIds.join() !== (account.memberIds ?? []).join());
   return <div className="mcp-controls">
     <div className="mcp-inline">
-      <span className="mcp-inline__label">Sharing</span>
+      <span className="mcp-inline__label">Who can use it</span>
       <select aria-label="Account sharing" value={sharing} onChange={e => setSharing(e.target.value as McpAccount['sharing'])}>
-        <option value="private">Only me</option><option value="members">Selected members</option><option value="space">Everyone in this space</option>
+        <option value="private">Only me</option><option value="members">Selected members</option><option value="space">Everyone in this Space</option>
       </select>
-      <button type="button" aria-label="Save sharing" className={changed ? 'mcp-btn--primary' : undefined} disabled={busy}
-        onClick={() => void run(() => port.share(server.id, account.id, sharing, sharing === 'members' ? memberIds : []), 'Account sharing updated.')}>Save</button>
+      {changed && <button type="button" aria-label="Save sharing" className="app-btn app-btn--primary" disabled={busy}
+        onClick={() => void run(() => port.share(server.id, account.id, sharing, sharing === 'members' ? memberIds : []), 'Account sharing updated.')}>Save</button>}
     </div>
     {memberError && <p role="alert" className="mcp-note">Members could not be loaded. Reopen this account to retry.</p>}
     {sharing === 'members' && <fieldset className="mcp-members"><legend className="mcp-sr">Members who may use this account</legend>{members.map(m => <label key={m.id}>
@@ -133,44 +159,62 @@ function ConnectionControls({ account, server, port, busy, run }: {
       // Cleared BEFORE the await: a rejected rotate must not leave the key
       // sitting in a live input for the next person at the screen.
       form.reset();
-      void run(() => port.rotateKey(server.id, account.id, secret), 'Key rotated.');
+      void run(() => port.rotateKey(server.id, account.id, secret), 'Key replaced.');
     }}>
       <span className="mcp-inline__label">API key</span>
-      <input name="secret" type="password" required autoComplete="off" aria-label="Replacement API key" placeholder="Paste a new key to rotate" />
-      <button disabled={busy}>Rotate key</button>
+      <input name="secret" type="password" required autoComplete="off" aria-label="Replacement API key" placeholder="Paste a new key" />
+      <button className="app-btn" disabled={busy}>Replace key</button>
     </form>}
   </div>;
 }
 
-/** One connection: who it is, when it was used, and its two verbs, on one line. */
-function ConnectionRow({ account, actions, children }: { account: McpAccount; actions?: ReactNode; children?: ReactNode }) {
+/** Who a connection is for, in two or three words. */
+function audience(account: McpAccount): string {
+  if (account.scope === 'space') return 'Shared with this Space';
+  if (account.sharing === 'space') return 'Shared with everyone';
+  if (account.sharing === 'members') return 'Shared with selected members';
+  return 'Only you';
+}
+
+/** When it was last used, as a short phrase. */
+function lastUsed(account: McpAccount): string {
+  const ago = relTime(account.lastUsedAt);
+  return ago ? `Last used ${ago}` : 'Not used yet';
+}
+
+/** One connection: who it is, who it is for, and its actions on one line. Its settings sit under it. */
+function ConnectionRow({ account, actions, bare = false, children }: {
+  account: McpAccount; actions?: ReactNode;
+  /** The panel above already names this account, so only its settings are drawn. */
+  bare?: boolean; children?: ReactNode;
+}) {
   const name = account.accountLabel ?? account.label;
+  const off = account.status !== 'connected';
   return <div className="mcp-conn">
-    <div className="mcp-conn__line">
+    {!bare && <div className="mcp-conn__line">
       <div className="mcp-conn__who">
         <strong>{name}</strong>
-        <span className={`mcp-state mcp-state--${account.status === 'connected' ? 'ok' : 'warn'} mcp-state--sm`}>{ACCOUNT_STATUS[account.status] ?? account.status.replace(/_/g, ' ')}</span>
-        <span className="mcp-note">{account.scope === 'space' ? 'Shared with this Space' : account.sharing === 'space' ? 'Lent to everyone' : account.sharing === 'members' ? 'Lent to selected members' : 'Just me'} · </span>
         <span className="mcp-note">
-          {account.scope === 'space' && <>connected by {account.ownerLabel ?? 'an administrator'} · </>}
-          last used {when(account.lastUsedAt)}
-          {account.lastRefreshAt && <> · refreshed {when(account.lastRefreshAt)}</>}
+          {off && <span className="mcp-conn__off">{ACCOUNT_STATUS[account.status] ?? account.status.replace(/_/g, ' ')}</span>}
+          {off && ' · '}{audience(account)}
+          {account.scope === 'space' && <> · connected by {account.ownerLabel ?? 'an admin'}</>}
+          {' · '}<span title={account.lastUsedAt ? when(account.lastUsedAt) : undefined}>{lastUsed(account)}</span>
         </span>
       </div>
       {actions && <div className="mcp-actions">{actions}</div>}
-    </div>
+    </div>}
+    {children}
     {/* `grantedScopes` is what the provider SAID it granted. It is listed, never
         interpreted: deciding which tools it covers is the server's job (S10). */}
-    {!!account.grantedScopes?.length && <details className="mcp-note mcp-conn__scopes"><summary>{account.grantedScopes.length} scope{account.grantedScopes.length === 1 ? '' : 's'} granted</summary>
+    {!!account.grantedScopes?.length && <details className="mcp-fold mcp-conn__scopes"><summary>What {name} allowed</summary>
       <ul className="mcp-scopes">{account.grantedScopes.map(scope => <li key={scope}>{scope}</li>)}</ul>
     </details>}
-    {children}
   </div>;
 }
 
 const ACCOUNT_STATUS: Record<string, string> = {
-  connected: 'Connected', needs_reconnect: 'Needs reconnect', credential_expired: 'Expired', credential_revoked: 'Revoked',
-  revoked: 'Revoked', credential_definition_changed: 'Reconnect needed', credential_unavailable: 'Unavailable', access_denied: 'No access',
+  connected: 'Connected', needs_reconnect: 'Needs reconnect', credential_expired: 'Expired', credential_revoked: 'Disconnected',
+  revoked: 'Disconnected', credential_definition_changed: 'Connector settings changed', credential_unavailable: 'Unavailable', access_denied: 'No access',
 };
 
 /**
@@ -189,12 +233,12 @@ function healthSentence(server: McpServer, report: McpTestReport | null): string
   if (reason === 'server_unavailable' || reason === '') {
     const cause = failureCause(report ? report.detail : server.health?.detail, server);
     if (cause.length) return [`The last check of ${where ?? server.title} failed.`, ...cause];
-    lines.push(`Can't reach ${where ?? server.title}. tm8 got no MCP answer from it on the last check.`);
+    lines.push(`Can't reach ${where ?? server.title}. It did not answer the last check.`);
     if (server.transport === 'http' && isPrivateHost(server.url)) {
-      if (server.url?.startsWith('https://')) lines.push(`This is a local address over https. Most local MCP servers speak plain http — try ${server.url.replace(/^https:/, 'http:')}.`);
-      if (!server.source?.allowPrivateNetwork) lines.push('“Allow private networks” is off, so tm8 refuses to call a localhost or LAN address. Turn it on in Edit configuration.');
+      if (server.url?.startsWith('https://')) lines.push(`This is a local address over https. Most local servers use plain http. Try ${server.url.replace(/^https:/, 'http:')}.`);
+      if (!server.source?.allowPrivateNetwork) lines.push('“Allow private networks” is off, so tm8 will not call an address on this machine or your local network. Turn it on under Technical details.');
     } else if (server.transport === 'http') {
-      lines.push('Check the server is running and the URL path is its MCP endpoint (often /mcp).');
+      lines.push('Check that the server is running and that the address is right. It often ends in /mcp.');
     }
   } else {
     lines.push(testFailure(reason));
@@ -252,6 +296,14 @@ export interface ConnectorDetailProps {
   checkNow?: boolean;
   /** The person pressed Connect on the card: open the account form as the view opens, so they are not asked twice. */
   addNow?: boolean;
+  /**
+   * The host's own heading, handed the status chip to place in it. The sheet
+   * draws the app's mark and name there. Left out, the body leads with the
+   * chip and one line about the app.
+   */
+  head?(chip: ReactNode): ReactNode;
+  /** Start with Technical details open: the entity page, which is read by whoever maintains the app. */
+  technicalOpen?: boolean;
 }
 
 /**
@@ -286,10 +338,27 @@ function registryUpdate(next: McpServerDefinition): Partial<McpServerDefinition>
   };
 }
 
-export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, provenance, extra, checkNow = false, addNow = false }: ConnectorDetailProps) {
+/** How many tools are listed before "Show all". A long list buries the settings under it. */
+const TOOLS_SHOWN = 6;
+
+/** Which of the panel's states the app is in for this viewer. Exactly one, and each has at most one main action. */
+type PanelKind = 'approval' | 'off' | 'review' | 'unavailable' | 'setup' | 'connected' | 'unreachable' | 'reconnect' | 'connect';
+
+const RECONNECT_STATUSES = new Set(['credential_expired', 'credential_revoked', 'needs_reconnect', 'credential_definition_changed']);
+
+/** Why a connection has to be made again, for an app that signs in and for one that takes a key. */
+function reconnectReason(status: string, key: boolean, who: string): string {
+  if (status === 'credential_definition_changed') return `An admin changed this app. ${key ? 'Add the key' : 'Sign in'} for ${who} again to keep using it.`;
+  if (key) return `The key for ${who} stopped working.`;
+  return status === 'credential_expired' ? `The sign-in for ${who} expired.` : `The sign-in for ${who} stopped working.`;
+}
+
+export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, provenance, extra, checkNow = false, addNow = false, head, technicalOpen = false }: ConnectorDetailProps) {
   const [report, setReport] = useState<McpTestReport | null>(null);
   const [confirming, setConfirming] = useState<{ kind: 'disconnect'; account: McpAccount } | { kind: 'gate'; gate: string; open: boolean } | { kind: 'delete' } | { kind: 'disable' } | { kind: 'config'; input: McpDefinition } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [technical, setTechnical] = useState(technicalOpen);
+  const [allTools, setAllTools] = useState(false);
   const [typed, setTyped] = useState('');
   const [adding, setAdding] = useState(addNow && server.auth !== 'none' && server.approved && server.enabled);
   const [scope, setScope] = useState<McpCredentialScope>('member');
@@ -310,23 +379,27 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
   const connect = useConnect({ port, admin, onConnected: announce });
 
   const definition = server.source;
+  const name = displayName(server);
   const note = technicalNote(server);
   const google = isGoogleConnector(definition);
-  const base = rowStatusOf(server);
-  /**
-   * `provider_blocked` has no server-side readiness reason — only a failed
-   * `mcp.oauth.begin` can produce it (`connector-rows.ts`), and this is the one
-   * surface that has just made that call. So the DCR 403 is shown as the §10.0
-   * row it is, rather than only as an error line under the form.
-   */
-  const row = connect.phase.kind === 'failed' && connect.phase.failure.status
-    ? { ...base, status: connect.phase.failure.status }
-    : base;
+  const key = server.auth === 'api_key';
+  const row = rowStatusOf(server);
   const live = server.accounts.filter(account => account.status !== 'revoked');
   const mine = live.filter(account => account.scope !== 'space' && account.canManage);
   const shared = live.filter(account => account.scope === 'space');
   const lent = live.filter(account => account.scope !== 'space' && !account.canManage);
   const usable = live.find(account => account.canUse && account.status === 'connected');
+
+  /**
+   * A refused Connect that only an administrator can fix. It is remembered for
+   * the visit (`setup-needed.ts`), so the panel keeps saying what has to happen
+   * instead of offering the same Connect again. `provider_blocked` arrives this
+   * way too: only a failed `mcp.oauth.begin` can produce it.
+   */
+  const remembered = useSetupNeeded(server.id);
+  const refused = connect.phase.kind === 'failed' && isSetupFailure(connect.phase.failure) ? connect.phase.failure : null;
+  useEffect(() => { if (refused) rememberSetup(server.id, refused); }, [server.id, refused]);
+  const setup = refused ?? remembered;
 
   /**
    * S12: the view tests on open for a first-party connection, because that is
@@ -404,263 +477,395 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
   const gates = definition?.gates ?? {};
   const closedGateTools = new Set(Object.entries(gates).flatMap(([gate, open]) => open === false ? (GATE_TOOLS[gate] ?? []) : []));
   const shownTools = tools.filter(tool => !closedGateTools.has(tool.name));
+  const listedTools = allTools ? shownTools : shownTools.slice(0, TOOLS_SHOWN);
   const checked = relTime(server.health?.checkedAt);
   const health = healthSentence(server, report);
-  const gateToggles = admin ? Object.entries(GATE_LABELS).filter(([gate]) => gate in gates || GATE_APPLIES(server, gate)) : [];
+  const gateRows = Object.entries(GATE_COPY).filter(([gate]) => gate in gates || GATE_APPLIES(server, gate));
+  /** What the app asks for at sign-in, from the catalog. Shown before any tool has been listed. */
+  const asks = definition?.catalogId ? mcpCatalogEntry(definition.catalogId)?.scopeLabels ?? [] : [];
 
   async function patchDefinition(patch: Parameters<McpPort['patch']>[1], success: string) {
     await run(() => port.patch(server, patch), success);
   }
   const startAdding = (as: McpCredentialScope) => {
+    forgetSetup(server.id);
     if (as === 'member' && server.auth === 'oauth' && mine.length === 0) { void connect.start(server, { label: server.title, scope: as }); return; }
     setAdding(true); setScope(as);
   };
+  const openSettings = () => { connect.reset(); setTechnical(true); setEditing(true); };
 
-  return <div className="mcp-detail">
-    <div className="mcp-detail__status">
-      <StatusPill server={server} row={row} />
-      <span className="mcp-note">{checked ? `Checked ${checked}` : 'Not tested yet'}</span>
-      <div className="mcp-detail__grow" />
-      <button type="button" disabled={busy || !canCheck} onClick={() => void check()}>Test connection</button>
-    </div>
-    {health.length > 0 && <div className="mcp-health" role="status">{health.map(line => <p key={line}>{line}</p>)}</div>}
-    <p className="mcp-detail__desc">{plainSummary(server)}</p>
+  const canFix = admin && server.canManage;
+  const canApprove = server.canApprove ?? admin;
+  const unreachable = row.status === 'server_unavailable';
+  const waiting = row.account && live.includes(row.account) && RECONNECT_STATUSES.has(row.status) ? row.account : null;
+  const kind: PanelKind = row.status === 'not_approved' ? 'approval'
+    : row.status === 'disabled' ? 'off'
+    : row.status === 'stdio_not_trusted' ? 'review'
+    : row.status === 'invalid_definition' || row.status === 'no_human_provenance' ? 'unavailable'
+    : usable || server.auth === 'none' ? (unreachable ? 'unreachable' : 'connected')
+    : setup ? 'setup'
+    : waiting ? 'reconnect'
+    : 'connect';
+  const card = appCardState(server, admin);
+  const chip = kind === 'setup' ? <StatusChip tone="off" label="Needs setup" />
+    : kind === 'connect' ? <StatusChip tone="idle" label="Not connected" />
+    : <StatusChip tone={card.tone} label={card.label} />;
 
-    {newer && latest && pinned && <div className="mcp-banner mcp-banner--wait" role="status">
-      <p>Version {latest.version} is in the MCP Registry. This connector is pinned to {pinned.version}.
-        {sameShape ? <> It will use <code>{newer.transport === 'http' ? newer.url : [newer.command, ...(newer.args ?? [])].join(' ')}</code>.</>
+  /** A sign-in or a key form in progress. It takes the place of the button that started it. */
+  const flowing = adding || connect.phase.kind !== 'idle';
+  const flow = <>
+    {/* While a connect is in flight the form gives way to its status: §10.2
+        shows the person ONE thing at a time — "Waiting for Google…", the
+        same-tab link, or the error with [Try again], which brings this back. */}
+    {adding && connect.phase.kind === 'idle' && server.auth !== 'none' && <form className="mcp-add-account" onSubmit={e => {
+      e.preventDefault();
+      const form = e.currentTarget;
+      const data = new FormData(form);
+      const label = String(data.get('label'));
+      const secret = String(data.get('secret') ?? '');
+      if (server.auth !== 'api_key') { void connect.start(server, { label, scope }); return; }
+      // Cleared BEFORE the await: a rejected create must not leave the key
+      // sitting in a live input for the next person at the screen.
+      form.reset();
+      void run(async () => {
+        await port.createKey(server.id, label, secret, scope);
+        setAdding(false);
+      }, 'Connection added.');
+    }}>
+      {/* A first-party Google connection is NAMED BY GOOGLE: `accountLabel` is
+          filled from userinfo at the callback (#1323). Making someone invent a
+          label for it first is a question with no useful answer, so the
+          connector's own name is offered and the real account arrives after. */}
+      <label><span>Account label</span><input name="label" required autoComplete="off" defaultValue={google ? server.title : ''} placeholder="For example, Work" /></label>
+      <p className="mcp-note">{google ? 'Google supplies the account name once you sign in.' : 'A name so you can tell your accounts apart.'}</p>
+      {key && <label><span>API key</span><input name="secret" type="password" required autoComplete="off" /></label>}
+      {/* §10.2 step 2: only a Space admin is offered the Space-owned scope.
+          A member's connection is always their own. */}
+      {admin && <fieldset className="mcp-seg"><legend>Who uses this connection</legend>
+        <label><input type="radio" name="scope" value="member" checked={scope === 'member'} onChange={() => setScope('member')} /> Just me</label>
+        <label><input type="radio" name="scope" value="space" checked={scope === 'space'} onChange={() => setScope('space')} /> Shared with this Space</label>
+      </fieldset>}
+      {admin && scope === 'space' && <p className="mcp-note">Everyone&rsquo;s sessions in this Space will act as this account.</p>}
+      <div className="app-state__actions">
+        <button type="submit" className="app-btn app-btn--primary" disabled={busy}>{key ? 'Save connection' : 'Continue to sign-in'}</button>
+        <button type="button" className="app-btn app-btn--quiet" onClick={() => setAdding(false)}>Cancel</button>
+      </div>
+    </form>}
+    {kind !== 'setup' && <ConnectStatus connect={connect} admin={admin} busy={busy} dismissLabel="Back"
+      onRetry={() => { connect.reset(); startAdding(scope); }}
+      onSettings={openSettings} />}
+  </>;
+
+  const disconnectConfirm = (account: McpAccount) => confirming?.kind === 'disconnect' && confirming.account.id === account.id && (() => {
+    const copy = disconnectCopy(server, account);
+    return <Confirm label="Confirm disconnect">
+      <p>{copy.confirm}</p>
+      {copy.google && <p><a href={GOOGLE_PERMISSIONS} target="_blank" rel="noopener noreferrer">Google&rsquo;s permissions page</a></p>}
+      <div className="mcp-actions">
+        <button type="button" className="app-btn app-btn--danger" disabled={busy} onClick={() => void run(async () => {
+          await port.revoke(server.id, account.id);
+          setConfirming(null);
+        }, copy.google
+          ? "tm8 stops using this connection. To remove tm8's access from your Google account entirely, use Google's permissions page."
+          : 'Connection disconnected.')}>Confirm disconnect</button>
+        <button type="button" className="app-btn app-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
+      </div>
+    </Confirm>;
+  })();
+
+  /** The lines under the account: a check that failed, or how fresh the last good one is. */
+  const checkResult = health.length > 0
+    ? <div className="app-state__result" data-tone="error" role="status">{health.map(line => <p key={line}>{line}</p>)}</div>
+    : report?.ok
+      ? <p className="app-state__result" data-tone="ok" role="status">Working. {shownTools.length > 0 ? `${shownTools.length} action${shownTools.length === 1 ? '' : 's'} available.` : 'Checked just now.'}</p>
+      : checked ? <p className="app-state__result">Last checked {checked}.</p> : null;
+  /** May this viewer disconnect the account the panel is showing? A shared one is an admin's to remove. */
+  const canDisconnect = !!usable && usable.canManage && (usable.scope !== 'space' || admin);
+
+  const panel = (() => {
+    switch (kind) {
+      case 'approval': return <div className="app-state" data-tone="wait">
+        <div className="app-state__head"><NoticeMark tone="info" /><strong className="app-state__title">Waiting for approval</strong></div>
+        <p className="app-state__text">{canApprove ? `A member asked for ${name}. Approve it so people can connect.` : `An admin needs to approve ${name} before anyone can connect.`}</p>
+        {canApprove && <div className="app-state__actions">
+          <button type="button" className="app-btn app-btn--primary app-btn--lg" disabled={busy} onClick={() => void patchDefinition({ approved: true }, `${name} approved.`)}>Approve {name}</button>
+        </div>}
+      </div>;
+      case 'off': return <div className="app-state" data-tone="off">
+        <div className="app-state__head"><NoticeMark tone="info" /><strong className="app-state__title">{name} is off</strong></div>
+        <p className="app-state__text">{canFix ? 'Nobody can use this app while it is off. Accounts stay connected.' : 'An admin switched this app off.'}</p>
+        {canFix && <div className="app-state__actions">
+          <button type="button" className="app-btn app-btn--primary app-btn--lg" disabled={busy} onClick={() => void patchDefinition({ enabled: true }, `${name} is on.`)}>Turn on {name}</button>
+        </div>}
+      </div>;
+      case 'review': return <div className="app-state" data-tone="warn">
+        <div className="app-state__head"><NoticeMark tone="warn" /><strong className="app-state__title">{canFix ? 'Review before use' : 'Needs setup'}</strong></div>
+        <p className="app-state__text">{canFix ? 'This app runs a command on the tm8 server. Check the command, then mark it as trusted.' : 'An admin needs to finish setting this app up.'}</p>
+        {canFix && !editing && <div className="app-state__actions">
+          <button type="button" className="app-btn app-btn--primary app-btn--lg" onClick={openSettings}>Review the command</button>
+        </div>}
+      </div>;
+      case 'unavailable': return <div className="app-state" data-tone="off">
+        <div className="app-state__head"><NoticeMark tone="info" /><strong className="app-state__title">Unavailable</strong></div>
+        <p className="app-state__text">{canFix ? 'tm8 could not read this app’s settings. Open the settings below and save them again.' : 'This app’s settings could not be read. Ask an admin to check it.'}</p>
+        {canFix && !editing && <div className="app-state__actions"><button type="button" className="app-btn" onClick={openSettings}>Open settings</button></div>}
+      </div>;
+      case 'setup': return <SetupNeeded failure={setup!} admin={admin} busy={busy} live={!!refused}
+        title={setup!.status === 'provider_blocked' ? statusLabel('provider_blocked', { name: server.title }) : failureTitle(setup!)}
+        onCheck={() => startAdding(scope)} onSettings={openSettings} />;
+      case 'connected': case 'unreachable': return <div className="app-state" data-tone={kind === 'unreachable' ? 'error' : 'ok'}>
+        {usable
+          ? <div className="app-state__head">
+            <span className="app-avatar" aria-hidden="true">{monogram(usable.accountLabel ?? usable.label)}</span>
+            <div className="app-state__who">
+              <strong className="app-state__title">{usable.accountLabel ?? usable.label}</strong>
+              <span className="mcp-note">{audience(usable)} · <span title={usable.lastUsedAt ? when(usable.lastUsedAt) : undefined}>{lastUsed(usable)}</span></span>
+            </div>
+          </div>
+          : <div className="app-state__head"><NoticeMark tone={kind === 'unreachable' ? 'error' : 'ok'} /><strong className="app-state__title">{kind === 'unreachable' ? `${name} is not responding` : 'Ready to use'}</strong></div>}
+        {!usable && kind === 'connected' && <p className="app-state__text">No sign-in needed. Everyone in this Space can use it.</p>}
+        {usable && !usable.canManage && usable.scope !== 'space' && <p className="app-state__text">{usable.label} is shared with you by {usable.ownerLabel ?? 'another member'}. Its owner manages it.</p>}
+        {usable && usable.scope === 'space' && !admin && <p className="app-state__text">An admin connected this account for everyone in this Space.</p>}
+        {/* S10/S12: a partial grant is ACTIVE. The line states the gap and offers
+            the reconnect that closes it; Google then asks only for what is missing. */}
+        {unavailable.length > 0 && <div className="app-state__result" data-tone="warn" role="status">
+          <p>Reconnect to restore {unavailable.length} tool{unavailable.length === 1 ? '' : 's'}.</p>
+          {usable && <button type="button" className="app-btn" disabled={busy} onClick={() => startAdding(usable.scope ?? 'member')}>Reconnect</button>}
+        </div>}
+        {checkResult}
+        <div className="app-state__actions">
+          <button type="button" className="app-btn" disabled={busy} onClick={() => void check()}>{kind === 'unreachable' ? 'Try again' : 'Test connection'}</button>
+          <span className="app-state__grow" />
+          {canDisconnect && usable && <button type="button" className="app-btn app-btn--quiet" disabled={busy} onClick={() => setConfirming({ kind: 'disconnect', account: usable })}>Disconnect</button>}
+        </div>
+        {usable && disconnectConfirm(usable)}
+      </div>;
+      case 'reconnect': return <div className="app-state" data-tone="warn">
+        <div className="app-state__head"><NoticeMark tone="warn" /><strong className="app-state__title">{key ? 'Connect again' : 'Sign in again'}</strong></div>
+        <p className="app-state__text">{row.statusReason
+          ? `${waiting!.accountLabel ?? waiting!.label} stopped working: ${STATUS_REASON_COPY[row.statusReason]}.`
+          : reconnectReason(row.status, key, waiting!.accountLabel ?? waiting!.label)}</p>
+        {flowing ? flow : <div className="app-state__actions">
+          <button type="button" className="app-btn app-btn--primary app-btn--lg" disabled={busy} onClick={() => startAdding(waiting!.scope ?? 'member')}>Reconnect {name}</button>
+        </div>}
+      </div>;
+      default: return <div className="app-state" data-tone="idle">
+        {flowing ? flow : <>
+          <button type="button" className="app-btn app-btn--primary app-btn--lg app-btn--block" disabled={busy} onClick={() => startAdding('member')}>Connect {name}</button>
+          <p className="app-state__text app-state__text--center">{key
+            ? `You will need an API key from ${name}.`
+            : 'A sign-in window will open. Sign in there and approve access.'}</p>
+          {lent.filter(account => !account.canUse).map(account => <p className="app-state__text app-state__text--center" key={account.id}>
+            {account.label} belongs to {account.ownerLabel ?? 'another member'} and is not shared with you.</p>)}
+          {admin && <button type="button" className="app-btn app-btn--quiet app-btn--block" disabled={busy} onClick={() => { forgetSetup(server.id); setAdding(true); setScope('space'); }}>Connect one account for the whole Space</button>}
+        </>}
+      </div>;
+    }
+  })();
+
+  /** Connections listed under the panel: every one except the account the panel is already showing a member who cannot manage it. */
+  const lentListed = lent.filter(account => account.id !== usable?.id && (account.canUse || kind !== 'connect'));
+  const hasAccounts = server.auth !== 'none' && (mine.length > 0 || shared.length > 0 || lentListed.length > 0);
+  const canAdd = server.approved && server.enabled && kind !== 'setup' && kind !== 'review' && kind !== 'unavailable';
+  /** One account, and the panel is already showing it: its settings are drawn without naming it twice. */
+  const solo = !!usable && mine.length + shared.length + lentListed.length === 1 && (mine[0] ?? shared[0])?.id === usable.id;
+  /** The panel owns the form in these states. Everywhere else it opens under the account list. */
+  const flowInPanel = kind === 'connect' || kind === 'reconnect';
+
+  return <div className="mcp-detail app-detail">
+    {head ? head(chip) : <div className="app-detail__lead">{chip}<p className="app-detail__desc">{plainSummary(server)}</p></div>}
+
+    <section className="app-detail__state" aria-label="Connection">{panel}</section>
+
+    {newer && latest && pinned && <Notice tone="info" title={`Version ${latest.version} is available`} role="status"
+      actions={sameShape && <button type="button" className="app-btn" disabled={busy} onClick={() => void patchDefinition(registryUpdate(newer), `${server.title} updated to ${latest.version}.`)}>Update to {latest.version}</button>}>
+      <p>This app is on version {pinned.version}.
+        {sameShape ? <> The new one will use <code>{newer.transport === 'http' ? newer.url : [newer.command, ...(newer.args ?? [])].join(' ')}</code>.</>
           : ' It changes where the server runs or how it signs in, so remove this connector and add it again from Browse apps.'}</p>
-      {sameShape && <button type="button" disabled={busy} onClick={() => void patchDefinition(registryUpdate(newer), `${server.title} updated to ${latest.version}.`)}>Update to {latest.version}</button>}
-    </div>}
+    </Notice>}
 
-    {/* S10/S12: a partial grant is ACTIVE. The banner states the gap and offers
-        the reconnect that closes it; Google then asks only for what is missing. */}
-    {unavailable.length > 0 && <div className="mcp-banner mcp-banner--warn" role="status">
-      <p>Reconnect to restore {unavailable.length} tool{unavailable.length === 1 ? '' : 's'}.</p>
-      <button type="button" disabled={busy || !usable} onClick={() => startAdding(usable?.scope ?? 'member')}>Reconnect</button>
-    </div>}
-
-    <Section title="Your connection" actions={server.auth !== 'none' &&
-      <button type="button" className={mine.length ? undefined : 'mcp-btn--primary'} disabled={busy || !server.approved || !server.enabled} onClick={() => startAdding('member')}>
-        {mine.length ? '+ Add another account' : 'Connect'}
-      </button>}>
-      {server.auth === 'none' && <p className="mcp-note">This connector needs no account: everyone in the Space uses it as is.</p>}
-      {server.auth !== 'none' && mine.length === 0 && <p className="mcp-note">You haven&rsquo;t connected an account here.</p>}
-      {mine.map(account => <ConnectionRow key={account.id} account={account} actions={<>
-        <button type="button" disabled={busy} onClick={() => startAdding('member')}>Reconnect</button>
-        <button type="button" className="mcp-btn--quiet" disabled={busy} onClick={() => setConfirming({ kind: 'disconnect', account })}>Disconnect</button>
+    {hasAccounts && <Section title={solo ? 'Account' : 'Accounts'} actions={canAdd && !flowing && <>
+      {solo && mine.length > 0 && <button type="button" className="app-btn app-btn--quiet" disabled={busy} onClick={() => startAdding('member')}>Reconnect</button>}
+      {solo && shared.length > 0 && admin && <button type="button" className="app-btn app-btn--quiet" disabled={busy} onClick={() => startAdding('space')}>Replace</button>}
+      <button type="button" className="app-btn app-btn--quiet" disabled={busy} onClick={() => { forgetSetup(server.id); setAdding(true); setScope('member'); }}>
+        {mine.length ? 'Add another account' : 'Connect your own account'}
+      </button>
+    </>}>
+      {mine.map(account => <ConnectionRow key={account.id} account={account} bare={solo} actions={<>
+        {account.id !== waiting?.id && <button type="button" className="app-btn" disabled={busy} onClick={() => startAdding('member')}>Reconnect</button>}
+        {account.id !== usable?.id && <button type="button" className="app-btn app-btn--quiet" disabled={busy} onClick={() => setConfirming({ kind: 'disconnect', account })}>Disconnect</button>}
       </>}>
         <ConnectionControls account={account} server={server} port={port} busy={busy} run={run} />
+        {account.id !== usable?.id && disconnectConfirm(account)}
       </ConnectionRow>)}
-      {lent.map(account => <p className="mcp-note" key={account.id}>
+      {shared.map(account => <ConnectionRow key={account.id} account={account} bare={solo} actions={admin && <>
+        <button type="button" className="app-btn" disabled={busy} onClick={() => startAdding('space')}>Replace</button>
+        {account.id !== usable?.id && <button type="button" className="app-btn app-btn--quiet" disabled={busy} onClick={() => setConfirming({ kind: 'disconnect', account })}>Disconnect</button>}
+      </>}>
+        {admin && account.canManage && <ConnectionControls account={account} server={server} port={port} busy={busy} run={run} />}
+        {account.id !== usable?.id && disconnectConfirm(account)}
+      </ConnectionRow>)}
+      {lentListed.map(account => <p className="mcp-note" key={account.id}>
         {account.canUse
           ? `${account.label} is shared with you by ${account.ownerLabel ?? 'another member'}. Its owner manages it.`
           : `${account.label} belongs to ${account.ownerLabel ?? 'another member'} and is not shared with you.`}
       </p>)}
-
-      {/* While a connect is in flight the form gives way to its status: §10.2
-          shows the person ONE thing at a time — "Waiting for Google…", the
-          same-tab link, or the error with [Try again], which brings this back. */}
-      {adding && connect.phase.kind === 'idle' && server.auth !== 'none' && <form className="mcp-add-account" onSubmit={e => {
-        e.preventDefault();
-        const form = e.currentTarget;
-        const data = new FormData(form);
-        const label = String(data.get('label'));
-        const secret = String(data.get('secret') ?? '');
-        if (server.auth !== 'api_key') { void connect.start(server, { label, scope }); return; }
-        // Cleared BEFORE the await: a rejected create must not leave the key
-        // sitting in a live input for the next person at the screen.
-        form.reset();
-        void run(async () => {
-          await port.createKey(server.id, label, secret, scope);
-          setAdding(false);
-        }, 'Connection added.');
-      }}>
-        {/* A first-party Google connection is NAMED BY GOOGLE: `accountLabel` is
-            filled from userinfo at the callback (#1323). Making someone invent a
-            label for it first is a question with no useful answer, so the
-            connector's own name is offered and the real account arrives after. */}
-        <label><span>Account label</span><input name="label" required autoComplete="off" defaultValue={google ? server.title : ''} placeholder="e.g. Work" /></label>
-        {google && <p className="mcp-note">Google supplies the account name once you sign in.</p>}
-        {server.auth === 'api_key' && <label><span>API key</span><input name="secret" type="password" required autoComplete="off" /></label>}
-        {/* §10.2 step 2: only a Space admin is offered the Space-owned scope.
-            A member's connection is always their own. */}
-        {admin && <fieldset className="mcp-seg"><legend>Who uses this connection</legend>
-          <label><input type="radio" name="scope" value="member" checked={scope === 'member'} onChange={() => setScope('member')} /> Just me</label>
-          <label><input type="radio" name="scope" value="space" checked={scope === 'space'} onChange={() => setScope('space')} /> Shared with this Space</label>
-        </fieldset>}
-        {admin && scope === 'space' && <p className="mcp-note">Everyone&rsquo;s sessions in this Space will act as this account.</p>}
-        <div className="mcp-actions">
-          <button type="submit" className="mcp-btn--primary" disabled={busy}>{server.auth === 'api_key' ? 'Save connection' : 'Continue to sign-in'}</button>
-          <button type="button" className="mcp-btn--quiet" onClick={() => setAdding(false)}>Cancel</button>
-        </div>
-      </form>}
-      <ConnectStatus connect={connect} admin={admin} busy={busy}
-        onRetry={() => { connect.reset(); setAdding(true); }}
-        onSettings={() => { connect.reset(); setEditing(true); }} />
-    </Section>
-
-    {shared.length > 0 && <Section title="Shared connection">
-      <p className="mcp-note">Everyone&rsquo;s sessions in this Space act as this account.</p>
-      {shared.map(account => <ConnectionRow key={account.id} account={account} actions={admin && <>
-        <button type="button" disabled={busy} onClick={() => startAdding('space')}>Replace</button>
-        <button type="button" className="mcp-btn--quiet" disabled={busy} onClick={() => setConfirming({ kind: 'disconnect', account })}>Disconnect</button>
-      </>}>
-        {admin && account.canManage && <ConnectionControls account={account} server={server} port={port} busy={busy} run={run} />}
-      </ConnectionRow>)}
+      {!flowInPanel && flowing && flow}
     </Section>}
+    {!hasAccounts && !flowInPanel && flowing && flow}
 
-    <Section title="Tools" {...(shownTools.length ? { count: shownTools.length } : {})}>
-      {shownTools.length === 0 && <p className="mcp-note">No tools discovered yet. Test the connection to list them.</p>}
+    <Section title="What it can do" {...(shownTools.length ? { count: shownTools.length } : {})}>
+      {shownTools.length === 0 && asks.length > 0 && <>
+        <p className="mcp-note">{kind === 'connected' ? `${name} is allowed to:` : `When you connect, ${name} will ask to:`}</p>
+        <ul className="app-asks">{asks.map(label => <li key={label}>{label}</li>)}</ul>
+      </>}
+      {shownTools.length === 0 && asks.length === 0 && <p className="mcp-note">{kind === 'connected' || kind === 'unreachable'
+        ? 'tm8 has not listed what this app can do yet. Press Test connection above to list it.'
+        : kind === 'connect' || kind === 'reconnect'
+          ? `Connect ${name} to see what it can do.`
+          : `You will see what ${name} can do once it is connected.`}</p>}
       {shownTools.length > 0 && <ul className="mcp-tools">
-        {shownTools.map(tool => {
+        {listedTools.map(tool => {
           const missing = unavailableByName.get(tool.name);
           const schema = tool.inputSchema;
           return <li key={tool.name} className={missing ? 'mcp-tool--unavailable' : undefined}>
             <details>
               <summary>
-                <code>{tool.name}</code>
+                <span className="mcp-tool__name">{toolLabel(tool.name)}</span>
                 {tool.description && <span className="mcp-tool__desc">{tool.description}</span>}
               </summary>
+              <p className="mcp-note">Tool name: <code>{tool.name}</code></p>
               <ToolParams schema={schema} />
             </details>
-            {missing && <span className="mcp-note">Needs more Google access: {missing.join(', ') || 'an additional scope'}</span>}
+            {missing && <span className="mcp-note mcp-tool__missing">Needs more Google access: {missing.join(', ') || 'an additional scope'}</span>}
           </li>;
         })}
       </ul>}
+      {shownTools.length > TOOLS_SHOWN && <button type="button" className="app-btn app-btn--quiet app-tools__more" aria-expanded={allTools} onClick={() => setAllTools(!allTools)}>
+        {allTools ? 'Show fewer' : `Show all ${shownTools.length}`}
+      </button>}
       {/* S9: the gate is admin-only, is part of the fingerprint, and the confirm
           comes first in BOTH directions. */}
-      {gateToggles.map(([gate, label]) => {
+      {gateRows.map(([gate, copy]) => {
         const open = gates[gate] !== false;
-        return <label key={gate} className="mcp-toggle">
-          <input type="checkbox" checked={open} disabled={busy} onChange={() => setConfirming({ kind: 'gate', gate, open: !open })} /> {label}
-        </label>;
+        return <div key={gate} className="app-perm">
+          {admin
+            ? <SwitchRow label={copy.label} help={open ? copy.on : copy.off} checked={open} disabled={busy} onChange={() => setConfirming({ kind: 'gate', gate, open: !open })} />
+            : <ReadOnlyRow label={copy.label} text={`${open ? copy.on : copy.off} An admin controls this.`} />}
+          {confirming?.kind === 'gate' && confirming.gate === gate && <Confirm label="Confirm tool change">
+            <p>This changes what {name} can do. {live.length} connected account{live.length === 1 ? '' : 's'} will need to reconnect.</p>
+            <div className="mcp-actions">
+              <button type="button" className="app-btn app-btn--primary" disabled={busy} onClick={() => {
+                const next = confirming.open;
+                setConfirming(null);
+                void patchDefinition({ gates: { ...gates, [gate]: next } }, next ? 'Tool enabled.' : 'Tool disabled.');
+              }}>Confirm change</button>
+              <button type="button" className="app-btn app-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
+            </div>
+          </Confirm>}
+        </div>;
       })}
     </Section>
 
-    <Section title="Details" actions={admin && server.canManage &&
-      <button type="button" onClick={() => setEditing(!editing)}>{editing ? 'Cancel edit' : 'Edit configuration'}</button>}>
-      {!editing && <dl className="mcp-facts">
-        {server.title !== displayName(server) && <><dt>Name</dt><dd><code>{server.title}</code></dd></>}
-        <dt>Type</dt><dd>{typeLabel(server)} · {server.transport === 'http' ? 'HTTP' : 'stdio'}</dd>
-        <dt>{server.transport === 'http' ? 'URL' : 'Command'}</dt>
-        <dd><code>{server.transport === 'http' ? server.url : [server.command, ...(server.args ?? [])].join(' ')}</code></dd>
-        <dt>Sign-in</dt><dd>{signInLabel(server)}</dd>
-        {server.transport === 'http' && <><dt>Private networks</dt><dd>{definition?.allowPrivateNetwork ? 'Allowed' : 'Blocked'}</dd></>}
-        {definition && <><dt>Tool prefix</dt><dd><code>mcp__{mcpServerKey(definition)}__</code></dd></>}
-        {accessLabel(server) !== '—' && <><dt>Access</dt><dd>{accessLabel(server)}</dd></>}
-        {/* defaultOn is SPACE-WIDE: it joins the default set of every chat and
-            session in this Space, for every member. Labelling it "new chats and
-            sessions" without saying whose was the D4-shaped falsehood this page
-            exists to stop. */}
-        <dt>Default</dt><dd>{admin
-          ? <label className="mcp-toggle"><input type="checkbox" checked={definition?.defaultOn === true} disabled={busy}
-            onChange={e => void patchDefinition({ defaultOn: e.target.checked }, 'Space default updated.')} /> On by default for everyone in this Space</label>
-          : definition?.defaultOn ? 'On for everyone in this Space' : 'Off'}</dd>
-        <dt>External clients</dt><dd>{admin
-          ? <label className="mcp-toggle"><input type="checkbox" checked={definition?.allowExternalClients === true} disabled={busy}
-            onChange={e => void patchDefinition({ allowExternalClients: e.target.checked }, 'External client access updated.')} /> Available to external MCP clients</label>
-          : definition?.allowExternalClients ? 'Available' : 'Not available'}</dd>
-        {(provenance?.createdBy || provenance?.createdAt) && <><dt>Added</dt>
-          <dd>{provenance.createdBy ? `by ${provenance.createdBy}` : ''}{provenance.createdBy && provenance.createdAt ? ' · ' : ''}{provenance.createdAt ? when(provenance.createdAt) : ''}</dd></>}
-      </dl>}
-      {/* What the card leaves out: the package spec, version, hash and paths a
-          registry or imported connector is described by. True, and for whoever
-          maintains the server, so it is here and folded. */}
-      {!editing && note && <details className="mcp-fold"><summary>Technical description</summary><p>{note}</p></details>}
-      {editing && <ConnectorForm server={server} busy={busy} onSave={async input => {
-        // §10.3: a field that changes how the connector SIGNS IN bumps the
-        // security revision, and every connection then reads
-        // `credential_definition_changed`. The person is told how many before
-        // the write, not after it.
-        if (changesSignIn(server, input)) { setConfirming({ kind: 'config', input }); return; }
-        await run(() => port.patch(server, definitionPatch(input)), 'Connector saved.');
-        setEditing(false);
-      }} />}
+    {/* defaultOn is SPACE-WIDE: it joins the default set of every chat and
+        session in this Space, for every member. Saying "new chats and
+        sessions" without saying whose was the D4-shaped falsehood this page
+        exists to stop. */}
+    <Section title="Who can use it">
+      {admin
+        ? <>
+          <SwitchRow label="On by default for everyone in this Space" checked={definition?.defaultOn === true} disabled={busy}
+            help="Every member’s new chats and sessions start with this app switched on."
+            onChange={next => void patchDefinition({ defaultOn: next }, 'Space default updated.')} />
+          <SwitchRow label="Available to other AI apps" checked={definition?.allowExternalClients === true} disabled={busy}
+            help="AI apps outside tm8 that are connected to this Space can use it too."
+            onChange={next => void patchDefinition({ allowExternalClients: next }, 'External client access updated.')} />
+        </>
+        : <>
+          <ReadOnlyRow label={definition?.defaultOn ? 'On by default for everyone in this Space' : 'Off by default'}
+            text={definition?.defaultOn ? 'New chats and sessions start with this app switched on.' : 'Switch it on in a chat or session when you need it.'} />
+          <ReadOnlyRow label={definition?.allowExternalClients ? 'Available to other AI apps' : 'Only inside tm8'}
+            text={definition?.allowExternalClients ? 'AI apps outside tm8 that are connected to this Space can use it too.' : 'AI apps outside tm8 cannot use it.'} />
+        </>}
     </Section>
 
     {extra}
 
-    {admin && <section className="mcp-danger" aria-label="Danger zone">
-      <div>
-        <strong>Danger zone</strong>
-        <p className="mcp-note">{server.enabled ? 'Disabling stops every chat and session loading its tools.' : 'This connector is disabled.'} Deleting revokes every connection.</p>
-      </div>
-      <div className="mcp-actions">
-        <button type="button" disabled={busy} onClick={() => setConfirming({ kind: 'disable' })}>{server.enabled ? 'Disable connector' : 'Enable connector'}</button>
-        <button type="button" className="mcp-btn--danger" disabled={busy} onClick={() => { setTyped(''); setConfirming({ kind: 'delete' }); }}>Delete connector</button>
-      </div>
-    </section>}
+    <section className="mcp-sec app-tech" aria-label="Technical details">
+      <details open={technical} onToggle={event => setTechnical(event.currentTarget.open)}>
+        <summary><h4>Technical details</h4></summary>
+        {!editing && <dl className="mcp-facts">
+          {server.title !== name && <><dt>Name</dt><dd><code>{server.title}</code></dd></>}
+          <dt>Kind</dt><dd>{kindLabel(server)}{google ? ' (Google)' : ''} · {server.transport === 'http' ? 'HTTP' : 'stdio'}</dd>
+          <dt>{server.transport === 'http' ? 'Address' : 'Command'}</dt>
+          <dd><code>{server.transport === 'http' ? server.url : [server.command, ...(server.args ?? [])].join(' ')}</code></dd>
+          <dt>Sign-in</dt><dd>{signInLabel(server)}</dd>
+          {server.transport === 'http' && <><dt>Private networks</dt><dd>{definition?.allowPrivateNetwork ? 'Allowed' : 'Blocked'}</dd></>}
+          {definition && <><dt>Tool prefix</dt><dd><code>mcp__{mcpServerKey(definition)}__</code></dd></>}
+          <dt>ID</dt><dd><code>{server.id}</code></dd>
+          {(provenance?.createdBy || provenance?.createdAt) && <><dt>Added</dt>
+            <dd>{provenance.createdBy ? `by ${provenance.createdBy}` : ''}{provenance.createdBy && provenance.createdAt ? ' · ' : ''}{provenance.createdAt ? when(provenance.createdAt) : ''}</dd></>}
+        </dl>}
+        {/* What the card leaves out: the package spec, version, hash and paths a
+            registry or imported connector is described by. True, and for whoever
+            maintains the server, so it is here and folded. */}
+        {!editing && note && <details className="mcp-fold"><summary>Technical description</summary><p>{note}</p></details>}
+        {!editing && canFix && <button type="button" className="app-btn app-tech__edit" onClick={() => setEditing(true)}>Edit configuration</button>}
+        {editing && <ConnectorForm server={server} busy={busy} onCancel={() => setEditing(false)} onSave={async input => {
+          // §10.3: a field that changes how the connector SIGNS IN bumps the
+          // security revision, and every connection then reads
+          // `credential_definition_changed`. The person is told how many before
+          // the write, not after it.
+          if (changesSignIn(server, input)) { setConfirming({ kind: 'config', input }); return; }
+          await run(() => port.patch(server, definitionPatch(input)), 'Connector saved.');
+          setEditing(false);
+        }} />}
+        {confirming?.kind === 'config' && <Confirm label="Confirm sign-in change">
+          <p>This changes how {name} signs in. {live.length} connected account{live.length === 1 ? '' : 's'} will need to reconnect.</p>
+          <div className="mcp-actions">
+            <button type="button" className="app-btn app-btn--primary" disabled={busy} onClick={() => {
+              const input = confirming.input;
+              setConfirming(null);
+              void run(async () => { await port.patch(server, definitionPatch(input)); setEditing(false); }, 'Connector saved.');
+            }}>Confirm change</button>
+            <button type="button" className="app-btn app-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
+          </div>
+        </Confirm>}
+      </details>
+    </section>
 
-    {confirming?.kind === 'disconnect' && (() => {
-      const copy = disconnectCopy(server, confirming.account);
-      return <div className="mcp-confirm" role="alertdialog" aria-label="Confirm disconnect">
-        <p>{copy.confirm}</p>
-        {copy.google && <p><a href={GOOGLE_PERMISSIONS} target="_blank" rel="noopener noreferrer">Google&rsquo;s permissions page</a></p>}
+    {admin && <section className="app-remove" aria-label="Remove app">
+      {confirming?.kind !== 'delete' && confirming?.kind !== 'disable' && <>
+        {server.enabled && <button type="button" className="app-btn app-btn--quiet" disabled={busy} onClick={() => setConfirming({ kind: 'disable' })}>Turn off {name}</button>}
+        <button type="button" className="app-btn app-btn--quiet app-btn--danger" disabled={busy} onClick={() => { setTyped(''); setConfirming({ kind: 'delete' }); }}>Remove app</button>
+      </>}
+      {confirming?.kind === 'disable' && <Confirm label="Confirm turning off">
+        <p>Turn off {name}? Chats and sessions stop using it at once. Accounts stay connected, and you can turn it back on.</p>
         <div className="mcp-actions">
-          <button type="button" className="mcp-btn--danger" disabled={busy} onClick={() => void run(async () => {
-            await port.revoke(server.id, confirming.account.id);
-            setConfirming(null);
-          }, copy.google
-            ? "tm8 stops using this connection. To remove tm8's access from your Google account entirely, use Google's permissions page."
-            : 'Connection disconnected.')}>Confirm disconnect</button>
-          <button type="button" className="mcp-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
+          <button type="button" className="app-btn app-btn--primary" disabled={busy} onClick={() => { setConfirming(null); void patchDefinition({ enabled: false }, `${name} is off.`); }}>Turn off</button>
+          <button type="button" className="app-btn app-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
         </div>
-      </div>;
-    })()}
-
-    {confirming?.kind === 'gate' && <div className="mcp-confirm" role="alertdialog" aria-label="Confirm tool change">
-      <p>This changes what {server.title} can do. {live.length} connection{live.length === 1 ? '' : 's'} will need to reconnect.</p>
-      <div className="mcp-actions">
-        <button type="button" className="mcp-btn--primary" disabled={busy} onClick={() => {
-          const gate = confirming.gate, open = confirming.open;
-          setConfirming(null);
-          void patchDefinition({ gates: { ...gates, [gate]: open } }, open ? 'Tool enabled.' : 'Tool disabled.');
-        }}>Confirm change</button>
-        <button type="button" className="mcp-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
-      </div>
-    </div>}
-
-    {confirming?.kind === 'disable' && <div className="mcp-confirm" role="alertdialog" aria-label="Confirm connector state">
-      <p>{server.enabled
-        ? `Disable ${server.title}? Chats and sessions stop loading its tools immediately.`
-        : `Enable ${server.title}? Its tools become available again to everyone who has a connection.`}</p>
-      <div className="mcp-actions">
-        <button type="button" className="mcp-btn--primary" disabled={busy} onClick={() => { setConfirming(null); void patchDefinition({ enabled: !server.enabled }, server.enabled ? 'Connector disabled.' : 'Connector enabled.'); }}>Confirm</button>
-        <button type="button" className="mcp-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
-      </div>
-    </div>}
-
-    {confirming?.kind === 'config' && <div className="mcp-confirm" role="alertdialog" aria-label="Confirm sign-in change">
-      <p>This changes how {server.title} signs in. {live.length} connection{live.length === 1 ? '' : 's'} will need to reconnect.</p>
-      <div className="mcp-actions">
-        <button type="button" className="mcp-btn--primary" disabled={busy} onClick={() => {
-          const input = confirming.input;
-          setConfirming(null);
-          void run(async () => { await port.patch(server, definitionPatch(input)); setEditing(false); }, 'Connector saved.');
-        }}>Confirm change</button>
-        <button type="button" className="mcp-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
-      </div>
-    </div>}
-
-    {confirming?.kind === 'delete' && <div className="mcp-confirm mcp-confirm--danger" role="alertdialog" aria-label="Confirm delete">
-      <p>Delete {server.title}? {live.length} connection{live.length === 1 ? '' : 's'} will be revoked.</p>
-      <div className="mcp-inline">
-        <input aria-label="Type the connector’s name to confirm" placeholder={server.title} value={typed} onChange={e => setTyped(e.target.value)} autoComplete="off" />
-        <button type="button" className="mcp-btn--danger" disabled={busy || typed !== server.title} onClick={() => void run(async () => {
-          await port.remove(server);
-          setConfirming(null);
-          onDeleted?.();
-        }, 'Connector deleted.')}>Delete connector</button>
-        <button type="button" className="mcp-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
-      </div>
-    </div>}
+      </Confirm>}
+      {confirming?.kind === 'delete' && <Confirm label="Confirm remove" danger>
+        <p>Remove {name} from this Space? {live.length} connected account{live.length === 1 ? '' : 's'} will be disconnected. This cannot be undone.</p>
+        <label className="app-remove__type"><span>Type <strong>{server.title}</strong> to confirm</span>
+          <input aria-label="Type the app’s name to confirm" value={typed} onChange={e => setTyped(e.target.value)} autoComplete="off" /></label>
+        <div className="mcp-actions">
+          <button type="button" className="app-btn app-btn--danger" disabled={busy || typed !== server.title} onClick={() => void run(async () => {
+            await port.remove(server);
+            setConfirming(null);
+            onDeleted?.();
+          }, `${name} removed.`)}>Remove app</button>
+          <button type="button" className="app-btn app-btn--quiet" onClick={() => setConfirming(null)}>Cancel</button>
+        </div>
+      </Confirm>}
+    </section>}
   </div>;
 }
 
 /**
- * The Connect Apps detail view: the app's name and a close, over the shared
- * detail body, docked to the side as a sheet.
+ * The Connect Apps detail view: the app's mark, its name, one line about it
+ * and its status, over the shared detail body, docked to the side as a sheet.
  *
  * `notice` is the page's own message line (a write that landed, or one that
  * did not). The sheet is modal and covers the page, so a message left behind
@@ -680,34 +885,41 @@ export function ConnectorDrawer({ server, port, admin, busy, run, checkNow = fal
   onClose(): void;
 }) {
   const name = displayName(server);
-  const access = accessLabel(server);
   const headingId = `mcp-app-${server.id}`;
   return <AppDetail sheet labelledBy={headingId} onClose={onClose}>
     <aside className="mcp-app-sheet" aria-label={`${name} connector`}>
-      <header className="mcp-drawer__head">
-        <ConnectorLogo logo={serverLogo(server.source)} title={name} />
-        <div>
-          <h3 id={headingId}>{name}</h3>
-          <p className="mcp-note">{[typeLabel(server), ...(access === '—' ? [] : [access])].join(' · ')}</p>
-        </div>
-        <button type="button" className="mcp-drawer__close" onClick={onClose} aria-label="Close connector details">×</button>
-      </header>
-      {notice}
-      <ConnectorDetail server={server} port={port} admin={admin} busy={busy} run={run} checkNow={checkNow} addNow={addNow} onDeleted={onClose} />
+      <ConnectorDetail server={server} port={port} admin={admin} busy={busy} run={run} checkNow={checkNow} addNow={addNow} onDeleted={onClose}
+        head={chip => <>
+          <header className="app-detail__head">
+            <ConnectorLogo logo={serverLogo(server.source)} title={name} />
+            <div className="app-detail__name">
+              <div className="app-detail__title"><h3 id={headingId}>{name}</h3>{chip}</div>
+              <p>{plainSummary(server)}</p>
+            </div>
+            <button type="button" className="mcp-drawer__close" onClick={onClose} aria-label="Close connector details">×</button>
+          </header>
+          {notice}
+        </>} />
     </aside>
   </AppDetail>;
 }
 
 /**
- * The gates this build can draw a toggle for, and the tools each one covers.
+ * The permission switches this build can draw, and the tools each one covers.
  *
  * It mirrors `MCP_CATALOG`'s `gates` (contract/mcp-catalog.ts) rather than
  * reading it, because a connector added from a catalog entry keeps only
  * `definition.gates` — the labels stay on the entry. Keeping the pair here
- * means an unknown gate key draws no toggle at all instead of a checkbox
- * labelled with a raw identifier.
+ * means an unknown gate key draws no switch at all instead of one labelled
+ * with a raw identifier.
  */
-const GATE_LABELS: Record<string, string> = { gmailSend: 'Allow sending email' };
+const GATE_COPY: Record<string, { label: string; on: string; off: string }> = {
+  gmailSend: {
+    label: 'Allow sending email',
+    on: 'Teammates can send email from the connected account.',
+    off: 'Teammates can read mail and write drafts, but cannot send.',
+  },
+};
 /**
  * The form's fields as a definition patch. `port.patch` merges onto the STORED
  * definition, so the fields the form has no input for (catalogId, serverKey,

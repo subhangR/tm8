@@ -19,9 +19,12 @@ export function AppDetail({ label, labelledBy, view, sheet = false, onClose, chi
     if (!dialog) return;
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
+    // Start on the dialog itself, not on its Close button: the first Tab then
+    // reaches Close, and the view does not open with a ring around the way out.
+    dialog.focus({ preventScroll: true });
     return () => { if (typeof dialog.close === 'function') dialog.close(); };
   }, []);
-  return <dialog ref={ref} data-view={view} className={`mcp-drawer connect-apps__dialog${sheet ? ' connect-apps__dialog--sheet' : ''}`}
+  return <dialog ref={ref} tabIndex={-1} data-view={view} className={`mcp-drawer connect-apps__dialog${sheet ? ' connect-apps__dialog--sheet' : ''}`}
     aria-label={label} aria-labelledby={label ? undefined : labelledBy}
     onCancel={event => { event.preventDefault(); onClose(); }}
     // The dialog element is its own backdrop's click target: a press that

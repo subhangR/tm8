@@ -18,7 +18,7 @@ import type { ConnectPhase } from './useConnect';
 export type NoticeTone = 'error' | 'warn' | 'info' | 'ok';
 
 /** The mark beside the title. Inline paths, so it draws with no asset load and takes the tone's colour. */
-function NoticeMark({ tone }: { tone: NoticeTone }) {
+export function NoticeMark({ tone }: { tone: NoticeTone }) {
   return <svg className="app-alert__mark" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
     {tone === 'ok' && <path fill="currentColor" d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Zm4.1 6.5-4.7 5.2a.9.9 0 0 1-1.3 0L5.9 11a.9.9 0 1 1 1.3-1.2l1.5 1.6 4-4.5a.9.9 0 1 1 1.4 1.1Z" />}
     {tone === 'info' && <path fill="currentColor" d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Zm0 3.7a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2Zm1 9.3H9V9h2v5.5Z" />}
@@ -64,15 +64,17 @@ function CopyName({ name }: { name: string }) {
 const TONE: Record<NonNullable<ConnectFailure['tone']>, NoticeTone> = { info: 'info', setup: 'warn', error: 'error' };
 
 /** A failed connect, worded by `connectFailure`. A member sees what happened; a Space admin also sees what to do. */
-export function ConnectFailureAlert({ failure, admin, busy, compact = false, onRetry, onSettings, onDismiss }: {
+export function ConnectFailureAlert({ failure, admin, busy, compact = false, dismissLabel = 'Dismiss', onRetry, onSettings, onDismiss }: {
   failure: ConnectFailure; admin: boolean; busy: boolean; compact?: boolean;
+  /** What the way out is called. The detail view says "Back", because it returns to the Connect button. */
+  dismissLabel?: string;
   onRetry(): void; onSettings?(): void; onDismiss(): void;
 }) {
   const names = admin ? failureCopyables(failure) : [];
   return <Notice tone={TONE[failure.tone ?? 'error']} title={failureTitle(failure)} compact={compact} role="alert" actions={<>
     {failure.retry && <button type="button" className="app-btn app-btn--primary" disabled={busy} onClick={onRetry}>Try again</button>}
     {admin && failure.settings && onSettings && <button type="button" className="app-btn" onClick={onSettings}>Open settings</button>}
-    <button type="button" className="app-btn app-btn--quiet" onClick={onDismiss}>Dismiss</button>
+    <button type="button" className="app-btn app-btn--quiet" onClick={onDismiss}>{dismissLabel}</button>
   </>}>
     <p>{failure.message}</p>
     {admin && !!failure.steps?.length && <ol className="app-alert__steps">{failure.steps.map(step => <li key={step}>{step}</li>)}</ol>}
@@ -86,6 +88,40 @@ export function ConnectFailureAlert({ failure, admin, busy, compact = false, onR
 }
 
 /**
+ * THE APP CANNOT BE CONNECTED UNTIL AN ADMINISTRATOR SETS IT UP.
+ *
+ * The detail view's whole state panel while that is true. There is no Connect
+ * button, because it could not work. A member reads one calm sentence. A Space
+ * admin reads the steps, the setting names with Copy, and the server's own
+ * words behind "Show details". "Check again" asks the server once more, for
+ * whoever has just finished the setup or been told it is done.
+ *
+ * `live` marks a refusal that arrived a moment ago, which is announced. One
+ * remembered from earlier in the visit is drawn quietly.
+ */
+export function SetupNeeded({ failure, title, admin, busy, live, onCheck, onSettings }: {
+  failure: ConnectFailure; title: string; admin: boolean; busy: boolean; live: boolean;
+  onCheck(): void; onSettings?(): void;
+}) {
+  const names = admin ? failureCopyables(failure) : [];
+  return <div className="app-state" data-tone="setup" role={live ? 'alert' : undefined}>
+    <div className="app-state__head">
+      <NoticeMark tone="info" />
+      <strong className="app-state__title">{title}</strong>
+    </div>
+    <p className="app-state__text">{failure.message}</p>
+    {admin && !!failure.steps?.length && <ol className="app-state__steps">{failure.steps.map(step => <li key={step}>{step}</li>)}</ol>}
+    {admin && failure.adminHint && <p className="app-state__text">{failure.adminHint}</p>}
+    {names.length > 0 && <ul className="app-alert__names" aria-label="Server settings to add">{names.map(name => <CopyName key={name} name={name} />)}</ul>}
+    {admin && failure.cause && <details className="app-alert__details"><summary>Show details</summary><p>{failure.cause}</p></details>}
+    <div className="app-state__actions">
+      <button type="button" className="app-btn" disabled={busy} onClick={onCheck}>Check again</button>
+      {admin && failure.settings && onSettings && <button type="button" className="app-btn app-btn--quiet" onClick={onSettings}>Open settings</button>}
+    </div>
+  </div>;
+}
+
+/**
  * §10.2's live connect state and its whole fallback column, in one place.
  *
  *  - `starting`: `mcp.oauth.begin` is in flight and no window exists yet.
@@ -96,9 +132,9 @@ export function ConnectFailureAlert({ failure, admin, busy, compact = false, onR
  *    the browser will honour.
  *  - `failed`: the §10.2 error table, as `ConnectFailureAlert`.
  */
-export function ConnectStatus({ connect, admin, busy, compact = false, onRetry, onSettings }: {
+export function ConnectStatus({ connect, admin, busy, compact = false, dismissLabel, onRetry, onSettings }: {
   connect: { phase: ConnectPhase; cancel(): void; reset(): void };
-  admin: boolean; busy: boolean; compact?: boolean;
+  admin: boolean; busy: boolean; compact?: boolean; dismissLabel?: string;
   onRetry(): void; onSettings?(): void;
 }) {
   const phase = connect.phase;
@@ -129,6 +165,6 @@ export function ConnectStatus({ connect, admin, busy, compact = false, onRetry, 
       <p>Your browser blocked the sign-in window. Continue in this tab and tm8 brings you back here when you are done.</p>
     </Notice>;
   }
-  return <ConnectFailureAlert failure={phase.failure} admin={admin} busy={busy} compact={compact}
+  return <ConnectFailureAlert failure={phase.failure} admin={admin} busy={busy} compact={compact} {...(dismissLabel ? { dismissLabel } : {})}
     onRetry={onRetry} {...(onSettings ? { onSettings } : {})} onDismiss={connect.reset} />;
 }

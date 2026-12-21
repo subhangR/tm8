@@ -1,15 +1,16 @@
 import { useState, type FormEvent } from 'react';
 import { mcpServerKey, parseRegistryProvenance, type McpRegistryItem, type McpRegistryResolveResult, type McpServerDefinition } from '@tm8/contract';
 import { AppDetail } from './AppDetail';
+import { SearchMark } from './AppCatalog';
 import type { McpPort, McpServer } from './port';
 
 /** The definition's own name rule (contract `Name`), checked before the server refuses it. */
 const NAME = /^[a-zA-Z][a-zA-Z0-9_-]{0,79}$/;
 
 const KIND_LABEL: Record<McpRegistryItem['kind'], string> = {
-  remote: 'Remote server',
-  npm: 'npm package, runs on this machine',
-  pypi: 'Python package, runs on this machine',
+  remote: 'Online service',
+  npm: 'Runs on this server (npm package)',
+  pypi: 'Runs on this server (Python package)',
   unsupported: 'Not supported',
 };
 
@@ -112,55 +113,57 @@ export function RegistrySearch({ port, servers, admin, busy, run, onAdded, onOpe
   // Folded by default: the catalog above covers what most people want, and a
   // community registry is where an admin goes looking for something specific.
   return <details className="connect-registry">
-    <summary><span id="connect-registry-title">More apps from the MCP Registry</span><small>Community servers. tm8 has not reviewed them.</small></summary>
+    <summary><span id="connect-registry-title">More apps from the community</span><small>Listed in the public MCP Registry. tm8 has not reviewed them.</small></summary>
     <form className="connect-registry__search" role="search" onSubmit={submit}>
-      <label className="connect-apps__search"><span aria-hidden="true">⌕</span><span className="mcp-sr">Search the MCP Registry</span>
-        <input type="search" placeholder="Search the MCP Registry…" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} />
+      <label className="connect-apps__search"><SearchMark /><span className="mcp-sr">Search the MCP Registry</span>
+        <input type="search" placeholder="Search community apps" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} />
       </label>
-      <button type="submit" disabled={loading}>{loading && !items ? 'Searching…' : 'Search registry'}</button>
+      <button type="submit" className="app-btn" aria-label="Search registry" disabled={loading}>{loading && !items ? 'Searching…' : 'Search'}</button>
     </form>
     {error && <p role="alert" className="mcp-error">{error}</p>}
-    {items && items.length === 0 && <p className="mcp-note">No registry servers match that search.</p>}
+    {items && items.length === 0 && <p className="mcp-note">No apps match that search.</p>}
     {items && items.length > 0 && <ul className="connect-registry__list">{items.map(item => {
       const existing = added.get(item.name);
       return <li key={item.name} className="connect-registry__row">
         <div className="connect-registry__what">
           <strong>{item.title}</strong>
-          <small><code>{item.name}</code> · v{item.version} · {publisherLabel(item)} · {KIND_LABEL[item.kind]}</small>
+          <small title={`${item.name}, version ${item.version}`}>{publisherLabel(item)} · {KIND_LABEL[item.kind]}</small>
           {item.description && <p>{item.description}</p>}
           {item.refusal && <p className="mcp-note">Can’t add: {item.refusal}</p>}
         </div>
         <div className="connect-registry__act">
-          {existing ? <button type="button" onClick={() => onOpen(existing)}>Open</button>
+          {existing ? <button type="button" className="app-btn app-btn--quiet" onClick={() => onOpen(existing)}>Open</button>
             : item.refusal ? null
-            : admin ? <button type="button" disabled={busy || reviewing !== null} onClick={() => void open(item)}>{reviewing === item.name ? 'Reading…' : 'Review'}</button>
+            : admin ? <button type="button" className="app-btn" disabled={busy || reviewing !== null} onClick={() => void open(item)}>{reviewing === item.name ? 'Reading…' : 'Review'}</button>
             : <span className="mcp-note">A Space admin can add it.</span>}
         </div>
       </li>;
     })}</ul>}
-    {cursor && <button type="button" className="connect-registry__more" disabled={loading} onClick={() => void load(cursor)}>{loading ? 'Loading…' : 'Show more'}</button>}
+    {cursor && <button type="button" className="app-btn connect-registry__more" disabled={loading} onClick={() => void load(cursor)}>{loading ? 'Loading…' : 'Show more'}</button>}
 
     {review && <AppDetail label={`Review ${review.title}`} onClose={() => setReview(null)}>
-      <header className="mcp-drawer__head"><div><h3>{review.title}</h3><p>{publisherLabel(review)} · v{review.version}</p></div>
-        <button type="button" onClick={() => setReview(null)} aria-label="Close review">×</button></header>
-      {review.description && <p>{review.description}</p>}
+      <header className="app-detail__head"><div className="app-detail__name"><h3>{review.title}</h3><p>{publisherLabel(review)} · version {review.version}</p></div>
+        <button type="button" className="mcp-drawer__close" onClick={() => setReview(null)} aria-label="Close review">×</button></header>
+      <div className="app-about">
+      {review.description && <p className="app-about__summary">{review.description}</p>}
       {!definition && <p role="alert" className="mcp-banner mcp-banner--warn">Can’t add: {review.refusal ?? 'tm8 cannot run this server.'}</p>}
       {definition && <>
-        <section className="mcp-drawer__group"><h4>{stdio ? 'Runs on this machine' : 'Calls'}</h4>
+        <section><h4>{stdio ? 'Runs this command on the server' : 'Connects to'}</h4>
           <pre className="connect-registry__target"><code>{target(definition)}</code></pre>
           {review.hostOutsidePublisher && <p role="status" className="mcp-banner mcp-banner--warn">
             This address is not under {publisherLabel(review)}, the publisher the registry verified. Add it only if you trust that host.</p>}
         </section>
-        <section className="mcp-drawer__group"><h4>Sign-in</h4><p>{SIGN_IN[review.signIn ?? 'unknown']}</p></section>
-        <section className="mcp-drawer__group"><label className="connect-registry__name">Connector name
+        <section><h4>Sign-in</h4><p>{SIGN_IN[review.signIn ?? 'unknown']}</p></section>
+        <section><label className="connect-registry__name">Connector name
           <input value={name} maxLength={80} onChange={event => setName(event.target.value)} aria-invalid={!!nameProblem} aria-describedby={nameProblem ? 'connect-registry-name-problem' : undefined} />
         </label>{nameProblem && <p id="connect-registry-name-problem" className="mcp-note" role="alert">{nameProblem}</p>}</section>
         {stdio && <label className="connect-registry__trust"><input type="checkbox" checked={trusted} onChange={event => setTrusted(event.target.checked)} />
           I trust this package. It runs on this machine with tm8’s access.</label>}
       </>}
       <div className="mcp-actions">
-        {definition && <button type="button" className="mcp-btn--primary" disabled={!canAdd} onClick={add}>Add to Space</button>}
-        <button type="button" onClick={() => setReview(null)}>Cancel</button>
+        {definition && <button type="button" className="app-btn app-btn--primary" disabled={!canAdd} onClick={add}>Add to Space</button>}
+        <button type="button" className="app-btn app-btn--quiet" onClick={() => setReview(null)}>Cancel</button>
+      </div>
       </div>
     </AppDetail>}
   </details>;

@@ -80,7 +80,7 @@ describe('§10.2 — the popup-blocked fallback', () => {
     render(<ConnectorDrawer server={server()} port={live} admin={false} busy={false}
       run={async action => { await action(); }} onClose={() => {}} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Figma' }));
 
     const link = await screen.findByRole('link', { name: 'Continue to Figma' });
     expect(link.getAttribute('href')).toBe('https://figma.example/oauth/authorize?state=s');
@@ -99,7 +99,7 @@ describe('§10.2 — the popup-blocked fallback', () => {
       const live=port();
       render(<ConnectorDrawer server={server()} port={live} admin={false} busy={false}
         run={async action=>{await action();}} onClose={()=>{}} />);
-      fireEvent.click(screen.getByRole('button',{name:'Connect'}));
+      fireEvent.click(screen.getByRole('button',{name:'Connect Figma'}));
       const link=await screen.findByRole('link',{name:'Continue in this tab'});
       expect(link.getAttribute('href')).toBe('https://figma.example/oauth/authorize?state=s');
       fireEvent.click(link);
@@ -137,7 +137,7 @@ describe('§10.2 — the DCR 403 is the provider_blocked row', () => {
     const live = port({ startOAuth: vi.fn(async () => { throw new CollabError('upstream_unavailable', 'OAuth client registration rejected by provider: https://www.figma.com answered 403.'); }) });
     render(<ConnectorDrawer server={server()} port={live} admin={false} busy={false}
       run={async action => { await action(); }} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Figma' }));
 
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain("hasn't approved tm8 as an MCP client yet"));
     // §10.0's row, which only a failed begin can produce.

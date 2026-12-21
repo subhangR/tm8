@@ -200,6 +200,16 @@ export function typeLabel(server: Pick<McpServer, 'transport' | 'source'>): stri
   return server.source?.catalogId ? 'Remote' : 'Remote Custom';
 }
 
+/**
+ * The same fact in words a person uses, for the admin list and the detail
+ * view's technical details. They match the Kind filter's own options.
+ */
+export function kindLabel(server: Pick<McpServer, 'transport' | 'source'>): string {
+  if (server.transport === 'stdio') return 'Runs on this server';
+  if (server.source?.firstParty) return 'Built into tm8';
+  return server.source?.catalogId ? 'Online service' : 'Custom online service';
+}
+
 /** §10.1: "search matches name, catalog id and account label". */
 export function matchesSearch(server: McpServer, query: string): boolean {
   const needle = query.trim().toLowerCase();

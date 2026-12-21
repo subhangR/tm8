@@ -7,7 +7,7 @@ import { ConnectorDrawer } from './ConnectorDrawer';
 import { ConnectorForm } from './ConnectorForm';
 import { ImportMcpJson } from './ImportMcpJson';
 import { RegistrySearch } from './RegistrySearch';
-import { matchesFilter, matchesSearch, rowStatusOf, typeLabel, FILTERING, NO_FILTER, type ConnectorFilter } from './connector-rows';
+import { kindLabel, matchesFilter, matchesSearch, rowStatusOf, FILTERING, NO_FILTER, type ConnectorFilter } from './connector-rows';
 import { appCardState, attentionFirst, displayName, plainSummary, type AppCardState } from './app-card';
 import { ConnectStatus, Notice } from './ConnectAlert';
 import { useConnect, type ConnectController } from './useConnect';
@@ -37,7 +37,7 @@ function deepLinkedConnector(hash = window.location.hash): string | null {
 
 function SkeletonRows() {
   return <>{[0, 1, 2, 3, 4].map(n => <tr key={n} className="mcp-row--skeleton" aria-hidden="true">
-    <td><span /></td><td><span /></td><td><span /></td><td><span /></td>
+    <td><span /></td><td><span /></td><td><span /></td><td><span /></td><td><span /></td>
   </tr>)}</>;
 }
 
@@ -181,22 +181,22 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
         ? [{ ...row.definition, ...(row.transport === 'stdio' ? { stdioTrusted: trustLocal } : {}) }]
         : []));
       setSheet(null);
-    }, `${rows.length} connector${rows.length === 1 ? '' : 's'} imported.`);
+    }, `${rows.length} app${rows.length === 1 ? '' : 's'} imported.`);
   }
 
   return <>
     {!drawer && notice}
-    <nav className="mcp-tabs app-tabs" aria-label="Connector views">
+    <nav className="mcp-tabs app-tabs" aria-label="App views">
       <button type="button" aria-pressed={tab === 'yours'} onClick={() => setTab('yours')}>Your apps</button>
       <button type="button" aria-pressed={tab === 'discover'} onClick={() => setTab('discover')}>Browse apps</button>
       {admin && <button type="button" aria-pressed={tab === 'admin'} onClick={() => setTab('admin')}>Space admin</button>}
       <div className="mcp-tabs__grow" />
       {tab !== 'discover' && servers.length > 0 && <>
-        <label className="mcp-search app-search"><span className="mcp-sr">Search connectors</span>
+        <label className="mcp-search app-search"><span className="mcp-sr">Search your apps</span>
           <input type="search" value={query} placeholder="Search your apps" onChange={e => setQuery(e.target.value)} />
         </label>
         <details className="mcp-filter">
-          <summary aria-label={FILTERING(filter) ? 'Filter connectors (active)' : 'Filter connectors'}>Filter{FILTERING(filter) && <span className="app-filter__on" aria-hidden="true" />}</summary>
+          <summary aria-label={FILTERING(filter) ? 'Filter apps (on)' : 'Filter apps'}>Filter{FILTERING(filter) && <span className="app-filter__on" aria-hidden="true" />}</summary>
           <div>
             <label>Status<select value={filter.status} onChange={e => setFilter({ ...filter, status: e.target.value as ConnectorFilter['status'] })}>
               <option value="all">Any</option><option value="connected">Connected</option><option value="attention">Needs attention</option><option value="unconnected">Not connected</option>
@@ -218,7 +218,8 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
     </Notice>}
 
     {sheet?.kind === 'custom' && <section className="mcp-card mcp-sheet">
-      <h3>{admin ? 'Add a custom connector' : 'Request a connector'}</h3>
+      <h3>{admin ? 'Add a custom app' : 'Request an app'}</h3>
+      <p className="mcp-note">{admin ? 'Connect a server by its address, or by the command that starts it.' : 'Tell the admins which server you need. They add it for the Space.'}</p>
       <ConnectorForm mode={admin ? 'manage' : 'request'} busy={busy} onCancel={() => setSheet(null)} onSave={(input, note) => run(async () => {
         // Since 405 any member registers, and the connector is live at once.
         // `approved: true` stays explicit for a node that predates it. Only a
@@ -228,13 +229,13 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
           setActive(serverId); setJustAdded(serverId); setTab('yours');
         } else await port.request({ definition: input }, note);
         setSheet(null);
-      }, admin ? `${input.title} added. Connect an account to start using it.` : 'Request sent to the administrators.')} />
+      }, admin ? `${input.title} added. Connect an account to start using it.` : 'Request sent to the admins.')} />
     </section>}
 
-    {sheet?.kind === 'import' && <section className="mcp-card">
-      <h3>Import from .mcp.json</h3>
+    {sheet?.kind === 'import' && <section className="mcp-card mcp-sheet">
+      <h3>Import apps from a file</h3>
       <ImportMcpJson busy={busy} onImport={importRows} />
-      <button type="button" onClick={() => setSheet(null)}>Cancel</button>
+      <button type="button" className="app-btn app-btn--quiet" onClick={() => setSheet(null)}>Cancel</button>
     </section>}
 
     {tab === 'discover' && <>
@@ -249,7 +250,7 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
           setActive(outcome.serverId);
           setTab('yours');
         }, `${entry.title} added to this Space.`)}
-        onRequest={entry => void run(() => port.request({ catalogId: entry.id }), `${entry.title} requested. The administrators have been asked.`)}
+        onRequest={entry => void run(() => port.request({ catalogId: entry.id }), `${entry.title} requested. The admins have been asked.`)}
       />}
       <RegistrySearch port={port} servers={servers} admin={admin} busy={busy} run={run}
         onOpen={serverId => { setActive(serverId); setTab('yours'); }}
@@ -265,43 +266,50 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
           onOpen={() => open(server)} onAction={() => act(server, state)}
           onRetryConnect={() => signIn(server)}
           onSettings={() => { connect.reset(); open(server); }} />)}</div>}
-      {tab === 'admin' && <table className="mcp-table">
-        <thead><tr>
-          <th scope="col">Connector</th><th scope="col">Type</th>
-          <th scope="col">Default on</th><th scope="col">Shared connection</th><th scope="col">External clients</th><th scope="col">Used by</th>
-        </tr></thead>
-        <tbody>
-          {loading && !catalog && <SkeletonRows />}
-          {catalog && visible.map(server => {
-            const connections = server.accounts.filter(account => account.status !== 'revoked');
-            return <tr key={server.id}>
-              <td>
-                {/* An explicit name: the mark is decorative and the `Custom`
-                    pill is part of the cell, so the button's own accessible
-                    name has to be the connector, not the cell's text. */}
-                <button type="button" className="mcp-row__open" aria-label={`Open ${displayName(server)}`} onClick={() => open(server)}>
-                  <ConnectorLogo logo={serverLogo(server.source)} title={displayName(server)} />
-                  <span>{displayName(server)}</span>
-                  {!server.source?.catalogId && <span className="mcp-pill">Custom</span>}
-                </button>
-              </td>
-              <td>{typeLabel(server)}</td>
-              <>
-                <td><label><span className="mcp-sr">On by default for everyone in this Space: {server.title}</span>
-                  <input type="checkbox" checked={server.source?.defaultOn === true} disabled={busy || !server.canManage}
+      {tab === 'admin' && <>
+        <p className="app-admin__intro">These settings apply to everyone in this Space. Open an app to manage its accounts.</p>
+        <div className="app-admin__scroll"><table className="mcp-table app-admin">
+          <thead><tr>
+            <th scope="col">App</th>
+            <th scope="col">On by default</th><th scope="col">Other AI apps</th>
+            <th scope="col">Shared account</th><th scope="col">People connected</th>
+          </tr></thead>
+          <tbody>
+            {loading && !catalog && <SkeletonRows />}
+            {catalog && visible.map(server => {
+              const name = displayName(server);
+              const connections = server.accounts.filter(account => account.status !== 'revoked');
+              const people = connections.filter(a => a.scope !== 'space').length;
+              return <tr key={server.id}>
+                <td>
+                  {/* An explicit name: the mark is decorative and the kind is
+                      part of the cell, so the button's own accessible name has
+                      to be the app, not the cell's text. */}
+                  <button type="button" className="mcp-row__open" aria-label={`Open ${name}`} onClick={() => open(server)}>
+                    <ConnectorLogo logo={serverLogo(server.source)} title={name} />
+                    <span className="app-admin__name"><span>{name}</span><small>{kindLabel(server)}</small></span>
+                  </button>
+                </td>
+                <td><label className="app-switch app-switch--bare"><span className="mcp-sr">On by default for everyone in this Space: {server.title}</span>
+                  <input type="checkbox" role="switch" checked={server.source?.defaultOn === true} disabled={busy || !server.canManage}
                     onChange={e => void run(() => port.patch(server, { defaultOn: e.target.checked }), 'Space default updated.')} />
                 </label></td>
-                <td>{server.accounts.some(a => a.scope === 'space' && a.status !== 'revoked') ? 'Yes' : 'No'}</td>
-                <td><label><span className="mcp-sr">Available to external MCP clients: {server.title}</span>
-                  <input type="checkbox" checked={server.source?.allowExternalClients === true} disabled={busy || !server.canManage}
+                <td><label className="app-switch app-switch--bare"><span className="mcp-sr">Available to other AI apps: {server.title}</span>
+                  <input type="checkbox" role="switch" checked={server.source?.allowExternalClients === true} disabled={busy || !server.canManage}
                     onChange={e => void run(() => port.patch(server, { allowExternalClients: e.target.checked }), 'External client access updated.')} />
                 </label></td>
-                <td>{connections.filter(a => a.scope !== 'space').length}</td>
-              </>
-            </tr>;
-          })}
-        </tbody>
-      </table>}
+                <td>{server.accounts.some(a => a.scope === 'space' && a.status !== 'revoked') ? 'Yes' : 'No'}</td>
+                <td>{people === 0 ? 'Nobody yet' : people}</td>
+              </tr>;
+            })}
+          </tbody>
+        </table></div>
+        {catalog && visible.length > 0 && <ul className="app-admin__key">
+          <li><strong>On by default</strong> Every member’s new chats and sessions start with the app switched on.</li>
+          <li><strong>Other AI apps</strong> AI apps outside tm8 that are connected to this Space can use it too.</li>
+          <li><strong>Shared account</strong> An admin connected one account that everyone in this Space uses.</li>
+        </ul>}
+      </>}
 
       {catalog && servers.length === 0 && !loading && <div className="mcp-empty app-empty">
         <strong>No apps yet</strong>
@@ -309,12 +317,12 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
           ? <><p>Connect Gmail, Figma, Calendar and more so your teammates can use them.</p>
             <div className="mcp-actions">
               <button type="button" className="app-btn app-btn--primary" onClick={() => setTab('discover')}>Browse apps</button>
-              <button type="button" className="app-btn app-btn--quiet" onClick={() => setSheet({ kind: 'custom' })}>Custom connector</button>
+              <button type="button" className="app-btn app-btn--quiet" onClick={() => setSheet({ kind: 'custom' })}>Add a custom app</button>
             </div></>
           : <><p>This Space has no apps yet. Ask an admin, or request one.</p>
             <div className="mcp-actions">
               <button type="button" className="app-btn app-btn--primary" onClick={() => setTab('discover')}>Browse apps</button>
-              <button type="button" className="app-btn app-btn--quiet" onClick={() => setSheet({ kind: 'custom' })}>Request a connector</button>
+              <button type="button" className="app-btn app-btn--quiet" onClick={() => setSheet({ kind: 'custom' })}>Request an app</button>
             </div></>}
       </div>}
 
@@ -327,8 +335,8 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
         </div>
       </div>}
 
-      {tab === 'admin' && servers.some(server => server.transport === 'stdio') && <p className="mcp-note">
-        Local connectors run on the tm8 host and can hold an API key only.
+      {tab === 'admin' && servers.some(server => server.transport === 'stdio') && <p className="mcp-note app-admin__note">
+        Apps that run on this server can use an API key, but not a sign-in window.
       </p>}
     </>}
 
@@ -361,7 +369,7 @@ export function ConnectorsSection() {
 
   if (!port) {
     return <SectionFrame title="Connect Apps" bodyTestId="connectors-body">
-      <p role="status">Connectors are unavailable on this connection.</p>
+      <p role="status">Apps are unavailable on this connection.</p>
     </SectionFrame>;
   }
   // S19: the list-level admin flag (`allowed.register` is `is_space_admin`),
@@ -374,14 +382,17 @@ export function ConnectorsSection() {
       ? <Notice tone="ok" title={message} compact actions={<button type="button" className="app-btn app-btn--quiet" onClick={dismiss}>Dismiss</button>} />
       : null;
   return <SectionFrame title="Connect Apps" bodyTestId="connectors-body" measure={false}
-    action={<details className="mcp-add"><summary className="app-more" aria-label="More options">More</summary>
+    action={<details className="mcp-add app-menu"><summary className="app-more">Add app</summary>
       <div>
-        <button type="button" onClick={e => { close(e); setSheet(null); setTab('discover'); }}>From catalog…</button>
-        <button type="button" onClick={e => { close(e); setTab('yours'); setSheet({ kind: 'custom' }); }}>{admin ? 'Custom connector…' : 'Request a connector…'}</button>
-        <button type="button" onClick={e => { close(e); setTab('yours'); setSheet({ kind: 'import' }); }}>Import from .mcp.json…</button>
+        <button type="button" aria-label="Browse apps" onClick={e => { close(e); setSheet(null); setTab('discover'); }}>
+          <strong>Browse apps</strong><span>Pick from apps that are ready to connect.</span></button>
+        <button type="button" aria-label={admin ? 'Add a custom app' : 'Request an app'} onClick={e => { close(e); setTab('yours'); setSheet({ kind: 'custom' }); }}>
+          <strong>{admin ? 'Add a custom app' : 'Request an app'}</strong><span>{admin ? 'Connect a server by its address or command.' : 'Ask the admins to add a server you need.'}</span></button>
+        <button type="button" aria-label="Import from a file" onClick={e => { close(e); setTab('yours'); setSheet({ kind: 'import' }); }}>
+          <strong>Import from a file</strong><span>Add several at once from a .mcp.json file.</span></button>
       </div>
     </details>}>
-    <section className="mcp-settings" aria-label="Connector management" aria-busy={busy}>
+    <section className="mcp-settings" aria-label="Apps" aria-busy={busy}>
       <p className="app-intro">Connect the apps you use so your teammates can work with them.</p>
       <ConnectorsTable catalog={catalog} port={port} admin={admin} busy={busy} run={run} refresh={refresh}
         loading={loading} tab={tab} setTab={setTab} sheet={sheet} setSheet={setSheet} notice={notice} {...(error ? { error } : {})} />
