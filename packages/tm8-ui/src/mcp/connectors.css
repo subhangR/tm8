@@ -339,24 +339,6 @@
   box-shadow: var(--pn-sh-sm);
 }
 
-.mcp-drawer__head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--pn-line);
-}
-
-.mcp-drawer__head h3 {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.mcp-drawer__head p {
-  margin: 1px 0 0;
-}
-
 .mcp-drawer__close {
   margin-left: auto;
   padding: 0 6px;
@@ -491,24 +473,6 @@
   gap: 6px;
 }
 
-/* The status bar: the pill, how fresh it is, and the one probe. */
-.mcp-detail__status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 0 8px;
-}
-
-.mcp-detail__grow {
-  flex: 1;
-}
-
-.mcp-detail__desc {
-  margin-bottom: 4px;
-  color: var(--pn-ink-2);
-}
-
 .mcp-state {
   display: inline-flex;
   align-items: center;
@@ -544,23 +508,6 @@
 
 .mcp-state--wait,
 .mcp-state--off {
-  color: var(--pn-ink-2);
-}
-
-/* The health result in words, under the pill: a rule down the left in the
-   caution tone, so it reads as the pill's explanation rather than a banner. */
-.mcp-health {
-  display: grid;
-  gap: 2px;
-  margin: 0 0 6px;
-  padding: 6px 10px;
-  border-left: 2px solid var(--pn-wait);
-  border-radius: 0 var(--pn-r-sm, 6px) var(--pn-r-sm, 6px) 0;
-  background: var(--pn-wait-soft);
-  font-size: 12px;
-}
-
-.mcp-health p + p {
   color: var(--pn-ink-2);
 }
 
@@ -848,17 +795,6 @@
   overflow-wrap: anywhere;
 }
 
-.mcp-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 400;
-}
-
-.mcp-sec > .mcp-toggle {
-  margin-top: 8px;
-}
-
 /* Used by. */
 .mcp-used {
   display: flex;
@@ -874,30 +810,6 @@
   align-items: center;
   gap: 6px;
   font-weight: 500;
-}
-
-/* The danger zone: the settings bulkhead (block wash, block rule), in small. */
-.mcp-danger {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin-top: 6px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--pn-block) 30%, transparent);
-  border-left: 3px solid var(--pn-block);
-  border-radius: var(--pn-r-md, 8px);
-  background: var(--pn-block-soft);
-}
-
-.mcp-danger > div:first-child {
-  flex: 1;
-  min-width: 200px;
-}
-
-.mcp-danger strong {
-  color: var(--pn-block);
-  font-size: 12px;
 }
 
 .mcp-confirm {
@@ -1274,29 +1186,14 @@
 }
 
 /* Connect Apps uses the settings palette in both themes. */
-.connect-apps { padding-top: 12px; }
-.connect-apps__intro h3 { font-size: 25px; letter-spacing: -.6px; margin: 12px 0 6px; }
-.connect-apps__intro p { color: var(--pn-ink-2); margin: 0 0 24px; }
+.connect-apps { padding-top: 4px; }
 .connect-apps__search { display: flex; align-items: center; gap: 10px; border: 1px solid var(--pn-line-2); border-radius: 10px; padding: 10px 14px; background: var(--pn-paper); }
+.connect-apps__mark { flex: none; color: var(--pn-ink-3); }
 .connect-apps__search input { width: 100%; font: inherit; color: var(--pn-ink); border: 0; outline: 0; background: transparent; }
 .connect-apps__search:focus-within { outline: 2px solid rgba(var(--pn-brand-rgb), .6); outline-offset: 2px; }
-.connect-apps__categories { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 24px; }
+.connect-apps__categories { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
 .connect-apps__categories button { min-height: 32px; border: 0; border-radius: 7px; background: transparent; color: var(--pn-ink-2); font-weight: 500; }
 .connect-apps__categories button[aria-pressed='true'] { color: var(--pn-ink); background: rgba(var(--pn-brand-rgb), .12); }
-.connect-apps__heading { display: flex; justify-content: space-between; align-items: baseline; color: var(--pn-ink-2); font-size: 12px; }
-.connect-apps__heading h4 { color: var(--pn-ink); font-size: 16px; margin: 0 0 14px; }
-.connect-apps__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr)); gap: 14px; }
-.connect-apps__card { min-width: 0; display: flex; flex-direction: column; align-items: stretch; padding: 20px; border: 1px solid var(--pn-line); background: var(--pn-card); border-radius: 12px; transition: border-color .15s, box-shadow .15s; }
-.connect-apps__card:hover { border-color: var(--pn-line-2); box-shadow: 0 4px 18px rgba(var(--pn-brand-rgb), .06); }
-.mcp-settings .connect-apps__card-open { display: flex; gap: 12px; align-items: center; padding: 0; border: 0; background: transparent; text-align: left; }
-.connect-apps__card-open span { display: grid; gap: 5px; }
-.connect-apps__card-open strong { font-size: 16px; }
-.connect-apps__card-open small { font-size: 11px; font-weight: 400; color: var(--pn-ink-2); }
-.connect-apps__card > p { font-size: 13px; color: var(--pn-ink-2); flex: 1; margin: 16px 0 22px; }
-.connect-apps__card footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; }
-.connect-apps__card footer button { min-height: 30px; font-size: 12px; padding: 5px 9px; }
-.connect-apps__connected { color: var(--pn-ink); }
-.connect-apps__detail p { line-height: 1.6; }
 .mcp-logo[data-brand="official"] { width: 32px; height: 32px; padding: 0; overflow: hidden; box-sizing: border-box; background: var(--pn-provider-tile); border-color: var(--pn-provider-tile-line); }
 .mcp-logo img { width: 100%; height: 100%; display: block; object-fit: contain; }
 .mcp-logo[data-logo="github"] img { transform: scale(1.3); }
@@ -1305,20 +1202,32 @@
 .mcp-logo[data-logo="google-drive"] img,
 .mcp-logo[data-logo="google-gmail"] img { transform: scale(1.04); }
 .mcp-chip .mcp-logo[data-brand="official"] { width: 20px; height: 20px; padding: 0; }
-@media (prefers-reduced-motion: reduce) { .connect-apps__card { transition: none; } }
 .mcp-drawer[data-view] [data-pane] { display: none; }
 .mcp-drawer[data-view='Accounts'] [data-pane='Accounts'],
 .mcp-drawer[data-view='Tools'] [data-pane='Tools'],
 .mcp-drawer[data-view='Information'] [data-pane='Information'],
 .mcp-drawer[data-view='Settings'] [data-pane='Settings'] { display: block; }
-.mcp-drawer.connect-apps__dialog { position: fixed; inset: 0; margin: auto; width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; box-sizing: border-box; padding: 24px; color: var(--pn-ink); background: var(--pn-card); border: 1px solid var(--pn-line-2); border-radius: 14px; }
+.mcp-drawer.connect-apps__dialog { position: fixed; inset: 0; margin: auto; width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; box-sizing: border-box; padding: 0; color: var(--pn-ink); background: var(--pn-card); border: 1px solid var(--pn-line-2); border-radius: 14px; }
+.connect-apps__dialog:focus { outline: none; }
 .connect-apps__dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
-.connect-apps__dialog .mcp-drawer__head { align-items: center; margin-bottom: 20px; }
-.connect-apps__dialog .mcp-drawer__head h3 { font-size: 22px; }
-.connect-apps__dialog .mcp-drawer__head > button { margin-left: auto; }
 
-/* Phase 4: From the MCP Registry, under Browse apps. */
-.connect-registry { margin-top: 36px; padding-top: 24px; border-top: 1px solid var(--pn-line); }
+/* The dialog is its own backdrop's click target, so the padding lives on an
+   inner box: a click in the margin of the content must not close it. */
+.connect-apps__dialog-body { padding: 24px; }
+
+/* The app's detail view: the same dialog, docked to the right edge at full
+   height, so a long view scrolls beside the grid it was opened from. */
+.mcp-drawer.connect-apps__dialog--sheet { inset: 0 0 0 auto; margin: 0; width: min(580px, 100vw); height: 100dvh; max-height: 100dvh; border-width: 0 0 0 1px; border-radius: 0; box-shadow: var(--pn-sh-pop); animation: app-sheet-in .18s ease-out; }
+.connect-apps__dialog--sheet .connect-apps__dialog-body { padding: 22px 24px 36px; }
+.connect-apps__dialog--sheet::backdrop { background: rgba(0, 0, 0, .32); backdrop-filter: none; }
+@keyframes app-sheet-in { from { transform: translateX(28px); opacity: 0; } }
+
+/* Phase 4: the MCP Registry, folded away under Browse apps. */
+.connect-registry { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--pn-line); }
+.connect-registry > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px 0; font-size: 13px; font-weight: 600; color: var(--pn-ink); cursor: pointer; }
+.connect-registry > summary small { font-size: 11.5px; font-weight: 400; color: var(--pn-ink-2); }
+.connect-registry > summary:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.connect-registry[open] > summary { margin-bottom: 12px; }
 .connect-registry__search { display: flex; gap: 8px; align-items: center; }
 .connect-registry__search .connect-apps__search { flex: 1; margin: 0; }
 .connect-registry__list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 8px; }
@@ -1332,3 +1241,373 @@
 .connect-registry__target { margin: 0; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--pn-line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
 .connect-registry__name { display: grid; gap: 6px; font-size: 13px; }
 .connect-registry__trust { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; margin: 8px 0; }
+
+/* === Connect Apps: one card, one status, one action ========================
+
+   `.app-*` is the page's own grammar: the card grid, the status line, the
+   button, and the inline alert every connect problem is said through. Tokens
+   only, so both themes and a person's own style apply.
+
+   THE TRIPLED CLASS IS DELIBERATE. These buttons are drawn inside
+   `.mcp-settings` and inside `.mcp-detail`, whose element rules
+   (`.mcp-settings .mcp-detail button`, 0-2-1) outrank a single class. Naming
+   the class three times outranks them without a chain of ancestors that would
+   break on the entity page, which has neither wrapper. */
+
+.mcp-settings > .app-intro { margin: 0 0 4px; font-size: 13px; color: var(--pn-ink-2); }
+
+.mcp-settings .app-tabs { margin: 10px 0 14px; }
+.mcp-settings .app-tabs > button { padding: 5px 13px; font-size: 12.5px; }
+.mcp-settings .app-search input { width: 190px; height: 30px; padding: 4px 12px; border-radius: var(--pn-r-pill, 999px); font-size: 12.5px; }
+.mcp-settings .mcp-filter > summary { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; font-size: 12.5px; }
+.app-filter__on { width: 6px; height: 6px; border-radius: 50%; background: var(--pn-brand); }
+.app-more { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; }
+.mcp-add > summary:focus-visible, .mcp-filter > summary:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+
+.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; align-items: start; }
+
+.app-card { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--pn-line); border-radius: var(--pn-r-lg, 14px); background: var(--pn-card); transition: border-color .15s, box-shadow .15s; }
+.app-card:hover { border-color: var(--pn-line-2); box-shadow: var(--pn-sh-sm); }
+.app-card[data-tone='warn'] { border-color: color-mix(in srgb, var(--pn-wait) 45%, var(--pn-line)); }
+.app-card[data-tone='error'] { border-color: color-mix(in srgb, var(--pn-block) 45%, var(--pn-line)); }
+.app-card[data-tone='off'] .mcp-logo { opacity: .6; }
+
+.mcp-settings .app-card__open { display: flex; align-items: flex-start; gap: 12px; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: var(--pn-r-sm, 7px); background: transparent; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
+.mcp-settings .app-card__open:hover:not(:disabled) { background: transparent; }
+.mcp-settings .app-card__open:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.app-card .mcp-logo { width: 40px; height: 40px; border-radius: var(--pn-r-md, 10px); font-size: 17px; font-weight: 600; }
+.app-card__text { min-width: 0; display: grid; gap: 3px; }
+.app-card__text strong { font-size: 14px; font-weight: 600; line-height: 1.25; color: var(--pn-ink); overflow-wrap: anywhere; }
+.app-card__text > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12.5px; font-weight: 400; line-height: 1.4; color: var(--pn-ink-2); }
+
+.app-card__foot { display: flex; align-items: center; gap: 8px; min-height: 30px; min-width: 0; }
+.app-card__grow { flex: 1; min-width: 4px; }
+.app-card__account { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--pn-ink-2); }
+.app-card__reason { margin: -4px 0 0; font-size: 12px; line-height: 1.4; color: var(--pn-ink-2); }
+.mcp-settings .app-card__reason { line-height: 1.4; }
+
+.app-card--skeleton { gap: 10px; min-height: 96px; }
+.app-card--skeleton > span { display: block; height: 12px; border-radius: var(--pn-r-xs, 5px); background: var(--pn-idle-soft); animation: app-pulse 1.4s ease-in-out infinite; }
+.app-card--skeleton > span:first-child { width: 40px; height: 40px; border-radius: var(--pn-r-md, 10px); }
+.app-card--skeleton > span:nth-child(2) { width: 55%; }
+.app-card--skeleton > span:nth-child(3) { width: 85%; }
+@keyframes app-pulse { 50% { opacity: .45; } }
+
+/* The status: a dot and two or three words. Colour is never the only signal. */
+.app-status { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--pn-ink-2); }
+.app-status__dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentcolor; }
+.app-status--ok { color: var(--pn-run); }
+.app-status--warn { color: var(--pn-wait); }
+.app-status--error { color: var(--pn-block); }
+.app-status--idle .app-status__dot,
+.app-status--off .app-status__dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--pn-ink-3); }
+.app-status--wait .app-status__dot { background: var(--pn-ink-3); }
+
+/* A letter on a soft tile, for an app with no bundled mark. */
+.mcp-logo[data-tint] { border-color: transparent; font-weight: 600; }
+/* Mixed from the tokens rather than taken from them: a tile in the plain
+   status green or the caution tone would read as that app's status. */
+.mcp-logo[data-tint] { --tint: var(--pn-info); background: color-mix(in srgb, var(--tint) 14%, transparent); color: var(--tint); }
+.mcp-logo[data-tint='1'] { --tint: color-mix(in srgb, var(--pn-info) 50%, var(--pn-run)); }
+.mcp-logo[data-tint='2'] { --tint: color-mix(in srgb, var(--pn-info) 45%, var(--pn-wait)); }
+.mcp-logo[data-tint='3'] { --tint: var(--pn-ink-2); }
+
+.app-btn.app-btn.app-btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 5px 12px; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm, 7px); background: var(--pn-card); color: var(--pn-ink); font: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.app-btn.app-btn.app-btn:hover:not(:disabled) { background: var(--pn-hover); border-color: var(--pn-ink-4); }
+.app-btn.app-btn.app-btn:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.app-btn.app-btn.app-btn:disabled { opacity: .55; cursor: not-allowed; }
+.app-btn.app-btn.app-btn--primary { border-color: var(--pn-brand); background: var(--pn-brand); color: var(--pn-paper); }
+.app-btn.app-btn.app-btn--primary:hover:not(:disabled) { border-color: var(--pn-brand-2); background: var(--pn-brand-2); }
+.app-btn.app-btn.app-btn--quiet { border-color: transparent; background: transparent; color: var(--pn-ink-2); }
+.app-btn.app-btn.app-btn--quiet:hover:not(:disabled) { border-color: transparent; background: var(--pn-hover); color: var(--pn-ink); }
+.app-link { color: var(--pn-ink-2); font-size: 12px; font-weight: 600; text-underline-offset: 3px; }
+.app-link:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+
+/* The inline alert: a mark, a short title, one sentence, the next step. */
+.app-alert { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--pn-line); border-radius: var(--pn-r-md, 10px); background: color-mix(in srgb, var(--pn-ink) 4%, transparent); color: var(--pn-ink); font-size: 12.5px; }
+.app-alert--compact { margin: 0; padding: 10px 12px; }
+.app-alert__mark { flex: none; margin-top: 1px; color: var(--pn-ink-3); }
+.app-alert__body { flex: 1; min-width: 0; }
+.app-alert__title { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--pn-ink); }
+.app-alert .app-alert__body p { margin: 2px 0 0; line-height: 1.45; color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.app-alert__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.app-alert--error { border-color: color-mix(in srgb, var(--pn-block) 40%, transparent); background: var(--pn-block-soft); }
+.app-alert--error .app-alert__mark { color: var(--pn-block); }
+.app-alert--warn { border-color: color-mix(in srgb, var(--pn-wait) 40%, transparent); background: var(--pn-wait-soft); }
+.app-alert--warn .app-alert__mark { color: var(--pn-wait); }
+.app-alert--info { border-color: color-mix(in srgb, var(--pn-info) 40%, transparent); background: var(--pn-info-soft); }
+.app-alert--info .app-alert__mark { color: var(--pn-info); }
+.app-alert--ok { border-color: color-mix(in srgb, var(--pn-run) 35%, transparent); background: var(--pn-run-soft); }
+.app-alert--ok .app-alert__mark { color: var(--pn-run); }
+/* A success is one line: the sentence, and its dismiss on the same row. */
+.app-alert--ok { align-items: center; }
+.app-alert--ok .app-alert__body { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.app-alert--ok .app-alert__actions { margin-top: 0; }
+.app-alert--ok .app-alert__title { font-weight: 500; }
+
+.app-alert__steps { margin: 8px 0 0; padding-left: 18px; color: var(--pn-ink); line-height: 1.5; }
+.app-alert__steps li + li { margin-top: 2px; }
+.app-alert .app-alert__body .app-alert__hint { margin-top: 6px; color: var(--pn-ink); }
+.app-alert__names { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.app-alert__names li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.app-alert__names code { min-width: 0; }
+.app-alert__names code { padding: 2px 6px; border-radius: var(--pn-r-xs, 5px); background: color-mix(in srgb, var(--pn-ink) 8%, transparent); font-family: var(--pn-mono); font-size: 11.5px; overflow-wrap: anywhere; }
+.app-alert__names .app-btn.app-btn.app-btn { min-height: 24px; padding: 2px 8px; font-size: 11.5px; }
+.app-alert__copied { font-size: 11.5px; color: var(--pn-ink-2); }
+.app-alert__details { margin-top: 8px; font-size: 11.5px; color: var(--pn-ink-2); }
+.app-alert__details > summary { width: fit-content; font-weight: 600; cursor: pointer; }
+.app-alert__details > summary:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.app-alert .app-alert__body .app-alert__details p { margin-top: 4px; font-family: var(--pn-mono); font-size: 11px; }
+
+.app-progress { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; color: var(--pn-ink-2); }
+.app-spinner { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 2px solid var(--pn-line-2); border-top-color: var(--pn-brand); border-radius: 50%; animation: app-spin .8s linear infinite; }
+@keyframes app-spin { to { transform: rotate(360deg); } }
+
+.app-empty { display: grid; justify-items: center; gap: 8px; padding: 40px var(--set-gutter, 18px); }
+.app-empty strong { font-size: 14px; color: var(--pn-ink); }
+.app-empty p { margin: 0; max-width: 46ch; }
+
+/* The folded technical description under Details. */
+.mcp-fold { margin-top: 8px; font-size: 11.5px; color: var(--pn-ink-2); }
+.mcp-fold > summary { width: fit-content; font-weight: 600; cursor: pointer; }
+.mcp-fold > summary:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.mcp-detail .mcp-fold p { margin-top: 4px; font-family: var(--pn-mono); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+@media (max-width: 600px) {
+  .mcp-settings .app-search input { width: 100%; }
+  .mcp-settings .app-search { flex: 1 1 100%; }
+  .app-btn.app-btn.app-btn { min-height: 40px; }
+  .app-alert__names .app-btn.app-btn.app-btn { min-height: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-card { transition: none; }
+  .app-card--skeleton > span, .app-spinner, .mcp-drawer.connect-apps__dialog--sheet { animation: none; }
+}
+
+/* === The app's detail view: one state, one next step ========================
+
+   `.app-detail` is the body the sheet and the `mcp_server` entity page share.
+   From the top: the app and its status, ONE panel that says where things stand
+   and offers the one thing to do, then what the app can do, who can use it,
+   the technical details folded away, and a quiet way to remove it.
+
+   Sections are told apart by space and one hairline, not by boxes. The only
+   box on the page is the state panel, so the eye lands on it first. */
+
+.app-detail { font-size: 13px; line-height: 1.5; }
+.app-detail p { margin: 0; }
+
+.app-detail__head { display: flex; align-items: flex-start; gap: 14px; }
+.app-detail__head .mcp-logo { width: 44px; height: 44px; border-radius: 11px; font-size: 19px; font-weight: 600; }
+.app-detail__name { flex: 1; min-width: 0; }
+.app-detail__title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.app-detail__name h3 { margin: 0; font-size: 19px; font-weight: 600; line-height: 1.25; color: var(--pn-ink); overflow-wrap: anywhere; }
+.app-detail__name p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: var(--pn-ink-2); }
+.app-detail__head .mcp-drawer__close.mcp-drawer__close.mcp-drawer__close { flex: none; width: 32px; min-height: 32px; margin: -4px -6px 0 auto; padding: 0; border: 0; border-radius: var(--pn-r-sm, 7px); background: transparent; color: var(--pn-ink-3); font-size: 22px; line-height: 1; cursor: pointer; }
+.app-detail__head .mcp-drawer__close.mcp-drawer__close.mcp-drawer__close:hover { background: var(--pn-hover); color: var(--pn-ink); }
+.app-detail__head .mcp-drawer__close:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.app-detail__head + .app-alert { margin: 14px 0 0; }
+
+/* The entity page has no sheet heading, so the body leads with the status and one line. */
+.app-detail__lead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.app-detail__desc { color: var(--pn-ink-2); }
+
+/* The status chip: the card's dot and words, on a soft pill. */
+.app-chip { padding: 3px 10px 3px 8px; border-radius: var(--pn-r-pill, 999px); background: color-mix(in srgb, currentcolor 11%, transparent); font-size: 11.5px; }
+
+/* --- the state panel ------------------------------------------------------ */
+
+.app-detail__state { margin: 20px 0 0; }
+.app-state { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--pn-line); border-radius: var(--pn-r-lg, 14px); background: var(--pn-surface); }
+.app-state[data-tone='idle'] { gap: 12px; padding: 20px; }
+.app-state[data-tone='warn'] { border-color: color-mix(in srgb, var(--pn-wait) 38%, transparent); background: var(--pn-wait-soft); }
+.app-state[data-tone='error'] { border-color: color-mix(in srgb, var(--pn-block) 38%, transparent); background: var(--pn-block-soft); }
+.app-state__head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.app-state__head .app-alert__mark { margin-top: 0; }
+.app-state[data-tone='warn'] .app-alert__mark { color: var(--pn-wait); }
+.app-state[data-tone='error'] .app-alert__mark { color: var(--pn-block); }
+.app-state[data-tone='ok'] .app-alert__mark { color: var(--pn-run); }
+.app-state[data-tone='setup'] .app-alert__mark { color: var(--pn-info); }
+.app-state__title { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--pn-ink); overflow-wrap: anywhere; }
+.app-state__who { display: grid; gap: 1px; min-width: 0; }
+.app-state__who .mcp-note { font-size: 12px; }
+.app-detail .app-state__text { color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.app-detail .app-state__text--center { text-align: center; font-size: 12.5px; }
+.app-state__steps { margin: 0; padding-left: 20px; color: var(--pn-ink); }
+.app-state__steps li + li { margin-top: 4px; }
+.app-state .app-alert__names { margin-top: 0; }
+.app-state .app-alert__details { margin-top: 0; }
+.app-state .app-alert__details p { margin-top: 4px; font-family: var(--pn-mono); font-size: 11px; overflow-wrap: anywhere; }
+.app-state__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+.app-state__grow { flex: 1; }
+.app-state > .app-alert, .app-state > .app-progress { margin: 0; }
+.app-state > .app-alert { background: var(--pn-card); }
+.app-state > .app-alert--warn { background: var(--pn-wait-soft); }
+.app-state > .app-alert--error { background: var(--pn-block-soft); }
+.app-state > .app-progress { justify-content: center; padding: 8px 0; }
+
+/* The line under the account: how the last check went. */
+.app-state__result { display: grid; gap: 2px; font-size: 12.5px; color: var(--pn-ink-2); }
+.app-state__result[data-tone='ok'] { color: var(--pn-run); font-weight: 600; }
+.app-state__result[data-tone='error'] p:first-child { color: var(--pn-ink); font-weight: 600; }
+.app-state__result[data-tone='warn'] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: var(--pn-r-md, 10px); background: var(--pn-wait-soft); color: var(--pn-ink); }
+
+.app-avatar { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--pn-brand-soft); color: var(--pn-brand-2); font-size: 15px; font-weight: 600; }
+
+.app-btn.app-btn.app-btn--lg { min-height: 42px; padding: 9px 20px; border-radius: var(--pn-r-md, 10px); font-size: 14px; }
+.app-btn.app-btn.app-btn--block { width: 100%; }
+.app-btn.app-btn.app-btn--danger { border-color: color-mix(in srgb, var(--pn-block) 40%, transparent); color: var(--pn-block); }
+.app-btn.app-btn.app-btn--danger:hover:not(:disabled) { border-color: color-mix(in srgb, var(--pn-block) 55%, transparent); background: var(--pn-block-soft); color: var(--pn-block); }
+.app-btn.app-btn.app-btn--quiet.app-btn--danger { border-color: transparent; }
+
+/* --- sections ------------------------------------------------------------- */
+
+.app-detail .mcp-sec { margin-top: 22px; padding: 18px 0 0; border-top: 1px solid var(--pn-line); }
+.app-detail .mcp-sec__head { min-height: 30px; margin-bottom: 8px; }
+.app-detail .mcp-sec__head h4, .app-tech summary h4 { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--pn-ink); }
+.mcp-sec__count { margin-left: 8px; font-size: 12px; font-weight: 500; color: var(--pn-ink-3); }
+.app-detail .mcp-note { font-size: 12.5px; }
+.app-detail .app-alert { margin: 16px 0 0; }
+
+.app-detail input:not([type='checkbox']):not([type='radio']), .app-detail select { height: 32px; padding: 0 10px; border-radius: var(--pn-r-sm, 7px); font-size: 13px; }
+.app-detail input:focus-visible, .app-detail select:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+
+/* Accounts: a plain list. Each account's own settings sit under its line. */
+.app-detail .mcp-conn { padding: 10px 0; border: 0; border-radius: 0; background: transparent; }
+.app-detail .mcp-conn + .mcp-conn { margin-top: 0; border-top: 1px solid var(--pn-line); }
+.app-detail .mcp-conn:first-of-type { padding-top: 0; }
+.app-detail .mcp-conn > .mcp-controls:first-child { margin-top: 0; }
+.app-detail .mcp-conn__who { display: grid; gap: 1px; }
+.app-detail .mcp-conn__who strong { font-size: 13px; overflow-wrap: anywhere; }
+.mcp-conn__off { color: var(--pn-wait); font-weight: 600; }
+.app-detail .mcp-controls { gap: 8px; margin-top: 10px; padding-top: 0; border-top: 0; }
+.app-detail .mcp-inline__label { width: 104px; color: var(--pn-ink-2); font-size: 12.5px; }
+.app-detail .mcp-inline select { width: 210px; }
+.app-detail .mcp-members { margin-left: 110px; }
+.app-detail .mcp-members label { font-size: 12.5px; }
+.app-detail .mcp-conn__scopes { margin-top: 8px; }
+.app-detail .mcp-confirm { margin-top: 12px; }
+.app-detail .mcp-confirm:focus { outline: none; }
+.app-detail .mcp-confirm:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+
+/* The account form: label over field, in the panel or under the account list. */
+.app-detail .mcp-add-account { gap: 12px; margin-top: 0; padding: 0; border: 0; background: transparent; }
+.app-detail .mcp-sec .mcp-add-account { margin-top: 14px; padding: 14px; border: 1px solid var(--pn-line); border-radius: var(--pn-r-md, 10px); background: var(--pn-surface); }
+.app-detail .mcp-add-account > label { display: grid; gap: 4px; align-items: stretch; }
+.app-detail .mcp-add-account > label > span { width: auto; color: var(--pn-ink); font-size: 12.5px; font-weight: 600; }
+.app-detail .mcp-add-account > label > input { width: 100%; }
+.app-detail .mcp-add-account > .mcp-note { margin-top: -8px; }
+.app-detail .mcp-seg { gap: 6px 16px; }
+.app-detail .mcp-seg legend { float: none; width: 100%; margin: 0 0 4px; color: var(--pn-ink); font-size: 12.5px; font-weight: 600; }
+
+/* What it can do: a readable name, what it does, and the detail one click down. */
+.app-detail .mcp-tools { border: 0; border-radius: 0; }
+.app-detail .mcp-tools > li + li { border-top: 1px solid var(--pn-line); }
+.app-detail .mcp-tools summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: center; padding: 8px 0; }
+.app-detail .mcp-tools summary::before { content: none; }
+.app-detail .mcp-tools summary::after { content: ''; grid-column: 2; grid-row: 1 / span 2; width: 6px; height: 6px; margin-right: 4px; border: solid var(--pn-ink-3); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .15s; }
+.app-detail .mcp-tools details[open] > summary::after { transform: rotate(-135deg); }
+.app-detail .mcp-tools summary:hover { background: transparent; }
+.app-detail .mcp-tools summary:hover .mcp-tool__name { text-decoration: underline; text-underline-offset: 3px; }
+.app-detail .mcp-tools summary:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs, 5px); }
+.mcp-tool__name { grid-column: 1; font-weight: 600; color: var(--pn-ink); }
+.app-detail .mcp-tool__desc { grid-column: 1; font-size: 12.5px; }
+.app-detail .mcp-tools details > :not(summary) { margin: 0 0 10px; }
+.app-detail .mcp-params { width: 100%; }
+.app-detail .mcp-params th { font-family: inherit; font-size: 11.5px; letter-spacing: 0; text-transform: none; }
+.mcp-tool__missing { display: block; padding-bottom: 8px; }
+.app-tools__more.app-tools__more.app-tools__more { margin: 4px 0 0 -12px; }
+.app-asks { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; color: var(--pn-ink); }
+.app-asks li { position: relative; padding-left: 18px; }
+.app-asks li::before { content: ''; position: absolute; left: 4px; top: .62em; width: 5px; height: 5px; border-radius: 50%; background: var(--pn-ink-3); }
+.app-perm { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--pn-line); }
+.mcp-sec__head + .app-perm { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* A switch with its one line of explanation. The whole row is the label. */
+.app-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.app-switch + .app-switch { margin-top: 14px; }
+.app-switch--read { cursor: default; }
+.app-switch--bare { display: inline-flex; }
+.app-switch__text { display: grid; gap: 1px; min-width: 0; }
+.app-switch__text strong { font-size: 13px; font-weight: 600; color: var(--pn-ink); }
+.app-switch__text > span { font-size: 12.5px; font-weight: 400; line-height: 1.45; color: var(--pn-ink-2); }
+.app-switch input[type='checkbox'] { flex: none; appearance: none; -webkit-appearance: none; position: relative; width: 36px; height: 22px; margin: 0; border: 0; border-radius: var(--pn-r-pill, 999px); background: color-mix(in srgb, var(--pn-ink) 26%, transparent); cursor: pointer; transition: background .15s; }
+.app-switch input[type='checkbox']::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--pn-paper); box-shadow: var(--pn-sh-sm); transition: transform .15s; }
+.app-switch input[type='checkbox']:checked { background: var(--pn-brand); }
+.app-switch input[type='checkbox']:checked::after { transform: translateX(14px); }
+.app-switch input[type='checkbox']:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.app-switch input[type='checkbox']:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Technical details: folded until somebody asks. */
+.app-tech > details > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; list-style: none; cursor: pointer; }
+.app-tech > details > summary::-webkit-details-marker { display: none; }
+.app-tech > details > summary::after { content: ''; width: 7px; height: 7px; margin-right: 4px; border: solid var(--pn-ink-3); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .15s; }
+.app-tech > details[open] > summary::after { transform: rotate(-135deg); }
+.app-tech > details > summary:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs, 5px); }
+.app-tech > details[open] > summary { margin-bottom: 10px; }
+.app-detail .mcp-facts { grid-template-columns: 124px minmax(0, 1fr); gap: 7px 12px; }
+.app-detail .mcp-facts dt { color: var(--pn-ink-2); font-size: 12.5px; }
+.app-tech__edit.app-tech__edit.app-tech__edit { margin-top: 14px; }
+
+/* Remove: small and quiet, at the very bottom. */
+.app-remove { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--pn-line); }
+.app-remove > .app-btn:first-child { margin-left: -12px; }
+.app-remove .mcp-confirm { flex: 1 1 100%; margin-top: 0; }
+.app-remove__type { display: grid; gap: 4px; font-size: 12.5px; color: var(--pn-ink-2); }
+.app-remove__type strong { color: var(--pn-ink); }
+.app-remove__type input { width: min(100%, 320px); }
+
+/* --- the app's page in the catalog, and the registry review ---------------- */
+
+.app-about { display: grid; gap: 18px; margin-top: 18px; font-size: 13px; line-height: 1.5; color: var(--pn-ink-2); }
+.app-about p { margin: 0; }
+.app-about__summary { font-size: 14px; color: var(--pn-ink); }
+.app-about__action { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.app-about h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--pn-ink); }
+.app-about__steps { display: grid; gap: 4px; margin: 0; padding-left: 20px; color: var(--pn-ink); }
+.app-about .app-link { width: fit-content; }
+.app-about .mcp-banner { margin: 8px 0 0; }
+.app-about .mcp-fold { margin-top: 0; }
+.app-about .mcp-fold p { margin-top: 4px; }
+
+/* --- the page: the Add menu and the Space admin list ----------------------- */
+
+.app-menu > .app-more { padding: 5px 12px; border-color: var(--pn-line-2); border-radius: var(--pn-r-sm, 7px); color: var(--pn-ink); }
+.app-menu > .app-more::after { content: ''; margin: 3px 0 0 7px; border: 4px solid transparent; border-top-color: currentcolor; border-bottom-width: 0; }
+.app-menu > .app-more:hover { background: var(--pn-hover); }
+.app-menu > div { min-width: 290px; gap: 2px; padding: 6px; }
+.app-menu > div > button { display: grid; gap: 1px; padding: 8px 10px; white-space: normal; }
+.app-menu > div > button strong { font-size: 13px; font-weight: 600; color: var(--pn-ink); }
+.app-menu > div > button span { font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--pn-ink-2); }
+.app-menu > div > button:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
+
+.mcp-settings .app-admin__intro { margin: 0 0 10px; font-size: 13px; color: var(--pn-ink-2); }
+.app-admin__scroll { overflow-x: auto; }
+.mcp-settings .app-admin th { padding: 8px 12px; color: var(--pn-ink-2); font-family: inherit; font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.mcp-settings .app-admin td { padding: 10px 12px; color: var(--pn-ink); font-size: 13px; }
+.mcp-settings .app-admin th:first-child, .mcp-settings .app-admin td:first-child { padding-left: 0; }
+.mcp-settings .app-admin .mcp-logo { width: 30px; height: 30px; border-radius: 8px; font-size: 14px; }
+.mcp-settings .app-admin .mcp-logo[data-brand='official'] { width: 30px; height: 30px; }
+.mcp-settings .app-admin .mcp-row__open { gap: 10px; font-size: 13px; }
+.app-admin__name { display: grid; gap: 0; text-align: left; }
+.app-admin__name small { font-size: 12px; font-weight: 400; color: var(--pn-ink-2); }
+.mcp-settings .app-admin .mcp-row__open:hover .app-admin__name > span { text-decoration: underline; text-underline-offset: 3px; }
+.mcp-settings .app-admin .mcp-row__open:hover > span:not(.mcp-logo) { text-decoration: none; }
+.app-admin__key { display: grid; gap: 4px; margin: 14px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--pn-ink-2); }
+.app-admin__key strong { margin-right: 6px; font-weight: 600; color: var(--pn-ink); }
+.mcp-settings .app-admin__note { margin: 10px 0 0; }
+
+@media (max-width: 600px) {
+  .connect-apps__dialog--sheet .connect-apps__dialog-body { padding: 18px 16px 32px; }
+  .app-detail .mcp-inline__label { width: 100%; }
+  .app-detail .mcp-members { margin-left: 0; }
+  .app-detail .mcp-facts { grid-template-columns: minmax(0, 1fr); gap: 1px 0; }
+  .app-detail .mcp-facts dd { margin-bottom: 8px; }
+  .app-state__actions .app-btn.app-btn.app-btn--lg { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-switch input[type='checkbox'], .app-switch input[type='checkbox']::after,
+  .app-detail .mcp-tools summary::after, .app-tech > details > summary::after { transition: none; }
+}

@@ -189,8 +189,10 @@ describe('S7 — the Discover card has one button, and B22/B25 decides which', (
 
   it('tells a member their request is already in, and shows Added once approved', async () => {
     renderDiscover([entry({ added: [{ serverId: '22222222-2222-4222-8222-222222222222', approved: false }] })], false);
-    const requested = await screen.findByRole('button', { name: 'Requested' });
-    expect(requested.getAttribute('aria-disabled')).toBe('true');
+    // No dead button: the card's status says where the request stands.
+    expect(await screen.findByText('Requested. Waiting for an admin')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add to Space' })).toBeNull();
     cleanup();
     renderDiscover([entry({ added: [{ serverId: '22222222-2222-4222-8222-222222222222', approved: true }] })], false);
     expect(await screen.findByRole('button', { name: 'Manage accounts' })).toBeTruthy();
@@ -198,9 +200,11 @@ describe('S7 — the Discover card has one button, and B22/B25 decides which', (
 
   it('refuses Connect and Add on an entry that is not available yet', async () => {
     renderDiscover([entry({ id: 'google.gmail', title: 'Gmail', logo: 'google-gmail', kind: 'first_party', available: false })], true);
-    const soon = await screen.findByRole('button', { name: 'Coming soon' });
-    expect(soon.getAttribute('aria-disabled')).toBe('true');
+    // The card says so in its status and offers nothing to press.
+    expect(await screen.findByText('Coming soon')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add to Space' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Request' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Connect/ })).toBeNull();
   });
 });
 
@@ -234,17 +238,18 @@ describe('an administrator\'s custom connector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
   }
 
+  // The page shows a raw lower-case id as a name (`deepwiki` reads "Deepwiki"); the id itself is unchanged.
   it('opens the connector it just added and checks it once, so the admin sees at once whether it works', async () => {
     const added = server({ title: 'deepwiki', auth: 'none' });
     const live = addCustom(added);
     await submit('deepwiki');
-    await screen.findByRole('complementary', { name: 'deepwiki connector' });
+    await screen.findByRole('complementary', { name: 'Deepwiki connector' });
     await waitFor(() => expect(live.test).toHaveBeenCalledTimes(1));
     expect(live.test).toHaveBeenCalledWith({ serverId: added.id });
     // Reopening it later is an ordinary visit: no probe of the provider.
     fireEvent.click(screen.getByRole('button', { name: 'Close connector details' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open deepwiki' }));
-    await screen.findByRole('complementary', { name: 'deepwiki connector' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open Deepwiki' }));
+    await screen.findByRole('complementary', { name: 'Deepwiki connector' });
     expect(live.test).toHaveBeenCalledTimes(1);
   });
 
@@ -252,7 +257,7 @@ describe('an administrator\'s custom connector', () => {
     const added = server({ title: 'keyed', auth: 'api_key' });
     const live = addCustom(added);
     await submit('keyed');
-    await screen.findByRole('complementary', { name: 'keyed connector' });
+    await screen.findByRole('complementary', { name: 'Keyed connector' });
     expect(live.test).not.toHaveBeenCalled();
   });
 });
@@ -271,7 +276,7 @@ describe('Connect Apps browsing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     fireEvent.click(screen.getByRole('button', { name: 'About Notion' }));
     const detail = screen.getByRole('dialog', { name: 'Notion app details' });
-    expect(detail.textContent).toContain('Available tools are discovered');
+    expect(detail.textContent).toContain('You will see the full list after you connect an account.');
     expect(detail.textContent).not.toContain('69 tools');
     fireEvent.click(screen.getByRole('button', { name: 'Close app details' }));
     expect(screen.queryByRole('dialog')).toBeNull();

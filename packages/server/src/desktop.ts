@@ -95,6 +95,8 @@ export async function bootDesktopSidecar(): Promise<SidecarManager> {
 
   const cfg = sidecar.config;
   process.env['TM8_DATABASE_URL'] ??= socketConnectionUrl(cfg, cfg.appRole);
+  // The app role may not act as the owner; the one owner-only boot write (node policy) uses this.
+  process.env['TM8_OWNER_DATABASE_URL'] ??= socketConnectionUrl(cfg, cfg.superuser);
   process.env['TM8_DELIVERY_DATABASE_URL'] ??= socketConnectionUrl(cfg, DELIVERY_ROLE);
 
   console.log(

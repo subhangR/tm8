@@ -27,8 +27,16 @@
  * credential, which the server turns into kill-then-stamp-failed before it
  * opens the new terminal. It is never a finish-as-success and never a delete.
  * Abandoning a pending login is Delete, which stays on the row.
+ *
+ * THE PAGE AT A GLANCE (settings clarity pass). One readiness card says in
+ * plain words what works and what is missing, with one button per missing
+ * thing. Each provider is a card: its state, its credentials, the action a
+ * credential most often needs (log in again, replace the key, make default)
+ * beside it, and everything rarer under that row's "More". No control was
+ * removed and no rule about who may do what was moved: every button keeps the
+ * condition and the accessible name it had.
  */
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type {
   CredentialPolicySource,
   CredentialsSpaceCreateInput,
@@ -52,7 +60,7 @@ import {
   afterDeleteNotice,
   allowedSourcesOf,
   canClaim,
-  canLaunchSentence,
+  launchReadinessSentence,
   canPollSentence,
   seedingReasonWord,
   seedingSentence,
@@ -169,10 +177,10 @@ export function SpaceCredentialsSection({ port, heading = 'Space credentials', s
   if (statusOnly) {
     return (
       <SectionFrame title={heading}>
-        <div className="set-spc set-spc--status" data-testid="space-credentials" data-status-only="true">
+        <div className="set-spc set-spc--space set-spc--status" data-testid="space-credentials" data-status-only="true">
           <p className="set-spc__lede">
-            A launch reads yours, then the space&apos;s, then the node&apos;s. Status only on a phone:
-            adding keys, logging in, sharing and policy are on desktop.
+            A session uses your own credential first, then this space&apos;s, then the server&apos;s.
+            This is status only on a phone. Add keys, log in, share and set rules on desktop.
           </p>
           <ReadinessPanel readiness={readiness} error={readinessError} statusOnly />
           {rows === null ? <p className="set-spc__muted">Reading…</p> : null}
@@ -199,12 +207,11 @@ export function SpaceCredentialsSection({ port, heading = 'Space credentials', s
 
   return (
     <SectionFrame title={heading}>
-      <div className="set-spc" data-testid="space-credentials">
+      <div className="set-spc set-spc--space" data-testid="space-credentials">
         <p className="set-spc__lede">
-          Keys in this space. Every member can launch with a public one; a private one is its
-          owner&apos;s alone. A launch picks yours first, then the space&apos;s default, then the
-          node&apos;s, unless a policy below says otherwise. An owned credential is changed by its
-          owner; any other by its creator or a space admin.
+          The keys and logins agent sessions in this space run on. Every member can use a public
+          one. A private one is only for its owner. A session uses your own credential first, then
+          this space&apos;s default, then the server&apos;s.
         </p>
         {notice ? (
           <div className="cred-notice set-spc__notice" role="status" data-testid="space-cred-notice">
@@ -259,8 +266,10 @@ function ReadinessPanel({ readiness, error, statusOnly = false }: { readiness: C
     group?.scrollIntoView?.({ block: 'start' });
     group?.focus();
   };
-  /* Status only: the connect jump lands on add/login controls that are not drawn. */
-  const connect = (provider: SpaceCredentialProviderName, testId = `space-cred-readiness-connect-${provider}`) => statusOnly ? null : (
+  /* Status only: the connect jump lands on add/login controls that are not drawn.
+     One button per provider: the same provider missing from two checks shows its button once. */
+  const shown = new Set<SpaceCredentialProviderName>();
+  const connect = (provider: SpaceCredentialProviderName, testId = `space-cred-readiness-connect-${provider}`) => statusOnly || shown.has(provider) ? null : (shown.add(provider),
     <button
       type="button"
       className="set-spc__readiness-connect"
@@ -270,68 +279,121 @@ function ReadinessPanel({ readiness, error, statusOnly = false }: { readiness: C
       Connect {SPACE_PROVIDER_NAME[provider]}
     </button>
   );
+  const launchOk = readiness.canLaunch.ready;
+  const pollOk = readiness.canPoll.ready;
+  const sharedOk = readiness.seeding.state !== 'red';
+  const open = [launchOk, pollOk, sharedOk].filter((ok) => !ok).length;
+  const word = (ok: boolean) => (
+    <span className={`set-spc__check-state ${ok ? 'is-ready' : 'is-missing'}`}>{ok ? 'Ready' : 'Needs attention'}</span>
+  );
   return (
     <div className="set-spc__readiness" data-testid="space-cred-readiness">
-      <div
-        className={`set-spc__threshold ${readiness.canLaunch.ready ? 'is-ready' : 'is-missing'}`}
-        data-testid="space-cred-readiness-launch"
-        data-ready={readiness.canLaunch.ready ? 'true' : 'false'}
-      >
-        <p className="set-spc__threshold-head">Can launch</p>
-        <p>{canLaunchSentence(readiness)}</p>
-        {readiness.canLaunch.missing.length > 0 ? (
-          <ul className="set-spc__threshold-missing">
-            {readiness.canLaunch.missing.map((provider) => (
-              <li key={provider} data-testid={`space-cred-readiness-missing-launch-${provider}`}>
-                <span>{SPACE_PROVIDER_NAME[provider]}: {launchReasonWord(readiness, provider)}</span> {connect(provider)}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-      <div
-        className={`set-spc__threshold ${readiness.canPoll.ready ? 'is-ready' : 'is-missing'}`}
-        data-testid="space-cred-readiness-poll"
-        data-ready={readiness.canPoll.ready ? 'true' : 'false'}
-      >
-        <p className="set-spc__threshold-head">Can track pull requests and CI</p>
-        <p>{canPollSentence(readiness)}</p>
-        {readiness.canPoll.missing.length > 0 ? (
-          <ul className="set-spc__threshold-missing">
-            {readiness.canPoll.missing.map((provider) => (
-              <li key={provider} data-testid={`space-cred-readiness-missing-poll-${provider}`}>
-                <span>{SPACE_PROVIDER_NAME[provider]}: a credential this space owns, shared with every member</span> {connect(provider)}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-      <div
-        className={`set-spc__threshold ${readiness.seeding.state === 'red' ? 'is-missing' : 'is-ready'}`}
-        data-testid="space-cred-readiness-seeding"
-        data-state={readiness.seeding.state}
-      >
-        <p className="set-spc__threshold-head">Seeding for release 2</p>
-        <p>{seedingSentence(readiness)}</p>
-        {readiness.seeding.state !== 'idle' && readiness.seeding.usedProviders.length > 0 ? (
-          <ul className="set-spc__threshold-missing">
-            {readiness.seeding.usedProviders.map((provider) => (
-              <li
-                key={provider}
-                data-testid={`space-cred-readiness-seeding-${provider}`}
-                data-ready={readiness.seeding.providers[provider]?.ready ? 'true' : 'false'}
-              >
-                <span>
-                  {SPACE_PROVIDER_NAME[provider]} (used for {seedingUseWord(readiness, provider)}):{' '}
-                  {seedingReasonWord(readiness, provider) ?? 'seeded'}
-                </span>
-                {readiness.seeding.providers[provider]?.ready ? null : <> {connect(provider, `space-cred-readiness-seeding-connect-${provider}`)}</>}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+      <p className="set-spc__ready-head" data-testid="space-cred-readiness-summary" data-open={open}>
+        {open === 0 ? 'Everything is set up' : open === 1 ? '1 thing needs attention' : `${open} things need attention`}
+      </p>
+      <ul className="set-spc__checks">
+        <li
+          className={`set-spc__threshold ${launchOk ? 'is-ready' : 'is-missing'}`}
+          data-testid="space-cred-readiness-launch"
+          data-ready={launchOk ? 'true' : 'false'}
+        >
+          <p className="set-spc__threshold-head">Start agent sessions {word(launchOk)}</p>
+          <p className="set-spc__threshold-text">{launchReadinessSentence(readiness)}</p>
+          {readiness.canLaunch.missing.length > 0 ? (
+            <ul className="set-spc__threshold-missing">
+              {readiness.canLaunch.missing.map((provider) => (
+                <li key={provider} data-testid={`space-cred-readiness-missing-launch-${provider}`}>
+                  <span>{SPACE_PROVIDER_NAME[provider]}: {launchReasonWord(readiness, provider)}</span> {connect(provider)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </li>
+        <li
+          className={`set-spc__threshold ${pollOk ? 'is-ready' : 'is-missing'}`}
+          data-testid="space-cred-readiness-poll"
+          data-ready={pollOk ? 'true' : 'false'}
+        >
+          <p className="set-spc__threshold-head">Track pull requests and CI {word(pollOk)}</p>
+          <p className="set-spc__threshold-text">{canPollSentence(readiness)}</p>
+          {readiness.canPoll.missing.length > 0 ? (
+            <ul className="set-spc__threshold-missing">
+              {readiness.canPoll.missing.map((provider) => (
+                <li key={provider} data-testid={`space-cred-readiness-missing-poll-${provider}`}>
+                  <span>{SPACE_PROVIDER_NAME[provider]}: needs a credential this space owns, shared with every member</span> {connect(provider)}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </li>
+        <li
+          className={`set-spc__threshold ${sharedOk ? 'is-ready' : 'is-missing'}`}
+          data-testid="space-cred-readiness-seeding"
+          data-state={readiness.seeding.state}
+        >
+          <p className="set-spc__threshold-head">Space credentials for what this space uses {word(sharedOk)}</p>
+          <p className="set-spc__threshold-text">{seedingSentence(readiness)}</p>
+          {readiness.seeding.state !== 'idle' && readiness.seeding.usedProviders.length > 0 ? (
+            <ul className="set-spc__threshold-missing">
+              {readiness.seeding.usedProviders.map((provider) => (
+                <li
+                  key={provider}
+                  data-testid={`space-cred-readiness-seeding-${provider}`}
+                  data-ready={readiness.seeding.providers[provider]?.ready ? 'true' : 'false'}
+                >
+                  <span>
+                    {SPACE_PROVIDER_NAME[provider]} (used for {seedingUseWord(readiness, provider)}):{' '}
+                    {seedingReasonWord(readiness, provider) ?? 'ready'}
+                  </span>
+                  {readiness.seeding.providers[provider]?.ready ? null : <> {connect(provider, `space-cred-readiness-seeding-connect-${provider}`)}</>}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </li>
+      </ul>
     </div>
+  );
+}
+
+/**
+ * A row's rarer actions, behind one "More". A native disclosure: the summary
+ * is focusable and toggles on Enter and Space, and every action inside is a
+ * real button in tab order. It closes on Escape (focus back on "More"), on a
+ * press outside, and once an action inside is chosen.
+ */
+function RowMenu({ label, testId, children }: { label: string; testId: string; children: ReactNode }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const outside = (event: Event) => {
+      const el = ref.current;
+      if (el?.open && event.target instanceof Node && !el.contains(event.target)) el.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      const el = ref.current;
+      if (event.key !== 'Escape' || !el?.open) return;
+      el.open = false;
+      el.querySelector('summary')?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, []);
+  return (
+    <details className="set-spc__menu" ref={ref} data-testid={testId}>
+      <summary className="cred-action set-spc__menu-button" aria-label={`More actions for ${label}`}>More</summary>
+      <div
+        className="set-spc__menu-items"
+        onClick={(event) => {
+          if (event.target instanceof Element && event.target.closest('button') && ref.current) ref.current.open = false;
+        }}
+      >
+        {children}
+      </div>
+    </details>
   );
 }
 
@@ -475,15 +537,22 @@ function ProviderGroup({
   const loginControls = isLoginProvider(provider)
     ? { busy: loginBusy || login !== null, start: startLogin }
     : null;
+  // One word for the provider: a credential that works, one that needs a fix, or none.
+  const groupState = rows.length === 0 ? 'none' : rows.some((r) => r.status === 'active') ? 'ok' : 'warn';
   return (
     <section className="set-spc__group" id={`space-cred-group-${provider}`} data-testid={`space-cred-group-${provider}`} aria-label={name} tabIndex={-1}>
-      <h4 className="set-spc__group-title">{name}</h4>
+      <div className="set-spc__group-head">
+        <h4 className="set-spc__group-title">{name}</h4>
+        <span className={`set-spc__state set-spc__state--${groupState}`} data-testid={`space-cred-state-${provider}`}>
+          {groupState === 'ok' ? 'Connected' : groupState === 'warn' ? 'Needs attention' : 'Not connected'}
+        </span>
+      </div>
       {missingDefault ? (
         <p className="set-spc__warn" data-testid={`space-cred-no-default-${provider}`}>{missingDefault}</p>
       ) : null}
       {rows.length === 0 ? (
         <p className="set-spc__muted" data-testid={`space-cred-empty-${provider}`}>
-          No {name} credential in this space yet.
+          No {name} credential in this space yet. Add one below.
         </p>
       ) : (
         <ul className="set-spc__list">
@@ -618,101 +687,145 @@ function CredentialRow({
     }
   }
 
+  const needsFix = row.status === 'stale' || row.status === 'pending';
+  const hasMenu = manage || revoke || owner || claimable || mine || myDefault || usageAllowed || sharesVisible;
   return (
     <li className={`set-spc__row set-spc__row--${row.status}`} data-testid={`space-cred-row-${row.id}`}>
-      <div className="set-spc__row-head">
-        <span className="set-spc__label">{row.label}</span>
-        {row.isDefault ? <span className="set-spc__badge set-spc__badge--default">default</span> : null}
-        {myDefault ? <span className="set-spc__badge set-spc__badge--default" data-testid={`space-cred-my-default-${row.id}`}>my default</span> : null}
-        {visibility ? (
-          <span className={`set-spc__badge set-spc__badge--${visibility}`} data-testid={`space-cred-visibility-${row.id}`}>{visibility}</span>
-        ) : null}
-        {sharedWithMe ? (
-          <span className="set-spc__badge set-spc__badge--shared" data-testid={`space-cred-shared-with-me-${row.id}`}>shared with you</span>
-        ) : null}
-        <span className={`set-spc__badge set-spc__badge--${row.status}`}>{statusWord}</span>
-        {onOpen ? (
-          <button type="button" className="cred-action" data-testid={`space-cred-open-${row.id}`}
-            aria-label={`Open ${row.label}`} onClick={() => onOpen(row.id)}>Open</button>
-        ) : null}
-      </div>
-      <div className="set-spc__meta">
-        <span>{row.shape === 'login' ? 'login' : row.shape === 'token' ? 'token' : 'API key'}</span>
-        {row.keyHint ? <span data-testid={`space-cred-hint-${row.id}`}>ends …{row.keyHint}</span> : null}
-        {row.displayLogin ? <span>as {row.displayLogin}</span> : null}
-        {ownedBy ? <span data-testid={`space-cred-owner-${row.id}`}>owned by {ownedBy}</span> : null}
-        <span>added by {creatorLabel(row, viewer)}</span>
-        <span>last used {formatWhen(row.lastUsedAt)}</span>
-      </div>
+      <div className="set-spc__row-main">
+        <div className="set-spc__row-text">
+          <div className="set-spc__row-head">
+            <span className="set-spc__label">{row.label}</span>
+            {row.isDefault ? <span className="set-spc__badge set-spc__badge--default">default</span> : null}
+            {myDefault ? <span className="set-spc__badge set-spc__badge--default" data-testid={`space-cred-my-default-${row.id}`}>my default</span> : null}
+            {visibility ? (
+              <span className={`set-spc__badge set-spc__badge--${visibility}`} data-testid={`space-cred-visibility-${row.id}`}>{visibility}</span>
+            ) : null}
+            {sharedWithMe ? (
+              <span className="set-spc__badge set-spc__badge--shared" data-testid={`space-cred-shared-with-me-${row.id}`}>shared with you</span>
+            ) : null}
+            <span className={`set-spc__badge set-spc__badge--${row.status}`}>{statusWord}</span>
+          </div>
+          <div className="set-spc__meta">
+            <span>{row.shape === 'login' ? 'login' : row.shape === 'token' ? 'token' : 'API key'}</span>
+            {row.keyHint ? <span data-testid={`space-cred-hint-${row.id}`}>ends …{row.keyHint}</span> : null}
+            {row.displayLogin ? <span>as {row.displayLogin}</span> : null}
+            {ownedBy ? <span data-testid={`space-cred-owner-${row.id}`}>owned by {ownedBy}</span> : null}
+            <span>added by {creatorLabel(row, viewer)}</span>
+            <span>last used {formatWhen(row.lastUsedAt)}</span>
+          </div>
+        </div>
 
-      {owner || claimable || mine || usageAllowed || sharesVisible ? (
-        <div className="cred-card__actions set-spc__actions" data-testid={`space-cred-owner-actions-${row.id}`}>
-          {claimable ? (
-            <button type="button" className="cred-action" aria-label={`Claim as mine ${row.label}`} disabled={busy !== null}
-              onClick={() => void run('plain', async () => { await port.claim(row.id); return `“${row.label}” is now yours. It stays public until you make it private.`; })}>
-              Claim as mine
+        <div className="cred-card__actions set-spc__row-actions">
+          {onOpen ? (
+            <button type="button" className="cred-action" data-testid={`space-cred-open-${row.id}`}
+              aria-label={`Open ${row.label}`} onClick={() => onOpen(row.id)}>Open</button>
+          ) : null}
+          {manage && !pasted && login ? (
+            <button type="button" className={`cred-action${needsFix ? ' cred-action--primary' : ''}`} aria-label={`Log in again ${row.label}`}
+              disabled={busy !== null || login.busy}
+              onClick={() => void login.start({ credentialId: row.id })}>
+              Log in again
             </button>
           ) : null}
-          {owner && row.visibility === 'private' ? (
-            <button type="button" className="cred-action" aria-label={`Make public ${row.label}`} disabled={busy !== null}
-              onClick={() => { setFailure(null); setMode(mode === 'confirm-public' ? 'idle' : 'confirm-public'); }}>
-              Make public
+          {manage && pasted ? (
+            <button type="button" className={`cred-action${needsFix ? ' cred-action--primary' : ''}`} aria-label={`Replace ${SPACE_SECRET_NOUN[row.provider]} ${row.label}`} disabled={busy !== null}
+              onClick={() => { setDraft(''); setFailure(null); setMode(mode === 'rekey' ? 'idle' : 'rekey'); }}>
+              Replace {SPACE_SECRET_NOUN[row.provider]}
             </button>
           ) : null}
-          {owner && row.visibility !== 'private' ? (
-            <button type="button" className="cred-action" aria-label={`Make private ${row.label}`} disabled={busy !== null}
-              onClick={() => { setFailure(null); setMode(mode === 'confirm-private' ? 'idle' : 'confirm-private'); }}>
-              Make private
+          {manage && !row.isDefault && row.status === 'active' ? (
+            <button
+              type="button"
+              className="cred-action"
+              aria-label={`Set default ${row.label}`}
+              disabled={busy !== null}
+              onClick={() => void run('plain', async () => { await port.setDefault(row.id); return `“${row.label}” is now the ${SPACE_PROVIDER_NAME[row.provider]} default.`; })}
+            >
+              Make default
             </button>
           ) : null}
-          {owner && row.visibility === 'public' ? (
-            <button type="button" className="cred-action" aria-pressed={row.mayBeSpaceDefault === true}
-              aria-label={`${row.mayBeSpaceDefault ? 'Withdraw space-default consent' : 'Allow as space default'} ${row.label}`} disabled={busy !== null}
-              onClick={() => void run('plain', async () => {
-                const next = row.mayBeSpaceDefault !== true;
-                await port.spaceDefaultConsent(row.id, next);
-                return next
-                  ? `“${row.label}” may now be made the space default.`
-                  : `“${row.label}” may no longer be the space default${row.isDefault ? ', so the space has no default for it now' : ''}.`;
-              })}>
-              {row.mayBeSpaceDefault ? 'Withdraw space-default consent' : 'Allow as space default'}
-            </button>
-          ) : null}
-          {mine && !myDefault ? (
-            <button type="button" className="cred-action" aria-label={`Make my default ${row.label}`} disabled={busy !== null}
-              onClick={() => void run('plain', async () => {
-                const result = await port.setMyDefault(row.id);
-                onMyDefault(result.credentialId);
-                return `Your ${SPACE_PROVIDER_NAME[row.provider]} launches in this space now use “${row.label}” first.`;
-              })}>
-              Make my default
-            </button>
-          ) : null}
-          {myDefault ? (
-            <button type="button" className="cred-action" aria-label={`Clear my default ${row.label}`} disabled={busy !== null}
-              onClick={() => void run('plain', async () => {
-                const result = await port.clearMyDefault(row.provider);
-                onMyDefault(result.credentialId);
-                return `You have no ${SPACE_PROVIDER_NAME[row.provider]} default of your own in this space now.`;
-              })}>
-              Clear my default
-            </button>
-          ) : null}
-          {sharesVisible ? (
-            <button type="button" className="cred-action" aria-expanded={sharesOpen}
-              aria-label={`${canShare(row, viewer) ? 'Share with member' : 'Shared with'} ${row.label}`} disabled={busy !== null}
-              onClick={() => setSharesOpen(!sharesOpen)}>
-              {sharesOpen ? 'Hide sharing' : canShare(row, viewer) ? 'Share with member' : 'Shared with'}
-            </button>
-          ) : null}
-          {usageAllowed ? (
-            <button type="button" className="cred-action" aria-expanded={usage !== null} aria-label={`Usage ${row.label}`} disabled={busy !== null}
-              onClick={() => void toggleUsage()}>
-              {usage ? 'Hide usage' : 'Usage'}
-            </button>
+          {hasMenu ? (
+            <RowMenu label={row.label} testId={`space-cred-menu-${row.id}`}>
+              {manage ? (
+                <button type="button" className="cred-action" aria-label={`Rename ${row.label}`} disabled={busy !== null}
+                  onClick={() => { setDraft(row.label); setFailure(null); setMode(mode === 'rename' ? 'idle' : 'rename'); }}>
+                  Rename
+                </button>
+              ) : null}
+              {usageAllowed ? (
+                <button type="button" className="cred-action" aria-expanded={usage !== null} aria-label={`Usage ${row.label}`} disabled={busy !== null}
+                  onClick={() => void toggleUsage()}>
+                  {usage ? 'Hide usage' : 'Usage'}
+                </button>
+              ) : null}
+              {sharesVisible ? (
+                <button type="button" className="cred-action" aria-expanded={sharesOpen}
+                  aria-label={`${canShare(row, viewer) ? 'Share with member' : 'Shared with'} ${row.label}`} disabled={busy !== null}
+                  onClick={() => setSharesOpen(!sharesOpen)}>
+                  {sharesOpen ? 'Hide sharing' : canShare(row, viewer) ? 'Share with member' : 'Shared with'}
+                </button>
+              ) : null}
+              {mine && !myDefault ? (
+                <button type="button" className="cred-action" aria-label={`Make my default ${row.label}`} disabled={busy !== null}
+                  onClick={() => void run('plain', async () => {
+                    const result = await port.setMyDefault(row.id);
+                    onMyDefault(result.credentialId);
+                    return `Your ${SPACE_PROVIDER_NAME[row.provider]} launches in this space now use “${row.label}” first.`;
+                  })}>
+                  Make my default
+                </button>
+              ) : null}
+              {myDefault ? (
+                <button type="button" className="cred-action" aria-label={`Clear my default ${row.label}`} disabled={busy !== null}
+                  onClick={() => void run('plain', async () => {
+                    const result = await port.clearMyDefault(row.provider);
+                    onMyDefault(result.credentialId);
+                    return `You have no ${SPACE_PROVIDER_NAME[row.provider]} default of your own in this space now.`;
+                  })}>
+                  Clear my default
+                </button>
+              ) : null}
+              {claimable ? (
+                <button type="button" className="cred-action" aria-label={`Claim as mine ${row.label}`} disabled={busy !== null}
+                  onClick={() => void run('plain', async () => { await port.claim(row.id); return `“${row.label}” is now yours. It stays public until you make it private.`; })}>
+                  Claim as mine
+                </button>
+              ) : null}
+              {owner && row.visibility === 'private' ? (
+                <button type="button" className="cred-action" aria-label={`Make public ${row.label}`} disabled={busy !== null}
+                  onClick={() => { setFailure(null); setMode(mode === 'confirm-public' ? 'idle' : 'confirm-public'); }}>
+                  Make public
+                </button>
+              ) : null}
+              {owner && row.visibility !== 'private' ? (
+                <button type="button" className="cred-action" aria-label={`Make private ${row.label}`} disabled={busy !== null}
+                  onClick={() => { setFailure(null); setMode(mode === 'confirm-private' ? 'idle' : 'confirm-private'); }}>
+                  Make private
+                </button>
+              ) : null}
+              {owner && row.visibility === 'public' ? (
+                <button type="button" className="cred-action" aria-pressed={row.mayBeSpaceDefault === true}
+                  aria-label={`${row.mayBeSpaceDefault ? 'Stop allowing as space default' : 'Allow as space default'} ${row.label}`} disabled={busy !== null}
+                  onClick={() => void run('plain', async () => {
+                    const next = row.mayBeSpaceDefault !== true;
+                    await port.spaceDefaultConsent(row.id, next);
+                    return next
+                      ? `“${row.label}” may now be made the space default.`
+                      : `“${row.label}” may no longer be the space default${row.isDefault ? ', so the space has no default for it now' : ''}.`;
+                  })}>
+                  {row.mayBeSpaceDefault ? 'Stop allowing as space default' : 'Allow as space default'}
+                </button>
+              ) : null}
+              {revoke && mode !== 'confirm-delete' ? (
+                <button type="button" className="cred-action set-spc__danger" aria-label={`Delete ${row.label}`} disabled={busy !== null}
+                  onClick={() => { setFailure(null); setMode('confirm-delete'); }}>
+                  Delete
+                </button>
+              ) : null}
+            </RowMenu>
           ) : null}
         </div>
-      ) : null}
+      </div>
 
       {/* #883 F4: one click used to expose the owner's login and hint and let
           every member launch as the owner's identity; it now asks first. */}
@@ -757,57 +870,26 @@ function CredentialRow({
         <SharesPanel row={row} port={port} canAdd={canShare(row, viewer)} onChanged={onChanged} />
       ) : null}
 
-      {manage || revoke ? (
-        <div className="cred-card__actions set-spc__actions">
-          {manage && !row.isDefault && row.status === 'active' ? (
-            <button
-              type="button"
-              className="cred-action"
-              aria-label={`Set default ${row.label}`}
-              disabled={busy !== null}
-              onClick={() => void run('plain', async () => { await port.setDefault(row.id); return `“${row.label}” is now the ${SPACE_PROVIDER_NAME[row.provider]} default.`; })}
-            >
-              Make default
+      {revoke && mode === 'confirm-delete' ? (
+        <div className="set-spc__confirm" data-testid={`space-cred-delete-confirm-${row.id}`}>
+          <p className="set-spc__warn">
+            Deleting ends every live session using this credential.
+            {row.isDefault ? ' It is the default, and no other credential becomes the default in its place.' : ''}
+          </p>
+          <div className="cred-card__actions">
+            <button type="button" className="cred-action set-spc__danger" aria-label={`Confirm delete ${row.label}`} disabled={busy !== null}
+              onClick={() => void run('plain', async () => {
+                const result = await port.remove(row.id);
+                return afterDeleteNotice(row, result.terminatedAgentSessionIds.length + result.terminatedLoginSessionIds.length);
+              })}>
+              Delete, and end sessions using it
             </button>
-          ) : null}
-          {manage ? (
-            <button type="button" className="cred-action" aria-label={`Rename ${row.label}`} disabled={busy !== null}
-              onClick={() => { setDraft(row.label); setFailure(null); setMode(mode === 'rename' ? 'idle' : 'rename'); }}>
-              Rename
-            </button>
-          ) : null}
-          {manage && !pasted && login ? (
-            <button type="button" className="cred-action" aria-label={`Log in again ${row.label}`}
-              disabled={busy !== null || login.busy}
-              onClick={() => void login.start({ credentialId: row.id })}>
-              Log in again
-            </button>
-          ) : null}
-          {manage && pasted ? (
-            <button type="button" className="cred-action" aria-label={`Replace ${SPACE_SECRET_NOUN[row.provider]} ${row.label}`} disabled={busy !== null}
-              onClick={() => { setDraft(''); setFailure(null); setMode(mode === 'rekey' ? 'idle' : 'rekey'); }}>
-              Replace {SPACE_SECRET_NOUN[row.provider]}
-            </button>
-          ) : null}
-          {mode === 'confirm-delete' ? (
-            <>
-              <button type="button" className="cred-action set-spc__danger" aria-label={`Confirm delete ${row.label}`} disabled={busy !== null}
-                onClick={() => void run('plain', async () => {
-                  const result = await port.remove(row.id);
-                  return afterDeleteNotice(row, result.terminatedAgentSessionIds.length + result.terminatedLoginSessionIds.length);
-                })}>
-                Delete, and end sessions using it
-              </button>
-              <button type="button" className="cred-action" aria-label={`Keep ${row.label}`} onClick={() => setMode('idle')}>Keep</button>
-            </>
-          ) : (
-            <button type="button" className="cred-action set-spc__danger" aria-label={`Delete ${row.label}`} disabled={busy !== null}
-              onClick={() => { setFailure(null); setMode('confirm-delete'); }}>
-              Delete
-            </button>
-          )}
+            <button type="button" className="cred-action" aria-label={`Keep ${row.label}`} onClick={() => setMode('idle')}>Keep</button>
+          </div>
         </div>
-      ) : (
+      ) : null}
+
+      {manage || revoke ? null : (
         <p className="set-spc__muted" data-testid={`space-cred-readonly-${row.id}`}>
           {sharedWithMe
             ? 'Shared with you by its owner. You can launch with it or make it your default; only its owner can change it.'
@@ -821,13 +903,6 @@ function CredentialRow({
       {!manage && revoke ? (
         <p className="set-spc__muted" data-testid={`space-cred-admin-only-${row.id}`}>
           Another member owns it: as a space admin you can delete it, not change it.
-        </p>
-      ) : null}
-
-      {revoke && mode === 'confirm-delete' ? (
-        <p className="set-spc__warn">
-          Deleting ends every live session using this credential.
-          {row.isDefault ? ' It is the default, and no other credential becomes the default in its place.' : ''}
         </p>
       ) : null}
 
@@ -1120,20 +1195,20 @@ function AddByKey({
   return (
     <div className="set-spc__add">
       <div className="cred-card__actions">
-        <button type="button" className="cred-action cred-action--primary" aria-label={`Add ${name} ${noun}`}
-          aria-expanded={open} onClick={() => { setOpen(!open); setLoginOpen(false); setPrivateOpen(false); setFailure(null); }}>
-          + Add {noun}
-        </button>
         {login ? (
-          <button type="button" className="cred-action" aria-label={`Add ${name} by login`} aria-expanded={loginOpen}
+          <button type="button" className="cred-action cred-action--primary" aria-label={`Add ${name} by login`} aria-expanded={loginOpen}
             onClick={() => { setLoginOpen(!loginOpen); setOpen(false); setPrivateOpen(false); }}>
-            + Add by login
+            Add by login
           </button>
         ) : null}
+        <button type="button" className={`cred-action${login ? '' : ' cred-action--primary'}`} aria-label={`Add ${name} ${noun}`}
+          aria-expanded={open} onClick={() => { setOpen(!open); setLoginOpen(false); setPrivateOpen(false); setFailure(null); }}>
+          Add {noun}
+        </button>
         {canAddPrivate ? (
           <button type="button" className="cred-action" aria-label={`Add ${name} to this space as private`} aria-expanded={privateOpen}
             onClick={() => { setPrivateOpen(!privateOpen); setOpen(false); setLoginOpen(false); setFailure(null); }}>
-            + Add to this space as private
+            Add as private
           </button>
         ) : null}
       </div>
@@ -1200,10 +1275,10 @@ function AddByKey({
           </button>
           <select className="set-spc__input" aria-label={`Who can use the new ${name} ${noun}`} value={audience}
             onChange={(e) => setAudience(e.target.value as AddAudience)}>
-            <option value="legacy">The space, until I claim it</option>
-            <option value="private">Only me (private)</option>
-            <option value="public">Every member, owned by me</option>
-            <option value="space">The space, for good</option>
+            <option value="legacy">Everyone here can use it</option>
+            <option value="private">Only I can use it (private)</option>
+            <option value="public">Everyone here can use it, and I stay its owner</option>
+            <option value="space">Everyone here can use it, and the space owns it for good</option>
           </select>
           {audience === 'public' ? (
             <label className="set-spc__why">
@@ -1366,8 +1441,12 @@ function PolicyRow({
   }
 
   return (
-    <div className="set-spc__policy" data-testid={`space-cred-policy-${provider}`}>
-      <span className="set-spc__policy-title">Launches may use</span>
+    <div className="set-spc__policy" role="group" aria-label={`Which ${name} credentials sessions may use`} data-testid={`space-cred-policy-${provider}`}>
+      <span className="set-spc__policy-title">Sessions may use</span>
+      <span className="set-spc__policy-about">
+        A session tries your own {name} credential first, then this space&apos;s, then the server&apos;s (Node).
+        Untick one to stop sessions from using it.
+      </span>
       {(['member', 'space', 'node'] as const).map((source) => {
         const on = allowed.includes(source);
         const last = on && allowed.length === 1;

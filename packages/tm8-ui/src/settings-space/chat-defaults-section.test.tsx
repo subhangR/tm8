@@ -62,12 +62,18 @@ function mount(seam: ChatDefaultsSeam, custom: ChatDefaultsOptions['kinds'] = []
 }
 
 const FIRST = chatDefaultKindRows()[0]!;
+
+/** The list opens on the kinds that have a default; this lists every kind. */
+async function showAllKinds() {
+  fireEvent.click(await screen.findByTestId('chat-defaults-show-all'));
+}
 const MODEL = modelCatalog('local')[0]!.model;
 
 describe('Chat defaults — the section', () => {
   it('states its space-wide scope at the top, before any row', async () => {
     const { seam } = fakeSeam();
     const { container } = mount(seam);
+    await showAllKinds();
     await screen.findByTestId('chat-defaults-table');
     const scope = screen.getByTestId('chat-defaults-scope');
     expect(scope.textContent).toMatch(/whole space/i);
@@ -88,6 +94,9 @@ describe('Chat defaults — the section', () => {
     fireEvent.change(search, { target: { value: 'absent-kind' } });
     expect(screen.getByText('No matches')).toBeTruthy();
     fireEvent.keyDown(search, { key: 'Escape' });
+    // The search is cleared, so the list is back to the kinds with a default: none here.
+    expect(screen.queryByTestId(`chat-default-row-${FIRST.kind}`)).toBeNull();
+    await showAllKinds();
     expect(screen.getByTestId(`chat-default-row-${FIRST.kind}`)).toBeTruthy();
     expect(setChatDefaults).not.toHaveBeenCalled();
   });
@@ -95,6 +104,7 @@ describe('Chat defaults — the section', () => {
   it('one row per registry kind a chat can be about, plus custom kinds — never message, chat or the fallback', async () => {
     const { seam } = fakeSeam();
     mount(seam, [{ kind: 'c:bug', label: 'Bug', custom: true }]);
+    await showAllKinds();
     await screen.findByTestId('chat-defaults-table');
     const expected = allKinds()
       .map((row) => row.kind)
@@ -111,6 +121,7 @@ describe('Chat defaults — the section', () => {
   it('each pick writes a PATCH of that one kind; both fields optional; emptying both clears it', async () => {
     const { seam, setChatDefaults } = fakeSeam();
     mount(seam);
+    await showAllKinds();
     const row = await screen.findByTestId(`chat-default-row-${FIRST.kind}`);
     const teammate = within(row).getByLabelText(`default teammate for ${FIRST.label}`);
     const model = within(row).getByLabelText(`default model for ${FIRST.label}`);
@@ -132,6 +143,7 @@ describe('Chat defaults — the section', () => {
   it('renders the server refusal beside its row', async () => {
     const { seam } = fakeSeam({}, 'Space owner/admin human principal required');
     mount(seam);
+    await showAllKinds();
     const row = await screen.findByTestId(`chat-default-row-${FIRST.kind}`);
     fireEvent.change(within(row).getByLabelText(`default model for ${FIRST.label}`), { target: { value: MODEL } });
     expect((await screen.findByTestId(`chat-default-refusal-${FIRST.kind}`)).textContent).toMatch(/owner\/admin/);
@@ -147,6 +159,41 @@ describe('Chat defaults — the section', () => {
     expect(teammate.selectedOptions[0]!.textContent).toMatch(/no longer in this space/);
     expect(model.value).toBe('retired-model');
     expect(model.selectedOptions[0]!.textContent).toMatch(/no longer offered/);
+  });
+
+  it('opens on the kinds that have a default; the rest are one press or one search away', async () => {
+    const { seam } = fakeSeam({ [FIRST.kind]: { teammateId: 'tm-draco' } });
+    mount(seam, [{ kind: 'c:bug', label: 'Bug', custom: true }]);
+    expect(await screen.findByTestId(`chat-default-row-${FIRST.kind}`)).toBeTruthy();
+    expect(screen.queryByTestId('chat-default-row-c:bug')).toBeNull();
+    expect(screen.getAllByRole('row')).toHaveLength(1 + 1); // the one default + header
+    // A search reaches a kind that has no default without listing them all.
+    const search = screen.getByRole('searchbox', { name: 'Find a kind' });
+    fireEvent.change(search, { target: { value: 'bug' } });
+    expect(screen.getByTestId('chat-default-row-c:bug')).toBeTruthy();
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('chat-defaults-more'));
+    expect(screen.getByTestId('chat-default-row-c:bug')).toBeTruthy();
+  });
+
+  it('with no default anywhere it says so and offers the kinds', async () => {
+    const { seam } = fakeSeam();
+    mount(seam);
+    const empty = await screen.findByTestId('chat-defaults-empty');
+    expect(empty.textContent).toMatch(/No chat defaults yet/);
+    fireEvent.click(within(empty).getByRole('button', { name: 'Choose a kind' }));
+    expect(screen.getByTestId(`chat-default-row-${FIRST.kind}`)).toBeTruthy();
+    expect(screen.queryByTestId('chat-defaults-empty')).toBeNull();
+  });
+
+  it('Clear writes null for that one kind, and the row stays in place', async () => {
+    const { seam, setChatDefaults } = fakeSeam({ [FIRST.kind]: { teammateId: 'tm-draco', model: MODEL } });
+    mount(seam);
+    const row = await screen.findByTestId(`chat-default-row-${FIRST.kind}`);
+    fireEvent.click(within(row).getByRole('button', { name: `Clear default for ${FIRST.label}` }));
+    await waitFor(() => expect(setChatDefaults).toHaveBeenLastCalledWith(SPACE, { [FIRST.kind]: null }));
+    await waitFor(() => expect(within(row).queryByRole('button', { name: `Clear default for ${FIRST.label}` })).toBeNull());
+    expect(screen.getByTestId(`chat-default-row-${FIRST.kind}`)).toBeTruthy();
   });
 
   it('says it is not wired when the port carries no chat-defaults seam', () => {
@@ -225,12 +272,16 @@ describe('Chat defaults — on the phone', () => {
     expect(row.textContent).toContain('Draco');
     expect(row.textContent).toContain(modelCatalog('local')[0]!.label);
     expect(row.getAttribute('data-complete')).toBe('true');
+    // Only the kind with a default is listed until every kind is asked for.
+    expect(screen.getByTestId('chat-defaults-rows').querySelectorAll('li')).toHaveLength(1);
+    await showAllKinds();
     expect(screen.getByTestId('chat-defaults-rows').querySelectorAll('li')).toHaveLength(chatDefaultKindRows().length);
   });
 
   it('tapping a row opens a sheet with both pickers; Save writes one PATCH and closes it', async () => {
     const { seam, setChatDefaults } = fakeSeam();
     mountPhone(seam);
+    await showAllKinds();
     fireEvent.click(await screen.findByTestId(`chat-default-row-${FIRST.kind}`));
     const sheet = await screen.findByTestId('chat-default-sheet');
     const teammates = within(sheet).getByRole('group', { name: 'Teammate' });
@@ -246,6 +297,7 @@ describe('Chat defaults — on the phone', () => {
   it("shows a member's refusal inside the sheet, and keeps the sheet open", async () => {
     const { seam } = fakeSeam({}, 'Space owner/admin human principal required');
     mountPhone(seam);
+    await showAllKinds();
     fireEvent.click(await screen.findByTestId(`chat-default-row-${FIRST.kind}`));
     const sheet = await screen.findByTestId('chat-default-sheet');
     fireEvent.click(within(within(sheet).getByRole('group', { name: 'Model' })).getByRole('radio', { name: modelCatalog('local')[0]!.label }));

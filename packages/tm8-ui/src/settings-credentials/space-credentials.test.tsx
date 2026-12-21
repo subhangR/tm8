@@ -297,6 +297,38 @@ describe('Space credentials — the list (t5-1)', () => {
 
     expect(screen.queryByText('Gone')).toBeNull();
   });
+
+  it('each provider card says its state in one word: connected, needs attention, or not connected', async () => {
+    await mount(fakePort({ rows: [MINE_DEFAULT, row({ id: 'c-stale-only', provider: 'openai', label: 'Old key', status: 'stale' })] }));
+    expect(screen.getByTestId('space-cred-state-anthropic').textContent).toBe('Connected');
+    expect(screen.getByTestId('space-cred-state-openai').textContent).toBe('Needs attention');
+    expect(screen.getByTestId('space-cred-state-github').textContent).toBe('Not connected');
+  });
+
+  it('a row keeps its repair action beside it and its rarer actions under More, which closes on Escape', async () => {
+    await mount(fakePort({ rows: [MINE_DEFAULT], viewer: { accountId: ME, isSpaceAdmin: true, isNodeAdmin: false, sharedServer: false } }));
+    const mine = screen.getByTestId('space-cred-row-c-mine');
+    const menu = within(mine).getByTestId('space-cred-menu-c-mine') as HTMLDetailsElement;
+    expect(within(menu).getByText('More')).toBeTruthy();
+    // Rare: inside the menu. Repair: outside it.
+    expect(within(menu).getByRole('button', { name: 'Rename Team Claude' })).toBeTruthy();
+    expect(within(menu).getByRole('button', { name: 'Delete Team Claude' })).toBeTruthy();
+    expect(within(menu).queryByRole('button', { name: 'Replace API key Team Claude' })).toBeNull();
+    expect(within(mine).getByRole('button', { name: 'Replace API key Team Claude' })).toBeTruthy();
+    menu.open = true;
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(menu.open).toBe(false);
+    // Choosing an action closes the menu and asks before deleting.
+    menu.open = true;
+    fireEvent.click(within(menu).getByRole('button', { name: 'Delete Team Claude' }));
+    expect(menu.open).toBe(false);
+    expect(within(mine).getByTestId('space-cred-delete-confirm-c-mine').textContent).toMatch(/ends every live session/);
+  });
+
+  it('a member who may change nothing on a row gets no More menu for it', async () => {
+    await mount(fakePort({ rows: [THEIRS] }));
+    expect(screen.queryByTestId('space-cred-menu-c-theirs')).toBeNull();
+  });
 });
 
 describe('D11 — who sees edit and delete (t5-1)', () => {
@@ -1216,22 +1248,27 @@ describe('S7 readiness — two thresholds, never one tick', () => {
     await mount(fakePort({ readiness: readinessView({ launchMissing: { openai: 'no_credential', anthropic: 'stale' }, poll: false }) }));
     const launch = await screen.findByTestId('space-cred-readiness-launch');
     expect(launch.getAttribute('data-ready')).toBe('false');
-    expect(launch.textContent).toContain('Can launch');
-    expect(launch.textContent).toContain('Not ready to launch with Claude (Anthropic) and Codex (OpenAI)');
-    expect(within(launch).getByTestId('space-cred-readiness-missing-launch-anthropic').textContent).toContain('gone stale');
+    expect(launch.textContent).toContain('Start agent sessions');
+    expect(launch.textContent).toContain('Needs attention');
+    expect(launch.textContent).toContain('Not ready with Claude (Anthropic) and Codex (OpenAI)');
+    expect(within(launch).getByTestId('space-cred-readiness-missing-launch-anthropic').textContent).toContain('failed its last check');
     expect(within(launch).getByTestId('space-cred-readiness-missing-launch-openai').textContent).toContain('no credential you can use');
     expect(within(launch).queryByTestId('space-cred-readiness-missing-launch-github')).toBeNull();
     const poll = screen.getByTestId('space-cred-readiness-poll');
     expect(poll.getAttribute('data-ready')).toBe('false');
-    expect(poll.textContent).toContain('Can track pull requests and CI');
+    expect(poll.textContent).toContain('Track pull requests and CI');
     expect(within(poll).getByTestId('space-cred-readiness-missing-poll-github')).toBeTruthy();
+    // One summary over the thresholds: it counts what is open, it never merges them into one tick.
+    const summary = screen.getByTestId('space-cred-readiness-summary');
+    expect(summary.textContent).toBe('2 things need attention');
   });
 
   it('a member-owned GitHub credential alone: can-launch green, can-poll red — and the page says so', async () => {
     await mount(fakePort({ readiness: readinessView({ poll: false }) }));
     const launch = await screen.findByTestId('space-cred-readiness-launch');
     expect(launch.getAttribute('data-ready')).toBe('true');
-    expect(launch.textContent).toContain('Ready to launch');
+    expect(launch.textContent).toContain('Ready. Each provider has a credential here');
+    expect(screen.getByTestId('space-cred-readiness-summary').textContent).toBe('1 thing needs attention');
     const poll = screen.getByTestId('space-cred-readiness-poll');
     expect(poll.getAttribute('data-ready')).toBe('false');
     expect(poll.textContent).toContain('A member’s private GitHub credential lets that member launch, but does not keep tracking alive.');
@@ -1248,25 +1285,30 @@ describe('S7 readiness — two thresholds, never one tick', () => {
     const seeding = await screen.findByTestId('space-cred-readiness-seeding');
     expect(seeding.getAttribute('data-state')).toBe('red');
     expect(seeding.textContent).toContain('This space uses Claude (Anthropic) and GitHub');
-    expect(seeding.textContent).toContain('Not seeded yet: GitHub');
+    expect(seeding.textContent).toContain('Still needed: GitHub');
+    // Plain words: no release name and no internal term reaches the page.
+    expect(screen.getByTestId('space-cred-readiness').textContent).not.toMatch(/release 2|seeded|legacy/i);
     expect(within(seeding).getByTestId('space-cred-readiness-seeding-anthropic').getAttribute('data-ready')).toBe('true');
     const github = within(seeding).getByTestId('space-cred-readiness-seeding-github');
     expect(github.textContent).toContain('used for launches and tracking');
     expect(github.textContent).toContain('no GitHub credential this space owns');
-    expect(within(seeding).getByTestId('space-cred-readiness-seeding-connect-github')).toBeTruthy();
+    // GitHub is also missing for tracking above, so its one Connect button is there, not repeated here.
+    const readinessCard = screen.getByTestId('space-cred-readiness');
+    expect(readinessCard.querySelectorAll('[data-testid$="connect-github"]').length).toBe(1);
     expect(within(seeding).queryByTestId('space-cred-readiness-seeding-openai')).toBeNull();
     expect(within(seeding).queryByTestId('space-cred-readiness-seeding-connect-anthropic')).toBeNull();
   });
 
-  it('S7b seeding: green once every used provider is seeded; an idle space says it does not hold up release 2', async () => {
+  it('S7b seeding: green once every used provider is seeded; an idle space says nothing is needed yet', async () => {
     const green = { ...CLAUDE_SEEDING, missing: [], state: 'green' as const, readyForCut: true,
       providers: { ...CLAUDE_SEEDING.providers, github: { ...CLAUDE_SEEDING.providers.github!, ready: true, pollReason: null, reason: null } } };
-    expect(seedingSentence(readinessView({ seeding: green }))).toContain('every one has a space credential. Ready for release 2');
-    expect(seedingSentence(readinessView())).toContain('does not hold up release 2');
+    expect(seedingSentence(readinessView({ seeding: green }))).toContain('each one has a space credential.');
+    expect(seedingSentence(readinessView())).toContain('nothing is needed yet');
     await mount(fakePort({ readiness: readinessView() }));
     const seeding = await screen.findByTestId('space-cred-readiness-seeding');
     expect(seeding.getAttribute('data-state')).toBe('idle');
     expect(within(seeding).queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.getByTestId('space-cred-readiness-summary').textContent).toBe('Everything is set up');
   });
 
   it('an unreadable readiness says so and never hides the list', async () => {
@@ -1286,7 +1328,7 @@ describe('S7 readiness — two thresholds, never one tick', () => {
   });
 
   it('the sentences: stale can-poll says stale; a narrowed can-launch ignores providers it was not asked about', () => {
-    expect(canPollSentence(readinessView({ poll: false, pollReason: 'stale' }))).toContain('has gone stale');
+    expect(canPollSentence(readinessView({ poll: false, pollReason: 'stale' }))).toContain('failed its last check');
     const view = readinessView({ launchMissing: { openai: 'no_credential' } });
     expect(canLaunchSentence(view)).toContain('Not ready to launch with Codex (OpenAI)');
     expect(canLaunchSentence(view, ['anthropic', 'github'])).toContain('Ready to launch');

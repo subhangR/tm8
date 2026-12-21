@@ -36,8 +36,19 @@
  *   · `utilityRows` — for rows the menu CANNOT build. `CopyLinkControl` owns a
  *     URL codec, a clipboard refusal ladder and a manual-copy fallback, none of
  *     which an auth component has any business knowing.
+ *
+ * FOUR GROUPS (owner, 2026-12-21: "a cleaner menu"), each bounded by one line:
+ *
+ *   1. Go to      Inbox, System prompts, Space admin, Node admin, hosted rows.
+ *   2. Setup      Agent tools, Account and access tokens.
+ *   3. Appearance the hosted picker, or a Light / Dark switch without one.
+ *   4. Account    Sign out.
+ *
+ * It is a DIALOG, not an ARIA menu: it holds a switch and a swatch group, and
+ * a `menu` may only hold menu items. Up and Down still walk the rows, Home
+ * and End jump, Escape closes and hands focus back to the trigger.
  */
-import type { ReactNode } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActorSummary } from '@tm8/contract';
 import { Avatar, VectorIcon } from '../kit';
@@ -45,6 +56,18 @@ import { VIEW_ART } from '../domain/kind-art';
 import { useTheme, type Theme } from '../theme/useTheme';
 import { useAuthActions } from './gate-context';
 import { ACCOUNT_MENU } from './specimen';
+
+/**
+ * Row marks drawn as paths on the kit's 16px grid. They were text characters
+ * (a pencil, an asterisk, a return arrow), which some systems paint as colour
+ * emoji and each font sets at a different height.
+ */
+const MENU_ART = {
+  prompts: ['M3 13l.6-2.8 7-7 2.2 2.2-7 7z', 'M9.4 4.4l2.2 2.2'],
+  tools: ['M3 5h6', 'M12 5h1', 'M10.5 3.6v2.8', 'M3 11h1', 'M7 11h6', 'M5.5 9.6v2.8'],
+  account: ['M10.2 3.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z', 'M8.2 8l-5 5', 'M4.6 11.6l1.4 1.4'],
+  signOut: ['M6.5 3H4.2A1.2 1.2 0 0 0 3 4.2v7.6A1.2 1.2 0 0 0 4.2 13h2.3', 'M10.2 5.2L13 8l-2.8 2.8', 'M13 8H6.5'],
+} as const;
 
 export interface AccountMenuProps {
   /** Display actor in the active space; distinct from the local login account. */
@@ -81,9 +104,9 @@ export interface AccountMenuProps {
   theme?: Theme;
   onThemeChange?: (theme: Theme) => void;
   /**
-   * The style picker (styles spec §9.1), hosted: it needs the seam and the
-   * space, which this component does not know. Drawn under the light/dark
-   * toggle; absent ⇒ the toggle alone, as before.
+   * The appearance picker (styles spec §9.1), hosted: it needs the seam and
+   * the space, which this component does not know. It owns Light / Dark /
+   * Match system and the colour presets. Absent ⇒ a plain Light / Dark switch.
    */
   stylePicker?: ReactNode;
   /**
@@ -138,6 +161,8 @@ export function AccountMenu({
   const setTheme = onThemeChange ?? localTheme.setTheme;
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -153,7 +178,9 @@ export function AccountMenu({
       if (!wrapRef.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key !== 'Escape') return;
+      close();
+      triggerRef.current?.focus();
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -162,6 +189,27 @@ export function AccountMenu({
       document.removeEventListener('keydown', onKey);
     };
   }, [open, close]);
+
+  // Opening moves focus into the card, so the keyboard lands on the first row
+  // and Up / Down work at once.
+  useEffect(() => {
+    if (open) menuRef.current?.querySelector<HTMLElement>('.auth-menu__row--live, [data-testid="open-inbox"]')?.focus();
+  }, [open]);
+
+  // Up / Down / Home / End walk the rows. Only from a row: inside the
+  // appearance controls the keys keep their native meaning.
+  const onMenuKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const from = (e.target as HTMLElement).closest<HTMLElement>('button.auth-menu__row, a.auth-menu__row');
+    if (!from) return;
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('button.auth-menu__row, a.auth-menu__row')];
+    const at = rows.indexOf(from);
+    if (at < 0) return;
+    e.preventDefault();
+    const next =
+      e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : (at + (e.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+    rows[next]?.focus();
+  };
 
   // Outside a gate there is no account and no sign-out verb. Rendering a
   // trigger that opened an empty menu would be the enabled-inert defect, so
@@ -173,7 +221,15 @@ export function AccountMenu({
   const name = actor.displayName;
 
   const menu = (
-        <div className={`auth-menu ${inline ? 'auth-menu--inline' : 'auth-menu--anchored'}`} role="menu" data-testid="auth-account-menu">
+        <div
+          ref={menuRef}
+          className={`auth-menu ${inline ? 'auth-menu--inline' : 'auth-menu--anchored'}`}
+          /* Inline, the host's popover is already the dialog. */
+          role={inline ? 'group' : 'dialog'}
+          aria-label="Account menu"
+          onKeyDown={onMenuKeyDown}
+          data-testid="auth-account-menu"
+        >
           <div className="auth-menu__head">
             <Avatar
               actorId={actor.id}
@@ -188,7 +244,7 @@ export function AccountMenu({
               {/* The node vouched for this account at sign-in; the line may
                   say so. `isOwner` comes from the server, never inferred. */}
               <span className="auth-menu__handle">
-                @{account.handle} · {account.isOwner ? 'owner of this server' : 'server account'}
+                @{account.handle} · {account.isOwner ? 'Owner of this server' : 'Server account'}
               </span>
             </div>
           </div>
@@ -197,7 +253,7 @@ export function AccountMenu({
               above Appearance. It is separated by the same --pn-line rule the
               other groups use (D-law 4: the line BOUNDS a group inside one
               component). */}
-          <div className="auth-menu__group auth-menu__group--utility">
+          <div className="auth-menu__group auth-menu__group--utility" role="group" aria-label="Go to">
             {/* INBOX, moved here from the top bar. The bell's D28 posture
                 travels with it: never hidden, focusable, announced, and
                 carrying the reason when no host wired the verb. */}
@@ -207,7 +263,7 @@ export function AccountMenu({
               data-testid="open-inbox"
               aria-disabled={onOpenInbox ? undefined : 'true'}
               aria-label="Inbox"
-              title={onOpenInbox ? 'Inbox — what wants you' : 'Inbox is unavailable without a host'}
+              title={onOpenInbox ? 'What needs you' : 'Inbox is unavailable here'}
               onClick={
                 onOpenInbox
                   ? () => {
@@ -232,14 +288,14 @@ export function AccountMenu({
                 type="button"
                 className="auth-menu__row auth-menu__row--live"
                 data-testid="open-prompts"
-                title="System prompts — everything tm8 says to an agent"
+                title="Everything tm8 tells an agent"
                 onClick={() => {
                   close();
                   onOpenPrompts();
                 }}
               >
-                <span className="auth-menu__glyph" aria-hidden>
-                  ✎
+                <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
+                  <VectorIcon paths={MENU_ART.prompts} size={15} />
                 </span>
                 System prompts
               </button>
@@ -248,44 +304,26 @@ export function AccountMenu({
             {onOpenSpaceAdmin ? (
               <button type="button" className="auth-menu__row auth-menu__row--live"
                 onClick={() => { close(); onOpenSpaceAdmin(); }}>
-                <span className="auth-menu__glyph" aria-hidden>⛭</span>
+                <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
+                  <VectorIcon paths={VIEW_ART.settings} size={15} />
+                </span>
                 Space admin
               </button>
             ) : null}
             {onOpenNodeAdmin ? (
               <button type="button" className="auth-menu__row auth-menu__row--live"
                 onClick={() => { close(); onOpenNodeAdmin(); }}>
-                <span className="auth-menu__glyph" aria-hidden>⛭</span>
+                <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
+                  <VectorIcon paths={VIEW_ART.settings} size={15} />
+                </span>
                 Node admin
               </button>
             ) : null}
             {utilityRows ?? null}
           </div>
 
-          <div className="auth-menu__group">
-            {/* D1: the account menu is theme's ONE product home. */}
-            <div className="auth-menu__row">
-              <span className="auth-menu__glyph" aria-hidden>
-                ◐
-              </span>
-              {ACCOUNT_MENU.appearance}
-              <span className="auth-spacer" />
-              <span className="auth-toggle" role="group" aria-label="appearance">
-                {(['light', 'dark'] as const).map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    className={`auth-toggle__opt${theme === t ? ' auth-toggle__opt--on' : ''}`}
-                    aria-pressed={theme === t}
-                    onClick={() => setTheme(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </span>
-            </div>
-            {stylePicker ?? null}
-
+          {onOpenAgentTools || onOpenAccountScreen ? (
+          <div className="auth-menu__group auth-menu__group--setup" role="group" aria-label="Setup">
             {onOpenAgentTools ? (
               <button
                 type="button"
@@ -297,9 +335,9 @@ export function AccountMenu({
                 data-testid="account-menu-agent-tools"
               >
                 <span className="auth-menu__signout">
-                  <span className="auth-menu__glyph" aria-hidden>
-                    ✳
-                  </span>
+                  <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
+                  <VectorIcon paths={MENU_ART.tools} size={15} />
+                </span>
                   Agent tools
                 </span>
                 {/* The nudge is the gate's sentence, not this menu's. When
@@ -325,12 +363,37 @@ export function AccountMenu({
                   onOpenAccountScreen();
                 }}
               >
-                <span className="auth-menu__glyph" aria-hidden>
-                  ⌗
+                <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
+                  <VectorIcon paths={MENU_ART.account} size={15} />
                 </span>
                 Account &amp; access tokens
               </button>
             ) : null}
+          </div>
+          ) : null}
+
+          {/* D1: the account menu is theme's ONE product home. */}
+          <div className="auth-menu__group auth-menu__group--appearance" role="group" aria-label={ACCOUNT_MENU.appearance}>
+            <div className="auth-menu__grouphead" aria-hidden>
+              {ACCOUNT_MENU.appearance}
+            </div>
+            {stylePicker ?? (
+              <div className="auth-menu__row">
+                <span className="auth-toggle">
+                  {(['light', 'dark'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      className={`auth-toggle__opt${theme === t ? ' auth-toggle__opt--on' : ''}`}
+                      aria-pressed={theme === t}
+                      onClick={() => setTheme(t)}
+                    >
+                      {t === 'light' ? 'Light' : 'Dark'}
+                    </button>
+                  ))}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="auth-menu__group auth-menu__group--last">
@@ -343,17 +406,14 @@ export function AccountMenu({
               }}
             >
               <span className="auth-menu__signout">
-                <span className="auth-menu__glyph" aria-hidden>
-                  ↩
+                <span className="auth-menu__glyph auth-menu__glyph--art" aria-hidden>
+                  <VectorIcon paths={MENU_ART.signOut} size={15} />
                 </span>
                 Sign out
               </span>
-              {/* The honest scope line: auth.logout revokes THIS session on
-                  the server; everything else — the account, the entities,
-                  the running agents — is untouched. */}
-              <span className="auth-menu__signout-note">
-                revokes this session on the server — agents keep running
-              </span>
+              {/* The scope, in one sentence: auth.logout revokes THIS session
+                  on the server; the account and running agents are untouched. */}
+              <span className="auth-menu__signout-note">{ACCOUNT_MENU.gateSignOutNote}</span>
             </button>
           </div>
         </div>
@@ -365,10 +425,11 @@ export function AccountMenu({
       <button
         type="button"
         className="auth-accountmenu__trigger"
+        ref={triggerRef}
         data-testid="account-menu-trigger"
         data-compact={compact || undefined}
         {...(compact ? { 'aria-label': `Account: ${name}` } : {})}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >

@@ -9,6 +9,8 @@ import { useSyncExternalStore } from 'react';
 import type { ActorSummary, StyleWarning } from '@tm8/contract';
 
 import { StyleEditor, type StyleEditorSeam, type StyleEditorTarget } from './StyleEditor';
+import { StyleLibrary } from './StyleLibrary';
+import { closeStyleLibrary, styleLibraryOpen, subscribeStyleLibrary } from './style-library-store';
 import { notifyStyleCatalogChanged } from './style-sync';
 
 interface Open {
@@ -54,18 +56,34 @@ export interface StyleEditorHostProps {
 
 export function StyleEditorHost({ seam, spaceId, members }: StyleEditorHostProps) {
   const current = useSyncExternalStore(subscribe, snapshot, snapshot);
-  if (!current || !seam) return null;
+  const libraryOpen = useSyncExternalStore(subscribeStyleLibrary, styleLibraryOpen, styleLibraryOpen);
+  if (!seam) return null;
   return (
-    <StyleEditor
-      key={current.key}
-      seam={seam}
-      target={current.target}
-      spaceId={spaceId}
-      members={members}
-      {...(current.warnings ? { initialWarnings: current.warnings } : {})}
-      onClose={closeStyleEditor}
-      onChanged={notifyStyleCatalogChanged}
-      onOpen={(target) => openStyleEditor(target)}
-    />
+    <>
+      {/* The style library ("Customize…") lives here for the editor's reason:
+          the menu that opens it closes on the first outside press. */}
+      {libraryOpen ? (
+        <StyleLibrary
+          seam={seam}
+          spaceId={spaceId}
+          members={members}
+          onClose={closeStyleLibrary}
+          onOpenEditor={openStyleEditor}
+        />
+      ) : null}
+      {current ? (
+        <StyleEditor
+          key={current.key}
+          seam={seam}
+          target={current.target}
+          spaceId={spaceId}
+          members={members}
+          {...(current.warnings ? { initialWarnings: current.warnings } : {})}
+          onClose={closeStyleEditor}
+          onChanged={notifyStyleCatalogChanged}
+          onOpen={(target) => openStyleEditor(target)}
+        />
+      ) : null}
+    </>
   );
 }

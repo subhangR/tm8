@@ -22,7 +22,8 @@ import {
 
 import { __resetStyleStoreForTests, flushStyleDraft, getStyleState, hasDraft } from './style-store';
 import { StyleEditor } from './StyleEditor';
-import { HOVER_PREVIEW_MS, StylePicker, useHoverPreview } from './StylePicker';
+import { HOVER_PREVIEW_MS, useHoverPreview } from './StylePicker';
+import { StyleLibrary } from './StyleLibrary';
 import { formatRgba, parseRgba, stepFor, stepperNumber } from './style-widgets';
 
 const BY_KEY = registryByKey(STYLE_REGISTRY);
@@ -323,15 +324,17 @@ describe('picker upstream badge (§9.1)', () => {
       pulledFrom: { id: 'space-style', version, upstreamVersion: upstream },
       updatedAt: '2026-10-02T00:00:00Z',
     });
-    render(
-      createElement(StylePicker, {
-        seam: { personalStyles: async () => ({ items: [row('a', 2, 5), row('b', 3, 3)] }) as never },
-        spaceId: null,
-        members: [],
-      }),
-    );
+    /* The list moved from the menu into the style library ("Customize…"). */
     await act(async () => {
-      fireEvent.click(screen.getByTestId('style-picker-toggle'));
+      render(
+        createElement(StyleLibrary, {
+          seam: { personalStyles: async () => ({ items: [row('a', 2, 5), row('b', 3, 3)] }) as never },
+          spaceId: null,
+          members: [],
+          onClose: () => {},
+          onOpenEditor: () => {},
+        }),
+      );
     });
     const badges = await screen.findAllByTestId('style-upstream-badge');
     expect(badges).toHaveLength(1);

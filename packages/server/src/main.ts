@@ -330,7 +330,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   // Decision 29: pin this node's project-folders policy (owner role, before
   // anything serves). A failed write refuses boot; see projects/node-policy.ts.
   if (config.databaseUrl) {
-    const folders = await writeNodePolicy(config.databaseUrl, gatePosture(config));
+    // A node whose app role is not the owner (the desktop app's own Postgres) names an owner
+    // connection for this one write; elsewhere the app URL already is the owner.
+    const ownerUrl = process.env.TM8_OWNER_DATABASE_URL?.trim() || config.databaseUrl;
+    const folders = await writeNodePolicy(ownerUrl, gatePosture(config));
     console.log(`  project folders: ${folders === 'shared' ? 'shared across spaces (loopback-only node)' : 'one space per folder'}`);
   }
   // Say who the loopback socket trusts. An ssh -L tunnel lands on 127.0.0.1

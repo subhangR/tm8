@@ -57,11 +57,11 @@ describe('the mcp_server entity page', () => {
     render(<McpProvider port={p}><ConnectorEntityBlock detail={detail} onOpenEntity={() => {}} /></McpProvider>);
     expect(await screen.findByText(/Can't reach https:\/\/127\.0\.0\.1:8787\/mcp/)).toBeTruthy();
     expect(screen.getByText(/local address over https/)).toBeTruthy();
-    const tools = screen.getByRole('region', { name: 'Tools' });
+    const tools = screen.getByRole('region', { name: 'What it can do' });
     expect(within(tools).getByText('search_issues')).toBeTruthy();
     expect(within(tools).getByText('query')).toBeTruthy();
     expect(within(tools).getByText('required')).toBeTruthy();
-    const details = screen.getByRole('region', { name: 'Details' });
+    const details = screen.getByRole('region', { name: 'Technical details' });
     expect(within(details).getByText(/^mcp__test.mcp__$/)).toBeTruthy();
     expect(within(details).getByText(/by Ada/)).toBeTruthy();
     expect(within(screen.getByRole('region', { name: 'Used by' })).getByText('Triage bugs')).toBeTruthy();

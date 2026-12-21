@@ -113,7 +113,7 @@ describe('native MCP management', () => {
     const { container } = render(<McpProvider port={fixture(data)}><McpSettings /></McpProvider>);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Open Calendar' }));
-    fireEvent.click(drawer().getByRole('button', { name: 'Connect' }));
+    fireEvent.click(drawer().getByRole('button', { name: 'Connect Calendar' }));
 
     const scroll = screen.getByTestId('connectors-body');
     expect(container.querySelectorAll('.set-section')).toHaveLength(1);
@@ -132,12 +132,14 @@ describe('native MCP management', () => {
     const data = catalog(); data.servers[0]!.accounts[0]!.canUse = false;
     render(<McpProvider port={fixture(data)}><McpSettings /></McpProvider>);
     fireEvent.click(await screen.findByRole('button', { name: 'Open Calendar' }));
-    expect((screen.getByRole('button', { name: 'Test connection' }) as HTMLButtonElement).disabled).toBe(true);
+    // No dead button: with nothing to test, the view offers Connect instead.
+    expect(screen.queryByRole('button', { name: 'Test connection' })).toBeNull();
+    expect(drawer().getByRole('button', { name: 'Connect Calendar' })).toBeTruthy();
   });
   it('clears passwords before sending and renders errors without secret text', async () => {
     const port = fixture(); port.createKey = vi.fn().mockRejectedValue(new Error('never-display-secret'));
     render(<McpProvider port={port}><McpSettings /></McpProvider>); fireEvent.click(await screen.findByRole('button', { name: 'Open Calendar' }));
-    fireEvent.click(screen.getByRole('button', { name: '+ Add another account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add another account' }));
     fireEvent.change(screen.getByLabelText('Account label'), { target: { value: 'Personal' } });
     const secret = screen.getByLabelText('API key') as HTMLInputElement; fireEvent.change(secret, { target: { value: 'fixture-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save connection' })); expect(secret.value).toBe('');
@@ -151,7 +153,7 @@ describe('native MCP management', () => {
   });
   it('requires code trust before local command registration', async () => {
     render(<McpProvider port={fixture()}><McpSettings /></McpProvider>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Custom connector…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a custom app' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'Connection' }), { target: { value: 'stdio' } });
     expect((screen.getByRole('button', { name: 'Add connector' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('checkbox', { name: /I trust this command/ }));
@@ -223,9 +225,9 @@ it('refreshes a mounted launch picker immediately after revocation elsewhere in 
   await screen.findByRole('link',{name:'Reconnect Calendar'});
   await waitFor(()=>expect(onReady).toHaveBeenLastCalledWith(true, null));
   expect(screen.queryByRole('button',{name:'Confirm disconnect'})).toBeNull();
-  expect(screen.queryByRole('button',{name:'Rotate key'})).toBeNull();
-  expect(screen.getByText(/You haven.t connected an account here/)).toBeTruthy();
-  expect(screen.getByRole('button',{name:'Connect'})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'Replace key'})).toBeNull();
+  expect(screen.getByText(/You will need an API key from Calendar/)).toBeTruthy();
+  expect(screen.getByRole('button',{name:'Connect Calendar'})).toBeTruthy();
 });
 it('loads already shared member names when an account is reopened', async()=>{
   const data=catalog(); data.servers[0]!.accounts[0]!.sharing='members'; data.servers[0]!.accounts[0]!.memberIds=['member'];
@@ -243,7 +245,7 @@ it('shows owner and use-only access without management controls',async()=>{
   expect(screen.getByText(/shared with you by Pat/)).toBeTruthy();
   expect(screen.getByText(/Its owner manages it/)).toBeTruthy();
   expect(screen.queryByRole('button',{name:'Disconnect'})).toBeNull();
-  expect(screen.queryByRole('button',{name:'Rotate key'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Replace key'})).toBeNull();
 });
 
 it('allows removing a disabled connector from task defaults',async()=>{
@@ -261,9 +263,9 @@ it('blocks a changed connector account and offers reconnect without key rotation
   render(<McpProvider port={fixture(data)}><McpSettings/><McpPicker value={undefined} onChange={()=>{}} onReady={onReady}/></McpProvider>);
   fireEvent.click(await screen.findByRole('button',{name:'Open Calendar'}));
   expect(screen.getAllByText(/Connector settings changed/).length).toBeGreaterThan(0);
-  expect(screen.queryByRole('button',{name:'Rotate key'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Replace key'})).toBeNull();
   // §10.0: a changed definition offers RECONNECT, not a key rotation.
-  expect(drawer().getByRole('button',{name:'Reconnect'}).hasAttribute('disabled')).toBe(false);
+  expect(drawer().getByRole('button',{name:'Reconnect Calendar'}).hasAttribute('disabled')).toBe(false);
   // S22, as above: a default whose account changed under it is the server's to
   // skip, so the launch stays ready and the UI offers the reconnect.
   await waitFor(()=>expect(onReady).toHaveBeenLastCalledWith(true, null));
