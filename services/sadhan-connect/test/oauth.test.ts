@@ -272,3 +272,13 @@ test('a busy or restarting Sadhan is a retry, never a sign-out', async t => {
   f.state.member = false; assert.equal((await list()).status, 401);
   f.state.member = true; f.state.active = false; assert.equal((await list()).status, 401);
 });
+
+test('the terms page is public, and the ChatGPT domain token is served only when it is set', async t => {
+  const f = await fixture(); t.after(f.close);
+  const page = await f.request('/connect/terms');
+  assert.equal(page.status, 200); assert.match(await page.text(), /Terms of use/);
+  assert.equal((await f.request('/.well-known/openai-apps-challenge')).status, 404);
+  f.config.openaiChallenge = 'tok_ChatGPT-123';
+  const token = await f.request('/.well-known/openai-apps-challenge');
+  assert.equal(token.status, 200); assert.match(token.headers.get('content-type') ?? '', /^text\/plain/); assert.equal(await token.text(), 'tok_ChatGPT-123');
+});

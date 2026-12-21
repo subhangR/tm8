@@ -1,0 +1,22 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "sadhan": {
+      "type": "streamable-http",
+      "url": "https://tm8.sh/sadhan/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://tm8.sh/connect/auth",
+            "tokenUrl": "https://tm8.sh/connect/token",
+            "registrationUrl": "https://tm8.sh/connect/reg",
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
+    }
+  }
+}

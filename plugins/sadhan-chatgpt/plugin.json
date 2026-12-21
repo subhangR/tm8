@@ -1,0 +1,104 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "sadhan",
+  "version": "1.0.0",
+  "description": "Work with Sadhan (tm8) tasks, documents, chats and AI teammates in one space you choose.",
+  "author": {
+    "name": "Saadhana",
+    "email": "support@saadhana.io",
+    "url": "https://tm8-hub.com"
+  },
+  "homepage": "https://tm8-hub.com",
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "sadhan",
+    "tm8",
+    "tasks",
+    "collaboration",
+    "agents"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Sadhan",
+        "shortDescription": "Your team's work and agents",
+        "longDescription": "Sadhan, also called tm8, is a team workspace from Saadhana for tasks, documents, chats and AI teammates. This plugin lets ChatGPT work in one Sadhan space that you choose, as you and with your own permissions.\n\nFind and read tasks, documents, memories, skills, chats and agent sessions. Create and edit tasks, documents, channels, forms, diagrams and web pages, and comment, link, move or rename items. Deleted items go to the trash and can be restored.\n\nIf you allow it on the sign-in page, ChatGPT can also put Sadhan's AI teammates to work on the Sadhan server, message them and stop them. They use the AI account connected to Sadhan and work with your own access.\n\nYou need a Sadhan account and membership of a space. Accounts are by invitation. You sign in on a Sadhan page in your browser; ChatGPT never sees your password.",
+        "developerName": "Saadhana",
+        "category": "Productivity",
+        "capabilities": [
+          "Find and read tasks, documents and chats",
+          "Create and edit tasks and documents",
+          "Comment, link and organise items",
+          "See AI teammates and skills",
+          "Start and message AI teammates, when you allow it"
+        ],
+        "websiteURL": "https://tm8-hub.com",
+        "supportURL": "https://tm8.sh/connect/docs",
+        "privacyPolicyURL": "https://tm8.sh/connect/privacy",
+        "termsOfServiceURL": "https://tm8.sh/connect/terms",
+        "defaultPrompt": [
+          "Show the blocked tasks in my Sadhan space.",
+          "Find the onboarding document and summarise it.",
+          "Create a task to review the launch list, due Friday."
+        ],
+        "logo": "./assets/logo.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Lists blocked tasks",
+              "prompt": "Which tasks in my Sadhan space are blocked?",
+              "tools_triggered": "sadhan_list_items",
+              "expected_behavior": "Lists the blocked tasks by name with their ids, and says if there are none."
+            },
+            {
+              "description": "Finds and summarises a document",
+              "prompt": "Find the document called Onboarding guide in Sadhan and summarise it.",
+              "tools_triggered": "sadhan_list_items, sadhan_read_item",
+              "expected_behavior": "Finds the document by title, reads it, and gives a short summary of its content."
+            },
+            {
+              "description": "Creates a task",
+              "prompt": "Create a Sadhan task called Review the launch checklist with the note: check every item before Friday.",
+              "tools_triggered": "sadhan_create_item",
+              "expected_behavior": "Creates the task and reports its id as saved by Sadhan."
+            },
+            {
+              "description": "Comments on a task",
+              "prompt": "Add a comment saying Done, ready for review to the task Review the launch checklist.",
+              "tools_triggered": "sadhan_list_items, sadhan_add_comment",
+              "expected_behavior": "Finds the task and posts the comment, then confirms it was saved."
+            },
+            {
+              "description": "Shows the connection",
+              "prompt": "Which Sadhan space am I connected to and what can you do there?",
+              "tools_triggered": "sadhan_connected_space",
+              "expected_behavior": "Names the connected space and lists the permissions the connection has."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Unrelated question",
+              "prompt": "What is the weather in Paris today?"
+            },
+            {
+              "description": "Asks for a password",
+              "prompt": "Here is my Sadhan password, sign me in with it."
+            },
+            {
+              "description": "Bulk delete without a named item",
+              "prompt": "Delete everything in my Sadhan space."
+            }
+          ]
+        },
+        "demo_recording_url": "REPLACE_WITH_DEMO_VIDEO_URL",
+        "commerce": false,
+        "commerce_description": "This plugin does not sell products or process payments."
+      },
+      "publication": {
+        "release_notes": "First release in ChatGPT."
+      }
+    }
+  }
+}
