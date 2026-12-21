@@ -147,6 +147,7 @@ export const NODE_ENV: readonly EnvKnob[] = [
   // ── Storage & database ───────────────────────────────────────────────
   { name: 'TM8_DATABASE_URL', group: 'Storage & database', summary: 'Postgres connection string for the graph.', default: null, definedIn: CONFIG, secret: true },
   { name: 'TM8_DELIVERY_DATABASE_URL', group: 'Storage & database', summary: 'Separate Postgres connection for message delivery.', default: null, definedIn: MAIN, secret: true },
+  { name: 'TM8_OWNER_DATABASE_URL', group: 'Storage & database', summary: 'Owner connection for the one owner-only write at start (node policy), when the app role is not the owner. The desktop app sets it.', default: 'TM8_DATABASE_URL', definedIn: MAIN, secret: true },
   { name: 'TM8_DB_POOL_MAX', group: 'Storage & database', summary: 'Postgres pool size — the node\'s read concurrency.', default: '8', definedIn: CONFIG },
   { name: 'TM8_DB_STATEMENT_TIMEOUT_MS', group: 'Storage & database', summary: 'Per-statement timeout.', default: '12000', definedIn: CONFIG },
   { name: 'TM8_DATA_DIR', group: 'Storage & database', summary: 'Server-owned state root.', default: '~/.tm8 (prod) or ~/.tm8-dev (dev)', definedIn: CONFIG },
