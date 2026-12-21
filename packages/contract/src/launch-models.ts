@@ -83,6 +83,24 @@ export const LAUNCH_MODEL_CATALOG = [
     note: '1M-context variant via Claude Code',
     efforts: CLAUDE_CODE_EFFORTS,
   },
+  // Opus/Sonnet 5.6 probed 2026-12-22 on Claude Code 2.1.319 (`claude -p --model`):
+  // both ids and both `[1m]` variants answered; a bogus id was refused.
+  {
+    model: 'claude-opus-5-6',
+    label: 'Claude Opus 5.6',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: 'Anthropic model via Claude Code',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'claude-opus-5-6[1m]',
+    label: 'Claude Opus 5.6 (1M)',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: '1M-context variant via Claude Code',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
   {
     model: 'claude-fable-5',
     label: 'Claude Fable 5',
@@ -235,6 +253,14 @@ export const LAUNCH_MODEL_CATALOG = [
   {
     model: 'claude-sonnet-5-5',
     label: 'Claude Sonnet 5.5',
+    provider: 'anthropic',
+    agentTool: 'claude-code',
+    note: '1M-context Anthropic model via Claude Code',
+    efforts: CLAUDE_CODE_EFFORTS,
+  },
+  {
+    model: 'claude-sonnet-5-6',
+    label: 'Claude Sonnet 5.6',
     provider: 'anthropic',
     agentTool: 'claude-code',
     note: '1M-context Anthropic model via Claude Code',
