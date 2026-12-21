@@ -1020,16 +1020,6 @@
   color: var(--pn-ink);
   font-weight: 500;
 }
-/* The status strip, stacked: one segment per row. */
-.cv2-root .tws-rail-status-strip .status-strip {
-  flex-direction: column;
-  align-items: stretch;
-  height: auto;
-  border: 0;
-  padding: 0;
-  background: none;
-}
-
 /* Focused by a tab switch so ↑/↓ scroll the tab (contentScroll.ts); the tab
    itself is the indication, not a ring around the whole content. */
 .tws-content:focus {

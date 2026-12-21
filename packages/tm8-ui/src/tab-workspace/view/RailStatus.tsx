@@ -9,8 +9,9 @@ import { VIEW_ART } from '../../domain/kind-art';
  *   [Needs you] — a bell with the Personal count badge; the tooltip carries
  *                 both counts; a click opens the existing `AttentionList`
  *                 (mine) in a popover to the right of the rail.
- *   [You]       — the viewer's avatar; a click opens one card: the existing
- *                 `StatusStrip`, stacked, above the account menu.
+ *   [You]       — the viewer's avatar; a click opens one card: server
+ *                 health (`ServerHealth`, the status strip's data drawn as
+ *                 bars) above the account menu.
  */
 import { cloneElement, isValidElement, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -21,7 +22,7 @@ import { useAnchoredPopover } from '../../kit/anchoredPopover';
 import { Avatar } from '../../kit/Avatar';
 import { VectorIcon } from '../../kit/VectorIcon';
 import { useDismissable } from '../../panels/useDismissable';
-import { StatusStrip } from '../../status-strip/StatusStrip';
+import { ServerHealth } from '../../status-strip/ServerHealth';
 import { useShellFrame } from './context';
 import { RAIL_BELL_ART, RAIL_USER_ART } from './railArt';
 
@@ -227,8 +228,8 @@ export function RailUser({ expanded }: { expanded: boolean }) {
       {(close) => (
         <>
           {seam ? (
-            <div className="tws-rail-user-status tws-rail-status-strip" aria-label="System status">
-              <StatusStrip seam={seam} spaceId={spaceId as SpaceId} placement="row" />
+            <div className="tws-rail-user-status">
+              <ServerHealth seam={seam} spaceId={spaceId as SpaceId} />
             </div>
           ) : null}
           {isValidElement<{ inline?: boolean; onClose?: () => void }>(gate.accountSlot) ? (

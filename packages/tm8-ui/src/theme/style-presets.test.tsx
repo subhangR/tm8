@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+/**
+ * The simple appearance controls: plain names, presets, Light / Dark / Match
+ * system, and the "Customize…" door to the style library.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { OFFERED_BUILTIN_STYLES, type PersonalStyleSummary } from '@tm8/contract';
+
+import { StyleEditorHost } from './StyleEditorHost';
+import { StyleLibrary } from './StyleLibrary';
+import { StylePicker } from './StylePicker';
+import { closeStyleLibrary } from './style-library-store';
+import {
+  STYLE_PRESETS,
+  appearanceModeOf,
+  builtinDisplayTitle,
+  darkHalfOf,
+  lightHalfOf,
+  nextPersonalStyleTitle,
+  personalStyleLabels,
+  styleDisplayTitle,
+} from './style-presets';
+import { __resetStyleStoreForTests, getStyleState, installActiveStyle, selectStyle } from './style-store';
+import { __resetStyleSyncForTests, chooseStylePair } from './style-sync';
+
+function stubOs(dark: boolean) {
+  const query = { matches: dark, addEventListener: () => {}, removeEventListener: () => {} };
+  window.matchMedia = (() => query) as unknown as typeof window.matchMedia;
+}
+
+function personal(id: string, title: string): PersonalStyleSummary {
+  return {
+    id,
+    ref: `personal:${id}`,
+    title,
+    foundation: 'builtin:chatgpt-light',
+    varCount: 0,
+    hasCss: false,
+    tags: [],
+    version: 1,
+    resolvedHash: null,
+    publishedAs: null,
+    publishedVersion: null,
+    pulledFrom: null,
+    updatedAt: '2026-12-01T00:00:00Z',
+  };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  stubOs(false);
+  __resetStyleSyncForTests();
+  __resetStyleStoreForTests();
+  installActiveStyle();
+  selectStyle('builtin:chatgpt-light');
+});
+
+afterEach(() => {
+  cleanup();
+  closeStyleLibrary();
+});
+
+describe('plain names', () => {
+  it('never shows another product’s name for an offered built-in, and keeps the ids', () => {
+    for (const b of OFFERED_BUILTIN_STYLES) {
+      expect(builtinDisplayTitle(b.id)).not.toMatch(/chatgpt/i);
+    }
+    expect(builtinDisplayTitle('builtin:chatgpt-light')).toBe('Soft Light');
+    expect(builtinDisplayTitle('builtin:chatgpt-dark')).toBe('Soft Dark');
+    expect(STYLE_PRESETS.map((p) => p.light.id)).toContain('builtin:chatgpt-light');
+    expect(styleDisplayTitle('builtin:chatgpt-light', 'ChatGPT Light')).toBe('Soft Light');
+  });
+
+  it('labels unnamed personal styles "My style N" without touching named ones', () => {
+    const labels = personalStyleLabels([personal('b', 'New style'), personal('a', 'New style'), personal('c', 'Night shift')]);
+    expect(labels.get('personal:a')).toBe('My style 1');
+    expect(labels.get('personal:b')).toBe('My style 2');
+    expect(labels.get('personal:c')).toBe('Night shift');
+    expect(nextPersonalStyleTitle([personal('a', 'New style'), personal('b', 'My style 3')])).toBe('My style 4');
+  });
+});
+
+describe('light, dark and match system', () => {
+  it('reads the mode and both halves from the chosen preset', () => {
+    selectStyle('builtin:native-dark');
+    const state = getStyleState();
+    expect(appearanceModeOf(state)).toBe('dark');
+    expect(lightHalfOf(state)).toBe('builtin:native-light');
+    expect(darkHalfOf(state)).toBe('builtin:native-dark');
+  });
+
+  it('the picker switches mode within the preset instead of resetting it', async () => {
+    selectStyle('builtin:native-light');
+    render(<StylePicker seam={null} spaceId={null} />);
+    expect(screen.getByTestId('style-mode-light').getAttribute('aria-pressed')).toBe('true');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
+    });
+    expect(getStyleState().current.ref).toBe('builtin:native-dark');
+    expect(getStyleState().followOs).toBe(false);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Match system' }));
+    });
+    const state = getStyleState();
+    expect(state.followOs).toBe(true);
+    expect(state.current.ref).toBe('builtin:native-light');
+    expect(state.dark?.ref).toBe('builtin:native-dark');
+    expect(screen.getByTestId('style-pair-note').textContent).toBe('Light: Blue Light. Dark: Blue Dark.');
+  });
+
+  it('a preset swatch picks one half, or the pair when matching the system', async () => {
+    render(<StylePicker seam={null} spaceId={null} />);
+    const group = screen.getByRole('radiogroup', { name: 'Colours' });
+    expect(within(group).getByRole('radio', { name: 'Soft' }).getAttribute('aria-checked')).toBe('true');
+
+    await act(async () => {
+      fireEvent.click(within(group).getByRole('radio', { name: 'Blue' }));
+    });
+    expect(getStyleState().current.ref).toBe('builtin:native-light');
+
+    await act(async () => {
+      await chooseStylePair('builtin:native-light', 'builtin:native-dark');
+    });
+    await act(async () => {
+      fireEvent.click(within(group).getByRole('radio', { name: 'Soft' }));
+    });
+    const state = getStyleState();
+    expect(state.followOs).toBe(true);
+    expect(state.current.ref).toBe('builtin:chatgpt-light');
+    expect(state.dark?.ref).toBe('builtin:chatgpt-dark');
+  });
+});
+
+describe('the style library', () => {
+  it('"Customize…" opens it from the shell host, outside the menu', async () => {
+    render(
+      <>
+        <StylePicker seam={null} spaceId={null} />
+        <StyleEditorHost seam={{} as never} spaceId={null} members={[]} />
+      </>,
+    );
+    expect(screen.queryByTestId('style-library')).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Customize…' }));
+    });
+    const library = screen.getByRole('dialog', { name: 'Styles' });
+    expect(library.textContent).not.toMatch(/chatgpt|follow os/i);
+    await act(async () => {
+      fireEvent.click(within(library).getByRole('button', { name: 'Close' }));
+    });
+    expect(screen.queryByTestId('style-library')).toBeNull();
+  });
+
+  it('offers one light slot and one dark slot when matching the system', async () => {
+    await chooseStylePair('builtin:chatgpt-light', 'builtin:chatgpt-dark');
+    await act(async () => {
+      render(<StyleLibrary seam={null} spaceId={null} members={[]} onClose={() => {}} onOpenEditor={() => {}} />);
+    });
+    const names = (testId: string) => [...screen.getByTestId(testId).querySelectorAll('option')].map((o) => o.textContent);
+    expect(names('style-pair-light')).toEqual(['Soft Light', 'Blue Light']);
+    expect(names('style-pair-dark')).toEqual(['Soft Dark', 'Blue Dark']);
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('When this device is dark'), { target: { value: 'builtin:native-dark' } });
+    });
+    const state = getStyleState();
+    expect(state.current.ref).toBe('builtin:chatgpt-light');
+    expect(state.dark?.ref).toBe('builtin:native-dark');
+    expect(state.followOs).toBe(true);
+  });
+
+  it('lists an unnamed personal style as "My style 1" and opens the editor from it', async () => {
+    const opened: unknown[] = [];
+    let closed = 0;
+    await act(async () => {
+      render(
+        <StyleLibrary
+          seam={{ personalStyles: async () => ({ items: [personal('a', 'New style')] }) as never }}
+          spaceId={null}
+          members={[]}
+          onClose={() => {
+            closed += 1;
+          }}
+          onOpenEditor={(target) => opened.push(target)}
+        />,
+      );
+    });
+    expect(await screen.findByText('My style 1')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit My style 1' }));
+    expect(opened).toEqual([{ kind: 'personal', id: 'a' }]);
+    expect(closed).toBe(1);
+  });
+});

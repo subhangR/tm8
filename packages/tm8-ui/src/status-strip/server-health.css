@@ -1,0 +1,139 @@
+/* SERVER HEALTH — the account card's status block. Theme tokens throughout.
+   Amber has no semantic token (--pn-wait is the attention colour, which is
+   violet in the shipped styles), so the warning fill borrows the style's own
+   terminal yellow, which every style defines. */
+.cv2-root .srvhealth {
+  --srvhealth-ok: var(--pn-run);
+  --srvhealth-warn: var(--pn-x-term-ansi-3, #d2a24c);
+  --srvhealth-alert: var(--pn-block);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 240px;
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-label);
+  color: var(--pn-ink-2);
+}
+.cv2-root .srvhealth__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pn-space-2);
+  margin-bottom: 1px;
+}
+.cv2-root .srvhealth__title {
+  font-size: var(--pn-fs-micro);
+  font-weight: 600;
+  color: var(--pn-ink-3);
+}
+.cv2-root .srvhealth__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--pn-ink);
+}
+.cv2-root .srvhealth__summary--normal {
+  font-weight: 500;
+  color: var(--pn-ink-2);
+}
+.cv2-root .srvhealth__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--srvhealth-ok);
+}
+.cv2-root .srvhealth__summary--warn .srvhealth__dot {
+  background: var(--srvhealth-warn);
+}
+.cv2-root .srvhealth__summary--alert .srvhealth__dot {
+  background: var(--srvhealth-alert);
+}
+.cv2-root .srvhealth__bar {
+  display: grid;
+  grid-template-columns: 56px minmax(60px, 1fr) auto;
+  align-items: center;
+  gap: var(--pn-space-2);
+}
+.cv2-root .srvhealth__label {
+  color: var(--pn-ink-2);
+}
+.cv2-root .srvhealth__track {
+  display: block;
+  height: 6px;
+  border-radius: var(--pn-r-pill);
+  background: var(--pn-active);
+  overflow: hidden;
+}
+.cv2-root .srvhealth__fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: inherit;
+  background: var(--srvhealth-ok);
+  transition: width var(--pn-dur-base) var(--pn-ease-out);
+}
+.cv2-root .srvhealth__bar--warn .srvhealth__fill {
+  background: var(--srvhealth-warn);
+}
+.cv2-root .srvhealth__bar--alert .srvhealth__fill {
+  background: var(--srvhealth-alert);
+}
+.cv2-root .srvhealth__value {
+  min-width: 34px;
+  text-align: right;
+  color: var(--pn-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cv2-root .srvhealth__bar--warn .srvhealth__value,
+.cv2-root .srvhealth__bar--alert .srvhealth__value {
+  font-weight: 600;
+}
+.cv2-root .srvhealth__detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0;
+  font-size: var(--pn-fs-micro);
+  color: var(--pn-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.cv2-root .srvhealth__stale {
+  flex-basis: 100%;
+}
+.cv2-root .srvhealth__counts {
+  display: flex;
+  gap: var(--pn-space-2);
+}
+.cv2-root .srvhealth__top ~ .srvhealth__counts {
+  padding-top: 8px;
+  border-top: 1px solid var(--pn-line);
+}
+.cv2-root .srvhealth__count {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-hover);
+  color: var(--pn-ink-2);
+}
+.cv2-root .srvhealth__count strong {
+  font-size: var(--pn-fs-sm);
+  font-weight: 600;
+  color: var(--pn-ink);
+  font-variant-numeric: tabular-nums;
+}
+.cv2-root .srvhealth__working {
+  color: var(--pn-ink-3);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv2-root .srvhealth__fill {
+    transition: none;
+  }
+}

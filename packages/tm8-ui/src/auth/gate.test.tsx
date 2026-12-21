@@ -1110,7 +1110,7 @@ describe('the workspace account menu — name + logout, in the app', () => {
     render(<AuthGate><ThemedAppWithMenu /></AuthGate>);
     await createAccountThroughTheUI('amber', PASSWORD);
     fireEvent.click(screen.getByTestId('account-menu-trigger'));
-    fireEvent.click(within(screen.getByTestId('auth-account-menu')).getByRole('button', { name: 'dark' }));
+    fireEvent.click(within(screen.getByTestId('auth-account-menu')).getByRole('button', { name: 'Dark' }));
 
     expect(screen.getByTestId('the-app').getAttribute('data-theme')).toBe('dark');
   });
@@ -1289,7 +1289,7 @@ describe('the workspace account menu — name + logout, in the app', () => {
       // Same group as Inbox — one utility cluster, not two.
       expect(hosted.closest('.auth-menu__group')).toBe(inbox.closest('.auth-menu__group'));
       // ...and that group precedes the appearance group.
-      const appearance = within(menu).getByRole('group', { name: 'appearance' });
+      const appearance = within(menu).getByRole('group', { name: 'Appearance' });
       expect(
         hosted.compareDocumentPosition(appearance) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
