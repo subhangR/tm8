@@ -11,6 +11,7 @@ import { createTools } from './tools.js';
 import { docs } from './docs.js';
 import { log } from './log.js';
 import { privacy } from './privacy.js';
+import { terms } from './terms.js';
 
 /** Sadhan could not be asked whether the connection is still valid. Access is refused, but the sign-in is kept. */
 class Unavailable extends Error {}
@@ -111,7 +112,12 @@ export function createApp(config: Config, store: Store, api = new Api(config.ups
   addInteractions(app, provider, store, api, config);
   // The plugin directory lists the guide with the full stop that followed it in the README.
   app.get('/connect/docs.', (_req, res) => { res.redirect(301, '/connect/docs'); });
-  for (const [path, html] of [['/connect/privacy', privacy], ['/connect/docs', docs]] as const) {
+  // ChatGPT's plugin directory proves who runs this server by reading its token here, as plain text.
+  app.get('/.well-known/openai-apps-challenge', (_req, res) => {
+    if (!config.openaiChallenge) { res.status(404).type('text/plain').send('Not found'); return; }
+    res.set({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).type('text/plain').send(config.openaiChallenge);
+  });
+  for (const [path, html] of [['/connect/privacy', privacy], ['/connect/terms', terms], ['/connect/docs', docs]] as const) {
     app.get(path, (_req, res) => res.set({ 'content-security-policy': "default-src 'none'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'",
       'referrer-policy': 'no-referrer' }).type('html').send(html));
   }

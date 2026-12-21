@@ -47,5 +47,5 @@ settings or server terminals. It can see the roles of people in the space but ca
 <li><strong>Wrong space:</strong> disconnect, connect again and pick the other space.</li></ul>
 <h2>Disconnect</h2><p>When Claude ends the connection, its Sadhan session ends too. You can also revoke "Sadhan assistant connection" in Sadhan's session settings.</p>
 <h2>Help</h2><p>Email <a href="mailto:support@saadhana.io">support@saadhana.io</a>. Do not send passwords or tokens.
-Read the <a href="/connect/privacy">connector privacy notice</a>.</p>
+Read the <a href="/connect/privacy">connector privacy notice</a> and the <a href="/connect/terms">terms of use</a>.</p>
 <p>About TM8: <a href="https://tm8-hub.com">tm8-hub.com</a></p></main></body></html>`;
