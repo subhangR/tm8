@@ -67,6 +67,7 @@ import type { VaultRelay } from '../vault/relay.js';
 import { CLIPBOARD_UPLOAD_PATH, type ClipboardUploadRoute } from './clipboard-upload.js';
 import type { RemoteSpaceLinkRoute } from '../facade/handlers/w2/space-link-remote-route.js';
 import { VOICE_WEBHOOK_PATH, type VoiceWebhookRoute } from './voice-webhook.js';
+import { oauthReturnRedirect } from './oauth-return.js';
 import { BRIDGE_RUNTIME_PATH_PREFIX, type BridgeRuntimeRoute } from '../bridges/runtime/routes.js';
 import { createWellKnownRoute } from './well-known.js';
 import { MCP_ENDPOINT_PATH, type McpEndpointRoute } from '../mcp/endpoint.js';
@@ -341,6 +342,13 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
       if (decision.refusal) throw fail(decision.refusal.code, decision.refusal.message);
 
       if (isBrowsePath(pathname)) { browseRoute(req, res); return; }
+
+      const oauthReturn = oauthReturnRedirect(method, url);
+      if (oauthReturn) {
+        res.writeHead(303, { location: oauthReturn, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
+        res.end();
+        return;
+      }
 
       if (pathname === '/health') {
         // Unenveloped on purpose: `/health` is not a catalog operation, so it
