@@ -17,7 +17,9 @@ export async function isolateAntigravityMcpHome(
   const [gemini, cli] = ANTIGRAVITY_TOKEN_FILE;
   const target = antigravityMcpHomeFor(manifestPath);
   await mkdir(dirname(target), { recursive: true, mode: 0o700 });
-  await mkdir(target, { mode: 0o700 });
+  // A resumed session's home already exists: the end-of-session scrub keeps
+  // its `brain/` (the conversations) and removes everything written below.
+  await mkdir(target, { recursive: true, mode: 0o700 });
   const token = join(target, gemini, cli, filename);
   await mkdir(dirname(token), { recursive: true, mode: 0o700 });
   await copyFile(join(source, gemini, cli, filename), token);
@@ -308,12 +310,7 @@ export async function scrubCodexMcpHome(dataDir: string, sessionId: string): Pro
   const dir = codexMcpSessionDir(dataDir, sessionId);
   const home = join(dir, 'codex');
   let scrubbed = false;
-  try {
-    await rm(join(dir, 'antigravity'), { recursive: true });
-    scrubbed = true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
+  if (await scrubAntigravityHome(join(dir, 'antigravity'))) scrubbed = true;
   try {
     await rm(join(home, 'auth.json'));
     scrubbed = true;
@@ -330,6 +327,44 @@ export async function scrubCodexMcpHome(dataDir: string, sessionId: string): Pro
   const rebuildable = [...REBUILDABLE_ENTRIES, ...entries.filter((name) => LOG_DATABASE_RE.test(name))];
   for (const entry of rebuildable) await rm(join(home, entry), { recursive: true, force: true });
   return scrubbed;
+}
+
+/**
+ * The path, from an agy session home, to the one thing worth keeping: agy's
+ * conversations (`brain/<id>/.system_generated/logs/transcript.jsonl`), which
+ * the transcript reader serves. Everything else in the home is either the
+ * login copy (the OAuth token and its `-session` sibling), the session's MCP
+ * config, or caches agy rebuilds.
+ */
+const ANTIGRAVITY_KEPT_PATH = ['.gemini', 'antigravity-cli', 'brain'] as const;
+
+/**
+ * Remove an ended agy session's login copy and everything else, keeping only
+ * its conversations — the Codex rule (`auth.json` goes, the rollout stays).
+ * Deleting the whole home, as this once did, deleted every Carbon/Neon
+ * transcript the moment its session ended. Returns whether anything was
+ * removed; a session that never ran agy is a no-op.
+ */
+async function scrubAntigravityHome(home: string): Promise<boolean> {
+  let removed = false;
+  let dir = home;
+  for (const keep of ANTIGRAVITY_KEPT_PATH) {
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return removed;
+      throw error;
+    }
+    for (const entry of entries) {
+      // A link named like the kept path is not that path: remove it too.
+      if (entry.name === keep && entry.isDirectory()) continue;
+      await rm(join(dir, entry.name), { recursive: true, force: true });
+      removed = true;
+    }
+    dir = join(dir, keep);
+  }
+  return removed;
 }
 
 /** Session ids that have a home on this node, in no particular order. */

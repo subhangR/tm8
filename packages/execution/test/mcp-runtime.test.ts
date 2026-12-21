@@ -25,6 +25,17 @@ it('isolates Antigravity bridges, scopes browser credentials and scrubs a stoppe
   await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' });
   await expect(readFile(join(env.HOME, token))).rejects.toMatchObject({ code: 'ENOENT' });
   expect(await readFile(join(source, token), 'utf8')).toBe('fixture');
+  // The scrub keeps agy's conversations, so a resume isolates into a home that
+  // still exists: the login and config come back, the conversation survives.
+  const brain = join(env.HOME, '.gemini', 'antigravity-cli', 'brain', 'conv', 'note.txt');
+  await mkdir(join(brain, '..'), { recursive: true });
+  await writeFile(brain, 'kept');
+  await sweepCodexMcpHomeSecrets(dir, () => false);
+  const resumed = { HOME: source, TM8_SESSION_ID: id, TM8_AGENT_TOKEN: 'agent' };
+  await isolateAntigravityMcpHome(sessionManifestPath(dir, id), resumed, { calendar: bridge }, dir);
+  expect(resumed.HOME).toBe(env.HOME);
+  expect(await readFile(join(resumed.HOME, token), 'utf8')).toBe('fixture');
+  expect(await readFile(brain, 'utf8')).toBe('kept');
 });
 
 it('isolates Codex connector config per session and re-clears it on resume',async()=>{
