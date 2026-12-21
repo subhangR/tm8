@@ -432,7 +432,7 @@ export const CONNECT_WHERE = 'Space settings → Credentials';
 
 const LAUNCH_REASON_WORD: Record<CredentialReadinessLaunchReason, string> = {
   no_credential: 'no credential you can use',
-  stale: 'its credential has gone stale — log in again or replace the key',
+  stale: 'its credential failed its last check. Log in again or replace the key',
   policy_excludes_space: 'this space’s policy does not allow space credentials',
 };
 
@@ -468,15 +468,25 @@ export function canLaunchSentence(
     + 'Until then a launch still runs on your own or the node’s credential, and is recorded as legacy.';
 }
 
+/**
+ * The can-launch sentence as Space → Credentials says it: the same answer as
+ * `canLaunchSentence`, without the pointer to this very page.
+ */
+export function launchReadinessSentence(view: CredentialsSpaceReadinessView): string {
+  const missing = launchMissing(view);
+  if (missing.length === 0) return 'Ready. Each provider has a credential here that your sessions will use.';
+  return `Not ready with ${nameList(missing)}. Until one is connected, a session uses your own login or the server’s.`;
+}
+
 /** The can-poll sentence. A member's own GitHub credential never makes this green. */
 export function canPollSentence(view: CredentialsSpaceReadinessView): string {
   if (view.canPoll.ready) {
-    return 'Ready to track: this space’s own GitHub credential keeps pull requests and CI up to date.';
+    return 'Ready. This space’s own GitHub credential keeps pull requests and CI up to date.';
   }
   const why = view.canPoll.reason === 'stale'
-    ? 'this space’s own GitHub credential has gone stale'
+    ? 'this space’s own GitHub credential failed its last check'
     : 'this space has no GitHub credential of its own that every member shares';
-  return `Not ready to track pull requests and CI: ${why}. A member’s private GitHub credential lets that member launch, but does not keep tracking alive.`;
+  return `Not ready: ${why}. A member’s private GitHub credential lets that member launch, but does not keep tracking alive.`;
 }
 
 /** One provider's can-launch reason, or null when it is ready. */
@@ -494,8 +504,8 @@ export function launchReasonWord(view: CredentialsSpaceReadinessView, provider: 
 
 const SEEDING_REASON_WORD: Record<NonNullable<CredentialSeedingProvider['reason']>, string> = {
   no_credential: 'no credential in this space',
-  no_default: 'no space default — a credential only its owner launches on',
-  stale: 'its credential has gone stale — log in again or replace the key',
+  no_default: 'no space default, so only its owner can launch with the credential',
+  stale: 'its credential failed its last check. Log in again or replace the key',
   policy_excludes_space: 'this space’s policy does not allow space credentials',
   no_space_owned_credential: 'no GitHub credential this space owns, for tracking',
 };
@@ -513,16 +523,21 @@ export function seedingUseWord(view: CredentialsSpaceReadinessView, provider: Sp
   return needs.includes('poll') ? 'tracking pull requests and CI' : 'launches';
 }
 
-/** The seeding sentence: which providers this space uses, and whether each is seeded. */
+/**
+ * The seeding sentence: which providers this space uses, and whether each has
+ * a credential that belongs to the space. Said without the release's name:
+ * what a member needs to know is that personal and server logins will stop
+ * covering this space, and which provider still needs a space credential.
+ */
 export function seedingSentence(view: CredentialsSpaceReadinessView): string {
   const s = view.seeding;
   if (s.state === 'idle') {
-    return `Idle: no agent session in this space in the last ${s.window}, so it does not hold up release 2.`;
+    return `No agent session ran in this space in the last ${s.window}, so nothing is needed yet.`;
   }
   if (s.usedProviders.length === 0) {
-    return `Seeded: this space’s sessions in the last ${s.window} named no provider.`;
+    return `Sessions in this space in the last ${s.window} used no provider, so nothing is needed.`;
   }
   const uses = `This space uses ${nameList(s.usedProviders)}`;
-  if (s.state === 'green') return `${uses}, and every one has a space credential. Ready for release 2.`;
-  return `${uses}. Not seeded yet: ${nameList(s.missing)}. Connect a space credential under ${CONNECT_WHERE} before release 2 removes personal and node logins.`;
+  if (s.state === 'green') return `${uses}, and each one has a space credential.`;
+  return `${uses}. Still needed: ${nameList(s.missing)}. A later version stops using personal and server logins for this space, so connect a space credential first.`;
 }
