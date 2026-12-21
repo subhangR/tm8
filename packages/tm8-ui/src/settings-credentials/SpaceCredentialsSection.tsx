@@ -266,8 +266,10 @@ function ReadinessPanel({ readiness, error, statusOnly = false }: { readiness: C
     group?.scrollIntoView?.({ block: 'start' });
     group?.focus();
   };
-  /* Status only: the connect jump lands on add/login controls that are not drawn. */
-  const connect = (provider: SpaceCredentialProviderName, testId = `space-cred-readiness-connect-${provider}`) => statusOnly ? null : (
+  /* Status only: the connect jump lands on add/login controls that are not drawn.
+     One button per provider: the same provider missing from two checks shows its button once. */
+  const shown = new Set<SpaceCredentialProviderName>();
+  const connect = (provider: SpaceCredentialProviderName, testId = `space-cred-readiness-connect-${provider}`) => statusOnly || shown.has(provider) ? null : (shown.add(provider),
     <button
       type="button"
       className="set-spc__readiness-connect"

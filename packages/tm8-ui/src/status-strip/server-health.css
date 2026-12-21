@@ -4,7 +4,7 @@
    terminal yellow, which every style defines. */
 .cv2-root .srvhealth {
   --srvhealth-ok: var(--pn-run);
-  --srvhealth-warn: var(--pn-x-term-ansi-3, #d2a24c);
+  --srvhealth-warn: var(--pn-x-term-ansi-3);
   --srvhealth-alert: var(--pn-block);
   display: flex;
   flex-direction: column;

@@ -194,3 +194,19 @@ describe('the style library', () => {
     expect(closed).toBe(1);
   });
 });
+
+describe('switching Light and Dark keeps your own light style', () => {
+  afterEach(() => { localStorage.clear(); });
+  it('returns to the custom light style after Dark, unless it is a preset', async () => {
+    const { lightHalfOf, rememberLightStyle } = await import('./style-presets');
+    selectStyle('builtin:chatgpt-dark');
+    const dark = getStyleState();
+    expect(lightHalfOf(dark)).toBe('builtin:chatgpt-light');
+    rememberLightStyle('personal:mine' as never);
+    expect(lightHalfOf(dark)).toBe('personal:mine');
+    expect(lightHalfOf(dark, () => false), 'a style that no longer exists is not used').not.toBe('personal:mine');
+    const { forgetLightStyle } = await import('./style-presets');
+    forgetLightStyle();
+    expect(lightHalfOf(dark), 'after choosing a preset on purpose, Light is its light half').toBe('builtin:chatgpt-light');
+  });
+});

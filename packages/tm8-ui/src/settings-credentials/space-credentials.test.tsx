@@ -1292,7 +1292,9 @@ describe('S7 readiness — two thresholds, never one tick', () => {
     const github = within(seeding).getByTestId('space-cred-readiness-seeding-github');
     expect(github.textContent).toContain('used for launches and tracking');
     expect(github.textContent).toContain('no GitHub credential this space owns');
-    expect(within(seeding).getByTestId('space-cred-readiness-seeding-connect-github')).toBeTruthy();
+    // GitHub is also missing for tracking above, so its one Connect button is there, not repeated here.
+    const readinessCard = screen.getByTestId('space-cred-readiness');
+    expect(readinessCard.querySelectorAll('[data-testid$="connect-github"]').length).toBe(1);
     expect(within(seeding).queryByTestId('space-cred-readiness-seeding-openai')).toBeNull();
     expect(within(seeding).queryByTestId('space-cred-readiness-seeding-connect-anthropic')).toBeNull();
   });

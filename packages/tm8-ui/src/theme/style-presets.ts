@@ -122,12 +122,29 @@ export function appearanceModeOf(state: PairState): AppearanceMode {
   return entryIsDark(state.current) ? 'dark' : 'light';
 }
 
+/**
+ * The light style a viewer last used, on this device: Dark keeps no record of it, so without this
+ * Light from Dark would always land on a built-in and lose the viewer's own light style.
+ */
+const LAST_LIGHT_KEY = 'tm8.style.lastLight';
+export function rememberLightStyle(ref: StyleRef): void {
+  try { globalThis.localStorage?.setItem(LAST_LIGHT_KEY, String(ref)); } catch { /* storage off: nothing to keep */ }
+}
+export function forgetLightStyle(): void {
+  try { globalThis.localStorage?.removeItem(LAST_LIGHT_KEY); } catch { /* storage off */ }
+}
+export function rememberedLightStyle(): StyleRef | null {
+  try { return (globalThis.localStorage?.getItem(LAST_LIGHT_KEY) as StyleRef | null) ?? null; } catch { return null; }
+}
+
 /** The style to paint for Light, keeping the viewer's preset or light custom style. */
-export function lightHalfOf(state: PairState): StyleRef {
+export function lightHalfOf(state: PairState, known: (ref: StyleRef) => boolean = () => true): StyleRef {
   if (isMatchingSystem(state)) return state.current.ref;
-  const preset = presetOf(state.current.ref);
-  if (preset) return preset.light.id;
-  return entryIsDark(state.current) ? BUILTIN_STYLE_IDS.light : state.current.ref;
+  if (!entryIsDark(state.current)) return state.current.ref;
+  // Back from Dark: the viewer's own light style if they had one, else the light half of the preset.
+  const last = rememberedLightStyle();
+  if (last && !presetOf(last) && known(last)) return last;
+  return presetOf(state.current.ref)?.light.id ?? BUILTIN_STYLE_IDS.light;
 }
 
 /** The style to paint for Dark, keeping the viewer's preset or dark custom style. */
@@ -140,13 +157,20 @@ export function darkHalfOf(state: PairState): StyleRef {
 }
 
 /** Light, Dark or Match system, from wherever the viewer is now. */
-export function setAppearanceMode(mode: AppearanceMode, state: PairState): Promise<void> {
-  if (mode === 'system') return chooseStylePair(lightHalfOf(state), darkHalfOf(state));
-  return chooseStyle(mode === 'dark' ? darkHalfOf(state) : lightHalfOf(state));
+export function setAppearanceMode(mode: AppearanceMode, state: PairState, known?: (ref: StyleRef) => boolean): Promise<void> {
+  if (!isMatchingSystem(state) && !entryIsDark(state.current)) {
+    if (presetOf(state.current.ref)) forgetLightStyle(); else rememberLightStyle(state.current.ref);
+  }
+  const light = lightHalfOf(state, known);
+  // A remembered light style may have been deleted since: then Light is the built-in one.
+  const orBuiltin = (pick: (ref: StyleRef) => Promise<void>) => pick(light).catch(() => pick(BUILTIN_STYLE_IDS.light));
+  if (mode === 'system') return orBuiltin(ref => chooseStylePair(ref, darkHalfOf(state)));
+  return mode === 'dark' ? chooseStyle(darkHalfOf(state)) : orBuiltin(chooseStyle);
 }
 
 /** Use a preset in the current mode: one half, or both when matching the system. */
 export function choosePreset(preset: StylePreset, state: PairState): Promise<void> {
+  forgetLightStyle(); // a preset chosen on purpose is the viewer's light style from now on
   const mode = appearanceModeOf(state);
   if (mode === 'system') return chooseStylePair(preset.light.id, preset.dark.id);
   return chooseStyle(mode === 'dark' ? preset.dark.id : preset.light.id);
