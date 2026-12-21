@@ -138,13 +138,15 @@
 .cv2-root[data-shell='mobile'] .md-tablewrap,
 .cv2-root[data-shell='mobile'] .tool-table-scroll,
 .cv2-root[data-shell='mobile'] .crf-table-wrap,
-.cv2-root[data-shell='mobile'] .loop-page__runs {
+.cv2-root[data-shell='mobile'] .loop-page__runs,
+.cv2-root[data-shell='mobile'] .app-admin__scroll {
   overflow-x: visible;
   max-width: 100%;
 }
 .cv2-root[data-shell='mobile'] .md-table,
 .cv2-root[data-shell='mobile'] .tool-table-scroll table,
-.cv2-root[data-shell='mobile'] .crf-table-wrap table {
+.cv2-root[data-shell='mobile'] .crf-table-wrap table,
+.cv2-root[data-shell='mobile'] .app-admin__scroll table {
   table-layout: fixed;
   width: 100%;
   min-width: 0;

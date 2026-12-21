@@ -141,7 +141,7 @@ function ConnectionControls({ account, server, port, busy, run }: {
   const changed = sharing !== account.sharing || (sharing === 'members' && memberIds.join() !== (account.memberIds ?? []).join());
   return <div className="mcp-controls">
     <div className="mcp-inline">
-      <span className="mcp-inline__label">Who can use it</span>
+      <span className="mcp-inline__label">Shared with</span>
       <select aria-label="Account sharing" value={sharing} onChange={e => setSharing(e.target.value as McpAccount['sharing'])}>
         <option value="private">Only me</option><option value="members">Selected members</option><option value="space">Everyone in this Space</option>
       </select>
@@ -178,8 +178,8 @@ function audience(account: McpAccount): string {
 
 /** When it was last used, as a short phrase. */
 function lastUsed(account: McpAccount): string {
-  const ago = relTime(account.lastUsedAt);
-  return ago ? `Last used ${ago}` : 'Not used yet';
+  const used = relTime(account.lastUsedAt);
+  return used ? `Last used ${used}` : 'Not used yet';
 }
 
 /** One connection: who it is, who it is for, and its actions on one line. Its settings sit under it. */
