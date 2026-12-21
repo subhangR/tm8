@@ -57,6 +57,10 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
   const [refusals, setRefusals] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState('');
   const [saving, setSaving] = useState<string | null>(null);
+  /** Every kind is listed, not only the ones that have a default. */
+  const [showAll, setShowAll] = useState(false);
+  /** Kinds changed in this visit: they stay listed after a clear, so a row never vanishes under the pointer. */
+  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
   /** Phone only: the kind whose sheet is open. */
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -78,15 +82,16 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
   const scope = phone ? (
     <div className="set-chatdef__scope set-chatdef__scope--phone" data-testid="chat-defaults-scope">
       <span className="set-chatdef__scope-head">Shared with the whole space.</span>{' '}
-      A new chat about an entity of each kind starts with this teammate and model. Owners and admins
-      can change it.
+      A new chat about an item of each kind starts with this teammate and model, for every member.
+      Owners and admins can change it.
     </div>
   ) : (
     <div className="set-chatdef__scope" data-testid="chat-defaults-scope">
       <span className="set-chatdef__scope-head">Shared with the whole space</span>
       <p className="set-chatdef__scope-body">
-        Choose a teammate and model to open new chats directly in the composer for every member.
-        Only owners and admins can change these defaults.
+        A chat default picks the teammate and model for new chats about one kind of item, such as a
+        task or a doc. With both set, the chat opens ready to type for every member. Only owners and
+        admins can change these.
       </p>
     </div>
   );
@@ -124,7 +129,14 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
   const teammateLabel = new Map(options.teammates.map((t) => [t.id, t.label]));
   const modelLabel = new Map(models.map((m) => [m.model, m.label]));
   const query = filter.trim().toLowerCase();
-  const kinds = options.kinds.filter(row => row.label.toLowerCase().includes(query));
+  const hasDefault = (kind: string) => Boolean(defaults[kind]?.teammateId || defaults[kind]?.model);
+  const matches = options.kinds.filter(row => row.label.toLowerCase().includes(query));
+  const setCount = options.kinds.filter(row => hasDefault(row.kind)).length;
+  // A search looks through every kind; otherwise the list is the kinds that
+  // have a default (or were just changed) until the reader asks for all.
+  const listAll = showAll || query !== '';
+  const kinds = listAll ? matches : matches.filter(row => hasDefault(row.kind) || touched.has(row.kind));
+  const hiddenCount = options.kinds.length - kinds.length;
   const search = (
     <div className="set-chatdef__filter">
       <input type="search" value={filter} placeholder="Find a kind" aria-label="Find a kind"
@@ -135,9 +147,40 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
             setFilter('');
           }
         }} />
-      <span role="status">{kinds.length === 0 ? 'No matches' : `${kinds.length} of ${options.kinds.length}`}</span>
+      <span role="status" className="set-chatdef__count">
+        {query
+          ? matches.length === 0 ? 'No matches' : `${matches.length} of ${options.kinds.length}`
+          : `${setCount} of ${options.kinds.length} with a default`}
+      </span>
+      {query ? null : (
+        <button
+          type="button"
+          className="set-chatdef__toggle"
+          data-testid="chat-defaults-show-all"
+          aria-pressed={showAll}
+          onClick={() => setShowAll(!showAll)}
+        >
+          {showAll ? 'Show only kinds with a default' : `Show all kinds (${options.kinds.length})`}
+        </button>
+      )}
     </div>
   );
+  const empty = kinds.length === 0 && !query ? (
+    <div className="set-chatdef__empty" data-testid="chat-defaults-empty">
+      <p className="set-chatdef__empty-head">No chat defaults yet</p>
+      <p className="set-chatdef__empty-body">
+        Without one, a new chat asks which teammate and model to use. Pick a kind to set its default.
+      </p>
+      <button type="button" className="set-chatdef__toggle set-chatdef__toggle--primary" onClick={() => setShowAll(true)}>
+        Choose a kind
+      </button>
+    </div>
+  ) : null;
+  const more = !listAll && kinds.length > 0 && hiddenCount > 0 ? (
+    <button type="button" className="set-chatdef__more" data-testid="chat-defaults-more" onClick={() => setShowAll(true)}>
+      {`Add a default for another kind (${hiddenCount} more)`}
+    </button>
+  ) : null;
 
   const write = async (kind: string, next: ChatDefault): Promise<boolean> => {
     const entry: ChatDefault = {
@@ -145,6 +188,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
       ...(next.model ? { model: next.model } : {}),
     };
     setSaving(kind);
+    setTouched((prev) => (prev.has(kind) ? prev : new Set(prev).add(kind)));
     setRefusals(({ [kind]: _dropped, ...rest }) => rest);
     try {
       await set(kind, Object.keys(entry).length === 0 ? null : entry);
@@ -163,7 +207,8 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
       <SectionFrame title={heading}>
         {scope}
         {search}
-        <ul className="set-chatdef__rows" data-testid="chat-defaults-rows">
+        {empty}
+        <ul className="set-chatdef__rows" data-testid="chat-defaults-rows" hidden={kinds.length === 0}>
           {kinds.map((row) => {
             const current = defaults[row.kind] ?? {};
             const teammate = current.teammateId
@@ -203,6 +248,7 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
             );
           })}
         </ul>
+        {more}
         {open ? (
           <ChatDefaultSheet
             key={open.kind}
@@ -232,12 +278,14 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
     <SectionFrame title={heading}>
       {scope}
       {search}
-      <table className="set-chatdef__table" data-testid="chat-defaults-table">
+      {empty}
+      <table className="set-chatdef__table" data-testid="chat-defaults-table" hidden={kinds.length === 0}>
         <thead>
           <tr>
             <th scope="col">Kind</th>
             <th scope="col">Teammate</th>
             <th scope="col">Model</th>
+            <th scope="col" className="set-chatdef__clear-col"><span className="set-chatdef__sr">Clear</span></th>
           </tr>
         </thead>
         <tbody>
@@ -246,14 +294,27 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
             const staleTeammate = current.teammateId && !teammateLabel.has(current.teammateId) ? current.teammateId : null;
             const staleModel = current.model && !modelLabel.has(current.model) ? current.model : null;
             const busy = saving === row.kind;
+            const complete = Boolean(current.teammateId && current.model);
+            const partial = !complete && Boolean(current.teammateId || current.model);
             return (
-              <tr key={row.kind} data-testid={`chat-default-row-${row.kind}`} data-complete={current.teammateId && current.model ? 'true' : 'false'}>
+              <tr key={row.kind} data-testid={`chat-default-row-${row.kind}`} data-complete={complete ? 'true' : 'false'}>
                 <th scope="row" className="set-chatdef__kind">
-                  <span className="set-chatdef__mark" aria-hidden>
-                    <KindIcon kind={row.kind} size={15} />
+                  <span className="set-chatdef__kind-line">
+                    <span className="set-chatdef__mark" aria-hidden>
+                      <KindIcon kind={row.kind} size={15} />
+                    </span>
+                    <span className="set-chatdef__kind-name">
+                      {row.label}
+                      {row.custom ? <span className="set-chatdef__custom">custom</span> : null}
+                    </span>
                   </span>
-                  {row.label}
-                  {row.custom ? <span className="set-chatdef__custom">custom</span> : null}
+                  {complete ? (
+                    <span className="set-chatdef__state set-chatdef__state--on">Opens ready to type</span>
+                  ) : partial ? (
+                    <span className="set-chatdef__state">
+                      {current.teammateId ? 'Still asks for a model' : 'Still asks for a teammate'}
+                    </span>
+                  ) : null}
                 </th>
                 <td>
                   <select
@@ -288,11 +349,25 @@ export function ChatDefaultsSection({ heading, nodeKey, wiring, phone = false }:
                     </p>
                   ) : null}
                 </td>
+                <td className="set-chatdef__clear-col">
+                  {complete || partial ? (
+                    <button
+                      type="button"
+                      className="set-chatdef__clear"
+                      aria-label={`Clear default for ${row.label}`}
+                      disabled={busy}
+                      onClick={() => void write(row.kind, {})}
+                    >
+                      Clear
+                    </button>
+                  ) : null}
+                </td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      {more}
     </SectionFrame>
   );
 }

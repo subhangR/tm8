@@ -1,137 +1,227 @@
 /* ===========================================================================
-   CONFIGS — every tm8 knob, read-only (ConfigsSection.tsx).
+   CONFIGS — every tm8 setting, read-only (ConfigsSection.tsx).
 
    Owned by this section and imported from its component only. Every class is
    prefixed `set-configs`. Tokens only; `src/hex-ban.test.ts` walks this file.
    The frame's gutter is the only horizontal padding — nothing here pads
    itself sideways (SECTION-CONTRACT.md §3b).
+
+   SHAPE: a search, then one card per family. A family is closed until it is
+   opened or a search finds something in it. Inside, a setting is a plain
+   name, its value, a sentence, and a "Technical details" disclosure.
    =========================================================================== */
 
 .set-configs {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 12px;
   min-width: 0;
+  font-family: var(--pn-ui);
 }
 
 .set-configs__lede,
 .set-configs__note {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.55;
-  color: var(--pn-ink-2);
+  color: var(--pn-ink-3);
+  text-wrap: pretty;
 }
 
-.set-configs__part {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-
-.set-configs__part-title {
-  margin: 0;
-  font-family: var(--pn-serif);
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--pn-ink);
-}
-
-.set-configs__group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.set-configs__group-title {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--pn-ink-4);
-}
-
-.set-configs__list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.set-configs__knob {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--pn-x-hairline-soft);
-  min-width: 0;
-}
-
-.set-configs__line {
+/* --- search ---------------------------------------------------------------- */
+.set-configs__search {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 6px 0 4px;
+}
+.set-configs__search-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.set-configs__search-input {
+  flex: 1 1 240px;
+  max-width: 360px;
   min-width: 0;
-}
-
-.set-configs__name {
-  font-family: var(--pn-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--pn-ink);
-}
-
-/* A value is often a long JSON bag (BYTE_BUDGETS); `anywhere` keeps one
-   unbroken token from widening the card into a horizontal scroll. */
-.set-configs__value {
-  font-family: var(--pn-mono);
-  font-size: 12px;
-  color: var(--pn-ink-2);
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-
-.set-configs__value--unset,
-.set-configs__value--unobservable {
-  color: var(--pn-ink-4);
-  font-style: italic;
-}
-
-.set-configs__source {
-  margin-left: auto;
-  padding: 0 6px;
-  border: 1px solid var(--pn-line);
+  box-sizing: border-box;
+  height: 36px;
+  padding-inline: 12px;
+  border: 1px solid var(--pn-line-2);
   border-radius: var(--pn-r-sm);
-  font-size: 10px;
-  line-height: 16px;
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: 13px var(--pn-ui);
+}
+.set-root--stacked .set-configs__search-input { height: 44px; font-size: 16px; }
+.set-configs__search-input:focus-visible {
+  outline: 2px solid rgba(var(--pn-brand-rgb), 0.55);
+  outline-offset: 1px;
+  border-color: var(--pn-brand);
+}
+.set-configs__search-count { font-size: 12.5px; color: var(--pn-ink-3); }
+
+/* --- a family -------------------------------------------------------------- */
+.set-configs__part {
+  min-width: 0;
+  border: 1px solid var(--pn-x-hairline-soft, var(--pn-line));
+  border-radius: 14px;
+  background: var(--pn-surface);
+}
+.set-configs__part-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  cursor: pointer;
+  list-style: none;
+}
+.set-configs__part-head::-webkit-details-marker { display: none; }
+.set-configs__part-head::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--pn-ink-3);
+  border-bottom: 1.5px solid var(--pn-ink-3);
+  transform: rotate(-45deg);
+  transition: transform 120ms ease;
+}
+.set-configs__part[open] > .set-configs__part-head::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) {
+  .set-configs__part-head::before { transition: none; }
+}
+.set-configs__part-head:hover { background: var(--pn-hover); }
+.set-configs__part-head:focus-visible {
+  outline: 2px solid rgba(var(--pn-brand-rgb), 0.55);
+  outline-offset: -2px;
+}
+.set-configs__part-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-configs__part-title { font-size: 14px; font-weight: 600; color: var(--pn-ink); }
+.set-configs__part-about { font-size: 12.5px; line-height: 1.45; color: var(--pn-ink-3); }
+.set-configs__count {
+  flex: none;
+  font-size: 12px;
   color: var(--pn-ink-3);
   white-space: nowrap;
 }
-
-.set-configs__source--env,
-.set-configs__source--persona,
-.set-configs__source--profile {
-  border-color: var(--pn-brand-2);
-  color: var(--pn-ink);
+.set-configs__part-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 4px 16px 16px;
+  min-width: 0;
 }
+
+/* --- a group inside a family ----------------------------------------------- */
+.set-configs__group { display: flex; flex-direction: column; min-width: 0; }
+.set-configs__group-title {
+  margin: 0;
+  padding: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pn-ink-2);
+}
+.set-configs__list { margin: 0; padding: 0; list-style: none; }
+
+/* --- one setting ------------------------------------------------------------ */
+.set-configs__knob {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+  border-top: 1px solid var(--pn-x-hairline-soft, var(--pn-line));
+  min-width: 0;
+}
+.set-configs__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-width: 0;
+}
+.set-configs__line--long { flex-direction: column; }
+.set-configs__name {
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--pn-ink);
+  overflow-wrap: anywhere;
+}
+/* A value is often a long JSON bag (BYTE_BUDGETS); `anywhere` keeps one
+   unbroken token from widening the card into a horizontal scroll. */
+.set-configs__value {
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--pn-mono);
+  font-size: 12.5px;
+  color: var(--pn-ink);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.set-configs__line--long .set-configs__value { text-align: left; color: var(--pn-ink-2); }
+.set-configs__value--quiet { font-family: var(--pn-ui); color: var(--pn-ink-3); }
 
 .set-configs__summary {
   margin: 0;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.5;
   color: var(--pn-ink-2);
+  text-wrap: pretty;
 }
-
 .set-configs__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
-  color: var(--pn-ink-4);
-  overflow-wrap: anywhere;
+  color: var(--pn-ink-3);
 }
+.set-configs__source {
+  padding: 0 7px;
+  border-radius: var(--pn-r-pill);
+  background: var(--pn-hover);
+  color: var(--pn-ink-2);
+  font-size: 11.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.set-configs__source--changed { background: var(--pn-brand-soft); color: var(--pn-brand-2); }
 
-.set-configs__meta code {
-  font-family: var(--pn-mono);
+.set-configs__tech { font-size: 12px; color: var(--pn-ink-3); }
+.set-configs__tech > summary {
+  display: inline-block;
+  padding: 2px 0;
+  border-radius: var(--pn-r-xs);
+  color: var(--pn-ink-3);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--pn-line-2);
+  text-underline-offset: 3px;
+  list-style: none;
 }
+.set-configs__tech > summary::-webkit-details-marker { display: none; }
+.set-configs__tech > summary:hover { color: var(--pn-ink); }
+.set-configs__tech > summary:focus-visible {
+  outline: 2px solid rgba(var(--pn-brand-rgb), 0.55);
+  outline-offset: 2px;
+}
+.set-configs__facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 14px;
+  margin: 6px 0 2px;
+  padding: 10px 12px;
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-hover);
+}
+.set-configs__facts dt { color: var(--pn-ink-3); }
+.set-configs__facts dd { margin: 0; color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.set-configs__facts code { font-family: var(--pn-mono); font-size: 11.5px; }
