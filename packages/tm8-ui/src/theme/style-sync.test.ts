@@ -14,7 +14,7 @@ import {
   installActiveStyle,
   setTheme,
 } from './style-store';
-import { __resetStyleSyncForTests, chooseStyle, startStyleSync, type StyleSyncSeam } from './style-sync';
+import { __resetStyleSyncForTests, chooseStyle, chooseStylePair, startStyleSync, type StyleSyncSeam } from './style-sync';
 
 const SPACE = '01a0fb3d-558e-7d92-b370-d0601112607a';
 const STYLE_ID = '01a0fd00-0000-7000-8000-000000000001';
@@ -317,5 +317,34 @@ describe('style sync — writes', () => {
     await settle();
     expect(fake.setPrefs).toHaveBeenCalledWith(expect.objectContaining({ currentStyle: CHATGPT_DARK.id }));
     expect(localStorage.getItem('tm8ui.theme')).toBeNull();
+  });
+
+  it('chooseStylePair() records one light and one dark style in a single write, following the OS', async () => {
+    const fake = fakeSeam({ prefs: prefsView({ revision: 2 }) });
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    fake.setPrefs.mockClear();
+    await chooseStylePair('builtin:native-light', 'builtin:native-dark');
+    expect(fake.setPrefs).toHaveBeenCalledTimes(1);
+    expect(fake.setPrefs).toHaveBeenCalledWith(
+      expect.objectContaining({ currentStyle: 'builtin:native-light', darkStyle: 'builtin:native-dark', followOs: true }),
+    );
+    const state = getStyleState();
+    expect(state.followOs).toBe(true);
+    expect(state.current.ref).toBe('builtin:native-light');
+    expect(state.dark?.ref).toBe('builtin:native-dark');
+    /* The OS is light in this suite, so the light half is what paints. */
+    expect(state.ref).toBe('builtin:native-light');
+  });
+
+  it('chooseStylePair() refuses a style it cannot read and changes nothing', async () => {
+    const fake = fakeSeam({ prefs: prefsView() });
+    startStyleSync(fake.seam, { spaceId: SPACE, viewerMemberId: ME });
+    await settle();
+    fake.setPrefs.mockClear();
+    const before = getStyleState().current.ref;
+    await expect(chooseStylePair('builtin:native-light', STYLE_REF)).rejects.toThrow(/not readable/);
+    expect(fake.setPrefs).not.toHaveBeenCalled();
+    expect(getStyleState().current.ref).toBe(before);
   });
 });

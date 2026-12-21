@@ -1693,3 +1693,42 @@
   color: var(--pn-ink-4);
   padding: 0 6px;
 }
+
+/* ── the account menu's groups (owner, 2026-12-21: a cleaner menu) ──────── */
+/* Go to · Setup · Appearance · Account. Each boundary is the one --pn-line
+   rule the menu already used. Scoped to the workspace menu (anchored or
+   inline) so the staged 1p frame keeps the oracle's drawing. */
+.cv2-root .auth-menu__group--setup {
+  border-bottom: 1px solid var(--pn-line);
+}
+.cv2-root .auth-menu__grouphead {
+  padding: 6px 12px;
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-micro);
+  font-weight: 600;
+  color: var(--pn-ink-3);
+}
+.cv2-root :is(.auth-menu--anchored, .auth-menu--inline) .auth-menu__signout-note {
+  font-size: var(--pn-fs-micro);
+  color: var(--pn-ink-3);
+}
+.cv2-root :is(.auth-menu--anchored, .auth-menu--inline) .auth-menu__handle {
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-micro);
+}
+.cv2-root :is(.auth-menu--anchored, .auth-menu--inline) .auth-toggle__opt {
+  padding: 3px 12px;
+  font-size: var(--pn-fs-label);
+}
+/* Keyboard focus: one ring, inside the row so the card's clip cannot hide it. */
+.cv2-root .auth-menu__row:focus-visible,
+.cv2-root .auth-toggle__opt:focus-visible,
+.cv2-root .auth-accountmenu__trigger:focus-visible {
+  outline: 2px solid var(--pn-brand);
+  outline-offset: -2px;
+}
+/* A tall card scrolls inside the screen instead of running past it. */
+.cv2-root .auth-menu--anchored {
+  max-height: calc(100vh - 72px);
+  overflow-y: auto;
+}

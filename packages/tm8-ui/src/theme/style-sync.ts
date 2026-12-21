@@ -565,6 +565,28 @@ export async function setStyleFollowOs(on: boolean, darkRef?: StyleRef): Promise
   await writePrefs(s, (next) => ({ ...pairPatch(next), followOs: on, darkStyle: on ? dark?.ref ?? null : next.dark?.ref ?? null }));
 }
 
+/**
+ * MATCH THE SYSTEM with an explicit pair: `lightRef` while the OS is light,
+ * `darkRef` while it is dark. One paint and one write, so choosing a pair
+ * never flashes the wrong half in between.
+ */
+export async function chooseStylePair(lightRef: StyleRef, darkRef: StyleRef): Promise<void> {
+  const s = sync;
+  const entryOf = async (ref: StyleRef): Promise<StyleEntry> => {
+    const known = await docFor(s, ref);
+    const trustCss = s ? trustFor(s, ref, known ?? undefined) : parseStyleRef(ref)?.kind !== 'space';
+    const entry = entryFor(ref, known?.doc, { title: known?.title ?? null, trustCss });
+    if (!entry) throw new Error('That style is not readable any more.');
+    return entry;
+  };
+  const current = await entryOf(lightRef);
+  const dark = await entryOf(darkRef);
+  const base = currentSelection();
+  applySelection({ ...base, current, dark, followOs: true, source: base.source === 'prefs' ? 'prefs' : 'local' });
+  if (!s || !stylePrefsWritable()) return;
+  await writePrefs(s, () => ({ currentStyle: current.ref, darkStyle: dark.ref, followOs: true }));
+}
+
 /** Allow or revoke a space style's custom css for this viewer (§6.8 item 3). */
 export async function setStyleCssTrust(styleId: string, trusted: boolean): Promise<void> {
   const s = sync;

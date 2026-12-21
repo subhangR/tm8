@@ -1,43 +1,27 @@
 /**
- * THE STYLE PICKER — the account menu's Appearance, grown from light/dark into
- * styles (styles spec v8 §9.1). Desktop menu and phone sheet both mount it;
- * the host hands it in as a slot so neither menu learns about the seam.
+ * THE APPEARANCE CONTROLS in the account menu and the phone sheet.
  *
- * WHAT IT OFFERS. Three groups — Mine (personal styles), Space (styles pushed
- * to this space, "v3 · pushed by Sam · 2m ago"), Built-in — each row a USE
- * (writes `identity.stylePrefs.set`; other tabs follow by event) and, for a
- * space style, a PULL into a personal copy. Then Follow OS with its dark
- * style, and the kill switch "Reset to Atelier Light" (§6.8 item 6).
+ * WHAT A VIEWER SEES. Three things, in this order:
  *
- * EDIT, VIEW, NEW, IMPORT (phase 3). A personal row's Edit and a space row's
- * View open the editor (`StyleEditorHost`, mounted by the shell — the menu
- * closing must not close it); Push lives in the editor, next to Save, so a
- * push always sends what the author just looked at. New style… duplicates the
- * built-in the viewer is closest to; Import… reads a `.tm8style.json` or an
- * exported `.css` into a new personal style.
+ *   1. Light, Dark or Match system.
+ *   2. Colour presets as swatches: each built-in pair under a plain name.
+ *      A preset follows the mode above, so "Blue" is Blue Light, Blue Dark, or
+ *      both when matching the system.
+ *   3. "Customize…", which opens the style library (`StyleLibrary`): personal
+ *      and space styles, create, edit, import, export and reset.
  *
- * HOVER PREVIEW (phase 4, §9.1). Resting the mouse on a row for 400 ms paints
- * that style in this tab only (`applyDraft`); leaving the row, closing the
- * picker or choosing reverts it. Built-ins preview from their bundled table;
- * a personal or space style is read once (`styles.get`) and cached while the
- * picker is open. A space style's css previews only where this viewer allowed
- * it. Mouse only: a tap is a choice, not a hover. Never over an editor draft.
+ * The long list used to sit inline here. It moved behind one button because
+ * most visits to this menu are for something else.
  *
- * UPSTREAM BADGE. A pulled personal style whose space style moved on shows
- * "upstream vN available" (`pulledFrom.upstreamVersion` > `pulledFrom.version`).
+ * MATCH SYSTEM always holds one light and one dark style. The old control let
+ * a light style be chosen for the dark half and described it in one sentence
+ * nobody could parse; the pair is now two named slots.
  *
- * COLLAPSED BY DEFAULT. The light/dark toggle above it stays exactly where it
- * was; this is one disclosure row beneath it, so the menu a viewer opens
- * looks the way it did until they ask for more.
+ * This file also keeps the list reads and the hover preview the library uses.
  */
-import type { ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
-  BUILTIN_STYLES,
-  BUILTIN_STYLE_IDS,
-  OFFERED_BUILTIN_STYLES,
-  importStyle,
   parseStyleRef,
   styleDocForBuiltin,
   type ActorSummary,
@@ -48,19 +32,20 @@ import {
 } from '@tm8/contract';
 
 import type { Seam } from '../data/seam';
-import { relTime } from '../kit/time';
-import { applyDraft, getStyleState, hasDraft, subscribeStyle, type StyleEntry } from './style-store';
+import { applyDraft, getStyleState, hasDraft, subscribeStyle } from './style-store';
+import { stylePrefsWritable, subscribeStyleCatalog } from './style-sync';
+import { openStyleLibrary } from './style-library-store';
 import {
-  chooseStyle,
-  knownSpaceDefault,
-  knownStylePrefs,
-  setStyleCssTrust,
-  setStyleFollowOs,
-  stylePrefsWritable,
-  subscribeStyleCatalog,
-} from './style-sync';
-import { openStyleEditor } from './StyleEditorHost';
-import { pickStyleFile, titleFromFileName } from './style-io';
+  STYLE_PRESETS,
+  appearanceModeOf,
+  choosePreset,
+  isMatchingSystem,
+  presetInUse,
+  setAppearanceMode,
+  styleDisplayTitle,
+  type AppearanceMode,
+  type StylePreset,
+} from './style-presets';
 import './style-picker.css';
 
 export type StylePickerSeam = Partial<
@@ -70,30 +55,30 @@ export type StylePickerSeam = Partial<
 export interface StylePickerProps {
   seam: StylePickerSeam | null;
   spaceId: string | null;
-  /** The space's members, to name who pushed a version. */
-  members: readonly ActorSummary[];
+  /** The space's members. The library names who pushed a version; kept so hosts pass one shape. */
+  members?: readonly ActorSummary[];
   /** `menu`: inside the desktop account popover; `sheet`: the phone sheet. */
   variant?: 'menu' | 'sheet';
 }
 
-interface Lists {
+export interface StyleLists {
   mine: PersonalStyleSummary[];
   space: StyleListRow[];
 }
 
-const EMPTY_LISTS: Lists = { mine: [], space: [] };
+const EMPTY_LISTS: StyleLists = { mine: [], space: [] };
 
-function messageOf(error: unknown): string {
+export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function useStyleState() {
+export function useStyleState() {
   return useSyncExternalStore(subscribeStyle, getStyleState, getStyleState);
 }
 
 /** Re-read the lists while open, at most once a second, when a style event lands. */
-function useCatalogLists(seam: StylePickerSeam | null, spaceId: string | null, open: boolean) {
-  const [lists, setLists] = useState<Lists>(EMPTY_LISTS);
+export function useCatalogLists(seam: StylePickerSeam | null, spaceId: string | null, open: boolean) {
+  const [lists, setLists] = useState<StyleLists>(EMPTY_LISTS);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -226,362 +211,139 @@ export function useHoverPreview(seam: StylePickerSeam | null, active: boolean): 
   };
 }
 
-function pusherName(members: readonly ActorSummary[], memberId: string | null): string | null {
-  if (!memberId) return null;
-  const actor = members.find((m) => m.id === memberId);
-  if (!actor) return null;
-  return actor.isAgent ? `${actor.displayName} (agent)` : actor.displayName;
-}
+const MODES: readonly { id: AppearanceMode; label: string; title: string }[] = [
+  { id: 'light', label: 'Light', title: 'Always light' },
+  { id: 'dark', label: 'Dark', title: 'Always dark' },
+  { id: 'system', label: 'Match system', title: 'Light or dark, following this device' },
+];
 
-function entryLabel(entry: StyleEntry): string {
-  return entry.title ?? BUILTIN_STYLES[entry.ref]?.title ?? entry.ref;
-}
-
-interface RowProps {
-  title: string;
-  meta?: string | null;
-  /** A highlighted chip after the meta line (the upstream badge). */
-  badge?: string | null;
-  hover?: ReturnType<HoverPreview['bind']>;
-  inUse: boolean;
-  busy: boolean;
-  onUse: () => void;
-  children?: ReactNode;
-  testId?: string;
-}
-
-function Row({ title, meta, badge, hover, inUse, busy, onUse, children, testId }: RowProps) {
+/** A preset drawn from its own colours: light page on the left, dark on the right. */
+function Swatch({ preset }: { preset: StylePreset }) {
+  const half = (tokens: Record<string, string>) => ({
+    background: tokens['--pn-paper'],
+    borderColor: tokens['--pn-line'],
+  });
   return (
-    <li className="stylepick__item" {...hover}>
-      <button
-        type="button"
-        className="stylepick__use"
-        aria-pressed={inUse}
-        disabled={busy}
-        onClick={onUse}
-        data-testid={testId}
-      >
-        <span className="stylepick__mark" aria-hidden>
-          {inUse ? '●' : '○'}
+    <span className="stylepick__swatch" aria-hidden>
+      {[preset.light.tokens, preset.dark.tokens].map((tokens, i) => (
+        <span key={i} className="stylepick__swatch-half" style={half(tokens as Record<string, string>)}>
+          <span className="stylepick__swatch-dot" style={{ background: tokens['--pn-brand'] }} />
+          <span className="stylepick__swatch-line" style={{ background: tokens['--pn-ink'] }} />
         </span>
-        <span className="stylepick__text">
-          <span className="stylepick__title">{title}</span>
-          {meta ? <span className="stylepick__meta">{meta}</span> : null}
-          {badge ? (
-            <span className="stylepick__badge" data-testid="style-upstream-badge">
-              {badge}
-            </span>
-          ) : null}
-        </span>
-      </button>
-      {children}
-    </li>
+      ))}
+    </span>
   );
 }
 
-export function StylePicker({ seam, spaceId, members, variant = 'menu' }: StylePickerProps) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+export function StylePicker({ variant = 'menu' }: StylePickerProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const style = useStyleState();
-  const { lists, error: listError, reload } = useCatalogLists(seam, spaceId, open);
 
-  const run = useCallback(async (key: string, action: () => Promise<unknown>) => {
-    setBusy(key);
-    setActionError(null);
+  const run = useCallback(async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
     try {
       await action();
     } catch (e) {
-      setActionError(messageOf(e));
+      setError(messageOf(e));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }, []);
 
-  const preview = useHoverPreview(seam, open);
-  const revertPreview = preview.revert;
-  const use = useCallback(
-    (ref: StyleRef) => {
-      revertPreview();
-      return run(ref, () => chooseStyle(ref));
-    },
-    [run, revertPreview],
-  );
-
-  const prefs = knownStylePrefs();
-  const trusted = useMemo(() => new Set(prefs?.trustedCss ?? []), [prefs]);
-  const now = Date.now();
-  const current = style.current;
-  const inUse = (ref: string) => current.ref === ref;
-  const spaceDefault = knownSpaceDefault();
-  const listed = new Set<string>([...lists.mine.map((m) => m.ref), ...lists.space.map((s) => s.ref)]);
-  const currentKind = parseStyleRef(current.ref)?.kind;
-  const currentOrphan = currentKind !== 'builtin' && open && !listed.has(current.ref);
-
-  /* Candidates for the follow-OS dark half: anything this picker can name. */
-  const darkOptions: { ref: string; title: string }[] = [
-    ...OFFERED_BUILTIN_STYLES.map((b) => ({ ref: b.id as string, title: b.title })),
-    ...lists.mine.map((m) => ({ ref: m.ref, title: m.title })),
-    ...lists.space.map((s) => ({ ref: s.ref, title: s.title })),
-  ];
-  const darkRef = style.dark?.ref ?? BUILTIN_STYLE_IDS.dark;
-  if (!darkOptions.some((o) => o.ref === darkRef) && style.dark) {
-    darkOptions.push({ ref: darkRef, title: entryLabel(style.dark) });
-  }
-
-  const statusNote =
-    current.status === 'removed'
-      ? 'removed from the space — showing your saved copy'
-      : current.status === 'detached'
-        ? 'no longer readable — showing your saved copy'
-        : null;
+  const mode = appearanceModeOf(style);
+  const system = isMatchingSystem(style);
+  const usingPreset = STYLE_PRESETS.some((p) => presetInUse(p, style));
+  const currentTitle = styleDisplayTitle(style.current.ref, style.current.title);
+  const darkTitle = style.dark ? styleDisplayTitle(style.dark.ref, style.dark.title) : null;
 
   return (
     <div className={`stylepick stylepick--${variant}`} data-testid="style-picker">
+      <div className="stylepick__modes" role="group" aria-label="Theme">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            className="stylepick__mode"
+            aria-pressed={mode === m.id}
+            disabled={busy}
+            title={m.title}
+            onClick={() => {
+              if (mode !== m.id) void run(() => setAppearanceMode(m.id, style));
+            }}
+            data-testid={`style-mode-${m.id}`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="stylepick__presets" role="radiogroup" aria-label="Colours">
+        {STYLE_PRESETS.map((p) => {
+          const on = presetInUse(p, style);
+          return (
+            <button
+              key={p.id}
+              type="button"
+              role="radio"
+              className="stylepick__preset"
+              aria-checked={on}
+              disabled={busy}
+              title={p.hint || undefined}
+              onClick={() => {
+                if (!on) void run(() => choosePreset(p, style));
+              }}
+              data-testid={`style-preset-${p.id}`}
+            >
+              <Swatch preset={p} />
+              <span className="stylepick__preset-name">{p.name}</span>
+            </button>
+          );
+        })}
+        {usingPreset ? null : (
+          /* A custom style is in use: it gets a seat so the row never shows
+             nothing selected. It draws with the painted style's own tokens. */
+          <button
+            type="button"
+            role="radio"
+            className="stylepick__preset"
+            aria-checked
+            title="Open your styles"
+            onClick={() => openStyleLibrary()}
+            data-testid="style-preset-custom"
+          >
+            <span className="stylepick__swatch stylepick__swatch--live" aria-hidden>
+              <span className="stylepick__swatch-half">
+                <span className="stylepick__swatch-dot" />
+                <span className="stylepick__swatch-line" />
+              </span>
+            </span>
+            <span className="stylepick__preset-name">{system ? 'Custom' : currentTitle}</span>
+          </button>
+        )}
+      </div>
+
+      {system ? (
+        <p className="stylepick__note" data-testid="style-pair-note">
+          Light: {currentTitle}. Dark: {darkTitle}.
+        </p>
+      ) : null}
+      {error ? (
+        <p className="stylepick__error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {!stylePrefsWritable() ? <p className="stylepick__note">Saved on this device only.</p> : null}
+
       <button
         type="button"
-        className="stylepick__toggle"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        data-testid="style-picker-toggle"
+        className="stylepick__customize"
+        onClick={() => openStyleLibrary()}
+        data-testid="style-customize"
       >
-        <span className="stylepick__caret" aria-hidden>
-          {open ? '▾' : '▸'}
-        </span>
-        Styles
-        <span className="stylepick__spacer" />
-        <span className="stylepick__current">{entryLabel(current)}</span>
+        Customize…
       </button>
-
-      {open ? (
-        /* Any press in the panel ends a hover preview first, so an action
-           (Edit opening a draft, Pull, Use) never runs under a preview. */
-        <div className="stylepick__panel" onPointerDownCapture={revertPreview}>
-          {actionError || listError ? (
-            <p className="stylepick__error" role="alert">
-              {actionError ?? listError}
-            </p>
-          ) : null}
-          {!stylePrefsWritable() ? (
-            <p className="stylepick__note">This server does not store styles yet — choices stay on this device.</p>
-          ) : null}
-
-          {currentOrphan ? (
-            <section className="stylepick__group" aria-label="current style">
-              <ul className="stylepick__list">
-                <Row title={entryLabel(current)} meta={statusNote} inUse busy={busy !== null} onUse={() => {}} />
-              </ul>
-            </section>
-          ) : null}
-
-          {lists.mine.length > 0 ? (
-            <section className="stylepick__group" aria-label="my styles">
-              <h4 className="stylepick__head">Mine</h4>
-              <ul className="stylepick__list">
-                {lists.mine.map((m) => {
-                  const bits = [`edited ${relTime(m.updatedAt, now)}`];
-                  if (m.publishedAs) bits.push(m.publishedVersion ? `pushed as v${m.publishedVersion}` : 'pushed to a space');
-                  const upstream =
-                    m.pulledFrom?.upstreamVersion && m.pulledFrom.upstreamVersion > m.pulledFrom.version
-                      ? `upstream v${m.pulledFrom.upstreamVersion} available`
-                      : null;
-                  if (inUse(m.ref) && statusNote) bits.push(statusNote);
-                  return (
-                    <Row
-                      key={m.id}
-                      title={m.title}
-                      meta={bits.join(' · ')}
-                      badge={upstream}
-                      hover={preview.bind(m.ref as StyleRef, true)}
-                      inUse={inUse(m.ref)}
-                      busy={busy !== null}
-                      onUse={() => void use(m.ref as StyleRef)}
-                    >
-                      <span className="stylepick__actions">
-                        <button
-                          type="button"
-                          className="stylepick__action"
-                          disabled={busy !== null}
-                          onClick={() => openStyleEditor({ kind: 'personal', id: m.id })}
-                          data-testid={`style-edit-${m.id}`}
-                        >
-                          Edit
-                        </button>
-                      </span>
-                    </Row>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
-
-          {lists.space.length > 0 ? (
-            <section className="stylepick__group" aria-label="space styles">
-              <h4 className="stylepick__head">Space</h4>
-              <ul className="stylepick__list">
-                {lists.space.map((s) => {
-                  const who = pusherName(members, s.pushedBy);
-                  const bits = [`v${s.version}`];
-                  if (who) bits.push(`pushed by ${who}`);
-                  if (s.pushedAt) bits.push(relTime(s.pushedAt, now));
-                  if (s.isDefault || spaceDefault?.defaultStyle === s.ref) bits.push('space default');
-                  const cssBlocked = s.hasCss && !trusted.has(s.id);
-                  if (s.hasCss) bits.push(cssBlocked ? 'contains custom CSS' : 'custom CSS allowed');
-                  return (
-                    <Row
-                      key={s.id}
-                      title={s.title}
-                      meta={bits.join(' · ')}
-                      hover={preview.bind(s.ref as StyleRef, !cssBlocked)}
-                      inUse={inUse(s.ref)}
-                      busy={busy !== null}
-                      onUse={() => void use(s.ref as StyleRef)}
-                      testId={`style-row-${s.id}`}
-                    >
-                      <span className="stylepick__actions">
-                        <button
-                          type="button"
-                          className="stylepick__action"
-                          disabled={busy !== null}
-                          title="Variables, custom CSS and versions (read-only)"
-                          onClick={() => openStyleEditor({ kind: 'space', id: s.id })}
-                        >
-                          View
-                        </button>
-                        {s.hasCss && stylePrefsWritable() ? (
-                          <button
-                            type="button"
-                            className="stylepick__action"
-                            disabled={busy !== null}
-                            title={cssBlocked ? 'Run this style’s custom CSS for you' : 'Stop running its custom CSS'}
-                            onClick={() =>
-                              void run(`trust:${s.id}`, () => setStyleCssTrust(s.id, cssBlocked))
-                            }
-                          >
-                            {cssBlocked ? 'Allow' : 'Revoke'}
-                          </button>
-                        ) : null}
-                        {seam?.pullStyle ? (
-                          <button
-                            type="button"
-                            className="stylepick__action"
-                            disabled={busy !== null}
-                            title="Copy into a personal style you can edit"
-                            onClick={() =>
-                              void run(`pull:${s.id}`, async () => {
-                                await seam.pullStyle!(s.ref);
-                                reload();
-                              })
-                            }
-                          >
-                            Pull
-                          </button>
-                        ) : null}
-                      </span>
-                    </Row>
-                  );
-                })}
-              </ul>
-            </section>
-          ) : null}
-
-          <section className="stylepick__group" aria-label="built-in styles">
-            <h4 className="stylepick__head">Built-in</h4>
-            <ul className="stylepick__list">
-              {OFFERED_BUILTIN_STYLES.map((b) => (
-                <Row
-                  key={b.id}
-                  title={b.title}
-                  hover={preview.bind(b.id, false)}
-                  inUse={inUse(b.id)}
-                  busy={busy !== null}
-                  onUse={() => void use(b.id)}
-                />
-              ))}
-            </ul>
-          </section>
-
-          <section className="stylepick__group stylepick__group--foot" aria-label="follow the OS">
-            <label className="stylepick__follow">
-              <input
-                type="checkbox"
-                checked={style.followOs && !!style.dark}
-                disabled={busy !== null}
-                onChange={(e) => void run('follow', () => setStyleFollowOs(e.target.checked))}
-              />
-              Follow OS: use
-              <select
-                className="stylepick__select"
-                value={darkRef}
-                disabled={busy !== null}
-                aria-label="style when the OS is dark"
-                onChange={(e) => void run('follow', () => setStyleFollowOs(true, e.target.value as StyleRef))}
-              >
-                {darkOptions.map((o) => (
-                  <option key={o.ref} value={o.ref}>
-                    {o.title}
-                  </option>
-                ))}
-              </select>
-              when dark
-            </label>
-            {seam?.createPersonalStyle ? (
-              <span className="stylepick__create">
-                <button
-                  type="button"
-                  className="stylepick__action"
-                  disabled={busy !== null}
-                  title="A personal copy of the built-in closest to what you see now"
-                  onClick={() =>
-                    void run('new', async () => {
-                      const from = style.active.darkish ? BUILTIN_STYLE_IDS.dark : BUILTIN_STYLE_IDS.light;
-                      const res = await seam.createPersonalStyle!({ from, title: 'New style' });
-                      reload();
-                      openStyleEditor({ kind: 'personal', id: res.style.id }, res.warnings);
-                    })
-                  }
-                  data-testid="style-new"
-                >
-                  New style…
-                </button>
-                <button
-                  type="button"
-                  className="stylepick__action"
-                  disabled={busy !== null}
-                  title="A .tm8style.json or an exported .css file"
-                  onClick={() =>
-                    void run('import', async () => {
-                      const file = await pickStyleFile();
-                      if (!file) return;
-                      const imported = importStyle(file.text);
-                      const res = await seam.createPersonalStyle!({
-                        title: titleFromFileName(file.name),
-                        foundation: imported.doc.foundation,
-                        vars: imported.doc.vars,
-                        css: imported.doc.css,
-                      });
-                      reload();
-                      openStyleEditor({ kind: 'personal', id: res.style.id }, [...imported.warnings, ...res.warnings]);
-                    })
-                  }
-                  data-testid="style-import"
-                >
-                  Import…
-                </button>
-              </span>
-            ) : null}
-            <button
-              type="button"
-              className="stylepick__reset"
-              disabled={busy !== null}
-              onClick={() => void use(BUILTIN_STYLE_IDS.light)}
-              data-testid="style-reset"
-            >
-              Reset to {BUILTIN_STYLES[BUILTIN_STYLE_IDS.light]?.title ?? 'ChatGPT Light'}
-            </button>
-          </section>
-        </div>
-      ) : null}
     </div>
   );
 }

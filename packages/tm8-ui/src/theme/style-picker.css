@@ -1,55 +1,13 @@
-/* THE STYLE PICKER (styles spec v8 §9.1) — one disclosure row under the
-   account menu's light/dark toggle, and the same markup in the phone sheet.
+/* THE APPEARANCE CONTROLS (styles spec v8 §9.1): the compact picker in the
+   account menu and phone sheet (mode, colour presets, Customize), and the
+   list rows the style library dialog draws.
    Tokens only: every colour, size and radius here is a --pn-* variable, so a
-   style restyles its own picker like everything else. */
+   style restyles its own picker like everything else. The one exception is a
+   preset swatch, which shows that preset's own colours inline. */
 .cv2-root .stylepick {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-.cv2-root .stylepick__toggle {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 6px 12px;
-  font-family: var(--pn-ui);
-  font-size: var(--pn-fs-sm);
-  color: var(--pn-ink-2);
-  text-align: left;
-  cursor: pointer;
-}
-.cv2-root .stylepick__toggle:hover {
-  background: var(--pn-hover);
-}
-.cv2-root .stylepick__caret {
-  width: 15px;
-  flex: none;
-  text-align: center;
-  color: var(--pn-ink-3);
-}
-.cv2-root .stylepick__spacer {
-  flex: 1;
-}
-.cv2-root .stylepick__current {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--pn-ink-3);
-  font-size: var(--pn-fs-label);
-}
-.cv2-root .stylepick__panel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0 0 4px;
-  max-height: 360px;
-  overflow-y: auto;
 }
 .cv2-root .stylepick__group {
   display: flex;
@@ -172,7 +130,8 @@
   color: var(--pn-ink-2);
 }
 .cv2-root .stylepick__select {
-  max-width: 140px;
+  max-width: 100%;
+  padding: 3px 6px;
   font-family: var(--pn-ui);
   font-size: var(--pn-fs-label);
   color: var(--pn-ink);
@@ -191,14 +150,225 @@
 .cv2-root .stylepick__error {
   color: var(--pn-wait);
 }
-/* The phone sheet: bigger touch targets, no menu indent. */
-.cv2-root .stylepick--sheet .stylepick__toggle,
-.cv2-root .stylepick--sheet .stylepick__use {
-  padding-top: 10px;
-  padding-bottom: 10px;
-}
 .cv2-root .stylepick__create {
   display: flex;
   gap: 4px;
   padding: 4px 12px 0;
+}
+
+/* ── the compact picker ─────────────────────────────────────────────────── */
+.cv2-root .stylepick--menu,
+.cv2-root .stylepick--sheet {
+  gap: 10px;
+  padding: 2px 12px 8px;
+}
+.cv2-root .stylepick--sheet {
+  padding: 0;
+}
+.cv2-root .stylepick__modes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-active);
+}
+.cv2-root .stylepick__mode {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 5px 6px;
+  border-radius: calc(var(--pn-r-sm) - 2px);
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-label);
+  color: var(--pn-ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cv2-root .stylepick__mode:hover {
+  color: var(--pn-ink);
+}
+.cv2-root .stylepick__mode[aria-pressed='true'] {
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font-weight: 600;
+  box-shadow: var(--pn-sh-sm);
+}
+.cv2-root .stylepick__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cv2-root .stylepick__preset {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 84px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--pn-r-sm);
+  background: transparent;
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-label);
+  color: var(--pn-ink-2);
+  text-align: center;
+  cursor: pointer;
+}
+.cv2-root .stylepick__preset:hover {
+  background: var(--pn-hover);
+}
+.cv2-root .stylepick__preset[aria-checked='true'] {
+  border-color: var(--pn-brand);
+  background: var(--pn-brand-soft);
+  color: var(--pn-ink);
+  font-weight: 600;
+}
+.cv2-root .stylepick__preset-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv2-root .stylepick__swatch {
+  display: flex;
+  height: 36px;
+  border-radius: calc(var(--pn-r-sm) - 2px);
+  overflow: hidden;
+  box-shadow: 0 0 0 1px var(--pn-line-2);
+}
+.cv2-root .stylepick__swatch-half {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 7px;
+}
+.cv2-root .stylepick__swatch-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.cv2-root .stylepick__swatch-line {
+  width: 100%;
+  height: 3px;
+  border-radius: 2px;
+  opacity: 0.55;
+}
+/* The style in use, drawn from the page's own tokens. */
+.cv2-root .stylepick__swatch--live .stylepick__swatch-half {
+  background: var(--pn-paper);
+}
+.cv2-root .stylepick__swatch--live .stylepick__swatch-dot {
+  background: var(--pn-brand);
+}
+.cv2-root .stylepick__swatch--live .stylepick__swatch-line {
+  background: var(--pn-ink);
+}
+.cv2-root .stylepick--menu .stylepick__note,
+.cv2-root .stylepick--menu .stylepick__error,
+.cv2-root .stylepick--sheet .stylepick__note,
+.cv2-root .stylepick--sheet .stylepick__error {
+  padding: 0;
+  font-size: var(--pn-fs-micro);
+}
+.cv2-root .stylepick__customize {
+  appearance: none;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-card);
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-label);
+  color: var(--pn-ink-2);
+  cursor: pointer;
+}
+.cv2-root .stylepick__customize:hover {
+  background: var(--pn-hover);
+  color: var(--pn-ink);
+}
+.cv2-root .stylepick__mode:focus-visible,
+.cv2-root .stylepick__preset:focus-visible,
+.cv2-root .stylepick__customize:focus-visible,
+.cv2-root .stylepick__use:focus-visible,
+.cv2-root .stylepick__action:focus-visible,
+.cv2-root .stylepick__select:focus-visible {
+  outline: 2px solid var(--pn-brand);
+  outline-offset: 1px;
+}
+.cv2-root .stylepick__mode:disabled,
+.cv2-root .stylepick__preset:disabled {
+  cursor: progress;
+}
+/* The phone sheet: full-size touch targets. */
+.cv2-root .stylepick--sheet .stylepick__mode,
+.cv2-root .stylepick--sheet .stylepick__customize {
+  min-height: 40px;
+  font-size: var(--pn-fs-sm);
+}
+.cv2-root .stylepick--sheet .stylepick__preset {
+  width: 96px;
+  font-size: var(--pn-fs-sm);
+}
+
+/* ── the style library dialog ───────────────────────────────────────────── */
+.cv2-root .stylelib {
+  width: min(520px, calc(100vw - 24px));
+}
+.cv2-root .stylepick--library {
+  gap: 8px;
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0 calc(-1 * var(--pn-space-2));
+}
+.cv2-root .stylepick--library .stylepick__head {
+  padding-left: 12px;
+}
+.cv2-root .stylepick--library .stylepick__use {
+  padding-top: 7px;
+  padding-bottom: 7px;
+  border-radius: var(--pn-r-sm);
+}
+.cv2-root .stylepick--library .stylepick__item {
+  border-radius: var(--pn-r-sm);
+}
+.cv2-root .stylepick--library .stylepick__meta,
+.cv2-root .stylepick--library .stylepick__action {
+  font-size: var(--pn-fs-micro);
+}
+.cv2-root .stylepick--library .stylepick__action {
+  padding: 3px 8px;
+}
+.cv2-root .stylepick--library .stylepick__error,
+.cv2-root .stylepick--library .stylepick__note {
+  padding-left: 12px;
+  font-size: var(--pn-fs-label);
+}
+.cv2-root .stylepick__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 4px 12px;
+}
+.cv2-root .stylepick__slot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-label);
+  color: var(--pn-ink-2);
+}
+.cv2-root .stylelib__foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pn-space-2);
+  padding-top: var(--pn-space-2);
+  border-top: 1px solid var(--pn-line);
+}
+.cv2-root .stylelib__spacer {
+  flex: 1;
 }

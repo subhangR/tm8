@@ -56,6 +56,7 @@ import { applyDraft, getStyleState, subscribeStyle } from './style-store';
 import { chooseStyle, knownStylePrefs, setStyleCssTrust, setStyleFollowOs, stylePrefsWritable } from './style-sync';
 import { ANSI_KEY, AnsiGrid, ContrastStrip, VarWidget, XtermSample, type SetVar } from './style-widgets';
 import { downloadStyle } from './style-io';
+import { builtinDisplayTitle } from './style-presets';
 import './style-editor.css';
 
 export type StyleEditorSeam = Partial<
@@ -591,7 +592,7 @@ function PersonalEditor({
           >
             {Object.values(BUILTIN_STYLES).map((b) => (
               <option key={b.id} value={b.id}>
-                {b.title}
+                {builtinDisplayTitle(b.id) ?? b.title}
               </option>
             ))}
           </select>
@@ -1112,7 +1113,7 @@ function DarkPairToggle({
       className="styleed__btn"
       aria-pressed={paired}
       disabled={disabled}
-      title={paired ? 'Stop following the OS' : 'Paint this style whenever the OS is in dark mode'}
+      title={paired ? 'Stop matching the system' : 'Use this style whenever this device is in dark mode'}
       onClick={() => onToggle(!paired)}
       data-testid="style-dark-pair"
     >

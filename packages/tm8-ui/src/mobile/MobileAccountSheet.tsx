@@ -120,7 +120,10 @@ export function MobileAccountSheet(props: MobileAccountSheetProps) {
           <h3 className="macct__grouphead" id="macct-appearance">
             Appearance
           </h3>
-          <div className="macct__seg" role="group" aria-label="appearance">
+          {/* The hosted picker owns Light / Dark / Match system and the
+              colour presets. Without one, the plain switch. */}
+          {props.stylePicker ?? (
+          <div className="macct__seg" role="group" aria-label="Appearance">
             {(['light', 'dark'] as const).map((t) => (
               <button
                 key={t}
@@ -129,11 +132,11 @@ export function MobileAccountSheet(props: MobileAccountSheetProps) {
                 aria-pressed={theme === t}
                 onClick={() => onThemeChange(t)}
               >
-                {t}
+                {t === 'light' ? 'Light' : 'Dark'}
               </button>
             ))}
           </div>
-          {props.stylePicker ?? null}
+          )}
         </section>
         ) : null}
 
@@ -190,13 +193,9 @@ export function MobileAccountSheet(props: MobileAccountSheetProps) {
               }}
             >
               <span className="macct__rowlabel">Sign out</span>
-              {/* The honest scope line, carried over verbatim from the desktop
-                  menu: `auth.logout` revokes THIS session on the server, and
-                  nothing else — not the account, not the entities, not the
-                  running agents. */}
-              <span className="macct__rownote">
-                revokes this session on the server — agents keep running
-              </span>
+              {/* The scope line, the desktop menu's own sentence: `auth.logout`
+                  revokes THIS session on the server and nothing else. */}
+              <span className="macct__rownote">Ends this session. Your agents keep running.</span>
             </button>
           </section>
         ) : null}
