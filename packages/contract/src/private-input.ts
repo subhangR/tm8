@@ -57,6 +57,10 @@ const FIELD_LABEL = new RegExp(`^\\s*(?:[-*•–—]\\s*|\\d+[.)]\\s*)?(?:your\
 const ASK = /\b(?:send|share|type|paste|provide|enter|reply with|tell me|give me|what is|what[’']?s|need (?:your|the)|submit|upload|attach|forward|fill in)\b/i;
 // A negated ask is a safety note, and it disclaims the rest of its own clause.
 const SAFETY = /\b(?:do\s+not|don[’'`]?t|dont|never|must\s+not|cannot|can[’']?t|won[’']?t|no\s+need\s+to|avoid|refrain\s+from)\s+(?:send|share|type|paste|provide|enter|reply|tell|give|collect|request|accept|upload|attach|forward|post|write|put)\b.*$/i;
+// "Enter the code in the app" tells the person where to type it, which is the safe place. Only an
+// ask that keeps the value in this chat is a chat ask.
+const ELSEWHERE = /\b(?:in|into|on|at|via|through)\s+(?:the\s+|your\s+|their\s+|our\s+)?(?:\w+\s+)?(?:app|application|phone|device|website|site|page|form|browser|portal|screen|link|bank|whatsapp)\b/i;
+const IN_CHAT = /\b(?:here|in\s+(?:this|the)\s+chat|to\s+me|below|in\s+(?:a\s+)?(?:reply|message))\b/i;
 const LIST_ITEM = /^\s*(?:[-*•–—]|\(?\d+[.)]|[a-z][.)])\s+/i;
 /** Sentences, list items and lines — a request only reaches a field in its own clause. */
 function clauses(text: string): string[] {
@@ -67,11 +71,33 @@ export function requestsPrivateChatInput(text: string): boolean {
   let listing = false; // a trailing-colon ask ("please send:") carries into the list items under it
   for (const clause of clauses(text)) {
     const positive = clause.replace(SAFETY, ' ');
-    const asks = ASK.test(positive);
+    const asks = ASK.test(positive) && !(ELSEWHERE.test(positive) && !IN_CHAT.test(positive));
     const item = LIST_ITEM.test(clause);
     if (!item) listing = asks && /:\s*$/.test(clause);
     if (!PRIVATE_FIELD.test(positive)) continue;
     if (asks || (item && listing) || FIELD_LABEL.test(positive)) return true;
   }
   return false;
+}
+
+const SHOWN_CODE = /(\b(?:passport(?:\s*(?:number|no\.?))?|(?:national\s+)?id\s*(?:number|no\.?)|aadhaar|aadhar|pan|card(?:\s*number)?|cvv|cvc|otp|verification\s*code|pin)\s*(?:is|:|=)\s*)(\S*\d[^\s,;.]*)/gi;
+const SHOWN_PASSWORD = /(\b(?:password|passcode)\s*[:=]\s*)([^\s,;]+)/gi;
+const LONG_NUMBER = /\b\d(?:[ -]?\d){12,18}\b/g;
+function luhn(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) { d *= 2; if (d > 9) d -= 9; }
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+/**
+ * An agent reply with a private value in it: the value is hidden and the rest is still sent. Only
+ * values count, never words: a labelled code or password, or a number that passes the card check.
+ * Ids, timestamps, phone numbers and prose about codes ("the code is sent to your phone") pass.
+ */
+export function hidePrivateValues(text: string): string {
+  return text.replace(SHOWN_CODE, '$1[hidden]').replace(SHOWN_PASSWORD, '$1[hidden]')
+    .replace(LONG_NUMBER, run => luhn(run.replace(/\D/g, '')) ? '[hidden]' : run);
 }

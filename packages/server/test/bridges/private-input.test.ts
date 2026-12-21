@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InboundFrame, ServerFrame } from '@tm8/contract';
-import { guardPrivateInbound, guardPrivateOutbound, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '../../src/bridges/private-input.js';
+import { guardPrivateInbound, guardPrivateOutbound, hidePrivateValues, privateChatValue, requestsPrivateChatInput, PRIVATE_INPUT_NOTICE, PRIVATE_INPUT_HIDDEN } from '../../src/bridges/private-input.js';
 import { createBridgeAsks, validateOpenAsk } from '../../src/bridges/asks/service.js';
 import type { Db, Querier } from '../../src/db/types.js';
 /** Verbatim agent reply from prod message 01a25292-8c97-7ad0-a5ce-118372189301 (2026-12-07T22:14Z). */
@@ -78,6 +78,29 @@ describe('private details never use chat capture', () => {
   it('leaves travel and show dates intact but still treats bare digit codes as private', () => {
     for (const text of ['2027-01-20', '2027-1-5', '20-01-2027', '5-1-2027']) expect(privateChatValue(text)).toBe(false);
     for (const text of ['654321', '20270120', '1234-5678', '2027-13-01', '2027-01-40', '3000-01-01', '12-34-56']) expect(privateChatValue(text)).toBe(true);
+  });
+  const send = (text: string): ServerFrame => ({ type: 'send', outboxId: 'o', connectionId: 'c', conversationId: 'g', text });
+  for (const reply of [
+    'Deployed. Run 50681427324 passed at 1734700000000, session 01a294ed-bea2-77da-9197-24449ac71076.',
+    'Call me on +91 94903 89521 or +971 50 123 4567 if it fails.',
+    'Your order 2026122013164602 ships tomorrow; tracking 4400 1234 5678 90.',
+    'The verification code is sent to your phone. Enter it in the WhatsApp app to link the device.',
+    'Password is required on the login page, so I stopped there.',
+    'Open WhatsApp, tap Linked devices, then type the code shown on your phone.',
+    'Please enter your OTP on the bank page when it asks.',
+    'The card is for foreign passport holders; bring 2 copies.',
+  ]) it(`delivers an ordinary reply unchanged: ${reply.slice(0, 44)}`, () => {
+    expect(guardPrivateOutbound(send(reply))).toEqual(send(reply));
+  });
+  it('hides only a private value inside a reply and still delivers the rest', () => {
+    expect(guardPrivateOutbound(send('Booked. Use OTP: 482913 at the desk, card 4111 1111 1111 1111.'))).toEqual(
+      send('Booked. Use OTP: [hidden] at the desk, card [hidden].'));
+    expect(hidePrivateValues('login password: hunter22, then reply')).toBe('login password: [hidden], then reply');
+    expect(hidePrivateValues('pin is 4821.')).toBe('pin is [hidden].');
+  });
+  it('still replaces a reply that asks for the value in this chat', () => {
+    for (const ask of ['Please enter your OTP here.', 'Type the verification code in this chat.', 'Send me the verification code from the app.'])
+      expect(guardPrivateOutbound(send(ask))).toEqual(send(PRIVATE_INPUT_NOTICE));
   });
   it('retires a legacy open ask without invoking the one-time sink', async () => {
     let puts=0; const rpc:string[]=[];
