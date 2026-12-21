@@ -38,9 +38,36 @@ export function serverLogo(definition: { catalogId?: string } | undefined): stri
   return definition?.catalogId?.replace(/\./g, '-');
 }
 
+/** How many soft tints a monogram tile can take. The stylesheet has one rule per number. */
+const TINTS = 4;
+
+/**
+ * A stable tint for a name, so the same app is the same colour on every visit
+ * and two apps side by side rarely match. It only ever picks one of `TINTS`
+ * class-free numbers: the name itself never reaches a style or a class.
+ */
+export function monogramTint(title: string): number {
+  let sum = 0;
+  for (const char of title.trim().toLowerCase()) sum = (sum * 31 + char.charCodeAt(0)) % 9973;
+  return sum % TINTS;
+}
+
+/** The first letter or digit of a name, capitalised. A name with neither draws the generic mark. */
+export function monogram(title: string): string {
+  const first = /[\p{L}\p{N}]/u.exec(title)?.[0];
+  return first ? first.toUpperCase() : GENERIC_GLYPH;
+}
+
+/**
+ * An app's mark, best first: the reviewed brand asset, the catalog's own
+ * glyph, and for everything else the app's initial on a soft tinted tile.
+ */
 export function ConnectorLogo({ logo, title }: { logo?: string; title: string }) {
   const asset = BRAND_ASSETS.get(logo ?? '');
-  return <span className="mcp-logo" aria-hidden="true" data-logo={logo ?? 'generic'} data-brand={asset ? 'official' : undefined} title={title}>
-    {asset ? <img src={`/connector-logos/${asset}`} alt="" draggable={false} /> : connectorGlyph(logo)}
+  const glyph = connectorGlyph(logo);
+  const lettered = !asset && glyph === GENERIC_GLYPH;
+  return <span className="mcp-logo" aria-hidden="true" data-logo={logo ?? 'generic'} data-brand={asset ? 'official' : undefined}
+    data-tint={lettered ? monogramTint(title) : undefined} title={title}>
+    {asset ? <img src={`/connector-logos/${asset}`} alt="" draggable={false} /> : lettered ? monogram(title) : glyph}
   </span>;
 }

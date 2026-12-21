@@ -34,8 +34,19 @@ export function testFailure(reason: string): string {
  * cannot leave through this function.
  */
 export interface ConnectFailure {
-  /** Authored copy for whoever clicked Connect. */
+  /** Three or four authored words that name what happened. `failureTitle` supplies one when it is absent. */
+  title?: string;
+  /**
+   * How loud the alert is. `info` is something the person did themselves (they
+   * cancelled), `setup` is waiting on an administrator, and `error` is the rest.
+   */
+  tone?: 'info' | 'setup' | 'error';
+  /** Authored copy for whoever clicked Connect. One sentence. */
   message: string;
+  /** What an administrator does about it, in order. Shown to a Space admin only. */
+  steps?: string[];
+  /** Every server variable the steps name, each offered with a copy button. KEYS, never values. */
+  copyables?: string[];
   /** A second authored line, shown only to a Space admin: what THEY can do. */
   adminHint?: string;
   /**
@@ -109,8 +120,8 @@ function classify(error: unknown, context: { name: string; admin: boolean }): Co
   const base = admin && KNOWN.test(raw) ? { cause: raw } : {};
   /** What a member is told about anything only an administrator can finish. */
   const adminSetup = (hint: string, copyable?: string): ConnectFailure => admin
-    ? { ...base, message: hint, retry: false, settings: true, ...(copyable ? { copyable } : {}) }
-    : { ...base, message: `An administrator needs to finish setting up ${name}.`, retry: false };
+    ? { ...base, title: 'Setup needed', tone: 'setup', message: hint, retry: false, settings: true, ...(copyable ? { copyable } : {}) }
+    : { ...base, title: 'Setup needed', tone: 'setup', message: `${name} needs a one-time setup by your server admin. Ask them to finish it, then connect.`, retry: false };
 
   if (/^OAuth client setup required:/.test(raw)) {
     return adminSetup(`${name} needs this tm8 server’s own OAuth client configured before sign-in can start.`);
@@ -118,29 +129,29 @@ function classify(error: unknown, context: { name: string; admin: boolean }): Co
   // An admin changed the connector mid-flow. The state was already spent, so
   // the only way forward is a fresh Connect.
   if (/^MCP connector changed/.test(raw) || code === 'conflict') {
-    return { ...base, message: 'An administrator changed this connector while you were signing in. Try again.', retry: true };
+    return { ...base, title: 'This app just changed', message: 'An administrator changed this connector while you were signing in. Try again.', retry: true };
   }
   if (/^MCP connector is not approved/.test(raw)) {
-    return { ...base, message: `${name} is waiting for an administrator's approval.`, retry: false, ...(admin ? { adminHint: 'Approve it on the Space admin tab, then connect.' } : {}) };
+    return { ...base, title: 'Waiting for approval', tone: 'setup', message: `${name} is waiting for an administrator's approval.`, retry: false, ...(admin ? { adminHint: 'Approve it on the Space admin tab, then connect.' } : {}) };
   }
   if (/^OAuth state invalid or expired/.test(raw)) {
-    return { ...base, message: 'That sign-in link expired. Try again.', retry: true };
+    return { ...base, title: 'Sign-in timed out', message: 'That sign-in link expired. Try again.', retry: true };
   }
   if (/^OAuth authorization denied/.test(raw)) {
     // `access_denied` is the account holder declining the consent screen; any
     // other denial is the provider refusing for a reason it did not name.
     return /access_denied/.test(raw)
-      ? { ...base, message: `You cancelled the ${name} sign-in.`, retry: true }
-      : { ...base, message: `${name} refused the sign-in without returning an authorization code.`, retry: true, ...(admin ? { settings: true } : {}) };
+      ? { ...base, title: 'Sign-in cancelled', tone: 'info', message: `You cancelled the ${name} sign-in. Nothing was connected.`, retry: true }
+      : { ...base, title: 'Sign-in was refused', message: `${name} refused the sign-in. Try again.`, retry: true, ...(admin ? { settings: true } : {}) };
   }
   if (/^OAuth (token exchange failed|token response invalid)/.test(raw)) {
-    return { ...base, message: `${name} didn't return a usable token. Try again, or ask an administrator to check the app setup.`, retry: true, ...(admin ? { settings: true } : {}) };
+    return { ...base, title: 'Sign-in did not finish', message: `${name} did not complete the sign-in. Try again, or ask an administrator to check the app setup.`, retry: true, ...(admin ? { settings: true } : {}) };
   }
   // DCR 403 (Figma): the provider admits only clients it has approved. This is
   // the §10.0 `provider_blocked` row, and the only producer of it.
   if (/^OAuth client registration rejected by provider/.test(raw)) {
     return {
-      ...base, status: 'provider_blocked', retry: false, settings: true,
+      ...base, status: 'provider_blocked', title: 'Not available yet', tone: 'setup', retry: false, settings: true,
       message: `${name} hasn't approved tm8 as an MCP client yet.`,
       ...(admin ? { adminHint: `Add a pre-registered app in ${name}'s connector settings: create an app with the provider and put its Client ID on the connector.` } : {}),
     };
@@ -150,7 +161,7 @@ function classify(error: unknown, context: { name: string; admin: boolean }): Co
     return adminSetup(`${name} needs a pre-registered app. Add its Client ID to the connector, and the matching client secret to this server's environment.`);
   }
   if (/^OAuth client registration (failed|unsupported)/.test(raw)) {
-    return { ...base, message: `tm8 couldn't register itself with ${name}.`, retry: true, settings: true, ...(admin ? { adminHint: 'Create an app with the provider and set its Client ID on the connector.' } : {}) };
+    return { ...base, title: 'Setup needed', tone: 'setup', message: `tm8 couldn't register itself with ${name}.`, retry: true, settings: true, ...(admin ? { adminHint: 'Create an app with the provider and set its Client ID on the connector.' } : {}) };
   }
   // The connector names a client secret the server does not hold. The variable
   // NAME is configuration, so the admin gets it with a copy button.
@@ -163,27 +174,49 @@ function classify(error: unknown, context: { name: string; admin: boolean }): Co
   }
   // §8.1: the node has no Google OAuth client, so no Google connector can connect.
   if (/^Google connectors are not configured on this server/.test(raw)) {
-    return adminSetup('Google connectors need an OAuth client on this server. Set TM8_GOOGLE_OAUTH_CLIENT_ID and TM8_MCP_CLIENT_SECRET_GOOGLE, then restart tm8.', 'TM8_GOOGLE_OAUTH_CLIENT_ID');
+    const failure = adminSetup('Google apps need a one-time setup on this server before anyone can connect.', 'TM8_GOOGLE_OAUTH_CLIENT_ID');
+    // `settings` is dropped: this is fixed in the server's environment, and
+    // the app's own settings have nothing to change.
+    return admin ? {
+      ...failure, settings: false,
+      steps: [
+        'Create an OAuth client in Google Cloud. Use this server’s address with /mcp/oauth/callback as the redirect.',
+        'Add the two settings below to the server’s environment: the client’s ID and its secret.',
+        'Restart tm8, then connect again.',
+      ],
+      copyables: ['TM8_GOOGLE_OAUTH_CLIENT_ID', 'TM8_MCP_CLIENT_SECRET_GOOGLE'],
+    } : failure;
   }
   if (/^First-party connector unavailable/.test(raw)) {
-    return { ...base, message: `${name} isn't available on this tm8 server.`, retry: false };
+    return { ...base, title: 'Not available here', tone: 'setup', message: `${name} isn't available on this tm8 server.`, retry: false };
   }
   if (/^OAuth connector required/.test(raw)) {
-    return { ...base, message: `${name} doesn't sign in with OAuth. Connect it with an API key instead.`, retry: false };
+    return { ...base, title: 'Use a key instead', tone: 'info', message: `${name} doesn't use a sign-in window. Connect it with an API key instead.`, retry: false };
   }
   for (const [pattern, reason] of START_REASONS) {
     if (pattern.test(raw)) {
-      return { ...base, message: `Couldn't start sign-in with ${name} (${reason}).`, retry: true, ...(admin ? { settings: true } : {}) };
+      // The reason is a diagnosis, so it goes to the admin; everyone gets the plain sentence.
+      return { ...base, title: 'Sign-in could not start', message: `tm8 could not start the ${name} sign-in. Try again.`, retry: true, ...(admin ? { adminHint: `What went wrong: ${reason}.` } : {}), ...(admin ? { settings: true } : {}) };
     }
   }
   if (code === 'limit_exceeded') {
-    return { ...base, message: 'Too many sign-ins in progress. Try again in a few minutes.', retry: true };
+    return { ...base, title: 'Too many sign-ins', tone: 'info', message: 'Too many sign-ins in progress. Try again in a few minutes.', retry: true };
   }
   if (code === 'forbidden') {
-    return { ...base, message: `You can't connect an account for ${name}.`, retry: false };
+    return { ...base, title: 'Not allowed', message: `You can't connect an account for ${name}.`, retry: false };
   }
   if (code === 'unauthenticated') {
-    return { ...base, message: 'Sign in to tm8 again, then connect.', retry: false };
+    return { ...base, title: 'You are signed out', message: 'Sign in to tm8 again, then connect.', retry: false };
   }
-  return { ...base, message: `Couldn't start sign-in with ${name}. Try again.`, retry: true };
+  return { ...base, title: 'Sign-in could not start', message: `tm8 could not start the ${name} sign-in. Try again.`, retry: true };
+}
+
+/** The alert's heading: the failure's own, or the plain default. */
+export function failureTitle(failure: ConnectFailure): string {
+  return failure.title ?? 'Could not connect';
+}
+
+/** Every variable name the failure asks an administrator to set, without repeats. */
+export function failureCopyables(failure: ConnectFailure): string[] {
+  return [...new Set([...(failure.copyables ?? []), ...(failure.copyable !== undefined ? [failure.copyable] : [])])];
 }

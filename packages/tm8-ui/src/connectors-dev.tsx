@@ -67,15 +67,51 @@ const servers: McpServer[] = [
     source: { name: 'local-files', transport: 'stdio', command: 'npx', args: [], envKeys: [], headerKeys: [], auth: { type: 'none' }, approved: true, enabled: false, stdioTrusted: true },
     accounts: [],
   },
+  // What production looks like: registry and imported connectors named by
+  // their package and described by their provenance, plus the Google apps.
+  {
+    id: '0a18de50-0000-4000-8000-000000000005', version: 1, title: 'dart',
+    description: 'Dart SDK 3.9.2 MCP server, sha256:9f2c1e77ab04d1c5e8f0a3b6c7d8e9f00112233445566778899aabbccddeeff0, npx -y @dart-lang/mcp@0.4.1 --stdio, /srv/tm8/tools/dart/bin, task id 7f3a9c12',
+    transport: 'stdio', command: 'npx', args: ['-y', '@dart-lang/mcp@0.4.1'], auth: 'none', approved: true, enabled: true, canManage: true, canAttach: true,
+    source: { name: 'dart', transport: 'stdio', command: 'npx', args: ['-y', '@dart-lang/mcp@0.4.1'], envKeys: [], headerKeys: [], auth: { type: 'none' }, approved: true, stdioTrusted: true },
+    health: { ready: true, reason: 'ready', tools: [], checkedAt: now },
+    accounts: [],
+  },
+  {
+    id: '0a18de50-0000-4000-8000-000000000006', version: 1, title: 'adobe-commerce-mcp', description: 'From the MCP Registry: com.adobe/commerce-mcp, version 1.4.0.',
+    transport: 'http', url: 'https://commerce.adobe.example/mcp', auth: 'oauth', approved: true, enabled: true, canManage: true, canAttach: true,
+    source: { name: 'adobe-commerce-mcp', transport: 'http', url: 'https://commerce.adobe.example/mcp', envKeys: [], headerKeys: [], auth: { type: 'oauth2', scopes: [] }, approved: true },
+    accounts: [],
+  },
+  {
+    id: '0a18de50-0000-4000-8000-000000000007', version: 1, title: 'Gmail', description: '',
+    transport: 'http', url: 'https://tm8.example/mcp/google/gmail', auth: 'oauth', approved: true, enabled: true, canManage: true, canAttach: true,
+    source: { name: 'Gmail', catalogId: 'google.gmail', firstParty: true, transport: 'http', url: 'https://tm8.example/mcp/google/gmail', envKeys: [], headerKeys: [], auth: { type: 'oauth2', scopes: [] }, approved: true },
+    accounts: [],
+  },
+  {
+    id: '0a18de50-0000-4000-8000-000000000008', version: 1, title: 'Slack', description: '',
+    transport: 'http', url: 'https://mcp.slack.com/mcp', auth: 'oauth', approved: true, enabled: true, canManage: true, canAttach: true,
+    source: { name: 'Slack', catalogId: 'slack', transport: 'http', url: 'https://mcp.slack.com/mcp', envKeys: [], headerKeys: [], auth: { type: 'oauth2', scopes: [] }, approved: true },
+    accounts: [{ id: 'acc-8', label: 'Slack', accountLabel: 'subhang@example.com', canUse: false, canManage: true, status: 'credential_expired', sharing: 'private', scope: 'member', lastUsedAt: now }],
+  },
 ];
 
-const catalog: McpCatalog = { servers, defaults: [], canRegister: true, canAttach: true };
+/** `&member=1` draws the page as a plain member sees it. */
+const member = params.get('member') === '1';
+if (member) for (const server of servers) { server.canManage = false; server.canApprove = false; }
+const catalog: McpCatalog = { servers, defaults: [], canRegister: !member, canAttach: true };
 const ok = async () => undefined;
 const port: McpPort = {
   catalog: async () => catalog, catalogEntries: async () => [], addFromCatalog: async () => ({ serverId: servers[0]!.id, adopted: false }),
   request: ok, patch: ok, register: async () => 'dev-server', update: ok, remove: ok, importConfig: async () => '', importMany: ok, attach: ok, detach: ok,
   test: async () => ({ ok: true, message: 'ready', tools: servers[0]!.health!.tools }),
-  createKey: ok, rotateKey: ok, startOAuth: async () => ({ authorizationUrl: 'https://id.example/a' }),
+  createKey: ok, rotateKey: ok,
+  // Gmail fails the way production did this week, so the setup alert can be seen.
+  startOAuth: async (serverId: string) => {
+    if (serverId.endsWith('07')) throw new Error('Google connectors are not configured on this server: set TM8_GOOGLE_OAUTH_CLIENT_ID and TM8_MCP_CLIENT_SECRET_GOOGLE');
+    return { authorizationUrl: 'https://id.example/a' };
+  },
   share: ok, revoke: ok, members: async () => [],
   audit: async (serverId: string) => ({ scope: 'space', nextCursor: null, items: [
     { outcome: 'failed', tool: 'search_issues', via: 'session', latencyMs: 31, occurredAt: new Date(Date.now() - 4 * 60_000).toISOString() },

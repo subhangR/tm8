@@ -109,11 +109,10 @@ export function RegistrySearch({ port, servers, admin, busy, run, onAdded, onOpe
     }, `${review.title} added to this Space.`);
   }
 
-  return <section className="connect-registry" aria-labelledby="connect-registry-title">
-    <div className="connect-apps__heading">
-      <h4 id="connect-registry-title">From the MCP Registry</h4>
-      <span>Community servers. tm8 has not reviewed them.</span>
-    </div>
+  // Folded by default: the catalog above covers what most people want, and a
+  // community registry is where an admin goes looking for something specific.
+  return <details className="connect-registry">
+    <summary><span id="connect-registry-title">More apps from the MCP Registry</span><small>Community servers. tm8 has not reviewed them.</small></summary>
     <form className="connect-registry__search" role="search" onSubmit={submit}>
       <label className="connect-apps__search"><span aria-hidden="true">⌕</span><span className="mcp-sr">Search the MCP Registry</span>
         <input type="search" placeholder="Search the MCP Registry…" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} />
@@ -164,5 +163,5 @@ export function RegistrySearch({ port, servers, admin, busy, run, onAdded, onOpe
         <button type="button" onClick={() => setReview(null)}>Cancel</button>
       </div>
     </AppDetail>}
-  </section>;
+  </details>;
 }

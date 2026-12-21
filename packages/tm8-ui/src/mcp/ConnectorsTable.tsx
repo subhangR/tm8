@@ -1,5 +1,5 @@
 import { AppCatalog } from './AppCatalog';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { McpCatalogEntry } from '@tm8/contract';
 import { SectionFrame } from '../settings-space';
 import { ConnectorLogo, serverLogo } from './connector-logos';
@@ -7,10 +7,13 @@ import { ConnectorDrawer } from './ConnectorDrawer';
 import { ConnectorForm } from './ConnectorForm';
 import { ImportMcpJson } from './ImportMcpJson';
 import { RegistrySearch } from './RegistrySearch';
-import { accessLabel, limitedAccessCount, matchesFilter, matchesSearch, rowStatusOf, statusLabel, typeLabel, FILTERING, NO_FILTER, STATUS_ROWS, type ConnectorFilter } from './connector-rows';
+import { matchesFilter, matchesSearch, rowStatusOf, typeLabel, FILTERING, NO_FILTER, type ConnectorFilter } from './connector-rows';
+import { appCardState, attentionFirst, displayName, plainSummary, type AppCardState } from './app-card';
+import { ConnectStatus, Notice } from './ConnectAlert';
+import { useConnect, type ConnectController } from './useConnect';
 import { useMcpCatalog } from './context';
 import { takeConnectedToast, takeConnectionFailure } from './oauth-callback';
-import { McpUiError } from './errors';
+import { McpUiError, testFailure } from './errors';
 import { connectorAdmin } from './ConnectorEntityBlock';
 import { useConnectorRun } from './useConnectorRun';
 import type { McpImportRow } from './adapter';
@@ -38,45 +41,67 @@ function SkeletonRows() {
   </tr>)}</>;
 }
 
-function StatusCell({ server, admin, busy, onConnect, onApprove, onTest }: {
-  server: McpServer; admin: boolean; busy: boolean;
-  onConnect(): void; onApprove(): void; onTest(): void;
-}) {
-  const row = rowStatusOf(server);
-  const spec = STATUS_ROWS[row.status];
-  const label = statusLabel(row.status, { name: server.title, statusReason: row.statusReason ?? null });
-  const act = spec.action && (!spec.adminOnly || admin) ? spec.action : null;
-  // S10: a partial grant stays `ready` — the connection works for what it
-  // covers — so the gap is a badge beside the tick, not a different status.
-  const limited = limitedAccessCount(row);
-  return <span className="mcp-status">
-    <span className={`mcp-state mcp-state--${spec.tone}`} title={label}>
-      <span aria-hidden="true">{spec.icon}</span>
-      <span className="mcp-status__text">{label}</span>
-    </span>
-    {/* `ready` shows the provider's own account name where there is one — that
-        is the whole of §10.0's "account label on hover", made visible. */}
-    {row.status === 'ready' && row.account && <span className="mcp-note" title={row.account.accountLabel ?? row.account.label}>{row.account.accountLabel ?? row.account.label}</span>}
-    {limited > 0 && <span className="mcp-badge mcp-badge--warn" title={`${limited} tool${limited === 1 ? '' : 's'} need more access. Open the connector to reconnect.`}>Limited access</span>}
-    {act === 'connect' && <button type="button" disabled={busy} onClick={onConnect}>Connect</button>}
-    {act === 'reconnect' && <button type="button" disabled={busy} onClick={onConnect}>Reconnect</button>}
-    {act === 'approve' && <button type="button" disabled={busy} onClick={onApprove}>Approve</button>}
-    {act === 'test' && <button type="button" disabled={busy} onClick={onTest}>Test</button>}
-  </span>;
+/** Placeholder cards while the first read is in flight, so the grid does not jump when it lands. */
+function SkeletonCards() {
+  return <div className="app-grid" aria-hidden="true">{[0, 1, 2].map(n => <div key={n} className="app-card app-card--skeleton">
+    <span /><span /><span />
+  </div>)}</div>;
 }
 
-export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, loading, error, tab, setTab, sheet, setSheet }: {
+/**
+ * ONE APP: its mark, its name, one line about it, ONE status and ONE action.
+ *
+ * Everything else about the app (accounts, sharing, tools, configuration, the
+ * technical description) is a click away in the detail view, which the name
+ * opens. While a sign-in started from this card is in flight, or has failed,
+ * the card shows that instead of its ordinary status line.
+ */
+function AppCard({ server, state, admin, busy, connect, onOpen, onAction, onRetryConnect, onSettings }: {
+  server: McpServer; state: AppCardState; admin: boolean; busy: boolean;
+  /** The page's sign-in, when THIS card started it; null for every other card. */
+  connect: ConnectController | null;
+  onOpen(): void; onAction(): void; onRetryConnect(): void; onSettings(): void;
+}) {
+  const name = displayName(server);
+  const live = connect && connect.phase.kind !== 'idle' ? connect : null;
+  const action = live ? undefined : state.action;
+  // A failed sign-in tints the card like its alert: waiting on an admin is a
+  // caution, something the person did themselves is nothing, the rest is an error.
+  const failed = live?.phase.kind === 'failed' ? live.phase.failure.tone ?? 'error' : null;
+  const tone = failed === null ? state.tone : failed === 'setup' ? 'warn' : failed === 'info' ? 'idle' : 'error';
+  return <article className="app-card" data-tone={tone}>
+    <button type="button" className="app-card__open" aria-label={`Open ${name}`} onClick={onOpen}>
+      <ConnectorLogo logo={serverLogo(server.source)} title={name} />
+      <span className="app-card__text"><strong>{name}</strong><span>{plainSummary(server)}</span></span>
+    </button>
+    {!live && <div className="app-card__foot">
+      <span className={`app-status app-status--${state.tone}`}><span className="app-status__dot" aria-hidden="true" />{state.label}</span>
+      {state.account && <span className="app-card__account" title={state.account}>{state.account}</span>}
+      <span className="app-card__grow" />
+      {action && <button type="button" className={`app-btn ${action.primary ? 'app-btn--primary' : 'app-btn--quiet'}`}
+        aria-label={`${action.label} ${name}`} disabled={busy} onClick={onAction}>{action.label}</button>}
+    </div>}
+    {!live && state.reason && <p className="app-card__reason">{state.reason}</p>}
+    {live && <ConnectStatus connect={live} admin={admin} busy={busy} compact onRetry={onRetryConnect} onSettings={onSettings} />}
+  </article>;
+}
+
+export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, loading, error, tab, setTab, sheet, setSheet, notice }: {
   catalog?: McpCatalog; port: McpPort; admin: boolean; busy: boolean;
   run(action: () => Promise<unknown>, success: string): Promise<void>;
   refresh(): void; loading: boolean; error?: string;
-  /** Held by the section so the head's "+ Add" menu can switch tabs and open a sheet. */
+  /** Held by the section so the head's menu can switch tabs and open a sheet. */
   tab: Tab; setTab(tab: Tab): void; sheet: Sheet; setSheet(sheet: Sheet): void;
+  /** The page's message line. Drawn above the apps, or inside the detail view while that covers the page. */
+  notice?: ReactNode;
 }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ConnectorFilter>(NO_FILTER);
   const [active, setActive] = useState<string | null>(() => deepLinkedConnector());
   /** The connector just added here: its drawer checks it once, as it opens. */
   const [justAdded, setJustAdded] = useState<string | null>(null);
+  /** The card's Connect opened the detail view: it shows the account form at once. */
+  const [addNow, setAddNow] = useState(false);
   const [entries, setEntries] = useState<McpCatalogEntry[] | null>(null);
   const [entriesError, setEntriesError] = useState(false);
 
@@ -106,8 +131,49 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
     [servers, query, filter]);
   const drawer = servers.find(server => server.id === active);
 
-  function openConnect(server: McpServer) { setActive(server.id); }
-  const approve = (server: McpServer) => run(() => port.patch(server, { approved: true }), `${server.title} approved.`);
+  const cards = useMemo(() => attentionFirst(visible.map(server => ({ server, state: appCardState(server, admin) }))), [visible, admin]);
+
+  const open = (server: McpServer) => { setAddNow(false); setActive(server.id); };
+  const approve = (server: McpServer) => run(() => port.patch(server, { approved: true }), `${displayName(server)} approved.`);
+
+  /**
+   * A sign-in started FROM A CARD. It is the page's own `useConnect`, separate
+   * from the detail view's, so "Connect" on a card is one click: the provider's
+   * window opens at once and the card shows the wait, the blocked-window link
+   * or the failure in place. `connecting` names the card that owns it.
+   */
+  const [connecting, setConnecting] = useState<string | null>(null);
+  const announce = useCallback((result: { provider: string; accountLabel?: string }) => {
+    setConnecting(null);
+    void run(async () => undefined, result.accountLabel ? `${result.provider} connected as ${result.accountLabel}.` : `${result.provider} connected.`);
+  }, [run]);
+  const connect = useConnect({ port, admin, onConnected: announce });
+  /** MUST run inside the click: the browser only lets a click open the sign-in window. */
+  const signIn = (server: McpServer) => { setConnecting(server.id); void connect.start(server, { label: server.title, scope: 'member' }); };
+
+  /** The card's one button. Each kind is the shortest honest path to a working app. */
+  function act(server: McpServer, state: AppCardState) {
+    switch (state.action?.kind) {
+      case 'connect':
+        // An OAuth app with no account of the viewer's own needs no form: go
+        // straight to the provider. A key has to be typed, so that opens the
+        // detail view with the form already showing.
+        if (server.auth === 'oauth' && !server.accounts.some(account => account.scope !== 'space' && account.canManage && account.status !== 'revoked')) signIn(server);
+        else { setAddNow(true); setActive(server.id); }
+        return;
+      case 'reconnect': setAddNow(true); setActive(server.id); return;
+      case 'retry':
+        void run(async () => {
+          const usable = state.row.account;
+          const result = await port.test({ serverId: server.id, ...(usable ? { credentialId: usable.id } : {}) });
+          if (!result.ok) throw new McpUiError(testFailure(result.message));
+        }, `${displayName(server)} is responding again.`);
+        return;
+      case 'approve': void approve(server); return;
+      case 'enable': void run(() => port.patch(server, { enabled: true }), `${displayName(server)} is on.`); return;
+      default: open(server);
+    }
+  }
 
   async function importRows(rows: McpImportRow[], trustLocal: boolean) {
     await run(async () => {
@@ -119,26 +185,27 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
   }
 
   return <>
-    <nav className="mcp-tabs" aria-label="Connector views">
+    {!drawer && notice}
+    <nav className="mcp-tabs app-tabs" aria-label="Connector views">
       <button type="button" aria-pressed={tab === 'yours'} onClick={() => setTab('yours')}>Your apps</button>
       <button type="button" aria-pressed={tab === 'discover'} onClick={() => setTab('discover')}>Browse apps</button>
       {admin && <button type="button" aria-pressed={tab === 'admin'} onClick={() => setTab('admin')}>Space admin</button>}
       <div className="mcp-tabs__grow" />
-      {tab !== 'discover' && <>
-        <label className="mcp-search"><span className="mcp-sr">Search connectors</span>
-          <input type="search" value={query} placeholder="Search…" onChange={e => setQuery(e.target.value)} />
+      {tab !== 'discover' && servers.length > 0 && <>
+        <label className="mcp-search app-search"><span className="mcp-sr">Search connectors</span>
+          <input type="search" value={query} placeholder="Search your apps" onChange={e => setQuery(e.target.value)} />
         </label>
         <details className="mcp-filter">
-          <summary aria-label={FILTERING(filter) ? 'Filter connectors (active)' : 'Filter connectors'}>Filter{FILTERING(filter) ? ' ·' : ''}</summary>
+          <summary aria-label={FILTERING(filter) ? 'Filter connectors (active)' : 'Filter connectors'}>Filter{FILTERING(filter) && <span className="app-filter__on" aria-hidden="true" />}</summary>
           <div>
             <label>Status<select value={filter.status} onChange={e => setFilter({ ...filter, status: e.target.value as ConnectorFilter['status'] })}>
               <option value="all">Any</option><option value="connected">Connected</option><option value="attention">Needs attention</option><option value="unconnected">Not connected</option>
             </select></label>
-            <label>Access<select value={filter.access} onChange={e => setFilter({ ...filter, access: e.target.value as ConnectorFilter['access'] })}>
+            <label>Who can use it<select value={filter.access} onChange={e => setFilter({ ...filter, access: e.target.value as ConnectorFilter['access'] })}>
               <option value="all">Any</option><option value="personal">Just me</option><option value="shared">Shared</option>
             </select></label>
-            <label>Type<select value={filter.type} onChange={e => setFilter({ ...filter, type: e.target.value as ConnectorFilter['type'] })}>
-              <option value="all">Any</option><option value="first_party">tm8-hosted</option><option value="remote">Remote</option><option value="local">Local</option>
+            <label>Kind<select value={filter.type} onChange={e => setFilter({ ...filter, type: e.target.value as ConnectorFilter['type'] })}>
+              <option value="all">Any</option><option value="first_party">Built into tm8</option><option value="remote">Online service</option><option value="local">Runs on this server</option>
             </select></label>
             {FILTERING(filter) && <button type="button" onClick={() => setFilter(NO_FILTER)}>Clear filter</button>}
           </div>
@@ -146,7 +213,9 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
       </>}
     </nav>
 
-    {error && <p role="alert" className="mcp-error">Couldn&rsquo;t load connectors. <button type="button" onClick={refresh}>Retry</button></p>}
+    {error && <Notice tone="error" title="Couldn’t load connectors" actions={<button type="button" className="app-btn app-btn--primary" onClick={refresh}>Try again</button>}>
+      <p>tm8 did not answer. Check your connection, then try again.</p>
+    </Notice>}
 
     {sheet?.kind === 'custom' && <section className="mcp-card mcp-sheet">
       <h3>{admin ? 'Add a custom connector' : 'Request a connector'}</h3>
@@ -169,10 +238,12 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
     </section>}
 
     {tab === 'discover' && <>
-      {entriesError && <p role="alert" className="mcp-error">Couldn&rsquo;t load the connector catalog. <button type="button" onClick={refresh}>Retry</button></p>}
-      {!entries && !entriesError && <p role="status">Loading catalog…</p>}
+      {entriesError && <Notice tone="error" title="Couldn’t load the app catalog" actions={<button type="button" className="app-btn app-btn--primary" onClick={refresh}>Try again</button>}>
+        <p>tm8 did not answer. Check your connection, then try again.</p>
+      </Notice>}
+      {!entries && !entriesError && <p role="status" className="app-progress"><span className="app-spinner" aria-hidden="true" />Loading apps&hellip;</p>}
       {entries && <AppCatalog entries={entries} servers={servers} admin={admin} busy={busy}
-        onOpen={serverId => { setActive(serverId); setTab('yours'); }}
+        onOpen={serverId => { setAddNow(false); setActive(serverId); setTab('yours'); }}
         onAdd={entry => void run(async () => {
           const outcome = await port.addFromCatalog(entry.id);
           setActive(outcome.serverId);
@@ -187,14 +258,13 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
 
     {(tab === 'yours' || tab === 'admin') && <>
 
-      {tab === 'yours' && <div className="connect-apps__grid">{visible.map(server => <article className="connect-apps__card" key={server.id}>
-        <button className="connect-apps__card-open" aria-label={`Open ${server.title}`} onClick={() => setActive(server.id)}>
-          <ConnectorLogo logo={serverLogo(server.source)} title={server.title} /><span><strong>{server.title}</strong><small>{accessLabel(server)}</small></span>
-        </button>
-        <p>{server.description}</p>
-        <StatusCell server={server} admin={admin} busy={busy} onConnect={() => openConnect(server)} onApprove={() => void approve(server)} onTest={() => setActive(server.id)} />
-        <button onClick={() => setActive(server.id)}>Manage accounts</button>
-      </article>)}</div>}
+      {tab === 'yours' && loading && !catalog && <SkeletonCards />}
+      {tab === 'yours' && cards.length > 0 && <div className="app-grid">{cards.map(({ server, state }) =>
+        <AppCard key={server.id} server={server} state={state} admin={admin} busy={busy}
+          connect={connecting === server.id ? connect : null}
+          onOpen={() => open(server)} onAction={() => act(server, state)}
+          onRetryConnect={() => signIn(server)}
+          onSettings={() => { connect.reset(); open(server); }} />)}</div>}
       {tab === 'admin' && <table className="mcp-table">
         <thead><tr>
           <th scope="col">Connector</th><th scope="col">Type</th>
@@ -209,9 +279,9 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
                 {/* An explicit name: the mark is decorative and the `Custom`
                     pill is part of the cell, so the button's own accessible
                     name has to be the connector, not the cell's text. */}
-                <button type="button" className="mcp-row__open" aria-label={`Open ${server.title}`} onClick={() => setActive(server.id)}>
-                  <ConnectorLogo logo={serverLogo(server.source)} title={server.title} />
-                  <span>{server.title}</span>
+                <button type="button" className="mcp-row__open" aria-label={`Open ${displayName(server)}`} onClick={() => open(server)}>
+                  <ConnectorLogo logo={serverLogo(server.source)} title={displayName(server)} />
+                  <span>{displayName(server)}</span>
                   {!server.source?.catalogId && <span className="mcp-pill">Custom</span>}
                 </button>
               </td>
@@ -221,7 +291,7 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
                   <input type="checkbox" checked={server.source?.defaultOn === true} disabled={busy || !server.canManage}
                     onChange={e => void run(() => port.patch(server, { defaultOn: e.target.checked }), 'Space default updated.')} />
                 </label></td>
-                <td>{server.accounts.some(a => a.scope === 'space' && a.status !== 'revoked') ? 'Yes' : '—'}</td>
+                <td>{server.accounts.some(a => a.scope === 'space' && a.status !== 'revoked') ? 'Yes' : 'No'}</td>
                 <td><label><span className="mcp-sr">Available to external MCP clients: {server.title}</span>
                   <input type="checkbox" checked={server.source?.allowExternalClients === true} disabled={busy || !server.canManage}
                     onChange={e => void run(() => port.patch(server, { allowExternalClients: e.target.checked }), 'External client access updated.')} />
@@ -233,23 +303,27 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
         </tbody>
       </table>}
 
-      {catalog && servers.length === 0 && !loading && <div className="mcp-empty">
+      {catalog && servers.length === 0 && !loading && <div className="mcp-empty app-empty">
+        <strong>No apps yet</strong>
         {admin
-          ? <><p>Connect Gmail, Figma, Calendar and more so your agents can use them.</p>
+          ? <><p>Connect Gmail, Figma, Calendar and more so your teammates can use them.</p>
             <div className="mcp-actions">
-              <button type="button" onClick={() => setTab('discover')}>Browse connectors</button>
-              <button type="button" onClick={() => setSheet({ kind: 'custom' })}>Custom connector</button>
+              <button type="button" className="app-btn app-btn--primary" onClick={() => setTab('discover')}>Browse apps</button>
+              <button type="button" className="app-btn app-btn--quiet" onClick={() => setSheet({ kind: 'custom' })}>Custom connector</button>
             </div></>
-          : <><p>No connectors in this Space yet. Ask an admin, or request one.</p>
-            <button type="button" onClick={() => setSheet({ kind: 'custom' })}>Request a connector</button></>}
+          : <><p>This Space has no apps yet. Ask an admin, or request one.</p>
+            <div className="mcp-actions">
+              <button type="button" className="app-btn app-btn--primary" onClick={() => setTab('discover')}>Browse apps</button>
+              <button type="button" className="app-btn app-btn--quiet" onClick={() => setSheet({ kind: 'custom' })}>Request a connector</button>
+            </div></>}
       </div>}
 
-      {catalog && servers.length > 0 && visible.length === 0 && <div className="mcp-empty">
-        <p>No connectors match {query ? `“${query}”` : 'these filters'}.</p>
+      {catalog && servers.length > 0 && visible.length === 0 && <div className="mcp-empty app-empty">
+        <strong>No apps match {query ? `“${query}”` : 'these filters'}</strong>
         <div className="mcp-actions">
-          {query && <button type="button" onClick={() => setQuery('')}>Clear search</button>}
-          {FILTERING(filter) && <button type="button" onClick={() => setFilter(NO_FILTER)}>Clear filter</button>}
-          {tab === 'yours' && <button type="button" onClick={() => setTab('discover')}>Browse apps</button>}
+          {query && <button type="button" className="app-btn" onClick={() => setQuery('')}>Clear search</button>}
+          {FILTERING(filter) && <button type="button" className="app-btn" onClick={() => setFilter(NO_FILTER)}>Clear filter</button>}
+          {tab === 'yours' && <button type="button" className="app-btn app-btn--quiet" onClick={() => setTab('discover')}>Browse apps</button>}
         </div>
       </div>}
 
@@ -259,8 +333,8 @@ export function ConnectorsTable({ catalog, port, admin, busy, run, refresh, load
     </>}
 
 
-    {drawer && <ConnectorDrawer server={drawer} port={port} admin={admin} busy={busy} run={run} checkNow={drawer.id === justAdded}
-      onClose={() => { setActive(null); setJustAdded(null); }} />}
+    {drawer && <ConnectorDrawer key={drawer.id} server={drawer} port={port} admin={admin} busy={busy} run={run} checkNow={drawer.id === justAdded}
+      addNow={addNow} notice={notice} onClose={() => { setActive(null); setJustAdded(null); setAddNow(false); }} />}
   </>;
 }
 
@@ -294,8 +368,13 @@ export function ConnectorsSection() {
   // widened by any single connector this viewer may approve or manage. Hiding
   // the tab is presentation; the server stays the boundary.
   const admin = connectorAdmin(catalog);
+  const notice = failure
+    ? <Notice tone="error" title="That did not work" actions={<button type="button" className="app-btn app-btn--quiet" onClick={dismiss}>Dismiss</button>}><p>{failure}</p></Notice>
+    : message
+      ? <Notice tone="ok" title={message} compact actions={<button type="button" className="app-btn app-btn--quiet" onClick={dismiss}>Dismiss</button>} />
+      : null;
   return <SectionFrame title="Connect Apps" bodyTestId="connectors-body" measure={false}
-    action={<details className="mcp-add"><summary className="set-chip">Advanced</summary>
+    action={<details className="mcp-add"><summary className="app-more" aria-label="More options">More</summary>
       <div>
         <button type="button" onClick={e => { close(e); setSheet(null); setTab('discover'); }}>From catalog…</button>
         <button type="button" onClick={e => { close(e); setTab('yours'); setSheet({ kind: 'custom' }); }}>{admin ? 'Custom connector…' : 'Request a connector…'}</button>
@@ -303,11 +382,9 @@ export function ConnectorsSection() {
       </div>
     </details>}>
     <section className="mcp-settings" aria-label="Connector management" aria-busy={busy}>
-      <p>Browse apps, connect accounts, and choose what your teammates can use.</p>
-      {failure && <p role="alert" className="mcp-flash mcp-flash--error">{failure} <button type="button" className="mcp-link" onClick={dismiss}>Dismiss</button></p>}
-      {message && <p role="status" className="mcp-flash">{message}</p>}
+      <p className="app-intro">Connect the apps you use so your teammates can work with them.</p>
       <ConnectorsTable catalog={catalog} port={port} admin={admin} busy={busy} run={run} refresh={refresh}
-        loading={loading} tab={tab} setTab={setTab} sheet={sheet} setSheet={setSheet} {...(error ? { error } : {})} />
+        loading={loading} tab={tab} setTab={setTab} sheet={sheet} setSheet={setSheet} notice={notice} {...(error ? { error } : {})} />
     </section>
   </SectionFrame>;
 }

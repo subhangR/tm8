@@ -234,17 +234,18 @@ describe('an administrator\'s custom connector', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add connector' }));
   }
 
+  // The page shows a raw lower-case id as a name (`deepwiki` reads "Deepwiki"); the id itself is unchanged.
   it('opens the connector it just added and checks it once, so the admin sees at once whether it works', async () => {
     const added = server({ title: 'deepwiki', auth: 'none' });
     const live = addCustom(added);
     await submit('deepwiki');
-    await screen.findByRole('complementary', { name: 'deepwiki connector' });
+    await screen.findByRole('complementary', { name: 'Deepwiki connector' });
     await waitFor(() => expect(live.test).toHaveBeenCalledTimes(1));
     expect(live.test).toHaveBeenCalledWith({ serverId: added.id });
     // Reopening it later is an ordinary visit: no probe of the provider.
     fireEvent.click(screen.getByRole('button', { name: 'Close connector details' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open deepwiki' }));
-    await screen.findByRole('complementary', { name: 'deepwiki connector' });
+    fireEvent.click(screen.getByRole('button', { name: 'Open Deepwiki' }));
+    await screen.findByRole('complementary', { name: 'Deepwiki connector' });
     expect(live.test).toHaveBeenCalledTimes(1);
   });
 
@@ -252,7 +253,7 @@ describe('an administrator\'s custom connector', () => {
     const added = server({ title: 'keyed', auth: 'api_key' });
     const live = addCustom(added);
     await submit('keyed');
-    await screen.findByRole('complementary', { name: 'keyed connector' });
+    await screen.findByRole('complementary', { name: 'Keyed connector' });
     expect(live.test).not.toHaveBeenCalled();
   });
 });

@@ -33,8 +33,11 @@ import { Eyebrow } from '../kit';
 import { ConnectorForm } from './ConnectorForm';
 import { ConnectorLogo, serverLogo } from './connector-logos';
 import { accessLabel, isGoogleConnector, rowStatusOf, statusLabel, typeLabel, STATUS_ROWS, type ConnectorRowStatus } from './connector-rows';
-import { McpUiError, testFailure, type ConnectFailure } from './errors';
-import { useConnect, type ConnectPhase } from './useConnect';
+import { McpUiError, testFailure } from './errors';
+import { useConnect } from './useConnect';
+import { AppDetail } from './AppDetail';
+import { ConnectStatus } from './ConnectAlert';
+import { displayName, plainSummary, technicalNote } from './app-card';
 import { isPrivateHost } from './private-host';
 import type { McpAccount, McpDefinition, McpPort, McpServer, McpTestReport } from './port';
 import { failureCause } from './failure-cause';
@@ -220,86 +223,6 @@ function ToolParams({ schema }: { schema: Record<string, unknown> | undefined })
   </table>;
 }
 
-/**
- * §10.2's live connect state and its whole fallback column, in one place.
- *
- * Each row below is a row of that table:
- *  - `starting` — `mcp.oauth.begin` is in flight and no window exists yet.
- *  - `waiting` — the popup is open. "Waiting for <Provider>…", with [Cancel].
- *  - `blocked` — the browser refused the window, so the sign-in continues in
- *    THIS tab. The server already holds `return_to`, so the person comes back
- *    here afterwards; the link is the only thing that carries a user gesture
- *    the browser will honour.
- *  - `failed` — the §10.2 error table, worded by `connectFailure`. A member
- *    sees what happened; a Space admin also sees what they can do about it,
- *    the server variable to set, and the server's own diagnosis.
- */
-function ConnectStatus({ connect, admin, busy, onRetry, onSettings }: {
-  connect: { phase: ConnectPhase; cancel(): void; reset(): void };
-  admin: boolean;
-  busy: boolean;
-  onRetry(): void;
-  onSettings(): void;
-}) {
-  const phase = connect.phase;
-  if (phase.kind === 'idle') return null;
-  if (phase.kind === 'starting') return <p role="status" className="mcp-note">Starting sign-in with {phase.provider}&hellip;</p>;
-  if (phase.kind === 'waiting') {
-    return <div className="mcp-banner mcp-banner--wait" role="status">
-      <p>Waiting for {phase.provider}&hellip; finish signing in in the window tm8 opened.</p>
-      <div className="mcp-actions">
-        <a href={phase.url} rel="noreferrer" onClick={connect.cancel}>Continue in this tab</a>
-        <button type="button" onClick={connect.cancel}>Cancel</button>
-      </div>
-    </div>;
-  }
-  if (phase.kind === 'blocked') {
-    return <div className="mcp-banner mcp-banner--warn" role="alert">
-      <p>Your browser blocked the sign-in window. Continue in this tab instead &mdash; tm8 brings you back here when you are done.</p>
-      <div className="mcp-actions">
-        {/* NOT `noopener`: the same-tab path leaves this page entirely, and the
-            callback completes against the server's pending row, not an opener. */}
-        <a href={phase.url} rel="noreferrer">Continue to {phase.provider}</a>
-        <button type="button" onClick={connect.reset}>Cancel</button>
-      </div>
-    </div>;
-  }
-  return <ConnectError failure={phase.failure} admin={admin} busy={busy} onRetry={onRetry} onSettings={onSettings} onDismiss={connect.reset} />;
-}
-
-function ConnectError({ failure, admin, busy, onRetry, onSettings, onDismiss }: {
-  failure: ConnectFailure; admin: boolean; busy: boolean;
-  onRetry(): void; onSettings(): void; onDismiss(): void;
-}) {
-  const [copied, setCopied] = useState(false);
-  return <div className="mcp-banner mcp-banner--warn" role="alert">
-    <p>{failure.message}</p>
-    {admin && failure.adminHint && <p className="mcp-note">{failure.adminHint}</p>}
-    {admin && failure.copyable !== undefined && <p className="mcp-note">
-      <code>{failure.copyable}</code>{' '}
-      {/* The variable NAME, which is configuration, never its value. The
-          clipboard is absent on an insecure origin and can be refused on a
-          secure one, and neither must read as a failed connect — so the name is
-          on screen to read either way. */}
-      <button type="button" onClick={() => {
-        const write = navigator.clipboard?.writeText;
-        if (!write) { setCopied(false); return; }
-        void write.call(navigator.clipboard, failure.copyable as string).then(() => setCopied(true), () => setCopied(false));
-      }}>Copy name</button>
-      {copied && <span role="status"> Copied.</span>}
-    </p>}
-    {/* The server's own sentence, for a Space admin only: the provider's
-        origin, its status and its short error code (#1296/#1328). It is folded
-        away because it is a diagnosis, not an instruction. */}
-    {admin && failure.cause && <details className="mcp-note"><summary>Technical detail</summary><p>{failure.cause}</p></details>}
-    <div className="mcp-actions">
-      {failure.retry && <button type="button" disabled={busy} onClick={onRetry}>Try again</button>}
-      {admin && failure.settings && <button type="button" onClick={onSettings}>Open settings</button>}
-      <button type="button" onClick={onDismiss}>Dismiss</button>
-    </div>
-  </div>;
-}
-
 /** How the connector signs in, as one line of the Details list. */
 function signInLabel(server: McpServer): string {
   const auth = server.source?.auth;
@@ -327,6 +250,8 @@ export interface ConnectorDetailProps {
   extra?: ReactNode;
   /** The connector was added a moment ago: check it once as the view opens, if it needs no account. */
   checkNow?: boolean;
+  /** The person pressed Connect on the card: open the account form as the view opens, so they are not asked twice. */
+  addNow?: boolean;
 }
 
 /**
@@ -361,12 +286,12 @@ function registryUpdate(next: McpServerDefinition): Partial<McpServerDefinition>
   };
 }
 
-export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, provenance, extra, checkNow = false }: ConnectorDetailProps) {
+export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, provenance, extra, checkNow = false, addNow = false }: ConnectorDetailProps) {
   const [report, setReport] = useState<McpTestReport | null>(null);
   const [confirming, setConfirming] = useState<{ kind: 'disconnect'; account: McpAccount } | { kind: 'gate'; gate: string; open: boolean } | { kind: 'delete' } | { kind: 'disable' } | { kind: 'config'; input: McpDefinition } | null>(null);
   const [editing, setEditing] = useState(false);
   const [typed, setTyped] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(addNow && server.auth !== 'none' && server.approved && server.enabled);
   const [scope, setScope] = useState<McpCredentialScope>('member');
 
   /**
@@ -385,6 +310,7 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
   const connect = useConnect({ port, admin, onConnected: announce });
 
   const definition = server.source;
+  const note = technicalNote(server);
   const google = isGoogleConnector(definition);
   const base = rowStatusOf(server);
   /**
@@ -498,7 +424,7 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
       <button type="button" disabled={busy || !canCheck} onClick={() => void check()}>Test connection</button>
     </div>
     {health.length > 0 && <div className="mcp-health" role="status">{health.map(line => <p key={line}>{line}</p>)}</div>}
-    {server.description && <p className="mcp-detail__desc">{server.description}</p>}
+    <p className="mcp-detail__desc">{plainSummary(server)}</p>
 
     {newer && latest && pinned && <div className="mcp-banner mcp-banner--wait" role="status">
       <p>Version {latest.version} is in the MCP Registry. This connector is pinned to {pinned.version}.
@@ -510,7 +436,7 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
     {/* S10/S12: a partial grant is ACTIVE. The banner states the gap and offers
         the reconnect that closes it; Google then asks only for what is missing. */}
     {unavailable.length > 0 && <div className="mcp-banner mcp-banner--warn" role="status">
-      <p>⚠ Reconnect to restore {unavailable.length} tool{unavailable.length === 1 ? '' : 's'}.</p>
+      <p>Reconnect to restore {unavailable.length} tool{unavailable.length === 1 ? '' : 's'}.</p>
       <button type="button" disabled={busy || !usable} onClick={() => startAdding(usable?.scope ?? 'member')}>Reconnect</button>
     </div>}
 
@@ -615,13 +541,14 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
     <Section title="Details" actions={admin && server.canManage &&
       <button type="button" onClick={() => setEditing(!editing)}>{editing ? 'Cancel edit' : 'Edit configuration'}</button>}>
       {!editing && <dl className="mcp-facts">
+        {server.title !== displayName(server) && <><dt>Name</dt><dd><code>{server.title}</code></dd></>}
         <dt>Type</dt><dd>{typeLabel(server)} · {server.transport === 'http' ? 'HTTP' : 'stdio'}</dd>
         <dt>{server.transport === 'http' ? 'URL' : 'Command'}</dt>
         <dd><code>{server.transport === 'http' ? server.url : [server.command, ...(server.args ?? [])].join(' ')}</code></dd>
         <dt>Sign-in</dt><dd>{signInLabel(server)}</dd>
         {server.transport === 'http' && <><dt>Private networks</dt><dd>{definition?.allowPrivateNetwork ? 'Allowed' : 'Blocked'}</dd></>}
         {definition && <><dt>Tool prefix</dt><dd><code>mcp__{mcpServerKey(definition)}__</code></dd></>}
-        <dt>Access</dt><dd>{accessLabel(server)}</dd>
+        {accessLabel(server) !== '—' && <><dt>Access</dt><dd>{accessLabel(server)}</dd></>}
         {/* defaultOn is SPACE-WIDE: it joins the default set of every chat and
             session in this Space, for every member. Labelling it "new chats and
             sessions" without saying whose was the D4-shaped falsehood this page
@@ -637,6 +564,10 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
         {(provenance?.createdBy || provenance?.createdAt) && <><dt>Added</dt>
           <dd>{provenance.createdBy ? `by ${provenance.createdBy}` : ''}{provenance.createdBy && provenance.createdAt ? ' · ' : ''}{provenance.createdAt ? when(provenance.createdAt) : ''}</dd></>}
       </dl>}
+      {/* What the card leaves out: the package spec, version, hash and paths a
+          registry or imported connector is described by. True, and for whoever
+          maintains the server, so it is here and folded. */}
+      {!editing && note && <details className="mcp-fold"><summary>Technical description</summary><p>{note}</p></details>}
       {editing && <ConnectorForm server={server} busy={busy} onSave={async input => {
         // §10.3: a field that changes how the connector SIGNS IN bumps the
         // security revision, and every connection then reads
@@ -727,8 +658,15 @@ export function ConnectorDetail({ server, port, admin, busy, run, onDeleted, pro
   </div>;
 }
 
-/** The Connectors page's row drawer: the connector's name and a close, over the shared detail body. */
-export function ConnectorDrawer({ server, port, admin, busy, run, checkNow = false, onClose }: {
+/**
+ * The Connect Apps detail view: the app's name and a close, over the shared
+ * detail body, docked to the side as a sheet.
+ *
+ * `notice` is the page's own message line (a write that landed, or one that
+ * did not). The sheet is modal and covers the page, so a message left behind
+ * it would never be read: it is drawn here while the sheet is open.
+ */
+export function ConnectorDrawer({ server, port, admin, busy, run, checkNow = false, addNow = false, notice, onClose }: {
   server: McpServer;
   port: McpPort;
   admin: boolean;
@@ -736,19 +674,28 @@ export function ConnectorDrawer({ server, port, admin, busy, run, checkNow = fal
   run(action: () => Promise<unknown>, success: string): Promise<void>;
   /** Set for a connector added a moment ago: see `ConnectorDetail`'s `checkNow`. */
   checkNow?: boolean;
+  /** Set when the card's own Connect opened this view: see `ConnectorDetail`'s `addNow`. */
+  addNow?: boolean;
+  notice?: ReactNode;
   onClose(): void;
 }) {
-  return <aside className="mcp-drawer" aria-label={`${server.title} connector`}>
-    <header className="mcp-drawer__head">
-      <ConnectorLogo logo={serverLogo(server.source)} title={server.title} />
-      <div>
-        <h3>{server.title}</h3>
-        <p className="mcp-note">{typeLabel(server)} · {accessLabel(server)}</p>
-      </div>
-      <button type="button" className="mcp-drawer__close" onClick={onClose} aria-label="Close connector details">×</button>
-    </header>
-    <ConnectorDetail server={server} port={port} admin={admin} busy={busy} run={run} checkNow={checkNow} onDeleted={onClose} />
-  </aside>;
+  const name = displayName(server);
+  const access = accessLabel(server);
+  const headingId = `mcp-app-${server.id}`;
+  return <AppDetail sheet labelledBy={headingId} onClose={onClose}>
+    <aside className="mcp-app-sheet" aria-label={`${name} connector`}>
+      <header className="mcp-drawer__head">
+        <ConnectorLogo logo={serverLogo(server.source)} title={name} />
+        <div>
+          <h3 id={headingId}>{name}</h3>
+          <p className="mcp-note">{[typeLabel(server), ...(access === '—' ? [] : [access])].join(' · ')}</p>
+        </div>
+        <button type="button" className="mcp-drawer__close" onClick={onClose} aria-label="Close connector details">×</button>
+      </header>
+      {notice}
+      <ConnectorDetail server={server} port={port} admin={admin} busy={busy} run={run} checkNow={checkNow} addNow={addNow} onDeleted={onClose} />
+    </aside>
+  </AppDetail>;
 }
 
 /**

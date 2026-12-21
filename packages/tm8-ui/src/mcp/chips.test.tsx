@@ -92,7 +92,8 @@ describe('the compact launch row', () => {
     expect(notion.textContent).toBe('NotionWork');
     expect(notion.querySelector('img')?.getAttribute('src')).toBe('/connector-logos/notion.png');
     expect(screen.getByTestId('mcp-chip-toggle-docs').getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByTestId('mcp-chip-toggle-docs').textContent).toBe('⧉Docs');
+    // A custom connector has no bundled mark: it draws its initial, then its name.
+    expect(screen.getByTestId('mcp-chip-toggle-docs').textContent).toBe('DDocs');
     // Not connected: the chip is the way to connect, not a dead switch.
     expect(within(screen.getByTestId('mcp-chip-figma')).getByRole('link', { name: 'Connect Figma' }).getAttribute('href')).toContain('/settings/connectors');
     expect(onCount).toHaveBeenLastCalledWith(3);
