@@ -143,3 +143,35 @@ describe('Antigravity transcripts', () => {
     expect(normalizeAntigravityLine(codex)).toBe(codex);
   });
 });
+
+describe('the end-of-session scrub of an agy home', () => {
+  it('removes the login copy and config but keeps the conversation the reader serves', async () => {
+    const { scrubCodexMcpHome } = await import('../src/spawn/mcp-home.js');
+    const data = await dataDir();
+    const home = antigravitySessionHome(data, SESSION)!;
+    const transcript = await writeConversation(home, 'b0976a11', STEPS);
+    const cli = join(home, '.gemini', 'antigravity-cli');
+    await writeFile(join(cli, 'antigravity-oauth-token-unified'), 'secret');
+    await writeFile(join(cli, 'antigravity-oauth-token-unified-session'), '');
+    await writeFile(join(cli, 'settings.json'), '{}');
+    await mkdir(join(home, '.gemini', 'config'), { recursive: true });
+    await writeFile(join(home, '.gemini', 'config', 'mcp_config.json'), '{"mcpServers":{}}');
+    await writeFile(join(home, '.bash_history'), 'x');
+
+    expect(await scrubCodexMcpHome(data, SESSION)).toBe(true);
+
+    const { readdir: ls, readFile } = await import('node:fs/promises');
+    expect(await ls(home)).toEqual(['.gemini']);
+    expect(await ls(join(home, '.gemini'))).toEqual(['antigravity-cli']);
+    expect(await ls(cli)).toEqual(['brain']);
+    expect(await readFile(transcript, 'utf8')).toContain('Straight Lines');
+    // Idempotent: nothing left to remove.
+    expect(await scrubCodexMcpHome(data, SESSION)).toBe(false);
+
+    const page = await readSessionTranscript({
+      sessionId: SESSION, agentTool: 'antigravity', nativeSessionId: null, cwd: null, home: '/node-home',
+      fallbackAgentConfigDirs: [home],
+    });
+    expect(page.available).toBe(true);
+  });
+});
