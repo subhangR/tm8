@@ -13,9 +13,10 @@
  *               `tracking refresh` requests (tracking/loops.ts, observer.ts).
  *   the gate    `pr_merged` refuses a done move with no tracked PR, or with
  *               any tracked PR unmerged or CI-red (151:229-248).
- *   pr merge    refuses unless the row is open, not conflicted, not CI-red,
- *               and the caller holds their own GitHub credential
- *               (facade/services/w2/tracking-write.ts).
+ *   pr merge    a person's: an agent session is refused and its person asked.
+ *               Refuses unless the row is open, not conflicted, its checks
+ *               passed on the commit named, and the caller holds their own
+ *               GitHub credential (facade/services/w2/tracking-write.ts).
  *   nudges      CI failure and merge conflict are posted to the PR's owning
  *               session (tracking/nudges.ts).
  */
@@ -231,10 +232,12 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
         title: 'Merged is a fact, not a claim',
         body: (
           <p>
-            <code>tm8 pr merge</code> lands it on the forge as you, with your own GitHub credential, and only when
-            the mirror says it is open, conflict-free and not red. Then tm8 re-reads the PR and records the merge the
-            way it records everything else: by observing it. A PR closed without merging stays <em>closed</em>, and
-            a gated task stays open.
+            Only a person merges. An agent that tries is refused, and you are asked on the pull request instead.
+            <code>tm8 pr merge</code>, or <em>Merge…</em> here, lands one named commit on the forge as you, with your
+            own GitHub credential, and only when the mirror says the PR is open and conflict-free and the checks
+            passed on that commit. Where tm8 does not know the checks it says so, and you merge by saying you looked
+            yourself. Then tm8 re-reads the PR and records the merge the way it records everything else: by observing
+            it. A PR closed without merging stays <em>closed</em>, and a gated task stays open.
           </p>
         ),
       },
@@ -294,13 +297,13 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
         narrative: (
           <p>
             The watcher is patient; you may not be. Queue a refresh to pull the latest state, then merge through tm8
-            so the refusals the mirror knows about are checked before GitHub is asked.
+            so the refusals the mirror knows about are checked before GitHub is asked. Merging is a person's step.
           </p>
         ),
         commands: ['tracking refresh', 'pr merge'],
         demo: [
           'tm8 tracking refresh <pull-request-id>',
-          '# open, clean and not red, or the merge is refused here',
+          '# open, no conflict and checks passed on its commit, or it is refused here',
           'tm8 pr merge <pull-request-id>',
         ],
       },

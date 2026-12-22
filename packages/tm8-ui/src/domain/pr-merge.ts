@@ -5,7 +5,7 @@ import { isCollabError } from '@tm8/contract';
  *
  * `tracking.pr.merge` guards from OBSERVED FACTS before any network, and names
  * each refusal in `error.details.reason` (server
- * `facade/services/w2/tracking-write.ts:81-135`). That vocabulary is part of
+ * `facade/services/w2/tracking-write.ts`). That vocabulary is part of
  * the seam's contract, not an implementation detail — Amendment 11 says so —
  * so it is read here, in `domain/`, and the flow component renders whatever
  * this answers without knowing a single one of the words.
@@ -13,7 +13,7 @@ import { isCollabError } from '@tm8/contract';
  * TWO HONESTY RULES SHAPE EVERY LINE BELOW.
  *
  * 1. THE SERVER'S SENTENCE WINS. Each guard already throws a full, specific
- *    message — "PR tm8/tm8#42 has failing checks (observed ci_status=failing)"
+ *    message — "tm8/tm8#42 cannot be merged. Checks failed on commit 5e0b3aa."
  *    — naming the fact it measured. Re-authoring that here would replace a
  *    measurement with a guess and let the two drift.
  *

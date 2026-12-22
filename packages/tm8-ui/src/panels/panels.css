@@ -4665,6 +4665,8 @@
   cursor: pointer;
 }
 .cv2-root .pm__verb:hover { color: var(--pn-ink); background: var(--pn-active); }
+/* `Look at <commit> on GitHub` is a link that stands where a verb stands. */
+.cv2-root a.pm__verb { text-decoration: none; }
 .cv2-root .pm__go {
   appearance: none;
   font-family: var(--pn-ui);
@@ -4691,6 +4693,28 @@
   color: var(--pn-ink-1);
 }
 .cv2-root .pm__refusal-label { font-weight: 600; color: var(--pn-block); }
+/* The explicit way past unknown checks: the tick, and the commit when tm8 knows none. */
+.cv2-root .pm__check,
+.cv2-root .pm__commit {
+  display: flex;
+  gap: var(--pn-space-2);
+  font-size: var(--pn-fs-label);
+  line-height: var(--pn-lh-snug);
+  color: var(--pn-ink-2);
+}
+.cv2-root .pm__check { align-items: flex-start; }
+.cv2-root .pm__check input { flex: none; margin: 1px 0 0; }
+.cv2-root .pm__commit { flex-direction: column; gap: var(--pn-space-1); }
+.cv2-root .pm__commit input {
+  min-width: 0;
+  padding: var(--pn-space-1) var(--pn-space-2);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-paper);
+  color: var(--pn-ink);
+  font-family: var(--pn-mono);
+  font-size: var(--pn-fs-micro);
+}
 /* The receipt is NOT success-green all through: the merge succeeded, but the
    note under it reports a state that has NOT changed yet, and a uniformly
    affirmative block would read as though the chip had already flipped. */
