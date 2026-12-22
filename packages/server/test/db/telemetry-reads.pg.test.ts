@@ -149,10 +149,10 @@ const toolRun = () => world.raw(async (c) => {
     values ($1, 'A tool', 'tool', 'running', 'legacy', 'scratch', $1, 1, 'write', '{}', false, 'running', 60, repeat('a', 64), '')`, [id]);
   return id;
 });
-const recordStart = async (at: Date, over: { ended?: string[] | null; reason?: string; away?: Date | null; jobs?: object; node?: string } = {}) =>
+const recordStart = async (at: Date, over: { ended?: string[]; doubtful?: string[]; reason?: string; away?: Date | null; jobs?: object; node?: string } = {}) =>
   Number((await world.raw((c) => c.query(
-    `insert into public.telemetry_starts(node_id, started_at, reason, away_since, ended_sessions, jobs) values ($1, $2, $3, $4, $5, $6) returning id`,
-    [over.node ?? NODE, at, over.reason ?? 'deploy', over.away ?? null, over.ended === undefined ? [] : over.ended, JSON.stringify(over.jobs ?? {})]))).rows[0].id);
+    `insert into public.telemetry_starts(node_id, started_at, reason, away_since, ended_sessions, doubtful_sessions, jobs) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+    [over.node ?? NODE, at, over.reason ?? 'deploy', over.away ?? null, over.ended ?? [], over.doubtful ?? [], JSON.stringify(over.jobs ?? {})]))).rows[0].id);
 
 /* --------------------------------------------------------------- who may read */
 
@@ -218,25 +218,33 @@ describe('what is about the machine, or about every Space together, is for serve
     expect(await statuses('olu/A', SECURITY, space('A'))).toBe(200);
   });
 
-  it('tells a member what a restart cost them, and not what the server went through', async () => {
+  it('tells a member what a restart cost their Space, and nothing of what it cost another or why it happened', async () => {
     const [a, b, other] = await Promise.all((['A', 'B', 'B'] as const).map((name) =>
       world.session(name, { startedAt: day(2, 9), exitedAt: day(2, 10), endedKind: 'server_restart' })));
+    const later = await world.session('A', { startedAt: day(2, 11, 30), exitedAt: day(2, 12), endedKind: 'server_restart' });
+    // This one of B ended just then too, and nobody can say what ended it.
+    const doubtful = await world.session('B', { startedAt: day(2, 11, 30), exitedAt: day(2, 11, 59), endedKind: 'crashed' });
+    // The first record there is. It is listed for what it cost, and it cost A nothing.
+    await recordStart(day(2, 8), { reason: 'first_start', ended: [b!] });
     await recordStart(day(2, 10, 1), { ended: [a!, b!, other!], reason: 'out_of_memory', away: day(2, 10) });
     await recordStart(day(2, 11), { reason: 'requested', away: day(2, 10, 59) });
-    // A session ended just then, and nobody can say what ended it.
-    await recordStart(day(2, 12), { reason: 'crashed', ended: null });
-    const counted = (value: number) => ({ value, missing: null }), unknown = { value: null, missing: 'not_recorded' };
-    const restarts = async (as: string, query: object = space('A')) => (await get<TelemetryOverview>(as, '/v2/telemetry/overview', { ...query, ...inDays(2, 3) })).restarts;
-    const hidden = { value: null, missing: 'not_allowed' };
-    expect(await restarts('mia')).toEqual([
-      { at: day(2, 10, 1).toISOString(), sessionsEnded: counted(1), recorded: true, reason: hidden, downSeconds: hidden },
-      { at: day(2, 12).toISOString(), sessionsEnded: unknown, recorded: true, reason: hidden, downSeconds: hidden }]);
-    expect(await restarts('ada/A')).toMatchObject([
+    await recordStart(day(2, 12, 1), { reason: 'crashed', ended: [later], doubtful: [doubtful] });
+    const counted = (value: number) => ({ value, missing: null }), unknown = { value: null, missing: 'not_recorded' }, hidden = { value: null, missing: 'not_allowed' };
+    const restarts = async (as: string, query: object) => (await get<TelemetryOverview>(as, '/v2/telemetry/overview', { ...query, ...inDays(2, 3) })).restarts;
+    expect(await restarts('mia', space('A'))).toEqual([[day(2, 10, 1), 1], [day(2, 11), 0], [day(2, 12, 1), 1]].map(([at, n]) => (
+      { at: (at as Date).toISOString(), sessionsEnded: counted(n as number), recorded: true, reason: hidden, downSeconds: hidden })));
+    expect((await restarts('bo', space('B'))).map((r) => r.sessionsEnded)).toEqual([counted(1), counted(2), counted(0), unknown]);
+    expect(await restarts('ada/A', space('A'))).toMatchObject([
       { sessionsEnded: counted(1), reason: { value: 'out_of_memory', missing: null }, downSeconds: { value: 60, missing: null } },
-      { sessionsEnded: counted(0), reason: { value: 'requested' } }, { sessionsEnded: unknown, downSeconds: unknown }]);
-    expect((await restarts('ada', {})).map((r) => r.sessionsEnded)).toEqual([counted(3), counted(0), unknown]);
-    const alert = (await get<TelemetryAlertList>('mia', '/v2/telemetry/alerts', { ...space('A'), ...inDays(2, 3) })).items[0]!;
-    expect(alert, 'an alert counts what is known').toMatchObject({ id: 'restart_ended_sessions', times: counted(1), affected: counted(1) });
+      { sessionsEnded: counted(0), reason: { value: 'requested' } }, { sessionsEnded: counted(1), reason: { value: 'crashed' }, downSeconds: unknown }]);
+    expect((await restarts('ada', {})).map((r) => r.sessionsEnded)).toEqual([counted(1), counted(3), counted(0), unknown]);
+    // An alert counts what is certain, of each Space its own.
+    const alert = async (as: string, query: object) => {
+      const { id, times, affected } = (await get<TelemetryAlertList>(as, '/v2/telemetry/alerts', { ...query, ...inDays(2, 3) })).items[0]!;
+      expect(id).toBe('restart_ended_sessions');
+      return [times.value, affected.value];
+    };
+    expect([await alert('mia', space('A')), await alert('bo', space('B')), await alert('ada', {})]).toEqual([[2, 2], [2, 3], [3, 5]]);
     expect((await get<TelemetryOverview>('mia', '/v2/telemetry/overview', space('A'))).machine).toBeNull();
     expect((await get<TelemetryOverview>('ada/A', '/v2/telemetry/overview', space('A'))).machine).toMatchObject({ cores: 8, load: { value: 8.9, missing: null } });
   });
@@ -531,19 +539,33 @@ describe('tokens and cost: what is not known does not read 0', () => {
     }
   });
 
-  it('has no number for a part no tool reported, and counts a session whose use could not be added', async () => {
+  it('has no number for what no tool reported, and counts what could not be added', async () => {
     const at = { startedAt: day(25, 8), exitedAt: day(25, 9), endedKind: 'exited_clean', status: 'exited', model: 'gpt-5.6-sol', tool: 'codex', usageSource: 'codex_rollout' as const };
     const said = (totals: unknown) => ({ transcript: { models: ['gpt-5.6-sol'], byModel: {}, totals, tools: [] }, harness: null });
     await world.session('B', { ...at, usage: said({ inputTokens: 100, cacheReadTokens: 60, cacheCreationTokens: 0, outputTokens: 7 }) });
     await world.session('B', { ...at, usage: said('nothing to read') });
     // Read, and no model answered in it: it used nothing, and that is known.
     await world.session('B', { ...at, tool: 'claude-code', usageSource: 'claude_transcript', usage: claudeUsage({ '<synthetic>': [0, 0, 0, 0] }, null) });
+    // It said what it cost, and not how many tokens it took.
+    const chat = await world.chat('B', 'Costs');
+    await world.answer(chat, day(25, 10), { usage: {}, cost: 2 });
+    await recordStart(day(25, 1));
     await addUp();
-    const usage = await get<TelemetryUsage>('bo', '/v2/telemetry/usage', { ...space('B'), ...inDays(25, 26) });
-    expect(usage.totals).toEqual([{ counting: 'codex', tokens: { value: { input: 40, cacheRead: 60, cacheWrite: null, output: 7 }, missing: null },
-      costUsd: { value: null, missing: 'not_reported' } }]);
-    expect(usage.byModel).toEqual([{ model: 'gpt-5.6-sol', counting: 'codex', tokens: { values: [107], missing: null } }]);
+    const read = () => get<TelemetryUsage>('bo', '/v2/telemetry/usage', { ...space('B'), ...inDays(25, 26) });
+    const usage = await read();
+    const silent = { value: null, missing: 'not_reported' }, two = { value: 2, missing: null };
+    const known = { value: { input: 40, cacheRead: 60, cacheWrite: null, output: 7 }, missing: null };
+    expect(usage.totals).toEqual([{ counting: 'claude', tokens: silent, costUsd: two }, { counting: 'codex', tokens: known, costUsd: silent }]);
+    expect(usage.byModel).toEqual([
+      { model: 'gpt-5.6-sol', counting: 'codex', tokens: { values: [107], missing: null } },
+      { model: 'claude-opus-5-5', counting: 'claude', tokens: { values: [null], missing: 'not_reported' } }]);
+    expect(usage.byTeammate.map((t) => [t.counting, t.tokens, t.costUsd])).toEqual([['codex', known, silent], ['claude', silent, two]]);
+    expect(usage.chat).toMatchObject({ chat: { id: chat }, tokens: silent, costUsd: two });
     expect(usage.sessionsNotRead).toBe(1);
+    // A chat that is in none of the numbers is said to be, like a session.
+    await world.raw((c) => c.query('delete from public.telemetry_usage where source_id = $1', [chat]));
+    expect(await read()).toMatchObject({ sessionsNotRead: 2, totals: [{ counting: 'codex' }] });
+    await addUp();
   });
 
   it('lists a teammate whose tool says nothing, a loop with its runs, and the dearest chat answer by answer', async () => {

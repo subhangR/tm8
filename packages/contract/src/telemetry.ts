@@ -191,7 +191,7 @@ export const TelemetryRestartSchema = z.object({
   reason: TelemetryStartReasonSchema,
   /**
    * Agent sessions it cut off, their work still open: in this Space, or in all of them when `period.spaceId` is null.
-   * `not_recorded`: some session ended just then, and nobody can say whether by itself.
+   * `not_recorded`: one of these ended just then, and nobody can say whether by itself.
    */
   sessionsEnded: TelemetryNumberSchema,
   downSeconds: TelemetryNumberSchema,
@@ -346,15 +346,16 @@ export const TelemetryUsageSchema = z.object({
    */
   days: z.array(Day),
   /**
-   * Tokens of all four parts for each day. Null: tm8 did not keep totals yet, or has not added that day up. A session's
-   * tokens count on the day it ended, a chat's on the day it answered.
+   * Tokens of all four parts for each day. Null: tm8 did not keep totals yet, or has not added that day up. With
+   * `not_reported`: an answer that day said nothing about its tokens. A session's tokens count on the day it ended, a
+   * chat's on the day it answered.
    */
   byModel: z.array(z.object({
     model: z.string(), counting: TelemetryCountingSchema, tokens: TelemetrySeriesSchema,
   }).strict()),
   /**
    * Most tokens first, one entry for each way of counting a teammate used. `teammate` null: none is recorded.
-   * `sessionsNotRead`: its ended sessions that are not in these numbers.
+   * `sessionsNotRead`: its ended sessions, and its chats, that are not in these numbers.
    */
   byTeammate: z.array(z.object({
     teammate: TelemetryRefSchema.nullable(), ...Used, sessionsNotRead: Count,
@@ -370,7 +371,7 @@ export const TelemetryUsageSchema = z.object({
       turnId: Id, at: IsoTimestamp, failed: z.boolean(), costUsd: TelemetryNumberSchema,
     }).strict()),
   }).strict().nullable(),
-  /** Ended sessions whose use tm8 never read or could not add up, so they are in none of these numbers. */
+  /** Ended sessions whose use tm8 never read, and sessions and chats it could not add up: they are in none of these numbers. */
   sessionsNotRead: Count,
   /** Stops tm8 recognised in the period. The list itself is on Security. */
   limitsSeen: Count,

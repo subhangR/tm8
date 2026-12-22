@@ -42,7 +42,7 @@ const stop = (id: number, at: Date, forMemory = false) => world.worker((q) => q.
 const sample = (id: number, at: Date, over: Record<string, unknown> = {}) =>
   world.worker((q) => q.rpc('record_telemetry', [id, JSON.stringify({ at: at.toISOString(), cores: 8, cpu_percent: 50, ...over }), null, null, null]));
 const startRow = async (id: number) => (await world.scratch.query<{
-  reason: string; away_since: Date | null; ended_sessions: string[] | null; stopped_at: Date | null; totals_at: Date | null; jobs: Record<string, unknown>;
+  reason: string; away_since: Date | null; ended_sessions: string[]; doubtful_sessions: string[]; stopped_at: Date | null; totals_at: Date | null; jobs: Record<string, unknown>;
 }>('select * from public.telemetry_starts where id = $1', [id]))[0]!;
 
 describe('who may read', () => {
@@ -202,7 +202,8 @@ describe('why tm8 started, and what the restart ended', () => {
     await ended('A', 2, 'server_restart', { node: 'another-server' });
     await ended('A', 2, 'server_restart', { kind: 'shell' });
     const after = await start(t(30), { node: own });
-    expect((await startRow(after)).ended_sessions!.sort()).toEqual(lost.sort());
+    expect((await startRow(after)).ended_sessions.sort()).toEqual(lost.sort());
+    expect((await startRow(after)).doubtful_sessions).toEqual([]);
   });
 
   it('finds what a run that died without a word left behind', async () => {
@@ -217,7 +218,7 @@ describe('why tm8 started, and what the restart ended', () => {
     expect(await startRow(after)).toMatchObject({ reason: 'crashed', away_since: t(-10), ended_sessions: [lost] });
   });
 
-  it('does not say 0 where a session ended in the gap and nobody can say what ended it', async () => {
+  it('keeps a session that may have ended by itself apart from those the restart ended', async () => {
     const own = 'gap';
     const t = (seconds: number) => new Date(Date.parse('2026-12-14T10:00:00Z') + seconds * 1000);
     const ended = (seconds: number, endedKind: string) => world.session('A', { node: own, startedAt: t(-900), exitedAt: t(seconds), endedKind });
@@ -225,16 +226,17 @@ describe('why tm8 started, and what the restart ended', () => {
     const first = await start(t(-1000), { node: own });
     await sample(first, t(-600));
     const second = await start(t(-590), { node: own });
-    expect((await startRow(second)).ended_sessions).toEqual([]);
-    // One ended after it, by a crash or by the restart.
+    expect(await startRow(second)).toMatchObject({ ended_sessions: [], doubtful_sessions: [] });
+    // One ended after it, by a crash or by the restart. The boot found another one, and that one is certain.
     await sample(second, t(-10));
-    await ended(-6, 'crashed');
+    const doubtful = await ended(-7, 'crashed');
+    const certain = await ended(1, 'server_restart');
     const third = await start(t(0), { node: own });
-    expect((await startRow(third)).ended_sessions).toBeNull();
+    expect(await startRow(third)).toMatchObject({ ended_sessions: [certain], doubtful_sessions: [doubtful] });
     // Beside a session the restart did end, a crash in the same moment is part of it.
     await sample(third, t(100));
     const both = [await ended(102, 'crashed'), await ended(104, 'server_restart')];
-    expect((await startRow(await start(t(110), { node: own }))).ended_sessions).toEqual(both);
+    expect(await startRow(await start(t(110), { node: own }))).toMatchObject({ ended_sessions: both, doubtful_sessions: [] });
   });
 
   it('knows when a build without this record ran in between, and calls none of that time away', async () => {
@@ -246,6 +248,24 @@ describe('why tm8 started, and what the restart ended', () => {
     const cut = await world.session('A', { node: own, startedAt: t(90_000), exitedAt: t(172_795), endedKind: 'server_restart' });
     const after = await start(t(172_800), { node: own });
     expect(await startRow(after)).toMatchObject({ reason: 'deploy', away_since: null, ended_sessions: [cut] });
+  });
+
+  it('calls a death a death when only the record of the last minutes is missing', async () => {
+    const own = 'stuck';
+    const t = (seconds: number) => new Date(Date.parse('2026-12-16T10:00:00Z') + seconds * 1000);
+    const began = (seconds: number) => world.session('A', { node: own, startedAt: t(seconds), exitedAt: t(seconds + 30), endedKind: 'exited_clean', status: 'exited' });
+    // Its last sample is from 60, and a session began at 300: it was up. No stop was recorded, and the same build came back.
+    await sample(await start(t(0), { node: own }), t(60));
+    await began(300);
+    const crashed = await start(t(600), { node: own });
+    expect(await startRow(crashed)).toMatchObject({ reason: 'crashed', away_since: null });
+    await sample(crashed, t(660));
+    await began(900);
+    const memory = await start(t(1200), { node: own, memoryKills: 1 });
+    expect(await startRow(memory)).toMatchObject({ reason: 'out_of_memory', away_since: null });
+    // Another build is a deploy, stop or no stop.
+    await began(1500);
+    expect((await startRow(await start(t(1800), { node: own, memoryKills: 1, build: 'bbbbbbb' }))).reason).toBe('deploy');
   });
 });
 
@@ -395,6 +415,22 @@ describe('tokens and cost, day by day', () => {
     // It came through, and that is what the reads go by.
     expect((await startRow(1)).totals_at!.getTime()).toBeGreaterThan(before - 5_000);
     await world.raw((c) => c.query('delete from public.work_sessions where entity_id = $1', [lost]));
+  });
+
+  it('fails as a whole when the fault is not in a document, and catches up later', async () => {
+    const id = await world.session('A', { startedAt: day(17), exitedAt: day(17), usage: claudeUsage({ 'claude-opus-5-5': [1, 2, 3, 4] }, 1) });
+    await lastCameThrough(null);
+    // Somebody holds the table for longer than the job may wait.
+    await world.scratch.transaction(async (c) => {
+      await c.query('lock table public.telemetry_usage in access exclusive mode');
+      await expect(world.worker(async (q) => {
+        await q.query(`set local lock_timeout = '200ms'`);
+        return q.rpc('add_up_telemetry_usage', [1]);
+      })).rejects.toThrow();
+    });
+    expect((await startRow(1)).totals_at, 'it did not come through').toBeNull();
+    expect((await world.worker((q) => q.rpc<{ skipped: number }>('add_up_telemetry_usage', [1]))).skipped).toBe(0);
+    expect(await rows(id)).toHaveLength(1);
   });
 
   it('goes on from its own last run, and not from a fact with a time in the future', async () => {

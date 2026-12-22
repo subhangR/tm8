@@ -202,26 +202,27 @@ language sql stable set search_path = public, internal, pg_temp as $$
 $$;
 revoke all on function internal.telemetry_session_json(internal.telemetry_session) from public;
 
--- The restarts of a period, oldest first. Why and how long is about the machine: only for a server admin.
+-- The restarts of a period, oldest first, each with what it cost the Space that is asked about. How many sessions it cut
+-- off is not known when one of that Space ended just then and nobody can say why: `certain` is how many it surely was.
+-- Why, and how long, is about the machine: only for a server admin.
 create function internal.telemetry_restarts(
   p_space_id uuid, p_from timestamptz, p_to timestamptz, p_operator boolean, p_node_id text default null
 ) returns jsonb language sql stable set search_path = public, internal, pg_temp as $$
-  select coalesce(jsonb_agg(jsonb_build_object('at', x.at, 'sessionsEnded', x.ended, 'recorded', x.recorded,
+  select coalesce(jsonb_agg(jsonb_build_object('at', x.at, 'sessionsEnded', case when x.doubtful = 0 then x.certain end, 'certain', x.certain, 'recorded', x.recorded,
            'reason', case when p_operator then x.reason end, 'downSeconds', case when p_operator then x.down end) order by x.at), '[]')
     from (
       select r.started_at as at, r.reason, round(extract(epoch from r.started_at - r.away_since)) as down, true as recorded,
-             case when r.ended_sessions is not null then (
-               select count(*) from unnest(r.ended_sessions) u(id) join public.entities e on e.id = u.id
-                where p_space_id is null or e.space_id = p_space_id) end as ended
+             (select count(*) from public.entities e where e.id = any (r.ended_sessions) and (p_space_id is null or e.space_id = p_space_id)) as certain,
+             (select count(*) from public.entities e where e.id = any (r.doubtful_sessions) and (p_space_id is null or e.space_id = p_space_id)) as doubtful
         from public.telemetry_starts r
        where r.started_at >= p_from and r.started_at < p_to and (p_node_id is null or r.node_id = p_node_id)
-         and (r.reason <> 'first_start' or r.ended_sessions is distinct from '{}')
       union all
-      select l.at, null, null, false, count(*)
+      select l.at, null, null, false, count(*), 0
         from internal.telemetry_lost(p_from) l join public.entities e on e.id = l.session_id
        where l.start_id is null and l.at < p_to and (p_space_id is null or e.space_id = p_space_id)
        group by l.at) x
-   where p_operator or x.ended is null or x.ended > 0
+   -- The first record is no restart by itself. It is listed for what it cost, and only where it did.
+   where x.reason is distinct from 'first_start' or x.certain + x.doubtful > 0
 $$;
 revoke all on function internal.telemetry_restarts(uuid, timestamptz, timestamptz, boolean, text) from public;
 
@@ -324,52 +325,43 @@ $$;
 revoke all on function internal.telemetry_stops(uuid, timestamptz, timestamptz) from public;
 
 /*
- * A loop as it stood at a moment, from its versions (001). An edit within five
- * minutes of the last one, by the same person, is written over it and leaves a
- * gap in the numbers. What stood in the gap is not known, unless the settings are
- * the same on both sides of it. Null: not known, or no version is that old.
+ * What the loops of these sessions asked for, against what the sessions started
+ * with. Only a loop writes down what it asked for. A setting it leaves open is the
+ * same whatever it got. A project is the entity's id.
+ *
+ * A loop is taken as it stood when the session was made, from its versions (001).
+ * An edit within five minutes of the last one, by the same person, is written over
+ * it and leaves a gap in the numbers. What stood in the gap is not known, unless
+ * the settings are the same on both sides of it. No rows for a session: no loop
+ * started it, no version is that old, or nobody knows.
  */
-create function internal.telemetry_loop_then(p_loop_id uuid, p_at timestamptz) returns jsonb
+create function internal.telemetry_launch(p_session_ids uuid[])
+returns table (session_id uuid, n integer, setting text, asked text, started text, same boolean)
 language sql stable set search_path = public, internal, pg_temp as $$
-  with earlier as (
-    select v.version, v.snapshot->'content' as content from public.entity_versions v
-     where v.entity_id = p_loop_id and v.changed_at <= p_at order by v.changed_at desc, v.version desc limit 1
-  ), later as (
-    select v.version, v.snapshot->'content' as content from public.entity_versions v
-     where v.entity_id = p_loop_id and v.changed_at > p_at order by v.changed_at, v.version limit 1
-  )
-  select e.content from earlier e left join later l on true
-   where l.version is null or l.version = e.version + 1 or l.content->'config' = e.content->'config'
-$$;
-revoke all on function internal.telemetry_loop_then(uuid, timestamptz) from public;
-
-/*
- * What a loop asked for, against what its session started with. Only a loop writes
- * down what it asked for. A setting it leaves open is the same whatever it got. A
- * project is the entity's id. No rows: no loop started it, or nobody knows how the
- * loop stood then.
- */
-create function internal.telemetry_launch(p_session_id uuid)
-returns table (setting text, asked text, started text, same boolean)
-language sql stable set search_path = public, internal, pg_temp as $$
-  select v.setting, v.asked, v.started, v.asked is null or v.asked is not distinct from v.started
+  select ws.entity_id, v.n, v.setting, v.asked, v.started, v.asked is null or v.asked is not distinct from v.started
     from public.work_sessions ws
     join public.entities e on e.id = ws.entity_id
-    cross join lateral (select internal.telemetry_loop_then(internal.telemetry_loop_of(ws.entity_id), ws.created_at) as content) l
+    cross join lateral (select internal.telemetry_loop_of(ws.entity_id) as id) l
+    cross join lateral (
+      select ev.version, ev.snapshot->'content' as loop from public.entity_versions ev
+       where ev.entity_id = l.id and ev.changed_at <= ws.created_at order by ev.changed_at desc limit 1) then_
+    left join lateral (
+      select ev.version, ev.snapshot->'content' as loop from public.entity_versions ev
+       where ev.entity_id = l.id and ev.changed_at > ws.created_at order by ev.changed_at limit 1) next_ on true
     left join public.session_manifests m on m.work_session_id = ws.entity_id
     -- A loop names the folder, a session the project it is in this Space.
     left join lateral (
       select p.entity_id from public.project_projection_details p join public.entities pe on pe.id = p.entity_id
-       where p.project_id::text = l.content #>> '{config,projectId}' and pe.space_id = e.space_id limit 1) asked_project on true
+       where p.project_id::text = then_.loop #>> '{config,projectId}' and pe.space_id = e.space_id limit 1) asked_project on true
     cross join lateral (values
-      (1, 'model', l.content #>> '{config,model}', coalesce(m.manifest #>> '{launch,model}', ws.model)),
-      (2, 'effort', l.content #>> '{config,reasoningEffort}', m.manifest #>> '{launch,reasoningEffort}'),
-      (3, 'project', coalesce(asked_project.entity_id::text, l.content #>> '{config,projectId}'), ws.project_entity_id::text),
-      (4, 'folder', l.content #>> '{config,workdir,mode}', ws.workdir_mode)) v(n, setting, asked, started)
-   where ws.entity_id = p_session_id and l.content->>'action' = 'spawn'
-   order by v.n
+      (1, 'model', then_.loop #>> '{config,model}', coalesce(m.manifest #>> '{launch,model}', ws.model)),
+      (2, 'effort', then_.loop #>> '{config,reasoningEffort}', m.manifest #>> '{launch,reasoningEffort}'),
+      (3, 'project', coalesce(asked_project.entity_id::text, then_.loop #>> '{config,projectId}'), ws.project_entity_id::text),
+      (4, 'folder', then_.loop #>> '{config,workdir,mode}', ws.workdir_mode)) v(n, setting, asked, started)
+   where ws.entity_id = any (p_session_ids) and then_.loop->>'action' = 'spawn'
+     and (next_.version is null or next_.version = then_.version + 1 or next_.loop->'config' = then_.loop->'config')
 $$;
-revoke all on function internal.telemetry_launch(uuid) from public;
+revoke all on function internal.telemetry_launch(uuid[]) from public;
 
 -- The chat that cost most in the period; where no tool says what it cost, the one with most answers.
 create function internal.telemetry_dearest_chat(p_space_id uuid, p_from timestamptz, p_to timestamptz)
@@ -393,18 +385,20 @@ language sql stable set search_path = public, internal, pg_temp as $$
 $$;
 revoke all on function internal.telemetry_usage_known() from public;
 
+-- Null: the tools said nothing about tokens.
 create function internal.telemetry_tokens(p_input numeric, p_cache_read numeric, p_cache_write numeric, p_output numeric) returns jsonb
 language sql immutable set search_path = public, internal, pg_temp as $$
-  select jsonb_build_object('input', p_input, 'cacheRead', p_cache_read, 'cacheWrite', p_cache_write, 'output', p_output)
+  select case when num_nonnulls(p_input, p_cache_read, p_cache_write, p_output) > 0 then
+    jsonb_build_object('input', p_input, 'cacheRead', p_cache_read, 'cacheWrite', p_cache_write, 'output', p_output) end
 $$;
 revoke all on function internal.telemetry_tokens(numeric, numeric, numeric, numeric) from public;
 
--- Ended sessions in the period that are in none of the totals: nobody read what they used, or it could not be added.
--- `silent`: their tool does not report any.
+-- What is in none of the totals of the period: ended sessions nobody read, and sessions and chats that could not be added.
+-- `silent`: their tool does not report any use.
 create function internal.telemetry_unread(p_space_id uuid, p_from timestamptz, p_to timestamptz)
-returns table (session_id uuid, silent boolean)
+returns table (source_id uuid, teammate_id uuid, silent boolean)
 language sql stable set search_path = public, internal, pg_temp as $$
-  select ws.entity_id, coalesce(ws.agent_tool, '') not in ('claude-code', 'codex')
+  select ws.entity_id, internal.telemetry_teammate(ws.entity_id), coalesce(ws.agent_tool, '') not in ('claude-code', 'codex')
     from public.work_sessions ws join public.entities e on e.id = ws.entity_id
    where ws.session_kind = 'agent' and ws.started_at is not null
      and ws.exited_at >= p_from and ws.exited_at < p_to and (p_space_id is null or e.space_id = p_space_id)
@@ -412,29 +406,37 @@ language sql stable set search_path = public, internal, pg_temp as $$
        -- No model answered in it: then it used nothing, and that is known.
        and not (ws.usage_source = 'claude_transcript' and case when jsonb_typeof(ws.usage #> '{transcript,byModel}') = 'object'
                 then (ws.usage #> '{transcript,byModel}') - '<synthetic>' = '{}' else false end)))
+  union all
+  select distinct t.chat_id, c.teammate_id, false
+    from public.chat_turns t join public.chats c on c.entity_id = t.chat_id
+   where t.usage is not null and t.completed_at >= p_from and t.completed_at < p_to and (p_space_id is null or c.space_id = p_space_id)
+     and not exists (select 1 from public.telemetry_usage u where u.source_id = t.chat_id and u.day = (t.completed_at at time zone 'UTC')::date)
 $$;
 revoke all on function internal.telemetry_unread(uuid, timestamptz, timestamptz) from public;
 
--- Spells of ten minutes or more, on one server. A dip or a gap of up to a minute does not end a spell.
-create function internal.telemetry_spells(p_node_id text, p_what text, p_from timestamptz, p_to timestamptz) returns jsonb
+-- Spells of ten minutes or more in which swap was nearly full or the load above the cores, on one server. A dip or a
+-- gap of up to a minute does not end a spell. `spell` is null when there is no reading of it.
+create function internal.telemetry_spells(p_node_id text, p_from timestamptz, p_to timestamptz) returns table (what text, spell jsonb)
 language sql stable set search_path = public, internal, pg_temp as $$
   with s as materialized (
-    select s.at, s.step_seconds, case p_what when 'swap' then s.swap_used * 10 > s.swap_total * 8 else s.load_1m > s.cores end as high
-      from public.telemetry_samples s
-     where s.step_seconds in (15, 300) and s.at >= p_from and s.at < p_to
-       and s.start_id = any (array(select r.id from public.telemetry_starts r where r.node_id = p_node_id))
+    select s.at, s.step_seconds, s.swap_used * 10 > s.swap_total * 8 as swap, s.load_1m > s.cores as load
+      from public.telemetry_samples s join public.telemetry_starts r on r.id = s.start_id
+     where s.step_seconds in (15, 300) and r.node_id = p_node_id and s.at >= p_from and s.at < p_to
   ), high as (
-    select s.at, s.at + make_interval(secs => s.step_seconds) as until from s where s.high
+    select w.what, s.at, s.at + make_interval(secs => s.step_seconds) as until
+      from s cross join lateral (values ('swap', s.swap), ('load', s.load)) w(what, is_high) where w.is_high
   ), marked as (
-    select h.*, case when h.at <= lag(h.until) over (order by h.at) + interval '1 minute' then 0 else 1 end as begins from high h
+    select h.*, case when h.at <= lag(h.until) over (partition by h.what order by h.at) + interval '1 minute' then 0 else 1 end as begins from high h
   ), spells as (
-    select max(m.until) as ended from (select k.*, sum(k.begins) over (order by k.at) as spell from marked k) m
-     group by m.spell having max(m.until) - min(m.at) >= interval '10 minutes'
+    select m.what, max(m.until) as ended from (select k.*, sum(k.begins) over (partition by k.what order by k.at) as n from marked k) m
+     group by m.what, m.n having max(m.until) - min(m.at) >= interval '10 minutes'
   )
-  select case when exists (select 1 from s where s.high is not null) then (
-    select jsonb_build_object('times', count(*), 'lastAt', max(p.ended), 'open', coalesce(max(p.ended) >= p_to - interval '1 minute', false)) from spells p) end
+  select w.what, case when w.read then (
+           select jsonb_build_object('times', count(*), 'lastAt', max(p.ended), 'open', coalesce(max(p.ended) >= p_to - interval '1 minute', false))
+             from spells p where p.what = w.what) end
+    from (values ('swap', exists (select 1 from s where s.swap is not null)), ('load', exists (select 1 from s where s.load is not null))) w(what, read)
 $$;
-revoke all on function internal.telemetry_spells(text, text, timestamptz, timestamptz) from public;
+revoke all on function internal.telemetry_spells(text, timestamptz, timestamptz) from public;
 
 -- -----------------------------------------------------------------------------
 -- 3. The reads.
@@ -443,10 +445,11 @@ revoke all on function internal.telemetry_spells(text, text, timestamptz, timest
 -- Names for the ids below: `{id: {kind, title}}`, without the ones this reader cannot open.
 create function public.read_telemetry_names(p_ids uuid[]) returns jsonb
 language sql stable security definer set search_path = public, internal, pg_temp as $$
-  select coalesce(jsonb_object_agg(e.id, jsonb_build_object('kind', e.kind,
+  select coalesce(jsonb_object_agg(c.id, jsonb_build_object('kind', c.kind,
            'title', coalesce(c.content->>'display_name', internal.entity_display_title(c.content)))), '{}')
-    from public.entities e cross join lateral (select internal.entity_content(e.id) as content) c
-   where e.id = any (p_ids) and internal.entity_readable(e.id)
+    -- `offset 0`: otherwise the content is made again for each time it is named above.
+    from (select e.id, e.kind, internal.entity_content(e.id) as content
+            from public.entities e where e.id = any (p_ids) and internal.entity_readable(e.id) offset 0) c
 $$;
 revoke all on function public.read_telemetry_names(uuid[]) from public;
 grant execute on function public.read_telemetry_names(uuid[]) to tm8_app;
@@ -528,7 +531,7 @@ begin
       select jsonb_agg(jsonb_build_object('name', t->>'name', 'calls', (t->>'count')::integer) order by (t->>'count')::integer desc, t->>'name')
         from jsonb_array_elements(ws.usage #> '{transcript,tools}') t), '[]') end,
     'launch', (select jsonb_agg(jsonb_build_object('setting', l.setting, 'asked', l.asked, 'started', l.started, 'same', l.same) order by l.n)
-                 from internal.telemetry_launch(p_session_id) with ordinality l(setting, asked, started, same, n)),
+                 from internal.telemetry_launch(array[p_session_id]) l),
     'steps', (
       select coalesce(jsonb_agg(jsonb_build_object('at', x.at, 'step', x.step, 'entityId', x.id) order by x.at, x.n, x.id), '[]')
         from (
@@ -567,7 +570,7 @@ begin
         from public.telemetry_usage x
        where x.day = any (v_days) and x.day <@ v_known and (p_space_id is null or x.space_id = p_space_id)
     ), unread as materialized (
-      select n.*, internal.telemetry_teammate(n.session_id) as teammate_id from internal.telemetry_unread(p_space_id, p_from, p_to) n
+      select * from internal.telemetry_unread(p_space_id, p_from, p_to)
     ), used_by as (
       select u.teammate_id, u.counting, sum(u.input_tokens) as input, sum(u.cache_read_tokens) as cache_read,
              sum(u.cache_write_tokens) as cache_write, sum(u.output_tokens) as output, sum(u.cost_usd) as cost, sum(u.total) as total
@@ -597,9 +600,11 @@ begin
           from (select u.counting, internal.telemetry_tokens(sum(u.input_tokens), sum(u.cache_read_tokens), sum(u.cache_write_tokens), sum(u.output_tokens)) as tokens,
                        sum(u.cost_usd) as cost from u group by u.counting) g), '[]'),
       'byModel', coalesce((
-        select jsonb_agg(jsonb_build_object('model', g.model, 'counting', g.counting, 'tokens', g.tokens) order by g.total desc, g.model)
-          from (select m.model, m.counting, sum(b.tokens) as total,
-                       array_agg(case when d.day <@ v_known then coalesce(b.tokens, 0) end order by d.day) as tokens
+        -- Null on a day that is not known, and on one with an answer whose tool said nothing about tokens.
+        select jsonb_agg(jsonb_build_object('model', g.model, 'counting', g.counting, 'tokens', g.tokens,
+                 'missing', case when g.all_known then 'not_reported' else 'not_recorded' end) order by g.total desc nulls last, g.model)
+          from (select m.model, m.counting, sum(b.tokens) as total, bool_and(d.day <@ v_known) as all_known,
+                       array_agg(case when d.day <@ v_known then case when b.day is null then 0 else b.tokens end end order by d.day) as tokens
                   from (select distinct u.model, u.counting from u) m cross join unnest(v_days) d(day)
                   left join by_day b on b.model = m.model and b.counting = m.counting and b.day = d.day
                  group by m.model, m.counting) g), '[]'),
@@ -607,7 +612,7 @@ begin
         select jsonb_agg(jsonb_build_object('teammateId', g.teammate_id, 'counting', g.counting, 'tokens', g.tokens, 'costUsd', g.cost,
                  'sessionsNotRead', g.not_read, 'silent', g.silent) order by g.total desc nulls last, g.teammate_id)
           from (select b.teammate_id, b.counting, internal.telemetry_tokens(b.input, b.cache_read, b.cache_write, b.output) as tokens, b.cost,
-                       b.total, coalesce(n.sessions, 0) as not_read, false as silent
+                       b.total, coalesce(n.sessions, 0) as not_read, b.total is null as silent
                   from used_by b left join not_read_of n on n.teammate_id is not distinct from b.teammate_id
                 union all
                 select n.teammate_id, null, null, null, null, n.sessions, n.silent from not_read_of n
@@ -616,16 +621,16 @@ begin
         select jsonb_agg(jsonb_build_object('loopId', g.loop_id, 'counting', g.counting,
                  'tokens', internal.telemetry_tokens(g.input, g.cache_read, g.cache_write, g.output), 'costUsd', g.cost,
                  'runs', (select count(*) from public.loop_runs r where r.loop_id = g.loop_id and r.launch = 'fired' and r.fired_at >= p_from and r.fired_at < p_to),
-                 'sessionsNotRead', (select count(*) from unread n where internal.telemetry_loop_of(n.session_id) = g.loop_id))
-                 order by g.total desc, g.loop_id)
-          from (select * from loop_use l where l.loop_id is not null order by l.total desc, l.loop_id limit 5) g), '[]'),
+                 'sessionsNotRead', (select count(*) from unread n where internal.telemetry_loop_of(n.source_id) = g.loop_id))
+                 order by g.total desc nulls last, g.loop_id)
+          from (select * from loop_use l where l.loop_id is not null order by l.total desc nulls last, l.loop_id limit 5) g), '[]'),
       'chat', (
         select jsonb_build_object('chatId', c.chat_id, 'costUsd', c.cost,
                  -- A chat that changed tools counts the way of the one that did most.
                  'used', (select jsonb_build_object('counting', g.counting, 'tokens', g.tokens)
                             from (select u.counting, internal.telemetry_tokens(sum(u.input_tokens), sum(u.cache_read_tokens), sum(u.cache_write_tokens), sum(u.output_tokens)) as tokens,
                                          sum(u.total) as total
-                                    from u where u.source_id = c.chat_id group by u.counting) g order by g.total desc limit 1),
+                                    from u where u.source_id = c.chat_id group by u.counting) g order by g.total desc nulls last limit 1),
                  'answers', (select jsonb_agg(jsonb_build_object('turnId', t.turn_id, 'at', t.completed_at, 'failed', t.state = 'error', 'costUsd', t.total_cost_usd)
                                       order by t.completed_at, t.turn_ordinal)
                                from public.chat_turns t where t.chat_id = c.chat_id and t.completed_at >= p_from and t.completed_at < p_to))
@@ -749,15 +754,16 @@ begin
   perform internal.require_telemetry_reader(p_space_id);
   v_operator := internal.is_server_operator();
   return (
-    with stops as materialized (select * from internal.telemetry_stops(p_space_id, p_from, p_to))
+    with stops as materialized (select * from internal.telemetry_stops(p_space_id, p_from, p_to)),
+         spells as materialized (select x.* from internal.telemetry_spells(p_node_id, p_from, p_to) x where v_operator)
     select jsonb_build_object(
       'operator', v_operator,
       'restart_ended_sessions', (
-        select jsonb_build_object('times', count(*), 'affected', coalesce(sum((r->>'sessionsEnded')::integer), 0), 'lastAt', max((r->>'at')::timestamptz),
+        select jsonb_build_object('times', count(*), 'affected', coalesce(sum((r->>'certain')::integer), 0), 'lastAt', max((r->>'at')::timestamptz),
                  'open', coalesce(max((r->>'at')::timestamptz) >= p_to - interval '1 hour', false))
-          from jsonb_array_elements(internal.telemetry_restarts(p_space_id, p_from, p_to, false)) r where (r->>'sessionsEnded')::integer > 0),
-      'swap_high', case when v_operator then internal.telemetry_spells(p_node_id, 'swap', p_from, p_to) end,
-      'load_high', case when v_operator then internal.telemetry_spells(p_node_id, 'load', p_from, p_to) end,
+          from jsonb_array_elements(internal.telemetry_restarts(p_space_id, p_from, p_to, false)) r where (r->>'certain')::integer > 0),
+      'swap_high', (select x.spell from spells x where x.what = 'swap'),
+      'load_high', (select x.spell from spells x where x.what = 'load'),
       'working_task_no_agent', (
         select jsonb_build_object('times', count(*), 'open', count(*) > 0) from internal.telemetry_working_tasks(p_space_id) t
          where not t.has_agent and t.since < now() - interval '1 hour'),
@@ -767,9 +773,11 @@ begin
       'loop_failing', (
         select jsonb_build_object('times', count(*), 'open', count(*) > 0, 'lastAt', max(l.last_run_at)) from internal.telemetry_loops(p_space_id) l where l.state = 'failing'),
       'launch_differs', (
-        select jsonb_build_object('times', count(*), 'open', count(*) > 0, 'lastAt', max(s.started_at))
-          from internal.telemetry_sessions(p_space_id, p_from, p_to) s
-         where s.work_kind = 'loop' and exists (select 1 from internal.telemetry_launch(s.id) l where not l.same)),
+        -- All of them in one query: asked for each session, Postgres would plan it anew for each.
+        select jsonb_build_object('times', count(*), 'open', count(*) > 0, 'lastAt', max(coalesce(ws.started_at, ws.created_at)))
+          from public.work_sessions ws where ws.entity_id in (
+            select l.session_id from internal.telemetry_launch(array(
+              select s.id from internal.telemetry_sessions(p_space_id, p_from, p_to) s where s.work_kind = 'loop')) l where not l.same)),
       'checks_not_read', (
         select jsonb_build_object('times', count(*), 'open', count(*) > 0) from public.pull_requests pr join public.entities e on e.id = pr.entity_id
          where pr.ci_status is null and pr.state in ('open', 'draft') and pr.created_at < now() - interval '1 hour'
