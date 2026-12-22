@@ -181,6 +181,8 @@ it('a group that feeds a work session works the same way: its person gets the li
   const before = frames.length; const { id } = await agent.signIn!.ask(OTHER, 'login'); const message = await nextSend(before);
   expect(message).toMatchObject({ conversationId: GROUP, replyTo: { text: '@tm8 book the hotel' } });
   const body = { id: linkIn(message.text!).hash.slice(1), login: { username: 'tarkesh@example.com', password: PASSWORD, codeKey: '', save: true } };
+  // A stranger chats while Tarkesh fills in the form. Tarkesh's answer is the later word.
+  await says('919899999999@s.whatsapp.net', '@tm8 nice'); await expect(agent.signIn!.find(OTHER)).rejects.toMatchObject({ code: 'asked_by_outsider' });
   expect((await call('/browser-input/submit', people.tarkesh.token, { body, origin: ORIGIN })).body).toEqual({ saved: true, agentWaiting: true });
   expect(await agent.signIn!.wait(id, new AbortController().signal, 5_000)).toMatchObject({ login: { password: PASSWORD } });
   expect(await agent.authorize()).toBe(true);

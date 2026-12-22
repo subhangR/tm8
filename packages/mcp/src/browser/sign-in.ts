@@ -216,7 +216,8 @@ async function askPerson(d: SignInDeps, kind: 'login' | 'code', site: string): P
     const answer = await d.host.wait(link.id, d.signal, Math.min(d.waitMs ?? WAIT_MS, Math.max(0, link.until - Date.now())));
     if (answer) { d.links.delete(key); return answer; }
   } catch (error) {
-    d.links.delete(key);
+    // Someone else asked in between: the answer is kept for this link until its person asks again.
+    if (!(error instanceof SignInRefused && (error.code === 'asked_since' || error.code === 'asked_by_outsider'))) d.links.delete(key);
     if (error instanceof SignInRefused && error.code === 'expired') return `The link to ${what} for ${name} ran out before the person used it. Tell them, and call browser_login again to send a new one.`;
     throw error;
   }
@@ -240,7 +241,7 @@ async function chooseLogin(d: SignInDeps, site: string, chosen: string | undefin
   const only = logins.length === 1 ? logins[0] : mine.length === 1 ? mine[0] : undefined;
   if (only) return d.host.open(only.id, site);
   if (logins.length > 1) return `There are ${logins.length} saved logins for ${siteName(site)}. Ask the person which one to use, then call browser_login with its id as "login":\n${list()}`;
-  if (askedBy === 'member') return `There is no login for ${siteName(site)} that is shared with this space. The last request came from another member, and a private login is used only when its owner asks. Its owner can ask, or share it in tm8 under Settings, Secure vault.`;
+  if (askedBy === 'member') return `The last request came from another member of the space, not from the person this agent works for, so only logins shared with the space are used, and there is none for ${siteName(site)}. Either that person asks, or someone adds a login in tm8 under Settings, Secure vault${addAt ? ` (${addAt})` : ''}, with exactly this address: ${site}, and shares it with the space.`;
   if (!canAsk) return addByHand(site, addAt);
   const answer = await askPerson(d, 'login', site);
   return typeof answer === 'string' ? answer : 'login' in answer ? answer.login : addByHand(site, addAt);

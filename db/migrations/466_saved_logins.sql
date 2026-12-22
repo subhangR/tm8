@@ -78,6 +78,15 @@ create table public.saved_login_uses (
 create index saved_login_uses_login_idx on public.saved_login_uses(login_id, used_at desc);
 alter table public.saved_login_uses enable row level security;
 
+-- When someone last answered a link a session's agent sent. That is them asking, as
+-- much as a message is: what a guest said in the group meanwhile does not undo it.
+create table public.saved_login_answers (
+  work_session_id uuid primary key references public.work_sessions(entity_id) on delete cascade,
+  member_id       uuid not null references public.members(entity_id) on delete cascade,
+  answered_at     timestamptz not null default now()
+);
+alter table public.saved_login_answers enable row level security;
+
 comment on table public.saved_logins is
   '466: website logins a person saved for their agents. The password and the two-step key are sealed under the node key, '
   'bound to the row, its owner, its space and its site. Reached only through the saved-login definers.';
@@ -114,7 +123,8 @@ $$;
 --             told, and for a session outside the space the caller is signed in to.
 --
 -- A request reaches a session as a message on it, as one kept elsewhere and
--- delivered to it (on its task, or addressed to it in a group), or by starting it.
+-- delivered to it (on its task, or addressed to it in a group), as an answer to a
+-- link its agent sent, or by starting it.
 -- When an agent sent it or started it, the question moves to that agent, at that
 -- moment, until it comes to a person. Only what the server recorded is followed.
 -- `launched_by` is not: whoever launches a session says what it is (343).
@@ -149,8 +159,10 @@ begin
       member_id := m.author_id;
     end if;
   elsif v_kind = 'team_member' then
+    -- Its own notes ask nothing. One that does not say which session sent it (a
+    -- handoff, an agent's answer to an attention request) is unknown.
     passed_by := internal.saved_login_sender(m.entity_id);
-    counts := passed_by is not null and passed_by <> p_to;
+    counts := passed_by is distinct from p_to;
   end if;
 end
 $$;
@@ -175,6 +187,8 @@ language sql stable security definer set search_path = public, internal, pg_temp
        from public.session_bridge_origins o left join public.messages m on m.entity_id = o.message_id
       where o.holder_id = it.id and not o.inherited and o.loop_id is null and coalesce(m.created_at, o.added_at) <= p_by
       order by at desc limit 1)
+    union all
+    (select a.answered_at, a.member_id, null::uuid from public.saved_login_answers a where a.work_session_id = it.id and a.answered_at <= p_by)
     union all
     -- Its start. A schedule's is the person who set it (343); one an agent set up has none.
     (select it.created_at, case when fired.entity_id is not null then fired.armed_by_member_id when starter.kind = 'member' then starter.id end,
@@ -397,6 +411,19 @@ begin
 end
 $$;
 
+-- A link a session's agent sent them was answered. The server checks whose link it was.
+create function public.answer_saved_login_link(p_space uuid, p_work_session uuid) returns void
+language plpgsql security definer set search_path = public, internal, pg_temp as $$
+begin
+  perform internal.saved_login_person(p_space);
+  insert into public.saved_login_answers(work_session_id, member_id)
+  select ws.entity_id, internal.current_member_id(p_space)
+    from public.work_sessions ws join public.entities e on e.id = ws.entity_id
+   where ws.entity_id = p_work_session and ws.session_kind = 'agent' and e.space_id = p_space
+  on conflict (work_session_id) do update set member_id = excluded.member_id, answered_at = now();
+end
+$$;
+
 -- -----------------------------------------------------------------------------
 -- 4. The doors an agent's browser uses, through the server.
 -- -----------------------------------------------------------------------------
@@ -523,7 +550,7 @@ revoke all on function
   internal.drop_saved_logins_of_member(),
   public.list_saved_logins(uuid), public.prepare_saved_login(uuid, text, text),
   public.save_saved_login(uuid, uuid, text, text, text, text, text, bytea, bytea, bytea, bytea),
-  public.update_saved_login(uuid, text, text, boolean), public.delete_saved_login(uuid),
+  public.update_saved_login(uuid, text, text, boolean), public.delete_saved_login(uuid), public.answer_saved_login_link(uuid, uuid),
   public.find_saved_logins(uuid, text, uuid), public.use_saved_login(uuid, uuid, text, uuid, uuid),
   public.use_saved_login_code_key(uuid, uuid, uuid), public.finish_saved_login_use(uuid, uuid, text, uuid)
   from public;
@@ -531,10 +558,10 @@ grant execute on function
   internal.saved_login_asker(uuid), internal.saved_login_group(uuid), internal.bridge_ids_on_connections(uuid[]),
   public.list_saved_logins(uuid), public.prepare_saved_login(uuid, text, text),
   public.save_saved_login(uuid, uuid, text, text, text, text, text, bytea, bytea, bytea, bytea),
-  public.update_saved_login(uuid, text, text, boolean), public.delete_saved_login(uuid),
+  public.update_saved_login(uuid, text, text, boolean), public.delete_saved_login(uuid), public.answer_saved_login_link(uuid, uuid),
   public.find_saved_logins(uuid, text, uuid), public.use_saved_login(uuid, uuid, text, uuid, uuid),
   public.use_saved_login_code_key(uuid, uuid, uuid), public.finish_saved_login_use(uuid, uuid, text, uuid)
   to tm8_app;
 
-analyze public.saved_logins, public.saved_login_uses;
+analyze public.saved_logins, public.saved_login_uses, public.saved_login_answers;
 reset role;

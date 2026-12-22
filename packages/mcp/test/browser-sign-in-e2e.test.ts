@@ -107,7 +107,7 @@ const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => { for (const done of cleanups.splice(0).reverse()) await done(); posts.length = 0; visits.length = 0; });
 
 type Saved = { id: string; label: string; username: string; mine: boolean };
-async function browser(options: { logins?: Saved[]; login?: Partial<SignInLogin>; askedBy?: 'launcher' | 'member'; canAsk?: boolean; answer?: 'login' | 'code' | 'nothing' | 'expired'; code?: string } = {}) {
+async function browser(options: { logins?: Saved[]; login?: Partial<SignInLogin>; askedBy?: 'launcher' | 'member'; canAsk?: boolean; answer?: 'login' | 'code' | 'nothing' | 'expired' | 'asked_since'; code?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'sign-in-e2e-')); cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const asked: string[] = []; const outcomes: string[] = [];
   const login_: SignInLogin = { useId: 'use-1', username: USER, password: PASSWORD, hasCodeKey: false, ...options.login };
@@ -118,6 +118,7 @@ async function browser(options: { logins?: Saved[]; login?: Partial<SignInLogin>
     ask: async (site, kind) => { asked.push(`ask ${kind} ${site}`); return { id: 'link-1', minutes: 10 }; },
     wait: async () => {
       if (state.answer === 'expired') throw new SignInRefused('expired', 'The link has expired.');
+      if (state.answer === 'asked_since') throw new SignInRefused('asked_since', 'The person answered, but another member of the space asked in between.');
       return state.answer === 'login' ? { login: { ...login_ } } : state.answer === 'code' ? { code: options.code ?? '482913' } : null;
     },
     code: async (useId) => { asked.push(`code ${useId}`); return options.code ?? '482913'; },
@@ -211,7 +212,14 @@ describe.skipIf(!hasChromium)('asks the person', () => {
 
   it('nobody, when another member wrote last: it says whose login it is to use', async () => {
     const b = await browser({ logins: [], askedBy: 'member' }); await b.open('/login'); const refused = await b.call('browser_login');
-    expect(refused.refused).toBe(true); expect(refused.text).toContain('a private login is used only when its owner asks'); expect(b.asked.join()).not.toContain('ask'); expect(posts).toEqual([]);
+    expect(refused.refused).toBe(true); expect(refused.text).toContain('only logins shared with the space are used'); expect(refused.text).toContain('/settings/vault'); expect(b.asked.join()).not.toContain('ask'); expect(posts).toEqual([]);
+  }, 120000);
+
+  it('and keeps the answer when someone else asks in between, for when its person asks again', async () => {
+    const b = await browser({ logins: [], canAsk: true, answer: 'asked_since' }); await b.open('/login'); const refused = await b.call('browser_login');
+    expect(refused.refused).toBe(true); expect(refused.text).toContain('asked in between'); expect(posts).toEqual([]);
+    b.state.answer = 'login'; expect((await b.call('browser_login')).refused).toBe(false);
+    expect(b.asked.filter(line => line.startsWith('ask')), 'the same link').toHaveLength(1); expect(posts).toHaveLength(1);
   }, 120000);
 
   it('says where to add a login when there is no chat, and sends a link ahead of time when there is', async () => {

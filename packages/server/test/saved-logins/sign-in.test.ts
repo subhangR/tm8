@@ -59,6 +59,8 @@ async function setup(options: { linkOrigin?: string | undefined } = { linkOrigin
     },
     async code(...args) { calls.push({ call: 'code', args }); return '123456'; },
     async finish(...args) { calls.push({ call: 'finish', args }); },
+    // As in Postgres: whoever wrote before it no longer asked last.
+    async answered(...args) { calls.push({ call: 'answered', args }); state.askedBy = 'launcher'; },
   };
   const service: BrowserSimpleService = new BrowserSimpleService({ file, captureOrigin: options.linkOrigin, authorize: async (b) => state.live && !(signIn.isSignedIn(b.jobId) && state.askedBy === 'outsider'), now: () => state.now,
     notice: async (_b, text) => { notices.push(text); } });
@@ -111,6 +113,7 @@ describe('a link that asks for a login', () => {
     // Once each: the link, and the hand-over.
     expect((await f.answer(f.login())).body.error).toBe('expired');
     expect((await f.agent('login-wait', { id })).refused.code).toBe('expired');
+    expect(f.calls.filter(c => c.call === 'answered'), 'a chat turn is its member\'s already').toEqual([]);
     expect(`${f.notices.join('')}${readFileSync(f.file, 'utf8')}`).not.toContain(PASSWORD);
   });
 
@@ -229,6 +232,23 @@ describe('an agent session that answers a WhatsApp group', () => {
     f.state.askedBy = 'outsider';
     for (const operation of ['login-find', 'login-ask']) expect((await f.agent(operation, { site: SITE }, 'session')).refused.code).toBe('asked_by_outsider');
     expect(f.notices).toEqual([]);
+  });
+
+  it.each([['saved', true], ['given once', false]])('a guest who writes while the link is open does not undo the answer: a login %s', async (_, save) => {
+    const f = await setup(); f.state.group = true; await f.agent('start', {}, 'session'); const { id } = await f.agent('login-ask', { site: SITE }, 'session');
+    f.state.askedBy = 'outsider'; expect((await f.agent('login-wait', { id }, 'session'))).toEqual({ pending: true });
+    expect((await f.answer(f.login({ save }))).body).toEqual({ saved: save, agentWaiting: true });
+    expect(f.calls.find(c => c.call === 'answered')!.args).toEqual([expect.objectContaining({ identityId: 'owner', authKind: 'browser' }), SPACE, 'work']);
+    expect((await f.agent('login-wait', { id }, 'session')).login.password).toBe(PASSWORD); expect((await f.agent('authorize', {}, 'session')).ok).toBe(true);
+  });
+
+  it.each([['a login', 'login'], ['a code', 'code']])('whoever asks after the answer does not get it; it waits for its person: %s', async (_, kind) => {
+    const f = await setup(); f.state.group = true; await f.agent('start', {}, 'session'); const { id } = await f.agent('login-ask', { site: SITE, kind }, 'session');
+    await f.answer(kind === 'login' ? f.login({ save: false }) : { id: f.secret(), code: '482913' });
+    f.state.askedBy = 'member'; expect((await f.agent('login-wait', { id }, 'session')).refused).toMatchObject({ code: 'asked_since', message: expect.stringContaining('has to ask again') });
+    f.state.askedBy = 'outsider'; expect((await f.agent('login-wait', { id }, 'session')).refused.code).toBe('asked_by_outsider');
+    f.state.askedBy = 'launcher'; expect(await f.agent('login-wait', { id }, 'session')).toMatchObject(kind === 'login' ? { login: { password: PASSWORD } } : { code: '482913' });
+    expect((await f.agent('login-wait', { id }, 'session')).refused.code).toBe('expired');
   });
 
   it.each([['a saved login', true], ['a login given once', false]])('its browser ends when an outsider writes to it after %s; another member does not end it', async (_, save) => {

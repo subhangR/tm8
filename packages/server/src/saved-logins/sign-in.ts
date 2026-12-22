@@ -28,7 +28,7 @@ export type EntryKind = 'login' | 'code';
 /** What the runtime gets for a link it waited on. `useId` is absent for a login used once and not saved. */
 export type SignInAnswer = { login: Omit<OpenedLogin, 'useId'> & { useId?: string } } | { code: string };
 
-export type EntryRefusalCode = 'expired' | 'wrong_person' | 'wrong_space' | 'agent_gone' | 'no_link' | 'too_many_links' | 'not_delivered';
+export type EntryRefusalCode = 'expired' | 'wrong_person' | 'wrong_space' | 'agent_gone' | 'no_link' | 'too_many_links' | 'not_delivered' | 'asked_since';
 /** A refusal both sides may show: a fixed sentence, never what anyone typed. */
 export class EntryRefusal extends Error {
   constructor(readonly code: EntryRefusalCode, message: string) { super(message); this.name = 'EntryRefusal'; }
@@ -49,7 +49,7 @@ interface Ask {
 }
 
 export interface SignInDeskOptions {
-  store: Pick<SavedLoginStore, 'find' | 'open' | 'code' | 'finish' | 'save'>;
+  store: Pick<SavedLoginStore, 'find' | 'open' | 'code' | 'finish' | 'save' | 'answered'>;
   /** The https origin that serves the entry page. Absent: no link can be sent, and none is offered. */
   linkOrigin?: string | undefined;
   /** How to post in the WhatsApp chat this job's agent answers; null when there is none to reach its person through. */
@@ -149,7 +149,11 @@ export class SignInDesk {
     if (!found || !sameJob(found[1].binding, agent.binding)) throw new EntryRefusal('expired', 'The link has expired.');
     const [key, ask] = found;
     if (ask.state !== 'answered') return null;
-    this.asks.delete(key);
+    // It was given to its person's agent. If someone else asked since, it stays here until they ask again.
+    if ((await this.d.store.find(agent.claims, agent.binding.spaceId!, ask.site, place(agent.binding))).askedBy !== 'launcher') {
+      throw new EntryRefusal('asked_since', 'The person answered, but another member of the space asked in between, so it is not used yet. The person this agent works for has to ask again.');
+    }
+    if (!this.asks.delete(key)) return null;
     if (ask.savedLoginId) return { login: await this.open(agent, ask.savedLoginId, ask.site) };
     if (ask.once && 'login' in ask.once) this.signedIn.add(agent.binding.jobId);
     return ask.once ?? null;
@@ -201,6 +205,8 @@ export class SignInDesk {
     ask.state = 'answering';
     try {
       const result = await work(ask);
+      // Before the agent can pick it up. A chat turn acts for the member who asked already.
+      if (ask.binding.workSessionId) await this.d.store.answered(person.claims, ask.binding.spaceId!, ask.binding.workSessionId);
       ask.state = 'answered';
       return result;
     } catch (error) { ask.state = 'open'; delete ask.savedLoginId; delete ask.once; throw error; }

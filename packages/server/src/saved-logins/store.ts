@@ -26,7 +26,7 @@ export interface SavedLoginInput {
   codeKey?: string | null;
 }
 
-/** The last person to write to the agent: its own, or another member of the space. An outsider is refused in SQL. */
+/** Who last asked the agent for something: its own person, or another member of the space. An outsider is refused in SQL. */
 export type Asker = 'launcher' | 'member';
 
 /** A login an agent may use on the page it is on. The username is masked. */
@@ -127,6 +127,11 @@ export class SavedLoginStore {
   async mayContinue(claims: DbClaims, workSessionId: string): Promise<boolean> {
     const [row] = await this.db.query<{ ok: boolean }>(claims, "select internal.saved_login_asker($1) <> 'outsider' as ok", [workSessionId]);
     return row?.ok === true;
+  }
+
+  /** The person answered a link this session's agent sent, which is them asking. */
+  async answered(claims: DbClaims, spaceId: string, workSessionId: string): Promise<void> {
+    await this.db.rpc(claims, 'answer_saved_login_link', [spaceId, workSessionId]);
   }
 
   /** Opens one login for one sign-in on `site`, and records the use. */

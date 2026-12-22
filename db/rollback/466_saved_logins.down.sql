@@ -15,7 +15,7 @@ drop trigger if exists members_drop_saved_logins on public.members;
 drop function if exists
   public.list_saved_logins(uuid), public.prepare_saved_login(uuid, text, text),
   public.save_saved_login(uuid, uuid, text, text, text, text, text, bytea, bytea, bytea, bytea),
-  public.update_saved_login(uuid, text, text, boolean), public.delete_saved_login(uuid),
+  public.update_saved_login(uuid, text, text, boolean), public.delete_saved_login(uuid), public.answer_saved_login_link(uuid, uuid),
   public.find_saved_logins(uuid, text, uuid), public.use_saved_login(uuid, uuid, text, uuid, uuid),
   public.use_saved_login_code_key(uuid, uuid, uuid), public.finish_saved_login_use(uuid, uuid, text, uuid),
   internal.drop_saved_logins_of_member(), internal.saved_login_json(public.saved_logins, uuid),
@@ -24,4 +24,4 @@ drop function if exists
   internal.saved_login_group(uuid), internal.saved_login_request(uuid, timestamptz),
   internal.saved_login_message(public.messages, uuid), internal.saved_login_sender(uuid),
   internal.bridge_ids_on_connections(uuid[]);
-drop table if exists public.saved_login_uses, public.saved_logins;
+drop table if exists public.saved_login_answers, public.saved_login_uses, public.saved_logins;

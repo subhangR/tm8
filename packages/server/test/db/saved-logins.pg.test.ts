@@ -381,6 +381,11 @@ describe('who asked', () => {
     expect(await askedBy(session)).toBe('asked_by_outsider');
     // A colleague's agent speaks for the colleague.
     const theirs = await launch(person(colleague)); await post(agentIn(theirs, colleague), session, theirs); expect(await askedBy(session)).toBe('member');
+    // A handoff's record, or an agent's answer to an attention request, does not say which session it came from.
+    await post(person(owner), session); expect(await askedBy(session)).toBe('launcher');
+    await asOwner(async c => { const id = randomUUID(); await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'message',$3)", [id, space, teammate]);
+      await c.query("insert into public.messages(entity_id,anchor_id,author_id,body) values($1,$2,$3,'[handoff delivered]')", [id, session, teammate]); });
+    expect(await askedBy(session)).toBe('asked_by_outsider');
   });
 
   it('a session an agent starts is asked for by whoever asked that agent, whatever the launch says', async () => {
@@ -420,6 +425,18 @@ describe('who asked', () => {
     await post(person(owner), session, null, `loop-dispatch-request:${randomUUID()}`); expect(await askedBy(session), 'a schedule through a dispatcher').toBe('asked_by_outsider');
     // 466 knows those only by this name. Under another, a schedule nobody set would pass for the space's owner.
     expect(readFileSync(join(REPO_ROOT, 'packages/server/src/facade/execution-handlers.ts'), 'utf8')).toContain('clientMutationId: `loop-dispatch-request:${firingKey}`');
+  });
+
+  it('answering a link its agent sent is asking: it undoes what a guest said before it, not after', async () => {
+    await routed(session, null); await store.answered(person(owner), space, session);
+    expect(await askedBy(session)).toBe('launcher'); expect(await mayContinue(session)).toBe(true); expect(await askedBy(await launch(agentIn(session), { from: session }))).toBe('launcher');
+    await routed(session, null); expect(await askedBy(session)).toBe('asked_by_outsider'); expect(await mayContinue(session)).toBe(false);
+    await store.answered(person(owner), space, session); expect(await askedBy(session)).toBe('launcher');
+    // Nobody answers for them: a colleague's counts as the colleague's, and an agent has no say.
+    await store.answered(person(colleague), space, session); expect(await askedBy(session)).toBe('member');
+    await routed(session, null); await refused(store.answered(agentIn(session), space, session), 'forbidden', 'browser_session_required'); expect(await askedBy(session)).toBe('asked_by_outsider');
+    const abroad = await workSession(otherSpace, owner); await store.answered(person(owner), space, abroad);
+    expect((await asOwner(c => c.query('select 1 from public.saved_login_answers where work_session_id=$1', [abroad]))).rows).toEqual([]);
   });
 
   it('is answered only for a session in the space the caller is signed in to', async () => {

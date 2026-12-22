@@ -28,13 +28,13 @@ Agents without a WhatsApp chat are told where their person can add the login.
 
 ### Who asked a session
 
-A request is a message on the session, a message delivered to it from elsewhere (its task, or a group message addressed to it by handle or reply), or its start. The latest one counts.
+A request is a message on the session, a message delivered to it from elsewhere (its task, or a group message addressed to it by handle or reply), an answer to a link its agent sent, or its start. The latest one counts.
 
 - **Passed on by another agent,** by a message or by starting the session: whoever last asked that agent, at that moment, and so on back to a person.
 - **A schedule:** the person who set it. One an agent set up has no person, so it gets no login. Neither does one that goes through a dispatcher.
 - **Notices tm8 posts itself,** such as a failed CI check: nobody asked.
 - **Typing in the session's terminal** is not recorded, so it does not count. Send a message instead.
-- **When tm8 cannot tell,** no login is used.
+- **When tm8 cannot tell,** no login is used. A handoff from an agent and an agent's answer to an attention request do not say which session they came from.
 
 Only what the server recorded is followed: 399's bridge origins, and the `authored_from` edge it writes from the caller's token. `launched_by` is not, because whoever launches a session says what it is (343). The rule is `internal.saved_login_request` and `internal.saved_login_asker` in migration 466.
 
@@ -50,7 +50,7 @@ An agent that is signed in can do what the account allows. Paying, booking and c
 
 ## Deploy
 
-- Migration **466** adds two tables and their functions, and one lookup for WhatsApp bridges. It changes no existing table. Apply it before the new server starts.
+- Migration **466** adds three tables and their functions, and one lookup for WhatsApp bridges. It changes no existing table. Apply it before the new server starts.
 - No new setting. It uses `TM8_BROWSER_SIMPLE=1`, and `TM8_PUBLIC_ORIGIN` with the same value in `TM8_BROWSER_CAPTURE_ORIGIN` for the links. With either missing, logins can be saved in Settings but no links are sent.
 
 Check, replacing `<origin>`:
