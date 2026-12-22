@@ -21,7 +21,7 @@
 
 import { escapeXml } from '@tm8/prompt';
 import { storyContextLines } from './story-render.js';
-import { craftContextLines } from './craft-render.js';
+import { craftApprovalLines, craftContextLines } from './craft-render.js';
 
 type Row = Record<string, unknown>;
 
@@ -103,7 +103,7 @@ const KNOWN = new Set([
   'schemaVersion', 'id', 'kind', 'title', 'version', 'status', 'asOfSeq', 'priority', 'gate', 'assignees',
   'header', 'parent', 'assignment', 'acceptance', 'acceptanceWrite', 'blockers', 'children', 'outline', 'outlineTruncated', 'tasks',
   'anchor', 'parentMessage', 'attachments', 'connections', 'messages', 'omitted', 'notLoaded', 'errors', 'warnings', 'budget',
-  'story', 'pages', 'launchedSessions',
+  'story', 'pages', 'approvals', 'launchedSessions',
 ]);
 
 export function renderContextBrief(view: Row): string {
@@ -154,6 +154,7 @@ export function renderContextBrief(view: Row): string {
   if (isRow(view['story'])) out.push(...storyContextLines(view['story'], view['status'], view['id']));
   // A craft (304): its pages in page order — position, kind, title, id.
   if (view['pages'] !== undefined) out.push(...craftContextLines(view['pages']));
+  if (view['approvals'] !== undefined) out.push(...craftApprovalLines(view['approvals']));
   for (const [key, label] of [['tasks', 'tasks'], ['children', 'children']] as const) {
     if (view[key] === undefined) continue;
     const list = rows(view[key]);

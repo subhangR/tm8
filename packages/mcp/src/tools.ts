@@ -282,7 +282,7 @@ const ACT_GUIDES = [
     + 'session a queued one waits for (to: resume).', {
     params: { responseId: '<response-id>' }, body: { to: 'new_session' },
   }),
-  guide('collections.addItem', 'Add or reposition an entity in a collection, a story or a craft (a craft\'s members are its ordered pages; position orders them).', {
+  guide('collections.addItem', 'Add or reposition an entity in a collection, a story or a craft (a craft\'s members are its ordered pages; position orders them). In a product craft, body.role says what the page is for: brief, prototype, solution, architecture, infrastructure, plan, tests or runbook, one page each; a person approves pages by role and version.', {
     params: { id: '<collection-id>' }, body: { entityId: '<entity-id>' },
   }),
   guide('collections.removeItem', 'Remove membership of a collection, story or craft without deleting the entity.', {
