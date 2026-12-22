@@ -5,7 +5,7 @@
  * replaces the default. Enter (or leaving the field) keeps the name; Esc
  * cancels. An empty name is not a name: it cancels too.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import './craft-name-field.css';
 
 export interface CraftNameFieldProps {
@@ -21,9 +21,11 @@ export interface CraftNameFieldProps {
    * bare field (rename) where leaving it keeps the name.
    */
   submitLabel?: string | undefined;
+  /** What else the create form asks, between the name and its buttons. */
+  children?: ReactNode;
 }
 
-export function CraftNameField({ initial, label, onCommit, onCancel, className, testId, submitLabel }: CraftNameFieldProps) {
+export function CraftNameField({ initial, label, onCommit, onCancel, className, testId, submitLabel, children }: CraftNameFieldProps) {
   const [value, setValue] = useState(initial);
   const ref = useRef<HTMLInputElement | null>(null);
   /* One answer per field: Enter then the blur it causes must not commit twice. */
@@ -82,6 +84,7 @@ export function CraftNameField({ initial, label, onCommit, onCancel, className, 
       }}
     >
       {field}
+      {children}
       <button type="submit" className="dsh-btn dsh-btn--primary" data-testid={testId ? `${testId}-submit` : undefined}>
         {submitLabel}
       </button>

@@ -6,15 +6,17 @@
  * chats`, when it was last edited, and a running dot while a session is live
  * on it. A card is a door into `/craft/{id}`; its ⋯ menu renames it. + New
  * craft asks for a name first (the field opens on "Untitled craft", selected,
- * so typing replaces it), then creates the entity and goes straight in — the
- * craft agent adds the first page from there.
+ * so typing replaces it) and for a kind: Product, or Blank as every craft was.
+ * Then it creates the entity and goes straight in — the craft agent adds the
+ * first page from there. A product's card also says which step it is at and
+ * whether an approval waits.
  *
  * ONE empty state: a space with no crafts says what a craft is and offers
  * the one button. A search that matches nothing is not a second empty state;
  * it is one quiet line under the search box.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { EntityId } from '@tm8/contract';
+import type { CraftType, EntityId } from '@tm8/contract';
 import { KindIcon } from '../domain';
 import { relTime } from '../kit/time';
 import { CraftNameField } from './CraftNameField';
@@ -25,6 +27,11 @@ import './crafts-home.css';
 export const CARD_PAGE_MARKS = 6;
 /** The name a new craft's field opens on. */
 export const NEW_CRAFT_NAME = 'Untitled craft';
+
+const KINDS: readonly { type: CraftType; name: string; note: string }[] = [
+  { type: 'product', name: 'Product', note: 'Ten steps, from a plan to production. You approve the prototype, the full design and the start of the build.' },
+  { type: 'blank', name: 'Blank', note: 'Pages in any order.' },
+];
 
 export interface CraftsHomeProps {
   source: CraftsSource;
@@ -60,12 +67,12 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
     return source.subscribe(() => void refresh());
   }, [source, refresh]);
 
-  const create = useCallback(async (name: string) => {
+  const create = useCallback(async (name: string, type: CraftType) => {
     if (creating) return;
     setCreating(true);
     setNaming(null);
     try {
-      onOpenCraft(await source.create(name));
+      onOpenCraft(await source.create(name, type));
     } catch (error) {
       onNotice?.(error instanceof Error ? error.message : 'Could not create the craft.');
     } finally {
@@ -85,15 +92,8 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
     }
   }, [source, onNotice, refresh]);
 
-  const nameField = (where: 'header' | 'empty') => (
-    <CraftNameField
-      initial={NEW_CRAFT_NAME}
-      label="Name the new craft"
-      submitLabel="Create"
-      testId="dsh-new-name"
-      onCommit={(name) => void create(name)}
-      onCancel={() => setNaming((was) => (was === where ? null : was))}
-    />
+  const newCraft = (where: 'header' | 'empty') => (
+    <NewCraft onCreate={(name, type) => void create(name, type)} onCancel={() => setNaming((was) => (was === where ? null : was))} />
   );
 
   const needle = query.trim().toLowerCase();
@@ -118,9 +118,7 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
             data-testid="dsh-find"
           />
         )}
-        {naming === 'header' ? (
-          nameField('header')
-        ) : (
+        {naming === 'header' ? null : (
           <button
             type="button"
             className="dsh-btn dsh-btn--primary"
@@ -132,6 +130,7 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
           </button>
         )}
       </header>
+      {naming === 'header' ? newCraft('header') : null}
 
       {state === 'error' ? (
         <div className="dsh-note" role="alert" data-testid="dsh-error">
@@ -148,7 +147,7 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
             and the docs, artifacts and drawings around it. Nothing is created until you press <strong>Run</strong>.
           </p>
           {naming === 'empty' ? (
-            nameField('empty')
+            newCraft('empty')
           ) : (
             <button
               type="button"
@@ -179,6 +178,27 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** What a new craft is asked: its name, and what kind of craft it is. */
+function NewCraft({ onCreate, onCancel }: { onCreate(name: string, type: CraftType): void; onCancel(): void }) {
+  const [type, setType] = useState<CraftType>('blank');
+  return (
+    <div className="dsh-make">
+      <CraftNameField initial={NEW_CRAFT_NAME} label="Name the new craft" submitLabel="Create" testId="dsh-new-name" onCommit={(name) => onCreate(name, type)} onCancel={onCancel}>
+        <fieldset className="dsh-kinds">
+          <legend>What kind of craft</legend>
+          {KINDS.map((kind) => (
+            <label key={kind.type} className="dsh-kind">
+              <input type="radio" name="craft-type" value={kind.type} checked={type === kind.type} onChange={() => setType(kind.type)} />
+              <span className="dsh-kind__name">{kind.name}</span>
+              <span className="dsh-kind__note">{kind.note}</span>
+            </label>
+          ))}
+        </fieldset>
+      </CraftNameField>
     </div>
   );
 }
@@ -227,6 +247,12 @@ function CraftCardTile({
           <span className="dsh-card__name">{title}</span>
         )}
       </span>
+      {card.product ? (
+        <span className="dsh-card__path" data-testid="dsh-card-path">
+          <span>{card.product.step}</span>
+          {card.product.waiting ? <span className="dsh-card__waits">{card.product.waiting}</span> : null}
+        </span>
+      ) : null}
       <span className="dsh-card__meta" data-testid="dsh-card-meta">
         {plural(card.pageCount, 'page', 'pages')} · {plural(card.chatCount, 'chat', 'chats')}
       </span>

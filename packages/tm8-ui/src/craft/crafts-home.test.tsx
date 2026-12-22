@@ -5,12 +5,13 @@
  *  · the grid: one card per craft, page-kind marks in page order (folding
  *    past the cap), `N pages · N chats`, edited-ago, the running dot;
  *  · ONE empty state, and a no-match line that is not a second one;
- *  · + New craft creates through the source and opens the new craft;
+ *  · + New craft creates through the source and opens the new craft: blank, as
+ *    every craft was, or a product;
  *  · the seam source reads crafts (page kinds ride the summary) and counts chats by subject;
  *  · every door into Craft resolves to bare `/craft` — the home.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import type { EntityId, EntitySummary, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { routeViewOf } from '../domain';
@@ -121,6 +122,45 @@ describe('the Crafts home grid', () => {
     const created = onOpen.mock.calls[0]![0] as EntityId;
     expect(source.crafts.map((d) => d.id)).toEqual([created]);
     expect(source.crafts[0]!.title).toBe('Untitled craft');
+  });
+
+  it('+ New craft makes a blank craft unless Product is chosen', async () => {
+    const source = seeded();
+    const create = vi.spyOn(source, 'create');
+    const onOpen = vi.fn();
+    const view = render(<CraftsHome source={source} onOpenCraft={onOpen} now={NOW} />);
+    await waitFor(() => view.getByTestId('dsh-grid'));
+    fireEvent.click(view.getByTestId('dsh-new'));
+    const kinds = view.getByRole('group', { name: 'What kind of craft' });
+    expect(within(kinds).getAllByRole<HTMLInputElement>('radio').map((radio) => [radio.value, radio.checked])).toEqual([['product', false], ['blank', true]]);
+    fireEvent.keyDown(view.getByTestId('dsh-new-name'), { key: 'Enter' });
+    await waitFor(() => expect(create).toHaveBeenLastCalledWith('Untitled craft', 'blank'));
+
+    fireEvent.click(await waitFor(() => view.getByTestId('dsh-new')));
+    fireEvent.change(view.getByTestId('dsh-new-name'), { target: { value: 'Dashboard' } });
+    fireEvent.click(view.getByRole('radio', { name: /^Product/ }));
+    fireEvent.click(view.getByTestId('dsh-new-name-submit'));
+    await waitFor(() => expect(create).toHaveBeenLastCalledWith('Dashboard', 'product'));
+    await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(2));
+
+    /* The next craft starts from Blank again: one product does not make the choice for good. */
+    fireEvent.click(await waitFor(() => view.getByTestId('dsh-new')));
+    expect(view.getByRole<HTMLInputElement>('radio', { name: /^Blank/ }).checked).toBe(true);
+  });
+
+  it('a product’s card says where it is and what waits; a blank craft’s card does not', async () => {
+    const page = (role: 'brief' | 'prototype', version: number) => ({ role, entityId: role, version });
+    const source = fixtureCraftsSource([
+      { id: id(1), title: 'Dashboard', pages: [{ kind: 'doc' }, { kind: 'artifact' }], product: { pages: [page('brief', 3), page('prototype', 5)], approvals: [] } },
+      { id: id(2), title: 'Alerts', pages: [{ kind: 'doc' }], product: { pages: [page('brief', 3)], approvals: [] } },
+      { id: id(3), title: 'Passkeys', pages: [{ kind: 'graph' }] },
+    ]);
+    const view = render(<CraftsHome source={source} onOpenCraft={() => {}} now={NOW} />);
+    await waitFor(() => expect(view.getAllByTestId('dsh-card')).toHaveLength(3));
+    const [asked, written, blank] = view.getAllByTestId('dsh-card');
+    expect(within(asked!).getByTestId('dsh-card-path').textContent).toBe('Step 2 of 10, DesignWaiting for you: Approve the prototype');
+    expect(within(written!).getByTestId('dsh-card-path').textContent).toBe('Step 2 of 10, Design');
+    expect(within(blank!).queryByTestId('dsh-card-path')).toBeNull();
   });
 
   it('+ New craft takes the typed name; Esc cancels without creating', async () => {
@@ -237,8 +277,10 @@ describe('the seam-backed crafts source', () => {
 
     expect(entity).not.toHaveBeenCalled();
 
-    expect(await source.create('Untitled craft')).toBe(id(40));
-    expect(createEntity).toHaveBeenCalledWith(expect.objectContaining({ kind: 'craft', title: 'Untitled craft', spaceId: SPACE }));
+    expect(await source.create('Untitled craft', 'blank')).toBe(id(40));
+    expect(createEntity).toHaveBeenCalledWith(expect.objectContaining({ kind: 'craft', title: 'Untitled craft', spaceId: SPACE, content: { description: '' } }));
+    await source.create('Dashboard', 'product');
+    expect(createEntity).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'craft', title: 'Dashboard', content: { description: '', craftType: 'product' } }));
   });
 
   it('renames a craft with a title patch at the card’s version', async () => {
