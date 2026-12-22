@@ -6,12 +6,16 @@ import {
   TelemetryMachineSchema,
   TelemetryNumberSchema,
   TelemetryPeriodQuerySchema,
+  TelemetrySecuritySchema,
   TelemetryServerSchema,
   TelemetrySessionDetailSchema,
   TelemetrySessionSchema,
   TelemetrySessionsQuerySchema,
+  TelemetryUsageSchema,
   type TelemetryMachine,
+  type TelemetrySecurity,
   type TelemetrySession,
+  type TelemetryUsage,
 } from '../src/index.js';
 
 const SPACE = '01a00000-0000-7000-8000-000000000001';
@@ -73,6 +77,43 @@ describe('telemetry: what cannot be known yet is null', () => {
     };
     expect(TelemetryServerSchema.parse(server)).toEqual(server);
     expect(TelemetryServerSchema.safeParse({ ...server, uptime: { up: 60 } }).success).toBe(false);
+  });
+});
+
+describe('telemetry: a day or a teammate tm8 has no numbers for does not read 0', () => {
+  const period = { spaceId: SPACE, from: NOW, to: NOW };
+  const days = ['2026-12-20', '2026-12-21', '2026-12-22'];
+  const spent = { value: { input: 1, cacheRead: 2, cacheWrite: 3, output: 4 }, missing: null };
+  const usage: TelemetryUsage = {
+    period, days,
+    totals: [{ counting: 'claude', tokens: spent, costUsd: { value: 1.5, missing: null } }],
+    byModel: [{ model: 'claude-opus-5-5', counting: 'claude', tokens: { values: [null, 0, 10], missing: 'not_recorded' } }],
+    byTeammate: [
+      { teammate: null, counting: 'claude', tokens: spent, costUsd: { value: 1.5, missing: null }, sessionsNotRead: 2 },
+      { teammate: { id: SESSION, title: 'Grok Teammate' }, counting: null, tokens: { value: null, missing: 'not_reported' },
+        costUsd: { value: null, missing: 'not_reported' }, sessionsNotRead: 4 },
+    ],
+    loops: [], chat: null, sessionsNotRead: 6, limitsSeen: 0, loginsFailed: 0,
+  };
+
+  it('keeps a day before the totals began apart from a day without use', () => {
+    expect(TelemetryUsageSchema.parse(usage)).toEqual(usage);
+    const plain = { ...usage, byModel: [{ ...usage.byModel[0], tokens: [0, 0, 10] }] };
+    expect(TelemetryUsageSchema.safeParse(plain).success).toBe(false);
+  });
+
+  it('lists a teammate whose tool reports nothing, with the reason', () => {
+    const zero = { ...usage.byTeammate[1], tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 } };
+    expect(TelemetryUsageSchema.safeParse({ ...usage, byTeammate: [zero] }).success).toBe(false);
+  });
+
+  it('keeps a day whose connector calls are no longer kept apart from a day without calls', () => {
+    const calls = { values: [null, 0, 3], missing: 'not_recorded' as const };
+    const security: TelemetrySecurity = {
+      period, stops: [], connectorCalls: { days, succeeded: calls, failed: calls, refused: calls },
+      refusals: [], findings: null, approvals: [],
+    };
+    expect(TelemetrySecuritySchema.parse(security)).toEqual(security);
   });
 });
 

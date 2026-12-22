@@ -7,17 +7,19 @@
  *   telemetry.sessions.query   GET /v2/telemetry/sessions               Agents, and Overview's timeline
  *   telemetry.sessions.get     GET /v2/telemetry/sessions/:workSessionId   One agent
  *   telemetry.usage.get        GET /v2/telemetry/usage                  Tokens and cost
- *   telemetry.server.get       GET /v2/telemetry/server                 Server
  *   telemetry.delivery.get     GET /v2/telemetry/delivery               Delivery
  *   telemetry.security.get     GET /v2/telemetry/security               Security
  *   telemetry.alerts.list      GET /v2/telemetry/alerts                 Alerts
+ *   node.telemetry.get         GET /v2/node/telemetry                   Server
  *
  * WHO MAY READ WHAT. The database decides, not the screen. With `spaceId`, a member of that Space reads that Space
- * alone; Security needs an admin of it. Without `spaceId` a read covers every Space together, and that is for server
- * admins only, as the Server read always is. `security` and `server` admit people only, never an agent.
+ * alone; Security needs an admin of it. Server is for server admins. Without `spaceId` a read covers every Space
+ * together: for a server admin whose session has not entered a Space. Security, Server and every Space together admit
+ * people, never an agent. With TM8_SPACE_SESSIONS=enforce nobody reads every Space together; Server still works.
  *
- * NEVER 0 FOR "UNKNOWN". A number tm8 may not have is a `TelemetryNumber`: the number, or null with the reason. A whole
- * panel tm8 cannot fill yet is `null`, and the screen says "Not recorded".
+ * NEVER 0 FOR "UNKNOWN". A number tm8 may not have is a `TelemetryNumber`: the number, or null with the reason. In a
+ * list of days, a day tm8 has no numbers for is null. A whole panel tm8 cannot fill yet is `null`, and the screen says
+ * "Not recorded".
  *
  * EVERY PANEL OF THE EIGHT SCREENS, by its id in the approved design. "Today": tm8 has it now. "New": it needs the
  * tables of 467 to 469, so it starts on the day they are applied. "Not yet": nothing records it, and the field is null.
@@ -43,7 +45,7 @@
  *   Tokens     tiles      Today  chat, totals, loops, limitsSeen, loginsFailed
  *              cost       Today  chat.answers
  *              split      Today  chat.tokens
- *              area       New    days and byModel
+ *              area       New    days and byModel; the days before tm8 kept totals are null
  *              team       New    byTeammate; Codex reports no cost: `not_reported`
  *   Server     now        Today  machine; swap and "waiting for a core" are New
  *              rest       New    restarts
@@ -58,7 +60,7 @@
  *              proof      Today  doneTasks
  *              lead       Today  leadTime.buildHours and openHours; test, review, fixing and approval are Not yet
  *   Security   logins     Today  stops; when a limit ends is Not yet (`resetsAt`)
- *              mcp        Today  connectorCalls
+ *              mcp        Today  connectorCalls; tm8 keeps them 90 days, unless the server says otherwise, then the days are null
  *              deny       Today  refusals
  *              find       Not yet  findings (2.4)
  *              approvals  Today  approvals: requests to approve. Deployments are Not yet (2.3)
@@ -95,7 +97,7 @@ const fact = <T extends z.ZodTypeAny>(value: T) => z.union([
 export const TelemetryNumberSchema = fact(z.number());
 export type TelemetryNumber = z.infer<typeof TelemetryNumberSchema>;
 
-/** One value for each step of `times` or `days`. A null is a step with nothing recorded: a gap, never a zero. */
+/** One value for each of the `times` or `days` beside it. A null is one with nothing recorded: a gap, never a zero. */
 export const TelemetrySeriesSchema = z.object({
   values: z.array(z.number().nullable()),
   /** Why the nulls are null. Null when there are none. */
@@ -110,7 +112,7 @@ export const TELEMETRY_PERIOD_MAX_DAYS = 400;
 export const TELEMETRY_SESSIONS_LIMIT = 100;
 export const TELEMETRY_SESSIONS_LIMIT_MAX = 500;
 
-/** Query string. No `spaceId`: every Space together, for server admins. `to` defaults to now, `from` to 7 days before it. */
+/** Query string. No `spaceId`: every Space together. `to` defaults to now, `from` to 7 days before it. */
 export const TelemetryPeriodQuerySchema = z.object({
   spaceId: Id.optional(),
   from: IsoTimestamp.optional(),
@@ -214,6 +216,14 @@ export type TelemetryTokens = z.infer<typeof TelemetryTokensSchema>;
 export const TelemetryCountingSchema = z.enum(['claude', 'codex']);
 export type TelemetryCounting = z.infer<typeof TelemetryCountingSchema>;
 
+/**
+ * What was used, as far as it was read. A tool that reports no use has no `counting` and no tokens, with the reason:
+ * its work was not free.
+ */
+const Used = {
+  counting: TelemetryCountingSchema.nullable(), tokens: fact(TelemetryTokensSchema), costUsd: TelemetryNumberSchema,
+};
+
 /* ----------------------------------------------------------------- Overview */
 
 export const TelemetryOverviewSchema = z.object({
@@ -312,20 +322,28 @@ export type TelemetrySessionDetail = z.infer<typeof TelemetrySessionDetailSchema
 
 /* ---------------------------------------------------------- Tokens and cost */
 
-const Used = { counting: TelemetryCountingSchema, tokens: TelemetryTokensSchema, costUsd: TelemetryNumberSchema };
-
 export const TelemetryUsageSchema = z.object({
   period: TelemetryPeriodSchema,
   /** One entry for each way of counting that was used. */
   totals: z.array(z.object(Used).strict()),
-  /** Every UTC day of the period: the columns of `byModel`. */
+  /** Every UTC day of the period: the columns of `byModel`. Every sum in this read covers the days that are not null. */
   days: z.array(Day),
-  /** Tokens of all four parts for each day. A session's tokens count on the day it ended, a chat's on the day it answered. */
-  byModel: z.array(z.object({ model: z.string(), counting: TelemetryCountingSchema, tokens: z.array(Count) }).strict()),
-  /** Most tokens first. `teammate` null: no teammate is recorded. */
-  byTeammate: z.array(z.object({ teammate: TelemetryRefSchema.nullable(), ...Used }).strict()),
-  /** The loops that used most. */
-  loops: z.array(z.object({ loop: TelemetryRefSchema, runs: Count, ...Used }).strict()),
+  /**
+   * Tokens of all four parts for each day. Null: before tm8 kept totals. A session's tokens count on the day it ended,
+   * a chat's on the day it answered.
+   */
+  byModel: z.array(z.object({
+    model: z.string(), counting: TelemetryCountingSchema, tokens: TelemetrySeriesSchema,
+  }).strict()),
+  /**
+   * Most tokens first, one entry for each way of counting a teammate used. `teammate` null: none is recorded.
+   * `sessionsNotRead`: its ended sessions that are not in these numbers.
+   */
+  byTeammate: z.array(z.object({
+    teammate: TelemetryRefSchema.nullable(), ...Used, sessionsNotRead: Count,
+  }).strict()),
+  /** The loops that used most. `runs` counts all of its runs, `sessionsNotRead` those that are not in these numbers. */
+  loops: z.array(z.object({ loop: TelemetryRefSchema, runs: Count, ...Used, sessionsNotRead: Count }).strict()),
   /** The chat that cost most in the period, answer by answer. Null: no chat had an answer in it. */
   chat: z.object({
     chat: TelemetryRefSchema,
@@ -449,11 +467,12 @@ export const TelemetrySecuritySchema = z.object({
     /** When a provider's limit ends. Nothing records it yet. */
     resetsAt: z.null(),
   }).strict()),
-  /** Calls agents made to outside tools, for each UTC day. */
+  /** Calls agents made to outside tools, for each UTC day. Null: tm8 no longer has, or never had, the calls of that day. */
   connectorCalls: z.object({
-    days: z.array(Day), succeeded: z.array(Count), failed: z.array(Count), refused: z.array(Count),
+    days: z.array(Day),
+    succeeded: TelemetrySeriesSchema, failed: TelemetrySeriesSchema, refused: TelemetrySeriesSchema,
   }).strict(),
-  /** Why calls were refused, most frequent first. `reason` is the code of `mcp.audit.list`. */
+  /** Why calls were refused, most frequent first, over the days that are not null. `reason` is the code of `mcp.audit.list`. */
   refusals: z.array(z.object({ reason: z.string(), calls: Count }).strict()),
   findings: z.null(),
   /** Requests to approve something, newest first. */
