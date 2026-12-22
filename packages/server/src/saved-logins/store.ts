@@ -123,7 +123,7 @@ export class SavedLoginStore {
     return { askedBy: found.askedBy, logins: found.logins.map(row => ({ ...row, username: maskUsername(row.username) })) };
   }
 
-  /** False once someone outside the space has written to the session: a browser signed in for its person closes. */
+  /** False once someone outside the space was the last to ask the session for something: a browser signed in for its person closes. */
   async mayContinue(claims: DbClaims, workSessionId: string): Promise<boolean> {
     const [row] = await this.db.query<{ ok: boolean }>(claims, "select internal.saved_login_asker($1) <> 'outsider' as ok", [workSessionId]);
     return row?.ok === true;

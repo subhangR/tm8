@@ -42,7 +42,7 @@ async function setup(options: { linkOrigin?: string | undefined } = { linkOrigin
   const store: SignInDeskOptions['store'] = {
     async find(...args) {
       calls.push({ call: 'find', args });
-      if (state.askedBy === 'outsider') throw new CollabError('forbidden', 'someone outside this space wrote to this agent last', { details: { reason: 'asked_by_outsider' } });
+      if (state.askedBy === 'outsider') throw new CollabError('forbidden', 'this agent was last asked by someone outside the space, or it cannot be told by whom', { details: { reason: 'asked_by_outsider' } });
       return { askedBy: state.askedBy, logins: state.askedBy === 'member' ? [] : [...saved].map(([id, l]) => ({ id, label: 'Shop', username: l.username, mine: true })) };
     },
     async save(...args) {

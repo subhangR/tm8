@@ -21,16 +21,30 @@ Agents without a WhatsApp chat are told where their person can add the login.
 ## The rules
 
 1. **One exact address.** A login saved for `account.shop.com` is not used on `shop.com` or any other name. `www.` is the one exception. The address is part of the seal, so a row edited in the database does not open.
-2. **Who asked decides.** A WhatsApp or Slack group can feed a work session, which acts as the person who launched it whoever writes. So the last person to write to the session, or to anything it was started from, decides: its own person gets all their logins, another member only shared ones, someone outside the space none. A browser that is already signed in closes once an outsider writes. A chat turn acts for the member who asked; an outsider's turn has no browser.
+2. **Who asked last decides.** A session acts as the person who launched it, whoever writes to it, and anyone may write in a WhatsApp or Slack group. So its own person gets all their logins, another member only shared ones, someone outside the space none. A browser that is already signed in closes once an outsider asks for something. A chat turn acts for the member who asked; an outsider's turn has no browser. How tm8 tells is below.
 3. **People manage, agents use.** Saving, sharing and deleting need a browser session. Agent tokens, terminal (`cli`) tokens and tool runs are refused, in the server and again in SQL.
 4. **One try.** A refused sign-in is reported, not repeated. After 3 failures in a row a login is paused until it is saved again. 20 uses an hour at most.
 5. **Not used on:** pages for creating an account or changing a password, card and payment pages, codes that approve a payment, http pages, and forms that send to another site.
+
+### Who asked a session
+
+A request is a message on the session, a message delivered to it from elsewhere (its task, or a group message addressed to it by handle or reply), or its start. The latest one counts.
+
+- **Passed on by another agent,** by a message or by starting the session: whoever last asked that agent, at that moment, and so on back to a person.
+- **A schedule:** the person who set it. One an agent set up has no person, so it gets no login. Neither does one that goes through a dispatcher.
+- **Notices tm8 posts itself,** such as a failed CI check: nobody asked.
+- **Typing in the session's terminal** is not recorded, so it does not count. Send a message instead.
+- **When tm8 cannot tell,** no login is used.
+
+Only what the server recorded is followed: 399's bridge origins, and the `authored_from` edge it writes from the caller's token. `launched_by` is not, because whoever launches a session says what it is (343). The rule is `internal.saved_login_request` and `internal.saved_login_asker` in migration 466.
 
 ## What this protects against, and what it does not
 
 The password never appears in an agent's context, a chat, a log, a screenshot or a message, and cannot be typed into another site.
 
 **It is not a boundary against a hostile process on the server.** Agents run as the server's own OS user (migration 464). An agent that has been turned, and has a shell, can reach the node key and with it every credential stored on the node, these included. That is already true of the vendor keys and tokens tm8 stores. It ends when agents run as another OS user or in a container. Until then, tell people to leave out their main email and their bank; the page says so.
+
+**The rule follows requests, not influence.** A web page, a document or a task description written by an outsider can still mislead an agent that reads it on its own person's behalf.
 
 An agent that is signed in can do what the account allows. Paying, booking and checking in stay refused, as before.
 

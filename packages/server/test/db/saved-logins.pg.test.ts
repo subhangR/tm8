@@ -290,38 +290,154 @@ describe('use', () => {
   });
 });
 
+// An agent acts as its launcher whoever writes to it, so a login is given out by who asked last. Sessions are
+// launched, messages posted and group messages recorded here through the server's own functions, as they run live.
 describe('who asked', () => {
-  it('a session uses a private login only for its own person, a shared one for any member, and neither once an outsider wrote last', async () => {
-    const mine = await store.save(person(owner), space, input()); const shared = await store.save(person(owner), space, input({ username: 'team@example.com', visibility: 'space' }));
-    const at = { workSessionId: await workSession(space, owner) };
-    const writes = (author: string) => asOwner(async c => {
-      const id = randomUUID(); await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'message',$3)", [id, space, author]);
-      await c.query("insert into public.messages(entity_id,anchor_id,author_id,body) values($1,$2,$3,'please')", [id, at.workSessionId, author]);
+  const teammate = randomUUID(), group = randomUUID(), elsewhere = randomUUID();
+  let mine: string; let shared: string; let session: string; let memberOf: (identity: string) => string;
+  const agentIn = (id: string, identityId = owner): DbClaims => ({ identityId, actorId: teammate, authKind: 'agent', workSessionId: id, sessionSpaceId: space });
+  /** Launched by a person, or by the agent in `from`. `parent` is what the launch says started it; an agent may say anything. */
+  const launch = async (claims: DbClaims, { from = null, parent = from, loop = null }: { from?: string | null; parent?: string | null; loop?: string | null } = {}): Promise<string> => {
+    const { entity } = await db.rpc<{ entity: { id: string } }>(claims, 'public.execution_spawn',
+      [space, teammate, [], null, 'scratch', null, null, null, null, null, 'S', 'n', false, 100_000, null, randomUUID(), parent, null, null, from, loop]);
+    if (from !== null && parent === from) await db.rpc(claims, 'record_authored_from', [entity.id, from]);
+    return entity.id;
+  };
+  /** A post by a person, or by the agent in `from`. */
+  const post = async (claims: DbClaims, on: string, from: string | null = null, id: string = randomUUID()): Promise<string> =>
+    (await db.rpc<{ messageIds: string[] }>(claims, 'w2_post_message_batch', [[on], 'please', null, [], [], from, from && teammate, id])).messageIds[0]!;
+  /** A group message, by a member or a guest, kept in the group's log and addressed to `to`. */
+  const addressed = async (to: string, by: string | null): Promise<string> => {
+    const id = randomUUID();
+    await asOwner(async c => {
+      await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'message',$3)", [id, space, by ? memberOf(by) : group]);
+      await c.query("insert into public.messages(entity_id,anchor_id,author_id,body) values($1,$2,$3,'please')", [id, group, by ? memberOf(by) : group]);
+      await c.query('select public.add_bridge_origin($1,$2)', [to, { bridgeId: group, messageId: id, providerMessageId: id, command: null, sender: by ? { memberId: memberOf(by) } : { participant: 'Guest' } }]);
     });
-    const { rows: members } = await asOwner(c => c.query('select identity_id, entity_id from public.members where space_id=$1', [space]));
-    const memberOf = (identity: string) => members.find(m => m.identity_id === identity).entity_id as string;
-    const uses = async () => { const { askedBy, logins } = await store.find(agent(owner), space, SITE, at); return [askedBy, ...logins.map(l => l.id).sort()]; };
-    const both = [mine.id, shared.id].sort();
-    expect(await uses()).toEqual(['launcher', ...both]);
-    await writes(memberOf(colleague)); expect(await uses()).toEqual(['member', shared.id]);
-    await refused(store.open(agent(owner), space, mine.id, SITE, at), 'not_found'); expect((await store.open(agent(owner), space, shared.id, SITE, at)).username).toBe('team@example.com');
-    await writes(memberOf(owner)); expect(await uses()).toEqual(['launcher', ...both]); expect(await store.mayContinue({ identityId: owner, sessionSpaceId: space }, at.workSessionId)).toBe(true);
-    // A bridge is the author of what someone outside the space writes in its WhatsApp or Slack group.
-    const bridge = randomUUID();
-    await scratch.transaction(async c => { await c.query('set local session_replication_role = replica'); await c.query("insert into public.entities(id,space_id,kind,created_by,position) values($1,$2,'bridge',$3,0)", [bridge, space, memberOf(owner)]); });
-    await writes(bridge);
-    for (const run of [uses(), store.open(agent(owner), space, shared.id, SITE, at)]) await refused(run, 'forbidden', 'asked_by_outsider');
-    expect(await store.mayContinue({ identityId: owner, sessionSpaceId: space }, at.workSessionId)).toBe(false);
-    await writes(memberOf(owner)); expect(await uses()).toEqual(['launcher', ...both]);
+    return id;
+  };
+  /** The same, copied onto the session its group feeds. */
+  const routed = async (to: string, by: string | null) => {
+    const id = randomUUID(); await addressed(to, by);
+    await asOwner(async c => { await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'message',$3)", [id, space, by ? memberOf(by) : group]);
+      await c.query("insert into public.messages(entity_id,anchor_id,author_id,body) values($1,$2,$3,'please')", [id, to, by ? memberOf(by) : group]); });
+  };
+  const askedBy = async (id: string, identityId = owner): Promise<string> =>
+    (await store.find(agentIn(id, identityId), space, SITE, { workSessionId: id }).catch((e: { details: { reason: string } }) => ({ askedBy: e.details.reason }))).askedBy;
+  const mayContinue = (id: string, identityId = owner, sessionSpaceId = space) => store.mayContinue({ identityId, sessionSpaceId }, id);
 
-    // Handing the browsing to another session changes nothing: the last person anywhere up the line still decides.
-    const [worker, helper] = [await workSession(space, owner), await workSession(space, owner)];
+  beforeAll(async () => {
+    const { rows } = await asOwner(c => c.query('select identity_id, entity_id from public.members where space_id=$1', [space]));
+    memberOf = identity => rows.find(m => m.identity_id === identity).entity_id;
+    await asOwner(async c => { await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'team_member',$3)", [teammate, space, memberOf(owner)]);
+      await c.query("insert into public.team_members(entity_id,owner_member_id,name) values($1,$2,'Helper')", [teammate, memberOf(owner)]); });
     await scratch.transaction(async c => { await c.query('set local session_replication_role = replica');
-      for (const [child, parent] of [[worker, at.workSessionId], [helper, worker]]) await c.query("insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'launched_by',$4)", [space, child, parent, memberOf(owner)]); });
-    const below = async () => (await store.find(agent(owner), space, SITE, { workSessionId: helper }).catch((e: { details: { reason: string } }) => ({ askedBy: e.details.reason }))).askedBy;
-    expect(await below()).toBe('launcher');
-    await writes(bridge); expect(await below()).toBe('asked_by_outsider'); await writes(memberOf(colleague)); expect(await below()).toBe('member');
-    await writes(memberOf(owner)); expect(await below()).toBe('launcher');
+      for (const [id, conversation, target] of [[group, 'g1', randomUUID()], [elsewhere, 'g2', randomUUID()]] as const) {
+        await c.query("insert into public.entities(id,space_id,kind,created_by,position) values($1,$2,'bridge',$3,0)", [id, space, memberOf(owner)]);
+        await c.query("insert into public.bridges(entity_id,space_id,provider,connection_id,credential_id,external_conversation_id,conversation,target_id,target_kind,policy) values($1,$2,'whatsapp',$3,$3,$4,'{}',$5,'work_session','{}')", [id, space, randomUUID(), conversation, target]);
+      } });
+  });
+  beforeEach(async () => {
+    mine = (await store.save(person(owner), space, input())).id; shared = (await store.save(person(owner), space, input({ username: 'team@example.com', visibility: 'space' }))).id;
+    session = await launch(person(owner));
+  });
+
+  it('its own person gets all their logins, another member only shared ones, someone outside the space none', async () => {
+    const at = { workSessionId: session }, usable = async () => (await store.find(agentIn(session), space, SITE, at)).logins.map(l => l.id).sort();
+    expect(await askedBy(session)).toBe('launcher'); expect(await usable()).toEqual([mine, shared].sort());
+    await post(person(colleague), session); expect(await askedBy(session)).toBe('member'); expect(await usable()).toEqual([shared]);
+    await refused(store.open(agentIn(session), space, mine, SITE, at), 'not_found'); expect((await store.open(agentIn(session), space, shared, SITE, at)).username).toBe('team@example.com');
+    await post(person(owner), session); expect(await askedBy(session)).toBe('launcher'); expect(await mayContinue(session)).toBe(true);
+    await routed(session, null);
+    for (const run of [() => usable(), () => store.open(agentIn(session), space, shared, SITE, at)]) await refused(run(), 'forbidden', 'asked_by_outsider');
+    expect(await mayContinue(session)).toBe(false);
+    await routed(session, owner); expect(await askedBy(session)).toBe('launcher'); expect(await usable()).toEqual([mine, shared].sort());
+  });
+
+  it('a group message addressed to a session counts, although it is not on the session', async () => {
+    await addressed(session, null); expect(await askedBy(session)).toBe('asked_by_outsider'); expect(await mayContinue(session)).toBe(false);
+    await addressed(session, colleague); expect(await askedBy(session)).toBe('member');
+    await addressed(session, owner); expect(await askedBy(session)).toBe('launcher');
+    // Its text is deleted with the group's log one day. Who asked is not.
+    const last = await addressed(session, null); await asOwner(c => c.query('delete from public.entities where id=$1', [last])); expect(await askedBy(session)).toBe('asked_by_outsider');
+  });
+
+  it('so does a message on a task that was delivered to it', async () => {
+    const task = (await db.rpc<{ entity: { id: string } }>(person(owner), 'create_task', [space, 'Book', null])).entity.id;
+    const message = await post(person(colleague), task); expect(await askedBy(session)).toBe('launcher');
+    await asOwner(c => c.query("insert into public.session_message_deliveries(delivery_id,message_id,target_work_session_id,status,claimed_at,settled_at) values($1,$2,$3,'delivered',now(),now())", [randomUUID(), message, session]));
+    expect(await askedBy(session)).toBe('member');
+  });
+
+  it('what an agent passes on counts as asked by whoever asked that agent, when it did', async () => {
+    const other = await launch(person(owner)); const tell = () => post(agentIn(other), session, other);
+    await tell(); expect(await askedBy(session)).toBe('launcher');
+    await routed(other, null); expect(await askedBy(session), 'the guest asked only the other one').toBe('launcher');
+    await tell(); expect(await askedBy(session)).toBe('asked_by_outsider');
+    await routed(other, owner); expect(await askedBy(session), 'and that request still stands').toBe('asked_by_outsider');
+    await tell(); expect(await askedBy(session)).toBe('launcher');
+    // Two agents writing back and forth lead back to the person who started it; an agent's own notes ask nothing.
+    await routed(other, null); await tell(); for (let i = 0; i < 6; i++) { await post(agentIn(session), other, session); await post(agentIn(session), session, session); await tell(); }
+    expect(await askedBy(session)).toBe('asked_by_outsider');
+    // A colleague's agent speaks for the colleague.
+    const theirs = await launch(person(colleague)); await post(agentIn(theirs, colleague), session, theirs); expect(await askedBy(session)).toBe('member');
+  });
+
+  it('a session an agent starts is asked for by whoever asked that agent, whatever the launch says', async () => {
+    const start = (from: string, parent?: string | null) => launch(agentIn(from), { from, ...(parent === undefined ? {} : { parent }) });
+    expect(await askedBy(await start(session))).toBe('launcher');
+    await post(person(colleague), session); expect(await askedBy(await start(session))).toBe('member');
+    await routed(session, null); const innocent = await launch(person(owner));
+    for (const parent of [undefined, null, innocent]) expect(await askedBy(await start(session, parent)), String(parent)).toBe('asked_by_outsider');
+    // However long the line. tm8 sets no limit on sessions starting sessions.
+    let last = session; for (let depth = 0; depth < 12; depth++) last = await start(last); expect(await askedBy(last)).toBe('asked_by_outsider');
+    // Its person speaks to it: theirs again. An agent that names no true parent, with no group behind it, cannot be followed.
+    await post(person(owner), last); expect(await askedBy(last)).toBe('launcher');
+    expect(await askedBy(await start(innocent, last))).toBe('asked_by_outsider');
+  });
+
+  it('a schedule is asked for by the person who set it; one an agent set up has none', async () => {
+    const loop = async (claims: DbClaims) => {
+      const id = randomUUID();
+      await scratch.transaction(async c => { await c.query('set local role tm8_graph_owner');
+        for (const [name, value] of [['identity_id', claims.identityId], ['auth_kind', claims.authKind]]) await c.query(`select set_config('tm8.${name}',$1,true)`, [value]);
+        await c.query("insert into public.entities(id,space_id,kind,created_by,position) values($1,$2,'loop',$3,0)", [id, space, memberOf(owner)]); await c.query("insert into public.loops(entity_id,title,schedule,team_member_id) values($1,'Daily','0 9 * * *',$2)", [id, teammate]); });
+      return id;
+    };
+    // The executor acts as the person who set it, or as the space's owner when no person did.
+    const fires = async (id: string) => askedBy(await launch({ identityId: owner, sessionSpaceId: space }, { loop: id }));
+    expect(await fires(await loop(person(owner)))).toBe('launcher'); expect(await fires(await loop(person(colleague)))).toBe('member');
+    expect(await fires(await loop(agentIn(session)))).toBe('asked_by_outsider');
+  });
+
+  it('a notice tm8 posts in a member\'s name is nobody asking', async () => {
+    const notice = async (by: string) => { const id = await post(person(by), session, null, `nudge:ci_failure:${randomUUID()}`);
+      await scratch.transaction(async c => { await c.query('set local session_replication_role = replica'); await c.query("insert into public.pending_session_nudges(space_id,pr_entity_id,loop_kind,scope_key,status,message_id) values($1,$2,'ci_failure','x','delivered',$3)", [space, randomUUID(), id]); }); };
+    await notice(colleague); expect(await askedBy(session)).toBe('launcher');
+    await routed(session, null); await notice(owner); expect(await askedBy(session)).toBe('asked_by_outsider');
+    // Only tm8's own: a member who names a message like one has still asked.
+    await post(person(colleague), session, null, `nudge:ci_failure:${randomUUID()}`); expect(await askedBy(session)).toBe('member');
+    await post(person(owner), session, null, `loop-dispatch-request:${randomUUID()}`); expect(await askedBy(session), 'a schedule through a dispatcher').toBe('asked_by_outsider');
+    // 466 knows those only by this name. Under another, a schedule nobody set would pass for the space's owner.
+    expect(readFileSync(join(REPO_ROOT, 'packages/server/src/facade/execution-handlers.ts'), 'utf8')).toContain('clientMutationId: `loop-dispatch-request:${firingKey}`');
+  });
+
+  it('is answered only for a session in the space the caller is signed in to', async () => {
+    const abroad = await workSession(otherSpace, owner);
+    expect(await mayContinue(session)).toBe(true); expect(await mayContinue(abroad, owner, otherSpace)).toBe(true);
+    // The owner is in both spaces; their session is signed in to one.
+    expect(await mayContinue(abroad)).toBe(false); expect(await mayContinue(session, outsider, otherSpace)).toBe(false); expect(await mayContinue(randomUUID())).toBe(false);
+  });
+
+  it('a link goes to the group whose message is being answered, quoting it, and to no other space\'s', async () => {
+    const groupOf = (id: string, sessionSpaceId = space) => db.rpc<{ bridgeId: string; replyTo: string | null } | null>({ identityId: owner, sessionSpaceId }, 'internal.saved_login_group', [id]);
+    expect(await groupOf(session)).toBeNull();
+    const asked = await addressed(session, owner); await addressed(session, colleague);
+    expect(await groupOf(session)).toEqual({ bridgeId: group, replyTo: asked });
+    expect(await groupOf(await launch(agentIn(session), { from: session }))).toEqual({ bridgeId: group, replyTo: asked });
+    expect(await groupOf(session, otherSpace)).toBeNull();
+    // A session that is told another session started it gets no say over that one's group.
+    expect(await groupOf(await launch(person(owner), { parent: session }))).toBeNull();
   });
 });
 

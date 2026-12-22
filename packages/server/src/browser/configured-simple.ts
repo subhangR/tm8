@@ -82,7 +82,7 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
             join public.entities e on e.id=ws.entity_id and e.deleted_at is null
            where ws.entity_id=$1 and e.space_id is not distinct from $2
              and ws.status in ('spawning','running','idle')`,[b.workSessionId,b.spaceId??null]);
-        // A browser signed in for its person ends once someone outside the space writes to the session.
+        // A browser signed in for its person ends once someone outside the space asks the session for something.
         return live[0]?.ok===true&&(!options.logins||!signIn?.isSignedIn(b.jobId)||await options.logins.mayContinue({identityId:b.ownerId,sessionSpaceId:b.spaceId},b.workSessionId));
       }
       if(!b.bridgeId||!service.bridgeReady(b.bridgeId))return false;
@@ -100,7 +100,7 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
   const signIn:SignInDesk|undefined=options.logins&&new SignInDesk({store:options.logins,linkOrigin:options.captureOrigin,allowed:b=>service.allowed(b),
     async chatOf(b){
       if(b.chatId)return b.bridgeId?(text,key)=>notice(b,text,key):null;
-      // A bridge can feed a session as well as a chat, or the session that started this one.
+      // A session is asked in a group it answers, or one whose request was passed on to it.
       const group=b.workSessionId?await db.rpc<{bridgeId:string;replyTo:string|null}|null>({identityId:b.ownerId,sessionSpaceId:b.spaceId},'internal.saved_login_group',[b.workSessionId]):null;
       return group&&(async(text,key)=>{
         const result=await db.rpc<{delivery:{status:string}}>(bridgesWorkerClaims(),'internal.bridge_post_notice',[group.bridgeId,text,group.replyTo,key]);

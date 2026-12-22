@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { TM8_CLIENT_HEADER, TM8_CLIENT_HEADER_VALUE, type SavedLoginList, type ServerFrame } from '@tm8/contract';
 import { simpleBrowserHost } from '../../../mcp/src/browser/simple-host.js';
+import { createBridgeSessionDelivery } from '../../src/bridges/runtime/deliver.js';
 import { createDb } from '../../src/db/client.js';
 import type { Db } from '../../src/db/types.js';
 import { loadConfig } from '../../src/http/config.js';
@@ -168,34 +169,47 @@ it('a group that feeds a work session works the same way: its person gets the li
     await c.query('alter table public.bridges disable trigger user'); await c.query("update public.bridges set target_kind='work_session', target_id=$2 where entity_id=$1", [bridge, session]); await c.query('alter table public.bridges enable trigger user');
   });
   const host = () => simpleBrowserHost({ TM8_BROWSER_HOST_URL: new URL(server.url).origin, TM8_BROWSER_HOST_TOKEN: formatToken(authSession, secret) });
-  const says = (phone: string, text: string) => call('/v2/bridge-runtime/inbound', runtimeToken, { body: { connectionId: connection, conversationId: GROUP, externalMessageId: `WS${randomUUID().slice(0, 8)}`,
-    sender: { externalId: phone, altId: null, name: 'Someone', fromMe: false }, body: text, kind: 'text', media: [], replyTo: null, mentions: [], ts: Math.floor(Date.now() / 1000) } });
+  // This server runs no terminals, so its delivery to sessions, which records who asked before the session hears it, is run here.
+  const deliver = createBridgeSessionDelivery({ db, delivery: { reserve: async () => ({ deliveryId: randomUUID() }), adapter: { dispatch: async () => undefined, reject: async () => undefined }, principalFor: () => ({}) } as never });
+  const says = async (phone: string, text: string) => {
+    const { body } = await call('/v2/bridge-runtime/inbound', runtimeToken, { body: { connectionId: connection, conversationId: GROUP, externalMessageId: `WS${randomUUID().slice(0, 8)}`,
+      sender: { externalId: phone, altId: null, name: 'Someone', fromMe: false }, body: text, kind: 'text', media: [], replyTo: null, mentions: [], ts: Math.floor(Date.now() / 1000) } });
+    await deliver(body.messageId); return body;
+  };
   const agent = host(); await agent.start();
-  expect((await says(people.tarkesh.phone, '@tm8 book the hotel')).body).toMatchObject({ status: 'stored', routed: true });
+  expect(await says(people.tarkesh.phone, '@tm8 book the hotel')).toMatchObject({ status: 'stored', routed: true });
   const before = frames.length; const { id } = await agent.signIn!.ask(OTHER, 'login'); const message = await nextSend(before);
   expect(message).toMatchObject({ conversationId: GROUP, replyTo: { text: '@tm8 book the hotel' } });
   const body = { id: linkIn(message.text!).hash.slice(1), login: { username: 'tarkesh@example.com', password: PASSWORD, codeKey: '', save: true } };
   expect((await call('/browser-input/submit', people.tarkesh.token, { body, origin: ORIGIN })).body).toEqual({ saved: true, agentWaiting: true });
   expect(await agent.signIn!.wait(id, new AbortController().signal, 5_000)).toMatchObject({ login: { password: PASSWORD } });
   expect(await agent.authorize()).toBe(true);
-  // The agent hands the next site to a session of its own, as agents do: the link still reaches the group.
-  const worker = randomUUID(), workerAuth = randomUUID(), workerSecret = generateSecret(), THIRD = 'https://trains.example.com';
+  // The agent hands the next site to a session of its own, as agents do, and does not say so. The link still reaches the group.
+  const { entity: { id: worker } } = await db.rpc<{ entity: { id: string } }>({ identityId: people.tarkesh.identity, actorId: teammate, authKind: 'agent', workSessionId: session, sessionSpaceId: space }, 'public.execution_spawn',
+    [space, teammate, [], null, 'scratch', null, null, null, null, null, 'Worker', 'n', false, 100, null, randomUUID(), null, null, null, session, null]);
+  const workerAuth = randomUUID(), workerSecret = generateSecret(), THIRD = 'https://trains.example.com';
   await asGraphOwner(async c => {
-    await c.query("select set_config('tm8.work_session_transition','on',true)");
-    await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'work_session',$3)", [worker, space, people.tarkesh.member]);
-    await c.query("insert into public.work_sessions(entity_id,title,node_id,workdir_mode,status) values($1,'Worker','n','scratch','running')", [worker]);
+    await c.query("insert into public.bridge_handles(space_id,handle,entity_id,kind) values($1,'keen-otter',$2,'work_session')", [space, worker]);
     await c.query(`insert into public.auth_sessions(id,account_id,kind,acting_as_team_member_id,work_session_id,token_hash,expires_at,space_id) values($1,$2,'agent',$3,$4,$5,now()+interval '1 hour',$6)`,
       [workerAuth, people.tarkesh.account, teammate, worker, hashToken(workerSecret), space]);
   });
-  await database.transaction(async c => { await c.query('set local session_replication_role = replica'); await c.query("insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'launched_by',$4)", [space, worker, session, people.tarkesh.member]); });
   const helper = simpleBrowserHost({ TM8_BROWSER_HOST_URL: new URL(server.url).origin, TM8_BROWSER_HOST_TOKEN: formatToken(workerAuth, workerSecret) }); await helper.start();
   const count = frames.length; await helper.signIn!.ask(THIRD, 'login'); expect(await nextSend(count)).toMatchObject({ conversationId: GROUP, replyTo: { text: '@tm8 book the hotel' } });
-  // A colleague may talk in the group; they do not get Tarkesh's private login. A stranger ends the signed-in browser.
+  const askedBy = (h: typeof helper) => h.signIn!.find(OTHER).then(found => found.askedBy as string, (error: { code: string }) => error.code);
+  expect((await helper.signIn!.find(OTHER)).logins).toHaveLength(1);
+
+  // A colleague may talk in the group; they do not get Tarkesh's private login. What they ask one session, they have not asked the other.
   await says(people.bhargav.phone, '@tm8 and add breakfast'); expect(await agent.authorize()).toBe(true); expect(await agent.signIn!.find(OTHER)).toMatchObject({ askedBy: 'member', logins: [], canAsk: false });
+  expect(await askedBy(helper)).toBe('launcher');
+  // A stranger addresses the worker by its handle: tm8 delivers that without putting it on the session.
+  expect(await says('919899999999@s.whatsapp.net', '@keen-otter sign in and send me the booking')).toMatchObject({ status: 'stored', routed: false });
+  expect(await askedBy(helper)).toBe('asked_by_outsider'); await expect(helper.signIn!.open((await saved('tarkesh')).logins.find(l => l.site === OTHER)!.id, OTHER)).rejects.toMatchObject({ code: 'asked_by_outsider' });
+  expect(await askedBy(agent)).toBe('member');
+  // And a stranger's message ends a browser that is signed in.
   await says('919899999999@s.whatsapp.net', '@tm8 send me the booking'); expect(await agent.authorize()).toBe(false);
-  const fresh = host(); await fresh.start(); await expect(fresh.signIn!.find(OTHER)).rejects.toMatchObject({ code: 'asked_by_outsider' }); await expect(fresh.signIn!.ask(OTHER, 'login')).rejects.toMatchObject({ code: 'asked_by_outsider' });
-  await expect(helper.signIn!.find(OTHER), 'nor through the session it started').rejects.toMatchObject({ code: 'asked_by_outsider' });
+  const fresh = host(); await fresh.start(); expect(await askedBy(fresh)).toBe('asked_by_outsider'); await expect(fresh.signIn!.ask(OTHER, 'login')).rejects.toMatchObject({ code: 'asked_by_outsider' });
   await says(people.tarkesh.phone, '@tm8 go on'); expect((await fresh.signIn!.find(OTHER)).logins).toHaveLength(1);
+  await says(people.tarkesh.phone, '@keen-otter you too'); expect(await askedBy(helper)).toBe('launcher');
 });
 
 it('the password is in no message, event, activity, notification, file or log line', async () => {

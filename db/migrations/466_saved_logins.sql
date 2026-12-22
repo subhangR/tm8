@@ -104,54 +104,128 @@ begin
 end
 $$;
 
--- A session and what it was started from, itself first: agents hand browsing to
--- sessions of their own. `launched_by` is written by the server alone (330).
-create function internal.saved_login_line(p_work_session uuid) returns table(id uuid, depth integer)
-language sql stable security definer set search_path = public, internal, pg_temp as $$
-  with recursive line(id, depth) as (
-    select p_work_session, 0 where p_work_session is not null
-    union all
-    select internal.launched_by(l.id), l.depth + 1 from line l where l.depth < 8 and internal.launched_by(l.id) is not null
-  )
-  select line.id, line.depth from line
-$$;
-
--- Who an agent is working for right now: the last person to write to its session
--- or to anything it was started from.
---   launcher  its own person, or nobody has written: every login they may use
+-- Who an agent is working for right now.
+--
+-- An agent acts as the person who launched it whoever writes to it, and anyone may
+-- write in a WhatsApp or Slack group. So a login is given out by who asked LAST:
+--   launcher  the agent's own person: every login they may use
 --   member    someone else in the space: only logins shared with the space
---   outsider  someone who is not a member, through a bridge: none
--- A chat turn is `launcher`: its token already names the member who asked, and an
--- outsider's turn names nobody and gets no browser. Other agents' messages do not
--- count; they are no person's request.
-create function internal.saved_login_asker(p_work_session uuid) returns text
+--   outsider  someone who is not a member: none. Also the answer when it cannot be
+--             told, and for a session outside the space the caller is signed in to.
+--
+-- A request reaches a session as a message on it, as one kept elsewhere and
+-- delivered to it (on its task, or addressed to it in a group), or by starting it.
+-- When an agent sent it or started it, the question moves to that agent, at that
+-- moment, until it comes to a person. Only what the server recorded is followed.
+-- `launched_by` is not: whoever launches a session says what it is (343).
+
+-- The session or chat whose agent made this entity. 399 takes it from the caller's
+-- own token; the plain edge is written only where it matches that token (019, 327).
+create function internal.saved_login_sender(p_entity uuid) returns uuid
 language sql stable security definer set search_path = public, internal, pg_temp as $$
-  select coalesce((
-    select case when said.kind = 'bridge' then 'outsider'
-                when said.author_id = internal.current_member_id(said.space_id) then 'launcher' else 'member' end
-      from internal.saved_login_line(p_work_session) line
-     cross join lateral (
-       select m.author_id, m.created_at, m.entity_id, author.kind, author.space_id
-         from public.messages m join public.entities author on author.id = m.author_id
-        where m.anchor_id = line.id and author.kind in ('member', 'bridge')
-        order by m.created_at desc, m.entity_id desc limit 1) said
-     order by said.created_at desc, said.entity_id desc limit 1), 'launcher')
+  select coalesce(
+    (select (o.value ->> 'viaSessionId')::uuid
+       from public.edges e
+      cross join lateral jsonb_array_elements(case jsonb_typeof(e.props -> 'origins') when 'array' then e.props -> 'origins' else '[]' end) o
+      where e.src_id = p_entity and e.type = 'authored_from' and e.props ? 'bridgeId' and o.value ->> 'viaSessionId' is not null limit 1),
+    (select e.dst_id from public.edges e
+      where e.src_id = p_entity and e.type = 'authored_from' and not e.props ? 'bridgeId' limit 1))
 $$;
 
--- The WhatsApp group its person can be sent a link in: the nearest one that feeds
--- the session or what it was started from, and their last message there to quote.
+-- What one message asks of p_to: as a member, or passed on by an agent's session or
+-- chat. Neither: a guest in a group, or unknown. `counts` is false if it asks nothing.
+create function internal.saved_login_message(m public.messages, p_to uuid, out member_id uuid, out passed_by uuid, out counts boolean)
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+declare v_kind text := (select e.kind from public.entities e where e.id = m.author_id);
+begin
+  counts := true;
+  if v_kind = 'member' then
+    -- tm8 posts its own notices in a member's name.
+    if exists (select 1 from public.pending_session_nudges n where n.message_id = m.entity_id)
+       or exists (select 1 from public.pending_task_nudges n where n.message_id = m.entity_id) then
+      counts := false;
+    -- And what a schedule asks of a dispatcher, in the space owner's if an agent set it up: unknown.
+    elsif m.message_batch_id is null or m.message_batch_id not like 'loop-dispatch-request:%' then
+      member_id := m.author_id;
+    end if;
+  elsif v_kind = 'team_member' then
+    passed_by := internal.saved_login_sender(m.entity_id);
+    counts := passed_by is not null and passed_by <> p_to;
+  end if;
+end
+$$;
+
+-- The last request to reach a session or chat by a moment.
+create function internal.saved_login_request(p_to uuid, p_by timestamptz) returns table(asked_at timestamptz, member_id uuid, passed_by uuid)
+language sql stable security definer set search_path = public, internal, pg_temp as $$
+  select asked.* from public.entities it cross join lateral (
+    (select m.created_at, a.member_id, a.passed_by
+       from public.messages m cross join lateral internal.saved_login_message(m, it.id) a
+      where m.anchor_id = it.id and m.created_at <= p_by and a.counts
+      order by m.created_at desc, m.entity_id desc limit 1)
+    union all
+    (select greatest(m.created_at, it.created_at) as at, a.member_id, a.passed_by
+       from public.session_message_deliveries d join public.messages m on m.entity_id = d.message_id
+      cross join lateral internal.saved_login_message(m, it.id) a
+      where d.target_work_session_id = it.id and m.anchor_id <> it.id and m.created_at <= p_by and a.counts
+      order by at desc limit 1)
+    union all
+    -- Addressed to it in a group. Deliveries are purged after 30 days and a group's log can be; this stays.
+    (select greatest(coalesce(m.created_at, o.added_at), it.created_at) as at, (o.sender ->> 'memberId')::uuid, null::uuid
+       from public.session_bridge_origins o left join public.messages m on m.entity_id = o.message_id
+      where o.holder_id = it.id and not o.inherited and o.loop_id is null and coalesce(m.created_at, o.added_at) <= p_by
+      order by at desc limit 1)
+    union all
+    -- Its start. A schedule's is the person who set it (343); one an agent set up has none.
+    (select it.created_at, case when fired.entity_id is not null then fired.armed_by_member_id when starter.kind = 'member' then starter.id end,
+            case when fired.entity_id is null and starter.kind = 'team_member' then internal.saved_login_sender(it.id) end
+       from public.entities starter
+       left join lateral (select l.entity_id, l.armed_by_member_id from public.edges e join public.loops l on l.entity_id = e.dst_id
+                           where e.src_id = it.id and e.type = 'triggered_by' and e.props ->> 'provenance' = 'true' limit 1) fired on true
+      where starter.id = it.created_by)
+  ) asked(asked_at, member_id, passed_by)
+  where it.id = p_to
+  -- At the same moment, the one that gives less.
+  order by asked.asked_at desc, asked.member_id is not null, asked.passed_by is not null limit 1
+$$;
+
+create function internal.saved_login_asker(p_work_session uuid) returns text
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+declare v_space uuid; v_to uuid := p_work_session; v_by timestamptz := 'infinity'; asked record;
+begin
+  -- A chat turn's token names the member who asked. A guest's turn names nobody and gets no browser.
+  if p_work_session is null then return 'launcher'; end if;
+  select e.space_id into v_space from public.entities e
+   where e.id = p_work_session and e.kind = 'work_session' and internal.is_space_member(e.space_id);
+  if v_space is null then return 'outsider'; end if;
+  -- Two agents can write back and forth for long between two words from a person.
+  for hop in 1..200 loop
+    select * into asked from internal.saved_login_request(v_to, v_by);
+    if asked.passed_by is null then
+      return case when asked.member_id is null then 'outsider'
+                  when asked.member_id = internal.current_member_id(v_space) then 'launcher' else 'member' end;
+    end if;
+    v_to := asked.passed_by; v_by := asked.asked_at;
+  end loop;
+  return 'outsider';
+end
+$$;
+
+-- The WhatsApp group its person can be sent a link in, and their last message there to
+-- quote: the group they wrote in last, else one the session answers.
 create function internal.saved_login_group(p_work_session uuid) returns jsonb
 language sql stable security definer set search_path = public, internal, pg_temp as $$
-  select jsonb_build_object('bridgeId', b.entity_id, 'replyTo', (
-           select source.entity_id
-             from public.messages asked
-             join public.messages source on source.message_batch_id = asked.message_batch_id and source.anchor_id = b.entity_id
-            where asked.anchor_id = b.target_id and asked.author_id = internal.current_member_id(b.space_id)
-            order by asked.created_at desc limit 1))
-    from internal.saved_login_line(p_work_session) line
-    join public.bridges b on b.target_id = line.id and b.target_kind in ('work_session', 'chat')
-   where b.provider = 'whatsapp' and b.ended_at is null and b.paused_at is null
-   order by line.depth, b.entity_id limit 1
+  select jsonb_build_object('bridgeId', b.entity_id, 'replyTo', asked.message_id)
+    from public.bridges b
+    left join lateral (
+      select m.entity_id as message_id, m.created_at
+        from public.session_bridge_origins o join public.messages m on m.entity_id = o.message_id
+       where o.holder_id = p_work_session and o.bridge_id = b.entity_id and m.author_id = internal.current_member_id(b.space_id)
+       order by m.created_at desc limit 1) asked on true
+   where b.provider = 'whatsapp' and b.ended_at is null and b.paused_at is null and internal.is_space_member(b.space_id)
+     and (b.target_id = p_work_session
+          or exists (select 1 from public.session_bridge_origins o where o.holder_id = p_work_session and o.bridge_id = b.entity_id))
+   order by asked.created_at desc nulls last, b.target_id = p_work_session desc, b.entity_id limit 1
 $$;
 
 -- p_work_session: the session the server resolved from the token; null for a chat turn.
@@ -168,7 +242,7 @@ begin
       detail = jsonb_build_object('reason', 'agent_session_required')::text;
   end if;
   if internal.saved_login_asker(p_work_session) = 'outsider' then
-    raise exception 'someone outside this space wrote to this agent last' using errcode = '42501',
+    raise exception 'this agent was last asked by someone outside the space, or it cannot be told by whom' using errcode = '42501',
       detail = jsonb_build_object('reason', 'asked_by_outsider')::text;
   end if;
   v_account := internal.current_account_id();
@@ -442,8 +516,9 @@ $$;
 -- 7. Grants: the doors to the app role, and nothing to anyone else.
 -- -----------------------------------------------------------------------------
 revoke all on function
-  internal.saved_login_person(uuid), internal.saved_login_line(uuid), internal.saved_login_asker(uuid),
-  internal.saved_login_group(uuid), internal.saved_login_agent(uuid, uuid),
+  internal.saved_login_person(uuid), internal.saved_login_sender(uuid), internal.saved_login_message(public.messages, uuid),
+  internal.saved_login_request(uuid, timestamptz), internal.saved_login_asker(uuid), internal.saved_login_group(uuid),
+  internal.saved_login_agent(uuid, uuid),
   internal.bridge_ids_on_connections(uuid[]), internal.saved_login_usable(public.saved_logins, uuid), internal.saved_login_json(public.saved_logins, uuid),
   internal.drop_saved_logins_of_member(),
   public.list_saved_logins(uuid), public.prepare_saved_login(uuid, text, text),
@@ -461,4 +536,5 @@ grant execute on function
   public.use_saved_login_code_key(uuid, uuid, uuid), public.finish_saved_login_use(uuid, uuid, text, uuid)
   to tm8_app;
 
+analyze public.saved_logins, public.saved_login_uses;
 reset role;

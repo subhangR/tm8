@@ -2,7 +2,7 @@
  * An agent browser's sign-in, server side: which saved login fits the page, the one-time link that
  * asks the person for one, and the two-step code.
  *
- * THE LINK. It goes to the WhatsApp chat behind the agent, whether that feeds a tm8 chat, a work
+ * THE LINK. It goes to the WhatsApp chat the request came from, whether that feeds a tm8 chat, a work
  * session or the session that started this one, and opens `/browser-input` (entry-page.ts). Its secret
  * is in the address's fragment, which is not sent to any server; only a digest is kept here. It is not
  * enough on its own: the answer is taken only from the same person, signed in to tm8 in a browser. In a
@@ -71,7 +71,7 @@ function exactSite(site: unknown): string {
 export class SignInDesk {
   /** By the digest of the link's secret. In memory only: a restart ends every open link. */
   private readonly asks = new Map<string, Ask>();
-  /** Jobs whose browser was given a login: they end when an outsider speaks. */
+  /** Jobs whose browser was given a login: they end when an outsider asks for something. */
   private readonly signedIn = new Set<string>();
   private readonly now: () => number;
 
@@ -96,7 +96,7 @@ export class SignInDesk {
     return login;
   }
 
-  /** This job's browser was given a login, so it has to end once an outsider writes to its agent (`SavedLoginStore.mayContinue`). */
+  /** This job's browser was given a login, so it has to end once an outsider asks its agent for something (`SavedLoginStore.mayContinue`). */
   isSignedIn(jobId: string): boolean { return this.signedIn.has(jobId); }
 
   /** The browser is gone, and its sign-in with it. An open link outlives it: a login can still be saved. */
@@ -116,7 +116,7 @@ export class SignInDesk {
     const site = exactSite(forSite);
     // Also refuses, in SQL, when an outsider asked.
     if ((await this.d.store.find(agent.claims, binding.spaceId!, site, place(binding))).askedBy !== 'launcher') {
-      throw new EntryRefusal('no_link', 'The last message came from another member of the space, and a link is only for the person this agent works for. They have to ask.');
+      throw new EntryRefusal('no_link', 'The last request came from another member of the space, and a link is only for the person this agent works for. They have to ask.');
     }
     const post = this.d.linkOrigin ? await this.d.chatOf(binding) : null;
     if (post === null) throw new EntryRefusal('no_link', 'There is no WhatsApp chat to send a link to.');
