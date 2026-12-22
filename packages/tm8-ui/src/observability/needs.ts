@@ -1,0 +1,88 @@
+/**
+ * WHAT NEEDS A LOOK: the lines Overview opens with, worst first, and the few words the list of pages puts beside a page
+ * that has something wrong. Both are worked out here from the same answers, so the list can never say one thing and the
+ * page another. A page with nothing wrong stays quiet.
+ */
+import type { TelemetryAlertList, TelemetryMachine, TelemetryOverview } from '@tm8/contract';
+import type { ObservePage } from '../routes/types';
+import { num, type Hue } from './charts';
+import { clockTime } from '../kit/time';
+import { count, percent } from './words';
+
+/** Above these the machine has no room for another agent. Load: more work than cores. */
+const SWAP_FULL = 80;
+const MEMORY_FULL = 90;
+const DISK_FULL = 95;
+
+export interface Room { ok: boolean; says: string; word: string }
+
+/**
+ * Is there room for more agents on this server? The one answer, from the newest reading, that Overview and Server both
+ * give. Null when no reading can say: silence is not a yes.
+ */
+export function roomOf(m: TelemetryMachine): Room | null {
+  const used = (a: TelemetryMachine['swapUsedBytes'], b: TelemetryMachine['swapTotalBytes']) =>
+    (a.value === null || !b.value ? null : percent(a.value, b.value));
+  const load = m.load.value;
+  const memory = used(m.memoryUsedBytes, m.memoryTotalBytes);
+  const swap = used(m.swapUsedBytes, m.swapTotalBytes);
+  const disk = used(m.diskUsedBytes, m.diskTotalBytes);
+  if (load === null && memory === null) return null;
+  const loadWords = load === null ? null : `load was ${num(load)} on ${m.cores} cores`;
+  const wrong = [
+    load !== null && load > m.cores ? { says: loadWords!, word: 'Overloaded' } : null,
+    swap !== null && swap >= SWAP_FULL ? { says: `swap was ${swap}% full`, word: swap >= 99 ? 'Swap is full' : 'Swap is nearly full' } : null,
+    memory !== null && memory >= MEMORY_FULL ? { says: `memory was ${memory}% full`, word: 'Memory is full' } : null,
+    disk !== null && disk >= DISK_FULL ? { says: `the disk was ${disk}% full`, word: 'Disk is full' } : null,
+  ].filter((w) => w !== null);
+  const at = clockTime(m.at);
+  const list = (parts: readonly string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
+  if (wrong.length > 0) {
+    return { ok: false, says: `No. Do not start more agents here now: ${list(wrong.map((w) => w.says))} at ${at}.`, word: wrong[0]!.word };
+  }
+  const fine = [loadWords, memory === null ? null : `memory was ${memory}% full`].filter((w) => w !== null);
+  return { ok: true, says: `Yes: ${list(fine)} at ${at}.`, word: '' };
+}
+export const ROOM_ASKS = 'Is there room for more agents on this server?';
+
+export interface Need {
+  id: 'restarts' | 'room' | 'tasks';
+  hue: Hue;
+  /** The fact, and the rest of its sentence. */
+  lead: string;
+  rest: string;
+  /** The same fact in two or three words, for the list of pages. */
+  word: string;
+}
+
+/** Worst first: what was lost, what will be lost next, what is only untidy. */
+export function needsOf(o: TelemetryOverview): Need[] {
+  const lost = o.restarts.filter((r) => r.sessionsEnded > 0);
+  const ended = lost.reduce((n, r) => n + r.sessionsEnded, 0);
+  const room = o.machine ? roomOf(o.machine) : null;
+  const alone = o.tasks.working - o.tasks.withLiveAgent;
+  return [
+    ...(ended > 0 ? [{
+      id: 'restarts' as const, hue: 'red' as const, rest: ' in the last 7 days.', word: `${count(ended, 'session')} lost`,
+      lead: `${count(lost.length, 'server restart')} ended ${count(ended, 'agent session')}`,
+    }] : []),
+    ...(room && !room.ok ? [{ id: 'room' as const, hue: 'orange' as const, lead: ROOM_ASKS, rest: ` ${room.says}`, word: room.word }] : []),
+    ...(alone > 0 ? [{
+      id: 'tasks' as const, hue: 'violet' as const, rest: '.', word: `${count(alone, 'task')}, no agent`,
+      lead: `${num(alone)} of ${count(o.tasks.working, 'task')} marked working ${alone === 1 ? 'has' : 'have'} no live agent`,
+    }] : []),
+  ];
+}
+
+/** What is wrong on each page, in a word or three. */
+export function pageStates(overview: TelemetryOverview | null, alerts: TelemetryAlertList | null): Partial<Record<ObservePage, string>> {
+  const needs = overview ? needsOf(overview) : [];
+  const open = alerts ? alerts.items.filter((a) => a.state.value === 'open').length : 0;
+  const word = (id: Need['id']) => needs.find((n) => n.id === id)?.word;
+  return {
+    ...(needs.length > 0 ? { overview: `${needs.length} to look at` } : {}),
+    ...(word('room') ? { server: word('room')! } : {}),
+    ...(word('tasks') ? { delivery: word('tasks')! } : {}),
+    ...(open > 0 ? { alerts: `${open} open` } : {}),
+  };
+}
