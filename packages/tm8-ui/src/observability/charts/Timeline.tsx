@@ -28,7 +28,8 @@ export interface TimelineProps {
   label: string;
   lanes: readonly { id: string; name: string }[];
   spans: readonly TimelineSpan[];
-  markers: readonly { at: number; count: number; tip: Tip; go?: Go }[];
+  /** `count` null: it is not known, and the badge is a question mark. */
+  markers: readonly { at: number; count: number | null; tip: Tip; go?: Go }[];
   /** The first and the last moment on the axis. */
   domain: readonly [number, number];
   /** Lines down every lane with a label under them: the days. `short` is used on a narrow screen. */
@@ -42,6 +43,7 @@ export interface TimelineProps {
 
 const BAR = 8;
 const GAP = 2;
+const badgeText = (count: number | null): string => (count === null ? '?' : String(count));
 
 function draw(p: TimelineProps, width: number, m: Measure): Drawn {
   const wide = width >= 620;
@@ -55,7 +57,7 @@ function draw(p: TimelineProps, width: number, m: Measure): Drawn {
   const x = (t: number) => gutter + ((width - gutter - 1) * (Math.max(t0, Math.min(t, t1)) - t0)) / (t1 - t0 || 1);
 
   // Markers: a badge on top of each line, as wide as its count. Badges that would touch step down a level.
-  const r = Math.ceil(Math.max(wide ? 9 : 8, ...p.markers.map((mk) => m(String(mk.count), 'value') / 2 + 3)));
+  const r = Math.ceil(Math.max(wide ? 9 : 8, ...p.markers.map((mk) => m(badgeText(mk.count), 'value') / 2 + 3)));
   const lastAt: number[] = [];
   const badges = p.markers.map((mk, i) => {
     const bx = x(mk.at);
@@ -98,14 +100,16 @@ function draw(p: TimelineProps, width: number, m: Measure): Drawn {
       + (to > bottom ? `M${xx} ${bottom}V${to}` : '');
   };
 
-  // Day labels sit to the right of their line. The last one may run out of room: it then ends at the edge, or is left out.
-  const useShort = p.ticks.some((t, i) => { const next = p.ticks[i + 1]; return next !== undefined && m(t.label, 'tick') + 10 > x(next.at) - x(t.at); });
+  // Day labels sit to the right of their line. The chart may begin in the middle of its first day: that name gives way
+  // when it has no room. The last one may run out of room too: it then ends at the edge, or is left out.
+  const room = (i: number): number => { const next = p.ticks[i + 1]; return next ? x(next.at) - x(p.ticks[i]!.at) : Infinity; };
+  const useShort = p.ticks.some((t, i) => i > 0 && m(t.label, 'tick') + 10 > room(i));
   let edge = -Infinity;
-  const days = p.ticks.map((t) => {
+  const days = p.ticks.map((t, i) => {
     const text = useShort ? t.short : t.label;
     const w = m(text, 'tick');
     const lx = Math.min(x(t.at) + 5, width - w);
-    const show = lx >= edge + 6;
+    const show = lx >= edge + 6 && (i > 0 || w + 10 <= room(0));
     if (show) edge = lx + w;
     return { ...t, text, line: x(t.at), x: lx, show };
   });
@@ -178,7 +182,7 @@ function draw(p: TimelineProps, width: number, m: Measure): Drawn {
             <g key={b.i} className={cx('ob-restart', marker?.i === b.i && 'is-on')}>
               <path d={through(b.x, cy(b.level) + r, bottom)} />
               <circle cx={b.x} cy={cy(b.level)} r={r} />
-              <text x={b.x} y={cy(b.level)} dy="0.36em" textAnchor="middle">{b.count}</text>
+              <text x={b.x} y={cy(b.level)} dy="0.36em" textAnchor="middle">{badgeText(b.count)}</text>
             </g>
           ))}
         </>

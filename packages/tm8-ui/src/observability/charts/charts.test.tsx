@@ -134,6 +134,19 @@ describe('one value', () => {
     expect(container.querySelector('.ob-restart')).toBeNull();
   });
 
+  it('a timeline names its first day when there is room, and leaves the other names whole when there is not', () => {
+    chartWidth(900);
+    const days = (first: number) => {
+      const { container } = render(<Timeline
+        label="Sessions" lanes={[{ id: 'a', name: 'tm8' }]} markers={[]} spans={[]} tables={[]} domain={[0, 100]} laneHead="Project" countHead="Sessions"
+        ticks={[{ at: 0, label: '15 Dec', short: '15' }, { at: first, label: '16 Dec', short: '16' }, { at: first + 20, label: '17 Dec', short: '17' }]}
+      />);
+      return [...container.querySelectorAll('.ob-svg:not(.ob-ruler) .ob-t')].map((t) => t.textContent).filter((t) => /Dec|^\d+$/.test(t!));
+    };
+    expect(days(20)).toEqual(['15 Dec', '16 Dec', '17 Dec']);
+    expect(days(4)).toEqual(['16 Dec', '17 Dec']);
+  });
+
   it('nothing at all still draws, with no number that is not a number', () => {
     const { container } = render(<>
       <StackedBars label="Calls" categories={[]} series={[{ name: 'Worked', hue: 'green', values: [] }]} />
