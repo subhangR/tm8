@@ -505,12 +505,12 @@ describe('L7. authority: granted at arming vs approval-gated, and provenance -> 
     const outboxBefore = (await owner<{ n: string }>('select count(*) n from public.bridge_outbox'))[0]!.n;
     const approval = await db.rpc<{ requestId: string; created: boolean; ownerMemberId: string }>(
       { identityId: ownerIdentity, authKind: 'agent', workSessionId: sid, requestId: randomUUID() },
-      'loop_request_approval', [sid, 'tracking.pr.merge', 'tracking.pr.merge 01a1-pr']);
+      'loop_request_approval', [sid, 'entities.delete', 'entities.delete 01a1-doc']);
     expect(approval).toMatchObject({ created: true, ownerMemberId: ownerMember });
     const [req] = await owner<{ assignee_id: string; action_type: string; source_session_id: string; reason: string }>(
       'select assignee_id::text, action_type, source_session_id::text, reason from public.attention_requests where id = $1', [approval.requestId]);
     expect(req).toMatchObject({ assignee_id: ownerMember, action_type: 'decide', source_session_id: sid });
-    expect(req!.reason).toContain('tracking.pr.merge');
+    expect(req!.reason).toContain('entities.delete');
     expect((await owner<{ n: string }>('select count(*) n from public.bridge_outbox'))[0]!.n).toBe(outboxBefore);
     // Another session cannot raise one in its name.
     const other = await refusal(db.rpc({ identityId: ownerIdentity, authKind: 'agent', requestId: randomUUID() },

@@ -11,7 +11,8 @@
  * (itself fired by the loop, or spawned under one) it raises a `decide`
  * attention request on the loop, assigned to the owner, and refuses the
  * operation `forbidden` / `approval_required`. The request is in tm8 and
- * nothing is posted in any group (v2 §2.2). Every other session passes.
+ * nothing is posted in any group (v2 §2.2). Every other session passes this
+ * gate; a human-only door still refuses it.
  */
 import { CollabError, type OperationName } from '@tm8/contract';
 import { claimsFor } from '../facade/context.js';
@@ -19,9 +20,11 @@ import type { FacadeDeps } from '../facade/deps.js';
 import type { OperationGuard } from '../facade/registry.js';
 
 /**
- * Delete, merge a PR, change members, bridges or permissions (D26). Deploy and
- * over-budget spend have no operation of their own yet (D68): the gate covers
- * them when they do.
+ * Delete, change members, bridges or permissions (D26). Deploy and over-budget
+ * spend have no operation of their own yet (D68): the gate covers them when
+ * they do. D26 also names merging a PR, which has a door of its own:
+ * `tracking.pr.merge` refuses every session, under a loop or not, and asks the
+ * same person on the pull request itself (tracking-write.ts).
  */
 export const LOOP_APPROVAL_GATED_OPERATIONS: ReadonlySet<OperationName> = new Set<OperationName>([
   // delete
@@ -31,8 +34,6 @@ export const LOOP_APPROVAL_GATED_OPERATIONS: ReadonlySet<OperationName> = new Se
   'spaces.workflows.delete', 'spaces.taskWorkflows.delete', 'spaces.taskAxes.delete',
   'messages.attachments.remove',
   'forms.questions.remove', 'styles.remove', 'styles.personal.delete', 'projects.unlink',
-  // merging a PR
-  'tracking.pr.merge',
   // members
   'spaces.members.updateRole', 'spaces.members.remove', 'spaces.invites.create', 'spaces.invites.revoke',
   'spaces.members.spacePassword.reset', 'spaces.members.spacePassword.lock', 'accounts.disable',

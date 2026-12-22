@@ -92,6 +92,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     // Who is in a space: invites, roles and removal (464's PR).
     'packages/server/src/facade/handlers/w2/identity-spaces.ts',
     'packages/server/src/membership/handlers.ts',
+    // Merging a pull request (474): the one human-only door that also asks its person.
+    'packages/server/src/facade/handlers/w2/entities-commands-tracking.ts',
   ];
 
   it('matches op by op, not by prefix', () => {

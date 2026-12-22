@@ -17,6 +17,7 @@ import type { DbClaims } from '../../src/db/types.js';
 import { PgEntityProjector } from '../../src/events/projector.js';
 import { registerW2EntitiesCommandsTrackingHandlers } from '../../src/facade/handlers/w2/entities-commands-tracking.js';
 import { HandlerRegistry } from '../../src/facade/registry.js';
+import { W2TrackingWriteService } from '../../src/facade/services/w2/tracking-write.js';
 import type { RequestContext } from '../../src/http/types.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
 
@@ -95,8 +96,11 @@ const contextOf = (id: string, who: Record<string, unknown>, body: Record<string
 }) as unknown as RequestContext;
 
 /** One operation as the HTTP frame dispatches it: the registry's guards, then the handler. */
-const call = async <T>(op: 'entities.get', id: string, who: Record<string, unknown>) =>
+const call = async <T>(op: 'entities.get' | 'tracking.pr.merge', id: string, who: Record<string, unknown>) =>
   await registry.get(op)!(contextOf(id, who)) as T;
+
+const reasonOf = (p: Promise<unknown>) =>
+  p.then(() => null, (e: { details?: { reason?: string } }) => e.details?.reason ?? String(e));
 
 const codeOf = (p: Promise<unknown>) => p.then(() => null, (e: { code?: string }) => e.code ?? String(e));
 
@@ -187,6 +191,57 @@ describe('the commit a merge names', () => {
     const projected = await db.tx(byPerson(), (q) => new PgEntityProjector().entitySummaries(q, [id]));
     expect((detail.state as PullRequestState).headSha).toBe(A);
     expect((projected.get(id)!.state as PullRequestState).headSha).toBe(A);
+  });
+});
+
+describe('merging, by a person', () => {
+  it('never lands a new commit on the checks of the one before it', async () => {
+    const merged: string[] = [];
+    const door = new W2TrackingWriteService(deps(), {
+      credentials: { resolve: async () => ({ provider: 'github', login: 'person', token: 't' }) as never },
+      writeClient: {
+        mergePullRequest: async (request) => {
+          merged.push(request.expectedHeadSha);
+          return { ok: true, value: { sha: 'f'.repeat(40), merged: true, message: 'ok' } };
+        },
+      },
+    });
+    const merge = (id: string, body: Record<string, unknown> = {}) => door.mergePr(contextOf(id, { authKind: 'browser' }, body));
+
+    const { id } = await pullRequest();
+    await readHead(id, A);
+    await readChecks(id, A, PASSED);
+    await readHead(id, B);
+    await readChecks(id, B, []);
+    expect(await reasonOf(merge(id))).toBe('ci_unknown');
+    // A page still open at the commit before it.
+    expect(await reasonOf(merge(id, { headSha: A }))).toBe('head_moved');
+    await readChecks(id, B, [{ name: 'build', status: 'queued' }]);
+    expect(await reasonOf(merge(id, { headSha: B, allowUnknownChecks: true }))).toBe('ci_running');
+    expect(merged).toEqual([]);
+
+    await readChecks(id, B, PASSED);
+    expect(await merge(id, { headSha: B })).toMatchObject({ merged: true, repo: 'octo/widgets' });
+    expect(merged).toEqual([B]);
+  });
+});
+
+describe('merging, by an agent session', () => {
+  it('is refused, and the member it acts for finds one request on the pull request', async () => {
+    const { id } = await pullRequest();
+    await readHead(id, A);
+    await readChecks(id, A, PASSED);
+    const agent = { authKind: 'agent', actorId: teammate, workSessionId: session };
+    const tries = [];
+    for (let i = 0; i < 2; i += 1) {
+      tries.push(await call('tracking.pr.merge', id, agent).then(() => null, (e: unknown) => e));
+    }
+    const [request] = await requestsOn(id);
+    expect(request).toMatchObject({ status: 'open', action_type: 'approve', assignee_id: person, source_session_id: session });
+    expect(await requestsOn(id)).toHaveLength(1);
+    for (const refused of tries) {
+      expect(refused).toMatchObject({ code: 'forbidden', details: { reason: 'approval_required', requestId: request!.id } });
+    }
   });
 });
 

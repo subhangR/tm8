@@ -358,8 +358,9 @@ export const OPERATIONS = [
   { name: 'entities.commands.tick',       method: 'POST', path: '/v2/entities/:id/commands/tick',           kind: 'command', status: 'v1' },
   { name: 'tracking.refresh',        method: 'POST',   path: '/v2/tracking/refresh',                        kind: 'command', status: 'v1' },
   // The forge WRITE door — one verb, guarded server-side (open + mergeable per
-  // observed facts, CI not red, head unchanged), acting-member credential only.
-  { name: 'tracking.pr.merge',       method: 'POST',   path: '/v2/tracking/pr/:id/merge',                   kind: 'command', status: 'v1' },
+  // observed facts, checks passed, head unchanged), acting-member credential only.
+  // Only a person merges: an agent session is refused and its person is asked.
+  { name: 'tracking.pr.merge',       method: 'POST',   path: '/v2/tracking/pr/:id/merge',                   kind: 'command', status: 'v1', humanOnly: true },
 
   // edges
   { name: 'edges.list',              method: 'GET',    path: '/v2/edges',                                   kind: 'read',    status: 'v1' },
