@@ -31,7 +31,8 @@ export const counts = (some: Partial<TelemetryResultCounts> = {}): TelemetryResu
   ...(Object.fromEntries(TELEMETRY_RESULTS.map((r) => [r, 0])) as TelemetryResultCounts), ...some,
 });
 const days = (n: number): string[] => Array.from({ length: n }, (_, i) => iso(NOW - (n - 1 - i) * DAY).slice(0, 10));
-const period = (n = 7): TelemetryPeriod => ({ spaceId: SPACE, from: iso(NOW - n * DAY), to: iso(NOW) });
+/** Whole UTC days, as every read of a Space answers. */
+const period = (n = 7): TelemetryPeriod => ({ spaceId: SPACE, from: `${iso(NOW - n * DAY).slice(0, 10)}T00:00:00.000Z`, to: iso(NOW) });
 
 /* ----------------------------------------------------------------- sessions */
 
@@ -60,7 +61,7 @@ const RESTARTS: readonly (readonly [minute: number, ended: number])[] = [
 ];
 const REASONS = ['deploy', 'deploy', 'out_of_memory', 'deploy', 'deploy', 'requested', 'deploy', 'machine', 'deploy', 'crashed'] as const;
 export const restarts = (allowed = true): TelemetryRestart[] => RESTARTS.map(([minute, sessionsEnded], i) => ({
-  at: at(minute), sessionsEnded, recorded: i > 2,
+  at: at(minute), sessionsEnded: known(sessionsEnded), recorded: i > 2,
   reason: !allowed ? { value: null, missing: 'not_allowed' } : i > 2 ? { value: REASONS[i]!, missing: null } : { value: null, missing: 'not_recorded' },
   downSeconds: !allowed ? missing('not_allowed') : i > 2 ? known(20 + i * 7) : missing(),
 }));

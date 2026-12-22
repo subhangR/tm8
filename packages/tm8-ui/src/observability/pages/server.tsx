@@ -2,7 +2,7 @@
 import type { TelemetryMachine, TelemetryNumber, TelemetrySeries, TelemetryServer } from '@tm8/contract';
 import { clockTime, relTime, useNow } from '../../kit/time';
 import { HBars, Lines, StackedBars, num, type GaugeProps, type Hue, type LineSeries } from '../charts';
-import { ROOM_ASKS, roomOf } from '../needs';
+import { ROOM_ASKS, costOf, leavesOut, roomOf } from '../needs';
 import { DataTable, GaugeRow, LivePage, NeedList, Panel, PanelGrid } from '../panels/parts';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import { count, gigabytes, instant, jobName, jobState, missingWords, percent, restartWhy, when } from '../words';
@@ -64,18 +64,21 @@ const COST: readonly { from: number; hue: Hue; label: string }[] = [
 
 function RestartCost({ week }: { week: Live<TelemetryServer> }) {
   const restarts = week.data?.restarts ?? [];
-  const lost = restarts.reduce((n, r) => n + r.sessionsEnded, 0);
+  const { ended, unknown } = costOf(restarts);
   const cost = (n: number) => COST.find((c) => n >= c.from)!;
-  // The newest ones, oldest first, as they happened.
-  const rows = restarts.slice(-12).map((r) => ({
-    label: when(r.at), value: r.sessionsEnded, hue: cost(r.sessionsEnded).hue, text: String(r.sessionsEnded),
-    exact: `${count(r.sessionsEnded, 'session')} ended`, note: restartWhy(r), also: restartWhy(r),
-  }));
+  // The newest ones, oldest first, as they happened. One whose number is not recorded has no bar.
+  const rows = restarts.slice(-12).map((r) => {
+    const n = r.sessionsEnded.value;
+    return {
+      label: when(r.at), value: n, hue: n === null ? 'slate' as const : cost(n).hue, note: restartWhy(r), also: restartWhy(r),
+      ...(n === null ? { text: '', missing: missingWords(r.sessionsEnded) } : { text: String(n), exact: `${count(n, 'session')} ended` }),
+    };
+  });
   return (
     <Panel
       title="Sessions ended by each restart" span={6} live={week} source="tm8’s record of each time it started, and the sessions that ended with the one before."
-      sub={`${count(restarts.length, 'restart')} in the last 7 days, ${count(lost, 'session')} in every Space together.${restarts.length > rows.length ? ` The newest ${rows.length}.` : ''}`}
-      legend={COST.filter((c) => rows.some((r) => r.hue === c.hue)).map((c) => ({ label: c.label, hue: c.hue }))} none={restarts.length === 0 && 'tm8 did not restart in the last 7 days.'}
+      sub={`${count(restarts.length, 'restart')} in the last 7 days, ${count(ended, 'session')} in every Space together.${leavesOut(unknown)}${restarts.length > rows.length ? ` The newest ${rows.length}.` : ''}`}
+      legend={COST.filter((c) => rows.some((r) => r.value !== null && cost(r.value) === c)).map((c) => ({ label: c.label, hue: c.hue }))} none={restarts.length === 0 && 'tm8 did not restart in the last 7 days.'}
     >
       <HBars label="Sessions ended by each server restart" rows={rows} what="Restart" value="Sessions ended" also="Why" />
     </Panel>
@@ -103,7 +106,7 @@ function Curves({ data, title, sub, source, series, unit, max }: {
   const recorded = lines.some((l) => l.values.some((v) => v !== null));
   const [from, to] = [instant(data.period.from), instant(data.period.to)];
   return (
-    <Panel title={title} sub={sub} source={source} span={6} legend={lines.map(({ name, hue }) => ({ label: name, hue }))} missing={!recorded && 'tm8 keeps these readings from now on, and has none for the last 24 hours.'}>
+    <Panel title={title} sub={sub} source={source} span={6} legend={lines.map(({ name, hue }) => ({ label: name, hue }))} missing={!recorded && 'tm8 has no readings from the last 24 hours.'}>
       <Lines
         label={title} series={lines} at={data.times.map(instant)} domain={[from, to]} ticks={hoursOf(from, to)} when={(at) => when(at)} unit={unit} what="From" {...(max ? { max } : {})}
       />
@@ -133,7 +136,7 @@ function Errors({ data }: { data: TelemetryServer }) {
   return (
     <Panel
       title="Errors by type" sub="Requests that failed, by the hour. Refused means tm8 said no to the caller." span={6} source="tm8’s own count of the requests it answered."
-      legend={series.map(({ name, hue }) => ({ label: name, hue }))} missing={series.every((s) => s.values.every((v) => v === null)) && 'tm8 counts requests from now on, and has no count for the last 24 hours.'}
+      legend={series.map(({ name, hue }) => ({ label: name, hue }))} missing={series.every((s) => s.values.every((v) => v === null)) && 'tm8 has no count of the requests of the last 24 hours.'}
     >
       <StackedBars label="Errors by type, by the hour" what="Hour" height={232} totals={false} series={series} categories={hours.map((h) => ({ label: clockTime(h), short: String(new Date(h).getHours()).padStart(2, '0'), long: when(h) }))} />
     </Panel>

@@ -4,7 +4,7 @@
  */
 import {
   LAUNCH_MODEL_CATALOG,
-  type TelemetryAlertId, type TelemetryJob, type TelemetryLoopState, type TelemetryMissing, type TelemetryRestart, type TelemetryResult,
+  type TelemetryAlertId, type TelemetryJob, type TelemetryLoopState, type TelemetryMissing, type TelemetryPeriod, type TelemetryRestart, type TelemetryResult,
   type TelemetryResultCounts, type TelemetryStep, type TelemetryStopKind, type TelemetryWork,
 } from '@tm8/contract';
 import { clockTime, parseInstant, shortDate } from '../kit/time';
@@ -69,6 +69,8 @@ export function dayName(day: string): string {
   return shortDate(new Date(y!, m! - 1, d));
 }
 export const dayNumber = (day: string): string => String(Number(day.slice(8)));
+/** "since 15 Dec": the period that came back, not the one that was asked for. A read of a Space covers whole UTC days. */
+export const since = (period: TelemetryPeriod): string => `since ${dayName(period.from.slice(0, 10))}`;
 
 /* --------------------------------------------------------------------- names */
 
@@ -154,7 +156,7 @@ const REASONS: Readonly<Record<NonNullable<TelemetryRestart['reason']['value']>,
   deploy: 'A new version came up',
   requested: 'Asked to stop, same version',
   machine: 'The whole machine restarted',
-  out_of_memory: 'The system ended it for memory',
+  out_of_memory: 'It ended just after memory ran out',
   crashed: 'It ended by itself',
 };
 /** Why tm8 restarted and how long it was away, as far as this reader may know. */

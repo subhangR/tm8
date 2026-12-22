@@ -21,7 +21,7 @@ export const EVERY_MINUTE = 60_000;
 /** For an answer that is long to make and slow to change: every session of a week, every restart of it. */
 export const FIVE_MINUTES = 300_000;
 /** A page about spending or refusals looks two weeks back, so a weekly pattern shows twice. */
-export const TWO_WEEKS = 14;
+const TWO_WEEKS = 14;
 
 export function observeReads(port: TelemetryPort, spaceId: SpaceId) {
   const back = (days: number) => ({ from: new Date(Date.now() - days * DAY).toISOString() });

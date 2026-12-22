@@ -3,11 +3,11 @@
  * that has something wrong. Both are worked out here from the same answers, so the list can never say one thing and the
  * page another. A page with nothing wrong stays quiet.
  */
-import type { TelemetryAlertList, TelemetryMachine, TelemetryOverview } from '@tm8/contract';
+import type { TelemetryAlertList, TelemetryMachine, TelemetryOverview, TelemetryRestart } from '@tm8/contract';
 import type { ObservePage } from '../routes/types';
 import { num, type Hue } from './charts';
 import { clockTime } from '../kit/time';
-import { count, percent } from './words';
+import { count, percent, since } from './words';
 
 /** Above these the machine has no room for another agent. Load: more work than cores. */
 const SWAP_FULL = 80;
@@ -56,16 +56,28 @@ export interface Need {
   word: string;
 }
 
+/** What restarts cost: how many ended a session, how many sessions that were, and how many restarts have no number. */
+export function costOf(restarts: readonly TelemetryRestart[]): { cut: number; ended: number; unknown: number } {
+  const known = restarts.flatMap((r) => (r.sessionsEnded.value === null ? [] : [r.sessionsEnded.value]));
+  return { cut: known.filter((n) => n > 0).length, ended: known.reduce((n, v) => n + v, 0), unknown: restarts.length - known.length };
+}
+/** Said after a total that could not count every restart. */
+export const leavesOut = (unknown: number): string =>
+  (unknown === 0 ? '' : ` That leaves out ${count(unknown, 'restart')}: how many sessions ${unknown === 1 ? 'it' : 'they'} ended is not recorded.`);
+
 /** Worst first: what was lost, what will be lost next, what is only untidy. */
 export function needsOf(o: TelemetryOverview): Need[] {
-  const lost = o.restarts.filter((r) => r.sessionsEnded > 0);
-  const ended = lost.reduce((n, r) => n + r.sessionsEnded, 0);
+  const { cut, ended, unknown } = costOf(o.restarts);
   const room = o.machine ? roomOf(o.machine) : null;
   const alone = o.tasks.working - o.tasks.withLiveAgent;
   return [
     ...(ended > 0 ? [{
-      id: 'restarts' as const, hue: 'red' as const, rest: ' in the last 7 days.', word: `${count(ended, 'session')} lost`,
-      lead: `${count(lost.length, 'server restart')} ended ${count(ended, 'agent session')}`,
+      id: 'restarts' as const, hue: 'red' as const, rest: ` ${since(o.period)}.${leavesOut(unknown)}`, word: `${count(ended, 'session')} lost`,
+      lead: `${count(cut, 'server restart')} ended ${count(ended, 'agent session')}`,
+    }] : unknown > 0 ? [{
+      // Not a clean week: nobody knows what they cost.
+      id: 'restarts' as const, hue: 'slate' as const, word: 'Restarted',
+      lead: count(unknown, 'server restart'), rest: ` ${since(o.period)}. How many sessions ${unknown === 1 ? 'it' : 'they'} ended is not recorded.`,
     }] : []),
     ...(room && !room.ok ? [{ id: 'room' as const, hue: 'orange' as const, lead: ROOM_ASKS, rest: ` ${room.says}`, word: room.word }] : []),
     ...(alone > 0 ? [{

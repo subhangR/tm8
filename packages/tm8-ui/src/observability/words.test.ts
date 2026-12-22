@@ -6,7 +6,7 @@ import {
 } from '@tm8/contract';
 import { needsOf, pageStates, roomOf } from './needs';
 import { alerts, delivery, known, machine, missing, overview, security, server, sessionDetail, sessionList, usage } from './telemetry.testkit';
-import { ALERTS, RESULTS, compact, dayName, jobName, lasted, modelName, money, refusalName, workName } from './words';
+import { ALERTS, RESULTS, compact, dayName, jobName, lasted, modelName, money, refusalName, since, workName } from './words';
 
 describe('the test data is what the contract allows', () => {
   it.each([
@@ -42,7 +42,7 @@ describe('is there room for more agents', () => {
 describe('what needs a look', () => {
   it('is the three lines of the approved page, worst first', () => {
     expect(needsOf(overview()).map((n) => n.lead + n.rest)).toEqual([
-      '10 server restarts ended 33 agent sessions in the last 7 days.',
+      `10 server restarts ended 33 agent sessions ${since(overview().period)}.`,
       expect.stringMatching(/^Is there room for more agents on this server\? No\./),
       '408 of 410 tasks marked working have no live agent.',
     ]);
@@ -89,6 +89,9 @@ describe('numbers and times', () => {
   });
   it('say how long in minutes, hours or days', () => {
     expect([20_000, 39, 60, 135, 2734, 17_280].map((m) => lasted(m === 20_000 ? m : m * 60_000))).toEqual(['under 1 min', '39 min', '1 h', '2 h 15 min', '45 h 34 min', '12 days']);
+  });
+  it('name the first day of a period by its UTC day, because a read of a Space covers whole ones', () => {
+    expect(since({ spaceId: null, from: '2026-12-15T00:00:00.000Z', to: '2026-12-22T14:00:00.000Z' })).toBe(`since ${dayName('2026-12-15')}`);
   });
   it('keep a UTC day on its day in every time zone', () => {
     expect(dayName('2026-12-22')).toMatch(/22/);

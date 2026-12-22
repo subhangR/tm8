@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { SpaceId } from '@tm8/contract';
+import { clockTime } from '../kit/time';
 import { OBSERVE_PAGES, type ObservePage } from '../routes/types';
 import { useChartLayout } from './charts/chart.testkit';
 import { ObserveNav } from './ObserveNav';
@@ -15,7 +16,7 @@ import { layersOf } from './pages/tokens';
 import type { ObserveAccess } from './page-list';
 import type { TelemetryPort } from './port';
 import { observeReads } from './reads';
-import { when } from './words';
+import { since, when } from './words';
 import {
   SPACE, alerts, counts, delivery, known, machine, missing, overview, restarts, security, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort,
   usage,
@@ -110,7 +111,7 @@ describe('a number is live, or the panel says what is missing', () => {
 
   it('says on every page what its numbers cover, because an admin might expect every Space', async () => {
     show('overview');
-    expect((await screen.findByText(/^This Space only,/)).textContent).toMatch(/^This Space only, .+ to .+\. Read at \d\d:\d\d\.$/);
+    expect((await screen.findByText(/^This Space only,/)).textContent).toBe(`This Space only, ${since(overview().period)}. Read at ${clockTime(overview().period.to)}.`);
     cleanup();
     show('server');
     expect(await screen.findByText(/^Every Space on this server,/)).toBeTruthy();
@@ -142,6 +143,65 @@ describe('a number is live, or the panel says what is missing', () => {
     expect(rowsOf(answers).at(-1)).toMatch(/^6 \| .+ \| Failed$/);
   });
 
+  it('a restart nobody counted has no number anywhere, and every total says what it leaves out', async () => {
+    const list = restarts().map((r, i) => (i === 1 || i === 9 ? { ...r, sessionsEnded: missing() } : r));
+    const { container } = show('overview', { answers: { overview: overview({ restarts: list }) } });
+    const fleet = await panel(/^Every agent since/);
+    // 33 less the 9 and the 4 of the two that are not known.
+    expect(container.textContent).toContain(`8 server restarts ended 20 agent sessions ${since(overview().period)}. That leaves out 2 restarts: how many sessions they ended is not recorded.`);
+    expect(screen.getByText('In 8 server restarts, 2 more not recorded')).toBeTruthy();
+    expect([...fleet.querySelectorAll('.ob-restart text')].filter((t) => t.textContent === '?')).toHaveLength(2);
+    expect(rowsOf(fleet)[1]).toMatch(/\| Not recorded$/);
+    cleanup();
+    show('server', { answers: { server: server({ restarts: list }) } });
+    const cost = await panel('Sessions ended by each restart');
+    await within(cost).findByText(/^10 restarts in the last 7 days, 20 sessions in every Space together\. That leaves out 2 restarts:/);
+    expect(rowsOf(cost)[1]).toMatch(/\| Not recorded \|/);
+    expect(cost.querySelectorAll('.ob-f')).toHaveLength(8);
+    expect(cost.querySelectorAll('.ob-void')).toHaveLength(2);
+    // Grey is the colour of a restart that ended nobody. None did, so the key does not name it.
+    expect(within(cost).queryByText('None')).toBeNull();
+  });
+
+  it('a week whose restarts nobody counted is not called a clean one', async () => {
+    show('overview', { answers: { overview: overview({ restarts: restarts().slice(0, 1).map((r) => ({ ...r, sessionsEnded: missing() })), machine: null, tasks: { working: 0, withLiveAgent: 0 } }) } });
+    expect((await screen.findByText('1 server restart')).parentElement!.textContent).toBe(`1 server restart ${since(overview().period)}. How many sessions it ended is not recorded.`);
+    expect(screen.queryByText('Nothing needs a look.')).toBeNull();
+  });
+
+  it('a part of the tokens a tool did not report is said, and the shares are of the parts it did', async () => {
+    const base = usage();
+    const part = { counting: 'codex' as const, tokens: { value: { input: 250, cacheRead: 750, cacheWrite: null, output: null }, missing: null }, costUsd: missing('not_reported') };
+    show('tokens', { answers: { usage: usage({ chat: { ...base.chat!, ...part }, loops: [{ ...base.loops[0]!, ...part }], byTeammate: [{ teammate: { id: session().id, title: 'Ada' }, ...part, sessionsNotRead: 0 }] }) } });
+    const split = await panel('Where those tokens went');
+    expect(split.textContent).toContain('6 answers used at least 1k tokens.');
+    expect(rowsOf(split)).toEqual(['Re-read from cache | 750 tokens | 75.0%', 'Written to cache | Not reported | ', 'Answers written | Not reported | ', 'New input | 250 tokens | 25.0%']);
+    expect(split.textContent).toContain('The shares are of the parts that were reported.');
+    const tile = (label: string) => screen.getByText(label).parentElement!.textContent;
+    expect(tile('re-read from cache')).toBe('75%re-read from cache750 of at least 1k tokens in that chat');
+    expect(tile('tokens written')).toContain('Not reported');
+    expect(tile('tokens in, or more')).toContain('1k');
+    expect(rowsOf(await panel('Cost by teammate'))).toEqual(['Ada | Not reported | at least 1k']);
+  });
+
+  it('a chat on a tool that reports no cost says so once, and a failed answer stays a failed one', async () => {
+    const base = usage().chat!;
+    const free = base.answers.map((a) => ({ ...a, failed: false, costUsd: missing('not_reported') }));
+    show('tokens', { answers: { usage: usage({ chat: { ...base, costUsd: missing('not_reported'), answers: free } }) } });
+    expect((await panel('Cost of each answer in the dearest chat')).textContent).toContain('Not recorded. The tool this chat ran on reports no cost.');
+    cleanup();
+    show('tokens', { answers: { usage: usage({ chat: { ...base, answers: free.map((a, i) => ({ ...a, failed: i === 2 })) } }) } });
+    expect(rowsOf(await panel('Cost of each answer in the dearest chat')).map((r) => r.split(' | ')[2])).toEqual(['Not reported', 'Not reported', 'Failed', 'Not reported', 'Not reported', 'Not reported']);
+  });
+
+  it('days the daily count has not reached yet are a gap, and the sums beside them say so', async () => {
+    const byModel = usage().byModel.map((m) => ({ ...m, tokens: series(m.tokens.values.map((v, i) => (i > 12 ? null : v))) }));
+    show('tokens', { answers: { usage: usage({ byModel }) } });
+    expect(rowsOf(await panel('Tokens per day by model')).at(-1)).toMatch(/Not recorded \| Not recorded/);
+    expect((await panel('Tokens per day by model')).textContent).toContain('The hatched days have no totals.');
+    expect((await panel('Cost by teammate')).textContent).toContain('2 days of these 15 have no totals, so what was used then is not in these numbers.');
+  });
+
   it('a day from before tm8 kept totals is not a day without tokens', async () => {
     const base = usage();
     const byModel = base.byModel.map((m) => ({ ...m, tokens: series(m.tokens.values.map((v, i) => (i < 5 ? null : v))) }));
@@ -156,6 +216,10 @@ describe('a number is live, or the panel says what is missing', () => {
     expect((await panel('What it used')).textContent).toContain('Not recorded. tm8 counts the tool calls when a session ends, and this one is still live.');
     expect((await panel('Asked for and started with')).textContent).toContain('Not recorded. Only a loop keeps what it asked for');
     expect(screen.getByText('Read when it ends')).toBeTruthy();
+    cleanup();
+    const loop = session({ work: { kind: 'loop', id: null, name: null } });
+    show('agent', { answers: { session: sessionDetail({ launch: null, session: loop }) }, sessionId: 'someone' });
+    expect((await panel('Asked for and started with')).textContent).toContain('Not recorded. A loop started this session, and tm8 no longer knows what the loop asked for then.');
   });
 });
 
@@ -170,7 +234,7 @@ describe('a Space where nothing happened yet', () => {
       },
     });
     expect(await screen.findByText('Nothing needs a look.')).toBeTruthy();
-    expect((await panel(/^Every agent since/)).textContent).toContain('No agent session started in the last 7 days.');
+    expect((await panel(/^Every agent since/)).textContent).toContain(`No agent session started ${since(overview().period)}.`);
     expect((await panel('Tasks marked working')).textContent).toContain('No task is marked working.');
     expect(container.querySelector('article .ob-svg')).toBeNull();
     expect(container.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
@@ -210,7 +274,7 @@ describe('what the pages say follows from the answers', () => {
     expect(doors.onOpen).toHaveBeenCalledWith('agent', expect.any(String));
     fireEvent.click(screen.getByRole('button', { name: 'See tasks' }));
     expect(doors.onOpenTasks).toHaveBeenCalled();
-    expect(container.textContent).toContain('10 server restarts ended 33 agent sessions in the last 7 days.');
+    expect(container.textContent).toContain(`10 server restarts ended 33 agent sessions ${since(overview().period)}.`);
   });
 
   it('says how many sessions are not drawn when there are more than it was given', async () => {
@@ -292,11 +356,17 @@ describe('what the pages say follows from the answers', () => {
     expect(rowsOf(await panel('Why calls were refused'))).toEqual(['The person behind it left the Space | 3 calls refused', 'Brand new | 1 call refused']);
   });
 
+  it('Security: a lost login that served several models names none', async () => {
+    const stop = { ...security().stops[0]!, kind: 'login_revoked' as const, model: null, sessions: 2, chats: 1 };
+    show('security', { answers: { security: security({ stops: [stop] }) } });
+    expect(rowsOf(await panel('Logins and limits'))).toEqual([`${when(stop.at)} | Login revoked | 2 sessions ended and 1 chat could not answer.`]);
+  });
+
   it('Delivery: repositories of Spaces this reader is not in are one row with a name', async () => {
     const base = delivery();
     show('delivery', { answers: { delivery: { ...base, pullRequests: [{ ...base.pullRequests[0]!, repo: null, total: 3, checks: { unknown: 1, pending: 0, passing: 2, failing: 0 } }] } } });
     const list = await panel('Pull requests and their checks');
-    expect(list.textContent).toContain('3 are open or changed in the last 7 days. For 1 of them tm8 has seen no check.');
+    expect(list.textContent).toContain(`3 are open or changed ${since(base.period)}. For 1 of them tm8 has seen no check.`);
     expect(rowsOf(list)[0]).toMatch(/^Other Spaces \|/);
   });
 

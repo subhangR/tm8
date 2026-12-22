@@ -7,7 +7,7 @@ import { ObserveView } from '../charts';
 import { pageOf } from '../page-list';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import { useView } from '../view';
-import { STEPS, count, instant, lasted, missingWords, modelName, resultOf, when } from '../words';
+import { STEPS, count, instant, lasted, missingWords, modelName, resultOf, since, when } from '../words';
 
 /** How many sessions the list offers. The rest are a click away on Overview's timeline. */
 const OFFERED = 50;
@@ -43,14 +43,14 @@ function Facts({ session: s }: { session: TelemetrySession }) {
 }
 
 const SETTING = { model: 'Model', effort: 'Effort', project: 'Project', folder: 'Folder' } as const;
-function Launch({ launch }: { launch: TelemetrySessionDetail['launch'] }) {
+function Launch({ launch, byLoop }: { launch: TelemetrySessionDetail['launch']; byLoop: boolean }) {
   const wrong = launch?.filter((r) => !r.same).length ?? 0;
   const words = (setting: string, value: string | null) => (value === null ? 'Not set' : setting === 'model' ? modelName(value) : value);
   return (
     <Panel
       title="Asked for and started with" span={12} source="The settings of the loop, and the record of the start of the session."
       sub={wrong === 0 ? 'It started with everything the loop asked for.' : `${count(wrong, 'setting')} ${wrong === 1 ? 'is' : 'are'} not what the loop asked for.`}
-      missing={launch === null && 'Only a loop keeps what it asked for apart from what the session got, and no loop started this one.'}
+      missing={launch === null && (byLoop ? 'A loop started this session, and tm8 no longer knows what the loop asked for then.' : 'Only a loop keeps what it asked for apart from what the session got, and no loop started this one.')}
     >
       <Blocks
         label="Asked for and started with"
@@ -95,7 +95,7 @@ function Tools({ tools, live }: { tools: TelemetrySessionDetail['tools']; live: 
     <Panel
       title="What it used" sub={all.length > rows.length ? `Tool calls: the ${rows.length} most used of ${all.length} tools.` : 'Tool calls in this session.'} span={5}
       source="The session’s transcript, counted when the session ends." none={tools?.length === 0 && 'It called no tool.'}
-      missing={tools === null && (live ? 'tm8 counts the tool calls when a session ends, and this one is still live.' : 'The transcript of this session was gone, or had no tool call in it.')}
+      missing={tools === null && (live ? 'tm8 counts the tool calls when a session ends, and this one is still live.' : 'tm8 could not read the transcript of this session.')}
     >
       <HBars label="Tool calls by tool" rows={rows} what="Tool" value="Calls" />
     </Panel>
@@ -117,7 +117,7 @@ function OneSession({ detail, list }: { detail: Live<TelemetrySessionDetail>; li
       <PanelGrid>
         <Steps steps={data.steps} session={data.session} />
         <Tools tools={data.tools} live={data.session.endedAt === null} />
-        <Launch launch={data.launch} />
+        <Launch launch={data.launch} byLoop={data.session.work.kind === 'loop'} />
       </PanelGrid>
     </div>
   );
@@ -144,7 +144,7 @@ export function AgentPage({ reads, sessionId }: { reads: ObserveReads; sessionId
       {id && sessions.failure?.kind !== 'unserved'
         ? <Chosen key={id} reads={reads} id={id} list={list} />
         : list
-          ? <NothingHere first="There is no session to show." then="No agent session started in this Space in the last 7 days." />
+          ? <NothingHere first="There is no session to show." then={`No agent session started in this Space ${since(list.period)}.`} />
           : waiting(sessions)}
     </ObserveView.Provider>
   );

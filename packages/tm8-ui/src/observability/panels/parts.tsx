@@ -9,13 +9,14 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { TroubleMark } from '../../kit';
 import { VectorIcon } from '../../kit/VectorIcon';
-import { clockTime, shortDate } from '../../kit/time';
+import { clockTime } from '../../kit/time';
 import type { TelemetryPeriod } from '@tm8/contract';
 import type { ObservePage } from '../../routes/types';
 import { Gauge, Legend, NumbersTable, ObserveView, PanelNumbers, cx, hue, type GaugeProps, type Go, type Hue, type LegendItem, type NumberTable } from '../charts';
 import { REFUSAL, pageOf } from '../page-list';
 import type { Live } from '../reads';
 import { setView, useView } from '../view';
+import { since, when } from '../words';
 import './panels.css';
 
 /* ---------------------------------------------------------- where things lead */
@@ -82,9 +83,9 @@ export function ViewSwitches() {
 
 /* --------------------------------------------------------- a page on live data */
 
-/** "This Space only, 15 Dec to 22 Dec. Read at 14:02." */
+/** "This Space only, since 15 Dec. Read at 14:02." */
 const coverWords = (period: TelemetryPeriod): string =>
-  `${period.spaceId ? 'This Space only' : 'Every Space on this server'}, ${shortDate(period.from)} to ${shortDate(period.to)}. Read at ${clockTime(period.to)}.`;
+  (period.spaceId ? `This Space only, ${since(period)}.` : `Every Space on this server, since ${when(period.from)}.`) + ` Read at ${clockTime(period.to)}.`;
 
 /** Why there is nothing to see, in words, and what can be done about it. */
 export function NothingHere({ first, then, action }: { first: string; then: string; action?: Door | undefined }) {

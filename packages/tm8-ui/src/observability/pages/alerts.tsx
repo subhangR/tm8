@@ -2,7 +2,7 @@
 import type { TelemetryAlert } from '@tm8/contract';
 import { DataTable, LivePage, Panel, PanelGrid, type Chip } from '../panels/parts';
 import { useLive, type ObserveReads } from '../reads';
-import { ALERTS, count, when } from '../words';
+import { ALERTS, count, since, when } from '../words';
 
 function stateOf(a: TelemetryAlert): Chip {
   if (a.state.value === 'open') return { hue: 'red', text: 'Open' };
@@ -26,7 +26,7 @@ export function AlertsPage({ reads, trouble }: { reads: ObserveReads; trouble?: 
       {(data) => (
         <PanelGrid>
           <Panel
-            title="Twelve alerts" sub="The third column shows how often each one was true in the last 7 days, or how many it is true of now." span={12}
+            title="Twelve alerts" sub={`The third column shows how often each one was true ${since(data.period)}, or how many it is true of now.`} span={12}
             source="The same numbers as the other pages, checked against the limit in the first column." note="tm8 shows these here and tells nobody: sending an alert to Needs you or to WhatsApp is not built yet."
           >
             <DataTable

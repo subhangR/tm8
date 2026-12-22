@@ -4,10 +4,9 @@ import { useNow } from '../../kit/time';
 import { Flow, HBars, HStack, num, type Hue } from '../charts';
 import { DataTable, LivePage, Panel, PanelGrid, useDoors } from '../panels/parts';
 import { useLive, type ObserveReads } from '../reads';
-import { RESULTS, compact, count, instant, lasted, modelName, percent, resultsIn, sum, workId, workName } from '../words';
+import { RESULTS, compact, count, instant, lasted, modelName, percent, resultsIn, since, sum, workId, workName } from '../words';
 
-const WEEK = 'in the last 7 days';
-const nothing = `No agent session started ${WEEK}.`;
+const nothing = (data: TelemetrySessionList): string => `No agent session started ${since(data.period)}.`;
 
 /** Rows past the first `most` are one row, so a Space with forty projects is still a picture. */
 function fold<T>(rows: readonly T[], most: number, join: (rest: readonly T[]) => T): T[] {
@@ -24,9 +23,9 @@ function ByWork({ data }: { data: TelemetrySessionList }) {
   const keys = resultsIn(rows.map((r) => r.values));
   return (
     <Panel
-      title="How each kind of work ends" sub={`Sessions that started ${WEEK}. An assistant is meant to stay up, so every restart cuts it off.`} span={7}
+      title="How each kind of work ends" sub={`Sessions that started ${since(data.period)}. An assistant is meant to stay up, so every restart cuts it off.`} span={7}
       source="How each session ended, grouped by what it was: a chat bridge, a loop, or the project it worked in."
-      legend={keys.map((k) => ({ label: k.name, hue: k.hue }))} none={data.started === 0 && nothing}
+      legend={keys.map((k) => ({ label: k.name, hue: k.hue }))} none={data.started === 0 && nothing(data)}
     >
       <HStack label="Results by kind of work" rows={rows} keys={keys} what="Kind of work" />
     </Panel>
@@ -70,7 +69,7 @@ function ModelResult({ data }: { data: TelemetrySessionList }) {
   return (
     <Panel
       title="Model to result" sub="Follow a model on the left to how its sessions ended." span={6} source="The model each session ran, and how it ended."
-      note="Restarts hit long sessions hardest, so do not read this as a model score." none={data.started === 0 && nothing}
+      note="Restarts hit long sessions hardest, so do not read this as a model score." none={data.started === 0 && nothing(data)}
     >
       <Flow label="Flow from model to how the session ended" unit="sessions" fromHead="Model" from={models.map((m, i) => ({ name: m.name, hue: MODEL_HUES[i]! }))} to={to} links={links} />
     </Panel>
@@ -97,11 +96,11 @@ function Context({ data }: { data: TelemetrySessionList }) {
   }));
   return (
     <Panel
-      title="How full the agent was at the end" sub={`Tokens in context at the last step: the ${fullest.length === 1 ? 'one session' : `${fullest.length} fullest sessions`} ${WEEK}.`} span={6}
+      title="How full the agent was at the end" sub={`Tokens in context at the last step: the ${fullest.length === 1 ? 'one session' : `${fullest.length} fullest sessions`} ${since(data.period)}.`} span={6}
       source="The last step of each session’s transcript, read when the session ends."
       legend={BANDS.filter((b) => rows.some((r) => r.hue === b.hue)).map((b) => ({ label: b.label, hue: b.hue }))}
       note="Every tool call re-reads the whole context. At 600,000 tokens, one more command costs another 600,000 cached tokens."
-      none={data.started === 0 && nothing} missing={fullest.length === 0 && 'tm8 reads this when a session ends, and has it for none of these.'}
+      none={data.started === 0 && nothing(data)} missing={fullest.length === 0 && 'tm8 reads this when a session ends, and has it for none of these.'}
     >
       <HBars label="Context in use at the end of the fullest sessions" rows={rows} what="Session" value="In context at the end" />
     </Panel>

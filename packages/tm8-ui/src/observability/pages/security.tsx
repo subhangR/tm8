@@ -2,10 +2,8 @@
 import type { TelemetrySecurity } from '@tm8/contract';
 import { HBars, StackedBars, num, type Hue } from '../charts';
 import { Blocks, DataTable, LivePage, Panel, PanelGrid, useDoors } from '../panels/parts';
-import { TWO_WEEKS, useLive, type ObserveReads } from '../reads';
-import { STOPS, count, dayName, dayNumber, modelName, refusalName, when } from '../words';
-
-const PERIOD = `in the last ${TWO_WEEKS} days`;
+import { useLive, type ObserveReads } from '../reads';
+import { STOPS, count, dayName, dayNumber, modelName, refusalName, since, when } from '../words';
 
 function stopped(s: TelemetrySecurity['stops'][number]): string {
   const what = [s.sessions ? `${count(s.sessions, 'session')} ended` : '', s.chats ? `${count(s.chats, 'chat')} could not answer` : ''].filter(Boolean).join(' and ');
@@ -15,8 +13,8 @@ function stopped(s: TelemetrySecurity['stops'][number]): string {
 function Logins({ data }: { data: TelemetrySecurity }) {
   return (
     <Panel
-      title="Logins and limits" sub={`What stopped agents ${PERIOD}.`} span={6} source="How sessions and answers ended, and what the provider said when it refused."
-      note="When a provider’s limit ends is not recorded yet." none={data.stops.length === 0 && `No login and no limit stopped an agent ${PERIOD}.`}
+      title="Logins and limits" sub={`What stopped agents ${since(data.period)}.`} span={6} source="How sessions and answers ended, and what the provider said when it refused."
+      note="When a provider’s limit ends is not recorded yet." none={data.stops.length === 0 && `No login and no limit stopped an agent ${since(data.period)}.`}
     >
       <DataTable
         label="Logins and limits" columns={[{ label: 'When', figures: true, quiet: true }, { label: 'What', quiet: true }, { label: 'What it stopped', quiet: true }]}
@@ -26,14 +24,15 @@ function Logins({ data }: { data: TelemetrySecurity }) {
   );
 }
 
-function ConnectorCalls({ data: { connectorCalls: c } }: { data: TelemetrySecurity }) {
+function ConnectorCalls({ data }: { data: TelemetrySecurity }) {
+  const c = data.connectorCalls;
   const series = [
     { name: 'Succeeded', hue: 'green' as const, values: c.succeeded.values }, { name: 'Failed', hue: 'orange' as const, values: c.failed.values }, { name: 'Refused', hue: 'red' as const, values: c.refused.values },
   ];
   return (
     <Panel
       title="Connector calls by result" sub="Calls agents made to outside tools. Days are counted in UTC." span={6} source="tm8’s record of every connector call: its result, never what was in it."
-      legend={series.map(({ name, hue }) => ({ label: name, hue }))} none={series.every((s) => s.values.every((v) => v === 0)) && `No agent called an outside tool ${PERIOD}.`}
+      legend={series.map(({ name, hue }) => ({ label: name, hue }))} none={series.every((s) => s.values.every((v) => v === 0)) && `No agent called an outside tool ${since(data.period)}.`}
       missing={c.days.length > 0 && series.every((s) => s.values.every((v) => v === null)) && 'This server does not keep its connector calls that long.'}
     >
       <StackedBars label="Connector calls by result" what="Day" height={232} totals={false} series={series} categories={c.days.map((d) => ({ label: dayNumber(d), long: dayName(d) }))} />
@@ -51,7 +50,7 @@ function Refusals({ data }: { data: TelemetrySecurity }) {
     label, value: n, hue: REASON_HUES[Math.min(i, REASON_HUES.length - 1)]!, text: num(n), exact: `${count(n, 'call')} refused`,
   }));
   return (
-    <Panel title="Why calls were refused" sub={`Connector calls tm8 said no to ${PERIOD}.`} span={5} source="tm8’s record of every connector call, and its reason for each refusal." none={rows.length === 0 && `No connector call was refused ${PERIOD}.`}>
+    <Panel title="Why calls were refused" sub={`Connector calls tm8 said no to ${since(data.period)}.`} span={5} source="tm8’s record of every connector call, and its reason for each refusal." none={rows.length === 0 && `No connector call was refused ${since(data.period)}.`}>
       <HBars label="Why connector calls were refused" rows={rows} what="Reason" value="Calls refused" />
     </Panel>
   );
@@ -63,8 +62,8 @@ function Approvals({ data }: { data: TelemetrySecurity }) {
   const { openEntity } = useDoors();
   return (
     <Panel
-      title="Approvals" sub={`Requests to approve something ${PERIOD}, and what became of them.`} span={7} source="Requests to approve that were sent to Needs you."
-      note="Deployments are not recorded yet, so none is in this list." none={data.approvals.length === 0 && `Nobody asked for an approval ${PERIOD}.`}
+      title="Approvals" sub={`Requests to approve something ${since(data.period)}, and what became of them.`} span={7} source="Requests to approve that were sent to Needs you."
+      note="Deployments are not recorded yet, so none is in this list." none={data.approvals.length === 0 && `Nobody asked for an approval ${since(data.period)}.`}
     >
       <DataTable
         label="Approvals" first={8} columns={[{ label: 'When', figures: true }, { label: 'What' }, { label: 'Asked by' }, { label: 'Answer' }]}
