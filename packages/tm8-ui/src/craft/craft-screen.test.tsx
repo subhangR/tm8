@@ -25,10 +25,10 @@
  *
  * jsdom loads no stylesheets (the recurring law): structure and text only.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
-import type { EntityId } from '@tm8/contract';
+import { CRAFT_ROLE_KINDS, type EntityId } from '@tm8/contract';
 import { GateApp } from '../views/GateApp';
 import { resetNav } from '../stores/navStore';
 import { screenStackStore } from '../stores/screenStackStore';
@@ -583,16 +583,19 @@ describe('a product craft', () => {
   };
 
   it('has its path as its overview; a page takes a role, an answer shows in place, a page opens in its tab', async () => {
-    const { view } = await mountCraft(async (seam, source) => {
-      await asProduct(seam, source);
-      await createDoc(seam, 'First screens');
+    const { seam, view } = await mountCraft(async (held, source) => {
+      await asProduct(held, source);
+      await createDoc(held, 'First screens');
     });
+    const query = vi.spyOn(seam, 'query');
     await waitFor(() => view.getByTestId('product-overview'));
     expect(view.queryByTestId('craft-detail-panel')).toBeNull();
     expect(tabTitles(view)).toEqual(['Overview']);
 
     fireEvent.click(view.getAllByRole('button', { name: 'Choose a page' })[0]!);
     fireEvent.click(await waitFor(() => view.getAllByTestId('membership-option').find((option) => option.textContent!.includes('First screens'))!));
+    /* Only pages that can have a role are asked for: the most recent things of a Space are mostly others. */
+    expect(query).toHaveBeenCalledWith(expect.objectContaining({ kinds: CRAFT_ROLE_KINDS }));
     const ask = await waitFor(() => within(view.getByTestId('cpo-approval-1')).getByRole('button', { name: 'Approve' }));
     fireEvent.click(ask);
     await waitFor(() => expect(view.getByTestId('cpo-approval-1').textContent).toContain('approved the prototype.'));

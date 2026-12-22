@@ -13,7 +13,7 @@
  * A PRODUCT CRAFT adds two writes: a role rides the same `collections.addItem`,
  * and a person's answer to an approval is `crafts.approvals.record`.
  */
-import type { CraftPageRole, CraftProductState, EntityId, EntitySummary, RecordCraftApprovalInput, SpaceId } from '@tm8/contract';
+import type { CraftPageRole, CraftProductState, EntityId, EntityKind, EntitySummary, RecordCraftApprovalInput, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { designContentOf, designStateOf } from '../domain';
 
@@ -64,8 +64,8 @@ export interface CraftSource {
   giveRole(craftId: EntityId, entityId: EntityId, role: CraftPageRole): Promise<void>;
   answer(craftId: EntityId, answer: CraftAnswer): Promise<void>;
   rename(craftId: EntityId, title: string, expectedVersion: number): Promise<void>;
-  /** One bounded recent page of candidates for "Add existing entity…". */
-  candidates(text: string): Promise<EntitySummary[]>;
+  /** One bounded recent page of candidates for "Add existing entity…", of these kinds or of any. */
+  candidates(text: string, kinds?: readonly string[]): Promise<EntitySummary[]>;
   /** Call back on any change to the craft or to one of `pageIds()`. Returns the unsubscribe. */
   subscribe(craftId: EntityId, pageIds: () => ReadonlySet<string>, onChange: (change: CraftChange) => void): () => void;
 }
@@ -154,8 +154,8 @@ export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
     async rename(craftId, title, expectedVersion) {
       await seam.commands.patchEntity(craftId, { clientMutationId: cmid('rename'), expectedVersion, title });
     },
-    async candidates() {
-      const result = await seam.query({ spaceId, sort: 'activityAt_desc', limit: 50 });
+    async candidates(_text, kinds) {
+      const result = await seam.query({ spaceId, sort: 'activityAt_desc', limit: 50, ...(kinds ? { kinds: [...kinds] as EntityKind[] } : {}) });
       return result.page.items;
     },
     subscribe(craftId, pageIds, onChange) {
@@ -265,7 +265,7 @@ export function fixtureCraftSource(
     async answer(craftId, { approval, decision, pages, note = null }) {
       const craft = need(craftId);
       if (!craft.product) throw Object.assign(new Error('only a product craft has approvals'), { code: 'invalid_input' });
-      const record = { id: cmid('answer'), approval, decision, pages, note, by: { id: 'viewer', displayName: 'Viewer' }, at: new Date().toISOString() };
+      const record = { id: cmid('answer'), approval, decision, pages, moved: [], note, by: { id: 'viewer', displayName: 'Viewer' }, at: new Date().toISOString() };
       craft.product = { ...craft.product, approvals: [...craft.product.approvals.filter((last) => last.approval !== approval), record] };
       changed(craft);
     },
@@ -274,8 +274,8 @@ export function fixtureCraftSource(
       craft.title = title;
       changed(craft);
     },
-    async candidates() {
-      const result = await seam.query({ spaceId, sort: 'activityAt_desc', limit: 50 });
+    async candidates(_text, kinds) {
+      const result = await seam.query({ spaceId, sort: 'activityAt_desc', limit: 50, ...(kinds ? { kinds: [...kinds] as EntityKind[] } : {}) });
       return result.page.items;
     },
     subscribe(craftId, pageIds, onChange) {

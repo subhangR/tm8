@@ -20,7 +20,7 @@
  */
 import { useMemo, useRef } from 'react';
 import { CRAFT_PAGE_ROLES, type CraftPageRole, type CraftPageRoleInfo, type CraftProductState, type EntityId, type EntitySummary } from '@tm8/contract';
-import { CRAFT_KIND, KindIcon } from '../domain';
+import { KindIcon } from '../domain';
 import { MembershipPicker } from '../panels/bodies/MembershipBlock';
 import { CraftApprovalBox, StateWord } from './CraftApprovalBox';
 import type { CraftAnswer, CraftPageRow } from './craft-source';
@@ -36,7 +36,7 @@ export interface ProductOverviewProps {
   /** Resolves why the answer was not recorded, or null when it was. */
   onAnswer(answer: CraftAnswer): Promise<string | null>;
   onGiveRole(id: EntityId, role: CraftPageRole): Promise<boolean>;
-  /** One bounded recent page of entities to give a role. */
+  /** One bounded recent page of what can have a role (`CRAFT_ROLE_KINDS`). */
   candidates(text: string): Promise<EntitySummary[]>;
   onOpenPage(id: EntityId): void;
   onAsk(text: string): void;
@@ -73,8 +73,7 @@ export function ProductOverview(props: ProductOverviewProps) {
               ) : null}
               {id ? null : (
                 <MembershipPicker
-                  /* A craft has no role in another craft: its pages change without changing its version (470). */
-                  search={(text) => props.candidates(text).then((found) => found.filter((entity) => entity.kind !== CRAFT_KIND))}
+                  search={props.candidates}
                   excludeIds={new Set([craftId, ...inRole])}
                   addLabel="Choose a page"
                   onPick={(picked) => void props.onGiveRole(picked as EntityId, info.role)}

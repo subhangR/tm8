@@ -13,8 +13,9 @@ const product = (versions: Versions, approvals: CraftApprovalRecord[] = []): Cra
   pages: CRAFT_PAGE_ROLES.flatMap(({ role }) => (versions[role] === undefined ? [] : [{ role, entityId: `${role}-page`, version: versions[role]! }])),
   approvals,
 });
-const answer = (approval: CraftApprovalNumber, versions: Versions, decision: 'approved' | 'changes_asked' = 'approved'): CraftApprovalRecord => ({
-  id: `answer-${approval}`, approval, decision, note: decision === 'approved' ? null : 'Bigger numbers',
+/** An answer about these versions. `moved`: the pages that say something else since, which the node knows. */
+const answer = (approval: CraftApprovalNumber, versions: Versions, decision: 'approved' | 'changes_asked' = 'approved', moved: CraftPageRole[] = []): CraftApprovalRecord => ({
+  id: `answer-${approval}`, approval, decision, moved, note: decision === 'approved' ? null : 'Bigger numbers',
   pages: CRAFT_APPROVALS[approval - 1]!.covers.map((role) => ({ role, entityId: `${role}-page`, version: versions[role]! })),
   by: { id: 'olive', displayName: 'Olive' }, at: '2026-12-22T10:00:00.000Z',
 });
@@ -58,7 +59,7 @@ describe('the ten steps', () => {
     expect(productPath(product({ ...WRITTEN, tests: null }, [one, two])).next?.info.role).toBe('tests');
     expect(at(product(WRITTEN, [one, two, three]))).toBe('Build');
     /* An approved page that changed takes the product back to its approval. */
-    expect(at(product({ ...WRITTEN, brief: 4 }, [one, two, three]))).toBe('Design');
+    expect(at(product({ ...WRITTEN, brief: 4 }, [answer(1, WRITTEN, 'approved', ['brief']), two, three]))).toBe('Design');
   });
 
   it('knows nothing of steps 5 to 10: not started until the build may start, not recorded after', () => {
@@ -69,7 +70,7 @@ describe('the ten steps', () => {
   });
 
   it('says a step was changed, or sent back', () => {
-    const moved = productPath(product({ ...WRITTEN, prototype: 6 }, [answer(1, WRITTEN), answer(2, WRITTEN)]));
+    const moved = productPath(product({ ...WRITTEN, prototype: 6 }, [answer(1, WRITTEN, 'approved', ['prototype']), answer(2, WRITTEN)]));
     expect(moved.steps.slice(0, 4).map((step) => step.word)).toEqual(['Approved', 'Changed since approval', 'Approved', 'Approved']);
     expect(moved.waiting?.n).toBe(1);
     expect(words(product(WRITTEN, [answer(1, WRITTEN, 'changes_asked')]))[1]).toBe('Changes asked');
@@ -89,10 +90,15 @@ describe('the pages', () => {
       brief: 'Approved', prototype: 'Approved', solution: 'Written', architecture: 'Written',
       infrastructure: 'Written', plan: 'Written', tests: 'Written', runbook: 'Not started' });
     /* A page that was approved and then emptied or taken out is not one that never started. */
-    expect(pageWords(product({ ...WRITTEN, brief: null }, [answer(1, WRITTEN)])).brief).toBe('Changed since approval');
+    expect(pageWords(product({ ...WRITTEN, brief: null }, [answer(1, WRITTEN, 'approved', ['brief'])])).brief).toBe('Changed since approval');
     const { prototype: _gone, ...rest } = WRITTEN;
-    expect(pageWords(product(rest, [answer(1, WRITTEN)])).prototype).toBe('Changed since approval');
+    expect(pageWords(product(rest, [answer(1, WRITTEN, 'approved', ['prototype'])])).prototype).toBe('Changed since approval');
     expect(pageWords(product(rest)).prototype).toBe('Not started');
+  });
+
+  it('stays approved at a later version that says the same: a label, a layout', () => {
+    const path = productPath(product({ ...WRITTEN, brief: 4 }, [answer(1, WRITTEN)]));
+    expect([path.steps[0]!.word, path.steps[0]!.pages[0]!.word, path.waiting?.n]).toEqual(['Approved', 'Approved', 2]);
   });
 
   it('an approval stands after the last page of its step that it covers', () => {

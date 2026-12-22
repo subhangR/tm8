@@ -85,9 +85,9 @@ export function productPath(product: CraftProductState): ProductPath {
 function pathPage(info: CraftPageRoleInfo, product: CraftProductState, approvals: readonly CraftApproval[]): PathPage {
   const now = product.pages.find((page) => page.role === info.role);
   const covering = approvals.find((approval) => approval.covers.includes(info.role));
-  const answered = covering?.last?.decision === 'approved';
-  const says: Pick<PathPage, 'word' | 'tone'> = answered && covering.moved.includes(info.role) ? { word: 'Changed since approval', tone: 'wait' }
-    : answered ? { word: 'Approved', tone: 'done' }
+  const yes = covering?.last?.decision === 'approved' ? covering.last : null;
+  const says: Pick<PathPage, 'word' | 'tone'> = yes?.moved.includes(info.role) ? { word: 'Changed since approval', tone: 'wait' }
+    : yes ? { word: 'Approved', tone: 'done' }
       : now && now.version !== null ? { word: 'Written', tone: 'open' }
         : { word: 'Not started', tone: 'idle' };
   /* An approval stands in its step, after the last page there that it covers. */

@@ -9,7 +9,7 @@
  * Links and Messages show. It is hidden while the overview's section is the
  * entity view, where the detail panel stands in its place.
  */
-import type { EntityId } from '@tm8/contract';
+import { CRAFT_ROLE_KINDS, type EntityId } from '@tm8/contract';
 import { EntityTabBody, getKindAdapter, type EntityTabRecord } from '../tab-workspace/embed';
 import { CraftDetailPanel, type CraftDetailPanelProps } from './CraftDetailPanel';
 import { ProductOverview } from './ProductOverview';
@@ -39,7 +39,7 @@ export function CraftOverview({ tab, handle, viewerId, panel, onOpenEntity, onCl
         viewerId={viewerId}
         onAnswer={handle.answer}
         onGiveRole={handle.giveRole}
-        candidates={(text) => panel.source.candidates(text)}
+        candidates={(text) => panel.source.candidates(text, CRAFT_ROLE_KINDS)}
         onOpenPage={panel.onOpenPage}
         onAsk={panel.onAsk}
       />

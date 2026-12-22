@@ -56,7 +56,7 @@ export function StateWord({ tone, word }: { tone: PathTone; word: string }) {
 }
 
 export function CraftApprovalBox({ approval, pages, viewerId, onAnswer, onOpenPage, onAsk, ref }: CraftApprovalBoxProps) {
-  const { n, title, state, last, moved } = approval;
+  const { n, title, state, last } = approval;
   const says = SAYS[n];
   const canAnswer = approval.waitsFor === null;
   const covered = pages.filter((page): page is CraftPageVersion => approval.covers.includes(page.role) && page.version !== null);
@@ -113,7 +113,7 @@ export function CraftApprovalBox({ approval, pages, viewerId, onAnswer, onOpenPa
               {covered.map((page) => (
                 <li key={page.role} data-testid="cpo-decides-on">
                   <button type="button" className="cpo-link" onClick={() => onOpenPage(page.entityId as EntityId)}>{craftPageRoleName(page.role)}</button>
-                  <span>Version {page.version}{moved.includes(page.role) ? ', new since then' : ''}</span>
+                  <span>Version {page.version}{last?.moved.includes(page.role) ? ', new since then' : ''}</span>
                 </li>
               ))}
             </ul>
@@ -148,6 +148,9 @@ export function CraftApprovalBox({ approval, pages, viewerId, onAnswer, onOpenPa
         </p>
         {last.note ? <p className="cpo-ask__line">“{last.note}”</p> : null}
         {state.key === 'changed' ? <p className="cpo-ask__line"><StateWord tone={state.tone} word={state.word} /> {state.why}</p> : null}
+        {/* A label or a new layout moves a page's version and keeps the yes. */}
+        {state.key === 'approved' && last.pages.some((was) => covered.some((page) => page.role === was.role && page.version !== was.version))
+          ? <p className="cpo-ask__line">{state.why}</p> : null}
         {state.key === 'changes-asked' ? <p className="cpo-ask__line">{state.why} tm8 does not tell an agent by itself.</p> : null}
       </>
     );

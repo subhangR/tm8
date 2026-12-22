@@ -22,7 +22,7 @@ const row = (id: string, kind: string, title: string): CraftPageRow =>
 const covered = (approval: CraftApprovalNumber, versions: Versions) =>
   CRAFT_APPROVALS[approval - 1]!.covers.map((role) => ({ role, entityId: `${role}-page`, version: versions[role]! }));
 const answer = (approval: CraftApprovalNumber, versions: Versions, over: Partial<CraftApprovalRecord> = {}): CraftApprovalRecord => ({
-  id: `answer-${approval}`, approval, decision: 'approved', note: null, pages: covered(approval, versions),
+  id: `answer-${approval}`, approval, decision: 'approved', note: null, pages: covered(approval, versions), moved: [],
   by: { id: 'olive', displayName: 'Olive' }, at: '2026-12-22T10:00:00.000Z', ...over,
 });
 
@@ -83,14 +83,13 @@ describe('the path', () => {
 
   it('gives a role no page has: a page that is there, or a question to the chat', async () => {
     const sketch = { id: 'sketch', kind: 'artifact', title: 'Sketch' } as EntitySummary;
-    const nested = { id: 'nested', kind: 'craft', title: 'Another craft' } as EntitySummary;
     const taken = { id: 'brief-page', kind: 'doc', title: 'Brief' } as EntitySummary;
-    const { view, props } = mount({ ...EMPTY, brief: 3 }, [], { candidates: async () => [taken, nested, sketch] });
+    const { view, props } = mount({ ...EMPTY, brief: 3 }, [], { candidates: async () => [taken, sketch] });
     const design = step(view, 2);
     press(design, 'Ask the chat for it');
     expect(props.onAsk).toHaveBeenCalledWith(expect.stringMatching(/^This craft has no Prototype page\. Make it, and add it with the role prototype\. /));
     press(design, 'Choose a page');
-    /* Not a page that has a role, and not a craft: neither can have this one. */
+    /* Not a page that has a role already. */
     await waitFor(() => expect(within(design).getAllByTestId('membership-option').map((el) => el.textContent)).toEqual([expect.stringContaining('Sketch')]));
     fireEvent.click(within(design).getByTestId('membership-option'));
     expect(props.onGiveRole).toHaveBeenCalledWith('sketch', 'prototype');
@@ -174,6 +173,13 @@ describe('an approval, in place', () => {
     expect(box(other.view, 1).textContent).toContain('Olive approved the prototype.');
   });
 
+  it('says why it stands when a page is at another version than the one approved', () => {
+    const same = 'Nothing on the pages it covers has changed since.';
+    expect(box(mount({ ...ASKED, brief: 4 }, [answer(1, ASKED)]).view, 1).textContent).toContain(same);
+    cleanup();
+    expect(box(mount(ASKED, [answer(1, ASKED)]).view, 1).textContent).not.toContain(same);
+  });
+
   it('takes a yes back with a note, while it can be answered', () => {
     const { view, props } = mount(ASKED, [answer(1, ASKED)]);
     press(box(view, 1), 'Ask for changes');
@@ -183,14 +189,14 @@ describe('an approval, in place', () => {
   });
 
   it('opens again when an approved page changed, and says which', () => {
-    const { view } = mount({ ...ASKED, prototype: 6 }, [answer(1, ASKED)]);
+    const { view } = mount({ ...ASKED, prototype: 6 }, [answer(1, ASKED, { moved: ['prototype'] })]);
     expect(box(view, 1).textContent).toContain('Changed since approval');
     expect(box(view, 1).textContent).toContain('Prototype went from version 5 to version 6 after it was approved.');
     expect(within(box(view, 1)).getByRole('button', { name: 'Approve' })).toBeTruthy();
     cleanup();
     /* While it cannot be answered it says so, and offers nothing to press. */
     const { prototype: _gone, ...rest } = ASKED;
-    const early = mount(rest, [answer(1, ASKED)]);
+    const early = mount(rest, [answer(1, ASKED, { moved: ['prototype'] })]);
     expect(box(early.view, 1).textContent).toContain('Prototype was taken out after it was approved.');
     expect(within(box(early.view, 1)).queryByRole('button')).toBeNull();
   });
@@ -206,7 +212,7 @@ describe('an approval, in place', () => {
   });
 
   it('asks again when the change is there, and shows what was asked for', () => {
-    const { view } = mount({ ...ASKED, prototype: 6 }, [answer(1, ASKED, { decision: 'changes_asked', note: 'Bigger numbers' })]);
+    const { view } = mount({ ...ASKED, prototype: 6 }, [answer(1, ASKED, { decision: 'changes_asked', note: 'Bigger numbers', moved: ['prototype'] })]);
     expect(box(view, 1).textContent).toContain('Waiting for you');
     expect(box(view, 1).textContent).toContain('Bigger numbers');
     expect(within(box(view, 1)).getAllByTestId('cpo-decides-on').map((el) => el.textContent)).toEqual(['BriefVersion 3', 'PrototypeVersion 6, new since then']);
