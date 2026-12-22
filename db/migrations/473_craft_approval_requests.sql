@@ -22,9 +22,10 @@
 -- is locked before the event row (470's `craft_lock`), by the triggers that fire
 -- before.
 --
--- WHAT IT COSTS THE REST. A page without a role: one lookup by index
--- (edges_dst_type_idx) when its version moves, no lock. A blank craft: one lookup
--- by primary key when it is restored, nothing otherwise.
+-- WHAT IT COSTS THE REST. A page that could have a role and has none: one lookup
+-- by index (edges_dst_type_idx) when its version moves, no lock. A task, a
+-- session, a chat or any other kind: nothing. A blank craft: one lookup by
+-- primary key when it is restored, nothing otherwise.
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -135,8 +136,9 @@ begin
   return new;
 end
 $$;
+-- The kinds are 470's: nothing else can have a role.
 create trigger entities_craft_page_moves before update on public.entities
-for each row when (new.kind <> 'craft' and (new.version is distinct from old.version
+for each row when (new.kind in ('doc', 'graph', 'drawing', 'artifact', 'file') and (new.version is distinct from old.version
   or (new.deleted_at is null) is distinct from (old.deleted_at is null)))
 execute function internal.craft_page_moves();
 

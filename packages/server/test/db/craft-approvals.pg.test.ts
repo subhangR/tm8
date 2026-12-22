@@ -223,6 +223,9 @@ describe('472: the state is worked out, never stored', () => {
 
 describe('472: a yes is about what the person read, not about a version number', () => {
   const versions = async (craft: string, approval: number) => (await space.covered(craft, approval)).map((page) => page.version);
+  /** What the door goes by, and which pages moved to a person who reads the craft with that person's own access. */
+  const said = async (craft: string, approval = 1) => [(await states(craft))[approval - 1],
+    CraftStateSchema.parse(await space.summary(craft)).product!.approvals[approval - 1]!.moved];
 
   it('stands when a page is labelled or moved in the tree', async () => {
     const { craft, pages } = await space.readyProduct('Labelled');
@@ -245,10 +248,9 @@ describe('472: a yes is about what the person read, not about a version number',
       [() => rename('Another name'), () => rename('brief')],
     ] as const) {
       await change();
-      expect((await states(craft))[0]).toBe('changed');
-      expect(CraftStateSchema.parse(await space.summary(craft)).product!.approvals[0]!.moved).toEqual(['brief']);
+      expect(await said(craft)).toEqual(['changed', ['brief']]);
       await undo();
-      expect((await states(craft))[0]).toBe('approved');
+      expect(await said(craft)).toEqual(['approved', []]);
     }
   });
 
@@ -279,9 +281,9 @@ describe('472: a yes is about what the person read, not about a version number',
       { title: 'Another plan' },
     ]) {
       await space.redraw(plan, change);
-      expect((await states(craft))[2]).toBe('changed');
+      expect(await said(craft, 3)).toEqual(['changed', ['plan']]);
       await space.redraw(plan, { title: 'Build plan', nodes, edges });
-      expect((await states(craft))[2]).toBe('approved');
+      expect(await said(craft, 3)).toEqual(['approved', []]);
     }
   });
 
@@ -292,12 +294,14 @@ describe('472: a yes is about what the person read, not about a version number',
     await space.role(craft, brief, 'brief');
     await space.approve(craft, 1);
     await space.publish('Screens', '<p>One</p>', screens);
-    expect((await states(craft))[0]).toBe('approved');
+    expect(await said(craft)).toEqual(['approved', []]);
     await space.publish('Screens', '<p>Two</p>', screens);
-    expect((await states(craft))[0]).toBe('changed');
+    expect(await said(craft)).toEqual(['changed', ['prototype']]);
     await space.approve(craft, 1);
-    await space.door('update_file_entity', brief, await space.version(brief), null, 'another.txt', null);
-    expect(CraftStateSchema.parse(await space.summary(craft)).product!.approvals[0]!.moved).toEqual(['brief']);
+    for (const [name, moved] of [['another.txt', ['changed', ['brief']]], ['brief.txt', ['approved', []]]] as const) {
+      await space.door('update_file_entity', brief, await space.version(brief), null, name, null);
+      expect(await said(craft)).toEqual(moved);
+    }
 
     const box = { id: 'a', type: 'rectangle', x: 10, version: 4, versionNonce: 7, updated: 1 };
     const drawing = await space.drawing('Map', [box]);
@@ -307,9 +311,9 @@ describe('472: a yes is about what the person read, not about a version number',
     const draw = async (elements: unknown[], view: unknown = null) => space.door('update_drawing_entity', drawing, await space.version(drawing), null, null, null,
       JSON.stringify(elements), view && JSON.stringify(view), null);
     await draw([{ ...box, version: 6, versionNonce: 9, updated: 2 }], { gridSize: 20 });
-    expect((await states(craft))[0]).toBe('approved');
+    expect(await said(craft)).toEqual(['approved', []]);
     await draw([{ ...box, x: 11 }]);
-    expect((await states(craft))[0]).toBe('changed');
+    expect(await said(craft)).toEqual(['changed', ['brief']]);
   });
 });
 
