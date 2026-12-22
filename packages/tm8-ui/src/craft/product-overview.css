@@ -9,17 +9,16 @@
   overflow: auto;
   container: product / inline-size;
   background: var(--pn-card);
+  --cpo-state-col: 168px;
 }
 .cpo__in {
   max-width: 860px;
   margin: 0 auto;
   padding: var(--pn-space-5) var(--pn-space-6) var(--pn-space-12);
 }
-.cpo :is(h2, h3, h4, p, ul, ol) {
+.cpo :where(h2, h3, h4, p, ul, ol) {
   margin: 0;
   padding: 0;
-}
-.cpo :is(ul, ol) {
   list-style: none;
 }
 
@@ -49,6 +48,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--pn-space-2);
+  margin: 0 calc(-1 * var(--pn-space-2));
   padding: var(--pn-space-1) var(--pn-space-2);
   background: none;
   border: none;
@@ -141,11 +141,12 @@
   box-shadow: 0 0 0 3px var(--pn-info-soft);
 }
 
+/* A step and its pages say their state in one column, so the words line up. */
 .cpo-step__head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--cpo-state-col);
   gap: var(--pn-space-3);
+  align-items: baseline;
 }
 .cpo h2 {
   font-size: var(--pn-fs-title);
@@ -172,7 +173,7 @@
 }
 .cpo-page {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto 168px;
+  grid-template-columns: 16px minmax(0, 1fr) auto var(--cpo-state-col);
   gap: 0 var(--pn-space-3);
   align-items: baseline;
   padding: var(--pn-space-2) 0;
@@ -376,6 +377,10 @@
   background: none;
   border-color: transparent;
 }
+/* Alone under a record it has no box, so its word starts where the lines above it start. */
+.cpo-ask__actions > .cpo-btn--quiet:first-child {
+  margin-left: calc(-1 * var(--pn-space-3));
+}
 .cpo .cpo-btn--quiet:hover:not(:disabled) {
   background: var(--pn-hover);
 }
@@ -399,6 +404,9 @@
   }
   .cpo-step {
     padding-left: var(--pn-space-6);
+  }
+  .cpo-step__head {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   .cpo-page {
     grid-template-columns: 16px minmax(0, 1fr) auto;
