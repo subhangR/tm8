@@ -8,7 +8,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
-import { Areas, Donut, DotGrid, Flow, Gauge, HBars, HStack, Lines, StackedBars, Timeline, squareIs } from '.';
+import { Areas, Bars, Donut, DotGrid, Flow, Gauge, HBars, HStack, Lines, StackedBars, Timeline, squareIs } from '.';
 import { fit, niceScale } from './core';
 import { chartWidth, textWidth, useChartLayout, wordsOutside } from './chart.testkit';
 
@@ -31,6 +31,17 @@ describe('nothing recorded', () => {
     expect(container.querySelectorAll('.ob-void')).toHaveLength(1);
     expect(drawn(container)).toContain('Not reported');
     expect(cells(container)).toEqual([['Ada', '$12'], ['Codex', 'Not reported']]);
+  });
+
+  it('a column with no value is a cross and the reason, not a column of zero', () => {
+    const { container } = render(<Bars label="Cost of each answer" what="Answer" captionHead="When" value="Cost" bars={[
+      { label: '1', caption: '22 Dec 10:42', value: 8.17, hue: 'violet', text: '$8.17' },
+      { label: '2', caption: '22 Dec 10:50', value: null, hue: 'red', text: '', missing: 'Failed' },
+      { label: '3', caption: '22 Dec 10:58', value: null, hue: 'violet', text: '' },
+    ]} />);
+    expect(container.querySelectorAll('.ob-f')).toHaveLength(1);
+    expect(container.querySelectorAll('.ob-cross')).toHaveLength(2);
+    expect(cells(container)).toEqual([['1', '22 Dec 10:42', '$8.17'], ['2', '22 Dec 10:50', 'Failed'], ['3', '22 Dec 10:58', 'Not recorded']]);
   });
 
   it('a day with nothing recorded is hatched and says so, and a day of zero is a zero', () => {
@@ -127,6 +138,7 @@ describe('one value', () => {
     const { container } = render(<>
       <StackedBars label="Calls" categories={[]} series={[{ name: 'Worked', hue: 'green', values: [] }]} />
       <HBars label="Cost" rows={[]} />
+      <Bars label="Cost of each answer" what="Answer" captionHead="When" value="Cost" bars={[]} />
       <HStack label="Checks" keys={[]} rows={[]} />
       <Donut label="Ends" unit="sessions" big="0" small="finished" slices={[]} />
       <DotGrid label="Tasks" unit="tasks" groups={[]} />
@@ -177,6 +189,17 @@ describe('many things', () => {
     expect(container.querySelectorAll('.ob-f')).toHaveLength(1);
     expect(container.querySelectorAll('.ob-f-soft')).toHaveLength(600);
     expect(cells(container)).toEqual([['Live agent', '2'], ['No live agent', '11,998'], ['Total', '12,000']]);
+  });
+
+  it('writes the numbers of many columns only where they have room, and keeps every one in the table', () => {
+    chartWidth(280);
+    const bars = Array.from({ length: 24 }, (_, i) => ({ label: String(i + 1), caption: `22 Dec ${i}:00`, value: 1000 + i, hue: 'violet' as const, text: `$${1000 + i}.00` }));
+    const { container } = render(<Bars label="Cost of each answer" what="Answer" captionHead="When" value="Cost" bars={bars} />);
+    expect(wordsOutside(container, 280)).toEqual([]);
+    const written = [...container.querySelectorAll<SVGTextElement>('.ob-svg:not(.ob-ruler) .ob-v')].map((t) => ({ x: Number(t.getAttribute('x')), w: textWidth(t.textContent) }));
+    expect(written.length).toBeGreaterThan(1);
+    for (let i = 1; i < written.length; i++) expect(written[i]!.x - written[i]!.w / 2).toBeGreaterThan(written[i - 1]!.x + written[i - 1]!.w / 2);
+    expect(cells(container)).toHaveLength(24);
   });
 
   it('counts climb in whole steps', () => {
