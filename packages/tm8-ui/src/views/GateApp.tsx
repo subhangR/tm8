@@ -167,7 +167,7 @@ import {
 import { SpaceLinksSection, spaceLinksPortFromSeam } from '../settings-space-links';
 import { BridgesSection } from '../bridges';
 import { McpTokensSection } from '../settings-mcp-tokens';
-import { VaultSettingsSection } from '../vault-settings/VaultSettingsSection';
+import { SavedLoginsSection } from '../saved-logins';
 import { readLastSpace, readLastTarget, WORK_PLACE, writeLastTarget } from './last-place';
 import { desktopModes } from '../shell/desktop-modes';
 import { AppFrame, useFrameSlots, type AppFrameProps } from '../shell/AppFrame';
@@ -2022,6 +2022,7 @@ export function GateApp(props: GateAppProps = {}) {
      ALONE — no space id — because a token is node-level and carries a Space
      array; `mcp.tokens.*` takes no space in its path. */
   const mcpTokensPort = useMemo(() => data.seam.mcpTokens?.() ?? null, [data.seam]);
+  const savedLoginsPort = useMemo(() => (data.spaceId ? data.seam.savedLogins?.(data.spaceId) ?? null : null), [data.seam, data.spaceId]);
   // W6: links from this space to the viewer's other spaces, on the same pair.
   const spaceLinksPort = useMemo(
     () => (data.spaceId ? spaceLinksPortFromSeam(data.seam, data.spaceId) : null),
@@ -2548,7 +2549,7 @@ export function GateApp(props: GateAppProps = {}) {
           data.forgetSpace(spaceId);
         }}
         sections={
-          credentialsPort || branchesPort || spaceCredentialsPort || spaceLinksPort || governancePort || mcpTokensPort
+          credentialsPort || branchesPort || spaceCredentialsPort || spaceLinksPort || governancePort || mcpTokensPort || savedLoginsPort
             ? {
                 connectors: <McpSettings />,
                 ...(governancePort ? { kinds: <CustomKindsSettings
@@ -2566,13 +2567,11 @@ export function GateApp(props: GateAppProps = {}) {
                   ? { bridges: <BridgesSection port={data.seam.commands.bridges} spaceId={data.spaceId} onOpen={openFromSettings} /> }
                   : {}),
                 ...(mcpTokensPort ? { 'mcp-tokens': <McpTokensSection port={mcpTokensPort} /> } : {}),
-                /* Secure Vault (task 01a1fa87): this space's vault, on the node
-                   the page was loaded from only. Its cookies are path-scoped
-                   to this origin's /v2/vault, so a named server reached
-                   through the proxy route has no vault here, and the shell
-                   then states the section is not mounted. */
-                ...(data.spaceId && activeServer.id === LOCAL_SERVER.id
-                  ? { vault: <VaultSettingsSection spaceId={data.spaceId} /> }
+                /* Secure vault: the viewer's saved website logins in this space
+                   (466). Keyed on the space, so a switch drops an open form and
+                   nothing read in one space is still on screen in the next. */
+                ...(savedLoginsPort
+                  ? { vault: <SavedLoginsSection key={data.spaceId} port={savedLoginsPort} /> }
                   : {}),
                 ...(spaceCredentialsPort
                   ? {

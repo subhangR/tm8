@@ -636,6 +636,8 @@ export interface Seam {
    * Optional: fixtures have none, and the section then states its absence.
    */
   mcpTokens?: () => import("../settings-mcp-tokens/port").McpTokensPort;
+  /** 466: the viewer's saved website logins in one space. Optional: fixtures have none. */
+  savedLogins?: (spaceId: string) => import("../saved-logins/port").SavedLoginsPort;
   // -- lifecycle -------------------------------------------------------------
   /** Subscribe the space's event stream and start the liveness cadence. Idempotent. */
   openSpace(spaceId: SpaceId): Promise<void>;

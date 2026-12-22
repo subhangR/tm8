@@ -1,0 +1,49 @@
+/* Settings, Secure vault: saved website logins. Section-owned (section contract §5): every class is
+   prefixed `set-logins`. Tokens only. */
+.set-logins { display: flex; flex-direction: column; gap: 14px; }
+.set-logins p, .set-logins ul { margin: 0; padding: 0; }
+.set-logins__muted { font-size: 11.5px; line-height: 1.5; color: var(--pn-ink-3); }
+.set-logins__notice { font-size: 12px; color: var(--pn-run); }
+.set-logins__fail { font-size: 12px; line-height: 1.5; color: var(--pn-block); }
+.set-logins__care {
+  padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--pn-wait) 40%, transparent); border-radius: var(--pn-r-md);
+  background: var(--pn-hover); font-size: 11.5px; line-height: 1.5; color: var(--pn-ink-2);
+}
+
+.set-logins__list { display: flex; flex-direction: column; gap: 8px; list-style: none; }
+.set-logins section + section { margin-top: 4px; }
+.set-logins h3 { margin: 0 0 6px; }
+.set-logins__row { display: flex; flex-direction: column; gap: 5px; padding: 11px 13px; background: var(--pn-card); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); }
+.set-logins__head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.set-logins__name { min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: var(--pn-ink); }
+.set-logins__tag { flex: none; font-size: 11px; color: var(--pn-ink-3); }
+.set-logins__tag[data-shared='true'] { color: var(--pn-info); }
+.set-logins__what { font-size: 12px; line-height: 1.5; color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.set-logins__uses, .set-logins__more { font-size: 11.5px; line-height: 1.6; color: var(--pn-ink-2); }
+.set-logins__uses ul { list-style: none; margin-top: 3px; }
+.set-logins summary { width: fit-content; cursor: pointer; color: var(--pn-ink-2); }
+.set-logins__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 3px; }
+
+.set-logins__panel, .set-logins__form { display: flex; flex-direction: column; gap: 11px; padding: 12px 14px; border: 1px solid var(--pn-line); border-radius: var(--pn-r-md); background: var(--pn-surface); }
+.set-logins__panel { font-size: 12px; line-height: 1.5; color: var(--pn-ink-2); }
+.set-logins__danger { color: var(--pn-block); border-color: color-mix(in srgb, var(--pn-block) 45%, transparent); }
+.set-logins__field { display: flex; flex-direction: column; gap: 4px; }
+.set-logins__more > .set-logins__field { margin-top: 7px; }
+.set-logins__field > label, .set-logins__who legend { padding: 0; font-size: 12px; font-weight: 600; color: var(--pn-ink-2); }
+.set-logins__field input {
+  width: 100%; min-width: 0; padding: 7px 10px; border: 1px solid var(--pn-line); border-radius: var(--pn-r-sm);
+  background: var(--pn-card); color: var(--pn-ink); font: inherit; font-size: 13px;
+}
+.set-logins__field input[aria-invalid='true'] { border-color: var(--pn-block); }
+.set-logins__password { display: flex; align-items: center; gap: 7px; }
+.set-logins__who { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; border: 0; }
+.set-logins__who legend { margin-bottom: 4px; }
+.set-logins__who label, .set-logins__check { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--pn-ink-2); }
+
+/* A phone: 16px keeps iOS from zooming into a field, and a thumb needs the height. */
+@media (max-width: 720px) {
+  .set-logins__field input { font-size: 16px; min-height: 44px; }
+  .set-logins__actions > button, .set-logins__password > button, .set-logins summary { min-height: 40px; }
+  .set-logins__who label, .set-logins__check { min-height: 40px; font-size: 14px; }
+  .set-logins__muted, .set-logins__care, .set-logins__panel, .set-logins__what { font-size: 13px; }
+}
