@@ -147,6 +147,7 @@ import { createLocalTranscriber, findTranscriber } from './bridges/runtime/trans
 import { createBridgeSessionDelivery } from './bridges/runtime/deliver.js';
 import type { BridgeCommandHook } from './bridges/runtime/command-hook.js';
 import { bridgeWatchdogJob } from './scheduler/jobs/bridge-watchdog.js';
+import { createTelemetry, type Telemetry } from './telemetry/index.js';
 import { LOCAL_KEY_ID, localKeyProvider } from './credentials/key-provider.js';
 import pg from 'pg';
 import { WsAdmissionController } from './http/ws-admission.js';
@@ -255,6 +256,12 @@ export interface BootstrappedServer {
    * and after that only inferable (171).
    */
   readonly execution?: ExecutionRuntime | undefined;
+  /**
+   * The recorder of the Observe dashboard, with the background jobs. Whoever owns
+   * the process tells it when the process is asked to stop: without that word the
+   * next start can only say that this one died.
+   */
+  readonly telemetry?: Pick<Telemetry, 'stop'> | undefined;
   /**
    * The graph connection, when one was configured. Undefined on a
    * database-less node — see the guard in `bootstrap`. Callers that own the
@@ -827,6 +834,28 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     };
   };
 
+  // A quarter of the pool is held back from catalog reads so a UI re-read
+  // wave cannot starve spawn/complete of a connection (read-admission.ts).
+  const readAdmission = db ? new ReadAdmission({ limit: readLimitForPool(config.dbPoolMax ?? 8) }) : undefined;
+
+  // Observe (467): what this process counts about itself, on a connection of its
+  // own. Only with the background jobs, for the reason they are opt-in.
+  const telemetry = db && config.databaseUrl && opts.startBackgroundJobs === true
+    ? createTelemetry({
+        databaseUrl: config.databaseUrl,
+        dataDir,
+        nodeId,
+        jobs: () => scheduler?.status().jobs ?? [],
+        queues: () => {
+          const pool = db.load();
+          return {
+            dbInUse: pool.inUse, dbWaiting: pool.waiting,
+            readsWaiting: readAdmission?.stats().queued ?? 0, connections: subscriptions.size(),
+          };
+        },
+      })
+    : undefined;
+
   const pump = db && eventLog
     ? createDurableEventPump({
         registry: subscriptions,
@@ -834,6 +863,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         log: eventLog,
         claimsFor: wsClaimsFor,
         onError: (message) => console.warn(`event pump: ${message}`),
+        ...(telemetry ? { onRound: telemetry.onEventRound } : {}),
       })
     : undefined;
 
@@ -1191,9 +1221,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     // probe that goes red when the pool is exhausted, which is the one outage
     // /health has actually failed to report.
     ...(db ? { healthProbe: async () => { await db.query({ nodeAdmin: false }, 'select 1'); } } : {}),
-    // A quarter of the pool is held back from catalog reads so a UI re-read
-    // wave cannot starve spawn/complete of a connection (read-admission.ts).
-    ...(db ? { readAdmission: new ReadAdmission({ limit: readLimitForPool(config.dbPoolMax ?? 8) }) } : {}),
+    ...(readAdmission ? { readAdmission } : {}),
+    ...(telemetry ? { onAnswered: telemetry.onAnswered } : {}),
     ...(identityResolver ? { identityResolver } : {}),
     ...(rawUpload ? { fileUploadRoute: rawUpload } : {}),
     ...(clipboardUpload ? { clipboardUploadRoute: clipboardUpload } : {}),
@@ -1213,8 +1242,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   server.http.once('close', () => {
     chatCleanupRetries.stop(); chat?.stopRecoverySweep();simpleBrowser?.service.close();
     void chatLeaseDb?.end().catch(() => undefined);
+    void telemetry?.close();
   });
   const { url } = await server.listen();
+  const upAt = new Date();
 
   // Bridges (§2.5): the hub starts pushing once a runtime connects; with a
   // token file configured, the node mints the runtime's bridge_runtime session
@@ -1617,6 +1648,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         }),
       );
     }
+    if (telemetry) scheduler.registerAll(telemetry.jobs);
     scheduler.start();
     console.log('  tracking: observer draining the refresh queue every 60s');
     console.log('  tracking: commit recorder walking active worktrees every 60s');
@@ -1645,6 +1677,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     for (const problem of ghosts.errors) {
       console.log(`  ghost reconciliation could not finish: ${problem.message}`);
     }
+    // After the sweep, because what it ended is part of what this restart cost.
+    await telemetry?.begin(upAt);
     // Worktree allocations, same posture, same place in the sequence. Kept
     // separate from the ghost sweep because they answer different questions: a
     // ghost is a stuck row, a stranded allocation is a leaked Git checkout —
@@ -1711,7 +1745,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       finally { await closeServer(); }
     };
   }
-  return { server, subscriptions, events, url, db, delivery, preview, scheduler, execution, claimUrl, stopBridgeRuntimes };
+  return { server, subscriptions, events, url, db, delivery, preview, scheduler, execution, telemetry, claimUrl, stopBridgeRuntimes };
 }
 
 /** How long shutdown waits for the warm lane pool to remove its lanes. */
@@ -1744,7 +1778,7 @@ export async function main(): Promise<void> {
 
     // TRUE only here: this is the one caller that owns the process lifetime and
     // can therefore stop what it starts (see BootstrapOptions.startBackgroundJobs).
-    const { server, url, db, delivery, preview, scheduler, execution, claimUrl, stopBridgeRuntimes } = await bootstrap({
+    const { server, url, db, delivery, preview, scheduler, execution, telemetry, claimUrl, stopBridgeRuntimes } = await bootstrap({
       startBackgroundJobs: true,
       ...(sidecar ? { config: await desktopServerConfig() } : {}),
       // The shared registry owns Claude/Codex execution. The orchestrator owns
@@ -1819,6 +1853,8 @@ export async function main(): Promise<void> {
       // on the unit remains the outer bound.
       void Promise.all([
         Promise.resolve(execution?.recordShutdown(signal)).catch(() => undefined),
+        // That it was asked to stop, and when: what tells a restart from a crash.
+        telemetry?.stop(new Date()),
         // Warm lanes go with the process that made them. Bounded: a drain
         // still running when the bound passes is finished by the next boot's
         // sweep, and must never hold the exit.

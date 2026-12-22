@@ -219,12 +219,15 @@ export class Scheduler {
         logger: this.logger,
         signal: controller.signal,
       })) ?? {};
+      const recovered = rec.lastError !== null;
       rec.runs += 1;
       rec.lastRunAt = firedAt.toISOString();
       rec.lastOutcome = outcome;
       rec.lastError = null;
       const ms = Date.now() - startedAtMs;
-      if (outcome.skipped) {
+      if (rec.job.quiet) {
+        if (recovered) this.logger.info(`job "${rec.job.name}" works again`);
+      } else if (outcome.skipped) {
         if (!rec.job.quietSkips) this.logger.info(`job "${rec.job.name}" skipped: ${outcome.reason ?? 'no reason given'} (${ms}ms)`);
       } else {
         this.logger.info(
@@ -233,12 +236,13 @@ export class Scheduler {
       }
       return outcome;
     } catch (e) {
+      const said = rec.job.quiet === true && rec.lastError !== null;
       rec.runs += 1;
       rec.failures += 1;
       rec.lastRunAt = firedAt.toISOString();
       rec.lastError = e instanceof Error ? e.message : String(e);
       // A failing job never takes the runner or its siblings down.
-      this.logger.error(`job "${rec.job.name}" FAILED (failure #${rec.failures})`, e);
+      if (!said) this.logger.error(`job "${rec.job.name}" FAILED (failure #${rec.failures})`, e);
       return null;
     } finally {
       clearTimeout(timeout);
