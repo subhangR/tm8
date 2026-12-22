@@ -8,7 +8,7 @@ import {
   type ChartMark, type Drawn, type Go, type Hue, type Measure, type NumberTable,
 } from './core';
 
-export interface HBarsRow {
+interface HBarsRow {
   label: string;
   /** `null`: tm8 does not have this number. Give the reason in `missing`. */
   value: number | null;

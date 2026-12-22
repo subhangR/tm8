@@ -4,13 +4,13 @@
  */
 import './charts.css';
 
-export { Legend, NOT_RECORDED, NumbersTable, ObserveView, PanelNumbers, cx, hue, num } from './core';
-export type { Go, Hue, LegendItem, NumberTable, Tip, TipRow } from './core';
+export { Legend, NumbersTable, ObserveView, PanelNumbers, cx, hue, num } from './core';
+export type { Go, Hue, LegendItem, NumberTable } from './core';
 export { Timeline, type TimelineSpan } from './Timeline';
 export { Donut } from './Donut';
 export { StackedBars } from './StackedBars';
 export { Bars } from './Bars';
-export { HBars, type HBarsRow } from './HBars';
+export { HBars } from './HBars';
 export { HStack } from './HStack';
 export { Lines, Areas, type LineSeries } from './Lines';
 export { Gauge, type GaugeProps } from './Gauge';

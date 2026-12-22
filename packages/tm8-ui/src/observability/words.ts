@@ -31,7 +31,7 @@ export const resultsIn = (all: readonly TelemetryResultCounts[]) => RESULTS.filt
 /* ------------------------------------------------------------------ numbers */
 
 /** "1 session", "33 sessions". */
-export const count = (n: number, one: string, many = `${one}s`): string => `${num(n)} ${n === 1 ? one : many}`;
+export const count = (n: number, one: string): string => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
 /** "117.6M", "365k", "842". For a big number that has to be read at a glance: the exact one is in the table. */
 export function compact(n: number): string {
   if (n >= 999_500) return `${Math.round(n / 100_000) / 10}M`;

@@ -63,7 +63,7 @@ function tilesOf({ sessions: { started, results }, restarts, loops, dearestChat,
 const MOST_LANES = 9;
 const REST = 'rest';
 
-export function lanesOf(items: readonly TelemetrySession[]): { lanes: { id: string; name: string }[]; laneOf: (s: TelemetrySession) => string } {
+function lanesOf(items: readonly TelemetrySession[]): { lanes: { id: string; name: string }[]; laneOf: (s: TelemetrySession) => string } {
   const groups = new Map<string, { id: string; name: string; n: number }>();
   for (const s of items) {
     const id = workId(s.work);
@@ -83,7 +83,7 @@ export function lanesOf(items: readonly TelemetrySession[]): { lanes: { id: stri
 
 const HOUR = 3_600_000;
 /** The restart that ended a session: the one nearest to its end, if there is one within the hour. */
-export function cutBy(s: TelemetrySession, restarts: readonly TelemetryRestart[]): number | undefined {
+function cutBy(s: TelemetrySession, restarts: readonly TelemetryRestart[]): number | undefined {
   if (s.result !== 'restart' || s.endedAt === null) return undefined;
   const end = instant(s.endedAt);
   const near = restarts.map((r) => instant(r.at)).sort((a, b) => Math.abs(a - end) - Math.abs(b - end))[0];
@@ -99,7 +99,7 @@ function midnights(from: number, to: number): number[] {
   return out;
 }
 
-export function Fleet({ live, data }: { live: Live<TelemetrySessionList>; data: TelemetryOverview }) {
+function Fleet({ live, data }: { live: Live<TelemetrySessionList>; data: TelemetryOverview }) {
   const { toPage, toSession } = useDoors();
   const list = live.data;
   const frame = { source: 'The start and the end tm8 records for every session, and its record of each start of the server.', span: 12 as const, title: `Every agent since ${shortDate(data.period.from)}` };
