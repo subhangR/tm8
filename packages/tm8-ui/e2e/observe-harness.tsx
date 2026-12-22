@@ -24,6 +24,7 @@ import { GateApp } from '../src/views/GateApp';
  *   ?role=   member | space-admin | server-admin (default)   who is looking
  *   ?state=  live (default)
  *            first-day   the day this ships: no curve is older than two hours, no early restart has a reason
+ *            gaps        what the server could not count: two restarts, two parts of a tool's tokens, the last two days
  *            empty       a new Space: nothing ran, nothing is switched on
  *            failing     the server answers nothing
  */
@@ -47,7 +48,18 @@ const firstDay: Answers = telemetry({
   session: sessionDetail({ tools: null, launch: null }),
   server: server({ machine: machine({ swapUsedBytes: missing(), swapTotalBytes: missing(), waitingPercent: missing() }) }, 88),
 });
-const answers = state === 'empty' ? none : state === 'first-day' ? firstDay : telemetry();
+const uncounted = restarts().map((r, i) => (i === 1 || i === 9 ? { ...r, sessionsEnded: missing() } : r));
+const all = usage();
+const partial = { counting: 'codex' as const, tokens: { value: { input: 402_000, cacheRead: 7_610_000, cacheWrite: null, output: null }, missing: null }, costUsd: missing('not_reported') };
+const gaps: Answers = telemetry({
+  overview: overview({ restarts: uncounted }),
+  server: server({ restarts: uncounted }),
+  usage: usage({
+    byModel: all.byModel.map((m) => ({ ...m, tokens: series(m.tokens.values.map((v, i) => (i > 12 ? null : v))) })),
+    chat: { ...all.chat!, ...partial, answers: all.chat!.answers.map((a) => ({ ...a, failed: false, costUsd: missing('not_reported') })) }, byTeammate: all.byTeammate.map((t, i) => (i === 3 ? { ...t, ...partial } : t)),
+  }),
+});
+const answers = state === 'empty' ? none : state === 'first-day' ? firstDay : state === 'gaps' ? gaps : telemetry();
 const forRole: Answers = serverAdmin ? answers : { ...answers, overview: { ...answers.overview, machine: null, restarts: state === 'empty' ? [] : restarts(false) }, alerts: alerts({}, false) };
 
 const seam = createFixtureSeam();
