@@ -4,12 +4,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { CraftSpace, cmid, refusal } from './craft-space.js';
+import { CraftSpace, ROLES, cmid, refusal } from './craft-space.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
 
-const ROLES = ['brief', 'prototype', 'solution', 'architecture', 'infrastructure', 'plan', 'tests', 'runbook'];
 const PAGES = [
   { role: 'brief', kind: 'doc', title: 'Brief' },
   { role: 'architecture', kind: 'graph', title: 'Architecture' },

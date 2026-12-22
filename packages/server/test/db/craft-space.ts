@@ -3,6 +3,8 @@
  * product craft suites (470 to 472). Every door is called the way tm8-server
  * calls it: as `tm8_app`, with the caller's claims and nothing else.
  */
+import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES } from '@tm8/contract';
+
 import type { W1ScratchDatabase } from './w1-pg.js';
 
 export type Row = Record<string, any>;
@@ -17,6 +19,10 @@ export interface Caller {
 }
 
 export interface PageVersion { role: string; entityId: string; version: number }
+
+export interface Answer { by?: Caller; pages?: PageVersion[]; note?: string; id?: string }
+
+export const ROLES: string[] = CRAFT_PAGE_ROLES.map((r) => r.role);
 
 let unique = 0;
 export const cmid = (label: string): string => `craft-space-${label}-${(unique += 1)}`;
@@ -132,6 +138,41 @@ export class CraftSpace {
 
   async version(entity: string): Promise<number> {
     return (await this.db.query<{ version: number }>('select version from public.entities where id = $1', [entity]))[0]!.version;
+  }
+
+  /** A product with every role filled and written, so each approval waits only for the one before it. */
+  async readyProduct(title: string): Promise<{ craft: string; pages: Record<string, string> }> {
+    const craft = await this.product(title);
+    const pages: Record<string, string> = {};
+    for (const role of ROLES) await this.role(craft, pages[role] = await this.doc(role), role);
+    return { craft, pages };
+  }
+
+  /** The pages an approval covers, as they are now: what a person sees when they answer. */
+  async covered(craft: string, approval: number): Promise<PageVersion[]> {
+    return this.db.query<PageVersion>(
+      `select c.props ->> 'pageRole' role, e.id "entityId", e.version
+         from public.edges c join public.entities e on e.id = c.dst_id and e.deleted_at is null
+        where c.src_id = $1 and c.type = 'contains' and c.props ->> 'pageRole' = any($2)
+        order by array_position($2, c.props ->> 'pageRole')`, [craft, CRAFT_APPROVALS.find((a) => a.n === approval)?.covers ?? []]);
+  }
+
+  async answer(craft: string, approval: number, decision: 'approved' | 'changes_asked', given: Answer = {}): Promise<void> {
+    await this.call(given.by ?? this.owner, 'public.record_craft_approval($1,$2,$3,$4,$5,$6)', [
+      craft, approval, decision, JSON.stringify(given.pages ?? await this.covered(craft, approval)), given.note ?? null, given.id ?? cmid('answer')]);
+  }
+
+  approve(craft: string, approval: number, given: Answer = {}): Promise<void> {
+    return this.answer(craft, approval, 'approved', given);
+  }
+
+  askForChanges(craft: string, approval: number, note: string, given: Answer = {}): Promise<void> {
+    return this.answer(craft, approval, 'changes_asked', { ...given, note });
+  }
+
+  /** What `internal.craft_summary` says of a craft to someone who can read it. */
+  async summary(craft: string): Promise<Row> {
+    return this.call(this.owner, 'internal.craft_summary($1)', [craft]);
   }
 
   /** The craft's pages in page order, with what their `contains` edges carry. */
