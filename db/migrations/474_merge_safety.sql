@@ -26,8 +26,9 @@
 --    answer: most linked repositories tm8 cannot read, so it would never see it.
 --
 -- 3. The attention functions learn about that request. It is the one signal a
---    person answers in words, so its note goes to the session that asked. Nobody
---    but tm8 words it. And 266's "system rows are deduped by signal_key only, never by
+--    person answers, so however it is put away the session that asked hears of
+--    it: the note, or without one that this was not a yes. Nobody but tm8 words
+--    it. And 266's "system rows are deduped by signal_key only, never by
 --    reason" becomes true of 264's index: two people asked from one chat are
 --    asked the same thing.
 --    Of every request: an answer is in the words of whoever gave it. Any session
@@ -235,7 +236,34 @@ $new$),
      and not internal.settled_by_caller(current, actor) then
     raise exception 'only the one who settled an attention request can change its answer' using errcode = '42501';
   end if;
-  if p_points is not null and p_points not between 1 and 100 then$new$)
+  if p_points is not null and p_points not between 1 and 100 then$new$),
+    ('public.update_attention_request(uuid,integer,text,integer,text,text,uuid,text)'::regprocedure,
+     $old$  result := jsonb_build_object(
+    'attentionRequestId', p_request_id,$old$,
+     $new$  -- 474: a request to merge, settled by its id, takes the road resolve_attention_root gives an answer.
+  if p_status in ('resolved', 'dismissed') and current.status in ('open', 'acknowledged')
+     and starts_with(current.signal_key, 'merge:') then
+    update public.attention_requests
+       set resolution_batch_id = gen_random_uuid(), note_deliver_after = clock_timestamp() + interval '8 seconds'
+     where id = p_request_id;
+  end if;
+
+  result := jsonb_build_object(
+    'attentionRequestId', p_request_id,$new$),
+    ('public.list_due_attention_notes(integer)'::regprocedure,
+     $old$ar.status = 'resolved'$old$,
+     $new$(ar.status = 'resolved' or (ar.status = 'dismissed' and starts_with(ar.signal_key, 'merge:')))$new$),
+    ('public.deliver_attention_batch(uuid)'::regprocedure,
+     $old$ar.status = 'resolved'$old$,
+     $new$(ar.status = 'resolved' or (ar.status = 'dismissed' and starts_with(ar.signal_key, 'merge:')))$new$),
+    ('public.deliver_attention_batch(uuid)'::regprocedure,
+     $old$      body := body || E'\n\n' || target.note;
+    end if;$old$,
+     $new$      body := body || E'\n\n' || target.note;
+    elsif exists (select 1 from public.attention_requests m join public.pull_requests pr on pr.entity_id = m.entity_id
+                   where m.id = any(target.ids) and starts_with(m.signal_key, 'merge:') and pr.state <> 'merged') then
+      body := body || E'\n\nNothing was merged in tm8, and this is not a yes to merging.';
+    end if;$new$)
   ) v(fn, old_text, new_text) loop
     src := pg_get_functiondef(p.fn);
     if position(p.old_text in src) = 0 then

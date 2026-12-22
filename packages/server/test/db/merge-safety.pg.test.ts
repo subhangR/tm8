@@ -5,8 +5,8 @@
  *   1. The checks tm8 knows are the head commit's, whoever moves the head and however late a verdict comes.
  *   2. A person's merge is decided on what GitHub says at that moment, and written down from its answer.
  *   3. An agent's merge is a question to its person: one open `approve` request for each of them on the pull request,
- *      about the commit its button is for, gone when it is merged or closed. The session that asked hears the answer,
- *      in the words of whoever answered and nobody else's.
+ *      about the commit its button is for, gone when it is merged or closed. However it is put away, the session that
+ *      asked hears it, in the words of whoever answered and nobody else's.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -532,6 +532,8 @@ describe('an agent that would merge asks its person', () => {
            join public.messages m on m.entity_id = ar.note_message_id where ar.id = $1`, [requestId]);
       return message ?? null;
     }
+    const NOT_A_YES = 'Nothing was merged in tm8, and this is not a yes to merging.';
+
     it('with the person\'s note, in the session that asked', async () => {
       const { id, number, sha } = await opened();
       const { requestId } = await ask(id, sha);
@@ -540,6 +542,33 @@ describe('an agent that would merge asks its person', () => {
         body: `Attention resolved by Person: "${wordsFor(number, sha)}"\n\nNot yet: the docs are missing.`,
         anchor_id: session, author_id: person,
       });
+    });
+
+    it.each<[string, (id: string, requestId: string) => Promise<unknown>]>([
+      ['resolved in the app', (id) => resolve(id, null)],
+      ['resolved by its id', (_id, requestId) => update(requestId, { status: 'resolved' }, byPerson())],
+      ['dismissed by its id', (_id, requestId) => update(requestId, { status: 'dismissed' }, byPerson())],
+    ])('put away without a word (%s), that it was no yes', async (_how, putAway) => {
+      const { id, number, sha } = await opened();
+      const { requestId } = await ask(id, sha);
+      await putAway(id, requestId);
+      expect(await sent(requestId)).toEqual({
+        body: `Attention resolved by Person: "${wordsFor(number, sha)}"\n\n${NOT_A_YES}`, anchor_id: session, author_id: person,
+      });
+    });
+
+    it('but not once it is merged after all, and of no other request', async () => {
+      const { id, sha } = await opened();
+      const { requestId } = await ask(id, sha);
+      await resolve(id, null);
+      await db.rpc(byPerson(), 'public.record_pull_request_merge', [id, sha, MERGE_COMMIT]);
+      expect((await sent(requestId))!.body).not.toContain(NOT_A_YES);
+
+      const other = await opened();
+      const { attentionRequestId } = await db.rpc<{ attentionRequestId: string }>(byAgent(), 'public.create_attention_request',
+        [other.id, 'Which reviewer?', null, null, null, session, null, 'decide', null]);
+      await resolve(other.id, null);
+      expect((await sent(attentionRequestId))!.body).toBe('Attention resolved by Person: "Which reviewer?"');
     });
 
     /** Both kinds of request: tm8's own, and a question an agent asked itself. */
