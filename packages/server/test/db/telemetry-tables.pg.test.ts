@@ -38,11 +38,11 @@ const start = (at: Date, over: { build?: string | null; booted?: Date; memoryKil
   world.worker((q) => q.rpc<number>('record_telemetry_start', [
     over.node ?? NODE, at.toISOString(), over.build === undefined ? 'aaaaaaa' : over.build,
     (over.booted ?? minute('2026-01-01T00:00:00Z')).toISOString(), over.memoryKills ?? 0]));
-const stop = (id: number, at: Date) => world.worker((q) => q.rpc('record_telemetry_stop', [id, at.toISOString()]));
+const stop = (id: number, at: Date, forMemory = false) => world.worker((q) => q.rpc('record_telemetry_stop', [id, at.toISOString(), forMemory]));
 const sample = (id: number, at: Date, over: Record<string, unknown> = {}) =>
   world.worker((q) => q.rpc('record_telemetry', [id, JSON.stringify({ at: at.toISOString(), cores: 8, cpu_percent: 50, ...over }), null, null, null]));
 const startRow = async (id: number) => (await world.scratch.query<{
-  reason: string; away_since: Date | null; ended_sessions: string[]; stopped_at: Date | null; jobs: Record<string, unknown>;
+  reason: string; away_since: Date | null; ended_sessions: string[] | null; stopped_at: Date | null; totals_at: Date | null; jobs: Record<string, unknown>;
 }>('select * from public.telemetry_starts where id = $1', [id]))[0]!;
 
 describe('who may read', () => {
@@ -78,9 +78,9 @@ describe('who may write', () => {
   it("opens the recorder's doors to the server's own job alone", async () => {
     const doors: [string, unknown[]][] = [
       ['record_telemetry_start', [NODE, new Date().toISOString(), null, new Date().toISOString(), 0]],
-      ['record_telemetry_stop', [1, new Date().toISOString()]],
+      ['record_telemetry_stop', [1, new Date().toISOString(), false]],
       ['record_telemetry', [1, null, null, null, null]],
-      ['add_up_telemetry_usage', []],
+      ['add_up_telemetry_usage', [1]],
       ['fold_telemetry', []],
     ];
     for (const [door, args] of doors) {
@@ -147,10 +147,15 @@ describe('why tm8 started, and what the restart ended', () => {
     const memory = await again(400, { build: 'bbbbbbb', memoryKills: 2 });
     expect((await startRow(memory)).reason).toBe('out_of_memory');
 
-    // It ended an agent, tm8 saw that and ran on. The crash after it has another cause.
+    // It ended something, tm8 saw that and ran on. The crash after it has another cause.
     await world.worker((q) => q.rpc('record_telemetry', [memory, null, null, '{}', 3]));
     const later = await again(450, { build: 'bbbbbbb', memoryKills: 3 });
     expect((await startRow(later)).reason).toBe('crashed');
+
+    // It ended one of tm8's own processes, and then asked all of tm8 to stop.
+    await stop(later, at(460), true);
+    const stoppedForMemory = await again(470, { build: 'bbbbbbb', memoryKills: 4 });
+    expect(await startRow(stoppedForMemory)).toMatchObject({ reason: 'out_of_memory', away_since: at(460) });
 
     // A deploy that kills instead of asking still brings another version.
     const killed = await again(500, { build: 'ccccccc' });
@@ -197,7 +202,7 @@ describe('why tm8 started, and what the restart ended', () => {
     await ended('A', 2, 'server_restart', { node: 'another-server' });
     await ended('A', 2, 'server_restart', { kind: 'shell' });
     const after = await start(t(30), { node: own });
-    expect((await startRow(after)).ended_sessions.sort()).toEqual(lost.sort());
+    expect((await startRow(after)).ended_sessions!.sort()).toEqual(lost.sort());
   });
 
   it('finds what a run that died without a word left behind', async () => {
@@ -210,6 +215,37 @@ describe('why tm8 started, and what the restart ended', () => {
     const lost = await world.session('A', { node: own, startedAt: t(-900), exitedAt: t(1), endedKind: 'server_restart' });
     const after = await start(t(0), { node: own });
     expect(await startRow(after)).toMatchObject({ reason: 'crashed', away_since: t(-10), ended_sessions: [lost] });
+  });
+
+  it('does not say 0 where a session ended in the gap and nobody can say what ended it', async () => {
+    const own = 'gap';
+    const t = (seconds: number) => new Date(Date.parse('2026-12-14T10:00:00Z') + seconds * 1000);
+    const ended = (seconds: number, endedKind: string) => world.session('A', { node: own, startedAt: t(-900), exitedAt: t(seconds), endedKind });
+    // No stop is written, and no session ended after the last sample: 0 is counted.
+    const first = await start(t(-1000), { node: own });
+    await sample(first, t(-600));
+    const second = await start(t(-590), { node: own });
+    expect((await startRow(second)).ended_sessions).toEqual([]);
+    // One ended after it, by a crash or by the restart.
+    await sample(second, t(-10));
+    await ended(-6, 'crashed');
+    const third = await start(t(0), { node: own });
+    expect((await startRow(third)).ended_sessions).toBeNull();
+    // Beside a session the restart did end, a crash in the same moment is part of it.
+    await sample(third, t(100));
+    const both = [await ended(102, 'crashed'), await ended(104, 'server_restart')];
+    expect((await startRow(await start(t(110), { node: own }))).ended_sessions).toEqual(both);
+  });
+
+  it('knows when a build without this record ran in between, and calls none of that time away', async () => {
+    const own = 'rollback';
+    const t = (seconds: number) => new Date(Date.parse('2026-12-15T10:00:00Z') + seconds * 1000);
+    const before = await start(t(0), { node: own });
+    await stop(before, t(60));
+    // Two days on the older build. It ends a session when it is stopped in turn.
+    const cut = await world.session('A', { node: own, startedAt: t(90_000), exitedAt: t(172_795), endedKind: 'server_restart' });
+    const after = await start(t(172_800), { node: own });
+    expect(await startRow(after)).toMatchObject({ reason: 'deploy', away_since: null, ended_sessions: [cut] });
   });
 });
 
@@ -252,13 +288,17 @@ describe('fourteen days as they were, then steps of five minutes', () => {
 
 describe('tokens and cost, day by day', () => {
   const day = (n: number, hour = 12) => new Date(Date.UTC(2026, 11, n, hour));
-  const addUp = () => world.worker((q) => q.rpc<number>('add_up_telemetry_usage', []));
+  const lastCameThrough = (at: Date | null) => world.raw((c) => c.query('update public.telemetry_starts set totals_at = $1', [at]));
+  /** Over all there is: these rows are written with times that are long past. */
+  const addUp = async () => {
+    await lastCameThrough(null);
+    return world.worker((q) => q.rpc<{ changed: number; skipped: number }>('add_up_telemetry_usage', [1]));
+  };
   const rows = async (source: string) => (await world.scratch.query<{
     day: string; model: string; counting: string; input_tokens: string; cache_read_tokens: string; cache_write_tokens: string;
     output_tokens: string; cost_usd: string | null; teammate_id: string; space_id: string;
   }>('select u.*, u.day::text from public.telemetry_usage u where source_id = $1 order by u.day, u.model', [source])).map((r) => [
-    r.day, r.model, r.counting, Number(r.input_tokens), Number(r.cache_read_tokens), Number(r.cache_write_tokens), Number(r.output_tokens),
-    r.cost_usd === null ? null : Number(r.cost_usd)]);
+    r.day, r.model, r.counting, ...[r.input_tokens, r.cache_read_tokens, r.cache_write_tokens, r.output_tokens, r.cost_usd].map((n) => (n === null ? null : Number(n)))]);
   const readAgain = (id: string, usage: unknown, at: Date) => world.raw((c) => c.query(
     'update public.work_sessions set usage = $2, usage_recorded_at = $3 where entity_id = $1', [id, JSON.stringify(usage), at]));
 
@@ -319,7 +359,55 @@ describe('tokens and cost, day by day', () => {
     const shell = await world.session('A', { kind: 'shell', exitedAt: day(13), usage: claudeUsage({ 'claude-opus-5-5': [1, 1, 1, 1] }, 1) });
     const unread = await world.session('A', { exitedAt: day(13) });
     await addUp();
-    expect(await addUp()).toBe(0);
+    expect(await addUp()).toEqual({ changed: 0, skipped: 0 });
     expect([...await rows(shell), ...await rows(unread)]).toEqual([]);
+  });
+
+  it('has no number for a part the tool did not report, and no row for an answer no model gave', async () => {
+    const chat = await world.chat('A');
+    await world.answer(chat, day(14), { usage: { input_tokens: 90, output_tokens: 10 }, provider: 'openai', model: 'gpt-6-astra' });
+    // Codex names what it wrote to its cache only when there is some.
+    const codex = await world.session('A', { startedAt: day(14), exitedAt: day(14), usageSource: 'codex_rollout', usage: {
+      transcript: { models: ['gpt-5.6-sol'], byModel: {}, totals: { inputTokens: 100, cacheReadTokens: 60, cacheCreationTokens: 0, outputTokens: 7 } }, harness: null } });
+    const refused = await world.session('A', { startedAt: day(14), exitedAt: day(14), usage: claudeUsage({ '<synthetic>': [0, 0, 0, 0], 'claude-opus-5-5': [1, 2, 3, 4] }, null) });
+    await addUp();
+    expect(await rows(chat)).toEqual([['2026-12-14', 'gpt-6-astra', 'codex', 90, null, null, 10, null]]);
+    expect(await rows(codex)).toEqual([['2026-12-14', 'gpt-5.6-sol', 'codex', 40, 60, null, 7, null]]);
+    expect(await rows(refused)).toEqual([['2026-12-14', 'claude-opus-5-5', 'claude', 1, 2, 3, 4, null]]);
+  });
+
+  it('cleans what can be cleaned, skips and counts what cannot, and goes on with the others', async () => {
+    const said = (byModel: object, costUsd: unknown = null) => ({ transcript: { models: [], byModel, tools: [] }, harness: { costUsd } });
+    const at = { startedAt: day(15), exitedAt: day(15) };
+    const strange = await world.session('A', { ...at, usage: said({
+      'a model  with spaces': { inputTokens: 5, cacheReadTokens: '6', cacheCreationTokens: -7, outputTokens: 8.4 }, [`${'x'.repeat(300)}`]: { inputTokens: 1 }, '': 'nothing' }, 'much') });
+    const noList = await world.session('A', { ...at, usage: said('none' as never) });
+    // Its Space is gone, so it cannot be added at all.
+    const lost = await world.session('A', { ...at, usage: claudeUsage({ 'claude-opus-5-5': [1, 1, 1, 1] }, 1) });
+    await world.raw((c) => c.query('update public.entities set space_id = gen_random_uuid() where id = $1', [lost]));
+    const good = await world.session('B', { ...at, usage: claudeUsage({ 'claude-opus-5-5': [1, 2, 3, 4] }, 5) });
+    const before = Date.now();
+    expect((await addUp()).skipped).toBe(1);
+    expect(await rows(strange)).toEqual([
+      ['2026-12-15', 'a-model-with-spaces', 'claude', 5, null, null, 8, null], ['2026-12-15', 'x'.repeat(200), 'claude', 1, null, null, null, null]]);
+    expect(await rows(good)).toEqual([['2026-12-15', 'claude-opus-5-5', 'claude', 1, 2, 3, 4, 5]]);
+    expect([...await rows(noList), ...await rows(lost)]).toEqual([]);
+    // It came through, and that is what the reads go by.
+    expect((await startRow(1)).totals_at!.getTime()).toBeGreaterThan(before - 5_000);
+    await world.raw((c) => c.query('delete from public.work_sessions where entity_id = $1', [lost]));
+  });
+
+  it('goes on from its own last run, and not from a fact with a time in the future', async () => {
+    const said = claudeUsage({ 'claude-opus-5-5': [1, 2, 3, 4] }, 1);
+    // A clock that jumped ahead for a moment.
+    await world.session('A', { startedAt: day(16), exitedAt: day(16), usage: said, usageAt: new Date(Date.now() + 365 * 86_400_000) });
+    await addUp();
+    const next = await world.session('A', { startedAt: day(16), exitedAt: day(16), usage: said, usageAt: new Date() });
+    await world.worker((q) => q.rpc('add_up_telemetry_usage', [1]));
+    expect(await rows(next)).toHaveLength(1);
+    // What was read long before the last run has been added up already: it is not read again.
+    const old = await world.session('A', { startedAt: day(16), exitedAt: day(16), usage: said, usageAt: day(16) });
+    await world.worker((q) => q.rpc('add_up_telemetry_usage', [1]));
+    expect(await rows(old)).toEqual([]);
   });
 });

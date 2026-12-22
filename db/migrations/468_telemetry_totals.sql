@@ -15,7 +15,11 @@
 -- its cache beside its input. Codex, and every other tool that counts the OpenAI
 -- way, reports them inside its input. The four parts stored here never overlap,
 -- whoever counted: `input_tokens` is new input only. `counting` says who counted,
--- and no read may add the two together.
+-- and no read may add the two together. A part the tool did not report is null.
+--
+-- ONE BAD DOCUMENT STOPS NOTHING. What can be cleaned is cleaned. What still cannot
+-- be added is left out, the others go in, and the reads count it among the
+-- sessions that are in none of the numbers (469).
 --
 -- COST is copied, never worked out: tm8 has no price list. Null means the tool
 -- did not say. A session reports one figure for all its models, so it stands on
@@ -36,17 +40,16 @@ create table public.telemetry_usage (
   model              text not null check (model ~ '^\S{1,200}$'),
   counting           text not null check (counting in ('claude', 'codex')),
   teammate_id        uuid,
-  input_tokens       bigint not null,
-  cache_read_tokens  bigint not null,
-  cache_write_tokens bigint not null,
-  output_tokens      bigint not null,
+  input_tokens       bigint,
+  cache_read_tokens  bigint,
+  cache_write_tokens bigint,
+  output_tokens      bigint,
   cost_usd           numeric,
-  -- The newest fact in the row. The totals job continues from the newest of all.
+  -- The newest fact in the row.
   recorded_at        timestamptz not null,
   primary key (source_id, day, model)
 );
 create index telemetry_usage_space_day_idx on public.telemetry_usage(space_id, day);
-create index telemetry_usage_recorded_idx on public.telemetry_usage(source_kind, recorded_at);
 
 alter table public.telemetry_usage enable row level security;
 create policy telemetry_usage_select on public.telemetry_usage for select to tm8_app
@@ -57,88 +60,129 @@ grant select on public.telemetry_usage to tm8_app;
 create index work_sessions_usage_recorded_idx on public.work_sessions(usage_recorded_at) where usage_recorded_at is not null;
 create index chat_turns_completed_idx on public.chat_turns(completed_at) where completed_at is not null;
 
-/*
- * Adds up what was read since the last time, and returns how many rows that
- * changed. The first call goes through all the history there is.
- *
- * It starts ten minutes before the newest fact it has: a transaction that began
- * earlier may have ended later. Doing the same work twice changes nothing.
- */
-create function public.add_up_telemetry_usage() returns integer
-language plpgsql security definer set search_path = public, internal, pg_temp as $$
-declare
-  v_from timestamptz;
-  v_rows integer;
-  v_changed integer := 0;
-begin
-  perform internal.require_telemetry_worker();
+-- -----------------------------------------------------------------------------
+-- Reading a document.
+-- -----------------------------------------------------------------------------
 
-  select coalesce(max(recorded_at), '-infinity') - interval '10 minutes' into v_from
-    from public.telemetry_usage where source_kind = 'work_session';
-  with read_again as (
-    select ws.entity_id as id, e.space_id, ws.usage, ws.usage_source, ws.usage_recorded_at,
-           (ws.usage_recorded_at at time zone 'UTC')::date as day, ws.model
-      from public.work_sessions ws join public.entities e on e.id = ws.entity_id
-     where ws.usage_recorded_at >= v_from and ws.session_kind = 'agent'
-  ), so_far as (
-    select r.id, m.key as model, 'claude' as counting, m.value as t, 0 as inside
-      from read_again r cross join lateral jsonb_each(r.usage #> '{transcript,byModel}') m
-     where r.usage_source = 'claude_transcript'
+-- A number of tokens, or null: a part that was not reported, and anything that is no such number.
+create function internal.telemetry_count(p_value jsonb) returns bigint
+language sql immutable set search_path = public, internal, pg_temp as $$
+  select case when jsonb_typeof(p_value) = 'number' then
+    case when p_value::numeric between 0 and 1e15 then p_value::numeric::bigint end end
+$$;
+revoke all on function internal.telemetry_count(jsonb) from public;
+
+-- What is left of a number without a part of it. Not `greatest` alone: over a null it would answer 0.
+create function internal.telemetry_without(p_all numeric, p_part numeric) returns numeric
+language sql immutable set search_path = public, internal, pg_temp as $$
+  select case when p_all is not null then greatest(p_all - coalesce(p_part, 0), 0) end
+$$;
+revoke all on function internal.telemetry_without(numeric, numeric) from public;
+
+-- All four parts together, as far as they are known.
+create function internal.telemetry_total(p_input numeric, p_cache_read numeric, p_cache_write numeric, p_output numeric) returns numeric
+language sql immutable set search_path = public, internal, pg_temp as $$
+  select coalesce(p_input, 0) + coalesce(p_cache_read, 0) + coalesce(p_cache_write, 0) + coalesce(p_output, 0)
+$$;
+revoke all on function internal.telemetry_total(numeric, numeric, numeric, numeric) from public;
+
+create function internal.telemetry_model(p_model text) returns text
+language sql immutable set search_path = public, internal, pg_temp as $$
+  select coalesce(nullif(left(regexp_replace(btrim(p_model, ' <>'), '\s+', '-', 'g'), 200), ''), 'unknown')
+$$;
+revoke all on function internal.telemetry_model(text) from public;
+
+/*
+ * What a session's document says it used so far, by model. `<synthetic>` is
+ * Claude's word for an answer no model gave. Codex does not split its tokens by
+ * model, and names what it wrote to its cache only when there is some: its 0 there
+ * says nothing.
+ */
+create function internal.telemetry_session_use(p_usage jsonb, p_source text, p_model text)
+returns table (model text, counting text, input numeric, cache_read numeric, cache_write numeric, output numeric)
+language sql immutable set search_path = public, internal, pg_temp as $$
+  with said as (
+    select internal.telemetry_model(m.key) as model, 'claude' as counting, m.value as t
+      from jsonb_each(case when jsonb_typeof(p_usage #> '{transcript,byModel}') = 'object' then p_usage #> '{transcript,byModel}' end) m
+     where p_source = 'claude_transcript' and m.key <> '<synthetic>'
     union all
-    -- Codex does not split its tokens by model.
-    select r.id, coalesce(r.usage #>> '{transcript,models,0}', r.model, 'unknown'), 'codex', r.usage #> '{transcript,totals}', 1
-      from read_again r where r.usage_source = 'codex_rollout'
+    select internal.telemetry_model(coalesce(p_usage #>> '{transcript,models,0}', p_model)), 'codex', p_usage #> '{transcript,totals}'
+     where p_source = 'codex_rollout'
   ), parts as (
-    select s.id, s.model, s.counting,
-           greatest((s.t->>'inputTokens')::bigint
-             - s.inside * ((s.t->>'cacheReadTokens')::bigint + (s.t->>'cacheCreationTokens')::bigint), 0) as input,
-           (s.t->>'cacheReadTokens')::bigint as cache_read, (s.t->>'cacheCreationTokens')::bigint as cache_write,
-           (s.t->>'outputTokens')::bigint as output
-      from so_far s
-  ), ranked as (
-    select p.*, row_number() over (partition by p.id order by p.input + p.cache_read + p.cache_write + p.output desc, p.model) = 1 as is_main
-      from parts p
+    select s.model, s.counting, sum(internal.telemetry_count(s.t->'inputTokens')) as input, sum(internal.telemetry_count(s.t->'cacheReadTokens')) as cache_read,
+           sum(case s.counting when 'codex' then nullif(internal.telemetry_count(s.t->'cacheCreationTokens'), 0)
+                               else internal.telemetry_count(s.t->'cacheCreationTokens') end) as cache_write,
+           sum(internal.telemetry_count(s.t->'outputTokens')) as output
+      from said s group by s.model, s.counting
+  )
+  select p.model, p.counting,
+         case p.counting when 'codex' then internal.telemetry_without(p.input, coalesce(p.cache_read, 0) + coalesce(p.cache_write, 0)) else p.input end,
+         p.cache_read, p.cache_write, p.output
+    from parts p where num_nonnulls(p.input, p.cache_read, p.cache_write, p.output) > 0
+$$;
+revoke all on function internal.telemetry_session_use(jsonb, text, text) from public;
+
+-- -----------------------------------------------------------------------------
+-- The totals job.
+-- -----------------------------------------------------------------------------
+
+-- These sessions, on the day each was read: what is new there is the reading without the days before.
+create function internal.add_up_sessions(p_ids uuid[]) returns integer
+language plpgsql set search_path = public, internal, pg_temp as $$
+declare
+  v_rows integer;
+begin
+  with read_again as (
+    select ws.entity_id as id, e.space_id, ws.usage_recorded_at, (ws.usage_recorded_at at time zone 'UTC')::date as day,
+           case when jsonb_typeof(ws.usage #> '{harness,costUsd}') = 'number' then (ws.usage #>> '{harness,costUsd}')::numeric end as cost,
+           u.*, row_number() over (partition by ws.entity_id order by internal.telemetry_total(u.input, u.cache_read, u.cache_write, u.output) desc, u.model) = 1 as is_main
+      from public.work_sessions ws join public.entities e on e.id = ws.entity_id
+     cross join lateral internal.telemetry_session_use(ws.usage, ws.usage_source, ws.model) u
+     where ws.entity_id = any (p_ids)
   )
   insert into public.telemetry_usage as u
     (space_id, day, source_kind, source_id, model, counting, teammate_id,
      input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, recorded_at)
-  select r.space_id, r.day, 'work_session', r.id, regexp_replace(k.model, '\s+', '-', 'g'), k.counting,
+  select r.space_id, r.day, 'work_session', r.id, r.model, r.counting,
          (select ed.src_id from public.edges ed where ed.dst_id = r.id and ed.type = 'participates_in'
            order by ed.created_at, ed.id limit 1),
-         greatest(k.input - coalesce(b.input, 0), 0), greatest(k.cache_read - coalesce(b.cache_read, 0), 0),
-         greatest(k.cache_write - coalesce(b.cache_write, 0), 0), greatest(k.output - coalesce(b.output, 0), 0),
-         -- Not `greatest` over a null: it would answer 0 for a tool that said nothing.
-         case when k.is_main and r.usage #>> '{harness,costUsd}' is not null
-              then greatest((r.usage #>> '{harness,costUsd}')::numeric - coalesce((
-                select sum(c.cost_usd) from public.telemetry_usage c where c.source_id = r.id and c.day < r.day), 0), 0) end,
+         internal.telemetry_without(r.input, b.input), internal.telemetry_without(r.cache_read, b.cache_read),
+         internal.telemetry_without(r.cache_write, b.cache_write), internal.telemetry_without(r.output, b.output),
+         case when r.is_main then internal.telemetry_without(r.cost, (
+           select sum(c.cost_usd) from public.telemetry_usage c where c.source_id = r.id and c.day < r.day)) end,
          r.usage_recorded_at
-    from ranked k join read_again r on r.id = k.id
+    from read_again r
     left join lateral (
       select sum(d.input_tokens) as input, sum(d.cache_read_tokens) as cache_read,
              sum(d.cache_write_tokens) as cache_write, sum(d.output_tokens) as output
         from public.telemetry_usage d
-       where d.source_id = r.id and d.day < r.day and d.model = regexp_replace(k.model, '\s+', '-', 'g')) b on true
+       where d.source_id = r.id and d.day < r.day and d.model = r.model) b on true
   on conflict (source_id, day, model) do update
      set input_tokens = excluded.input_tokens, cache_read_tokens = excluded.cache_read_tokens,
          cache_write_tokens = excluded.cache_write_tokens, output_tokens = excluded.output_tokens,
          cost_usd = excluded.cost_usd, teammate_id = excluded.teammate_id, recorded_at = excluded.recorded_at
    where u.recorded_at is distinct from excluded.recorded_at;
   get diagnostics v_rows = row_count;
-  v_changed := v_changed + v_rows;
+  return v_rows;
+end
+$$;
+revoke all on function internal.add_up_sessions(uuid[]) from public;
 
-  select coalesce(max(recorded_at), '-infinity') - interval '10 minutes' into v_from
-    from public.telemetry_usage where source_kind = 'chat';
+-- These chats, on every day they answered on since `p_from`. The whole of each such day, so that a late answer is
+-- added to the others and not counted beside them.
+create function internal.add_up_chats(p_ids uuid[], p_from timestamptz) returns integer
+language plpgsql set search_path = public, internal, pg_temp as $$
+declare
+  v_rows integer;
+begin
   with answered as (
     select distinct t.chat_id, (t.completed_at at time zone 'UTC')::date as day
-      from public.chat_turns t where t.completed_at >= v_from and t.usage is not null
+      from public.chat_turns t where t.chat_id = any (p_ids) and t.completed_at >= p_from and t.usage is not null
   ), turns as (
-    -- The whole of each such day, so a late answer is added to the others and not counted beside them.
-    select t.chat_id, a.day, regexp_replace(coalesce(t.model, t.pricing_model), '\s+', '-', 'g') as model,
-           case when coalesce(t.provider, t.pricing_provider) = 'anthropic' then 'claude' else 'codex' end as counting,
-           coalesce((t.usage->>'input_tokens')::bigint, 0) as input,
-           coalesce((t.usage->>'cache_read_input_tokens')::bigint, 0) as cache_read,
-           coalesce((t.usage->>'cache_creation_input_tokens')::bigint, 0) as cache_write,
-           coalesce((t.usage->>'output_tokens')::bigint, 0) as output,
+    select t.chat_id, a.day, internal.telemetry_model(coalesce(t.model, t.pricing_model)) as model,
+           coalesce(t.provider, t.pricing_provider) is distinct from 'anthropic' as reads_inside,
+           internal.telemetry_count(t.usage->'input_tokens') as input, internal.telemetry_count(t.usage->'cache_read_input_tokens') as cache_read,
+           internal.telemetry_count(t.usage->'cache_creation_input_tokens') as cache_write, internal.telemetry_count(t.usage->'output_tokens') as output,
            t.total_cost_usd, t.completed_at
       from answered a join public.chat_turns t on t.chat_id = a.chat_id and t.usage is not null
        and t.completed_at >= a.day::timestamp at time zone 'UTC' and t.completed_at < (a.day + 1)::timestamp at time zone 'UTC'
@@ -146,8 +190,8 @@ begin
   insert into public.telemetry_usage as u
     (space_id, day, source_kind, source_id, model, counting, teammate_id,
      input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, recorded_at)
-  select c.space_id, t.day, 'chat', t.chat_id, t.model, min(t.counting), c.teammate_id,
-         sum(case t.counting when 'codex' then greatest(t.input - t.cache_read - t.cache_write, 0) else t.input end),
+  select c.space_id, t.day, 'chat', t.chat_id, t.model, case when bool_or(t.reads_inside) then 'codex' else 'claude' end, c.teammate_id,
+         sum(case when t.reads_inside then internal.telemetry_without(t.input, coalesce(t.cache_read, 0) + coalesce(t.cache_write, 0)) else t.input end),
          sum(t.cache_read), sum(t.cache_write), sum(t.output), sum(t.total_cost_usd), max(t.completed_at)
     from turns t join public.chats c on c.entity_id = t.chat_id
    group by c.space_id, t.day, t.chat_id, t.model, c.teammate_id
@@ -155,14 +199,65 @@ begin
      set input_tokens = excluded.input_tokens, cache_read_tokens = excluded.cache_read_tokens,
          cache_write_tokens = excluded.cache_write_tokens, output_tokens = excluded.output_tokens,
          cost_usd = excluded.cost_usd, recorded_at = excluded.recorded_at
-   where (u.recorded_at, u.input_tokens, u.cache_read_tokens, u.output_tokens, u.cost_usd)
-         is distinct from (excluded.recorded_at, excluded.input_tokens, excluded.cache_read_tokens, excluded.output_tokens, excluded.cost_usd);
+   where (u.recorded_at, u.input_tokens, u.cache_read_tokens, u.cache_write_tokens, u.output_tokens, u.cost_usd)
+         is distinct from
+         (excluded.recorded_at, excluded.input_tokens, excluded.cache_read_tokens, excluded.cache_write_tokens, excluded.output_tokens, excluded.cost_usd);
   get diagnostics v_rows = row_count;
-  return v_changed + v_rows;
+  return v_rows;
 end
 $$;
-revoke all on function public.add_up_telemetry_usage() from public;
-grant execute on function public.add_up_telemetry_usage() to tm8_app;
+revoke all on function internal.add_up_chats(uuid[], timestamptz) from public;
+
+create function internal.add_up_use(p_kind text, p_ids uuid[], p_from timestamptz) returns integer
+language sql set search_path = public, internal, pg_temp as $$
+  select case p_kind when 'chat' then internal.add_up_chats(p_ids, p_from) else internal.add_up_sessions(p_ids) end
+$$;
+revoke all on function internal.add_up_use(text, uuid[], timestamptz) from public;
+
+/*
+ * Adds up what was read since the last time: `{changed, skipped}`, in rows and in
+ * sessions or chats. The first call goes through all the history there is.
+ *
+ * It goes back to ten minutes before it last came through: a transaction that
+ * began earlier may have ended later. Doing the same work twice changes nothing.
+ * Not to the newest fact it has: one with a time in the future would silence it.
+ */
+create function public.add_up_telemetry_usage(p_start_id integer) returns jsonb
+language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  v_from timestamptz := (select coalesce(max(r.totals_at), '-infinity') - interval '10 minutes' from public.telemetry_starts r);
+  v_kind text;
+  v_ids uuid[];
+  v_id uuid;
+  v_changed integer := 0;
+  v_skipped integer := 0;
+begin
+  perform internal.require_telemetry_worker();
+  foreach v_kind in array array['work_session', 'chat'] loop
+    if v_kind = 'chat' then
+      v_ids := array(select distinct t.chat_id from public.chat_turns t where t.completed_at >= v_from and t.usage is not null);
+    else
+      v_ids := array(select ws.entity_id from public.work_sessions ws where ws.usage_recorded_at >= v_from and ws.session_kind = 'agent');
+    end if;
+    begin
+      v_changed := v_changed + internal.add_up_use(v_kind, v_ids, v_from);
+    exception when others then
+      -- One of them cannot be added. The others go in one by one.
+      foreach v_id in array v_ids loop
+        begin
+          v_changed := v_changed + internal.add_up_use(v_kind, array[v_id], v_from);
+        exception when others then
+          v_skipped := v_skipped + 1;
+        end;
+      end loop;
+    end;
+  end loop;
+  update public.telemetry_starts set totals_at = now() where id = p_start_id;
+  return jsonb_build_object('changed', v_changed, 'skipped', v_skipped);
+end
+$$;
+revoke all on function public.add_up_telemetry_usage(integer) from public;
+grant execute on function public.add_up_telemetry_usage(integer) to tm8_app;
 
 /*
  * Samples and request minutes older than 14 days become steps of 5 minutes, and

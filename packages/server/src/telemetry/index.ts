@@ -8,14 +8,14 @@ import { execFile } from 'node:child_process';
 import os from 'node:os';
 import { promisify } from 'node:util';
 
-import { readOomKillCount } from '@tm8/execution';
+import { readOomKillCount, readOomKillCountAbove } from '@tm8/execution';
 
 import { REPO_ROOT } from '../configs/locate.js';
 import { createDb } from '../db/index.js';
 import { HostMetricsSampler } from '../node-metrics/host-metrics.js';
 import type { ScheduledJob } from '../scheduler/types.js';
 import { MachineReader } from './machine.js';
-import { TelemetryRecorder, telemetryJobs, type TelemetryRecorderOptions } from './recorder.js';
+import { TelemetryRecorder, telemetryJobs, type MemoryKills, type TelemetryRecorderOptions } from './recorder.js';
 import { RequestTotals, outcomeOf } from './requests.js';
 
 export interface Telemetry {
@@ -44,7 +44,7 @@ export function createTelemetry(options: {
   const requests = new RequestTotals();
   const recorder = new TelemetryRecorder({
     db, requests, claims: options.claims, nodeId: options.nodeId, queues: options.queues, jobs: options.jobs,
-    memoryKills: () => readOomKillCount(),
+    memoryKills: readMemoryKills,
     machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir: options.dataDir }) }),
   });
   return {
@@ -52,7 +52,7 @@ export function createTelemetry(options: {
     onEventRound: (longestWaitMs) => recorder.noteEventWait(longestWaitMs),
     jobs: telemetryJobs(recorder),
     async begin(at) {
-      const [build, memoryKills] = await Promise.all([readBuild(REPO_ROOT), readOomKillCount()]);
+      const [build, memoryKills] = await Promise.all([readBuild(REPO_ROOT), readMemoryKills()]);
       await recorder.begin({
         at, build, memoryKills, machineBootedAt: new Date(Date.now() - os.uptime() * 1000),
       });
@@ -64,6 +64,11 @@ export function createTelemetry(options: {
     },
     close: () => db.end().catch(() => undefined),
   };
+}
+
+async function readMemoryKills(): Promise<MemoryKills> {
+  const [own, above] = await Promise.all([readOomKillCount(), readOomKillCountAbove()]);
+  return { own, above };
 }
 
 /**

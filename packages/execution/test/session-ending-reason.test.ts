@@ -14,7 +14,7 @@ import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 
 import { PtyHostService } from '../src/pty/PtyHostService.js';
 import { SpawnService } from '../src/spawn/SpawnService.js';
-import { oomKillObserved, readOomKillCount } from '../src/spawn/oom-witness.js';
+import { oomKillObserved, readOomKillCount, readOomKillCountAbove } from '../src/spawn/oom-witness.js';
 import { encodeClaudeProjectDir } from '../src/transcript/read-transcript.js';
 import type { WorkSessionResumeInfo } from '../src/spawn/types.js';
 import { FakeGraph } from './fake-graph.js';
@@ -311,6 +311,16 @@ describe('OOM is kernel evidence, never a guess', () => {
     // The counter is monotonic; a decrease means the cgroup was recreated
     // underneath us, which is not evidence of anything.
     expect(oomKillObserved(9, 4)).toBe(false);
+  });
+
+  it('reads the group above as well: a unit starts with a new group and a count from 0', async () => {
+    const mount = await mkdtemp(join(tmpdir(), 'cgroup-'));
+    await mkdir(join(mount, 'system.slice'));
+    await writeFile(join(mount, 'system.slice/memory.events'), 'oom 9\noom_kill 7\noom_group_kill 2\n');
+    await writeFile(join(mount, 'self'), '0::/system.slice/tm8.service\n');
+    expect(await readOomKillCountAbove(join(mount, 'self'), mount)).toBe(7);
+    expect(await readOomKillCountAbove('/nonexistent/cgroup', mount)).toBeNull();
+    await rm(mount, { recursive: true });
   });
 
   it('cannot be read from a path that is not a cgroup v2 line', async () => {

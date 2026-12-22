@@ -43,17 +43,24 @@ create table public.telemetry_starts (
   build          text check (build ~ '^[0-9a-f]{7,40}$'),
   reason         text not null check (reason in ('first_start', 'deploy', 'requested', 'machine', 'out_of_memory', 'crashed')),
   -- When the run before it was asked to stop, or else was last known to be up.
+  -- Null: a build that keeps no record ran in between.
   away_since     timestamptz,
   -- The agent sessions cut off with the run before it, their work still open. A
   -- resumed session forgets how it ended (171): this is the only record of it.
-  ended_sessions uuid[] not null default '{}',
+  -- Null: some session ended just then, and nobody can say what ended it.
+  ended_sessions uuid[] default '{}',
   -- When THIS run was asked to stop. Null while it runs, and for a run that died.
   stopped_at     timestamptz,
+  -- It was asked because the kernel had just ended one of its processes for memory.
+  stopped_for_memory boolean not null default false,
   -- By job: runs, failures, lastRunAt, lastRunFailed.
   jobs           jsonb not null default '{}'::jsonb check (jsonb_typeof(jobs) = 'object'),
-  -- How many processes of tm8's the kernel has ended for memory, as last seen. It
-  -- counts on over a restart, so only a rise says anything about the one before.
+  -- How many processes the kernel has ended for memory in the group this server is
+  -- one of, as last seen. The server's own count begins again with each run, so
+  -- after a death only this one can have risen.
   memory_kills   integer,
+  -- When the totals of 468 were last brought up to date.
+  totals_at      timestamptz,
   unique (node_id, started_at)
 );
 
@@ -121,10 +128,11 @@ revoke all on function internal.require_telemetry_worker() from public;
  * that both halves of a restart are there to be counted: what the run before
  * recorded on its way out, and what this one found.
  *
- * WHY. Only what can be seen from here. The machine came up later than tm8 was
- * last seen; another version runs; it was asked to stop; the kernel ended
- * something for memory since the run before last looked; or none of these, and it
- * died.
+ * WHY. Only what can be seen from here. A build that keeps no record ran in
+ * between, so this is another one; the machine came up later than tm8 was last
+ * seen; it was asked to stop because of memory; another version runs; it was
+ * asked to stop; the kernel ended something for memory just then; or none of
+ * these, and it died.
  */
 create function public.record_telemetry_start(
   p_node_id text, p_at timestamptz, p_build text, p_machine_booted_at timestamptz, p_memory_kills integer
@@ -132,7 +140,9 @@ create function public.record_telemetry_start(
 declare
   before public.telemetry_starts;
   v_away timestamptz;
+  v_unseen boolean;
   v_ended_from timestamptz;
+  v_ended uuid[];
   v_id integer;
 begin
   perform internal.require_telemetry_worker();
@@ -143,34 +153,54 @@ begin
   select * into before from public.telemetry_starts where node_id = p_node_id order by started_at desc limit 1;
   v_away := coalesce(before.stopped_at,
     (select max(s.at) from public.telemetry_samples s where s.start_id = before.id), before.started_at);
+  -- Sessions of this server that began after it was last seen: somebody ran them.
+  v_unseen := exists (
+    select 1 from public.work_sessions ws
+     where ws.node_id = p_node_id and ws.started_at > v_away + interval '1 minute' and ws.started_at < p_at);
+  if v_unseen then before.stopped_at := null; end if;
   v_ended_from := case
     when before.stopped_at is not null then before.stopped_at - interval '5 seconds'
-    -- The run before the first record: its last words are within a slow stop and boot.
-    when before.id is null then p_at - interval '2 minutes'
-    -- It died without a word, and this boot found what it left.
-    else p_at end;
+    -- The run before this one kept no record: its last words are within a slow stop and boot.
+    when before.id is null or v_unseen then p_at - interval '2 minutes'
+    -- It died without a word, after it was last seen.
+    else v_away end;
 
-  insert into public.telemetry_starts(node_id, started_at, build, away_since, memory_kills, reason, ended_sessions)
-  values (p_node_id, p_at, p_build, v_away, p_memory_kills,
+  -- The agents get the same signal as the server. One that is gone before the
+  -- server writes is recorded as a crash or a clean end, and beside a recorded
+  -- stop that is what it was. Without one, a crash within five seconds of an
+  -- ending the restart did cause is counted with it (469), and of any other
+  -- ending nobody can say what caused it: then the number is not known.
+  with ended as (
+    select ws.entity_id as id, ws.exited_at as at, ws.ended_kind as kind
+      from public.work_sessions ws
+     where ws.node_id = p_node_id and ws.session_kind = 'agent' and ws.outcome = 'open' and ws.exited_at >= v_ended_from
+       and (ws.ended_kind = 'server_restart' or (ws.ended_kind in ('crashed', 'exited_clean') and ws.exited_at < p_at)
+         -- What this boot found and could not name.
+         or (ws.ended_kind in ('unknown', 'out_of_memory') and ws.exited_at >= p_at))
+  ), judged as (
+    select e.id, e.at, case
+             when e.kind not in ('crashed', 'exited_clean') then true
+             when before.stopped_at is not null then e.kind = 'crashed' or e.at >= before.stopped_at
+             when e.kind = 'crashed' and exists (
+               select 1 from ended o where o.kind = 'server_restart' and o.at between e.at - interval '5 seconds' and e.at + interval '5 seconds') then true
+           end as cut
+      from ended e
+  )
+  select case when count(*) = count(j.cut) then coalesce(array_agg(j.id order by j.at, j.id) filter (where j.cut), '{}') end
+    into v_ended from judged j;
+
+  insert into public.telemetry_starts(node_id, started_at, build, away_since, memory_kills, ended_sessions, reason)
+  values (p_node_id, p_at, p_build, case when not v_unseen then v_away end, p_memory_kills, v_ended,
     case
       when before.id is null then 'first_start'
+      when v_unseen then 'deploy'
       when p_machine_booted_at > v_away then 'machine'
+      when before.stopped_for_memory then 'out_of_memory'
       when before.build <> p_build then 'deploy'
       when before.stopped_at is not null then 'requested'
       when p_memory_kills > before.memory_kills then 'out_of_memory'
       else 'crashed'
-    end,
-    coalesce((
-      select array_agg(ws.entity_id order by ws.exited_at, ws.entity_id)
-        from public.work_sessions ws
-       where ws.node_id = p_node_id and ws.session_kind = 'agent' and ws.outcome = 'open' and ws.exited_at >= v_ended_from
-         and (ws.ended_kind = 'server_restart'
-           -- The agents get the same signal as the server. One that is gone
-           -- before the server writes is recorded as a crash or a clean end.
-           or (ws.ended_kind = 'crashed' and before.stopped_at is not null and ws.exited_at < p_at)
-           or (ws.ended_kind = 'exited_clean' and ws.exited_at between before.stopped_at and p_at)
-           -- What this boot found and could not name.
-           or (ws.ended_kind in ('unknown', 'out_of_memory') and ws.exited_at >= p_at))), '{}'))
+    end)
   returning id into v_id;
   return v_id;
 end
@@ -179,15 +209,15 @@ revoke all on function public.record_telemetry_start(text, timestamptz, text, ti
 grant execute on function public.record_telemetry_start(text, timestamptz, text, timestamptz, integer) to tm8_app;
 
 -- Asked to stop. Written first of all, while there is still a process to write it.
-create function public.record_telemetry_stop(p_start_id integer, p_at timestamptz) returns void
+create function public.record_telemetry_stop(p_start_id integer, p_at timestamptz, p_for_memory boolean) returns void
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 begin
   perform internal.require_telemetry_worker();
-  update public.telemetry_starts set stopped_at = p_at where id = p_start_id and stopped_at is null;
+  update public.telemetry_starts set stopped_at = p_at, stopped_for_memory = p_for_memory where id = p_start_id and stopped_at is null;
 end
 $$;
-revoke all on function public.record_telemetry_stop(integer, timestamptz) from public;
-grant execute on function public.record_telemetry_stop(integer, timestamptz) to tm8_app;
+revoke all on function public.record_telemetry_stop(integer, timestamptz, boolean) from public;
+grant execute on function public.record_telemetry_stop(integer, timestamptz, boolean) to tm8_app;
 
 -- One tick: a sample, and once a minute the minutes that closed, the jobs and the
 -- kills for memory. The keys of `p_sample` and `p_minutes` are the columns above.
