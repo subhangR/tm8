@@ -18,6 +18,8 @@ const DAY = 86_400_000;
 /** How long an answer is as good as a new one. Shorter than any page's own rhythm. */
 const FRESH_MS = 20_000;
 export const EVERY_MINUTE = 60_000;
+/** For an answer that is long to make and slow to change: every session of a week, every restart of it. */
+export const FIVE_MINUTES = 300_000;
 /** A page about spending or refusals looks two weeks back, so a weekly pattern shows twice. */
 export const TWO_WEEKS = 14;
 

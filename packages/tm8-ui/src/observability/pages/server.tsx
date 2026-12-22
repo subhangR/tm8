@@ -4,12 +4,11 @@ import { clockTime, relTime, useNow } from '../../kit/time';
 import { HBars, Lines, NOT_RECORDED, StackedBars, num, type GaugeProps, type Hue, type LineSeries } from '../charts';
 import { ROOM_ASKS, roomOf } from '../needs';
 import { DataTable, GaugeRow, LivePage, NeedList, Panel, PanelGrid } from '../panels/parts';
-import { useLive, type Live, type ObserveReads } from '../reads';
+import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import { count, gigabytes, instant, jobName, jobState, missingWords, percent, restartWhy, when } from '../words';
 
 /** The page's own rhythm: the server is sampled every quarter of a minute. */
 const HALF_A_MINUTE = 30_000;
-const FIVE_MINUTES = 300_000;
 
 /* ---------------------------------------------------------------- right now */
 

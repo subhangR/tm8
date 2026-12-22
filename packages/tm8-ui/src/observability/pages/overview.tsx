@@ -4,7 +4,7 @@ import { shortDate } from '../../kit/time';
 import { DotGrid, Donut, StackedBars, Timeline, squareIs, type NumberTable, type TimelineSpan } from '../charts';
 import { needsOf, type Need } from '../needs';
 import { LivePage, NeedList, Panel, PanelGrid, Tiles, useDoors, type Door, type Tile } from '../panels/parts';
-import { useLive, type Live, type ObserveReads } from '../reads';
+import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import {
   RESULTS, compact, count, dayName, dayNumber, instant, lasted, missingWords, modelName, money, percent, restartWhy, resultOf, resultsIn, when, workId, workName,
 } from '../words';
@@ -212,7 +212,7 @@ function WorkingTasks({ data: { tasks } }: { data: TelemetryOverview }) {
 
 export function OverviewPage({ reads, trouble }: { reads: ObserveReads; trouble?: string | undefined }) {
   const overview = useLive(reads.overview, null);
-  const sessions = useLive(reads.sessions, null);
+  const sessions = useLive(reads.sessions, null, FIVE_MINUTES);
   return (
     <LivePage page="overview" live={overview} trouble={trouble}>
       {(data) => (
