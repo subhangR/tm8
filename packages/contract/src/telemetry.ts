@@ -5,7 +5,7 @@
  *
  *   telemetry.overview.get     GET /v2/telemetry/overview               Overview
  *   telemetry.sessions.query   GET /v2/telemetry/sessions               Agents, and Overview's timeline
- *   telemetry.sessions.get     GET /v2/telemetry/sessions/:workSessionId   One agent
+ *   telemetry.sessions.get     GET /v2/telemetry/sessions/:workSessionId    One agent
  *   telemetry.usage.get        GET /v2/telemetry/usage                  Tokens and cost
  *   telemetry.delivery.get     GET /v2/telemetry/delivery               Delivery
  *   telemetry.security.get     GET /v2/telemetry/security               Security
@@ -181,7 +181,7 @@ export const TelemetryRestartSchema = z.object({
   /** When tm8 was up again. When `recorded` is false, when the first of these sessions ended. */
   at: IsoTimestamp,
   reason: TelemetryStartReasonSchema,
-  /** Agent sessions it ended: in this Space, or in all of them when `period.spaceId` is null. */
+  /** Agent sessions it cut off, their work still open: in this Space, or in all of them when `period.spaceId` is null. */
   sessionsEnded: Count,
   downSeconds: TelemetryNumberSchema,
   /** False: from before tm8 recorded its starts, worked out from sessions that ended together. */
@@ -212,7 +212,7 @@ export const TelemetryTokensSchema = z.object({
   input: Count, cacheRead: Count, cacheWrite: Count, output: Count,
 }).strict();
 export type TelemetryTokens = z.infer<typeof TelemetryTokensSchema>;
-/** Whose way of counting it was. `codex` is also every other tool that counts the OpenAI way. NEVER add the two together. */
+/** Whose way of counting it was. `codex` is also every other tool that counts that way. NEVER add the two together. */
 export const TelemetryCountingSchema = z.enum(['claude', 'codex']);
 export type TelemetryCounting = z.infer<typeof TelemetryCountingSchema>;
 
@@ -260,7 +260,7 @@ export const TelemetrySessionSchema = z.object({
   teammate: TelemetryRefSchema.nullable(),
   model: z.string().nullable(),
   startedAt: IsoTimestamp,
-  /** Null while it is live. */
+  /** Null while its process runs. */
   endedAt: IsoTimestamp.nullable(),
   result: TelemetryResultSchema,
   /** tm8's own word for the ending, as recorded. */
@@ -402,6 +402,14 @@ export const TelemetryServerSchema = z.object({
     database: TelemetrySeriesSchema, timedOut: TelemetrySeriesSchema,
     refused: TelemetrySeriesSchema, other: TelemetrySeriesSchema,
   }).strict(),
+  /**
+   * tm8's own queues: database connections in use and waited for, reads held back, open live connections, and the longest
+   * an event can have waited to be sent. Recorded, and on no approved panel.
+   */
+  inside: z.object({
+    databaseInUse: TelemetrySeriesSchema, databaseWaiting: TelemetrySeriesSchema, readsWaiting: TelemetrySeriesSchema,
+    connections: TelemetrySeriesSchema, eventDelayMs: TelemetrySeriesSchema,
+  }).strict(),
   jobs: z.array(TelemetryJobSchema),
   /** The start of the oldest run of tm8 whose jobs are counted. */
   jobsSince: IsoTimestamp,
@@ -413,7 +421,7 @@ export type TelemetryServer = z.infer<typeof TelemetryServerSchema>;
 
 /**
  * `never_ran`: it was due, and it has not run once. `failing`: its last three runs all failed. `shaky`: some of its last
- * seven did. `at_risk`: it is not due yet, and tm8 has nobody to run it as. `fine`: none of these.
+ * seven did. `at_risk`: tm8 has nobody to run it as when it is due next. `fine`: none of these.
  */
 export const TelemetryLoopStateSchema = z.enum(['never_ran', 'failing', 'shaky', 'at_risk', 'fine']);
 export type TelemetryLoopState = z.infer<typeof TelemetryLoopStateSchema>;
@@ -422,10 +430,13 @@ export const TelemetryDeliverySchema = z.object({
   period: TelemetryPeriodSchema,
   /** Tasks in each of the ten steps. */
   steps: z.null(),
-  /** Pull requests that changed in the period, by repository. The four `checks` add up to `total`. */
+  /**
+   * Pull requests that are open or changed in the period, by repository. The four `checks` add up to `total`. `repo` null:
+   * the repositories of Spaces this reader is not in, together.
+   */
   pullRequests: z.array(z.object({
-    repo: z.string(), total: Count,
-    /** `unknown`: tm8 has never read the checks. */
+    repo: z.string().nullable(), total: Count,
+    /** `unknown`: tm8 has not seen a check of it. */
     checks: z.object({ unknown: Count, pending: Count, passing: Count, failing: Count }).strict(),
     open: Count, merged: Count, closed: Count,
   }).strict()),
