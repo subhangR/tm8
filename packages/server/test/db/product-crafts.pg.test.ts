@@ -68,6 +68,16 @@ describe('470: a craft is blank or a product', () => {
     expect(await space.pages(first)).toHaveLength(3);
   });
 
+  it('is one command: every event of its making has its mutation id', async () => {
+    const id = cmid('events');
+    const [{ seq }] = (await database.query<{ seq: string }>('select last_seq seq from public.space_event_seq where space_id = $1', [space.spaceId])) as [{ seq: string }];
+    const craft = await space.product('Its events', PAGES, space.owner, id);
+    const events = await database.query('select client_mutation_id id, payload from public.workspace_events where space_id = $1 and seq > $2 order by seq', [space.spaceId, seq]);
+    expect(events[0]).toMatchObject({ payload: { id: craft } });
+    expect(events.length).toBeGreaterThan(6);
+    expect(new Set(events.map((event) => event.id))).toEqual(new Set([id]));
+  });
+
   it('refuses a page it cannot make empty, and makes nothing', async () => {
     const error = await refusal(space.product('No artifact', [{ role: 'prototype', kind: 'artifact', title: 'Prototype' }]));
     expect(error.code).toBe('22023');

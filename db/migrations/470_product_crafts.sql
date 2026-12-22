@@ -207,6 +207,7 @@ declare
   craft uuid;
   activity uuid;
   page record;
+  before bigint;
 begin
   perform internal.require_replay_principal(p_client_mutation_id);
   replay := internal.ledger_replay(p_client_mutation_id, 'entities.create');
@@ -215,6 +216,7 @@ begin
     return replay;
   end if;
 
+  select last_seq into before from public.space_event_seq where space_id = p_space_id;
   made := public.create_craft_entity(p_space_id, p_title, p_actor_id, p_description, p_parent_id, p_position, null);
   craft := (made #>> '{entity,id}')::uuid;
   activity := (made ->> 'activity')::uuid;
@@ -230,6 +232,14 @@ begin
     end if;
     perform public.set_craft_page(craft, (made #>> '{entity,id}')::uuid, page.role, null, p_actor_id, null);
   end loop;
+
+  -- Each door above puts its own (absent) mutation id on its events. They are one
+  -- command's: from the craft's first event on, all of them are, because the
+  -- space's event row is held since.
+  update public.workspace_events set client_mutation_id = p_client_mutation_id
+   where space_id = p_space_id and seq >= (
+     select min(seq) from public.workspace_events
+      where space_id = p_space_id and seq > coalesce(before, 0) and payload ->> 'id' = craft::text);
 
   return internal.ledger_record(p_client_mutation_id, 'entities.create',
            internal.command_result(craft, null, activity, array[craft]));
