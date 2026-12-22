@@ -202,26 +202,27 @@ language sql stable set search_path = public, internal, pg_temp as $$
 $$;
 revoke all on function internal.telemetry_session_json(internal.telemetry_session) from public;
 
--- The restarts of a period, oldest first. Why and how long is about the machine: only for a server admin.
+-- The restarts of a period, oldest first, each with what it cost the Space that is asked about. How many sessions it cut
+-- off is not known when one of that Space ended just then and nobody can say why: `certain` is how many it surely was.
+-- Why, and how long, is about the machine: only for a server admin.
 create function internal.telemetry_restarts(
   p_space_id uuid, p_from timestamptz, p_to timestamptz, p_operator boolean, p_node_id text default null
 ) returns jsonb language sql stable set search_path = public, internal, pg_temp as $$
-  select coalesce(jsonb_agg(jsonb_build_object('at', x.at, 'sessionsEnded', x.ended, 'recorded', x.recorded,
+  select coalesce(jsonb_agg(jsonb_build_object('at', x.at, 'sessionsEnded', case when x.doubtful = 0 then x.certain end, 'certain', x.certain, 'recorded', x.recorded,
            'reason', case when p_operator then x.reason end, 'downSeconds', case when p_operator then x.down end) order by x.at), '[]')
     from (
       select r.started_at as at, r.reason, round(extract(epoch from r.started_at - r.away_since)) as down, true as recorded,
-             case when r.ended_sessions is not null then (
-               select count(*) from unnest(r.ended_sessions) u(id) join public.entities e on e.id = u.id
-                where p_space_id is null or e.space_id = p_space_id) end as ended
+             (select count(*) from public.entities e where e.id = any (r.ended_sessions) and (p_space_id is null or e.space_id = p_space_id)) as certain,
+             (select count(*) from public.entities e where e.id = any (r.doubtful_sessions) and (p_space_id is null or e.space_id = p_space_id)) as doubtful
         from public.telemetry_starts r
        where r.started_at >= p_from and r.started_at < p_to and (p_node_id is null or r.node_id = p_node_id)
-         and (r.reason <> 'first_start' or r.ended_sessions is distinct from '{}')
       union all
-      select l.at, null, null, false, count(*)
+      select l.at, null, null, false, count(*), 0
         from internal.telemetry_lost(p_from) l join public.entities e on e.id = l.session_id
        where l.start_id is null and l.at < p_to and (p_space_id is null or e.space_id = p_space_id)
        group by l.at) x
-   where p_operator or x.ended is null or x.ended > 0
+   -- The first record is no restart by itself. It is listed for what it cost, and only where it did.
+   where x.reason is distinct from 'first_start' or x.certain + x.doubtful > 0
 $$;
 revoke all on function internal.telemetry_restarts(uuid, timestamptz, timestamptz, boolean, text) from public;
 
@@ -384,18 +385,20 @@ language sql stable set search_path = public, internal, pg_temp as $$
 $$;
 revoke all on function internal.telemetry_usage_known() from public;
 
+-- Null: the tools said nothing about tokens.
 create function internal.telemetry_tokens(p_input numeric, p_cache_read numeric, p_cache_write numeric, p_output numeric) returns jsonb
 language sql immutable set search_path = public, internal, pg_temp as $$
-  select jsonb_build_object('input', p_input, 'cacheRead', p_cache_read, 'cacheWrite', p_cache_write, 'output', p_output)
+  select case when num_nonnulls(p_input, p_cache_read, p_cache_write, p_output) > 0 then
+    jsonb_build_object('input', p_input, 'cacheRead', p_cache_read, 'cacheWrite', p_cache_write, 'output', p_output) end
 $$;
 revoke all on function internal.telemetry_tokens(numeric, numeric, numeric, numeric) from public;
 
--- Ended sessions in the period that are in none of the totals: nobody read what they used, or it could not be added.
--- `silent`: their tool does not report any.
+-- What is in none of the totals of the period: ended sessions nobody read, and sessions and chats that could not be added.
+-- `silent`: their tool does not report any use.
 create function internal.telemetry_unread(p_space_id uuid, p_from timestamptz, p_to timestamptz)
-returns table (session_id uuid, silent boolean)
+returns table (source_id uuid, teammate_id uuid, silent boolean)
 language sql stable set search_path = public, internal, pg_temp as $$
-  select ws.entity_id, coalesce(ws.agent_tool, '') not in ('claude-code', 'codex')
+  select ws.entity_id, internal.telemetry_teammate(ws.entity_id), coalesce(ws.agent_tool, '') not in ('claude-code', 'codex')
     from public.work_sessions ws join public.entities e on e.id = ws.entity_id
    where ws.session_kind = 'agent' and ws.started_at is not null
      and ws.exited_at >= p_from and ws.exited_at < p_to and (p_space_id is null or e.space_id = p_space_id)
@@ -403,6 +406,11 @@ language sql stable set search_path = public, internal, pg_temp as $$
        -- No model answered in it: then it used nothing, and that is known.
        and not (ws.usage_source = 'claude_transcript' and case when jsonb_typeof(ws.usage #> '{transcript,byModel}') = 'object'
                 then (ws.usage #> '{transcript,byModel}') - '<synthetic>' = '{}' else false end)))
+  union all
+  select distinct t.chat_id, c.teammate_id, false
+    from public.chat_turns t join public.chats c on c.entity_id = t.chat_id
+   where t.usage is not null and t.completed_at >= p_from and t.completed_at < p_to and (p_space_id is null or c.space_id = p_space_id)
+     and not exists (select 1 from public.telemetry_usage u where u.source_id = t.chat_id and u.day = (t.completed_at at time zone 'UTC')::date)
 $$;
 revoke all on function internal.telemetry_unread(uuid, timestamptz, timestamptz) from public;
 
@@ -562,7 +570,7 @@ begin
         from public.telemetry_usage x
        where x.day = any (v_days) and x.day <@ v_known and (p_space_id is null or x.space_id = p_space_id)
     ), unread as materialized (
-      select n.*, internal.telemetry_teammate(n.session_id) as teammate_id from internal.telemetry_unread(p_space_id, p_from, p_to) n
+      select * from internal.telemetry_unread(p_space_id, p_from, p_to)
     ), used_by as (
       select u.teammate_id, u.counting, sum(u.input_tokens) as input, sum(u.cache_read_tokens) as cache_read,
              sum(u.cache_write_tokens) as cache_write, sum(u.output_tokens) as output, sum(u.cost_usd) as cost, sum(u.total) as total
@@ -592,9 +600,11 @@ begin
           from (select u.counting, internal.telemetry_tokens(sum(u.input_tokens), sum(u.cache_read_tokens), sum(u.cache_write_tokens), sum(u.output_tokens)) as tokens,
                        sum(u.cost_usd) as cost from u group by u.counting) g), '[]'),
       'byModel', coalesce((
-        select jsonb_agg(jsonb_build_object('model', g.model, 'counting', g.counting, 'tokens', g.tokens) order by g.total desc, g.model)
-          from (select m.model, m.counting, sum(b.tokens) as total,
-                       array_agg(case when d.day <@ v_known then coalesce(b.tokens, 0) end order by d.day) as tokens
+        -- Null on a day that is not known, and on one with an answer whose tool said nothing about tokens.
+        select jsonb_agg(jsonb_build_object('model', g.model, 'counting', g.counting, 'tokens', g.tokens,
+                 'missing', case when g.all_known then 'not_reported' else 'not_recorded' end) order by g.total desc nulls last, g.model)
+          from (select m.model, m.counting, sum(b.tokens) as total, bool_and(d.day <@ v_known) as all_known,
+                       array_agg(case when d.day <@ v_known then case when b.day is null then 0 else b.tokens end end order by d.day) as tokens
                   from (select distinct u.model, u.counting from u) m cross join unnest(v_days) d(day)
                   left join by_day b on b.model = m.model and b.counting = m.counting and b.day = d.day
                  group by m.model, m.counting) g), '[]'),
@@ -602,7 +612,7 @@ begin
         select jsonb_agg(jsonb_build_object('teammateId', g.teammate_id, 'counting', g.counting, 'tokens', g.tokens, 'costUsd', g.cost,
                  'sessionsNotRead', g.not_read, 'silent', g.silent) order by g.total desc nulls last, g.teammate_id)
           from (select b.teammate_id, b.counting, internal.telemetry_tokens(b.input, b.cache_read, b.cache_write, b.output) as tokens, b.cost,
-                       b.total, coalesce(n.sessions, 0) as not_read, false as silent
+                       b.total, coalesce(n.sessions, 0) as not_read, b.total is null as silent
                   from used_by b left join not_read_of n on n.teammate_id is not distinct from b.teammate_id
                 union all
                 select n.teammate_id, null, null, null, null, n.sessions, n.silent from not_read_of n
@@ -611,16 +621,16 @@ begin
         select jsonb_agg(jsonb_build_object('loopId', g.loop_id, 'counting', g.counting,
                  'tokens', internal.telemetry_tokens(g.input, g.cache_read, g.cache_write, g.output), 'costUsd', g.cost,
                  'runs', (select count(*) from public.loop_runs r where r.loop_id = g.loop_id and r.launch = 'fired' and r.fired_at >= p_from and r.fired_at < p_to),
-                 'sessionsNotRead', (select count(*) from unread n where internal.telemetry_loop_of(n.session_id) = g.loop_id))
-                 order by g.total desc, g.loop_id)
-          from (select * from loop_use l where l.loop_id is not null order by l.total desc, l.loop_id limit 5) g), '[]'),
+                 'sessionsNotRead', (select count(*) from unread n where internal.telemetry_loop_of(n.source_id) = g.loop_id))
+                 order by g.total desc nulls last, g.loop_id)
+          from (select * from loop_use l where l.loop_id is not null order by l.total desc nulls last, l.loop_id limit 5) g), '[]'),
       'chat', (
         select jsonb_build_object('chatId', c.chat_id, 'costUsd', c.cost,
                  -- A chat that changed tools counts the way of the one that did most.
                  'used', (select jsonb_build_object('counting', g.counting, 'tokens', g.tokens)
                             from (select u.counting, internal.telemetry_tokens(sum(u.input_tokens), sum(u.cache_read_tokens), sum(u.cache_write_tokens), sum(u.output_tokens)) as tokens,
                                          sum(u.total) as total
-                                    from u where u.source_id = c.chat_id group by u.counting) g order by g.total desc limit 1),
+                                    from u where u.source_id = c.chat_id group by u.counting) g order by g.total desc nulls last limit 1),
                  'answers', (select jsonb_agg(jsonb_build_object('turnId', t.turn_id, 'at', t.completed_at, 'failed', t.state = 'error', 'costUsd', t.total_cost_usd)
                                       order by t.completed_at, t.turn_ordinal)
                                from public.chat_turns t where t.chat_id = c.chat_id and t.completed_at >= p_from and t.completed_at < p_to))
@@ -749,9 +759,9 @@ begin
     select jsonb_build_object(
       'operator', v_operator,
       'restart_ended_sessions', (
-        select jsonb_build_object('times', count(*), 'affected', coalesce(sum((r->>'sessionsEnded')::integer), 0), 'lastAt', max((r->>'at')::timestamptz),
+        select jsonb_build_object('times', count(*), 'affected', coalesce(sum((r->>'certain')::integer), 0), 'lastAt', max((r->>'at')::timestamptz),
                  'open', coalesce(max((r->>'at')::timestamptz) >= p_to - interval '1 hour', false))
-          from jsonb_array_elements(internal.telemetry_restarts(p_space_id, p_from, p_to, false)) r where (r->>'sessionsEnded')::integer > 0),
+          from jsonb_array_elements(internal.telemetry_restarts(p_space_id, p_from, p_to, false)) r where (r->>'certain')::integer > 0),
       'swap_high', (select x.spell from spells x where x.what = 'swap'),
       'load_high', (select x.spell from spells x where x.what = 'load'),
       'working_task_no_agent', (

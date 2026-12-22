@@ -143,7 +143,7 @@ interface RawUsed { counting: Counting | null; tokens: TelemetryTokens | null; c
 export interface RawUsage {
   days: string[];
   totals: RawUsed[];
-  byModel: { model: string; counting: Counting; tokens: (number | null)[] }[];
+  byModel: { model: string; counting: Counting; tokens: (number | null)[]; missing: TelemetryMissing }[];
   byTeammate: (RawUsed & { teammateId: string | null; sessionsNotRead: number; silent: boolean })[];
   loops: (RawUsed & { loopId: string; runs: number; sessionsNotRead: number })[];
   chat: {
@@ -164,7 +164,7 @@ export const usageIds = (raw: RawUsage): (string | null | undefined)[] =>
 export function usageOf(period: TelemetryPeriod, raw: RawUsage, names: Names): TelemetryUsage {
   return {
     period, days: raw.days, totals: raw.totals.map((t) => used(t)),
-    byModel: raw.byModel.map((m) => ({ model: m.model, counting: m.counting, tokens: series(m.tokens) })),
+    byModel: raw.byModel.map((m) => ({ model: m.model, counting: m.counting, tokens: series(m.tokens, m.missing) })),
     byTeammate: raw.byTeammate.map((t) => ({
       teammate: refOrNull(t.teammateId, names), ...used(t, t.silent ? 'not_reported' : 'not_recorded'), sessionsNotRead: t.sessionsNotRead,
     })),

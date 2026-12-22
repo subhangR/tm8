@@ -18,8 +18,9 @@
 -- and no read may add the two together. A part the tool did not report is null.
 --
 -- ONE BAD DOCUMENT STOPS NOTHING. What can be cleaned is cleaned. What still cannot
--- be added is left out, the others go in, and the reads count it among the
--- sessions that are in none of the numbers (469).
+-- be added is left out, the others go in, and the reads count it among what is in
+-- none of the numbers (469). A fault that is not the document's own (a full disk, a
+-- lock, a lost connection) fails the whole job, which then catches up later.
 --
 -- COST is copied, never worked out: tm8 has no price list. Null means the tool
 -- did not say. A session reports one figure for all its models, so it stands on
@@ -79,10 +80,11 @@ language sql immutable set search_path = public, internal, pg_temp as $$
 $$;
 revoke all on function internal.telemetry_without(numeric, numeric) from public;
 
--- All four parts together, as far as they are known.
+-- All four parts together, as far as they are known. Null: none is.
 create function internal.telemetry_total(p_input numeric, p_cache_read numeric, p_cache_write numeric, p_output numeric) returns numeric
 language sql immutable set search_path = public, internal, pg_temp as $$
-  select coalesce(p_input, 0) + coalesce(p_cache_read, 0) + coalesce(p_cache_write, 0) + coalesce(p_output, 0)
+  select case when num_nonnulls(p_input, p_cache_read, p_cache_write, p_output) > 0 then
+    coalesce(p_input, 0) + coalesce(p_cache_read, 0) + coalesce(p_cache_write, 0) + coalesce(p_output, 0) end
 $$;
 revoke all on function internal.telemetry_total(numeric, numeric, numeric, numeric) from public;
 
@@ -241,12 +243,12 @@ begin
     end if;
     begin
       v_changed := v_changed + internal.add_up_use(v_kind, v_ids, v_from);
-    exception when others then
+    exception when data_exception or integrity_constraint_violation then
       -- One of them cannot be added. The others go in one by one.
       foreach v_id in array v_ids loop
         begin
           v_changed := v_changed + internal.add_up_use(v_kind, array[v_id], v_from);
-        exception when others then
+        exception when data_exception or integrity_constraint_violation then
           v_skipped := v_skipped + 1;
         end;
       end loop;
