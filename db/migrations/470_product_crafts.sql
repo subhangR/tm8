@@ -205,4 +205,5 @@ grant execute on function public.set_craft_page(uuid, uuid, text, double precisi
 revoke all on function public.create_product_craft(uuid, text, uuid, text, jsonb, uuid, double precision, text) from public;
 grant execute on function public.create_product_craft(uuid, text, uuid, text, jsonb, uuid, double precision, text) to tm8_app;
 
+analyze public.product_crafts;
 reset role;

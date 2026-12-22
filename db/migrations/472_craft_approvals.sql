@@ -266,4 +266,5 @@ revoke all on function internal.craft_approval_states(uuid) from public;
 revoke all on function public.record_craft_approval(uuid, integer, text, jsonb, text, text) from public;
 grant execute on function public.record_craft_approval(uuid, integer, text, jsonb, text, text) to tm8_app;
 
+analyze public.craft_approvals;
 reset role;
