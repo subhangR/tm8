@@ -36,8 +36,8 @@ const machine: TelemetryMachine = {
 };
 
 const session: TelemetrySession = {
-  id: SESSION, spaceId: SPACE, title: 'Security architecture',
-  work: { kind: 'project', id: SPACE, name: 'ADMP app' },
+  id: SESSION, spaceId: SPACE, title: 'Draw the map',
+  work: { kind: 'project', id: SPACE, name: 'Weather app' },
   teammate: null, model: 'claude-opus-5-5[1m]',
   startedAt: NOW, endedAt: null, result: 'live', endedKind: null, signal: null,
   contextTokens: { value: null, missing: 'not_recorded' },
@@ -73,6 +73,7 @@ describe('telemetry: what cannot be known yet is null', () => {
       cpuPercent: nothing, memoryPercent: nothing, swapPercent: nothing, waitingPercent: nothing, load: nothing,
       requests: nothing, typicalMs: nothing, slowMs: nothing,
       errors: { database: nothing, timedOut: nothing, refused: nothing, other: nothing },
+      inside: { databaseInUse: nothing, databaseWaiting: nothing, readsWaiting: nothing, connections: nothing, eventDelayMs: nothing },
       jobs: [], jobsSince: NOW, uptime: null,
     };
     expect(TelemetryServerSchema.parse(server)).toEqual(server);
@@ -90,7 +91,7 @@ describe('telemetry: a day or a teammate tm8 has no numbers for does not read 0'
     byModel: [{ model: 'claude-opus-5-5', counting: 'claude', tokens: { values: [null, 0, 10], missing: 'not_recorded' } }],
     byTeammate: [
       { teammate: null, counting: 'claude', tokens: spent, costUsd: { value: 1.5, missing: null }, sessionsNotRead: 2 },
-      { teammate: { id: SESSION, title: 'Grok Teammate' }, counting: null, tokens: { value: null, missing: 'not_reported' },
+      { teammate: { id: SESSION, title: 'Quiet teammate' }, counting: null, tokens: { value: null, missing: 'not_reported' },
         costUsd: { value: null, missing: 'not_reported' }, sessionsNotRead: 4 },
     ],
     loops: [], chat: null, sessionsNotRead: 6, limitsSeen: 0, loginsFailed: 0,

@@ -864,6 +864,17 @@ export const OPERATIONS = [
   { name: 'identity.pathGrants.list',                    method: 'GET',    path: '/v2/identity/path-grants',                                           kind: 'read',    status: 'v1' },
   // Host metrics for the desktop status strip: node admin, human sessions only.
   { name: 'node.metrics.get',                            method: 'GET',    path: '/v2/node/metrics',                                                   kind: 'read',    status: 'v1' },
+  // Observe (467 to 469; telemetry.ts): one read for each screen. The machine's
+  // numbers are for a server admin; the Space's are for its members, by the
+  // `spaceId` query, and without one they are every Space together.
+  { name: 'node.telemetry.get',                          method: 'GET',    path: '/v2/node/telemetry',                                                 kind: 'read',    status: 'v1', humanOnly: true },
+  { name: 'telemetry.overview.get',                      method: 'GET',    path: '/v2/telemetry/overview',                                             kind: 'read',    status: 'v1' },
+  { name: 'telemetry.sessions.query',                    method: 'GET',    path: '/v2/telemetry/sessions',                                             kind: 'read',    status: 'v1' },
+  { name: 'telemetry.sessions.get',                      method: 'GET',    path: '/v2/telemetry/sessions/:workSessionId',                              kind: 'read',    status: 'v1' },
+  { name: 'telemetry.usage.get',                         method: 'GET',    path: '/v2/telemetry/usage',                                                kind: 'read',    status: 'v1' },
+  { name: 'telemetry.delivery.get',                      method: 'GET',    path: '/v2/telemetry/delivery',                                             kind: 'read',    status: 'v1' },
+  { name: 'telemetry.security.get',                      method: 'GET',    path: '/v2/telemetry/security',                                             kind: 'read',    status: 'v1', humanOnly: true },
+  { name: 'telemetry.alerts.list',                       method: 'GET',    path: '/v2/telemetry/alerts',                                               kind: 'read',    status: 'v1' },
 
   // What the agent SAID — the third face of a session, after `execution.launch`
   // (told) and `execution.journal` (did). The bytes are the agent's OWN native

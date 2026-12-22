@@ -226,6 +226,12 @@ export interface FacadeServerOptions {
    * Absent: no cap, the historical behaviour (tests, database-less nodes).
    */
   readonly readAdmission?: ReadAdmission;
+  /**
+   * Called when a catalog operation has been answered: how long that took, the
+   * wait for its turn included, and what its handler threw (undefined: nothing).
+   * For counting only (telemetry/). It must not throw and must not wait.
+   */
+  readonly onAnswered?: (tookMs: number, error: unknown) => void;
 }
 
 export interface FacadeServer {
@@ -326,6 +332,9 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
     const pathname = url.pathname;
     // Held for the whole of a catalog read, released however it ends.
     let releaseRead: (() => void) | undefined;
+    const arrivedAt = performance.now();
+    let counts = false;
+    let failure: unknown;
 
     try {
       // Artifact previews dispatch BEFORE checkTransport, deliberately — but
@@ -557,6 +566,7 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
 
       const match = router.match(method, pathname);
       if (!match) throw fail('not_found', `no operation bound to ${method} ${pathname}`);
+      counts = opts.onAnswered !== undefined;
 
       // BEFORE identity resolution, deliberately. Resolution reaches Postgres
       // (`resolveBearerIdentity`) and, for the exchange operations, can run
@@ -585,7 +595,10 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
           releaseRead = await opts.readAdmission.acquire(client.signal);
         } catch (err) {
           // Nobody is left to answer.
-          if (client.signal.aborted) return;
+          if (client.signal.aborted) {
+            counts = false;
+            return;
+          }
           throw err;
         } finally {
           res.off('close', onClose);
@@ -695,9 +708,11 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
       authRateLimiter?.recordOutcome(match.opName, body, false, identity.identityId, wsClientKey(req));
       writeResult(res, requestId, result);
     } catch (err) {
+      failure = err;
       sendWireError(res, err, requestId);
     } finally {
       releaseRead?.();
+      if (counts) opts.onAnswered?.(performance.now() - arrivedAt, failure);
     }
   }
 

@@ -189,7 +189,10 @@ describe('why tm8 started, and what the restart ended', () => {
     ];
     await ended('A', -60, 'crashed');
     await ended('A', -3, 'exited_clean');
+    // Its work was done, or somebody had stopped it: the restart took nothing from these.
     await ended('A', 4, 'exited_clean', { outcome: 'completed' });
+    await ended('B', 2, 'server_restart', { outcome: 'completed' });
+    await ended('B', 2, 'server_restart', { outcome: 'stopped' });
     await ended('A', 3, 'stopped_by_operator');
     await ended('A', 2, 'server_restart', { node: 'another-server' });
     await ended('A', 2, 'server_restart', { kind: 'shell' });

@@ -18,6 +18,7 @@ import { registerLaunchDefaultsHandler } from '../launch/defaults.js';
 import { registerChatDefaultsHandlers } from '../chat/defaults.js';
 import { registerMembershipHandlers, type MembershipHandlerDeps } from '../membership/handlers.js';
 import { registerNodeMetricsHandlers } from '../node-metrics/handlers.js';
+import { registerTelemetryHandlers, type TelemetryHandlerOptions } from '../telemetry/handlers.js';
 import type { JevAdvisorResolver } from '../jev/port.js';
 import type { SessionSocketPort } from '../identity/session-sockets.js';
 /**
@@ -118,6 +119,11 @@ import type { BridgeAsks } from '../bridges/asks/service.js';
 
 export interface RegisterFacadeHandlersDeps {
   readonly tools?: ToolRuntime;
+  /**
+   * What the Observe reads need from this process: its node id and its scheduler.
+   * Absent: they answer for `<host>:<port>`, and count no job of this run.
+   */
+  readonly telemetry?: TelemetryHandlerOptions;
   /**
    * The MCP Registry reader behind `mcp.registry.*`. Absent means the live
    * registry. A harness passes one with a fixture fetch so a test run never
@@ -328,6 +334,8 @@ export function registerFacadeHandlers(
   registerMembershipHandlers(registry, facade, deps.membership ?? {});
   // node.metrics.get: host CPU/memory/load/disk for the desktop status strip (node admin).
   registerNodeMetricsHandlers(registry, facade);
+  // Observe (469): telemetry.* and node.telemetry.get, one read for each screen.
+  registerTelemetryHandlers(registry, facade, deps.telemetry ?? { nodeId: `${deps.config.host}:${deps.config.port}` });
   // Tier 4 git×graph: the read-only file-contention map over active worktrees.
   registerContentionHandlers(registry, facade);
   // Git UI wave: the session git rail — status/diff reads and the #76 verbs

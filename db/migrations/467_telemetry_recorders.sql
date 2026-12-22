@@ -43,8 +43,8 @@ create table public.telemetry_starts (
   reason         text not null check (reason in ('first_start', 'deploy', 'requested', 'machine', 'out_of_memory', 'crashed')),
   -- When the run before it was asked to stop, or else was last known to be up.
   away_since     timestamptz,
-  -- The agent sessions that ended with the run before it. A resumed session
-  -- forgets how it ended (171), so this is the only record of what was lost.
+  -- The agent sessions cut off with the run before it, their work still open. A
+  -- resumed session forgets how it ended (171): this is the only record of it.
   ended_sessions uuid[] not null default '{}',
   -- When THIS run was asked to stop. Null while it runs, and for a run that died.
   stopped_at     timestamptz,
@@ -167,12 +167,12 @@ begin
     coalesce((
       select array_agg(ws.entity_id order by ws.exited_at, ws.entity_id)
         from public.work_sessions ws
-       where ws.node_id = p_node_id and ws.session_kind = 'agent' and ws.exited_at >= v_ended_from
+       where ws.node_id = p_node_id and ws.session_kind = 'agent' and ws.outcome = 'open' and ws.exited_at >= v_ended_from
          and (ws.ended_kind = 'server_restart'
            -- The agents get the same signal as the server. One that is gone
            -- before the server writes is recorded as a crash or a clean end.
            or (ws.ended_kind = 'crashed' and before.stopped_at is not null and ws.exited_at < p_at)
-           or (ws.ended_kind = 'exited_clean' and ws.outcome = 'open' and ws.exited_at between before.stopped_at and p_at)
+           or (ws.ended_kind = 'exited_clean' and ws.exited_at between before.stopped_at and p_at)
            -- What this boot found and could not name.
            or (ws.ended_kind in ('unknown', 'out_of_memory') and ws.exited_at >= p_at))), '{}'))
   returning id into v_id;

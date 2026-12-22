@@ -53,6 +53,12 @@ export interface ScheduledJob {
    * is the normal case; runs that do work and failures still log.
    */
   readonly quietSkips?: boolean;
+  /**
+   * Log only when the job begins to fail and when it works again. For a job that
+   * runs every few seconds and has nothing to say: its runs and failures are
+   * counted as ever. Implies `quietSkips`.
+   */
+  readonly quiet?: boolean;
   run(ctx: JobContext): Promise<JobOutcome | void>;
 }
 
