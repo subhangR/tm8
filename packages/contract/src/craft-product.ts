@@ -55,6 +55,9 @@ export const CRAFT_PAGE_ROLES: readonly CraftPageRoleInfo[] = [
   { role: 'runbook', name: 'Runbook', kind: 'doc', step: 'operate', holds: 'Health, alerts, way back' },
 ];
 
+/** What can have a role. Its version moves whenever what it says does; a story, a collection or a craft changes without that. */
+export const CRAFT_ROLE_KINDS: readonly string[] = ['doc', 'graph', 'drawing', 'artifact', 'file'];
+
 export type CraftApprovalNumber = 1 | 2 | 3;
 
 export interface CraftApprovalInfo {

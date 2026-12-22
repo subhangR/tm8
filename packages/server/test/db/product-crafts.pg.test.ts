@@ -2,6 +2,7 @@
  * 470 against a real Postgres: a craft can be a PRODUCT, and a product craft's
  * pages have ROLES.
  */
+import { CRAFT_ROLE_KINDS } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { CraftSpace, ROLES, cmid, refusal } from './craft-space.js';
@@ -139,6 +140,28 @@ describe('470: a page has a role', () => {
     const outcomes = await Promise.allSettled(rivals.map((page) => space.role(craft, page, 'plan')));
     expect(outcomes.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect((await space.pages(craft)).filter((p) => p.role === 'plan')).toHaveLength(1);
+  });
+
+  it('is only for a page that cannot change without its version moving', async () => {
+    const craft = await space.product('What can have one');
+    const made = (door: string) => space.as(space.owner, async (q) => (await q(`select public.${door}($1,'Changes by itself') #>> '{entity,id}' id`, [space.spaceId]))[0]!.id as string);
+    const can: Record<string, string> = {
+      doc: await space.doc('Doc'), graph: await space.graph('Graph'), drawing: await space.drawing('Drawing', []),
+      artifact: await space.publish('Artifact', '<p>1</p>'), file: await space.file('notes.txt', 'Notes'),
+    };
+    expect(Object.keys(can)).toEqual(CRAFT_ROLE_KINDS);
+    for (const page of Object.values(can)) {
+      await space.role(craft, page, 'brief');
+      await space.role(craft, page, null);
+    }
+    const cannot = {
+      craft: await space.blank('Craft'), story: await made('create_story_entity'), collection: await made('create_collection'), task: await made('create_task'),
+    };
+    for (const [kind, page] of Object.entries(cannot)) {
+      const error = await refusal(space.role(craft, page, 'brief'));
+      expect([error.code, error.message]).toEqual(['22023', expect.stringMatching(
+        new RegExp(`^only a doc, a graph, a drawing, an artifact or a file can have a role: a ${kind} changes without its version moving`))]);
+    }
   });
 
   it('is not for a blank craft, and not for a page that is a craft', async () => {

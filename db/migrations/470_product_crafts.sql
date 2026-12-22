@@ -15,8 +15,10 @@
 -- doc may be the brief of two products. One page per role is a unique index, so
 -- it holds for every door and for two writers at once.
 --
--- A NESTED CRAFT HAS NO ROLE. Its pages change without changing its version, so
--- an approval that covered it would not notice.
+-- ONLY A DOC, A GRAPH, A DRAWING, AN ARTIFACT OR A FILE HAS A ROLE. A person
+-- approves what such a page says, and its version moves whenever that does. A
+-- story, a collection, a task or a craft changes without its version moving, so
+-- an approval would not notice.
 --
 -- ONE ORDER OF LOCKS (`craft_lock`) for every change that can move an approval:
 -- the craft's open requests, the craft, then the space's event row.
@@ -77,6 +79,8 @@ $$;
 
 create function internal.craft_page_role_guard() returns trigger
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  page_kind text;
 begin
   if tg_op = 'DELETE' then
     perform internal.craft_lock(old.src_id);
@@ -92,9 +96,11 @@ begin
   if not exists (select 1 from public.product_crafts where craft_id = new.src_id) then
     raise exception 'only a product craft gives its pages roles' using errcode = '22023';
   end if;
-  if exists (select 1 from public.entities where id = new.dst_id and kind = 'craft') then
-    raise exception 'a craft cannot have a role in another craft: its pages change without changing its version'
-      using errcode = '22023';
+  -- `CRAFT_ROLE_KINDS` in the contract.
+  select kind into page_kind from public.entities where id = new.dst_id;
+  if page_kind not in ('doc', 'graph', 'drawing', 'artifact', 'file') then
+    raise exception 'only a doc, a graph, a drawing, an artifact or a file can have a role: a % changes without its version moving, so an approval would not notice',
+      page_kind using errcode = '22023';
   end if;
   return new;
 end
