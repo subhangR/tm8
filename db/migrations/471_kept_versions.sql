@@ -7,11 +7,13 @@
 -- author edits again within those minutes, that version is gone, and nobody can
 -- read what was approved.
 --
--- `entity_versions.kept` marks a version that something names. It is not folded:
--- the next edit adds its own row. Everything else folds as before.
+-- `entity_versions.kept` marks a version that something names. It is not folded
+-- and not pruned: the next edit adds its own row. Everything else folds as
+-- before.
 --
 -- SHARED-OBJECT NOTICE: internal.snapshot_entity_version is 388's body VERBATIM
--- plus the two lines that read `kept`. Whoever replaces it next copies this one.
+-- plus the lines marked 471. Whoever replaces it next copies this one.
+-- internal.prune_entity_versions is 001's body plus its marked line.
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -71,7 +73,14 @@ begin
        set version = next_version,
            snapshot = internal.entity_snapshot(new.entity_id),
            changed_at = now()
-     where entity_id = new.entity_id and version = latest.version;
+     where entity_id = new.entity_id and version = latest.version
+       and not kept;
+    -- 471: an approval that held the space's event row while this edit waited
+    -- for it has kept that version since it was read above.
+    if not found then
+      insert into public.entity_versions(entity_id, version, snapshot, changed_by)
+      values (new.entity_id, next_version, internal.entity_snapshot(new.entity_id), actor);
+    end if;
   else
     update public.entities
        set version = next_version, activity_at = now(), updated_at = now()
@@ -80,6 +89,23 @@ begin
     values (new.entity_id, next_version, internal.entity_snapshot(new.entity_id), actor);
   end if;
   return new;
+end
+$$;
+
+create or replace function internal.prune_entity_versions(keep integer default 50)
+returns bigint language plpgsql set search_path = public, internal, pg_temp as $$
+declare removed bigint;
+begin
+  with ranked as (
+    select entity_id, version, row_number() over (partition by entity_id order by version desc) as rn
+      from public.entity_versions
+  )
+  delete from public.entity_versions v
+   using ranked r
+   where v.entity_id = r.entity_id and v.version = r.version and r.rn > greatest(keep, 1)
+     and not v.kept;  -- 471
+  get diagnostics removed = row_count;
+  return removed;
 end
 $$;
 
