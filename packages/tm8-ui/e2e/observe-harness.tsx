@@ -11,7 +11,7 @@ import '../src/graph/graph.css';
 import '../src/servers/server.css';
 import '../src/styles/native.css';
 import { createFixtureSeam, FIXTURE_SPACE_ID } from '../src/data/fixtures/seam-fixture';
-import { alerts, machine, missing, overview, restarts, series, server, sessionDetail, sessionList, telemetry, telemetryPort, usage, type Answers } from '../src/observability/telemetry.testkit';
+import { alerts, counts, machine, missing, overview, restarts, series, server, sessionDetail, sessionList, telemetry, telemetryPort, usage, type Answers } from '../src/observability/telemetry.testkit';
 import { installActiveStyle } from '../src/theme/style-store';
 import { GateApp } from '../src/views/GateApp';
 
@@ -34,7 +34,7 @@ const serverAdmin = role === 'server-admin';
 
 const none: Answers = telemetry({
   overview: overview({
-    sessions: { started: 0, results: sessionList([]).byWork[0]?.results ?? { finished: 0, restart: 0, stopped: 0, crashed: 0, login_revoked: 0, live: 0, never_launched: 0, unknown: 0 }, byDay: [] },
+    sessions: { started: 0, results: counts(), byDay: [] },
     restarts: [], tasks: { working: 0, withLiveAgent: 0 }, loops: { on: 0, neverRan: 0, failing: 0 }, dearestChat: null, machine: machine({ load: { value: 0.4, missing: null }, swapUsedBytes: { value: 0, missing: null } }),
   }),
   sessions: sessionList([]),
