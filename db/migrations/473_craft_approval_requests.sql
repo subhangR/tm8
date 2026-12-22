@@ -14,7 +14,8 @@
 --
 -- PUT AWAY IS PUT AWAY. Once a person resolves or dismisses the request for an
 -- approval, it is not raised again until the next answer on the craft. The craft
--- itself still shows that it waits.
+-- itself still shows that it waits. Only a person can: an agent may settle any
+-- other request (265), and would take this question from them for good.
 --
 -- TWO PAGES WRITTEN AT ONCE. Every write in a space holds its event row until it
 -- commits (013), and these triggers fire after the one that takes it. So the
@@ -86,6 +87,20 @@ begin
 end
 $$;
 
+create function internal.craft_approval_put_away() returns trigger
+language plpgsql security definer set search_path = public, internal, pg_temp as $$
+begin
+  perform internal.require_human_auth_kind();
+  return new;
+exception when insufficient_privilege then
+  raise exception 'only a person puts away a request to approve' using errcode = '42501',
+    detail = jsonb_build_object('reason', 'human_session_required')::text;
+end
+$$;
+create trigger attention_requests_craft_approval_put_away before update on public.attention_requests
+for each row when (old.signal_key like 'craft_approval:%' and new.status in ('resolved', 'dismissed') and old.status is distinct from new.status)
+execute function internal.craft_approval_put_away();
+
 create function internal.craft_approvals_changed() returns trigger
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 declare
@@ -151,6 +166,7 @@ execute function internal.craft_approvals_changed();
 
 revoke all on function internal.craft_approval_title(integer) from public;
 revoke all on function internal.craft_approvals_sync(uuid) from public;
+revoke all on function internal.craft_approval_put_away() from public;
 revoke all on function internal.craft_approvals_changed() from public;
 revoke all on function internal.craft_page_moves() from public;
 

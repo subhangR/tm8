@@ -5,7 +5,7 @@
 import { CRAFT_APPROVALS } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { CraftSpace, type Row } from './craft-space.js';
+import { CraftSpace, refusal, type Row } from './craft-space.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
@@ -112,6 +112,18 @@ describe('473: an approval that waits asks the craft\'s owner', () => {
     expect(await reasons(craft)).toEqual(['Approve the prototype']);
   });
 
+  it('is put away by a person only: an agent cannot take the question from them', async () => {
+    const { craft } = await space.readyProduct('Not for an agent');
+    const [request] = await asked(craft);
+    for (const [door, ...params] of [
+      ['resolve_attention_root($1)', craft], [`update_attention_request($1,1,null,null,'dismissed')`, request!.id],
+    ] as [string, string][]) {
+      expect(await refusal(space.as(space.agent, (q) => q(`select public.${door}`, params)))).toMatchObject({
+        code: '42501', message: expect.stringContaining('only a person'), detail: { reason: 'human_session_required' } });
+    }
+    expect(await reasons(craft)).toEqual(['Approve the prototype']);
+  });
+
   it('asks nobody about a deleted craft', async () => {
     const { craft } = await space.readyProduct('Deleted');
     const shown = () => space.as(space.owner, (q) => q(`select reason from public.attention_requests where entity_id = $1 and status = 'open'`, [craft]));
@@ -144,7 +156,7 @@ describe('473: an approval that waits asks the craft\'s owner', () => {
 describe('473: open screens hear of it', () => {
   it('of an answer, whether or not a request was still open', async () => {
     const { craft } = await space.readyProduct('Heard');
-    await database.query(`update public.attention_requests set status = 'dismissed' where entity_id = $1`, [craft]);
+    await space.door('resolve_entity_attention', craft, null, null);
     expect(await told(craft, () => space.askForChanges(craft, 1, 'Bigger'))).toEqual([{ event_type: 'entity.upsert', derived: 'approvals' }]);
     expect((await told(craft, () => space.approve(craft, 1))).length).toBeGreaterThan(0);
   });
