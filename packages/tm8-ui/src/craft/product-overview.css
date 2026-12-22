@@ -1,0 +1,436 @@
+/* THE OVERVIEW OF A PRODUCT CRAFT (ProductOverview.tsx, CraftApprovalBox.tsx):
+   ten steps down one line, the pages of each step hanging from it, and the
+   approvals where they stand. The open approval is the only box on the page.
+   Tokens only; states are a word first, the dot repeats it. */
+
+.cpo {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  container: product / inline-size;
+  background: var(--pn-card);
+}
+.cpo__in {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: var(--pn-space-5) var(--pn-space-6) var(--pn-space-12);
+}
+.cpo :is(h2, h3, h4, p, ul, ol) {
+  margin: 0;
+  padding: 0;
+}
+.cpo :is(ul, ol) {
+  list-style: none;
+}
+
+/* -- where the product is, and what waits ---------------------------------- */
+.cpo__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pn-space-2) var(--pn-space-4);
+  min-height: 28px;
+  margin-bottom: var(--pn-space-5);
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-2);
+}
+.cpo__head p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--pn-space-4);
+}
+.cpo__head strong {
+  font-weight: 600;
+  color: var(--pn-ink);
+}
+.cpo__waits {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--pn-space-2);
+  padding: var(--pn-space-1) var(--pn-space-2);
+  background: none;
+  border: none;
+  border-radius: var(--pn-r-sm);
+  font: inherit;
+  color: var(--pn-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.cpo__waits:hover {
+  background: var(--pn-hover);
+}
+.cpo__waits-what {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* -- a state: a dot and its word ------------------------------------------- */
+.cpo-state {
+  --cpo-ink: var(--pn-ink-2);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--pn-fs-label);
+  font-weight: 500;
+  color: var(--cpo-ink);
+}
+.cpo-state__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+.cpo-state[data-tone='idle'] .cpo-state__dot {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px currentcolor;
+}
+.cpo-state[data-tone='done'] { --cpo-ink: color-mix(in srgb, var(--pn-run) 74%, var(--pn-ink)); }
+.cpo-state[data-tone='wait'] { --cpo-ink: color-mix(in srgb, var(--pn-wait) 88%, var(--pn-ink)); }
+.cpo-state[data-tone='info'] { --cpo-ink: color-mix(in srgb, var(--pn-info) 88%, var(--pn-ink)); }
+
+/* -- the line and its ten stops --------------------------------------------- */
+.cpo-step {
+  position: relative;
+  padding: 0 0 var(--pn-space-6) var(--pn-space-8);
+}
+.cpo-step:last-child {
+  padding-bottom: 0;
+}
+.cpo-step::before {
+  content: '';
+  position: absolute;
+  top: 24px;
+  bottom: -4px;
+  left: 7px;
+  width: 2px;
+  background: var(--pn-line-2);
+}
+.cpo-step:last-child::before {
+  display: none;
+}
+.cpo-step::after {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--pn-card);
+  box-shadow: inset 0 0 0 2px var(--pn-line-2);
+}
+.cpo-step[data-tone='done']::before,
+.cpo-step[data-tone='done']::after {
+  background: var(--pn-ink);
+  box-shadow: none;
+}
+.cpo-step[data-tone='open']::after {
+  box-shadow: inset 0 0 0 2px var(--pn-ink-2);
+}
+.cpo-step[data-tone='wait']::after {
+  background: var(--pn-wait);
+  box-shadow: 0 0 0 3px var(--pn-wait-soft);
+}
+.cpo-step[data-tone='info']::after {
+  background: var(--pn-info);
+  box-shadow: 0 0 0 3px var(--pn-info-soft);
+}
+
+.cpo-step__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--pn-space-3);
+}
+.cpo h2 {
+  font-size: var(--pn-fs-title);
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--pn-ink);
+}
+.cpo-step__n {
+  display: inline-block;
+  min-width: 22px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--pn-ink-2);
+}
+.cpo-step__does,
+.cpo-step__part {
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-2);
+}
+
+/* -- a page: what it is, its version, its state ----------------------------- */
+.cpo-step__pages {
+  margin-top: var(--pn-space-3);
+}
+.cpo-page {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto 168px;
+  gap: 0 var(--pn-space-3);
+  align-items: baseline;
+  padding: var(--pn-space-2) 0;
+  border-top: 1px solid var(--pn-line);
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-2);
+}
+.cpo-page > svg {
+  align-self: start;
+  margin-top: 2px;
+}
+.cpo-page__what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--pn-space-3);
+  min-width: 0;
+}
+.cpo-page__name {
+  font-weight: 500;
+}
+.cpo-page__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cpo-page__holds {
+  flex-basis: 100%;
+  font-size: var(--pn-fs-label);
+}
+.cpo-page__version {
+  font-size: var(--pn-fs-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cpo-page__make {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--pn-space-2);
+  flex-basis: 100%;
+  margin-top: var(--pn-space-2);
+}
+/* The picker is the panels' own; its button is one of this page's here. */
+.cv2-root .cpo .pn-memory__add {
+  height: 28px;
+  padding: 0 var(--pn-space-3);
+  background: var(--pn-card);
+  border-radius: var(--pn-r-sm);
+  font-family: inherit;
+  font-size: var(--pn-fs-label);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--pn-ink);
+}
+.cv2-root .cpo .pn-memory__add:hover {
+  border-color: var(--pn-line-2);
+  background: var(--pn-hover);
+}
+.cpo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--pn-r-xs);
+  font: inherit;
+  font-weight: 500;
+  color: var(--pn-ink);
+  text-align: left;
+  cursor: pointer;
+}
+.cpo-link:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.cpo :is(.cpo-link, .cpo__waits, .dsn-btn, .pn-memory__add):focus-visible {
+  outline: 2px solid var(--pn-brand);
+  outline-offset: 2px;
+}
+
+/* -- an approval, where it stands ------------------------------------------- */
+.cpo-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pn-space-1);
+  padding: var(--pn-space-3) 0 var(--pn-space-3) 28px;
+  border-top: 1px solid var(--pn-line);
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink-2);
+}
+.cpo-ask:focus {
+  outline: none;
+}
+.cpo-ask:focus-visible {
+  outline: 2px solid var(--pn-brand);
+  outline-offset: 2px;
+  border-radius: var(--pn-r-sm);
+}
+/* The question: the one box, edged in the colour of its word. */
+.cpo-ask[data-state='open'] {
+  gap: var(--pn-space-2);
+  margin: var(--pn-space-2) 0 var(--pn-space-4);
+  padding: var(--pn-space-4);
+  border: 1px solid color-mix(in srgb, var(--pn-wait) 55%, var(--pn-line-2));
+  border-radius: var(--pn-r-md);
+  background: color-mix(in srgb, var(--pn-wait) 4%, var(--pn-card));
+}
+.cpo-ask__title {
+  font-size: var(--pn-fs-h3);
+  font-weight: 600;
+  line-height: var(--pn-lh-snug);
+  color: var(--pn-ink);
+}
+.cpo-ask__line,
+.cpo-ask__said {
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+.cpo-ask__line .cpo-state {
+  margin-right: var(--pn-space-2);
+}
+.cpo-ask__said {
+  font-weight: 500;
+  color: var(--pn-ink);
+}
+.cpo-ask__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--pn-space-4);
+  font-size: var(--pn-fs-label);
+}
+.cpo-ask__facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--pn-space-3) var(--pn-space-8);
+  align-self: stretch;
+  padding: var(--pn-space-3) 0 var(--pn-space-1);
+}
+.cpo-ask__facts h4 {
+  margin-bottom: var(--pn-space-1);
+  font-size: var(--pn-fs-label);
+  font-weight: 500;
+}
+.cpo-ask__facts li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--pn-space-3);
+  padding: 2px 0;
+}
+.cpo-ask__note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pn-space-1);
+  align-self: stretch;
+  max-width: 560px;
+  font-size: var(--pn-fs-label);
+  font-weight: 500;
+}
+.cpo-ask__note textarea {
+  min-height: 64px;
+  padding: var(--pn-space-2);
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  font: inherit;
+  font-size: var(--pn-fs-body);
+  font-weight: 400;
+  color: var(--pn-ink);
+  resize: vertical;
+}
+.cpo-ask__problem {
+  color: color-mix(in srgb, var(--pn-block) 88%, var(--pn-ink));
+}
+.cpo-ask__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pn-space-2);
+  margin-top: var(--pn-space-1);
+}
+.cpo .dsn-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.cpo .cpo-btn--primary {
+  background: var(--pn-ink);
+  border-color: var(--pn-ink);
+  font-weight: 600;
+  color: var(--pn-card);
+}
+.cpo .cpo-btn--primary:hover:not(:disabled) {
+  background: var(--pn-ink-2);
+}
+.cpo .cpo-btn--quiet {
+  background: none;
+  border-color: transparent;
+}
+.cpo .cpo-btn--quiet:hover:not(:disabled) {
+  background: var(--pn-hover);
+}
+
+.cpo__others {
+  margin-top: var(--pn-space-8);
+}
+.cpo__others li {
+  padding: var(--pn-space-2) 0;
+  border-top: 1px solid var(--pn-line);
+  font-size: var(--pn-fs-sm);
+}
+.cpo__others h2 {
+  margin-bottom: var(--pn-space-2);
+}
+
+/* -- narrow: the state goes under the name, and everything pressed is a thumb high -- */
+@container product (max-width: 560px) {
+  .cpo__in {
+    padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-12);
+  }
+  .cpo-step {
+    padding-left: var(--pn-space-6);
+  }
+  .cpo-page {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+  .cpo-page__what {
+    grid-column: 2 / -1;
+  }
+  .cpo-page > .cpo-state {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .cpo-page__version {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .cpo-ask:not([data-state='open']) {
+    padding-left: 0;
+  }
+  .cpo-ask__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cpo-link,
+  .cpo__waits,
+  .cpo .dsn-btn,
+  .cv2-root .cpo :is(.pn-memory__add, .pn-membership__option, .pn-membership__input) {
+    min-height: 44px;
+  }
+  .cpo-ask__actions {
+    align-self: stretch;
+  }
+  .cpo-ask__actions .dsn-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

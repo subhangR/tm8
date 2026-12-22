@@ -1,8 +1,8 @@
 /**
  * THE OVERVIEW TAB'S BODY — the craft's own tab, always first and pinned.
  * Its view is the craft detail panel (`CraftDetailPanel`, L4.2): every page
- * live, stacked. Its strip is the craft's (Run, rename, delete, links),
- * mounted by `CraftScreen`.
+ * live, stacked; or a product craft's path (`ProductOverview`). Its strip is
+ * the craft's (Run, rename, delete, links), mounted by `CraftScreen`.
  *
  * The craft's own entity body stays MOUNTED under a Workspace host: it is
  * what portals the craft's Run and ⋯ into the strip, and what the strip's
@@ -12,22 +12,38 @@
 import type { EntityId } from '@tm8/contract';
 import { EntityTabBody, getKindAdapter, type EntityTabRecord } from '../tab-workspace/embed';
 import { CraftDetailPanel, type CraftDetailPanelProps } from './CraftDetailPanel';
-import type { CraftPageRow } from './craft-source';
+import { ProductOverview } from './ProductOverview';
+import type { CraftHandle } from './useCraft';
 
 export interface CraftOverviewProps {
   /** The craft's record in the screen's private runtime; null without a Workspace host. */
   tab: EntityTabRecord | null;
-  pages: readonly CraftPageRow[];
+  /** The craft, live. */
+  handle: CraftHandle;
+  viewerId?: string | undefined;
   /** What the detail panel needs besides the pages. */
   panel: Omit<CraftDetailPanelProps, 'pages'>;
   onOpenEntity(id: EntityId): void;
   onClose(): void;
 }
 
-export function CraftOverview({ tab, pages, panel, onOpenEntity, onClose }: CraftOverviewProps) {
+export function CraftOverview({ tab, handle, viewerId, panel, onOpenEntity, onClose }: CraftOverviewProps) {
   const section = tab?.ui.subview ?? 'entity';
+  const { craft, pages } = handle;
   const view =
-    pages.length === 0 ? (
+    craft?.product ? (
+      <ProductOverview
+        craftId={craft.id}
+        product={craft.product}
+        pages={pages}
+        viewerId={viewerId}
+        onAnswer={handle.answer}
+        onGiveRole={handle.giveRole}
+        candidates={(text) => panel.source.candidates(text)}
+        onOpenPage={panel.onOpenPage}
+        onAsk={panel.onAsk}
+      />
+    ) : pages.length === 0 ? (
       <p className="crf-empty" data-testid="dsn-no-pages">
         No pages yet. Ask the chat to start one, or add one from Pages ▾.
       </p>

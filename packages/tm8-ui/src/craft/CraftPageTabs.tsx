@@ -10,7 +10,8 @@
  *  · "Remove from craft" is on a tab's ⋯ and its context menu. It takes the
  *    page out of the craft; the entity is kept.
  *  · The Overview has no tab of its own: it shows one only while selected,
- *    so the viewer can see where they are.
+ *    so the viewer can see where they are. A product's is always there: its
+ *    steps and approvals are what the pages are for.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { EntityId, EntitySummary } from '@tm8/contract';
@@ -24,6 +25,8 @@ export interface CraftPageTabsProps {
   /** The page on screen; null ⇒ the Overview. */
   activePageId: string | null;
   craftTitle: string;
+  /** A product craft: its Overview keeps a tab. */
+  product?: boolean | undefined;
   /** Pages changed while they were not on screen. */
   updated: ReadonlySet<string>;
   onSelect(page: CraftPageRow): void;
@@ -119,13 +122,17 @@ export function CraftPageTabs(props: CraftPageTabsProps) {
 
   const overview = activePageId === null;
   const order = pages.map((page) => page.id as string);
-  const onKeyDown = (event: KeyboardEvent, index: number) => {
+  /* What the arrow keys walk: the pages, and a product's Overview before them. */
+  const stops: readonly (CraftPageRow | 'overview')[] = props.product ? ['overview', ...pages] : pages;
+  const onKeyDown = (event: KeyboardEvent, at: CraftPageRow | 'overview') => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    const next = pages[(index + (event.key === 'ArrowRight' ? 1 : -1) + pages.length) % pages.length];
+    const next = stops[(stops.indexOf(at) + (event.key === 'ArrowRight' ? 1 : -1) + stops.length) % stops.length];
     if (!next) return;
-    onSelect(next);
-    listRef.current?.querySelector<HTMLElement>(`[data-page="${next.id}"] [role="tab"]`)?.focus();
+    if (next === 'overview') props.onOverview();
+    else onSelect(next);
+    const tab = next === 'overview' ? '[data-testid="craft-tab-overview"]' : `[data-page="${next.id}"]`;
+    listRef.current?.querySelector<HTMLElement>(`${tab} [role="tab"]`)?.focus();
   };
   const menuPage = menu?.type === 'page' ? pages.find((page) => page.id === menu.id) ?? null : null;
   const excluded = new Set<string>([props.craftId, ...order]);
@@ -133,9 +140,18 @@ export function CraftPageTabs(props: CraftPageTabsProps) {
   return (
     <div className="cpt" data-testid="craft-page-tabs">
       <div className="cpt__tabs" ref={listRef} role="tablist" aria-label={`Pages of ${craftTitle || 'the craft'}`}>
-        {overview ? (
-          <div className="cpt__tab" data-active data-testid="craft-tab-overview">
-            <button type="button" role="tab" aria-selected className="cpt__main" title="Overview — every page, stacked">
+        {overview || props.product ? (
+          <div className="cpt__tab" data-active={overview || undefined} data-testid="craft-tab-overview">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={overview}
+              tabIndex={overview ? 0 : -1}
+              className="cpt__main"
+              title={props.product ? 'Overview — the ten steps' : 'Overview — every page, stacked'}
+              onClick={props.onOverview}
+              onKeyDown={props.product ? (event) => onKeyDown(event, 'overview') : undefined}
+            >
               <KindIcon kind="craft" size={14} />
               <span className="cpt__title">Overview</span>
             </button>
@@ -165,7 +181,7 @@ export function CraftPageTabs(props: CraftPageTabsProps) {
                 tabIndex={active || (overview && index === 0) ? 0 : -1}
                 title={`${page.title} — ${getKind(page.kind).label}${isUpdated ? ' (updated)' : ''}`}
                 onClick={() => onSelect(page)}
-                onKeyDown={(event) => onKeyDown(event, index)}
+                onKeyDown={(event) => onKeyDown(event, page)}
               >
                 <KindIcon kind={page.kind} size={14} />
                 <span className="cpt__title">{page.title || 'Untitled'}</span>
