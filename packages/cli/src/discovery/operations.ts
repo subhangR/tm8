@@ -2040,11 +2040,16 @@ const ROWS: Record<OperationName, Row> = {
 
   'tracking.pr.merge': {
     cmd: ['pr', 'merge'],
-    syn: 'tm8 pr merge <pull-request-entity-id> [--head <sha>] [--title <text>] [--mutation-id <id>]',
-    sum: 'Merge the PR this entity mirrors, on the forge, as the acting member',
+    syn: 'tm8 pr merge <pull-request-entity-id> [--head <sha>] [--allow-unknown-checks] [--title <text>] [--mutation-id <id>]',
+    sum: 'Merge the PR this entity mirrors, on the forge, as the person running it',
     authz: 'space',
     input: 'bound',
     tags: ['github', 'merge', 'forge', 'write'],
+    notes: [
+      'human-only: an agent session is refused (approval_required) and the member it acts for is asked, on the pull request, once per commit; --head names the commit you mean',
+      'refused while the checks of that commit fail, run or are unknown, and when it is not the commit tm8 last read',
+      '--allow-unknown-checks merges a commit whose checks tm8 does not know; checks that failed or still run are never overridden',
+    ],
   },
 
   // ── edges ────────────────────────────────────────────────────────────────
@@ -5789,7 +5794,7 @@ const NOUN_SUMMARY: Record<string, string> = {
   label: 'Labels on a Space: list, create, update, archive',
   mcp: 'MCP servers a Space offers its agents: list, create, update, import, and credentials',
   node: 'This tm8 node: its mode, metadata, accounts and path grants',
-  pr: 'Pull requests: merge one that a task tracks',
+  pr: 'Pull requests: a person merges one that a task tracks; an agent asks its person to',
   skill: 'Skills: create, edit, list, and equip a teammate with one',
   worktree: 'Git worktrees of a session: status, stage, commit, merge, branch, stash',
 };

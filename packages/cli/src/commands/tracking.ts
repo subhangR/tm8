@@ -17,6 +17,7 @@
  * hide a live server defect from the gate that has to see it — and would leave
  * the CLI carrying a workaround nobody remembers to remove once the fix lands.
  */
+import { ApiError } from '../errors.js';
 import { EXIT_OK, type ExitCode } from '../exit.js';
 import { resolveMutationId } from '../mutation.js';
 import { clientFor, observedInvoke } from '../discovery/observe.js';
@@ -56,10 +57,10 @@ async function trackingRefresh(cmd: CommandContext): Promise<ExitCode> {
 
 /**
  * `tm8 pr merge <pull-request-entity-id>` — the forge write door. The server
- * owns every guard (open + mergeable + CI not red per OBSERVED facts, the
- * acting member's stored GitHub credential, `expectedHeadSha` pinned to the
- * observed head unless --head overrides); this command binds the operation
- * and renders the refusal or the merge sha, nothing more.
+ * owns every guard (a person only; open + mergeable + checks passed per
+ * OBSERVED facts, the acting member's stored GitHub credential, the merge
+ * pinned to the observed head unless --head names a commit); this command
+ * binds the operation and renders the refusal or the merge sha, nothing more.
  */
 function renderMerge(dto: unknown): string {
   const r = dto as { repo?: unknown; number?: unknown; mergeSha?: unknown } | null;
@@ -69,20 +70,30 @@ function renderMerge(dto: unknown): string {
   return 'merge accepted';
 }
 
+/** What a person adds to merge past what tm8 does not know. No other refusal has a way past it. */
+const LOOKED_MYSELF: Readonly<Record<string, string>> = {
+  ci_unknown: 'if you looked at this commit yourself, add --allow-unknown-checks',
+  head_unknown: 'name the commit you looked at: add --head <sha> --allow-unknown-checks',
+};
+
 async function prMerge(cmd: CommandContext): Promise<ExitCode> {
-  assertKnownOptions(cmd, ['head', 'title', 'mutation-id']);
+  assertKnownOptions(cmd, ['head', 'allow-unknown-checks', 'title', 'mutation-id']);
   const id = requireArg(cmd, 0, '<pull-request-entity-id>');
   const body: Record<string, unknown> = {
     clientMutationId: resolveMutationId(cmd.options.value('mutation-id')),
   };
   const head = cmd.options.value('head');
   if (head !== undefined) body.headSha = head;
+  if (cmd.options.bool('allow-unknown-checks')) body.allowUnknownChecks = true;
   const title = cmd.options.value('title');
   if (title !== undefined) body.commitTitle = title;
 
   const data = await observedInvoke<unknown>(clientFor(cmd.ctx), 'tracking.pr.merge', {
     params: { id },
     body: withActor(cmd, body),
+  }).catch((err: unknown) => {
+    if (err instanceof ApiError) err.hint ??= LOOKED_MYSELF[err.reason ?? ''];
+    throw err;
   });
   cmd.out.data(data, renderMerge);
   return EXIT_OK;
