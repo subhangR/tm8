@@ -209,8 +209,9 @@ describe('tracking observer (`tm8 tracking refresh`)', () => {
       db, claims, clients: new TrackingClients({ fetchImpl, fallbackToken: 'env' }),
     });
     const facts = calls.filter((c) => c.fn === 'public.apply_pull_request_facts');
-    expect(facts[0]!.args[2]).toBe('merged');
-    expect(facts[1]!.args[4]).toBe('passing');
+    expect(facts.map((c) => [c.args[2], c.args[4]])).toEqual([['merged', null]]);
+    // The verdict is the check facts door's, for the commit it is told (474).
+    expect(calls.filter((c) => c.fn === 'public.apply_pr_check_facts')).toHaveLength(1);
     expect(calls.filter((c) => c.fn === 'public.record_tracking_poll').map((c) => c.args))
       .toEqual([['pr-a1', null]]);
     expect(calls.find((c) => c.fn === 'public.complete_tracking_refresh')?.args.slice(1)).toEqual([null, 'completed']);

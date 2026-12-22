@@ -1,3 +1,5 @@
+import { MERGE_HUMAN_ONLY } from '@tm8/contract';
+
 import { json } from '../../../http/types.js';
 import type { FacadeDeps } from '../../deps.js';
 import {
@@ -8,7 +10,7 @@ import {
 } from '../commands.js';
 import type { HandlerRegistry } from '../../registry.js';
 import { W2EntitiesCommandsTrackingService } from '../../services/w2/entities-commands-tracking.js';
-import { MERGE_HUMAN_ONLY, W2TrackingWriteService } from '../../services/w2/tracking-write.js';
+import { W2TrackingWriteService } from '../../services/w2/tracking-write.js';
 import { requireHumanSession } from './credentials.js';
 
 /** The integration worker's single registration seam for W2.G02. */

@@ -1,10 +1,11 @@
 /**
  * `tracking.pr.merge` — the guard order IS the contract:
  *
- *   observed-facts refusals (not_open / conflicted / head_unknown / head_moved /
- *   ci_red / ci_running / ci_unknown) BEFORE the credential read, the
- *   credential refusal BEFORE any GitHub call, and the GitHub call pinned to
- *   the commit the person named, else the OBSERVED head — never to nothing.
+ *   observed-facts refusals (not_open / conflicted / head_unknown) BEFORE the
+ *   credential read, the credential refusal BEFORE any GitHub call, GitHub's
+ *   own verdict on that very commit (ci_red / ci_running / ci_unknown) BEFORE
+ *   the merge, and the merge pinned to the commit the person named, else the
+ *   OBSERVED head — never to nothing.
  *
  *   An agent session gets none of that far: it is refused, and its person asked.
  *
@@ -13,7 +14,7 @@
  * test/tracking/github-write.test.ts; this file pins how the handler
  * TRANSLATES it into the contract's error taxonomy.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CollabError } from '@tm8/contract';
 import { registerW2EntitiesCommandsTrackingHandlers } from '../../src/facade/handlers/w2/entities-commands-tracking.js';
 import { HandlerRegistry } from '../../src/facade/registry.js';
@@ -39,14 +40,17 @@ function row(over: Partial<Row> = {}): Row {
   };
 }
 
-function depsWith(rows: Row[], rpcs: { name: string; args: unknown }[] = []): FacadeDeps {
+/** What the database answers about the commit its request names (474): the head it last read, else the one asked about. */
+function depsWith(rows: Row[], rpcs: { name: string; args: unknown }[] = [], failing: string[] = []): FacadeDeps {
   return {
     db: {
       async tx(_claims: unknown, fn: (q: unknown) => Promise<unknown>) {
         return fn({
-          rpc: async (name: string, args: unknown) => {
+          rpc: async (name: string, args: unknown[]) => {
             rpcs.push({ name, args });
-            return name === 'request_pull_request_merge' ? { requestId: 'att-1', created: true } : {};
+            if (failing.includes(name)) throw new Error(`${name} is down`);
+            return name === 'request_pull_request_merge'
+              ? { requestId: 'att-1', created: true, commit: rows[0]!.head_sha ?? args[1] } : {};
           },
         });
       },
@@ -71,6 +75,9 @@ function ctxFor(body: Record<string, unknown> = {}): RequestContext {
 
 const CRED = { resolve: async () => ({ provider: 'github', login: 'alice', token: 'ghp_t' }) } as never;
 const NO_CRED = { resolve: async () => null } as never;
+/** GitHub says the checks of whatever commit it is asked about passed. */
+const PASSED = async () => 'passing' as const;
+const MERGED = { ok: true, value: { sha: 'mergesha', merged: true, message: 'ok' } };
 
 function merging(outcome: unknown, calls: unknown[] = []) {
   return {
@@ -91,159 +98,162 @@ async function failure(p: Promise<unknown>): Promise<CollabError> {
   throw new Error('expected a CollabError refusal');
 }
 
+type Verdict = 'passing' | 'failing' | 'pending' | null;
+
+/** The door over one stored row, with GitHub's verdict and its answer to the merge scripted. */
+function door(over: Partial<Row> = {}, github: { checks?: Verdict; merge?: unknown; credentials?: never; failing?: string[] } = {}) {
+  const merges: { expectedHeadSha: string; token: string }[] = [];
+  const asked: [token: string, repo: string, commit: string][] = [];
+  const rpcs: { name: string; args: unknown }[] = [];
+  const service = new W2TrackingWriteService(depsWith([row(over)], rpcs, github.failing), {
+    credentials: github.credentials ?? CRED,
+    readChecks: async (...question) => { asked.push(question); return github.checks === undefined ? 'passing' : github.checks; },
+    writeClient: merging(github.merge ?? MERGED, merges),
+  });
+  return { merge: (body: Record<string, unknown> = {}) => service.mergePr(ctxFor(body)), merges, asked, rpcs };
+}
+
 describe('observed-facts guards, before credential and network', () => {
   it('a missing row is not_found', async () => {
-    const service = new W2TrackingWriteService(depsWith([]), { credentials: CRED, writeClient: merging({}) });
+    const service = new W2TrackingWriteService(depsWith([]), { credentials: CRED, readChecks: PASSED, writeClient: merging({}) });
     expect((await failure(service.mergePr(ctxFor()))).code).toBe('not_found');
   });
 
   it.each([['merged'], ['closed'], ['draft']])('state %s refuses as not_open', async (state) => {
-    const calls: unknown[] = [];
-    const service = new W2TrackingWriteService(depsWith([row({ state })]), { credentials: CRED, writeClient: merging({}, calls) });
-    const err = await failure(service.mergePr(ctxFor()));
+    const { merge, merges, asked } = door({ state });
+    const err = await failure(merge());
     expect(err.code).toBe('invariant_violation');
     expect(err.details).toMatchObject({ reason: 'not_open', state });
-    expect(calls).toHaveLength(0);
+    expect([asked, merges]).toEqual([[], []]);
   });
 
   it('observed conflicts refuse before any network', async () => {
-    const calls: unknown[] = [];
-    const service = new W2TrackingWriteService(depsWith([row({ mergeable_state: 'dirty' })]), { credentials: CRED, writeClient: merging({}, calls) });
-    const err = await failure(service.mergePr(ctxFor()));
-    expect(err.details).toMatchObject({ reason: 'conflicted' });
-    expect(calls).toHaveLength(0);
-  });
-
-  it('observed CI red refuses before any network', async () => {
-    const calls: unknown[] = [];
-    const service = new W2TrackingWriteService(depsWith([row({ ci_status: 'failing' })]), { credentials: CRED, writeClient: merging({}, calls) });
-    const err = await failure(service.mergePr(ctxFor()));
-    expect(err.details).toMatchObject({ reason: 'ci_red' });
-    expect(calls).toHaveLength(0);
-  });
-
-  it('running checks refuse with their own reason, and nothing overrides them', async () => {
-    const calls: unknown[] = [];
-    const service = new W2TrackingWriteService(depsWith([row({ ci_status: 'pending' })]), { credentials: CRED, writeClient: merging({}, calls) });
-    for (const body of [{}, { headSha: HEAD }, { headSha: HEAD, allowUnknownChecks: true }]) {
-      const err = await failure(service.mergePr(ctxFor(body)));
-      expect(err.code).toBe('invariant_violation');
-      expect(err.details).toMatchObject({ reason: 'ci_running' });
-      expect(err.message).toContain('Checks are still running on commit 5e0b3aa.');
-    }
-    expect(calls).toHaveLength(0);
-  });
-
-  it('failed checks are not overridden either', async () => {
-    const calls: unknown[] = [];
-    const service = new W2TrackingWriteService(depsWith([row({ ci_status: 'failing' })]), { credentials: CRED, writeClient: merging({}, calls) });
-    // Nor by naming the same commit another way: that is the commit tm8 read.
-    for (const headSha of [undefined, HEAD, HEAD.slice(0, 7), HEAD.toUpperCase()]) {
-      expect((await failure(service.mergePr(ctxFor({ headSha, allowUnknownChecks: true })))).details).toMatchObject({ reason: 'ci_red' });
-    }
-    expect(calls).toHaveLength(0);
-  });
-
-  it('unknown checks refuse and say what tm8 knows: it never read them, or it read none', async () => {
-    const calls: unknown[] = [];
-    const never = new W2TrackingWriteService(depsWith([row({ ci_status: null, fetched_at: null })]), { credentials: CRED, writeClient: merging({}, calls) });
-    const refused = await failure(never.mergePr(ctxFor()));
-    expect(refused.code).toBe('invariant_violation');
-    expect(refused.details).toMatchObject({ reason: 'ci_unknown' });
-    expect(refused.message).toContain('tm8 has never read the checks of this pull request.');
-
-    const none = new W2TrackingWriteService(depsWith([row({ ci_status: null })]), { credentials: CRED, writeClient: merging({}, calls) });
-    const empty = await failure(none.mergePr(ctxFor()));
-    expect(empty.details).toMatchObject({ reason: 'ci_unknown' });
-    expect(empty.message).toContain('tm8 has no check results for commit 5e0b3aa.');
-    expect(calls).toHaveLength(0);
+    const { merge, merges, asked } = door({ mergeable_state: 'dirty' });
+    expect((await failure(merge())).details).toMatchObject({ reason: 'conflicted' });
+    expect([asked, merges]).toEqual([[], []]);
   });
 
   it('a commit tm8 does not know is refused: a merge always names one', async () => {
-    const calls: unknown[] = [];
-    const service = new W2TrackingWriteService(
-      depsWith([row({ head_sha: null, ci_status: null, mergeable_state: null, fetched_at: null })]),
-      { credentials: CRED, writeClient: merging({}, calls) });
+    const { merge, merges, asked } = door({ head_sha: null, ci_status: null, mergeable_state: null, fetched_at: null });
     for (const body of [{}, { allowUnknownChecks: true }]) {
-      expect((await failure(service.mergePr(ctxFor(body)))).details).toMatchObject({ reason: 'head_unknown' });
+      expect((await failure(merge(body))).details).toMatchObject({ reason: 'head_unknown' });
     }
-    expect(calls).toHaveLength(0);
+    expect([asked, merges]).toEqual([[], []]);
   });
 
-  it('a commit other than the one tm8 last read is refused before any network: the branch moved', async () => {
-    const calls: unknown[] = [];
-    const service = new W2TrackingWriteService(depsWith([row()]), { credentials: CRED, writeClient: merging({}, calls) });
-    const err = await failure(service.mergePr(ctxFor({ headSha: OTHER })));
-    expect(err.code).toBe('conflict');
-    expect(err.details).toMatchObject({ reason: 'head_moved' });
-    expect(err.message).toContain('c19d7f2');
-    expect(err.message).toContain('5e0b3aa');
-    expect(calls).toHaveLength(0);
+  it.each([
+    ['the head is not known', { head_sha: null, ci_status: null, fetched_at: null }],
+    ['it is not the commit tm8 last read', {}],
+  ])('a short commit never goes to GitHub when %s: all 40 characters are asked for', async (_when, over) => {
+    const { merge, merges, asked } = door(over);
+    for (const body of [{ headSha: OTHER.slice(0, 9) }, { headSha: OTHER.slice(0, 39), allowUnknownChecks: true }]) {
+      const err = await failure(merge(body));
+      expect(err.details).toMatchObject({ reason: 'head_unknown' });
+      expect(err.message).toContain('all 40 characters');
+    }
+    expect([asked, merges]).toEqual([[], []]);
   });
 
   it('no stored member credential is forbidden with the reason named — never a node-token fallback', async () => {
-    const calls: unknown[] = [];
-    const service = new W2TrackingWriteService(depsWith([row()]), { credentials: NO_CRED, writeClient: merging({}, calls) });
-    const err = await failure(service.mergePr(ctxFor()));
+    const { merge, merges, asked } = door({}, { credentials: NO_CRED });
+    const err = await failure(merge());
     expect(err.code).toBe('forbidden');
     expect(err.details).toMatchObject({ reason: 'no_github_credential' });
-    expect(calls).toHaveLength(0);
+    expect([asked, merges]).toEqual([[], []]);
   });
 });
 
+describe('the checks are the ones GitHub has for that commit now', () => {
+  it.each([['tm8 last read', {}, HEAD], ['the person names', { headSha: OTHER }, OTHER]])(
+    'asks with the login of the person who merges, about the commit %s', async (_which, body, commit) => {
+      const { merge, merges, asked } = door();
+      await merge(body);
+      expect(asked).toEqual([['ghp_t', 'octo/widgets', commit]]);
+      expect(merges).toMatchObject([{ token: 'ghp_t', expectedHeadSha: commit }]);
+    });
+
+  it.each<[Verdict, string, string]>([
+    ['failing', 'ci_red', 'Checks failed on commit 5e0b3aa.'],
+    ['pending', 'ci_running', 'Checks are still running on commit 5e0b3aa.'],
+  ])('%s refuses although tm8 last read that they passed, and nothing overrides it', async (checks, reason, text) => {
+    const { merge, merges } = door({ ci_status: 'passing' }, { checks });
+    // Nor does naming the same commit another way.
+    for (const headSha of [undefined, HEAD, HEAD.slice(0, 7), HEAD.toUpperCase()]) {
+      for (const allowUnknownChecks of [undefined, true]) {
+        const err = await failure(merge({ headSha, allowUnknownChecks }));
+        expect(err.code).toBe('invariant_violation');
+        expect(err.details).toMatchObject({ reason });
+        expect(err.message).toContain(text);
+      }
+    }
+    expect(merges).toEqual([]);
+  });
+
+  it('not known, although tm8 last read that they passed: refused until the person says so in the same call', async () => {
+    const { merge, merges } = door({ ci_status: 'passing' }, { checks: null });
+    const err = await failure(merge());
+    expect(err.code).toBe('invariant_violation');
+    expect(err.details).toMatchObject({ reason: 'ci_unknown' });
+    expect(err.message).toContain('tm8 has no check results for commit 5e0b3aa.');
+    expect(merges).toEqual([]);
+
+    await merge({ allowUnknownChecks: true });
+    expect(merges).toMatchObject([{ expectedHeadSha: HEAD }]);
+  });
+
+  it.each(['failing', 'pending', null])('passed on GitHub is passed, also where tm8 last read %s', async (ci_status) => {
+    const { merge, merges } = door({ ci_status });
+    await merge();
+    expect(merges).toHaveLength(1);
+  });
+
+  it('a repository tm8 cannot read: the person\'s login can, so a commit whose checks passed needs no word about them', async () => {
+    const { merge, merges } = door({ head_sha: null, ci_status: null, mergeable_state: null, fetched_at: null });
+    await merge({ headSha: OTHER });
+    expect(merges).toMatchObject([{ expectedHeadSha: OTHER }]);
+  });
+
+  it.each([['failing', 'ci_red'], ['pending', 'ci_running']])(
+    'when GitHub gives no answer, %s checks tm8 read of that commit still stand: a word about unknown ones does not lift them',
+    async (ci_status, reason) => {
+      const { merge, merges } = door({ ci_status }, { checks: null });
+      expect((await failure(merge({ allowUnknownChecks: true }))).details).toMatchObject({ reason });
+      // They were about that commit, not about another.
+      await merge({ headSha: OTHER, allowUnknownChecks: true });
+      expect(merges).toMatchObject([{ expectedHeadSha: OTHER }]);
+    });
+});
+
 describe('the merge call and the loop closure', () => {
-  it('pins the OBSERVED head when the caller pinned none, and queues the observer refresh', async () => {
-    const calls: { expectedHeadSha?: string; token?: string }[] = [];
-    const rpcs: { name: string; args: unknown }[] = [];
-    const service = new W2TrackingWriteService(depsWith([row()], rpcs), {
-      credentials: CRED,
-      writeClient: merging({ ok: true, value: { sha: 'mergesha', merged: true, message: 'ok' } }, calls),
-    });
-    const result = await service.mergePr(ctxFor());
-    expect(result).toMatchObject({ entityId: PR_ID, repo: 'octo/widgets', number: 7, merged: true, mergeSha: 'mergesha' });
-    expect(calls[0]).toMatchObject({ expectedHeadSha: HEAD, token: 'ghp_t' });
-    expect(rpcs[0]).toMatchObject({ name: 'queue_tracking_refresh' });
-    expect((rpcs[0]!.args as unknown[])[0]).toEqual([PR_ID]);
-    // An agent's request to merge it is answered, also where tm8 cannot read the repository and will never see it merged.
-    expect(rpcs.slice(1)).toEqual([{ name: 'settle_pull_request_merge', args: [PR_ID] }]);
-  });
-
-  it('a caller-pinned sha wins over the observed head: its checks are unknown, so the person says so', async () => {
-    const calls: { expectedHeadSha?: string }[] = [];
-    const service = new W2TrackingWriteService(depsWith([row()]), {
-      credentials: CRED,
-      writeClient: merging({ ok: true, value: { sha: 's', merged: true, message: 'ok' } }, calls),
-    });
-    await service.mergePr(ctxFor({ headSha: OTHER, allowUnknownChecks: true }));
-    expect(calls[0]).toMatchObject({ expectedHeadSha: OTHER });
-  });
-
-  it('a person who says so merges with unknown checks, and still names the commit', async () => {
-    const calls: { expectedHeadSha?: string }[] = [];
-    const client = merging({ ok: true, value: { sha: 's', merged: true, message: 'ok' } }, calls);
-    const known = new W2TrackingWriteService(depsWith([row({ ci_status: null })]), { credentials: CRED, writeClient: client });
-    await known.mergePr(ctxFor({ allowUnknownChecks: true }));
-    // tm8 cannot read the repository at all: the person names the commit they saw on GitHub.
-    const unread = new W2TrackingWriteService(depsWith([row({ head_sha: null, ci_status: null, fetched_at: null })]), { credentials: CRED, writeClient: client });
-    await unread.mergePr(ctxFor({ headSha: OTHER, allowUnknownChecks: true }));
-    expect(calls.map((c) => c.expectedHeadSha)).toEqual([HEAD, OTHER]);
+  it('pins the OBSERVED head when the caller pinned none, and writes down what GitHub answered', async () => {
+    const { merge, merges, rpcs } = door();
+    expect(await merge()).toMatchObject({ entityId: PR_ID, repo: 'octo/widgets', number: 7, merged: true, mergeSha: 'mergesha' });
+    expect(merges).toMatchObject([{ expectedHeadSha: HEAD, token: 'ghp_t' }]);
+    // Also where tm8 cannot read the repository and would never see it merged; then the observer reads the rest.
+    expect(rpcs).toEqual([
+      { name: 'record_pull_request_merge', args: [PR_ID, HEAD, 'mergesha'] },
+      { name: 'queue_tracking_refresh', args: [[PR_ID], null, 'mut-1'] },
+    ]);
   });
 
   it('a short commit is the commit it abbreviates', async () => {
-    const calls: { expectedHeadSha?: string }[] = [];
-    const service = new W2TrackingWriteService(depsWith([row()]), {
-      credentials: CRED, writeClient: merging({ ok: true, value: { sha: 's', merged: true, message: 'ok' } }, calls),
-    });
-    await service.mergePr(ctxFor({ headSha: HEAD.slice(0, 9) }));
-    expect(calls[0]).toMatchObject({ expectedHeadSha: HEAD });
+    const { merge, merges } = door();
+    await merge({ headSha: HEAD.slice(0, 9) });
+    expect(merges).toMatchObject([{ expectedHeadSha: HEAD }]);
   });
 
-  it('when GitHub says the branch moved, tm8 reads the pull request again', async () => {
-    const rpcs: { name: string; args: unknown }[] = [];
-    const service = new W2TrackingWriteService(depsWith([row()], rpcs), {
-      credentials: CRED, writeClient: merging({ ok: false, reason: 'head_moved', detail: 'Head branch was modified.' }),
+  it.each(['record_pull_request_merge', 'queue_tracking_refresh'])(
+    'once GitHub merged it, a failing %s is logged and the answer stays merged', async (down) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const { merge } = door({}, { failing: [down] });
+      expect(await merge()).toMatchObject({ merged: true, mergeSha: 'mergesha' });
+      expect(String(log.mock.calls[0])).toMatch(new RegExp(`octo/widgets#7.*mergesha.*${down} is down`));
+      log.mockRestore();
     });
-    expect((await failure(service.mergePr(ctxFor({ headSha: HEAD })))).details).toMatchObject({ reason: 'head_moved' });
+
+  it('when GitHub says the branch moved, tm8 reads the pull request again', async () => {
+    const { merge, rpcs } = door({}, { merge: { ok: false, reason: 'head_moved', detail: 'Head branch was modified.' } });
+    expect((await failure(merge({ headSha: HEAD }))).details).toMatchObject({ reason: 'head_moved' });
     expect(rpcs).toEqual([{ name: 'queue_tracking_refresh', args: [[PR_ID], null, 'mut-1'] }]);
   });
 
@@ -251,13 +261,9 @@ describe('the merge call and the loop closure', () => {
     ['method_blocked', 'invariant_violation', 'forge_blocked'],
     ['head_moved', 'conflict', 'head_moved'],
   ] as const)('forge %s becomes %s', async (reason, code, detailReason) => {
-    const service = new W2TrackingWriteService(depsWith([row()]), {
-      credentials: CRED,
-      writeClient: merging({ ok: false, reason, detail: 'why' }),
-    });
-    const err = await failure(service.mergePr(ctxFor()));
+    const err = await failure(door({}, { merge: { ok: false, reason, detail: 'why' } }).merge());
     expect(err.code).toBe(code);
-    expect(err.details ?? { reason: detailReason }).toMatchObject({ reason: detailReason });
+    expect(err.details).toMatchObject({ reason: detailReason });
   });
 
   it.each([
@@ -266,11 +272,7 @@ describe('the merge call and the loop closure', () => {
     ['not_found', 'not_found'],
     ['unavailable', 'upstream_unavailable'],
   ] as const)('forge %s becomes %s', async (reason, code) => {
-    const service = new W2TrackingWriteService(depsWith([row()]), {
-      credentials: CRED,
-      writeClient: merging({ ok: false, reason, detail: 'why' }),
-    });
-    expect((await failure(service.mergePr(ctxFor()))).code).toBe(code);
+    expect((await failure(door({}, { merge: { ok: false, reason, detail: 'why' } }).merge())).code).toBe(code);
   });
 });
 
@@ -310,10 +312,17 @@ describe('only a person merges', () => {
     }
   });
 
-  it('asks about the commit the agent named, which tm8 may not have read yet', async () => {
+  it('a commit tm8 has not read yet: the agent hears which one its person is asked about, and that this follows', async () => {
     const { answer, rpcs } = merge([row()], AGENT, { headSha: OTHER });
-    expect((await failure(answer)).message).toContain('octo/widgets#7 at commit c19d7f2');
+    const { message } = await failure(answer);
+    expect(message).toContain('octo/widgets#7 at commit 5e0b3aa');
+    expect(message).toContain('tm8 has not read commit c19d7f2 yet');
     expect(rpcs[0]!.args).toEqual([PR_ID, OTHER, 'session-1']);
+
+    // Where tm8 has read no commit at all, the one the agent names is the one.
+    const unread = await failure(merge([row({ head_sha: null, ci_status: null, fetched_at: null })], AGENT, { headSha: OTHER }).answer);
+    expect(unread.message).toContain('octo/widgets#7 at commit c19d7f2');
+    expect(unread.message).not.toContain('has not read');
   });
 
   it.each([
@@ -331,8 +340,8 @@ describe('only a person merges', () => {
   });
 
   it.each(['browser', 'cli'])('a %s session is a person: it reaches the merge itself', async (authKind) => {
-    const { answer, rpcs } = merge([row({ ci_status: 'pending' })], { kind: 'bearer', identityId: 'id_owner', authKind });
-    expect((await failure(answer)).details).toMatchObject({ reason: 'ci_running' });
+    const { answer, rpcs } = merge([row({ state: 'draft' })], { kind: 'bearer', identityId: 'id_owner', authKind });
+    expect((await failure(answer)).details).toMatchObject({ reason: 'not_open' });
     expect(rpcs).toEqual([]);
   });
 });

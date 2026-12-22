@@ -309,15 +309,12 @@ async function watchOne(
     return OK;
   }
 
-  // The sha the watch list carried. Kept because `target.headSha` is updated
-  // below when the pull request read reports a push, and the ETag batched here
-  // was keyed on the OLD one.
-  const listedSha = target.headSha;
   const prKey = `gh:pr:${target.repo}#${String(target.number)}`;
+  const key = checksKey(target.repo, target.number);
   const etags = await options.db.rpc<Record<string, string>>(
     claims,
     'public.provider_etag_lookup',
-    [target.spaceId, [prKey, checksKey(target, listedSha)]],
+    [target.spaceId, [prKey, key]],
   );
 
   // ---- 1. The pull request itself.
@@ -354,9 +351,8 @@ async function watchOne(
       pr.value.title,
       pr.value.state,
       pr.value.headSha,
-      // ci_status is NOT written here: the check-run rollup below is the only
-      // honest source for it, and writing a guess first would flap the column
-      // (and 082's completion gate with it) twice per tick.
+      // ci_status is NOT written here: the door that stores the check runs
+      // below writes it, for the commit they are about (474).
       null,
       pr.value.headRef,
       pr.value.baseRef,
@@ -378,23 +374,9 @@ async function watchOne(
   target.headSha = headSha;
 
   // ---- 2. CI checks for the head commit.
-  //
-  // The ETag is looked up AFTER the pull request read, because the read is what
-  // tells us the sha. Looking it up in the batch above — keyed on the sha the
-  // watch list carried — misses on the exact tick a push landed, which is the
-  // one tick where the checks matter most, and turns that fetch unconditional.
-  // One extra cheap round trip buys a conditional request on every tick.
   let newlyFailing: CheckRunFacts[] = [];
   if (headSha !== null) {
-    const key = checksKey(target, headSha);
-    const checkEtags = headSha === listedSha
-      ? etags
-      : await options.db.rpc<Record<string, string>>(
-          claims,
-          'public.provider_etag_lookup',
-          [target.spaceId, [key]],
-        );
-    const runs = await client.checkRuns(target.repo, headSha, signal, checkEtags[key] ?? null);
+    const runs = await client.checkRuns(target.repo, headSha, signal, etags[key] ?? null);
     if (!runs.ok) {
       if (runs.reason === 'rate_limited') return limited(runs.retryAtMs);
       detail.problems.push(`${target.repo}#${String(target.number)} checks: ${runs.reason}: ${runs.detail}`);
@@ -402,7 +384,7 @@ async function watchOne(
       detail.notModified += 1;
       await options.db.rpc(claims, 'public.provider_etag_record', [target.spaceId, key, null, true]);
     } else {
-      const applied = await options.db.rpc<{ newlyFailing?: unknown; ciStatus?: string | null }>(
+      const applied = await options.db.rpc<{ newlyFailing?: unknown }>(
         claims,
         'public.apply_pr_check_facts',
         [target.prEntityId, headSha, JSON.stringify(runs.value)],
@@ -413,13 +395,6 @@ async function watchOne(
         runs.etag,
         false,
       ]);
-      // The rollup comes back from the same door that stored the rows, so the
-      // column and the facts behind it cannot disagree.
-      if (applied.ciStatus !== null && applied.ciStatus !== undefined) {
-        await options.db.rpc(claims, 'public.apply_pull_request_facts', [
-          target.prEntityId, null, null, null, applied.ciStatus, null, null, null,
-        ]);
-      }
       newlyFailing = normalizeChecks(applied.newlyFailing);
     }
   }
@@ -576,8 +551,15 @@ async function drainPendingNudges(
   for (const problem of delivery.failed) detail.problems.push(problem);
 }
 
-function checksKey(target: { repo: string }, sha: string | null): string {
-  return `gh:checks:${target.repo}@${sha ?? 'unknown'}`;
+/**
+ * The validator of the check rows STORED of a pull request, so whoever stores
+ * them records it. By pull request and not by commit: only its last commit's
+ * rows are kept, and a validator by commit answered 304 for rows that were gone
+ * (the branch went back) or another pull request's (two at one commit). GitHub
+ * makes a validator of the body, so after a push this one does not match.
+ */
+export function checksKey(repo: string, number: number): string {
+  return `gh:checks:${repo}#${String(number)}`;
 }
 
 function toThreadFact(thread: ReviewThreadFacts): Record<string, unknown> {

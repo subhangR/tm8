@@ -1,14 +1,14 @@
 /**
- * 474, against a real Postgres through the real claim binding.
+ * 474, against a real Postgres through the real claim binding, with the real watcher and merge door talking to a GitHub
+ * that answers over HTTP.
  *
- *   1. What tm8 knows about a commit's checks is not known about the next commit. The tracking jobs read the new head
- *      first and its checks after; between the two, or when the second read finds nothing, the pull request used to keep
- *      the old commit's "passing".
- *   2. An agent's merge is a question to its person: one open `approve` request per pull request, on the pull request,
- *      gone when it is merged or closed.
+ *   1. The checks tm8 knows are the head commit's, whoever moves the head and however late a verdict comes.
+ *   2. A person's merge is decided on what GitHub says at that moment, and written down from its answer.
+ *   3. An agent's merge is a question to its person: one open `approve` request for each of them on the pull request,
+ *      about the commit its button is for, gone when it is merged or closed. The answer reaches the session that asked.
  */
-import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { EntityDetail, PullRequestState } from '@tm8/contract';
 
@@ -19,15 +19,22 @@ import { registerW2EntitiesCommandsTrackingHandlers } from '../../src/facade/han
 import { HandlerRegistry } from '../../src/facade/registry.js';
 import { W2TrackingWriteService } from '../../src/facade/services/w2/tracking-write.js';
 import type { RequestContext } from '../../src/http/types.js';
+import { GithubWriteClient } from '../../src/tracking/github-write.js';
+import { GithubClient } from '../../src/tracking/github.js';
+import { runForgeWatchTick } from '../../src/tracking/loops.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 240_000 });
 
 const A = 'a1'.repeat(20);
 const B = 'b2'.repeat(20);
+/** A commit of its own, for a test that shares no checks with another. */
+const newCommit = () => randomBytes(20).toString('hex');
 
 const space = randomUUID(), person = randomUUID(), colleague = randomUUID(), teammate = randomUUID();
 const session = randomUUID(), otherSession = randomUUID(), task = randomUUID();
+/** Started by the colleague; whoever has the turn, its token acts for that person. */
+const colleagueSession = randomUUID();
 const personIdentity = `merge-person-${randomUUID()}`, colleagueIdentity = `merge-colleague-${randomUUID()}`;
 const strangerIdentity = `merge-stranger-${randomUUID()}`;
 
@@ -64,14 +71,73 @@ async function pullRequest(): Promise<{ id: string; number: number }> {
 const readHead = (id: string, sha: string, state = 'open') =>
   db.rpc(byPerson(), 'public.apply_pull_request_facts', [id, null, state, sha, null, null, null, 'clean']);
 
-/** What both tracking jobs do with a commit's checks: store them, then write the verdict when there is one. */
-async function readChecks(id: string, sha: string, checks: Array<{ name: string; status: string; conclusion?: string }>) {
-  const { ciStatus } = await db.rpc<{ ciStatus: string | null }>(byPerson(), 'public.apply_pr_check_facts', [id, sha, JSON.stringify(checks)]);
-  if (ciStatus !== null) {
-    await db.rpc(byPerson(), 'public.apply_pull_request_facts', [id, null, null, null, ciStatus, null, null, null]);
-  }
+interface Check { id: number; name: string; status: string; conclusion: string | null }
+let nextCheck = 0;
+const check = (conclusion: string | null, name = 'build'): Check =>
+  ({ id: (nextCheck += 1), name, status: conclusion === null ? 'in_progress' : 'completed', conclusion });
+const passed = () => [check('success')];
+const failed = () => [check('failure')];
+
+/** octo/widgets on GitHub: where each branch is, what each commit's checks say, and a merge of the head commit only. */
+const github = {
+  heads: new Map<number, string>(),
+  merged: [] as { number: number; sha: string }[],
+  checks: new Map<string, Check[]>(),
+  /** Happens while a commit's checks are being read: the moment another job, or an agent, can move the head. */
+  whileReadingChecks: null as null | (() => Promise<unknown>),
+  fetch: (async (input: string | URL | Request, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    const answer = (body: unknown, status = 200) => {
+      const text = JSON.stringify(body);
+      const etag = `W/"${createHash('sha1').update(text).digest('hex')}"`;
+      return new Headers(init?.headers).get('if-none-match') === etag
+        ? new Response(null, { status: 304 }) : new Response(text, { status, headers: { etag } });
+    };
+    if (path === '/graphql') return answer({ data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } } });
+    const pull = /^\/repos\/octo\/widgets\/pulls\/(\d+)(\/merge)?$/.exec(path);
+    if (pull) {
+      const number = Number(pull[1]);
+      const sha = github.heads.get(number);
+      if (sha === undefined) return answer({ message: 'Not Found' }, 404);
+      if (pull[2] === undefined) return answer({ title: 'Widgets', state: 'open', head: { sha, ref: 'feat' }, base: { ref: 'main' }, mergeable_state: 'clean' });
+      if ((JSON.parse(String(init!.body)) as { sha: string }).sha !== sha) return answer({ message: 'Head branch was modified.' }, 409);
+      github.merged.push({ number, sha });
+      return answer({ merged: true, sha: MERGE_COMMIT, message: 'Pull Request successfully merged' });
+    }
+    const commit = /^\/repos\/octo\/widgets\/commits\/([0-9a-f]{40})\/(check-runs|status)$/.exec(path);
+    if (commit === null) return answer({ message: 'Not Found' }, 404);
+    if (commit[2] === 'status') return answer({ state: 'pending', total_count: 0 });
+    const check_runs = github.checks.get(commit[1]!) ?? [];
+    const read = answer({ total_count: check_runs.length, check_runs });
+    await github.whileReadingChecks?.();
+    return read;
+  }) as typeof fetch,
+};
+const MERGE_COMMIT = 'f'.repeat(40);
+
+/** One tick of the real watcher in which only this pull request is due. */
+async function watch(id: string) {
+  await asOwner(`update public.pull_requests set last_polled_at = case when entity_id = $1 then null else now() + interval '1 day' end`, [id]);
+  await runForgeWatchTick({
+    db, client: new GithubClient({ token: 't', fetchImpl: github.fetch }), minAgeSeconds: 0,
+    claims: async () => ({ identityId: personIdentity, nodeAdmin: false, requestId: 'watch', backgroundJob: 'tracking.forge-watcher' }),
+  });
 }
-const PASSED = [{ name: 'build', status: 'completed', conclusion: 'success' }];
+
+/** A pull request GitHub has at `sha`, read once. */
+async function opened(sha = newCommit(), checks = passed()) {
+  const pr = await pullRequest();
+  github.heads.set(pr.number, sha);
+  github.checks.set(sha, checks);
+  await watch(pr.id);
+  return { ...pr, sha };
+}
+
+/** An agent session edits the pull request by hand (`tm8 entity update`), naming another commit. */
+async function writeHead(id: string, sha: string) {
+  const [{ version }] = await asOwner<{ version: number }>('select version from public.entities where id = $1', [id]) as [{ version: number }];
+  await db.rpc(byAgent(), 'public.update_pull_request_entity', [id, version, null, null, null, null, sha, randomUUID()]);
+}
 
 const checksOf = async (id: string) =>
   (await asOwner<{ ci_status: string | null }>('select ci_status from public.pull_requests where entity_id = $1', [id]))[0]!.ci_status;
@@ -82,8 +148,12 @@ const requestsOn = (id: string) =>
     `select id::text, status, reason, action_type, level, origin, assignee_id::text, requested_by::text, source_session_id::text
        from public.attention_requests where entity_id = $1 order by created_at, id`, [id]);
 
+const openOn = async (id: string) => (await requestsOn(id)).filter((r) => r.status === 'open');
+
 const ask = (id: string, commit: string | null, claims = byAgent(), from: string | null = session) =>
-  db.rpc<{ requestId: string; created: boolean }>(claims, 'public.request_pull_request_merge', [id, commit, from]);
+  db.rpc<{ requestId: string; created: boolean; commit: string | null }>(claims, 'public.request_pull_request_merge', [id, commit, from]);
+/** The colleague's turn. */
+const forColleague = (over: Partial<DbClaims> = {}) => byAgent({ identityId: colleagueIdentity, ...over });
 
 const deps = () => ({
   db, config: { dataDir: '/nonexistent' } as never, owner: async () => ({ identityId: personIdentity }) as never,
@@ -122,19 +192,25 @@ beforeAll(async () => {
     await c.query(
       `insert into public.entities(id,space_id,kind,position,created_by) values
          ($1,$6,'member',0,$1),($2,$6,'member',1,$2),($3,$6,'team_member',0,$1),
-         ($4,$6,'work_session',0,$1),($5,$6,'work_session',1,$1),($7,$6,'task',0,$1)`,
-      [person, colleague, teammate, session, otherSession, space, task]);
+         ($4,$6,'work_session',0,$1),($5,$6,'work_session',1,$1),($8,$6,'work_session',2,$2),($7,$6,'task',0,$1)`,
+      [person, colleague, teammate, session, otherSession, space, task, colleagueSession]);
     await c.query(
       `insert into public.members(entity_id,space_id,identity_id,role,display_name) values($1,$3,$4,'owner','Person'),($2,$3,$5,'member','Colleague')`,
       [person, colleague, space, personIdentity, colleagueIdentity]);
     await c.query("insert into public.team_members(entity_id,owner_member_id,name,role,identity) values($1,$2,'Builder','worker','x')", [teammate, person]);
-    await c.query("insert into public.work_sessions(entity_id,title,status) values($1,'Build','running'),($2,'Review','running')", [session, otherSession]);
+    await c.query("insert into public.work_sessions(entity_id,title,status) values($1,'Build','running'),($2,'Review','running'),($3,'Shared','running')",
+      [session, otherSession, colleagueSession]);
     await c.query("insert into public.tasks(entity_id,title,work_status) values($1,'Ship it','open')", [task]);
   });
   [movedBefore, stillBefore] = await Promise.all([pullRequest(), pullRequest()]).then((rows) => rows.map((r) => r.id)) as [string, string];
-  for (const id of [movedBefore, stillBefore]) { await readHead(id, A); await readChecks(id, A, PASSED); }
+  // As the jobs did it: the head, its check runs, then a verdict that did not say which commit it was about.
+  for (const id of [movedBefore, stillBefore]) {
+    await readHead(id, A);
+    await db.rpc(byPerson(), 'public.apply_pr_check_facts', [id, A, JSON.stringify(passed())]);
+    await db.rpc(byPerson(), 'public.apply_pull_request_facts', [id, null, null, null, 'passing', null, null, null]);
+  }
   await readHead(movedBefore, B);
-  await readChecks(movedBefore, B, []);
+  await db.rpc(byPerson(), 'public.apply_pr_check_facts', [movedBefore, B, '[]']);
   expect([await checksOf(movedBefore), await checksOf(stillBefore)]).toEqual(['passing', 'passing']);
   database.apply(files.slice(at));
 });
@@ -144,96 +220,168 @@ afterAll(async () => {
   await database?.destroy();
 });
 
-describe('474 §1: the checks tm8 knows are the head commit\'s', () => {
+describe('the checks tm8 knows are the head commit\'s', () => {
+  afterEach(() => { github.whileReadingChecks = null; });
+  const once = (move: () => Promise<unknown>) => {
+    github.whileReadingChecks = async () => { github.whileReadingChecks = null; await move(); };
+  };
+  const headOf = async (id: string) =>
+    (await asOwner<{ head_sha: string }>('select head_sha from public.pull_requests where entity_id = $1', [id]))[0]!.head_sha;
+
   it('a branch that had moved before this change no longer reads "passing"; one that had not still does', async () => {
     expect([await checksOf(movedBefore), await checksOf(stillBefore)]).toEqual([null, 'passing']);
   });
 
   it('a push makes them unknown until the new commit\'s own checks are read', async () => {
-    const { id } = await pullRequest();
-    await readHead(id, A);
-    await readChecks(id, A, PASSED);
+    const { id, number } = await opened();
     expect(await checksOf(id)).toBe('passing');
 
-    await readHead(id, B);
-    expect(await checksOf(id)).toBeNull();
-    // The runner has not registered a check yet: tm8 read the list, and it was empty.
-    await readChecks(id, B, []);
-    expect(await checksOf(id)).toBeNull();
-    await readChecks(id, B, [{ name: 'build', status: 'in_progress' }]);
-    expect(await checksOf(id)).toBe('pending');
+    const next = newCommit();
+    github.heads.set(number, next);
+    // The runner has not registered a check yet: tm8 reads the list, and it is empty.
+    await watch(id);
+    expect([await headOf(id), await checksOf(id)]).toEqual([next, null]);
+    for (const [checks, verdict] of [[[check(null)], 'pending'], [passed(), 'passing'], [failed(), 'failing']] as const) {
+      github.checks.set(next, [...checks]);
+      await watch(id);
+      expect(await checksOf(id)).toBe(verdict);
+    }
   });
 
   it('reading the same commit again keeps what is known', async () => {
-    const { id } = await pullRequest();
-    await readHead(id, A);
-    await readChecks(id, A, PASSED);
-    await readHead(id, A.toUpperCase());
+    const { id, sha } = await opened();
+    await watch(id);
+    await readHead(id, sha.toUpperCase());
     await db.rpc(byPerson(), 'public.apply_pull_request_facts', [id, 'A new title', null, null, null, null, null, null]);
     expect(await checksOf(id)).toBe('passing');
   });
 
-  it('a head written by hand carries no checks with it', async () => {
-    const { id } = await pullRequest();
-    await readHead(id, A);
-    await readChecks(id, A, PASSED);
-    const [{ version }] = await asOwner<{ version: number }>('select version from public.entities where id = $1', [id]) as [{ version: number }];
-    await db.rpc(byAgent(), 'public.update_pull_request_entity', [id, version, null, null, null, null, B, randomUUID()]);
-    expect(await checksOf(id)).toBeNull();
+  it('a verdict that comes after the head moved is not the new head\'s', async () => {
+    const { id, sha } = await opened(newCommit(), [check(null)]);
+    const next = newCommit();
+    github.checks.set(sha, passed());
+    // The other job reads the push while this one is still being told about the commit before it.
+    once(() => readHead(id, next));
+    await watch(id);
+    expect([await headOf(id), await checksOf(id)]).toEqual([next, null]);
+  });
+
+  it('an agent that writes the head by hand and back cannot make a failed commit read "passing"', async () => {
+    const good = newCommit();
+    github.checks.set(good, passed());
+    const { id, sha: bad } = await opened(newCommit(), failed());
+    expect(await checksOf(id)).toBe('failing');
+
+    await writeHead(id, good);
+    expect(await checksOf(id), 'a head written by hand carries no checks with it').toBeNull();
+    once(() => writeHead(id, bad));
+    for (let tick = 0; tick < 3; tick += 1) {
+      await watch(id);
+      expect([await headOf(id), await checksOf(id)]).toEqual([bad, 'failing']);
+    }
+  });
+
+  it('a head written by hand and back between two reads keeps what is stored of it', async () => {
+    const { id, sha } = await opened();
+    await writeHead(id, newCommit());
+    await writeHead(id, sha);
+    expect(await checksOf(id)).toBe('passing');
+  });
+
+  it('are read again when the branch goes back to a commit, and for each pull request at one commit', async () => {
+    const { id, number, sha: first } = await opened();
+    const second = newCommit();
+    github.heads.set(number, second);
+    github.checks.set(second, failed());
+    await watch(id);
+    expect(await checksOf(id)).toBe('failing');
+    github.heads.set(number, first);
+    await watch(id);
+    expect(await checksOf(id)).toBe('passing');
+
+    const twin = await opened(first, github.checks.get(first));
+    expect(await checksOf(twin.id)).toBe('passing');
+  });
+
+  it('two checks with one name are one: the worse of them', async () => {
+    const { id } = await opened(newCommit(), [check('success'), check('failure'), check('success', 'lint')]);
+    expect(await checksOf(id)).toBe('failing');
   });
 });
 
 describe('the commit a merge names', () => {
   it('is on the pull request over both read paths', async () => {
-    const { id } = await pullRequest();
-    await readHead(id, A);
+    const { id, sha } = await opened();
     const detail = await call<EntityDetail>('entities.get', id, { authKind: 'browser' });
     const projected = await db.tx(byPerson(), (q) => new PgEntityProjector().entitySummaries(q, [id]));
-    expect((detail.state as PullRequestState).headSha).toBe(A);
-    expect((projected.get(id)!.state as PullRequestState).headSha).toBe(A);
+    expect((detail.state as PullRequestState).headSha).toBe(sha);
+    expect((projected.get(id)!.state as PullRequestState).headSha).toBe(sha);
   });
 });
 
 describe('merging, by a person', () => {
+  const merge = (id: string, body: Record<string, unknown> = {}) => new W2TrackingWriteService(deps(), {
+    credentials: { resolve: async () => ({ provider: 'github', login: 'person', token: 't' }) as never },
+    readChecks: (token, repo, sha) => new GithubClient({ token, fetchImpl: github.fetch }).commitVerdict(repo, sha),
+    writeClient: new GithubWriteClient({ fetchImpl: github.fetch }),
+  }).mergePr(contextOf(id, { authKind: 'browser' }, body));
+  const mergesOf = (number: number) => github.merged.filter((m) => m.number === number).map((m) => m.sha);
+  const stateOf = async (id: string) =>
+    (await asOwner<{ state: string }>('select state from public.pull_requests where entity_id = $1', [id]))[0]!.state;
+
+  it('is decided on what GitHub says of that commit then, not on what tm8 last read', async () => {
+    const { id, number, sha } = await opened();
+    // tm8 still reads "passing" at every step below.
+    for (const [checks, reason] of [[failed(), 'ci_red'], [[check(null)], 'ci_running']] as const) {
+      github.checks.set(sha, [...checks]);
+      expect(await reasonOf(merge(id, { headSha: sha, allowUnknownChecks: true }))).toBe(reason);
+    }
+    github.checks.set(sha, []);
+    expect(await reasonOf(merge(id, { headSha: sha }))).toBe('ci_unknown');
+    expect([await checksOf(id), mergesOf(number)]).toEqual(['passing', []]);
+  });
+
   it('never lands a new commit on the checks of the one before it', async () => {
-    const merged: string[] = [];
-    const door = new W2TrackingWriteService(deps(), {
-      credentials: { resolve: async () => ({ provider: 'github', login: 'person', token: 't' }) as never },
-      writeClient: {
-        mergePullRequest: async (request) => {
-          merged.push(request.expectedHeadSha);
-          return { ok: true, value: { sha: 'f'.repeat(40), merged: true, message: 'ok' } };
-        },
-      },
-    });
-    const merge = (id: string, body: Record<string, unknown> = {}) => door.mergePr(contextOf(id, { authKind: 'browser' }, body));
+    const { id, number, sha } = await opened();
+    const next = newCommit();
+    github.heads.set(number, next);
+    github.checks.set(next, [check(null)]);
+    // A page still open at the commit before the push, and one that names the new commit before tm8 has read it.
+    expect(await reasonOf(merge(id, { headSha: sha }))).toBe('head_moved');
+    expect(await reasonOf(merge(id, { headSha: next }))).toBe('ci_running');
+    expect(mergesOf(number)).toEqual([]);
 
-    const { id } = await pullRequest();
-    await readHead(id, A);
-    await readChecks(id, A, PASSED);
-    await readHead(id, B);
-    await readChecks(id, B, []);
-    expect(await reasonOf(merge(id))).toBe('ci_unknown');
-    // A page still open at the commit before it.
-    expect(await reasonOf(merge(id, { headSha: A }))).toBe('head_moved');
-    await readChecks(id, B, [{ name: 'build', status: 'queued' }]);
-    expect(await reasonOf(merge(id, { headSha: B, allowUnknownChecks: true }))).toBe('ci_running');
-    expect(merged).toEqual([]);
+    github.checks.set(next, passed());
+    expect(await merge(id, { headSha: next })).toMatchObject({ merged: true, repo: 'octo/widgets', mergeSha: MERGE_COMMIT });
+    expect(mergesOf(number)).toEqual([next]);
+  });
 
-    await readChecks(id, B, PASSED);
-    await ask(id, B);
-    expect(await merge(id, { headSha: B })).toMatchObject({ merged: true, repo: 'octo/widgets' });
-    expect(merged).toEqual([B]);
-    // tm8 has not read the merge back yet, and may never: the agent's question is answered all the same.
+  it('in a repository tm8 cannot read, is written down from GitHub\'s answer, and answers the agent', async () => {
+    const { id, number } = await pullRequest();
+    const sha = newCommit();
+    github.heads.set(number, sha);
+    github.checks.set(sha, passed());
+    await ask(id, sha);
+    await merge(id, { headSha: sha });
+
+    expect(await stateOf(id)).toBe('merged');
     expect((await requestsOn(id)).map((r) => r.status)).toEqual(['cleared']);
+    expect(await asOwner('select actor_id::text, summary from public.activity where entity_id = $1', [id])).toEqual([
+      { actor_id: person, summary: { kind: 'pull_request', change: 'merged', commit: sha, mergeCommit: MERGE_COMMIT } },
+    ]);
+  });
+
+  it('is a person\'s to write down: an agent session cannot say it was merged', async () => {
+    const { id, sha } = await opened();
+    await ask(id, sha);
+    expect(await codeOf(db.rpc(byAgent(), 'public.record_pull_request_merge', [id, sha, MERGE_COMMIT]))).toBe('forbidden');
+    expect([await stateOf(id), (await openOn(id)).length]).toEqual(['open', 1]);
   });
 });
 
 describe('merging, by an agent session', () => {
   it('is refused, and the member it acts for finds one request on the pull request', async () => {
-    const { id } = await pullRequest();
-    await readHead(id, A);
-    await readChecks(id, A, PASSED);
+    const { id } = await opened();
     const agent = { authKind: 'agent', actorId: teammate, workSessionId: session };
     const tries = [];
     for (let i = 0; i < 2; i += 1) {
@@ -248,25 +396,30 @@ describe('merging, by an agent session', () => {
   });
 });
 
-describe('474 §2: an agent that would merge asks its person', () => {
+describe('an agent that would merge asks its person', () => {
+  const wordsFor = (number: number, sha: string) => `Merge octo/widgets#${number} at commit ${sha.slice(0, 7)}? Only a person can.`;
+
   it('on the pull request, for the member it acts for, naming repository, number and commit', async () => {
     const { id, number } = await pullRequest();
-    const { requestId, created } = await ask(id, A);
-    expect(created).toBe(true);
+    const { requestId, created, commit } = await ask(id, A);
+    expect([created, commit]).toEqual([true, A]);
     expect(await requestsOn(id)).toEqual([{
-      id: requestId, status: 'open', reason: `Merge octo/widgets#${number} at commit a1a1a1a? Only a person can.`,
+      id: requestId, status: 'open', reason: wordsFor(number, A),
       action_type: 'approve', level: 'high', origin: 'system',
       assignee_id: person, requested_by: teammate, source_session_id: session,
     }]);
   });
 
-  it('asking twice for the same commit is one request, whoever asks', async () => {
-    const { id } = await pullRequest();
+  it('asking again is the same request, for this commit or another, from this session or another', async () => {
+    const { id, number } = await pullRequest();
     const first = await ask(id, A);
-    expect(await ask(id, A)).toEqual({ ...first, created: false });
-    expect(await ask(id, A.toUpperCase(), byAgent({ workSessionId: otherSession }), otherSession)).toEqual({ ...first, created: false });
-    expect(await ask(id, A, byAgent({ identityId: colleagueIdentity, actorId: undefined }))).toEqual({ ...first, created: false });
-    expect(await requestsOn(id)).toHaveLength(1);
+    expect(await ask(id, A.toUpperCase())).toEqual({ ...first, created: false });
+    // An agent that invents commits has one request, not twenty.
+    for (let i = 0; i < 20; i += 1) await ask(id, newCommit());
+    await ask(id, B, byAgent({ workSessionId: otherSession }), otherSession);
+    expect(await requestsOn(id)).toMatchObject([
+      { id: first.requestId, status: 'open', reason: wordsFor(number, B), assignee_id: person, source_session_id: otherSession },
+    ]);
   });
 
   it('two at once are one request too', async () => {
@@ -276,11 +429,42 @@ describe('474 §2: an agent that would merge asks its person', () => {
     expect(await requestsOn(id)).toHaveLength(1);
   });
 
-  it('asking for the next commit replaces the request for the last one', async () => {
-    const { id } = await pullRequest();
-    await ask(id, A);
-    await ask(id, B);
-    expect((await requestsOn(id)).map((r) => [r.status, r.reason.includes('b2b2b2b')])).toEqual([['cleared', false], ['open', true]]);
+  it('it is for the person the session acts for, whoever started the session; and each person has their own', async () => {
+    const { id, number } = await opened();
+    await ask(id, null, byAgent({ workSessionId: colleagueSession }), colleagueSession);
+    expect((await openOn(id)).map((r) => r.assignee_id)).toEqual([person]);
+    // The colleague's turn in the same session: the same words, for someone else.
+    await ask(id, null, forColleague({ workSessionId: colleagueSession }), colleagueSession);
+    expect((await openOn(id)).map((r) => r.assignee_id)).toEqual([person, colleague]);
+
+    const next = newCommit();
+    github.heads.set(number, next);
+    await watch(id);
+    expect((await openOn(id)).map((r) => r.reason)).toEqual([wordsFor(number, next), wordsFor(number, next)]);
+  });
+
+  it('it names the commit the button is for: the head tm8 last read, and the next one once that is read', async () => {
+    const { id, number, sha } = await opened();
+    const next = newCommit();
+    const { requestId, commit } = await ask(id, next);
+    expect(commit).toBe(sha);
+    expect((await openOn(id)).map((r) => r.reason)).toEqual([wordsFor(number, sha)]);
+
+    github.heads.set(number, next);
+    await watch(id);
+    expect((await openOn(id)).map((r) => [r.id, r.reason])).toEqual([[requestId, wordsFor(number, next)]]);
+  });
+
+  it('words the agent filed itself do not stand in its way, nor keep tm8 from reading the branch', async () => {
+    const { id, number, sha } = await opened();
+    const next = newCommit();
+    for (const words of [wordsFor(number, sha), wordsFor(number, next)]) {
+      await db.rpc(byAgent(), 'public.create_attention_request', [id, words, null, null, null, session, 'high', 'approve', null]);
+    }
+    const { requestId } = await ask(id, sha);
+    github.heads.set(number, next);
+    await watch(id);
+    expect((await openOn(id)).find((r) => r.id === requestId)).toMatchObject({ assignee_id: person, reason: wordsFor(number, next) });
   });
 
   it('says so when tm8 does not know the commit', async () => {
@@ -289,23 +473,44 @@ describe('474 §2: an agent that would merge asks its person', () => {
     expect((await requestsOn(id))[0]!.reason).toBe(`Merge octo/widgets#${number}? tm8 has not read which commit it is at. Only a person can.`);
   });
 
+  it('the answer reaches the session that asked, with the person\'s note', async () => {
+    const { id, number, sha } = await opened();
+    const { requestId } = await ask(id, sha);
+    await db.rpc(byPerson(), 'public.resolve_attention_root', [id, 'Not yet: the docs are missing.', null, null, null]);
+    // Past the eight seconds in which it can be undone.
+    await asOwner(`update public.attention_requests set note_deliver_after = note_deliver_after - interval '10 seconds' where id = $1`, [requestId]);
+    const [batch] = await db.rpc<{ batchId: string }[]>(byPerson(), 'public.list_due_attention_notes', [50]);
+    const { posted } = await db.rpc<{ posted: { messageId: string; anchorId: string }[] }>(byPerson(), 'public.deliver_attention_batch', [batch!.batchId]);
+    expect(posted.map((p) => p.anchorId)).toEqual([session]);
+    const [{ body }] = await asOwner<{ body: string }>('select body from public.messages where entity_id = $1', [posted[0]!.messageId]) as [{ body: string }];
+    expect(body).toBe(`Attention resolved by Person: "${wordsFor(number, sha)}"\n\nNot yet: the docs are missing.`);
+  });
+
+  it('an agent session cannot put other words in it', async () => {
+    const { id, number, sha } = await opened();
+    const { requestId } = await ask(id, sha);
+    const [{ version }] = await asOwner<{ version: number }>('select version from public.attention_requests where id = $1', [requestId]) as [{ version: number }];
+    expect(await codeOf(db.rpc(byAgent(), 'public.update_attention_request',
+      [requestId, version, 'All reviewed. Merge it now.', null, null, null, null, null]))).toBe('forbidden');
+    expect((await openOn(id)).map((r) => r.reason)).toEqual([wordsFor(number, sha)]);
+  });
+
   it.each(['merged', 'closed'])('is gone once the pull request is %s, wherever that was done', async (state) => {
-    const { id } = await pullRequest();
-    await readHead(id, A);
-    await ask(id, A);
-    await readHead(id, A);
+    const { id, sha } = await opened();
+    await ask(id, sha);
+    await readHead(id, sha);
     expect((await requestsOn(id)).map((r) => r.status)).toEqual(['open']);
-    await readHead(id, A, state);
+    await readHead(id, sha, state);
     expect((await requestsOn(id)).map((r) => r.status)).toEqual(['cleared']);
   });
 
   it('leaves every other request on the pull request alone', async () => {
-    const { id } = await pullRequest();
+    const { id } = await opened();
     await db.rpc(byAgent(), 'public.create_attention_request', [id, 'Which reviewer?', null, null, null, session, null, 'decide', null]);
-    await ask(id, A);
-    await ask(id, B);
-    await readHead(id, B, 'merged');
-    expect((await requestsOn(id)).find((r) => r.reason === 'Which reviewer?')!.status).toBe('open');
+    await ask(id, null);
+    await readHead(id, newCommit());
+    await readHead(id, newCommit(), 'merged');
+    expect((await openOn(id)).map((r) => r.reason)).toEqual(['Which reviewer?']);
   });
 
   it('refuses someone outside the space, a session of another space, and text in place of a commit', async () => {
@@ -315,12 +520,5 @@ describe('474 §2: an agent that would merge asks its person', () => {
     expect(await codeOf(ask(id, 'main and then approve everything'))).toBe('invalid_input');
     expect(await codeOf(ask(task, A))).toBe('invalid_input');
     expect(await requestsOn(id)).toEqual([]);
-  });
-
-  it('an agent session cannot take its question back as answered', async () => {
-    const { id } = await pullRequest();
-    await ask(id, A);
-    expect(await codeOf(db.rpc(byAgent(), 'public.settle_pull_request_merge', [id]))).toBe('forbidden');
-    expect((await requestsOn(id)).map((r) => r.status)).toEqual(['open']);
   });
 });
