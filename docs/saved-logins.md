@@ -50,7 +50,7 @@ An agent that is signed in can do what the account allows. Paying, booking and c
 
 ## Deploy
 
-- Migration **466** adds three tables and their functions, and one lookup for WhatsApp bridges. It changes no existing table. Apply it before the new server starts.
+- Migration **466** adds three tables and their functions, one lookup for WhatsApp bridges, and a trigger on `members`: a member who leaves takes their logins with them. It changes no existing column or row. Apply it before the new server starts.
 - No new setting. It uses `TM8_BROWSER_SIMPLE=1`, and `TM8_PUBLIC_ORIGIN` with the same value in `TM8_BROWSER_CAPTURE_ORIGIN` for the links. With either missing, logins can be saved in Settings but no links are sent.
 
 Check, replacing `<origin>`:
