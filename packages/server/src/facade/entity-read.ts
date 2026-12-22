@@ -68,7 +68,7 @@ import type {
 } from '@tm8/contract';
 import { checkGraphCoherence, DEFAULT_FORM_SETTINGS, plainExcerpt, type FormQuestionRow, type FormSectionRow, type FormSettings, type FormStatus } from '@tm8/contract';
 import { SessionTranscriptContextSchema, StoryStateSchema, TaskProgressSchema, type SessionTranscriptContext, type TaskProgress } from '@tm8/contract';
-import { CraftStateSchema, type CraftPage } from '@tm8/contract';
+import { CraftStateSchema, type CraftPage, type CraftPageRole } from '@tm8/contract';
 import type { Querier } from '../db/types.js';
 import { projectInteractionProfileForBrowser } from '../profiles/browser-projection.js';
 import {
@@ -3393,12 +3393,12 @@ export function storySummaryOf(raw: unknown): Extract<EntityState, { kind: 'stor
 /**
  * A craft's pages (304): its live `contains` targets in page order
  * (`props.position`, then when they were added), each the page entity's
- * ordinary summary plus `pagePosition`. Read under the viewer's claims: a page
+ * ordinary summary plus `pagePosition` and, in a product craft, `pageRole`. Read under the viewer's claims: a page
  * the viewer cannot read is not listed (its summary does not load).
  */
 export async function loadCraftPages(q: Querier, craftId: string, viewerIdentityId: string): Promise<CraftPage[]> {
-  const edges = await q.query<{ dst_id: string; pos: number | null }>(
-    `select c.dst_id,
+  const edges = await q.query<{ dst_id: string; pos: number | null; role: CraftPageRole | null }>(
+    `select c.dst_id, c.props ->> 'pageRole' as role,
             case when jsonb_typeof(c.props -> 'position') = 'number'
                  then (c.props ->> 'position')::double precision end as pos
        from public.edges c
@@ -3411,7 +3411,7 @@ export async function loadCraftPages(q: Querier, craftId: string, viewerIdentity
   return edges.flatMap((edge) => {
     const summary = byId.get(edge.dst_id);
     return summary && summary.deletedAt === null
-      ? [{ ...summary, pagePosition: edge.pos === null ? null : Number(edge.pos) }]
+      ? [{ ...summary, pagePosition: edge.pos === null ? null : Number(edge.pos), ...(edge.role ? { pageRole: edge.role } : {}) }]
       : [];
   });
 }

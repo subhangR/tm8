@@ -1,16 +1,16 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:47b40a50ed971fc2b3a43c766fe37c08adb3f1be0c3634e4832164ba85a6a0b3",
+  "catalogDigest": "sha256:d1ec81a8e3cc7fe728e6819857103cdf4e116770d41819d858fbcfc2f65b57c5",
   "catalog": {
-    "total": 440,
-    "v1": 438,
+    "total": 441,
+    "v1": 439,
     "reserved": 2,
-    "http": 438,
+    "http": 439,
     "ws": 1,
-    "registerableV1Http": 436,
+    "registerableV1Http": 437,
     "methods": {
       "GET": 148,
-      "POST": 220,
+      "POST": 221,
       "PATCH": 25,
       "DELETE": 23,
       "PUT": 22,
@@ -18,11 +18,11 @@
     },
     "kinds": {
       "read": 155,
-      "command": 283,
+      "command": 284,
       "stream": 2
     },
-    "uniqueNames": 440,
-    "uniqueBindings": 439
+    "uniqueNames": 441,
+    "uniqueBindings": 440
   },
   "reservedOperations": [
     "search.query",
@@ -1730,6 +1730,13 @@
         "operation": "collections.removeItem",
         "method": "DELETE",
         "path": "/v2/collections/:id/items/:entityId",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "crafts.approvals.record",
+        "method": "POST",
+        "path": "/v2/crafts/:craftId/approvals",
         "status": "registered",
         "source": "server-router"
       },
@@ -3484,7 +3491,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 408
+    "unimplementedV1Http": 409
   },
   "schemas": {
     "additive": {
@@ -7313,6 +7320,23 @@
           "collections",
           "remove",
           "item"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "crafts.approvals.record",
+        "noun": "craft",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/crafts.approvals.record",
+        "intentTags": [
+          "crafts",
+          "approvals",
+          "record"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,

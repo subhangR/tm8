@@ -28,7 +28,8 @@ import type { RelevanceLevel } from './launch-suggest.js';
 import type { CoherenceFinding } from './orchestration.js';
 import type { EntityHeaderView, HeaderTextInput } from './selection-header.js';
 import type { EntityContextStory, StoryContent, StoryState } from './story.js';
-import type { CraftContent, CraftState, EntityContextCraftPage } from './craft.js';
+import type { CraftContent, CraftState, EntityContextCraftApproval, EntityContextCraftPage } from './craft.js';
+import type { CraftPageRole } from './craft-product.js';
 import type { LaunchModelEffort } from './launch-models.js';
 import type { WorkspacePrompt, WorkspaceSummary, WorkspaceSummaryCauseKind, WorkspaceWindowCap } from './workspace-bridge.js';
 import type { TaskProgress } from './progress.js';
@@ -4153,6 +4154,13 @@ export interface PatchEdgeInput extends CommandContext { props: Record<string, u
 export interface CollectionAddItemInput extends CommandContext {
   entityId: EntityId;
   position?: number;
+  /**
+   * Product crafts only (470): what this page is for. One page has each role,
+   * so a role another page has is refused (`role_taken`). A new page goes to
+   * the place of its role; a page already in the craft stays where it is.
+   * `null` takes the role away.
+   */
+  role?: CraftPageRole | null;
 }
 
 export type PlacementIntent = 'attach'|'assign'|'depend'|'subtask'|'embed'|'reparent';
@@ -8799,6 +8807,8 @@ export interface EntityContextV2View {
   story?: EntityContextStory;
   // craft (304/322): its pages in page order (kind, title, id, position).
   pages?: EntityContextCraftPage[];
+  // product craft (472): its three approvals as they stand. Loaded with `pages`.
+  approvals?: EntityContextCraftApproval[];
   // message
   anchor?: EntityContextRef;
   parentMessage?: EntityContextRef | null;

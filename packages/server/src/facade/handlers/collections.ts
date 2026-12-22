@@ -1134,6 +1134,9 @@ export function collectionsQuery(deps: FacadeDeps): OperationHandler {
  * `edge.upsert`/`edge.deleted` so live collection views refresh with no new
  * event plumbing. Add without a `position` appends after the current maximum;
  * re-adding an existing member re-positions it instead of duplicating.
+ *
+ * With a `role` the container is a product craft and the door is 470's: the
+ * role goes on the same edge, and a page already there keeps its place.
  */
 export function collectionsAddItem(deps: FacadeDeps): OperationHandler {
   return async (ctx) => {
@@ -1143,13 +1146,22 @@ export function collectionsAddItem(deps: FacadeDeps): OperationHandler {
     const envelope = commandEnvelope(ctx);
     const claims = claimsFor(owner, ctx, envelope);
     const result = await deps.db.tx(claims, async (q) => {
-      const raw = await q.rpc<RpcCommandResult>('set_collection_item', [
-        collectionId,
-        input.entityId,
-        input.position ?? null,
-        envelope.actorId ?? null,
-        envelope.clientMutationId ?? null,
-      ]);
+      const raw = input.role === undefined
+        ? await q.rpc<RpcCommandResult>('set_collection_item', [
+          collectionId,
+          input.entityId,
+          input.position ?? null,
+          envelope.actorId ?? null,
+          envelope.clientMutationId ?? null,
+        ])
+        : await q.rpc<RpcCommandResult>('set_craft_page', [
+          collectionId,
+          input.entityId,
+          input.role,
+          input.position ?? null,
+          envelope.actorId ?? null,
+          envelope.clientMutationId ?? null,
+        ]);
       return toCommandResult(q, raw, owner.identityId);
     });
     // P0f: only roots belong in a story; say so after the add commits.

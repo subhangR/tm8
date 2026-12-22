@@ -92,6 +92,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     // Who is in a space: invites, roles and removal (464's PR).
     'packages/server/src/facade/handlers/w2/identity-spaces.ts',
     'packages/server/src/membership/handlers.ts',
+    // 472: only a person approves a product craft's pages.
+    'packages/server/src/crafts/handlers.ts',
   ];
 
   it('matches op by op, not by prefix', () => {

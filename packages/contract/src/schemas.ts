@@ -51,7 +51,8 @@ import { STYLE_MAX_CSS_BYTES } from './style-css.js';
 import { BUILTIN_STYLES } from './builtins/index.js';
 import { FormQuestionRowSchema, FormSectionRowSchema, FormSettingsSchema, FormStatusSchema } from './forms.js';
 import { EntityContextStorySchema, StoryContentSchema, StoryStateSchema } from './story.js';
-import { CraftContentSchema, CraftStateSchema, EntityContextCraftPageSchema } from './craft.js';
+import { CraftContentSchema, CraftStateSchema, EntityContextCraftApprovalSchema, EntityContextCraftPageSchema } from './craft.js';
+import { CraftPageRoleSchema } from './craft-product.js';
 import { TaskProgressSchema } from './progress.js';
 import type { ChatCredentialDisplay, ChatCredentialIntent, ChatRuntimeState } from './chat-runtime.js';
 import {
@@ -3382,6 +3383,7 @@ export const CollectionAddItemInputSchema: z.ZodType<CollectionAddItemInput> = z
   ...commandContextShape,
   entityId: EntityIdSchema,
   position: z.number().finite().optional(),
+  role: CraftPageRoleSchema.nullable().optional(),
 }).strict();
 
 export const PlacementInputSchema: z.ZodType<PlacementInput> = z.object({
@@ -5250,6 +5252,7 @@ export const EntityContextV2ViewSchema: z.ZodType<EntityContextV2View> = z.objec
   projectId: NullableString,
   story: EntityContextStorySchema.optional(),
   pages: z.array(EntityContextCraftPageSchema).optional(),
+  approvals: z.array(EntityContextCraftApprovalSchema).optional(),
   anchor: ContextRefSchema.optional(),
   parentMessage: ContextRefSchema.nullable().optional(),
   attachments: z.array(z.object({

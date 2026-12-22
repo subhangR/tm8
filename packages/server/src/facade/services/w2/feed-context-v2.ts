@@ -47,6 +47,7 @@ import { createHash } from 'node:crypto';
 import {
   CollabError,
   SELECTION_HEADER_KINDS,
+  craftApprovals,
   decodeCursor,
   encodeCursor,
   headerReadMode,
@@ -63,6 +64,7 @@ import {
   type EntityContextNotLoaded,
   type EntityContextOmitted,
   type EntityContextStory,
+  type EntityContextCraftApproval,
   type EntityContextCraftPage,
   type EntityContextRef,
   type EntityContextV2View,
@@ -71,7 +73,7 @@ import {
 
 import type { Querier } from '../../../db/types.js';
 import { resolveAuthoredHeaderView, resolveHeaderViews } from '../../../headers/resolve.js';
-import { ENTITY_COLUMNS, ENTITY_FROM, MICROS, bootPhaseFacts, iso, isoOrNull, storySummaryOf, titleOf, type EntityRow } from '../../entity-read.js';
+import { ENTITY_COLUMNS, ENTITY_FROM, MICROS, bootPhaseFacts, craftSummaryOf, iso, isoOrNull, storySummaryOf, titleOf, type EntityRow } from '../../entity-read.js';
 import { loadStoryChildren, loadStoryPage } from '../../story-page.js';
 
 /**
@@ -769,6 +771,7 @@ interface Loaded {
   tasks?: EntityContextRef[];
   launchedSessions?: EntityContextRef[];
   pages?: EntityContextCraftPage[];
+  approvals?: EntityContextCraftApproval[];
   anchor?: EntityContextRef;
   parentMessage?: EntityContextRef | null;
   attachments?: Array<{ id: string; name: string; bytes: number | null }>;
@@ -1157,10 +1160,23 @@ async function loadV2(q: Querier, id: string, request: V2Request): Promise<{ loa
       // Page order is not the connections order, so no cursor continues one
       // from the other: the expand is the filtered section itself.
       const pagesPage = pageExpand(id, 'connections', 'contains', null);
-      loaded.pages = keep(rows, ROW_LIMIT, 'pages', loaded, () => pagesPage).map((row) => ({
-        ...(refOf(row) as Extract<EntityContextRef, { kind: string }>),
-        position: row.page_position === null ? null : Number(row.page_position),
-      }));
+      // 472: a product's roles, which pages are still empty, and where its
+      // approvals stand, so an agent knows what was asked and what to change.
+      const { product } = craftSummaryOf(root.craft_summary);
+      const roles = new Map(product?.pages.map((page) => [page.entityId, page]));
+      loaded.pages = keep(rows, ROW_LIMIT, 'pages', loaded, () => pagesPage).map((row) => {
+        const page = roles.get(row.id);
+        return {
+          ...(refOf(row) as Extract<EntityContextRef, { kind: string }>),
+          position: row.page_position === null ? null : Number(row.page_position),
+          ...(page ? { role: page.role, ...(page.version === null ? { empty: true as const } : { version: page.version }) } : {}),
+        };
+      });
+      if (product) {
+        loaded.approvals = craftApprovals(product).map((a) => ({
+          approval: a.n, title: a.title, state: a.state.key, why: a.state.why, ...(a.last?.note ? { note: a.last.note } : {}),
+        }));
+      }
     }
   }
 
@@ -1424,6 +1440,7 @@ function assemble(
       ...(loaded.tasks ? { tasks: loaded.tasks } : {}),
       ...(loaded.launchedSessions ? { launchedSessions: loaded.launchedSessions } : {}),
       ...(loaded.pages ? { pages: loaded.pages } : {}),
+      ...(loaded.approvals ? { approvals: loaded.approvals } : {}),
       ...(loaded.connections ? { connections: loaded.connections } : {}),
       ...(loaded.messages ? { messages: loaded.messages } : {}),
       ...tail,
@@ -1505,6 +1522,7 @@ function assemble(
     ...(loaded.tasks ? { tasks: loaded.tasks } : {}),
     ...(loaded.launchedSessions ? { launchedSessions: loaded.launchedSessions } : {}),
     ...(loaded.pages ? { pages: loaded.pages } : {}),
+    ...(loaded.approvals ? { approvals: loaded.approvals } : {}),
     ...(loaded.messages ? { messages: loaded.messages } : {}),
     asOfSeq: loaded.asOfSeq,
     ...tail,
@@ -1599,7 +1617,7 @@ function cutAtCeiling(view: View, id: string, messagesAreCore: boolean, pagers: 
 /** The never-drop sections a view carries, for the 422's `details.core`. */
 function coreSections(view: View, messagesAreCore: boolean): string[] {
   const core = ['root'];
-  for (const key of ['header', 'assignment', 'acceptance', 'acceptanceWrite', 'outline', 'blockers', 'gate', 'assignees', 'anchor', 'attachments', 'tasks', 'launchedSessions', 'pages']) {
+  for (const key of ['header', 'assignment', 'acceptance', 'acceptanceWrite', 'outline', 'blockers', 'gate', 'assignees', 'anchor', 'attachments', 'tasks', 'launchedSessions', 'pages', 'approvals']) {
     if (view[key] !== undefined) core.push(key);
   }
   if (messagesAreCore && view.messages !== undefined) core.push('messages');
