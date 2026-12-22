@@ -69,6 +69,7 @@ const HANDOVERS = 'bridge hand-over, a human in tm8, never from a group (424, D9
 const BRIDGE_MEMORY = 'memory proposal decision, human-only by design (416, bridges D29/D62): never an agent, never from WhatsApp';
 const BRIDGE_LINKS = 'identity link code mint and unlink, human-only by design (417, bridges §4.6, D58): refuses link and agent';
 const MCP_AUDIT = 'MCP call audit read, a human oversight surface (346, lead ruling on #1321): refuses link and agent';
+const MERGING = 'answers an agent\'s request to merge, a person\'s act (474): refuses link and agent';
 
 const STRICT_GATE_CALLERS: Readonly<Record<string, string>> = {
   'get_identity_profile_contacts()': PRIVATE_CONTACTS,
@@ -237,6 +238,8 @@ const STRICT_GATE_CALLERS: Readonly<Record<string, string>> = {
   'list_mcp_call_audit(uuid,uuid,uuid,uuid,uuid,text,bigint,integer)': MCP_AUDIT,
   // 377 (§9.3(4)): the revoke-all kill switch, then Space admin or node admin.
   'revoke_all_mcp_credentials(uuid)': CREDENTIAL_MANAGEMENT,
+  // 474: only a person merges, so only a person settles the question an agent put to them.
+  'settle_pull_request_merge(uuid)': MERGING,
 };
 
 /** Not gate callers: each admits an explicit kind allow-list and 42501s the rest. */
@@ -468,7 +471,8 @@ describe('W6 pin — the STRICT gate\'s full caller set (lead ruling 02:08Z; fol
     expect(labels.filter((l) => l === BRIDGE_LINKS)).toHaveLength(2); // 417: begin_bridge_link, revoke_bridge_link
     expect(labels.filter((l) => l === CONNECTIONS)).toHaveLength(7); // 421: begin/offer/withdraw_bridge_connection; 422: internal.bridge_runtime_connect; 423: remove_bridge_connection, bridge_connection_for_owner; 432: set_bridge_offer_agent_groups
     expect(labels.filter((l) => l === HANDOVERS)).toHaveLength(6); // 424: offer/accept/decline/withdraw, the receiving read, the shared close body
-    expect(labels).toHaveLength(106); // +2 private profile contacts (457) // +1 set_account_agent_credential_headroom (446) // +1 set_bridge_offer_agent_groups (432) // +6 bridge hand-over doors (424) // +2 bridge connection doors (423) // +1 bridge_runtime_connect's owner arm (422) +3 bridge connection writes (421) // +1 update_bridge_participant (420) // +2 bridge link mint/unlink (417) // +1 resolve_bridge_memory_proposal (416) // +4 bridge lifecycle writes (395) // +1 revoke_all_mcp_credentials (377, revoke-all kill switch) +1 list_mcp_call_audit (346, human-only audit read) +2 create/take_mcp_oauth_pending (342) +1 rekey_mcp_credential (341) +2 chat runtime mint/revoke (332; set_chat_configuration replaces set_chat_credentials) -1 the request decision helper (325) +3 tool secret writers (318) +1 set_chat_credentials (314) +1 mark_entity_seen (313)
+    expect(labels.filter((l) => l === MERGING)).toHaveLength(1);
+    expect(labels).toHaveLength(107); // +1 settle_pull_request_merge (474) // +2 private profile contacts (457) // +1 set_account_agent_credential_headroom (446) // +1 set_bridge_offer_agent_groups (432) // +6 bridge hand-over doors (424) // +2 bridge connection doors (423) // +1 bridge_runtime_connect's owner arm (422) +3 bridge connection writes (421) // +1 update_bridge_participant (420) // +2 bridge link mint/unlink (417) // +1 resolve_bridge_memory_proposal (416) // +4 bridge lifecycle writes (395) // +1 revoke_all_mcp_credentials (377, revoke-all kill switch) +1 list_mcp_call_audit (346, human-only audit read) +2 create/take_mcp_oauth_pending (342) +1 rekey_mcp_credential (341) +2 chat runtime mint/revoke (332; set_chat_configuration replaces set_chat_credentials) -1 the request decision helper (325) +3 tool secret writers (318) +1 set_chat_credentials (314) +1 mark_entity_seen (313)
   });
 
   it('the matcher sees a quoted, mixed-case call and an execute format(...) that names the gate', async () => {
