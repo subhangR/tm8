@@ -45,6 +45,14 @@ describe('470: a craft is blank or a product', () => {
     expect(pages.map((p) => made.find((e) => e.id === p.id)?.kind)).toEqual(['doc', 'graph', 'doc']);
   });
 
+  it('makes a graph page of the type it is asked for', async () => {
+    const craft = await space.product('Two graphs', [
+      { role: 'architecture', kind: 'graph', title: 'Architecture', graphType: 'mermaid' }, { role: 'plan', kind: 'graph', title: 'Build plan' }]);
+    expect(await database.query(
+      `select c.props ->> 'pageRole' role, g.graph_type type from public.edges c join public.graphs g on g.entity_id = c.dst_id
+        where c.src_id = $1 order by role`, [craft])).toEqual([{ role: 'architecture', type: 'mermaid' }, { role: 'plan', type: 'entity' }]);
+  });
+
   it('belongs to the person whose agent made it', async () => {
     const craft = await space.product('Made by an agent', [], space.agent);
     expect(await ownerOf(craft)).toBe(space.ownerId);

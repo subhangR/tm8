@@ -153,8 +153,9 @@ $$;
 
 -- -----------------------------------------------------------------------------
 -- 4. Make a product (`entities.create` with `craftType: product`). `p_pages` are
---    the pages it starts with, each empty and in its role: [{role, kind, title}].
---    An artifact is never empty, so the prototype is not among them.
+--    the pages it starts with, each empty and in its role:
+--    [{role, kind, title, graphType?}]. An artifact is never empty, so the
+--    prototype is not among them.
 -- -----------------------------------------------------------------------------
 create function public.create_product_craft(
   p_space_id uuid, p_title text, p_actor_id uuid default null, p_description text default '',
@@ -180,11 +181,11 @@ begin
   activity := (made ->> 'activity')::uuid;
   insert into public.product_crafts(craft_id, owner_id) values (craft, internal.current_member_id(p_space_id));
 
-  for page in select * from jsonb_to_recordset(p_pages) as p(role text, kind text, title text) loop
+  for page in select * from jsonb_to_recordset(p_pages) as p(role text, kind text, title text, "graphType" text) loop
     if page.kind = 'doc' then
       made := public.create_document(p_space_id, page.title, p_actor_id);
     elsif page.kind = 'graph' then
-      made := public.create_graph_entity(p_space_id, page.title, p_actor_id);
+      made := public.create_graph_entity(p_space_id, page.title, p_actor_id, coalesce(page."graphType", 'entity'));
     else
       raise exception 'a product craft starts with docs and graphs, not a %', page.kind using errcode = '22023';
     end if;

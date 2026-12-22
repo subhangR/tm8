@@ -1,6 +1,6 @@
 /**
  * One space with an owner, a second member and the owner's agent, for the
- * product craft suites (470 to 472). Every door is called the way tm8-server
+ * product craft suites (470 to 473). Every door is called the way tm8-server
  * calls it: as `tm8_app`, with the caller's claims and nothing else.
  */
 import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES } from '@tm8/contract';
@@ -111,7 +111,7 @@ export class CraftSpace {
     return this.made(this.owner, 'public.create_craft_entity($1,$2,null,$3,null,null,$4)', [this.spaceId, title, description, cmid('blank')]);
   }
 
-  product(title: string, pages: readonly { role: string; kind: string; title: string }[] = [], caller: Caller = this.owner, id = cmid('product')): Promise<string> {
+  product(title: string, pages: readonly { role: string; kind: string; title: string; graphType?: string }[] = [], caller: Caller = this.owner, id = cmid('product')): Promise<string> {
     return this.made(caller, `public.create_product_craft($1,$2,null,'',$3,null,null,$4)`, [this.spaceId, title, JSON.stringify(pages), id]);
   }
 
