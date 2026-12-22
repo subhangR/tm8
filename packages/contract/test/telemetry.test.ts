@@ -87,7 +87,11 @@ describe('telemetry: a day or a teammate tm8 has no numbers for does not read 0'
   const spent = { value: { input: 1, cacheRead: 2, cacheWrite: 3, output: 4 }, missing: null };
   const usage: TelemetryUsage = {
     period, days,
-    totals: [{ counting: 'claude', tokens: spent, costUsd: { value: 1.5, missing: null } }],
+    totals: [
+      { counting: 'claude', tokens: spent, costUsd: { value: 1.5, missing: null } },
+      // This tool does not say what it wrote to its cache.
+      { counting: 'codex', tokens: { value: { ...spent.value, cacheWrite: null }, missing: null }, costUsd: { value: null, missing: 'not_reported' } },
+    ],
     byModel: [{ model: 'claude-opus-5-5', counting: 'claude', tokens: { values: [null, 0, 10], missing: 'not_recorded' } }],
     byTeammate: [
       { teammate: null, counting: 'claude', tokens: spent, costUsd: { value: 1.5, missing: null }, sessionsNotRead: 2 },

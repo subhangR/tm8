@@ -113,7 +113,10 @@ export const TELEMETRY_PERIOD_MAX_DAYS = 400;
 export const TELEMETRY_SESSIONS_LIMIT = 100;
 export const TELEMETRY_SESSIONS_LIMIT_MAX = 500;
 
-/** Query string. No `spaceId`: every Space together. `to` defaults to now, `from` to 7 days before it. */
+/**
+ * Query string. No `spaceId`: every Space together. `to` defaults to now, `from` to 7 days before it. The answer covers
+ * whole UTC days, from the beginning of the day `from` is in to the end of the day `to` is in, or to now.
+ */
 export const TelemetryPeriodQuerySchema = z.object({
   spaceId: Id.optional(),
   from: IsoTimestamp.optional(),
@@ -126,11 +129,14 @@ export const TelemetrySessionsQuerySchema = TelemetryPeriodQuerySchema.extend({
 }).strict();
 export type TelemetrySessionsQuery = z.infer<typeof TelemetrySessionsQuerySchema>;
 
-/** The Server read has no Space: the machine belongs to all of them. `from` defaults to 24 hours before `to`. */
+/**
+ * The Server read has no Space: the machine belongs to all of them. `from` defaults to 24 hours before `to`. The answer
+ * begins with the step `from` is in, not with its day: a curve of the last 24 hours is about 24 hours.
+ */
 export const TelemetryServerQuerySchema = TelemetryPeriodQuerySchema.omit({ spaceId: true }).strict();
 export type TelemetryServerQuery = z.infer<typeof TelemetryServerQuerySchema>;
 
-/** What the numbers cover. `spaceId` null: every Space together. */
+/** What the numbers cover, all of them. `spaceId` null: every Space together. */
 export const TelemetryPeriodSchema = z.object({
   spaceId: Id.nullable(), from: IsoTimestamp, to: IsoTimestamp,
 }).strict();
@@ -183,8 +189,11 @@ export const TelemetryRestartSchema = z.object({
   /** When tm8 was up again. When `recorded` is false, when the first of these sessions ended. */
   at: IsoTimestamp,
   reason: TelemetryStartReasonSchema,
-  /** Agent sessions it cut off, their work still open: in this Space, or in all of them when `period.spaceId` is null. */
-  sessionsEnded: Count,
+  /**
+   * Agent sessions it cut off, their work still open: in this Space, or in all of them when `period.spaceId` is null.
+   * `not_recorded`: some session ended just then, and nobody can say whether by itself.
+   */
+  sessionsEnded: TelemetryNumberSchema,
   downSeconds: TelemetryNumberSchema,
   /** False: from before tm8 recorded its starts, worked out from sessions that ended together. */
   recorded: z.boolean(),
@@ -208,10 +217,10 @@ export type TelemetryMachine = z.infer<typeof TelemetryMachineSchema>;
 
 /**
  * Tokens in four parts that never overlap. `input` is new input only: Codex reports re-read tokens inside its input,
- * and they are taken out of it here.
+ * and they are taken out of it here. Null: the tool did not report that part.
  */
 export const TelemetryTokensSchema = z.object({
-  input: Count, cacheRead: Count, cacheWrite: Count, output: Count,
+  input: Count.nullable(), cacheRead: Count.nullable(), cacheWrite: Count.nullable(), output: Count.nullable(),
 }).strict();
 export type TelemetryTokens = z.infer<typeof TelemetryTokensSchema>;
 /** Whose way of counting it was. `codex` is also every other tool that counts that way. NEVER add the two together. */
@@ -313,7 +322,10 @@ export const TelemetrySessionDetailSchema = z.object({
   session: TelemetrySessionSchema,
   /** Most used first. Null: this session's use was never read, because it is live or its transcript was gone. */
   tools: z.array(z.object({ name: z.string(), calls: Count }).strict()).nullable(),
-  /** Null: no loop started it, so what was asked for is not kept apart from what it got. */
+  /**
+   * What its loop asked for, as the loop stood then. Null: no loop started it, so what was asked for is not kept apart
+   * from what it got. Or nobody knows any more how the loop stood.
+   */
   launch: z.array(TelemetryLaunchRowSchema).nullable(),
   /** Oldest first. */
   steps: z.array(TelemetryStepSchema),
@@ -329,13 +341,13 @@ export const TelemetryUsageSchema = z.object({
   /** One entry for each way of counting that was used. */
   totals: z.array(z.object(Used).strict()),
   /**
-   * Every UTC day the period touches, each of them whole: the columns of `byModel`. Every sum of tokens and cost in this
-   * read covers these days, without the ones that are null. The answers of `chat` are the ones in the period itself.
+   * Every UTC day of the period: the columns of `byModel`. Every sum of tokens and cost in this read covers the days
+   * that are not null.
    */
   days: z.array(Day),
   /**
-   * Tokens of all four parts for each day. Null: before tm8 kept totals. A session's tokens count on the day it ended,
-   * a chat's on the day it answered.
+   * Tokens of all four parts for each day. Null: tm8 did not keep totals yet, or has not added that day up. A session's
+   * tokens count on the day it ended, a chat's on the day it answered.
    */
   byModel: z.array(z.object({
     model: z.string(), counting: TelemetryCountingSchema, tokens: TelemetrySeriesSchema,
@@ -358,7 +370,7 @@ export const TelemetryUsageSchema = z.object({
       turnId: Id, at: IsoTimestamp, failed: z.boolean(), costUsd: TelemetryNumberSchema,
     }).strict()),
   }).strict().nullable(),
-  /** Ended sessions whose use tm8 never read, so they are in none of these numbers. */
+  /** Ended sessions whose use tm8 never read or could not add up, so they are in none of these numbers. */
   sessionsNotRead: Count,
   /** Stops tm8 recognised in the period. The list itself is on Security. */
   limitsSeen: Count,
@@ -476,9 +488,14 @@ export type TelemetryStopKind = z.infer<typeof TelemetryStopKindSchema>;
 
 export const TelemetrySecuritySchema = z.object({
   period: TelemetryPeriodSchema,
-  /** What stopped agents, newest first: what tm8 recorded, or recognised in the provider's own words. */
+  /**
+   * What stopped agents, newest first: what tm8 recorded, or recognised in the provider's own words. One lost login or
+   * one limit is one entry, however many sessions it stopped within minutes.
+   */
   stops: z.array(z.object({
-    at: IsoTimestamp, kind: TelemetryStopKindSchema, model: z.string().nullable(),
+    at: IsoTimestamp, kind: TelemetryStopKindSchema,
+    /** Null: not recorded, or a login that served several. */
+    model: z.string().nullable(),
     sessions: Count, chats: Count,
     /** When a provider's limit ends. Nothing records it yet. */
     resetsAt: z.null(),
