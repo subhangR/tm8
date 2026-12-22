@@ -497,6 +497,9 @@ describe('seam-real: prepare-not-wire is a type-level property', () => {
       // re-exposes existing seam methods keyed by operation name.
       'managed',
       'prompt', 'react',
+      // Product crafts (472): `crafts.approvals.record`, a person's answer to
+      // one of a craft's three approvals. Its own op: only a person has it.
+      'recordCraftApproval',
       // `resolveAttention` shipped into the seam without this lock being
       // updated, so the guard was red in-tree before the attention inbox
       // landed. Recorded here rather than silently corrected.
