@@ -146,6 +146,21 @@ describe('the button is off, and says why in words', () => {
     expect(seen).toEqual([{ headSha: NEXT, allowUnknownChecks: true }]);
   });
 
+  it('a commit GitHub refused can be corrected: the refusal was about that commit', async () => {
+    const seam = createFixtureSeam();
+    seam.fixtureControls.setPrMergeGuard('head_moved');
+    const port = mergePrPortFor(seam)!;
+    render(<MergePullRequestFlow pr={NEVER_READ} onMerge={(input) => port.onMerge(prTransplant.id, input)} />);
+    fireEvent.click(screen.getByTestId('pr-merge-without-checks'));
+    fireEvent.change(screen.getByTestId('pr-merge-commit'), { target: { value: HEAD } });
+    fireEvent.click(go()!);
+    await screen.findByTestId('pr-merge-refusal');
+    expect(go()).toBeNull();
+    fireEvent.change(screen.getByTestId('pr-merge-commit'), { target: { value: NEXT } });
+    expect(screen.queryByTestId('pr-merge-refusal')).toBeNull();
+    expect(go()?.textContent).toBe('Merge 5e0b3aa without checks');
+  });
+
   it('what was said about one commit is not said about the next', () => {
     const pr = { ...PR, ciStatus: null };
     const view = render(<MergePullRequestFlow pr={pr} seen={HEAD} onMerge={sending([])} />);

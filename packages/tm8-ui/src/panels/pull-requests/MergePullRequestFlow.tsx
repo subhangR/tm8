@@ -86,11 +86,9 @@ export function MergePullRequestFlow({
   const noop = useCallback(() => {}, []);
   useDismissable(true, boundsRef ?? ref, onDismiss ?? noop);
 
-  const facts = JSON.stringify([pr.state, pr.mergeState, pr.headSha, pr.ciStatus]);
   const [pending, setPending] = useState(false);
   /** With the facts it was given for: it stands until one of them changes. */
   const [refused, setRefused] = useState<{ facts: string; refusal: MergeRefusal } | null>(null);
-  const refusal = refused?.facts === facts ? refused.refusal : null;
   const [receipt, setReceipt] = useState<TrackingPrMergeResult | null>(null);
   /** Which commit the person would merge without checks. '' stands for one tm8 does not know. */
   const [agreedFor, setAgreedFor] = useState<string | null>(null);
@@ -106,6 +104,8 @@ export function MergePullRequestFlow({
   const reason = moved
     ? `You opened this page at ${shortCommit(seen)}. The branch is now at ${shortCommit(head)}. Look at the new commit first.`
     : withoutChecks ? null : block?.text ?? null;
+  const facts = JSON.stringify([pr.state, pr.mergeState, commit, pr.ciStatus]);
+  const refusal = refused?.facts === facts ? refused.refusal : null;
 
   const label = `${pr.repository}#${String(pr.number)}`;
   const at = commit ? ` at ${shortCommit(commit)}` : '';
