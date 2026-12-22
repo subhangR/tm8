@@ -232,12 +232,13 @@ export const PULL_REQUEST_HELP: KindHelpModule = {
         title: 'Merged is a fact, not a claim',
         body: (
           <p>
-            Only a person merges. An agent that tries is refused, and you are asked on the pull request instead.
-            <code>tm8 pr merge</code>, or <em>Merge…</em> here, lands one named commit on the forge as you, with your
-            own GitHub credential, and only when the mirror says the PR is open and conflict-free and the checks
-            passed on that commit. Where tm8 does not know the checks it says so, and you merge by saying you looked
-            yourself. Then tm8 re-reads the PR and records the merge the way it records everything else: by observing
-            it. A PR closed without merging stays <em>closed</em>, and a gated task stays open.
+            In tm8, only a person merges. An agent that tries is refused, and you are asked on the pull request
+            instead. An agent whose shell holds your GitHub login can still merge outside tm8; only the repository's
+            own rules on GitHub stop that. <code>tm8 pr merge</code>, or <em>Merge…</em> here, lands one named commit
+            on the forge as you, with your own GitHub credential, and only when the PR is open and conflict-free and
+            GitHub says the checks passed on that commit. Where GitHub gives no answer, you merge by saying you looked
+            yourself. The merge is recorded from GitHub's answer. A PR closed without merging stays <em>closed</em>,
+            and a gated task stays open.
           </p>
         ),
       },

@@ -4710,9 +4710,6 @@
   font-family: var(--pn-mono);
   font-size: var(--pn-fs-micro);
 }
-/* The receipt is NOT success-green all through: the merge succeeded, but the
-   note under it reports a state that has NOT changed yet, and a uniformly
-   affirmative block would read as though the chip had already flipped. */
 .cv2-root .pm__receipt {
   margin: 0;
   padding: 5px 7px;
@@ -4723,7 +4720,6 @@
   line-height: 1.45;
   color: var(--pn-ink-1);
 }
-.cv2-root .pm__receipt-note { display: block; margin-top: 3px; color: var(--pn-ink-4); }
 
 /* ==========================================================================
    READER SURFACE — the reader archetype's two stances (T5-3 mount).

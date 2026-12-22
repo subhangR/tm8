@@ -146,6 +146,28 @@ describe('the button is off, and says why in words', () => {
     expect(seen).toEqual([{ headSha: NEXT, allowUnknownChecks: true }]);
   });
 
+  it('a page that shows passed checks, and a GitHub that gives no answer: the explicit way is offered then', async () => {
+    mount('ci_unknown');
+    expect(screen.queryByTestId('pr-merge-without-checks')).toBeNull();
+    fireEvent.click(go()!);
+    expect((await screen.findByTestId('pr-merge-refusal')).textContent).toContain('has no check results for commit 3f9a1c7');
+    expect(go()).toBeNull();
+
+    fireEvent.click(screen.getByTestId('pr-merge-without-checks'));
+    expect(screen.queryByTestId('pr-merge-refusal')).toBeNull();
+    expect(go()?.textContent).toBe('Merge 3f9a1c7 without checks');
+    fireEvent.click(go()!);
+    await screen.findByTestId('pr-merge-receipt');
+  });
+
+  it('a short commit somebody wrote on the pull request is not one GitHub merges: the person names the whole', () => {
+    render(<MergePullRequestFlow pr={{ ...PR, headSha: '3f9a1c7' }} onMerge={sending([])} />);
+    expect(off()).toEqual({ label: 'Merge', reason: 'tm8 cannot tell which commit 3f9a1c7 is. Name all 40 characters of it.' });
+    fireEvent.click(screen.getByTestId('pr-merge-without-checks'));
+    fireEvent.change(screen.getByTestId('pr-merge-commit'), { target: { value: HEAD } });
+    expect(go()?.textContent).toBe('Merge 3f9a1c7 without checks');
+  });
+
   it('a commit GitHub refused can be corrected: the refusal was about that commit', async () => {
     const seam = createFixtureSeam();
     seam.fixtureControls.setPrMergeGuard('head_moved');
@@ -204,8 +226,8 @@ describe('the branch moved after the page was opened', () => {
   });
 });
 
-describe('B10 — the receipt, and the chip that must NOT flip', () => {
-  it('shows the forge’s mergeSha and says the lifecycle word arrives elsewhere', async () => {
+describe('B10 — the receipt, and the chip this screen must NOT flip', () => {
+  it('shows the forge’s mergeSha, and says nothing about a chip that changes by itself', async () => {
     mount('available');
     fireEvent.click(screen.getByTestId('pr-merge-go'));
     const receipt = await screen.findByTestId('pr-merge-receipt');
@@ -216,13 +238,11 @@ describe('B10 — the receipt, and the chip that must NOT flip', () => {
     expect(text).toMatch(/as [0-9a-f]{7}\./);
 
     /*
-     * THE LOAD-BEARING SENTENCE. Success does not repaint the state chip,
-     * because only the observer can confirm the lifecycle moved. Without this
-     * line the unchanged chip reads as a merge that silently failed — so the
-     * absence of the flip has to be SAID, not merely done.
+     * The server writes the merge down with its answer, so the chip follows at
+     * once. A line saying it still reads open would be read beside one that
+     * says merged.
      */
-    expect(text).toContain('git.pr_state_changed');
-    expect(text).toContain('still reads open');
+    expect(text).not.toContain('open');
 
     // And the confirm is gone: there is nothing left to press twice.
     expect(screen.queryByTestId('pr-merge-go')).toBeNull();

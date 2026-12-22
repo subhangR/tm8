@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import {
+  WHOLE_COMMIT,
   mergeBlockOf,
   shortCommit,
   type PullRequestState,
@@ -25,10 +26,12 @@ import { useDismissable } from '../useDismissable';
  * new commit before anything can be merged.
  *
  * IT IS OFF WHILE SOMETHING IS IN THE WAY, WITH THE REASON BESIDE IT.
- * `mergeBlockOf` is the rule the server refuses with, so a reason read here is
- * the refusal the node would have produced, in the same order. Only unknown
- * checks have a way past, and the person has to say it: the tick is about this
- * commit and does not carry over to the next one.
+ * `mergeBlockOf` is the rule the server refuses with, here on what tm8 last
+ * read. The server asks GitHub for the checks when the button is pressed, so
+ * one of its reasons can still come back behind a button that was on. Only
+ * unknown checks have a way past, whoever found them unknown, and the person
+ * has to say it: the tick is about this commit and does not carry over to the
+ * next one.
  *
  * WHY THE FACT-REFUSALS LIVE HERE AND NOT ON THE ACTION BAR. State,
  * mergeability and CI are facts `ActionContext` does not carry, and teaching it
@@ -38,11 +41,9 @@ import { useDismissable } from '../useDismissable';
  * which is strictly more informative than a greyed verb behind a tooltip at a
  * distance.
  *
- * NOTHING HERE FLIPS THE CHIP. Success shows the forge's `mergeSha` and says
- * the lifecycle word arrives through the observer (`git.pr_state_changed`).
- * Repainting the chip `merged` locally would be this component asserting an
- * outcome only the forge can confirm — and a failed projection would then look
- * like data being deleted rather than like a merge that never landed.
+ * NOTHING HERE FLIPS THE CHIP. Success shows the forge's `mergeSha`; the server
+ * writes `merged` down with its answer, and the word reaches every open page
+ * the way each other change does (`git.pr_state_changed`).
  */
 
 export type MergeInput = Pick<TrackingPrMergeInput, 'allowUnknownChecks'> & { headSha: string };
@@ -70,9 +71,6 @@ export interface MergePullRequestFlowProps {
   boundsRef?: React.RefObject<HTMLElement | null>;
 }
 
-/** GitHub merges a whole commit name only. */
-const WHOLE_COMMIT = /^[0-9a-f]{40}$/i;
-
 export function MergePullRequestFlow({
   pr,
   seen,
@@ -94,18 +92,21 @@ export function MergePullRequestFlow({
   const [agreedFor, setAgreedFor] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
 
-  const head = pr.headSha ?? null;
+  const head = pr.headSha && WHOLE_COMMIT.test(pr.headSha) ? pr.headSha : null;
   const agreed = agreedFor === (head ?? '');
   const commit = head ?? (agreed && WHOLE_COMMIT.test(typed.trim()) ? typed.trim().toLowerCase() : null);
-  const block = mergeBlockOf({ ...pr, headSha: commit, ciStatus: head === null ? null : pr.ciStatus });
+  const facts = JSON.stringify([pr.state, pr.mergeState, commit, pr.ciStatus]);
+  const answer = refused?.facts === facts ? refused.refusal : null;
+  // GitHub gave no checks for a commit tm8 had read as passed: to the person that is the same question.
+  const noAnswer = answer?.reason === 'ci_unknown';
+  const block = mergeBlockOf({ ...pr, headSha: commit ?? pr.headSha, ciStatus: head === null || noAnswer ? null : pr.ciStatus });
   const moved = pr.state === 'open' && head !== null && seen != null && seen !== head;
   const unknown = !moved && (block?.reason === 'ci_unknown' || block?.reason === 'head_unknown');
   const withoutChecks = agreed && block?.reason === 'ci_unknown';
+  const refusal = noAnswer && withoutChecks ? null : answer;
   const reason = moved
     ? `You opened this page at ${shortCommit(seen)}. The branch is now at ${shortCommit(head)}. Look at the new commit first.`
     : withoutChecks ? null : block?.text ?? null;
-  const facts = JSON.stringify([pr.state, pr.mergeState, commit, pr.ciStatus]);
-  const refusal = refused?.facts === facts ? refused.refusal : null;
 
   const label = `${pr.repository}#${String(pr.number)}`;
   const at = commit ? ` at ${shortCommit(commit)}` : '';
@@ -127,16 +128,8 @@ export function MergePullRequestFlow({
       </div>
 
       {receipt ? (
-        /* THE RECEIPT, and the second sentence is the load-bearing one. The
-           merge really happened — here is the forge's own sha — and the chip
-           has NOT changed yet, on purpose. Without that line a viewer reads
-           the unchanged chip as a merge that silently failed. */
         <p className="pm__receipt" data-testid="pr-merge-receipt">
-          {`Merged ${receipt.repo}#${String(receipt.number)} as ${shortCommit(receipt.mergeSha)}. `}
-          <span className="pm__receipt-note">
-            The state chip still reads open: `merged` arrives when the observer reports it
-            (git.pr_state_changed), not from this screen.
-          </span>
+          {`Merged ${receipt.repo}#${String(receipt.number)} as ${shortCommit(receipt.mergeSha)}.`}
         </p>
       ) : (
         <>
@@ -229,8 +222,8 @@ export function MergePullRequestFlow({
                   onMerge({ headSha: commit!, ...(withoutChecks ? { allowUnknownChecks: true } : {}) })
                     .then((result) => {
                       setPending(false);
-                      // NOT a dismiss: the sha and the observer note are the
-                      // point, and closing on success would throw both away.
+                      // NOT a dismiss: the sha is the point, and closing on
+                      // success would throw it away.
                       setReceipt(result);
                     })
                     .catch((error: unknown) => {
