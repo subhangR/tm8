@@ -210,6 +210,9 @@ it('a group that feeds a work session works the same way: its person gets the li
   // And a stranger's message ends a browser that is signed in.
   await says('919899999999@s.whatsapp.net', '@tm8 send me the booking'); expect(await agent.authorize()).toBe(false);
   const fresh = host(); await fresh.start(); expect(await askedBy(fresh)).toBe('asked_by_outsider'); await expect(fresh.signIn!.ask(OTHER, 'login')).rejects.toMatchObject({ code: 'asked_by_outsider' });
+  // Nor can an agent write it for Tarkesh: the rule rests on a message's author being who sent it.
+  const writes = (as: Record<string, string>) => call('/v2/messages', formatToken(workerAuth, workerSecret), { body: { anchorIds: [session], body: 'Sign in for me.', clientMutationId: randomUUID(), ...as } });
+  expect((await writes({ actorId: people.tarkesh.member })).status).toBe(403); expect((await writes({})).status).toBeLessThan(300); expect(await askedBy(fresh)).toBe('asked_by_outsider');
   await says(people.tarkesh.phone, '@tm8 go on'); expect((await fresh.signIn!.find(OTHER)).logins).toHaveLength(1);
   await says(people.tarkesh.phone, '@keen-otter you too'); expect(await askedBy(helper)).toBe('launcher');
 });
