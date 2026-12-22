@@ -70,6 +70,7 @@ import { usePresence } from '../mobile/layerMotion';
 import { useOverlayEntry } from '../stores/overlayHistory';
 import { EntityChatSlot, useChatSlot } from '../entity-chat';
 import { navStore } from '../stores/navStore';
+import type { NavView } from '../routes';
 import { MobileThreadsSheet } from '../mobile/MobileThreadsSheet';
 import type { GateData } from './useGateData';
 
@@ -106,6 +107,14 @@ export interface MobileShellProps {
    * where light / dark already lives, rather than copying it (mockup 01a14cc4).
    */
   settingsScreen?: ((openAccount: (() => void) | undefined) => ReactNode) | null;
+
+  /**
+   * A page of Observe, or its list of pages, built by `GateApp` as Settings is. Route-only, so no `activeTarget` names
+   * it: the title, the address to copy and the way up travel with the screen. `up` is null on the list itself.
+   */
+  observe?: { route: NavView; title: string; screen: ReactNode; up: (() => void) | null } | null;
+  /** The drawer's door to Observe. */
+  onOpenObserve?: () => void;
 
   /*
    * THE ACCOUNT AFFORDANCE'S INPUTS — DEF-003.
@@ -464,7 +473,9 @@ export function MobileShell(props: MobileShellProps) {
         ? { label: 'Back to Chat', run: () => props.onReplace?.({ type: 'view', ref: 'dashboard' }) }
         : upList && props.onReplace
           ? { label: `Up to ${getKind(upList.ref).labelPlural}`, run: () => props.onReplace?.(upList) }
-          : null;
+          : props.observe?.up
+            ? { label: 'Up to Observe', run: props.observe.up }
+            : null;
   const showUp = chevron !== null || Boolean(screenStack.selected) || Boolean(upTarget && props.onStepUp);
   const goBack = chevron?.run ?? null;
   /*
@@ -486,7 +497,7 @@ export function MobileShell(props: MobileShellProps) {
     activeTarget?.type === 'kind' && screenStack.selected && getKind(activeTarget.ref).panel.archetype === 'reader'
       ? nameOfEntity({ ref: screenStack.selected, kind: activeTarget.ref })
       : null;
-  const title = openReader ?? titleOf(activeTarget, nameOfEntity);
+  const title = props.observe?.title ?? openReader ?? titleOf(activeTarget, nameOfEntity);
   const [accountOpen, setAccountOpen] = useState(false);
   const [attentionOpen, setAttentionOpen] = useState(false);
 
@@ -891,6 +902,7 @@ export function MobileShell(props: MobileShellProps) {
                     spaceId={spaceId}
                     target={activeTarget ?? { type: 'view', ref: 'workspace' }}
                     openEntity={props.openEntity}
+                    {...(props.observe ? { routeView: props.observe.route } : {})}
                   />
                 )
               }
@@ -912,6 +924,8 @@ export function MobileShell(props: MobileShellProps) {
                 if (!onChatScreen) navigateTo({ type: 'view', ref: 'dashboard' });
               }}
               onOpenChats={() => setChatsOpen(true)}
+              observing={Boolean(props.observe)}
+              {...(props.onOpenObserve ? { onOpenObserve: () => { resetScreenStacks(); props.onOpenObserve?.(); } } : {})}
               needsYouCount={needsYouCount}
               onOpenAttention={() => setAttentionOpen(true)}
               onNewThread={() => {
@@ -1145,6 +1159,7 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
         />
       </div>
     );
+  if (props.observe) return props.observe.screen;
   if (!activeTarget) {
     return (
       <div className="mobile-empty" data-testid="mobile-unrouted">

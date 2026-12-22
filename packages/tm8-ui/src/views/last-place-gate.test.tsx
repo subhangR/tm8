@@ -82,7 +82,9 @@ describe('a server round trip keeps your place', () => {
     window.location.hash = '';
 
     const second = mount();
-    await waitFor(() => second.getByTestId('graph-view'));
+    // Observe opens on its own pages now, and the fixture node has none of their numbers: it says so on the screen
+    // you left, which is what this round trip has to bring back.
+    await waitFor(() => second.getByTestId('observe-unserved'));
     // The regression this replaces: the landing screen, every time.
     expect(second.queryByTestId('tab-workspace')).toBeNull();
     second.unmount();
@@ -101,7 +103,7 @@ describe('a server round trip keeps your place', () => {
 
     const second = mount();
     await waitFor(() => second.getByTestId('tab-workspace'));
-    expect(second.queryByTestId('graph-view')).toBeNull();
+    expect(second.queryByTestId('observe-unserved')).toBeNull();
     second.unmount();
   });
 
