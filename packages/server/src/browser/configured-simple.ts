@@ -97,26 +97,11 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
     },
     notice,
   });
-  /**
-   * The WhatsApp group a work session answers, for a link to the person it works for. A bridge can
-   * feed a session as well as a chat, and then the job has no chat of its own. Quotes that person's
-   * last message in the group when there is one.
-   */
-  async function groupOf(b:BrowserJobBinding):Promise<{bridgeId:string;replyTo:string|null}|null>{
-    const rows=await db.query<{bridgeId:string;replyTo:string|null}>({identityId:b.ownerId,sessionSpaceId:b.spaceId},`
-      select br.entity_id as "bridgeId",(select source.entity_id from public.messages asked
-          join public.members me on me.entity_id=asked.author_id and me.identity_id=$2
-          join public.messages source on source.message_batch_id=asked.message_batch_id and source.anchor_id=br.entity_id
-         where asked.anchor_id=br.target_id order by asked.created_at desc limit 1) as "replyTo"
-        from public.bridges br
-       where br.target_kind='work_session' and br.target_id=$1 and br.provider='whatsapp' and br.ended_at is null and br.paused_at is null
-       limit 1`,[b.workSessionId,b.ownerId]);
-    return rows[0]??null;
-  }
   const signIn:SignInDesk|undefined=options.logins&&new SignInDesk({store:options.logins,linkOrigin:options.captureOrigin,allowed:b=>service.allowed(b),
     async chatOf(b){
       if(b.chatId)return b.bridgeId?(text,key)=>notice(b,text,key):null;
-      const group=b.workSessionId?await groupOf(b):null;
+      // A bridge can feed a session as well as a chat, or the session that started this one.
+      const group=b.workSessionId?await db.rpc<{bridgeId:string;replyTo:string|null}|null>({identityId:b.ownerId,sessionSpaceId:b.spaceId},'internal.saved_login_group',[b.workSessionId]):null;
       return group&&(async(text,key)=>{
         const result=await db.rpc<{delivery:{status:string}}>(bridgesWorkerClaims(),'internal.bridge_post_notice',[group.bridgeId,text,group.replyTo,key]);
         if(result.delivery.status!=='pending')throw new Error('Browser notification enqueue refused');

@@ -7,7 +7,7 @@ Open this before changing how agents sign in to websites, before deploying migra
 ## What people see
 
 - **Settings, Secure vault:** add, rename, share, change or delete a login, and see when an agent used it. A saved password can be replaced or deleted, never shown.
-- **WhatsApp:** when an agent needs a login nobody has saved, its person gets a one-time link in the chat. The page saves the login, or hands it over once without saving. The same kind of link asks for the code a site texts.
+- **WhatsApp:** when an agent needs a login nobody has saved, its person gets a one-time link in the chat. That includes a session the WhatsApp agent started to do the browsing. The page saves the login, or hands it over once without saving. The same kind of link asks for the code a site texts.
 
 ## What agents get
 
@@ -21,7 +21,7 @@ Agents without a WhatsApp chat are told where their person can add the login.
 ## The rules
 
 1. **One exact address.** A login saved for `account.shop.com` is not used on `shop.com` or any other name. `www.` is the one exception. The address is part of the seal, so a row edited in the database does not open.
-2. **Who asked decides.** A WhatsApp or Slack group can feed a work session, which acts as the person who launched it whoever writes. So the last person to write to the session decides: its own person gets all their logins, another member only shared ones, someone outside the space none. A browser that is already signed in closes once an outsider writes. A chat turn acts for the member who asked; an outsider's turn has no browser.
+2. **Who asked decides.** A WhatsApp or Slack group can feed a work session, which acts as the person who launched it whoever writes. So the last person to write to the session, or to anything it was started from, decides: its own person gets all their logins, another member only shared ones, someone outside the space none. A browser that is already signed in closes once an outsider writes. A chat turn acts for the member who asked; an outsider's turn has no browser.
 3. **People manage, agents use.** Saving, sharing and deleting need a browser session. Agent tokens, terminal (`cli`) tokens and tool runs are refused, in the server and again in SQL.
 4. **One try.** A refused sign-in is reported, not repeated. After 3 failures in a row a login is paused until it is saved again. 20 uses an hour at most.
 5. **Not used on:** pages for creating an account or changing a password, card and payment pages, codes that approve a payment, http pages, and forms that send to another site.

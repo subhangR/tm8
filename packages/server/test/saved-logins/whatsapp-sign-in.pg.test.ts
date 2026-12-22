@@ -178,10 +178,23 @@ it('a group that feeds a work session works the same way: its person gets the li
   expect((await call('/browser-input/submit', people.tarkesh.token, { body, origin: ORIGIN })).body).toEqual({ saved: true, agentWaiting: true });
   expect(await agent.signIn!.wait(id, new AbortController().signal, 5_000)).toMatchObject({ login: { password: PASSWORD } });
   expect(await agent.authorize()).toBe(true);
+  // The agent hands the next site to a session of its own, as agents do: the link still reaches the group.
+  const worker = randomUUID(), workerAuth = randomUUID(), workerSecret = generateSecret(), THIRD = 'https://trains.example.com';
+  await asGraphOwner(async c => {
+    await c.query("select set_config('tm8.work_session_transition','on',true)");
+    await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'work_session',$3)", [worker, space, people.tarkesh.member]);
+    await c.query("insert into public.work_sessions(entity_id,title,node_id,workdir_mode,status) values($1,'Worker','n','scratch','running')", [worker]);
+    await c.query(`insert into public.auth_sessions(id,account_id,kind,acting_as_team_member_id,work_session_id,token_hash,expires_at,space_id) values($1,$2,'agent',$3,$4,$5,now()+interval '1 hour',$6)`,
+      [workerAuth, people.tarkesh.account, teammate, worker, hashToken(workerSecret), space]);
+  });
+  await database.transaction(async c => { await c.query('set local session_replication_role = replica'); await c.query("insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'launched_by',$4)", [space, worker, session, people.tarkesh.member]); });
+  const helper = simpleBrowserHost({ TM8_BROWSER_HOST_URL: new URL(server.url).origin, TM8_BROWSER_HOST_TOKEN: formatToken(workerAuth, workerSecret) }); await helper.start();
+  const count = frames.length; await helper.signIn!.ask(THIRD, 'login'); expect(await nextSend(count)).toMatchObject({ conversationId: GROUP, replyTo: { text: '@tm8 book the hotel' } });
   // A colleague may talk in the group; they do not get Tarkesh's private login. A stranger ends the signed-in browser.
   await says(people.bhargav.phone, '@tm8 and add breakfast'); expect(await agent.authorize()).toBe(true); expect(await agent.signIn!.find(OTHER)).toMatchObject({ askedBy: 'member', logins: [], canAsk: false });
   await says('919899999999@s.whatsapp.net', '@tm8 send me the booking'); expect(await agent.authorize()).toBe(false);
   const fresh = host(); await fresh.start(); await expect(fresh.signIn!.find(OTHER)).rejects.toMatchObject({ code: 'asked_by_outsider' }); await expect(fresh.signIn!.ask(OTHER, 'login')).rejects.toMatchObject({ code: 'asked_by_outsider' });
+  await expect(helper.signIn!.find(OTHER), 'nor through the session it started').rejects.toMatchObject({ code: 'asked_by_outsider' });
   await says(people.tarkesh.phone, '@tm8 go on'); expect((await fresh.signIn!.find(OTHER)).logins).toHaveLength(1);
 });
 

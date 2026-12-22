@@ -313,6 +313,15 @@ describe('who asked', () => {
     for (const run of [uses(), store.open(agent(owner), space, shared.id, SITE, at)]) await refused(run, 'forbidden', 'asked_by_outsider');
     expect(await store.mayContinue({ identityId: owner, sessionSpaceId: space }, at.workSessionId)).toBe(false);
     await writes(memberOf(owner)); expect(await uses()).toEqual(['launcher', ...both]);
+
+    // Handing the browsing to another session changes nothing: the last person anywhere up the line still decides.
+    const [worker, helper] = [await workSession(space, owner), await workSession(space, owner)];
+    await scratch.transaction(async c => { await c.query('set local session_replication_role = replica');
+      for (const [child, parent] of [[worker, at.workSessionId], [helper, worker]]) await c.query("insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'launched_by',$4)", [space, child, parent, memberOf(owner)]); });
+    const below = async () => (await store.find(agent(owner), space, SITE, { workSessionId: helper }).catch((e: { details: { reason: string } }) => ({ askedBy: e.details.reason }))).askedBy;
+    expect(await below()).toBe('launcher');
+    await writes(bridge); expect(await below()).toBe('asked_by_outsider'); await writes(memberOf(colleague)); expect(await below()).toBe('member');
+    await writes(memberOf(owner)); expect(await below()).toBe('launcher');
   });
 });
 

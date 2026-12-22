@@ -54,7 +54,8 @@ const pause = (ms: number): Promise<void> => new Promise(resolve => setTimeout(r
 export function readSignInForm(): Record<string, unknown> {
   const CODE = /one-time-code|\botp\b|one.?time.?(?:code|pass|pin)|(?:verification|security|authentication|authenticator|confirmation|login|sign.?in).?code|\b(?:2fa|mfa|totp)\b|two.?(?:factor|step)|\bpasscode\b|\d.?digit code|enter (?:the |your )?code/;
   const NOT_CODE = /cvv|cvc|card|coupon|promo|gift|voucher|discount|referral|invite|zip|postal|pin.?code|country|dial/;
-  const CARD = /cvv|cvc|cc-|card.?(?:number|holder|code|expir)|\biban\b/;
+  // Not "card number" alone: libraries and health services sign people in with one.
+  const CARD = /cvv|cvc|\bcc-|card.?(?:holder|expir|security)|\biban\b/;
   const SIGN_IN = /\b(?:sign|log)[ -]?(?:in|on)\b|\blogin\b|\bsignin\b|\blogon\b/i;
   const SIGN_UP = /\bsign[ -]?up\b|\bregist(?:er|ration)\b|\bcreate (?:an? |your |my )?(?:new |free )?account\b|\bjoin (?:now|free)\b/i;
   const GO = /\b(?:sign|log)[ -]?(?:in|on)\b|\blogin\b|\bcontinue\b|\bnext\b|\bsubmit\b|\bverify\b|\bconfirm\b|\bproceed\b|\bunlock\b/i;

@@ -55,6 +55,7 @@ const PAGES: Record<string, string> = {
   '/get-form': login('/welcome').replace('method="post"', 'method="get"').replace('name="password"', 'name="pass"'),
   '/shadow': page('Sign in', `<shop-login></shop-login><script>customElements.define('shop-login', class extends HTMLElement { connectedCallback() {
     const root = this.attachShadow({ mode: 'open' }); root.innerHTML = '<h1>Sign in</h1><form method="post" action="/login"><input name="email" type="email" aria-label="Email"><input name="password" type="password" aria-label="Password"><button>Sign in</button></form>'; } });</script>`),
+  '/library': login('/login').replace('Email <input', 'Library card number <input'),
   '/framed-same': page('Shop', '<h1>Shop</h1><iframe src="/login" width="600" height="400"></iframe>'),
   // Refused:
   '/elsewhere': login(`https://${EVIL}/collect`),
@@ -159,7 +160,7 @@ describe.skipIf(!hasChromium)('signs in', () => {
     expect(posts).toEqual([{ host: SHOP, path: '/api/login', fields: { email: USER, password: PASSWORD } }]); b.quiet();
   }, 120000);
 
-  it.each(['/traps', '/shadow', '/framed-same'])('on %s', async (path) => {
+  it.each(['/traps', '/shadow', '/library', '/framed-same'])('on %s', async (path) => {
     const b = await browser(); await b.open(path); const done = await b.call('browser_login');
     expect(done.refused, done.text).toBe(false);
     expect(posts).toHaveLength(1); expect(posts[0]!.fields).toMatchObject({ email: USER, password: PASSWORD });

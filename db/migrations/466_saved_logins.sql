@@ -104,8 +104,21 @@ begin
 end
 $$;
 
--- Who an agent is working for right now: the last person to write to its session.
---   launcher  its own person, or nobody has written to it: every login they may use
+-- A session and what it was started from, itself first: agents hand browsing to
+-- sessions of their own. `launched_by` is written by the server alone (330).
+create function internal.saved_login_line(p_work_session uuid) returns table(id uuid, depth integer)
+language sql stable security definer set search_path = public, internal, pg_temp as $$
+  with recursive line(id, depth) as (
+    select p_work_session, 0 where p_work_session is not null
+    union all
+    select internal.launched_by(l.id), l.depth + 1 from line l where l.depth < 8 and internal.launched_by(l.id) is not null
+  )
+  select line.id, line.depth from line
+$$;
+
+-- Who an agent is working for right now: the last person to write to its session
+-- or to anything it was started from.
+--   launcher  its own person, or nobody has written: every login they may use
 --   member    someone else in the space: only logins shared with the space
 --   outsider  someone who is not a member, through a bridge: none
 -- A chat turn is `launcher`: its token already names the member who asked, and an
@@ -114,11 +127,31 @@ $$;
 create function internal.saved_login_asker(p_work_session uuid) returns text
 language sql stable security definer set search_path = public, internal, pg_temp as $$
   select coalesce((
-    select case when author.kind = 'bridge' then 'outsider'
-                when m.author_id = internal.current_member_id(author.space_id) then 'launcher' else 'member' end
-      from public.messages m join public.entities author on author.id = m.author_id
-     where m.anchor_id = p_work_session and author.kind in ('member', 'bridge')
-     order by m.created_at desc, m.entity_id desc limit 1), 'launcher')
+    select case when said.kind = 'bridge' then 'outsider'
+                when said.author_id = internal.current_member_id(said.space_id) then 'launcher' else 'member' end
+      from internal.saved_login_line(p_work_session) line
+     cross join lateral (
+       select m.author_id, m.created_at, m.entity_id, author.kind, author.space_id
+         from public.messages m join public.entities author on author.id = m.author_id
+        where m.anchor_id = line.id and author.kind in ('member', 'bridge')
+        order by m.created_at desc, m.entity_id desc limit 1) said
+     order by said.created_at desc, said.entity_id desc limit 1), 'launcher')
+$$;
+
+-- The WhatsApp group its person can be sent a link in: the nearest one that feeds
+-- the session or what it was started from, and their last message there to quote.
+create function internal.saved_login_group(p_work_session uuid) returns jsonb
+language sql stable security definer set search_path = public, internal, pg_temp as $$
+  select jsonb_build_object('bridgeId', b.entity_id, 'replyTo', (
+           select source.entity_id
+             from public.messages asked
+             join public.messages source on source.message_batch_id = asked.message_batch_id and source.anchor_id = b.entity_id
+            where asked.anchor_id = b.target_id and asked.author_id = internal.current_member_id(b.space_id)
+            order by asked.created_at desc limit 1))
+    from internal.saved_login_line(p_work_session) line
+    join public.bridges b on b.target_id = line.id and b.target_kind in ('work_session', 'chat')
+   where b.provider = 'whatsapp' and b.ended_at is null and b.paused_at is null
+   order by line.depth, b.entity_id limit 1
 $$;
 
 -- p_work_session: the session the server resolved from the token; null for a chat turn.
@@ -409,7 +442,8 @@ $$;
 -- 7. Grants: the doors to the app role, and nothing to anyone else.
 -- -----------------------------------------------------------------------------
 revoke all on function
-  internal.saved_login_person(uuid), internal.saved_login_asker(uuid), internal.saved_login_agent(uuid, uuid),
+  internal.saved_login_person(uuid), internal.saved_login_line(uuid), internal.saved_login_asker(uuid),
+  internal.saved_login_group(uuid), internal.saved_login_agent(uuid, uuid),
   internal.bridge_ids_on_connections(uuid[]), internal.saved_login_usable(public.saved_logins, uuid), internal.saved_login_json(public.saved_logins, uuid),
   internal.drop_saved_logins_of_member(),
   public.list_saved_logins(uuid), public.prepare_saved_login(uuid, text, text),
@@ -419,7 +453,7 @@ revoke all on function
   public.use_saved_login_code_key(uuid, uuid, uuid), public.finish_saved_login_use(uuid, uuid, text, uuid)
   from public;
 grant execute on function
-  internal.saved_login_asker(uuid), internal.bridge_ids_on_connections(uuid[]),
+  internal.saved_login_asker(uuid), internal.saved_login_group(uuid), internal.bridge_ids_on_connections(uuid[]),
   public.list_saved_logins(uuid), public.prepare_saved_login(uuid, text, text),
   public.save_saved_login(uuid, uuid, text, text, text, text, text, bytea, bytea, bytea, bytea),
   public.update_saved_login(uuid, text, text, boolean), public.delete_saved_login(uuid),

@@ -2,11 +2,11 @@
  * An agent browser's sign-in, server side: which saved login fits the page, the one-time link that
  * asks the person for one, and the two-step code.
  *
- * THE LINK. It goes to the WhatsApp chat the agent answers, whether that chat feeds a tm8 chat or a
- * work session, and opens `/browser-input` (entry-page.ts). Its
- * secret is in the address's fragment, which is not sent to any server; only a digest is kept here.
- * It is not enough on its own: the answer is taken only from the same person, signed in to tm8 in a
- * browser. In a group everyone sees the link, and nobody else can use it.
+ * THE LINK. It goes to the WhatsApp chat behind the agent, whether that feeds a tm8 chat, a work
+ * session or the session that started this one, and opens `/browser-input` (entry-page.ts). Its secret
+ * is in the address's fragment, which is not sent to any server; only a digest is kept here. It is not
+ * enough on its own: the answer is taken only from the same person, signed in to tm8 in a browser. In a
+ * group everyone sees the link, and nobody else can use it.
  *
  * A LOGIN OUTLIVES THE CHAT TURN that asked for it. People take longer than an agent waits, so a
  * login the person chose to save is saved whether or not the agent is still there; the agent's next
@@ -191,8 +191,6 @@ export class SignInDesk {
       ask.once = { code };
     });
   }
-
-  close(): void { this.asks.clear(); }
 
   // --- both ------------------------------------------------------------------------------------
 
