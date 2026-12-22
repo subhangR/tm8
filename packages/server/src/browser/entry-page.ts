@@ -29,7 +29,7 @@ button,.button{display:block;width:100%;min-height:3rem;margin:0 0 .75rem;paddin
 button.quiet{background:transparent;color:var(--ink);border-color:var(--line)}button:disabled{opacity:.55;cursor:default}
 #show{position:absolute;right:.25rem;top:.25rem;width:auto;min-height:2.5rem;margin:0;padding:.25rem .75rem;border:0;background:transparent;color:var(--go)}
 details{margin:0 0 1.25rem}summary{cursor:pointer;padding:.5rem 0;font-weight:600}
-#problem{color:var(--bad);font-weight:600}#done{color:var(--good);font-weight:600}
+#problem{color:var(--bad);font-weight:600}#problem:empty{display:none}#done{color:var(--good);font-weight:600}
 `;
 
 const script = `
@@ -39,7 +39,12 @@ const script = `
   const el = (id) => document.getElementById(id);
   const screens = ['loading', 'sign-in', 'login', 'code', 'field', 'over'];
   const show = (name) => { for (const id of screens) el(id).hidden = id !== name; };
-  const problem = (text) => { el('problem').textContent = text || ''; };
+  /** Said next to what it is about: under the field it names, else above the form's button, else at the end. */
+  const problem = (text, form, field) => {
+    const place = el('problem');
+    if (field) field.closest('.row').after(place); else if (form) form.querySelector('button[type=submit]').before(place); else document.querySelector('main').append(place);
+    place.textContent = text || '';
+  };
   const over = (title, text) => { show('over'); problem(''); el('over-title').textContent = title; el('done').textContent = text; };
   let kind = '';
 
@@ -87,8 +92,9 @@ const script = `
     } catch (error) {
       if (LATER.includes(error.code)) { show('sign-in'); problem(error.message); return; }
       if (error.code === 'expired' || error.code === 'agent_gone') { over('This link is no longer open', error.message); return; }
-      problem(error.code === undefined ? 'tm8 did not answer, so nothing was saved. Try again.' : error.message);
-      const field = error.field && el(error.field === 'codeKey' ? 'code-key' : error.field); if (field) field.focus();
+      const field = error.field && el({ codeKey: 'code-key', code: 'site-code' }[error.field] || error.field);
+      problem(error.code === undefined ? 'tm8 did not answer, so nothing was saved. Try again.' : error.message, form, field);
+      if (field) field.focus();
     } finally { for (const button of buttons) button.disabled = false; }
   }
 
@@ -134,7 +140,7 @@ const html = `<!doctype html>
 <div class="row"><label for="code-key">Setup key</label><input id="code-key" type="text" maxlength="1024" ${PRIVATE}></div></details>
 <button type="submit" id="save">Save and sign in</button>
 <button type="submit" id="once" class="quiet">Use once, don't save</button>
-<p class="soft">Your saved logins are in tm8, under Settings, Secure vault. You can delete them there. Leave out your main email and your bank.</p>
+<p class="soft">Your saved logins are in tm8, under Settings, Secure vault. You can delete them there. For your safety, do not save your main email or bank login.</p>
 </form>
 
 <form id="code" autocomplete="off" novalidate hidden>

@@ -64,7 +64,7 @@ export function SavedLoginsSection({ port, heading = 'Secure vault' }: SavedLogi
     }>
       <div className="set-logins" data-testid="saved-logins">
         <p className="set-prose">Save a website login once, and your agents can sign in there for you. They never see the password, and it is only ever filled in on that site.</p>
-        <p className="set-logins__care" role="note">Leave out your main email and your bank. A web page can trick an agent, and it can do whatever the account it is signed in to allows.</p>
+        <p className="set-logins__care" role="note">For your safety, do not save your main email or bank login. A web page can trick an agent, and a signed-in agent can do whatever that account allows.</p>
         {data && !data.agentsCanUse ? <p className="set-logins__care" role="note">Agents on this server have no browser yet, so they cannot use a login until an administrator turns that on.</p> : null}
         {notice ? <p className="set-logins__notice" role="status">{notice}</p> : null}
         {failed ? <p className="set-logins__fail" role="alert">{failed}</p> : null}

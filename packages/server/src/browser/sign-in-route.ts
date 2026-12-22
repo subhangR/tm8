@@ -16,6 +16,8 @@ export interface RouteAnswer { status: number; body: unknown }
 const SECRET = /^[-_A-Za-z0-9]{43}$/;
 const refuse = (error: string, message: string): RouteAnswer => ({ status: 403, body: { error, message } });
 const EXPIRED = 'This link has expired or was already used. Ask for a new one in WhatsApp.';
+/** Our fault, not the link's: it stays open, so the page keeps the form and what was typed. */
+const BUSY = refuse('unavailable', 'tm8 could not do that just now. Nothing was saved. Try again in a moment.');
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /**
@@ -58,16 +60,16 @@ export async function answerPerson(d: SimpleBrowserRouteOptions, req: IncomingMe
     }
     if (!submit) return { status: 200, body: { kind: 'field' } };
     if (text(input.value) === '') return { status: 400, body: { error: 'invalid_input', message: 'Enter the value.', field: 'value' } };
-    await d.service.submit(input.id, person.identityId, text(input.value), who.sessionSpaceId);
+    // It refuses only a link that is over: whose it is was checked above.
+    try { await d.service.submit(input.id, person.identityId, text(input.value), who.sessionSpaceId); } catch { return refuse('expired', EXPIRED); }
     return { status: 200, body: { ok: true } };
   } catch (error) {
     if (error instanceof EntryRefusal) return refuse(error.code, error.message);
     if (isCollabError(error)) {
       if (error.code === 'invalid_input') return { status: 400, body: { error: error.code, message: error.message, field: error.details?.field } };
       if (error.details?.reason === 'too_many_logins') return { status: 400, body: { error: 'too_many_logins', message: 'You have 200 saved logins in this space. Delete one in Settings, Secure vault first.' } };
-      return refuse('unavailable', 'tm8 could not save that. Try again.');
     }
-    return refuse('expired', EXPIRED);
+    return BUSY;
   } finally { raw?.fill(0); }
 }
 
