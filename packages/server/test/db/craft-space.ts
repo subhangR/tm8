@@ -3,6 +3,8 @@
  * product craft suites (470 to 473). Every door is called the way tm8-server
  * calls it: as `tm8_app`, with the caller's claims and nothing else.
  */
+import { createHash } from 'node:crypto';
+
 import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES } from '@tm8/contract';
 
 import type { W1ScratchDatabase } from './w1-pg.js';
@@ -102,9 +104,47 @@ export class CraftSpace {
     return this.version(doc);
   }
 
-  graph(title: string, nodes: unknown[] = []): Promise<string> {
-    return this.made(this.owner, `public.create_graph_entity($1,$2,null,'entity',$3,'[]','{}',null,null,null,$4)`,
-      [this.spaceId, title, JSON.stringify(nodes), cmid('graph')]);
+  /** Any door that takes a mutation id last, as the owner. */
+  door(name: string, ...params: unknown[]): Promise<Row> {
+    return this.call(this.owner, `public.${name}(${params.map((_, i) => `$${i + 1}`).join(',')},$${params.length + 1})`, [...params, cmid('door')]);
+  }
+
+  graph(title: string, nodes: unknown[] = [], edges: unknown[] = []): Promise<string> {
+    return this.made(this.owner, `public.create_graph_entity($1,$2,null,'entity',$3,$4,'{}',null,null,null,$5)`,
+      [this.spaceId, title, JSON.stringify(nodes), JSON.stringify(edges), cmid('graph')]);
+  }
+
+  async redraw(graph: string, change: { title?: string; nodes?: unknown[]; edges?: unknown[]; layout?: Row; source?: string }): Promise<void> {
+    const json = (value: unknown) => (value === undefined ? null : JSON.stringify(value));
+    await this.door('update_graph_entity', graph, await this.version(graph), null, change.title ?? null, null,
+      json(change.nodes), json(change.edges), json(change.layout), change.source ?? null, false);
+  }
+
+  drawing(title: string, elements: unknown[]): Promise<string> {
+    return this.made(this.owner, `public.create_drawing_entity($1,$2,null,'excalidraw',$3,'{}','{}',null,null,$4)`,
+      [this.spaceId, title, JSON.stringify(elements), cmid('drawing')]);
+  }
+
+  /** An artifact of one file, published through its door. Give `artifact` to publish it once more. */
+  async publish(title: string, html: string, artifact?: string): Promise<string> {
+    const sha256 = createHash('sha256').update(html).digest('hex');
+    await this.db.query(
+      `insert into public.stored_blobs(space_id,sha256,size_bytes,storage_path) values($1::uuid,$2,$3,'spaces/'||$1::uuid||'/'||internal.new_id()) on conflict do nothing`,
+      [this.spaceId, sha256, html.length]);
+    const files = [{ path: 'index.html', mediaType: 'text/html', sizeBytes: html.length, sha256 }];
+    const bundle = [JSON.stringify({ files }), createHash('sha256').update(JSON.stringify(files)).digest('hex'), 'index.html', JSON.stringify(files), '{}'];
+    if (artifact) await this.door('publish_artifact_revision', artifact, await this.version(artifact), ...bundle, null, null);
+    else return ((await this.door('create_artifact', this.spaceId, title, null, ...bundle, null, null, null, null)).entity as { id: string }).id;
+    return artifact;
+  }
+
+  /** An uploaded file. */
+  async file(name: string, content: string): Promise<string> {
+    return (await this.db.query<{ id: string }>(
+      `with e as (insert into public.entities(id,space_id,kind,position,created_by) values(internal.new_id(),$1::uuid,'file',0,$2) returning id)
+       insert into public.files(entity_id,name,mime_type,size_bytes,storage_path,checksum_sha256)
+       select id,$3,'text/plain',$4,'spaces/'||$1::uuid||'/'||id,$5 from e returning entity_id id`,
+      [this.spaceId, this.ownerId, name, content.length, createHash('sha256').update(content).digest('hex')]))[0]!.id;
   }
 
   blank(title: string, description = ''): Promise<string> {
@@ -168,6 +208,28 @@ export class CraftSpace {
 
   askForChanges(craft: string, approval: number, note: string, given: Answer = {}): Promise<void> {
     return this.answer(craft, approval, 'changes_asked', { ...given, note });
+  }
+
+  /**
+   * Runs things at once from a standing start: another transaction holds the
+   * space's event row until each of them waits for a lock, then lets go. The
+   * first one started gets it first. Gives what each ended with: `done`, or its
+   * code and reason.
+   */
+  async together(...starts: (() => Promise<unknown>)[]): Promise<string[]> {
+    const runs: Promise<string>[] = [];
+    let over = 0;
+    await this.db.transaction(async (gate) => {
+      await gate.query('select 1 from public.space_event_seq where space_id = $1 for update', [this.spaceId]);
+      for (const start of starts) {
+        runs.push(start().then(() => 'done', (error: { code: string; detail?: string }) =>
+          [error.code, error.detail?.startsWith('{') ? (JSON.parse(error.detail) as Row).reason : undefined].filter(Boolean).join(' ')).finally(() => { over += 1; }));
+        const stands = async (): Promise<boolean> => over + (await this.db.query<{ n: number }>(
+          `select count(*)::int n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`))[0]!.n >= runs.length;
+        for (let i = 0; i < 400 && !await stands(); i += 1) await new Promise((r) => { setTimeout(r, 10); });
+      }
+    });
+    return Promise.all(runs);
   }
 
   /** What `internal.craft_summary` says of a craft to someone who can read it. */

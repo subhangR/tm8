@@ -216,10 +216,9 @@ begin
     raise exception 'say what should change' using errcode = '22023';
   end if;
 
-  -- The craft, then the space's event row: the order every write takes them in
-  -- (013). Until this commits nothing in the space changes version, so the pages
-  -- read below are the pages recorded.
-  perform 1 from public.entities where id = p_craft_id for update;
+  -- The craft (470), then the space's event row. Until this commits nothing in
+  -- the space changes version (013), so the pages read below are the pages recorded.
+  perform internal.craft_lock(p_craft_id);
   perform 1 from public.space_event_seq where space_id = craft.space_id for update;
   select * into here from internal.craft_approval_states(p_craft_id) s where s.approval = p_approval;
 
