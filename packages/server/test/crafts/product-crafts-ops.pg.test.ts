@@ -221,6 +221,19 @@ describe('answering an approval', () => {
   });
 });
 
+describe('a long note', () => {
+  it('is whole on the craft, and cut in an agent\'s default read, which says so', async () => {
+    const { craft } = await withPrototype('Long note');
+    const note = `Start ${'and more '.repeat(440)}`.trim();
+    ok(await answer(craft, 1, 'changes_asked', await onScreen(craft, 1), { note }));
+    expect((await productOf(craft)).approvals[0]!.note).toBe(note);
+    const context = EntityContextResultSchema.parse(ok(await call('GET', `/v2/entities/${craft}/context?schema=v2`, undefined, 'agent'))) as any;
+    expect(context.approvals[0]).toMatchObject({ state: 'changes-asked', noteTruncated: true });
+    expect(context.approvals[0].note).toMatch(/^Start and more .*…$/);
+    expect(context.approvals[0].note.length).toBeLessThanOrEqual(600);
+  });
+});
+
 describe('both read paths', () => {
   it('say the same of a product with an answer', async () => {
     const { craft } = await withPrototype('Twins');
