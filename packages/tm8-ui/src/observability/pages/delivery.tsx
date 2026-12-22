@@ -8,7 +8,7 @@ import { LOOP_STATES, compact, count, missingWords, percent, when } from '../wor
 const WEEK = 'in the last 7 days';
 
 const CHECKS = [
-  { id: 'unknown', name: 'Never read', hue: 'red' },
+  { id: 'unknown', name: 'No check seen', hue: 'red' },
   { id: 'failing', name: 'Failing', hue: 'orange' },
   { id: 'pending', name: 'Still running', hue: 'amber' },
   { id: 'passing', name: 'Passing', hue: 'green' },
@@ -17,14 +17,14 @@ const CHECKS = [
 function PullRequests({ data: { pullRequests } }: { data: TelemetryDelivery }) {
   const total = pullRequests.reduce((n, r) => n + r.total, 0);
   const unread = pullRequests.reduce((n, r) => n + r.checks.unknown, 0);
-  const rows = [...pullRequests].sort((a, b) => b.total - a.total).slice(0, 10).map((r) => ({ label: r.repo, values: r.checks }));
+  const rows = [...pullRequests].sort((a, b) => b.total - a.total).slice(0, 10).map((r) => ({ label: r.repo ?? 'Other Spaces', values: r.checks }));
   const keys = CHECKS.filter((c) => rows.some((r) => r.values[c.id] > 0));
   return (
     <Panel
       title="Pull requests and their checks" span={6} source="The pull requests tm8 follows, and the last answer it got about the checks of each."
-      sub={`${num(total)} changed ${WEEK}.${unread ? ` For ${num(unread)} of them tm8 has never read the checks.` : ''}${pullRequests.length > rows.length ? ` The ${rows.length} busiest repositories.` : ''}`}
-      legend={keys.map((k) => ({ label: k.name, hue: k.hue }))} none={total === 0 && `No pull request changed ${WEEK}.`}
-      note={unread > 0 && 'An agent is not told when a check fails that tm8 cannot read. The repository has to be connected.'}
+      sub={`${num(total)} ${total === 1 ? 'is' : 'are'} open or changed ${WEEK}.${unread ? ` For ${num(unread)} of them tm8 has seen no check.` : ''}${pullRequests.length > rows.length ? ` The ${rows.length} busiest repositories.` : ''}`}
+      legend={keys.map((k) => ({ label: k.name, hue: k.hue }))} none={total === 0 && `No pull request is open or changed ${WEEK}.`}
+      note={unread > 0 && 'An agent is not told when a check fails that tm8 does not see. A repository has to be connected for that.'}
     >
       <HStack label="Pull requests by repository and state of their checks" rows={rows} keys={keys} what="Repository" />
     </Panel>

@@ -107,9 +107,22 @@ export function sessionList(items = sessions()): TelemetrySessionList {
   };
 }
 
+/** What a session did, spread over the time it ran: its start, "Ran" and its steps are read off one clock. */
+function stepsOf(s: TelemetrySession): TelemetrySessionDetail['steps'] {
+  const from = Date.parse(s.startedAt);
+  const ran = (s.endedAt === null ? NOW : Date.parse(s.endedAt)) - from;
+  const question = { id: uuid(), title: 'Which sign-in provider should I assume?', kind: 'form' };
+  const did = (part: number, step: TelemetrySessionDetail['steps'][number]['step'], entity: TelemetrySessionDetail['steps'][number]['entity']) => ({ at: iso(from + ran * part), step, entity });
+  return [
+    did(0, 'started', null), did(0.36, 'asked', question), did(0.46, 'answered', question),
+    did(0.79, 'made', { id: uuid(), title: 'Security architecture', kind: 'doc' }), did(0.82, 'pull_request', { id: uuid(), title: 'Say who may call what', kind: 'pull_request' }),
+    did(0.97, 'completed', { id: uuid(), title: 'Write the security architecture', kind: 'task' }), ...(s.endedAt === null ? [] : [did(1, 'ended', null)]),
+  ];
+}
 export function sessionDetail(some: Partial<TelemetrySessionDetail> = {}): TelemetrySessionDetail {
+  const s = some.session ?? session();
   return {
-    session: session(), minuteByMinute: null, contextGrowth: null,
+    session: s, minuteByMinute: null, contextGrowth: null,
     tools: [['Bash', 61], ['Read', 14], ['Edit', 11], ['tm8', 8], ['WebFetch', 4], ['browser', 2]].map(([name, calls]) => ({ name: name as string, calls: calls as number })),
     launch: [
       { setting: 'model', asked: 'gpt-5.6-sol', started: 'gpt-5.6-sol', same: true },
@@ -117,15 +130,7 @@ export function sessionDetail(some: Partial<TelemetrySessionDetail> = {}): Telem
       { setting: 'project', asked: 'tm8', started: null, same: false },
       { setting: 'folder', asked: 'Own copy of the code', started: 'Empty folder', same: false },
     ],
-    steps: [
-      { at: at(100), step: 'started', entity: null },
-      { at: at(114), step: 'asked', entity: { id: uuid(), title: 'Which sign-in provider should I assume?', kind: 'form' } },
-      { at: at(118), step: 'answered', entity: { id: uuid(), title: 'Which sign-in provider should I assume?', kind: 'form' } },
-      { at: at(131), step: 'made', entity: { id: uuid(), title: 'Security architecture', kind: 'doc' } },
-      { at: at(132), step: 'pull_request', entity: { id: uuid(), title: 'Say who may call what', kind: 'pull_request' } },
-      { at: at(138), step: 'completed', entity: { id: uuid(), title: 'Write the security architecture', kind: 'task' } },
-      { at: at(139), step: 'ended', entity: null },
-    ],
+    steps: stepsOf(s),
     ...some,
   };
 }
@@ -204,6 +209,7 @@ export function server(some: Partial<TelemetryServer> = {}, recordedFrom = 0): T
     waitingPercent: wave(18, 12, 0.4, 1), load: wave(7, 4, 0.31, 1, 10), requests: wave(900, 300, 0.2, 0),
     typicalMs: wave(62, 18, 0.27, 1.1), slowMs: wave(410, 190, 0.33, 0.4),
     errors: { database: few(17), timedOut: few(9), refused: few(4), other: few(40) },
+    inside: { databaseInUse: wave(4, 2, 0.3, 1), databaseWaiting: few(12), readsWaiting: few(20), connections: wave(30, 8, 0.2, 0), eventDelayMs: wave(90, 40, 0.3, 2) },
     jobs: [
       { name: 'tracking.forge-watcher', lastRunAt: iso(NOW - 40_000), runs: 1440, failures: 2, lastRunFailed: true, running: false },
       { name: 'loops.execute-due', lastRunAt: iso(NOW - 12_000), runs: 2880, failures: 0, lastRunFailed: false, running: false },
@@ -297,7 +303,7 @@ export function telemetryPort(answers: Answers = telemetry(), refuse: readonly (
     session: async (id) => {
       const detail = await answer('session')();
       const known = answers.sessions.items.find((s) => s.id === id);
-      return known ? { ...detail, session: known } : detail;
+      return known ? { ...detail, session: known, steps: stepsOf(known) } : detail;
     },
   };
 }

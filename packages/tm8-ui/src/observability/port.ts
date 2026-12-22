@@ -7,7 +7,7 @@
  * goes out with the login itself, because a session pinned to a Space never holds server admin.
  */
 import type {
-  TelemetryAlertList, TelemetryDelivery, TelemetryOverview, TelemetryPeriodQuery, TelemetrySecurity, TelemetryServer,
+  OperationName, TelemetryAlertList, TelemetryDelivery, TelemetryOverview, TelemetryPeriodQuery, TelemetrySecurity, TelemetryServer,
   TelemetryServerQuery, TelemetrySessionDetail, TelemetrySessionList, TelemetrySessionsQuery, TelemetryUsage,
 } from '@tm8/contract';
 import type { HttpClient } from '../data/real/http';
@@ -23,17 +23,16 @@ export interface TelemetryPort {
   alerts(query: TelemetryPeriodQuery): Promise<TelemetryAlertList>;
 }
 
-export function createTelemetryPort(http: Pick<HttpClient, 'callPath'>): TelemetryPort {
-  const get = <T>(path: string, query?: object): Promise<T> =>
-    http.callPath<T>('GET', path, query ? { query: { ...query } } : undefined);
+export function createTelemetryPort(http: Pick<HttpClient, 'call'>): TelemetryPort {
+  const get = <T>(op: OperationName, query: object): Promise<T> => http.call<T>(op, { query: { ...query } });
   return {
-    overview: (query) => get('/v2/telemetry/overview', query),
-    sessions: (query) => get('/v2/telemetry/sessions', query),
-    session: (id) => get(`/v2/telemetry/sessions/${encodeURIComponent(id)}`),
-    usage: (query) => get('/v2/telemetry/usage', query),
-    server: (query) => get('/v2/node/telemetry', query),
-    delivery: (query) => get('/v2/telemetry/delivery', query),
-    security: (query) => get('/v2/telemetry/security', query),
-    alerts: (query) => get('/v2/telemetry/alerts', query),
+    overview: (query) => get('telemetry.overview.get', query),
+    sessions: (query) => get('telemetry.sessions.query', query),
+    session: (workSessionId) => http.call('telemetry.sessions.get', { params: { workSessionId } }),
+    usage: (query) => get('telemetry.usage.get', query),
+    server: (query) => get('node.telemetry.get', query),
+    delivery: (query) => get('telemetry.delivery.get', query),
+    security: (query) => get('telemetry.security.get', query),
+    alerts: (query) => get('telemetry.alerts.list', query),
   };
 }
