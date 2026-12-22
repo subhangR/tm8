@@ -220,6 +220,8 @@ export class W2TrackingWriteService {
 
     // ── close the loop through the observer, actor recorded ───────────────
     await readAgain();
+    // An agent's request to merge it is answered, also in a repository the observer cannot read.
+    await this.deps.db.tx(claims, (q) => q.rpc('settle_pull_request_merge', [id]));
 
     return {
       entityId: id as TrackingPrMergeResult['entityId'],

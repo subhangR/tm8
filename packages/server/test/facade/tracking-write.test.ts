@@ -204,6 +204,8 @@ describe('the merge call and the loop closure', () => {
     expect(calls[0]).toMatchObject({ expectedHeadSha: HEAD, token: 'ghp_t' });
     expect(rpcs[0]).toMatchObject({ name: 'queue_tracking_refresh' });
     expect((rpcs[0]!.args as unknown[])[0]).toEqual([PR_ID]);
+    // An agent's request to merge it is answered, also where tm8 cannot read the repository and will never see it merged.
+    expect(rpcs.slice(1)).toEqual([{ name: 'settle_pull_request_merge', args: [PR_ID] }]);
   });
 
   it('a caller-pinned sha wins over the observed head: its checks are unknown, so the person says so', async () => {

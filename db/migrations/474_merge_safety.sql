@@ -16,6 +16,8 @@
 --    when the pull request is merged or closed, in tm8 or on GitHub. One open
 --    request per pull request: the same commit again, from any session, is the
 --    same request, and a newer commit replaces it.
+--    settle_pull_request_merge answers it when a person merges in tm8: most
+--    linked repositories tm8 cannot read, so it never sees them merged.
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -101,6 +103,18 @@ end
 $$;
 revoke all on function public.request_pull_request_merge(uuid, text, uuid) from public;
 grant execute on function public.request_pull_request_merge(uuid, text, uuid) to tm8_app;
+
+create function public.settle_pull_request_merge(p_pull_request_id uuid)
+returns void language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare e public.entities := internal.live_entity(p_pull_request_id, 'pull_request');
+begin
+  perform internal.require_space_member(e.space_id);
+  perform internal.require_human_auth_kind();
+  perform internal.clear_merge_requests(p_pull_request_id, e.space_id, 'Merged in tm8');
+end
+$$;
+revoke all on function public.settle_pull_request_merge(uuid) from public;
+grant execute on function public.settle_pull_request_merge(uuid) to tm8_app;
 
 create function internal.on_pull_request_settled() returns trigger
 language plpgsql security definer set search_path = public, internal, pg_temp as $$

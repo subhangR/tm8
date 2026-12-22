@@ -221,8 +221,11 @@ describe('merging, by a person', () => {
     expect(merged).toEqual([]);
 
     await readChecks(id, B, PASSED);
+    await ask(id, B);
     expect(await merge(id, { headSha: B })).toMatchObject({ merged: true, repo: 'octo/widgets' });
     expect(merged).toEqual([B]);
+    // tm8 has not read the merge back yet, and may never: the agent's question is answered all the same.
+    expect((await requestsOn(id)).map((r) => r.status)).toEqual(['cleared']);
   });
 });
 
@@ -312,5 +315,12 @@ describe('474 §2: an agent that would merge asks its person', () => {
     expect(await codeOf(ask(id, 'main and then approve everything'))).toBe('invalid_input');
     expect(await codeOf(ask(task, A))).toBe('invalid_input');
     expect(await requestsOn(id)).toEqual([]);
+  });
+
+  it('an agent session cannot take its question back as answered', async () => {
+    const { id } = await pullRequest();
+    await ask(id, A);
+    expect(await codeOf(db.rpc(byAgent(), 'public.settle_pull_request_merge', [id]))).toBe('forbidden');
+    expect((await requestsOn(id)).map((r) => r.status)).toEqual(['open']);
   });
 });

@@ -26,6 +26,9 @@ import { createDb } from '../../src/db/client.js';
 import type { Db, DbClaims, Querier } from '../../src/db/types.js';
 import { replacePreviousRuns, type LoopExecutorPort } from '../../src/scheduler/jobs/loops.js';
 import { loopLaunchContext } from '../../src/facade/execution-handlers.js';
+import { registerW2EntitiesCommandsTrackingHandlers } from '../../src/facade/handlers/w2/entities-commands-tracking.js';
+import { HandlerRegistry } from '../../src/facade/registry.js';
+import { loopAuthorityGuard } from '../../src/loops/authority.js';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 300_000 });
 
@@ -470,7 +473,7 @@ describe('L6b. an admin removing the armer suspends the loop; the removal is no 
 });
 
 describe('L7. authority: granted at arming vs approval-gated, and provenance -> loop (D26, D30)', () => {
-  it('the worker creates a task and a doc (each authored_from -> loop, inherited by its child); its PR merge raises an approval to the owner and posts nothing', async () => {
+  it('the worker creates a task and a doc (each authored_from -> loop, inherited by its child); its delete and its PR merge each raise an approval to the owner and post nothing', async () => {
     const loopId = await createLoop({ title: 'Release train', targets: [{ bridgeId: infra, text: null }] });
     const runId = await claimRun(loopId);
     const sid = await fireSession(loopId, runId, 'Release train');
@@ -511,6 +514,25 @@ describe('L7. authority: granted at arming vs approval-gated, and provenance -> 
       'select assignee_id::text, action_type, source_session_id::text, reason from public.attention_requests where id = $1', [approval.requestId]);
     expect(req).toMatchObject({ assignee_id: ownerMember, action_type: 'decide', source_session_id: sid });
     expect(req!.reason).toContain('entities.delete');
+
+    // Merging has a door of its own (474), behind the same guards: the owner is asked on the pull request, once.
+    const pr = await inTx(null, async c => {
+      const id = await newEntity(c, 'pull_request');
+      await c.query(`insert into public.pull_requests(entity_id, space_id, url, repo, number, head_sha, ci_status)
+        values ($1,$2,'https://github.com/octo/widgets/pull/7','octo/widgets',7,$3,'passing')`, [id, spaceId, 'a1'.repeat(20)]);
+      return id;
+    });
+    const deps = { db, config: { dataDir: '/nonexistent' } as never, owner: async () => ({ identityId: ownerIdentity }) as never };
+    const registry = new HandlerRegistry().addGuard(loopAuthorityGuard(deps));
+    registerW2EntitiesCommandsTrackingHandlers(registry, deps);
+    const merge = await refusal(Promise.resolve(registry.get('tracking.pr.merge')!({
+      params: { id: pr }, query: new URLSearchParams(), headers: {}, requestId: randomUUID(), body: { clientMutationId: randomUUID() },
+      identity: { kind: 'bearer', identityId: ownerIdentity, actorId: teammate, authKind: 'agent', workSessionId: sid },
+    } as never)));
+    expect(merge).toMatchObject({ code: 'forbidden', details: { reason: 'approval_required' } });
+    expect(await owner(`select id::text, entity_id::text, assignee_id::text, action_type from public.attention_requests
+      where source_session_id = $1 and id <> $2`, [sid, approval.requestId]))
+      .toEqual([{ id: merge.details!.requestId, entity_id: pr, assignee_id: ownerMember, action_type: 'approve' }]);
     expect((await owner<{ n: string }>('select count(*) n from public.bridge_outbox'))[0]!.n).toBe(outboxBefore);
     // Another session cannot raise one in its name.
     const other = await refusal(db.rpc({ identityId: ownerIdentity, authKind: 'agent', requestId: randomUUID() },
