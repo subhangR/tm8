@@ -2,8 +2,8 @@
  * THE CRAFTS THAT EXIST TODAY, across 470 to 473.
  *
  * The chain stops below 470. A space fills with crafts the way one does now,
- * and everything a person, an agent or Run reads of them is kept. The rest of
- * the chain applies. Then:
+ * and everything a person, an agent or Run reads of them is kept. 470 to 473
+ * apply. Then:
  *   - the same reads give the same answers, and no stored row moved;
  *   - the same use of a craft (made, given pages, renamed, moved, a page edited,
  *     removed, deleted, restored, Run) gives the same results and the same
@@ -116,7 +116,8 @@ beforeAll(async () => {
   usedBefore = await use();
   readBefore = await reads();
   storedBefore = await stored();
-  database.apply(files.filter((file) => file >= '470'));
+  // These four and no later change: whoever changes blank crafts after this has their own proof to give.
+  database.apply(files.filter((file) => file >= '470' && file < '474'));
 });
 afterAll(async () => {
   await db?.end();

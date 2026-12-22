@@ -126,6 +126,8 @@ export interface EntityContextCraftApproval {
   why: string;
   /** The note of the last answer: what should change, when changes were asked. */
   note?: string;
+  /** The note is longer than this. Whole: the craft's own `state.product`. */
+  noteTruncated?: true;
 }
 
 export const EntityContextCraftApprovalSchema: z.ZodType<EntityContextCraftApproval> = z.object({
@@ -134,4 +136,5 @@ export const EntityContextCraftApprovalSchema: z.ZodType<EntityContextCraftAppro
   state: z.enum(['approved', 'changed', 'changes-asked', 'waiting', 'not-ready']),
   why: z.string(),
   note: z.string().optional(),
+  noteTruncated: z.literal(true).optional(),
 }).strict();

@@ -3,8 +3,8 @@
 --
 -- One function, `craft_approvals_sync`, runs after anything that can change
 -- what an approval waits for: an answer (472), a role given or taken, a page
--- with a role written, deleted or restored, the craft itself deleted or
--- restored. It reads the rule and then:
+-- with a role written, deleted or restored, the craft itself restored. It reads
+-- the rule and then:
 --   * raises 266's signal for each approval a person can answer now, once,
 --     assigned to the craft's owner, and clears it for each one they cannot;
 --   * tells open screens. A craft's summary names its pages' versions and the
@@ -12,20 +12,24 @@
 --     one `entity.upsert` a transaction, marked `derived` so the change feed does
 --     not read it as an edit. A raised or cleared request already sends one.
 --
+-- PUT AWAY IS PUT AWAY. Once a person resolves or dismisses the request for an
+-- approval, it is not raised again until the next answer on the craft. The craft
+-- itself still shows that it waits.
+--
 -- TWO PAGES WRITTEN AT ONCE. Every write in a space holds its event row until it
 -- commits (013), and these triggers fire after the one that takes it. So the
--- second writer's sync sees what the first one wrote.
+-- second writer's sync sees what the first one wrote. What a sync writes itself
+-- is locked before the event row (470's `craft_lock`), by the triggers that fire
+-- before.
 --
--- A BLANK CRAFT IS NEVER HERE: each trigger's condition needs a role, which only
--- a product's pages have.
+-- WHAT IT COSTS THE REST. A page without a role: one lookup by index
+-- (edges_dst_type_idx) when its version moves, no lock. A blank craft: one lookup
+-- by primary key when it is restored, nothing otherwise.
 -- =============================================================================
 
 set local lock_timeout = '5s';
 
 set role tm8_graph_owner;
-
--- The products a page has a role in. Few edges have one, so this costs an edit of any other page next to nothing.
-create index edges_craft_role_page_idx on public.edges(dst_id) where type = 'contains' and props ? 'pageRole';
 
 create function internal.craft_approval_title(p_approval integer) returns text
 language sql immutable set search_path = public, internal, pg_temp as $$
@@ -41,6 +45,7 @@ language plpgsql security definer set search_path = public, internal, pg_temp as
 declare
   craft public.entities;
   owner uuid;
+  answered timestamptz;
   waits record;
   signal text;
   raised record;
@@ -48,13 +53,18 @@ declare
   sent boolean := false;
 begin
   select e.* into craft from public.product_crafts p join public.entities e on e.id = p.craft_id where p.craft_id = p_craft_id;
-  if craft.id is null then return; end if;
+  -- Nobody sees a deleted craft's requests (the access rule), and it syncs when it is restored.
+  if craft.id is null or craft.deleted_at is not null then return; end if;
   select m.entity_id into owner from public.product_crafts p
     join public.members m on m.entity_id = p.owner_id and m.status = 'active' where p.craft_id = p_craft_id;
+  select max(decided_at) into answered from public.craft_approvals where craft_id = p_craft_id;
 
   for waits in select * from internal.craft_approval_states(p_craft_id) loop
     signal := 'craft_approval:' || p_craft_id || ':' || waits.approval;
-    if craft.deleted_at is null and waits.ready and waits.state in ('waiting', 'changed') then
+    if waits.ready and waits.state in ('waiting', 'changed') then
+      continue when exists (select 1 from public.attention_requests put_away
+        where put_away.entity_id = p_craft_id and put_away.signal_key = signal and put_away.status in ('resolved', 'dismissed')
+          and put_away.resolved_at > coalesce(answered, '-infinity'));
       select * into raised from internal.raise_attention_signal(craft.space_id, p_craft_id, signal,
         internal.craft_approval_title(waits.approval) || case when waits.state = 'changed' then ' again: a page it covers changed' else '' end,
         'normal', 'approve', coalesce(internal.actor_id(), craft.created_by));
@@ -67,7 +77,7 @@ begin
     end if;
   end loop;
 
-  if sent or craft.deleted_at is not null or position(p_craft_id::text in told) > 0 then return; end if;
+  if sent or position(p_craft_id::text in told) > 0 then return; end if;
   insert into public.workspace_events(space_id, seq, event_type, payload)
   values (craft.space_id, internal.next_event_seq(craft.space_id), 'entity.upsert',
           to_jsonb(craft) || jsonb_build_object('derived', 'approvals'));
@@ -110,14 +120,36 @@ for each row when (old.type = 'contains' and old.props ? 'pageRole')
 execute function internal.craft_approvals_changed();
 
 -- A version moves when a page is written; `deleted_at` when it goes or comes back.
+-- Before the event row: is it a page with a role, and in which crafts? They are
+-- locked in the order of their ids, so two people who save pages of the same two
+-- crafts do not wait for each other. The page is noted for the trigger after.
+create function internal.craft_page_moves() returns trigger
+language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  craft uuid;
+begin
+  for craft in select c.src_id from public.edges c where c.dst_id = new.id and c.type = 'contains' and c.props ? 'pageRole' order by c.src_id loop
+    perform internal.craft_lock(craft);
+    perform set_config('tm8.craft_pages', coalesce(current_setting('tm8.craft_pages', true), '') || new.id || ',', true);
+  end loop;
+  return new;
+end
+$$;
+create trigger entities_craft_page_moves before update on public.entities
+for each row when (new.kind <> 'craft' and (new.version is distinct from old.version
+  or (new.deleted_at is null) is distinct from (old.deleted_at is null)))
+execute function internal.craft_page_moves();
+
 create trigger entities_craft_page_moved after update on public.entities
 for each row when (
-  (new.kind <> 'craft' and new.version is distinct from old.version)
-  or (new.deleted_at is null) is distinct from (old.deleted_at is null))
+  (position(new.id::text in coalesce(current_setting('tm8.craft_pages', true), '')) > 0
+    and (new.version is distinct from old.version or (new.deleted_at is null) is distinct from (old.deleted_at is null)))
+  or (new.kind = 'craft' and old.deleted_at is not null and new.deleted_at is null))
 execute function internal.craft_approvals_changed();
 
 revoke all on function internal.craft_approval_title(integer) from public;
 revoke all on function internal.craft_approvals_sync(uuid) from public;
 revoke all on function internal.craft_approvals_changed() from public;
+revoke all on function internal.craft_page_moves() from public;
 
 reset role;

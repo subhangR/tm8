@@ -2304,7 +2304,7 @@ const ROWS: Record<OperationName, Row> = {
   },
   'crafts.approvals.record': {
     cmd: ['craft', 'approve'],
-    syn: 'tm8 craft approve <craft-id> 1|2|3 --pages <role>@<version>,... [--note <text>] [--mutation-id <id>]',
+    syn: 'tm8 craft approve <craft-id> 1|2|3 --pages <page-id>@<version>,... [--note <text>] [--mutation-id <id>]',
     sum: 'Approve a product craft\'s prototype (1), full design (2) or the start of the build (3), at the page versions you looked at',
     authz: 'entity',
     input: 'bound',
@@ -2312,11 +2312,11 @@ const ROWS: Record<OperationName, Row> = {
     notes: [
       'only a person approves: an agent session and a tool run are refused (exit 4). An agent reads what was answered with `tm8 entity context <craft-id>`',
       '1 covers brief and prototype; 2 covers solution, architecture and infrastructure; 3 covers plan and tests. Each needs the one before it, and something written on every page it covers',
-      '--pages names every page it covers at the version you read; without it nothing is sent and the versions are printed. A page that changed since is refused (page_changed, exit 6): read it again',
-      'an approved page that changes afterwards takes the approval back: it reads changed and is asked again',
+      '--pages names every page it covers by its id, at the version you read; without it nothing is sent and both are printed. A page that changed since is refused (page_changed, exit 6): read it again',
+      'when the title or the content of an approved page changes, the approval goes back: it reads changed and is asked again. A label, another place in the tree or the ids a Run writes do not change it',
       'answers are only added, never edited; ask for changes instead with `tm8 craft ask-changes`',
     ],
-    examples: ['tm8 craft approve <craft-id> 1 --pages brief@<n>,prototype@<n>'],
+    examples: ['tm8 craft approve <craft-id> 1 --pages <brief-id>@<n>,<prototype-id>@<n>'],
   },
   'collections.removeItem': {
     cmd: ['collection', 'remove'],
@@ -5429,14 +5429,14 @@ COMMAND_ORDER.splice(
 // The other answer to the same approval: one row, two verbs.
 COMMAND_ALIASES.set('craft ask-changes', {
   path: ['craft', 'ask-changes'],
-  syntax: 'tm8 craft ask-changes <craft-id> 1|2|3 --pages <role>@<version>,... --note <text> [--mutation-id <id>]',
+  syntax: 'tm8 craft ask-changes <craft-id> 1|2|3 --pages <page-id>@<version>,... --note <text> [--mutation-id <id>]',
   summary: 'Send a product craft\'s prototype, design or build plan back with a note of what should change',
   notes: [
     'only a person asks for changes (exit 4 for an agent session or a tool run); the note is required, and agents read it with `tm8 entity context <craft-id>`',
     'the approval is asked again when a page it covers changes. It also takes back an approval already given',
     'approvals, pages and versions are as in `tm8 help craft approve`',
   ],
-  examples: ['tm8 craft ask-changes <craft-id> 1 --pages brief@<n>,prototype@<n> --note "<what should change>"'],
+  examples: ['tm8 craft ask-changes <craft-id> 1 --pages <brief-id>@<n>,<prototype-id>@<n> --note "<what should change>"'],
 });
 COMMAND_OPS.set('craft ask-changes', ['crafts.approvals.record']);
 COMMAND_ORDER.splice(COMMAND_ORDER.indexOf('craft approve') + 1, 0, 'craft ask-changes');

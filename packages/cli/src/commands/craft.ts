@@ -2,16 +2,17 @@
  * `tm8 craft approve|ask-changes` (crafts.approvals.record, migration 472): a
  * person's answer to one of a product craft's three approvals.
  *
- * AN ANSWER IS ABOUT VERSIONS, so the person names them: `--pages brief@3,
- * prototype@5` is what they looked at. The node refuses a version that is not
- * there any more. Without `--pages` nothing is sent, and the refusal prints the
- * versions as they are now.
+ * AN ANSWER IS ABOUT PAGES AT A VERSION, so the person names both: `--pages
+ * <page-id>@3,<page-id>@5` is what they looked at. A role would not do: another
+ * page may have taken it since, at the same version. The node refuses a page or
+ * a version that is not there any more. Without `--pages` nothing is sent, and
+ * the refusal prints them as they are now.
  *
  * Only a person answers: the node refuses an agent's session and a tool run,
  * whatever this module sends. Making a product and giving its pages roles is
  * `tm8 entity create craft` and `tm8 collection add --role`.
  */
-import { CraftPageRoleSchema, craftApprovals, type CommandResult, type CraftPageVersion, type CraftProductState, type EntityDetail } from '@tm8/contract';
+import { craftApprovals, craftPageRoleName, type CommandResult, type CraftProductState, type EntityDetail } from '@tm8/contract';
 
 import { observedInvoke, clientFor } from '../discovery/observe.js';
 import { CliError, EXIT_OK, EXIT_USAGE, type ExitCode } from '../exit.js';
@@ -22,17 +23,14 @@ import { assertKnownOptions, requireArg } from './entity.js';
 const productOf = (entity: { state?: unknown } | undefined): CraftProductState | undefined =>
   (entity?.state as { product?: CraftProductState } | undefined)?.product;
 
-const pagesText = (pages: readonly { role: string; version: number | null }[]): string =>
-  pages.map((page) => `${page.role}@${page.version}`).join(',');
-
-function namedPages(raw: string): { role: CraftPageVersion['role']; version: number }[] {
+function namedPages(raw: string): { entityId: string; version: number }[] {
   return raw.split(',').map((part) => {
-    const [, name, version] = /^\s*([a-z]+)@(\d+)\s*$/.exec(part) ?? [];
-    const role = CraftPageRoleSchema.safeParse(name);
-    if (!role.success) {
-      throw new CliError(`--pages expects <role>@<version>,... — got ${JSON.stringify(part.trim())}`, EXIT_USAGE, { hint: 'for example --pages brief@3,prototype@5' });
+    const [, entityId, version] = /^\s*([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})@(\d+)\s*$/i.exec(part) ?? [];
+    if (!entityId) {
+      throw new CliError(`--pages expects <page-id>@<version>,... — got ${JSON.stringify(part.trim())}`, EXIT_USAGE, {
+        hint: '`tm8 entity context <craft-id>` lists the pages with their ids and versions' });
     }
-    return { role: role.data, version: Number(version) };
+    return { entityId: entityId.toLowerCase(), version: Number(version) };
   });
 }
 
@@ -52,13 +50,14 @@ function answer(decision: 'approved' | 'changes_asked') {
     if (!product) throw new CliError(`${craftId} is not a product craft, so it has no approvals`, EXIT_USAGE);
     if (!seen) {
       const { covers, waitsFor } = craftApprovals(product)[Number(which) - 1]!;
-      throw new CliError('name the versions you looked at with --pages', EXIT_USAGE, {
-        hint: waitsFor ?? `they are now --pages ${pagesText(product.pages.filter((page) => covers.includes(page.role)))}` });
+      const now = product.pages.filter((page) => covers.includes(page.role));
+      throw new CliError('name the pages and versions you looked at with --pages', EXIT_USAGE, {
+        hint: waitsFor ?? `they are now --pages ${now.map((page) => `${page.entityId}@${page.version}`).join(',')} (${now.map((page) => craftPageRoleName(page.role)).join(', ')})` });
     }
-    const pages = seen.map(({ role, version }) => {
-      const page = product.pages.find((p) => p.role === role);
-      if (!page) throw new CliError(`this craft has no ${role} page`, EXIT_USAGE);
-      return { role, entityId: page.entityId, version };
+    const pages = seen.map(({ entityId, version }) => {
+      const page = product.pages.find((p) => p.entityId === entityId);
+      if (!page) throw new CliError(`${entityId} has no role in this craft`, EXIT_USAGE);
+      return { role: page.role, entityId, version };
     });
     const result = await observedInvoke<CommandResult>(client, 'crafts.approvals.record', {
       params: { craftId },

@@ -1,6 +1,10 @@
 /**
- * PRODUCT CRAFTS (migrations 470 to 472): ten steps from a plan to production,
+ * PRODUCT CRAFTS (migrations 470 to 473): ten steps from a plan to production,
  * eight pages with a role, and three approvals by a person.
+ *
+ * A YES IS ABOUT WHAT THE PERSON READ, not about a version number. The answer
+ * names the versions, for people. Whether a page still says what it said then is
+ * a fact only the database can give (`moved`): it compares the contents.
  *
  * A craft's facts are its `state.product`: which page has which role at which
  * version, and the last answer to each approval. They come from one SQL
@@ -55,6 +59,9 @@ export const CRAFT_PAGE_ROLES: readonly CraftPageRoleInfo[] = [
   { role: 'runbook', name: 'Runbook', kind: 'doc', step: 'operate', holds: 'Health, alerts, way back' },
 ];
 
+/** What can have a role. Its version moves whenever what it says does; a story, a collection or a craft changes without that. */
+export const CRAFT_ROLE_KINDS: readonly string[] = ['doc', 'graph', 'drawing', 'artifact', 'file'];
+
 export type CraftApprovalNumber = 1 | 2 | 3;
 
 export interface CraftApprovalInfo {
@@ -97,6 +104,11 @@ const ApprovalRecord = z.object({
   approval: ApprovalNumber,
   decision: ApprovalDecision,
   pages: z.array(PageVersion),
+  /**
+   * Which of these pages no longer say what they said then: changed, emptied, taken out, or another page. Not a change:
+   * a label, a new place in the tree, a graph's layout, the ids a Run writes.
+   */
+  moved: z.array(CraftPageRoleSchema),
   note: z.string().nullable(),
   /** The person who answered. */
   by: z.object({ id: z.string().min(1), displayName: z.string() }).strict(),
@@ -146,6 +158,8 @@ export interface ApprovalState {
 export interface ApprovalFacts {
   /** The page versions that were approved, or null when the last answer was not a yes. */
   approved: readonly CraftPageVersion[] | null;
+  /** Which of the pages answered about no longer say what they said then. */
+  moved: readonly CraftPageRole[];
   /** The pages as they are now. */
   now: readonly CraftRolePage[];
   /** A person asked for changes, and no page has moved since. */
@@ -157,12 +171,12 @@ export interface ApprovalFacts {
 /** The state of one approval. The first line that fits decides. */
 export function approvalState(f: ApprovalFacts): ApprovalState {
   if (f.approved) {
-    const moves = f.approved.flatMap((was) => moveOf(was, f.now) ?? []);
+    const moves = f.approved.filter((was) => f.moved.includes(was.role)).map((was) => moveOf(was, f.now));
     if (moves.length > 0) {
       const what = `${moves.join(' and ')} after ${moves.length === 1 ? 'it was' : 'they were'} approved.`;
       return state('changed', 'Changed since approval', 'wait', f.waitsFor ? `${what} ${f.waitsFor}` : what, f.waitsFor === null);
     }
-    return state('approved', 'Approved', 'done', 'Every page it covers is still at the version that was approved.');
+    return state('approved', 'Approved', 'done', 'Nothing on the pages it covers has changed since.');
   }
   if (f.changesAsked) return state('changes-asked', 'Changes asked', 'info', 'It is asked again when a page it covers changes.');
   if (f.waitsFor === null) return state('waiting', 'Waiting for you', 'wait', 'Only a person can approve.', true);
@@ -171,10 +185,8 @@ export function approvalState(f: ApprovalFacts): ApprovalState {
 
 export interface CraftApproval extends CraftApprovalInfo {
   state: ApprovalState;
-  /** The last answer, if there is one. */
+  /** The last answer, if there is one. Its `moved` says which pages changed since. */
   last: CraftApprovalRecord | null;
-  /** The pages that are not what they were when it was last answered. */
-  moved: CraftPageRole[];
   /** What has to happen before a person can answer, or null when they can. */
   waitsFor: string | null;
 }
@@ -186,18 +198,19 @@ export function craftApprovals(product: CraftProductState): CraftApproval[] {
   return CRAFT_APPROVALS.map((info) => {
     const now = product.pages.filter((p) => info.covers.includes(p.role));
     const last = product.approvals.find((a) => a.approval === info.n) ?? null;
-    const moved = (last?.pages ?? []).filter((was) => moveOf(was, now) !== null).map((was) => was.role);
+    const moved = last?.moved ?? [];
     const missing = info.covers.filter((role) => !now.some((p) => p.role === role && p.version !== null));
     const waitsFor = open ? `Approval ${open.n} comes first${open.changed ? ': a page it covers changed' : ''}.`
       : missing.length > 0 ? `Not written yet: ${missing.map(craftPageRoleName).join(', ')}.` : null;
     const result = approvalState({
       approved: last?.decision === 'approved' ? last.pages : null,
+      moved,
       now,
       changesAsked: last?.decision === 'changes_asked' && moved.length === 0,
       waitsFor,
     });
     if (!open && result.key !== 'approved') open = { n: info.n, changed: result.key === 'changed' };
-    return { ...info, state: result, last, moved, waitsFor };
+    return { ...info, state: result, last, waitsFor };
   });
 }
 
@@ -205,14 +218,14 @@ export function craftPageRoleName(role: CraftPageRole): string {
   return CRAFT_PAGE_ROLES.find((r) => r.role === role)!.name;
 }
 
-/** What happened to a page since it was at `was`, or null when it is still that page at that version. */
-function moveOf(was: CraftPageVersion, pages: readonly CraftRolePage[]): string | null {
+/** What happened to a page that no longer says what it said at `was`. */
+function moveOf(was: CraftPageVersion, pages: readonly CraftRolePage[]): string {
   const now = pages.find((p) => p.role === was.role);
   const name = craftPageRoleName(was.role);
   if (!now) return `${name} was taken out`;
   if (now.entityId !== was.entityId) return `${name} became another page`;
   if (now.version === null) return `${name} was emptied`;
-  return now.version === was.version ? null : `${name} went from version ${was.version} to version ${now.version}`;
+  return `${name} went from version ${was.version} to version ${now.version}`;
 }
 
 function state(key: ApprovalStateKey, word: string, tone: ApprovalState['tone'], why: string, needsYou = false): ApprovalState {

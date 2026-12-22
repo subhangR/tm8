@@ -27,16 +27,16 @@ function pageLine(position: unknown, kind: unknown, title: unknown, id: unknown,
   return `  ${positionText(position)} ${str(kind)} ${str(title)} ${str(id)}${tail}`;
 }
 
-/** What a product craft's page is for, and at which version: ` · brief@3`. */
+/** What a product craft's page is for, and at which version: ` · brief, version 3`. */
 function roleText(page: Row): string {
   if (typeof page['role'] !== 'string') return '';
-  return ` · ${page['role']}${page['empty'] === true ? ', empty' : page['version'] === undefined ? '' : `@${str(page['version'])}`}`;
+  return ` · ${page['role']}${page['empty'] === true ? ', empty' : page['version'] === undefined ? '' : `, version ${str(page['version'])}`}`;
 }
 
 /** A product craft's approvals (v2 `approvals`). The note is a person's own words, quoted so it stays one line. */
 export function craftApprovalLines(approvals: unknown): string[] {
   return ['approvals (only a person answers):', ...rows(approvals).map((a) =>
-    `  ${str(a['approval'])} ${str(a['title'])}: ${str(a['state'])}. ${str(a['why'])}${a['note'] === undefined ? '' : ` note: ${JSON.stringify(a['note'])}`}`)];
+    `  ${str(a['approval'])} ${str(a['title'])}: ${str(a['state'])}. ${str(a['why'])}${a['note'] === undefined ? '' : ` note: ${JSON.stringify(a['note'])}${a['noteTruncated'] === true ? ' [note truncated]' : ''}`}`)];
 }
 
 /** `tm8 entity context <craft>`: the v2 `pages` field. */

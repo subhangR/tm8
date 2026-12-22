@@ -104,6 +104,8 @@ const V2_MAX_TOTAL_BYTES = 32_768;
 /** Ref titles and message `from`: code points, the ellipsis included (Q28/Q28b). */
 const TITLE_CAP = 80;
 const FROM_CAP = 80;
+/** A person's note on an approval may be 4000 characters. An agent's default read gets this much of it. */
+const NOTE_CAP = 600;
 /** children, blockers, connections, session tasks, gate PRs (c761 §3.3). */
 const ROW_LIMIT = 10;
 /** c761 §3.2: task/doc/project keep 3 at 280; chat and session keep 10 at 500, as core. */
@@ -1173,9 +1175,13 @@ async function loadV2(q: Querier, id: string, request: V2Request): Promise<{ loa
         };
       });
       if (product) {
-        loaded.approvals = craftApprovals(product).map((a) => ({
-          approval: a.n, title: a.title, state: a.state.key, why: a.state.why, ...(a.last?.note ? { note: a.last.note } : {}),
-        }));
+        loaded.approvals = craftApprovals(product).map((a) => {
+          const note = a.last?.note ? capChars(a.last.note, NOTE_CAP) : null;
+          return {
+            approval: a.n, title: a.title, state: a.state.key, why: a.state.why,
+            ...(note ? { note: note.text, ...(note.truncated ? { noteTruncated: true as const } : {}) } : {}),
+          };
+        });
       }
     }
   }

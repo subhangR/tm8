@@ -88,12 +88,37 @@ describe('473: an approval that waits asks the craft\'s owner', () => {
     expect(await asks(space.removePage(craft, pages.prototype!))).toBe(false);
   });
 
+  it('stays away once a person puts it away, until the next answer on the craft', async () => {
+    const { craft, pages } = await space.readyProduct('Put away');
+    const state = async () => (await database.query<{ state: string }>('select state from internal.craft_approval_states($1) where approval = 1', [craft]))[0]!.state;
+    for (const [i, putAway] of [
+      () => space.door('resolve_entity_attention', craft, null, null),
+      async () => {
+        const [request] = await asked(craft);
+        return space.door('update_attention_request', request!.id, 1, null, null, 'dismissed', null, null);
+      },
+    ].entries()) {
+      expect(await reasons(craft)).toEqual(['Approve the prototype']);
+      await putAway();
+      await space.write(pages.brief!, `Said again ${i}`);
+      await space.write(pages.brief!, '');
+      await space.write(pages.brief!, `And once more ${i}`);
+      expect(await asked(craft)).toEqual([]);
+      // The craft itself still says that it waits.
+      expect(await state()).toBe('waiting');
+      await space.askForChanges(craft, 1, 'Shorter');
+      await space.write(pages.brief!, `Short ${i}`);
+    }
+    expect(await reasons(craft)).toEqual(['Approve the prototype']);
+  });
+
   it('asks nobody about a deleted craft', async () => {
     const { craft } = await space.readyProduct('Deleted');
+    const shown = () => space.as(space.owner, (q) => q(`select reason from public.attention_requests where entity_id = $1 and status = 'open'`, [craft]));
     await space.remove(craft);
-    expect(await asked(craft)).toEqual([]);
+    expect(await shown()).toEqual([]);
     await space.restore(craft);
-    expect(await reasons(craft)).toEqual(['Approve the prototype']);
+    expect(await shown()).toEqual([{ reason: 'Approve the prototype' }]);
   });
 
   it('asks the whole space when the owner has left it', async () => {
@@ -141,5 +166,44 @@ describe('473: open screens hear of it', () => {
       [events[0]!.seq, craft]);
     // Its birth, and its pages.
     expect(upserts).toEqual([{ derived: null }, { derived: 'approvals' }]);
+  });
+});
+
+describe('470 to 473: what the rest of tm8 pays', () => {
+  const OURS = ['craft_page_moves', 'craft_lock', 'craft_page_role_guard', 'craft_approvals_changed', 'craft_approvals_sync', 'craft_product'];
+  /** What a statement called of 470 to 473, and how often it looked into `edges`. A row lock of theirs is taken in `craft_lock` and nowhere else. */
+  const cost = (work: string, ...params: unknown[]) => database.transaction(async (client) => {
+    // The tables of a test are so small that Postgres would read them whole.
+    await client.query("set local track_functions = 'all'; set local enable_seqscan = off");
+    await client.query(`select set_config('tm8.identity_id',$1,true), set_config('tm8.auth_kind','browser',true)`, [space.owner.identityId]);
+    const count = async () => (await client.query<{ calls: Record<string, number>; lookups: number }>(
+      `select coalesce((select jsonb_object_agg(funcname, calls) from pg_stat_xact_user_functions where funcname = any($1)), '{}') calls,
+              (select sum(pg_stat_get_xact_numscans(indexrelid))::int from pg_index where indrelid = 'public.edges'::regclass) lookups`, [OURS])).rows[0]!;
+    // The counters are the connection's, so what it did before is taken off.
+    const before = await count();
+    await client.query(`select ${work}`, params);
+    const after = await count();
+    return {
+      calls: Object.fromEntries(Object.entries(after.calls).map(([name, n]) => [name, n - (before.calls[name] ?? 0)]).filter(([, n]) => n !== 0)),
+      lookups: after.lookups - before.lookups,
+    };
+  });
+
+  it('a page without a role: one lookup by index, and no lock', async () => {
+    const doc = await space.doc('Notes');
+    await space.addPage(await space.blank('Holds notes'), doc);
+    expect(await cost(`public.update_document($1,1,null,null,'Saved')`, doc)).toEqual({ calls: { craft_page_moves: 1 }, lookups: 1 });
+    // The same save of a page with a role takes its craft first, and settles it after.
+    const { pages } = await space.readyProduct('Pays for itself');
+    expect((await cost(`public.update_document($1,1,null,null,'Saved')`, pages.runbook)).calls).toMatchObject({ craft_page_moves: 1, craft_lock: 1, craft_approvals_sync: 1 });
+  });
+
+  it('a blank craft: nothing, when it is given a page, renamed or read', async () => {
+    const craft = await space.blank('Costs nothing');
+    const doc = await space.doc('Its page');
+    for (const [work, ...params] of [
+      ['public.set_collection_item($1,$2)', craft, doc], [`public.update_craft_entity($1,1,null,'Renamed')`, craft], ['internal.craft_summary($1)', craft],
+    ] as [string, ...string[]][]) expect((await cost(work, ...params)).calls).toEqual({});
+    expect((await cost('internal.craft_summary($1)', await space.product('Read'))).calls).toEqual({ craft_product: 1 });
   });
 });

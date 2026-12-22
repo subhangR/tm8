@@ -15,8 +15,13 @@
 -- doc may be the brief of two products. One page per role is a unique index, so
 -- it holds for every door and for two writers at once.
 --
--- A NESTED CRAFT HAS NO ROLE. Its pages change without changing its version, so
--- an approval that covered it would not notice.
+-- ONLY A DOC, A GRAPH, A DRAWING, AN ARTIFACT OR A FILE HAS A ROLE. A person
+-- approves what such a page says, and its version moves whenever that does. A
+-- story, a collection, a task or a craft changes without its version moving, so
+-- an approval would not notice.
+--
+-- ONE ORDER OF LOCKS (`craft_lock`) for every change that can move an approval:
+-- the craft's open requests, the craft, then the space's event row.
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -56,9 +61,34 @@ $$;
 create unique index edges_craft_page_role_uq on public.edges(src_id, (props ->> 'pageRole'))
   where type = 'contains' and props ? 'pageRole';
 
-create function internal.craft_page_role_guard() returns trigger
+-- What a change of a product's roles, pages or answers may write (472, 473),
+-- taken before the space's event row: the craft's open requests, then the craft.
+-- This is the order the rest of tm8 takes them in. A rename has the craft and
+-- then wants the event row; putting a request away has the request, then the
+-- craft, then the event row. The other way round, two people at once wait for
+-- each other until Postgres ends one of them with an error.
+create function internal.craft_lock(p_craft_id uuid) returns void
 language plpgsql set search_path = public, internal, pg_temp as $$
 begin
+  perform 1 from public.attention_requests
+    where entity_id = p_craft_id and signal_key like 'craft_approval:%' and status in ('open', 'acknowledged')
+    order by id for no key update;
+  perform 1 from public.entities where id = p_craft_id for no key update;
+end
+$$;
+
+create function internal.craft_page_role_guard() returns trigger
+language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  page_kind text;
+begin
+  if tg_op = 'DELETE' then
+    perform internal.craft_lock(old.src_id);
+    return old;
+  end if;
+  perform internal.craft_lock(new.src_id);
+  if not new.props ? 'pageRole' then return new; end if;
+
   if internal.craft_role_order(new.props ->> 'pageRole') is null then
     raise exception '% is not a page role: brief, prototype, solution, architecture, infrastructure, plan, tests or runbook',
       new.props -> 'pageRole' using errcode = '22023';
@@ -66,17 +96,24 @@ begin
   if not exists (select 1 from public.product_crafts where craft_id = new.src_id) then
     raise exception 'only a product craft gives its pages roles' using errcode = '22023';
   end if;
-  if exists (select 1 from public.entities where id = new.dst_id and kind = 'craft') then
-    raise exception 'a craft cannot have a role in another craft: its pages change without changing its version'
-      using errcode = '22023';
+  -- `CRAFT_ROLE_KINDS` in the contract.
+  select kind into page_kind from public.entities where id = new.dst_id;
+  if page_kind not in ('doc', 'graph', 'drawing', 'artifact', 'file') then
+    raise exception 'only a doc, a graph, a drawing, an artifact or a file can have a role: a % changes without its version moving, so an approval would not notice',
+      page_kind using errcode = '22023';
   end if;
   return new;
 end
 $$;
 
-create trigger edges_craft_page_role
-before insert or update on public.edges
+create trigger edges_craft_page_role before insert on public.edges
 for each row when (new.type = 'contains' and new.props ? 'pageRole')
+execute function internal.craft_page_role_guard();
+create trigger edges_craft_page_role_moves before update on public.edges
+for each row when (new.type = 'contains' and (new.props ? 'pageRole' or old.props ? 'pageRole'))
+execute function internal.craft_page_role_guard();
+create trigger edges_craft_page_role_goes before delete on public.edges
+for each row when (old.type = 'contains' and old.props ? 'pageRole')
 execute function internal.craft_page_role_guard();
 
 -- -----------------------------------------------------------------------------
@@ -106,9 +143,11 @@ begin
   perform internal.bind_actor(actor);
   perform internal.live_entity(p_entity_id);
 
-  -- One role change at a time on a craft, so the page that has the role can be named.
-  perform 1 from public.product_crafts where craft_id = p_craft_id for update;
-  if not found then
+  -- One role change at a time on a craft, so the page that has the role can be
+  -- named. The page's own edge comes before the craft, as when it is taken out.
+  perform 1 from public.edges where src_id = p_craft_id and dst_id = p_entity_id and type = 'contains' for no key update;
+  perform internal.craft_lock(p_craft_id);
+  if not exists (select 1 from public.product_crafts where craft_id = p_craft_id) then
     raise exception 'only a product craft gives its pages roles' using errcode = '22023';
   end if;
 
@@ -168,6 +207,7 @@ declare
   craft uuid;
   activity uuid;
   page record;
+  before bigint;
 begin
   perform internal.require_replay_principal(p_client_mutation_id);
   replay := internal.ledger_replay(p_client_mutation_id, 'entities.create');
@@ -176,6 +216,7 @@ begin
     return replay;
   end if;
 
+  select last_seq into before from public.space_event_seq where space_id = p_space_id;
   made := public.create_craft_entity(p_space_id, p_title, p_actor_id, p_description, p_parent_id, p_position, null);
   craft := (made #>> '{entity,id}')::uuid;
   activity := (made ->> 'activity')::uuid;
@@ -192,6 +233,14 @@ begin
     perform public.set_craft_page(craft, (made #>> '{entity,id}')::uuid, page.role, null, p_actor_id, null);
   end loop;
 
+  -- Each door above puts its own (absent) mutation id on its events. They are one
+  -- command's: from the craft's first event on, all of them are, because the
+  -- space's event row is held since.
+  update public.workspace_events set client_mutation_id = p_client_mutation_id
+   where space_id = p_space_id and seq >= (
+     select min(seq) from public.workspace_events
+      where space_id = p_space_id and seq > coalesce(before, 0) and payload ->> 'id' = craft::text);
+
   return internal.ledger_record(p_client_mutation_id, 'entities.create',
            internal.command_result(craft, null, activity, array[craft]));
 end
@@ -199,6 +248,7 @@ $$;
 
 revoke all on function internal.craft_role_order(text) from public;
 grant execute on function internal.craft_role_order(text) to tm8_app, tm8_graph_owner;
+revoke all on function internal.craft_lock(uuid) from public;
 revoke all on function internal.craft_page_role_guard() from public;
 revoke all on function public.set_craft_page(uuid, uuid, text, double precision, uuid, text) from public;
 grant execute on function public.set_craft_page(uuid, uuid, text, double precision, uuid, text) to tm8_app;
