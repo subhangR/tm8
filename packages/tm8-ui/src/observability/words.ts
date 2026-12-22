@@ -94,9 +94,10 @@ export function workName(work: TelemetryWork): string {
 }
 export const workId = (work: TelemetryWork): string => `${work.kind}:${work.id ?? work.name ?? ''}`;
 
-/** A code nobody wrote a word for: "some_new_reason" as "Some new reason". */
+const SHORT_NAMES: Readonly<Record<string, string>> = { api: 'API', cli: 'CLI', id: 'ID', ids: 'IDs', mcp: 'MCP', oauth: 'OAuth', url: 'URL' };
+/** A code nobody wrote a word for: "some_new_reason" as "Some new reason", "mcp-call-audit" as "MCP call audit". */
 const readable = (code: string): string => {
-  const words = code.replace(/[_-]+/g, ' ').trim();
+  const words = code.split(/[_-]+/).filter(Boolean).map((word) => SHORT_NAMES[word] ?? word).join(' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
@@ -136,6 +137,9 @@ const JOBS: Readonly<Record<string, string>> = {
   'execution.worktree-pool': 'Ready code folders',
   'bridges.watchdog': 'Chat bridge watchdog',
   'sidecar.daily-backup': 'Backup',
+  'telemetry.recorder': 'Observe, server readings',
+  'telemetry.totals': 'Observe, daily totals',
+  'retention.telemetry': 'Observe, old readings',
 };
 /** A background job by what it does. One without a word here keeps the readable half of its own name. */
 export const jobName = (name: string): string => JOBS[name] ?? readable(name.slice(name.indexOf('.') + 1));

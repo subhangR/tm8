@@ -288,6 +288,29 @@ export function DataTable({ columns, rows, label, first = 12 }: { columns: reado
   );
 }
 
+/* ------------------------------------------------------- a few, side by side */
+
+export interface Block {
+  name: string;
+  /** What there is to say about it, a line each: "Asked for: max". */
+  says: readonly { label?: string; text: string }[];
+  chip?: Chip;
+}
+/** A few things of one kind, side by side where there is room and one under the other where there is not. */
+export function Blocks({ blocks, label }: { blocks: readonly Block[]; label: string }) {
+  return (
+    <ul className="ob-blocks" aria-label={label}>
+      {blocks.map((b) => (
+        <li key={b.name}>
+          <strong>{b.name}</strong>
+          {b.says.map((line, i) => <p key={i}>{line.label && <span>{line.label}: </span>}{line.text}</p>)}
+          {b.chip && <Shown cell={b.chip} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /* -------------------------------------------------------------------- tiles */
 
 export interface Tile {

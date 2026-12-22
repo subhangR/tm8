@@ -15,6 +15,7 @@ import { layersOf } from './pages/tokens';
 import type { ObserveAccess } from './page-list';
 import type { TelemetryPort } from './port';
 import { observeReads } from './reads';
+import { when } from './words';
 import {
   SPACE, alerts, counts, delivery, known, machine, missing, overview, restarts, security, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort,
   usage,
@@ -236,9 +237,30 @@ describe('what the pages say follows from the answers', () => {
     expect(doors.onOpen).toHaveBeenCalledWith('agent', list.items[3]!.id);
     const launch = await panel('Asked for and started with');
     expect(launch.textContent).toContain('3 settings are not what the loop asked for.');
-    expect(rowsOf(launch)).toContain('Effort | max | Not set | Wrong');
+    expect(within(launch).getAllByRole('listitem').map((b) => b.textContent)).toContain('EffortAsked for: maxStarted with: Not setWrong');
     fireEvent.click(within(await panel('Steps')).getByRole('button', { name: 'Say who may call what' }));
     expect(doors.onOpenEntity).toHaveBeenCalled();
+  });
+
+  it('One agent: the list, the length and the steps are read off one clock, with the day where it is not all one day', async () => {
+    const ran = (startedAt: string, endedAt: string) => session({ startedAt, endedAt });
+    const first = async (s: ReturnType<typeof session>) => {
+      cleanup();
+      show('agent', { answers: { sessions: sessionList([s]), session: sessionDetail({ session: s }) } });
+      const rows = rowsOf(await panel('Steps'));
+      return { start: rows[0]!.split(' | ')[0], end: rows.at(-1)!.split(' | ')[0], pick: (await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Session' })).selectedOptions[0]!.textContent };
+    };
+    // The reader's own day and way of writing it, wherever this test runs.
+    const at = (day: number, hour: number, minute: number) => new Date(2026, 11, day, hour, minute).toISOString();
+    expect(await first(ran(at(22, 10, 28), at(22, 12, 36)))).toEqual({ start: '10:28', end: '12:36', pick: `Security architecture, ${when(at(22, 10, 28))}` });
+    expect(screen.getByText('Ran').nextElementSibling!.textContent).toMatch(/^2 h 8 min on /);
+    expect(await first(ran(at(20, 12, 0), at(22, 9, 5)))).toMatchObject({ start: when(at(20, 12, 0)), end: when(at(22, 9, 5)) });
+  });
+
+  it('One agent: a step about a thing this person may not open says so', async () => {
+    const detail = sessionDetail();
+    show('agent', { answers: { session: { ...detail, steps: detail.steps.map((s) => ({ ...s, entity: null })) } }, sessionId: 'someone' });
+    expect(rowsOf(await panel('Steps')).filter((r) => r.endsWith('Something you may not open'))).toHaveLength(5);
   });
 
   it('Server: a restart says why it happened and what it cost, over every Space', async () => {
@@ -268,6 +290,22 @@ describe('what the pages say follows from the answers', () => {
   it('Security: two codes that mean one thing are one row', async () => {
     show('security', { answers: { security: security({ refusals: [{ reason: 'root_not_member', calls: 2 }, { reason: 'root_left_chain_space', calls: 1 }, { reason: 'brand_new', calls: 1 }] }) } });
     expect(rowsOf(await panel('Why calls were refused'))).toEqual(['The person behind it left the Space | 3 calls refused', 'Brand new | 1 call refused']);
+  });
+
+  it('Delivery: repositories of Spaces this reader is not in are one row with a name', async () => {
+    const base = delivery();
+    show('delivery', { answers: { delivery: { ...base, pullRequests: [{ ...base.pullRequests[0]!, repo: null, total: 3, checks: { unknown: 1, pending: 0, passing: 2, failing: 0 } }] } } });
+    const list = await panel('Pull requests and their checks');
+    expect(list.textContent).toContain('3 are open or changed in the last 7 days. For 1 of them tm8 has seen no check.');
+    expect(rowsOf(list)[0]).toMatch(/^Other Spaces \|/);
+  });
+
+  it('Tokens: a teammate whose tool says nothing and one that was never read are not the same', async () => {
+    const none = (missing: 'not_reported' | 'not_recorded') => ({ counting: null, tokens: { value: null, missing }, costUsd: { value: null, missing }, sessionsNotRead: missing === 'not_recorded' ? 2 : 0 });
+    show('tokens', { answers: { usage: usage({ byTeammate: [
+      { teammate: { id: session().id, title: 'Quiet' }, ...none('not_reported') }, { teammate: { id: session().id, title: 'Unread' }, ...none('not_recorded') },
+    ] }) } });
+    expect(rowsOf(await panel('Cost by teammate'))).toEqual(['Quiet | Not reported | Not reported', 'Unread | Not recorded | Not recorded']);
   });
 });
 

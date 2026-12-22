@@ -1,7 +1,7 @@
 /** SECURITY. Who did what, what was refused, and which logins stopped working? For admins of the Space only. */
 import type { TelemetrySecurity } from '@tm8/contract';
 import { HBars, StackedBars, num, type Hue } from '../charts';
-import { DataTable, LivePage, Panel, PanelGrid, useDoors } from '../panels/parts';
+import { Blocks, DataTable, LivePage, Panel, PanelGrid, useDoors } from '../panels/parts';
 import { TWO_WEEKS, useLive, type ObserveReads } from '../reads';
 import { STOPS, count, dayName, dayNumber, modelName, refusalName, when } from '../words';
 
@@ -51,7 +51,7 @@ function Refusals({ data }: { data: TelemetrySecurity }) {
     label, value: n, hue: REASON_HUES[Math.min(i, REASON_HUES.length - 1)]!, text: num(n), exact: `${count(n, 'call')} refused`,
   }));
   return (
-    <Panel title="Why calls were refused" sub={`Connector calls tm8 said no to ${PERIOD}.`} span={6} source="tm8’s record of every connector call, and its reason for each refusal." none={rows.length === 0 && `No connector call was refused ${PERIOD}.`}>
+    <Panel title="Why calls were refused" sub={`Connector calls tm8 said no to ${PERIOD}.`} span={5} source="tm8’s record of every connector call, and its reason for each refusal." none={rows.length === 0 && `No connector call was refused ${PERIOD}.`}>
       <HBars label="Why connector calls were refused" rows={rows} what="Reason" value="Calls refused" />
     </Panel>
   );
@@ -80,13 +80,13 @@ const NOBODY = 'Not recorded';
 /** The access rules, in words. They are the rules of the reads above, not a setting. */
 function WhoSees() {
   return (
-    <Panel title="Who can see what" span={5} source="The access rules of these reads. Prompts, file contents and secrets are never part of them.">
-      <DataTable
-        label="Who can see what" columns={[{ label: 'Who', strong: true, quiet: true }, { label: 'What they see', quiet: true }]}
-        rows={[
-          { key: 'member', cells: ['Space member', 'Agents, tokens, delivery and alerts in their own Space'] },
-          { key: 'admin', cells: ['Space admin', 'Also this page: logins, connector calls and approvals'] },
-          { key: 'server', cells: ['Server admin', 'Also the page Server, which is about the machine'] },
+    <Panel title="Who can see what" span={12} source="The access rules of these reads. Prompts, file contents and secrets are never part of them.">
+      <Blocks
+        label="Who can see what"
+        blocks={[
+          { name: 'Space member', says: [{ text: 'Agents, tokens, delivery and alerts in their own Space' }] },
+          { name: 'Space admin', says: [{ text: 'Also this page: logins, connector calls and approvals' }] },
+          { name: 'Server admin', says: [{ text: 'Also the page Server, which is about the machine' }] },
         ]}
       />
     </Panel>

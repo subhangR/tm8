@@ -18,7 +18,8 @@
 .ob-head__asks { margin: var(--pn-space-1) 0 0; font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink-2); }
 .ob-head__covers { margin: var(--pn-space-1) 0 0; font-size: var(--pn-fs-label); line-height: var(--pn-lh-snug); color: var(--pn-ink-3); }
 
-/* The shared button has no look for a switch that is on, and no ring of its own. */
+/* The shared button has no look for a switch that is on, no ring of its own, and no font: a browser gives it its own. */
+.ob-page .pn-btn { font-family: inherit; }
 .ob-page .pn-btn[aria-pressed='true'] { background: var(--pn-active); color: var(--pn-ink); border-color: var(--pn-ink-3); }
 .ob-page .pn-btn:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
 
@@ -88,6 +89,14 @@
   .ob-table td.is-chip { padding-top: var(--pn-space-1); }
 }
 
+/* ---- a few things side by side ---- */
+.ob-blocks { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--pn-space-6); font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink); }
+.ob-blocks > li { min-width: 0; overflow-wrap: anywhere; }
+.ob-blocks strong { font-weight: 600; }
+.ob-blocks p { margin: 2px 0 0; }
+.ob-blocks p > span { color: var(--pn-ink-3); }
+.ob-blocks .ob-chip { margin-top: var(--pn-space-1); }
+
 /* ---- filled tiles ---- */
 .ob-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--pn-space-3); }
 .ob-tiles[data-count='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
@@ -151,6 +160,10 @@ button.ob-tile:hover .ob-tile__go { opacity: 1; }
   .ob-panel, .ob-panel--4, .ob-panel--6, .ob-panel--md6 { grid-column: span 12; }
   .ob-panel { padding: var(--pn-space-4); }
   .ob-facts { gap: var(--pn-space-3) var(--pn-space-6); padding: var(--pn-space-4); }
+  .ob-blocks { grid-auto-flow: row; gap: 0; }
+  .ob-blocks > li { padding: var(--pn-space-3) 0; border-bottom: 1px solid var(--ob-grid); }
+  .ob-blocks > li:first-child { padding-top: 0; }
+  .ob-blocks > li:last-child { padding-bottom: 0; border-bottom: 0; }
 }
 
 /* ---- a phone ---- */
@@ -166,6 +179,8 @@ button.ob-tile:hover .ob-tile__go { opacity: 1; }
   .ob-needs__text { flex-basis: calc(100% - var(--pn-space-6)); }
   .ob-needs .pn-btn { margin-left: var(--pn-space-6); }
 }
+/* It fills the phone's frame and scrolls in itself, as every phone page does: Back then finds its place again. */
+.cv2-root[data-shell='mobile'] .ob-page { height: 100%; overscroll-behavior: contain; }
 .cv2-root[data-shell='mobile'] .ob-page__in { padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-8); }
 .cv2-root[data-shell='mobile'] .ob-door { min-block-size: var(--mobile-touch-min); }
 .cv2-root[data-shell='mobile'] .ob-pick .ls__select { flex-basis: 100%; min-block-size: var(--mobile-touch-min); font-size: var(--pn-fs-title); }

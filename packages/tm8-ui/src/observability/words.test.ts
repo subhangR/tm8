@@ -73,6 +73,8 @@ describe('names', () => {
     expect(refusalName('a_brand_new_reason')).toBe('A brand new reason');
     expect(jobName('tracking.forge-watcher')).toBe('Pull request watcher');
     expect(jobName('sweep.bridge-fix-notices')).toBe('Bridge fix notices');
+    expect(jobName('retention.mcp-call-audit')).toBe('MCP call audit');
+    expect(jobName('sweep.mcp-oauth-pending')).toBe('MCP OAuth pending');
   });
   it('name work by what it is', () => {
     expect(workName({ kind: 'bridge', id: null, name: 'whatsapp' })).toBe('WhatsApp assistants');

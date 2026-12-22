@@ -2,7 +2,7 @@
 import type { TelemetrySession, TelemetrySessionDetail, TelemetrySessionList } from '@tm8/contract';
 import { clockTime, shortDate, useNow } from '../../kit/time';
 import { HBars, num, type Hue } from '../charts';
-import { DataTable, NothingHere, PageHead, Panel, PanelGrid, ViewSwitches, useDoors, waiting, type Cell } from '../panels/parts';
+import { Blocks, DataTable, NothingHere, PageHead, Panel, PanelGrid, ViewSwitches, useDoors, waiting, type Cell } from '../panels/parts';
 import { ObserveView } from '../charts';
 import { pageOf } from '../page-list';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
@@ -48,13 +48,16 @@ function Launch({ launch }: { launch: TelemetrySessionDetail['launch'] }) {
   const words = (setting: string, value: string | null) => (value === null ? 'Not set' : setting === 'model' ? modelName(value) : value);
   return (
     <Panel
-      title="Asked for and started with" span={5} source="The settings of the loop, and the record of the start of the session."
+      title="Asked for and started with" span={12} source="The settings of the loop, and the record of the start of the session."
       sub={wrong === 0 ? 'It started with everything the loop asked for.' : `${count(wrong, 'setting')} ${wrong === 1 ? 'is' : 'are'} not what the loop asked for.`}
       missing={launch === null && 'Only a loop keeps what it asked for apart from what the session got, and no loop started this one.'}
     >
-      <DataTable
-        label="Asked for and started with" columns={[{ label: 'Setting' }, { label: 'Asked for' }, { label: 'Started with' }, { label: 'Same or not', quiet: true }]}
-        rows={(launch ?? []).map((r) => ({ key: r.setting, cells: [SETTING[r.setting], words(r.setting, r.asked), words(r.setting, r.started), r.same ? { hue: 'green', text: 'Match' } : { hue: 'red', text: 'Wrong' }] }))}
+      <Blocks
+        label="Asked for and started with"
+        blocks={(launch ?? []).map((r) => ({
+          name: SETTING[r.setting], says: [{ label: 'Asked for', text: words(r.setting, r.asked) }, { label: 'Started with', text: words(r.setting, r.started) }],
+          chip: r.same ? { hue: 'green', text: 'Match' } : { hue: 'red', text: 'Wrong' },
+        }))}
       />
     </Panel>
   );
@@ -67,8 +70,10 @@ function Steps({ steps, session }: { steps: TelemetrySessionDetail['steps']; ses
   };
   const what = (s: TelemetrySessionDetail['steps'][number]): Cell => {
     const { entity } = s;
-    return entity ? { text: entity.title ?? 'Something without a name', open: () => openEntity(entity.id) } : said[s.step] ?? '';
+    return entity ? { text: entity.title ?? 'Something without a name', open: () => openEntity(entity.id) } : said[s.step] ?? 'Something you may not open';
   };
+  // A session that ran into another day needs the day beside each time.
+  const at = steps.some((s) => shortDate(s.at) !== shortDate(session.startedAt)) ? when : clockTime;
   return (
     <Panel
       title="Steps" sub="What tm8 saw this session do. Tests the agent ran by itself are not among them." span={7}
@@ -76,7 +81,7 @@ function Steps({ steps, session }: { steps: TelemetrySessionDetail['steps']; ses
     >
       <DataTable
         label="Steps" first={15} columns={[{ label: 'Time', figures: true, quiet: true }, { label: 'Step', quiet: true }, { label: 'What happened', quiet: true }]}
-        rows={steps.map((s, i) => ({ key: `${i}`, cells: [clockTime(s.at), STEPS[s.step], what(s)] }))}
+        rows={steps.map((s, i) => ({ key: `${i}`, cells: [at(s.at), STEPS[s.step], what(s)] }))}
       />
     </Panel>
   );
@@ -90,7 +95,7 @@ function Tools({ tools, live }: { tools: TelemetrySessionDetail['tools']; live: 
     <Panel
       title="What it used" sub={all.length > rows.length ? `Tool calls: the ${rows.length} most used of ${all.length} tools.` : 'Tool calls in this session.'} span={5}
       source="The session’s transcript, counted when the session ends." none={tools?.length === 0 && 'It called no tool.'}
-      missing={tools === null && (live ? 'tm8 counts the tool calls when a session ends, and this one is still live.' : 'The transcript of this session was gone before tm8 could count it.')}
+      missing={tools === null && (live ? 'tm8 counts the tool calls when a session ends, and this one is still live.' : 'The transcript of this session was gone, or had no tool call in it.')}
     >
       <HBars label="Tool calls by tool" rows={rows} what="Tool" value="Calls" />
     </Panel>
