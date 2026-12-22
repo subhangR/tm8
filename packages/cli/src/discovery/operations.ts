@@ -2046,9 +2046,10 @@ const ROWS: Record<OperationName, Row> = {
     input: 'bound',
     tags: ['github', 'merge', 'forge', 'write'],
     notes: [
-      'human-only: an agent session is refused (approval_required) and the member it acts for is asked, on the pull request, once per commit; --head names the commit you mean',
-      'refused while the checks of that commit fail, run or are unknown, and when it is not the commit tm8 last read',
-      '--allow-unknown-checks merges a commit whose checks tm8 does not know; checks that failed or still run are never overridden',
+      'human-only: an agent session is refused (approval_required) and the member it acts for is asked, on the pull request; asking again is the same request',
+      'refused while the checks of that commit fail, run or are unknown: tm8 asks GitHub at that moment, with your own login',
+      '--head names the commit, all 40 characters or short for the head tm8 last read; without it, that head',
+      '--allow-unknown-checks merges a commit whose checks are not known; checks that failed or still run are never overridden',
     ],
   },
 

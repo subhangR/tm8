@@ -57,10 +57,11 @@ async function trackingRefresh(cmd: CommandContext): Promise<ExitCode> {
 
 /**
  * `tm8 pr merge <pull-request-entity-id>` — the forge write door. The server
- * owns every guard (a person only; open + mergeable + checks passed per
- * OBSERVED facts, the acting member's stored GitHub credential, the merge
- * pinned to the observed head unless --head names a commit); this command
- * binds the operation and renders the refusal or the merge sha, nothing more.
+ * owns every guard (a person only; open + mergeable per OBSERVED facts, checks
+ * passed per GitHub at that moment, both with the acting member's stored GitHub
+ * credential; the merge pinned to the observed head unless --head names a
+ * commit); this command binds the operation and renders the refusal or the
+ * merge sha, nothing more.
  */
 function renderMerge(dto: unknown): string {
   const r = dto as { repo?: unknown; number?: unknown; mergeSha?: unknown } | null;
@@ -70,10 +71,10 @@ function renderMerge(dto: unknown): string {
   return 'merge accepted';
 }
 
-/** What a person adds to merge past what tm8 does not know. No other refusal has a way past it. */
+/** What a person adds when tm8 does not know the checks, or the commit. No other refusal has a way past it. */
 const LOOKED_MYSELF: Readonly<Record<string, string>> = {
   ci_unknown: 'if you looked at this commit yourself, add --allow-unknown-checks',
-  head_unknown: 'name the commit you looked at: add --head <sha> --allow-unknown-checks',
+  head_unknown: 'name the commit you looked at, all 40 characters: add --head <sha>',
 };
 
 async function prMerge(cmd: CommandContext): Promise<ExitCode> {

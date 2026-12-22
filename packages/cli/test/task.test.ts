@@ -778,7 +778,7 @@ describe('pr merge', () => {
 
   it.each([
     ['ci_unknown', '--allow-unknown-checks'],
-    ['head_unknown', '--head <sha> --allow-unknown-checks'],
+    ['head_unknown', 'all 40 characters: add --head <sha>'],
   ])('%s: says how a person merges anyway', async (reason, flags) => {
     reply = refusal('invariant_violation', 409, reason, 'octo/widgets#7 cannot be merged.');
     const r = await drive(['pr', 'merge', TASK]);
