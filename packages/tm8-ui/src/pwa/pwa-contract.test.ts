@@ -85,6 +85,39 @@ describe('the ruling: /v2 is never cached', () => {
   });
 });
 
+/** Runs the worker's real fetch handler, with only what it reads from a worker scope stood in for. */
+function requestThroughWorker(path: string, answer: Response | Error = new Response('<title>from the server</title>')) {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const stored = new Map<string, Response>([['/index.html', new Response('<title>the app</title>')]]);
+  const cache = {
+    put: async (key: string | Request, value: Response) => { stored.set(typeof key === 'string' ? key : new URL(key.url).pathname, value); },
+    match: async (key: string | Request) => stored.get(typeof key === 'string' ? key : new URL(key.url).pathname),
+  };
+  const self = { __TM8_SHELL__: { critical: [], optional: [] }, __TM8_BUILD__: 'test', location: new URL('https://tm8.example/'),
+    addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler; } };
+  // eslint-disable-next-line no-new-func
+  new Function('self', 'caches', 'fetch', SW_SOURCE)(self, { open: async () => cache },
+    async () => { if (answer instanceof Error) throw answer; return answer; });
+  let responded: Promise<Response> | undefined;
+  handlers.fetch!({ request: { method: 'GET', mode: 'navigate', url: `https://tm8.example${path}` }, respondWith: (value: Promise<Response>) => { responded = value; } });
+  return { responded, stored };
+}
+
+describe('a one-time link opens the server\'s own page, not the app', () => {
+  it('leaves /browser-input to the network, and never saves it as the app', async () => {
+    const link = requestThroughWorker('/browser-input');
+    expect(link.responded).toBeUndefined();
+    expect(await link.stored.get('/index.html')!.text()).toContain('the app');
+  });
+
+  it('still answers every other page load itself, offline included', async () => {
+    const page = requestThroughWorker('/browser-inputs');
+    expect(await (await page.responded)!.text()).toContain('from the server');
+    const offline = requestThroughWorker('/anything', new Error('offline'));
+    expect(await (await offline.responded)!.text()).toContain('the app');
+  });
+});
+
 describe('web app manifest', () => {
   it('declares the fields an install needs', () => {
     expect(MANIFEST.name).toBeTruthy();

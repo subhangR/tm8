@@ -118,8 +118,9 @@ describe('search — the one matcher the frame nav and the Overview share', () =
     );
 
   it('"api key" finds the credentials sections at every scope', () => {
-    // The Secure vault holds API keys that agents use without seeing them.
-    expect(find('api key')).toEqual(['space:credentials', 'space:vault', 'space:space-credentials', 'node:credentials']);
+    expect(find('api key')).toEqual(['space:credentials', 'space:space-credentials', 'node:credentials']);
+    // The Secure vault holds website logins, not keys.
+    expect(find('passwords')).toEqual(['space:vault']);
   });
 
   it('matches labels and subheadings, case-insensitively', () => {

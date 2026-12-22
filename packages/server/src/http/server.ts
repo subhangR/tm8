@@ -64,6 +64,7 @@ import {
 import type { W2FileUploadRoute } from './w2-file-upload.js';
 import type { VaultCapturePage } from '../vault/capture-page.js';
 import type { VaultRelay } from '../vault/relay.js';
+import type { SavedLoginsRoute } from '../saved-logins/route.js';
 import { CLIPBOARD_UPLOAD_PATH, type ClipboardUploadRoute } from './clipboard-upload.js';
 import type { RemoteSpaceLinkRoute } from '../facade/handlers/w2/space-link-remote-route.js';
 import { VOICE_WEBHOOK_PATH, type VoiceWebhookRoute } from './voice-webhook.js';
@@ -128,8 +129,16 @@ export interface FacadeServerOptions {
    * and read their own body. Dispatched before `readJsonBody`.
    */
   readonly bridgeRuntimeRoute?: BridgeRuntimeRoute;
-  /** Private browser entry bypasses the catalog body/audit path. */
+  /**
+   * Private browser entry bypasses the catalog body/audit path. Its page, `/browser-input`, is where a
+   * one-time link from an agent opens, so it is dispatched ahead of the static handler.
+   */
   readonly simpleBrowserRoute?: (req:IncomingMessage,res:ServerResponse)=>Promise<boolean>;
+  /**
+   * A person's saved website logins (466), for Settings, Secure vault. Not catalog operations: a
+   * password never enters the catalog's body or audit path. Dispatched before `readJsonBody`.
+   */
+  readonly savedLoginsRoute?: SavedLoginsRoute;
   /**
    * §7.1 / G14: the remote MCP endpoint, `POST /mcp`. Not a catalog operation —
    * it speaks JSON-RPC, not the DEV-6 envelope — and it resolves its own bearer,
@@ -452,6 +461,13 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
         return;
       }
 
+      // The page a one-time link from an agent opens, AHEAD OF THE STATIC HANDLER
+      // for the same reason: behind it, every such link opened the app instead of
+      // the form, on every node, from the day it shipped until 2026-12-22.
+      if (opts.simpleBrowserRoute && (pathname === '/browser-input' || pathname.startsWith('/browser-input/'))) {
+        if (await opts.simpleBrowserRoute(req, res)) return;
+      }
+
       // Static assets never get a chance to shadow the API surface: an unknown
       // `/v2/...` path is an honest `not_found`, never an index.html with a 200.
       if (!isApiPath && method === 'GET') {
@@ -492,6 +508,14 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
         });
         assertSpaceGate(config.spaceSessions, identity, undefined);
         await opts.vaultRelay.handleHttp(req, res, { requestId, identity, url });
+        return;
+      }
+
+      // Never the loopback auto-owner: an agent on this machine reaches loopback too.
+      if (opts.savedLoginsRoute?.matches(pathname)) {
+        const identity = await resolveIdentity(req.headers, { remoteAddress: req.socket.remoteAddress, disableAutoOwner: true });
+        assertSpaceGate(config.spaceSessions, identity, undefined);
+        await opts.savedLoginsRoute.handleHttp(req, res, { requestId, identity, pathname });
         return;
       }
 

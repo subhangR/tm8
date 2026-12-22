@@ -38,8 +38,6 @@ export const PHONE_SETTINGS_GROUPS: readonly PhoneSettingsGroup[] = [
 /** Sections that list on a phone but refuse to open there. */
 export const DESKTOP_ONLY_SECTIONS: ReadonlySet<SettingsSectionId> = new Set<SettingsSectionId>([
   'node-credentials',
-  // The vault screens have no phone layout yet.
-  'vault',
   'filesystem-access',
   'projects',
   'workflows',
@@ -154,7 +152,7 @@ export const PHONE_SECTION_HINTS: Partial<Record<SettingsSectionId, string>> = {
   connectors: 'MCP servers',
   credentials: 'Your agent logins',
   'mcp-tokens': 'Claude Desktop · Cursor',
-  vault: 'Desktop only for now',
+  vault: 'Website logins for your agents',
   'space-credentials': 'Status only on phone',
   'node-credentials': 'Admins only',
   'filesystem-access': 'Admins only',

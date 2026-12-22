@@ -55,6 +55,9 @@ describe('via_link claim forwarding (256, W7p)', () => {
     expect(builders).toEqual([
       // The browser host preserves both pins while resolving its verified runtime requester.
       'browser/configured-simple.ts',
+      // 466: a person answering a one-time link, and the agent browser using a saved login. SQL
+      // refuses a link-bound caller on both, by this claim.
+      'browser/sign-in-route.ts',
       // Generation launch checks reconstruct runtime claims from the verified bearer read.
       'chat/fenced-turn.ts',
       'chat/harness-composition.ts',
@@ -72,6 +75,8 @@ describe('via_link claim forwarding (256, W7p)', () => {
       // MCP rejects link-bound callers before deriving the durable human launcher.
       'mcp/session-bindings.ts',
       'pty/attach-authz.ts',
+      // 466: a person's own saved logins, in Settings. SQL refuses a link-bound caller.
+      'saved-logins/route.ts',
     ]);
   });
 

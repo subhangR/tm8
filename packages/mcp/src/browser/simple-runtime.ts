@@ -22,7 +22,8 @@ import { privateChatValue, privateValueShape, paymentPrompt, type GatedKind } fr
 import {readPaymentCheckout} from './payment-page.js';
 import { resolvePublicAddresses, type HostResolver } from '@tm8/integrations';
 import { classifyControl } from './approval.js';
-import type { SimpleBrowserHost } from './simple-host.js';
+import { SignInRefused, type SimpleBrowserHost } from './simple-host.js';
+import { addLogin, signIn, type SignInDeps } from './sign-in.js';
 import { BrowserGuard, type BrowserGuardOptions, type McpToolResult, type UpstreamMcp } from './guard.js';
 import { checkUrl, type BrowserTaskPolicy } from './policy.js';
 
@@ -134,6 +135,12 @@ class NotActionable extends Error { constructor(readonly cover?:string){super();
 const NOT_ACTIONABLE='Not done: that control is covered (often by a sign-in or cookie pop-up) or not ready yet. Nothing was clicked or typed. Take a snapshot, close the pop-up (for example a Dismiss, Close or Accept button), then retry.';
 const FREE_KINDS: readonly GatedKind[] = ['submit'];
 const MONEY_REFUSAL = 'read_only: Paying, checking out, booking and checking in are not agent actions. Use browser_payment: it asks the original requester in chat and delivers the merchant link so they pay in their own browser. Ordinary form submission is allowed.';
+/** Tools the authenticated host takes part in, with the arguments each accepts. None accepts a private value. */
+const HOST_TOOLS:Record<string,readonly string[]>={browser_secure_input:['target'],browser_payment:['action'],browser_login:['login'],browser_add_login:['site']};
+const SIGN_IN_TOOLS=[
+  {name:'browser_login',description:'Sign in to the website this browser is on, with the login the person saved in tm8. Open the site\'s sign-in page, then call this: it fills in and submits the form, and enters the code a site sends (also after you typed a phone number yourself). You never see the password or the code. With no saved login, the person gets a link in their WhatsApp chat to add one and this waits for them. "login" is only for choosing when the answer lists several.',inputSchema:{type:'object' as const,properties:{login:{type:'string',description:'The id of one of the listed logins.'}}}},
+  {name:'browser_add_login',description:'Send the person a link to save their login for a website, when they ask to add one or before you need it. Does not wait. Never ask for a password in the chat.',inputSchema:{type:'object' as const,properties:{site:{type:'string',description:'The address of the page where the person signs in, for example https://account.example.com'}},required:['site']}},
+];
 const names = ['browser_navigate','browser_snapshot','browser_click','browser_type','browser_select_option','browser_press_key','browser_take_screenshot','browser_close'];
 /**
  * Every refusal used to read "private fields require a secure no-save handoff", whatever the cause,
@@ -312,6 +319,9 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
   let started=false;
   let payment:{id:string;url:string;released?:boolean}|undefined;
   const typedValues=new Set<string>();
+  /** Passwords and codes this browser typed for the person. Never shown to the agent, whatever the page does with them. */
+  const secrets=new Set<string>();
+  const signInLinks:SignInDeps['links']=new Map();
   const active=()=>!closed&&options.env.TM8_BROWSER_SIMPLE==='1';
   const close=()=>{
     if(closing)return closing;
@@ -320,7 +330,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       let failed=false;
       try{await context?.close();}catch{failed=true;}
       try{if(profile)await rm(profile,{recursive:true,force:true});}catch{failed=true;}
-      refs.clear();typedValues.clear();
+      refs.clear();typedValues.clear();secrets.clear();
       try{if(started)await options.host?.finish();}catch{failed=true;}
       if(failed)throw new Error('Simple browser cleanup unavailable');
     })();
@@ -443,7 +453,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       // 2026-12-16). Private values never arrive here as typing: browser_type refuses them and
       // they go through the no-save handoff, which masks the page whole. Values the page or a
       // person put in a field are still scrubbed. Screenshots mask every private or prefilled field (markPrivateFields).
-      const hidden=values.filter(value=>!typedValues.has(value));
+      const hidden=[...values.filter(value=>!typedValues.has(value)),...secrets];
       const pageText=await page.locator('body').evaluate(PAGE_TEXT);const text=pageText.text;
       const previous:Array<[string,ElementHandle]>=[];
       for(const [ref,handle]of refs){try{if((await metadata(handle)).connected)previous.push([ref,handle]);}catch{}}
@@ -465,7 +475,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
       const title=await page.title();
       let frames=0;try{frames=Number(await page.locator(BOT_WALL_FRAMES).count())||0;}catch{}
       const wall=botWall(title,text,frames)?`${BOT_WALL_NOTICE}\n`:'';
-      return {content:[{type:'text',text:`${wall}- Page URL: ${shownUrl(safeUrl.href,privatePage)}\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageText(pageText)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
+      return {content:[{type:'text',text:`${wall}- Page URL: ${clean(shownUrl(safeUrl.href,privatePage),[...secrets])}\n- Page Title: ${privatePage||privatePageContent(title)?'[private title hidden]':clean(title,hidden)}\n### Snapshot\n\`\`\`yaml\n- document ${JSON.stringify(privatePage||privatePageText(pageText)?'[private page content hidden]':clean(text,hidden))}\n${lines.join('\n')}\n\`\`\``}]};
     };
     const upstream:UpstreamMcp={
       async listTools(){return names.map(name=>({name,description:'Local sandboxed browser with website JavaScript enabled: open public sites, fill forms and submit them freely, no per-action approval. Private fields (passport/ID, card, password, OTP) require the authenticated no-save handoff. Paying, checking out and booking are not agent actions: use browser_payment.',inputSchema:{type:'object' as const,properties:name==='browser_navigate'?{url:{type:'string'}}:name==='browser_type'?{target:{type:'string'},text:{type:'string'},submit:{type:'boolean'}}:name==='browser_select_option'?{target:{type:'string'},values:{type:'array',items:{type:'string'}}}:name==='browser_press_key'?{target:{type:'string'},key:{type:'string'}}:name==='browser_click'?{target:{type:'string'}}:{}}}));},
@@ -515,7 +525,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             // Judge the page by its visible text, as the snapshot does: script, style and template source
             // often mention "password" or "otp" and used to blank the whole screenshot of ordinary pages.
             const pageText=await page.locator('body').evaluate(PAGE_TEXT);
-            const whole=privatePage||privatePageText(pageText);
+            const whole=privatePage||privatePageText(pageText)||[...secrets].some(value=>value.length>=MIN_SCRUB&&pageText.text.includes(value));
             // Only the fields that could hold a private value are masked (found live 2026-12-16: every
             // input was painted over, so Booking.com's and Amazon.in's search boxes and filter checkboxes
             // were magenta and the screenshot could not show what the agent had searched for).
@@ -568,11 +578,11 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     const guard=new BrowserGuard({readOnly:true,freeKinds:FREE_KINDS,policy,upstream,recorder:options.recorder,...(options.verifier?{verifier:options.verifier}:{}),strictTargets:true,redactUrls:true,screenshots:true});
     const keys:Record<string,readonly string[]>={browser_navigate:['url'],browser_snapshot:[],browser_click:['target','approval'],browser_type:['target','text','submit','approval'],browser_select_option:['target','values'],browser_press_key:['target','key','approval'],browser_take_screenshot:[],browser_close:[]};
     return {
-      async listTools(){return [...await guard.listTools(),{name:'browser_payment',description:'Payment-link checkout v1: review asks the original requester in chat; handoff waits for the trusted approval, rechecks the live final total and releases the link once; receipt waits up to five minutes through user checkout/challenges, reloads read-only and returns confirmation plus masked screenshot. No card/CVV/OTP or approval values accepted. User completes payment and challenges on the merchant page.',inputSchema:{type:'object' as const,properties:{action:{type:'string',enum:['review','handoff','receipt']}},required:['action']}},{name:'browser_secure_input',description:'Request a one-time authenticated no-save link for a private field. Never pass its value. Resume occurs after the trusted callback; unavailable hosts refuse.',inputSchema:{type:'object' as const,properties:{target:{type:'string'}},required:['target']}}];},
+      async listTools(){return [...await guard.listTools(),{name:'browser_payment',description:'Payment-link checkout v1: review asks the original requester in chat; handoff waits for the trusted approval, rechecks the live final total and releases the link once; receipt waits up to five minutes through user checkout/challenges, reloads read-only and returns confirmation plus masked screenshot. No card/CVV/OTP or approval values accepted. User completes payment and challenges on the merchant page.',inputSchema:{type:'object' as const,properties:{action:{type:'string',enum:['review','handoff','receipt']}},required:['action']}},{name:'browser_secure_input',description:'Request a one-time authenticated no-save link for a private field. Never pass its value. Resume occurs after the trusted callback; unavailable hosts refuse.',inputSchema:{type:'object' as const,properties:{target:{type:'string'}},required:['target']}},...SIGN_IN_TOOLS];},
       callTool(name,args){
         const run=tail.then(async()=>{
           try{
-            if(!active()||(!names.includes(name)&&name!=='browser_secure_input'&&name!=='browser_payment')||Object.keys(args).some(key=>!(name==='browser_secure_input'?['target']:name==='browser_payment'?['action']:keys[name]!).includes(key)))return failure();
+            if(!active()||(!names.includes(name)&&!Object.hasOwn(HOST_TOOLS,name))||Object.keys(args).some(key=>!(HOST_TOOLS[name]??keys[name]!).includes(key)))return failure();
             if(options.host&&!await options.host.authorize()){await close();return unavailable('Only the authenticated browser requester may drive this task. The disposable browser was closed.');}
             if(privatePending&&name!=='browser_close')return unavailable('Private handoff is pending. Only the trusted submission callback can resume this browser.');
             if(privatePage&&name==='browser_click')return unavailable('read_only: Controls on a private page cannot be activated. Finish on the merchant page.');
@@ -630,6 +640,24 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
                 if(error instanceof Error&&error.name==='TimeoutError'){await close().catch(()=>{});return unavailable('Payment blocked: checkout refresh timed out and the disposable browser was closed. No agent submit occurred. If a link was delivered, verify merchant history, receipt and bank/PSP statement before any retry.');}
                 if(error instanceof Error&&/^Payment (blocked|receipt blocked):/.test(error.message))return unavailable(error.message);
                 return unavailable('Payment blocked: checkout read, approval host or receipt unavailable. No agent payment submit occurred. If a link was released, you may have been charged after completing it; verify merchant history, receipt and bank/PSP statement. Never auto-retry a submit.');
+              }
+            }
+            if(name==='browser_login'||name==='browser_add_login'){
+              const host=options.host?.signIn;
+              if(!host)return unavailable('Signing in to websites is not available on this server.');
+              try{
+                if(name==='browser_add_login'){const sent=await addLogin(host,String(args.site??''));return{...(sent.isError?{isError:true}:{}),content:[{type:'text',text:sent.text}]};}
+                if(privatePage)return unavailable('This browser took a private value earlier, so it stays masked and is not used to sign in. Call browser_close, open the site again, then call browser_login.');
+                if(args.login!==undefined&&typeof args.login!=='string')return failure();
+                if(!await destination())return failure(REASON.destination);
+                const done=await signIn({page,host,ready,hide:value=>{secrets.add(value);},signal:abort.signal,links:signInLinks},args.login);
+                const shown=done.look?(await guard.callTool('browser_snapshot',{})).content:[];
+                return{...(done.isError?{isError:true}:{}),content:[{type:'text',text:done.text},...shown]};
+              }catch(error){
+                if(error instanceof SignInRefused)return unavailable(error.message);
+                if(error instanceof NotActionable)return unavailable(`Not signed in: the site's sign-in button is covered or not ready.${error.cover?` It is covered by: "${clean(error.cover,[...secrets])}".`:''} Close what covers it (for example a cookie notice), then call browser_login again.`);
+                if(error instanceof Error&&error.name==='TimeoutError')return unavailable('The site did not react in time while signing in, so whether it worked is unknown. Take a snapshot to check before trying again.');
+                return unavailable('Signing in did not work on this page. Take a snapshot to see where the site is.');
               }
             }
             if(name==='browser_secure_input'){

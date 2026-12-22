@@ -122,6 +122,11 @@ export class BrowserSimpleService {
     try{await this.d.notice(binding,`Private entry is needed for browser task ${binding.taskId??binding.jobId}. Open this one-time no-save link while signed in as the requester: ${url}. Never send the value in chat.`,`browser-input-open:${binding.jobId}:${digest(id)}`);}catch{this.inputs.delete(digest(id));throw refused();}
     return {id,url};
   }
+  /** Whose link this is, so the entry page can say why it refuses before anything is typed. Null once it is over. */
+  inputFor(id:string):{ownerId:string;spaceId?:string}|null{
+    this.sweep();const input=[...this.inputs.values()].find(i=>i.captureKey===digest(id)&&i.state==='open');
+    const binding=input&&this.jobs.get(input.jobId)?.binding;return binding?{ownerId:binding.ownerId,...(binding.spaceId?{spaceId:binding.spaceId}:{})}:null;
+  }
   async submit(id:string,ownerId:string,value:string,callerSpaceId?:string){
     this.sweep();const found=[...this.inputs].find(([,i])=>i.captureKey===digest(id));
     const key=found?.[0],input=found?.[1],job=input&&this.jobs.get(input.jobId);
