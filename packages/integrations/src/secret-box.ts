@@ -98,12 +98,33 @@ export interface OAuthPendingSecretBinding {
   readonly returnTo: string | null;
 }
 
+/**
+ * A saved website login (466): AAD
+ * `saved-login|<part>|<key_id>|<space_id>|<owner_account_id>|<login_id>|<site>`.
+ * Literal prefix, like the keyed forms. The SITE is in it, so a row whose `site`
+ * column was rewritten does not open: a password never follows an edited address.
+ */
+export interface SavedLoginSecretBinding {
+  readonly loginId: string;
+  /** The password and the two-step key are sealed apart; neither opens as the other. */
+  readonly part: 'password' | 'code-key';
+  readonly keyId: string;
+  readonly spaceId: string;
+  readonly ownerAccountId: string;
+  readonly site: string;
+}
+
 export type SecretBinding =
   | AccountSecretBinding | SpaceSecretBinding | SpaceLinkSecretBinding | ServerGateSecretBinding
-  | KeyedSpaceSecretBinding | OAuthPendingSecretBinding;
+  | KeyedSpaceSecretBinding | OAuthPendingSecretBinding | SavedLoginSecretBinding;
 
 /** The AAD string for `binding`; for a link or server gate, the value its `aad` column holds. */
 export function bindingAad(binding: SecretBinding): string {
+  if ('loginId' in binding) {
+    const parts = [binding.part, binding.keyId, binding.spaceId, binding.ownerAccountId, binding.loginId, binding.site];
+    if (parts.some(part => part.includes('|'))) throw new Error('secret binding part must not contain "|"');
+    return `saved-login|${parts.join('|')}`;
+  }
   if ('stateHash' in binding) {
     const parts = [binding.keyId, binding.stateHash, binding.identityId, binding.spaceId, binding.serverId, binding.scope,
       binding.definitionVersion === null ? '-' : String(binding.definitionVersion),

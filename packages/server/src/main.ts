@@ -1,5 +1,7 @@
 import {browserCaptureOrigin} from './browser/capture-origin.js';
 import { createConfiguredSimpleBrowser } from './browser/configured-simple.js';
+import { SavedLoginStore } from './saved-logins/store.js';
+import { createSavedLoginsRoute } from './saved-logins/route.js';
 import { createConfiguredGeneralBrowserProviders } from './bridges/general-browser-provider.js';
 import { seatAgentEnabled } from '@tm8/contract';
 import type { BridgeBrowserConversations } from './bridges/browser-conversations.js';
@@ -1040,8 +1042,9 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
   const bridgeKeeper = db && execution
     ? createBridgeKeeper({ db, spawnService: execution.spawnService, log: (line) => console.warn(line) })
     : undefined;
+  const savedLogins = db ? new SavedLoginStore({ db, dataDir }) : undefined;
   const simpleBrowser = db && identityResolver && process.env.TM8_BROWSER_SIMPLE==='1'
-    ? createConfiguredSimpleBrowser({db,dataDir,resolveIdentity:identityResolver,asks:bridgeAsks,captureOrigin:browserCaptureOrigin(process.env.TM8_PUBLIC_ORIGIN,process.env.TM8_BROWSER_CAPTURE_ORIGIN,message=>console.warn(message))}) : undefined;
+    ? createConfiguredSimpleBrowser({db,dataDir,...(savedLogins?{logins:savedLogins}:{}),resolveIdentity:identityResolver,asks:bridgeAsks,captureOrigin:browserCaptureOrigin(process.env.TM8_PUBLIC_ORIGIN,process.env.TM8_BROWSER_CAPTURE_ORIGIN,message=>console.warn(message))}) : undefined;
   await simpleBrowser?.service.recover();
   const bridgeRuntimeRoute = db && bridgeHub
     ? createBridgeRuntimeRoute({
@@ -1193,6 +1196,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
     ...(voiceWebhook ? { voiceWebhookRoute: voiceWebhook } : {}),
     ...(bridgeRuntimeRoute ? { bridgeRuntimeRoute } : {}),
     ...(simpleBrowser ? {simpleBrowserRoute:simpleBrowser.route} : {}),
+    ...(savedLogins ? { savedLoginsRoute: createSavedLoginsRoute({ store: savedLogins, agentsCanUse: simpleBrowser !== undefined }) } : {}),
     ...(mcpEndpointRoute ? { mcpEndpointRoute } : {}),
     ...(remoteSpaceLinkRoute ? { remoteSpaceLinkRoute } : {}),
     ...(remoteServerProxy ? { remoteServerProxy } : {}),

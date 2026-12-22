@@ -115,6 +115,16 @@ function isApiRequest(url) {
     || url.pathname === '/health';
 }
 
+/**
+ * A page the SERVER renders under this scope: `/browser-input`, where a one-time link from an agent
+ * opens (server browser/entry-page.ts). Handled here, `networkFirst` would store that page AS
+ * `/index.html`, so tm8 itself would next open to it offline, and on a slow node it would answer the
+ * link with the app.
+ */
+function isServerPage(url) {
+  return url.pathname === '/browser-input' || url.pathname.startsWith('/browser-input/');
+}
+
 function isStatic(url) {
   return STATIC_PREFIXES.some((p) => url.pathname.startsWith(p))
     || STATIC_FILES.includes(url.pathname);
@@ -189,6 +199,7 @@ self.addEventListener('fetch', (event) => {
   // to render honestly.
   if (isApiRequest(url)) return;
   // -----------------------------------------------------------------------
+  if (isServerPage(url)) return;
 
   // The 2.0 UI is a separate bundle under this worker's scope. It leaves
   // untouched for the same reason the API does: this worker cannot speak for

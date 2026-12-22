@@ -6,7 +6,9 @@ import { bridgesWorkerClaims } from '../bridges/outbox.js';
 import { BrowserSimpleService, type BrowserJobBinding } from './simple-service.js';
 import type {BridgeAsks} from '../bridges/asks/service.js';
 import { createSimpleBrowserRoute } from './simple-route.js';
-export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;resolveIdentity:IdentityResolver;captureOrigin?:string;asks?:BridgeAsks}){
+import { SignInDesk } from '../saved-logins/sign-in.js';
+import type { SavedLoginStore } from '../saved-logins/store.js';
+export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;resolveIdentity:IdentityResolver;captureOrigin?:string;asks?:BridgeAsks;logins?:SavedLoginStore}){
   const {db}=options;
   const claims=(identity:RequestIdentity):DbClaims=>({identityId:identity.identityId,authKind:identity.authKind,authSessionId:identity.sessionId,sessionSpaceId:identity.sessionSpaceId,viaLinkId:identity.viaLinkId});
   /**
@@ -50,6 +52,11 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
        order by t.started_at desc limit 1`,[identity.runtimeChatId,identity.identityId]);
     const row=rows[0];return row?{...row,jobId}:null;
   }
+  async function notice(b:BrowserJobBinding,text:string,key:string):Promise<void>{
+    if(!b.bridgeId)throw new Error('Browser notification bridge unavailable');
+    const result=await db.rpc<{delivery:{status:string}}>(bridgesWorkerClaims(),'internal.browser_post_notice',[b.bridgeId,b.chatId,text,b.replyTo,key]);
+    if(result.delivery.status!=='pending')throw new Error('Browser notification enqueue refused');
+  }
   const service:BrowserSimpleService=new BrowserSimpleService({file:join(options.dataDir,'browser-simple','jobs.json'),captureOrigin:options.captureOrigin,
     ...(options.asks?{payments:{
       async ask(b:BrowserJobBinding,prompt:string,ttlSeconds:number){
@@ -87,11 +94,8 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
           and m.identity_id=$3 and m.entity_id=$5 and t.claimed_authority->>'identityId'=$3`,[b.chatId,b.replyTo,b.ownerId,b.bridgeId,b.memberId]);
       return rows[0]?.ok===true;
     },
-    async notice(b,text,key){
-      if(!b.bridgeId)throw new Error('Browser notification bridge unavailable');
-      const result=await db.rpc<{delivery:{status:string}}>(bridgesWorkerClaims(),'internal.browser_post_notice',[b.bridgeId,b.chatId,text,b.replyTo,key]);
-      if(result.delivery.status!=='pending')throw new Error('Browser notification enqueue refused');
-    },
+    notice,
   });
-  return {service,route:createSimpleBrowserRoute({...options,service,binding})};
+  const signIn=options.logins&&new SignInDesk({store:options.logins,linkOrigin:options.captureOrigin,notice,allowed:b=>service.allowed(b)});
+  return {service,route:createSimpleBrowserRoute({...options,service,binding,...(signIn?{signIn}:{})})};
 }
