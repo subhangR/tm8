@@ -591,6 +591,8 @@ export const EntityStateSchema: z.ZodType<EntityState> = z.lazy(() => z.union([
     // The PR's source branch (103 head_ref) — the mechanical association key
     // for session lane facts (107). Same honesty law: null = never observed.
     headRef: z.string().nullable().optional(),
+    // The commit the branch is at; `ciStatus` is about this commit (474).
+    headSha: z.string().nullable().optional(),
   }).strict(),
   z.object({
     kind: z.literal('commit'),
@@ -3506,7 +3508,8 @@ export const TrackingRefreshInputSchema: z.ZodType<TrackingRefreshInput> = z.obj
 export const TrackingPrMergeInputSchema: z.ZodType<TrackingPrMergeInput> = z.object({
   ...commandContextShape,
   clientMutationId: z.string().min(1),
-  headSha: z.string().min(1).optional(),
+  headSha: z.string().regex(/^[0-9a-f]{7,64}$/i, { message: 'headSha must be a commit: 7 to 64 hexadecimal characters' }).optional(),
+  allowUnknownChecks: z.boolean().optional(),
   commitTitle: z.string().min(1).max(200).optional(),
 }).strict();
 
