@@ -17,7 +17,8 @@ import { cloneElement, isValidElement, useCallback, useLayoutEffect, useRef, use
 import { createPortal } from 'react-dom';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
-import { AttentionList, useAttentionOptional } from '../../attention';
+import { AttentionList, isCraftApproval, useAttentionOptional } from '../../attention';
+import { CRAFT_KIND } from '../../domain';
 import { useAnchoredPopover } from '../../kit/anchoredPopover';
 import { Avatar } from '../../kit/Avatar';
 import { VectorIcon } from '../../kit/VectorIcon';
@@ -173,10 +174,13 @@ export function RailAttention({ expanded }: { expanded: boolean }) {
         <AttentionList
           filter="mine"
           title="Needs you"
-          onOpen={(id: EntityId) => {
+          onOpen={(id: EntityId, row) => {
             close();
-            /* The route opens it as a Work tab (the URL sync's history path). */
-            gate.navigateView({ view: 'tabs', tab: id });
+            /* Work holds every kind but the craft, which has its own screen: an
+               approval is answered there. For the rest the route opens a Work
+               tab (the URL sync's history path). */
+            const craft = isCraftApproval(row.primary) || (row.kind === CRAFT_KIND && id === row.rootId);
+            gate.navigateView(craft ? { view: 'craft', craftId: id } : { view: 'tabs', tab: id });
           }}
         />
       )}

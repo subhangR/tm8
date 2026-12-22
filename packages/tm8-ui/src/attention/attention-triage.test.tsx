@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AttentionRequest, EntityId } from '@tm8/contract';
+import { MobileSurfaceProvider } from '../mobile';
 import { AttentionProvider } from './attention-store';
 import { AttentionList, shortHandle } from './AttentionList';
 import { AttentionTopSegment } from './AttentionTopSegment';
@@ -11,6 +12,10 @@ import { AttentionUndoToast } from './AttentionUndoToast';
 import { badge, fakeSeam, ME, req, SPACE } from './fake-attention-seam.test-support';
 
 afterEach(cleanup);
+
+/** What tm8 raises while a product craft waits for a person (473). */
+const approval = req({ id: 'approval', entityId: 'craft-1', origin: 'system', actionType: 'approve', reason: 'Approve the prototype' });
+const ELSEWHERE = 'Answer it on a computer: Craft has no phone layout yet.';
 
 function mount(rows: AttentionRequest[], configure?: (fake: ReturnType<typeof fakeSeam>) => void) {
   const fake = fakeSeam(rows);
@@ -48,6 +53,37 @@ it('explains seen urgent priority and opens the same older request that supplies
   expect(screen.getByTestId('attention-priority-explanation').textContent).toContain('Urgent, high, then normal');
   fireEvent.click(within(first!).getByTestId('attention-open-title'));
   expect(onOpen).toHaveBeenCalledWith('session-older', expect.objectContaining({ primary: expect.objectContaining({ id: 'urgent' }) }));
+});
+
+it('an approval that tm8 asks for is answered in its craft: the row opens it and has no Resolve', async () => {
+  const { onOpen } = mount([
+    approval,
+    /* An agent's own request to approve something is settled here, as before. */
+    req({ entityId: 'task-1', origin: 'agent', actionType: 'approve', reason: 'Approve the wording' }),
+  ]);
+  await waitFor(() => expect(screen.getAllByTestId('attention-list-row')).toHaveLength(2));
+  const row = (root: string) => within(screen.getAllByTestId('attention-list-row').find(el => el.dataset.root === root)!);
+  expect(row('craft-1').queryByTestId('attention-resolve')).toBeNull();
+  expect(row('craft-1').queryByText(ELSEWHERE)).toBeNull();
+  expect(row('task-1').getByTestId('attention-resolve')).toBeTruthy();
+  fireEvent.click(row('craft-1').getByTestId('attention-open'));
+  expect(onOpen).toHaveBeenCalledWith('craft-1', expect.objectContaining({ primary: expect.objectContaining({ id: 'approval' }) }));
+});
+
+it('on a phone, which has no Craft, an approval says where it is answered', async () => {
+  const fake = fakeSeam([approval, req({ entityId: 'task-1' })]);
+  render(<MobileSurfaceProvider sheetHost={document.body}><AttentionProvider seam={fake.seam} spaceId={SPACE} viewerId={ME} delayMs={0}>
+    <AttentionList filter="all" onOpen={() => {}} />
+  </AttentionProvider></MobileSurfaceProvider>);
+  await waitFor(() => expect(screen.getAllByTestId('attention-list-row')).toHaveLength(2));
+  expect(screen.getAllByTestId('attention-list-row').filter(el => within(el).queryByText(ELSEWHERE)).map(el => el.dataset.root)).toEqual(['craft-1']);
+});
+
+it('Resolve on a craft that also waits for an approval says that it does not approve', async () => {
+  mount([approval, req({ entityId: 'craft-1', reason: 'Look at the wording' })]);
+  const row = within(await screen.findByTestId('attention-list-row'));
+  fireEvent.click(row.getByTestId('attention-resolve'));
+  expect(row.getByTestId('attention-resolve-scope').textContent).toContain('This does not approve anything: the craft still waits for your answer.');
 });
 
 it('finds urgent actions after a FYI-only first page and counts the full pending inventory', async () => {

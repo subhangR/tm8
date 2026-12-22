@@ -183,6 +183,30 @@ describe('AttentionBlock (tab 3, variant A)', () => {
     expect(screen.getByTestId('attention-block').getAttribute('data-collapsed')).toBe('true');
   });
 
+  it('an approval leads to its craft, and nothing beside it looks like an answer', () => {
+    const CRAFT = '01a0dd99-0000-7000-8000-0000000c4af7' as EntityId;
+    const approval = request({
+      id: 'r1', entityId: CRAFT, rootId: CRAFT, origin: 'system', actionType: 'approve', sourceWorkSessionId: null,
+      reason: 'Approve the prototype', spaceId: FIXTURE_SPACE_ID as AttentionRequest['spaceId'],
+    });
+    const { rerender } = render(
+      <AttentionApiProvider api={fakeApi([approval])}>
+        <AttentionBlock entityId={CRAFT} noun="craft" />
+      </AttentionApiProvider>,
+    );
+    expect(screen.getByRole('link', { name: 'Go to the approval' }).getAttribute('href')).toBe(`#/s/${FIXTURE_SPACE_ID}/craft/${CRAFT}`);
+    expect(screen.queryByTestId('attention-block-resolve')).toBeNull();
+    expect(screen.queryByTestId('attention-block-note')).toBeNull();
+    /* Beside another request there is something to resolve, and it says what that does not do. */
+    rerender(
+      <AttentionApiProvider api={fakeApi([approval, request({ id: 'r2', entityId: CRAFT, rootId: CRAFT })])}>
+        <AttentionBlock entityId={CRAFT} noun="craft" />
+      </AttentionApiProvider>,
+    );
+    expect(screen.getByTestId('attention-block-resolve')).toBeTruthy();
+    expect(screen.getByTestId('attention-block-approval').textContent).toBe('This does not approve anything: the craft still waits for your answer.');
+  });
+
   it('Withdraw appears only for the raising agent session, never for a human viewer', () => {
     const api = fakeApi([request({ id: 'r1' })]);
     const { rerender } = render(
