@@ -45,6 +45,8 @@ export interface MergeRefusal {
    * the node restarts.
    */
   predatesDoor: boolean;
+  /** Nobody answered in time, so the merge may have landed all the same. */
+  unconfirmed: boolean;
 }
 
 /**
@@ -68,6 +70,7 @@ export function mergeRefusalOf(error: unknown): MergeRefusal {
       reason: typeof raw === 'string' ? raw : null,
       text: error.message,
       predatesDoor: error.code === 'not_implemented',
+      unconfirmed: error.code === 'upstream_unavailable',
     };
   }
   // Not a wire refusal at all — a transport or programming failure. It still
@@ -77,6 +80,7 @@ export function mergeRefusalOf(error: unknown): MergeRefusal {
     reason: null,
     text: error instanceof Error ? error.message : 'the node refused this merge and gave no reason',
     predatesDoor: false,
+    unconfirmed: false,
   };
 }
 

@@ -309,6 +309,8 @@ describe('B10 — every refusal in the vocabulary renders, verbatim', () => {
     it(`${guard}: carries no reason word, and still says why`, async () => {
       const refusal = await pressMerge(guard);
       expect(refusal.textContent).toContain(sentence);
+      // Without an answer the merge may have landed, and is not called refused.
+      expect(refusal.textContent).toContain(guard === 'upstream_unavailable' ? 'Merge not confirmed' : 'Merge refused');
       expect(screen.queryByTestId('pr-merge-go')).toBeNull();
     });
   }

@@ -14,7 +14,7 @@
  * test/tracking/github-write.test.ts; this file pins how the handler
  * TRANSLATES it into the contract's error taxonomy.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CollabError } from '@tm8/contract';
 import { registerW2EntitiesCommandsTrackingHandlers } from '../../src/facade/handlers/w2/entities-commands-tracking.js';
 import { HandlerRegistry } from '../../src/facade/registry.js';
@@ -273,6 +273,56 @@ describe('the merge call and the loop closure', () => {
     ['unavailable', 'upstream_unavailable'],
   ] as const)('forge %s becomes %s', async (reason, code) => {
     expect((await failure(door({}, { merge: { ok: false, reason, detail: 'why' } }).merge())).code).toBe(code);
+  });
+});
+
+describe('a call that app and command line do not give up on', () => {
+  /** Both stop waiting then (DEFAULT_REQUEST_TIMEOUT_MS, DEFAULT_TIMEOUT_MS), and what landed since reads as failed. */
+  const THEY_GIVE_UP_AFTER = 15_000;
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+  /** GitHub takes every question and answers none. `asked` says what it was asked and when. */
+  function silent(rows: Row[]) {
+    vi.useFakeTimers();
+    const start = Date.now();
+    // Node keeps the time of these limits itself, where the test's clock does not reach.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const limit = new AbortController();
+      setTimeout(() => limit.abort(new DOMException('no answer in time', 'TimeoutError')), ms);
+      return limit.signal;
+    });
+    const asked: [what: string, at: number][] = [];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => new Promise((_answer, giveUp) => {
+      asked.push([new URL(url).pathname.split('/').at(-1)!, Date.now() - start]);
+      init.signal!.addEventListener('abort', () => giveUp(init.signal!.reason));
+    }));
+    const rpcs: { name: string; args: unknown }[] = [];
+    // The real clients, as in production.
+    return { service: new W2TrackingWriteService(depsWith(rows, rpcs), { credentials: CRED }), asked, rpcs, now: () => Date.now() - start };
+  }
+
+  it('the reads run side by side under one limit, and no answer by then is not known', async () => {
+    const { service, asked, now } = silent([row()]);
+    const refused = failure(service.mergePr(ctxFor())).then((error) => ({ error, at: now() }));
+    await vi.advanceTimersByTimeAsync(THEY_GIVE_UP_AFTER);
+    const { error, at } = await Promise.race([refused, Promise.resolve({ error: null, at: Infinity })]);
+    expect(error?.details).toMatchObject({ reason: 'ci_unknown' });
+    expect(at).toBe(6_000);
+    expect(asked.sort()).toEqual([['check-runs', 0], ['check-suites', 0], ['status', 0]]);
+  });
+
+  it('with the merge after them it still answers in time, and does not call a merge failed that may have landed', async () => {
+    const { service, asked, rpcs, now } = silent([row()]);
+    const unsure = failure(service.mergePr(ctxFor({ allowUnknownChecks: true }))).then((error) => ({ error, at: now() }));
+    await vi.advanceTimersByTimeAsync(THEY_GIVE_UP_AFTER);
+    const { error, at } = await Promise.race([unsure, Promise.resolve({ error: null, at: Infinity })]);
+    expect(asked.at(-1)).toEqual(['merge', 6_000]);
+    // A second is left for the way there and back.
+    expect(at).toBeLessThanOrEqual(THEY_GIVE_UP_AFTER - 1_000);
+    expect(error?.code).toBe('upstream_unavailable');
+    expect(error?.message).toContain('may have gone through');
+    // And tm8 looks itself.
+    expect(rpcs.map((r) => r.name)).toEqual(['queue_tracking_refresh']);
   });
 });
 

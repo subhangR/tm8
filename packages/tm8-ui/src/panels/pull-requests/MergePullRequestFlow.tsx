@@ -144,7 +144,7 @@ export function MergePullRequestFlow({
                pressed again — the launch config's rule, same reason. */
             <p className="pm__refusal" role="alert" data-testid="pr-merge-refusal">
               <span className="pm__refusal-label">
-                {refusal.predatesDoor ? 'Not on this node' : 'Merge refused'}
+                {refusal.predatesDoor ? 'Not on this node' : refusal.unconfirmed ? 'Merge not confirmed' : 'Merge refused'}
               </span>
               {` — ${mergeRefusalText(refusal)}`}
             </p>

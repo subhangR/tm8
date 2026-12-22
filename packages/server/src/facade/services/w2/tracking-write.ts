@@ -67,6 +67,13 @@ interface Observed {
   facts: Parameters<typeof mergeBlockOf>[0] & { headSha: string | null; ciStatus: CiStatus | null };
 }
 
+/**
+ * App and command line give up on a call after 15 seconds, and what lands later reads as failed to the person who
+ * asked. The checks and the merge together stay a second under that.
+ */
+const CHECKS_WITHIN_MS = 6_000;
+const MERGE_WITHIN_MS = 8_000;
+
 /** In the way of everyone, so there is nothing to ask a person. */
 const NO_PERSON_COULD_EITHER: ReadonlySet<string> = new Set<MergeBlock['reason']>(['not_open', 'conflicted', 'ci_red']);
 
@@ -94,8 +101,9 @@ export class W2TrackingWriteService {
     private readonly deps: FacadeDeps,
     options: TrackingWriteServiceOptions = {},
   ) {
-    this.writeClient = options.writeClient ?? new GithubWriteClient();
-    this.readChecks = options.readChecks ?? ((token, repo, commit) => new GithubClient({ token }).commitVerdict(repo, commit));
+    this.writeClient = options.writeClient ?? new GithubWriteClient({ timeoutMs: MERGE_WITHIN_MS });
+    this.readChecks = options.readChecks ?? ((token, repo, commit) =>
+      new GithubClient({ token }).commitVerdict(repo, commit, AbortSignal.timeout(CHECKS_WITHIN_MS)));
     this.credentials =
       options.credentials ??
       new DbGitHubCredentialStore({
@@ -217,6 +225,11 @@ export class W2TrackingWriteService {
           throw new CollabError('forbidden', `GitHub refused this credential: ${outcome.detail}`);
         case 'rate_limited':
           throw new CollabError('rate_limited', outcome.detail);
+        case 'unavailable':
+          // No clear answer is not a no: GitHub may have merged it all the same, so tm8 looks too.
+          await readAgain();
+          throw new CollabError('upstream_unavailable',
+            `GitHub did not confirm the merge (${outcome.detail}). It may have gone through: look at the pull request on GitHub before you try again.`);
         default:
           throw new CollabError('upstream_unavailable', outcome.detail);
       }
