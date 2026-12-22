@@ -7,8 +7,8 @@ import {
 
 const page = (role: CraftPageRole, version: number | null, entityId = `${role}-page`): CraftRolePage => ({ role, entityId, version });
 const at = (role: CraftPageRole, version: number, entityId = `${role}-page`) => ({ role, entityId, version });
-const answer = (approval: 1 | 2 | 3, decision: 'approved' | 'changes_asked', pages: ReturnType<typeof at>[]): CraftApprovalRecord => ({
-  id: `answer-${approval}`, approval, decision, pages, note: decision === 'approved' ? null : 'Bigger numbers',
+const answer = (approval: 1 | 2 | 3, decision: 'approved' | 'changes_asked', pages: ReturnType<typeof at>[], moved: CraftPageRole[] = []): CraftApprovalRecord => ({
+  id: `answer-${approval}`, approval, decision, pages, moved, note: decision === 'approved' ? null : 'Bigger numbers',
   by: { id: 'member', displayName: 'Olive' }, at: '2026-12-22T10:00:00.000Z',
 });
 const keys = (product: CraftProductState) => craftApprovals(product).map((a) => a.state.key);
@@ -36,35 +36,37 @@ describe('approvalState: the first line that fits decides', () => {
   const now = [page('brief', 3), page('prototype', 5)];
   const approved = [at('brief', 3), at('prototype', 5)];
 
-  it('approved, while every page is still at the version that was approved', () => {
-    expect(approvalState({ approved, now, waitsFor: null })).toMatchObject({ key: 'approved', word: 'Approved', needsYou: false });
+  it('approved, while what the person read still stands', () => {
+    expect(approvalState({ approved, moved: [], now, waitsFor: null })).toMatchObject({ key: 'approved', word: 'Approved', needsYou: false });
+    // A label, a new place in the tree or the ids a Run writes move the version, and nothing the person read.
+    expect(approvalState({ approved, moved: [], now: [page('brief', 4), page('prototype', 9)], waitsFor: null }).key).toBe('approved');
   });
 
   it('changed since approval, with the page and both versions', () => {
-    const state = approvalState({ approved, now: [page('brief', 3), page('prototype', 6)], waitsFor: null });
+    const state = approvalState({ approved, moved: ['prototype'], now: [page('brief', 4), page('prototype', 6)], waitsFor: null });
     expect(state).toMatchObject({ key: 'changed', word: 'Changed since approval', needsYou: true });
     expect(state.why).toBe('Prototype went from version 5 to version 6 after it was approved.');
   });
 
-  it('notices a page taken out, emptied, or swapped for another one at the same version', () => {
-    const why = (pages: CraftRolePage[]) => approvalState({ approved, now: pages, waitsFor: null }).why;
-    expect(why([page('brief', 3)])).toBe('Prototype was taken out after it was approved.');
-    expect(why([page('brief', 3), page('prototype', null)])).toBe('Prototype was emptied after it was approved.');
-    expect(why([page('brief', 3, 'another'), page('prototype', 5)])).toBe('Brief became another page after it was approved.');
-    expect(why([page('brief', 4), page('prototype', 7)]))
+  it('says that a page was taken out, emptied, or became another one at the same version', () => {
+    const why = (moved: CraftPageRole[], pages: CraftRolePage[]) => approvalState({ approved, moved, now: pages, waitsFor: null }).why;
+    expect(why(['prototype'], [page('brief', 3)])).toBe('Prototype was taken out after it was approved.');
+    expect(why(['prototype'], [page('brief', 3), page('prototype', null)])).toBe('Prototype was emptied after it was approved.');
+    expect(why(['brief'], [page('brief', 3, 'another'), page('prototype', 5)])).toBe('Brief became another page after it was approved.');
+    expect(why(['brief', 'prototype'], [page('brief', 4), page('prototype', 7)]))
       .toBe('Brief went from version 3 to version 4 and Prototype went from version 5 to version 7 after they were approved.');
   });
 
   it('does not ask again before it can be answered', () => {
-    const state = approvalState({ approved, now: [page('prototype', 5)], waitsFor: 'Not written yet: Brief.' });
+    const state = approvalState({ approved, moved: ['brief'], now: [page('prototype', 5)], waitsFor: 'Not written yet: Brief.' });
     expect(state).toMatchObject({ key: 'changed', needsYou: false });
     expect(state.why).toBe('Brief was taken out after it was approved. Not written yet: Brief.');
   });
 
   it('changes asked, waiting, not ready', () => {
-    expect(approvalState({ approved: null, now, changesAsked: true, waitsFor: null })).toMatchObject({ key: 'changes-asked', word: 'Changes asked', needsYou: false });
-    expect(approvalState({ approved: null, now, waitsFor: null })).toMatchObject({ key: 'waiting', word: 'Waiting for you', needsYou: true });
-    expect(approvalState({ approved: null, now: [], waitsFor: 'Approval 1 comes first.' }))
+    expect(approvalState({ approved: null, moved: [], now, changesAsked: true, waitsFor: null })).toMatchObject({ key: 'changes-asked', word: 'Changes asked', needsYou: false });
+    expect(approvalState({ approved: null, moved: [], now, waitsFor: null })).toMatchObject({ key: 'waiting', word: 'Waiting for you', needsYou: true });
+    expect(approvalState({ approved: null, moved: [], now: [], waitsFor: 'Approval 1 comes first.' }))
       .toMatchObject({ key: 'not-ready', word: 'Not ready', why: 'Approval 1 comes first.', needsYou: false });
   });
 });
@@ -89,11 +91,11 @@ describe('craftApprovals: the three of them, worked out from the craft', () => {
 
   it('holds the next approval back when a page of the one before it changes, and keeps a yes already given', () => {
     const moved = written.map((p) => (p.role === 'brief' ? page('brief', 9) : p));
-    const open = craftApprovals({ pages: moved, approvals: [first] });
+    const changed = { ...first, moved: ['brief' as const] };
+    const open = craftApprovals({ pages: moved, approvals: [changed] });
     expect(open.map((a) => a.state.key)).toEqual(['changed', 'not-ready', 'not-ready']);
-    expect(open[0]!.moved).toEqual(['brief']);
     expect(open[1]!.waitsFor).toBe('Approval 1 comes first: a page it covers changed.');
-    const later = craftApprovals({ pages: moved, approvals: [first, second] });
+    const later = craftApprovals({ pages: moved, approvals: [changed, second] });
     expect(later.map((a) => a.state.key)).toEqual(['changed', 'approved', 'not-ready']);
     expect(later[2]!.waitsFor).toBe('Approval 1 comes first: a page it covers changed.');
   });
@@ -101,8 +103,8 @@ describe('craftApprovals: the three of them, worked out from the craft', () => {
   it('waits for the change that was asked for, and asks again when a page moved', () => {
     const asked = answer(1, 'changes_asked', [at('brief', 1), at('prototype', 2)]);
     expect(keys({ pages: written, approvals: [asked] })[0]).toBe('changes-asked');
-    const [back] = craftApprovals({ pages: written.map((p) => (p.role === 'prototype' ? page('prototype', 3) : p)), approvals: [asked] });
-    expect(back).toMatchObject({ state: { key: 'waiting' }, moved: ['prototype'], last: { note: 'Bigger numbers' } });
+    const [back] = craftApprovals({ pages: written.map((p) => (p.role === 'prototype' ? page('prototype', 3) : p)), approvals: [{ ...asked, moved: ['prototype'] }] });
+    expect(back).toMatchObject({ state: { key: 'waiting' }, last: { note: 'Bigger numbers', moved: ['prototype'] } });
   });
 });
 

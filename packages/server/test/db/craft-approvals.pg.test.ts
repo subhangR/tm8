@@ -2,7 +2,7 @@
  * 471 and 472 against a real Postgres: a person approves a product's pages by
  * version. The door, the record, and the state worked out from both.
  */
-import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES, CraftStateSchema, craftApprovals } from '@tm8/contract';
+import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES, CraftStateSchema, applyGraphLinks, craftApprovals } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { CraftSpace, ROLES, cmid, refusal, type Caller } from './craft-space.js';
@@ -23,7 +23,8 @@ afterAll(async () => {
 }, 30_000);
 
 const records = (craft: string) => database.query(
-  'select approval, decision, pages, note, decided_by from public.craft_approvals where craft_id = $1 order by decided_at', [craft]);
+  `select approval, decision, (select jsonb_agg(p - 'print') from jsonb_array_elements(pages) p) pages, note, decided_by
+     from public.craft_approvals where craft_id = $1 order by decided_at`, [craft]);
 
 /** The states of the three approvals. The database's rule and the contract's must agree every time one is asked. */
 async function states(craft: string): Promise<string[]> {
@@ -213,8 +214,100 @@ describe('472: the state is worked out, never stored', () => {
     expect(product!.approvals).toEqual([{
       id: expect.any(String), approval: 1, decision: 'changes_asked', note: 'Shorter', by: { id: space.otherId, displayName: 'Oren' },
       at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/),
-      pages: [{ role: 'brief', entityId: pages.brief, version: 2 }, { role: 'prototype', entityId: pages.prototype, version: 1 }],
+      pages: [{ role: 'brief', entityId: pages.brief, version: 2 }, { role: 'prototype', entityId: pages.prototype, version: 1 }], moved: [],
     }]);
+  });
+});
+
+describe('472: a yes is about what the person read, not about a version number', () => {
+  const versions = async (craft: string, approval: number) => (await space.covered(craft, approval)).map((page) => page.version);
+
+  it('stands when a page is labelled or moved in the tree', async () => {
+    const { craft, pages } = await space.readyProduct('Labelled');
+    await space.approve(craft, 1);
+    const label = ((await space.door('create_label', space.spaceId, 'Reviewed', null, '', null)).entity as { id: string }).id;
+    await space.door('set_entity_labels', pages.brief, 1, null, [label], []);
+    await space.door('move_entity', pages.prototype, null, 7, 1, null);
+    expect(await versions(craft, 1)).toEqual([2, 2]);
+    expect(await states(craft)).toEqual(['approved', 'waiting', 'not-ready']);
+    // The answer still names the versions the person looked at.
+    expect(CraftStateSchema.parse(await space.summary(craft)).product!.approvals[0]).toMatchObject({ moved: [], pages: [{ role: 'brief', version: 1 }, { role: 'prototype', version: 1 }] });
+  });
+
+  it('goes back when the title or the text changes, and stands again when that is undone', async () => {
+    const { craft, pages } = await space.readyProduct('Said');
+    await space.approve(craft, 1);
+    const rename = async (title: string) => space.door('update_document', pages.brief, await space.version(pages.brief!), null, title, null, null);
+    for (const [change, undo] of [
+      [() => space.write(pages.brief!, 'Something else'), () => space.write(pages.brief!, 'Written')],
+      [() => rename('Another name'), () => rename('brief')],
+    ] as const) {
+      await change();
+      expect((await states(craft))[0]).toBe('changed');
+      expect(CraftStateSchema.parse(await space.summary(craft)).product!.approvals[0]!.moved).toEqual(['brief']);
+      await undo();
+      expect((await states(craft))[0]).toBe('approved');
+    }
+  });
+
+  it('stands when a Run writes what it made into the plan, and when the plan is laid out anew', async () => {
+    const { craft, pages } = await space.readyProduct('Run');
+    const made = await space.doc('What the Run made');
+    const nodes = [
+      { id: 't-api', spec: { kind: 'task', title: 'Build the API', hint: 'Read only' } }, { spec: { kind: 'doc', title: 'A node with no id' } },
+      { id: 'tm-lead', ref: space.agentId },
+    ];
+    const edges = [{ src: 't-api', dst: 'tm-lead', type: 'assigned_to' }];
+    const plan = await space.graph('Build plan', nodes, edges);
+    await space.role(craft, pages.plan!, null);
+    await space.role(craft, plan, 'plan');
+    for (const n of [1, 2, 3]) await space.approve(craft, n);
+
+    await space.redraw(plan, { nodes: applyGraphLinks(nodes, { 't-api': made, '#1': made }).nodes });
+    await space.redraw(plan, { layout: { 't-api': { x: 40, y: 80 } } });
+    await space.redraw(plan, { nodes: [...nodes].reverse().map((node) => (node.spec ? { ...node, id: node.id ?? '#1', ref: made } : node)) });
+    expect(await versions(craft, 3)).toEqual([4, 1]);
+    expect(await states(craft)).toEqual(['approved', 'approved', 'approved']);
+
+    for (const change of [
+      { nodes: [{ ...nodes[0]!, spec: { ...nodes[0]!.spec!, title: 'Build two APIs' } }, ...nodes.slice(1)] },
+      { nodes: [...nodes.slice(0, 2), { id: 'tm-lead', ref: space.ownerId }] },
+      { nodes: [...nodes, { id: 't-more', spec: { kind: 'task', title: 'One more' } }] },
+      { edges: [{ ...edges[0]!, note: 'Only at night' }] },
+      { title: 'Another plan' },
+    ]) {
+      await space.redraw(plan, change);
+      expect((await states(craft))[2]).toBe('changed');
+      await space.redraw(plan, { title: 'Build plan', nodes, edges });
+      expect((await states(craft))[2]).toBe('approved');
+    }
+  });
+
+  it('is about the files of an artifact and of a file, and about what is drawn', async () => {
+    const craft = await space.product('Other pages');
+    const [screens, brief] = [await space.publish('Screens', '<p>One</p>'), await space.file('brief.txt', 'What we build')];
+    await space.role(craft, screens, 'prototype');
+    await space.role(craft, brief, 'brief');
+    await space.approve(craft, 1);
+    await space.publish('Screens', '<p>One</p>', screens);
+    expect((await states(craft))[0]).toBe('approved');
+    await space.publish('Screens', '<p>Two</p>', screens);
+    expect((await states(craft))[0]).toBe('changed');
+    await space.approve(craft, 1);
+    await space.door('update_file_entity', brief, await space.version(brief), null, 'another.txt', null);
+    expect(CraftStateSchema.parse(await space.summary(craft)).product!.approvals[0]!.moved).toEqual(['brief']);
+
+    const box = { id: 'a', type: 'rectangle', x: 10, version: 4, versionNonce: 7, updated: 1 };
+    const drawing = await space.drawing('Map', [box]);
+    await space.role(craft, brief, null);
+    await space.role(craft, drawing, 'brief');
+    await space.approve(craft, 1);
+    const draw = async (elements: unknown[], view: unknown = null) => space.door('update_drawing_entity', drawing, await space.version(drawing), null, null, null,
+      JSON.stringify(elements), view && JSON.stringify(view), null);
+    await draw([{ ...box, version: 6, versionNonce: 9, updated: 2 }], { gridSize: 20 });
+    expect((await states(craft))[0]).toBe('approved');
+    await draw([{ ...box, x: 11 }]);
+    expect((await states(craft))[0]).toBe('changed');
   });
 });
 
