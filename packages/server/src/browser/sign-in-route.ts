@@ -76,7 +76,7 @@ export async function answerPerson(d: SimpleBrowserRouteOptions, req: IncomingMe
 /** Why a login was not handed over, in words the agent can act on. Its own reasons only, never the site's. */
 const USE_REFUSALS: Record<string, string> = {
   too_many_uses: 'This saved login was used 20 times in the last hour. Wait before trying again.',
-  asked_by_outsider: 'No saved login is used: this agent was last asked by someone outside the space, or tm8 cannot tell by whom. The person it works for has to ask, in the group or in a message to this session.',
+  asked_by_outsider: 'No saved login is used: this agent was last asked by someone outside the space, or tm8 cannot tell by whom. The person it works for has to ask, in the group or in a message to this session. What is typed in its terminal is not recorded, so it does not count.',
   login_failing: 'This saved login failed 3 times in a row, so it is paused to keep the account from being locked. Ask the person to save the right password again.',
 };
 

@@ -116,7 +116,7 @@ export class SignInDesk {
     const site = exactSite(forSite);
     // Also refuses, in SQL, when an outsider asked.
     if ((await this.d.store.find(agent.claims, binding.spaceId!, site, place(binding))).askedBy !== 'launcher') {
-      throw new EntryRefusal('no_link', 'The last request came from another member of the space, and a link is only for the person this agent works for. They have to ask.');
+      throw new EntryRefusal('no_link', 'The last request came from another member of the space, and a link is only for the person this agent works for. They have to ask, in the group or in a message to this session; what is typed in its terminal does not count.');
     }
     const post = this.d.linkOrigin ? await this.d.chatOf(binding) : null;
     if (post === null) throw new EntryRefusal('no_link', 'There is no WhatsApp chat to send a link to.');
@@ -151,7 +151,7 @@ export class SignInDesk {
     if (ask.state !== 'answered') return null;
     // It was given to its person's agent. If someone else asked since, it stays here until they ask again.
     if ((await this.d.store.find(agent.claims, agent.binding.spaceId!, ask.site, place(agent.binding))).askedBy !== 'launcher') {
-      throw new EntryRefusal('asked_since', 'The person answered, but another member of the space asked in between, so it is not used yet. The person this agent works for has to ask again.');
+      throw new EntryRefusal('asked_since', 'The person answered, but another member of the space asked in between, so it is not used yet. The person this agent works for has to ask again, in the group or in a message to this session.');
     }
     if (!this.asks.delete(key)) return null;
     if (ask.savedLoginId) return { login: await this.open(agent, ask.savedLoginId, ask.site) };

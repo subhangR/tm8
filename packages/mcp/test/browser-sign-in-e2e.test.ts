@@ -212,7 +212,7 @@ describe.skipIf(!hasChromium)('asks the person', () => {
 
   it('nobody, when another member wrote last: it says whose login it is to use', async () => {
     const b = await browser({ logins: [], askedBy: 'member' }); await b.open('/login'); const refused = await b.call('browser_login');
-    expect(refused.refused).toBe(true); expect(refused.text).toContain('only logins shared with the space are used'); expect(refused.text).toContain('/settings/vault'); expect(b.asked.join()).not.toContain('ask'); expect(posts).toEqual([]);
+    expect(refused.refused).toBe(true); expect(refused.text).toContain('only logins shared with the space are used'); expect(refused.text).toContain('typed in its terminal does not count'); expect(refused.text).toContain('/settings/vault'); expect(b.asked.join()).not.toContain('ask'); expect(posts).toEqual([]);
   }, 120000);
 
   it('and keeps the answer when someone else asks in between, for when its person asks again', async () => {
