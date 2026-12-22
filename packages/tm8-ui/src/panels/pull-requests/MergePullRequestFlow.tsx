@@ -183,7 +183,6 @@ export function MergePullRequestFlow({
           ) : null}
 
           <div className="pm__actions">
-            <span className="pm__spacer" />
             {onDismiss ? (
               <button type="button" className="pm__verb" data-testid="pr-merge-cancel" onClick={onDismiss}>
                 Cancel

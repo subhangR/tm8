@@ -4642,17 +4642,12 @@
   line-height: 1.5;
   color: var(--pn-ink-1);
 }
-.cv2-root .pm__actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; }
-.cv2-root .pm__spacer { flex: 1 1 auto; }
-/* A refusal caption takes its own full-width line rather than crushing the
-   verb pair into one word per line at the 200px floor — the lq rule. */
-.cv2-root .pm__actions .hon-disabled-group {
-  flex: 1 1 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-}
+.cv2-root .pm__actions { display: flex; align-items: flex-start; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+/* A button that is off keeps its place beside Cancel. Its reason takes the
+   whole line under them rather than crushing the pair into one word per line
+   at the 200px floor. */
+.cv2-root .pm__actions .hon-disabled-group { display: contents; }
+.cv2-root .pm__actions .hon-caption { flex: 1 1 100%; }
 .cv2-root .pm__verb {
   appearance: none;
   font-family: var(--pn-ui);
