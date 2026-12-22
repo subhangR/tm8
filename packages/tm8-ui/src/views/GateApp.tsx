@@ -287,6 +287,11 @@ function FramedGraphScreen(props: ComponentProps<typeof GraphScreen>) {
   return <GraphScreen {...props} hosts={slots.panel || slots.top || slots.strip ? slots : undefined} />;
 }
 
+/** A page of Observe inside the app frame: the frame's band names it. */
+function FramedObserveScreen(props: ComponentProps<typeof ObserveScreen>) {
+  return <ObserveScreen {...props} band={useFrameSlots().top} />;
+}
+
 /** The shell body inside the app frame on the three-mode desktop; bare otherwise. */
 function FramedBody({
   framed,
@@ -2368,11 +2373,11 @@ export function GateApp(props: GateAppProps = {}) {
   const openTaskList = useCallback(() => navigateTo({ type: 'kind', ref: DEFAULT_LEFT_KIND }), [navigateTo]);
   const observeScreen = (how: { phone?: boolean; withNav?: boolean }) => {
     if (navView.view !== 'observe') return null;
-    if (!observe) return <ObserveUnserved />;
+    if (!observe) return <ObserveUnserved onOpen={openObserve} />;
     return (
-      <ObserveScreen
-        {...how}
+      <FramedObserveScreen
         key={data.spaceId}
+        {...how}
         reads={observe}
         page={navView.page}
         sessionId={navView.sessionId}

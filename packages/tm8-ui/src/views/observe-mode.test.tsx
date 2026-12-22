@@ -42,6 +42,7 @@ describe('the mode Observe on a desktop', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeTruthy();
     expect(target.getHash()).toBe(`#/s/${SPACE}/observe/overview`);
     expect(await current()).toBe('Overview');
+    expect(screen.getByTestId('app-frame-top').textContent).toBe('Overview');
     fireEvent.click(within(await nav()).getByRole('button', { name: /^Delivery/ }));
     await waitFor(() => expect(target.getHash()).toBe(`#/s/${SPACE}/observe/delivery`));
     expect(await screen.findByRole('heading', { level: 1, name: 'Delivery' })).toBeTruthy();
@@ -84,6 +85,8 @@ describe('the mode Observe on a desktop', () => {
   it('says so where the server has no such numbers, and keeps the graph', async () => {
     mount('/observe/overview', { telemetry: false });
     expect(await screen.findByText('This tm8 server does not keep these numbers yet.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the graph' }));
+    expect(await screen.findByTestId('graph-view')).toBeTruthy();
   });
 });
 

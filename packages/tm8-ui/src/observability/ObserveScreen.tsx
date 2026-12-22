@@ -5,6 +5,7 @@
  * read. Everybody else's read goes to the server, which decides for itself and is believed.
  */
 import { useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import type { ObservePage } from '../routes/types';
 import { isRefused, mayOpen, pageOf, type ObserveAccess } from './page-list';
 import { ObserveNav, PagesScreen, useTroubles, type ObservePlace } from './ObserveNav';
@@ -16,7 +17,7 @@ import { OverviewPage } from './pages/overview';
 import { SecurityPage } from './pages/security';
 import { ServerPage } from './pages/server';
 import { TokensPage } from './pages/tokens';
-import { Doors, PageHead, Refused, type ObserveDoors } from './panels/parts';
+import { Doors, PageHead, Refused, Unserved, type ObserveDoors } from './panels/parts';
 import type { ObserveReads } from './reads';
 
 const SCREENS = {
@@ -36,9 +37,11 @@ export interface ObserveScreenProps {
   phone?: boolean;
   /** Draw the list of pages here: this desktop has no frame to put it in. */
   withNav?: boolean;
+  /** The frame's band above the content. It keeps naming the page when its own head has scrolled away. */
+  band?: HTMLElement | null;
 }
 
-export function ObserveScreen({ reads, page, sessionId, access, onOpen, onOpenEntity, onOpenTasks, phone = false, withNav = false }: ObserveScreenProps) {
+export function ObserveScreen({ reads, page, sessionId, access, onOpen, onOpenEntity, onOpenTasks, phone = false, withNav = false, band }: ObserveScreenProps) {
   const doors = useMemo<ObserveDoors>(() => ({
     openPage: (to) => onOpen(to),
     openSession: (id) => onOpen('agent', id),
@@ -52,6 +55,7 @@ export function ObserveScreen({ reads, page, sessionId, access, onOpen, onOpenEn
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [shown, sessionId]);
   return (
     <Doors.Provider value={doors}>
+      {band && shown ? createPortal(<span className="ob-band">{pageOf(shown).title}</span>, band) : null}
       {withNav ? <ObserveNav reads={reads} access={access} current={shown ?? 'overview'} onOpen={onOpen} /> : null}
       <div className="ob-page" ref={scroller} data-testid="observe-screen" data-page={shown ?? 'pages'}>
         <div className="ob-page__in">
@@ -72,13 +76,13 @@ function Page({ page, reads, sessionId }: { page: ObservePage; reads: ObserveRea
   return <Screen key={page} reads={reads} trouble={troubles[page]} sessionId={sessionId} />;
 }
 
-/** What is said where this server, or this build of the seam, has no telemetry to ask for. */
-export function ObserveUnserved() {
+/** The mode where there is nothing to read its pages from. The graph needs none of it. */
+export function ObserveUnserved({ onOpen }: { onOpen(place: ObservePlace): void }) {
   return (
     <div className="ob-page" data-testid="observe-unserved">
       <div className="ob-page__in">
         <PageHead title="Observe" asks="What your agents and the tm8 server are doing." />
-        <div className="ob-refused" role="status"><p>This tm8 server does not keep these numbers yet.</p><p>It needs a newer version of tm8.</p></div>
+        <Unserved action={{ text: 'Open the graph', open: () => onOpen('graph') }} />
       </div>
     </div>
   );

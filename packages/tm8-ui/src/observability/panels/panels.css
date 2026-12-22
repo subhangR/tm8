@@ -6,6 +6,9 @@
 .ob-stack { display: grid; gap: var(--pn-space-4); min-width: 0; }
 .ob-grid12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--pn-space-4); }
 
+/* The name of the page in the frame's band. */
+.ob-band { font-size: var(--pn-fs-sm); color: var(--pn-ink); }
+
 /* ---- the head of a page ---- */
 .ob-head { margin-bottom: var(--pn-space-5); }
 .ob-head__row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pn-space-1) var(--pn-space-3); }
@@ -91,17 +94,19 @@
 .ob-tiles[data-count='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ob-tiles > li { display: flex; min-width: 0; }
 .ob-tile {
-  appearance: none; flex: 1; min-width: 0; min-height: 120px; margin: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left;
+  appearance: none; position: relative; flex: 1; min-width: 0; min-height: 120px; margin: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left;
   padding: var(--pn-space-4); border: 0; border-radius: var(--pn-r-md); font: inherit; color: var(--ob-t-on); background: var(--ob-t);
 }
 .ob-tile__big { font-size: var(--pn-fs-h1); font-weight: 700; line-height: var(--pn-lh-tight); letter-spacing: var(--pn-track-tight); font-variant-numeric: tabular-nums; }
 .ob-tile__big.is-words { font-size: var(--pn-fs-h3); line-height: 1.8; }
 .ob-tile__label { font-size: var(--pn-fs-title); font-weight: 600; line-height: var(--pn-lh-snug); }
 .ob-tile__sub { margin-top: auto; padding-top: var(--pn-space-2); font-size: var(--pn-fs-sm); line-height: 1.35; overflow-wrap: anywhere; text-wrap: pretty; }
+.ob-tile__go { position: absolute; top: var(--pn-space-4); right: var(--pn-space-3); display: flex; opacity: 0.75; }
 button.ob-tile { cursor: pointer; }
 button.ob-tile:focus-visible { outline: 2px solid var(--pn-ink); outline-offset: 2px; }
 button.ob-tile:hover { background: color-mix(in srgb, var(--ob-t) 88%, var(--pn-x-tile-ink-on-amber)); }
 button.ob-tile:active { background: color-mix(in srgb, var(--ob-t) 78%, var(--pn-x-tile-ink-on-amber)); }
+button.ob-tile:hover .ob-tile__go { opacity: 1; }
 
 /* ---- what needs a look ---- */
 .ob-needs { list-style: none; margin: 0; padding: 0; background: var(--pn-card); border: 1px solid var(--pn-line); border-radius: var(--pn-r-md); }
@@ -156,6 +161,7 @@ button.ob-tile:active { background: color-mix(in srgb, var(--ob-t) 78%, var(--pn
   /* An odd one out takes the row, so no hole is left in the wall. */
   .ob-tiles > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .ob-tile { min-height: 112px; padding: var(--pn-space-3); }
+  .ob-tile__go { top: var(--pn-space-3); right: var(--pn-space-2); }
   .ob-needs li { flex-wrap: wrap; }
   .ob-needs__text { flex-basis: calc(100% - var(--pn-space-6)); }
   .ob-needs .pn-btn { margin-left: var(--pn-space-6); }

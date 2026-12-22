@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { SpaceId } from '@tm8/contract';
-import type { ObservePage } from '../routes/types';
+import { OBSERVE_PAGES, type ObservePage } from '../routes/types';
 import { useChartLayout } from './charts/chart.testkit';
 import { ObserveNav } from './ObserveNav';
 import { ObserveScreen } from './ObserveScreen';
@@ -73,6 +73,12 @@ describe('who sees which page', () => {
     show('server', { access: { spaceAdmin: null, serverAdmin: null }, port: telemetryPort(telemetry(), ['server']) });
     expect(await screen.findByText('Only server admins can see this page.')).toBeTruthy();
     expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('somebody who lost the Space is told so, without a button that leads nowhere', async () => {
+    show('overview', { access: MEMBER, port: telemetryPort(telemetry(), ['overview']) });
+    expect(await screen.findByText('You cannot see these numbers.')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('nothing on Overview leads a member to a page that is closed to them', async () => {
@@ -303,6 +309,13 @@ describe('the head of a page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await panel('Loops');
     expect(asked).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(OBSERVE_PAGES)('%s says so on a server that does not have its read yet', async (page) => {
+    const none = async () => { throw Object.assign(new Error('no operation bound to GET /v2/telemetry'), { code: 'not_found' }); };
+    show(page, { port: Object.fromEntries(Object.keys(telemetryPort()).map((read) => [read, none])) as unknown as TelemetryPort, ...(page === 'agent' ? { sessionId: session().id } : {}) });
+    expect(await screen.findByText('This tm8 server does not keep these numbers yet.')).toBeTruthy();
+    expect(screen.queryByRole('article')).toBeNull();
   });
 });
 

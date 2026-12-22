@@ -8,6 +8,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { TroubleMark } from '../../kit';
+import { VectorIcon } from '../../kit/VectorIcon';
 import { clockTime, shortDate } from '../../kit/time';
 import type { TelemetryPeriod } from '@tm8/contract';
 import type { ObservePage } from '../../routes/types';
@@ -95,19 +96,24 @@ export function NothingHere({ first, then, action }: { first: string; then: stri
     </div>
   );
 }
+/** This server, or this build of the seam, has no telemetry to ask for. */
+export const Unserved = ({ action }: { action?: Door }) => (
+  <NothingHere first="This tm8 server does not keep these numbers yet." then="It needs a newer version of tm8." action={action} />
+);
 export function Refused({ page }: { page: ObservePage }) {
   const { openPage } = useDoors();
   const { only } = pageOf(page);
   const { who, why } = only ? REFUSAL[only] : { who: 'You cannot see these numbers.', why: 'The server turned this read down for your account.' };
-  return <NothingHere first={who} then={why} action={{ text: 'Open Overview', open: () => openPage('overview') }} />;
+  // Overview itself is refused to somebody who just left the Space. A button to it would lead nowhere.
+  return <NothingHere first={who} then={why} action={page === 'overview' ? undefined : { text: 'Open Overview', open: () => openPage('overview') }} />;
 }
 
 /** What is said in place of numbers while there are none, or null when there are some. */
-function waiting(live: Live<unknown>): ReactNode {
+export function waiting(live: Live<unknown>): ReactNode {
   const { failure } = live;
   if (live.data !== null) return null;
   if (!failure) return <p className="ob-loading" role="status">Reading…</p>;
-  if (failure.kind === 'unserved') return <NothingHere first="This tm8 server does not keep these numbers yet." then="It needs a newer version of tm8." />;
+  if (failure.kind === 'unserved') return <Unserved />;
   return <NothingHere first="These numbers could not be read." then={`The server said: ${failure.text}`} action={{ text: 'Try again', open: live.retry }} />;
 }
 
@@ -295,6 +301,9 @@ export interface Tile {
   to?: ObservePage;
 }
 
+/** "This leads somewhere." The mark a row of tm8's lists has. */
+const LEADS_ON = ['M6 4l4 4-4 4'];
+
 /** The filled tiles: one big number each. */
 export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
   const doors = useDoors();
@@ -312,7 +321,7 @@ export function Tiles({ tiles }: { tiles: readonly Tile[] }) {
         return (
           <li key={t.label}>
             {go
-              ? <button type="button" className={cx('ob-tile', hue(t.hue))} onClick={go.open}>{inner}<span className="ob-sr">. Opens {go.name}</span></button>
+              ? <button type="button" className={cx('ob-tile', hue(t.hue))} onClick={go.open}>{inner}<span className="ob-sr">. Opens {go.name}</span><span className="ob-tile__go"><VectorIcon paths={LEADS_ON} /></span></button>
               : <div className={cx('ob-tile', hue(t.hue))}>{inner}</div>}
           </li>
         );

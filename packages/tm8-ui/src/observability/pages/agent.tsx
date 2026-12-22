@@ -2,10 +2,10 @@
 import type { TelemetrySession, TelemetrySessionDetail, TelemetrySessionList } from '@tm8/contract';
 import { clockTime, shortDate, useNow } from '../../kit/time';
 import { HBars, num, type Hue } from '../charts';
-import { DataTable, NothingHere, PageHead, Panel, PanelGrid, ViewSwitches, useDoors, type Cell } from '../panels/parts';
+import { DataTable, NothingHere, PageHead, Panel, PanelGrid, ViewSwitches, useDoors, waiting, type Cell } from '../panels/parts';
 import { ObserveView } from '../charts';
 import { pageOf } from '../page-list';
-import { useLive, type Live, type ObserveReads } from '../reads';
+import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import { useView } from '../view';
 import { STEPS, count, instant, lasted, missingWords, modelName, resultOf, when } from '../words';
 
@@ -125,7 +125,7 @@ function Chosen({ reads, id, list }: { reads: ObserveReads; id: string; list: Te
 /** Without a session in the address the newest one is shown. */
 export function AgentPage({ reads, sessionId }: { reads: ObserveReads; sessionId?: string | undefined }) {
   const { openEntity } = useDoors();
-  const sessions = useLive(reads.sessions, null);
+  const sessions = useLive(reads.sessions, null, FIVE_MINUTES);
   const view = useView();
   const list = sessions.data;
   const id = sessionId ?? list?.items[0]?.id ?? list?.live[0]?.id;
@@ -136,13 +136,11 @@ export function AgentPage({ reads, sessionId }: { reads: ObserveReads; sessionId
         {id && <button type="button" className="pn-btn" onClick={() => openEntity(id)}>Open the session</button>}
         {id && <ViewSwitches />}
       </PageHead>
-      {id
+      {id && sessions.failure?.kind !== 'unserved'
         ? <Chosen key={id} reads={reads} id={id} list={list} />
         : list
           ? <NothingHere first="There is no session to show." then="No agent session started in this Space in the last 7 days." />
-          : sessions.failure
-            ? <NothingHere first="The sessions could not be read." then={`The server said: ${sessions.failure.text}`} action={{ text: 'Try again', open: sessions.retry }} />
-            : <p className="ob-loading" role="status">Reading…</p>}
+          : waiting(sessions)}
     </ObserveView.Provider>
   );
 }
