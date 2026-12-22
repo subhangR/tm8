@@ -65,7 +65,7 @@ export function registerTelemetryHandlers(registry: HandlerRegistry, deps: Facad
     fn: string, ids: (raw: Raw) => readonly (string | null | undefined)[],
     answer: (period: TelemetryPeriod, raw: Raw, names: Names) => unknown, more: readonly unknown[] = [],
   ): OperationHandler => async (ctx) => {
-    const period = periodOf(queryOf(TelemetryPeriodQuerySchema, ctx), TELEMETRY_PERIOD_DAYS);
+    const period = daysOf(queryOf(TelemetryPeriodQuerySchema, ctx));
     const { raw, names } = await read<Raw>(ctx, fn, [period.spaceId, period.from, period.to, ...more], ids);
     return answer(period, raw, names);
   };
@@ -75,7 +75,7 @@ export function registerTelemetryHandlers(registry: HandlerRegistry, deps: Facad
       TelemetryOverviewSchema.parse(overviewOf(period, raw, names, raw.operator ? await machine.read() : null))),
     'telemetry.sessions.query': async (ctx) => {
       const { limit = TELEMETRY_SESSIONS_LIMIT, ...query } = queryOf(TelemetrySessionsQuerySchema, ctx);
-      const period = periodOf(query, TELEMETRY_PERIOD_DAYS);
+      const period = daysOf(query);
       const { raw, names } = await read<RawSessionList>(ctx, 'read_telemetry_sessions', [period.spaceId, period.from, period.to, limit], sessionListIds);
       return TelemetrySessionListSchema.parse(sessionListOf(period, raw, names));
     },
@@ -97,7 +97,7 @@ export function registerTelemetryHandlers(registry: HandlerRegistry, deps: Facad
     'node.telemetry.get': requireHumanSession(async (ctx) => {
       const asked = periodOf(queryOf(TelemetryServerQuerySchema, ctx), SERVER_PERIOD_DAYS);
       const stepSeconds = stepOf(asked);
-      const period = { ...asked, from: new Date(Math.floor(Date.parse(asked.from) / 1000 / stepSeconds) * stepSeconds * 1000).toISOString() };
+      const period = { ...asked, from: startOf(asked.from, stepSeconds) };
       const { raw } = await read<RawServer>(ctx, 'read_telemetry_server',
         [options.nodeId, period.from, period.to, `${stepSeconds} seconds`], () => []);
       return TelemetryServerSchema.parse(serverOf({
@@ -121,6 +121,19 @@ function periodOf(query: TelemetryPeriodQuery, days: number): TelemetryPeriod {
     throw new CollabError('invalid_input', `a period is at most ${TELEMETRY_PERIOD_MAX_DAYS} days`);
   }
   return { spaceId: query.spaceId ?? null, from: new Date(from).toISOString(), to: new Date(to).toISOString() };
+}
+
+/** The beginning of the step of this length that a moment is in. */
+const startOf = (at: string, seconds: number): string => new Date(Math.floor(Date.parse(at) / 1000 / seconds) * seconds * 1000).toISOString();
+
+/**
+ * Whole UTC days: the first from its beginning, the last to its end or as far as it has come. So everything in an answer
+ * counts the same days, and a day counts the same in every answer.
+ */
+function daysOf(query: TelemetryPeriodQuery): TelemetryPeriod {
+  const { spaceId, from, to } = periodOf(query, TELEMETRY_PERIOD_DAYS);
+  const end = Math.ceil(Date.parse(to) / 1000 / DAY_S) * DAY_S * 1000;
+  return { spaceId, from: startOf(from, DAY_S), to: new Date(Math.min(end, Math.max(Date.parse(to), Date.now()))).toISOString() };
 }
 
 /** The shortest step that keeps the chart within its width, and no shorter than what is kept for that time. */

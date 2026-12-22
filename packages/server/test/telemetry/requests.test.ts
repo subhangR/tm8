@@ -98,6 +98,10 @@ describe('which failure is which', () => {
     ['an error only the database knows', pg('XX000'), 'database'],
     ['a database that is not there', Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }), 'database'],
     ['a provider that is away', new CollabError('upstream_unavailable', 'x'), 'other'],
+    // Five capital letters, and no SQLSTATE.
+    ['a program that went away', Object.assign(new Error('x'), { code: 'EPIPE' }), 'other'],
+    ['a file it may not touch', Object.assign(new Error('x'), { code: 'EPERM' }), 'other'],
+    ['a file in use', Object.assign(new Error('x'), { code: 'EBUSY' }), 'other'],
     ['a bug', new TypeError('x'), 'other'],
   ])('%s', (_what, error, outcome) => {
     expect(outcomeOf(error)).toBe(outcome);

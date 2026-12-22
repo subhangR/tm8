@@ -25,7 +25,7 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
 let world: TelemetryWorld;
 const servers: FacadeServer[] = [];
 const urls: Partial<Record<SpaceSessionsMode, string>> = {};
-const MACHINE = { at: new Date('2026-12-22T11:21:00Z'), cores: 8, cpuPercent: 61, load: 8.9, memoryUsed: 52, memoryTotal: 100,
+const MACHINE = { at: new Date('2026-11-22T11:21:00Z'), cores: 8, cpuPercent: 61, load: 8.9, memoryUsed: 52, memoryTotal: 100,
   swapUsed: null, swapTotal: null, waitingPercent: null, diskUsed: 9, diskTotal: 10 };
 let liveJobs: readonly JobStatus[] | undefined;
 
@@ -44,7 +44,7 @@ async function serve(mode: SpaceSessionsMode, callsKeptDays: number): Promise<vo
   const config = { host: '127.0.0.1', port: 0, databaseUrl: undefined, uiDir: undefined, maxBodyBytes: 1024, spaceSessions: mode, mcpAuditRetentionDays: callsKeptDays };
   const registry = new HandlerRegistry();
   registerTelemetryHandlers(registry, { db: world.db, config, owner: async () => ({ identityId: 'nobody', isNodeAdmin: false }) as never }, {
-    nodeId: NODE, machine: { read: async () => MACHINE }, jobs: () => liveJobs, processStartedAt: new Date('2026-12-09T00:00:00Z'),
+    nodeId: NODE, machine: { read: async () => MACHINE }, jobs: () => liveJobs, processStartedAt: new Date('2026-11-09T00:00:00Z'),
   });
   const server = createFacadeServer({ config, registry, identityResolver: identityOf });
   servers.push(server);
@@ -72,8 +72,8 @@ afterAll(async () => {
   await world?.destroy();
 });
 
-/** December 2026, UTC. */
-const day = (n: number, hour = 12, minute = 0) => new Date(Date.UTC(2026, 11, n, hour, minute));
+/** November 2026, UTC: over whenever this runs, because the totals are known up to their last run and no further. */
+const day = (n: number, hour = 12, minute = 0) => new Date(Date.UTC(2026, 10, n, hour, minute));
 const inDays = (from: number, to: number) => ({ from: day(from, 0).toISOString(), to: day(to, 0).toISOString() });
 const space = (name: SpaceName) => ({ spaceId: world.spaces[name] });
 
@@ -86,6 +86,9 @@ const project = (name: SpaceName, title: string) => world.raw(async (c) => {
   await c.query('insert into public.project_projection_details(entity_id, project_id, name) values ($1, $2, $3)', [id, folder, title]);
   return { id, folder };
 });
+/** The loop as it stands, kept as one of its versions (001). */
+const keepVersion = (c: PoolClient, id: string, n: number, at: Date) => c.query(
+  'insert into public.entity_versions(entity_id, version, snapshot, changed_at) values ($1, $2, internal.entity_snapshot($1), $3)', [id, n, at]);
 const loop = (name: SpaceName, title: string, over: Record<string, unknown> = {}, runs: ([launch: string, outcome: string | null])[] = []) =>
   world.raw(async (c) => {
     const id = await world.entity(c, name, 'loop');
@@ -101,6 +104,7 @@ const loop = (name: SpaceName, title: string, over: Record<string, unknown> = {}
          values ($1, $2, $3, 'schedule', 'spawn', $4, $5, case when $4 = 'skipped' then 'overlap' end)`,
         [id, world.spaces[name], new Date(day(8).getTime() - i * 3_600_000), launch, outcome]);
     }
+    await keepVersion(c, id, 1, day(1, 0));
     return id;
   });
 const startedBy = (name: SpaceName, session: string, loopId: string) =>
@@ -131,11 +135,24 @@ const pullRequest = (name: SpaceName, repo: string, facts: { ci?: string | null;
 const connectorCall = (c: PoolClient, name: SpaceName, at: Date, outcome: string, reason: string | null = null) => c.query(
   `insert into public.mcp_call_audit(space_id, session_id, server_id, method, outcome, deny_reason, occurred_at)
    values ($1, $2, $3, 'tools/call', $4, $5, $6)`, [world.spaces[name], randomUUID(), randomUUID(), outcome, reason, at]);
-const addUp = () => world.worker((q) => q.rpc('add_up_telemetry_usage', []));
-const recordStart = async (at: Date, over: { ended?: string[]; reason?: string; away?: Date | null; jobs?: object; node?: string } = {}) =>
+/** The totals job, as the newest start runs it, over all there is: these rows are written with times that are long past. */
+const addUp = async () => {
+  const [newest] = await world.scratch.query<{ id: number }>('select max(id) as id from public.telemetry_starts');
+  await world.raw((c) => c.query('update public.telemetry_starts set totals_at = null'));
+  await world.worker((q) => q.rpc('add_up_telemetry_usage', [newest!.id]));
+};
+/** A tool somebody runs: it holds that person's token, and anyone in the Space may have written it. */
+const toolRun = () => world.raw(async (c) => {
+  const id = await world.entity(c, 'A', 'work_session');
+  await c.query(`insert into public.work_sessions(entity_id, title, session_kind, status, credential_binding, workdir_mode, tool_id, tool_version, tool_tm8_access,
+      tool_inputs, tool_keep_open, tool_state, tool_timeout_seconds, tool_source_sha256, tool_output_tail)
+    values ($1, 'A tool', 'tool', 'running', 'legacy', 'scratch', $1, 1, 'write', '{}', false, 'running', 60, repeat('a', 64), '')`, [id]);
+  return id;
+});
+const recordStart = async (at: Date, over: { ended?: string[] | null; reason?: string; away?: Date | null; jobs?: object; node?: string } = {}) =>
   Number((await world.raw((c) => c.query(
     `insert into public.telemetry_starts(node_id, started_at, reason, away_since, ended_sessions, jobs) values ($1, $2, $3, $4, $5, $6) returning id`,
-    [over.node ?? NODE, at, over.reason ?? 'deploy', over.away ?? null, over.ended ?? [], JSON.stringify(over.jobs ?? {})]))).rows[0].id);
+    [over.node ?? NODE, at, over.reason ?? 'deploy', over.away ?? null, over.ended === undefined ? [] : over.ended, JSON.stringify(over.jobs ?? {})]))).rows[0].id);
 
 /* --------------------------------------------------------------- who may read */
 
@@ -166,28 +183,21 @@ describe('a member reads their own Space, and no other', () => {
   it('security needs an admin of the Space, and a person', async () => {
     expect((await call('olu', SECURITY, space('A'))).status).toBe(200);
     expect((await call('olu/A', SECURITY, space('A'))).status).toBe(200);
-    // A plain member, a server admin who is a plain member here, the owner of another Space, and the owner's own agent.
-    for (const as of ['mia', 'ada/A', 'bo', 'olu/A/agent']) expect((await call(as, SECURITY, space('A'))).status, as).toBe(403);
+    // A plain member, a server admin who is a plain member here, the owner of another Space, and the owner's own agent and tool run.
+    for (const as of ['mia', 'ada/A', 'bo', 'olu/A/agent', `olu/A/cli/${await toolRun()}`]) expect((await call(as, SECURITY, space('A'))).status, as).toBe(403);
   });
 });
 
 describe('what is about the machine, or about every Space together, is for server admins', () => {
   it.each([...OF_A_SPACE, SECURITY])('%s without a Space', async (path) => {
     expect((await call('ada', path)).status).toBe(200);
-    // Nobody else, not even who owns a Space. Not an agent of the admin. And not a session that has entered a Space.
-    for (const as of ['olu', 'mia', 'bo', 'sam', 'ada//agent', 'ada/A', 'ada/A/agent']) expect((await call(as, path)).status, as).toBe(403);
+    // Nobody else, not even who owns a Space. Not an agent or a tool run of the admin. And not a session that has entered a Space.
+    for (const as of ['olu', 'mia', 'bo', 'sam', 'ada//agent', `ada//cli/${await toolRun()}`, 'ada/A', 'ada/A/agent']) expect((await call(as, path)).status, as).toBe(403);
   });
 
   it('the server: from any session of a server admin, and never by an agent or a tool run', async () => {
-    const toolRun = await world.raw(async (c) => {
-      const id = await world.entity(c, 'A', 'work_session');
-      await c.query(`insert into public.work_sessions(entity_id, title, session_kind, status, credential_binding, workdir_mode, tool_id, tool_version, tool_tm8_access,
-          tool_inputs, tool_keep_open, tool_state, tool_timeout_seconds, tool_source_sha256, tool_output_tail)
-        values ($1, 'A tool', 'tool', 'running', 'legacy', 'scratch', $1, 1, 'write', '{}', false, 'running', 60, repeat('a', 64), '')`, [id]);
-      return id;
-    });
     for (const as of ['ada', 'ada/A', 'ada//cli']) expect((await call(as, SERVER)).status, as).toBe(200);
-    for (const as of ['olu', 'mia', 'bo', 'sam', 'ada//agent', 'ada/A/agent', `ada/A/cli/${toolRun}`]) expect((await call(as, SERVER)).status, as).toBe(403);
+    for (const as of ['olu', 'mia', 'bo', 'sam', 'ada//agent', 'ada/A/agent', `ada/A/cli/${await toolRun()}`]) expect((await call(as, SERVER)).status, as).toBe(403);
   });
 
   it('with TM8_SPACE_SESSIONS=enforce: Server and a Space from inside it still answer, every Space together does not', async () => {
@@ -213,13 +223,20 @@ describe('what is about the machine, or about every Space together, is for serve
       world.session(name, { startedAt: day(2, 9), exitedAt: day(2, 10), endedKind: 'server_restart' })));
     await recordStart(day(2, 10, 1), { ended: [a!, b!, other!], reason: 'out_of_memory', away: day(2, 10) });
     await recordStart(day(2, 11), { reason: 'requested', away: day(2, 10, 59) });
+    // A session ended just then, and nobody can say what ended it.
+    await recordStart(day(2, 12), { reason: 'crashed', ended: null });
+    const counted = (value: number) => ({ value, missing: null }), unknown = { value: null, missing: 'not_recorded' };
     const restarts = async (as: string, query: object = space('A')) => (await get<TelemetryOverview>(as, '/v2/telemetry/overview', { ...query, ...inDays(2, 3) })).restarts;
     const hidden = { value: null, missing: 'not_allowed' };
-    expect(await restarts('mia')).toEqual([{ at: day(2, 10, 1).toISOString(), sessionsEnded: 1, recorded: true, reason: hidden, downSeconds: hidden }]);
+    expect(await restarts('mia')).toEqual([
+      { at: day(2, 10, 1).toISOString(), sessionsEnded: counted(1), recorded: true, reason: hidden, downSeconds: hidden },
+      { at: day(2, 12).toISOString(), sessionsEnded: unknown, recorded: true, reason: hidden, downSeconds: hidden }]);
     expect(await restarts('ada/A')).toMatchObject([
-      { sessionsEnded: 1, reason: { value: 'out_of_memory', missing: null }, downSeconds: { value: 60, missing: null } },
-      { sessionsEnded: 0, reason: { value: 'requested' } }]);
-    expect((await restarts('ada', {})).map((r) => r.sessionsEnded)).toEqual([3, 0]);
+      { sessionsEnded: counted(1), reason: { value: 'out_of_memory', missing: null }, downSeconds: { value: 60, missing: null } },
+      { sessionsEnded: counted(0), reason: { value: 'requested' } }, { sessionsEnded: unknown, downSeconds: unknown }]);
+    expect((await restarts('ada', {})).map((r) => r.sessionsEnded)).toEqual([counted(3), counted(0), unknown]);
+    const alert = (await get<TelemetryAlertList>('mia', '/v2/telemetry/alerts', { ...space('A'), ...inDays(2, 3) })).items[0]!;
+    expect(alert, 'an alert counts what is known').toMatchObject({ id: 'restart_ended_sessions', times: counted(1), affected: counted(1) });
     expect((await get<TelemetryOverview>('mia', '/v2/telemetry/overview', space('A'))).machine).toBeNull();
     expect((await get<TelemetryOverview>('ada/A', '/v2/telemetry/overview', space('A'))).machine).toMatchObject({ cores: 8, load: { value: 8.9, missing: null } });
   });
@@ -299,18 +316,18 @@ describe('the numbers are the ones a direct count finds', () => {
     expect(overview.sessions.started).toBe(started);
     expect(overview.sessions.results.finished).toBe(await one(`select count(*) ${sessions} and (ws.outcome = 'completed' or ws.ended_kind = 'exited_clean')`, at));
     expect(overview.sessions.results.live).toBe(await one(`select count(*) ${sessions} and ws.status = 'running'`, at));
-    expect(overview.sessions.byDay.map((d) => d.day)).toEqual(['14', '15', '16', '17', '18', '19', '20'].map((n) => `2026-12-${n}`));
+    expect(overview.sessions.byDay.map((d) => d.day)).toEqual(['14', '15', '16', '17', '18', '19', '20'].map((n) => `2026-11-${n}`));
     expect(overview.sessions.byDay.flatMap((d) => Object.values(d.results)).reduce((a, b) => a + b, 0)).toBe(started);
 
     // 3. The tokens of one model on one day, from the documents themselves.
     for (const [model, n] of [[MODELS[0]!, 16], [MODELS[1]!, 18]] as const) {
       const keys = ['inputTokens', 'cacheReadTokens', 'cacheCreationTokens', 'outputTokens'].map((k) => `coalesce((ws.usage #>> array['transcript','byModel',$2,'${k}'])::bigint, 0)`).join(' + ');
       const direct = await one(`select sum(${keys}) from public.work_sessions ws join public.entities e on e.id = ws.entity_id
-          where ${inSpace} and (ws.usage_recorded_at at time zone 'UTC')::date = $3`, [at[0], model, `2026-12-${n}`])
+          where ${inSpace} and (ws.usage_recorded_at at time zone 'UTC')::date = $3`, [at[0], model, `2026-11-${n}`])
         + await one(`select sum((t.usage->>'input_tokens')::bigint + (t.usage->>'cache_read_input_tokens')::bigint + (t.usage->>'cache_creation_input_tokens')::bigint + (t.usage->>'output_tokens')::bigint)
-          from public.chat_turns t join public.entities e on e.id = t.chat_id where ${inSpace} and t.model = $2 and (t.completed_at at time zone 'UTC')::date = $3`, [at[0], model, `2026-12-${n}`]);
-      const shown = usage.byModel.find((m) => m.model === model)?.tokens.values[usage.days.indexOf(`2026-12-${n}`)] ?? 0;
-      expect(shown, `${model} on ${n} December`).toBe(direct);
+          from public.chat_turns t join public.entities e on e.id = t.chat_id where ${inSpace} and t.model = $2 and (t.completed_at at time zone 'UTC')::date = $3`, [at[0], model, `2026-11-${n}`]);
+      const shown = usage.byModel.find((m) => m.model === model)?.tokens.values[usage.days.indexOf(`2026-11-${n}`)] ?? 0;
+      expect(shown, `${model} on ${n} November`).toBe(direct);
     }
 
     // 4. What each teammate cost.
@@ -356,7 +373,7 @@ describe('how a session ended', () => {
     for (const facts of Object.values(made).flat()) await world.session('B', { ...facts, node: 'another-server' });
     const overview = await get<TelemetryOverview>('bo', '/v2/telemetry/overview', { ...space('B'), ...inDays(24, 25) });
     expect(overview.sessions.results).toEqual(Object.fromEntries(Object.entries(made).map(([result, list]) => [result, list.length])));
-    expect(overview.restarts).toEqual([{ at: seconds(-4).toISOString(), sessionsEnded: 3, recorded: false,
+    expect(overview.restarts).toEqual([{ at: seconds(-4).toISOString(), sessionsEnded: { value: 3, missing: null }, recorded: false,
       reason: { value: null, missing: 'not_allowed' }, downSeconds: { value: null, missing: 'not_allowed' } }]);
   });
 
@@ -405,10 +422,45 @@ describe('the agents and one agent', () => {
     // One agent: what it used, and for a loop's session what the loop had asked for.
     const detail = await get<TelemetrySessionDetail>('mia', `/v2/telemetry/sessions/${inProject}`);
     expect(detail).toMatchObject({ tools: [{ name: 'Bash', calls: 61 }, { name: 'Read', calls: 14 }], launch: null, minuteByMinute: null, contextGrowth: null });
+    const onlyTalked = await world.session('B', { ...at(9), usage: claudeUsage({ 'claude-opus-5-5': [1, 2, 3, 4] }, null) });
+    expect((await get<TelemetrySessionDetail>('bo', `/v2/telemetry/sessions/${onlyTalked}`)).tools, 'read, and it used none').toEqual([]);
     await world.raw((c) => c.query(`insert into public.session_manifests(work_session_id, manifest) values ($1, '{"launch":{"model":"gpt-5.6-sol","reasoningEffort":null}}')`, [byLoop]));
     expect((await get<TelemetrySessionDetail>('mia', `/v2/telemetry/sessions/${byLoop}`))).toMatchObject({ tools: null, launch: [
       { setting: 'model', asked: 'gpt-5.6-sol', started: 'gpt-5.6-sol', same: true }, { setting: 'effort', asked: 'max', started: null, same: false },
       { setting: 'project', asked: 'The app', started: 'The app', same: true }, { setting: 'folder', asked: 'worktree', started: 'scratch', same: false }] });
+  });
+
+  it('compares a session with its loop as it stood then, and not as it stands now', async () => {
+    const id = await loop('A', 'Nightly', { config: { model: 'claude-opus-5-5' } });
+    const launch = async (session: string) => (await get<TelemetrySessionDetail>('mia', `/v2/telemetry/sessions/${session}`)).launch;
+    const run = async (n: number, hour: number, model: string) => {
+      const session = await world.session('A', { startedAt: day(n, hour), exitedAt: day(n, hour, 30), endedKind: 'exited_clean', status: 'exited', model });
+      await startedBy('A', session, id);
+      return session;
+    };
+    const edit = (model: string, version: number, at: Date) => world.raw(async (c) => {
+      await c.query('update public.loops set config = $2 where entity_id = $1', [id, JSON.stringify({ model })]);
+      await keepVersion(c, id, version, at);
+    });
+    const differs = async (from: number, to: number) => (await get<TelemetryAlertList>('mia', '/v2/telemetry/alerts', { ...space('A'), ...inDays(from, to) }))
+      .items.find((a) => a.id === 'launch_differs')!.times.value;
+
+    const asItAsked = await run(3, 9, 'claude-opus-5-5');
+    await edit('claude-sonnet-5-5', 2, day(4, 8));
+    expect((await launch(asItAsked))![0]).toEqual({ setting: 'model', asked: 'claude-opus-5-5', started: 'claude-opus-5-5', same: true });
+    expect(await differs(3, 4), 'an edit of the loop is no difference').toBe(0);
+
+    // It asked for one model and started with another.
+    const other = await run(5, 9, 'claude-opus-5-5');
+    expect((await launch(other))![0]).toMatchObject({ asked: 'claude-sonnet-5-5', started: 'claude-opus-5-5', same: false });
+    expect(await differs(5, 6)).toBe(1);
+
+    // Version 3 was written over within five minutes (001), so nobody knows what it asked for. Nor what a loop asked before its first version.
+    const between = await run(6, 9, 'claude-opus-5-5');
+    await edit('claude-haiku-5', 4, day(6, 10));
+    const early = await run(0, 9, 'claude-opus-5-5');
+    expect([await launch(between), await launch(early)]).toEqual([null, null]);
+    expect(await differs(6, 7)).toBe(0);
   });
 
   it('tells the steps tm8 saw, in order', async () => {
@@ -433,15 +485,65 @@ describe('the agents and one agent', () => {
   });
 });
 
+describe('a period', () => {
+  it('is whole days: the first and the last count in full by every measure, and the answer says so', async () => {
+    const at = (n: number, hour: number) => ({ startedAt: day(n, hour), exitedAt: day(n, hour, 30), endedKind: 'exited_clean', status: 'exited' });
+    await world.session('B', { ...at(22, 2), usage: claudeUsage({ 'claude-haiku-5': [1, 0, 0, 1] }, 1) });
+    await world.session('B', { ...at(23, 22), usage: claudeUsage({ 'claude-haiku-5': [10, 0, 0, 10] }, 2) });
+    await addUp();
+    const asked = { ...space('B'), from: day(22, 15).toISOString(), to: day(23, 9).toISOString() };
+    const whole = { spaceId: world.spaces.B, from: day(22, 0).toISOString(), to: day(24, 0).toISOString() };
+    const overview = await get<TelemetryOverview>('bo', '/v2/telemetry/overview', asked);
+    const usage = await get<TelemetryUsage>('bo', '/v2/telemetry/usage', asked);
+    expect([overview.period, usage.period]).toEqual([whole, whole]);
+    expect(overview.sessions.started).toBe(2);
+    expect(usage.byModel.find((m) => m.model === 'claude-haiku-5')!.tokens.values).toEqual([2, 20]);
+    // Today is as long as it is.
+    const { period } = await get<TelemetryOverview>('bo', '/v2/telemetry/overview', space('B'));
+    expect(period.from).toMatch(/T00:00:00\.000Z$/);
+    expect(Math.abs(Date.parse(period.to) - Date.now())).toBeLessThan(60_000);
+  });
+});
+
 describe('tokens and cost: what is not known does not read 0', () => {
+  it('has no number for the days the totals did not reach', async () => {
+    const read = () => get<TelemetryUsage>('mia', '/v2/telemetry/usage', { ...space('A'), ...inDays(14, 21) });
+    // The job last came through on the 18th.
+    await world.raw((c) => c.query('update public.telemetry_starts set totals_at = $1 where totals_at is not null', [day(18, 10)]));
+    const { byModel } = await read();
+    expect(byModel.length).toBeGreaterThan(0);
+    for (const { model, tokens } of byModel) {
+      expect(tokens.values.slice(5), model).toEqual([null, null]);
+      expect(tokens.values.slice(0, 5), model).not.toContain(null);
+      expect(tokens.missing).toBe('not_recorded');
+    }
+    await addUp();
+    expect((await read()).byModel.flatMap((m) => m.tokens.values)).not.toContain(null);
+  });
+
   it('has no number for the days before tm8 kept totals, and a real 0 for a quiet day after', async () => {
     const { days, byModel } = await get<TelemetryUsage>('mia', '/v2/telemetry/usage', { ...space('A'), from: day(1, 0).toISOString(), to: day(31, 0).toISOString() });
-    // The first start is recorded on 2 December, the first use later.
+    // The first start is recorded on 2 November, the first use later.
     for (const model of byModel) {
       expect(model.tokens.values.slice(0, 2), model.model).toEqual([null, expect.any(Number)]);
       expect(model.tokens.missing).toBe('not_recorded');
-      expect(model.tokens.values[days.indexOf('2026-12-03')], 'a day without use').toBe(0);
+      expect(model.tokens.values[days.indexOf('2026-11-03')], 'a day without use').toBe(0);
     }
+  });
+
+  it('has no number for a part no tool reported, and counts a session whose use could not be added', async () => {
+    const at = { startedAt: day(25, 8), exitedAt: day(25, 9), endedKind: 'exited_clean', status: 'exited', model: 'gpt-5.6-sol', tool: 'codex', usageSource: 'codex_rollout' as const };
+    const said = (totals: unknown) => ({ transcript: { models: ['gpt-5.6-sol'], byModel: {}, totals, tools: [] }, harness: null });
+    await world.session('B', { ...at, usage: said({ inputTokens: 100, cacheReadTokens: 60, cacheCreationTokens: 0, outputTokens: 7 }) });
+    await world.session('B', { ...at, usage: said('nothing to read') });
+    // Read, and no model answered in it: it used nothing, and that is known.
+    await world.session('B', { ...at, tool: 'claude-code', usageSource: 'claude_transcript', usage: claudeUsage({ '<synthetic>': [0, 0, 0, 0] }, null) });
+    await addUp();
+    const usage = await get<TelemetryUsage>('bo', '/v2/telemetry/usage', { ...space('B'), ...inDays(25, 26) });
+    expect(usage.totals).toEqual([{ counting: 'codex', tokens: { value: { input: 40, cacheRead: 60, cacheWrite: null, output: 7 }, missing: null },
+      costUsd: { value: null, missing: 'not_reported' } }]);
+    expect(usage.byModel).toEqual([{ model: 'gpt-5.6-sol', counting: 'codex', tokens: { values: [107], missing: null } }]);
+    expect(usage.sessionsNotRead).toBe(1);
   });
 
   it('lists a teammate whose tool says nothing, a loop with its runs, and the dearest chat answer by answer', async () => {
@@ -493,19 +595,42 @@ describe('delivery', () => {
     const by = await world.session('A', { startedAt: day(30, 8) });
     await pullRequest('A', 'acme/app', { created: day(30, 10), merged: day(30, 16), by, ci: 'passing' });
     await pullRequest('A', 'acme/app', { created: day(30, 10), merged: day(30, 12) });
+    // This session took over a pull request that was there already. How long that was in the making nobody knows.
+    await pullRequest('A', 'acme/app', { created: day(30, 10), merged: day(30, 14), by: await world.session('A', { startedAt: day(30, 11) }) });
     const delivery = await get<TelemetryDelivery>('mia', '/v2/telemetry/delivery', { ...space('A'), ...inDays(30, 31) });
     expect(delivery.loops.map((l) => [l.state, l.loop.id, l.canRun])).toEqual(
       Object.entries(loops).map(([state, id]) => [state, id, !['never_ran', 'at_risk'].includes(state)]));
     expect(delivery.loops.map((l) => l.recent)).toEqual([
       { runs: 0, finished: 0, failed: 0 }, { runs: 4, finished: 1, failed: 3 }, { runs: 7, finished: 6, failed: 1 },
       { runs: 0, finished: 0, failed: 0 }, { runs: 0, finished: 0, failed: 0 }]);
-    // One of the two is known to have begun at eight.
-    expect(delivery.leadTime).toMatchObject({ pullRequests: 2, buildHours: { value: 2, missing: null }, openHours: { value: 4, missing: null }, testHours: null });
+    // One of the three is known to have begun at eight.
+    expect(delivery.leadTime).toMatchObject({ pullRequests: 3, buildHours: { value: 2, missing: null }, openHours: { value: 4, missing: null }, testHours: null });
     expect(delivery.steps).toBeNull();
     const overview = await get<TelemetryOverview>('mia', '/v2/telemetry/overview', space('A'));
     expect(overview.loops).toEqual({ on: 5, neverRan: 1, failing: 1 });
     const quiet = await get<TelemetryDelivery>('mia', '/v2/telemetry/delivery', { ...space('A'), from: '2026-01-01T00:00:00Z', to: '2026-01-02T00:00:00Z' });
     expect(quiet.leadTime).toMatchObject({ pullRequests: 0, buildHours: { value: null, missing: 'not_recorded' } });
+  });
+
+  it('reads the events of the period once, and not the event log of the Space for each pull request', async () => {
+    for (let i = 0; i < 30; i += 1) await pullRequest('A', 'acme/log', { created: day(20), merged: day(20, 20) });
+    // One busy Space among many quiet ones: Postgres takes it for a quiet one too, and would walk it if the query lets it.
+    await world.raw((c) => c.query(
+      `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
+       select case when n <= 25000 then $1::uuid else gen_random_uuid() end, 2e9::bigint + n, 'message.created', '{}', $2::timestamptz,
+              array[gen_random_uuid(), gen_random_uuid()] from generate_series(1, 25040) n`, [world.spaces.A, day(2)]));
+    await world.scratch.query('analyze public.workspace_events, public.pull_requests, public.entities');
+    const rowsRead = await world.as('mia', undefined, async (q) => {
+      const soFar = async () => Number((await q.query<{ n: string }>(
+        `select coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0) as n from pg_stat_xact_user_tables where relname = 'workspace_events'`))[0]?.n ?? 0);
+      const before = await soFar();
+      const { leadTime } = await q.rpc<{ leadTime: { pullRequests: number } }>('read_telemetry_delivery',
+        [world.spaces.A, day(20, 0).toISOString(), day(21, 0).toISOString()]);
+      expect(leadTime.pullRequests).toBe(30);
+      return await soFar() - before;
+    });
+    // The 25,000 of the second of the month are not in the period.
+    expect(rowsRead).toBeLessThan(1_000);
   });
 
   it('keeps the name of a repository in a Space the reader is not in to itself', async () => {
@@ -520,8 +645,9 @@ describe('security', () => {
   it('lists what stopped agents, calls by day, refusals and requests to approve', async () => {
     const at = (hour: number, minute = 0) => day(27, hour, minute);
     const stopped = (hour: number, minute: number, over: object) => world.session('A', { startedAt: day(26), exitedAt: at(hour, minute), ...over });
-    await stopped(11, 13, { endedKind: 'credential_revoked' });
-    await stopped(11, 14, { endedKind: 'credential_revoked' });
+    // One login, gone at once for two models, across the mark of ten minutes.
+    await stopped(11, 18, { endedKind: 'credential_revoked' });
+    await stopped(11, 22, { endedKind: 'credential_revoked', model: 'claude-sonnet-5-5' });
     await stopped(11, 5, { endedKind: 'exited_clean', usage: claudeUsage({}, null, { lastApiError: "You've hit your weekly limit · resets Dec 24 at 1pm (UTC)" }) });
     await stopped(12, 0, { endedKind: 'crashed', usage: claudeUsage({}, null, { lastApiError: 'API Error: 529 overloaded' }) });
     const chat = await world.chat('A');
@@ -540,9 +666,10 @@ describe('security', () => {
       return { id, task };
     });
     const security = await get<TelemetrySecurity>('olu', SECURITY, { ...space('A'), from: day(26, 0).toISOString(), to: day(28, 0).toISOString() });
-    expect(security.stops.map((s) => [s.at, s.kind, s.sessions, s.chats, s.resetsAt])).toEqual([
-      [at(20).toISOString(), 'login_failed', 0, 1, null], [at(11, 13).toISOString(), 'login_revoked', 2, 0, null], [at(11, 5).toISOString(), 'provider_limit', 1, 0, null]]);
-    expect(security.connectorCalls).toEqual({ days: ['2026-12-26', '2026-12-27'], succeeded: { values: [0, 5], missing: null },
+    expect(security.stops.map((s) => [s.at, s.kind, s.model, s.sessions, s.chats, s.resetsAt])).toEqual([
+      [at(20).toISOString(), 'login_failed', 'claude-opus-5-5', 0, 1, null], [at(11, 18).toISOString(), 'login_revoked', null, 2, 0, null],
+      [at(11, 5).toISOString(), 'provider_limit', 'claude-opus-5-5', 1, 0, null]]);
+    expect(security.connectorCalls).toEqual({ days: ['2026-11-26', '2026-11-27'], succeeded: { values: [0, 5], missing: null },
       failed: { values: [0, 2], missing: null }, refused: { values: [0, 4], missing: null } });
     expect(security.refusals).toEqual([{ reason: 'not_selected', calls: 3 }, { reason: 'credential_required', calls: 1 }]);
     expect(security.approvals).toEqual([{ id: ask.id, at: at(10, 42).toISOString(), ask: 'Merge the change', entity: { id: ask.task, title: 'Ship it' },
@@ -607,7 +734,8 @@ describe('alerts', () => {
   });
 
   it('counts a spell of high swap or load after ten minutes, and not a spike', async () => {
-    const at = (minute: number, second = 0) => new Date(Date.UTC(2027, 0, 5, 10, minute, second));
+    const hourAgo = Date.now() - 3_600_000;
+    const at = (minute: number, second = 0) => new Date(hourAgo + (minute * 60 + second) * 1000);
     const id = await recordStart(at(0));
     await world.raw(async (c) => {
       for (let s = 0; s < 60 * 60; s += 15) {
@@ -618,7 +746,7 @@ describe('alerts', () => {
           [at(0, s), id, swap, minute >= 30 && minute < 35 ? 9 : 3]);
       }
     });
-    const list = await get<TelemetryAlertList>('ada', '/v2/telemetry/alerts', { from: at(0).toISOString(), to: at(60).toISOString() });
+    const list = await get<TelemetryAlertList>('ada', '/v2/telemetry/alerts', { from: at(0).toISOString() });
     const of = (alert: string) => list.items.find((a) => a.id === alert)!;
     expect(of('swap_high')).toMatchObject({ state: { value: 'open', missing: null }, times: { value: 2, missing: null }, lastAt: at(60).toISOString() });
     expect(of('load_high')).toMatchObject({ state: { value: 'quiet', missing: null }, times: { value: 0, missing: null }, lastAt: null });
@@ -665,25 +793,25 @@ describe('the server', () => {
     expect(three(server.errors.refused)).toEqual([3, null, null]);
     expect(server.typicalMs.values[step]).toBeCloseTo(20 + 15 * (50 / 90), 5);
     expect(server.slowMs.values[step]).toBeCloseTo(400, 5);
-    expect(server.restarts.at(-1)).toMatchObject({ at: at(0).toISOString(), reason: { value: 'requested' }, sessionsEnded: 0 });
+    expect(server.restarts.at(-1)).toMatchObject({ at: at(0).toISOString(), reason: { value: 'requested' }, sessionsEnded: { value: 0, missing: null } });
     expect(server).toMatchObject({ startedAt: at(0).toISOString(), startReason: { value: 'requested', missing: null }, uptime: null });
     expect(server.machine).toMatchObject({ load: { value: 8.9, missing: null }, swapUsedBytes: { value: null, missing: 'not_reported' } });
   });
 
   it('keeps what earlier runs of tm8 counted about a job beside what this one counts', async () => {
-    const run = { runs: 10, failures: 2, lastRunAt: '2026-12-08T10:00:00.000Z', lastRunFailed: true };
+    const run = { runs: 10, failures: 2, lastRunAt: '2026-11-08T10:00:00.000Z', lastRunFailed: true };
     await recordStart(day(8, 9), { jobs: { 'sidecar.daily-backup': run, 'loops.execute-due': run, 'a.job-that-is-gone': run } });
-    // This process began on 9 December, and its own row is a minute behind what it knows.
+    // This process began on 9 November, and its own row is a minute behind what it knows.
     await recordStart(day(9, 0, 1), { jobs: { 'loops.execute-due': { ...run, runs: 4 } } });
     const live = (name: string, over: Partial<JobStatus>): JobStatus => ({ name, state: 'idle', intervalMs: 1, lastRunAt: null, lastOutcome: null, lastError: null,
       runs: 0, failures: 0, overruns: 0, nextRunAt: null, ...over });
-    liveJobs = [live('loops.execute-due', { state: 'running', runs: 5, lastRunAt: '2026-12-09T10:00:00.000Z' }), live('sidecar.daily-backup', {})];
+    liveJobs = [live('loops.execute-due', { state: 'running', runs: 5, lastRunAt: '2026-11-09T10:00:00.000Z' }), live('sidecar.daily-backup', {})];
     const server = await get<TelemetryServer>('ada', SERVER, inDays(8, 10));
     liveJobs = undefined;
     expect(server.jobs).toEqual([
-      { name: 'loops.execute-due', runs: 15, failures: 2, lastRunAt: '2026-12-09T10:00:00.000Z', lastRunFailed: false, running: true },
+      { name: 'loops.execute-due', runs: 15, failures: 2, lastRunAt: '2026-11-09T10:00:00.000Z', lastRunFailed: false, running: true },
       // It has not run since the start. Before this it looked as if it never had.
-      { name: 'sidecar.daily-backup', runs: 10, failures: 2, lastRunAt: '2026-12-08T10:00:00.000Z', lastRunFailed: true, running: false }]);
+      { name: 'sidecar.daily-backup', runs: 10, failures: 2, lastRunAt: '2026-11-08T10:00:00.000Z', lastRunFailed: true, running: false }]);
     expect(server.jobsSince).toBe(day(8, 9).toISOString());
   });
 });

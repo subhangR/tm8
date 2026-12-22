@@ -84,9 +84,12 @@ export function outcomeOf(error: unknown): RequestOutcome {
   return sqlstate !== undefined || reason === 'db_pool_exhausted' ? 'database' : 'other';
 }
 
-/** An SQLSTATE, or a connection to the database that was refused or lost before there was one (db/client.ts `checkout`). */
+/**
+ * An SQLSTATE, or a connection to the database that was refused or lost before there was one (db/client.ts `checkout`).
+ * No SQLSTATE begins with E, and the system's own errors do: EPIPE, EPERM and EBUSY have five letters too.
+ */
 function isDatabaseCode(code: unknown): boolean {
-  return typeof code === 'string' && (/^[0-9A-Z]{5}$/.test(code) || /^(ECONN|ETIMEDOUT)/.test(code));
+  return typeof code === 'string' && (/^[0-9A-DF-Z][0-9A-Z]{4}$/.test(code) || /^(ECONN|ETIMEDOUT)/.test(code));
 }
 
 /**
