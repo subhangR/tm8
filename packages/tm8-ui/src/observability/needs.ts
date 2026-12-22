@@ -28,12 +28,13 @@ export function roomOf(m: TelemetryMachine): Room | null {
   const swap = used(m.swapUsedBytes, m.swapTotalBytes);
   const disk = used(m.diskUsedBytes, m.diskTotalBytes);
   if (load === null && memory === null) return null;
+  const full = (what: string, at: number) => `${what} is ${at >= 99 ? 'full' : 'nearly full'}`;
   const loadWords = load === null ? null : `load was ${num(load)} on ${m.cores} cores`;
   const wrong = [
     load !== null && load > m.cores ? { says: loadWords!, word: 'Overloaded' } : null,
-    swap !== null && swap >= SWAP_FULL ? { says: `swap was ${swap}% full`, word: swap >= 99 ? 'Swap is full' : 'Swap is nearly full' } : null,
-    memory !== null && memory >= MEMORY_FULL ? { says: `memory was ${memory}% full`, word: 'Memory is full' } : null,
-    disk !== null && disk >= DISK_FULL ? { says: `the disk was ${disk}% full`, word: 'Disk is full' } : null,
+    swap !== null && swap >= SWAP_FULL ? { says: `swap was ${swap}% full`, word: full('Swap', swap) } : null,
+    memory !== null && memory >= MEMORY_FULL ? { says: `memory was ${memory}% full`, word: full('Memory', memory) } : null,
+    disk !== null && disk >= DISK_FULL ? { says: `the disk was ${disk}% full`, word: full('Disk', disk) } : null,
   ].filter((w) => w !== null);
   const at = clockTime(m.at);
   const list = (parts: readonly string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);

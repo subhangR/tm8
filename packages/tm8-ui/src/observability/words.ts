@@ -183,7 +183,7 @@ export const STEPS: Readonly<Record<TelemetryStep['step'], { hue: Hue; text: str
 };
 
 /** Each alert, what it watches, and the thing it counts. `never` says why one of them can have no answer yet. */
-export const ALERTS: Readonly<Record<TelemetryAlertId, { name: string; area: string; one: string; many?: string; never?: string }>> = {
+export const ALERTS: Readonly<Record<TelemetryAlertId, { name: string; area: string; one: string; never?: string }>> = {
   restart_ended_sessions: { name: 'A restart ended running agents', area: 'Server', one: 'time' },
   swap_high: { name: 'Swap above 80% for 10 minutes', area: 'Server', one: 'time' },
   load_high: { name: 'Load above the number of cores for 10 minutes', area: 'Server', one: 'time' },

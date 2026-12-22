@@ -26,7 +26,7 @@ describe('is there room for more agents', () => {
     expect(room.says).toMatch(/^No\. Do not start more agents here now: load was 112 on 8 cores and swap was 100% full at \d\d:\d\d\.$/);
     expect(room.word).toBe('Overloaded');
     expect(roomOf(machine({ load: known(3) }))!.word).toBe('Swap is full');
-    expect(roomOf(machine({ ...calm, diskUsedBytes: known(97), diskTotalBytes: known(100) }))!.word).toBe('Disk is full');
+    expect(roomOf(machine({ ...calm, diskUsedBytes: known(97), diskTotalBytes: known(100) }))!.word).toBe('Disk is nearly full');
   });
   it('says yes with what it read', () => {
     expect(roomOf(machine(calm))).toMatchObject({ ok: true, says: expect.stringMatching(/^Yes: load was 2\.1 on 8 cores and memory was 52% full at/) });
