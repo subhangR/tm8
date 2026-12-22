@@ -46,6 +46,10 @@ const ALL_ROUTE_VIEWS: NavView[] = [
      landing has `target: null` — a real screen with no rail seat — so it is
      also the case that proves the two nulls are distinguished. */
   { view: 'newSession' },
+  /* Observe's pages (2026-12-22): route-only like New Session, and for a
+     reason of its own — its seat in the menu is the graph's, so a target here
+     would have the address rewritten to `/graph`. */
+  { view: 'observe', page: null },
   { view: 'settings', section: null },
   { view: 'kind', slug: 'tasks', mode: null, q: null },
   { view: 'entity', entityId: ENTITY, origin: { slug: 'tasks', mode: null } },
