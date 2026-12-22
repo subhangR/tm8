@@ -83,6 +83,8 @@ const github = {
   heads: new Map<number, string>(),
   merged: [] as { number: number; sha: string }[],
   checks: new Map<string, Check[]>(),
+  /** GitHub Actions' workflow runs on a commit, as [status, how it ended]. */
+  workflows: new Map<string, [string, string | null][]>(),
   /** Happens while a commit's checks are being read: the moment another job, or an agent, can move the head. */
   whileReadingChecks: null as null | (() => Promise<unknown>),
   fetch: (async (input: string | URL | Request, init?: RequestInit) => {
@@ -104,9 +106,13 @@ const github = {
       github.merged.push({ number, sha });
       return answer({ merged: true, sha: MERGE_COMMIT, message: 'Pull Request successfully merged' });
     }
-    const commit = /^\/repos\/octo\/widgets\/commits\/([0-9a-f]{40})\/(check-runs|status)$/.exec(path);
+    const commit = /^\/repos\/octo\/widgets\/commits\/([0-9a-f]{40})\/(check-runs|check-suites|status)$/.exec(path);
     if (commit === null) return answer({ message: 'Not Found' }, 404);
     if (commit[2] === 'status') return answer({ state: 'pending', total_count: 0 });
+    if (commit[2] === 'check-suites') {
+      const check_suites = (github.workflows.get(commit[1]!) ?? []).map(([status, conclusion]) => ({ status, conclusion }));
+      return answer({ total_count: check_suites.length, check_suites });
+    }
     const check_runs = github.checks.get(commit[1]!) ?? [];
     const read = answer({ total_count: check_runs.length, check_runs });
     await github.whileReadingChecks?.();
@@ -337,6 +343,13 @@ describe('merging, by a person', () => {
       expect(await reasonOf(merge(id, { headSha: sha, allowUnknownChecks: true }))).toBe(reason);
     }
     github.checks.set(sha, []);
+    expect(await reasonOf(merge(id, { headSha: sha }))).toBe('ci_unknown');
+    expect([await checksOf(id), mergesOf(number)]).toEqual(['passing', []]);
+  });
+
+  it('a commit whose workflows still wait for approval is not known, though another check passed', async () => {
+    const { id, number, sha } = await opened(newCommit(), [check('success', 'cla')]);
+    github.workflows.set(sha, [['completed', 'action_required']]);
     expect(await reasonOf(merge(id, { headSha: sha }))).toBe('ci_unknown');
     expect([await checksOf(id), mergesOf(number)]).toEqual(['passing', []]);
   });

@@ -113,6 +113,9 @@ const COMBINED_STATUS: Readonly<Record<string, CiStatus>> = {
   success: 'passing', pending: 'pending', failure: 'failing', error: 'failing',
 };
 
+/** GitHub Actions, among the apps that report checks. */
+const GITHUB_ACTIONS = '15368';
+
 export interface ReviewThreadComment {
   id: string;
   author: string | null;
@@ -367,20 +370,39 @@ export class GithubClient {
   }
 
   /**
-   * What GitHub says of one commit, for a merge: its check runs and its older
-   * commit statuses in one word, the worst that either says.
+   * What GitHub says of one commit, for a merge: its check runs, the workflows
+   * behind them and its older commit statuses in one word, the worst that any
+   * of them says. The three are read side by side, so `signal` limits them all.
    *
-   * Null is "not known", and never "passed": the commit has neither, one of the
-   * two could not be read, a check ended in a way that is neither, or the first
-   * page of checks passed and there is a second.
+   * Null is "not known", and never "passed": the commit has none of them, one
+   * of the three could not be read, a check or a workflow ended in a way that
+   * is neither, or the first page passed and there is a second.
    */
   async commitVerdict(repo: string, sha: string, signal?: AbortSignal): Promise<CiStatus | null> {
     if (!REPO_RE.test(repo) || !WHOLE_COMMIT.test(sha)) return null;
-    const [runs, verdicts] = await Promise.all([this.checkRuns(repo, sha, signal), this.statusVerdict(repo, sha, signal)]);
+    const [runs, workflows, statuses] = await Promise.all([
+      this.checkRuns(repo, sha, signal), this.workflowVerdicts(repo, sha, signal), this.statusVerdict(repo, sha, signal),
+    ]);
     const page = runs.ok && runs.notModified !== true ? runs : null;
-    verdicts.push(...(page?.value.map(verdictOf) ?? []));
+    const verdicts = [...(page?.value.map(verdictOf) ?? []), ...workflows, ...statuses];
     if (page === null || page.more === true) verdicts.push(null);
     return WORST_FIRST.find((verdict) => verdicts.includes(verdict)) ?? null;
+  }
+
+  /**
+   * The workflows of GitHub Actions on a commit, one check suite each. A
+   * workflow that waits for a person's approval, or ended before its first job,
+   * has no check run: only its suite says that the tests never started. What
+   * did not pass is therefore not known here; a job that failed says so itself.
+   */
+  private async workflowVerdicts(repo: string, sha: string, signal?: AbortSignal): Promise<(CiStatus | null)[]> {
+    const res = await this.get<{ total_count?: number; check_suites?: { status?: string; conclusion?: string | null }[] }>(
+      `/repos/${repo}/commits/${sha}/check-suites?app_id=${GITHUB_ACTIONS}&per_page=100`, signal);
+    if (!res.ok || res.notModified === true) return [null];
+    const page = res.value.check_suites ?? [];
+    const verdicts = page.map(({ status, conclusion }) =>
+      status !== 'completed' ? 'pending' : PASSED.includes(conclusion ?? null) ? 'passing' : null);
+    return (res.value.total_count ?? 0) > page.length ? [...verdicts, null] : verdicts;
   }
 
   /** GitHub sums a commit's statuses up itself, whatever page is asked for. Empty when it has none. */

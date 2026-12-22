@@ -10,14 +10,15 @@ const SHA = '5e0b3aa1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7';
 
 type Answer = number | Record<string, unknown>;
 
-function github(answers: { runs?: Answer; status?: Answer }) {
-  const asked: { path: string; authorization: string | null }[] = [];
+function github(answers: { runs?: Answer; status?: Answer; suites?: Answer }) {
+  const asked: { path: string; query: string; authorization: string | null }[] = [];
   const client = new GithubClient({
     token: 'member-token',
     fetchImpl: (async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(String(input));
-      asked.push({ path: url.pathname, authorization: new Headers(init?.headers).get('authorization') });
-      const answer = url.pathname.endsWith('/check-runs') ? answers.runs ?? runs() : answers.status ?? NO_STATUS;
+      asked.push({ path: url.pathname, query: url.search, authorization: new Headers(init?.headers).get('authorization') });
+      const answer = url.pathname.endsWith('/check-runs') ? answers.runs ?? runs()
+        : url.pathname.endsWith('/check-suites') ? answers.suites ?? workflows() : answers.status ?? NO_STATUS;
       return typeof answer === 'number' ? new Response('{}', { status: answer }) : new Response(JSON.stringify(answer));
     }) as typeof fetch,
   });
@@ -31,6 +32,11 @@ const runs = (...list: ReturnType<typeof run>[]) => ({ total_count: list.length,
 /** GitHub calls a commit without any status "pending", with a count of none. */
 const NO_STATUS = { state: 'pending', total_count: 0 };
 const statuses = (state: string) => ({ state, total_count: 2 });
+/** GitHub Actions' check suites, one for each workflow run: its status, and how it ended. */
+const workflows = (...list: [status: string, conclusion: string | null][]) =>
+  ({ total_count: list.length, check_suites: list.map(([status, conclusion]) => ({ status, conclusion })) });
+/** A check of another app, beside whatever the workflows do. */
+const CLA = runs(run('cla', 'success'));
 
 describe('two runs of a commit can share one name', () => {
   it.each([
@@ -59,6 +65,9 @@ describe('the verdict on one commit', () => {
     ['a status that broke', 'failing', { runs: runs(run('build', 'success')), status: statuses('error') }],
     ['a status still to come', 'pending', { runs: runs(run('build', 'success')), status: statuses('pending') }],
     ['a failed status, and check runs it may not read', 'failing', { runs: 403, status: statuses('failure') }],
+    ['a workflow that has not reached its first job, beside a check that passed', 'pending', { runs: CLA, suites: workflows(['queued', null]) }],
+    ['a failed job of a workflow', 'failing', { runs: runs(run('build', 'failure')), suites: workflows(['completed', 'failure']) }],
+    ['workflows that passed or were skipped', 'passing', { runs: CLA, suites: workflows(['completed', 'success'], ['completed', 'skipped']) }],
   ])('%s: %s', async (_what, expected, answers) => {
     expect(await verdict(answers)).toBe(expected);
   });
@@ -70,6 +79,10 @@ describe('the verdict on one commit', () => {
     ['GitHub is down', { runs: 502, status: 502 }],
     ['a check ended in a way that is neither', { runs: runs(run('build', 'success'), run('old', 'stale')) }],
     ['there is a second page, and the first one passed', { runs: { total_count: 101, check_runs: [run('build', 'success')] } }],
+    ['a workflow waits for a person to approve it, beside a check that passed', { runs: CLA, suites: workflows(['completed', 'action_required']) }],
+    ['a workflow ended before its first job, beside a check that passed', { runs: CLA, suites: workflows(['completed', 'failure'], ['completed', 'success']) }],
+    ['the workflows cannot be read', { runs: CLA, suites: 403 }],
+    ['there are more workflows than one page', { runs: CLA, suites: { ...workflows(['completed', 'success']), total_count: 101 } }],
   ])('not known, never passed: %s', async (_what, answers) => {
     expect(await verdict(answers)).toBeNull();
   });
@@ -83,8 +96,11 @@ describe('the verdict on one commit', () => {
     const { client, asked } = github({ runs: runs(run('build', 'success')) });
     await client.commitVerdict('octo/widgets', SHA);
     expect(asked.map((a) => a.path).sort()).toEqual([
-      `/repos/octo/widgets/commits/${SHA}/check-runs`, `/repos/octo/widgets/commits/${SHA}/status`,
+      `/repos/octo/widgets/commits/${SHA}/check-runs`, `/repos/octo/widgets/commits/${SHA}/check-suites`,
+      `/repos/octo/widgets/commits/${SHA}/status`,
     ]);
+    // Of GitHub Actions only: for every other app GitHub opens a suite that may stay queued for good.
+    expect(new URLSearchParams(asked.find((a) => a.path.endsWith('/check-suites'))!.query).get('app_id')).toBe('15368');
     expect(new Set(asked.map((a) => a.authorization))).toEqual(new Set(['Bearer member-token']));
   });
 
