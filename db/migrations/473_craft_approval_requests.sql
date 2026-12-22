@@ -12,6 +12,10 @@
 --     one `entity.upsert` a transaction, marked `derived` so the change feed does
 --     not read it as an edit. A raised or cleared request already sends one.
 --
+-- PUT AWAY IS PUT AWAY. Once a person resolves or dismisses the request for an
+-- approval, it is not raised again until the next answer on the craft. The craft
+-- itself still shows that it waits.
+--
 -- TWO PAGES WRITTEN AT ONCE. Every write in a space holds its event row until it
 -- commits (013), and these triggers fire after the one that takes it. So the
 -- second writer's sync sees what the first one wrote. What a sync writes itself
@@ -41,6 +45,7 @@ language plpgsql security definer set search_path = public, internal, pg_temp as
 declare
   craft public.entities;
   owner uuid;
+  answered timestamptz;
   waits record;
   signal text;
   raised record;
@@ -52,10 +57,14 @@ begin
   if craft.id is null or craft.deleted_at is not null then return; end if;
   select m.entity_id into owner from public.product_crafts p
     join public.members m on m.entity_id = p.owner_id and m.status = 'active' where p.craft_id = p_craft_id;
+  select max(decided_at) into answered from public.craft_approvals where craft_id = p_craft_id;
 
   for waits in select * from internal.craft_approval_states(p_craft_id) loop
     signal := 'craft_approval:' || p_craft_id || ':' || waits.approval;
     if waits.ready and waits.state in ('waiting', 'changed') then
+      continue when exists (select 1 from public.attention_requests put_away
+        where put_away.entity_id = p_craft_id and put_away.signal_key = signal and put_away.status in ('resolved', 'dismissed')
+          and put_away.resolved_at > coalesce(answered, '-infinity'));
       select * into raised from internal.raise_attention_signal(craft.space_id, p_craft_id, signal,
         internal.craft_approval_title(waits.approval) || case when waits.state = 'changed' then ' again: a page it covers changed' else '' end,
         'normal', 'approve', coalesce(internal.actor_id(), craft.created_by));

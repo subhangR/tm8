@@ -88,6 +88,30 @@ describe('473: an approval that waits asks the craft\'s owner', () => {
     expect(await asks(space.removePage(craft, pages.prototype!))).toBe(false);
   });
 
+  it('stays away once a person puts it away, until the next answer on the craft', async () => {
+    const { craft, pages } = await space.readyProduct('Put away');
+    const state = async () => (await database.query<{ state: string }>('select state from internal.craft_approval_states($1) where approval = 1', [craft]))[0]!.state;
+    for (const [i, putAway] of [
+      () => space.door('resolve_entity_attention', craft, null, null),
+      async () => {
+        const [request] = await asked(craft);
+        return space.door('update_attention_request', request!.id, 1, null, null, 'dismissed', null, null);
+      },
+    ].entries()) {
+      expect(await reasons(craft)).toEqual(['Approve the prototype']);
+      await putAway();
+      await space.write(pages.brief!, `Said again ${i}`);
+      await space.write(pages.brief!, '');
+      await space.write(pages.brief!, `And once more ${i}`);
+      expect(await asked(craft)).toEqual([]);
+      // The craft itself still says that it waits.
+      expect(await state()).toBe('waiting');
+      await space.askForChanges(craft, 1, 'Shorter');
+      await space.write(pages.brief!, `Short ${i}`);
+    }
+    expect(await reasons(craft)).toEqual(['Approve the prototype']);
+  });
+
   it('asks nobody about a deleted craft', async () => {
     const { craft } = await space.readyProduct('Deleted');
     const shown = () => space.as(space.owner, (q) => q(`select reason from public.attention_requests where entity_id = $1 and status = 'open'`, [craft]));
