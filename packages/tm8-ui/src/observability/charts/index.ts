@@ -9,6 +9,7 @@ export type { Go, Hue, LegendItem, NumberTable, Tip, TipRow } from './core';
 export { Timeline, type TimelineSpan } from './Timeline';
 export { Donut } from './Donut';
 export { StackedBars } from './StackedBars';
+export { Bars } from './Bars';
 export { HBars, type HBarsRow } from './HBars';
 export { HStack } from './HStack';
 export { Lines, Areas, type LineSeries } from './Lines';

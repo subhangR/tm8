@@ -1,0 +1,148 @@
+/** ONE AGENT. What happened in this session, step by step? */
+import type { TelemetrySession, TelemetrySessionDetail, TelemetrySessionList } from '@tm8/contract';
+import { clockTime, shortDate, useNow } from '../../kit/time';
+import { HBars, num, type Hue } from '../charts';
+import { DataTable, NothingHere, PageHead, Panel, PanelGrid, ViewSwitches, useDoors, type Cell } from '../panels/parts';
+import { ObserveView } from '../charts';
+import { pageOf } from '../page-list';
+import { useLive, type Live, type ObserveReads } from '../reads';
+import { useView } from '../view';
+import { STEPS, count, instant, lasted, missingWords, modelName, resultOf, when } from '../words';
+
+/** How many sessions the list offers. The rest are a click away on Overview's timeline. */
+const OFFERED = 50;
+const nameOf = (s: TelemetrySession): string => s.title ?? 'A session without a name';
+
+function Pick({ list, open }: { list: TelemetrySessionList; open: TelemetrySession }) {
+  const { openSession } = useDoors();
+  const newest = list.items.slice(0, OFFERED);
+  // The one on screen may be older than the newest fifty, or have started before the week began.
+  const offered = newest.some((s) => s.id === open.id) ? newest : [open, ...newest];
+  return (
+    <label className="ob-pick">
+      Session
+      <select className="ls__select" value={open.id} onChange={(e) => openSession(e.target.value)}>
+        {offered.map((s) => <option key={s.id} value={s.id}>{`${nameOf(s)}, ${when(s.startedAt)}`}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function Facts({ session: s }: { session: TelemetrySession }) {
+  const now = useNow();
+  const time = lasted((s.endedAt ? instant(s.endedAt) : now) - instant(s.startedAt));
+  const context = s.contextTokens.value === null ? missingWords(s.contextTokens) : `${num(s.contextTokens.value)}${s.contextWindow.value === null ? ' tokens' : ` of ${num(s.contextWindow.value)}`}`;
+  const facts = [
+    ['Session', nameOf(s)],
+    ['Model', modelName(s.model)],
+    [s.endedAt ? 'Ran' : 'Up for', s.result === 'never_launched' ? 'Never' : `${time}${s.endedAt ? ` on ${shortDate(s.startedAt)}` : ''}`],
+    ['Result', resultOf(s.result).name],
+    ['Context at the end', s.endedAt ? context : 'Read when it ends'],
+  ] as const;
+  return <dl className="ob-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
+
+const SETTING = { model: 'Model', effort: 'Effort', project: 'Project', folder: 'Folder' } as const;
+function Launch({ launch }: { launch: TelemetrySessionDetail['launch'] }) {
+  const wrong = launch?.filter((r) => !r.same).length ?? 0;
+  const words = (setting: string, value: string | null) => (value === null ? 'Not set' : setting === 'model' ? modelName(value) : value);
+  return (
+    <Panel
+      title="Asked for and started with" span={5} source="The settings of the loop, and the record of the start of the session."
+      sub={wrong === 0 ? 'It started with everything the loop asked for.' : `${count(wrong, 'setting')} ${wrong === 1 ? 'is' : 'are'} not what the loop asked for.`}
+      missing={launch === null && 'Only a loop keeps what it asked for apart from what the session got, and no loop started this one.'}
+    >
+      <DataTable
+        label="Asked for and started with" columns={[{ label: 'Setting' }, { label: 'Asked for' }, { label: 'Started with' }, { label: 'Same or not', quiet: true }]}
+        rows={(launch ?? []).map((r) => ({ key: r.setting, cells: [SETTING[r.setting], words(r.setting, r.asked), words(r.setting, r.started), r.same ? { hue: 'green', text: 'Match' } : { hue: 'red', text: 'Wrong' }] }))}
+      />
+    </Panel>
+  );
+}
+
+function Steps({ steps, session }: { steps: TelemetrySessionDetail['steps']; session: TelemetrySession }) {
+  const { openEntity } = useDoors();
+  const said: Partial<Record<TelemetrySessionDetail['steps'][number]['step'], string>> = {
+    started: `As ${modelName(session.model)}${session.teammate?.title ? `, ${session.teammate.title}` : ''}`, ended: resultOf(session.result).name,
+  };
+  const what = (s: TelemetrySessionDetail['steps'][number]): Cell => {
+    const { entity } = s;
+    return entity ? { text: entity.title ?? 'Something without a name', open: () => openEntity(entity.id) } : said[s.step] ?? '';
+  };
+  return (
+    <Panel
+      title="Steps" sub="What tm8 saw this session do. Tests the agent ran by itself are not among them." span={7}
+      source="The session’s start and end, what it made, asked and completed, and its pull requests." none={steps.length === 0 && 'tm8 saw this session do nothing.'}
+    >
+      <DataTable
+        label="Steps" first={15} columns={[{ label: 'Time', figures: true, quiet: true }, { label: 'Step', quiet: true }, { label: 'What happened', quiet: true }]}
+        rows={steps.map((s, i) => ({ key: `${i}`, cells: [clockTime(s.at), STEPS[s.step], what(s)] }))}
+      />
+    </Panel>
+  );
+}
+
+const TOOL_HUES: readonly Hue[] = ['teal', 'blue', 'violet', 'green', 'amber', 'magenta', 'orange', 'slate'];
+function Tools({ tools, live }: { tools: TelemetrySessionDetail['tools']; live: boolean }) {
+  const all = tools ?? [];
+  const rows = all.slice(0, 12).map((t, i) => ({ label: t.name, value: t.calls, hue: TOOL_HUES[Math.min(i, TOOL_HUES.length - 1)]!, text: num(t.calls), exact: count(t.calls, 'call') }));
+  return (
+    <Panel
+      title="What it used" sub={all.length > rows.length ? `Tool calls: the ${rows.length} most used of ${all.length} tools.` : 'Tool calls in this session.'} span={5}
+      source="The session’s transcript, counted when the session ends." none={tools?.length === 0 && 'It called no tool.'}
+      missing={tools === null && (live ? 'tm8 counts the tool calls when a session ends, and this one is still live.' : 'The transcript of this session was gone before tm8 could count it.')}
+    >
+      <HBars label="Tool calls by tool" rows={rows} what="Tool" value="Calls" />
+    </Panel>
+  );
+}
+
+function OneSession({ detail, list }: { detail: Live<TelemetrySessionDetail>; list: TelemetrySessionList | null }) {
+  const { data, failure } = detail;
+  if (!data) {
+    if (!failure) return <p className="ob-loading" role="status">Reading…</p>;
+    return failure.kind === 'failed'
+      ? <NothingHere first="This session could not be read." then={`The server said: ${failure.text}`} action={{ text: 'Try again', open: detail.retry }} />
+      : <NothingHere first="tm8 has no such session, or you may not see it." then="It may be from another Space. Pick one on Overview’s timeline." />;
+  }
+  return (
+    <div className="ob-stack">
+      {list && <Pick list={list} open={data.session} />}
+      <Facts session={data.session} />
+      <PanelGrid>
+        <Steps steps={data.steps} session={data.session} />
+        <Tools tools={data.tools} live={data.session.endedAt === null} />
+        <Launch launch={data.launch} />
+      </PanelGrid>
+    </div>
+  );
+}
+
+function Chosen({ reads, id, list }: { reads: ObserveReads; id: string; list: TelemetrySessionList | null }) {
+  return <OneSession detail={useLive(reads.session, id)} list={list} />;
+}
+
+/** Without a session in the address the newest one is shown. */
+export function AgentPage({ reads, sessionId }: { reads: ObserveReads; sessionId?: string | undefined }) {
+  const { openEntity } = useDoors();
+  const sessions = useLive(reads.sessions, null);
+  const view = useView();
+  const list = sessions.data;
+  const id = sessionId ?? list?.items[0]?.id ?? list?.live[0]?.id;
+  const { title, asks } = pageOf('agent');
+  return (
+    <ObserveView.Provider value={view}>
+      <PageHead title={title} asks={asks}>
+        {id && <button type="button" className="pn-btn" onClick={() => openEntity(id)}>Open the session</button>}
+        {id && <ViewSwitches />}
+      </PageHead>
+      {id
+        ? <Chosen key={id} reads={reads} id={id} list={list} />
+        : list
+          ? <NothingHere first="There is no session to show." then="No agent session started in this Space in the last 7 days." />
+          : sessions.failure
+            ? <NothingHere first="The sessions could not be read." then={`The server said: ${sessions.failure.text}`} action={{ text: 'Try again', open: sessions.retry }} />
+            : <p className="ob-loading" role="status">Reading…</p>}
+    </ObserveView.Provider>
+  );
+}

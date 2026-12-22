@@ -1,0 +1,322 @@
+// @vitest-environment jsdom
+/**
+ * THE PAGES OF OBSERVE ON GIVEN ANSWERS. What is pinned here is what the approved pictures cannot promise: who sees
+ * what, that a number tm8 does not have is said and never drawn as 0, and that what a page says follows from what the
+ * server answered.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { SpaceId } from '@tm8/contract';
+import type { ObservePage } from '../routes/types';
+import { useChartLayout } from './charts/chart.testkit';
+import { ObserveNav } from './ObserveNav';
+import { ObserveScreen } from './ObserveScreen';
+import { layersOf } from './pages/tokens';
+import type { ObserveAccess } from './page-list';
+import type { TelemetryPort } from './port';
+import { observeReads } from './reads';
+import {
+  SPACE, alerts, counts, delivery, known, machine, missing, overview, restarts, security, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort,
+  usage,
+  type Answers,
+} from './telemetry.testkit';
+
+useChartLayout();
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+const ADMIN: ObserveAccess = { spaceAdmin: true, serverAdmin: true };
+const MEMBER: ObserveAccess = { spaceAdmin: false, serverAdmin: false };
+const doors = { onOpen: vi.fn(), onOpenEntity: vi.fn(), onOpenTasks: vi.fn() };
+
+function show(page: ObservePage | null, { answers, access = ADMIN, port, ...rest }: { answers?: Partial<Answers>; access?: ObserveAccess; port?: TelemetryPort; sessionId?: string; phone?: boolean } = {}) {
+  Object.values(doors).forEach((d) => d.mockClear());
+  const reads = observeReads(port ?? telemetryPort(telemetry(answers)), SPACE as SpaceId);
+  return render(<ObserveScreen reads={reads} page={page} access={access} {...doors} {...rest} />);
+}
+const panel = (name: string | RegExp) => screen.findByRole('article', { name });
+const rowsOf = (el: HTMLElement): string[] => [...el.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent).join(' | '));
+
+/* --------------------------------------------------------------- who sees what */
+
+describe('who sees which page', () => {
+  const list = (access: ObserveAccess) => {
+    render(<ObserveNav reads={observeReads(telemetryPort(), SPACE as SpaceId)} access={access} current="overview" onOpen={doors.onOpen} />);
+    return within(screen.getByRole('navigation', { name: 'Pages of Observe' })).getAllByRole('button').map((b) => b.querySelector('.frame-nav__label')!.textContent);
+  };
+
+  it('a member of the Space finds neither Server nor Security in the list', () => {
+    expect(list(MEMBER)).toEqual(['Overview', 'Agents', 'One agent', 'Tokens and cost', 'Delivery', 'Alerts', 'Graph']);
+  });
+  it('an admin of the Space finds Security too, and a server admin Server as well', () => {
+    expect(list({ spaceAdmin: true, serverAdmin: false })).toEqual(['Overview', 'Agents', 'One agent', 'Tokens and cost', 'Delivery', 'Security', 'Alerts', 'Graph']);
+    cleanup();
+    expect(list(ADMIN)).toEqual(['Overview', 'Agents', 'One agent', 'Tokens and cost', 'Server', 'Delivery', 'Security', 'Alerts', 'Graph']);
+  });
+  it('while it is not known yet who is looking, no page is offered that may turn out to be closed', () => {
+    expect(list({ spaceAdmin: null, serverAdmin: null })).not.toContain('Server');
+  });
+
+  it.each([
+    ['server', 'Only server admins can see this page.'], ['security', 'Only admins of this Space can see this page.'],
+  ] as const)('a member who follows a link to %s is told so in words, and nothing is read', async (page, words) => {
+    const port = telemetryPort();
+    const asked = vi.spyOn(port, page);
+    show(page, { access: MEMBER, port });
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(asked).not.toHaveBeenCalled();
+    expect(screen.queryByRole('article')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Overview' }));
+    expect(doors.onOpen).toHaveBeenCalledWith('overview');
+  });
+
+  it('the server is believed when it says no to somebody this page would have let in', async () => {
+    show('server', { access: { spaceAdmin: null, serverAdmin: null }, port: telemetryPort(telemetry(), ['server']) });
+    expect(await screen.findByText('Only server admins can see this page.')).toBeTruthy();
+    expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('nothing on Overview leads a member to a page that is closed to them', async () => {
+    show('overview', { access: MEMBER, answers: { overview: overview({ machine: null, restarts: restarts(false) }) } });
+    await panel('How sessions ended');
+    expect(screen.queryByText(/swap/)).toBeNull();
+    // The number of lost sessions is theirs to know. The machine's page is not theirs to open.
+    expect(screen.getByText('lost in restarts').closest('button')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'See agents' }));
+    expect(doors.onOpen).toHaveBeenLastCalledWith('agents');
+    expect(screen.queryByRole('button', { name: 'See server' })).toBeNull();
+  });
+});
+
+/* ------------------------------------------------------ live, or not recorded */
+
+describe('a number is live, or the panel says what is missing', () => {
+  const everyPage: ObservePage[] = ['overview', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'];
+
+  it.each(everyPage)('%s carries no mark of the prototype and leaves out what nothing records', async (page) => {
+    const { container } = show(page);
+    await waitFor(() => expect(container.querySelectorAll('article').length).toBeGreaterThan(0));
+    expect(container.querySelector('.ob-mark')).toBeNull();
+    for (const gone of ['Sample', 'Where their time goes', 'Behaviour flags', 'Minute by minute', 'Context growth', 'Is tm8 up?', 'Idea to production', 'Security findings', 'Where alerts go', 'What a message looks like']) {
+      expect(container.textContent, gone).not.toContain(gone);
+    }
+  });
+
+  it('says on every page what its numbers cover, because an admin might expect every Space', async () => {
+    show('overview');
+    expect((await screen.findByText(/^This Space only,/)).textContent).toMatch(/^This Space only, .+ to .+\. Read at \d\d:\d\d\.$/);
+    cleanup();
+    show('server');
+    expect(await screen.findByText(/^Every Space on this server,/)).toBeTruthy();
+  });
+
+  it('the day this ships, curves with no reading yet say so, and a curve that began today is a gap and then a line', async () => {
+    const none = server({}, 96);
+    show('server', { answers: { server: { ...none, machine: machine({ swapUsedBytes: missing(), waitingPercent: missing() }) } } });
+    for (const name of ['CPU, memory and swap', 'How fast tm8 answers', 'Errors by type']) {
+      const p = await panel(name);
+      expect(within(p).getByText('Not recorded.')).toBeTruthy();
+      expect(p.querySelector('.ob-svg')).toBeNull();
+    }
+    const now = await panel(/^The server at/);
+    expect(rowsOf(now)).toEqual(['Load | 8.9 | load on 8 cores', 'Memory | 52% | 16.3 of 31.3 GB', 'Swap | Not recorded | swap', 'Work waiting | Not recorded | waiting for a core']);
+    cleanup();
+    show('server', { answers: { server: server({}, 88) } });
+    const curves = await panel('CPU, memory and swap');
+    expect(within(curves).getAllByText('Not recorded').length).toBeGreaterThan(0);
+    expect(curves.querySelectorAll('.ob-line')).toHaveLength(3);
+  });
+
+  it('a cost nobody reported is said, and never a zero', async () => {
+    show('tokens', { answers: { usage: usage({ chat: { ...usage().chat!, costUsd: missing('not_reported') } }) } });
+    const team = await panel('Cost by teammate');
+    expect(rowsOf(team).find((r) => r.startsWith('Second-opinion reviewer'))).toBe('Second-opinion reviewer | Not reported | 55M');
+    expect(screen.getByText('Not reported', { selector: '.ob-tile__big' })).toBeTruthy();
+    const answers = await panel('Cost of each answer in the dearest chat');
+    expect(rowsOf(answers).at(-1)).toMatch(/^6 \| .+ \| Failed$/);
+  });
+
+  it('a day from before tm8 kept totals is not a day without tokens', async () => {
+    const base = usage();
+    const byModel = base.byModel.map((m) => ({ ...m, tokens: series(m.tokens.values.map((v, i) => (i < 5 ? null : v))) }));
+    show('tokens', { answers: { usage: usage({ byModel }) } });
+    const perDay = await panel('Tokens per day by model');
+    expect(rowsOf(perDay)[0]).toMatch(/Not recorded \| Not recorded/);
+    expect(rowsOf(perDay)[6]).not.toContain('Not recorded');
+  });
+
+  it('what a session used, and what it was asked for, are missing for a reason', async () => {
+    show('agent', { answers: { session: sessionDetail({ tools: null, launch: null, session: session({ endedAt: null, result: 'live', contextTokens: missing() }) }) }, sessionId: 'someone' });
+    expect((await panel('What it used')).textContent).toContain('Not recorded. tm8 counts the tool calls when a session ends, and this one is still live.');
+    expect((await panel('Asked for and started with')).textContent).toContain('Not recorded. Only a loop keeps what it asked for');
+    expect(screen.getByText('Read when it ends')).toBeTruthy();
+  });
+});
+
+/* ------------------------------------------------------------- nothing there */
+
+describe('a Space where nothing happened yet', () => {
+  it('says so in each panel instead of drawing an empty chart', async () => {
+    const { container } = show('overview', {
+      answers: {
+        overview: overview({ sessions: { started: 0, results: counts(), byDay: [] }, restarts: [], tasks: { working: 0, withLiveAgent: 0 }, loops: { on: 0, neverRan: 0, failing: 0 }, dearestChat: null, machine: machine({ load: known(0.4), swapUsedBytes: known(0) }) }),
+        sessions: sessionList([]),
+      },
+    });
+    expect(await screen.findByText('Nothing needs a look.')).toBeTruthy();
+    expect((await panel(/^Every agent since/)).textContent).toContain('No agent session started in the last 7 days.');
+    expect((await panel('Tasks marked working')).textContent).toContain('No task is marked working.');
+    expect(container.querySelector('article .ob-svg')).toBeNull();
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  it('every other page does too', async () => {
+    const nothing: Partial<Answers> = {
+      sessions: sessionList([]), delivery: delivery({ pullRequests: [], loops: [], doneTasks: { total: 0, allTicked: 0, someOpen: 0, noCriteria: 0 }, leadTime: { ...delivery().leadTime, pullRequests: 0, buildHours: missing(), openHours: missing() } }),
+      usage: usage({ byModel: [], byTeammate: [], loops: [], chat: null, limitsSeen: 0, loginsFailed: 0 }), security: security({ stops: [], refusals: [], approvals: [], connectorCalls: { days: [], succeeded: series([]), failed: series([]), refused: series([]) } }),
+    };
+    for (const page of ['agents', 'tokens', 'delivery', 'security'] as const) {
+      const { container } = show(page, { answers: nothing });
+      await waitFor(() => expect(container.querySelectorAll('.ob-none').length).toBeGreaterThan(2));
+      expect(container.innerHTML, page).not.toMatch(/NaN|Infinity|undefined/);
+      cleanup();
+    }
+    show('agent', { answers: nothing });
+    expect(await screen.findByText('There is no session to show.')).toBeTruthy();
+  });
+});
+
+/* ------------------------------------------------------------ what is said */
+
+describe('what the pages say follows from the answers', () => {
+  it('Overview: every bar is a session, the red lines light what they ended, and each leads to the thing itself', async () => {
+    const items = sessions();
+    const { container } = show('overview');
+    const fleet = await panel(/^Every agent since/);
+    await waitFor(() => expect(fleet.querySelectorAll('.ob-span')).toHaveLength(items.length));
+    expect([...fleet.querySelectorAll('.ob-restart text')].map((t) => t.textContent)).toEqual(['2', '9', '3', '1', '1', '6', '2', '2', '3', '4']);
+    const chart = within(fleet).getByRole('group');
+    fireEvent.keyDown(chart, { key: 'ArrowRight' });
+    // The restart is being read: the two sessions it ended keep their colour, the others step back.
+    expect(fleet.querySelectorAll('.ob-span:not(.is-dim)')).toHaveLength(2);
+    fireEvent.keyDown(chart, { key: 'ArrowDown' });
+    fireEvent.keyDown(chart, { key: 'Enter' });
+    expect(doors.onOpen).toHaveBeenCalledWith('agent', expect.any(String));
+    fireEvent.click(screen.getByRole('button', { name: 'See tasks' }));
+    expect(doors.onOpenTasks).toHaveBeenCalled();
+    expect(container.textContent).toContain('10 server restarts ended 33 agent sessions in the last 7 days.');
+  });
+
+  it('says how many sessions are not drawn when there are more than it was given', async () => {
+    show('overview', { answers: { sessions: { ...sessionList(), started: 812 } } });
+    expect((await panel(/^Every agent since/)).textContent).toContain('The newest 100 of 812 sessions.');
+  });
+
+  it('Agents: two sizes of a model are one model, and an unknown state reads No signal', async () => {
+    show('agents');
+    const flow = await panel('Model to result');
+    expect(rowsOf(flow).filter((r) => r.startsWith('Opus 5.5 |'))).toHaveLength(1);
+    const live = await panel('Live now');
+    expect(within(live).getAllByText('No signal')).toHaveLength(2);
+    fireEvent.click(within(live).getAllByRole('button')[0]!);
+    expect(doors.onOpen).toHaveBeenCalledWith('agent', expect.any(String));
+  });
+
+  it('One agent: shows the newest without an address, lets you pick another, and names what was wrong with the start', async () => {
+    const list = sessionList();
+    show('agent', { answers: { sessions: list } });
+    const pick = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Session' });
+    expect(pick.value).toBe(list.items[0]!.id);
+    fireEvent.change(pick, { target: { value: list.items[3]!.id } });
+    expect(doors.onOpen).toHaveBeenCalledWith('agent', list.items[3]!.id);
+    const launch = await panel('Asked for and started with');
+    expect(launch.textContent).toContain('3 settings are not what the loop asked for.');
+    expect(rowsOf(launch)).toContain('Effort | max | Not set | Wrong');
+    fireEvent.click(within(await panel('Steps')).getByRole('button', { name: 'Say who may call what' }));
+    expect(doors.onOpenEntity).toHaveBeenCalled();
+  });
+
+  it('Server: a restart says why it happened and what it cost, over every Space', async () => {
+    show('server');
+    const cost = await panel('Sessions ended by each restart');
+    await within(cost).findByText(/10 restarts in the last 7 days, 33 sessions in every Space together\./);
+    expect(rowsOf(cost).at(-1)).toMatch(/\| 4 sessions ended \| It ended by itself, away 83 s$/);
+    const jobs = await panel('Background jobs');
+    expect(rowsOf(jobs)[0]).toMatch(/^Pull request watcher \|.*Failed last time$/);
+    expect(rowsOf(jobs)).toHaveLength(8);
+    fireEvent.click(within(jobs).getByRole('button', { name: 'Show all 11' }));
+    expect(rowsOf(jobs)).toHaveLength(11);
+  });
+
+  it('Alerts: open, quiet, and the two that nothing can answer yet, each with its reason', async () => {
+    show('alerts');
+    const rows = rowsOf(await panel('Twelve alerts'));
+    expect(rows).toHaveLength(12);
+    expect(rows[0]).toMatch(/^A restart ended running agents \| Server \| 10 times, 33 sessions\. Last on .+ \| Quiet$/);
+    expect(rows[3]).toMatch(/\| 408 tasks\..*\| Open$/);
+    expect(rows[10]).toContain('Agents do not say what they are doing yet | Not recorded');
+    cleanup();
+    show('alerts', { access: MEMBER, answers: { alerts: alerts({}, false) } });
+    expect(rowsOf(await panel('Twelve alerts'))[1]).toContain('It is about the machine, not about this Space | Server admins only');
+  });
+
+  it('Security: two codes that mean one thing are one row', async () => {
+    show('security', { answers: { security: security({ refusals: [{ reason: 'root_not_member', calls: 2 }, { reason: 'root_left_chain_space', calls: 1 }, { reason: 'brand_new', calls: 1 }] }) } });
+    expect(rowsOf(await panel('Why calls were refused'))).toEqual(['The person behind it left the Space | 3 calls refused', 'Brand new | 1 call refused']);
+  });
+});
+
+describe('tokens of two ways of counting', () => {
+  const use = (model: string, counting: 'claude' | 'codex', ...tokens: (number | null)[]) => ({ model, counting, tokens: series(tokens) });
+
+  it('are never added up, not even for one model or for the small ones together', () => {
+    expect(layersOf([use('grok-4.6', 'claude', 4, 4), use('grok-4.6', 'codex', 1, 1), use('claude-opus-5-5', 'claude', 7, null), use('claude-opus-5-5[1m]', 'claude', 3, null)])).toEqual([
+      { name: 'Opus 5.5', values: [10, null] }, { name: 'Grok 4.6, counted by Claude', values: [4, 4] }, { name: 'Grok 4.6, counted by Codex', values: [1, 1] },
+    ]);
+    const many = Array.from({ length: 12 }, (_, i) => use(`model-${i}`, i % 2 ? 'codex' : 'claude', 100 - i));
+    const layers = layersOf(many);
+    expect(layers).toHaveLength(8);
+    expect(layers.slice(6)).toEqual([{ name: 'Other models, counted by Claude', values: [94 + 92 + 90] }, { name: 'Other models, counted by Codex', values: [93 + 91 + 89] }]);
+  });
+});
+
+/* ---------------------------------------------------------------- the switches */
+
+describe('the head of a page', () => {
+  it('Numbers opens the table behind every chart, and Sources says where each panel reads', async () => {
+    show('delivery');
+    const proof = await panel('Done tasks with proof');
+    expect(proof.querySelector('.ob-numbers')!.className).toContain('ob-sr');
+    fireEvent.click(screen.getByRole('button', { name: 'Numbers' }));
+    expect(proof.querySelector('.ob-numbers')!.className).not.toContain('ob-sr');
+    expect(proof.textContent).not.toContain('Comes from:');
+    fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
+    expect(proof.textContent).toContain('Comes from:');
+    fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Numbers' }));
+  });
+
+  it('a read that fails says what the server said and can be tried again', async () => {
+    const port = telemetryPort();
+    const asked = vi.spyOn(port, 'delivery').mockRejectedValueOnce(new Error('the node did not answer'));
+    show('delivery', { port });
+    expect(await screen.findByText('The server said: the node did not answer')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await panel('Loops');
+    expect(asked).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('on a phone', () => {
+  it('the mode opens on its list of pages, with the question each one answers and what is wrong there', async () => {
+    show(null, { phone: true });
+    const list = screen.getByRole('navigation', { name: 'Pages of Observe' });
+    await within(list).findByText('408 tasks, no agent');
+    fireEvent.click(within(list).getByRole('button', { name: /^Tokens and cost/ }));
+    expect(doors.onOpen).toHaveBeenCalledWith('tokens');
+    expect(within(list).getByRole('button', { name: /^Graph/ }).textContent).toContain('How is all the work connected?');
+  });
+  it('a desktop opens the mode on Overview', async () => {
+    show(null);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeTruthy();
+  });
+});

@@ -638,6 +638,8 @@ export interface Seam {
   mcpTokens?: () => import("../settings-mcp-tokens/port").McpTokensPort;
   /** 466: the viewer's saved website logins in one space. Optional: fixtures have none. */
   savedLogins?: (spaceId: string) => import("../saved-logins/port").SavedLoginsPort;
+  /** What Observe's pages read (`observability/port.ts`). Absent: a seam with no server behind it. */
+  telemetry?: import("../observability/port").TelemetryPort;
   // -- lifecycle -------------------------------------------------------------
   /** Subscribe the space's event stream and start the liveness cadence. Idempotent. */
   openSpace(spaceId: SpaceId): Promise<void>;

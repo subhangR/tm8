@@ -56,6 +56,7 @@
 .ob-svg .ob-l.is-strong { fill: var(--pn-ink); font-weight: 600; }
 .ob-svg .ob-l.is-quiet { fill: var(--pn-ink-3); }
 .ob-svg .ob-v { font-size: var(--pn-fs-label); fill: var(--pn-ink); font-weight: 600; }
+.ob-svg .ob-v.ob-ink { fill: var(--ob-h); }
 .ob-svg .ob-on { font-size: var(--pn-fs-label); fill: var(--ob-on); font-weight: 600; pointer-events: none; }
 .ob-svg .ob-big { font-size: var(--pn-fs-h1); fill: var(--pn-ink); font-weight: 700; letter-spacing: var(--pn-track-tight); }
 /* On the hatch, words stand on a little of the card so the lines do not run through them. */
@@ -76,6 +77,7 @@
 .cv2-root[data-theme='dark'] .ob-band-flow { fill-opacity: 0.44; }
 .ob-band-flow.is-on, .cv2-root[data-theme='dark'] .ob-band-flow.is-on { fill-opacity: 0.8; }
 .ob-svg .ob-band-flow.is-dim, .cv2-root[data-theme='dark'] .ob-band-flow.is-dim { fill-opacity: 0.1; opacity: 1; }
+.ob-cross { fill: none; stroke: var(--ob-h); stroke-width: 2; stroke-linecap: round; }
 .ob-dot { fill: var(--ob-h); stroke: var(--ob-bg); stroke-width: 2; }
 
 /* ---- scaffolding ---- */

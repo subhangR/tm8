@@ -1,0 +1,165 @@
+/* OBSERVE PAGES AND PANELS (prefix ob-). A page is a column that knows its own width: everything below answers to that
+   width and not to the window, so it is right beside the rail and the list, on a laptop and on a phone. */
+
+.ob-page { flex: 1; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; background: var(--pn-x-page-bg); color: var(--pn-ink); }
+.ob-page__in { container: ob / inline-size; max-width: 1320px; margin: 0 auto; padding: var(--pn-space-6) var(--pn-space-8) var(--pn-space-10); }
+.ob-stack { display: grid; gap: var(--pn-space-4); min-width: 0; }
+.ob-grid12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--pn-space-4); }
+
+/* ---- the head of a page ---- */
+.ob-head { margin-bottom: var(--pn-space-5); }
+.ob-head__row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pn-space-1) var(--pn-space-3); }
+.ob-head__title { margin: 0; font-size: var(--pn-fs-h2); font-weight: 600; line-height: var(--pn-lh-tight); letter-spacing: var(--pn-track-tight); color: var(--pn-ink); }
+.ob-head__row .kit-trouble { font-size: var(--pn-fs-sm); font-weight: 600; }
+.ob-head__actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pn-space-2); margin-left: auto; }
+.ob-head__asks { margin: var(--pn-space-1) 0 0; font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink-2); }
+.ob-head__covers { margin: var(--pn-space-1) 0 0; font-size: var(--pn-fs-label); line-height: var(--pn-lh-snug); color: var(--pn-ink-3); }
+
+/* The shared button has no look for a switch that is on, and no ring of its own. */
+.ob-page .pn-btn[aria-pressed='true'] { background: var(--pn-active); color: var(--pn-ink); border-color: var(--pn-ink-3); }
+.ob-page .pn-btn:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+
+/* ---- panel ---- */
+.ob-panel {
+  grid-column: span 12; min-width: 0; display: flex; flex-direction: column;
+  padding: var(--pn-space-5); background: var(--pn-card); border: 1px solid var(--pn-line); border-radius: var(--pn-r-md);
+}
+.ob-panel--3 { grid-column: span 3; }
+.ob-panel--4 { grid-column: span 4; }
+.ob-panel--5 { grid-column: span 5; }
+.ob-panel--6 { grid-column: span 6; }
+.ob-panel--7 { grid-column: span 7; }
+.ob-panel__head { margin-bottom: var(--pn-space-4); }
+.ob-panel__title { margin: 0; font-size: var(--pn-fs-title); font-weight: 600; line-height: var(--pn-lh-snug); letter-spacing: var(--pn-track-tight); color: var(--pn-ink); text-wrap: balance; }
+.ob-panel__sub { margin: 2px 0 0; max-width: 68ch; font-size: var(--pn-fs-sm); line-height: 1.45; color: var(--pn-ink-3); text-wrap: pretty; }
+.ob-note { margin: var(--pn-space-3) 0 0; max-width: 72ch; font-size: var(--pn-fs-sm); line-height: 1.5; color: var(--pn-ink-2); text-wrap: pretty; }
+.ob-panel__numbers { position: relative; }
+.ob-panel__foot { margin-top: auto; padding-top: var(--pn-space-3); display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pn-space-2) var(--pn-space-4); }
+.ob-panel__source { flex: 1 1 34ch; margin: 0; font-size: var(--pn-fs-label); line-height: 1.45; color: var(--pn-ink-3); overflow-wrap: anywhere; }
+.ob-panel__source b { font-weight: 600; color: var(--pn-ink-2); }
+
+/* No numbers, and why. Dashed, as a chart draws a value it does not have. */
+.ob-absent { margin: 0; max-width: 72ch; padding: var(--pn-space-3) var(--pn-space-4); border: 1px dashed var(--ob-axis); border-radius: var(--pn-r-sm); font-size: var(--pn-fs-sm); line-height: 1.5; color: var(--pn-ink-2); text-wrap: pretty; }
+.ob-absent strong { font-weight: 600; color: var(--pn-ink); }
+/* Nothing to show, and that is the answer. */
+.ob-none { margin: 0; max-width: 72ch; font-size: var(--pn-fs-sm); line-height: 1.5; color: var(--pn-ink-2); }
+
+/* ---- a page that could not be read, and one this person may not see ---- */
+.ob-refused { max-width: 60ch; padding: var(--pn-space-5); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--pn-card); }
+.ob-refused p { margin: 0 0 var(--pn-space-2); font-size: var(--pn-fs-body); line-height: 1.5; color: var(--pn-ink-2); text-wrap: pretty; }
+.ob-refused p:first-child { font-weight: 600; color: var(--pn-ink); }
+.ob-refused .pn-btn { margin-top: var(--pn-space-2); }
+/* A later read failed: the numbers below are the ones before it. */
+.ob-stale { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pn-space-2) var(--pn-space-3); margin: 0; padding: var(--pn-space-2) var(--pn-space-4); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); font-size: var(--pn-fs-sm); color: var(--pn-ink-2); }
+.ob-loading { margin: 0; font-size: var(--pn-fs-sm); color: var(--pn-ink-3); }
+
+/* ---- a coloured word in a table ---- */
+.ob-chip { display: inline-block; padding: 1px var(--pn-space-2); border-radius: var(--pn-r-xs); font-size: var(--pn-fs-label); font-weight: 600; line-height: 1.5; white-space: nowrap; color: var(--ob-on); background: var(--ob-h); }
+/* Words that open the thing they name. */
+.ob-door { appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--pn-ink); text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; cursor: pointer; overflow-wrap: anywhere; }
+.ob-door:hover { text-decoration-color: currentColor; }
+.ob-door:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: 2px; }
+
+/* ---- tables of words ---- */
+.ob-table-wrap { container: obt / inline-size; min-width: 0; }
+.ob-table { width: 100%; border-collapse: collapse; font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink); }
+.ob-table th { padding: 0 var(--pn-space-3) var(--pn-space-2) 0; text-align: left; font-size: var(--pn-fs-label); font-weight: 600; color: var(--pn-ink-3); border-bottom: 1px solid var(--pn-line-2); white-space: nowrap; }
+.ob-table td { padding: var(--pn-space-2) var(--pn-space-3) var(--pn-space-2) 0; vertical-align: top; border-bottom: 1px solid var(--ob-grid); overflow-wrap: anywhere; }
+.ob-table tbody tr:last-child td { border-bottom: 0; }
+.ob-table th:last-child, .ob-table td:last-child { padding-right: 0; }
+.ob-table .is-fig { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ob-table .is-right { text-align: right; }
+.ob-table .is-strong { font-weight: 600; }
+.ob-table .is-chip { white-space: nowrap; }
+.ob-table thead.ob-sr + tbody tr:first-child td { padding-top: 0; }
+.ob-more { margin-top: var(--pn-space-3); }
+@container obt (max-width: 380px) {
+  .ob-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+  .ob-table, .ob-table tbody, .ob-table tr, .ob-table td { display: block; }
+  .ob-table tr { padding: var(--pn-space-3) 0; border-bottom: 1px solid var(--ob-grid); }
+  .ob-table tr:first-child { padding-top: 0; }
+  .ob-table tr:last-child { padding-bottom: 0; border-bottom: 0; }
+  .ob-table td, .ob-table td.is-right, .ob-table td.is-fig { padding: 1px 0; border: 0; text-align: left; white-space: normal; }
+  .ob-table td:first-child { font-weight: 600; padding-bottom: 2px; }
+  .ob-table td[data-label]::before { content: attr(data-label) ': '; color: var(--pn-ink-3); }
+  .ob-table td.is-chip { padding-top: var(--pn-space-1); }
+}
+
+/* ---- filled tiles ---- */
+.ob-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--pn-space-3); }
+.ob-tiles[data-count='5'] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ob-tiles[data-count='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ob-tiles > li { display: flex; min-width: 0; }
+.ob-tile {
+  appearance: none; flex: 1; min-width: 0; min-height: 120px; margin: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; text-align: left;
+  padding: var(--pn-space-4); border: 0; border-radius: var(--pn-r-md); font: inherit; color: var(--ob-t-on); background: var(--ob-t);
+}
+.ob-tile__big { font-size: var(--pn-fs-h1); font-weight: 700; line-height: var(--pn-lh-tight); letter-spacing: var(--pn-track-tight); font-variant-numeric: tabular-nums; }
+.ob-tile__big.is-words { font-size: var(--pn-fs-h3); line-height: 1.8; }
+.ob-tile__label { font-size: var(--pn-fs-title); font-weight: 600; line-height: var(--pn-lh-snug); }
+.ob-tile__sub { margin-top: auto; padding-top: var(--pn-space-2); font-size: var(--pn-fs-sm); line-height: 1.35; overflow-wrap: anywhere; text-wrap: pretty; }
+button.ob-tile { cursor: pointer; }
+button.ob-tile:focus-visible { outline: 2px solid var(--pn-ink); outline-offset: 2px; }
+button.ob-tile:hover { background: color-mix(in srgb, var(--ob-t) 88%, var(--pn-x-tile-ink-on-amber)); }
+button.ob-tile:active { background: color-mix(in srgb, var(--ob-t) 78%, var(--pn-x-tile-ink-on-amber)); }
+
+/* ---- what needs a look ---- */
+.ob-needs { list-style: none; margin: 0; padding: 0; background: var(--pn-card); border: 1px solid var(--pn-line); border-radius: var(--pn-r-md); }
+.ob-needs li { display: flex; align-items: center; gap: var(--pn-space-3); padding: var(--pn-space-3) var(--pn-space-4); border-bottom: 1px solid var(--ob-grid); }
+.ob-needs li:last-child { border-bottom: 0; }
+.ob-needs__mark { flex: none; width: var(--pn-space-3); height: var(--pn-space-3); border-radius: calc(var(--pn-r-xs) / 2); background: var(--ob-h); }
+.ob-needs__text { flex: 1; min-width: 0; margin: 0; font-size: var(--pn-fs-body); line-height: var(--pn-lh-snug); color: var(--pn-ink-2); text-wrap: pretty; }
+.ob-needs__text strong { font-weight: 600; color: var(--pn-ink); }
+
+/* ---- one session's facts ---- */
+.ob-facts { margin: 0; display: flex; flex-wrap: wrap; gap: var(--pn-space-3) var(--pn-space-8); padding: var(--pn-space-4) var(--pn-space-5); border-radius: var(--pn-r-md); color: var(--pn-x-tile-ink); background: var(--pn-x-tile-teal); }
+.ob-facts > div { min-width: 0; }
+.ob-facts dt { font-size: var(--pn-fs-label); line-height: var(--pn-lh-snug); }
+.ob-facts dd { margin: 1px 0 0; font-size: var(--pn-fs-title); font-weight: 600; line-height: var(--pn-lh-snug); overflow-wrap: anywhere; }
+/* Which session: a list of the newest ones. */
+.ob-pick { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pn-space-2) var(--pn-space-3); font-size: var(--pn-fs-sm); color: var(--pn-ink-2); }
+.ob-pick .ls__select { flex: 0 1 420px; width: auto; min-width: 0; margin: 0; font-size: var(--pn-fs-sm); }
+
+/* ---- gauges ---- */
+.ob-gauges { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--pn-space-5) var(--pn-space-4); }
+
+/* ---- the list of pages, as a phone starts from it ---- */
+.ob-pages { list-style: none; margin: 0 0 var(--pn-space-5); padding: 0; }
+.ob-pages__part { margin: 0 0 var(--pn-space-1); font-size: var(--pn-fs-label); font-weight: 600; color: var(--pn-ink-2); }
+.ob-pages li { border-bottom: 1px solid var(--pn-line); }
+.ob-pages button { appearance: none; width: 100%; min-height: 60px; margin: 0; padding: var(--pn-space-3) 0; border: 0; background: none; font: inherit; text-align: left; color: var(--pn-ink); cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px var(--pn-space-3); }
+.ob-pages button:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs); }
+.ob-pages__name { font-size: var(--pn-fs-title); font-weight: 500; }
+.ob-pages__asks { grid-column: 1 / -1; font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink-3); text-wrap: pretty; }
+
+/* ---- a medium column: a laptop, with the rail and the list beside it ---- */
+@container ob (max-width: 939px) {
+  .ob-panel--3, .ob-panel--5, .ob-panel--7 { grid-column: span 12; }
+  .ob-panel--4, .ob-panel--md6 { grid-column: span 6; }
+  .ob-tiles, .ob-tiles[data-count='5'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ob-tiles[data-count='4'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---- a narrow column: one panel to a row ---- */
+@container ob (max-width: 599px) {
+  .ob-grid12, .ob-stack { gap: var(--pn-space-3); }
+  .ob-panel, .ob-panel--4, .ob-panel--6, .ob-panel--md6 { grid-column: span 12; }
+  .ob-panel { padding: var(--pn-space-4); }
+  .ob-facts { gap: var(--pn-space-3) var(--pn-space-6); padding: var(--pn-space-4); }
+}
+
+/* ---- a phone ---- */
+@container ob (max-width: 479px) {
+  .ob-head__actions { width: 100%; margin: var(--pn-space-2) 0; }
+  .ob-head__actions .pn-btn { flex: 1; }
+  .ob-tiles, .ob-tiles[data-count] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pn-space-2); }
+  /* An odd one out takes the row, so no hole is left in the wall. */
+  .ob-tiles > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .ob-tile { min-height: 112px; padding: var(--pn-space-3); }
+  .ob-needs li { flex-wrap: wrap; }
+  .ob-needs__text { flex-basis: calc(100% - var(--pn-space-6)); }
+  .ob-needs .pn-btn { margin-left: var(--pn-space-6); }
+}
+.cv2-root[data-shell='mobile'] .ob-page__in { padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-8); }
+.cv2-root[data-shell='mobile'] .ob-door { min-block-size: var(--mobile-touch-min); }
+.cv2-root[data-shell='mobile'] .ob-pick .ls__select { flex-basis: 100%; min-block-size: var(--mobile-touch-min); font-size: var(--pn-fs-title); }
