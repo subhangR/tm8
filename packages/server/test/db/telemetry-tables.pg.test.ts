@@ -1,13 +1,13 @@
 /**
  * 467 and 468: the telemetry tables, their doors, and the people who try to get past them.
  *
- * Two rules are on trial. A member reads the numbers of their own Space and of no other. What is about the machine is
- * for server admins. Every refusal stands beside the read that is allowed, so a table nobody can read passes neither.
+ * Two rules are on trial. A member reads the numbers of their own Space and of no other. What is about the machine nobody
+ * reads from its table: 469 answers for it, and telemetry-reads.pg.test.ts tries that door.
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import type { DbClaims, Querier } from '../../src/db/types.js';
+import type { DbClaims } from '../../src/db/types.js';
 import { NODE, TelemetryWorld, claudeUsage, type Person, type SpaceName } from './telemetry-world.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
@@ -17,7 +17,19 @@ const TABLES = [...MACHINE, 'telemetry_usage'] as const;
 const BARS = 17;
 
 let world: TelemetryWorld;
-beforeAll(async () => { world = await TelemetryWorld.create('telemetry_tables'); });
+beforeAll(async () => {
+  world = await TelemetryWorld.create('telemetry_tables');
+  // A day of use in each Space, and one start of the server.
+  await world.raw(async (c) => {
+    for (const space of ['A', 'B'] as const) {
+      await c.query(
+        `insert into public.telemetry_usage(space_id, day, source_kind, source_id, model, counting, input_tokens, cache_read_tokens,
+           cache_write_tokens, output_tokens, recorded_at)
+         values ($1, '2026-12-01', 'chat', $2, 'claude-opus-5-5', 'claude', 1, 2, 3, 4, '2026-12-01T00:00:00Z')`, [world.spaces[space], randomUUID()]);
+    }
+  });
+  await start(minute('2026-12-01T00:00:00Z'), { node: 'seeded' });
+});
 afterAll(async () => { await world?.destroy(); });
 
 const minute = (at: string) => new Date(at);
@@ -32,31 +44,13 @@ const sample = (id: number, at: Date, over: Record<string, unknown> = {}) =>
 const startRow = async (id: number) => (await world.scratch.query<{
   reason: string; away_since: Date | null; ended_sessions: string[]; stopped_at: Date | null; jobs: Record<string, unknown>;
 }>('select * from public.telemetry_starts where id = $1', [id]))[0]!;
-const count = async (table: string, who: Person, space?: SpaceName, over: Partial<DbClaims> = {}) =>
-  Number((await world.as(who, space, (q: Querier) => q.query<{ n: string }>(`select count(*) n from public.${table}`), over))[0]!.n);
 
 describe('who may read', () => {
-  beforeAll(async () => {
-    const id = await start(minute('2026-12-01T00:00:00Z'), { node: 'reader' });
-    await sample(id, minute('2026-12-01T00:00:15Z'));
-    await world.worker((q) => q.rpc('record_telemetry', [id, null, JSON.stringify([{
-      at: '2026-12-01T00:00:00Z', answered: 5, refused: 0, timed_out: 0, database_failed: 0, other_failed: 0, took: took(5) }]), null]));
-    await world.raw(async (c) => {
-      for (const space of ['A', 'B'] as const) {
-        await c.query(
-          `insert into public.telemetry_usage(space_id, day, source_kind, source_id, model, counting, input_tokens, cache_read_tokens,
-             cache_write_tokens, output_tokens, recorded_at)
-           values ($1, '2026-12-01', 'chat', $2, 'claude-opus-5-5', 'claude', 1, 2, 3, 4, '2026-12-01T00:00:00Z')`, [world.spaces[space], randomUUID()]);
-      }
-    });
-  });
-
-  it.each(MACHINE)('%s: a server admin, and nobody else', async (table) => {
-    expect(await count(table, 'ada'), 'a server admin').toBeGreaterThan(0);
-    for (const who of ['olu', 'mia', 'bo', 'sam'] as const) expect(await count(table, who), who).toBe(0);
-    // A session in a Space holds no server power, not even an admin's (K6). It reads through the doors of 469.
-    expect(await count(table, 'ada', 'A'), "an admin's session in a Space").toBe(0);
-    expect(await count(table, 'mia', undefined, { identityId: undefined }), 'nobody signed in').toBe(0);
+  // The one way in is the server read of 469, which asks for a server admin first.
+  it.each(MACHINE)('%s: nobody reads it directly, not even a server admin', async (table) => {
+    for (const [who, space] of [['ada'], ['ada', 'A'], ['olu'], ['mia', 'A'], ['sam']] as [Person, SpaceName?][]) {
+      await expect(world.as(who, space, (q) => q.query(`select 1 from public.${table}`)), `${who} ${space ?? ''}`).rejects.toMatchObject({ code: 'forbidden' });
+    }
   });
 
   it('telemetry_usage: a member reads their own Space, whatever they ask for', async () => {

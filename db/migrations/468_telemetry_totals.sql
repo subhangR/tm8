@@ -232,4 +232,5 @@ $$;
 revoke all on function public.fold_telemetry() from public;
 grant execute on function public.fold_telemetry() to tm8_app;
 
+analyze public.telemetry_usage;
 reset role;

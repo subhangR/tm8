@@ -37,13 +37,13 @@ const STOP_BOUND_MS = 2_000;
 export function createTelemetry(options: {
   readonly databaseUrl: string;
   readonly dataDir: string;
-} & Pick<TelemetryRecorderOptions, 'nodeId' | 'queues' | 'jobs'>): Telemetry {
+} & Pick<TelemetryRecorderOptions, 'claims' | 'nodeId' | 'queues' | 'jobs'>): Telemetry {
   // ONE connection, and its own: a sample never stands in the queue a request waits in, and is still taken when that
   // queue is full. The first totals go through all the history there is, hence the longer limit.
   const db = createDb(options.databaseUrl, { max: 1, statementTimeoutMillis: 60_000, idleTimeoutMillis: 60_000 });
   const requests = new RequestTotals();
   const recorder = new TelemetryRecorder({
-    db, requests, nodeId: options.nodeId, queues: options.queues, jobs: options.jobs,
+    db, requests, claims: options.claims, nodeId: options.nodeId, queues: options.queues, jobs: options.jobs,
     machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir: options.dataDir }) }),
   });
   return {
