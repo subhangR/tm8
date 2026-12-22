@@ -50,7 +50,7 @@ function Refusals({ data }: { data: TelemetrySecurity }) {
     label, value: n, hue: REASON_HUES[Math.min(i, REASON_HUES.length - 1)]!, text: num(n), exact: `${count(n, 'call')} refused`,
   }));
   return (
-    <Panel title="Why calls were refused" sub={`Connector calls tm8 said no to ${since(data.period)}.`} span={5} source="tm8’s record of every connector call, and its reason for each refusal." none={rows.length === 0 && `No connector call was refused ${since(data.period)}.`}>
+    <Panel title="Why calls were refused" sub={`Connector calls tm8 refused ${since(data.period)}.`} span={5} source="tm8’s record of every connector call, and its reason for each refusal." none={rows.length === 0 && `No connector call was refused ${since(data.period)}.`}>
       <HBars label="Why connector calls were refused" rows={rows} what="Reason" value="Calls refused" />
     </Panel>
   );
