@@ -24,7 +24,7 @@ beforeEach(() => {
     if (op !== 'crafts.approvals.record') return entity;
     const { approval, decision, pages, note } = request.body!;
     return { patches: [], entity: { ...entity, state: { ...entity.state, product: {
-      ...product, approvals: [{ id: 'a', approval, decision, pages, note: note ?? null, by: { id: 'm', displayName: 'Olive' }, at: '2026-12-22T10:00:00.000Z' }] } } } };
+      ...product, approvals: [{ id: 'a', approval, decision, pages, moved: [], note: note ?? null, by: { id: 'm', displayName: 'Olive' }, at: '2026-12-22T10:00:00.000Z' }] } } } };
   });
 });
 
@@ -39,9 +39,12 @@ async function run(argv: string[], format: 'json' | 'human' = 'human') {
 }
 const sent = () => invoke.mock.calls.filter(([, op]) => op === 'crafts.approvals.record').map(([, , request]) => request);
 
+/** The pages as a person names them: which page, at which version. */
+const SEEN = `${BRIEF}@3,${PROTOTYPE}@5`;
+
 describe('tm8 craft approve | ask-changes', () => {
   it('sends the versions the person named, for the pages the craft has', async () => {
-    const { code, stdout } = await run(['craft', 'approve', CRAFT, '1', '--pages', 'brief@3,prototype@5', '--note', 'Good']);
+    const { code, stdout } = await run(['craft', 'approve', CRAFT, '1', '--pages', SEEN, '--note', 'Good']);
     expect(code).toBe(0);
     expect(sent()).toEqual([{ params: { craftId: CRAFT }, body: {
       clientMutationId: expect.any(String), approval: 1, decision: 'approved', note: 'Good',
@@ -50,23 +53,29 @@ describe('tm8 craft approve | ask-changes', () => {
   });
 
   it('sends nothing until the versions are named, and says what they are', async () => {
-    await expect(run(['craft', 'approve', CRAFT, '1'])).rejects.toMatchObject({ hint: 'they are now --pages brief@3,prototype@5' });
+    await expect(run(['craft', 'approve', CRAFT, '1'])).rejects.toMatchObject({ hint: `they are now --pages ${SEEN} (Brief, Prototype)` });
     await expect(run(['craft', 'approve', CRAFT, '2'])).rejects.toMatchObject({ hint: 'Approval 1 comes first.' });
-    for (const pages of ['brief', 'brief@x', 'budget@1']) await expect(run(['craft', 'approve', CRAFT, '1', '--pages', pages])).rejects.toThrow('--pages expects');
-    await expect(run(['craft', 'approve', CRAFT, '1', '--pages', 'solution@1'])).rejects.toThrow('no solution page');
+    // A role does not name a page: another one may have taken it, at the same version.
+    for (const pages of [BRIEF, `${BRIEF}@x`, 'brief@3']) await expect(run(['craft', 'approve', CRAFT, '1', '--pages', pages])).rejects.toThrow('--pages expects');
+    expect(sent()).toEqual([]);
+  });
+
+  it('refuses a page that is not there any more, even when another one has its role at that version', async () => {
+    product!.pages[1] = { role: 'prototype', entityId: '44444444-4444-7444-8444-444444444444', version: 5 };
+    await expect(run(['craft', 'approve', CRAFT, '1', '--pages', SEEN])).rejects.toThrow(`${PROTOTYPE} has no role in this craft`);
     expect(sent()).toEqual([]);
   });
 
   it('asks for changes only with a note', async () => {
-    await expect(run(['craft', 'ask-changes', CRAFT, '1', '--pages', 'brief@3,prototype@5'])).rejects.toThrow('say what should change');
-    await run(['craft', 'ask-changes', CRAFT, '1', '--pages', 'brief@3,prototype@5', '--note', 'Bigger numbers']);
+    await expect(run(['craft', 'ask-changes', CRAFT, '1', '--pages', SEEN])).rejects.toThrow('say what should change');
+    await run(['craft', 'ask-changes', CRAFT, '1', '--pages', SEEN, '--note', 'Bigger numbers']);
     expect(sent()[0].body).toMatchObject({ decision: 'changes_asked', note: 'Bigger numbers' });
   });
 
   it('knows three approvals, and only product crafts', async () => {
-    await expect(run(['craft', 'approve', CRAFT, '4', '--pages', 'brief@3'])).rejects.toThrow('an approval is 1');
+    await expect(run(['craft', 'approve', CRAFT, '4', '--pages', SEEN])).rejects.toThrow('an approval is 1');
     product = undefined;
-    await expect(run(['craft', 'approve', CRAFT, '1', '--pages', 'brief@3'])).rejects.toThrow('not a product craft');
+    await expect(run(['craft', 'approve', CRAFT, '1', '--pages', SEEN])).rejects.toThrow('not a product craft');
     expect(sent()).toEqual([]);
   });
 
@@ -92,12 +101,12 @@ describe('a product craft elsewhere in the CLI', () => {
         { id: BRIEF, kind: 'doc', title: 'Brief', status: 'to_do', position: 1, role: 'brief', version: 3 },
         { id: PROTOTYPE, kind: 'artifact', title: 'Screens', status: 'to_do', position: 2, role: 'prototype', empty: true },
       ],
-      approvals: [{ approval: 1, title: 'Approve the prototype', state: 'changes-asked', why: 'It is asked again when a page it covers changes.', note: 'Bigger\nnumbers' }],
+      approvals: [{ approval: 1, title: 'Approve the prototype', state: 'changes-asked', why: 'It is asked again when a page it covers changes.', note: 'Bigger\nnumbers…', noteTruncated: true }],
     });
-    expect(text).toContain(`#1 doc Brief ${BRIEF} · brief@3`);
+    expect(text).toContain(`#1 doc Brief ${BRIEF} · brief, version 3`);
     expect(text).toContain(`#2 artifact Screens ${PROTOTYPE} · prototype, empty`);
     expect(text).toContain('Architecture is a Mermaid graph (write its source). Plan is the blueprint that Run builds.');
-    expect(text).toContain('approvals (only a person answers):\n  1 Approve the prototype: changes-asked. It is asked again when a page it covers changes. note: "Bigger\\nnumbers"');
+    expect(text).toContain('approvals (only a person answers):\n  1 Approve the prototype: changes-asked. It is asked again when a page it covers changes. note: "Bigger\\nnumbers…" [note truncated]');
     const blank = renderContextBrief({ id: CRAFT, kind: 'craft', title: 'Notes', version: 1, status: 'to_do', asOfSeq: 1, pages: [{ id: BRIEF, kind: 'doc', title: 'Brief', status: 'to_do', position: 1 }] });
     expect(blank).not.toMatch(/Mermaid|approvals/);
   });
