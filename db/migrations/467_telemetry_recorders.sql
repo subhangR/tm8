@@ -1,0 +1,226 @@
+-- =============================================================================
+-- 467  TELEMETRY, the recorded half: what the server was doing, kept over time.
+--      Plan items O2 and O3. 468 adds the totals, 469 the reads.
+--
+-- tm8 could say how the machine is at this moment (`node.metrics.get`, /health)
+-- and nothing about an hour ago. It kept no record of its own restarts, which
+-- ended a third of the last hundred agent sessions. Three tables:
+--
+--   telemetry_starts     one row each time the server starts: why, since when it
+--                        had been away, which sessions that ended, and what its
+--                        background jobs have done since
+--   telemetry_samples    the machine, and tm8's own queues, every 15 seconds
+--   telemetry_requests   for each minute: how many requests, how fast, how many
+--                        failed
+--
+-- HOW LONG. 14 days as recorded (81,000 samples, 20,000 minutes), then folded
+-- into steps of 5 minutes for 13 months (114,000 of each). 468 does the folding.
+--
+-- NUMBERS AND SHORT CODES ONLY. There is no column for text: every text column
+-- is checked against a pattern without spaces, and of a job only four facts are
+-- kept. No prompt, no file content, no error message, no name of a person.
+--
+-- WHO MAY READ. A machine belongs to no Space, so these rows are for a server
+-- admin (`is_node_admin`, never true for a session in a Space). A member learns
+-- which sessions of their own Space a restart ended from 469, never from here.
+--
+-- WHO MAY WRITE. The server's own recorder and nobody else, by the background
+-- claim 306 introduced: db/client.ts binds it from a closed list, and no
+-- request, CLI call or agent can carry it.
+-- =============================================================================
+
+set local lock_timeout = '5s';
+
+set role tm8_graph_owner;
+
+create table public.telemetry_starts (
+  id             integer generated always as identity primary key,
+  -- The server that started: work_sessions.node_id.
+  node_id        text not null check (node_id ~ '^[A-Za-z0-9._:\[\]-]{1,255}$'),
+  started_at     timestamptz not null,
+  -- The commit it runs. Null: not a git checkout.
+  build          text check (build ~ '^[0-9a-f]{7,40}$'),
+  reason         text not null check (reason in ('first_start', 'deploy', 'requested', 'machine', 'out_of_memory', 'crashed')),
+  -- When the run before it was asked to stop, or else was last known to be up.
+  away_since     timestamptz,
+  -- The agent sessions that ended with the run before it. A resumed session
+  -- forgets how it ended (171), so this is the only record of what was lost.
+  ended_sessions uuid[] not null default '{}',
+  -- When THIS run was asked to stop. Null while it runs, and for a run that died.
+  stopped_at     timestamptz,
+  -- By job: runs, failures, lastRunAt, lastRunFailed.
+  jobs           jsonb not null default '{}'::jsonb check (jsonb_typeof(jobs) = 'object'),
+  unique (node_id, started_at)
+);
+
+create table public.telemetry_samples (
+  -- 15 as recorded, 300 once folded. A null is a reading this machine does not give.
+  step_seconds    smallint not null check (step_seconds in (15, 300)),
+  at              timestamptz not null,
+  start_id        integer not null references public.telemetry_starts(id),
+  cores           smallint,
+  cpu_percent     real,
+  load_1m         real,
+  memory_used     bigint,
+  memory_total    bigint,
+  swap_used       bigint,
+  swap_total      bigint,
+  -- Per cent of the last minute in which some work waited for a core.
+  waiting_percent real,
+  disk_used       bigint,
+  disk_total      bigint,
+  -- tm8's own queues: database connections in use and waited for, reads held
+  -- back, open live connections, and the longest an event waited to be sent.
+  db_in_use       real,
+  db_waiting      real,
+  reads_waiting   real,
+  connections     real,
+  event_delay_ms  real,
+  primary key (step_seconds, at, start_id)
+);
+
+create table public.telemetry_requests (
+  step_seconds    smallint not null check (step_seconds in (60, 300)),
+  at              timestamptz not null,
+  start_id        integer not null references public.telemetry_starts(id),
+  answered        integer not null,
+  refused         integer not null,
+  timed_out       integer not null,
+  database_failed integer not null,
+  other_failed    integer not null,
+  -- How many took how long, in the bars of packages/server/src/telemetry/requests.ts.
+  took            integer[] not null check (cardinality(took) = 17),
+  primary key (step_seconds, at, start_id)
+);
+
+alter table public.telemetry_starts   enable row level security;
+alter table public.telemetry_samples  enable row level security;
+alter table public.telemetry_requests enable row level security;
+
+create policy telemetry_starts_select on public.telemetry_starts for select to tm8_app
+  using ((select internal.is_node_admin()));
+create policy telemetry_samples_select on public.telemetry_samples for select to tm8_app
+  using ((select internal.is_node_admin()));
+create policy telemetry_requests_select on public.telemetry_requests for select to tm8_app
+  using ((select internal.is_node_admin()));
+
+grant select on public.telemetry_starts, public.telemetry_samples, public.telemetry_requests to tm8_app;
+
+-- -----------------------------------------------------------------------------
+-- The recorder's doors.
+-- -----------------------------------------------------------------------------
+create function internal.require_telemetry_worker() returns void
+language plpgsql stable set search_path = public, internal, pg_temp as $$
+begin
+  if internal.claim_text('tm8.background_job') is distinct from 'telemetry'
+     or nullif(current_setting('tm8.session_space_id', true), '') is not null then
+    raise exception 'only the server records telemetry' using errcode = '42501',
+      detail = jsonb_build_object('reason', 'telemetry_worker_only')::text;
+  end if;
+end
+$$;
+revoke all on function internal.require_telemetry_worker() from public;
+
+/*
+ * One start, written after the boot has ended the sessions it found dead, so
+ * that both halves of a restart are there to be counted: what the run before
+ * recorded on its way out, and what this one found.
+ *
+ * WHY. Only what can be seen from here. The machine came up later than tm8 was
+ * last seen; another version runs; it was asked to stop; the system killed
+ * something for memory; or none of these, and it died.
+ */
+create function public.record_telemetry_start(
+  p_node_id text, p_at timestamptz, p_build text, p_machine_booted_at timestamptz, p_memory_kill boolean
+) returns integer language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  before public.telemetry_starts;
+  v_away timestamptz;
+  v_ended_from timestamptz;
+  v_id integer;
+begin
+  perform internal.require_telemetry_worker();
+  -- Asked again, because the first answer was lost.
+  select id into v_id from public.telemetry_starts where node_id = p_node_id and started_at = p_at;
+  if found then return v_id; end if;
+
+  select * into before from public.telemetry_starts where node_id = p_node_id order by started_at desc limit 1;
+  v_away := coalesce(before.stopped_at,
+    (select max(s.at) from public.telemetry_samples s where s.start_id = before.id), before.started_at);
+  v_ended_from := case
+    when before.stopped_at is not null then before.stopped_at - interval '5 seconds'
+    -- The run before the first record: its last words are within a slow stop and boot.
+    when before.id is null then p_at - interval '2 minutes'
+    -- It died without a word, and this boot found what it left.
+    else p_at end;
+
+  insert into public.telemetry_starts(node_id, started_at, build, away_since, reason, ended_sessions)
+  values (p_node_id, p_at, p_build, v_away,
+    case
+      when before.id is null then 'first_start'
+      when p_machine_booted_at > v_away then 'machine'
+      when before.build <> p_build then 'deploy'
+      when before.stopped_at is not null then 'requested'
+      when p_memory_kill then 'out_of_memory'
+      else 'crashed'
+    end,
+    coalesce((
+      select array_agg(ws.entity_id order by ws.exited_at, ws.entity_id)
+        from public.work_sessions ws
+       where ws.node_id = p_node_id and ws.session_kind = 'agent' and ws.exited_at >= v_ended_from
+         and (ws.ended_kind = 'server_restart'
+           -- The agents get the same signal as the server. One that is gone
+           -- before the server writes is recorded as a crash or a clean end.
+           or (ws.ended_kind = 'crashed' and before.stopped_at is not null and ws.exited_at < p_at)
+           or (ws.ended_kind = 'exited_clean' and ws.outcome = 'open' and ws.exited_at between before.stopped_at and p_at)
+           -- What this boot found and could not name.
+           or (ws.ended_kind in ('unknown', 'out_of_memory') and ws.exited_at >= p_at))), '{}'))
+  returning id into v_id;
+  return v_id;
+end
+$$;
+revoke all on function public.record_telemetry_start(text, timestamptz, text, timestamptz, boolean) from public;
+grant execute on function public.record_telemetry_start(text, timestamptz, text, timestamptz, boolean) to tm8_app;
+
+-- Asked to stop. Written first of all, while there is still a process to write it.
+create function public.record_telemetry_stop(p_start_id integer, p_at timestamptz) returns void
+language plpgsql security definer set search_path = public, internal, pg_temp as $$
+begin
+  perform internal.require_telemetry_worker();
+  update public.telemetry_starts set stopped_at = p_at where id = p_start_id and stopped_at is null;
+end
+$$;
+revoke all on function public.record_telemetry_stop(integer, timestamptz) from public;
+grant execute on function public.record_telemetry_stop(integer, timestamptz) to tm8_app;
+
+-- One tick: a sample, the minutes that closed since the last one, and the jobs.
+-- The keys of `p_sample` and `p_minutes` are the columns above.
+create function public.record_telemetry(p_start_id integer, p_sample jsonb, p_minutes jsonb, p_jobs jsonb) returns void
+language plpgsql security definer set search_path = public, internal, pg_temp as $$
+begin
+  perform internal.require_telemetry_worker();
+  insert into public.telemetry_samples
+  select s.* from jsonb_populate_record(null::public.telemetry_samples,
+    p_sample || jsonb_build_object('step_seconds', 15, 'start_id', p_start_id)) s
+   where p_sample is not null
+  on conflict do nothing;
+  insert into public.telemetry_requests
+  select r.* from jsonb_array_elements(p_minutes) m
+   cross join lateral jsonb_populate_record(null::public.telemetry_requests,
+     m || jsonb_build_object('step_seconds', 60, 'start_id', p_start_id)) r
+  on conflict do nothing;
+  if p_jobs is not null then
+    -- Rebuilt fact by fact, so that an error message can never come along.
+    update public.telemetry_starts set jobs = coalesce((
+      select jsonb_object_agg(j.key, jsonb_build_object(
+               'runs', (j.value->>'runs')::integer, 'failures', (j.value->>'failures')::integer,
+               'lastRunAt', (j.value->>'lastRunAt')::timestamptz, 'lastRunFailed', (j.value->>'lastRunFailed')::boolean))
+        from jsonb_each(p_jobs) j where j.key ~ '^[A-Za-z0-9._-]{1,100}$'), '{}')
+     where id = p_start_id;
+  end if;
+end
+$$;
+revoke all on function public.record_telemetry(integer, jsonb, jsonb, jsonb) from public;
+grant execute on function public.record_telemetry(integer, jsonb, jsonb, jsonb) to tm8_app;
+
+reset role;
