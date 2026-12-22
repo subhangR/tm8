@@ -131,7 +131,7 @@ describe('the button is off, and says why in words', () => {
   it('a pull request tm8 cannot read: the person names the commit, so the merge still names one', async () => {
     const seen: MergeInput[] = [];
     render(<MergePullRequestFlow pr={NEVER_READ} onMerge={sending(seen)} />);
-    expect(off()).toEqual({ label: 'Merge', reason: 'tm8 has not read which commit this pull request is at.' });
+    expect(off()).toEqual({ label: 'Merge', reason: 'tm8 has not read this pull request, so it does not know which commit would be merged.' });
 
     fireEvent.click(screen.getByTestId('pr-merge-without-checks'));
     expect(go()).toBeNull();
@@ -255,7 +255,7 @@ describe('B10 — every refusal in the vocabulary renders, verbatim', () => {
     ['ci_red', 'Checks failed on commit'],
     ['ci_running', 'Checks are still running on commit'],
     ['ci_unknown', 'has no check results for commit'],
-    ['head_unknown', 'has not read which commit'],
+    ['head_unknown', 'does not know which commit would be merged'],
     ['no_github_credential', 'no GitHub credential stored for this account'],
     ['forge_blocked', 'required review is missing'],
     ['head_moved', 'head is no longer the reviewed sha'],

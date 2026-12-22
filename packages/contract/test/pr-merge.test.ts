@@ -51,7 +51,9 @@ describe('mergeBlockOf', () => {
   });
 
   it('a commit tm8 does not know is a reason of its own: nothing is merged unnamed', () => {
-    expect(mergeBlockOf(pr({ headSha: null, ciStatus: null, fetchedAt: null }))?.reason).toBe('head_unknown');
+    expect(mergeBlockOf(pr({ headSha: null, ciStatus: null, fetchedAt: null }))).toEqual({
+      reason: 'head_unknown', text: 'tm8 has not read this pull request, so it does not know which commit would be merged.',
+    });
   });
 
   it('a row from a server that does not send these facts is unknown, never passed', () => {

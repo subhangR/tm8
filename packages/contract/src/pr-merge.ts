@@ -34,7 +34,7 @@ export function mergeBlockOf(
     return { reason: 'conflicted', text: 'Its branch has conflicts with the branch it merges into.' };
   }
   if (!pr.headSha) {
-    return { reason: 'head_unknown', text: 'tm8 has not read which commit this pull request is at.' };
+    return { reason: 'head_unknown', text: 'tm8 has not read this pull request, so it does not know which commit would be merged.' };
   }
   const commit = shortCommit(pr.headSha);
   if (pr.ciStatus === 'failing') return { reason: 'ci_red', text: `Checks failed on commit ${commit}.` };
