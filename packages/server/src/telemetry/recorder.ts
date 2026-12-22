@@ -19,8 +19,8 @@ export interface StartFacts {
   /** The commit that runs. Null when this is not a git checkout. */
   readonly build: string | null;
   readonly machineBootedAt: Date;
-  /** The kernel ended something of tm8's for memory. */
-  readonly memoryKill: boolean;
+  /** How many processes of tm8's the kernel has ended for memory. Null when it does not say. */
+  readonly memoryKills: number | null;
 }
 
 /** tm8's own queues at this moment. */
@@ -39,6 +39,7 @@ export interface TelemetryRecorderOptions {
   readonly nodeId: string;
   readonly machine: Pick<MachineReader, 'read'>;
   readonly requests: RequestTotals;
+  readonly memoryKills: () => Promise<number | null>;
   readonly queues: () => QueueReading;
   readonly jobs: () => readonly Pick<JobStatus, 'name' | 'runs' | 'failures' | 'lastRunAt' | 'lastError'>[];
 }
@@ -86,14 +87,16 @@ export class TelemetryRecorder {
       db_in_use: queues.dbInUse, db_waiting: queues.dbWaiting, reads_waiting: queues.readsWaiting, connections: queues.connections,
       event_delay_ms: eventWait,
     };
-    // The jobs go with the minute: once a minute is often enough to outlive a restart.
-    const jobs = minutes.length === 0 ? null : Object.fromEntries(this.options.jobs().map((job) => [job.name, {
-      runs: job.runs, failures: job.failures, lastRunAt: job.lastRunAt, lastRunFailed: job.lastError !== null,
-    }]));
-    await this.options.db.rpc(this.options.claims, 'record_telemetry', [
-      await this.recorded(this.start), JSON.stringify(sample),
-      minutes.length === 0 ? null : JSON.stringify(minutes), jobs === null ? null : JSON.stringify(jobs),
-    ]);
+    // What has to outlive a restart goes with the minute: that is often enough.
+    const withTheMinute = minutes.length === 0 ? [null, null, null] : [
+      JSON.stringify(minutes),
+      JSON.stringify(Object.fromEntries(this.options.jobs().map((job) => [job.name, {
+        runs: job.runs, failures: job.failures, lastRunAt: job.lastRunAt, lastRunFailed: job.lastError !== null,
+      }]))),
+      await this.options.memoryKills(),
+    ];
+    await this.options.db.rpc(this.options.claims, 'record_telemetry',
+      [await this.recorded(this.start), JSON.stringify(sample), ...withTheMinute]);
     return { affected: 1 + minutes.length };
   }
 
@@ -110,7 +113,7 @@ export class TelemetryRecorder {
   /** The row of this run in `telemetry_starts`. */
   private async recorded(start: StartFacts): Promise<number> {
     this.startId ??= await this.options.db.rpc<number>(this.options.claims, 'record_telemetry_start', [
-      this.options.nodeId, start.at, start.build, start.machineBootedAt, start.memoryKill]);
+      this.options.nodeId, start.at, start.build, start.machineBootedAt, start.memoryKills]);
     return this.startId;
   }
 }

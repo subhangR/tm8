@@ -15,7 +15,8 @@
  * WHO MAY READ WHAT. The database decides, not the screen. With `spaceId`, a member of that Space reads that Space
  * alone; Security needs an admin of it. Server is for server admins. Without `spaceId` a read covers every Space
  * together: for a server admin whose session has not entered a Space. Security, Server and every Space together admit
- * people, never an agent. With TM8_SPACE_SESSIONS=enforce nobody reads every Space together; Server still works.
+ * people, never an agent or a tool run. With TM8_SPACE_SESSIONS=enforce nobody reads every Space together; Server still
+ * works.
  *
  * NEVER 0 FOR "UNKNOWN". A number tm8 may not have is a `TelemetryNumber`: the number, or null with the reason. In a
  * list of days, a day tm8 has no numbers for is null. A whole panel tm8 cannot fill yet is `null`, and the screen says
@@ -169,8 +170,9 @@ export type TelemetryRef = z.infer<typeof TelemetryRefSchema>;
 
 /**
  * Why tm8 started again. `deploy`: another version came up. `requested`: it was asked to stop, and the same version
- * came back. `machine`: the whole machine restarted. `out_of_memory`: the system ended it for memory. `crashed`: it
- * ended without being asked. `first_start`: no earlier start is on record.
+ * came back. `machine`: the whole machine restarted. `out_of_memory`: it ended without being asked, just after the
+ * system had ended a process of tm8's for memory. `crashed`: it ended without being asked, and nothing says why.
+ * `first_start`: no earlier start is on record.
  */
 export const TELEMETRY_START_REASONS = ['first_start', 'deploy', 'requested', 'machine', 'out_of_memory', 'crashed'] as const;
 export const TelemetryStartReasonSchema = fact(z.enum(TELEMETRY_START_REASONS));
@@ -326,7 +328,10 @@ export const TelemetryUsageSchema = z.object({
   period: TelemetryPeriodSchema,
   /** One entry for each way of counting that was used. */
   totals: z.array(z.object(Used).strict()),
-  /** Every UTC day of the period: the columns of `byModel`. Every sum in this read covers the days that are not null. */
+  /**
+   * Every UTC day the period touches, each of them whole: the columns of `byModel`. Every sum of tokens and cost in this
+   * read covers these days, without the ones that are null. The answers of `chat` are the ones in the period itself.
+   */
   days: z.array(Day),
   /**
    * Tokens of all four parts for each day. Null: before tm8 kept totals. A session's tokens count on the day it ended,

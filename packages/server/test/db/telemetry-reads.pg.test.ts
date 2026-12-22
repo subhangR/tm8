@@ -132,6 +132,14 @@ const connectorCall = (c: PoolClient, name: SpaceName, at: Date, outcome: string
   `insert into public.mcp_call_audit(space_id, session_id, server_id, method, outcome, deny_reason, occurred_at)
    values ($1, $2, $3, 'tools/call', $4, $5, $6)`, [world.spaces[name], randomUUID(), randomUUID(), outcome, reason, at]);
 const addUp = () => world.worker((q) => q.rpc('add_up_telemetry_usage', []));
+/** A tool somebody runs: it holds that person's token, and anyone in the Space may have written it. */
+const toolRun = () => world.raw(async (c) => {
+  const id = await world.entity(c, 'A', 'work_session');
+  await c.query(`insert into public.work_sessions(entity_id, title, session_kind, status, credential_binding, workdir_mode, tool_id, tool_version, tool_tm8_access,
+      tool_inputs, tool_keep_open, tool_state, tool_timeout_seconds, tool_source_sha256, tool_output_tail)
+    values ($1, 'A tool', 'tool', 'running', 'legacy', 'scratch', $1, 1, 'write', '{}', false, 'running', 60, repeat('a', 64), '')`, [id]);
+  return id;
+});
 const recordStart = async (at: Date, over: { ended?: string[]; reason?: string; away?: Date | null; jobs?: object; node?: string } = {}) =>
   Number((await world.raw((c) => c.query(
     `insert into public.telemetry_starts(node_id, started_at, reason, away_since, ended_sessions, jobs) values ($1, $2, $3, $4, $5, $6) returning id`,
@@ -166,28 +174,21 @@ describe('a member reads their own Space, and no other', () => {
   it('security needs an admin of the Space, and a person', async () => {
     expect((await call('olu', SECURITY, space('A'))).status).toBe(200);
     expect((await call('olu/A', SECURITY, space('A'))).status).toBe(200);
-    // A plain member, a server admin who is a plain member here, the owner of another Space, and the owner's own agent.
-    for (const as of ['mia', 'ada/A', 'bo', 'olu/A/agent']) expect((await call(as, SECURITY, space('A'))).status, as).toBe(403);
+    // A plain member, a server admin who is a plain member here, the owner of another Space, and the owner's own agent and tool run.
+    for (const as of ['mia', 'ada/A', 'bo', 'olu/A/agent', `olu/A/cli/${await toolRun()}`]) expect((await call(as, SECURITY, space('A'))).status, as).toBe(403);
   });
 });
 
 describe('what is about the machine, or about every Space together, is for server admins', () => {
   it.each([...OF_A_SPACE, SECURITY])('%s without a Space', async (path) => {
     expect((await call('ada', path)).status).toBe(200);
-    // Nobody else, not even who owns a Space. Not an agent of the admin. And not a session that has entered a Space.
-    for (const as of ['olu', 'mia', 'bo', 'sam', 'ada//agent', 'ada/A', 'ada/A/agent']) expect((await call(as, path)).status, as).toBe(403);
+    // Nobody else, not even who owns a Space. Not an agent or a tool run of the admin. And not a session that has entered a Space.
+    for (const as of ['olu', 'mia', 'bo', 'sam', 'ada//agent', `ada//cli/${await toolRun()}`, 'ada/A', 'ada/A/agent']) expect((await call(as, path)).status, as).toBe(403);
   });
 
   it('the server: from any session of a server admin, and never by an agent or a tool run', async () => {
-    const toolRun = await world.raw(async (c) => {
-      const id = await world.entity(c, 'A', 'work_session');
-      await c.query(`insert into public.work_sessions(entity_id, title, session_kind, status, credential_binding, workdir_mode, tool_id, tool_version, tool_tm8_access,
-          tool_inputs, tool_keep_open, tool_state, tool_timeout_seconds, tool_source_sha256, tool_output_tail)
-        values ($1, 'A tool', 'tool', 'running', 'legacy', 'scratch', $1, 1, 'write', '{}', false, 'running', 60, repeat('a', 64), '')`, [id]);
-      return id;
-    });
     for (const as of ['ada', 'ada/A', 'ada//cli']) expect((await call(as, SERVER)).status, as).toBe(200);
-    for (const as of ['olu', 'mia', 'bo', 'sam', 'ada//agent', 'ada/A/agent', `ada/A/cli/${toolRun}`]) expect((await call(as, SERVER)).status, as).toBe(403);
+    for (const as of ['olu', 'mia', 'bo', 'sam', 'ada//agent', 'ada/A/agent', `ada/A/cli/${await toolRun()}`]) expect((await call(as, SERVER)).status, as).toBe(403);
   });
 
   it('with TM8_SPACE_SESSIONS=enforce: Server and a Space from inside it still answer, every Space together does not', async () => {

@@ -44,6 +44,7 @@ export function createTelemetry(options: {
   const requests = new RequestTotals();
   const recorder = new TelemetryRecorder({
     db, requests, claims: options.claims, nodeId: options.nodeId, queues: options.queues, jobs: options.jobs,
+    memoryKills: () => readOomKillCount(),
     machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir: options.dataDir }) }),
   });
   return {
@@ -53,7 +54,7 @@ export function createTelemetry(options: {
     async begin(at) {
       const [build, memoryKills] = await Promise.all([readBuild(REPO_ROOT), readOomKillCount()]);
       await recorder.begin({
-        at, build, memoryKill: (memoryKills ?? 0) > 0, machineBootedAt: new Date(Date.now() - os.uptime() * 1000),
+        at, build, memoryKills, machineBootedAt: new Date(Date.now() - os.uptime() * 1000),
       });
     },
     async stop(at) {

@@ -33,10 +33,13 @@ begin
     return;
   end if;
   -- An agent carries its owner's identity, so without this an admin's agent
-  -- would read what only the admin should (346).
+  -- would read what only the admin should (346). So does a tool run, and anyone
+  -- in the Space may have written the tool (465).
   if coalesce(internal.claim_text('tm8.auth_kind'), '') not in ('browser', 'cli')
-     or coalesce(internal.claim_text('tm8.via_link'), '') <> '' then
-    raise exception 'only a person can read this, not an agent' using errcode = '42501',
+     or coalesce(internal.claim_text('tm8.via_link'), '') <> ''
+     or exists (select 1 from public.work_sessions ws
+                 where ws.entity_id = nullif(internal.claim_text('tm8.work_session_id'), '')::uuid and ws.session_kind = 'tool') then
+    raise exception 'only a person can read this, not an agent or a tool run' using errcode = '42501',
       detail = jsonb_build_object('reason', 'human_session_required')::text;
   end if;
   if p_space_id is null then

@@ -51,6 +51,9 @@ create table public.telemetry_starts (
   stopped_at     timestamptz,
   -- By job: runs, failures, lastRunAt, lastRunFailed.
   jobs           jsonb not null default '{}'::jsonb check (jsonb_typeof(jobs) = 'object'),
+  -- How many processes of tm8's the kernel has ended for memory, as last seen. It
+  -- counts on over a restart, so only a rise says anything about the one before.
+  memory_kills   integer,
   unique (node_id, started_at)
 );
 
@@ -119,11 +122,12 @@ revoke all on function internal.require_telemetry_worker() from public;
  * recorded on its way out, and what this one found.
  *
  * WHY. Only what can be seen from here. The machine came up later than tm8 was
- * last seen; another version runs; it was asked to stop; the system killed
- * something for memory; or none of these, and it died.
+ * last seen; another version runs; it was asked to stop; the kernel ended
+ * something for memory since the run before last looked; or none of these, and it
+ * died.
  */
 create function public.record_telemetry_start(
-  p_node_id text, p_at timestamptz, p_build text, p_machine_booted_at timestamptz, p_memory_kill boolean
+  p_node_id text, p_at timestamptz, p_build text, p_machine_booted_at timestamptz, p_memory_kills integer
 ) returns integer language plpgsql security definer set search_path = public, internal, pg_temp as $$
 declare
   before public.telemetry_starts;
@@ -146,14 +150,14 @@ begin
     -- It died without a word, and this boot found what it left.
     else p_at end;
 
-  insert into public.telemetry_starts(node_id, started_at, build, away_since, reason, ended_sessions)
-  values (p_node_id, p_at, p_build, v_away,
+  insert into public.telemetry_starts(node_id, started_at, build, away_since, memory_kills, reason, ended_sessions)
+  values (p_node_id, p_at, p_build, v_away, p_memory_kills,
     case
       when before.id is null then 'first_start'
       when p_machine_booted_at > v_away then 'machine'
       when before.build <> p_build then 'deploy'
       when before.stopped_at is not null then 'requested'
-      when p_memory_kill then 'out_of_memory'
+      when p_memory_kills > before.memory_kills then 'out_of_memory'
       else 'crashed'
     end,
     coalesce((
@@ -171,8 +175,8 @@ begin
   return v_id;
 end
 $$;
-revoke all on function public.record_telemetry_start(text, timestamptz, text, timestamptz, boolean) from public;
-grant execute on function public.record_telemetry_start(text, timestamptz, text, timestamptz, boolean) to tm8_app;
+revoke all on function public.record_telemetry_start(text, timestamptz, text, timestamptz, integer) from public;
+grant execute on function public.record_telemetry_start(text, timestamptz, text, timestamptz, integer) to tm8_app;
 
 -- Asked to stop. Written first of all, while there is still a process to write it.
 create function public.record_telemetry_stop(p_start_id integer, p_at timestamptz) returns void
@@ -185,9 +189,9 @@ $$;
 revoke all on function public.record_telemetry_stop(integer, timestamptz) from public;
 grant execute on function public.record_telemetry_stop(integer, timestamptz) to tm8_app;
 
--- One tick: a sample, the minutes that closed since the last one, and the jobs.
--- The keys of `p_sample` and `p_minutes` are the columns above.
-create function public.record_telemetry(p_start_id integer, p_sample jsonb, p_minutes jsonb, p_jobs jsonb) returns void
+-- One tick: a sample, and once a minute the minutes that closed, the jobs and the
+-- kills for memory. The keys of `p_sample` and `p_minutes` are the columns above.
+create function public.record_telemetry(p_start_id integer, p_sample jsonb, p_minutes jsonb, p_jobs jsonb, p_memory_kills integer) returns void
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 begin
   perform internal.require_telemetry_worker();
@@ -203,7 +207,7 @@ begin
   on conflict do nothing;
   if p_jobs is not null then
     -- Rebuilt fact by fact, so that an error message can never come along.
-    update public.telemetry_starts set jobs = coalesce((
+    update public.telemetry_starts set memory_kills = coalesce(p_memory_kills, memory_kills), jobs = coalesce((
       select jsonb_object_agg(j.key, jsonb_build_object(
                'runs', (j.value->>'runs')::integer, 'failures', (j.value->>'failures')::integer,
                'lastRunAt', (j.value->>'lastRunAt')::timestamptz, 'lastRunFailed', (j.value->>'lastRunFailed')::boolean))
@@ -212,8 +216,8 @@ begin
   end if;
 end
 $$;
-revoke all on function public.record_telemetry(integer, jsonb, jsonb, jsonb) from public;
-grant execute on function public.record_telemetry(integer, jsonb, jsonb, jsonb) to tm8_app;
+revoke all on function public.record_telemetry(integer, jsonb, jsonb, jsonb, integer) from public;
+grant execute on function public.record_telemetry(integer, jsonb, jsonb, jsonb, integer) to tm8_app;
 
 analyze public.telemetry_starts, public.telemetry_samples, public.telemetry_requests;
 reset role;

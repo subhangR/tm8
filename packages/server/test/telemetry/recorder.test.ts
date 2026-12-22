@@ -10,7 +10,7 @@ import { TelemetryRecorder, telemetryJobs } from '../../src/telemetry/recorder.j
 import { RequestTotals } from '../../src/telemetry/requests.js';
 
 const T0 = Date.UTC(2026, 11, 22, 11, 0, 0);
-const START = { at: new Date(T0), build: 'abc1234', machineBootedAt: new Date(T0 - 86_400_000), memoryKill: false };
+const START = { at: new Date(T0), build: 'abc1234', machineBootedAt: new Date(T0 - 86_400_000), memoryKills: 2 };
 
 function setup() {
   let now = T0;
@@ -28,6 +28,7 @@ function setup() {
     db: db as never, claims: { backgroundJob: 'telemetry' }, nodeId: 'node', requests,
     machine: { read: async () => ({ at: new Date(now), cores: 8, cpuPercent: 50, load: 9, memoryUsed: 5, memoryTotal: 10, swapUsed: null,
       swapTotal: null, waitingPercent: null, diskUsed: 1, diskTotal: 2 }) },
+    memoryKills: async () => 3,
     queues: () => ({ dbInUse: 4, dbWaiting: 1, readsWaiting: 2, connections: 6 }),
     jobs: () => [{ name: 'loops.execute-due', runs: 5, failures: 1, lastRunAt: '2026-12-22T10:59:00.000Z', lastError: 'GET /secret failed' }],
   });
@@ -40,11 +41,11 @@ describe('what a tick writes', () => {
     const { recorder, written, calls } = setup();
     await recorder.begin(START);
     await recorder.tick();
-    expect(written('record_telemetry_start')).toEqual([['node', START.at, 'abc1234', START.machineBootedAt, false]]);
+    expect(written('record_telemetry_start')).toEqual([['node', START.at, 'abc1234', START.machineBootedAt, 2]]);
     expect(calls.map((c) => c.claims)).toEqual(calls.map(() => ({ backgroundJob: 'telemetry' })));
   });
 
-  it('writes a sample every time, and the minute and the jobs when the minute is over', async () => {
+  it('writes a sample every time, and the minute, the jobs and the kills for memory when the minute is over', async () => {
     const { recorder, requests, written, move } = setup();
     await recorder.begin(START);
     requests.record(12, 'answered');
@@ -57,10 +58,11 @@ describe('what a tick writes', () => {
     const [first, second] = written('record_telemetry');
     expect(first).toEqual([7, { at: '2026-12-22T11:00:15.000Z', cores: 8, cpu_percent: 50, load_1m: 9, memory_used: 5, memory_total: 10,
       swap_used: null, swap_total: null, waiting_percent: null, disk_used: 1, disk_total: 2,
-      db_in_use: 4, db_waiting: 1, reads_waiting: 2, connections: 6, event_delay_ms: 1_300 }, null, null]);
+      db_in_use: 4, db_waiting: 1, reads_waiting: 2, connections: 6, event_delay_ms: 1_300 }, null, null, null]);
     expect(second![1]).toMatchObject({ event_delay_ms: null });
     expect(second![2]).toEqual([expect.objectContaining({ at: '2026-12-22T11:00:00.000Z', answered: 1 })]);
     expect(second![3]).toEqual({ 'loops.execute-due': { runs: 5, failures: 1, lastRunAt: '2026-12-22T10:59:00.000Z', lastRunFailed: true } });
+    expect(second![4]).toBe(3);
     expect(JSON.stringify(second), 'the message of an error stays where it is').not.toContain('secret');
   });
 

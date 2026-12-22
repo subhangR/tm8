@@ -34,13 +34,13 @@ afterAll(async () => { await world?.destroy(); });
 
 const minute = (at: string) => new Date(at);
 const took = (count = 0) => [count, ...Array.from({ length: BARS - 1 }, () => 0)];
-const start = (at: Date, over: { build?: string | null; booted?: Date; memoryKill?: boolean; node?: string } = {}) =>
+const start = (at: Date, over: { build?: string | null; booted?: Date; memoryKills?: number; node?: string } = {}) =>
   world.worker((q) => q.rpc<number>('record_telemetry_start', [
     over.node ?? NODE, at.toISOString(), over.build === undefined ? 'aaaaaaa' : over.build,
-    (over.booted ?? minute('2026-01-01T00:00:00Z')).toISOString(), over.memoryKill ?? false]));
+    (over.booted ?? minute('2026-01-01T00:00:00Z')).toISOString(), over.memoryKills ?? 0]));
 const stop = (id: number, at: Date) => world.worker((q) => q.rpc('record_telemetry_stop', [id, at.toISOString()]));
 const sample = (id: number, at: Date, over: Record<string, unknown> = {}) =>
-  world.worker((q) => q.rpc('record_telemetry', [id, JSON.stringify({ at: at.toISOString(), cores: 8, cpu_percent: 50, ...over }), null, null]));
+  world.worker((q) => q.rpc('record_telemetry', [id, JSON.stringify({ at: at.toISOString(), cores: 8, cpu_percent: 50, ...over }), null, null, null]));
 const startRow = async (id: number) => (await world.scratch.query<{
   reason: string; away_since: Date | null; ended_sessions: string[]; stopped_at: Date | null; jobs: Record<string, unknown>;
 }>('select * from public.telemetry_starts where id = $1', [id]))[0]!;
@@ -77,9 +77,9 @@ describe('who may write', () => {
 
   it("opens the recorder's doors to the server's own job alone", async () => {
     const doors: [string, unknown[]][] = [
-      ['record_telemetry_start', [NODE, new Date().toISOString(), null, new Date().toISOString(), false]],
+      ['record_telemetry_start', [NODE, new Date().toISOString(), null, new Date().toISOString(), 0]],
       ['record_telemetry_stop', [1, new Date().toISOString()]],
-      ['record_telemetry', [1, null, null, null]],
+      ['record_telemetry', [1, null, null, null, null]],
       ['add_up_telemetry_usage', []],
       ['fold_telemetry', []],
     ];
@@ -112,7 +112,7 @@ describe('numbers and short codes only', () => {
     const id = await start(minute('2026-12-02T00:00:00Z'), { node: 'jobs' });
     const run = { runs: 3, failures: 1, lastRunAt: '2026-12-02T00:01:00Z', lastRunFailed: true };
     await world.worker((q) => q.rpc('record_telemetry', [id, null, null, JSON.stringify({
-      'tracking.forge-watcher': { ...run, lastError: 'GET https://example.test/secret failed' }, 'A name with spaces': run })]));
+      'tracking.forge-watcher': { ...run, lastError: 'GET https://example.test/secret failed' }, 'A name with spaces': run }), null]));
     const { jobs } = await startRow(id);
     expect(Object.keys(jobs)).toEqual(['tracking.forge-watcher']);
     expect(Object.keys(jobs['tracking.forge-watcher'] as object).sort()).toEqual(['failures', 'lastRunAt', 'lastRunFailed', 'runs']);
@@ -143,8 +143,14 @@ describe('why tm8 started, and what the restart ended', () => {
     const crashed = await again(310, { build: 'bbbbbbb' });
     expect(await startRow(crashed)).toMatchObject({ reason: 'crashed', away_since: at(300) });
 
-    const memory = await again(400, { build: 'bbbbbbb', memoryKill: true });
+    // The system has ended something for memory since the run before last looked.
+    const memory = await again(400, { build: 'bbbbbbb', memoryKills: 2 });
     expect((await startRow(memory)).reason).toBe('out_of_memory');
+
+    // It ended an agent, tm8 saw that and ran on. The crash after it has another cause.
+    await world.worker((q) => q.rpc('record_telemetry', [memory, null, null, '{}', 3]));
+    const later = await again(450, { build: 'bbbbbbb', memoryKills: 3 });
+    expect((await startRow(later)).reason).toBe('crashed');
 
     // A deploy that kills instead of asking still brings another version.
     const killed = await again(500, { build: 'ccccccc' });
@@ -221,7 +227,7 @@ describe('fourteen days as they were, then steps of five minutes', () => {
     await sample(id, fresh, { cpu_percent: 99 });
     const minutes = [0, 60, 240].map((seconds, i) => ({ at: at(seconds).toISOString(), answered: 10 + i, refused: i, timed_out: 0,
       database_failed: 1, other_failed: 0, took: took(10 + i) }));
-    await world.worker((q) => q.rpc('record_telemetry', [id, null, JSON.stringify(minutes), null]));
+    await world.worker((q) => q.rpc('record_telemetry', [id, null, JSON.stringify(minutes), null, null]));
     const ancient = new Date(Date.now() - 420 * 86_400_000);
     await world.raw((c) => c.query(
       'insert into public.telemetry_samples(step_seconds, at, start_id) values (300, $1, $2)', [ancient, id]));
