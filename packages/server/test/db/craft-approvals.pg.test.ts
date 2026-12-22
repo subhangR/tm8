@@ -2,11 +2,13 @@
  * 471 and 472 against a real Postgres: a person approves a product's pages by
  * version. The door, the record, and the state worked out from both.
  */
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES, CraftStateSchema, applyGraphLinks, craftApprovals } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { CraftSpace, ROLES, cmid, refusal, type Caller } from './craft-space.js';
-import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
+import { REPO_ROOT, createW1ScratchDatabase, migrationFiles, psqlPath, type W1ScratchDatabase } from './w1-pg.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
 
@@ -335,5 +337,16 @@ describe('471: an approved version stays readable', () => {
       `select version, snapshot #>> '{content,body}' body from public.entity_versions where entity_id = $1 order by version`, [pages.brief]);
     // Quick edits by one person still fold into one version, as they always did.
     expect(versions).toEqual([{ version: 2, body: 'What was approved' }, { version: 4, body: 'And after that' }]);
+  });
+});
+
+describe('the last of it', () => {
+  it('goes with its space: scripts/purge-spaces.sql', async () => {
+    const { craft } = await space.readyProduct('Purged');
+    await space.approve(craft, 1);
+    const run = spawnSync(psqlPath(), ['--no-psqlrc', '-q', '-v', `space_a=${space.spaceId}`, '-v', `space_b=${space.spaceId}`, '-v', 'identity=craft-owner',
+      database.url, '-f', join(REPO_ROOT, 'scripts/purge-spaces.sql'), '-c', 'commit'], { encoding: 'utf8' });
+    expect([run.status, run.stderr.split('\n').filter((line) => line.includes('ERROR'))]).toEqual([0, []]);
+    expect(await database.query('select 1 from public.product_crafts union all select 1 from public.craft_approvals')).toEqual([]);
   });
 });
