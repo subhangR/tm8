@@ -4784,6 +4784,11 @@ export function createFixtureSeam(): FixtureSeam {
         emit(member.spaceId, { type: 'entity.upsert', entity: clone(member) }, ctx);
         return commandResult(collection, { patches: [clone(collection), clone(member)] });
       },
+      /** Every craft in the fixture is blank, so this is the node's refusal. `fixtureCraftSource` holds products. */
+      async recordCraftApproval(craftId: EntityId) {
+        requireSummary(craftId);
+        throw new CollabError('invalid_input', 'only a product craft has approvals');
+      },
       /** 176: fixture echo of `chat.start` (never turn-running). */
       async startChat(input) {
         const chat = insertSummary({

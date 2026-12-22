@@ -530,6 +530,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
       addToCollection: (collectionId, input) => ops.addToCollection(collectionId, input),
       removeFromCollection: (collectionId, entityId, ctx) =>
         ops.removeFromCollection(collectionId, entityId, ctx),
+      recordCraftApproval: (craftId, input) => ops.recordCraftApproval(craftId, input),
       /* Secure Vault's paste guard may answer a warning that it removed secret-shaped text before
          storing the message; the sender has to see it (vault/paste-warning.ts). */
       postMessage: (input) => ops.postMessage(input).then(surfacePasteWarning),

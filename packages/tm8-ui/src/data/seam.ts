@@ -127,6 +127,7 @@ import type {
   BridgeProvider,
   InvitePreview,
   InviteRedemption,
+  RecordCraftApprovalInput,
   RedeemInviteInput,
   SpaceInviteView,
   UpdateMemberRoleInput,
@@ -1187,6 +1188,8 @@ export interface Seam {
       entityId: EntityId,
       ctx?: CommandContext,
     ): Promise<CommandResult>;
+    /** `crafts.approvals.record` (472): a person's answer to an approval of a product craft. */
+    recordCraftApproval(craftId: EntityId, input: RecordCraftApprovalInput): Promise<CommandResult>;
     postMessage(input: PostMessageInput): Promise<CommandResult | MessageBatchResult>;
     /**
      * `chat.start` (176) — the write half of the chat-home bridge, and now the

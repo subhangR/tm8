@@ -9,10 +9,13 @@
  * (re-adding a member re-positions it), a new page is `entities.create` then
  * add, and the read is the craft's own detail, which carries its pages in
  * order. "Remove from craft" takes the edge away and never the entity.
+ *
+ * A PRODUCT CRAFT adds two writes: a role rides the same `collections.addItem`,
+ * and a person's answer to an approval is `crafts.approvals.record`.
  */
-import type { EntityId, EntitySummary, SpaceId } from '@tm8/contract';
+import type { CraftPageRole, CraftProductState, EntityId, EntitySummary, RecordCraftApprovalInput, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
-import { designContentOf } from '../domain';
+import { designContentOf, designStateOf } from '../domain';
 
 /** One page as the row and body need it. */
 export interface CraftPageRow {
@@ -32,7 +35,12 @@ export interface CraftRead {
   title: string;
   version: number;
   pages: CraftPageRow[];
+  /** A product craft's roles, versions and answers. A blank craft has none. */
+  product?: CraftProductState | undefined;
 }
+
+/** A person's answer to an approval, about the page versions on their screen. */
+export type CraftAnswer = Omit<RecordCraftApprovalInput, 'clientMutationId'>;
 
 /** The kinds `[+ page]` can make. Artifacts have no generic create; the menu says so. */
 export const NEW_PAGE_KINDS = ['graph', 'doc', 'artifact', 'drawing', 'craft'] as const;
@@ -52,6 +60,9 @@ export interface CraftSource {
   placePage(craftId: EntityId, entityId: EntityId, position: number): Promise<void>;
   /** Take the page out of the craft. The entity itself is untouched. */
   removePage(craftId: EntityId, entityId: EntityId): Promise<void>;
+  /** Give an entity a role in a product craft, which adds it as a page if it is not one. */
+  giveRole(craftId: EntityId, entityId: EntityId, role: CraftPageRole): Promise<void>;
+  answer(craftId: EntityId, answer: CraftAnswer): Promise<void>;
   rename(craftId: EntityId, title: string, expectedVersion: number): Promise<void>;
   /** One bounded recent page of candidates for "Add existing entity…". */
   candidates(text: string): Promise<EntitySummary[]>;
@@ -111,6 +122,7 @@ export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
         title: detail.title,
         version: detail.version,
         pages: designContentOf(detail.content).pages.map(pageRowOf),
+        product: designStateOf(detail)?.product,
       };
     },
     async createPage(craftId, kind, position) {
@@ -132,6 +144,12 @@ export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
     },
     async removePage(craftId, entityId) {
       await seam.commands.removeFromCollection(craftId, entityId, { clientMutationId: cmid('remove') });
+    },
+    async giveRole(craftId, entityId, role) {
+      await seam.commands.addToCollection(craftId, { clientMutationId: cmid('role'), entityId, role });
+    },
+    async answer(craftId, answer) {
+      await seam.commands.recordCraftApproval(craftId, { clientMutationId: cmid('answer'), ...answer });
     },
     async rename(craftId, title, expectedVersion) {
       await seam.commands.patchEntity(craftId, { clientMutationId: cmid('rename'), expectedVersion, title });
@@ -165,15 +183,16 @@ export interface FixtureCraftRecord {
   title: string;
   version: number;
   pages: CraftPageRow[];
+  product?: CraftProductState | undefined;
 }
 
 export function fixtureCraftSource(
   seam: Seam,
   spaceId: SpaceId,
-  seed: readonly { id: EntityId; title: string; pages?: readonly CraftPageRow[] }[] = [],
+  seed: readonly { id: EntityId; title: string; pages?: readonly CraftPageRow[]; product?: CraftProductState }[] = [],
 ): CraftSource & { readonly crafts: Map<string, FixtureCraftRecord> } {
   const crafts = new Map<string, FixtureCraftRecord>(
-    seed.map((craft) => [craft.id, { id: craft.id, title: craft.title, version: 1, pages: [...(craft.pages ?? [])] }]),
+    seed.map((craft) => [craft.id, { id: craft.id, title: craft.title, version: 1, pages: [...(craft.pages ?? [])], product: craft.product }]),
   );
   const listeners = new Set<(craftId: EntityId) => void>();
   let next = 1;
@@ -209,7 +228,7 @@ export function fixtureCraftSource(
       const craft = need(craftId);
       /* A nested craft's title is read live, as a node's page summary would be. */
       const pages = craft.pages.map((page) => ({ ...page, title: crafts.get(page.id)?.title ?? page.title }));
-      return { id: craft.id, title: craft.title, version: craft.version, pages };
+      return { id: craft.id, title: craft.title, version: craft.version, pages, product: craft.product };
     },
     async createPage(craftId, kind, position) {
       let id: EntityId;
@@ -234,6 +253,20 @@ export function fixtureCraftSource(
     async removePage(craftId, entityId) {
       const craft = need(craftId);
       craft.pages = craft.pages.filter((page) => page.id !== entityId);
+      changed(craft);
+    },
+    async giveRole(craftId, entityId, role) {
+      const craft = need(craftId);
+      if (!craft.product) throw Object.assign(new Error('only a product craft gives its pages roles'), { code: 'invalid_input' });
+      const { version } = await rowFor(entityId, 0);
+      craft.product = { ...craft.product, pages: [...craft.product.pages, { role, entityId, version }] };
+      await place(craftId, entityId, craft.pages.length + 1);
+    },
+    async answer(craftId, { approval, decision, pages, note = null }) {
+      const craft = need(craftId);
+      if (!craft.product) throw Object.assign(new Error('only a product craft has approvals'), { code: 'invalid_input' });
+      const record = { id: cmid('answer'), approval, decision, pages, note, by: { id: 'viewer', displayName: 'Viewer' }, at: new Date().toISOString() };
+      craft.product = { ...craft.product, approvals: [...craft.product.approvals.filter((last) => last.approval !== approval), record] };
       changed(craft);
     },
     async rename(craftId, title) {

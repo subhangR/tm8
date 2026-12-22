@@ -8,8 +8,8 @@
  * unless it is the active one. Agents never switch the page (D5).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { EntityId } from '@tm8/contract';
-import { positionAt, type CraftPageRow, type CraftRead, type CraftSource, type NewPageKind } from './craft-source';
+import type { CraftPageRole, EntityId } from '@tm8/contract';
+import { positionAt, type CraftAnswer, type CraftPageRow, type CraftRead, type CraftSource, type NewPageKind } from './craft-source';
 
 export interface CraftHandle {
   craft: CraftRead | null;
@@ -25,6 +25,10 @@ export interface CraftHandle {
   remove(id: EntityId): Promise<boolean>;
   /** Rename the craft itself (its title). */
   rename(title: string): Promise<boolean>;
+  /** A product craft: give an entity a role, as a page. */
+  giveRole(id: EntityId, role: CraftPageRole): Promise<boolean>;
+  /** A product craft: a person's answer to an approval. Resolves why it was not recorded, or null when it was. */
+  answer(answer: CraftAnswer): Promise<string | null>;
 }
 
 /** The node's refusal for a craft that would contain itself (lane A's cycle guard). */
@@ -183,6 +187,38 @@ export function useCraft(
     [source, craftId, craft, read, onNotice],
   );
 
+  const giveRole = useCallback(
+    async (id: EntityId, role: CraftPageRole) => {
+      try {
+        await source.giveRole(craftId, id, role);
+        await read();
+        return true;
+      } catch (error) {
+        onNotice?.(refusalText(error, 'Could not give that page the role.'));
+        return false;
+      }
+    },
+    [source, craftId, read, onNotice],
+  );
+
+  const answer = useCallback(
+    async (given: CraftAnswer) => {
+      try {
+        await source.answer(craftId, given);
+        return null;
+      } catch (error) {
+        const reason = (error as { details?: { reason?: unknown } } | null)?.details?.reason;
+        return reason === 'page_changed'
+          ? 'A page changed while you were reading. These are the versions now: look at them again, then answer.'
+          : refusalText(error, 'Your answer was not recorded.');
+      } finally {
+        /* Refused or not, the box shows what is true now. */
+        await read();
+      }
+    },
+    [source, craftId, read],
+  );
+
   return {
     craft,
     state,
@@ -195,5 +231,7 @@ export function useCraft(
     move,
     remove,
     rename,
+    giveRole,
+    answer,
   };
 }

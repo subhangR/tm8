@@ -45,6 +45,7 @@ import {
   type CreateInviteInput,
   type InvitePreview,
   type InviteRedemption,
+  type RecordCraftApprovalInput,
   type RedeemInviteInput,
   type SpaceInviteView,
   type UpdateMemberRoleInput,
@@ -1727,6 +1728,10 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
         params: { id: collectionId, entityId },
         body: ctx ?? {},
       });
+    },
+
+    recordCraftApproval(craftId: EntityId, input: RecordCraftApprovalInput): Promise<CommandResult> {
+      return http.call<CommandResult>('crafts.approvals.record', { params: { craftId }, body: input });
     },
 
     fileUploadInit(input: FileUploadInitInput): Promise<FileUploadGrant> {
