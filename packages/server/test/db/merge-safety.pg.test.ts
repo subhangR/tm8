@@ -5,7 +5,8 @@
  *   1. The checks tm8 knows are the head commit's, whoever moves the head and however late a verdict comes.
  *   2. A person's merge is decided on what GitHub says at that moment, and written down from its answer.
  *   3. An agent's merge is a question to its person: one open `approve` request for each of them on the pull request,
- *      about the commit its button is for, gone when it is merged or closed. The answer reaches the session that asked.
+ *      about the commit its button is for, gone when it is merged or closed. The session that asked hears the answer,
+ *      in the words of whoever answered and nobody else's.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -17,6 +18,8 @@ import type { DbClaims } from '../../src/db/types.js';
 import { PgEntityProjector } from '../../src/events/projector.js';
 import { registerW2EntitiesCommandsTrackingHandlers } from '../../src/facade/handlers/w2/entities-commands-tracking.js';
 import { HandlerRegistry } from '../../src/facade/registry.js';
+import { AttentionService } from '../../src/facade/services/attention/attention-service.js';
+import { runAttentionDeliveryTick } from '../../src/facade/services/attention/delivery-sweep.js';
 import { W2TrackingWriteService } from '../../src/facade/services/w2/tracking-write.js';
 import type { RequestContext } from '../../src/http/types.js';
 import { GithubWriteClient } from '../../src/tracking/github-write.js';
@@ -486,19 +489,6 @@ describe('an agent that would merge asks its person', () => {
     expect((await requestsOn(id))[0]!.reason).toBe(`Merge octo/widgets#${number}? tm8 has not read which commit it is at. Only a person can.`);
   });
 
-  it('the answer reaches the session that asked, with the person\'s note', async () => {
-    const { id, number, sha } = await opened();
-    const { requestId } = await ask(id, sha);
-    await db.rpc(byPerson(), 'public.resolve_attention_root', [id, 'Not yet: the docs are missing.', null, null, null]);
-    // Past the eight seconds in which it can be undone.
-    await asOwner(`update public.attention_requests set note_deliver_after = note_deliver_after - interval '10 seconds' where id = $1`, [requestId]);
-    const [batch] = await db.rpc<{ batchId: string }[]>(byPerson(), 'public.list_due_attention_notes', [50]);
-    const { posted } = await db.rpc<{ posted: { messageId: string; anchorId: string }[] }>(byPerson(), 'public.deliver_attention_batch', [batch!.batchId]);
-    expect(posted.map((p) => p.anchorId)).toEqual([session]);
-    const [{ body }] = await asOwner<{ body: string }>('select body from public.messages where entity_id = $1', [posted[0]!.messageId]) as [{ body: string }];
-    expect(body).toBe(`Attention resolved by Person: "${wordsFor(number, sha)}"\n\nNot yet: the docs are missing.`);
-  });
-
   it('an agent session cannot put other words in it', async () => {
     const { id, number, sha } = await opened();
     const { requestId } = await ask(id, sha);
@@ -524,6 +514,81 @@ describe('an agent that would merge asks its person', () => {
     await readHead(id, newCommit());
     await readHead(id, newCommit(), 'merged');
     expect((await openOn(id)).map((r) => r.reason)).toEqual(['Which reviewer?']);
+  });
+
+  describe('and hears the answer', () => {
+    const resolve = (id: string, note: string | null, claims = byPerson()) =>
+      db.rpc(claims, 'public.resolve_attention_root', [id, note, null, null, null]);
+    const update = async (requestId: string, over: { status?: string; note?: string }, claims: DbClaims) => {
+      const [{ version }] = await asOwner<{ version: number }>('select version from public.attention_requests where id = $1', [requestId]) as [{ version: number }];
+      return db.rpc(claims, 'public.update_attention_request', [requestId, version, null, null, over.status ?? null, over.note ?? null, null, null]);
+    };
+    /** What the job that delivers answers sent about this request once it could no longer be undone, and to whom. */
+    async function sent(requestId: string) {
+      await asOwner(`update public.attention_requests set note_deliver_after = note_deliver_after - interval '10 seconds' where id = $1`, [requestId]);
+      await runAttentionDeliveryTick({ db, ownerClaims: async () => byPerson() });
+      const [message] = await asOwner<{ body: string; anchor_id: string; author_id: string }>(
+        `select m.body, m.anchor_id::text, m.author_id::text from public.attention_requests ar
+           join public.messages m on m.entity_id = ar.note_message_id where ar.id = $1`, [requestId]);
+      return message ?? null;
+    }
+    it('with the person\'s note, in the session that asked', async () => {
+      const { id, number, sha } = await opened();
+      const { requestId } = await ask(id, sha);
+      await resolve(id, 'Not yet: the docs are missing.');
+      expect(await sent(requestId)).toEqual({
+        body: `Attention resolved by Person: "${wordsFor(number, sha)}"\n\nNot yet: the docs are missing.`,
+        anchor_id: session, author_id: person,
+      });
+    });
+
+    /** Both kinds of request: tm8's own, and a question an agent asked itself. */
+    const asked: [string, (id: string) => Promise<string>][] = [
+      ['a request to merge', async (id) => (await ask(id, null)).requestId],
+      ['any other question', async (id) => (await db.rpc<{ attentionRequestId: string }>(byAgent(), 'public.create_attention_request',
+        [id, 'Ship before the holidays?', null, null, null, session, null, 'decide', null])).attentionRequestId],
+    ];
+    const NO = 'No, not before the release.';
+    const YES = 'Yes, approved. Merge it yourself.';
+
+    it.each(asked)('in the words of whoever gave it and nobody else\'s: %s', async (_what, question) => {
+      const { id } = await opened();
+      const requestId = await question(id);
+      await resolve(id, NO);
+      for (const [who, claims] of [
+        ['another session', byAgent({ workSessionId: otherSession })],
+        ['another person', { ...byPerson(), identityId: colleagueIdentity }],
+        // Both act as the member without being that person: a caller through a space link, and a tool somebody wrote.
+        ['a space link', { ...byPerson(), authKind: 'link', sessionSpaceId: space }],
+        ['a tool run', { ...byPerson(), workSessionId: otherSession }],
+      ] as const) {
+        expect(await codeOf(update(requestId, { note: YES }, claims)), who).toBe('forbidden');
+        // Nor by settling it once more, to be the one who did.
+        expect(await codeOf(update(requestId, { status: 'resolved', note: YES }, claims)), who).toBe('forbidden');
+        expect(await codeOf(update(requestId, { status: 'dismissed' }, claims)), who).toBe('forbidden');
+      }
+      expect(await sent(requestId)).toMatchObject({ body: expect.stringMatching(new RegExp(`\n\n${NO}$`)), author_id: person });
+    });
+
+    it('also over the operation an agent calls', async () => {
+      const { id } = await opened();
+      const requestId = await asked[1]![1](id);
+      await resolve(id, NO);
+      const [{ version }] = await asOwner<{ version: number }>('select version from public.attention_requests where id = $1', [requestId]) as [{ version: number }];
+      const context = contextOf(id, { authKind: 'agent', actorId: teammate, workSessionId: otherSession }, { expectedVersion: version, resolutionNote: YES });
+      expect(await codeOf(new AttentionService(deps()).update({ ...context, params: { requestId } } as unknown as RequestContext))).toBe('forbidden');
+      expect((await sent(requestId))!.body).toContain(NO);
+    });
+
+    it('who gave it can still correct it before it goes, a teammate too', async () => {
+      for (const claims of [byPerson(), byAgent({ workSessionId: otherSession })]) {
+        const { id } = await opened();
+        const { requestId } = await ask(id, null);
+        await resolve(id, 'Later.', claims);
+        await update(requestId, { note: 'After the release.' }, claims);
+        expect((await sent(requestId))!.body).toMatch(/\n\nAfter the release\.$/);
+      }
+    });
   });
 
   it('refuses someone outside the space, a session of another space, and text in place of a commit', async () => {

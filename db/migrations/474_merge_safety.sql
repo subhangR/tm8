@@ -25,11 +25,13 @@
 --    record_pull_request_merge writes down a merge made in tm8 from GitHub's
 --    answer: most linked repositories tm8 cannot read, so it would never see it.
 --
--- 3. Three attention functions learn about that request. It is the one signal a
---    person answers in words, so its note goes to the session that asked.
---    Nobody but tm8 words it. And 266's "system rows are deduped by signal_key
---    only, never by reason" becomes true of 264's index: two people asked from
---    one chat are asked the same thing.
+-- 3. The attention functions learn about that request. It is the one signal a
+--    person answers in words, so its note goes to the session that asked. Nobody
+--    but tm8 words it. And 266's "system rows are deduped by signal_key only, never by
+--    reason" becomes true of 264's index: two people asked from one chat are
+--    asked the same thing.
+--    Of every request: an answer is in the words of whoever gave it. Any session
+--    could put others in their place in the seconds before it is sent.
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -175,8 +177,19 @@ revoke all on function public.record_pull_request_merge(uuid, text, text) from p
 grant execute on function public.record_pull_request_merge(uuid, text, text) to tm8_app;
 
 -- -----------------------------------------------------------------------------
--- 3. What four functions of 103 and 265 learn, each in the line it is about. create or replace keeps owner and grants.
+-- 3. What the functions of 103 and 265 learn, each in the line it is about. create or replace keeps owner and grants.
 -- -----------------------------------------------------------------------------
+-- Whether the caller is who settled a request. A person is that only signed in: a caller through a space link, and a
+-- tool run (a `cli` session bound to a work session), act as the member without being them.
+create function internal.settled_by_caller(ar public.attention_requests, p_actor uuid) returns boolean
+language sql stable set search_path = public, internal, pg_temp as $$
+  select coalesce(ar.resolved_by = p_actor, false)
+     and (exists (select 1 from public.team_members t where t.entity_id = p_actor)
+          or (coalesce(internal.claim_text('tm8.auth_kind'), '') in ('browser', 'cli')
+              and internal.claim_text('tm8.work_session_id') is null))
+$$;
+revoke all on function internal.settled_by_caller(public.attention_requests, uuid) from public;
+
 drop index public.attention_requests_open_session_reason_uq;
 create unique index attention_requests_open_session_reason_uq
   on public.attention_requests(entity_id, source_session_id, md5(reason))
@@ -217,6 +230,10 @@ $new$),
      $old$  if p_points is not null and p_points not between 1 and 100 then$old$,
      $new$  if btrim(p_reason) <> current.reason and starts_with(current.signal_key, 'merge:') then
     raise exception 'tm8 words its own request to merge' using errcode = '42501';
+  end if;
+  if current.status not in ('open', 'acknowledged') and (p_resolution_note is not null or p_status in ('resolved', 'dismissed'))
+     and not internal.settled_by_caller(current, actor) then
+    raise exception 'only the one who settled an attention request can change its answer' using errcode = '42501';
   end if;
   if p_points is not null and p_points not between 1 and 100 then$new$)
   ) v(fn, old_text, new_text) loop
