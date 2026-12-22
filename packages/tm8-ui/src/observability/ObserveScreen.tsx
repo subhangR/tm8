@@ -4,7 +4,7 @@
  * WHO MAY SEE A PAGE is asked twice. A person known not to have the right is told so here, in words, and nothing is
  * read. Everybody else's read goes to the server, which decides for itself and is believed.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ObservePage } from '../routes/types';
 import { isRefused, mayOpen, pageOf, type ObserveAccess } from './page-list';
@@ -50,9 +50,10 @@ export function ObserveScreen({ reads, page, sessionId, access, onOpen, onOpenEn
     canOpen: (to) => mayOpen(to, access),
   }), [onOpen, onOpenEntity, onOpenTasks, access]);
   const shown = page ?? (phone ? null : 'overview');
-  // A new page starts at its top. The scroller stays, so it has to be told.
+  // A new page starts at its top. The scroller stays, so it has to be told: before the phone's shell, which on Back
+  // puts a page where it was, does that in its own layout effect.
   const scroller = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [shown, sessionId]);
+  useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [shown, sessionId]);
   return (
     <Doors.Provider value={doors}>
       {band && shown ? createPortal(<span className="ob-band">{pageOf(shown).title}</span>, band) : null}

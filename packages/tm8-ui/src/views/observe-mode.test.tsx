@@ -106,6 +106,21 @@ describe('Observe on a phone', () => {
     await waitFor(() => expect(target.getHash()).toBe(`#/s/${SPACE}/observe`));
   });
 
+  it('starts a page at its top, and Back finds the list where it was', async () => {
+    mount('/observe');
+    const scroller = () => screen.getByTestId('observe-screen');
+    await nav();
+    scroller().scrollTop = 240;
+    fireEvent.scroll(scroller());
+    await new Promise((done) => requestAnimationFrame(done));
+    fireEvent.click(within(await nav()).getByRole('button', { name: /^Alerts/ }));
+    await screen.findByRole('heading', { level: 1, name: 'Alerts' });
+    expect(scroller().scrollTop).toBe(0);
+    fireEvent.click(screen.getByTestId('mobile-header-back'));
+    await nav();
+    await waitFor(() => expect(scroller().scrollTop).toBe(240));
+  });
+
   it('has a way up to the list from a page that was opened by a link', async () => {
     const target = mount('/observe/delivery');
     await screen.findByRole('heading', { level: 1, name: 'Delivery' });
