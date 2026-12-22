@@ -1,0 +1,207 @@
+-- =============================================================================
+-- 470  A CRAFT CAN BE A PRODUCT, AND A PRODUCT'S PAGES HAVE ROLES.
+--
+-- A craft is `blank` (every craft made before this, and the default: pages in
+-- any order) or a `product`, which goes through ten steps from a plan to
+-- production. A product's pages have roles: this one is the brief, that one the
+-- prototype. 472's approvals cover pages by role.
+--
+-- THE TYPE IS A ROW, NOT A COLUMN. A craft with a row in `product_crafts` is a
+-- product. A column on `crafts` would appear in every blank craft's content and
+-- version history, which are `to_jsonb` of that row, and nothing about a blank
+-- craft changes here: not its storage, not its doors, not what it reads as.
+--
+-- THE ROLE IS ON THE `contains` EDGE (`props.pageRole`), beside `position`: one
+-- doc may be the brief of two products. One page per role is a unique index, so
+-- it holds for every door and for two writers at once.
+--
+-- A NESTED CRAFT HAS NO ROLE. Its pages change without changing its version, so
+-- an approval that covered it would not notice.
+-- =============================================================================
+
+set local lock_timeout = '5s';
+
+set role tm8_graph_owner;
+
+-- -----------------------------------------------------------------------------
+-- 1. The products.
+-- -----------------------------------------------------------------------------
+create table public.product_crafts (
+  craft_id   uuid primary key references public.crafts(entity_id) on delete cascade,
+  -- The person who made it, or whose agent did. They are asked when an approval waits.
+  owner_id   uuid not null references public.entities(id),
+  created_at timestamptz not null default now()
+);
+
+alter table public.product_crafts enable row level security;
+
+-- 218 §4's shape: readable when the craft is.
+create policy product_crafts_select on public.product_crafts for select to tm8_app
+  using ((exists (select 1 from public.entities readable_entity where readable_entity.id = product_crafts.craft_id and readable_entity.deleted_at is null offset 0)));
+
+grant select on public.product_crafts to tm8_app;
+
+comment on table public.product_crafts is
+  '470: the crafts that are products. A craft with no row here is blank. Written only by create_product_craft.';
+
+-- -----------------------------------------------------------------------------
+-- 2. The roles. `CRAFT_PAGE_ROLES` in the contract is the same list with its
+--    names, its steps and what each page holds.
+-- -----------------------------------------------------------------------------
+create function internal.craft_role_order(p_role text) returns integer
+language sql immutable set search_path = public, internal, pg_temp as $$
+  select array_position(array['brief', 'prototype', 'solution', 'architecture', 'infrastructure', 'plan', 'tests', 'runbook'], p_role)
+$$;
+
+create unique index edges_craft_page_role_uq on public.edges(src_id, (props ->> 'pageRole'))
+  where type = 'contains' and props ? 'pageRole';
+
+create function internal.craft_page_role_guard() returns trigger
+language plpgsql set search_path = public, internal, pg_temp as $$
+begin
+  if internal.craft_role_order(new.props ->> 'pageRole') is null then
+    raise exception '% is not a page role: brief, prototype, solution, architecture, infrastructure, plan, tests or runbook',
+      new.props -> 'pageRole' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.product_crafts where craft_id = new.src_id) then
+    raise exception 'only a product craft gives its pages roles' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.entities where id = new.dst_id and kind = 'craft') then
+    raise exception 'a craft cannot have a role in another craft: its pages change without changing its version'
+      using errcode = '22023';
+  end if;
+  return new;
+end
+$$;
+
+create trigger edges_craft_page_role
+before insert or update on public.edges
+for each row when (new.type = 'contains' and new.props ? 'pageRole')
+execute function internal.craft_page_role_guard();
+
+-- -----------------------------------------------------------------------------
+-- 3. Put a page in a product, or give one in it a role (`collections.addItem`
+--    with a role; without one, 322's set_collection_item is still the door).
+--    A null role takes the role away. A new page goes to the place of its role;
+--    a page already in the craft stays where it is.
+-- -----------------------------------------------------------------------------
+create function public.set_craft_page(
+  p_craft_id uuid, p_entity_id uuid, p_role text, p_position double precision default null,
+  p_actor_id uuid default null, p_client_mutation_id text default null
+) returns jsonb language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  replay jsonb;
+  craft public.entities;
+  actor uuid;
+  holder uuid;
+  place double precision := p_position;
+  edge uuid;
+begin
+  perform internal.require_replay_principal(p_client_mutation_id);
+  replay := internal.ledger_replay(p_client_mutation_id, 'edges.create');
+  if replay is not null then return replay; end if;
+  craft := internal.live_entity(p_craft_id, 'craft');
+  perform internal.require_space_member(craft.space_id);
+  actor := internal.resolve_actor(p_actor_id, craft.space_id);
+  perform internal.bind_actor(actor);
+  perform internal.live_entity(p_entity_id);
+
+  -- One role change at a time on a craft, so the page that has the role can be named.
+  perform 1 from public.product_crafts where craft_id = p_craft_id for update;
+  if not found then
+    raise exception 'only a product craft gives its pages roles' using errcode = '22023';
+  end if;
+
+  -- A deleted page gives its role up. Restored, it comes back as a page without one.
+  update public.edges c set props = c.props - 'pageRole', updated_at = now()
+    from public.entities gone
+   where c.src_id = p_craft_id and c.type = 'contains' and c.props ->> 'pageRole' = p_role
+     and gone.id = c.dst_id and gone.deleted_at is not null;
+  select c.dst_id into holder from public.edges c
+   where c.src_id = p_craft_id and c.type = 'contains' and c.props ->> 'pageRole' = p_role and c.dst_id <> p_entity_id;
+  if holder is not null then
+    raise exception 'the % of this craft is already "%": take that page out, or its role, first',
+      p_role, internal.w2_entity_title(holder)
+      using errcode = 'TCC01',
+            detail = jsonb_build_object('reason', 'role_taken', 'role', p_role, 'entityId', holder)::text;
+  end if;
+
+  if place is null then
+    select (c.props ->> 'position')::double precision into place from public.edges c
+     where c.src_id = p_craft_id and c.dst_id = p_entity_id and c.type = 'contains'
+       and jsonb_typeof(c.props -> 'position') = 'number';
+  end if;
+  if place is null then
+    select coalesce(internal.craft_role_order(p_role), max((c.props ->> 'position')::double precision) + 1, 1) into place
+      from public.edges c
+     where c.src_id = p_craft_id and c.type = 'contains' and jsonb_typeof(c.props -> 'position') = 'number';
+  end if;
+  insert into public.edges(space_id, src_id, dst_id, type, props, created_by)
+  values (craft.space_id, p_craft_id, p_entity_id, 'contains',
+          jsonb_strip_nulls(jsonb_build_object('position', place, 'pageRole', p_role)), actor)
+  on conflict (src_id, dst_id, type) do update
+    set props = (public.edges.props - 'pageRole') || excluded.props, updated_at = now()
+  returning id into edge;
+
+  return internal.ledger_record(p_client_mutation_id, 'edges.create',
+           internal.command_result(null, edge,
+             internal.record_activity(craft.space_id, p_craft_id, actor, 'linked', edge,
+               jsonb_build_object('type', 'contains')),
+             array[p_craft_id, p_entity_id]));
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 4. Make a product (`entities.create` with `craftType: product`). `p_pages` are
+--    the pages it starts with, each empty and in its role: [{role, kind, title}].
+--    An artifact is never empty, so the prototype is not among them.
+-- -----------------------------------------------------------------------------
+create function public.create_product_craft(
+  p_space_id uuid, p_title text, p_actor_id uuid default null, p_description text default '',
+  p_pages jsonb default '[]'::jsonb, p_parent_id uuid default null, p_position double precision default null,
+  p_client_mutation_id text default null
+) returns jsonb language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  replay jsonb;
+  made jsonb;
+  craft uuid;
+  activity uuid;
+  page record;
+begin
+  perform internal.require_replay_principal(p_client_mutation_id);
+  replay := internal.ledger_replay(p_client_mutation_id, 'entities.create');
+  if replay is not null then
+    perform internal.require_replay_subject(replay #>> '{entity,space_id}', p_space_id::text, 'space');
+    return replay;
+  end if;
+
+  made := public.create_craft_entity(p_space_id, p_title, p_actor_id, p_description, p_parent_id, p_position, null);
+  craft := (made #>> '{entity,id}')::uuid;
+  activity := (made ->> 'activity')::uuid;
+  insert into public.product_crafts(craft_id, owner_id) values (craft, internal.current_member_id(p_space_id));
+
+  for page in select * from jsonb_to_recordset(p_pages) as p(role text, kind text, title text) loop
+    if page.kind = 'doc' then
+      made := public.create_document(p_space_id, page.title, p_actor_id);
+    elsif page.kind = 'graph' then
+      made := public.create_graph_entity(p_space_id, page.title, p_actor_id);
+    else
+      raise exception 'a product craft starts with docs and graphs, not a %', page.kind using errcode = '22023';
+    end if;
+    perform public.set_craft_page(craft, (made #>> '{entity,id}')::uuid, page.role, null, p_actor_id, null);
+  end loop;
+
+  return internal.ledger_record(p_client_mutation_id, 'entities.create',
+           internal.command_result(craft, null, activity, array[craft]));
+end
+$$;
+
+revoke all on function internal.craft_role_order(text) from public;
+grant execute on function internal.craft_role_order(text) to tm8_app, tm8_graph_owner;
+revoke all on function internal.craft_page_role_guard() from public;
+revoke all on function public.set_craft_page(uuid, uuid, text, double precision, uuid, text) from public;
+grant execute on function public.set_craft_page(uuid, uuid, text, double precision, uuid, text) to tm8_app;
+revoke all on function public.create_product_craft(uuid, text, uuid, text, jsonb, uuid, double precision, text) from public;
+grant execute on function public.create_product_craft(uuid, text, uuid, text, jsonb, uuid, double precision, text) to tm8_app;
+
+reset role;

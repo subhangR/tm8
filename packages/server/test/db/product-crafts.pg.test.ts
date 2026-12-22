@@ -1,0 +1,160 @@
+/**
+ * 470 against a real Postgres: a craft can be a PRODUCT, and a product craft's
+ * pages have ROLES.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { CraftSpace, cmid, refusal } from './craft-space.js';
+import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
+
+const ROLES = ['brief', 'prototype', 'solution', 'architecture', 'infrastructure', 'plan', 'tests', 'runbook'];
+const PAGES = [
+  { role: 'brief', kind: 'doc', title: 'Brief' },
+  { role: 'architecture', kind: 'graph', title: 'Architecture' },
+  { role: 'runbook', kind: 'doc', title: 'Runbook' },
+];
+
+let database: W1ScratchDatabase;
+let space: CraftSpace;
+
+beforeAll(async () => {
+  database = await createW1ScratchDatabase('product-crafts');
+  database.apply(migrationFiles());
+  space = await CraftSpace.seed(database);
+});
+afterAll(async () => {
+  await database?.destroy();
+}, 30_000);
+
+const ownerOf = async (craft: string): Promise<string | undefined> =>
+  (await database.query<{ owner_id: string }>('select owner_id from public.product_crafts where craft_id = $1', [craft]))[0]?.owner_id;
+
+describe('470: a craft is blank or a product', () => {
+  it('a craft made as before is blank', async () => {
+    expect(await ownerOf(await space.blank('As today'))).toBeUndefined();
+  });
+
+  it('a product is made with its pages in order, each in its role', async () => {
+    const craft = await space.product('Dashboard', PAGES);
+    expect(await ownerOf(craft)).toBe(space.ownerId);
+    const pages = await space.pages(craft);
+    // The place of a page is the place of its role, so the prototype's stays free.
+    expect(pages.map(({ position, role }) => [position, role])).toEqual([[1, 'brief'], [4, 'architecture'], [8, 'runbook']]);
+    const made = await database.query('select id, kind from public.entities where id = any($1) and deleted_at is null', [pages.map((p) => p.id)]);
+    expect(pages.map((p) => made.find((e) => e.id === p.id)?.kind)).toEqual(['doc', 'graph', 'doc']);
+  });
+
+  it('belongs to the person whose agent made it', async () => {
+    const craft = await space.product('Made by an agent', [], space.agent);
+    expect(await ownerOf(craft)).toBe(space.ownerId);
+    const [row] = await database.query('select created_by from public.entities where id = $1', [craft]);
+    expect(row!.created_by).toBe(space.agentId);
+  });
+
+  it('is made once however often it is asked for', async () => {
+    const id = cmid('twice');
+    const first = await space.product('Once', PAGES, space.owner, id);
+    expect(await space.product('Once', PAGES, space.owner, id)).toBe(first);
+    expect(await space.pages(first)).toHaveLength(3);
+  });
+
+  it('refuses a page it cannot make empty, and makes nothing', async () => {
+    const error = await refusal(space.product('No artifact', [{ role: 'prototype', kind: 'artifact', title: 'Prototype' }]));
+    expect(error.code).toBe('22023');
+    expect(await database.query(`select 1 from public.crafts where title = 'No artifact'`)).toEqual([]);
+  });
+
+  it('is refused to someone outside the space', async () => {
+    const outsider = { identityId: 'nobody', authKind: 'browser' };
+    expect((await refusal(space.product('Not theirs', [], outsider))).code).toBe('42501');
+  });
+});
+
+describe('470: a page has a role', () => {
+  it('goes in at the place of its role, and keeps the place it has', async () => {
+    const craft = await space.product('Places', PAGES);
+    const prototype = await space.doc('Screens');
+    await space.role(craft, prototype, 'prototype');
+    expect((await space.pages(craft)).map((p) => p.role)).toEqual(['brief', 'prototype', 'architecture', 'runbook']);
+
+    const notes = await space.doc('Notes');
+    await space.addPage(craft, notes);
+    expect((await space.pages(craft)).at(-1)).toEqual({ id: notes, position: 9, role: null });
+    await space.role(craft, notes, 'solution');
+    expect((await space.pages(craft)).at(-1)).toEqual({ id: notes, position: 9, role: 'solution' });
+    await space.role(craft, notes, 'solution', 3);
+    expect((await space.pages(craft)).map((p) => p.role)).toEqual(['brief', 'prototype', 'solution', 'architecture', 'runbook']);
+  });
+
+  it('keeps its role when it is moved, and gives it up when told to', async () => {
+    const craft = await space.product('Moves', PAGES);
+    const [brief] = await space.pages(craft);
+    await space.addPage(craft, brief!.id, 6);
+    expect((await space.pages(craft)).map((p) => p.role)).toEqual(['architecture', 'brief', 'runbook']);
+    await space.role(craft, brief!.id, null);
+    expect((await space.pages(craft)).find((p) => p.id === brief!.id)).toEqual({ id: brief!.id, position: 6, role: null });
+  });
+
+  it('takes every role there is, and no other', async () => {
+    const craft = await space.product('Every role');
+    for (const role of ROLES) await space.role(craft, await space.doc(role), role);
+    expect((await space.pages(craft)).map((p) => p.role)).toEqual(ROLES);
+    expect((await refusal(space.role(craft, await space.doc('Extra'), 'budget'))).code).toBe('22023');
+  });
+
+  it('is one page for each role, and says which page has it', async () => {
+    const craft = await space.product('One each', PAGES);
+    const [brief] = await space.pages(craft);
+    const rival = await space.doc('Another brief');
+    const error = await refusal(space.role(craft, rival, 'brief'));
+    expect(error).toMatchObject({ code: 'TCC01', detail: { reason: 'role_taken', role: 'brief', entityId: brief!.id } });
+    await space.removePage(craft, brief!.id);
+    await space.role(craft, rival, 'brief');
+    expect((await space.pages(craft))[0]).toMatchObject({ id: rival, role: 'brief' });
+  });
+
+  it('takes a deleted page\'s role back, and the page returns without one', async () => {
+    const craft = await space.product('Deleted brief', PAGES);
+    const [brief] = await space.pages(craft);
+    await space.remove(brief!.id);
+    const next = await space.doc('The next brief');
+    await space.role(craft, next, 'brief');
+    await space.restore(brief!.id);
+    expect((await space.pages(craft)).filter((p) => [brief!.id, next].includes(p.id)))
+      .toEqual(expect.arrayContaining([{ id: brief!.id, position: 1, role: null }, { id: next, position: 1, role: 'brief' }]));
+  });
+
+  it('gives a role to one of two that ask at the same time', async () => {
+    const craft = await space.product('A race');
+    const rivals = [await space.doc('Left'), await space.doc('Right')];
+    const outcomes = await Promise.allSettled(rivals.map((page) => space.role(craft, page, 'plan')));
+    expect(outcomes.map((o) => o.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect((await space.pages(craft)).filter((p) => p.role === 'plan')).toHaveLength(1);
+  });
+
+  it('is not for a blank craft, and not for a page that is a craft', async () => {
+    const doc = await space.doc('A page');
+    expect((await refusal(space.role(await space.blank('Blank'), doc, 'brief'))).code).toBe('22023');
+    const craft = await space.product('Holds a craft');
+    const nested = await space.blank('Nested');
+    expect((await refusal(space.role(craft, nested, 'brief'))).code).toBe('22023');
+    await space.addPage(craft, nested);
+    expect((await space.pages(craft)).map((p) => p.id)).toEqual([nested]);
+  });
+
+  it('holds for the general edge doors too', async () => {
+    const craft = await space.product('Side door', PAGES);
+    const write = async (src: string, role: unknown) => {
+      const page = await space.doc('Through the side');
+      await space.as(space.owner, (q) => q('select public.write_edge($1,$2,$3,$4,null,$5)', [src, page, 'contains', { pageRole: role }, cmid('edge')]));
+    };
+    await write(craft, 'plan');
+    expect((await space.pages(craft)).map((p) => p.role)).toContain('plan');
+    expect((await refusal(write(craft, 'brief'))).code).toBe('23505');
+    expect((await refusal(write(craft, 'budget'))).code).toBe('22023');
+    expect((await refusal(write(craft, 7))).code).toBe('22023');
+    expect((await refusal(write(await space.blank('Blank side door'), 'brief'))).code).toBe('22023');
+  });
+});
