@@ -1,7 +1,7 @@
 /** SERVER. Is the machine healthy, and what did each restart cost? For server admins only. */
 import type { TelemetryMachine, TelemetryNumber, TelemetrySeries, TelemetryServer } from '@tm8/contract';
 import { clockTime, relTime, useNow } from '../../kit/time';
-import { HBars, Lines, NOT_RECORDED, StackedBars, num, type GaugeProps, type Hue, type LineSeries } from '../charts';
+import { HBars, Lines, StackedBars, num, type GaugeProps, type Hue, type LineSeries } from '../charts';
 import { ROOM_ASKS, roomOf } from '../needs';
 import { DataTable, GaugeRow, LivePage, NeedList, Panel, PanelGrid } from '../panels/parts';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
@@ -26,12 +26,12 @@ function gaugesOf(m: TelemetryMachine): (GaugeProps & { id: string; name: string
   const waiting = m.waitingPercent.value;
   return [
     {
-      id: 'load', name: 'Load', part: load === null ? null : load / m.cores, big: load === null ? '' : num(load), small: `load on ${count(m.cores, 'core')}`,
+      id: 'load', name: 'Load', part: load === null ? null : load / m.cores, big: load === null ? missingWords(m.load) : num(load), small: `load on ${count(m.cores, 'core')}`,
       hue: load !== null && load > m.cores ? 'red' : load !== null && load > m.cores * 0.75 ? 'amber' : 'green',
     },
     pair('memory', 'Memory', m.memoryUsedBytes, m.memoryTotalBytes, 'memory'),
     pair('swap', 'Swap', m.swapUsedBytes, m.swapTotalBytes, 'swap'),
-    { id: 'waiting', name: 'Work waiting', part: waiting === null ? null : waiting / 100, big: waiting === null ? '' : `${num(Math.round(waiting))}%`, small: 'waiting for a core', hue: waiting !== null && waiting >= 50 ? 'red' : waiting !== null && waiting >= 10 ? 'amber' : 'green' },
+    { id: 'waiting', name: 'Work waiting', part: waiting === null ? null : waiting / 100, big: waiting === null ? missingWords(m.waitingPercent) : `${num(Math.round(waiting))}%`, small: 'waiting for a core', hue: waiting !== null && waiting >= 50 ? 'red' : waiting !== null && waiting >= 10 ? 'amber' : 'green' },
   ];
 }
 
@@ -44,7 +44,7 @@ function RightNow({ machine }: { machine: TelemetryMachine }) {
       note={waiting !== null && waiting >= 1 ? `Work waited for a free core during ${num(Math.round(waiting))}% of the last minute.` : undefined}
       numbers={{
         caption: 'The server now', columns: [{ label: 'Reading' }, { label: 'Value', align: 'right' }, { label: 'What it is' }],
-        rows: gauges.map((g) => [g.name, g.part === null ? NOT_RECORDED : g.big, g.small]),
+        rows: gauges.map((g) => [g.name, g.big, g.small]),
       }}
     >
       <GaugeRow gauges={gauges} />

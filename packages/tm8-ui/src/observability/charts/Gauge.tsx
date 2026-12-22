@@ -8,7 +8,7 @@ import { NOT_RECORDED, cx, hue, type Hue } from './core';
 export interface GaugeProps {
   /** How much of the arc is filled, from 0 to 1. More than 1 fills it. `null`: there is no reading. */
   part: number | null;
-  /** The reading: "52%", "8.9". */
+  /** The reading: "52%", "8.9". With none, why there is none: "Not reported". Empty: "Not recorded". */
   big: string;
   /** What it is: "16.3 of 31.3 GB". */
   small: string;
@@ -28,14 +28,15 @@ function arc(to: number): string {
 }
 
 export function Gauge({ part, big, small, hue: h }: GaugeProps) {
+  const why = big || NOT_RECORDED;
   const middle = { x: SIZE / 2, y: SIZE / 2 + 4, dy: '0.35em', textAnchor: 'middle' as const };
   return (
-    <figure className="ob-gauge" role="img" aria-label={part === null ? `${small}: not recorded` : `${big} ${small}`}>
+    <figure className="ob-gauge" role="img" aria-label={part === null ? `${small}: ${why.toLowerCase()}` : `${big} ${small}`}>
       <svg className="ob-svg" width={SIZE} height={SIZE - 18} viewBox={`0 0 ${SIZE} ${SIZE - 18}`} aria-hidden="true" focusable="false">
         <path className={cx('ob-gauge__track', part === null && 'is-void')} d={arc(1)} />
         {part !== null && <path className={cx('ob-gauge__value', hue(h))} d={arc(Math.max(0.012, Math.min(1, part)))} />}
         {part === null
-          ? <text className="ob-l is-quiet" {...middle}>{NOT_RECORDED}</text>
+          ? <text className="ob-l is-quiet" {...middle}>{why}</text>
           : <text className="ob-gauge__big" {...middle}>{big}</text>}
       </svg>
       <figcaption>{small}</figcaption>

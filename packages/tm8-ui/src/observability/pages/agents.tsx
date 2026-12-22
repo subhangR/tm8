@@ -101,7 +101,7 @@ function Context({ data }: { data: TelemetrySessionList }) {
       source="The last step of each session’s transcript, read when the session ends."
       legend={BANDS.filter((b) => rows.some((r) => r.hue === b.hue)).map((b) => ({ label: b.label, hue: b.hue }))}
       note="Every tool call re-reads the whole context. At 600,000 tokens, one more command costs another 600,000 cached tokens."
-      none={data.started === 0 && nothing} missing={fullest.length === 0 && 'tm8 reads this when a session ends, and none of these sessions has been read.'}
+      none={data.started === 0 && nothing} missing={fullest.length === 0 && 'tm8 reads this when a session ends, and has it for none of these.'}
     >
       <HBars label="Context in use at the end of the fullest sessions" rows={rows} what="Session" value="In context at the end" />
     </Panel>

@@ -137,13 +137,14 @@ function TeamCost({ data }: { data: TelemetryUsage }) {
   // The dearest first, then those whose tool says no price. Never as zero.
   const sorted = [...data.byTeammate].sort((a, b) => (b.costUsd.value ?? -1) - (a.costUsd.value ?? -1));
   const names = sorted.map((t) => t.teammate?.title ?? (t.teammate ? 'A teammate without a name' : 'No teammate recorded'));
+  const wayOf = (t: (typeof sorted)[number]) => (t.counting === null ? 'not counted' : t.counting === 'claude' ? 'Claude' : 'Codex');
   const rows = sorted.slice(0, 10).map((t, i) => ({
     // A teammate that ran on both kinds of tool has a row for each.
-    label: names.indexOf(names[i]!) !== names.lastIndexOf(names[i]!) ? `${names[i]}, ${t.counting === null ? 'other tools' : t.counting === 'claude' ? 'Claude' : 'Codex'}` : names[i]!,
+    label: names.indexOf(names[i]!) !== names.lastIndexOf(names[i]!) ? `${names[i]}, ${wayOf(t)}` : names[i]!,
     value: t.costUsd.value, hue: (t.costUsd.value === null ? 'slate' : TEAM_HUES[Math.min(i, TEAM_HUES.length - 1)]) as Hue,
     text: t.costUsd.value === null ? '' : money(t.costUsd.value), ...(t.costUsd.value === null ? { missing: missingWords(t.costUsd) } : {}), also: used(t.tokens),
     note: [
-      t.counting === null ? 'Its tool reports no use' : `${used(t.tokens)} tokens, counted the ${t.counting === 'claude' ? 'Claude' : 'Codex'} way`,
+      t.tokens.value !== null ? `${used(t.tokens)} tokens, counted the ${wayOf(t)} way` : t.tokens.missing === 'not_reported' ? 'Its tool reports no use' : 'tm8 never read what it used',
       t.sessionsNotRead ? `${count(t.sessionsNotRead, 'ended session')} not among them` : '',
     ].filter(Boolean).join('. '),
   }));

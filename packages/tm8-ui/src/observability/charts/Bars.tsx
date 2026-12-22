@@ -39,9 +39,13 @@ function draw(p: BarsProps, width: number, m: Measure): Drawn {
   const y = (v: number) => Math.min(TOP + (base - TOP) * (1 - v / top), base - 3);
   const x = (i: number) => band * i + (band - col) / 2;
   const words = p.bars.map((b) => (b.value === null ? (b.missing ?? NOT_RECORDED) : b.text));
-  const centred = (texts: readonly string[], kind: 'value' | 'label') => texts.map((t, i) => { const w = m(t, kind); return { x: band * (i + 0.5) - w / 2, w }; });
-  const showWords = thin(centred(words, 'value'), 6);
-  const showLabels = thin(centred(p.bars.map((b) => b.label), 'label'), 6);
+  // Over the middle of its column, and never out of the chart: the first and the last may be wider than theirs.
+  const placed = (texts: readonly string[], kind: 'value' | 'label') => texts.map((t, i) => { const w = m(t, kind); return { x: Math.max(0, Math.min(band * (i + 0.5) - w / 2, width - w)), w }; });
+  const wordAt = placed(words, 'value');
+  const labelAt = placed(p.bars.map((b) => b.label), 'label');
+  const showWords = thin(wordAt, 6);
+  const showLabels = thin(labelAt, 6);
+  const middle = (at: { x: number; w: number }) => at.x + at.w / 2;
 
   const marks: ChartMark[] = p.bars.map((b, i) => {
     const yTop = b.value === null ? base - 16 : y(b.value);
@@ -64,8 +68,8 @@ function draw(p: BarsProps, width: number, m: Measure): Drawn {
               {b.value === null
                 ? <path className="ob-cross" d={`M${mid - 5} ${base - 11}l10 10m0 -10l-10 10`} />
                 : <path className="ob-f" d={roundedTop(x(i), y(b.value), col, base - y(b.value), 4)} />}
-              {showWords[i] && <text className={cx('ob-v', b.value === null && 'ob-ink')} x={mid} y={b.value === null ? base - 22 : y(b.value) - 8} textAnchor="middle">{words[i]}</text>}
-              {showLabels[i] && <text className="ob-l" x={mid} y={base + 17} textAnchor="middle">{b.label}</text>}
+              {showWords[i] && <text className={cx('ob-v', b.value === null && 'ob-ink')} x={middle(wordAt[i]!)} y={b.value === null ? base - 22 : y(b.value) - 8} textAnchor="middle">{words[i]}</text>}
+              {showLabels[i] && <text className="ob-l" x={middle(labelAt[i]!)} y={base + 17} textAnchor="middle">{b.label}</text>}
               <rect className="ob-hit" data-k={i} x={band * i} y={0} width={band} height={HEIGHT} />
             </g>
           );
