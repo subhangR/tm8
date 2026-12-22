@@ -41,7 +41,7 @@ function identityOf(headers: IncomingHttpHeaders): RequestIdentity {
 
 /** `callsKeptDays`: how long it keeps connector calls, 0 for ever. */
 async function serve(mode: SpaceSessionsMode, callsKeptDays: number): Promise<void> {
-  const config = { host: '127.0.0.1', port: 0, uiDir: undefined, maxBodyBytes: 1024, spaceSessions: mode, mcpAuditRetentionDays: callsKeptDays };
+  const config = { host: '127.0.0.1', port: 0, databaseUrl: undefined, uiDir: undefined, maxBodyBytes: 1024, spaceSessions: mode, mcpAuditRetentionDays: callsKeptDays };
   const registry = new HandlerRegistry();
   registerTelemetryHandlers(registry, { db: world.db, config, owner: async () => ({ identityId: 'nobody', isNodeAdmin: false }) as never }, {
     nodeId: NODE, machine: { read: async () => MACHINE }, jobs: () => liveJobs, processStartedAt: new Date('2026-12-09T00:00:00Z'),
@@ -689,7 +689,8 @@ describe('the server', () => {
 });
 
 it('refuses a query it does not understand, in words', async () => {
-  for (const query of [{ spaceId: 'all' }, { from: 'yesterday' }, { ...inDays(3, 2) }, { from: '2020-01-01T00:00:00Z' }, { space: 'A' }]) {
-    expect((await call('ada', '/v2/telemetry/overview', query as Record<string, string>)).error?.code, JSON.stringify(query)).toBe('invalid_input');
+  const wrong: Record<string, string>[] = [{ spaceId: 'all' }, { from: 'yesterday' }, inDays(3, 2), { from: '2020-01-01T00:00:00Z' }, { space: 'A' }];
+  for (const query of wrong) {
+    expect((await call('ada', '/v2/telemetry/overview', query)).error?.code, JSON.stringify(query)).toBe('invalid_input');
   }
 });

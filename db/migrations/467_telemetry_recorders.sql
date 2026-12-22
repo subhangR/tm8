@@ -20,9 +20,10 @@
 -- is checked against a pattern without spaces, and of a job only four facts are
 -- kept. No prompt, no file content, no error message, no name of a person.
 --
--- WHO MAY READ. A machine belongs to no Space, so these rows are for a server
--- admin (`is_node_admin`, never true for a session in a Space). A member learns
--- which sessions of their own Space a restart ended from 469, never from here.
+-- WHO MAY READ. Nobody, from the tables. A machine belongs to no Space, so no row
+-- rule could say who may see it, and tm8_app is given no way in. 469 answers for
+-- them: a server admin about the machine, and a member about the sessions of
+-- their own Space that a restart cut off.
 --
 -- WHO MAY WRITE. The server's own recorder and nobody else, by the background
 -- claim 306 introduced: db/client.ts binds it from a closed list, and no
@@ -96,15 +97,6 @@ create table public.telemetry_requests (
 alter table public.telemetry_starts   enable row level security;
 alter table public.telemetry_samples  enable row level security;
 alter table public.telemetry_requests enable row level security;
-
-create policy telemetry_starts_select on public.telemetry_starts for select to tm8_app
-  using ((select internal.is_node_admin()));
-create policy telemetry_samples_select on public.telemetry_samples for select to tm8_app
-  using ((select internal.is_node_admin()));
-create policy telemetry_requests_select on public.telemetry_requests for select to tm8_app
-  using ((select internal.is_node_admin()));
-
-grant select on public.telemetry_starts, public.telemetry_samples, public.telemetry_requests to tm8_app;
 
 -- -----------------------------------------------------------------------------
 -- The recorder's doors.
@@ -223,4 +215,5 @@ $$;
 revoke all on function public.record_telemetry(integer, jsonb, jsonb, jsonb) from public;
 grant execute on function public.record_telemetry(integer, jsonb, jsonb, jsonb) to tm8_app;
 
+analyze public.telemetry_starts, public.telemetry_samples, public.telemetry_requests;
 reset role;

@@ -25,7 +25,7 @@ function setup() {
   };
   const requests = new RequestTotals(() => now);
   const recorder = new TelemetryRecorder({
-    db: db as never, nodeId: 'node', requests,
+    db: db as never, claims: { backgroundJob: 'telemetry' }, nodeId: 'node', requests,
     machine: { read: async () => ({ at: new Date(now), cores: 8, cpuPercent: 50, load: 9, memoryUsed: 5, memoryTotal: 10, swapUsed: null,
       swapTotal: null, waitingPercent: null, diskUsed: 1, diskTotal: 2 }) },
     queues: () => ({ dbInUse: 4, dbWaiting: 1, readsWaiting: 2, connections: 6 }),
@@ -36,12 +36,12 @@ function setup() {
 }
 
 describe('what a tick writes', () => {
-  it('records the start once, as the server and as nobody else', async () => {
+  it('records the start once, with the claim it was given', async () => {
     const { recorder, written, calls } = setup();
     await recorder.begin(START);
     await recorder.tick();
     expect(written('record_telemetry_start')).toEqual([['node', START.at, 'abc1234', START.machineBootedAt, false]]);
-    expect(calls.every((c) => c.claims.backgroundJob === 'telemetry' && c.claims.identityId === undefined)).toBe(true);
+    expect(calls.map((c) => c.claims)).toEqual(calls.map(() => ({ backgroundJob: 'telemetry' })));
   });
 
   it('writes a sample every time, and the minute and the jobs when the minute is over', async () => {

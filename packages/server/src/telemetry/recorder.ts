@@ -10,8 +10,6 @@ import type { JobOutcome, JobStatus, ScheduledJob } from '../scheduler/types.js'
 import type { MachineReader } from './machine.js';
 import type { RequestTotals } from './requests.js';
 
-const CLAIMS: DbClaims = { backgroundJob: 'telemetry', requestId: 'telemetry' };
-
 export const SAMPLE_EVERY_MS = 15_000;
 const MINUTE_MS = 60_000;
 
@@ -35,6 +33,8 @@ export interface QueueReading {
 
 export interface TelemetryRecorderOptions {
   readonly db: Pick<Db, 'rpc'>;
+  /** What opens the doors of 467 and 468. Set where the server is put together (main.ts), like every job's. */
+  readonly claims: DbClaims;
   /** `work_sessions.node_id` of this server's sessions. */
   readonly nodeId: string;
   readonly machine: Pick<MachineReader, 'read'>;
@@ -62,7 +62,7 @@ export class TelemetryRecorder {
   /** Asked to stop. Never rejects: it must not hold up a shutdown. */
   async stop(at: Date): Promise<void> {
     if (this.startId === null) return;
-    await this.options.db.rpc(CLAIMS, 'record_telemetry_stop', [this.startId, at]).catch(() => undefined);
+    await this.options.db.rpc(this.options.claims, 'record_telemetry_stop', [this.startId, at]).catch(() => undefined);
   }
 
   /** How long the slowest event of one round can have waited (events/pump.ts). */
@@ -90,7 +90,7 @@ export class TelemetryRecorder {
     const jobs = minutes.length === 0 ? null : Object.fromEntries(this.options.jobs().map((job) => [job.name, {
       runs: job.runs, failures: job.failures, lastRunAt: job.lastRunAt, lastRunFailed: job.lastError !== null,
     }]));
-    await this.options.db.rpc(CLAIMS, 'record_telemetry', [
+    await this.options.db.rpc(this.options.claims, 'record_telemetry', [
       await this.recorded(this.start), JSON.stringify(sample),
       minutes.length === 0 ? null : JSON.stringify(minutes), jobs === null ? null : JSON.stringify(jobs),
     ]);
@@ -99,17 +99,17 @@ export class TelemetryRecorder {
 
   /** Tokens and cost read since the last time (468). */
   addUp(): Promise<number> {
-    return this.options.db.rpc<number>(CLAIMS, 'add_up_telemetry_usage', []);
+    return this.options.db.rpc<number>(this.options.claims, 'add_up_telemetry_usage', []);
   }
 
   /** What is older than 14 days, folded (468). */
   fold(): Promise<number> {
-    return this.options.db.rpc<number>(CLAIMS, 'fold_telemetry', []);
+    return this.options.db.rpc<number>(this.options.claims, 'fold_telemetry', []);
   }
 
   /** The row of this run in `telemetry_starts`. */
   private async recorded(start: StartFacts): Promise<number> {
-    this.startId ??= await this.options.db.rpc<number>(CLAIMS, 'record_telemetry_start', [
+    this.startId ??= await this.options.db.rpc<number>(this.options.claims, 'record_telemetry_start', [
       this.options.nodeId, start.at, start.build, start.machineBootedAt, start.memoryKill]);
     return this.startId;
   }

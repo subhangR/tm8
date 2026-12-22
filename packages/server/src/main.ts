@@ -846,6 +846,8 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         databaseUrl: config.databaseUrl,
         dataDir,
         nodeId,
+        // The recorder's doors take this claim and no person's (467). It names nobody.
+        claims: { backgroundJob: 'telemetry', requestId: 'telemetry' },
         jobs: () => scheduler?.status().jobs ?? [],
         queues: () => {
           const pool = db.load();

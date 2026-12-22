@@ -109,7 +109,7 @@ export class TelemetryWorld {
     });
   }
 
-  async entity(c: PoolClient, space: SpaceName, kind: string, id = randomUUID(), over: { createdAt?: Date; deleted?: boolean } = {}): Promise<string> {
+  async entity(c: PoolClient, space: SpaceName, kind: string, id: string = randomUUID(), over: { createdAt?: Date; deleted?: boolean } = {}): Promise<string> {
     await c.query(
       `insert into public.entities(id, space_id, kind, position, created_by, created_at, deleted_at)
        values ($1, $2, $3, 0, $4, coalesce($5, now()), case when $6 then now() end)`,
