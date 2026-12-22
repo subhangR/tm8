@@ -305,7 +305,7 @@ function enrichSummaryFields(summary: EntitySummary, row: EnrichmentRow): Entity
             contentString(content, 'state'), fetchedAt, contentString(content, 'last_polled_at', 'lastPolledAt')),
           // 103: entity_content carries the whole pull_requests row, so the two
           // forge facts arrive here with no query change.
-          ...projectForgeFacts(content.ci_status, content.mergeable_state, content.head_ref),
+          ...projectForgeFacts(content.ci_status, content.mergeable_state, content.head_ref, content.head_sha),
         },
       };
     }
