@@ -1,6 +1,6 @@
 /**
- * Why a pull request cannot be merged now, from what tm8 last read of it. One rule with two readers: the server refuses
- * a merge with it, and tm8-ui switches its button off with it, so the reason beside the button is the server's reason.
+ * Why a pull request cannot be merged now. One rule with two readers: tm8-ui switches its button off with it, from what
+ * tm8 last read, and the server refuses a merge with it, from what GitHub says of that commit at that moment.
  *
  * Every fact is about `headSha`. What tm8 knows about another commit does not count for this one.
  */
@@ -14,6 +14,12 @@ export interface MergeBlock {
   reason: MergeBlockReason;
   text: string;
 }
+
+/** What an agent session hears wherever it would merge: at tm8's merge door, and through a connector. */
+export const MERGE_HUMAN_ONLY = 'Only a person merges a pull request.';
+
+/** GitHub merges a whole commit name only. */
+export const WHOLE_COMMIT = /^[0-9a-f]{40}$/i;
 
 /** The seven characters GitHub shows of a commit. */
 export function shortCommit(sha: string): string {
@@ -35,6 +41,9 @@ export function mergeBlockOf(
   }
   if (!pr.headSha) {
     return { reason: 'head_unknown', text: 'tm8 has not read this pull request, so it does not know which commit would be merged.' };
+  }
+  if (!WHOLE_COMMIT.test(pr.headSha)) {
+    return { reason: 'head_unknown', text: `tm8 cannot tell which commit ${pr.headSha} is. Name all 40 characters of it.` };
   }
   const commit = shortCommit(pr.headSha);
   if (pr.ciStatus === 'failing') return { reason: 'ci_red', text: `Checks failed on commit ${commit}.` };

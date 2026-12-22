@@ -4334,17 +4334,19 @@ export interface TrackingRefreshInput extends CommandContext { entityIds?: Entit
  * session is refused, and the member it acts for is asked on the pull request.
  *
  * The server refuses before any network unless the OBSERVED facts allow it
- * (`mergeBlockOf`): open, no conflict, checks passed on the commit being
- * merged, and a stored member GitHub credential for the actor. Every merge
- * names a commit, so a branch that moved after review answers `head_moved`.
+ * (`mergeBlockOf`): open, no conflict, a whole commit, and a stored member
+ * GitHub credential for the actor. With that credential it then asks GitHub for
+ * the checks of that commit, and merges only what passed. Every merge names a
+ * commit, so a branch that moved after review answers `head_moved`. A merge is
+ * recorded from GitHub's answer: the pull request reads `merged` right away.
  */
 export interface TrackingPrMergeInput extends CommandContext {
   clientMutationId: string;
-  /** The commit to merge: the one the person looked at. Default: the head tm8 last read. */
+  /** The commit to merge: the one the person looked at, whole, or short for the head tm8 last read. Default: that head. */
   headSha?: string;
   /**
-   * The person merges although tm8 knows no check results for this commit. It
-   * never lets a merge past checks that failed or are still running.
+   * The person merges although GitHub gives no check results for this commit.
+   * It never lets a merge past checks that failed or are still running.
    */
   allowUnknownChecks?: boolean;
   commitTitle?: string;

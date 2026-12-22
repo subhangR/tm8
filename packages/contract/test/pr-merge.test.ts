@@ -56,6 +56,12 @@ describe('mergeBlockOf', () => {
     });
   });
 
+  it('a short commit is not one GitHub merges: the reason asks for all 40 characters', () => {
+    expect(mergeBlockOf(pr({ headSha: '5e0b3aa' }))).toEqual({
+      reason: 'head_unknown', text: 'tm8 cannot tell which commit 5e0b3aa is. Name all 40 characters of it.',
+    });
+  });
+
   it('a row from a server that does not send these facts is unknown, never passed', () => {
     const { headSha: _h, ciStatus: _c, mergeState: _m, fetchedAt: _f, ...old } = pr();
     expect(mergeBlockOf(old)?.reason).toBe('head_unknown');
