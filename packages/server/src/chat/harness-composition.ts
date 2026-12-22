@@ -5,7 +5,6 @@ import { CollabError, type McpSelection } from '@tm8/contract';
 import {
   ANTIGRAVITY_BINARY, DIRECT_API_KEY_ENV, HarnessRegistry, apiKeyBackendKeyVar, codexApiKeyProviderConfig,
   isApiKeyCredentialProvider, connectorBridgeConfig, generalBrowserSurface,
-  type GeneralBrowserSurfaceInput,
   type GenerationFence, type HarnessTarget, type Json, type LaunchMaterial,
   type McpDescriptor, type PreparedLaunch,
 } from '@tm8/execution';
@@ -50,19 +49,8 @@ export type ResolveChatPreparedLaunch = (
   input: ChatPreparedLaunchInput, owner: PreparedLaunch['owner'], fence: GenerationFence,
 ) => Promise<PreparedChatLaunch>;
 
-/** Trusted node capability provider. It must authorize existing profile/connector policy first. */
-export interface ChatGeneralBrowserPreparation {
-  prepare(input: ChatPreparedLaunchInput, owner: PreparedLaunch['owner'], fence: GenerationFence,
-    selections: readonly McpSelection[]): Promise<{
-      config: Pick<GeneralBrowserSurfaceInput, 'env' | 'binding' | 'configPath' | 'configSha256' | 'cliPath'>;
-      revalidate(): Promise<void>;
-      release(): Promise<void>;
-    } | null>;
-}
-
 export interface ChatHarnessComposition extends ChatCredentialResolverOptions {
   readonly baseUrl: string;
-  readonly generalBrowser?: ChatGeneralBrowserPreparation;
   /** Trusted node switches only; never sourced from chat text or persona configuration. */
   readonly browserEnv?: Readonly<Record<string, string | undefined>>;
   readonly registry: HarnessRegistry;
@@ -120,7 +108,6 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       const credential = await credentials.prepare(input, owner);
     let root: ChatLaunchDirectory | undefined;
     let grant: IssuedAgentRuntimeSession | undefined;
-    let browserLease: Awaited<ReturnType<ChatGeneralBrowserPreparation['prepare']>> = null;
     let released = false;
     let releaseInFlight: Promise<void> | undefined;
     const claims = claimsForLaunch(input);
@@ -130,7 +117,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       // A stale release can revoke only this exact grant, never a successor.
       releaseInFlight = Promise.allSettled([
         ...(grant ? [revokeAgentRuntimeSession(options.db, claims, input.chatId, { sessionId: grant.sessionId, fence })] : []),
-        ...(root ? [root.release(owner)] : []), ...(browserLease ? [browserLease.release()] : []), credential.release(owner),
+        ...(root ? [root.release(owner)] : []), credential.release(owner),
       ]).then(results => {
         // A rejected attempt must not become a permanently cached rejection.
         releaseInFlight = undefined;
@@ -165,13 +152,9 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       });
       const browserEnv = options.browserEnv ?? process.env;
       const simpleBrowser = browserEnv.TM8_BROWSER_SIMPLE === '1';
-      browserLease = simpleBrowser ? null : await options.generalBrowser?.prepare(input, owner, fence, selections) ?? null;
       const browserSurface = simpleBrowser ? generalBrowserSurface({
         env: {...browserEnv,TM8_BROWSER_HOST_URL:options.baseUrl,TM8_BROWSER_HOST_TOKEN:grant.token}, sessionId: input.chatId, taskIds: [],
         ownerId: input.requesterIdentityId, cwd: input.cwd,
-      }) : browserLease ? generalBrowserSurface({
-        ...browserLease.config, sessionId:input.chatId, taskIds:browserLease.config.binding ? [browserLease.config.binding.taskId] : [],
-        ownerId:input.requesterIdentityId, cwd:input.cwd,
       }) : null;
       const tools = chatProviderToolPolicy(input.chatMode);
       const readOnly = isReadOnlyMode(input.chatMode);
@@ -201,7 +184,7 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
       const instructionText = [chatSystemPrompt(input),browserSurface?.instructions].filter(Boolean).join('\n\n');
       const capabilityDescriptor = {
         harness: route.harness, nativeTools, allowedTools, readOnly,
-        browser: browserSurface ? {mode:simpleBrowser?'simple':'approved',binding:browserLease?.config.binding,configSha256:browserLease?.config.configSha256} : null,
+        browser: browserSurface ? {mode:'simple'} : null,
         selections: selections.map((s: McpSelection) => ({ serverId: s.serverId, credentialId: s.credentialId ?? null })),
         // This existing node plugin is a Claude plugin; do not claim Codex loaded it.
         skillsPluginDir: route.harness === 'claude' ? options.skillsPluginDir ?? null : null,
@@ -215,7 +198,6 @@ export function createChatPreparedLaunchResolver(options: ChatHarnessComposition
         if (released) throw new CollabError('forbidden', 'Chat launch has been released');
         try {
           await credential.revalidate();
-          await browserLease?.revalidate();
           // resolveBearerIdentity additionally touches last-used state. This check is read-only.
           const token = parseToken(minted.token);
           if (!token) throw new Error('Invalid grant');

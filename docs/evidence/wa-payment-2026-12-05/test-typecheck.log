@@ -1,2 +1,0 @@
-node_modules/.bin/tsc -p packages/mcp/test/simple-runtime/tsconfig.json --noEmit
-Exit: 0

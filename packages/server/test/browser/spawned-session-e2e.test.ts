@@ -107,7 +107,6 @@ function run(env: Record<string, string>) {
 /** Exactly what SpawnService hands the PTY, for this session. */
 async function spawnedEnv(baseUrl: string) {
   const surface = await prepareGeneralBrowserSurface(
-    async () => { throw new Error('remote broker must not run in simple mode'); },
     { identityId: ownerId },
     { sessionId, spaceId: 'space-1', teamMemberId: ownerId, taskIds: [], cwd: '/tmp', resume: false },
     { TM8_BROWSER_SIMPLE: '1', ...(chromium ? { TM8_BROWSER_EXECUTABLE_PATH: chromium } : {}) },

@@ -1,4 +1,4 @@
-> Payment-link follow-up: [WhatsApp payment path](whatsapp-payment-path.md) adds a requester-approved user-completed checkout v1 handoff. Native agent submits remain disabled. The historical transaction-unavailable statements below describe #1557.
+> Payment-link follow-up (removed 2026-12-19 with the seat-booking stack): a WhatsApp payment path added a requester-approved user-completed checkout v1 handoff. Native agent submits remain disabled. The historical transaction-unavailable statements below describe #1557.
 
 # WhatsApp browser acceptance — unmet follow-up, 2026-12-05
 

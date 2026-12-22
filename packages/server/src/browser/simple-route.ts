@@ -11,12 +11,11 @@ export interface SimpleBrowserRouteOptions {
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 /**
  * What a SESSION-scoped job may do: look at pages, and nothing that needs a
- * human. Payment handoff and private no-save entry both work by messaging the
- * requester on their WhatsApp bridge and waiting for them to act; a spawned
- * worker has no requester chat, so there is no one to approve, no one to type
- * the secret, and no one to warn afterwards. Refusing here, on the binding's
- * own shape, keeps that explicit instead of leaving it to a `!b.bridgeId`
- * throw deeper in the service.
+ * human. Private no-save entry works by messaging the requester on their
+ * WhatsApp bridge and waiting for them to act; a spawned worker has no
+ * requester chat, so there is no one to type the secret and no one to warn
+ * afterwards. Refusing here, on the binding's own shape, keeps that explicit
+ * instead of leaving it to a `!b.bridgeId` throw deeper in the service.
  */
 const SESSION_SCOPED_OPERATIONS=new Set(['start','authorize','finish']);
 const headers={ 'cache-control':'no-store, max-age=0', 'pragma':'no-cache', 'referrer-policy':'no-referrer', 'x-content-type-options':'nosniff', 'content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'" };
@@ -58,13 +57,10 @@ export function createSimpleBrowserRoute(d:SimpleBrowserRouteOptions){
         :teardown&&identity.workSessionId?d.service.bindingForSession(input.jobId,identity.identityId!,identity.workSessionId)
         :await d.binding(identity,input.jobId);if(!binding)throw new Error();
       if(!binding.chatId&&!SESSION_SCOPED_OPERATIONS.has(String(input.operation)))
-        return send(403,{error:'Browser payment and private entry need a requester chat; this is a spawned session'}),true;
+        return send(403,{error:'Browser private entry needs a requester chat; this is a spawned session'}),true;
       if(input.operation==='start'){await d.service.start(binding);send(200,{ok:true});}
       else if(input.operation==='finish'){await d.service.finish(binding);send(200,{ok:true});}
       else if(input.operation==='authorize')send(200,{ok:await d.service.allowed(binding)});
-      else if(input.operation==='payment-open')send(200,await d.service.openPayment(binding,input.checkout));
-      else if(input.operation==='payment-release'&&typeof input.id==='string')send(200,await d.service.releasePayment(binding,input.id,input.checkout));
-      else if(input.operation==='payment-receipt'&&typeof input.id==='string')send(200,await d.service.paymentReceipt(binding,input.id,input.checkout));
       else if(input.operation==='input-open'&&typeof input.origin==='string'&&input.purpose==='private-field')send(200,await d.service.openInput(binding,input.origin));
       else if(input.operation==='input-take'&&typeof input.id==='string'){
         const secret=await d.service.takeInput(binding,input.id);
@@ -72,7 +68,7 @@ export function createSimpleBrowserRoute(d:SimpleBrowserRouteOptions){
       }
       else if(input.operation==='input-complete'&&typeof input.id==='string'){await d.service.inputComplete(binding,input.id);send(200,{ok:true});}
       else throw new Error();
-    }catch(error){const message=error instanceof Error&&/^Payment (blocked|receipt blocked):/.test(error.message)?error.message:'Browser requester, input or session unavailable';if(!res.headersSent)send(403,{error:message});else res.destroy();}
+    }catch{if(!res.headersSent)send(403,{error:'Browser requester, input or session unavailable'});else res.destroy();}
     return true;
   };
 }

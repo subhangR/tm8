@@ -11,7 +11,7 @@
  *
  * The rule the route now encodes: an agent browses while its REQUESTER is live,
  * and a requester is either a running chat turn or a running work session.
- * Everything that needs a human in the loop — payment handoff, private no-save
+ * Everything that needs a human in the loop — private no-save
  * entry, restart notices — works by messaging a WhatsApp requester, and a
  * spawned worker has none. Those stay refused rather than being quietly
  * weakened, so #1557's live-requester invariant is extended, not relaxed.
@@ -115,9 +115,6 @@ describe('a spawned work session browsing with no requester chat', () => {
     const { call } = await setup(workSession);
     expect((await call('start')).status).toBe(200);
     for (const [operation, extra] of [
-      ['payment-open', { checkout: { url: 'https://merchant.example.com/c' } }],
-      ['payment-release', { id: 'x', checkout: {} }],
-      ['payment-receipt', { id: 'x', checkout: {} }],
       ['input-open', { origin: 'https://merchant.example.com', purpose: 'private-field' }],
       ['input-take', { id: 'x' }],
       ['input-complete', { id: 'x' }],
