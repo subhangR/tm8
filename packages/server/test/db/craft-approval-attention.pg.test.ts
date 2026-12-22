@@ -189,10 +189,12 @@ describe('470 to 473: what the rest of tm8 pays', () => {
     };
   });
 
-  it('a page without a role: one lookup by index, and no lock', async () => {
+  it('a page without a role: one lookup by index, and no lock; a task, a session or a chat: nothing', async () => {
     const doc = await space.doc('Notes');
     await space.addPage(await space.blank('Holds notes'), doc);
     expect(await cost(`public.update_document($1,1,null,null,'Saved')`, doc)).toEqual({ calls: { craft_page_moves: 1 }, lookups: 1 });
+    const task = ((await space.as(space.owner, (q) => q('select public.create_task($1,$2) r', [space.spaceId, 'Can have no role'])))[0]!.r.entity as { id: string }).id;
+    expect((await cost('public.move_entity($1,null,7,1,null)', task)).calls).toEqual({});
     // The same save of a page with a role takes its craft first, and settles it after.
     const { pages } = await space.readyProduct('Pays for itself');
     expect((await cost(`public.update_document($1,1,null,null,'Saved')`, pages.runbook)).calls).toMatchObject({ craft_page_moves: 1, craft_lock: 1, craft_approvals_sync: 1 });
