@@ -15,7 +15,9 @@
 --     and not a tool run, which holds its runner's token but runs its author's
 --     code. Whoever can point a password at a site can take the password.
 --   * use: an AGENT session or chat turn, on the login's own site only, for the
---     owner, or for a member when the owner shared it with the space.
+--     owner, or for a member when the owner shared it with the space. WHO ASKED
+--     decides: a session acts as its launcher whoever writes to it, and through
+--     a WhatsApp or Slack group strangers can (§2, `saved_login_asker`).
 --   * nobody reads a password back. A site is changed only by saving the login
 --     again, password included.
 --
@@ -102,6 +104,23 @@ begin
 end
 $$;
 
+-- Who an agent is working for right now: the last person to write to its session.
+--   launcher  its own person, or nobody has written to it: every login they may use
+--   member    someone else in the space: only logins shared with the space
+--   outsider  someone who is not a member, through a bridge: none
+-- A chat turn is `launcher`: its token already names the member who asked, and an
+-- outsider's turn names nobody and gets no browser. Other agents' messages do not
+-- count; they are no person's request.
+create function internal.saved_login_asker(p_work_session uuid) returns text
+language sql stable security definer set search_path = public, internal, pg_temp as $$
+  select coalesce((
+    select case when author.kind = 'bridge' then 'outsider'
+                when m.author_id = internal.current_member_id(author.space_id) then 'launcher' else 'member' end
+      from public.messages m join public.entities author on author.id = m.author_id
+     where m.anchor_id = p_work_session and author.kind in ('member', 'bridge')
+     order by m.created_at desc, m.entity_id desc limit 1), 'launcher')
+$$;
+
 -- p_work_session: the session the server resolved from the token; null for a chat turn.
 create function internal.saved_login_agent(p_space uuid, p_work_session uuid) returns uuid
 language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
@@ -114,6 +133,10 @@ begin
         where ws.entity_id = p_work_session and ws.session_kind = 'agent' and e.space_id = p_space)) then
     raise exception 'a saved login is used by an agent, in its own space' using errcode = '42501',
       detail = jsonb_build_object('reason', 'agent_session_required')::text;
+  end if;
+  if internal.saved_login_asker(p_work_session) = 'outsider' then
+    raise exception 'someone outside this space wrote to this agent last' using errcode = '42501',
+      detail = jsonb_build_object('reason', 'asked_by_outsider')::text;
   end if;
   v_account := internal.current_account_id();
   if v_account is null then
@@ -272,13 +295,14 @@ $$;
 -- -----------------------------------------------------------------------------
 create function public.find_saved_logins(p_space uuid, p_site text, p_work_session uuid default null) returns jsonb
 language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
-declare v_account uuid := internal.saved_login_agent(p_space, p_work_session);
+declare v_account uuid := internal.saved_login_agent(p_space, p_work_session); v_asker text := internal.saved_login_asker(p_work_session);
 begin
-  return coalesce((
+  return jsonb_build_object('askedBy', v_asker, 'logins', coalesce((
     select jsonb_agg(jsonb_build_object('id', l.id, 'label', l.label, 'username', l.username, 'mine', l.owner_account_id = v_account)
                      order by (l.owner_account_id = v_account) desc, l.last_used_at desc nulls last, l.id)
       from public.saved_logins l
-     where l.space_id = p_space and l.site = p_site and internal.saved_login_usable(l, v_account)), '[]'::jsonb);
+     where l.space_id = p_space and l.site = p_site and internal.saved_login_usable(l, v_account)
+       and (v_asker = 'launcher' or l.visibility = 'space')), '[]'::jsonb));
 end
 $$;
 
@@ -292,7 +316,8 @@ begin
   -- The lock makes the two limits below exact under concurrent use.
   select * into l from public.saved_logins where id = p_login and space_id = p_space for update;
   -- One answer for "no such login", "not yours" and "another site": nothing to probe with.
-  if l.id is null or l.site is distinct from p_site or not internal.saved_login_usable(l, v_account) then
+  if l.id is null or l.site is distinct from p_site or not internal.saved_login_usable(l, v_account)
+     or (l.visibility <> 'space' and internal.saved_login_asker(p_work_session) <> 'launcher') then
     raise exception 'no saved login for this site' using errcode = 'P0002';
   end if;
   if (select count(*) from public.saved_login_uses u where u.login_id = l.id and u.used_at > now() - interval '1 hour') >= 20 then
@@ -364,11 +389,28 @@ create trigger members_drop_saved_logins after update of status on public.member
   execute function internal.drop_saved_logins_of_member();
 
 -- -----------------------------------------------------------------------------
--- 6. Grants: the doors to the app role, and nothing to anyone else.
+-- 6. A WhatsApp chat's agent can open a browser at all.
+--
+-- The server marks a bridge ready for browsing when its WhatsApp runtime says
+-- hello, and looked the bridges up with a plain select as the bridges worker.
+-- That claim names no identity, so row security hid every row: no bridge was ever
+-- ready and every chat's browser was refused (0 of 2,351 jobs on the first node,
+-- 2026-12-07 to 12-22). This is that lookup, behind the worker's own check.
+-- -----------------------------------------------------------------------------
+create function internal.bridge_ids_on_connections(p_connections uuid[]) returns setof uuid
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+begin
+  perform internal.require_bridges_worker();
+  return query select b.entity_id from public.bridges b where b.connection_id = any(p_connections) and b.ended_at is null;
+end
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 7. Grants: the doors to the app role, and nothing to anyone else.
 -- -----------------------------------------------------------------------------
 revoke all on function
-  internal.saved_login_person(uuid), internal.saved_login_agent(uuid, uuid),
-  internal.saved_login_usable(public.saved_logins, uuid), internal.saved_login_json(public.saved_logins, uuid),
+  internal.saved_login_person(uuid), internal.saved_login_asker(uuid), internal.saved_login_agent(uuid, uuid),
+  internal.bridge_ids_on_connections(uuid[]), internal.saved_login_usable(public.saved_logins, uuid), internal.saved_login_json(public.saved_logins, uuid),
   internal.drop_saved_logins_of_member(),
   public.list_saved_logins(uuid), public.prepare_saved_login(uuid, text, text),
   public.save_saved_login(uuid, uuid, text, text, text, text, text, bytea, bytea, bytea, bytea),
@@ -377,6 +419,7 @@ revoke all on function
   public.use_saved_login_code_key(uuid, uuid, uuid), public.finish_saved_login_use(uuid, uuid, text, uuid)
   from public;
 grant execute on function
+  internal.saved_login_asker(uuid), internal.bridge_ids_on_connections(uuid[]),
   public.list_saved_logins(uuid), public.prepare_saved_login(uuid, text, text),
   public.save_saved_login(uuid, uuid, text, text, text, text, text, bytea, bytea, bytea, bytea),
   public.update_saved_login(uuid, text, text, boolean), public.delete_saved_login(uuid),

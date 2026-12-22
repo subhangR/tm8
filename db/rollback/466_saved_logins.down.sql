@@ -20,5 +20,6 @@ drop function if exists
   public.use_saved_login_code_key(uuid, uuid, uuid), public.finish_saved_login_use(uuid, uuid, text, uuid),
   internal.drop_saved_logins_of_member(), internal.saved_login_json(public.saved_logins, uuid),
   internal.saved_login_usable(public.saved_logins, uuid),
-  internal.saved_login_person(uuid), internal.saved_login_agent(uuid, uuid);
+  internal.saved_login_person(uuid), internal.saved_login_agent(uuid, uuid), internal.saved_login_asker(uuid),
+  internal.bridge_ids_on_connections(uuid[]);
 drop table if exists public.saved_login_uses, public.saved_logins;

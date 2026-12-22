@@ -106,13 +106,13 @@ const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => { for (const done of cleanups.splice(0).reverse()) await done(); posts.length = 0; visits.length = 0; });
 
 type Saved = { id: string; label: string; username: string; mine: boolean };
-async function browser(options: { logins?: Saved[]; login?: Partial<SignInLogin>; canAsk?: boolean; answer?: 'login' | 'code' | 'nothing' | 'expired'; code?: string } = {}) {
+async function browser(options: { logins?: Saved[]; login?: Partial<SignInLogin>; askedBy?: 'launcher' | 'member'; canAsk?: boolean; answer?: 'login' | 'code' | 'nothing' | 'expired'; code?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'sign-in-e2e-')); cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const asked: string[] = []; const outcomes: string[] = [];
   const login_: SignInLogin = { useId: 'use-1', username: USER, password: PASSWORD, hasCodeKey: false, ...options.login };
   const state = { answer: options.answer ?? 'nothing' };
   const signIn: SignInHost = {
-    find: async (site) => { asked.push(`find ${site}`); return { logins: options.logins ?? [{ id: 'l1', label: 'Shop', username: 't•••h@example.com', mine: true }], canAsk: options.canAsk ?? false, addAt: 'https://tm8.example.com/#/s/x/settings/vault' }; },
+    find: async (site) => { asked.push(`find ${site}`); return { logins: options.logins ?? [{ id: 'l1', label: 'Shop', username: 't•••h@example.com', mine: true }], askedBy: options.askedBy ?? 'launcher', canAsk: options.canAsk ?? false, addAt: 'https://tm8.example.com/#/s/x/settings/vault' }; },
     open: async (id, site) => { asked.push(`open ${id} ${site}`); return { ...login_ }; },
     ask: async (site, kind) => { asked.push(`ask ${kind} ${site}`); return { id: 'link-1', minutes: 10 }; },
     wait: async () => {
@@ -206,6 +206,11 @@ describe.skipIf(!hasChromium)('asks the person', () => {
     await b.open('/login'); const which = await b.call('browser_login');
     expect(which.refused).toBe(true); expect(which.text).toContain('- l2: "Work" (w•••k@example.com)'); expect(posts).toEqual([]);
     expect((await b.call('browser_login', { login: 'l2' })).refused).toBe(false); expect(b.asked.at(-1)).toBe(`open l2 ${SITE}`);
+  }, 120000);
+
+  it('nobody, when another member wrote last: it says whose login it is to use', async () => {
+    const b = await browser({ logins: [], askedBy: 'member' }); await b.open('/login'); const refused = await b.call('browser_login');
+    expect(refused.refused).toBe(true); expect(refused.text).toContain('a private login is used only when its owner asks'); expect(b.asked.join()).not.toContain('ask'); expect(posts).toEqual([]);
   }, 120000);
 
   it('says where to add a login when there is no chat, and sends a link ahead of time when there is', async () => {

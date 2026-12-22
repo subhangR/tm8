@@ -2,7 +2,8 @@
  * An agent browser's sign-in, server side: which saved login fits the page, the one-time link that
  * asks the person for one, and the two-step code.
  *
- * THE LINK. It goes to the WhatsApp chat that asked, and opens `/browser-input` (entry-page.ts). Its
+ * THE LINK. It goes to the WhatsApp chat the agent answers, whether that chat feeds a tm8 chat or a
+ * work session, and opens `/browser-input` (entry-page.ts). Its
  * secret is in the address's fragment, which is not sent to any server; only a digest is kept here.
  * It is not enough on its own: the answer is taken only from the same person, signed in to tm8 in a
  * browser. In a group everyone sees the link, and nobody else can use it.
@@ -16,7 +17,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { CollabError, loginSite, siteName, type SavedLoginOutcome } from '@tm8/contract';
 import type { DbClaims } from '../db/types.js';
 import type { BrowserJobBinding } from '../browser/simple-service.js';
-import type { AgentPlace, OpenedLogin, SavedLoginStore, UsableLogin } from './store.js';
+import type { AgentPlace, Asker, OpenedLogin, SavedLoginStore, UsableLogin } from './store.js';
 
 /** The agent asking: its verified browser job, and the claims of the token it called with. */
 export interface SignInAgent { binding: BrowserJobBinding; claims: DbClaims }
@@ -51,8 +52,8 @@ export interface SignInDeskOptions {
   store: Pick<SavedLoginStore, 'find' | 'open' | 'code' | 'finish' | 'save'>;
   /** The https origin that serves the entry page. Absent: no link can be sent, and none is offered. */
   linkOrigin?: string | undefined;
-  /** Posts to the WhatsApp chat the job belongs to. */
-  notice(binding: BrowserJobBinding, text: string, key: string): Promise<void>;
+  /** How to post in the WhatsApp chat this job's agent answers; null when there is none to reach its person through. */
+  chatOf(binding: BrowserJobBinding): Promise<((text: string, key: string) => Promise<void>) | null>;
   /** The job is still the live one and its requester still may act. */
   allowed(binding: BrowserJobBinding): Promise<boolean>;
   now?: () => number;
@@ -70,24 +71,36 @@ function exactSite(site: unknown): string {
 export class SignInDesk {
   /** By the digest of the link's secret. In memory only: a restart ends every open link. */
   private readonly asks = new Map<string, Ask>();
+  /** Jobs whose browser was given a login: they end when an outsider speaks. */
+  private readonly signedIn = new Set<string>();
   private readonly now: () => number;
 
   constructor(private readonly d: SignInDeskOptions) { this.now = d.now ?? Date.now; }
 
   // --- the agent's side ------------------------------------------------------------------------
 
-  async find(agent: SignInAgent, site: unknown): Promise<{ logins: UsableLogin[]; canAsk: boolean; addAt: string | null }> {
+  async find(agent: SignInAgent, site: unknown): Promise<{ logins: UsableLogin[]; askedBy: Asker; canAsk: boolean; addAt: string | null }> {
     const { binding } = agent;
+    const found = await this.d.store.find(agent.claims, binding.spaceId!, exactSite(site), place(binding));
     return {
-      logins: await this.d.store.find(agent.claims, binding.spaceId!, exactSite(site), place(binding)),
-      canAsk: this.canAsk(binding),
+      ...found,
+      // A link is for the agent's own person, so it is no answer to someone else.
+      canAsk: found.askedBy === 'launcher' && Boolean(this.d.linkOrigin) && await this.d.chatOf(binding) !== null,
       addAt: this.d.linkOrigin ? `${this.d.linkOrigin}/#/s/${binding.spaceId}/settings/vault` : null,
     };
   }
 
-  open(agent: SignInAgent, loginId: string, site: unknown): Promise<OpenedLogin> {
-    return this.d.store.open(agent.claims, agent.binding.spaceId!, loginId, exactSite(site), place(agent.binding));
+  async open(agent: SignInAgent, loginId: string, site: unknown): Promise<OpenedLogin> {
+    const login = await this.d.store.open(agent.claims, agent.binding.spaceId!, loginId, exactSite(site), place(agent.binding));
+    this.signedIn.add(agent.binding.jobId);
+    return login;
   }
+
+  /** This job's browser was given a login, so it has to end once an outsider writes to its agent (`SavedLoginStore.mayContinue`). */
+  isSignedIn(jobId: string): boolean { return this.signedIn.has(jobId); }
+
+  /** The browser is gone, and its sign-in with it. An open link outlives it: a login can still be saved. */
+  ended(jobId: string): void { this.signedIn.delete(jobId); }
 
   code(agent: SignInAgent, useId: string): Promise<string> {
     return this.d.store.code(agent.claims, agent.binding.spaceId!, useId, place(agent.binding));
@@ -101,7 +114,12 @@ export class SignInDesk {
   async ask(agent: SignInAgent, kind: EntryKind, forSite: unknown): Promise<{ id: string; minutes: number }> {
     const { binding } = agent;
     const site = exactSite(forSite);
-    if (!this.canAsk(binding)) throw new EntryRefusal('no_link', 'There is no WhatsApp chat to send a link to.');
+    // Also refuses, in SQL, when an outsider asked.
+    if ((await this.d.store.find(agent.claims, binding.spaceId!, site, place(binding))).askedBy !== 'launcher') {
+      throw new EntryRefusal('no_link', 'The last message came from another member of the space, and a link is only for the person this agent works for. They have to ask.');
+    }
+    const post = this.d.linkOrigin ? await this.d.chatOf(binding) : null;
+    if (post === null) throw new EntryRefusal('no_link', 'There is no WhatsApp chat to send a link to.');
     this.sweep();
     if ([...this.asks.values()].filter(ask => ask.binding.ownerId === binding.ownerId).length >= LINKS_PER_PERSON) {
       throw new EntryRefusal('too_many_links', 'Too many links were sent in the last few minutes. Wait for the person to open one.');
@@ -117,7 +135,7 @@ export class SignInDesk {
     const text = kind === 'login'
       ? `To let me sign in to ${siteName(site)}, add your login here:\n${url}\n\nThe link works once, for ${minutes} minutes, and only for you while you are signed in to tm8. Please don't send your password in this chat.`
       : `${siteName(site)} is asking for the code it sent you. Open this link to enter it:\n${url}\n\nThe link works once, for ${minutes} minutes, and only for you. Please don't send the code in this chat.`;
-    try { await this.d.notice(binding, text, `browser-sign-in:${key}`); } catch {
+    try { await post(text, `browser-sign-in:${key}`); } catch {
       this.asks.delete(key);
       throw new EntryRefusal('not_delivered', 'The link could not be sent to the WhatsApp chat.');
     }
@@ -133,6 +151,7 @@ export class SignInDesk {
     if (ask.state !== 'answered') return null;
     this.asks.delete(key);
     if (ask.savedLoginId) return { login: await this.open(agent, ask.savedLoginId, ask.site) };
+    if (ask.once && 'login' in ask.once) this.signedIn.add(agent.binding.jobId);
     return ask.once ?? null;
   }
 
@@ -200,8 +219,6 @@ export class SignInDesk {
     }
     return ask;
   }
-
-  private canAsk(binding: BrowserJobBinding): boolean { return Boolean(this.d.linkOrigin && binding.chatId && binding.bridgeId); }
 
   private sweep(): void { for (const [key, ask] of this.asks) if (ask.expiresAt <= this.now()) this.asks.delete(key); }
 }

@@ -148,7 +148,7 @@ describe('everyone else', () => {
     const { id } = await store.save(person(owner), space, input());
     for (const other of [colleague, admin]) {
       expect(await store.list(person(other), space)).toEqual([]);
-      expect(await store.find(agent(other), space, SITE, place(other))).toEqual([]);
+      expect((await store.find(agent(other), space, SITE, place(other))).logins).toEqual([]);
       await refused(store.open(agent(other), space, id, SITE, place(other)), 'not_found');
       await refused(store.update(person(other), id, { visibility: 'space' }), 'not_found');
       await refused(store.remove(person(other), id), 'not_found');
@@ -162,7 +162,7 @@ describe('everyone else', () => {
   it('a shared login can be used by a colleague\'s agent, changed only by its owner, and deleted by an admin', async () => {
     const { id } = await store.save(person(owner), space, input({ visibility: 'space' }));
     expect(await store.list(person(colleague), space)).toMatchObject([{ id, mine: false, canDelete: false, username: 'T•••h@Example.com', ownerName: 'owner' }]);
-    expect(await store.find(agent(colleague), space, SITE, place(colleague))).toEqual([{ id, label: 'account.shop.com', username: 'T•••h@Example.com', mine: false }]);
+    expect(await store.find(agent(colleague), space, SITE, place(colleague))).toEqual({ askedBy: 'launcher', logins: [{ id, label: 'account.shop.com', username: 'T•••h@Example.com', mine: false }] });
     expect((await store.open(agent(colleague), space, id, SITE, place(colleague))).password).toBe(PASSWORD);
     await refused(store.update(person(colleague), id, { label: 'mine now' }), 'forbidden');
     await refused(store.remove(person(colleague), id), 'forbidden');
@@ -177,7 +177,7 @@ describe('everyone else', () => {
     await refused(store.list(person(outsider, otherSpace), space), 'forbidden');
     await refused(store.list(person(owner, otherSpace), space), 'forbidden');
     const elsewhere = { workSessionId: await workSession(otherSpace, owner) };
-    expect(await store.find(agent(owner, otherSpace), otherSpace, SITE, elsewhere)).toEqual([]);
+    expect((await store.find(agent(owner, otherSpace), otherSpace, SITE, elsewhere)).logins).toEqual([]);
     await refused(store.open(agent(owner, otherSpace), otherSpace, id, SITE, elsewhere), 'not_found');
     await refused(store.open(agent(owner), space, id, SITE, elsewhere), 'forbidden', 'agent_session_required');
   });
@@ -222,7 +222,7 @@ describe('a password goes to its own site only', () => {
   it('another address gets nothing, a look-alike and a subdomain included', async () => {
     const { id } = await store.save(person(owner), space, input());
     for (const site of ['https://shop.com', 'https://account.shop.com.evil.net', 'https://account.shop.co', 'https://x.account.shop.com', 'https://account.shop.com:8443']) {
-      expect(await store.find(agent(owner), space, site, place(owner)), site).toEqual([]);
+      expect((await store.find(agent(owner), space, site, place(owner))).logins, site).toEqual([]);
       await refused(store.open(agent(owner), space, id, site, place(owner)), 'not_found');
     }
   });
@@ -290,6 +290,32 @@ describe('use', () => {
   });
 });
 
+describe('who asked', () => {
+  it('a session uses a private login only for its own person, a shared one for any member, and neither once an outsider wrote last', async () => {
+    const mine = await store.save(person(owner), space, input()); const shared = await store.save(person(owner), space, input({ username: 'team@example.com', visibility: 'space' }));
+    const at = { workSessionId: await workSession(space, owner) };
+    const writes = (author: string) => asOwner(async c => {
+      const id = randomUUID(); await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'message',$3)", [id, space, author]);
+      await c.query("insert into public.messages(entity_id,anchor_id,author_id,body) values($1,$2,$3,'please')", [id, at.workSessionId, author]);
+    });
+    const { rows: members } = await asOwner(c => c.query('select identity_id, entity_id from public.members where space_id=$1', [space]));
+    const memberOf = (identity: string) => members.find(m => m.identity_id === identity).entity_id as string;
+    const uses = async () => { const { askedBy, logins } = await store.find(agent(owner), space, SITE, at); return [askedBy, ...logins.map(l => l.id).sort()]; };
+    const both = [mine.id, shared.id].sort();
+    expect(await uses()).toEqual(['launcher', ...both]);
+    await writes(memberOf(colleague)); expect(await uses()).toEqual(['member', shared.id]);
+    await refused(store.open(agent(owner), space, mine.id, SITE, at), 'not_found'); expect((await store.open(agent(owner), space, shared.id, SITE, at)).username).toBe('team@example.com');
+    await writes(memberOf(owner)); expect(await uses()).toEqual(['launcher', ...both]); expect(await store.mayContinue({ identityId: owner, sessionSpaceId: space }, at.workSessionId)).toBe(true);
+    // A bridge is the author of what someone outside the space writes in its WhatsApp or Slack group.
+    const bridge = randomUUID();
+    await scratch.transaction(async c => { await c.query('set local session_replication_role = replica'); await c.query("insert into public.entities(id,space_id,kind,created_by,position) values($1,$2,'bridge',$3,0)", [bridge, space, memberOf(owner)]); });
+    await writes(bridge);
+    for (const run of [uses(), store.open(agent(owner), space, shared.id, SITE, at)]) await refused(run, 'forbidden', 'asked_by_outsider');
+    expect(await store.mayContinue({ identityId: owner, sessionSpaceId: space }, at.workSessionId)).toBe(false);
+    await writes(memberOf(owner)); expect(await uses()).toEqual(['launcher', ...both]);
+  });
+});
+
 describe('leaving', () => {
   it('a member who leaves takes their logins with them; a disabled owner\'s shared login stops working', async () => {
     const theirs = await store.save(person(leaver), space, input({ visibility: 'space' }));
@@ -307,7 +333,7 @@ describe('leaving', () => {
 it('rolls back cleanly and applies again', async () => {
   const run = (file: string) => scratch.transaction(async c => { await c.query(readFileSync(join(REPO_ROOT, file), 'utf8')); });
   await run('db/rollback/466_saved_logins.down.sql');
-  const { rows: [left] } = await asOwner(c => c.query(`select (select count(*) from pg_proc where proname like '%saved_login%')::int
+  const { rows: [left] } = await asOwner(c => c.query(`select (select count(*) from pg_proc where proname like '%saved_login%' or proname = 'bridge_ids_on_connections')::int
     + (select count(*) from pg_class where relname like '%saved_login%')::int + (select count(*) from pg_trigger where tgname like '%saved_login%')::int as n`));
   expect(left.n).toBe(0);
   await run('db/migrations/466_saved_logins.sql');

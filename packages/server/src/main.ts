@@ -1056,8 +1056,12 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         // B1b-7: the auth door relays the QR, the state door settles it (B1b-5's relay).
         connectionAuth: bridgeConnectionAuth,
         ...(simpleBrowser&&db?{browserRuntimeHello:async(runtimeId:string,bootId:string,connectionIds:string[])=>{
-          const rows=await db.query<{id:string}>({backgroundJob:'bridges.runtime'},'select entity_id as id from public.bridges where connection_id=any($1::uuid[]) and ended_at is null',[connectionIds]);
-          await simpleBrowser.service.bridgeHello(runtimeId,bootId,rows.map(r=>r.id));
+          // Through a definer: the worker's claims name no identity, so a plain select sees no bridge at all (466 §6).
+          // Browsing waits for the next hello when this fails; WhatsApp itself must not.
+          try{
+            const rows=await db.query<{id:string}>({backgroundJob:'bridges.runtime'},'select internal.bridge_ids_on_connections($1::uuid[]) as id',[connectionIds]);
+            await simpleBrowser.service.bridgeHello(runtimeId,bootId,rows.map(r=>r.id));
+          }catch(error){console.warn(`[browser] WhatsApp chats cannot browse until the runtime reconnects: ${error instanceof Error?error.message:String(error)}`);}
         }}:{}),
         commands: () => bridgeCommands,
         asks: () => bridgeAsks,

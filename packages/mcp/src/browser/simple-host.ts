@@ -9,7 +9,8 @@ export class SignInRefused extends Error {
 }
 /** Saved logins, for sign-in.ts. A site is always `loginSite`'s form of the page's own address. */
 export interface SignInHost {
-  find(site: string): Promise<{ logins: Array<{ id: string; label: string; username: string; mine: boolean }>; canAsk: boolean; addAt: string | null }>;
+  /** `askedBy: 'member'`: someone else in the space wrote last, so only logins shared with it are listed. */
+  find(site: string): Promise<{ logins: Array<{ id: string; label: string; username: string; mine: boolean }>; askedBy: 'launcher' | 'member'; canAsk: boolean; addAt: string | null }>;
   open(id: string, site: string): Promise<SignInLogin>;
   /** Sends the person a one-time link in their chat. */
   ask(site: string, kind: 'login' | 'code'): Promise<{ id: string; minutes: number }>;

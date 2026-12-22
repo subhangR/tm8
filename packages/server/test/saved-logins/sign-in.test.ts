@@ -36,11 +36,15 @@ const IDENTITIES: Record<string, Partial<RequestIdentity>> = {
 
 async function setup(options: { linkOrigin?: string | undefined } = { linkOrigin: ORIGIN }) {
   const dir = mkdtempSync(join(tmpdir(), 'sign-in-')); const file = join(dir, 'jobs.json');
-  const state = { now: 1_000, live: true, deliver: true };
+  const state = { now: 1_000, live: true, deliver: true, askedBy: 'launcher' as 'launcher' | 'member' | 'outsider', group: false };
   const notices: string[] = []; const calls: Array<{ call: string; args: unknown[] }> = [];
   const saved = new Map<string, { username: string; password: string }>();
   const store: SignInDeskOptions['store'] = {
-    async find(...args) { calls.push({ call: 'find', args }); return [...saved].map(([id, l]) => ({ id, label: 'Shop', username: l.username, mine: true })); },
+    async find(...args) {
+      calls.push({ call: 'find', args });
+      if (state.askedBy === 'outsider') throw new CollabError('forbidden', 'someone outside this space wrote to this agent last', { details: { reason: 'asked_by_outsider' } });
+      return { askedBy: state.askedBy, logins: state.askedBy === 'member' ? [] : [...saved].map(([id, l]) => ({ id, label: 'Shop', username: l.username, mine: true })) };
+    },
     async save(...args) {
       calls.push({ call: 'save', args });
       if (args[2].username === '') throw new CollabError('invalid_input', 'Enter the username, email or phone number.', { details: { field: 'username' } });
@@ -56,10 +60,10 @@ async function setup(options: { linkOrigin?: string | undefined } = { linkOrigin
     async code(...args) { calls.push({ call: 'code', args }); return '123456'; },
     async finish(...args) { calls.push({ call: 'finish', args }); },
   };
-  const service: BrowserSimpleService = new BrowserSimpleService({ file, captureOrigin: options.linkOrigin, authorize: async () => state.live, now: () => state.now,
+  const service: BrowserSimpleService = new BrowserSimpleService({ file, captureOrigin: options.linkOrigin, authorize: async (b) => state.live && !(signIn.isSignedIn(b.jobId) && state.askedBy === 'outsider'), now: () => state.now,
     notice: async (_b, text) => { notices.push(text); } });
-  const signIn = new SignInDesk({ store, linkOrigin: options.linkOrigin, now: () => state.now, allowed: b => service.allowed(b),
-    notice: async (_b, text) => { if (!state.deliver) throw new Error('outbox down'); notices.push(text); } });
+  const signIn: SignInDesk = new SignInDesk({ store, linkOrigin: options.linkOrigin, now: () => state.now, allowed: b => service.allowed(b),
+    chatOf: async (b) => b.chatId || state.group ? async (text) => { if (!state.deliver) throw new Error('outbox down'); notices.push(text); } : null });
   const route = createSimpleBrowserRoute({ service, signIn, captureOrigin: options.linkOrigin,
     resolveIdentity: async (headers) => {
       const found = IDENTITIES[String(headers.authorization).replace('Bearer ', '')];
@@ -86,7 +90,7 @@ async function setup(options: { linkOrigin?: string | undefined } = { linkOrigin
 describe('a link that asks for a login', () => {
   it('is saved for the person who opens it, and signs the waiting agent in', async () => {
     const f = await setup(); await f.agent('start');
-    expect(await f.agent('login-find', { site: SITE })).toEqual({ logins: [], canAsk: true, addAt: `${ORIGIN}/#/s/${SPACE}/settings/vault` });
+    expect(await f.agent('login-find', { site: SITE })).toEqual({ logins: [], askedBy: 'launcher', canAsk: true, addAt: `${ORIGIN}/#/s/${SPACE}/settings/vault` });
     const { id, minutes } = await f.agent('login-ask', { site: SITE });
     expect(minutes).toBe(10);
     expect(f.notices).toHaveLength(1); expect(f.notices[0]).toContain('sign in to account.shop.com');
@@ -197,7 +201,7 @@ describe('an agent session with no chat', () => {
     expect(await f.agent('login-finish', { id: 'use-1', outcome: 'signed_in' }, 'session')).toEqual({ ok: true });
     await f.agent('login-finish', { id: 'use-1', outcome: 'made up' }, 'session');
     expect(f.calls.filter(c => c.call === 'finish')).toHaveLength(1);
-    expect((await f.agent('login-ask', { site: SITE }, 'session')).error).toMatch(/spawned session/);
+    expect((await f.agent('login-ask', { site: SITE }, 'session')).refused.code).toBe('no_link');
   });
 
   it('gets a reason it can act on', async () => {
@@ -205,6 +209,35 @@ describe('an agent session with no chat', () => {
     expect((await f.agent('login-open', { id: 'gone', site: SITE }, 'session')).refused.code).toBe('not_found');
     f.saved.set('login-1', { username: 'failing', password: PASSWORD });
     expect((await f.agent('login-open', { id: 'login-1', site: SITE }, 'session')).refused).toEqual({ code: 'login_failing', message: expect.stringContaining('save the right password again') });
+  });
+});
+
+describe('an agent session that answers a WhatsApp group', () => {
+  it('gets its person a link in that group, and signs in with what they give', async () => {
+    const f = await setup(); f.state.group = true; await f.agent('start', {}, 'session');
+    expect(await f.agent('login-find', { site: SITE }, 'session')).toMatchObject({ canAsk: true });
+    const { id } = await f.agent('login-ask', { site: SITE }, 'session'); expect(f.notices).toHaveLength(1);
+    expect((await f.answer(f.login())).body).toEqual({ saved: true, agentWaiting: true });
+    expect((await f.agent('login-wait', { id }, 'session')).login.password).toBe(PASSWORD);
+  });
+
+  it('sends no link, and uses no login, for anyone but that person', async () => {
+    const f = await setup(); f.state.group = true; f.saved.set('login-1', { username: 'me@example.com', password: PASSWORD }); await f.agent('start', {}, 'session');
+    f.state.askedBy = 'member';
+    expect(await f.agent('login-find', { site: SITE }, 'session')).toMatchObject({ logins: [], askedBy: 'member', canAsk: false });
+    expect((await f.agent('login-ask', { site: SITE }, 'session')).refused.message).toContain('They have to ask');
+    f.state.askedBy = 'outsider';
+    for (const operation of ['login-find', 'login-ask']) expect((await f.agent(operation, { site: SITE }, 'session')).refused.code).toBe('asked_by_outsider');
+    expect(f.notices).toEqual([]);
+  });
+
+  it.each([['a saved login', true], ['a login given once', false]])('its browser ends when an outsider writes to it after %s; another member does not end it', async (_, save) => {
+    const f = await setup(); f.state.group = true; await f.agent('start', {}, 'session'); const live = async () => (await f.agent('authorize', {}, 'session')).ok;
+    f.state.askedBy = 'outsider'; expect(await live(), 'not signed in: nothing to protect').toBe(true); f.state.askedBy = 'launcher';
+    const { id } = await f.agent('login-ask', { site: SITE }, 'session'); await f.answer(f.login({ save })); await f.agent('login-wait', { id }, 'session');
+    f.state.askedBy = 'member'; expect(await live()).toBe(true);
+    f.state.askedBy = 'outsider'; expect(await live()).toBe(false);
+    const next = '00000000-0000-4000-8000-000000000009'; await f.agent('start', {}, 'session', next); expect((await f.agent('authorize', {}, 'session', next)).ok).toBe(true);
   });
 });
 
@@ -218,7 +251,7 @@ it('nothing is handed out before a browser job is live, after it ends, or to a p
 
 it('with no link address configured, nothing is offered that cannot work', async () => {
   const f = await setup({ linkOrigin: undefined }); await f.agent('start');
-  expect(await f.agent('login-find', { site: SITE })).toEqual({ logins: [], canAsk: false, addAt: null });
+  expect(await f.agent('login-find', { site: SITE })).toEqual({ logins: [], askedBy: 'launcher', canAsk: false, addAt: null });
   expect((await f.agent('login-ask', { site: SITE })).refused.code).toBe('no_link');
   expect((await fetch(`${f.base}/browser-input`)).status).toBe(503);
 });

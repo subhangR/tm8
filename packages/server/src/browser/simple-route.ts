@@ -21,10 +21,11 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
  * worker has no requester chat, so there is no one to approve, no one to type
  * the secret, and no one to warn afterwards. Refusing here, on the binding's
  * own shape, keeps that explicit instead of leaving it to a `!b.bridgeId`
- * throw deeper in the service. Signing in with a login its person ALREADY saved needs nobody, so
- * that is allowed; sending the person a link (`login-ask`) is not.
+ * throw deeper in the service. Signing in is different: a login already saved needs nobody, and a
+ * session that answers a WhatsApp group can be sent a link there. SignInDesk refuses the link when
+ * there is no such group.
  */
-const SESSION_SCOPED_OPERATIONS=new Set(['start','authorize','finish','login-find','login-open','login-code','login-finish']);
+const SESSION_SCOPED_OPERATIONS=new Set(['start','authorize','finish','login-find','login-open','login-ask','login-wait','login-code','login-finish']);
 export function createSimpleBrowserRoute(d:SimpleBrowserRouteOptions){
   return async(req:IncomingMessage,res:ServerResponse):Promise<boolean>=>{
     const path=new URL(req.url??'/','http://local.invalid').pathname;
@@ -57,7 +58,7 @@ export function createSimpleBrowserRoute(d:SimpleBrowserRouteOptions){
         send(200,await runSignInOperation(d.signIn,identity,binding,input));
       }
       else if(input.operation==='start'){await d.service.start(binding);send(200,{ok:true});}
-      else if(input.operation==='finish'){await d.service.finish(binding);send(200,{ok:true});}
+      else if(input.operation==='finish'){await d.service.finish(binding);d.signIn?.ended(binding.jobId);send(200,{ok:true});}
       else if(input.operation==='authorize')send(200,{ok:await d.service.allowed(binding)});
       else if(input.operation==='payment-open')send(200,await d.service.openPayment(binding,input.checkout));
       else if(input.operation==='payment-release'&&typeof input.id==='string')send(200,await d.service.releasePayment(binding,input.id,input.checkout));

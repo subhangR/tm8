@@ -26,6 +26,9 @@ export interface SavedLoginInput {
   codeKey?: string | null;
 }
 
+/** The last person to write to the agent: its own, or another member of the space. An outsider is refused in SQL. */
+export type Asker = 'launcher' | 'member';
+
 /** A login an agent may use on the page it is on. The username is masked. */
 export interface UsableLogin { id: string; label: string; username: string; mine: boolean }
 
@@ -114,10 +117,16 @@ export class SavedLoginStore {
     await this.db.rpc(claims, 'delete_saved_login', [loginId]);
   }
 
-  /** The logins this agent's person may use on `site`, best guess first. */
-  async find(claims: DbClaims, spaceId: string, site: string, place: AgentPlace): Promise<UsableLogin[]> {
-    const rows = await this.db.rpc<UsableLogin[]>(claims, 'find_saved_logins', [spaceId, site, place.workSessionId ?? null]);
-    return rows.map(row => ({ ...row, username: maskUsername(row.username) }));
+  /** The logins this agent may use on `site` for whoever asked last, best guess first. */
+  async find(claims: DbClaims, spaceId: string, site: string, place: AgentPlace): Promise<{ askedBy: Asker; logins: UsableLogin[] }> {
+    const found = await this.db.rpc<{ askedBy: Asker; logins: UsableLogin[] }>(claims, 'find_saved_logins', [spaceId, site, place.workSessionId ?? null]);
+    return { askedBy: found.askedBy, logins: found.logins.map(row => ({ ...row, username: maskUsername(row.username) })) };
+  }
+
+  /** False once someone outside the space has written to the session: a browser signed in for its person closes. */
+  async mayContinue(claims: DbClaims, workSessionId: string): Promise<boolean> {
+    const [row] = await this.db.query<{ ok: boolean }>(claims, "select internal.saved_login_asker($1) <> 'outsider' as ok", [workSessionId]);
+    return row?.ok === true;
   }
 
   /** Opens one login for one sign-in on `site`, and records the use. */
