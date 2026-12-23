@@ -418,9 +418,22 @@ begin
     if not v_known then
       v_query := plainto_tsquery('english', v_term) || plainto_tsquery('simple', v_term);
       if numnode(v_query) > 0 then
+        -- Checked against passages this caller can read, like the keyword
+        -- leg: a phrase here would otherwise say which words stand together
+        -- in a passage the caller cannot open.
         v_known := exists (
-          select 1 from public.search_chunks c
-           where c.space_id = p_space_id and c.tsv @@ v_query);
+          select 1
+            from public.search_chunks c
+            join public.entities e on e.id = c.entity_id
+            left join public.entities a on a.id = c.anchor_id
+           where c.space_id = p_space_id
+             and c.tsv @@ v_query
+             and e.space_id = p_space_id
+             and internal.search_visible(e.id, e.space_id, e.kind, e.visibility, e.deleted_at)
+             and internal.search_live(c.entity_id, c.kind)
+             and (c.anchor_id is null
+                  or (a.id is not null and a.space_id = p_space_id
+                      and internal.search_visible(a.id, a.space_id, a.kind, a.visibility, a.deleted_at))));
       end if;
     end if;
     if not v_known and v_term ~ '^[[:alpha:]]{4,40}$' then
@@ -520,31 +533,38 @@ begin
     end if;
   end if;
 
-  return query execute format($q$
-    select x.chunk_id, x.entity_id, c.ord, (%1$s)::real as distance
-      from public.search_embeddings x
-      join public.search_chunks c on c.chunk_id = x.chunk_id
-      join public.entities e on e.id = x.entity_id
-      left join public.entities a on a.id = x.anchor_id
-     where x.model_id = %2$s
-       and x.space_id = $2
-       and e.space_id = $2
-       and internal.search_visible(e.id, e.space_id, e.kind, e.visibility, e.deleted_at)
-       and internal.search_live(x.entity_id, x.kind)
-       and (x.anchor_id is null
-            or (a.id is not null and a.space_id = $2
-                and internal.search_visible(a.id, a.space_id, a.kind, a.visibility, a.deleted_at)))
-       and ($3::text[] is null or x.kind = any ($3))
-       and ($4::text[] is null or e.status_category = any ($4))
-       and ($5::uuid[] is null or e.labels @> $5)
-       and ($6::uuid[] is null or x.entity_id = any ($6) or x.anchor_id = any ($6))
-       and ($7::uuid is null or e.created_by = $7)
-       and ($8::timestamptz is null or e.updated_at >= $8)
-       and ($9::timestamptz is null or e.updated_at < $9)
-     order by %1$s
-     limit %3$s
-  $q$, v_order, p_model_id, v_limit)
-  using p_vector, p_space_id, f.kinds, f.statuses, f.labels, f.scope, f.author, f.updated_after, f.updated_before;
+  -- A stored vector that cannot be read (a wrong width, a value out of range)
+  -- must cost this leg, not the search: the caller still has its keyword hits.
+  begin
+    return query execute format($q$
+      select x.chunk_id, x.entity_id, c.ord, (%1$s)::real as distance
+        from public.search_embeddings x
+        join public.search_chunks c on c.chunk_id = x.chunk_id
+        join public.entities e on e.id = x.entity_id
+        left join public.entities a on a.id = x.anchor_id
+       where x.model_id = %2$s
+         and x.space_id = $2
+         and e.space_id = $2
+         and internal.search_visible(e.id, e.space_id, e.kind, e.visibility, e.deleted_at)
+         and internal.search_live(x.entity_id, x.kind)
+         and (x.anchor_id is null
+              or (a.id is not null and a.space_id = $2
+                  and internal.search_visible(a.id, a.space_id, a.kind, a.visibility, a.deleted_at)))
+         and ($3::text[] is null or x.kind = any ($3))
+         and ($4::text[] is null or e.status_category = any ($4))
+         and ($5::uuid[] is null or e.labels @> $5)
+         and ($6::uuid[] is null or x.entity_id = any ($6) or x.anchor_id = any ($6))
+         and ($7::uuid is null or e.created_by = $7)
+         and ($8::timestamptz is null or e.updated_at >= $8)
+         and ($9::timestamptz is null or e.updated_at < $9)
+       order by %1$s
+       limit %3$s
+    $q$, v_order, p_model_id, v_limit)
+    using p_vector, p_space_id, f.kinds, f.statuses, f.labels, f.scope, f.author, f.updated_after, f.updated_before;
+  exception when others then
+    raise warning 'search_nearest answered nothing: %', sqlerrm;
+    return;
+  end;
 end
 $$;
 
@@ -594,6 +614,7 @@ declare
   v_max_indexed integer;
   v_reason text;
   v_state jsonb;
+  v_activated jsonb;
   r record;
 begin
   perform internal.search_require_worker();
@@ -638,7 +659,8 @@ begin
   -- halfvec (0.7.0) halves the index for no measurable loss at these widths.
   v_type := case when (v_major, v_minor) >= (0, 7) then 'halfvec' else 'vector' end;
 
-  v_model_id := (public.search_model_activate(p_name, p_revision, p_dims) ->> 'modelId')::integer;
+  v_activated := public.search_model_activate(p_name, p_revision, p_dims);
+  v_model_id := (v_activated ->> 'modelId')::integer;
 
   -- One partial index per model: a model switch starts a new, empty one.
   v_index_name := format('search_embeddings_hnsw_m%s_idx', v_model_id);
@@ -649,6 +671,10 @@ begin
   loop
     execute format('drop index if exists public.%I', r.indexname);
   end loop;
+  -- A model that came back at another width needs its index built again.
+  if coalesce((v_activated ->> 'resized')::boolean, false) then
+    execute format('drop index if exists public.%I', v_index_name);
+  end if;
   -- pgvector indexes up to 2,000 dimensions as vector, 4,000 as halfvec.
   v_max_indexed := (case when v_type = 'halfvec' then 4000 else 2000 end);
   if p_dims <= v_max_indexed then

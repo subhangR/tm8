@@ -327,6 +327,7 @@ test('the doors refuse a space member who is not the node', () => {
     'select public.search_backfill(1)',
     'select public.search_reconcile(1)',
     `select public.search_recount_terms(${uuid(world.spaceA)})`,
+    'select public.search_recount_due(1)',
     `select public.search_reindex(${uuid(world.spaceA)})`,
     `select public.search_model_activate('m', 'r', 8)`,
     'select public.search_claim_embed(1)',
@@ -346,6 +347,57 @@ test('search_index_state answers members only', () => {
     claims: B,
     expect: '42501',
   });
+  // The node's admin claim is not membership: these are counts of a Space's content.
+  denied(
+    'search_index_state: a node admin who is not a member',
+    `select public.search_index_state(${uuid(world.spaceA)})`,
+    { claims: claimsFor(world.identityB, null, true), expect: '42501' },
+  );
+  denied('search_index_state: no Space named', 'select public.search_index_state(null)', { claims: A, expect: '42501' });
+});
+
+test('a document read before a redaction is not written back after it', () => {
+  const messageId = json(postMessageSql(world.channelA, 'the ocelot password went to the wrong room', { actor: world.memberA }), {
+    claims: A,
+  }).messageIds[0];
+  // The indexer reads the message...
+  const claimed = json('select public.search_claim(200)', { claims: WORKER }).find((item) => item.entityId === messageId);
+  assert.ok(claimed && claimed.source, 'the message was not claimed with its text');
+  // ...the author redacts it...
+  ok(`select public.w2_tombstone_message(${uuid(messageId)}, null, ${uuid(world.memberA)}, ${literal(cmid('redact-race'))})`, {
+    claims: A,
+  });
+  // ...and the indexer then tries to store what it read.
+  const text = [claimed.source.title, claimed.source.header, claimed.source.body].join('\n');
+  const doc = {
+    version: claimed.source.version, hash: sha(text), title: claimed.source.title, header: claimed.source.header,
+    titleIds: [], anchorId: claimed.source.anchorId,
+    chunks: [{ ord: 0, hash: sha(`0:${text}`), heading: '', body: claimed.source.body, embed: true, ids: [] }],
+  };
+  const result = json(
+    `select public.search_apply(${uuid(messageId)}, ${claimed.seq}, ${literal(JSON.stringify(doc))}::jsonb)`,
+    { claims: WORKER },
+  );
+  assert.equal(result.stale, true, 'an out-of-date claim was written');
+  assert.equal(
+    Number(scalar(`select count(*) from public.search_chunks where entity_id = ${uuid(messageId)}`, { url: OWNER_URL })),
+    0,
+    'the redacted text is back in the index',
+  );
+  drain();
+  assert.equal(
+    Number(scalar(`select count(*) from public.search_chunks where entity_id = ${uuid(messageId)}`, { url: OWNER_URL })),
+    0,
+  );
+
+  // The same for an edit: the older claim loses, the newer one is still queued.
+  const doc2 = createDoc('Race target', 'first words');
+  const early = json('select public.search_claim(200)', { claims: WORKER }).find((item) => item.entityId === doc2.id);
+  ok(`select public.update_document(${uuid(doc2.id)}, ${doc2.version}, ${uuid(world.memberA)}, null, 'second words')`, { claims: A });
+  const late = json(`select public.search_apply(${uuid(doc2.id)}, ${early.seq}, null)`, { claims: WORKER });
+  assert.equal(late.stale, true);
+  assert.equal(queued(doc2.id), 1, 'the newer write lost its place in the queue');
+  drain();
 });
 
 // ---------------------------------------------------------------------------
@@ -405,6 +457,63 @@ test('recount drops words that no longer occur', () => {
   assert.ok(row && row.ndoc >= 1);
 });
 
+test('words of redacted and deleted content leave the vocabulary on the next recount', () => {
+  const term = (word) => Number(scalar(
+    `select count(*) from public.search_terms where space_id = ${uuid(world.spaceA)} and term = ${literal(word)}`,
+    { url: OWNER_URL },
+  ));
+  ok('delete from internal.search_recount_flags', { url: OWNER_URL });
+
+  const messageId = json(postMessageSql(world.channelA, 'the zyzzyva figure was shared by mistake', { actor: world.memberA }), {
+    claims: A,
+  }).messageIds[0];
+  const task = createTask('Axolotl budget', 'numbers for the axolotl tank');
+  const onTask = json(postMessageSql(task.id, 'the marmoset quote came in under plan', { actor: world.memberA }), {
+    claims: A,
+  }).messageIds[0];
+  drain();
+  assert.equal(term('zyzzyva'), 1);
+  assert.equal(term('axolotl'), 1);
+  assert.equal(term('marmoset'), 1);
+  assert.deepEqual(json('select public.search_recount_due(5)', { claims: WORKER }), [], 'writing content flagged a recount');
+
+  ok(`select public.w2_tombstone_message(${uuid(messageId)}, null, ${uuid(world.memberA)}, ${literal(cmid('redact-vocab'))})`, {
+    claims: A,
+  });
+  ok(`select public.delete_entity(${uuid(task.id)}, ${uuid(world.memberA)}, ${literal(cmid('del-vocab'))})`, { claims: A });
+
+  // Skipping the Space leaves its flags for a later call.
+  assert.deepEqual(json(`select public.search_recount_due(5, array[${uuid(world.spaceA)}])`, { claims: WORKER }), []);
+  const due = json('select public.search_recount_due(5)', { claims: WORKER });
+  assert.deepEqual(due, [world.spaceA]);
+  assert.deepEqual(json('select public.search_recount_due(5)', { claims: WORKER }), [], 'the flags were not taken');
+
+  // The message on the deleted task is still indexed (a restore brings it back),
+  // but nobody can read it, so its words do not count.
+  assert.equal(
+    Number(scalar(`select count(*) from public.search_docs where entity_id = ${uuid(onTask)}`, { url: OWNER_URL })),
+    1,
+  );
+  json(`select public.search_recount_terms(${uuid(world.spaceA)})`, { claims: WORKER });
+  assert.equal(term('zyzzyva'), 0, 'a redacted word stayed in the vocabulary');
+  assert.equal(term('axolotl'), 0, 'a deleted word stayed in the vocabulary');
+  assert.equal(term('marmoset'), 0, 'a word of a message nobody can read stayed in the vocabulary');
+  drain();
+});
+
+test('recount works inside the database and never through a table the caller made', () => {
+  ok(
+    `create temporary table search_term_counts (term text primary key, ndoc integer not null);
+     select public.search_recount_terms(${uuid(world.spaceA)});
+     do $$ begin
+       if exists (select 1 from search_term_counts) then
+         raise exception 'the recount wrote to the caller''s table';
+       end if;
+     end $$;`,
+    { claims: WORKER },
+  );
+});
+
 // ---------------------------------------------------------------------------
 // Vectors
 // ---------------------------------------------------------------------------
@@ -459,4 +568,21 @@ test('vectors: activate a model, embed what is missing, and read them under RLS'
   assert.equal(state.model.name, 'test-embed');
   assert.equal(state.embedded, 0);
   assert.ok(state.embeddable > 0);
+
+  // The same model at another width: its vectors cannot be compared with new
+  // ones, so they go and every passage is embedded again.
+  const again = json(
+    `select public.search_apply_embeddings(${next.modelId}, ${literal(JSON.stringify([{ chunkId: Number(chunkId), embedding: [1, 0, 0, 0, 0, 0, 0, 0] }]))}::jsonb)`,
+    { claims: WORKER },
+  );
+  assert.equal(again.stored, 1);
+  const wider = json(`select public.search_model_activate('test-embed', 'rev-2', 16)`, { claims: WORKER });
+  assert.equal(wider.modelId, next.modelId);
+  assert.equal(wider.resized, true);
+  assert.equal(
+    Number(scalar(`select count(*) from public.search_embeddings where model_id = ${next.modelId}`, { url: OWNER_URL })),
+    0,
+    'vectors of the old width were kept',
+  );
+  assert.equal(json(`select public.search_model_activate('test-embed', 'rev-2', 16)`, { claims: WORKER }).resized, false);
 });

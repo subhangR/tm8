@@ -5,8 +5,9 @@
  * indexed read and returns; a tick with work drains it in batches until its
  * time budget is spent, so a burst of writes is searchable within a second or
  * two and never holds the scheduler. When the queue is empty it queues the next
- * slice of the backfill, then hands the rest of the tick to the embedding
- * stage if the node has one.
+ * slice of the backfill, recounts the vocabulary of any Space that lost
+ * content, then hands the rest of the tick to the embedding stage if the node
+ * has one.
  *
  * `search.maintenance` is the slow repair pass.
  *
@@ -15,7 +16,7 @@
  * save, at most, one second.
  */
 import type { Db, DbClaims } from '../../db/types.js';
-import { backfillStep, indexBatch, maintenance } from '../../search/indexer.js';
+import { backfillStep, indexBatch, maintenance, recountFlagged } from '../../search/indexer.js';
 import type { JobContext, JobOutcome, ScheduledJob } from '../types.js';
 
 export const SEARCH_INDEXER_JOB_NAME = 'search.indexer';
@@ -33,6 +34,13 @@ export interface SearchIndexerOptions {
   tickBudgetMs?: number;
   backfillBatch?: number;
   embed?: EmbedStage;
+  /**
+   * The shortest time between two vocabulary recounts of one Space after
+   * deletes or redactions there. A recount reads every passage of the Space.
+   */
+  recountGapMs?: number;
+  /** When each Space was last recounted by this job; kept by the job between ticks. */
+  recounted?: Map<string, number>;
 }
 
 export async function runSearchIndexerTick(options: SearchIndexerOptions, signal: AbortSignal): Promise<JobOutcome> {
@@ -40,7 +48,7 @@ export async function runSearchIndexerTick(options: SearchIndexerOptions, signal
   const budget = options.tickBudgetMs ?? 4_000;
   const started = Date.now();
   const left = (): number => budget - (Date.now() - started);
-  const totals = { indexed: 0, unchanged: 0, removed: 0, failed: 0, backfilled: 0, embedded: 0 };
+  const totals = { indexed: 0, unchanged: 0, removed: 0, failed: 0, backfilled: 0, embedded: 0, recounted: 0 };
 
   let queueEmpty = false;
   while (!signal.aborted && left() > 0) {
@@ -60,11 +68,28 @@ export async function runSearchIndexerTick(options: SearchIndexerOptions, signal
     totals.backfilled = step.enqueued;
   }
 
+  // Words of deleted and redacted content leave the vocabulary here, once the
+  // queue is quiet, and at most once per gap for one Space.
+  if (queueEmpty && !signal.aborted && left() > 250) {
+    const recounted = options.recounted;
+    const gap = options.recountGapMs ?? 60_000;
+    const now = Date.now();
+    const recent: string[] = [];
+    if (recounted) {
+      for (const [spaceId, at] of recounted) {
+        if (now - at < gap) recent.push(spaceId); else recounted.delete(spaceId);
+      }
+    }
+    const done = await recountFlagged(options.db, claims, recent);
+    for (const spaceId of done.spaces) recounted?.set(spaceId, Date.now());
+    totals.recounted = done.spaces.length;
+  }
+
   if (options.embed && !signal.aborted && left() > 250) {
     totals.embedded = await options.embed(claims, signal, left());
   }
 
-  const affected = totals.indexed + totals.unchanged + totals.removed + totals.backfilled + totals.embedded;
+  const affected = totals.indexed + totals.unchanged + totals.removed + totals.backfilled + totals.embedded + totals.recounted;
   if (affected === 0 && totals.failed === 0) {
     return { skipped: true, reason: 'nothing queued' };
   }
@@ -72,6 +97,7 @@ export async function runSearchIndexerTick(options: SearchIndexerOptions, signal
 }
 
 export function createSearchIndexerJob(options: SearchIndexerOptions): ScheduledJob {
+  const job: SearchIndexerOptions = { ...options, recounted: options.recounted ?? new Map<string, number>() };
   return {
     name: SEARCH_INDEXER_JOB_NAME,
     intervalMs: options.intervalMs ?? 1_000,
@@ -79,7 +105,7 @@ export function createSearchIndexerJob(options: SearchIndexerOptions): Scheduled
     quietSkips: true,
     timeoutMs: 60_000,
     async run(ctx: JobContext): Promise<JobOutcome> {
-      return runSearchIndexerTick(options, ctx.signal);
+      return runSearchIndexerTick(job, ctx.signal);
     },
   };
 }

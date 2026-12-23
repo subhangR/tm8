@@ -40,8 +40,29 @@
 -- extension's functions are not ours to re-grant one by one.
 create schema if not exists extensions;
 grant usage on schema extensions to tm8_graph_owner, tm8_app;
-create extension if not exists pg_trgm with schema extensions;
-create extension if not exists unaccent with schema extensions;
+do $ext$
+declare
+  v_name text;
+  v_schema text;
+begin
+  foreach v_name in array array['pg_trgm', 'unaccent'] loop
+    select n.nspname into v_schema
+      from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+     where e.extname = v_name;
+    if v_schema is null then
+      if not exists (select 1 from pg_available_extensions a where a.name = v_name) then
+        raise exception 'search needs the Postgres module %, and this database server does not have it', v_name
+          using hint = 'Install the contrib package of this Postgres version (Debian and Ubuntu ship it with the server; on RHEL-family systems it is postgresql<version>-contrib), then run the migrations again.';
+      end if;
+      execute format('create extension %I with schema extensions', v_name);
+    elsif v_schema <> 'extensions' then
+      -- Enabled earlier by hand, in another schema. Both modules can be moved,
+      -- and nothing in tm8 named them before this migration.
+      execute format('alter extension %I set schema extensions', v_name);
+    end if;
+  end loop;
+end
+$ext$;
 
 set local lock_timeout = '5s';
 set role tm8_graph_owner;
@@ -260,6 +281,16 @@ create table internal.search_state (
   updated_at timestamptz not null default now()
 );
 
+-- Spaces where something was deleted or redacted: their vocabulary is
+-- recounted on the indexer's next quiet tick so the words leave it. One plain
+-- row per event and no unique key, so that two writers in one Space never wait
+-- on each other here.
+create table internal.search_recount_flags (
+  flag_id    bigint generated always as identity primary key,
+  space_id   uuid not null,
+  flagged_at timestamptz not null default now()
+);
+
 -- ---------------------------------------------------------------------------
 -- 3. Row-level security: a search row is visible exactly when its entity is
 --    (the 218 detail-table shape), and a message row only when its anchor is
@@ -273,6 +304,7 @@ alter table public.search_terms      enable row level security;
 alter table internal.search_queue    enable row level security;
 alter table internal.search_models   enable row level security;
 alter table internal.search_state    enable row level security;
+alter table internal.search_recount_flags enable row level security;
 
 create policy search_docs_select on public.search_docs for select to tm8_app
   using (
@@ -530,6 +562,21 @@ begin
 end
 $$;
 
+-- Note that a Space lost content. Never raises: it runs inside ordinary writes.
+create function internal.search_flag_recount(p_space uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public, internal, pg_temp
+as $$
+begin
+  if p_space is null then
+    return;
+  end if;
+  insert into internal.search_recount_flags (space_id) values (p_space);
+end
+$$;
+
 -- entities: a new entity, a new version, a tombstone or a restore.
 create function internal.search_entities_enqueue()
 returns trigger
@@ -540,9 +587,11 @@ as $$
 begin
   if new.deleted_at is not null then
     -- Out of the index in the deleting transaction. Queries also check the live
-    -- row, so this is tidiness, not the permission boundary.
-    delete from public.search_docs where entity_id = new.id;
+    -- row, so this is tidiness, not the permission boundary. The queue row
+    -- goes first, then the index row: the order search_apply takes them in.
     delete from internal.search_queue where entity_id = new.id;
+    delete from public.search_docs where entity_id = new.id;
+    perform internal.search_flag_recount(new.space_id);
     return null;
   end if;
   perform internal.search_enqueue(new.id, new.space_id);
@@ -572,19 +621,22 @@ declare
   changed jsonb := case tg_op when 'DELETE' then to_jsonb(old) else to_jsonb(new) end;
   target uuid := (changed ->> tg_argv[0])::uuid;
   target_space uuid;
+  doc_space uuid;
 begin
   if target is null then
     return null;
-  end if;
-  -- A redaction leaves the index in the redacting transaction.
-  if tg_table_name = 'messages' and tg_op = 'UPDATE' and (changed ->> 'redacted_at') is not null then
-    delete from public.search_docs where entity_id = target;
   end if;
   select e.space_id into target_space
     from public.entities e
    where e.id = target and e.deleted_at is null;
   if target_space is not null then
     perform internal.search_enqueue(target, target_space);
+  end if;
+  -- A redaction leaves the index in the redacting transaction. After the queue
+  -- row, the order search_apply takes them in.
+  if tg_table_name = 'messages' and tg_op = 'UPDATE' and (changed ->> 'redacted_at') is not null then
+    delete from public.search_docs d where d.entity_id = target returning d.space_id into doc_space;
+    perform internal.search_flag_recount(coalesce(target_space, doc_space));
   end if;
   return null;
 end
@@ -727,8 +779,21 @@ declare
   v_added integer := 0;
   v_kept integer := 0;
   v_first boolean;
+  v_seq bigint;
 begin
   perform internal.search_require_worker();
+
+  -- The claim this document was read under. A write since then moved the queue
+  -- row on, and a tombstone removed it: either way what was read is out of
+  -- date (it may hold text that has since been redacted) and is not written.
+  -- The lock is the first one taken, the same order as the writers' triggers.
+  select q.seq into v_seq
+    from internal.search_queue q
+   where q.entity_id = p_entity_id
+     for update;
+  if not found or v_seq is distinct from p_seq then
+    return jsonb_build_object('stale', true);
+  end if;
 
   select e.id, e.space_id, e.kind, e.version, e.deleted_at into ent
     from public.entities e
@@ -998,35 +1063,47 @@ declare
 begin
   perform internal.search_require_worker();
 
-  create temporary table if not exists search_term_counts (term text primary key, ndoc integer not null) on commit drop;
-  truncate search_term_counts;
-
-  insert into search_term_counts (term, ndoc)
-  select w.term, count(distinct w.entity_id)
-    from (
-      select c.entity_id, unnest(internal.search_words(c.body)) as term
-        from public.search_chunks c
-       where c.space_id = p_space_id
-      union all
-      select d.entity_id, unnest(internal.search_words(d.title))
-        from public.search_docs d
-       where d.space_id = p_space_id
-    ) w
-   group by w.term;
-
-  with up as (
+  -- One statement and no work table: a temporary table inside a definer
+  -- function is resolved through the caller's pg_temp, which the caller owns.
+  -- Only content somebody could still read is counted: not a tombstoned
+  -- entity, not a redacted message, not a message whose anchor is gone.
+  with live as materialized (
+    select d.entity_id
+      from public.search_docs d
+      join public.entities e on e.id = d.entity_id and e.deleted_at is null
+     where d.space_id = p_space_id
+       and not exists (select 1 from public.messages m
+                        where m.entity_id = d.entity_id and m.redacted_at is not null)
+       and (d.anchor_id is null
+            or exists (select 1 from public.entities a
+                        where a.id = d.anchor_id and a.deleted_at is null))
+  ), counts as materialized (
+    select w.term, count(distinct w.entity_id)::integer as ndoc
+      from (
+        select c.entity_id, unnest(internal.search_words(c.body)) as term
+          from public.search_chunks c
+          join live l on l.entity_id = c.entity_id
+         where c.space_id = p_space_id
+        union all
+        select d.entity_id, unnest(internal.search_words(d.title))
+          from public.search_docs d
+          join live l on l.entity_id = d.entity_id
+         where d.space_id = p_space_id
+      ) w
+     group by w.term
+  ), up as (
     insert into public.search_terms as t (space_id, term, ndoc)
-    select p_space_id, c.term, c.ndoc from search_term_counts c order by c.term
+    select p_space_id, c.term, c.ndoc from counts c order by c.term
     on conflict (space_id, term) do update set ndoc = excluded.ndoc
       where t.ndoc is distinct from excluded.ndoc
     returning 1
+  ), gone as (
+    delete from public.search_terms t
+     where t.space_id = p_space_id
+       and not exists (select 1 from counts c where c.term = t.term)
+    returning 1
   )
-  select count(*) into upserted from up;
-
-  delete from public.search_terms t
-   where t.space_id = p_space_id
-     and not exists (select 1 from search_term_counts c where c.term = t.term);
-  get diagnostics removed = row_count;
+  select (select count(*) from up), (select count(*) from gone) into upserted, removed;
 
   return jsonb_build_object('updated', upserted, 'removed', removed);
 end
@@ -1034,6 +1111,38 @@ $$;
 
 -- Rebuild: forget one Space's index (or every Space's, with null) and queue
 -- everything again.
+-- The Spaces that lost content since they were last asked about, oldest first.
+-- Their flags are taken here, in this short transaction; the caller then
+-- recounts each one in a transaction of its own, so no writer waits behind a
+-- recount. p_skip names Spaces the caller recounted too recently to do again.
+create function public.search_recount_due(p_limit integer default 2, p_skip uuid[] default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, internal, pg_temp
+as $$
+declare
+  due uuid[];
+begin
+  perform internal.search_require_worker();
+
+  select coalesce(array_agg(d.space_id order by d.first_flag), '{}'::uuid[]) into due
+    from (
+      select f.space_id, min(f.flagged_at) as first_flag
+        from internal.search_recount_flags f
+       where p_skip is null or not (f.space_id = any (p_skip))
+       group by f.space_id
+       order by min(f.flagged_at)
+       limit least(greatest(coalesce(p_limit, 2), 1), 50)
+    ) d;
+
+  if cardinality(due) > 0 then
+    delete from internal.search_recount_flags f where f.space_id = any (due);
+  end if;
+  return to_jsonb(due);
+end
+$$;
+
 create function public.search_reindex(p_space_id uuid default null)
 returns jsonb
 language plpgsql
@@ -1082,6 +1191,9 @@ as $$
 declare
   v_id smallint;
   v_previous smallint;
+  v_known smallint;
+  v_known_dims integer;
+  v_resized boolean := false;
 begin
   perform internal.search_require_worker();
   if nullif(btrim(p_name), '') is null or nullif(btrim(p_revision), '') is null then
@@ -1089,6 +1201,17 @@ begin
   end if;
 
   select model_id into v_previous from internal.search_models where active;
+
+  -- The same name and revision at another width is another model: vectors of
+  -- two widths cannot be compared, so the old ones go and are made again.
+  select m.model_id, m.dims into v_known, v_known_dims
+    from internal.search_models m
+   where m.name = btrim(p_name) and m.revision = btrim(p_revision);
+  if v_known is not null and v_known_dims is distinct from p_dims then
+    delete from public.search_embeddings where model_id = v_known;
+    update public.search_chunks set embedded_model = null where embedded_model = v_known;
+    v_resized := true;
+  end if;
 
   insert into internal.search_models (name, revision, dims)
   values (btrim(p_name), btrim(p_revision), p_dims)
@@ -1101,7 +1224,7 @@ begin
     update public.search_chunks set embedded_model = null where embedded_model is not null;
   end if;
 
-  return jsonb_build_object('modelId', v_id, 'changed', v_previous is distinct from v_id);
+  return jsonb_build_object('modelId', v_id, 'changed', v_previous is distinct from v_id, 'resized', v_resized);
 end
 $$;
 
@@ -1212,7 +1335,9 @@ declare
   v_embedded bigint;
   v_docs bigint;
 begin
-  if not (p_space_id = any ((select internal.member_space_ids())::uuid[])) and not internal.is_node_admin() then
+  -- Members only, the node's admin included: these are counts of a Space's
+  -- content. A null Space is refused, not waved through.
+  if p_space_id is null or not coalesce(p_space_id = any ((select internal.member_space_ids())::uuid[]), false) then
     raise exception 'not a member of this space' using errcode = '42501';
   end if;
 
@@ -1254,6 +1379,7 @@ revoke all on function internal.search_scene_text(jsonb) from public;
 revoke all on function internal.search_scene_text_of_body(text) from public;
 revoke all on function internal.search_source(uuid) from public;
 revoke all on function internal.search_enqueue(uuid, uuid, smallint) from public;
+revoke all on function internal.search_flag_recount(uuid) from public;
 revoke all on function internal.search_entities_enqueue() from public;
 revoke all on function internal.search_detail_enqueue() from public;
 revoke all on function internal.search_require_worker() from public;
@@ -1263,6 +1389,7 @@ revoke all on function public.search_fail(uuid, bigint, text) from public;
 revoke all on function public.search_backfill(integer) from public;
 revoke all on function public.search_reconcile(integer) from public;
 revoke all on function public.search_recount_terms(uuid) from public;
+revoke all on function public.search_recount_due(integer, uuid[]) from public;
 revoke all on function public.search_reindex(uuid) from public;
 revoke all on function public.search_model_activate(text, text, integer) from public;
 revoke all on function public.search_claim_embed(integer) from public;
@@ -1276,6 +1403,7 @@ grant execute on function public.search_fail(uuid, bigint, text) to tm8_app;
 grant execute on function public.search_backfill(integer) to tm8_app;
 grant execute on function public.search_reconcile(integer) to tm8_app;
 grant execute on function public.search_recount_terms(uuid) to tm8_app;
+grant execute on function public.search_recount_due(integer, uuid[]) to tm8_app;
 grant execute on function public.search_reindex(uuid) to tm8_app;
 grant execute on function public.search_model_activate(text, text, integer) to tm8_app;
 grant execute on function public.search_claim_embed(integer) to tm8_app;
@@ -1289,5 +1417,6 @@ analyze public.search_terms;
 analyze internal.search_queue;
 analyze internal.search_models;
 analyze internal.search_state;
+analyze internal.search_recount_flags;
 
 reset role;

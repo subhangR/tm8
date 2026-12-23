@@ -89,6 +89,31 @@ export async function backfillStep(db: Db, claims: DbClaims, batch = 500): Promi
   return { done: raw?.['done'] === true, enqueued: Number(raw?.['enqueued'] ?? 0) };
 }
 
+export interface RecountResult {
+  spaces: string[];
+  termsUpdated: number;
+  termsRemoved: number;
+}
+
+/**
+ * Recount the vocabulary of Spaces that lost content (a delete, a redaction)
+ * since the last call, so the words leave typo correction soon and not at the
+ * next repair pass. `skip` names Spaces recounted too recently to do again;
+ * their flags stay and are picked up by a later call.
+ */
+export async function recountFlagged(db: Db, claims: DbClaims, skip: readonly string[] = [], limit = 2): Promise<RecountResult> {
+  const due = asArray(await db.rpc(claims, 'public.search_recount_due', [limit, skip.length > 0 ? [...skip] : null]));
+  const result: RecountResult = { spaces: [], termsUpdated: 0, termsRemoved: 0 };
+  for (const spaceId of due) {
+    if (typeof spaceId !== 'string') continue;
+    const counted = ((await db.rpc(claims, 'public.search_recount_terms', [spaceId])) ?? {}) as Record<string, unknown>;
+    result.spaces.push(spaceId);
+    result.termsUpdated += Number(counted['updated'] ?? 0);
+    result.termsRemoved += Number(counted['removed'] ?? 0);
+  }
+  return result;
+}
+
 export interface MaintenanceResult {
   requeued: number;
   dropped: number;

@@ -964,8 +964,8 @@ if [[ -z "$PSQL" ]]; then
             die "Postgres $m is not installed and this installer cannot install it."
           fi ;;
     dnf|yum)
-          as_root "$PKG" install -y "postgresql$m-server" "postgresql$m" \
-            || { need_root_hint "$PKG install -y postgresql$m-server postgresql$m"
+          as_root "$PKG" install -y "postgresql$m-server" "postgresql$m" "postgresql$m-contrib" \
+            || { need_root_hint "$PKG install -y postgresql$m-server postgresql$m postgresql$m-contrib"
                  die "Postgres $m is not installed and this installer cannot install it."; } ;;
     brew) act brew install "postgresql@$m" \
             || die "brew install postgresql@$m failed" ;;
@@ -1678,6 +1678,30 @@ fi
 
 # --- PHASE 9: migrations -----------------------------------------------------
 phase "Migrations"
+
+# pg_trgm and unaccent, which search needs. They ship with Postgres itself on
+# Debian, Ubuntu and Homebrew, and in a separate contrib package on the Red Hat
+# family. The search migration stops with an error without them, so a server
+# that lacks them is caught here, before the backup and the migration.
+# The count is empty when the server cannot be asked; then this block stays out
+# of the way and the migration reports what is missing.
+search_modules() { su_scalar "select count(*) from pg_available_extensions where name in ('pg_trgm', 'unaccent')"; }
+if [[ "$(search_modules)" =~ ^[01]$ ]]; then
+  m="$TM8_ENV_PG_MAJOR"
+  case "$PKG" in
+    dnf|yum) contrib_cmd="$PKG install -y postgresql$m-contrib" ;;
+    *)       contrib_cmd="" ;;
+  esac
+  if (( DRY_RUN )); then
+    dim "(dry-run) ${contrib_cmd:-install the Postgres contrib modules}   (the database server has no pg_trgm or unaccent)"
+  else
+    [[ -n "$contrib_cmd" ]] && { as_root $contrib_cmd >/dev/null 2>&1 || true; }
+    [[ "$(search_modules)" == 2 ]] || die "Postgres $m has no pg_trgm or unaccent module, which search needs.
+      Install the Postgres contrib modules${contrib_cmd:+ (as root where needed):  $contrib_cmd}
+      then re-run this installer. Nothing was migrated."
+    ok "pg_trgm and unaccent installed for Postgres $m"
+  fi
+fi
 
 # pgvector, for search by meaning. The search migration enables it when the
 # database server has it, so the package goes in BEFORE migrating. A database
