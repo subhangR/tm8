@@ -111,7 +111,8 @@ describe('483: a try begins', () => {
 
   it('not when somebody dealt with the task meanwhile, or is at work on it', async () => {
     const { id, task } = await going('Dealt with', [world.task('api')]);
-    for (const to of ['blocked', 'in_review', 'cancelled', 'done'] as const) {
+    // `working`, moved there by hand: whoever did that has taken it on.
+    for (const to of ['working', 'blocked', 'in_review', 'cancelled', 'done'] as const) {
       await world.work(task('api'), to);
       expect(await claim(id('api')), to).toEqual({ claimed: false, reason: 'status' });
       await world.work(task('api'), 'open');
@@ -149,6 +150,102 @@ describe('483: a try begins', () => {
     await again('clock_timestamp()');
     await settle(await claimed(id('api')), 'ended_by_hand');
     expect(await claim(id('api')), 'it is good for one').toEqual({ claimed: false, reason: 'tries' });
+  });
+
+  /** `a`, `b`, … as commits. */
+  const commit = (letter: string) => letter.repeat(40);
+  const judge = (runTask: string, of: string | null) => job<Claim>('claim_run_try', runTask, NODE, 100, 'Another commit is to be judged.', of);
+  /** A test or a review of this commit, from the claim to its end. */
+  async function judged(on: Going, key: string, of: string | null, outcome = 'done'): Promise<string> {
+    const got = await judge(on.id(key), of);
+    expect(got, `${of}`).toMatchObject({ claimed: true });
+    if (outcome === 'done') await world.work(on.task(key), 'done');
+    await settle(got.tryId!, outcome);
+    return got.tryId!;
+  }
+
+  it('again for a test that is done, when another commit is to be judged: its task is open once more, without its ticks', async () => {
+    const on = await going('Another commit', world.part('api'));
+    const test = async () => { const facts = await read(on.run); return { status: facts.tasks.find((t) => t.id === on.id('api-test'))!.status, commits: facts.tries.map((t) => [t.n, t.commit]) }; };
+    await judged(on, 'api-test', commit('A'));
+    // That commit, or none that is known.
+    for (const same of [commit('a'), commit('A'), null]) expect(await judge(on.id('api-test'), same), `${same}`).toEqual({ claimed: false, reason: 'status' });
+    const criteria = [{ id: 'c1', text: 'It works', done: true, doneBy: world.team.tester, doneAt: '2026-12-01T10:00:00Z' }, { id: 'c2', text: 'It is quick', done: false }];
+    await query('update public.tasks set acceptance_criteria = $2 where entity_id = $1', [on.task('api-test'), json(criteria)]);
+    expect(await judge(on.id('api-test'), commit('B'))).toMatchObject({ claimed: true, n: 2 });
+    expect(await test()).toEqual({ status: 'open', commits: [[1, commit('a')], [2, commit('b')]] });
+    expect(await query('select acceptance_criteria c from public.tasks where entity_id = $1', [on.task('api-test')])).toEqual([{ c: [{ id: 'c1', text: 'It works', done: false }, { id: 'c2', text: 'It is quick', done: false }] }]);
+    expect(await query(`select actor_id, summary from public.activity where entity_id = $1 order by created_at desc, id desc limit 1`, [on.task('api-test')])).toEqual([{ actor_id: null, summary: { status: 'open', via: 'run' } }]);
+
+    // A build is not judged. It is done once.
+    await judged(on, 'api', null);
+    expect(await judge(on.id('api'), commit('b'))).toEqual({ claimed: false, reason: 'status' });
+    // Not for a test that somebody deleted, and not while an agent is still at work on it.
+    await judged(on, 'api-review', commit('a'));
+    const session = await world.spawn(on.task('api-review'));
+    expect(await judge(on.id('api-review'), commit('b'))).toEqual({ claimed: false, reason: 'taken' });
+    await world.session(session, 'exited');
+    await world.space.remove(on.task('api-review'));
+    expect(await judge(on.id('api-review'), commit('b'))).toEqual({ claimed: false, reason: 'status' });
+  });
+
+  it('for a test that a person finished, or whose commit nobody knew, and for the commit of the last one that finished it', async () => {
+    const on = await going('By hand', [...world.part('api'), ...world.part('web')]);
+    await world.work(on.task('api-test'), 'done');
+    await judged(on, 'api-test', commit('a'));
+    // Its agent put it in review, and a person finished it.
+    const second = await judge(on.id('api-test'), commit('b'));
+    await settle(second.tryId!, 'handed_over');
+    await world.work(on.task('api-test'), 'done');
+    expect(await judge(on.id('api-test'), commit('b'))).toEqual({ claimed: false, reason: 'status' });
+    // Back to the commit before that, for example after a force push.
+    await judged(on, 'api-test', commit('a'));
+
+    await judged(on, 'web-test', null);
+    await judged(on, 'web-test', commit('a'));
+  });
+
+  it('not more often than the run allows, whatever it took to finish it, unless a person said "try again"', async () => {
+    const on = await going('Many commits', world.part('api'), { limits: { tries: 2 } });
+    const again = () => query('update public.run_tasks set again_at = clock_timestamp() where id = $1', [on.id('api-test')]);
+    for (const outcome of ['lost', 'gave_back']) await judged(on, 'api-test', commit('a'), outcome);
+    expect(await judge(on.id('api-test'), commit('a'))).toEqual({ claimed: false, reason: 'tries' });
+    await again();
+    await judged(on, 'api-test', commit('a'));
+    await judged(on, 'api-test', commit('b'));
+    expect(await judge(on.id('api-test'), commit('c'))).toEqual({ claimed: false, reason: 'tries' });
+    await again();
+    await judged(on, 'api-test', commit('c'));
+    expect(await judge(on.id('api-test'), commit('d'))).toEqual({ claimed: false, reason: 'tries' });
+    await query('update public.run_tasks set extra_tries = 2 where id = $1', [on.id('api-test')]);
+    await judged(on, 'api-test', commit('d'));
+  });
+
+  it('waits for nobody who has the task in that moment: the next tick judges it', async () => {
+    const on = await going('Busy', world.part('api'));
+    await judged(on, 'api-test', commit('a'));
+    for (const row of ['public.entities where id', 'public.tasks where entity_id']) {
+      await world.db.transaction(async (client) => {
+        await client.query(`select 1 from ${row} = $1 for update`, [on.task('api-test')]);
+        expect(await judge(on.id('api-test'), commit('b')), row).toEqual({ claimed: false, reason: 'taken' });
+      });
+    }
+    const { space } = world;
+    const word = () => space.as(space.owner, (q) => q('select public.w2_post_message_batch(array[$1]::uuid[],$2,null,$3,$3,null,null,$4)', [on.task('api-test'), 'A word', [], cmid('word')]));
+    const others: Record<string, () => Promise<unknown>> = { 'opens it': () => world.work(on.task('api-test'), 'open'), 'writes on it': word, 'starts an agent on it': () => world.spawn(on.task('api-test')) };
+    let letter = 'b'.charCodeAt(0);
+    for (const [name, other] of Object.entries(others)) {
+      for (const first of ['the run', 'they']) {
+        const next = commit(String.fromCharCode(letter += 1));
+        const both = [() => judge(on.id('api-test'), next), other];
+        expect(await space.together(...(first === 'the run' ? both : both.reverse())), `${name}, ${first} first`).toEqual(['done', 'done']);
+        // As it was before the next one.
+        await query(`update public.run_tries set outcome = 'not_started', ended_at = now() where run_id = $1 and outcome is null`, [on.run]);
+        for (const { id } of await query(`select ws.entity_id id from public.edges w join public.work_sessions ws on ws.entity_id = w.src_id where w.dst_id = $1 and ws.status not in ('exited','failed')`, [on.task('api-test')])) await world.session(id as string, 'exited');
+        await query('update public.tasks set work_status = $2 where entity_id = $1 and work_status <> $2', [on.task('api-test'), 'open']);
+        await world.work(on.task('api-test'), 'done');
+      }
+    }
   });
 });
 
@@ -301,7 +398,8 @@ describe('483: a try ends', () => {
 });
 
 describe('483: what a person is asked', () => {
-  const ask = (over: Partial<RunAsk> = {}): RunAsk => ({ about: 'blocked', runTaskId: null, pullId: null, says: 'It cannot go on.', level: 'normal', action: 'unblock', since: new Date(Date.now() - 60_000).toISOString(), memberId: null, ...over });
+  const ask = (over: Partial<RunAsk> = {}): RunAsk => (
+    { about: 'blocked', runTaskId: null, pullId: null, commit: null, says: 'It cannot go on.', level: 'normal', action: 'unblock', since: new Date(Date.now() - 60_000).toISOString(), memberId: null, ...over });
   const sync = (run: string, ...asks: RunAsk[]) => job<number>('sync_run_asks', run, json(asks));
   const asked = (entity: string): Promise<Row[]> => query(
     `select reason, assignee_id, requested_by, signal_key, level, points, action_type, origin, source_session_id from public.attention_requests where entity_id = $1 and status in ('open','acknowledged') order by created_at`, [entity]);
@@ -309,14 +407,12 @@ describe('483: what a person is asked', () => {
     const [open] = await query<{ id: string; version: number }>(`select id, version from public.attention_requests where entity_id = $1 and status = 'open'`, [entity]);
     await world.space.door('update_attention_request', open!.id, open!.version, null, null, status, null, null);
   };
-  const pull = async (task: string, number: number) => {
-    const [{ id }] = (await query(
-      `with e as (insert into public.entities(space_id,kind,position,created_by) values($1,'pull_request',0,$2) returning id)
-       insert into public.pull_requests(entity_id,space_id,url,repo,number,head_sha) select id,$1,'https://github.com/example/shop/pull/'||$3::text,'example/shop',$3::int,$4 from e returning entity_id id`,
-      [world.space.spaceId, world.space.ownerId, number, 'a1'.repeat(20)])) as [{ id: string }];
-    await query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'tracks',$4)`, [world.space.spaceId, task, id, world.space.ownerId]);
-    return id;
-  };
+  const [HEAD, NEXT] = ['a1'.repeat(20), 'c3'.repeat(20)];
+  /** The watcher reads another commit on GitHub. */
+  const push = (pr: string, head: string) => db.rpc({ identityId: 'craft-owner', nodeAdmin: false, backgroundJob: 'tracking.forge-watcher' }, 'apply_pull_request_facts', [pr, null, 'open', head, null, null, null, 'clean']);
+  /** An agent asks a person to merge. */
+  const request = (pr: string, session: string | null = null) => world.space.as({ ...world.space.agent, actorId: world.team.builder, ...(session ? { workSessionId: session } : {}) },
+    (q) => q('select public.request_pull_request_merge($1,$2,$3)', [pr, HEAD, session]));
 
   it('is asked once, in new words when they change, and no longer when the reason is gone; after that it can be asked again', async () => {
     const { run, id, task } = await going('Asked', [world.task('api')]);
@@ -374,19 +470,54 @@ describe('483: what a person is asked', () => {
 
   it('to merge it is the request an agent would make: its key and its words, and one of the two only', async () => {
     const { run, id, task } = await going('Merge', [world.task('api'), world.task('web')]);
-    const [mine, theirs] = [await pull(task('api'), 71), await pull(task('web'), 72)];
-    const merge = (key: string, pullId: string) => ask({ about: 'merge', runTaskId: id(key), pullId, action: 'approve', level: 'high', says: 'Merge it?' });
-    expect(await sync(run, merge('api', mine))).toBe(1);
-    expect(await asked(mine)).toMatchObject([{ reason: 'Merge example/shop#71 at commit a1a1a1a? Only a person can.', signal_key: `merge:${world.space.ownerId}`, assignee_id: world.space.ownerId, level: 'high' }]);
+    const [mine, theirs] = [await world.pull(task('api'), HEAD), await world.pull(task('web'), HEAD)];
+    const merge = (key: string, pullId: string) => ask({ about: 'merge', runTaskId: id(key), pullId, commit: HEAD, action: 'approve', level: 'high', says: 'Merge it?' });
+    expect(await sync(run, merge('api', mine.id))).toBe(1);
+    expect(await asked(mine.id)).toMatchObject([
+      { reason: `Merge example/shop#${mine.number} at commit a1a1a1a? Only a person can.`, signal_key: `merge:${world.space.ownerId}`, assignee_id: world.space.ownerId, level: 'high' }]);
     expect(await sync(run)).toBe(1);
-    expect(await asked(mine)).toEqual([]);
+    expect(await asked(mine.id)).toEqual([]);
 
     // An agent asked first. That one is the agent's: the run neither asks beside it nor takes it away.
     const session = await world.spawn(task('web'));
-    await world.space.as({ ...world.space.agent, actorId: world.team.builder, workSessionId: session }, (q) => q('select public.request_pull_request_merge($1,$2,$3)', [theirs, 'a1'.repeat(20), session]));
-    expect(await sync(run, merge('web', theirs))).toBe(0);
+    await request(theirs.id, session);
+    expect(await sync(run, merge('web', theirs.id))).toBe(0);
     expect(await sync(run)).toBe(0);
-    expect(await asked(theirs)).toMatchObject([{ source_session_id: session }]);
+    expect(await asked(theirs.id)).toMatchObject([{ source_session_id: session }]);
+  });
+
+  it('to merge for the commit that was judged, and no longer once there is another one, which an agent that asked is told instead', async () => {
+    const { run, id, task } = await going('Which commit', ['api', 'web', 'docs'].map((key) => world.task(key)));
+    const mine = await world.pull(task('api'), HEAD.toUpperCase());
+    const merge = (commit: string | null, pullId = mine.id) => ask({ about: 'merge', runTaskId: id('api'), pullId, commit, action: 'approve', level: 'high' });
+    for (const other of [NEXT, null]) expect(await sync(run, merge(other)), `${other}`).toBe(0);
+    expect(await sync(run, merge(HEAD))).toBe(1);
+    // Nobody waits for the next tick: the request goes with the commit.
+    await push(mine.id, NEXT);
+    expect(await asked(mine.id)).toEqual([]);
+    expect(await query('select status, resolution_note note from public.attention_requests where entity_id = $1', [mine.id])).toEqual([{ status: 'cleared', note: 'The pull request has another commit.' }]);
+    expect(await sync(run, merge(HEAD))).toBe(0);
+    expect(await sync(run, merge(NEXT))).toBe(1);
+    // Without a word about the commit nothing changes, and a request whose commit is judged no more goes at the next tick.
+    await query('update public.pull_requests set head_sha = upper(head_sha) where entity_id = $1', [mine.id]);
+    expect(await asked(mine.id)).toHaveLength(1);
+    expect(await sync(run, merge(HEAD))).toBe(1);
+    expect(await asked(mine.id)).toEqual([]);
+
+    // Nobody knows its commit, and nobody knew it when it was judged.
+    const unread = await world.pull(task('docs'), HEAD);
+    await query('update public.pull_requests set head_sha = null where entity_id = $1', [unread.id]);
+    expect([await sync(run, merge(HEAD, unread.id)), await sync(run, merge(null, unread.id))]).toEqual([0, 1]);
+
+    // What an agent asked for stays, in new words (474). So does one about a pull request that no run has.
+    const theirs = await world.pull(task('web'), HEAD);
+    await request(theirs.id, await world.spawn(task('web')));
+    const outside = await world.pull(await world.loose('Of no run'), HEAD);
+    await request(outside.id);
+    for (const pr of [theirs, outside]) {
+      await push(pr.id, NEXT);
+      expect((await asked(pr.id)).map((r) => r.reason)).toEqual([`Merge example/shop#${pr.number} at commit c3c3c3c? Only a person can.`]);
+    }
   });
 
   it('writes nothing and locks nothing when nothing changed, and clears nothing of another run', async () => {
@@ -409,17 +540,16 @@ describe('483: what a person is asked', () => {
       'writes on the task': (task) => space.as(space.owner, (q) => q('select public.w2_post_message_batch(array[$1]::uuid[],$2,null,$3,$3,null,null,$4)', [task, 'A word', [], cmid('word')])),
       'links another pull request': (task, _, extra) => query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'tracks',$4)`, [space.spaceId, task, extra, space.ownerId]),
       'starts an agent on it': (task) => world.spawn(task),
-      'asks to merge the same pull request': (_, pr) => space.as({ ...space.agent, actorId: team.builder }, (q) => q('select public.request_pull_request_merge($1,$2,null)', [pr, 'a1'.repeat(20)])),
-      'reads a new commit on GitHub': (_, pr) => db.rpc({ identityId: 'craft-owner', nodeAdmin: false, backgroundJob: 'tracking.forge-watcher' }, 'apply_pull_request_facts', [pr, null, 'open', 'c3'.repeat(20), null, null, null, 'clean']),
+      'asks to merge the same pull request': (_, pr) => request(pr),
+      'reads a new commit on GitHub': (_, pr) => push(pr, NEXT),
     };
-    const spare = (await going('Spare', [world.task('x')])).task('x');
-    let number = 800;
+    const spare = await world.loose('Spare');
     for (const [name, other] of Object.entries(others)) {
       for (const first of ['the run', 'they']) {
         const { run, id, task } = await going(`${name}, ${first} first`, [world.task('api')]);
-        const [pr, extra] = [await pull(task('api'), number += 1), await pull(spare, number += 1)];
+        const [{ id: pr }, { id: extra }] = [await world.pull(task('api'), HEAD), await world.pull(spare, HEAD)];
         const on = { runTaskId: id('api') };
-        const asks = [ask({ ...on, says: 'In other words.' }), ask({ ...on, about: 'quiet' }), ask({ ...on, about: 'merge', pullId: pr, action: 'approve', level: 'high' })];
+        const asks = [ask({ ...on, says: 'In other words.' }), ask({ ...on, about: 'quiet' }), ask({ ...on, about: 'merge', pullId: pr, commit: HEAD, action: 'approve', level: 'high' })];
         await sync(run, ask(on));
         const both = [() => sync(run, ...asks), () => other(task('api'), pr, extra)];
         const ended = await space.together(...(first === 'the run' ? both : both.reverse()));
@@ -427,7 +557,7 @@ describe('483: what a person is asked', () => {
         expect(ended.filter((e) => !['done', '40001'].includes(e)), `${name}, ${first} first`).toEqual([]);
         await sync(run, ...asks);
         expect((await asked(task('api'))).map((r) => r.signal_key), name).toContain(`run:${id('api')}:quiet`);
-        expect((await asked(pr)).map((r) => r.signal_key), name).toEqual([`merge:${space.ownerId}`]);
+        expect((await asked(pr)).map((r) => r.signal_key), name).toEqual(name.includes('new commit') ? [] : [`merge:${space.ownerId}`]);
       }
     }
   });
@@ -511,7 +641,7 @@ describe('483: the order in the log', () => {
 describe('483: who may', () => {
   const none = randomUUID();
   const doors: Record<string, unknown[]> = {
-    open_runs: [], claim_run_try: [none, NODE, 1, 'x'], record_run_try: [none, none], recover_run_tries: [none], mark_run_try_ending: [none, 'stop', 'x'],
+    open_runs: [], claim_run_try: [none, NODE, 1, 'x', null], record_run_try: [none, none], recover_run_tries: [none], mark_run_try_ending: [none, 'stop', 'x'],
     settle_run_try: [none, 'lost', 'x'], list_run_comeback: [none, NODE, 'x'], sync_run_asks: [none, '[]'], write_run_log: [none, '[]'],
   };
   it.each(Object.entries(doors))('%s: the server\'s own job, and nobody else', async (door, args) => {

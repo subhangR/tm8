@@ -21,7 +21,12 @@
 -- A QUIET TICK WRITES NOTHING, and takes no lock: what is already asked, noted or
 -- known is seen first.
 --
--- LOCKS as in 482: the run's row first, the space's event row last.
+-- LOCKS as in 482: the run's row first, the space's event row last. A task, a pull
+-- request or a request that is changed after that is not waited for: whoever has it
+-- may be waiting for the event row.
+--
+-- SHARED-OBJECT NOTICE: section 5 changes internal.merge_requests_follow_pull_request
+-- (474), as it stands in the database.
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -67,13 +72,37 @@ grant execute on function public.open_runs() to tm8_app;
 
 -- -----------------------------------------------------------------------------
 -- 2. A try begins. `p_slots`: the places for agents of all runs on this server.
+--    `p_commit`: for a test or a review, the commit it judges. One that is done is
+--    judged again when that is another commit than the one it was finished for.
 -- -----------------------------------------------------------------------------
-create function public.claim_run_try(p_run_task_id uuid, p_node_id text, p_slots integer, p_why text) returns jsonb
+
+-- The tm8 task of a run is open again, without its ticks. False when it is gone or somebody has it right now. The caller
+-- has the space's event row, and whoever has the task may want that next: so it waits for nobody.
+create function internal.open_run_task(p_task_id uuid) returns boolean
+language plpgsql set search_path = public, internal, pg_temp as $$
+declare
+  v_space uuid;
+begin
+  select e.space_id into v_space from public.entities e join public.tasks t on t.entity_id = e.id
+   where e.id = p_task_id and e.deleted_at is null for update of e, t skip locked;
+  if not found then return false; end if;
+  update public.tasks t set work_status = 'open', updated_at = now(), acceptance_criteria = (
+           select coalesce(jsonb_agg((c - 'doneBy' - 'doneAt') || '{"done": false}' order by at), '[]') from jsonb_array_elements(t.acceptance_criteria) with ordinality as list(c, at))
+   where t.entity_id = p_task_id;
+  perform internal.record_activity(v_space, p_task_id, null, 'work.changed', null, '{"status": "open", "via": "run"}');
+  return true;
+end
+$$;
+revoke all on function internal.open_run_task(uuid) from public;
+
+create function public.claim_run_try(p_run_task_id uuid, p_node_id text, p_slots integer, p_why text, p_commit text default null) returns jsonb
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 declare
   r public.runs;
   rt public.run_tasks;
   last public.run_tries;
+  v_commit text := lower(p_commit);
+  v_again boolean;
   v_why_not text;
   v_try uuid;
 begin
@@ -84,6 +113,10 @@ begin
   end if;
   select * into rt from public.run_tasks where id = p_run_task_id;
   select * into last from public.run_tries where run_task_id = rt.id order by n desc limit 1;
+  -- It is done, but for another commit. Whoever finished it by hand did not say for which.
+  v_again := rt.plan ->> 'of' is not null and v_commit is not null
+    and exists (select 1 from public.entities e where e.id = rt.task_id and e.deleted_at is null and e.status_category = 'done')
+    and v_commit is distinct from (select t.commit_sha from public.run_tries t where t.run_task_id = rt.id and t.outcome in ('done', 'handed_over') order by t.n desc limit 1);
 
   v_why_not := case
     when (internal.run_state(r)).state <> 'running' then 'held'
@@ -92,15 +125,18 @@ begin
     when internal.run_has_new_plan(r) then 'plan'
     when not exists (select 1 from public.members m where m.entity_id = r.person_id and m.status = 'active') then 'person'
     when rt.dropped_at is not null then 'dropped'
-    -- Somebody finished, cancelled, deleted, blocked or handed it over since the job read it.
-    when not exists (
+    -- Somebody finished, cancelled, deleted, blocked, handed over or took it on since the job read it.
+    when not v_again and not exists (
       select 1 from public.entities e join public.tasks t on t.entity_id = e.id
-       where e.id = rt.task_id and e.deleted_at is null and e.status_category in ('to_do', 'in_progress') and t.work_status not in ('blocked', 'in_review')) then 'status'
+       where e.id = rt.task_id and e.deleted_at is null and e.status_category in ('to_do', 'in_progress') and t.work_status not in ('blocked', 'in_review')
+         and internal.run_task_taken_at(e.id) is null) then 'status'
     when last.id is not null and last.outcome is null or internal.run_task_others(rt.task_id) > 0 then 'taken'
-    -- A person's "try again" is good for one more, also when somebody lowers the limit after it.
-    when last.id is not null and coalesce(rt.again_at <= last.ended_at, true) and (
-      last.outcome not in ('gave_back', 'lost', 'not_started', 'no_login', 'replaced')
-      or (select count(*) from public.run_tries t where t.run_task_id = rt.id and t.outcome in ('gave_back', 'lost')) >= r.tries + rt.extra_tries) then 'tries'
+    -- A person's "try again" is good for one more, also when somebody lowers the limit after it. For another commit only
+    -- counts how often it was finished, and not what it took.
+    when coalesce(rt.again_at <= last.ended_at, true) and (
+      not v_again and last.outcome not in ('gave_back', 'lost', 'not_started', 'no_login', 'replaced')
+      or (select count(*) from public.run_tries t where t.run_task_id = rt.id
+             and t.outcome = any(case when v_again then array['done'] else array['gave_back', 'lost'] end)) >= r.tries + rt.extra_tries) then 'tries'
     when (select count(*) from public.run_tries t where t.run_id = r.story_id and t.outcome is null) >= r.agents then 'limit'
   end;
   if v_why_not is null then
@@ -108,20 +144,27 @@ begin
     perform pg_advisory_xact_lock(hashtextextended('run_places:' || p_node_id, 0));
     if internal.run_places(p_node_id, null) >= p_slots then v_why_not := 'room'; end if;
   end if;
+  if v_why_not is null and v_again then
+    -- With the event row nobody in the space moves a task any more. Somebody may have moved this one before that.
+    perform 1 from public.space_event_seq s where s.space_id = (select e.space_id from public.entities e where e.id = rt.task_id) for update;
+    if not exists (select 1 from public.entities e where e.id = rt.task_id and e.status_category = 'done') or not internal.open_run_task(rt.task_id) then
+      v_why_not := 'taken';
+    end if;
+  end if;
   if v_why_not is not null then
     return jsonb_build_object('claimed', false, 'reason', v_why_not);
   end if;
 
-  insert into public.run_tries(run_task_id, run_id, n, node_id, person_id, hours, why)
-  values (rt.id, r.story_id, coalesce(last.n, 0) + 1, p_node_id, r.person_id, r.hours, p_why)
+  insert into public.run_tries(run_task_id, run_id, n, node_id, person_id, hours, commit_sha, why)
+  values (rt.id, r.story_id, coalesce(last.n, 0) + 1, p_node_id, r.person_id, r.hours, v_commit, p_why)
   returning id into v_try;
   perform internal.log_run(r.story_id, 'start', format('start:%s:%s', rt.id, coalesce(last.n, 0) + 1), p_why, null, rt.id, coalesce(last.n, 0) + 1);
   perform internal.run_changed(r.story_id);
   return jsonb_build_object('claimed', true, 'tryId', v_try, 'n', coalesce(last.n, 0) + 1);
 end
 $$;
-revoke all on function public.claim_run_try(uuid, text, integer, text) from public;
-grant execute on function public.claim_run_try(uuid, text, integer, text) to tm8_app;
+revoke all on function public.claim_run_try(uuid, text, integer, text, text) from public;
+grant execute on function public.claim_run_try(uuid, text, integer, text, text) to tm8_app;
 
 -- -----------------------------------------------------------------------------
 -- 3. The session of a try.
@@ -271,9 +314,31 @@ grant execute on function public.list_run_comeback(uuid, text, text) to tm8_app;
 --    nobody else words it (474). It ends with its reason. One that a person put
 --    away after that reason began is not raised again.
 --    To merge it is 474's request, key and words, so that an agent and the run never
---    ask for the same twice. One that an agent asked for is the agent's.
+--    ask for the same twice. One that an agent asked for is the agent's. The run asks
+--    for the commit that was tested and reviewed, and only while that is the newest.
 --    Raised and cleared as 473 does it: nobody waits for the row of the item.
 -- -----------------------------------------------------------------------------
+
+-- 474 gives an open request to merge other words when the pull request gets another commit. The run's own ends then: nobody
+-- has judged that one. One line of the function as it stands in the database.
+do $patch$
+declare
+  old_text constant text := '  update public.attention_requests
+     set reason = internal.merge_request_words(new), version = version + 1';
+  src text := pg_get_functiondef('internal.merge_requests_follow_pull_request()'::regprocedure);
+begin
+  if position(old_text in src) = 0 then
+    raise exception '483: internal.merge_requests_follow_pull_request no longer has the line this migration changes';
+  end if;
+  execute replace(src, old_text, $new$  if lower(new.head_sha) is distinct from lower(old.head_sha) then
+    perform internal.clear_attention_signal(new.space_id, ar.signal_key, new.entity_id, 'The pull request has another commit.')
+       from public.attention_requests ar
+      where ar.entity_id = new.entity_id and ar.status in ('open', 'acknowledged') and starts_with(ar.signal_key, 'merge:') and ar.source_session_id is null
+        and exists (select 1 from public.run_tasks rt join public.edges k on k.src_id = rt.task_id and k.type = 'tracks' where k.dst_id = new.entity_id);
+  end if;
+$new$ || old_text);
+end
+$patch$;
 
 -- What the asks change: a request that is new, one in other words or for another person, and one that no longer holds.
 -- `at` is the place in the list.
@@ -293,10 +358,11 @@ create function internal.run_ask_changes(p_run_id uuid, p_asks jsonb) returns ta
            left(btrim(case when a.about = 'merge' then (select internal.merge_request_words(pr) from public.pull_requests pr where pr.entity_id = a."pullId") else a.says end), 500) as words,
            format('ask:%s:%s:%s', coalesce(rt.id, run.story_id), a.about, internal.w2_iso(a.since)) as log_key
       from run cross join jsonb_array_elements(p_asks) with ordinality as list(ask, at)
-      cross join lateral jsonb_to_record(ask) as a(about text, "runTaskId" uuid, "pullId" uuid, says text, level text, action text, since timestamptz, "memberId" uuid)
+      cross join lateral jsonb_to_record(ask) as a(about text, "runTaskId" uuid, "pullId" uuid, commit text, says text, level text, action text, since timestamptz, "memberId" uuid)
       -- One who is named and has left the space would never see it.
       cross join lateral (select coalesce((select m.entity_id from public.members m where m.entity_id = a."memberId" and m.status = 'active'), run.asks) as id) who
       left join public.run_tasks rt on rt.id = a."runTaskId" and rt.run_id = run.story_id
+     where a.about <> 'merge' or exists (select 1 from public.pull_requests pr where pr.entity_id = a."pullId" and lower(pr.head_sha) is not distinct from lower(a.commit))
   ), asked as (
     select ar.* from run join public.attention_requests ar on ar.space_id = run.space_id and ar.signal_key is not null and ar.status in ('open', 'acknowledged')
      where starts_with(ar.signal_key, 'run:') and split_part(ar.signal_key, ':', 2) in (
