@@ -4,8 +4,9 @@
  * the run says so: nobody sits there to choose another, and the loop ran before.
  */
 import { describe, expect, it } from 'vitest';
-import type { SpawnRequest, UnmetSetting } from '@tm8/execution';
+import { SpawnError, type AdmitOptions, type SpawnRequest, type UnmetSetting } from '@tm8/execution';
 import { CollabError, type LoopSpawnConfig } from '@tm8/contract';
+import { BudgetExceededError } from '@tm8/prompt';
 
 import { createLoopExecutorPort } from '../../src/facade/execution-handlers.js';
 import type { DueLoop } from '../../src/scheduler/jobs/loops.js';
@@ -17,12 +18,14 @@ interface Server {
   unmet?: (request: SpawnRequest) => UnmetSetting | null;
   /** Refuses a start that all of it could be had for. */
   refuses?: (request: SpawnRequest) => Error | null;
+  /** Not before its agent had begun. */
+  agentBegan?: boolean;
   /** The memories that are there. */
   memories?: string[];
 }
 
 /** Fires a loop with this stored config, and gives what the spawner was asked for and what the run says. */
-async function fire(config: unknown, { unmet = () => null, refuses = () => null, memories = [ID(5), ID(6)] }: Server = {}) {
+async function fire(config: unknown, { unmet = () => null, refuses = () => null, agentBegan = false, memories = [ID(5), ID(6)] }: Server = {}) {
   const asked: SpawnRequest[] = [];
   const judged: SpawnRequest[] = [];
   const query = async (_claims: unknown, sql: string, args: unknown[] = []) =>
@@ -32,8 +35,9 @@ async function fire(config: unknown, { unmet = () => null, refuses = () => null,
     pty: { liveSessionIds: () => [] } as never,
     spawnService: {
       unmetSetting: async (_claims: unknown, request: SpawnRequest) => { judged.push(request); return unmet(request); },
-      spawn: async (_claims: unknown, request: SpawnRequest) => {
+      spawn: async (_claims: unknown, request: SpawnRequest, _facts: unknown, options?: AdmitOptions) => {
         asked.push(request);
+        if (agentBegan) options?.agentBegins?.();
         const refusal = refuses(request);
         if (refusal) throw refusal;
         return { sessionId: ID(8) };
@@ -126,21 +130,36 @@ describe('a loop that ran before runs on, without what it cannot have, and says 
     expect(says).toBeNull();
   });
 
-  it('and one that is refused although nothing was found wrong is started once more as it was before', async () => {
-    const config = { model: 'claude-opus-5-5', accessMode: 'plan', projectId: ID(4), reasoningEffort: 'max' };
-    const { asked, started, says } = await fire(config, { refuses: ({ projectId }) => (projectId ? new Error('git worktree add failed') : null) });
-    expect(asked).toHaveLength(2);
-    expect(started).toMatchObject({ model: 'claude-opus-5-5', accessMode: 'plan', projectId: null, reasoningEffort: null });
-    expect(started.clientMutationId, 'another start, not a replay of the first').not.toBe(asked[0]!.clientMutationId);
-    expect(says).toBe('It ran without its own settings, because the start with them failed: git worktree add failed.');
+  const noCopy = new SpawnError('git worktree add failed for tm8/0f3', 'conflict', { reason: 'worktree_add_failed' });
+
+  it.each<[string, Error]>([['a copy that Git refuses', noCopy], ['more than fits into the first message', new BudgetExceededError('combinedInitialInjection', 67_316, 32_768)]])(
+    'and one that is refused although nothing was found wrong is started once more as it was before: %s', async (_name, refusal) => {
+      const config = { model: 'claude-opus-5-5', accessMode: 'plan', projectId: ID(4), reasoningEffort: 'max' };
+      const { asked, started, says } = await fire(config, { refuses: ({ projectId }) => (projectId ? refusal : null) });
+      expect(asked).toHaveLength(2);
+      expect(started).toMatchObject({ model: 'claude-opus-5-5', accessMode: 'plan', projectId: null, reasoningEffort: null });
+      expect(started.clientMutationId, 'another start, not a replay of the first').not.toBe(asked[0]!.clientMutationId);
+      expect(says).toBe(`It ran without its own settings, because the start with them failed: ${refusal.message}.`);
+    });
+
+  it.each<[string, Error, Server]>([
+    // The next run is started with the settings it asks for.
+    ['no place', new CollabError('limit_exceeded', 'session concurrency cap reached'), {}],
+    ['a database that is away', new CollabError('upstream_unavailable', 'internal database error'), {}],
+    ['trouble nobody has a name for', new Error('Connection terminated unexpectedly'), {}],
+    ['somebody stopped it', new SpawnError('work session x was stopped while it was starting (at lane)', 'conflict', { reason: 'boot_cancelled' }), {}],
+    // The first agent may have done the work.
+    ['an agent that did not say that it had its prompt', new SpawnError('initial task prompt did not settle as delivered', 'internal',
+      { reason: 'first_prompt_settlement_timeout' }), { agentBegan: true }],
+    ['an agent that was refused a moment after it began', new SpawnError('space credential x was deleted', 'conflict',
+      { reason: 'credential_not_usable' }), { agentBegan: true }],
+  ])('but not a second time where the settings are not the reason: %s', async (_name, trouble, server) => {
+    const { asked, launched } = await fire({ reasoningEffort: 'max' }, { refuses: () => trouble, ...server });
+    expect([asked.length, launched]).toEqual([1, trouble]);
   });
 
-  it('but not where the settings are not the reason', async () => {
-    const full = new CollabError('limit_exceeded', 'session concurrency cap reached');
-    const noRoom = await fire({ reasoningEffort: 'max' }, { refuses: () => full });
-    expect([noRoom.asked.length, noRoom.launched]).toEqual([1, full]);
-    const broken = new Error('no such teammate');
-    const nothingOfItsOwn = await fire({ model: 'claude-opus-5-5' }, { refuses: () => broken });
-    expect([nothingOfItsOwn.asked.length, nothingOfItsOwn.launched]).toEqual([1, broken]);
+  it('nor one that asks for nothing of its own', async () => {
+    const { asked, launched } = await fire({ model: 'claude-opus-5-5' }, { refuses: () => noCopy });
+    expect([asked.length, launched]).toEqual([1, noCopy]);
   });
 });

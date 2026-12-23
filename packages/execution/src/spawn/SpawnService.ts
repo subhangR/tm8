@@ -423,6 +423,8 @@ export interface AdmitOptions {
    * of the launch ran beside it. Absent, the boot starts at once.
    */
   bootAfter?: Promise<unknown>;
+  /** Called as its agent begins. From here on it may do work, so a start that fails now is not made once more. */
+  agentBegins?: () => void;
 }
 
 /**
@@ -1834,8 +1836,8 @@ export class SpawnService {
    * an argument that handler never passes. Only the in-process loop executor
    * fills it.
    */
-  async spawn(auth: GraphAuth, request: SpawnRequest, server?: SpawnServerFacts): Promise<SpawnResult> {
-    const { boot } = await this.admit(auth, request, server);
+  async spawn(auth: GraphAuth, request: SpawnRequest, server?: SpawnServerFacts, options?: AdmitOptions): Promise<SpawnResult> {
+    const { boot } = await this.admit(auth, request, server, options);
     const outcome = await boot;
     if (!outcome.ok) throw outcome.error;
     return outcome.result;
@@ -1886,7 +1888,7 @@ export class SpawnService {
         boot: Promise.resolve({ ok: true, result: { ...this.replayedResult(request, admitted), timings } }),
       };
     }
-    return { admission, boot: this.boot(auth, request, admitted, timer, options.bootAfter) };
+    return { admission, boot: this.boot(auth, request, admitted, timer, options) };
   }
 
   /**
@@ -2238,7 +2240,7 @@ export class SpawnService {
     request: SpawnRequest,
     admitted: AdmittedLaunch,
     timer: SpawnPhaseTimer,
-    bootAfter: Promise<unknown> | undefined,
+    { bootAfter, agentBegins }: AdmitOptions,
   ): Promise<SpawnBootOutcome> {
     const { sessionId, context, launch, worktree, cwd, workdir } = admitted;
     let bootExit: PtyExitInfo | undefined;
@@ -2546,6 +2548,7 @@ export class SpawnService {
         ...(request.cols ? { cols: request.cols } : {}),
         ...(request.rows ? { rows: request.rows } : {}),
       }));
+      agentBegins?.();
       this.wakeTerminalWaiters(sessionId);
 
       // Arm the watcher before the first post-spawn await. A very short-lived

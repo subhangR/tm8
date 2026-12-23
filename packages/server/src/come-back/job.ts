@@ -64,7 +64,6 @@ export function noRoomOn(m: Pick<MachineReading, 'memoryUsed' | 'memoryTotal' | 
   return null;
 }
 
-/** Trouble with the session itself. It will be the same next time. */
 const LASTING: ReadonlySet<string> = new Set([
   'invalid_input', 'not_found', 'forbidden', 'conflict', 'invariant_violation', 'not_implemented', 'payload_too_large',
 ]);
@@ -75,6 +74,8 @@ const LASTING: ReadonlySet<string> = new Set([
 const LEFT_ALONE: ReadonlySet<unknown> = new Set(['not_waiting', 'going_down']);
 const codeOf = (error: unknown): string | undefined =>
   (error instanceof SpawnError || error instanceof CollabError ? error.code : undefined);
+/** Trouble with the session itself. It will be the same next time. */
+export const isLasting = (error: unknown): boolean => LASTING.has(codeOf(error) ?? '');
 const reasonOf = (error: unknown): unknown =>
   (error instanceof SpawnError ? error.detail?.reason : error instanceof CollabError ? error.details?.reason : undefined);
 
@@ -102,14 +103,13 @@ export function createComeBackJob({ db, nodeId, machine, resume }: ComeBackJobOp
     } catch (error) {
       // tm8 is going down, and took the agent along. The next start says so, and finds the session again.
       if (ctx.signal.aborted || LEFT_ALONE.has(reasonOf(error))) return null;
-      const code = codeOf(error);
-      const full = code === 'limit_exceeded';
+      const full = codeOf(error) === 'limit_exceeded';
       // What it needs may be there later: a place, or the sandbox it had.
       const waits = full || reasonOf(error) === 'no_sandbox';
       const tries = (failed.get(one.sessionId) ?? 0) + (waits ? 0 : 1);
       failed.set(one.sessionId, tries);
       const why = full ? 'All places for sessions on this server are taken.' : sentenceOf(error, one.sessionId);
-      if (await settle(why, waits || !(code !== undefined && LASTING.has(code)) && tries < TRIES) === 'waiting') return null;
+      if (await settle(why, waits || !isLasting(error) && tries < TRIES) === 'waiting') return null;
       ctx.logger.warn(`session ${one.sessionId} did not come back: ${why}`);
       return false;
     }

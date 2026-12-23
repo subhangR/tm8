@@ -88,6 +88,7 @@ import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTI
 import { BudgetExceededError } from '@tm8/prompt';
 import { dispatchRequestInjection } from '@tm8/prompt';
 import { TOOL_LOOP_NOT_RUNNABLE, type LoopExecutorPort } from '../scheduler/jobs/loops.js';
+import { isLasting } from '../come-back/job.js';
 import { errorText } from '../loops/bookkeeping.js';
 import { firingKeyFor } from '../loops/firing.js';
 import { asBefore, settingsForRun, startSettings } from '../loops/settings.js';
@@ -3342,6 +3343,7 @@ export function createLoopExecutorPort(deps: {
         // prompt — the same channel `--context` uses. A bridge loop's targets
         // (D26) ride with it: each group's instruction, state and recent log.
         const promptExtra = loopLaunchContext(loop.prompt, await loadLoopTargets(db, claims, loop.entityId, runId ?? null));
+        let agentBegan = false;
         const start = async (config: LoopSpawnConfig, key: string): Promise<string> => (await spawnService.spawn(claims, {
           spaceId: loop.spaceId,
           teamMemberId: runner,
@@ -3374,16 +3376,18 @@ export function createLoopExecutorPort(deps: {
            * rooting tier (B21) depends on that.
            */
           triggeredByLoopId: loop.entityId,
-        })).sessionId;
+        }, { agentBegins: () => { agentBegan = true; } })).sessionId;
         try {
           sessionId = await start(settings.config, firingKey);
         } catch (error) {
-          // Nothing was wrong with them, and still it did not start. Once more
-          // as it ran before 480, unless it asks for no more than that, or
-          // something else was the reason.
+          // Nothing was wrong with them, and still the start was refused. Once
+          // more as it ran before 480, unless it asks for no more than that. But
+          // not beside an agent that may have done the work, not when somebody
+          // stopped it, and not for trouble that passes: then this run has
+          // failed, and the next one gets its settings.
           const before = asBefore(settings.config);
-          const { code } = Object(error) as { code?: unknown };
-          if (before === null || code === 'limit_exceeded' || code === 'upstream_unavailable') throw error;
+          const stopped = error instanceof SpawnError && error.detail?.reason === 'boot_cancelled';
+          if (before === null || agentBegan || stopped || !isLasting(toCollabError(error))) throw error;
           leftOut.push(`It ran without its own settings, because the start with them failed: ${errorText(error).replace(/\.?$/, '.')}`);
           sessionId = await start(before, `${firingKey}:as-before`);
         }
