@@ -26,6 +26,8 @@ import type { Seam } from '../data/seam';
 import { Mermaid } from '../kit/Mermaid';
 import { useElementWidth } from '../kit';
 import { MobileSheet, useMobileSurface } from '../mobile';
+import { PageAge } from '../views/PageAge';
+import { useReadAgain } from '../views/useReadAgain';
 import { blueprintView, nodeRefId } from './blueprint-model';
 import { DEFAULT_EDGE_DETAIL, type BlueprintEdgeDetail, type BlueprintView, type RefInfo, type RefTitles } from './blueprint-types';
 import { BlueprintCanvas } from './BlueprintCanvas';
@@ -57,9 +59,11 @@ export interface GraphPageProps {
   stripFind?: boolean | undefined;
   /** Present ⇒ the strip carries Open (the page on its own). */
   onOpen?: (() => void) | undefined;
+  /** The version the craft names. While this page holds an older one, it says so. */
+  version?: number | undefined;
 }
 
-export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen }: GraphPageProps) {
+export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen, version }: GraphPageProps) {
   const [detail, setDetail] = useState<EntityDetail | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [refTitles, setRefTitles] = useState<RefTitles>(new Map());
@@ -81,9 +85,11 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
       setDetail(await seam.entity(graphId));
       setLoadState('ready');
     } catch {
-      setLoadState('error');
+      /* What was read before stays. */
+      setLoadState((was) => (was === 'ready' ? was : 'error'));
     }
   }, [seam, graphId]);
+  useReadAgain(loadState === 'error', () => void readRow());
 
   useEffect(() => {
     setLoadState('loading');
@@ -272,7 +278,11 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
       selectedKey={selectedNode}
       onSelect={setNodeKey}
       onOpenEntity={(id) => onOpenEntity(id as EntityId)}
-      onAsk={askAbout}
+      onAsk={(key) => {
+        /* The chat comes as a sheet too: it takes the place of this one, so one Back leads to the plan. */
+        if (phone) setNodeKey(null);
+        askAbout(key);
+      }}
       /* The sheet closes itself, and names what it is. */
       onClose={phone ? undefined : () => setNodeKey(null)}
     />
@@ -281,13 +291,17 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   return (
     <section className="crf-canvas dsn-graph" aria-label="Blueprint" data-testid="crf-canvas-pane" ref={pageRef}>
       {controls}
+      <PageAge id={graphId} older={detail && version !== undefined ? detail.version < version : null} read={() => void readRow()} />
       {lastDiff && isEntityGraph ? (
         <DiffStrip diff={lastDiff} view={view!} onSelect={setNodeKey} onDismiss={() => setLastDiff(null)} />
       ) : null}
       <div className="dsn-graph__row">
       <div className="crf-canvas__body">
         {loadState === 'error' ? (
-          <p className="crf-empty">This graph could not be read.</p>
+          <div className="crf-empty" role="alert">
+            <p>This graph could not be read.</p>
+            <button type="button" className="dsn-btn" onClick={() => void readRow()}>Retry</button>
+          </div>
         ) : !view ? (
           <p className="crf-empty" role="status">Loading the graph…</p>
         ) : view.graphType === 'mermaid' ? (

@@ -27,6 +27,8 @@ import type { EntityId } from '@tm8/contract';
 import type { ControlHost, DetailReasons } from '../panels';
 import { attachmentsFor } from '../files/port';
 import { AuxEntityPanel, type AuxPanelHost } from './auxPanel';
+import { EntityPageAge } from './PageAge';
+import { useDetailAvailability, type Availability } from './useDetailAvailability';
 import { useLaunchPort } from './useLaunchPort';
 import { useMembershipSurface } from './membershipSurface';
 import { usePanelPrimaries } from './usePanelPrimaries';
@@ -56,6 +58,17 @@ export interface HostedEntityColumnProps extends HostedColumnBundle {
   onClose(): void;
   /** The host shows the page only to be read (`EntityDetailPanel`). */
   omitConnectors?: boolean | undefined;
+}
+
+/** What stands in the place of a page that is not there to be read; null while it is, or while it may still come. */
+function whyUnread(availability: Availability): { why: string; again: boolean } | null {
+  switch (availability.state) {
+    case 'failed': return { why: 'This page could not be read.', again: true };
+    case 'not_found': return { why: 'This page was deleted.', again: false };
+    case 'forbidden': return { why: 'You do not have access to this page.', again: false };
+    case 'loading': return availability.slow ? { why: 'Still loading this page…', again: true } : null;
+    case 'ready': return null;
+  }
 }
 
 export function HostedEntityColumn({
@@ -119,9 +132,17 @@ export function HostedEntityColumn({
     [focusDetail?.kind, ctx, data, primaries, rowLifecycle],
   );
 
-  /* The panel reads `detailOf`; asking for the pull is the host's job, one per
-     mounted region — the same from-render hydration Channel and Home use. */
-  if (!focusDetail) data.pull?.(entityId);
+  /* The panel reads `detailOf`; asking for it, and saying when it does not come, is the host's job. */
+  const { availability, retry } = useDetailAvailability(data, entityId);
+  const unread = whyUnread(availability);
+  if (unread) {
+    return (
+      <div className="pn-state" role="alert" data-testid="hosted-unread">
+        <span className="pn-state__title">{unread.why}</span>
+        {unread.again ? <button type="button" className="pn-btn" onClick={retry}>Retry</button> : null}
+      </div>
+    );
+  }
 
   const host: AuxPanelHost = {
     data,
@@ -141,6 +162,7 @@ export function HostedEntityColumn({
     <>
       {/* Spec D1 §5.4/§5.5 — the session outcome dialogs (fixed-position). */}
       {primaries.dialog}
+      <EntityPageAge key={entityId} data={data} id={entityId} />
       <AuxEntityPanel host={host} entityId={entityId} onOpenEntity={onOpenEntity} onClose={onClose} panelProps={{ omitConnectors }} />
     </>
   );

@@ -42,6 +42,7 @@ import {
   type WorkspaceRuntime,
 } from '../tab-workspace/embed';
 import { HostedEntityColumn } from '../views/hostedEntityColumn';
+import { EntityPageAge } from '../views/PageAge';
 import { useFrameSlots } from '../shell/AppFrame';
 import { isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
 import { getRailStore } from '../tab-workspace/runtime/railStore';
@@ -543,13 +544,19 @@ function PageBody(props: PageBodyProps) {
           onAsk={props.onAsk}
           onOpenEntity={props.onOpenEntity}
           onToolNote={props.onToolNote}
+          version={page.version}
         />
         {gate ? <GraphChrome page={page} runtime={runtime} onOpenEntity={props.onOpenEntity} /> : null}
       </>
     );
   }
   if (!gate) return <PlainPage page={page} onOpen={() => props.onOpenEntity(page.id)} />;
-  return <WorkspacePage page={page} runtime={runtime} onOpenEntity={props.onOpenEntity} />;
+  return (
+    <>
+      <EntityPageAge data={gate.data} id={page.id} />
+      <WorkspacePage page={page} runtime={runtime} onOpenEntity={props.onOpenEntity} />
+    </>
+  );
 }
 
 /**
