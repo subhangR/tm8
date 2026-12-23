@@ -1141,6 +1141,8 @@ export interface Seam {
     loops?: import("../loops/api").LoopsClient;
     /** The loop form's picker reads — a view over this seam's own nouns, like `managed`. */
     loopForm?: import("../loops/sources").LoopFormSources;
+    /** The reads of the agents board and of a pull request's page. Absent: no server behind this seam, and a pull request shows its stored fields. */
+    workBoard?: import("../agents-board/port").WorkBoardPort;
     /**
      * `bridges.*` (BRIDGE-ENTITY-DESIGN §3.4, B0a) plus the seam reads the
      * bridge surfaces need around it: Settings → Bridges and the bridge panel.

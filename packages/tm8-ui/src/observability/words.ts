@@ -8,7 +8,8 @@ import {
   type TelemetryResultCounts, type TelemetryStep, type TelemetryStopKind, type TelemetryWork,
 } from '@tm8/contract';
 import { clockTime, parseInstant, shortDate } from '../kit/time';
-import { num, type Hue } from './charts/core';
+import type { Hue } from './charts/core';
+import { num } from './number';
 
 /* ------------------------------------------------------------------ results */
 

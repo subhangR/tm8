@@ -193,6 +193,24 @@ describe('the button is off, and says why in words', () => {
   });
 });
 
+describe('the page does not call it ready, although nothing stops the merge', () => {
+  const doubt = 'GitHub says that something it requires is missing, often a review.';
+
+  it('says the same beside a button that is on, because the merge asks GitHub again', async () => {
+    const seen: MergeInput[] = [];
+    render(<MergePullRequestFlow pr={PR} doubt={doubt} onMerge={sending(seen)} />);
+    expect(screen.getByTestId('pr-merge-doubt').textContent).toBe(`${doubt} The merge asks GitHub again.`);
+    fireEvent.click(go()!);
+    await waitFor(() => expect(seen).toEqual([{ headSha: HEAD }]));
+  });
+
+  it('leaves the word to a reason that stops the merge', () => {
+    render(<MergePullRequestFlow pr={{ ...PR, ciStatus: 'failing' }} doubt={doubt} onMerge={sending([])} />);
+    expect(screen.queryByTestId('pr-merge-doubt')).toBeNull();
+    expect(off().reason).toContain('Checks failed on commit 3f9a1c7.');
+  });
+});
+
 describe('the branch moved after the page was opened', () => {
   it('asks to look at the new commit first, and leads there', () => {
     let looked = 0;

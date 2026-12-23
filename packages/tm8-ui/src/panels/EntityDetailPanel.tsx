@@ -97,6 +97,7 @@ import type { AttachmentsPort } from '../files/port';
 import { AttachPalette } from '../files/AttachPalette';
 import { paletteLinks, stripLinks } from '../files/palette';
 import type { TriggerOption } from '../rich-input';
+import type { MergeDoor } from '../agents-board';
 import { LinkedPullRequestChips, pullRequestFactsOf, type LinkedPullRequestFacts } from '../pull-requests';
 import { TransferControl } from '../transfer';
 import { MergePullRequestFlow, type MergeInput } from './pull-requests/MergePullRequestFlow';
@@ -841,9 +842,12 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
    * subject the reset exists to prevent.
    */
   const [flowSubjectId, setFlowSubjectId] = useState(detail?.id);
+  /** What the page of a pull request knows against its merge. The confirmation says the same (`MergeDoor`). */
+  const [mergeDoubt, setMergeDoubt] = useState<string | null>(null);
   if (detail?.id !== flowSubjectId) {
     setFlowSubjectId(detail?.id);
     if (flowRef !== null) setFlowRef(null);
+    if (mergeDoubt !== null) setMergeDoubt(null);
   }
 
   /**
@@ -1037,6 +1041,20 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
 
   /** A const, so the guard below narrows inside the commit callback too. */
   const mergePr = props.mergePr;
+  /**
+   * A body's own door to the bar's merge confirmation. The keyboard goes along: to the bar's button, which the
+   * confirmation follows. A phone has no bar, so there is nothing to open there.
+   */
+  const mergeVerb = config.panel.primaries?.find((ref) => resolveAction(ref).flow === 'merge-pr');
+  const merge: MergeDoor | undefined = mergeVerb && mergePr && mergeSubject && !oneSurface
+    ? {
+        open: () => {
+          openFlow(mergeVerb);
+          setTimeout(() => actionBarRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus(), 0);
+        },
+        onDoubt: setMergeDoubt,
+      }
+    : undefined;
 
   /**
    * THE CONTROL STRIP — ONE ROW, UNDER THE TABS.
@@ -1212,6 +1230,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
               pr={mergeSubject}
               seen={seenCommit}
               onLook={lookAtCommit}
+              doubt={mergeDoubt}
               githubLogin={mergePr.githubLogin ?? null}
               onMerge={(input) => mergePr.onMerge(detail.id, input)}
               onDismiss={() => setFlowRef(null)}
@@ -1885,6 +1904,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
                     railSlot={phonePage ? controlBand : railStrip}
                     railTailSlot={railTail}
                     formsBanner={oneSurface ? formsBanner : null}
+                    merge={merge}
                   />
                   {bodyConsumesSlot ? null : attachmentSlot}
                   {/* Not under a terminal: it owns the screen down to its
@@ -2180,6 +2200,8 @@ function PanelBody(
     railTailSlot?: ReactNode;
     /** The phone's pending-forms banner, for the session body to draw. */
     formsBanner?: ReactNode;
+    /** The bar's merge confirmation. */
+    merge?: MergeDoor;
   },
 ) {
   const { detail, tab, reasons, onOpenEntity, save } = props;
@@ -2623,6 +2645,7 @@ function PanelBody(
          has, mounted as the SAME host-composed surface (task 01a101c5). */
       messagesSurface={config.panel.composition === 'canvas' ? props.discussionSurface : undefined}
       commands={props.commands}
+      merge={props.merge}
       onSaved={props.onSaved}
       downloadHref={props.attachments?.downloadHref}
       membership={props.membershipAuthoring}

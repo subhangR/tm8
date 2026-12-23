@@ -75,9 +75,9 @@ import { MobileThreadsSheet } from '../mobile/MobileThreadsSheet';
 import type { GateData } from './useGateData';
 
 /**
- * A screen built by `GateApp`, as Settings is, at a place that only the address knows: a page of Observe, Needs you, or a
- * craft and its pages. No `activeTarget` says which, so the title, the address to copy and the way up travel with it.
- * `up` is null where nothing is above it.
+ * A screen built by `GateApp`, as Settings is, at a place that only the address knows: a page of Observe, Needs you, the
+ * agents board, or a craft and its pages. No `activeTarget` says which, so the title, the address to copy and the way up
+ * travel with it. `up` is null where nothing is above it.
  */
 export interface PlacedScreen {
   route: NavView;
@@ -122,10 +122,12 @@ export interface MobileShellProps {
    */
   settingsScreen?: ((openAccount: (() => void) | undefined) => ReactNode) | null;
 
-  /** Observe, Needs you or Craft, when the address names a place of theirs. */
+  /** Observe, Needs you, the agents board or Craft, when the address names a place of theirs. */
   placed?: PlacedScreen | null;
   /** The drawer's door to Observe. */
   onOpenObserve?: () => void;
+  /** The drawer's door to the agents board. */
+  agentsBoard?: { open(): void; current: boolean } | undefined;
   /** The page Needs you, for the drawer and the bell's sheet. */
   onOpenNeedsYou?: () => void;
   /** Any other screen by its address, for what the bell's sheet leads to. */
@@ -941,6 +943,7 @@ export function MobileShell(props: MobileShellProps) {
               onOpenChats={() => setChatsOpen(true)}
               observing={props.placed?.route.view === 'observe'}
               {...(props.onOpenObserve ? { onOpenObserve: () => { resetScreenStacks(); props.onOpenObserve?.(); } } : {})}
+              {...(props.agentsBoard ? { agentsBoard: { current: props.agentsBoard.current, open: () => { resetScreenStacks(); props.agentsBoard?.open(); } } } : {})}
               needsYouCount={needsYouCount}
               {...(props.onOpenNeedsYou ? { onOpenAttention: () => { resetScreenStacks(); props.onOpenNeedsYou?.(); } } : {})}
               onNewThread={() => {

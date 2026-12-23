@@ -2160,6 +2160,25 @@ const ROWS: Record<OperationName, Row> = {
       '--allow-unknown-checks merges a commit whose checks are not known; checks that failed or still run are never overridden',
     ],
   },
+  'tracking.pr.list': {
+    cmd: null,
+    sum: 'Read the pull requests of a Space: the open ones, those tm8 never read, and those merged or closed lately, each with its session and its task',
+    authz: 'space',
+    input: 'none',
+    tags: ['github', 'prs', 'checks', 'merge', 'review'],
+    reason: 'ui_board_only',
+  },
+  'tracking.pr.get': {
+    cmd: null,
+    sum: 'Read one pull request: each check of its newest commit, its review comments, and what went back to its agent',
+    authz: 'space',
+    input: 'none',
+    tags: ['github', 'prs', 'checks', 'merge', 'review'],
+    reason: 'ui_board_only',
+    notes: [
+      'these are the facts tm8 stored when it last asked GitHub; a merge asks GitHub again',
+    ],
+  },
 
   // ── edges ────────────────────────────────────────────────────────────────
   'edges.list': {
@@ -3580,6 +3599,17 @@ const ROWS: Record<OperationName, Row> = {
       '`nodeBootId` changes when the server process restarts, so snapshots from different boots are not directly comparable',
     ],
   },
+  'execution.board.get': {
+    cmd: null,
+    sum: 'Read the agent sessions of a Space that run, ended lately or have an open pull request, each with its task and what it asks of a person',
+    authz: 'space',
+    input: 'none',
+    tags: ['agents', 'board', 'running', 'waiting', 'overview'],
+    reason: 'ui_board_only',
+    notes: [
+      'it gives facts and no state: no agent tool tells tm8 what it is doing at this moment',
+    ],
+  },
 
   // ── custom entity kinds ──────────────────────────────────────────────────
   'entityKinds.list': {
@@ -4625,6 +4655,7 @@ function exposureFor(operation: OperationName): Exposure {
 // to 161 rows. RECOMPUTED from `JSON.stringify(OPERATIONS)`, not adjusted.
 // Tools 3: re-computed from JSON.stringify(OPERATIONS); CLI wiring does not alter the catalog.
 export const CATALOG_DIGEST =
+  /* +3 agents board and pull requests (477, 478): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +8 telemetry reads (Observe, 469): RECOMPUTED from JSON.stringify(OPERATIONS), equal to the regenerated manifest digest. MEASURED. */
   /* +2 mcp.registry.search|resolve (MCP Registry import): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +1 github.repos.list (repo picker): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
@@ -4723,7 +4754,8 @@ export const CATALOG_DIGEST =
   /* +1 bridges.conversations.create (a new WhatsApp group, bridged in one call): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +2 node.comeBack.get|set (480): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
-  'sha256:c5028d690d3307c37d0d8a1cbd2ef3e115040529dc2890d852e3cce18ba00e88';
+  /* +3 execution.board.get, tracking.pr.list|get (477, 478), beside the two above. MEASURED. */
+  'sha256:332e7a2c2d47a1a4730f9ae33205cb2265c0ef3b67b609169c9e74b5d92b7760';
 
 export const GRAMMAR_VERSION = '2';
 

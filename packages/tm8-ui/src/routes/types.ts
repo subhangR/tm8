@@ -33,6 +33,10 @@ export type NodeAdminRouteSection = (typeof NODE_ADMIN_ROUTE_SECTIONS)[number];
 export const OBSERVE_PAGES = ['overview', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'] as const;
 export type ObservePage = (typeof OBSERVE_PAGES)[number];
 
+/** The agents board (`/agents`) and the list of pull requests beside it (`/agents/pull-requests`). */
+export const AGENTS_PAGES = ['board', 'pull-requests'] as const;
+export type AgentsPage = (typeof AGENTS_PAGES)[number];
+
 /**
  * The three outer panel tabs, fixed order — the vocabulary of `t=`.
  *
@@ -273,6 +277,12 @@ export type NavView =
    * cost a menu revision and a migration to say what the client can say.
    */
   | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId }
+  /*
+   * THE AGENTS BOARD and the pull requests by what they need (2026-12-23).
+   * Route-only like Observe's pages. They are screens of Work, whose own route
+   * is the tabs view, and their door is a button on the rail.
+   */
+  | { view: 'agents'; page: AgentsPage }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }

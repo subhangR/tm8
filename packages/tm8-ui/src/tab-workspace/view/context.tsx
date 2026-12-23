@@ -46,6 +46,8 @@ export interface WorkspaceGateHandles {
   /** The page Needs you is on the screen: the bell reads current, and its list does not lead there again. */
   atNeedsYou?: boolean;
   onSelectViewTab(id: string): void;
+  /** The agents board (`/agents`), a screen of Work with no kind and no menu row of its own. Absent: no server to read it from. */
+  agentsBoard?: { open(): void; current: boolean } | undefined;
   /** The existing SpaceSwitcher element, ready to mount. */
   switcherSlot: ReactNode;
   /**

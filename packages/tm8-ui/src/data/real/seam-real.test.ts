@@ -500,6 +500,10 @@ describe('seam-real: prepare-not-wire is a type-level property', () => {
       // Product crafts (472): `crafts.approvals.record`, a person's answer to
       // one of a craft's three approvals. Its own op: only a person has it.
       'recordCraftApproval',
+      // The agents board and the pull request pages (477, 478): three reads
+      // and word that something moved. It rides here because every panel is
+      // handed `commands`, and the page of a pull request is a panel's body.
+      'workBoard',
       // `resolveAttention` shipped into the seam without this lock being
       // updated, so the guard was red in-tree before the attention inbox
       // landed. Recorded here rather than silently corrected.
