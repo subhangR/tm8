@@ -1,0 +1,365 @@
+/**
+ * tm8's side of a host: one connection that comes back by itself, and the programs behind it. After a
+ * break both sides say how far they had come. So nothing is lost in silence, and nothing is done twice.
+ */
+import { connect, type Socket } from 'node:net';
+
+import { encodeBytes, encodeMessage, FrameReader, PROTOCOL, type End, type FromHost, type Held, type Start, type ToHost } from './protocol.js';
+
+/** A host that is there answers within this time. If not, the connection is taken for broken. */
+const ANSWER_MS = 10_000;
+const PING_MS = 15_000;
+/** How soon it tries again, at first and at most. */
+const FIRST_RETRY_MS = 250, LAST_RETRY_MS = 5_000;
+/** Input is kept until this much has gone after it, in case a break has swallowed it. */
+const KEEP_TYPED = 1024 * 1024;
+
+type Output = 'out' | 'err';
+type Question = Extract<ToHost, { rid: number }>;
+type Unnumbered = Question extends infer Q ? Q extends Question ? Omit<Q, 'rid'> : never : never;
+type Answer = Extract<FromHost, { rid: number }>;
+export type HelloFromHost = Extract<FromHost, { t: 'hello' }>;
+
+/** Why a host did not do something. `away`: nobody knows, because the connection is broken. */
+export class HostError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+    this.name = 'HostError';
+  }
+}
+
+/** What tm8 hears of one program. */
+export interface ProgramHears {
+  output(stream: Output, data: Buffer): void;
+  /** Output that was gone before tm8 could ask for it. */
+  missing(stream: Output, bytes: number): void;
+  /** How it ended, after the last of its output. */
+  ended(end: End): void;
+  /** It never ran. */
+  failed(error: HostError): void;
+  /** Its host is gone, and so is it. The host noticed nothing, or could not say so. */
+  lost(at: Date): void;
+  /** It did not read this much of what was typed, or a break has swallowed it. */
+  refused(bytes: number): void;
+}
+
+export interface HostConnectionOptions {
+  path: string;
+  /** This tm8: a new one for each process. The last one to come has the host. */
+  boot: string;
+  /** Whether a newer host stands beside this one, which takes everybody new. */
+  drain: boolean;
+  log(line: string): void;
+  /** Each time the host is there. Its programs that no `start` or `adopt` of this connection knows are for the caller. */
+  here(hello: HelloFromHost, unknown: Held[]): void;
+  /** The connection is broken. Until `here`, nobody can say who lives. */
+  away(at: Date): void;
+  /** Another tm8 has the host. This one does not touch it any more. */
+  taken(boot: string): void;
+}
+
+export class HostConnection {
+  /** The newest word of the host. Null until it has answered for the first time. */
+  hello: HelloFromHost | null = null;
+  private state: 'coming' | 'here' | 'over' = 'coming';
+  private socket: Socket | null = null;
+  private brokeAt: Date | null = null;
+  private retryMs = FIRST_RETRY_MS;
+  private retry: NodeJS.Timeout | undefined;
+  private ping: NodeJS.Timeout | undefined;
+  private rids = 0;
+  private readonly asked = new Map<number, { resolve(answer: Answer): void; reject(error: Error): void; timer?: NodeJS.Timeout }>();
+  private readonly programs = new Map<string, HostProgram>();
+
+  constructor(private readonly options: HostConnectionOptions) {}
+
+  get isHere(): boolean { return this.state === 'here'; }
+
+  /** Connects, and goes on trying for as long as it takes. */
+  open(): void {
+    if (this.state === 'over') return;
+    const socket = this.socket = connect(this.options.path);
+    const frames = new FrameReader<FromHost>();
+    const silent = setTimeout(() => socket.destroy(), ANSWER_MS);
+    socket.on('error', () => undefined); // 'close' comes next.
+    socket.on('connect', () => {
+      const { boot, drain } = this.options;
+      socket.write(encodeMessage({ t: 'hello', protocol: PROTOCOL, boot, drain }));
+    });
+    socket.on('data', (chunk) => {
+      try {
+        for (const { message, bytes } of frames.push(chunk)) {
+          if (this.state === 'over') return;
+          if (bytes) this.programs.get(bytes.key)?.print(bytes.stream as Output, bytes.offset, bytes.data);
+          else if (message.t === 'hello') { clearTimeout(silent); this.greet(message); }
+          else this.hear(message);
+        }
+      } catch (error) {
+        this.options.log(`the host sent something that is no frame: ${(error as Error).message}`);
+        socket.destroy();
+      }
+    });
+    socket.on('close', () => {
+      clearTimeout(silent);
+      if (socket === this.socket) this.broke();
+    });
+  }
+
+  /** tm8 stops. The programs go on, and the next tm8 finds them. */
+  close(): void {
+    this.state = 'over';
+    clearTimeout(this.retry);
+    clearInterval(this.ping);
+    this.socket?.end();
+  }
+
+  /** Starts a program. It is there at once for tm8: what is typed waits until it runs. */
+  start(start: Start, hears: ProgramHears): HostProgram {
+    const program = new HostProgram(this, start.epoch, hears, start);
+    this.programs.set(start.epoch, program);
+    program.begin();
+    return program;
+  }
+
+  /** Takes over a program that the host told of. Its output comes from these offsets on. */
+  adopt(held: Held, from: { out: number; err?: number }, hears: ProgramHears): HostProgram {
+    const program = new HostProgram(this, held.epoch, hears, null);
+    this.programs.set(held.epoch, program);
+    program.next = { out: from.out, err: from.err ?? held.err?.from ?? 0 };
+    program.resume(held);
+    return program;
+  }
+
+  /** tm8 has written down how it ended. */
+  noted(epoch: string): void {
+    this.programs.delete(epoch);
+    this.say({ t: 'noted', epoch });
+  }
+
+  async ask<T extends Answer['t']>(question: Unnumbered, timeoutMs: number | null = ANSWER_MS): Promise<Extract<Answer, { t: T }>> {
+    if (this.state !== 'here') throw new HostError('away', 'tm8 cannot reach the program that holds this agent.');
+    const rid = this.rids += 1;
+    return new Promise((resolve, reject) => {
+      const timer = timeoutMs === null ? undefined : setTimeout(() => {
+        this.options.log(`the host did not answer '${question.t}' within ${String(timeoutMs / 1000)} seconds`);
+        this.socket?.destroy();
+      }, timeoutMs);
+      this.asked.set(rid, { resolve: resolve as (answer: Answer) => void, reject, timer });
+      this.say({ ...question, rid } as ToHost);
+    });
+  }
+
+  say(message: ToHost): void {
+    if (this.state === 'here') this.socket!.write(encodeMessage(message));
+  }
+
+  type(epoch: string, offset: number, data: Buffer): void {
+    if (this.state === 'here') this.socket!.write(encodeBytes(epoch, 'in', offset, data));
+  }
+
+  /** It never ran, or nothing more is to be heard of it. */
+  forget(epoch: string): void {
+    this.programs.delete(epoch);
+  }
+
+  private greet(hello: HelloFromHost): void {
+    const another = this.hello !== null && this.hello.boot !== hello.boot;
+    this.hello = hello;
+    this.state = 'here';
+    this.retryMs = FIRST_RETRY_MS;
+    this.ping = setInterval(() => { this.ask({ t: 'ping' }).catch(() => undefined); }, PING_MS).unref();
+    const known = [...this.programs.values()];
+    if (another) {
+      // The host that held them is gone, and they ended with their terminals.
+      this.programs.clear();
+      for (const program of known) program.hears.lost(this.brokeAt!);
+    } else {
+      for (const program of known) program.resume(hello.programs.find(({ epoch }) => epoch === program.epoch));
+    }
+    this.brokeAt = null;
+    this.options.here(hello, hello.programs.filter(({ epoch }) => !this.programs.has(epoch)));
+  }
+
+  private hear(message: Exclude<FromHost, HelloFromHost>): void {
+    switch (message.t) {
+      case 'ended': this.programs.get(message.program.epoch)?.over(message.program); return;
+      case 'behind': this.programs.get(message.epoch)?.read(message.stream); return;
+      case 'refused': this.programs.get(message.epoch)?.hears.refused(message.bytes); return;
+      case 'taken':
+        // A tm8 whose connection broke is told of itself.
+        if (message.boot === this.options.boot) return;
+        this.close();
+        this.options.log('another tm8 has the host now');
+        this.options.taken(message.boot);
+        return;
+      default: {
+        const asked = message.rid === null ? undefined : this.asked.get(message.rid);
+        if (!asked) {
+          if (message.t === 'error') this.options.log(`the host refuses: ${message.message}`);
+          return;
+        }
+        this.asked.delete(message.rid!);
+        clearTimeout(asked.timer);
+        if (message.t === 'error') asked.reject(new HostError(message.code, message.message));
+        else asked.resolve(message);
+      }
+    }
+  }
+
+  private broke(): void {
+    clearInterval(this.ping);
+    for (const { reject, timer } of this.asked.values()) {
+      clearTimeout(timer);
+      reject(new HostError('away', 'The connection to the program that holds this agent broke.'));
+    }
+    this.asked.clear();
+    if (this.state === 'over') return;
+    if (this.state === 'here') {
+      this.state = 'coming';
+      this.brokeAt = new Date();
+      this.options.away(this.brokeAt);
+    }
+    this.retry = setTimeout(() => this.open(), this.retryMs);
+    this.retryMs = Math.min(this.retryMs * 2, LAST_RETRY_MS);
+  }
+}
+
+/** One program behind a connection, as tm8 has it. */
+export class HostProgram {
+  /** Known once it runs. */
+  pid: number | null = null;
+  /** The offset of the next byte of each stream. */
+  next = { out: 0, err: 0 };
+  private typed = 0;
+  private readonly kept: Array<{ at: number; data: Buffer }> = [];
+  private size: { cols: number; rows: number } | null = null;
+  private closed = false;
+  private ending = false;
+  private end: Held | null = null;
+  private readonly reading = new Set<Output>();
+  private answered: boolean;
+
+  constructor(private readonly host: HostConnection, readonly epoch: string, readonly hears: ProgramHears, private readonly start: Start | null) {
+    this.answered = start === null;
+  }
+
+  type(data: Buffer): void {
+    this.kept.push({ at: this.typed, data });
+    this.host.type(this.epoch, this.typed, data);
+    this.typed += data.length;
+    while (this.kept.length > 1 && this.typed - this.kept[1]!.at > KEEP_TYPED) this.kept.shift();
+  }
+
+  resize(cols: number, rows: number): void {
+    this.size = { cols, rows };
+    this.host.say({ t: 'resize', epoch: this.epoch, cols, rows });
+  }
+
+  signal(signal: string, group = false): void {
+    this.host.say({ t: 'signal', epoch: this.epoch, signal, group });
+  }
+
+  /** Hangs up, and after ten seconds no more asking. */
+  hangUp(): void {
+    this.ending = true;
+    this.host.say({ t: 'end', epoch: this.epoch });
+  }
+
+  /** No more input. */
+  close(): void {
+    this.closed = true;
+    this.host.say({ t: 'close', epoch: this.epoch });
+  }
+
+  /** What tm8 knows of the output so far, for the tm8 after this one. */
+  mark(at: number, note: string): void {
+    this.host.say({ t: 'mark', epoch: this.epoch, at, note });
+  }
+
+  begin(): void {
+    const start = this.start!;
+    // Without a limit of time: it waits until the former program of its id has gone.
+    this.host.ask<'started'>({ t: 'start', ...start }, null).then(({ epoch, pid }) => {
+      this.answered = true;
+      if (epoch !== this.epoch) return this.never(new HostError('lives', 'This agent runs already, and tm8 did not know it.'));
+      this.pid = pid;
+    }, (error: HostError) => {
+      // After a break it is asked again, and the host knows whether it has begun.
+      if (error.code !== 'away') this.never(error);
+    });
+    this.read('out');
+    if (start.how === 'pipes') this.read('err');
+  }
+
+  /** The host is back, or there for the first time. This is what it has of the program. */
+  resume(held: Held | undefined): void {
+    if (!held && this.answered) {
+      this.host.forget(this.epoch);
+      this.hears.lost(new Date());
+      return;
+    }
+    const heard = held?.typed ?? 0;
+    if (!held) this.begin();
+    else {
+      this.pid = held.pid;
+      this.typed = Math.max(this.typed, heard);
+      if (!this.answered) this.begin();
+      if (this.size && (this.size.cols !== held.sizes.at(-1)?.cols || this.size.rows !== held.sizes.at(-1)?.rows)) this.resize(this.size.cols, this.size.rows);
+      if (held.ended) this.end = held;
+    }
+    const oldest = this.kept[0]?.at ?? this.typed;
+    if (oldest > heard) this.hears.refused(oldest - heard);
+    for (const { at, data } of this.kept) if (at + data.length > heard) this.host.type(this.epoch, at, data);
+    if (this.closed) this.close();
+    if (this.ending) this.hangUp();
+    if (held) for (const stream of held.err ? ['out', 'err'] as const : ['out'] as const) this.read(stream);
+  }
+
+  print(stream: Output, offset: number, data: Buffer): void {
+    if (offset > this.next[stream]) this.miss(stream, offset);
+    const fresh = data.subarray(this.next[stream] - offset);
+    if (fresh.length === 0) return;
+    this.next[stream] += fresh.length;
+    this.hears.output(stream, fresh);
+  }
+
+  over(held: Held): void {
+    this.end = held;
+    this.read('out');
+    if (held.err) this.read('err');
+  }
+
+  /** Reads a stream on until it comes by itself. */
+  read(stream: Output): void {
+    if (this.reading.has(stream)) return;
+    this.reading.add(stream);
+    void (async () => {
+      try {
+        for (let live = false; !live;) {
+          const answer = await this.host.ask<'output'>({ t: 'output', epoch: this.epoch, stream, from: this.next[stream] });
+          if (answer.from > this.next[stream]) this.miss(stream, answer.from);
+          live = answer.live;
+        }
+      } catch {
+        return; // It goes on when the host is back.
+      } finally {
+        this.reading.delete(stream);
+      }
+      const { end } = this;
+      if (!end?.ended || this.next.out < end.out.to || (end.err && this.next.err < end.err.to)) return;
+      this.end = null;
+      this.hears.ended(end.ended);
+    })();
+  }
+
+  private miss(stream: Output, to: number): void {
+    const missing = to - this.next[stream];
+    this.next[stream] = to;
+    this.hears.missing(stream, missing);
+  }
+
+  private never(error: HostError): void {
+    this.host.forget(this.epoch);
+    this.hears.failed(error);
+  }
+}

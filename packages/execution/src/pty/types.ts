@@ -6,6 +6,7 @@
 // + the server's WS layer wire the real implementations in through params.
 
 import type { AgentIsolation } from '../spawn/agent-isolation.js';
+import type { TerminalHandle, TerminalStart } from './terminal.js';
 
 /**
  * Outcome of {@link PtyHostService.kill}, so an EXPLICIT caller (the terminate
@@ -176,6 +177,8 @@ export interface PtyHostOptions {
   outputCapBytes?: number;
   /** Default shell when neither the spawn env nor process env sets SHELL. */
   defaultShell?: string;
+  /** Opens a terminal, for example in a session host. Without it, node-pty does so in this process. */
+  open?: (start: TerminalStart) => TerminalHandle;
   /**
    * Where agent sessions run (review F03). THREE-VALUED on purpose:
    * - omitted — read the host: `TM8_VAULT_AGENT_RUN_AS` unset is today's behaviour, and set but

@@ -1,0 +1,264 @@
+// tm8's side of the host, with a real host and a line in between that can be cut after any byte, or held.
+import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { connect, createServer, type Server, type Socket } from 'node:net';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { HostConnection, type HelloFromHost, type HostError, type HostProgram, type ProgramHears } from '../src/connection.js';
+import type { End, Held, Start } from '../src/protocol.js';
+import { alive, file, HostProcess, soon, Tm8 } from './tm8.js';
+
+vi.setConfig({ testTimeout: 90_000, hookTimeout: 60_000 });
+
+const MB = 1024 * 1024;
+
+/** The way between tm8 and the host. */
+class Line {
+  private readonly server: Server;
+  private readonly pairs = new Set<[Socket, Socket]>();
+  /** After this many bytes in a direction the line breaks, once. */
+  cutAfter: { up?: number; down?: number } = {};
+  cuts = 0;
+  held = false;
+
+  constructor(readonly path: string, private readonly to: string) {
+    this.server = createServer((tm8) => {
+      const host = connect(to);
+      const pair: [Socket, Socket] = [tm8, host];
+      this.pairs.add(pair);
+      const end = () => { tm8.destroy(); host.destroy(); this.pairs.delete(pair); };
+      for (const socket of pair) { socket.on('error', () => undefined); socket.on('close', end); }
+      this.pass(tm8, host, 'up', end);
+      this.pass(host, tm8, 'down', end);
+    }).listen(path);
+  }
+
+  private pass(from: Socket, into: Socket, way: 'up' | 'down', end: () => void): void {
+    from.on('data', (chunk) => {
+      const left = this.cutAfter[way];
+      if (left !== undefined && chunk.length >= left) {
+        into.write(chunk.subarray(0, left), end);
+        delete this.cutAfter[way];
+        this.cuts += 1;
+        return;
+      }
+      if (left !== undefined) this.cutAfter[way] = left - chunk.length;
+      if (!into.write(chunk)) { from.pause(); into.once('drain', () => { if (!this.held) from.resume(); }); }
+    });
+  }
+
+  /** Nothing comes down any more, as with a tm8 that does not read. */
+  hold(held: boolean): void {
+    this.held = held;
+    for (const [, host] of this.pairs) if (held) host.pause(); else host.resume();
+  }
+
+  cut(): void {
+    for (const [tm8, host] of this.pairs) { tm8.destroy(); host.destroy(); }
+  }
+
+  close(): void {
+    this.server.close();
+    this.cut();
+  }
+}
+
+/** Everything one program told tm8, in the order in which it came. */
+class Ear implements ProgramHears {
+  out = Buffer.alloc(0);
+  err = '';
+  gaps = 0;
+  notTaken = 0;
+  over: End | HostError | Date | null = null;
+  output(stream: 'out' | 'err', data: Buffer) { if (stream === 'out') this.out = Buffer.concat([this.out, data]); else this.err += data.toString(); }
+  missing(_stream: 'out' | 'err', bytes: number) { this.gaps += bytes; }
+  refused(bytes: number) { this.notTaken += bytes; }
+  ended(end: End) { this.over = end; }
+  failed(error: HostError) { this.over = error; }
+  lost(at: Date) { this.over = at; }
+  get text() { return this.out.toString(); }
+}
+
+describe.runIf(process.platform === 'linux')('the connection to a host', () => {
+  const open: Array<{ close(): void }> = [];
+  const hosts: HostProcess[] = [];
+  afterEach(() => {
+    for (const one of open.splice(0)) one.close();
+    for (const host of hosts.splice(0)) host.end();
+  });
+
+  async function setUp() {
+    const host = new HostProcess();
+    hosts.push(host);
+    await soon(() => { if (!host.log.includes('is ready')) throw new Error(host.log); });
+    const line = new Line(join(host.dir, 'line.sock'), host.socket);
+    open.push(line);
+    return { host, line, ...await tm8(line.path) };
+  }
+  /** A tm8 that has said hello. */
+  async function tm8(path: string, boot: string = randomUUID()) {
+    const said: string[] = [];
+    let unknown: Held[] = [], hello: HelloFromHost | null = null;
+    const connection = new HostConnection({
+      path, boot, drain: false, log: (line) => { said.push(line); },
+      here: (word, others) => { hello = word; unknown = others; said.push('here'); },
+      away: () => { said.push('away'); }, taken: (by) => { said.push(`taken by ${by}`); },
+    });
+    open.push(connection);
+    connection.open();
+    await soon(() => { if (!hello) throw new Error('No hello'); });
+    return { connection, said, unknown: () => unknown };
+  }
+  const start = (host: HostProcess, command: string, more: Partial<Start> = {}): Start => ({
+    id: randomUUID(), epoch: randomUUID(), tag: null, how: 'terminal', file: '/bin/sh', args: ['-c', command], cwd: host.dir, env: host.env, ...more,
+  });
+  const run = (connection: HostConnection, what: Start): [HostProgram, Ear] => {
+    const ear = new Ear();
+    return [connection.start(what, ear), ear];
+  };
+
+  it('starts a program, hears it, types into it, and hears how it ends', async () => {
+    const { host, connection } = await setUp();
+    const [program, ear] = run(connection, start(host, 'stty size; read -r word; echo "heard $word"; read -r go; stty size; exit 5', { cols: 101, rows: 33 }));
+    expect(program.pid).toBe(null);
+    program.type(Buffer.from('early\r'));
+    await soon(() => expect(ear.text).toContain('heard early\r\n'));
+    expect(alive(program.pid!)).toBe(true);
+    program.resize(90, 20);
+    program.type(Buffer.from('\r'));
+    await soon(() => expect(ear.over).toEqual({ code: 5, signal: null, outOfMemory: false, at: expect.any(String) }));
+    expect(ear.text.endsWith('20 90\r\n')).toBe(true);
+    connection.noted(program.epoch);
+  });
+
+  // The frames of these are cut everywhere: in their length, their head, their bytes, and between two.
+  it.each([1, 3, 5, 40, 41, 60, 1_000, 70_000, 150_001, 250_000])('nothing is lost and nothing comes twice when the line breaks after %i bytes', async (after) => {
+    const { host, line, connection, said } = await setUp();
+    const typed = Buffer.from(Array.from({ length: 30_000 }, (_, i) => `word ${String(i)}\n`).join(''));
+    const [program, ear] = run(connection, start(host, `cat > typed; echo done`, { how: 'pipes' }));
+    await soon(() => expect(program.pid).not.toBe(null));
+    line.cutAfter = { up: after };
+    for (let at = 0; at < typed.length; at += 50_000) program.type(typed.subarray(at, at + 50_000));
+    program.close();
+    await soon(() => expect(ear.text).toBe('done\n'));
+    expect(file(host, 'typed') === typed.toString()).toBe(true);
+
+    line.cutAfter = { down: after };
+    const [, loud] = run(connection, start(host, `i=0; while [ $i -lt 40000 ]; do echo "line $i"; i=$((i+1)); done`));
+    await soon(() => expect(loud.over).toMatchObject({ code: 0 }));
+    expect(loud.text === Array.from({ length: 40_000 }, (_, i) => `line ${String(i)}\r\n`).join('')).toBe(true);
+    expect([ear.gaps, ear.notTaken, loud.gaps]).toEqual([0, 0, 0]);
+    expect(line.cuts).toBe(2);
+    expect(said.filter((word) => word === 'away' || word === 'here')).toEqual(['here', 'away', 'here', 'away', 'here']);
+  });
+
+  it('a start whose answer got lost is one start', async () => {
+    const { host, line, connection } = await setUp();
+    // The host hears it, and then the line breaks before the answer.
+    line.cutAfter = { down: 1 };
+    const [program, ear] = run(connection, start(host, 'echo $$ >> pids; echo up; exec cat'));
+    program.type(Buffer.from('typed early\r'));
+    await soon(() => expect(ear.text.split('\r\n').sort()).toEqual(['', 'typed early', 'typed early', 'up']));
+    expect(file(host, 'pids')).toBe(`${String(program.pid)}\n`);
+    // And one that the host never heard is asked again.
+    line.cutAfter = { up: 10 };
+    const [second, late] = run(connection, start(host, 'echo here; exec cat'));
+    await soon(() => expect(late.text).toBe('here\r\n'));
+    expect(alive(second.pid!)).toBe(true);
+  });
+
+  it('a tm8 that does not read is told that it is behind, and gets the rest without a gap', async () => {
+    const { host, line, connection } = await setUp();
+    const bytes = 12 * MB;
+    const [program, ear] = run(connection, start(host, `read -r go; head -c ${String(bytes)} /dev/zero | tr '\\0' x; echo; exec cat`, { how: 'pipes' }));
+    await soon(() => expect(program.pid).not.toBe(null));
+    line.hold(true);
+    program.type(Buffer.from('go\n'));
+    await soon(async () => {
+      const guest = await Tm8.connect(host.socket);
+      guest.socket.destroy();
+      expect(guest.hello.programs[0]!.out.to).toBe(bytes + 1);
+    });
+    line.hold(false);
+    await soon(() => expect(ear.out.length).toBe(bytes + 1));
+    expect(ear.out.equals(Buffer.concat([Buffer.alloc(bytes, 'x'), Buffer.from('\n')]))).toBe(true);
+    expect(ear.gaps).toBe(0);
+  });
+
+  it('typing that is not read is refused aloud, and all the rest arrives', async () => {
+    const { host, connection } = await setUp();
+    const [program, ear] = run(connection, start(host, `stty raw -echo; echo raw; while [ ! -e go ]; do sleep 0.05; done; exec cat > typed`));
+    await soon(() => expect(ear.text).toContain('raw'));
+    const part = Buffer.alloc(100_000, 'x');
+    for (let i = 0; i < 30; i += 1) program.type(part);
+    await connection.ask({ t: 'ping' });
+    expect(ear.notTaken).toBeGreaterThan(MB);
+    writeFileSync(join(host.dir, 'go'), '');
+    await soon(() => expect(file(host, 'typed').length + ear.notTaken).toBe(30 * part.length), 60_000);
+  });
+
+  it('the next tm8 goes on from its byte, and an end that nobody saw comes after the last words', async () => {
+    const { host, connection } = await setUp();
+    const [first, ear] = run(connection, start(host, 'echo one; read -r go; echo two; read -r go; echo three; exit 4', { tag: { kind: 'agent' } }));
+    await soon(() => expect(ear.text).toBe('one\r\n'));
+    first.mark(5, 'a picture');
+    first.type(Buffer.from('\r'));
+    await soon(() => expect(ear.text).toBe('one\r\n\r\ntwo\r\n'));
+    first.type(Buffer.from('\r'));
+    connection.close();
+    await soon(() => expect(host.log).toContain('ended'));
+
+    const next = await tm8(host.socket);
+    const [held] = next.unknown();
+    expect(held).toMatchObject({ epoch: first.epoch, tag: { kind: 'agent' }, mark: 5, ended: { code: 4 } });
+    expect(await next.connection.ask({ t: 'note', epoch: held!.epoch })).toMatchObject({ at: 5, note: 'a picture' });
+    const again = new Ear();
+    next.connection.adopt(held!, { out: 5 }, again);
+    await soon(() => expect(again.over).toMatchObject({ code: 4 }));
+    expect(again.text).toBe('\r\ntwo\r\n\r\nthree\r\n');
+    expect(ear.over).toBe(null);
+    next.connection.noted(held!.epoch);
+    next.connection.close();
+    expect((await tm8(host.socket)).unknown()).toEqual([]);
+  });
+
+  it('a host that dies takes its programs along, and tm8 hears so when the next one answers', async () => {
+    const { host, line, connection, said } = await setUp();
+    const [program, ear] = run(connection, start(host, 'echo up; exec cat'));
+    await soon(() => expect(ear.text).toBe('up\r\n'));
+    const before = Date.now();
+    host.process.kill('SIGKILL');
+    await soon(() => expect(said.at(-1)).toBe('away'));
+    expect(connection.isHere).toBe(false);
+    // Nobody is judged before a host has answered.
+    expect(ear.over).toBe(null);
+    await expect(connection.ask({ t: 'ping' })).rejects.toMatchObject({ code: 'away' });
+    await soon(() => expect(alive(program.pid!)).toBe(false));
+
+    const another = new HostProcess(host.socket);
+    hosts.push(another);
+    await soon(() => expect(said.at(-1)).toBe('here'));
+    expect((ear.over as Date).getTime()).toBeGreaterThanOrEqual(before);
+    const [, anew] = run(connection, start(another, 'echo again'));
+    await soon(() => expect(anew.text).toBe('again\r\n'));
+    line.close();
+  });
+
+  it('says why a program did not run, and leaves the host to the tm8 that came last', async () => {
+    const { host, line, connection, said } = await setUp();
+    const [, ear] = run(connection, start(host, '', { how: 'pipes', file: 'nowhere' }));
+    await soon(() => expect(ear.over).toMatchObject({ code: 'ENOENT' }));
+    const [mine, mineEar] = run(connection, start(host, 'echo up; exec cat', { id: 'one' }));
+    await soon(() => expect(mineEar.text).toBe('up\r\n'));
+    const [, twin] = run(connection, start(host, 'exec cat', { id: 'one' }));
+    await soon(() => expect(twin.over).toMatchObject({ code: 'lives' }));
+
+    await tm8(line.path, 'the next one');
+    await soon(() => expect(said.at(-1)).toBe('taken by the next one'));
+    line.cut();
+    await new Promise((resolve) => { setTimeout(resolve, 700); });
+    expect(said.filter((word) => word === 'here').length).toBe(1);
+    expect(alive(mine.pid!)).toBe(true);
+  });
+});

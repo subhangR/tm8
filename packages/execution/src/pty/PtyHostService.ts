@@ -1,13 +1,12 @@
-import * as pty from 'node-pty';
-import type { IPty } from 'node-pty';
 import { randomUUID } from 'node:crypto';
-import { execClean, isStarting, OutputBuffer, type ReplaySlice } from '@tm8/host';
+import { OutputBuffer, type ReplaySlice } from '@tm8/host';
 import {
   agentLaunchArgv,
   agentWorkdirRefusal,
   resolveAgentIsolation,
   type AgentIsolation,
 } from '../spawn/agent-isolation.js';
+import { openHere, type TerminalHandle, type TerminalStart } from './terminal.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
 import type {
   AttachResult,
@@ -35,7 +34,7 @@ interface PendingSubscriber {
 }
 
 interface PtyEntry {
-  proc: IPty;
+  proc: TerminalHandle;
   /** Offset-tracked scrollback buffer: counts every raw byte the PTY has ever
    *  produced and retains a bounded tail, so a reconnecting client can resume
    *  from the exact byte offset it last saw (see {@link PtyHostService.getReplay}). */
@@ -451,6 +450,7 @@ export class PtyHostService {
   private readonly coalesceMaxBytes: number;
   private readonly outputCapBytes: number;
   private readonly defaultShell?: string;
+  private readonly open: (start: TerminalStart) => TerminalHandle;
   /**
    * Where agent sessions run, resolved ONCE (review F03). `null` is today's behaviour: one
    * `pty.spawn(shell, ['-c', command])` as this process's own uid.
@@ -494,6 +494,7 @@ export class PtyHostService {
     this.coalesceMaxBytes = options.coalesceMaxBytes ?? DEFAULT_SEND_COALESCE_MAX_BYTES;
     this.outputCapBytes = options.outputCapBytes ?? 1024 * 1024;
     this.defaultShell = options.defaultShell;
+    this.open = options.open ?? openHere;
     // Omitted means "read the host". `resolveAgentIsolation` THROWS when the knob is set and cannot
     // be enforced, and that is the point: a server asked to isolate agents and unable to must not
     // boot and run them as itself. An explicit `null` turns it off for tests and the harness.
@@ -562,18 +563,9 @@ export class PtyHostService {
         sessionId, uid: launch.uid, cwd,
       });
     }
-    // It holds this terminal and none of the others.
-    const clean = execClean({ ...launch, cwd, env });
-    const proc = pty.spawn(clean.file, clean.args, {
-      name: 'xterm-256color',
-      cols: initialCols,
-      rows: initialRows,
-      cwd,
-      // The caller supplies the COMPLETE allowlisted child environment. Never
-      // merge process.env here: that would leak database URLs and unrelated
-      // operator secrets while the manifest audits only the curated names.
-      env: clean.env,
-      encoding: null as unknown as undefined, // emit raw Buffers, not decoded strings
+    const epoch = this.newEpoch();
+    const proc = this.open({
+      sessionId, epoch, file: launch.file, args: launch.args, cwd, env, cols: initialCols, rows: initialRows,
     });
 
     const entry: PtyEntry = {
@@ -587,7 +579,7 @@ export class PtyHostService {
       exitCode: null,
       cols: initialCols,
       rows: initialRows,
-      epoch: this.newEpoch(),
+      epoch,
       sendBuf: [],
       sendBytes: 0,
       sendTimer: null,
@@ -605,14 +597,17 @@ export class PtyHostService {
     };
     this.sessions.set(sessionId, entry);
 
-    proc.onData((data: string | Buffer) => {
+    proc.onRefused((bytes) => {
+      this.logger.error('PtyHostService: the program does not read its terminal, and typed input was refused', undefined, { sessionId, bytes });
+    });
+
+    proc.onData((chunk) => {
       // A killed or replaced process can still flush output between the signal
       // and its exit (a HUP trap, a TUI restoring the screen). Nobody reads the
       // old entry's ring any more, and markBusy below would report a
       // stopped session as `busy` again — the same late-event identity rule
       // onExit applies.
       if (this.sessions.get(sessionId) !== entry) return;
-      const chunk = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
       // The lazy mirror is built from the ring, which is only the whole stream
       // until its first eviction — so build it before an append that could
       // evict, while the ring still starts at byte 0.
@@ -653,23 +648,10 @@ export class PtyHostService {
       entry.exitCode = exitCode;
       this.logger.info('PtyHostService: session PTY exited', { sessionId, exitCode, signal });
       // The evidence, carried past this callback rather than collapsed here —
-      // see PtyExitInfo. node-pty spells "no signal" as `0` on Linux and as
-      // `undefined` when the field is absent entirely; BOTH are normalised to
-      // `null` so every consumer sees one explicit tri-state instead of three
-      // different spellings of the same fact.
-      //
-      // MEASURED 2026-08-02 against node-pty 1.1.0, the version this node runs:
-      //   `exit 0`  -> { exitCode: 0, signal: 0 }
-      //   `exit 7`  -> { exitCode: 7, signal: 0 }
-      //   SIGKILL   -> { exitCode: 0, signal: 9 }
-      // Without this normalisation `signal ?? null` leaves the clean cases
-      // holding `0`, which reads as a signal to every `signal !== null` test
-      // downstream — describePtyExit would narrate a plain `exit 7` as "exited
-      // with code 7 after signal 0".
-      const normalisedSignal = signal === undefined || signal === 0 ? null : signal;
-      const exitInfo: PtyExitInfo = { exitCode: exitCode ?? null, signal: normalisedSignal };
-      // A DEATH BY SIGNAL IS NOT A COMPLETION. The third measured row above is
-      // the whole reason this is not `exitCode === 0`: node-pty reports a
+      // see PtyExitInfo.
+      const exitInfo: PtyExitInfo = { exitCode, signal };
+      // A DEATH BY SIGNAL IS NOT A COMPLETION. What node-pty was measured to say
+      // (openHere) is the whole reason this is not `exitCode === 0`: it reports a
       // SIGKILLed process as exit code 0 WITH signal 9, so classifying on the
       // code alone files every signal death — SIGKILL, SIGTERM, the OOM killer,
       // and the `KillMode=control-group` SIGTERM that a `systemctl restart
@@ -681,7 +663,7 @@ export class PtyHostService {
       // written to describe, so the signal captured just above was recorded
       // nowhere at all.
       const status: PtySessionStatus =
-        exitCode === 0 && normalisedSignal === null ? 'completed' : 'failed';
+        exitCode === 0 && signal === null ? 'completed' : 'failed';
       const waiters = this.bootWaiters.get(sessionId);
       if (waiters) {
         this.bootWaiters.delete(sessionId);
@@ -712,7 +694,7 @@ export class PtyHostService {
       // so clients can distinguish "the agent finished/crashed" from a plain
       // socket drop (tab close, reload, network blip — those only detach). The
       // web adapter listens for this {type:'exit'} text frame.
-      this.notifyExit(entry, exitCode ?? null);
+      this.notifyExit(entry, exitCode);
       // An exited PTY has no activity to report. Cancel the pending idle timer
       // rather than letting it fire into a dead entry: 'exited' is already a
       // terminal status, and the transition RPC rejects exited -> idle with a
@@ -795,7 +777,7 @@ export class PtyHostService {
       // The window belongs to the program: the start before it does not count.
       let timer: ReturnType<typeof setTimeout>;
       const open = () => {
-        timer = isStarting(entry.proc.pid) ? setTimeout(open, 10) : setTimeout(settle, settleMs);
+        timer = entry.proc.starting ? setTimeout(open, 10) : setTimeout(settle, settleMs);
       };
       open();
     });
@@ -1507,13 +1489,11 @@ export class PtyHostService {
    */
   captureProcessGroupKiller(sessionId: string): () => void {
     const proc = this.sessions.get(sessionId)?.proc;
-    const pid = proc?.pid;
     let signalled = false;
     return () => {
-      if (signalled || !proc || !pid || pid <= 0) return;
+      if (signalled || !proc) return;
       try {
-        if (process.platform === 'win32') proc.kill();
-        else process.kill(-pid, 'SIGKILL');
+        proc.killGroup();
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
       }
