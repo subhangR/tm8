@@ -7,98 +7,37 @@ import { randomUUID } from 'node:crypto';
 import { AttentionRequestSchema, CRAFT_PAGE_ROLES, EntityContextResultSchema, EntityDetailSchema, craftApprovals, type CraftPageVersion, type CraftProductState } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { createDb } from '../../src/db/index.js';
-import type { Db } from '../../src/db/types.js';
 import { PgEntityProjector } from '../../src/events/projector.js';
-import { registerFacadeHandlers } from '../../src/facade/index.js';
-import { HandlerRegistry } from '../../src/facade/registry.js';
-import { createSessionIdentityResolver } from '../../src/http/identity-resolver.js';
-import { createFacadeServer, type FacadeServer } from '../../src/http/server.js';
-import { formatToken, generateSecret, hashToken } from '../../src/identity/crypto.js';
 import { CraftSpace } from '../db/craft-space.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from '../db/w1-pg.js';
+import { CraftHttp, ok, refused, type As } from './craft-http.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
 
 let database: W1ScratchDatabase;
-let db: Db;
-let server: FacadeServer;
-let base: string;
 let space: CraftSpace;
-/** Bearer tokens: the owner at a screen, the owner's agent in a session, and a tool the owner ran. */
-const token = { person: '', agent: '', tool: '' };
+let http: CraftHttp;
 
 beforeAll(async () => {
   database = await createW1ScratchDatabase('product-crafts-ops');
   database.apply(migrationFiles());
-  db = createDb(database.url);
   space = await CraftSpace.seed(database);
-  const account = randomUUID();
-  await database.transaction(async (c) => {
-    await c.query('set local role tm8_graph_owner');
-    await c.query(`insert into public.accounts(id,identity_id,username,display_name) values($1,'craft-owner','craft-owner','Olive')`, [account]);
-    const session = async (kind: string, teammate: string | null, work: string | null): Promise<string> => {
-      const [id, secret] = [randomUUID(), generateSecret()];
-      await c.query(
-        `insert into public.auth_sessions(id,account_id,kind,acting_as_team_member_id,work_session_id,space_id,token_hash,expires_at)
-         values($1,$2,$3,$4,$5,$6,$7,now() + interval '1 hour')`, [id, account, kind, teammate, work, space.spaceId, hashToken(secret)]);
-      return formatToken(id, secret);
-    };
-    const work = randomUUID();
-    await c.query(`insert into public.entities(id,space_id,kind,position,created_by) values($1,$2,'work_session',0,$3)`, [work, space.spaceId, space.ownerId]);
-    await c.query(`insert into public.work_sessions(entity_id,title,node_id,workdir_mode,status) values($1,'A session','n','scratch','running')`, [work]);
-    token.person = await session('browser', null, null);
-    token.agent = await session('agent', space.agentId, work);
-  });
-  // A tool the owner runs gets the owner's own kind of token (323), through the doors every run goes through.
-  const olive = { identityId: 'craft-owner', authKind: 'browser', sessionSpaceId: space.spaceId };
-  const tool = await db.rpc<{ entity: { id: string } }>(olive, 'create_tool_entity', [space.spaceId, {
-    name: 'answer', description: 'Answers', help: 'None', runtime: 'bash', source: 'true', tm8Access: 'write', timeoutSeconds: 900, inputs: [],
-  }, null, randomUUID()]);
-  const run = await db.rpc<{ entity: { id: string } }>(olive, 'start_tool_session', [
-    space.spaceId, tool.entity.id, await space.version(tool.entity.id), {}, false, 'n', '/tmp', 100, null, randomUUID()]);
-  const secret = generateSecret();
-  const issued = await db.rpc<{ id: string }>(olive, 'issue_tool_session_human_session', [
-    run.entity.id, hashToken(secret), new Date(Date.now() + 3_600_000).toISOString(), 'write', null]);
-  token.tool = formatToken(issued.id, secret);
-  const owner = async () => ({ identityId: 'craft-owner', accountId: account, username: 'craft-owner', isNodeAdmin: false, isOwner: false });
-  const config = { host: '127.0.0.1', port: 0, uiDir: undefined, maxBodyBytes: 1024 * 1024, databaseUrl: database.url, disableAutoOwner: true };
-  const registry = new HandlerRegistry();
-  registerFacadeHandlers(registry, { db, config, owner });
-  server = createFacadeServer({ config, registry, identityResolver: createSessionIdentityResolver({ db, owner }) });
-  base = (await server.listen()).url;
+  http = await CraftHttp.listen(database, space);
 });
 afterAll(async () => {
-  await server?.close();
-  await db?.end();
+  await http?.close();
   await database?.destroy();
 });
+const call = (method: string, path: string, body?: Record<string, unknown>, as: As = 'person') => http.call(method, path, body, as);
 
-async function call(method: string, path: string, body?: Record<string, unknown>, as: keyof typeof token = 'person') {
-  const response = await fetch(`${base}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${token[as]}`, 'content-type': 'application/json' },
-    ...(body ? { body: JSON.stringify({ clientMutationId: randomUUID(), ...body }) } : {}),
-  });
-  return { status: response.status, json: await response.json() as any };
-}
-const ok = (result: { status: number; json: any }) => {
-  expect([200, 201], JSON.stringify(result.json)).toContain(result.status);
-  return result.json.data;
-};
-const refused = (result: { status: number; json: any }, status: number, code: string) => {
-  expect([result.status, result.json.error?.code], JSON.stringify(result.json)).toEqual([status, code]);
-  return result.json.error as { message: string; details?: Record<string, any> };
-};
-
-const makeCraft = async (title: string, content: Record<string, unknown> = {}, as: keyof typeof token = 'person') =>
+const makeCraft = async (title: string, content: Record<string, unknown> = {}, as: As = 'person') =>
   ok(await call('POST', '/v2/entities', { spaceId: space.spaceId, kind: 'craft', title, content }, as)).entity;
 const read = async (id: string) => EntityDetailSchema.parse(ok(await call('GET', `/v2/entities/${id}`))) as any;
 const productOf = async (id: string): Promise<CraftProductState> => (await read(id)).state.product;
-const place = (craft: string, entityId: string, body: Record<string, unknown> = {}, as: keyof typeof token = 'person') =>
+const place = (craft: string, entityId: string, body: Record<string, unknown> = {}, as: As = 'person') =>
   call('POST', `/v2/collections/${craft}/items`, { entityId, ...body }, as);
 const writeDoc = async (id: string, body: string) => ok(await call('PATCH', `/v2/entities/${id}`, { expectedVersion: await space.version(id), content: { body } }));
-const answer = (craft: string, approval: number, decision: string, pages: CraftPageVersion[], more: Record<string, unknown> = {}, as: keyof typeof token = 'person') =>
+const answer = (craft: string, approval: number, decision: string, pages: CraftPageVersion[], more: Record<string, unknown> = {}, as: As = 'person') =>
   call('POST', `/v2/crafts/${craft}/approvals`, { approval, decision, pages, ...more }, as);
 /** The pages an approval covers, as the screen has them. */
 const onScreen = async (craft: string, approval: number): Promise<CraftPageVersion[]> => {
@@ -289,7 +228,7 @@ describe('both read paths', () => {
   it('say the same of a product with an answer', async () => {
     const { craft } = await withPrototype('Twins');
     ok(await answer(craft, 1, 'approved', await onScreen(craft, 1)));
-    const live = await db.tx({ identityId: 'craft-owner' }, async (q) => (await new PgEntityProjector().entitySummaries(q, [craft])).get(craft));
+    const live = await http.db.tx({ identityId: 'craft-owner' }, async (q) => (await new PgEntityProjector().entitySummaries(q, [craft])).get(craft));
     expect(live!.state).toEqual((await read(craft)).state);
     expect((live!.state as { product?: CraftProductState }).product!.approvals).toHaveLength(1);
   });

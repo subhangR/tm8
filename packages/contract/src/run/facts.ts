@@ -19,17 +19,18 @@ const Count = z.number().int().nonnegative();
 const At = IsoTimestamp.nullable();
 const Text = z.string().nullable();
 
-const PlanTask = z.object({
+export const RunPlanTaskSchema = z.object({
   key: z.string().min(1), title: z.string(), hint: Text,
   step: z.enum(CRAFT_STEPS.map((s) => s.id) as [CraftStepId, ...CraftStepId[]]),
-  owner: Id, files: z.array(z.string()),
+  /** '' in a plan that is not right yet: a task without an owner, or with two. */
+  owner: z.string(), files: z.array(z.string()),
   done: z.array(z.object({ says: z.string(), run: Text }).strict()),
   of: Text, needs: z.array(z.string()), notes: z.array(z.string()), chain: Count,
   model: Text, effort: ChatReasoningEffortSchema.nullable(),
 }).strict();
 
 const TaskFacts = z.object({
-  id: Id, taskId: Id, plan: PlanTask, ownerKind: z.enum(['team_member', 'member']), dropped: z.boolean(),
+  id: Id, taskId: Id, plan: RunPlanTaskSchema, ownerKind: z.enum(['team_member', 'member']), dropped: z.boolean(),
   status: z.enum(['open', 'pulled', 'working', 'in_review', 'blocked', 'done', 'cancelled']), statusAt: IsoTimestamp, said: Text,
   pulls: z.array(z.object({ id: Id, number: Count, state: z.enum(['open', 'draft', 'merged', 'closed']), branch: Text, head: Text }).strict()),
   extraTries: Count, again: z.object({ at: IsoTimestamp, note: Text }).strict().nullable(), others: Count,

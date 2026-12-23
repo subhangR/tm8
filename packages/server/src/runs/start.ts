@@ -1,0 +1,102 @@
+/**
+ * A START OF A RUN, up to the door of the database: the craft as a person approved it, read as tasks, and judged.
+ *
+ * The check and the press on Start take this one road, so nobody is told "ready" by the one and refused by the other for the
+ * same facts. `start_run` (482) looks again at what can change in between: the person, the approvals, the version of the plan,
+ * the project, and whether another run is open.
+ */
+import {
+  CollabError, checkRun, craftApprovals, readRunPlan,
+  type AcceptanceCriterion, type CraftPageVersion, type CraftProductState, type RunCheckFacts, type RunChecks, type RunPlan, type RunPlanTask, type RunStartSource,
+} from '@tm8/contract';
+import { DEFAULT_MODEL, agentCredentialProviderFor, agentToolForModel, apiKeyBackendForModel } from '@tm8/execution';
+
+import type { Db, DbClaims } from '../db/types.js';
+import type { RunSettings } from './settings.js';
+import { taskCriteria, taskText, type RunTaskCraft } from './task-text.js';
+
+/** What a person asks a run to be. */
+export type RunAsked = Pick<RunCheckFacts, 'mode' | 'limits' | 'projectId' | 'confirmed'>;
+
+export interface PreparedRun {
+  source: RunStartSource;
+  plan: RunPlan | null;
+  checks: RunChecks;
+  /** What the press on Start approves. Null when approval 3 stands, and while none of its pages is written. */
+  pages: CraftPageVersion[] | null;
+}
+
+export async function prepareRun(db: Db, claims: DbClaims, craftId: string, asked: RunAsked, server: RunSettings): Promise<PreparedRun> {
+  const source = await db.rpc<RunStartSource>(claims, 'read_run_start', [craftId]);
+  const plan = source.plan && readRunPlan(source.plan);
+  const logins = await loginsOf(db, claims, source, plan);
+  return { source, plan, checks: checkRun({ ...asked, source, plan, room: server.slots, server: server.mode, logins }), pages: pagesToApprove(source.product) };
+}
+
+const startOf = (product: CraftProductState) => craftApprovals(product).find((one) => one.n === 3)!;
+
+function pagesToApprove(product: CraftProductState | null): CraftPageVersion[] | null {
+  if (!product || startOf(product).state.key === 'approved') return null;
+  const pages = product.pages.flatMap(({ role, entityId, version }) => (startOf(product).covers.includes(role) && version !== null ? [{ role, entityId, version }] : []));
+  return pages.length > 0 ? pages : null;
+}
+
+/** The run may start, and what the person saw is what there is. Otherwise it is refused, in words for a person. */
+export function assertReady({ source, checks, pages }: PreparedRun, seen: readonly CraftPageVersion[] | null): void {
+  const refuse = (says: string, details: Record<string, unknown>): never => { throw new CollabError('conflict', says, { details }); };
+  if (checks.refused) refuse(checks.refused.says, { reason: 'check', check: checks.refused.check });
+  const open = checks.checks.find((check) => check.state !== 'pass');
+  if (open) refuse(`${open.detail} Confirm first that you check ${checks.yours.length === 1 ? 'it' : 'them'} yourself.`, { reason: 'check', check: open.id });
+  /* Approval 3 stands and this person saw it before that: then what was approved has to be what they saw. */
+  const there = pages ?? (seen && startOf(source.product!).last!.pages);
+  if (pageKey(seen) !== pageKey(there)) refuse('A page changed after you read it. Look at it again, then start.', { reason: 'page_changed' });
+}
+const pageKey = (pages: readonly CraftPageVersion[] | null): string =>
+  JSON.stringify(pages?.map(({ role, entityId, version }) => [role, entityId, version]).sort() ?? null);
+
+/** `p_tasks` of `start_run`: each task as it was approved, with its text and its criteria. */
+export function tasksOf({ source, plan }: PreparedRun): { plan: RunPlanTask; text: string; criteria: AcceptanceCriterion[] }[] {
+  const tasks = plan?.tasks ?? [];
+  const craft: RunTaskCraft = {
+    id: source.craftId, title: source.title, titles: new Map(tasks.map((task) => [task.key, task.title])),
+    pages: (source.product?.pages ?? []).filter((page) => page.version !== null),
+    persons: new Set(source.people.filter((one) => one.kind === 'member').map((one) => one.id)),
+  };
+  return tasks.map((task) => ({ plan: task, text: taskText(task, craft), criteria: taskCriteria(task) }));
+}
+
+/**
+ * On what each provider that this plan's models need would run, for whoever asks: the order of a launch
+ * (`resolveSessionCredentials`) as far as the database knows it. Their own choice in this Space, their own login, the Space's
+ * choice. What is left is the server's own login, and `unknown`. It passes, and so does what cannot be read.
+ */
+async function loginsOf(db: Db, claims: DbClaims, source: RunStartSource, plan: RunPlan | null): Promise<RunCheckFacts['logins']> {
+  const people = new Map(source.people.map((one) => [one.id, one]));
+  const logins: Record<string, 'plan' | 'api_key' | 'unknown'> = {};
+  for (const { owner, model: asked } of plan?.tasks ?? []) {
+    const person = people.get(owner);
+    if (person?.kind !== 'team_member') continue;
+    const model = asked ?? person.model ?? DEFAULT_MODEL;
+    const tool = agentToolForModel(model);
+    const key = apiKeyBackendForModel(tool, model);
+    const provider = key ?? agentCredentialProviderFor(tool);
+    if (provider) logins[provider] = key ? 'api_key' : 'unknown';
+  }
+  const native = ['anthropic', 'openai'].filter((provider) => logins[provider]);
+  if (native.length === 0) return logins;
+  try {
+    const { ready, held, own, policy } = await db.tx(claims, async (q) => ({
+      ready: await q.rpc<{ canLaunch: { providers: Record<string, { credentialId: string | null; myDefaultId: string | null }> } }>('space_credential_readiness', [source.spaceId]),
+      held: await q.rpc<{ id: string; shape: string }[]>('list_space_credentials', [source.spaceId, false]),
+      own: await q.query<{ provider: string }>(`select provider from public.account_agent_credentials where status = 'active'`),
+      policy: await q.rpc<Record<string, string[]>>('read_space_credential_policy', [source.spaceId]),
+    }));
+    for (const provider of native) {
+      const { credentialId, myDefaultId } = ready.canLaunch.providers[provider]!;
+      const ownLogin = own.some((one) => one.provider === provider) && (policy[provider]?.includes('member') ?? true);
+      if (credentialId === null || (myDefaultId === null && ownLogin)) logins[provider] = ownLogin ? 'plan' : 'unknown';
+      else logins[provider] = held.find((one) => one.id === credentialId)?.shape === 'api_key' ? 'api_key' : 'plan';
+    }
+  } catch { /* Not readable: `unknown`, as above. */ }
+  return logins;
+}

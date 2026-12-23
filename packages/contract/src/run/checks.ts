@@ -12,11 +12,11 @@ import { graphNodeKey, graphNodeRef } from '../orchestration.js';
 import { filesMeet, tasksBehind } from './plan.js';
 import type { RunCheck, RunCheckFacts, RunChecks, RunLimits, RunPlan, RunStartSource } from './types.js';
 
-/** What a person can set each limit to. */
-export const RUN_LIMITS: Readonly<Record<keyof RunLimits, { name: string; min: number; max: number }>> = {
-  agents: { name: 'Agents at once', min: 1, max: 12 },
-  tries: { name: 'Tries for each task', min: 1, max: 5 },
-  hours: { name: 'Hours for each try', min: 1, max: 8 },
+/** What a person can set each limit to, and what it is until somebody does. */
+export const RUN_LIMITS: Readonly<Record<keyof RunLimits, { name: string; min: number; max: number; start: number }>> = {
+  agents: { name: 'Agents at once', min: 1, max: 12, start: 4 },
+  tries: { name: 'Tries for each task', min: 1, max: 5, start: 3 },
+  hours: { name: 'Hours for each try', min: 1, max: 8, start: 3 },
 };
 
 type Finding = Pick<RunCheck, 'state' | 'detail' | 'keys'>;

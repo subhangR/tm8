@@ -1,1 +1,82 @@
-export {};
+/**
+ * THE OPERATIONS OF A RUN (482): check, start, list, read, and read its log.
+ *
+ * Whoever reads the craft may ask for the check, and it changes nothing: the agent that writes the build plan asks after each
+ * change. Only a person starts a run. Start names the pages as that person saw them, so a page that moved since is refused.
+ * A command answers with the run as it is then, `RunFacts`.
+ */
+import { z } from 'zod';
+
+import { RecordCraftApprovalInputSchema } from '../craft-product.js';
+import { IsoTimestamp } from '../schemas.js';
+import { RunPlanTaskSchema } from './facts.js';
+import type { RunChecks } from './types.js';
+
+const Id = z.string().uuid();
+const Count = z.number().int().nonnegative();
+const Mode = z.enum(['watch', 'act']);
+const State = z.enum(['running', 'paused', 'stopped', 'finished']);
+/** Pages at the versions a person looked at. */
+const Pages = RecordCraftApprovalInputSchema.innerType().shape.pages;
+/** Any number: `checkRun` says in words what a limit can be. */
+const Limits = z.object({ agents: z.number(), tries: z.number(), hours: z.number() }).strict();
+
+/** `crafts.runs.check`. Without a limit it takes the start value (`RUN_LIMITS`), and without a mode it asks to watch. */
+export const RunCheckQuerySchema = z.object({
+  agents: z.coerce.number().optional(), tries: z.coerce.number().optional(), hours: z.coerce.number().optional(),
+  projectId: Id.optional(), mode: Mode.optional(),
+}).strict();
+export type RunCheckQuery = z.infer<typeof RunCheckQuerySchema>;
+
+const Check = z.enum(['approvals', 'owners', 'files', 'proof', 'limits']);
+const Checks: z.ZodType<RunChecks> = z.object({
+  checks: z.array(z.object({ id: Check, state: z.enum(['pass', 'you', 'fail', 'not-yet']), says: z.string(), detail: z.string(), keys: z.array(z.string()) }).strict()),
+  refused: z.object({ check: Check, says: z.string() }).strict().nullable(),
+  yours: z.array(z.object({ key: z.string(), task: z.string(), says: z.string() }).strict()),
+}).strict();
+
+export const RunCheckViewSchema = z.object({
+  checks: Checks,
+  /** The plan as tasks, also while it is not right yet. */
+  tasks: z.array(RunPlanTaskSchema),
+  /** Which of them could start together: `runGroups`. */
+  groups: z.array(z.object({ n: Count, starts: z.array(z.string()), waits: z.array(z.string()) }).strict()),
+  /** How many agents of all runs together this server takes, and what it does with a run. */
+  room: Count, server: z.enum(['off', 'watch', 'act']),
+  /** What Start approves with the same press. Null when approval 3 stands. */
+  pages: Pages.nullable(),
+}).strict();
+export type RunCheckView = z.infer<typeof RunCheckViewSchema>;
+
+/** `crafts.runs.start`. `confirmed`: the keys of `yours` in the check, for the lines that this person checks. */
+export const StartRunInputSchema = z.object({
+  clientMutationId: z.string().min(1), mode: Mode, limits: Limits, projectId: Id, baseRef: z.string().trim().min(1).max(200).optional(),
+  confirmed: z.array(z.string()).max(1000), pages: Pages.nullable(),
+}).strict();
+export type StartRunInput = z.infer<typeof StartRunInputSchema>;
+
+/** `crafts.runs.list`: the runs of a craft, the newest first. */
+export const RunListSchema = z.array(z.object({
+  id: Id, name: z.string(), number: Count, mode: Mode, state: State, stateAt: IsoTimestamp, tasks: Count, done: Count,
+}).strict());
+export type RunList = z.infer<typeof RunListSchema>;
+
+/** `runs.log.list`. `before`: the `id` of the last line the reader has. */
+export const RunLogQuerySchema = z.object({
+  before: z.coerce.number().int().positive().optional(), limit: z.coerce.number().int().min(1).max(500).optional(),
+}).strict();
+export type RunLogQuery = z.infer<typeof RunLogQuerySchema>;
+
+/** The log of a run, the newest line first. */
+export const RunLogSchema = z.array(z.object({
+  id: Count, at: IsoTimestamp,
+  what: z.enum(['start', 'seen', 'settle', 'end', 'tell', 'bring_back', 'ask', 'wait', 'hold', 'started', 'paused', 'resumed', 'stopped', 'limits', 'again', 'finished']),
+  /** The task of the run, its key in the plan and its title. Null for a line about the whole run. */
+  runTaskId: Id.nullable(), task: z.string().nullable(), title: z.string().nullable(),
+  n: Count.nullable(), sessionId: Id.nullable(),
+  /** Null: tm8 itself. */
+  by: z.object({ id: Id, name: z.string() }).strict().nullable(),
+  /** False: it only says what tm8 would have done, in a run that watches. */
+  acted: z.boolean(), why: z.string(),
+}).strict());
+export type RunLog = z.infer<typeof RunLogSchema>;
