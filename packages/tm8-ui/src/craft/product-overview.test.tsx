@@ -95,12 +95,10 @@ describe('the path', () => {
     expect(props.onGiveRole).toHaveBeenCalledWith('sketch', 'prototype');
   });
 
-  it('offers neither where there is no chat and nothing to give a role with, as on a phone', () => {
-    const { view } = mount(EMPTY, [], { onAsk: undefined, onGiveRole: undefined, candidates: undefined });
-    expect(view.queryByRole('button', { name: /Ask the chat|Choose a page/ })).toBeNull();
-    cleanup();
-    const asked = mount(ASKED, [answer(1, ASKED, { decision: 'changes_asked', note: 'Bigger numbers' })], { onAsk: undefined });
-    expect(within(box(asked.view, 1)).getAllByRole('button').map((el) => el.textContent)).toEqual(['Approve as it is']);
+  it('on a phone leaves the choice of a page to a computer, and still puts the next one in the chat', () => {
+    const { view } = mount({ ...EMPTY, brief: 3 }, [], { onGiveRole: undefined, candidates: undefined });
+    expect(within(step(view, 2)).getByRole('button', { name: 'Ask the chat for it' })).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Choose a page' })).toBeNull();
   });
 
   it('lists the pages without a role apart', () => {

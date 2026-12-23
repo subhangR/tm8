@@ -2756,6 +2756,10 @@ export function GateApp(props: GateAppProps = {}) {
           pageId={pageId}
           viewerId={data.viewerActor?.id}
           panelHost={craftPanelHost}
+          chatHost={{
+            spaceId: data.spaceId as SpaceId, nodeKey, bridge: chatBridge, skillOptions: data.skillOptions,
+            viewerName: data.viewerActor?.displayName, viewerId: data.viewerActor?.id,
+          }}
           onNavigate={navigateCraft}
           onOpenEntity={openByKind}
           onTitle={setPhoneCraftTitle}

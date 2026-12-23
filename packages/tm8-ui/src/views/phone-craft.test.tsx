@@ -33,14 +33,18 @@ afterEach(cleanup);
 async function world() {
   const seam = createFixtureSeam();
   await seam.openSpace(SPACE);
-  const make = async (kind: 'craft' | 'doc', title: string) =>
-    (await seam.commands.createEntity({ clientMutationId: `t-${title}`, spaceId: SPACE, kind, title })).entity!.id as EntityId;
+  const make = async (kind: 'craft' | 'doc' | 'graph', title: string, content?: Record<string, unknown>) =>
+    (await seam.commands.createEntity({ clientMutationId: `t-${title}`, spaceId: SPACE, kind, title, ...(content ? { content } : {}) })).entity!.id as EntityId;
   const brief = await make('doc', 'What we build');
   const screens = await make('doc', 'First screens');
   const notes = await make('doc', 'Interview notes');
+  const plan = await make('graph', 'Launch plan', {
+    nodes: [{ id: 'ana', spec: { kind: 'team_member', title: 'Ana' } }, { id: 'api', spec: { kind: 'task', title: 'Build the API', hint: 'Read only' } }],
+    edges: [{ src: 'api', dst: 'ana', type: 'assigned_to' }],
+  });
   const product = await make('craft', 'Observability dashboard');
   const blank = await make('craft', 'Pricing launch');
-  const pages = new Map<EntityId, EntityId[]>([[product, [brief, screens, notes]], [blank, [notes, brief]]]);
+  const pages = new Map<EntityId, EntityId[]>([[product, [brief, screens, notes]], [blank, [notes, brief, plan]]]);
   const roles: [CraftPageRole, EntityId][] = [['brief', brief], ['prototype', screens]];
   const viewer = (await seam.identity()).memberships[0]!.memberId!;
   let answers: CraftApprovalRecord[] = [];
@@ -85,7 +89,7 @@ async function world() {
     return seam.commands.patchEntity(id, { clientMutationId: `r-${clientMutationId}`, expectedVersion: (await entity(id)).version, title: (await entity(id)).title });
   });
   seam.commands.recordCraftApproval = record as never;
-  return { seam, product, blank, brief, screens, notes, pages, save, record };
+  return { seam, product, blank, brief, screens, notes, plan, pages, save, record };
 }
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -194,6 +198,39 @@ describe('a page of a craft', () => {
     expect(screen.queryByTestId('mobile-header-back')).toBeNull();
   });
 
+  it('is there to be read: what equips it for work stays on its own page', async () => {
+    const w = await world();
+    const catalog = vi.fn(async (_target?: string) => ({ servers: [], defaults: [], canRegister: false, canAttach: true }));
+    Object.assign(w.seam, { mcp: () => ({ catalog }) });
+    await w.save(w.brief, { body: 'See what every agent does.' });
+    open(w, `/craft/${w.product}/${w.brief}`);
+    expect(await screen.findByText('See what every agent does.')).toBeTruthy();
+    expect(catalog.mock.calls.flat()).not.toContain(w.brief);
+    cleanup();
+    resetNav();
+    open(w, `/e/${w.brief}`);
+    expect(await screen.findByRole('region', { name: 'Entity connectors' })).toBeTruthy();
+  });
+
+  it('that is a plan opens as its outline, with the drawing one press away, and a step of it in a sheet', async () => {
+    const w = await world();
+    open(w, `/craft/${w.blank}/${w.plan}`);
+    await reading('Launch plan');
+    const outline = within(await screen.findByTestId('crf-outline'));
+    /* No Table: eight columns have no room, and the outline says the same. */
+    expect(screen.getAllByRole('radio').map((el) => [el.textContent, el.getAttribute('aria-checked')])).toEqual([['Flow', 'false'], ['Lanes', 'false'], ['Outline', 'true']]);
+    fireEvent.click(outline.getByRole('button', { name: /Build the API/ }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Details' }));
+    expect(sheet.getByRole('heading', { name: 'Build the API' })).toBeTruthy();
+    expect(sheet.getByText('Read only')).toBeTruthy();
+    /* One way to close it. */
+    expect(sheet.getAllByRole('button').map((el) => el.getAttribute('aria-label') ?? el.textContent)).toEqual(['Close sheet', 'Ask about this', expect.stringContaining('Ana')]);
+    fireEvent.click(sheet.getByRole('button', { name: 'Close sheet' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Details' })).toBeNull());
+    fireEvent.click(screen.getByRole('radio', { name: 'Flow' }));
+    expect(screen.queryByTestId('crf-outline')).toBeNull();
+  });
+
   it('that was taken out says so, and leads to the craft', async () => {
     const w = await world();
     const target = open(w, `/craft/${w.product}/${w.notes}`);
@@ -251,13 +288,31 @@ describe('an approval on a phone', () => {
     await waitFor(() => expect(box().getByRole('textbox')).toHaveProperty('value', 'Bigger numbers'));
     expect(box().getByRole('alert').textContent).toContain('Brief is now version 2.');
   });
+
+  it('after a no, puts the note in the chat, which stands over the craft, for the person to send', async () => {
+    const w = await world();
+    const target = open(w, `/craft/${w.product}`);
+    await waiting();
+    fireEvent.click(button('Ask for changes'));
+    fireEvent.change(box().getByRole('textbox'), { target: { value: 'Bigger numbers' } });
+    fireEvent.click(button('Ask for changes'));
+    fireEvent.click(await waitFor(() => button('Put it in the chat')));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Chat' }));
+    const words = 'I asked for changes to the prototype: Bigger numbers';
+    await waitFor(() => expect(sheet.getByLabelText('Message the chat agent', { selector: 'textarea' })).toHaveProperty('value', words));
+    await waitFor(() => expect(sheet.getByRole('button', { name: 'Send' }).getAttribute('aria-disabled')).toBe('false'));
+    fireEvent.click(sheet.getByRole('button', { name: 'Close sheet' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Chat' })).toBeNull());
+    expect(target.getHash()).toBe(`#/s/${SPACE}/craft/${w.product}`);
+    expect(box().getByText('You asked for changes to the prototype.')).toBeTruthy();
+  });
 });
 
 it('a blank craft opens on its pages, in their order', async () => {
   const w = await world();
   const target = open(w, `/craft/${w.blank}`);
   const rows = within(await screen.findByRole('list', { name: 'Pages of Pricing launch' })).getAllByRole('button');
-  expect(rows.map((row) => row.querySelector('.pl-t')!.textContent)).toEqual(['Interview notes', 'What we build']);
+  expect(rows.map((row) => row.querySelector('.pl-t')!.textContent)).toEqual(['Interview notes', 'What we build', 'Launch plan']);
   expect(screen.queryByTestId('product-overview')).toBeNull();
   fireEvent.click(rows[1]!);
   await at(target, `/craft/${w.blank}/${w.brief}`);

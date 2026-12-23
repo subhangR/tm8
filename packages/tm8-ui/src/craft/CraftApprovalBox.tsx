@@ -26,8 +26,7 @@ export interface CraftApprovalBoxProps {
   /** Resolves why the answer was not recorded, or null when it was. */
   onAnswer(answer: CraftAnswer): Promise<string | null>;
   onOpenPage(id: EntityId): void;
-  /** Present ⇒ there is a chat to put the note in. */
-  onAsk?: ((text: string) => void) | undefined;
+  onAsk(text: string): void;
   ref?: Ref<HTMLElement> | undefined;
 }
 
@@ -184,7 +183,7 @@ export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, 
     else if (canAnswer && state.key === 'changes-asked') {
       actions = (
         <>
-          {onAsk ? button('Put it in the chat', () => onAsk(`I ${says.no}: ${last.note}`)) : null}
+          {button('Put it in the chat', () => onAsk(`I ${says.no}: ${last.note}`))}
           {button('Approve as it is', () => void answer('approved'), 'quiet')}
         </>
       );

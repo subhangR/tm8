@@ -24,7 +24,8 @@ export interface NodeInspectorProps {
   onOpenEntity?: ((id: EntityId) => void) | undefined;
   /** "Ask about this" — seeds the composer with a reference to the node. */
   onAsk?: ((key: string) => void) | undefined;
-  onClose(): void;
+  /** Absent ⇒ no ×: what it stands in has its own. */
+  onClose?: (() => void) | undefined;
 }
 
 export function NodeInspector({ view, selectedKey, onSelect, onOpenEntity, onAsk, onClose }: NodeInspectorProps) {
@@ -126,13 +127,15 @@ export function NodeInspector({ view, selectedKey, onSelect, onOpenEntity, onAsk
   );
 }
 
-function InspectorBar({ title, onClose }: { title: string; onClose(): void }) {
+function InspectorBar({ title, onClose }: { title: string; onClose?: (() => void) | undefined }) {
   return (
     <div className="crf-insp__bar">
       <span className="crf-insp__eyebrow">{title}</span>
-      <button type="button" className="crf-insp__close" aria-label="Close the inspector" title="Close (Esc)" onClick={onClose}>
-        ×
-      </button>
+      {onClose ? (
+        <button type="button" className="crf-insp__close" aria-label="Close the inspector" title="Close (Esc)" onClick={onClose}>
+          ×
+        </button>
+      ) : null}
     </div>
   );
 }

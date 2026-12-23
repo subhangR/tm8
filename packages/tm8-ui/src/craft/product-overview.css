@@ -326,6 +326,7 @@
 .cpo-ask__facts li {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
   gap: 0 var(--pn-space-3);
   padding: 2px 0;
@@ -434,10 +435,18 @@
   .cv2-root .cpo :is(.pn-memory__add, .pn-membership__option, .pn-membership__input) {
     min-height: 44px;
   }
+  .cpo-link {
+    min-width: 44px;
+  }
+  /* A name among words takes no more room than its line: what its 44px cover above and below is nothing to press. */
+  :is(.cpo-page, .cpo-step__part) .cpo-link {
+    position: relative;
+    margin-block: calc(-1 * var(--pn-space-3));
+  }
   .cpo-ask__actions {
     align-self: stretch;
   }
-  .cpo-ask__actions .dsn-btn {
+  .cpo-ask__actions .dsn-btn:not(:only-child) {
     flex: 1 1 auto;
     justify-content: center;
   }
