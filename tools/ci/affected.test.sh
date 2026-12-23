@@ -175,7 +175,7 @@ paths "$FIX" packages/browse-chat/src/x.ts; expect "browse-chat source -> small 
 paths "$FIX" packages/browse-chat/eval/cases.json; expect "browse-chat eval fixtures -> small classification" '["typecheck","server","cli","small"]'
 paths "$FIX" packages/tm8-ui/src/x.tsx;      expect "tm8-ui -> ui only" '["typecheck","ui"]'
 paths "$FIX" tools/conformance/src/x.ts;     expect "conformance -> server, cli" '["typecheck","server","cli","small"]'
-paths "$FIX" deploy/nginx/site.conf;         expect "deploy -> server" '["typecheck","server"]'
+paths "$FIX" deploy/nginx/site.conf;         expect "deploy -> server, small (deploy.sh's sandbox test)" '["typecheck","server","small"]'
 paths "$FIX" integrations/whatsapp-bridge/src/core.ts; expect "WhatsApp bridge -> small" '["typecheck","small"]'
 paths "$FIX" apps/desktop/src/server-env.cjs; expect "desktop shell -> small (its node:test suite)" '["typecheck","small"]'
 paths "$FIX" integrations/slack-bridge/src/runtime/connection.ts; expect "integrations/slack-bridge -> server (the server suite runs the runtime)" '["typecheck","server"]'

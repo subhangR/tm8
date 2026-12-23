@@ -93,7 +93,8 @@ declare -A MODULE_OF=(
   # end-to-end tests start integrations/slack-bridge) and pins its app manifest
   # (slack-manifest.test.ts), so a change there runs the server module (EXTRA_EDGES).
   [integrations/slack-bridge]=
-  [deploy]=
+  # deploy/utho/deploy.sh's sandbox test runs in test-small, see check.sh.
+  [deploy]=small
   # db/test, db/migrate.mjs and the rest of db/ run in the migrations job, which also
   # runs the db/test suites (ci.yml) against the migrate.mjs it ships.
   [db]=migrations
