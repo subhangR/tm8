@@ -229,6 +229,36 @@ describe('AttentionBlock (tab 3, variant A)', () => {
     expect(screen.getByTestId('attention-block-approval').textContent).toBe('The request to approve stays: it is answered in the craft.');
   });
 
+  it('says who asks: tm8 for its own, a person for theirs, the session alone for a loop', () => {
+    const { container } = render(
+      <AttentionApiProvider api={fakeApi([
+        request({ id: 'r1', origin: 'system', signal: 'depends_on', sourceWorkSessionId: null }),
+        request({ id: 'r2', origin: 'human', sourceWorkSessionId: null, requestedBy: { id: 'adam', displayName: 'Adam' } as AttentionRequest['requestedBy'] }),
+        request({ id: 'r3', origin: 'system', signal: 'loop.approval' }),
+      ])}>
+        <AttentionBlock entityId={TASK} />
+      </AttentionApiProvider>,
+    );
+    expect([...container.querySelectorAll('.att-block__meta')].map((el) => el.textContent)).toEqual(['tm83h', 'Adam3h', 'session #a41f3h']);
+  });
+
+  it('an offered bridge is accepted or declined on its page: the block there does not put it away', () => {
+    const offer = request({ id: 'r1', origin: 'system', signal: 'bridge.handover', sourceWorkSessionId: null, reason: 'Olive offers you the bridge' });
+    const { rerender } = render(
+      <AttentionApiProvider api={fakeApi([offer])}>
+        <AttentionBlock entityId={TASK} noun="bridge" />
+      </AttentionApiProvider>,
+    );
+    expect(screen.queryByTestId('attention-block-resolve')).toBeNull();
+    rerender(
+      <AttentionApiProvider api={fakeApi([offer, request({ id: 'r2' })])}>
+        <AttentionBlock entityId={TASK} noun="bridge" />
+      </AttentionApiProvider>,
+    );
+    expect(screen.getByTestId('attention-block-resolve').textContent).toBe('Resolve the rest');
+    expect(screen.getByTestId('attention-block-approval').textContent).toBe('The offer stays: it is accepted or declined on the bridge’s page.');
+  });
+
   it('a request to merge is no craft\'s: no way to a craft, and it is settled here', () => {
     const merge = request({ id: 'r1', origin: 'system', signal: 'merge', actionType: 'approve', reason: 'Merge acme/shop#12?' });
     render(
@@ -433,7 +463,10 @@ describe('SessionWaitingBanner (tab 4)', () => {
     expect(screen.getByTestId('session-waiting-changed').textContent).toBe(`This changed while you were answering. It said: “${asked.reason}”`);
     await send();
     expect(api.resolve).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'I read it' }));
+    const pressed = screen.getByRole('button', { name: 'I read it' });
+    fireEvent.click(pressed);
+    // It does not become the button that sends: a browser would send the form with the same press.
+    expect(pressed.isConnected).toBe(false);
     await send();
     expect(api.resolve).toHaveBeenLastCalledWith(TASK, 'fixed', [changed], [next]);
     // Then the next one is there.

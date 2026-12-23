@@ -70,6 +70,7 @@
 .ny-row:hover { background: var(--pn-hover); }
 .ny-row[aria-current] { background: var(--pn-active); }
 .ny-row[aria-current] .att-chip { background: var(--pn-card); }
+.ny-row[aria-current] .att-list__facts { color: var(--pn-ink-2); }
 .ny-row .att-list__reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: var(--pn-fs-label); }
 .ny-row__facts { display: flex; align-items: center; gap: var(--pn-space-2); min-width: 0; margin-top: 2px; }
 

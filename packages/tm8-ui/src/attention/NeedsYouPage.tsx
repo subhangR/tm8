@@ -16,7 +16,7 @@ import type { AttentionRequest, EntityId } from '@tm8/contract';
 import { getKind, KindIcon } from '../domain';
 import { AttentionChipView } from './AttentionChipView';
 import { AttentionList, type AttentionView } from './AttentionList';
-import { inList, namedIn, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
+import { askerOf, inList, namedIn, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
 import { useAttention } from './attention-store';
 import { Door, RequestCard, type NeedsYouDoors } from './RequestCard';
 import './needs-you.css';
@@ -180,7 +180,7 @@ function WaitingRow({ row, current, onPick }: { row: AttentionQueueRow; current:
         <span className="ny-row__facts">
           {/* The question stands above it, so its label does not say it a second time. */}
           <AttentionChipView chip={{ ...row.chip, latestReason: '' }} />
-          <span className="att-list__facts">{row.primary.requestedBy.displayName}</span>
+          <span className="att-list__facts">{askerOf(row.primary)}</span>
         </span>
       </button>
     </li>

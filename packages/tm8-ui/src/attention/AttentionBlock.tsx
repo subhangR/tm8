@@ -4,8 +4,9 @@
  *
  * Every open request that counts on this entity, its own and rolled up, with
  * one optional note and one Resolve all (not for an approval alone: that row
- * leads to its craft). It settles the rows of this block as they stood when the
- * note or the button was first touched (`useRead`). The entity stays usable underneath
+ * leads to its craft, nor for an offered bridge). It settles the rows of this
+ * block as they stood when the note or the button was first touched (`useRead`).
+ * The entity stays usable underneath
  * (Q1): the detail panel mounts it in a zero-height dock, so it floats over
  * the body (a pill collapsed, a card open) and never pushes the entity down. Hidden when nothing is
  * pending. Settled history has no UI surface yet: R9 sends it to an Activity
@@ -31,7 +32,7 @@ import {
 } from './attention-subtitles';
 import { isAnswerableForm } from '../domain/attention-kinds';
 import { build, defaultRoute } from '../routes/codec';
-import { APPROVAL_STAYS, isCraftApproval } from './attention-selectors';
+import { answeredThere, askerOf, isCraftApproval, leftByResolve } from './attention-selectors';
 import { useRead } from './use-read';
 import './attention-surfaces.css';
 
@@ -120,7 +121,7 @@ export function AttentionBlock(props: AttentionBlockProps) {
     : api.chipFor({ id: root, badges: props.badges ?? null }) ?? chipOf(requests);
   const oldest = requests.reduce((min, r) => (r.createdAt < min ? r.createdAt : min), requests[0]!.createdAt);
   const count = requests.length;
-  const answerable = requests.filter((r) => !isCraftApproval(r));
+  const answerable = requests.filter((r) => !answeredThere(r));
   const settles = answerable.length;
 
   const toggle = () => {
@@ -180,7 +181,7 @@ export function AttentionBlock(props: AttentionBlockProps) {
             ))}
           </ul>
           {settles > 0 && settles < count ? (
-            <p className="att-block__scope" data-testid="attention-block-approval">{APPROVAL_STAYS}</p>
+            <p className="att-block__scope" data-testid="attention-block-approval">{leftByResolve(requests)}</p>
           ) : null}
           {aside.length > 0 ? (
             /* What this session raised here stands in its banner, and is answered there. */
@@ -248,6 +249,7 @@ function RequestRow({
   onWithdraw(id: string): void;
 }) {
   const source = sourceLine(request);
+  const by = askerOf(request);
   const rolled = isRolledUp(request, root);
   const isForm = isAnswerableForm(props.kindOf?.(request.entityId));
   const assignee = request.assigneeId ? props.nameOf?.(request.assigneeId) : null;
@@ -268,11 +270,11 @@ function RequestRow({
       </div>
       <p className="att-block__reason">{request.reason}</p>
       <div className="att-block__meta">
-        {source.id && props.onOpenEntity ? (
+        {!source ? null : props.onOpenEntity ? (
           <button
             type="button"
             className="att-link"
-            onClick={() => props.onOpenEntity?.(source.id!)}
+            onClick={() => props.onOpenEntity?.(source.id)}
             data-testid="attention-block-source"
           >
             ↗ {source.text}
@@ -280,7 +282,7 @@ function RequestRow({
         ) : (
           <span className="att-block__source">{source.text}</span>
         )}
-        <span>{request.requestedBy.displayName}</span>
+        {by ? <span>{by}</span> : null}
         {assignee ? <span>assigned to {assignee}</span> : null}
         <span>{attentionAge(request.createdAt)}</span>
         {rolled ? <span className="att-block__via">via {viaLabel(request, props.titleOf)}</span> : null}

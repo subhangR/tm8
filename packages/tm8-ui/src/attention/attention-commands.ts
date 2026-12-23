@@ -31,7 +31,7 @@ import type {
   EntityId,
 } from '@tm8/contract';
 import type { Seam } from '../data/seam';
-import { isCraftApproval, rootOf } from './attention-selectors';
+import { answeredThere, isCraftApproval, rootOf } from './attention-selectors';
 
 /** The Undo window (chapter 3): the server refuses an unresolve after it. */
 export const UNDO_WINDOW_MS = 8_000;
@@ -178,9 +178,10 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
     },
 
     async resolve(root, note, read, aside = []) {
-      /* The node leaves a craft's request to approve where it is (473). */
-      const rows = read.filter((row) => !isCraftApproval(row));
+      const rows = read.filter((row) => !answeredThere(row));
       if (rows.length === 0) return false;
+      /* The surface has said what Resolve leaves. */
+      const known = [...aside, ...read.filter(answeredThere)];
       const batchId = ctx.newId();
       const ids = rows.map((row) => row.id);
       const all = forAll(root, ids);
@@ -213,7 +214,7 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
             ctx.setError(NOT_AS_READ);
             return false;
           }
-          const stayed = (result.leftOpen ?? []).filter((id) => !aside.some((row) => row.id === id)).length;
+          const stayed = (result.leftOpen ?? []).filter((id) => !known.some((row) => row.id === id)).length;
           if (stayed > 0) {
             if (offered) ctx.setUndo({ ...undo, stayed });
             else ctx.setError(stayedOpen(stayed));

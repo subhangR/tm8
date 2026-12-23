@@ -90,10 +90,9 @@ export function noteTarget(requests: readonly AttentionRequest[], rootNoun: stri
   ].filter(Boolean).join(' and ');
 }
 
-/** The session a request came from, as the block's jump line reads it. */
-export function sourceLine(request: AttentionRequest): { id: EntityId | null; text: string } {
+/** The session a request came from, as the block's jump line reads it. Null when none asked: a person did, or tm8. */
+export function sourceLine(request: AttentionRequest): { id: EntityId; text: string } | null {
   const id = request.sourceWorkSessionId ?? null;
-  if (!id) return { id: null, text: 'session unknown' };
-  if (request.sourceSessionLive === false) return { id, text: `session ${shortSessionId(id)} ended` };
-  return { id, text: `session ${shortSessionId(id)}` };
+  if (!id) return null;
+  return { id, text: `session ${shortSessionId(id)}${request.sourceSessionLive === false ? ' ended' : ''}` };
 }

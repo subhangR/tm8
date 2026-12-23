@@ -123,6 +123,27 @@ it('Resolve on a craft that also waits for an approval settles the rest: the app
   await waitFor(() => expect(left().getByText('Approve the prototype')).toBeTruthy());
 });
 
+it.each([
+  ['bridge.handover', 'The offer stays: it is accepted or declined on the bridge’s page.'],
+  ['bridge_memory_proposal', 'The proposed memory stays: it is accepted or dropped on the bridge’s page.'],
+])('what only the bridge\'s page can answer is not put away without an answer: %s', async (signal, stays) => {
+  const only = req({ id: 'only', entityId: 'bridge-1', origin: 'system', signal, reason: 'Accept it?' });
+  const { fake } = mount([only]);
+  const row = () => within(screen.getByTestId('attention-list-row'));
+  await screen.findByTestId('attention-list-row');
+  expect(row().queryByTestId('attention-resolve')).toBeNull();
+  /* Beside a question there is something to resolve, and it says what stays. */
+  fake.table.rows.push(req({ id: 'question', entityId: 'bridge-1', reason: 'Shall it answer at night?' }));
+  fake.upsert('bridge-1', badge(2));
+  fireEvent.click(await screen.findByTestId('attention-resolve'));
+  expect(row().getByTestId('attention-resolve-scope').textContent).toBe(`Resolves 1 pending request on this work item, including FYI and other assignees. ${stays}`);
+  await act(async () => { fireEvent.click(row().getByTestId('attention-resolve-confirm')); });
+  expect(fake.resolveAttention).toHaveBeenCalledWith('bridge-1', expect.objectContaining({ requests: [{ id: 'question', version: 1 }] }));
+  /* It was said before: no news after. */
+  expect(screen.getByTestId('attention-toast').textContent).toBe('Resolved.Undo');
+  expect(row().getByText('Accept it?')).toBeTruthy();
+});
+
 it('finds urgent actions after a FYI-only first page and counts the full pending inventory', async () => {
   const fyi = req({ entityId: 'fyi-only', level: 'fyi', reason: 'Build information' });
   const urgent = req({ entityId: 'urgent-later-page', level: 'urgent', reason: 'Restore deployment' });

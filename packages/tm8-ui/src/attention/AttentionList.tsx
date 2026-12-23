@@ -18,15 +18,15 @@
  *   as it stood when it was pressed, with a one-line optional note. Then the row
  *   leaves in place and the shell's toast offers Undo. What changes or comes in
  *   meanwhile stays open (`useRead`). There is no Decline and no Snooze (Q4, Q8),
- *   and no row cap. A row that only asks for an approval has no Resolve: it is
- *   answered in its craft.
+ *   and no row cap. A row that only asks what one place alone answers has no
+ *   Resolve (`answeredThere`): an approval in its craft, an offered bridge.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EntityId } from '@tm8/contract';
 import { useMobileSurface } from '../mobile';
 import { useAttention } from './attention-store';
 import type { AttentionFilter, AttentionQueueRow, AttentionScope } from './attention-selectors';
-import { formatAge, isActionable, isCraftApproval, openTargetOf, shortHandle, APPROVAL_STAYS } from './attention-selectors';
+import { answeredThere, askerOf, formatAge, isActionable, isCraftApproval, leftByResolve, openTargetOf, shortHandle } from './attention-selectors';
 import { noteTarget } from './attention-subtitles';
 import { AttentionChipView } from './AttentionChipView';
 import { useRead } from './use-read';
@@ -192,12 +192,11 @@ function AttentionListRow(props: {
     : primary.entityId !== row.rootId ? `via ${shortHandle(primary.entityId)}` : null;
   const actionable = row.requests.filter(isActionable).length;
   const fyi = row.requests.length - actionable;
-  const approvalOnly = row.requests.every(isCraftApproval);
-  const answers = noting ? read().filter((request) => !isCraftApproval(request)) : [];
-  const stays = row.requests.some(isCraftApproval);
+  const answers = noting ? read().filter((request) => !answeredThere(request)) : [];
+  const stays = leftByResolve(row.requests);
   const facts = [
     source,
-    primary.requestedBy.displayName,
+    askerOf(primary),
     formatAge(primary.createdAt, now),
     row.mine ? 'includes an assignment to you' : null,
   ].filter(Boolean).join(' · ');
@@ -237,7 +236,7 @@ function AttentionListRow(props: {
           <>
             <p className="att-list__order" data-testid="attention-resolve-scope">
               Resolves {stays ? null : 'all '}{answers.length} pending {answers.length === 1 ? 'request' : 'requests'} on this work item, including FYI and other assignees.
-              {stays ? ` ${APPROVAL_STAYS}` : null}
+              {stays ? ` ${stays}` : null}
             </p>
             <ul className="att-list__read" data-testid="attention-resolve-read">
               {answers.map((request) => <li key={request.id}>{request.reason}</li>)}
@@ -287,7 +286,7 @@ function AttentionListRow(props: {
           {row.seen ? null : (
             <button type="button" className="att-list__act" data-testid="attention-seen" onClick={props.onSeen}>Seen</button>
           )}
-          {approvalOnly ? null : (
+          {row.requests.every(answeredThere) ? null : (
             <button type="button" className="att-list__act" data-testid="attention-resolve" onClick={start}>
               Resolve
             </button>

@@ -298,10 +298,11 @@
   text-align: center;
 }
 
-/* From the list to the page with the same list. It stays in sight under a long one. */
+/* From the list to the page with the same list. It stays in sight under a long one, and nothing of that shows below it. */
 .att-list__more {
   position: sticky;
   bottom: 0;
+  box-shadow: 0 var(--pn-space-5) 0 var(--pn-card);
   display: block;
   box-sizing: border-box;
   width: 100%;

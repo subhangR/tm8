@@ -165,10 +165,11 @@ export function SessionWaitingBanner({ sessionId, tone = 'light' }: SessionWaiti
             onChange={(event) => setText(event.target.value)}
             data-testid="session-waiting-input"
           />
+          {/* Two keys, two buttons: one that became the other while it is pressed would send the form. */}
           {changed ? (
-            <button type="button" className="att-btn att-btn--primary" onClick={() => setRead(shown)}>I read it</button>
+            <button key="read" type="button" className="att-btn att-btn--primary" onClick={() => setRead(shown)}>I read it</button>
           ) : (
-            <button type="submit" className="att-btn att-btn--primary" disabled={busy || (mode === 'reply' && !text.trim())}>
+            <button key="send" type="submit" className="att-btn att-btn--primary" disabled={busy || (mode === 'reply' && !text.trim())}>
               {mode === 'reply' ? 'Send' : 'Resolve'}
             </button>
           )}

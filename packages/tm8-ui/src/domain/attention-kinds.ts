@@ -30,8 +30,8 @@ export interface Tm8Asks {
   next: string;
   /** The same on a phone, while a phone cannot do it. */
   phone?: string;
-  /** It is answered there and nowhere else: resolved here, it would be gone without an answer. */
-  only?: true;
+  /** It is answered there and nowhere else. Resolved, it would be gone without an answer: Resolve leaves it, and says this. */
+  only?: string;
   /** Its words name what it is about by id. */
   names?: true;
 }
@@ -43,7 +43,8 @@ const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
     phone: 'You merge it on a computer: a phone shows the pull request, without a button to merge.',
   },
   craft_approval: {
-    for: 'tm8', door: 'craft', open: 'Go to the approval', only: true,
+    for: 'tm8', door: 'craft', open: 'Go to the approval',
+    only: 'The request to approve stays: it is answered in the craft.',
     next: 'You approve it there, or ask for changes with a note.',
     phone: 'Answer it on a computer: Craft has no phone layout yet.',
   },
@@ -54,8 +55,14 @@ const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
   'loop.approval': { for: 'session', door: 'item', names: true, next: 'tm8 does not let a loop do this, also not after a yes. If you agree, do it yourself.' },
   'loop.owner_left': { for: 'tm8', door: 'item', next: 'Switch it on again there, and it runs in your name.' },
   space_link: { for: 'tm8', door: 'space-links', open: 'Open Space links', next: 'You sign in there again, or take the link away. Then this is gone by itself.' },
-  'bridge.handover': { for: 'requester', door: 'item', only: true, next: 'You accept or decline it there.' },
-  bridge_memory_proposal: { for: 'requester', door: 'item', only: true, next: 'You accept or drop it there.' },
+  'bridge.handover': {
+    for: 'requester', door: 'item', next: 'You accept or decline it there.',
+    only: 'The offer stays: it is accepted or declined on the bridge’s page.',
+  },
+  bridge_memory_proposal: {
+    for: 'requester', door: 'item', next: 'You accept or drop it there.',
+    only: 'The proposed memory stays: it is accepted or dropped on the bridge’s page.',
+  },
   'bridge.runtime_down': { for: 'tm8', door: 'item', next: 'Gone by itself once the connection is back.' },
   'bridge.connection_down': { for: 'tm8', door: 'item', next: 'Gone by itself once the connection is linked again.' },
   'bridge.turn_failed': { for: 'tm8', door: 'item', next: 'You can answer the group there.' },

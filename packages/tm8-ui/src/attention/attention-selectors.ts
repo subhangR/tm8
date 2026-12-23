@@ -300,6 +300,16 @@ export function screenOf(row: Pick<AttentionRequest, 'signal' | 'entityId'>): Na
   return door === 'space-links' ? { view: 'settings', section: 'space-links' } : null;
 }
 
+/**
+ * Who asks: a person, a teammate, or tm8, which puts its requests in the name of
+ * the one they concern. Null when it is the session alone, as for a loop.
+ */
+export function askerOf(row: Pick<AttentionRequest, 'signal' | 'sourceWorkSessionId' | 'requestedBy'>): string | null {
+  const whose = tm8Asks(row.signal)?.for;
+  if (whose === 'tm8') return 'tm8';
+  return whose === 'session' && row.sourceWorkSessionId ? null : row.requestedBy.displayName;
+}
+
 const ID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g;
 
 /** What tm8's own words name by id: what a loop wants to change. */
@@ -320,16 +330,27 @@ export function toAnswer(row: Pick<AttentionQueueRow, 'requests'>, viewerId: str
 }
 
 /**
- * tm8 asks for an approval of a product craft (473). It is answered in the
- * craft. Resolve looks like an answer and is none, so it leaves such a request
- * where it is: it is not offered for one alone, and beside others it says so.
- * Only this signal: tm8 also asks to approve a merge, and that is no craft's.
+ * tm8 asks for an approval of a product craft. The node leaves it open too,
+ * whoever resolves what is beside it (473). Only this signal: tm8 also asks to
+ * approve a merge, and that is no craft's.
  */
 export function isCraftApproval(row: Pick<AttentionRequest, 'signal'>): boolean {
   return row.signal === 'craft_approval';
 }
 
-export const APPROVAL_STAYS = 'The request to approve stays: it is answered in the craft.';
+/**
+ * What tm8 asks and one place alone answers: an approval in its craft, an
+ * offered bridge and a proposed memory on the bridge's page. Resolve looks like
+ * an answer and is none, so it leaves such a request where it is: it is not
+ * offered for one alone, and beside others it says so (`leftByResolve`).
+ */
+export function answeredThere(row: Pick<AttentionRequest, 'signal'>): boolean {
+  return leftByResolve([row]) !== '';
+}
+
+export function leftByResolve(rows: readonly Pick<AttentionRequest, 'signal'>[]): string {
+  return [...new Set(rows.flatMap((row) => tm8Asks(row.signal)?.only ?? []))].join(' ');
+}
 
 /** `#a41f`: the short handle chapter 4 uses for a session. */
 export function shortHandle(id: string): string {

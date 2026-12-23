@@ -234,7 +234,11 @@ describe('an answer', () => {
     fireEvent.keyDown(it.getByRole('textbox'), { key: 'Enter', ctrlKey: true });
     expect(fake.resolveAttention).not.toHaveBeenCalled();
     readIt();
+    const pressed = it.getByRole('button', { name: 'I read it' });
     await press(it, 'I read it');
+    // A browser sends the form when the button that was pressed has become the one that sends: it has to be another.
+    expect(pressed.isConnected).toBe(false);
+    expect(fake.resolveAttention).not.toHaveBeenCalled();
     expect((it.getByRole('textbox') as HTMLTextAreaElement).value).toBe('yes');
     write('Drop the table?', 'no');
     await press(it, 'Send the answer');

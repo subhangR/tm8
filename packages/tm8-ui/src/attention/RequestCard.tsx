@@ -15,7 +15,7 @@ import { tm8Asks } from '../domain/attention-kinds';
 import { Timestamp } from '../kit';
 import { useMobileSurface } from '../mobile';
 import type { NavView } from '../routes';
-import { isActionable, levelOf, namedIn, readsTheSame, screenOf, shortHandle } from './attention-selectors';
+import { askerOf, isActionable, levelOf, namedIn, readsTheSame, screenOf, shortHandle } from './attention-selectors';
 import { useAttention } from './attention-store';
 import { noteGoesTo } from './attention-subtitles';
 import { useRead } from './use-read';
@@ -112,7 +112,7 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
   const session = request.sourceWorkSessionId ? nameOf(request.sourceWorkSessionId) : null;
   const sessionLabel = session?.label ?? 'Session';
   const sessionWord = sessionLabel.toLowerCase();
-  const by = asks?.for === 'tm8' ? 'tm8' : asks?.for === 'session' && session ? null : request.requestedBy.displayName;
+  const by = askerOf(request);
   const about = namedIn(request).map(nameOf).filter((named) => named.label !== null);
 
   const member = !request.assigneeId ? 'anyone here' : request.assigneeId === api.viewerId ? 'you' : doors.memberName(request.assigneeId) ?? 'another member';
@@ -126,8 +126,10 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
 
   const screen = screenOf(request);
   const pinned = nameOf(request.entityId);
+  /* Each has a key. Without one React turns the button that is pressed into the one that takes its place, and when that
+     sends the form, the browser sends it with the same press: "I read it" would send the old answer. */
   const button = (label: string, press: () => void, look?: 'primary' | 'quiet') => (
-    <button type="button" className={look ? `ny-btn ny-btn--${look}` : 'ny-btn'} disabled={busy} onClick={press}>{label}</button>
+    <button key={label} type="button" className={look ? `ny-btn ny-btn--${look}` : 'ny-btn'} disabled={busy} onClick={press}>{label}</button>
   );
   const resolve = button('Resolve without a note', () => void settle(), 'quiet');
 
@@ -191,7 +193,7 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
           {changed ? button('I read it', readAgain, 'primary')
             : writing ? (
               <>
-                <button type="submit" className="ny-btn ny-btn--primary" disabled={busy}>{question ? 'Send the answer' : 'Send the note'}</button>
+                <button key="send" type="submit" className="ny-btn ny-btn--primary" disabled={busy}>{question ? 'Send the answer' : 'Send the note'}</button>
                 {question ? resolve : button('Cancel', cancel, 'quiet')}
               </>
             ) : (
