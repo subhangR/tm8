@@ -117,7 +117,9 @@ describe('check 1: the approvals', () => {
     const { refused, unused, yours } = checkRun(facts({ plan }));
     expect([refused, unused, yours]).toEqual([null, ['“Orders API” also says: budget “Small”, estimate “3 days”.'], []]);
     expect(now({ source: { product: product({ given: 1 }) } }).detail).toBe('Approve the full design. Only a person can approve.');
-    expect(checkRun(facts({ plan: null })).unused).toEqual([]);
+    /* Another confirmation is not this one. And of a page that is not written there is nothing to say. */
+    expect(now({ confirmed: ['t-api#0'] }).state).toBe('you');
+    for (const change of [{ plan: null }, { plan, source: { product: product({ empty: ['plan'] }) } }]) expect(checkRun(facts(change)).unused).toEqual([]);
   });
 
   it('row 5: changes were asked, and nothing moved since', () => {
@@ -159,6 +161,8 @@ describe('check 2: owners, tests and reviews', () => {
   it('row 9: no step, or an unknown one', () => {
     fails(reworded(shop(), 't-api', { step: undefined }), '“Orders API” is in none of the ten steps.', ['t-api']);
     fails(reworded(shop(), 't-api', { step: undefined, phase: 'Discover' }), '“Orders API” is in none of the ten steps.', ['t-api']);
+    /* Nobody can say then whether it may judge. */
+    fails(reworded(shop(), 't-api-test', { step: 'Check' }), '“Orders API” has no test. “Test Orders API” is in none of the ten steps.', ['t-api', 't-api-test']);
   });
 
   it('row 10: no owner, or two', () => {
@@ -178,6 +182,8 @@ describe('check 2: owners, tests and reviews', () => {
     fails(by({ id: 'tm-new' }), '“tm-new” is only proposed. Point it at a teammate of this Space.', ['t-api', 't-store']);
     fails(by({ key: 'tm-new', id: ADA }), '“tm-new” is only proposed. Point it at a teammate of this Space.', ['t-api', 't-store']);
     fails({ ...ownedBy(shop(), 't-api', BO), nodes: [...shop().nodes, { key: BO, id: 'tm-new' }] }, `“${BO}” is only proposed. Point it at a teammate of this Space.`, ['t-api']);
+    /* A task is nobody. It has its own owner all the same. */
+    fails(ownedBy(shop(), 't-api', 't-store'), '“Order store” is only proposed. Point it at a teammate of this Space.', ['t-api']);
   });
 
   it('row 11, two ids: the plan shows one teammate, and a run would start another', () => {
@@ -386,6 +392,7 @@ describe('check 4: what done means', () => {
     expect(wrong(['pnpm', 'test', 'orders'])).toEqual({ state: 'fail', detail: 'The command of “Orders come back” is a list. Write it as one text: “pnpm test orders”.', keys: ['t-api'] });
     for (const run of [[], [{}], { cmd: 'pnpm test' }, true]) expect(wrong(run).detail).toBe('The command of “Orders come back” is no text. Write it as one, like “pnpm test”.');
     expect(check('proof', { plan: lines(shop(), { run: ['pnpm', 'test'] }) }).detail).toBe('The command of a “done means” line of “Orders API” is a list. Write it as one text: “pnpm test”.');
+    expect(checkRun(facts({ plan: lines(shop(), { says: COMES_BACK, run: ['pnpm', 'test'] }, { says: COMES_BACK, run: '' }) })).yours).toEqual([]);
     /* Not given is not wrong: then the person checks it. */
     for (const run of [undefined, null]) expect(wrong(run).state).toBe('you');
   });
