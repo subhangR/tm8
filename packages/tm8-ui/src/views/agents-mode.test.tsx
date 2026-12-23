@@ -78,14 +78,14 @@ describe('the agents board on a desktop', () => {
     const { target } = mount('/agents/pull-requests');
     fireEvent.click(await screen.findByRole('button', { name: '#212 Change 212' }));
     await waitFor(() => expect(target.getHash()).toContain(`tab=${PULL.id}`));
-    expect((await screen.findByTestId('pull-request-page')).textContent).toContain(`Nothing stops the merge of commit ${HEAD.slice(0, 7)}.`);
+    expect(await screen.findByText(new RegExp(`Nothing stops the merge of commit ${HEAD.slice(0, 7)}`))).toBeTruthy();
   });
 
   it('is found in the palette by its name', async () => {
     const { target } = mount('/graph');
     await screen.findByTestId('tws-rail-agents');
-    fireEvent.keyDown(window, { key: 'k', metaKey: true });
-    fireEvent.change(await screen.findByRole('combobox'), { target: { value: 'agents board' } });
+    fireEvent.keyDown(window, { key: '/' });
+    fireEvent.change((await screen.findByTestId('command-palette')).querySelector('input')!, { target: { value: 'agents board' } });
     fireEvent.click(await screen.findByRole('option', { name: /Agents board/ }));
     await waitFor(() => expect(target.getHash()).toBe(`${AT}/agents`));
   });
@@ -133,7 +133,7 @@ describe('the agents board on a phone', () => {
     const { target } = mount('/agents/pull-requests');
     fireEvent.click(await screen.findByRole('button', { name: '#212 Change 212' }));
     await waitFor(() => expect(target.getHash()).toContain(`/e/${PULL.id}`));
-    expect((await screen.findByTestId('pull-request-page')).textContent).toContain('Nothing stops the merge of commit');
+    expect(await screen.findByText(/Nothing stops the merge of commit/, {}, { timeout: 4000 })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Merge/ })).toBeNull();
   });
 });

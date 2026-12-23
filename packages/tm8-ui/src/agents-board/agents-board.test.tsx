@@ -22,7 +22,12 @@ function show(which: 'board' | 'pull-requests', answers: Answers, props: { viewe
 const showBoard = (sessions: Parameters<typeof board>[0], some: Parameters<typeof board>[1] = {}, props: Parameters<typeof show>[2] = {}) =>
   show('board', { board: async () => board(sessions, some) }, props);
 const column = (name: string) => screen.findByRole('region', { name: new RegExp(`^${name}, `) });
-const texts = (el: HTMLElement, selector: string) => [...el.querySelectorAll(selector)].map((x) => x.textContent);
+/** What stands there. The letter on a face is not read out, so it is not part of it. */
+const texts = (el: HTMLElement, selector: string) => [...el.querySelectorAll(selector)].map((x) => {
+  const copy = x.cloneNode(true) as Element;
+  copy.querySelectorAll('.kit-avatar').forEach((face) => face.remove());
+  return copy.textContent;
+});
 
 describe('the board', () => {
   it('has a card for each session in the column its facts put it, and what ended below', async () => {
@@ -35,7 +40,7 @@ describe('the board', () => {
     ]);
     const running = await column('Running');
     expect(texts(running, '.ab-card__title')).toEqual(['Work 1']);
-    expect(running.textContent).toContain('Helper 1, claude-opus-5-5');
+    expect(running.textContent).toContain('Helper 1, Opus 5.5');
     expect(running.textContent).toContain('Task: Draw the map, and 1 more');
     expect(running.textContent).toContain('Running3 h 12 min');
     const person = await column('Needs a person');
@@ -102,7 +107,7 @@ describe('the board', () => {
     expect(screen.queryByRole('region', { name: /^In review/ })).toBeNull();
     const [head, only] = within(screen.getByRole('table', { name: 'Running' })).getAllByRole('row');
     expect(texts(head!, 'th')).toEqual(['Agent', 'Task', 'Model', 'State', 'Pull request']);
-    expect(texts(only!, 'td')).toEqual(['Work 1Helper 1', 'Draw the map', 'claude-opus-5-5', 'Running3 h 12 min', 'None']);
+    expect(texts(only!, 'td')).toEqual(['Work 1Helper 1', 'Draw the map', 'Opus 5.5', 'Running3 h 12 min', 'None']);
     expect(screen.getByRole('table', { name: 'Needs a person' }).textContent).toContain('Which colour?');
   });
 

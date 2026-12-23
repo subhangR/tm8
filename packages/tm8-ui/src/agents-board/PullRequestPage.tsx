@@ -21,14 +21,18 @@ export interface PullRequestPageProps {
   onOpenEntity?: ((id: string) => void) | undefined;
   /** Opens the merge confirmation of the panel around it. Absent: this surface has none. */
   onMerge?: (() => void) | undefined;
+  /** What is around it shows no title: a phone. */
+  titled?: boolean;
 }
 
-export function PullRequestPage({ id, port, onOpenEntity, onMerge }: PullRequestPageProps) {
+export function PullRequestPage({ id, port, onOpenEntity, onMerge, titled }: PullRequestPageProps) {
   const read = useMemo(() => pullRequestRead(port), [port]);
   const live = useWork(read, id, port.onMoved);
+  const pr = live.data?.pullRequest;
   return (
     <div className="ab-pr" data-testid="pull-request-page">
       {waitingFor(live)}
+      {titled && pr ? <h2 className="ab-pr__title"><span className="ab-num">#{pr.number}</span> {pr.title ?? 'Without a title'}</h2> : null}
       {live.data ? <><Stale live={live} at={live.data.readAt} /><Read page={live.data} onOpenEntity={onOpenEntity} onMerge={onMerge} /></> : null}
     </div>
   );

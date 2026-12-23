@@ -140,6 +140,7 @@
 
 /* ---- the page of one ---- */
 .ab-pr h3 { display: flex; align-items: baseline; margin-bottom: var(--pn-space-2); padding-bottom: var(--pn-space-2); border-bottom: 1px solid var(--pn-line-2); font-size: var(--pn-fs-sm); font-weight: 600; }
+.ab-pr__title { margin: 0 0 var(--pn-space-3); font-size: var(--pn-fs-h2); font-weight: 600; line-height: var(--pn-lh-tight); letter-spacing: var(--pn-track-tight); overflow-wrap: anywhere; }
 .ab-pr__head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pn-space-2); margin-bottom: var(--pn-space-6); }
 .ab-pr__state { font-size: var(--pn-fs-title); }
 .ab-pr__why { max-width: 84ch; font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); color: var(--pn-ink-2); }
@@ -180,7 +181,7 @@
 /* ---- a phone: it fills the frame and scrolls in itself, as every phone page does ---- */
 .cv2-root[data-shell='mobile'] .ab-page { height: 100%; overscroll-behavior: contain; }
 .cv2-root[data-shell='mobile'] .ab-page__in { padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-8); }
-.cv2-root[data-shell='mobile'] .ab-pr { padding: var(--pn-space-4); }
+.cv2-root[data-shell='mobile'] .ab-pr { padding: 0; }
 .cv2-root[data-shell='mobile'] .ab-switch, .cv2-root[data-shell='mobile'] .ab-switch button { min-height: var(--mobile-touch-min); }
 .cv2-root[data-shell='mobile'] .ab-select { min-height: var(--mobile-touch-min); font-size: var(--pn-fs-title); }
 .cv2-root[data-shell='mobile'] .ab-page .ab-door, .cv2-root[data-shell='mobile'] .ab-pr .ab-door, .cv2-root[data-shell='mobile'] .ab-ask-why { min-height: var(--mobile-touch-min); display: inline-flex; align-items: center; flex-wrap: wrap; }

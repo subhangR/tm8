@@ -506,6 +506,9 @@ const TELEMETRY_NET_NEW_OPERATIONS = [
   'telemetry.alerts.list',
 ] as const;
 
+/** The agents board and the pull request pages (477, 478): three reads. Net-new. */
+const WORK_BOARD_NET_NEW_OPERATIONS = ['execution.board.get', 'tracking.pr.list', 'tracking.pr.get'] as const;
+
 /**
  * W11 (234, decision 29): space-scoped projects and gate folders. Net-new;
  * projects.link stays, so nothing is replaced. MEASURED.
@@ -592,6 +595,7 @@ const EXPECTED_TRANCHE_V3_FACADE_OPERATIONS: readonly string[] = [
   ...GITHUB_NET_NEW_OPERATIONS,
   ...MCP_REGISTRY_NET_NEW_OPERATIONS,
   ...TELEMETRY_NET_NEW_OPERATIONS,
+  ...WORK_BOARD_NET_NEW_OPERATIONS,
   ...JEV_NET_NEW_OPERATIONS,
   ...FORMS_NET_NEW_OPERATIONS,
   ...W11_NET_NEW_OPERATIONS,
