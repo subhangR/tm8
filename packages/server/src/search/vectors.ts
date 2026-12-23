@@ -13,7 +13,7 @@
  * vector yet, newest first, and a search embeds its query if the host can do
  * so inside the request's time budget.
  */
-import { accessSync, constants, existsSync } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, openSync, readSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import type { Db, DbClaims } from '../db/types.js';
 import type { EmbedStage } from '../scheduler/jobs/search-indexer.js';
@@ -361,9 +361,38 @@ export function findEmbedProgram(
   if (repoRoot) {
     const local = join(repoRoot, 'services', 'embed');
     const candidate = join(local, 'bin', EMBED_PROGRAM);
-    if (executable(candidate) && existsSync(join(local, 'node_modules', '@huggingface', 'transformers'))) return candidate;
+    if (executable(candidate) && existsSync(join(local, 'node_modules', 'onnxruntime-node'))) return candidate;
   }
   return null;
+}
+
+/**
+ * How to start the program. The bundled program is a Node script
+ * (`#!/usr/bin/env node`); a service's PATH often has no `node` on it, so such
+ * a script is run with the Node this server itself runs on. Anything else is
+ * run as it is.
+ */
+export function embedCommand(
+  program: string,
+  runtime: { execPath: string; isNode: boolean } = { execPath: process.execPath, isNode: process.versions['bun'] === undefined },
+): { command: string; args: string[] } {
+  if (runtime.isNode) {
+    try {
+      const fd = openSync(program, 'r');
+      try {
+        const head = Buffer.alloc(64);
+        const read = readSync(fd, head, 0, head.length, 0);
+        if (/^#!\s*\/usr\/bin\/env\s+node\s*$/m.test(head.subarray(0, read).toString('latin1').split('\n')[0] ?? '')) {
+          return { command: runtime.execPath, args: [program] };
+        }
+      } finally {
+        closeSync(fd);
+      }
+    } catch {
+      // Unreadable: start it directly and let the start report why it failed.
+    }
+  }
+  return { command: program, args: [] };
 }
 
 /** The arguments the server starts the model host with. */

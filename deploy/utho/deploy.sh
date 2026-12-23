@@ -519,6 +519,31 @@ lay_out() { # <commit>: its files and its build, in the place tm8 starts from
     || rdie "build failed"
   rok "server + CLI built"
 
+  # Search's local model program (services/embed): a standalone npm package the
+  # bun install above does not fill. OPTIONAL — without it, or without its
+  # models, search answers with keywords alone, so nothing here stops a deploy.
+  # --ignore-scripts: ONNX Runtime's install script only fetches GPU libraries.
+  if [[ -f "$DIR/services/embed/package-lock.json" ]] && ! grep -q '^TM8_EMBED_BIN=' "$ENVFILE"; then
+    if runuser -u tm8 -- bash -lc "cd '$DIR/services/embed' && umask 022 && npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null"; then
+      rok "search model program dependencies installed"
+      SEARCH_MODELS="$(sed -n 's/^TM8_SEARCH_MODELS_DIR=//p' "$ENVFILE" | tail -1)"
+      if [[ -z "$SEARCH_MODELS" ]]; then
+        SEARCH_DATA="$(sed -n 's/^TM8_DATA_DIR=//p' "$ENVFILE" | tail -1)"
+        [[ -n "$SEARCH_DATA" ]] && SEARCH_MODELS="$SEARCH_DATA/models"
+      fi
+      if [[ -z "$SEARCH_MODELS" ]]; then
+        say "! no TM8_DATA_DIR in $ENVFILE — search models not fetched; search answers with keywords alone"
+      elif runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && node services/embed/bin/tm8-embed pull --models '$SEARCH_MODELS' >/dev/null 2>&1"; then
+        rok "search models present and verified ($SEARCH_MODELS)"
+      else
+        say "! search models were not downloaded — search answers with keywords alone until, as tm8:"
+        say "  node $DIR/services/embed/bin/tm8-embed pull --models $SEARCH_MODELS"
+      fi
+    else
+      say "! npm ci failed in services/embed — search will answer with keywords alone"
+    fi
+  fi
+
   if [[ "$BUILD_UI" == 1 ]]; then
     # Prod only. `bun run build` above is tsc -b and does NOT touch the UI; prod
     # serves packages/tm8-ui/dist, so skipping this ships a stale UI, silently.

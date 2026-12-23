@@ -1,0 +1,40 @@
+{
+  "schema": "tm8.embed.models.v1",
+  "comment": "The models tm8-embed knows how to fetch and run. sha256 null means not pinned in this file yet: the first pull records the checksum beside the files and every later load is verified against that record. Add a model of your own in <models dir>/models.json, same shape.",
+  "defaults": { "embed": "bge-small-en-v1.5", "rerank": "ms-marco-MiniLM-L-6-v2" },
+  "models": {
+    "bge-small-en-v1.5": {
+      "kind": "embed",
+      "licence": "MIT",
+      "repo": "Xenova/bge-small-en-v1.5",
+      "revision": "main",
+      "files": {
+        "onnx/model_quantized.onnx": { "sha256": null },
+        "tokenizer.json": { "sha256": null },
+        "tokenizer_config.json": { "sha256": null }
+      },
+      "onnx": "onnx/model_quantized.onnx",
+      "dims": 384,
+      "pooling": "cls",
+      "normalize": true,
+      "maxTokens": 512,
+      "queryPrefix": "Represent this sentence for searching relevant passages: ",
+      "passagePrefix": "",
+      "minSimilarity": 0.5,
+      "maxChars": 2000
+    },
+    "ms-marco-MiniLM-L-6-v2": {
+      "kind": "rerank",
+      "licence": "Apache-2.0",
+      "repo": "Xenova/ms-marco-MiniLM-L-6-v2",
+      "revision": "main",
+      "files": {
+        "onnx/model_quantized.onnx": { "sha256": null },
+        "tokenizer.json": { "sha256": null },
+        "tokenizer_config.json": { "sha256": null }
+      },
+      "onnx": "onnx/model_quantized.onnx",
+      "maxTokens": 512
+    }
+  }
+}

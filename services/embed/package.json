@@ -1,0 +1,23 @@
+{
+  "name": "@tm8/embed",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The local model host for tm8 search: one embedding model and one reranker, on CPU, over stdin and stdout.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "bin": {
+    "tm8-embed": "bin/tm8-embed"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "pull": "node bin/tm8-embed pull",
+    "check": "node bin/tm8-embed check"
+  },
+  "dependencies": {
+    "@huggingface/tokenizers": "0.3.0",
+    "onnxruntime-node": "1.30.0"
+  }
+}
