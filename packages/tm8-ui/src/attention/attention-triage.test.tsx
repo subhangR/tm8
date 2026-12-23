@@ -128,13 +128,13 @@ it.each([
   ['bridge_memory_proposal', 'The proposed memory stays: it is accepted or dropped on the bridge’s page.'],
 ])('what only the bridge\'s page can answer is not put away without an answer: %s', async (signal, stays) => {
   const only = req({ id: 'only', entityId: 'bridge-1', origin: 'system', signal, reason: 'Accept it?' });
-  const { fake } = mount([only]);
+  const alone = mount([only]);
   const row = () => within(screen.getByTestId('attention-list-row'));
   await screen.findByTestId('attention-list-row');
   expect(row().queryByTestId('attention-resolve')).toBeNull();
+  alone.view.unmount();
   /* Beside a question there is something to resolve, and it says what stays. */
-  fake.table.rows.push(req({ id: 'question', entityId: 'bridge-1', reason: 'Shall it answer at night?' }));
-  fake.upsert('bridge-1', badge(2));
+  const { fake } = mount([{ ...only }, req({ id: 'question', entityId: 'bridge-1', reason: 'Shall it answer at night?' })]);
   fireEvent.click(await screen.findByTestId('attention-resolve'));
   expect(row().getByTestId('attention-resolve-scope').textContent).toBe(`Resolves 1 pending request on this work item, including FYI and other assignees. ${stays}`);
   await act(async () => { fireEvent.click(row().getByTestId('attention-resolve-confirm')); });
