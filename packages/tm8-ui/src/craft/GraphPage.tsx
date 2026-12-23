@@ -43,8 +43,8 @@ export interface GraphPageProps {
   graphId: EntityId;
   /** The strip's TOP section; the view switcher and the findings chip render here. */
   controlsSlot: HTMLElement | null;
-  /** "Ask about this": seed the craft's composer. */
-  onAsk(text: string): void;
+  /** "Ask about this": seed the craft's composer. Absent where there is none. */
+  onAsk?: ((text: string) => void) | undefined;
   onOpenEntity(id: EntityId): void;
   /** Publishes the transcript note for calls that wrote THIS graph (null on unmount). */
   onToolNote?: ((note: ToolNote | null) => void) | undefined;
@@ -184,7 +184,7 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
 
   const askAbout = useCallback(
     (key: string) => {
-      if (view) onAsk(blueprintNodeRef(graphId, key, titleOf(view, key)));
+      if (view) onAsk?.(blueprintNodeRef(graphId, key, titleOf(view, key)));
     },
     [view, graphId, onAsk],
   );
@@ -328,7 +328,7 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
               selectedKey={selectedNode}
               onSelect={setNodeKey}
               onOpenEntity={(id) => onOpenEntity(id as EntityId)}
-              onAsk={askAbout}
+              onAsk={onAsk ? askAbout : undefined}
               onClose={() => setNodeKey(null)}
             />
           </aside>

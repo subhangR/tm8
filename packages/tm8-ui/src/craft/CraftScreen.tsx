@@ -49,6 +49,7 @@ import { CraftSidePanel } from './CraftSidePanel';
 import { GraphPage, type ToolNote } from './GraphPage';
 import { CraftOverview } from './CraftOverview';
 import { CraftNameField } from './CraftNameField';
+import { CraftNotReady } from './CraftNotReady';
 import { CraftTabStrip } from './CraftTabStrip';
 import { CraftPageTabs } from './CraftPageTabs';
 import { craftWorkspacesPortOf, useCraftWorkspace } from './useCraftWorkspace';
@@ -288,18 +289,8 @@ export function CraftScreen(props: CraftScreenProps) {
   const onNewPage = useNewPage(handle, seedPrompt, (id) => selectPage(id));
 
   const body: ReactNode =
-    handle.state === 'loading' ? (
-      <p className="crf-empty" role="status">Loading the craft…</p>
-    ) : handle.state === 'deleted' ? (
-      <div className="crf-empty" data-testid="dsn-deleted">
-        <p>This craft was deleted.</p>
-        <button type="button" className="dsn-btn" onClick={() => onNavigate({})}>Back to Crafts</button>
-      </div>
-    ) : handle.state === 'error' ? (
-      <div className="crf-empty" data-testid="dsn-error">
-        <p>This craft could not be read.</p>
-        <button type="button" className="dsn-btn" onClick={handle.retry}>Retry</button>
-      </div>
+    handle.state !== 'ready' ? (
+      <CraftNotReady state={handle.state} onRetry={handle.retry} onHome={() => onNavigate({})} />
     ) : activePage ? (
       <PageBody
         key={activePage.id}

@@ -15,6 +15,7 @@ import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/re
 import type { EntityId, EntitySummary, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { routeViewOf } from '../domain';
+import { MobileSurfaceProvider } from '../mobile';
 import { build, defaultRoute } from '../routes/codec';
 import { CARD_PAGE_MARKS, CraftsHome } from './CraftsHome';
 import { craftsSourceFromSeam, fixtureCraftsSource, type CraftsSource } from './crafts-source';
@@ -215,6 +216,35 @@ describe('the Crafts home grid', () => {
     fireEvent.click(view.getByTestId('dsh-new-name-submit'));
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith('kind craft is not known'));
     expect(onOpen).not.toHaveBeenCalled();
+  });
+});
+
+describe('the home on a phone', () => {
+  const onPhone = (source: CraftsSource) =>
+    render(<MobileSurfaceProvider sheetHost={null}><CraftsHome source={source} onOpenCraft={() => {}} now={NOW} /></MobileSurfaceProvider>);
+
+  it('puts what waits first and keeps the order otherwise, and offers no making and no renaming', async () => {
+    const waits = { pages: (['brief', 'prototype'] as const).map((role) => ({ role, entityId: role, version: 1 })), approvals: [] };
+    const view = onPhone(fixtureCraftsSource([
+      { id: id(1), title: 'Newest', pages: [{ kind: 'graph' }] },
+      { id: id(2), title: 'Asks first', pages: [{ kind: 'doc' }], product: waits },
+      { id: id(3), title: 'Older', pages: [], product: { pages: [], approvals: [] } },
+      { id: id(4), title: 'Asks too', pages: [{ kind: 'doc' }], product: waits },
+    ]));
+    const names = () => view.getAllByTestId('dsh-card').map((card) => card.querySelector('.dsh-card__name')!.textContent);
+    await waitFor(() => expect(names()).toEqual(['Asks first', 'Asks too', 'Newest', 'Older']));
+    expect(view.queryByTestId('dsh-new')).toBeNull();
+    expect(view.queryByTestId('dsh-card-more')).toBeNull();
+    /* The shell's header names the screen. */
+    expect(view.queryByRole('heading', { level: 1 })).toBeNull();
+    fireEvent.change(view.getByTestId('dsh-find'), { target: { value: 'er' } });
+    expect(names()).toEqual(['Older']);
+  });
+
+  it('with no craft says where one is made, and offers no button for it', async () => {
+    const view = onPhone(fixtureCraftsSource());
+    await waitFor(() => expect(view.getByTestId('dsh-empty').textContent).toContain('You make one on a computer.'));
+    expect(view.queryByRole('button')).toBeNull();
   });
 });
 

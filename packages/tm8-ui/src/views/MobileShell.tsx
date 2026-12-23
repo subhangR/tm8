@@ -74,6 +74,18 @@ import type { NavView } from '../routes';
 import { MobileThreadsSheet } from '../mobile/MobileThreadsSheet';
 import type { GateData } from './useGateData';
 
+/**
+ * A screen built by `GateApp`, as Settings is, at a place that only the address knows: a page of Observe, or a craft and
+ * its pages. No `activeTarget` says which, so the title, the address to copy and the way up travel with it. `up` is null
+ * where nothing is above it.
+ */
+export interface PlacedScreen {
+  route: NavView;
+  title: string;
+  screen: ReactNode;
+  up: { label: string; run: () => void } | null;
+}
+
 export interface MobileShellProps {
   data: GateData & { pull?: (id: string) => void };
   spaceId: SpaceId;
@@ -108,11 +120,8 @@ export interface MobileShellProps {
    */
   settingsScreen?: ((openAccount: (() => void) | undefined) => ReactNode) | null;
 
-  /**
-   * A page of Observe, or its list of pages, built by `GateApp` as Settings is. Route-only, so no `activeTarget` names
-   * it: the title, the address to copy and the way up travel with the screen. `up` is null on the list itself.
-   */
-  observe?: { route: NavView; title: string; screen: ReactNode; up: (() => void) | null } | null;
+  /** Observe or Craft, when the address names a place of theirs. */
+  placed?: PlacedScreen | null;
   /** The drawer's door to Observe. */
   onOpenObserve?: () => void;
 
@@ -473,9 +482,7 @@ export function MobileShell(props: MobileShellProps) {
         ? { label: 'Back to Chat', run: () => props.onReplace?.({ type: 'view', ref: 'dashboard' }) }
         : upList && props.onReplace
           ? { label: `Up to ${getKind(upList.ref).labelPlural}`, run: () => props.onReplace?.(upList) }
-          : props.observe?.up
-            ? { label: 'Up to Observe', run: props.observe.up }
-            : null;
+          : (props.placed?.up ?? null);
   const showUp = chevron !== null || Boolean(screenStack.selected) || Boolean(upTarget && props.onStepUp);
   const goBack = chevron?.run ?? null;
   /*
@@ -497,7 +504,7 @@ export function MobileShell(props: MobileShellProps) {
     activeTarget?.type === 'kind' && screenStack.selected && getKind(activeTarget.ref).panel.archetype === 'reader'
       ? nameOfEntity({ ref: screenStack.selected, kind: activeTarget.ref })
       : null;
-  const title = props.observe?.title ?? openReader ?? titleOf(activeTarget, nameOfEntity);
+  const title = props.placed?.title ?? openReader ?? titleOf(activeTarget, nameOfEntity);
   const [accountOpen, setAccountOpen] = useState(false);
   const [attentionOpen, setAttentionOpen] = useState(false);
 
@@ -902,7 +909,7 @@ export function MobileShell(props: MobileShellProps) {
                     spaceId={spaceId}
                     target={activeTarget ?? { type: 'view', ref: 'workspace' }}
                     openEntity={props.openEntity}
-                    {...(props.observe ? { routeView: props.observe.route } : {})}
+                    {...(props.placed ? { routeView: props.placed.route } : {})}
                   />
                 )
               }
@@ -924,7 +931,7 @@ export function MobileShell(props: MobileShellProps) {
                 if (!onChatScreen) navigateTo({ type: 'view', ref: 'dashboard' });
               }}
               onOpenChats={() => setChatsOpen(true)}
-              observing={Boolean(props.observe)}
+              observing={props.placed?.route.view === 'observe'}
               {...(props.onOpenObserve ? { onOpenObserve: () => { resetScreenStacks(); props.onOpenObserve?.(); } } : {})}
               needsYouCount={needsYouCount}
               onOpenAttention={() => setAttentionOpen(true)}
@@ -965,11 +972,19 @@ export function MobileShell(props: MobileShellProps) {
           {attentionOpen ? (
             <AttentionSheet
               onDismiss={() => setAttentionOpen(false)}
-              onOpenEntity={(id, kind) => {
-                setAttentionOpen(false);
-                const resolved = kind ?? data.detailOf(id)?.kind ?? null;
-                if (resolved) openEntityOnPhone(navigateTo, id, resolved);
-              }}
+              /* A row knows the kind of its own entity only: where a request leads elsewhere it is read, once. The
+                 sheet goes after the push, which takes its place in history. */
+              onOpenEntity={(id, kind) =>
+                withEntityKind(
+                  id,
+                  (ref) => kind ?? data.detailOf(ref)?.kind,
+                  (ref) => readFleetEntity(ref, (r) => data.seam.entity(r)),
+                  (ref, known) => {
+                    openEntityOnPhone(navigateTo, ref, known);
+                    setAttentionOpen(false);
+                  },
+                )
+              }
             />
           ) : null}
           {/* THE CONVERSATION LIST. A sibling of the screen for the drawer's
@@ -1159,7 +1174,7 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
         />
       </div>
     );
-  if (props.observe) return props.observe.screen;
+  if (props.placed) return props.placed.screen;
   if (!activeTarget) {
     return (
       <div className="mobile-empty" data-testid="mobile-unrouted">

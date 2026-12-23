@@ -321,5 +321,12 @@
 .dsh-card-menu__item:hover,
 .dsh-card-menu__item:focus-visible { background: var(--pn-surface); outline: none; }
 
+/* On a phone: one column at the phone lists' gutter, and a search field a thumb can hit. Under 16px iOS zooms into it. */
+.dsh-root[data-phone] .dsh-header { padding: var(--pn-space-3) var(--pn-space-4); }
+.dsh-root[data-phone] .dsh-header:empty { display: none; }
+.dsh-root[data-phone] .dsh-find { flex: 1; width: auto; min-width: 0; height: var(--mobile-touch-min, 44px); font-size: 16px; }
+.dsh-root[data-phone] .dsh-grid { padding: 0 var(--pn-space-4) var(--pn-space-8); }
+.dsh-root[data-phone] .dsh-note { margin: var(--pn-space-2) var(--pn-space-4); }
+
 /* The field keeps the card's height: same line box as the name it replaces. */
 .dsh-card__rename { flex: 1; height: 22px; margin: -2px -7px; padding: 0 6px; font-size: var(--pn-fs-sm); font-weight: 600; }

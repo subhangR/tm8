@@ -1,0 +1,32 @@
+/* ONE CRAFT ON A PHONE (PhoneCraft.tsx): its overview, or one of its pages, fills the frame. The parts bring their own
+   styles; only what a phone changes about them is here. */
+.phc {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.phc > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.phc .dsn-btn {
+  min-height: var(--mobile-touch-min, 44px);
+}
+/* Under 16px iOS zooms into the field that gets the keyboard. */
+.phc .cpo-ask__note textarea {
+  font-size: 16px;
+}
+
+/* A graph's controls stand in a row over it: there is no strip beside it. */
+.phc > .phc__controls {
+  flex: none;
+}
+.phc__controls:not(:empty) {
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border-bottom: 1px solid var(--pn-line);
+}
+.phc__controls .dsn-graph-controls {
+  flex-direction: row;
+}

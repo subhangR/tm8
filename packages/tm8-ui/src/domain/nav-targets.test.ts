@@ -136,6 +136,12 @@ describe('nav-targets — round trips', () => {
     expect(landing?.openEntity).toBe(ENTITY);
   });
 
+  it('opens a craft at its own address, on the screen that is its home', () => {
+    const route = routeViewOf({ type: 'view', ref: 'craft' }, ENTITY);
+    expect(route).toEqual({ view: 'craft', craftId: ENTITY });
+    expect(landingOfRoute(route as NavView)).toEqual({ target: { type: 'view', ref: 'craft' }, openEntity: null });
+  });
+
   it('round-trips a voice room, and does NOT confuse it with a channel', () => {
     /* THE REGRESSION GUARD. `routeViewOf` once returned null for every entity
        target that was not a channel, so deriving the shell's target from the

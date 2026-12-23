@@ -176,7 +176,7 @@ const ROUTES = [
   { name: 'git', path: 'git', phone: 'refusal', note: '' },
   { name: 'messages', path: 'messages', phone: 'refusal', note: '' },
   { name: 'board', path: 'board', phone: 'refusal', note: '' },
-  { name: 'craft', path: 'craft', phone: 'refusal', note: '' },
+  { name: 'craft', path: 'craft', phone: 'screen', note: 'Craft mode in the drawer — CraftsHome' },
   { name: 'settings', path: 'settings', phone: 'refusal', note: '' },
 ];
 

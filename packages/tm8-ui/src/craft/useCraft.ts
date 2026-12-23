@@ -52,6 +52,17 @@ function reasonOf(error: unknown, fallback: string): string {
   return code === 'conflict' && typeof message === 'string' && message ? message.charAt(0).toUpperCase() + message.slice(1) : fallback;
 }
 
+/** What people have under way, by source and craft: it outlives the screen, because on a phone every link leaves the craft. */
+const UNDER_WAY = new WeakMap<CraftSource, Map<EntityId, CraftDrafts>>();
+
+function draftsOf(source: CraftSource, craftId: EntityId): CraftDrafts {
+  const crafts = UNDER_WAY.get(source) ?? new Map<EntityId, CraftDrafts>();
+  UNDER_WAY.set(source, crafts);
+  const drafts = crafts.get(craftId) ?? new Map();
+  crafts.set(craftId, drafts);
+  return drafts;
+}
+
 function lastAnswer(craft: CraftRead | null, approval: CraftAnswer['approval']) {
   return craft?.product?.approvals.find((last) => last.approval === approval) ?? null;
 }
@@ -69,8 +80,7 @@ export function useCraft(
   const [state, setState] = useState<CraftHandle['state']>('loading');
   const [updated, setUpdated] = useState<ReadonlySet<string>>(new Set());
   const [attempt, setAttempt] = useState(0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const drafts = useMemo<CraftDrafts>(() => new Map(), [craftId]);
+  const drafts = useMemo(() => draftsOf(source, craftId), [source, craftId]);
   const pageIdsRef = useRef<ReadonlySet<string>>(new Set());
   /* Each page's version when it was first read or last looked at. An event about that one or an older one is no news:
      the pages of a new product are announced after they were read. */

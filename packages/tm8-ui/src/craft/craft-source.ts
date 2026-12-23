@@ -41,7 +41,7 @@ export interface CraftRead {
 
 /**
  * What a person has under way on a craft's approvals, by approval: the page versions its box first showed them, and
- * the note they are writing. Kept as long as the craft is open, because the box goes when a page is opened from it.
+ * the note they are writing. Kept as long as tm8 is open in this Space, because the box goes when a page is opened from it.
  */
 export type CraftDrafts = Map<number, { shown: readonly CraftPageVersion[] | null; writing: 'note' | 'changes' | null; note: string }>;
 

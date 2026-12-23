@@ -134,8 +134,8 @@ describe('no scrollbars on the phone', () => {
 const DESKTOP_ONLY: Record<string, string> = {
   '.b2__cols': 'board — a refusal card on the phone (mobile-audit ROUTES)',
   '.bd__cols': 'board — a refusal card on the phone',
-  '.crf-hsw__tabs': 'craft — a refusal card on the phone',
-  '.cpt__tabs': 'craft — a refusal card on the phone',
+  '.crf-hsw__tabs': 'craft — the desktop’s top band; on the phone the header names the craft',
+  '.cpt__tabs': 'craft — the desktop’s top band; on the phone a page is a screen of its own',
   '.project-browser__roots': 'project browser — desktop settings only',
   '.pr-body': 'prompts screen — no phone route',
   '.pr-text': 'prompts screen — no phone route',
