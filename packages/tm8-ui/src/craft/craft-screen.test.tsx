@@ -27,7 +27,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { CRAFT_ROLE_KINDS, type EntityId } from '@tm8/contract';
 import { GateApp } from '../views/GateApp';
 import { resetNav } from '../stores/navStore';
@@ -35,6 +35,7 @@ import { screenStackStore } from '../stores/screenStackStore';
 import { createMemoryTarget } from '../routes';
 import { FIXTURE_SPACE_ID } from '../fixtures';
 import { createFixtureSeam } from '../data';
+import { getRailStore } from '../tab-workspace/runtime/railStore';
 import { NAVIGATOR_STORAGE_KEY } from '../tab-workspace/view/navigatorFlag';
 import { CraftScreen, type CraftTarget } from './CraftScreen';
 import { fixtureCraftSource, positionAt } from './craft-source';
@@ -415,6 +416,40 @@ describe('the pinned rail', () => {
     fireEvent.keyDown(within(view.getByTestId('craft-page-tabs')).getByRole('tab', { name: 'Brief' }), { key: 'ArrowLeft' });
     await waitFor(() => expect(selectedTab(view)).toEqual(['Overview']));
     expect(document.activeElement).toBe(overview);
+  });
+
+  it('what is put in the chat is on the screen: the panel was closed, or hidden by the full width, or shows a session', async () => {
+    const { view } = await mountGate(FIXTURE_CRAFT, async (seam) => {
+      await withBrief(true)(seam);
+      const connections = seam.connections.bind(seam);
+      const session = { id: 's1', kind: 'work_session', title: 'Birch', createdAt: '2099-12-22T12:00:00Z', deletedAt: null, state: {} };
+      seam.connections = (async (id: EntityId, query: { types?: string[] }) => (id !== FIXTURE_CRAFT ? connections(id, query as never)
+        : { items: query.types?.includes('about') ? [{ id: 'e1', type: 'about', createdAt: session.createdAt, source: session, target: { id } }] : [], nextCursor: null })) as never;
+    });
+    await waitFor(() => view.getByTestId('crf-side-session'));
+    const text = () => (view.queryByLabelText('Message the chat agent', { selector: 'textarea' }) as HTMLTextAreaElement | null)?.value;
+    for (const hide of [
+      () => act(() => getRailStore(SPACE).getState().setCollapsed(true)),
+      () => fireEvent.click(view.getByTestId('tws-expand')),
+    ]) {
+      hide();
+      await waitFor(() => expect(view.queryByTestId('crf-side')).toBeNull());
+      fireEvent.click(view.getByRole('button', { name: 'Ask the chat for it' }));
+      await waitFor(() => expect(text()).toContain('This craft has no Prototype page.'));
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 100); }); });
+      expect(view.getByTestId('crf-side-chat').hidden).toBe(false);
+      expect(view.queryByTestId('crf-side-session')).toBeNull();
+    }
+    /* Closed and opened again without a new request, the panel opens what is newest and puts nothing down. */
+    const before = text();
+    act(() => getRailStore(SPACE).getState().setCollapsed(true));
+    await waitFor(() => expect(view.queryByTestId('crf-side')).toBeNull());
+    act(() => getRailStore(SPACE).getState().setCollapsed(false));
+    await waitFor(() => view.getByTestId('crf-side-session'));
+    fireEvent.click(view.getByTestId('crf-side-new'));
+    fireEvent.click(await waitFor(() => view.getByTestId('crf-new-chat')));
+    await waitFor(() => expect(view.getByTestId('crf-side-chat').hidden).toBe(false));
+    expect([before, '']).toContain(text());
   });
 
   it('a blank craft opens on its first page and has no Overview tab, as before', async () => {

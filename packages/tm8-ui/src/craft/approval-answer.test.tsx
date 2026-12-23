@@ -162,6 +162,22 @@ describe('what a person is told', () => {
   });
 });
 
+it('a request for the chat shows the chat, also while a session is on the left', async () => {
+  const { view, box } = await waiting((seam) => {
+    const read = seam.connections.bind(seam);
+    seam.connections = (async (id: EntityId, query: { types?: string[] }) => (id !== CRAFT ? read(id, query as never)
+      : { items: query.types?.includes('about') ? [{ id: 'e1', type: 'about', createdAt: '2026-12-22T12:00:00Z', source: { id: 's1', kind: 'work_session', title: 'Birch', createdAt: '2026-12-22T12:00:00Z', deletedAt: null, state: {} }, target: { id: CRAFT } }] : [], nextCursor: null })) as never;
+  });
+  await waitFor(() => view.getByTestId('crf-side-session'));
+  fireEvent.click(box().getByRole('button', { name: 'Ask for changes' }));
+  fireEvent.change(box().getByRole('textbox'), { target: { value: 'Bigger numbers' } });
+  fireEvent.click(box().getByRole('button', { name: 'Ask for changes' }));
+  fireEvent.click(await waitFor(() => box().getByRole('button', { name: 'Put it in the chat' })));
+  await waitFor(() => expect(view.getByTestId('crf-side-chat').hidden).toBe(false));
+  await waitFor(() => expect((view.getByLabelText('Message the chat agent', { selector: 'textarea' }) as HTMLTextAreaElement).value).toContain('Bigger numbers'));
+  expect(view.getByTestId('crf-side-picker').textContent).toContain('New chat');
+});
+
 it('the pages of a craft that was just made are not marked as changed by their own creation', async () => {
   const listeners: ((event: DurableWorkspaceEvent) => void)[] = [];
   const page = (version: number) => ({ id: 'p1', kind: 'doc', title: 'Brief', version, activityAt: '', badges: {} });

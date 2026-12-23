@@ -44,6 +44,7 @@ import {
 import { HostedEntityColumn } from '../views/hostedEntityColumn';
 import { useFrameSlots } from '../shell/AppFrame';
 import { isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
+import { getRailStore } from '../tab-workspace/runtime/railStore';
 import { CraftSidePanel } from './CraftSidePanel';
 import { GraphPage, type ToolNote } from './GraphPage';
 import { CraftOverview } from './CraftOverview';
@@ -142,11 +143,15 @@ export function CraftScreen(props: CraftScreenProps) {
   }, [frame.expanded, runtime]);
 
   const [composerSeed, setComposerSeed] = useState<{ text: string; nonce: number } | undefined>(undefined);
+  const seedTaken = useRef(0);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const seedPrompt = useCallback((text: string) => {
+    /* The chat has to be on the screen: the unframed column, the frame's panel, and not expanded over. */
     setChatCollapsed(false);
+    if (pinned) getRailStore(spaceId).getState().setCollapsed(false);
+    if (runtime.store.getState().layout.expanded) runtime.dispatch({ command: 'workspace.layout.set', args: { expanded: false }, source: 'click' });
     setComposerSeed((was) => ({ text, nonce: (was?.nonce ?? 0) + 1 }));
-  }, []);
+  }, [pinned, spaceId, runtime]);
 
   /* The transcript note for calls that wrote the ACTIVE graph page. A function
      value, so it is stored through an updater, never as one. */
@@ -339,6 +344,7 @@ export function CraftScreen(props: CraftScreenProps) {
       viewerName={props.viewerName}
       viewerId={props.viewerId}
       composerSeed={composerSeed}
+      seedTaken={seedTaken}
       onPrompt={seedPrompt}
       toolNote={toolNote ?? undefined}
       onOpenEntity={openEntity}

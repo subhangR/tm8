@@ -53,6 +53,8 @@ export interface CraftSidePanelProps {
   viewerName?: string | undefined;
   viewerId?: string | undefined;
   composerSeed?: { text: string; nonce: number } | undefined;
+  /** The nonce of the last text that was put into a chat. The host keeps it: this panel comes and goes. */
+  seedTaken: { current: number };
   onPrompt(text: string): void;
   toolNote?: ((call: ToolNoteCall) => ReactNode) | undefined;
   onOpenEntity(id: EntityId): void;
@@ -119,6 +121,8 @@ export function CraftSidePanel(props: CraftSidePanelProps) {
   const [selection, setSelection] = useState<Selection>({ type: 'chat', id: null });
   /** What the chat pane was asked for; `undefined` keeps its cold start. */
   const [requestedThreadId, setRequestedThreadId] = useState<EntityId | null | undefined>(undefined);
+  /** The craft whose newest item was opened, or that a text for the chat came first for. */
+  const resolvedForRef = useRef<EntityId | null>(null);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
 
@@ -127,6 +131,25 @@ export function CraftSidePanel(props: CraftSidePanelProps) {
     setSelection({ type: 'chat', id });
   }, []);
   const showSession = useCallback((id: EntityId) => setSelection({ type: 'session', id }), []);
+
+  /* A TEXT FOR THE COMPOSER goes into a chat about this craft that is on the
+     screen, once. While a session is shown, and until this panel has opened
+     something, the pane holds the space's latest chat, about anything, and
+     each chat keeps a draft of its own. So a new chat comes first, and the
+     text after it. The panel is made anew when it was closed: a text that was
+     put down before is not put down again. */
+  const { composerSeed, seedTaken } = props;
+  const [seed, setSeed] = useState<CraftSidePanelProps['composerSeed']>(undefined);
+  useEffect(() => {
+    if (!composerSeed || composerSeed.nonce === seedTaken.current) return;
+    if (selection.type !== 'chat' || resolvedForRef.current !== craftId) {
+      resolvedForRef.current = craftId;
+      showChat(null);
+    } else if (requestedThreadId !== undefined) {
+      seedTaken.current = composerSeed.nonce;
+      setSeed(composerSeed);
+    }
+  }, [composerSeed, seedTaken, selection, requestedThreadId, craftId, showChat]);
 
   /* The chat surface resolved a selection (a send started a chat, or the
      host's request settled). It moves the body only while a chat is shown. */
@@ -138,7 +161,6 @@ export function CraftSidePanel(props: CraftSidePanelProps) {
   /* Opening a craft opens ITS newest item — never the space's most recent
      thread, which could be about anything. Waits for both lists, so "nothing
      here" is not answered before anything was read. */
-  const resolvedForRef = useRef<EntityId | null>(null);
   useEffect(() => {
     if (resolvedForRef.current === craftId || sessions === null || allThreads.length === 0) return;
     resolvedForRef.current = craftId;
@@ -257,7 +279,7 @@ export function CraftSidePanel(props: CraftSidePanelProps) {
           skillOptions={props.skillOptions}
           viewerName={props.viewerName}
           viewerId={props.viewerId}
-          composerSeed={props.composerSeed}
+          composerSeed={seed}
           onPrompt={(text) => {
             if (selectionRef.current.type !== 'chat') showChat(null);
             props.onPrompt(text);
