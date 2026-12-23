@@ -11,7 +11,7 @@
  *  · every door into Craft resolves to bare `/craft` — the home.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import type { EntityId, EntitySummary, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { routeViewOf } from '../domain';
@@ -23,6 +23,7 @@ import { craftsSourceFromSeam, fixtureCraftsSource, type CraftsSource } from './
 afterEach(() => cleanup());
 
 const NOW = Date.parse('2026-10-06T12:00:00Z');
+const later = () => act(() => new Promise<void>((done) => { setTimeout(done, 700); }));
 const id = (n: number) => `019f98a0-aaaa-bbbb-cccc-${String(n).padStart(12, '0')}` as EntityId;
 
 function seeded() {
@@ -246,6 +247,43 @@ describe('the home on a phone', () => {
     await waitFor(() => expect(view.getByTestId('dsh-empty').textContent).toContain('You make one on a computer.'));
     expect(view.queryByRole('button')).toBeNull();
   });
+
+  it('says that it is loading', async () => {
+    const view = onPhone({ list: () => new Promise(() => undefined), create: vi.fn(), rename: vi.fn(), subscribe: () => () => undefined });
+    expect(view.getByRole('status').textContent).toBe('Loading the crafts…');
+  });
+
+  it('counts the pages of a craft, and not the chats it did not read', async () => {
+    const view = onPhone({
+      list: async () => [{ id: id(1), title: 'Launch', version: 1, pageKinds: ['doc'], pageCount: 1, activityAt: '2026-10-06T11:55:00Z', running: false }],
+      create: vi.fn(), rename: vi.fn(), subscribe: () => () => undefined,
+    });
+    await waitFor(() => expect(view.getByTestId('dsh-card-meta').textContent).toBe('1 page'));
+  });
+});
+
+describe('the reads of the home', () => {
+  it('come one at a time, and once more for any number of changes meanwhile', async () => {
+    let tell: () => void = () => undefined;
+    const replies: (() => void)[] = [];
+    const list = vi.fn(() => new Promise<never[]>((done) => { replies.push(() => done([])); }));
+    const view = render(<CraftsHome source={{ list, create: vi.fn(), rename: vi.fn(), subscribe: (cb) => { tell = cb; return () => undefined; } }} onOpenCraft={() => {}} />);
+    expect(list).toHaveBeenCalledTimes(1);
+    const changes = () => act(() => { for (let i = 0; i < 6; i += 1) tell(); });
+    changes();
+    await later();
+    expect(list).toHaveBeenCalledTimes(1);
+    await act(async () => replies[0]!());
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await act(async () => replies[1]!());
+    /* Six changes at once, with nothing on its way: one read. */
+    changes();
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+    await act(async () => replies[2]!());
+    await later();
+    expect(list).toHaveBeenCalledTimes(3);
+    expect(view.getByTestId('dsh-empty')).toBeTruthy();
+  });
 });
 
 describe('the seam-backed crafts source', () => {
@@ -311,6 +349,22 @@ describe('the seam-backed crafts source', () => {
     expect(createEntity).toHaveBeenCalledWith(expect.objectContaining({ kind: 'craft', title: 'Untitled craft', spaceId: SPACE, content: { description: '' } }));
     await source.create('Dashboard', 'product');
     expect(createEntity).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'craft', title: 'Dashboard', content: { description: '', craftType: 'product' } }));
+  });
+
+  it('for a phone reads no chats, and no news of one is a reason to read again', async () => {
+    const craft = summary({ id: id(10), kind: 'craft' as EntitySummary['kind'], state: { kind: 'craft', pageCount: 1, pageKinds: ['doc'] } as unknown as EntitySummary['state'] });
+    const query = vi.fn(async () => ({ page: { items: [craft] } }));
+    let tell: (event: unknown) => void = () => undefined;
+    const seam = { query, entity: vi.fn(), commands: {}, onEvent: (cb: typeof tell) => { tell = cb; return () => {}; } } as unknown as Seam;
+    const source = craftsSourceFromSeam(seam, SPACE, { chats: false });
+    expect((await source.list())[0]!.chatCount).toBeUndefined();
+    expect(query.mock.calls.map(([input]: unknown[]) => (input as { kinds: string[] }).kinds)).toEqual([['craft']]);
+    const changed = vi.fn();
+    source.subscribe(changed);
+    tell({ type: 'entity.upsert', entity: summary({ id: id(20), kind: 'chat' }) });
+    expect(changed).not.toHaveBeenCalled();
+    tell({ type: 'entity.upsert', entity: craft });
+    expect(changed).toHaveBeenCalledTimes(1);
   });
 
   it('renames a craft with a title patch at the card’s version', async () => {

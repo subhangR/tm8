@@ -32,6 +32,8 @@ import './crafts-home.css';
 export const CARD_PAGE_MARKS = 6;
 /** The name a new craft's field opens on. */
 export const NEW_CRAFT_NAME = 'Untitled craft';
+/** How long a read of the crafts waits for the other changes of what happened. */
+const READ_AFTER_MS = 500;
 
 const KINDS: readonly { type: CraftType; name: string; note: string }[] = [
   { type: 'product', name: 'Product', note: 'Ten steps, from a plan to production. You approve the prototype, the full design and the start of the build.' },
@@ -68,9 +70,32 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
     }
   }, [source]);
 
+  /* One read at a time, and one more for whatever changed meanwhile: an agent that fills a craft tells of many changes
+     in a second. */
   useEffect(() => {
-    void refresh();
-    return source.subscribe(() => void refresh());
+    let here = true;
+    let reading = false;
+    let changed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async () => {
+      timer = undefined;
+      changed = false;
+      reading = true;
+      await refresh();
+      reading = false;
+      if (changed) readSoon();
+    };
+    const readSoon = () => {
+      changed = true;
+      if (here && !reading) timer ??= setTimeout(() => void read(), READ_AFTER_MS);
+    };
+    void read();
+    const unsubscribe = source.subscribe(readSoon);
+    return () => {
+      here = false;
+      clearTimeout(timer);
+      unsubscribe();
+    };
   }, [source, refresh]);
 
   const create = useCallback(async (name: string, type: CraftType) => {
@@ -168,6 +193,8 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
             </button>
           )}
         </div>
+      ) : phone && state === 'loading' ? (
+        <p className="dsh-note" role="status">Loading the crafts…</p>
       ) : state === 'ready' && shown.length === 0 ? (
         <p className="dsh-note" data-testid="dsh-no-match">
           No crafts match “{query.trim()}”.
@@ -263,7 +290,7 @@ function CraftCardTile({
         </span>
       ) : null}
       <span className="dsh-card__meta" data-testid="dsh-card-meta">
-        {plural(card.pageCount, 'page', 'pages')} · {plural(card.chatCount, 'chat', 'chats')}
+        {plural(card.pageCount, 'page', 'pages')}{card.chatCount === undefined ? null : ` · ${plural(card.chatCount, 'chat', 'chats')}`}
       </span>
       {edited ? <span className="dsh-card__when">edited {edited}</span> : null}
     </>

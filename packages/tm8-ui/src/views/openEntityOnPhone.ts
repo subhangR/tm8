@@ -84,11 +84,17 @@ export interface NavigateOptions {
 export type PhoneNavigate = (target: MenuTarget, opts?: NavigateOptions) => void;
 
 /**
+ * A craft has a phone screen of its own, so its list opens it there, and it is
+ * made on a computer. The page every kind has is the one behind that screen.
+ */
+export const opensInCraft = (kind: string): boolean => kind === CRAFT_KIND;
+
+/**
  * Push `id`'s page onto the phone: its kind's screen with it open, or the
- * generic entity page for a kind with no list. A craft has a screen of its own.
+ * generic entity page for a kind with no list. A craft opens in Craft.
  */
 export function openEntityOnPhone(navigateTo: PhoneNavigate, id: EntityId, kind: string): boolean {
-  if (kind === CRAFT_KIND) navigateTo({ type: 'view', ref: 'craft' }, { open: id });
+  if (opensInCraft(kind)) navigateTo({ type: 'view', ref: 'craft' }, { open: id });
   else if (slugOfKind(kind)) navigateTo({ type: 'kind', ref: kind }, { open: id });
   else navigateTo({ type: 'entity', ref: id, kind }, { open: id });
   return true;

@@ -67,7 +67,7 @@ import type { ChatThreadSummary } from '../chat-home/types';
 import type { ChatHomeL2Bridge } from '../chat-home/real-port';
 import { MobileDrawer, anyUnseen } from '../mobile/MobileDrawer';
 import { usePresence } from '../mobile/layerMotion';
-import { useOverlayEntry } from '../stores/overlayHistory';
+import { useOpenAfterClose, useOverlayEntry } from '../stores/overlayHistory';
 import { EntityChatSlot, useChatSlot } from '../entity-chat';
 import { navStore } from '../stores/navStore';
 import type { NavView } from '../routes';
@@ -85,6 +85,8 @@ export interface PlacedScreen {
   screen: ReactNode;
   up: { label: string; run: () => void } | null;
 }
+
+export type OpenByKind = (id: string, kind?: string | null, go?: (open: () => void) => void) => void;
 
 export interface MobileShellProps {
   data: GateData & { pull?: (id: string) => void };
@@ -124,6 +126,11 @@ export interface MobileShellProps {
   placed?: PlacedScreen | null;
   /** The drawer's door to Observe. */
   onOpenObserve?: () => void;
+  /**
+   * Opens what a request leads to, and says when that fails. `go` is given what opens it, once its kind is known.
+   * Absent in a harness without the gate, where the bell opens nothing.
+   */
+  openByKind?: OpenByKind;
 
   /*
    * THE ACCOUNT AFFORDANCE'S INPUTS — DEF-003.
@@ -507,6 +514,7 @@ export function MobileShell(props: MobileShellProps) {
   const title = props.placed?.title ?? openReader ?? titleOf(activeTarget, nameOfEntity);
   const [accountOpen, setAccountOpen] = useState(false);
   const [attentionOpen, setAttentionOpen] = useState(false);
+  const openAfterBell = useOpenAfterClose(attentionOpen);
 
   /*
    * THE SHEET HOST — always mounted, so a screen has somewhere to portal to.
@@ -970,21 +978,13 @@ export function MobileShell(props: MobileShellProps) {
               entity again. */}
           <PhoneChatSheet shell={props} sheetHost={sheetHost} />
           {attentionOpen ? (
-            <AttentionSheet
+            <BellSheet
               onDismiss={() => setAttentionOpen(false)}
-              /* A row knows the kind of its own entity only: where a request leads elsewhere it is read, once. The
-                 sheet goes after the push, which takes its place in history. */
-              onOpenEntity={(id, kind) =>
-                withEntityKind(
-                  id,
-                  (ref) => kind ?? data.detailOf(ref)?.kind,
-                  (ref) => readFleetEntity(ref, (r) => data.seam.entity(r)),
-                  (ref, known) => {
-                    openEntityOnPhone(navigateTo, ref, known);
-                    setAttentionOpen(false);
-                  },
-                )
-              }
+              openByKind={props.openByKind}
+              openAfter={(open) => {
+                openAfterBell(open);
+                setAttentionOpen(false);
+              }}
             />
           ) : null}
           {/* THE CONVERSATION LIST. A sibling of the screen for the drawer's
@@ -1103,6 +1103,35 @@ function PhoneChatSheet({ shell, sheetHost }: { shell: MobileShellProps; sheetHo
       />
     </div>,
     sheetHost,
+  );
+}
+
+/**
+ * THE BELL'S SHEET. What a request leads to opens once the sheet is gone. A
+ * sheet that the person closed opens nothing any more, however late its answer
+ * comes.
+ */
+function BellSheet({ onDismiss, openByKind, openAfter }: {
+  onDismiss(): void;
+  openByKind: OpenByKind | undefined;
+  openAfter(open: () => void): void;
+}) {
+  const there = useRef(false);
+  useEffect(() => {
+    there.current = true;
+    return () => {
+      there.current = false;
+    };
+  }, []);
+  return (
+    <AttentionSheet
+      onDismiss={onDismiss}
+      onOpenEntity={(id, kind) =>
+        openByKind?.(id, kind, (open) => {
+          if (there.current) openAfter(open);
+        })
+      }
+    />
   );
 }
 

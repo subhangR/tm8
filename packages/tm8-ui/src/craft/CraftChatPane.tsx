@@ -13,6 +13,7 @@ import type { EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { createChatHomePortFromSeam, type ChatHomeL2Bridge } from '../chat-home/real-port';
 import { ChatHomeSurface } from '../chat-home/ChatHomeSurface';
+import type { ComposerDraftStore } from '../chat-home/ChatHomeScreen';
 import type { ChatThreadSummary } from '../chat-home/types';
 import type { TriggerOption } from '../rich-input';
 import { VIEW_ART } from '../domain';
@@ -42,6 +43,8 @@ export interface CraftChatPaneProps {
   viewerName?: string | undefined;
   viewerId?: string | undefined;
   composerSeed?: { text: string; nonce: number } | undefined;
+  /** For a host that takes this pane away while something is typed in it. */
+  composerDrafts?: ComposerDraftStore | undefined;
   onPrompt(text: string): void;
   toolNote?: ((call: ToolNoteCall) => ReactNode) | undefined;
   onOpenEntity(id: EntityId): void;
@@ -71,6 +74,7 @@ export function CraftChatPane({
   viewerName,
   viewerId,
   composerSeed,
+  composerDrafts,
   onPrompt,
   toolNote,
   onOpenEntity,
@@ -120,6 +124,7 @@ export function CraftChatPane({
           aboutId={craftId}
           pinnedMode="craft"
           composerSeed={composerSeed}
+          composerDrafts={composerDrafts}
           newThreadIntro={<CraftChatIntro onPrompt={onPrompt} compact={compact} />}
           composerLayout={compact ? 'compact' : undefined}
           toolNote={toolNote}

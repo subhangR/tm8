@@ -15,6 +15,7 @@ import { resetNav } from '../stores/navStore';
 import { resetPhoneHistory } from '../stores/phoneHistory';
 import { screenStackStore } from '../stores/screenStackStore';
 import { GateApp } from './GateApp';
+import { olderPages } from './PageAge';
 
 const SPACE = FIXTURE_SPACE_ID as SpaceId;
 beforeEach(() => {
@@ -23,6 +24,7 @@ beforeEach(() => {
   resetNav();
   resetPhoneHistory();
   screenStackStore.getState().clearAll();
+  olderPages.setState({ ids: [] });
 });
 afterEach(cleanup);
 
@@ -63,7 +65,11 @@ async function world() {
       const detail = await entity(id);
       const held = pages.get(id);
       if (!held) return detail;
-      const rows = await Promise.all(held.map(async (page, i) => ({ ...(await entity(page)), pagePosition: i + 1 })));
+      /* As a node sends them: a page's row, without its text. */
+      const rows = await Promise.all(held.map(async (page, i) => {
+        const { content: _text, ...row } = await entity(page);
+        return { ...row, pagePosition: i + 1 };
+      }));
       return { ...detail, state: await state(id), content: { kind: 'craft', description: '', pages: rows } };
     },
     query: async (input: Parameters<typeof query>[0]) => {
@@ -151,20 +157,146 @@ describe('the way in', () => {
 
   it('is any link to a craft, which leaves no second step for Back', async () => {
     const w = await world();
-    for (const link of [`/e/${w.product}`, `/e/${w.product}?origin=crafts`]) {
-      const target = open(w, link);
-      await at(target, `/craft/${w.product}`);
-      await waiting();
-      expect(target.entries).toHaveLength(1);
-      cleanup();
-      resetNav();
-      resetPhoneHistory();
-      screenStackStore.getState().clearAll();
-    }
+    const target = open(w, `/e/${w.product}`);
+    await at(target, `/craft/${w.product}`);
+    await waiting();
+    expect(target.entries).toHaveLength(1);
+  });
+
+  it('is a row of the list of crafts, which offers to make one only where it can be made', async () => {
+    const w = await world();
+    const target = open(w, '/k/crafts');
+    fireEvent.click(await screen.findByText('Observability dashboard'));
+    await at(target, `/craft/${w.product}`);
+    await waiting();
+    back();
+    await at(target, '/k/crafts');
+    await screen.findByText('Observability dashboard');
+    expect(screen.queryByRole('button', { name: /new craft/i })).toBeNull();
+  });
+});
+
+describe('the bell', () => {
+  /** A session asked about the notes: Open leads to the session, which this phone has not read. */
+  async function asked() {
+    const w = await world();
+    const session = w.plan;
+    const system = w.seam.attentionRequests.bind(w.seam);
+    w.seam.attentionRequests = (async (input: Parameters<typeof system>[0]) => {
+      const read = await system(input);
+      return { ...read, items: read.items.map((row) => ({ ...row, id: 'ask-2', entityId: w.notes, rootId: w.notes, origin: 'agent', signal: null, actionType: 'decide', reason: 'Which one?', sourceWorkSessionId: session })) };
+    }) as typeof w.seam.attentionRequests;
+    const read = w.seam.entity;
+    const answers: ((how: 'now' | 'fails') => void)[] = [];
+    w.seam.entity = ((id: EntityId) => (id !== session ? read(id) : new Promise((done, fail) => {
+      answers.push((how) => (how === 'now' ? done(read(id)) : fail(new Error('no connection'))));
+    }))) as typeof w.seam.entity;
+    const target = open(w, '/inbox');
+    const press = async () => {
+      if (!screen.queryByTestId('attention-phone-sheet')) fireEvent.click(await screen.findByTestId('attention-phone-button'));
+      const before = answers.length;
+      fireEvent.click(within(await screen.findByTestId('attention-list-row')).getByTestId('attention-open'));
+      await waitFor(() => expect(answers.length).toBeGreaterThan(before));
+      return (how: 'now' | 'fails') => act(async () => answers.at(-1)!(how));
+    };
+    return { w, session, target, press };
+  }
+
+  it('reads what a request leads to when the phone does not know it, and says when that fails', async () => {
+    const { session, target, press } = await asked();
+    const answer = await press();
+    await answer('fails');
+    expect(await screen.findByText('That could not be opened')).toBeTruthy();
+    expect(target.getHash()).toBe(`#/s/${SPACE}/inbox`);
+    const again = await press();
+    await again('now');
+    await at(target, `/e/${session}?origin=graphs`);
+    expect(screen.queryByTestId('attention-phone-sheet')).toBeNull();
+    back();
+    await at(target, '/inbox');
+  });
+
+  it('opens nothing once the person has closed it', async () => {
+    const { target, press } = await asked();
+    const answer = await press();
+    fireEvent.click(screen.getByRole('button', { name: 'Close sheet' }));
+    await waitFor(() => expect(screen.queryByTestId('attention-phone-sheet')).toBeNull());
+    await answer('now');
+    await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+    expect(target.getHash()).toBe(`#/s/${SPACE}/inbox`);
+  });
+
+  it('leads from a page back to its craft, also in a browser that takes one Back at a time', async () => {
+    const w = await world();
+    /* WebKit: of two calls in one task the later one takes the place of the first. */
+    const real = History.prototype.back;
+    let due = false;
+    vi.spyOn(History.prototype, 'back').mockImplementation(function back(this: History) {
+      if (due) return;
+      due = true;
+      setTimeout(() => { due = false; real.call(this); }, 0);
+    });
+    const here = (path: string) => waitFor(() => expect(window.location.hash).toBe(`#/s/${SPACE}${path}`));
+    window.location.hash = `#/s/${SPACE}/craft/${w.product}`;
+    render(<GateApp seam={w.seam} />);
+    await waiting();
+    fireEvent.click(button('Brief'));
+    await here(`/craft/${w.product}/${w.brief}`);
+    await reading('What we build');
+    fireEvent.click(await screen.findByTestId('attention-phone-button'));
+    fireEvent.click(within(await screen.findByTestId('attention-list-row')).getByTestId('attention-open'));
+    await here(`/craft/${w.product}`);
+    await waiting();
+    expect(screen.queryByTestId('attention-phone-sheet')).toBeNull();
+  });
+});
+
+describe('the craft’s own page', () => {
+  it('is one press away: what it is for, its links and messages, and what can be done with it', async () => {
+    const w = await world();
+    const target = open(w, `/craft/${w.product}`);
+    await waiting();
+    fireEvent.click(screen.getByRole('button', { name: /^About this craft/ }));
+    await at(target, `/e/${w.product}?origin=crafts`);
+    expect(await screen.findByTestId('phone-entity-page')).toBeTruthy();
+    expect(screen.getByTestId('phone-linked')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Craft actions' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /new craft/i })).toBeNull();
+    back();
+    await at(target, `/craft/${w.product}`);
+    await waiting();
+  });
+
+  it('is there for a blank craft too, and for one with no pages', async () => {
+    const w = await world();
+    w.pages.set(w.blank, []);
+    open(w, `/craft/${w.blank}`);
+    await screen.findByText('No pages yet. They are made on a computer.');
+    expect(screen.getByRole('button', { name: /^About this craft/ })).toBeTruthy();
   });
 });
 
 describe('a page of a craft', () => {
+  /** The prototype is on the screen when it is saved, and the newer text cannot be read before `connect`. */
+  async function older() {
+    const w = await world();
+    await w.save(w.screens, { body: 'First text.' });
+    const target = open(w, `/craft/${w.product}/${w.screens}`);
+    expect(await screen.findByText('First text.')).toBeTruthy();
+    const read = w.seam.entity;
+    let down = true;
+    w.seam.entity = (async (id: EntityId) => { if (down && id === w.screens) throw new Error('no connection'); return read(id); }) as typeof read;
+    await w.save(w.screens, { body: 'Second text.' });
+    expect(await screen.findByText('This is an older version.', undefined, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByText('First text.')).toBeTruthy();
+    return { w, target, connect: () => { down = false; } };
+  }
+  const asks = async () => {
+    await waitFor(() => expect(button('I looked at it')).toBeTruthy());
+    expect(box().getByRole('alert').textContent).toContain('Prototype is now version 3.');
+    expect(box().queryByRole('button', { name: 'Approve' })).toBeNull();
+  };
+
   it('opens over the craft with its own name and address, and Back leads back to where the person was', async () => {
     const w = await world();
     await w.save(w.brief, { body: 'See what every agent does.' });
@@ -212,6 +344,104 @@ describe('a page of a craft', () => {
     expect(await screen.findByRole('region', { name: 'Entity connectors' })).toBeTruthy();
   });
 
+  it('that is older than the craft says says so, and its approval asks for a look before a yes', async () => {
+    const { w, target, connect } = await older();
+    /* The box never showed another version, and still no yes is offered for a text this phone did not show. */
+    fireEvent.click(screen.getByRole('button', { name: 'Up to the craft' }));
+    await asks();
+    /* Whoever looked at it elsewhere may say so. This phone shows the old text once more: it asks once more. */
+    fireEvent.click(button('I looked at it'));
+    await waiting();
+    fireEvent.click(button('Prototype'));
+    expect(await screen.findByText('First text.')).toBeTruthy();
+    back();
+    await asks();
+    fireEvent.click(button('Prototype'));
+    await reading('First screens');
+    connect();
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }, { timeout: 4000 }));
+    expect(await screen.findByText('Second text.')).toBeTruthy();
+    expect(screen.queryByText('This is an older version.')).toBeNull();
+    back();
+    await at(target, `/craft/${w.product}`);
+    await waiting();
+  }, 20_000);
+
+  it('that is older says so on a computer too, and comes by itself when the network is back', async () => {
+    window.localStorage.setItem(SHELL_OVERRIDE_KEY, 'desktop');
+    const { connect } = await older();
+    const overview = screen.getAllByRole('tab', { name: 'Overview' })[0]!;
+    fireEvent.click(overview);
+    await asks();
+    fireEvent.click(button('Prototype'));
+    await screen.findByText('First text.');
+    connect();
+    act(() => { window.dispatchEvent(new Event('online')); });
+    expect(await screen.findByText('Second text.')).toBeTruthy();
+    fireEvent.click(overview);
+    await waiting();
+  }, 20_000);
+
+  it('that this phone holds in an older version is read again, also when no word of the save came', async () => {
+    const w = await world();
+    await w.save(w.screens, { body: 'First text.' });
+    /* A connection that is open and says nothing. */
+    let silent = false;
+    const listen = w.seam.onEvent.bind(w.seam);
+    w.seam.onEvent = (tell) => listen((event) => { if (!silent) tell(event); });
+    const target = open(w, '/craft');
+    fireEvent.click((await screen.findAllByTestId('dsh-card'))[0]!);
+    await waiting();
+    fireEvent.click(button('Prototype'));
+    expect(await screen.findByText('First text.')).toBeTruthy();
+    back();
+    await waiting();
+    back();
+    await at(target, '/craft');
+    silent = true;
+    await w.save(w.screens, { body: 'Second text.' });
+    fireEvent.click((await screen.findAllByTestId('dsh-card'))[0]!);
+    fireEvent.click(await waitFor(() => button('Prototype')));
+    expect(await screen.findByText('Second text.', undefined, { timeout: 4000 })).toBeTruthy();
+  });
+
+  it('that cannot be read says so, and comes with Retry or when the network is back', async () => {
+    const w = await world();
+    await w.save(w.brief, { body: 'See what every agent does.' });
+    const read = w.seam.entity;
+    let down = true;
+    w.seam.entity = (async (id: EntityId) => { if (down && (id === w.brief || id === w.plan)) throw new Error('no connection'); return read(id); }) as typeof read;
+    const target = open(w, `/craft/${w.product}/${w.brief}`);
+    expect(await screen.findByText('This page could not be read.', undefined, { timeout: 6000 })).toBeTruthy();
+    down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('See what every agent does.')).toBeTruthy();
+    /* A graph is read by its own page. It comes by itself. */
+    down = true;
+    act(() => target.setHash(`#/s/${SPACE}/craft/${w.blank}/${w.plan}`));
+    expect(await screen.findByText('This graph could not be read.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    down = false;
+    act(() => { window.dispatchEvent(new Event('online')); });
+    expect(await screen.findByTestId('crf-outline')).toBeTruthy();
+  }, 20_000);
+
+  it('that is a craft shows that craft, and a page of it leads back there', async () => {
+    const w = await world();
+    w.pages.set(w.blank, [w.product, w.notes]);
+    const target = open(w, `/craft/${w.blank}`);
+    fireEvent.click(await screen.findByRole('button', { name: /^Observability dashboard/ }));
+    await at(target, `/craft/${w.blank}/${w.product}`);
+    await waiting();
+    expect(title()).toBe('Observability dashboard');
+    fireEvent.click(button('Brief'));
+    await at(target, `/craft/${w.product}/${w.brief}`);
+    await reading('What we build');
+    back();
+    await at(target, `/craft/${w.blank}/${w.product}`);
+    await waiting();
+  });
+
   it('that is a plan opens as its outline, with the drawing one press away, and a step of it in a sheet', async () => {
     const w = await world();
     open(w, `/craft/${w.blank}/${w.plan}`);
@@ -229,6 +459,20 @@ describe('a page of a craft', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Details' })).toBeNull());
     fireEvent.click(screen.getByRole('radio', { name: 'Flow' }));
     expect(screen.queryByTestId('crf-outline')).toBeNull();
+  });
+
+  it('that is a plan: asking about a step closes its details, so one Back from the chat is the plan', async () => {
+    const w = await world();
+    const target = open(w, `/craft/${w.blank}/${w.plan}`);
+    fireEvent.click(within(await screen.findByTestId('crf-outline')).getByRole('button', { name: /Build the API/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Details' })).getByRole('button', { name: 'Ask about this' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Chat' }));
+    expect(screen.queryByRole('dialog', { name: 'Details' })).toBeNull();
+    const words = async () => (await waitFor(() => sheet.getByLabelText<HTMLTextAreaElement>('Message the chat agent', { selector: 'textarea' }))).value;
+    await waitFor(async () => expect(await words()).toContain('Build the API'));
+    fireEvent.click(sheet.getByRole('button', { name: 'Close sheet' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(target.getHash()).toBe(`#/s/${SPACE}/craft/${w.blank}/${w.plan}`);
   });
 
   it('that was taken out says so, and leads to the craft', async () => {
@@ -287,6 +531,35 @@ describe('an approval on a phone', () => {
     fireEvent.click((await screen.findAllByTestId('dsh-card'))[0]!);
     await waitFor(() => expect(box().getByRole('textbox')).toHaveProperty('value', 'Bigger numbers'));
     expect(box().getByRole('alert').textContent).toContain('Brief is now version 2.');
+  });
+
+  it('that is on its way when the person leaves is not sent twice: the craft says so, and a notice when it is there', async () => {
+    const w = await world();
+    const recorded = w.record.getMockImplementation()!;
+    let arrive: () => void = () => undefined;
+    w.record.mockImplementation((...given) => new Promise((done) => { arrive = () => done(recorded(...given)); }));
+    const target = open(w, '/craft');
+    const enter = async () => fireEvent.click((await screen.findAllByTestId('dsh-card'))[0]!);
+    await enter();
+    await waiting();
+    fireEvent.click(button('Ask for changes'));
+    fireEvent.change(box().getByRole('textbox'), { target: { value: 'Bigger numbers' } });
+    fireEvent.click(button('Ask for changes'));
+    back();
+    await at(target, '/craft');
+    await enter();
+    const sending = await waitFor(() => button('Sending…'));
+    expect(sending).toHaveProperty('disabled', true);
+    expect(button('Cancel')).toHaveProperty('disabled', true);
+    expect(box().getByRole('textbox')).toHaveProperty('value', 'Bigger numbers');
+    back();
+    await at(target, '/craft');
+    await act(async () => arrive());
+    expect(await screen.findByText('Approve the prototype: your answer was recorded.')).toBeTruthy();
+    await enter();
+    await waitFor(() => expect(box().getByText('You asked for changes to the prototype.')).toBeTruthy());
+    expect(box().queryByRole('textbox')).toBeNull();
+    expect(w.record).toHaveBeenCalledTimes(1);
   });
 
   it('after a no, puts the note in the chat, which stands over the craft, for the person to send', async () => {

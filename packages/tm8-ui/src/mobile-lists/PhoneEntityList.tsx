@@ -32,7 +32,7 @@ import { KindIcon, type KindConfig, type ListPageState, type SortKey } from '../
 import { VectorIcon } from '../kit';
 import { MobileSheet } from '../mobile';
 import { entityLinkUrl } from '../share';
-import { afterOverlayBack } from '../stores/overlayHistory';
+import { useOpenAfterClose } from '../stores/overlayHistory';
 import type { ListPick } from '../routes/types';
 import {
   CAT_ALL,
@@ -305,16 +305,8 @@ export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
    * which lands a task later. `open` is a screen-stack push whose address the
    * gate writes in an effect, so pushed alongside the close it would be the
    * entry that back removes: the sheet closes and the entity never opens.
-   * This effect runs after the sheet's unmount (cleanups before effects), so
-   * the back is already in flight and the push waits for it.
    */
-  const openAfterClose = useRef<string | null>(null);
-  useEffect(() => {
-    const id = openAfterClose.current;
-    if (sheet !== null || id === null) return;
-    openAfterClose.current = null;
-    afterOverlayBack(() => open(id));
-  }, [sheet, open]);
+  const openAfterClose = useOpenAfterClose(sheet !== null);
 
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
@@ -732,7 +724,7 @@ export function PhoneEntityList(props: PhoneEntityListProps): ReactNode {
           spaceId={spaceId}
           capabilities={props.capabilitiesOf?.(sheet.row.id) ?? sheet.row.capabilities}
           onOpen={() => {
-            openAfterClose.current = sheet.row.id;
+            openAfterClose(() => open(sheet.row.id));
             setSheet(null);
           }}
           onCopied={(ok) => setToast(ok ? 'Link copied' : 'Could not copy the link')}

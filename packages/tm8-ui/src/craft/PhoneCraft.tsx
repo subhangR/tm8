@@ -8,6 +8,9 @@
  *  · A PAGE stands in the overview's place, at an address of its own, so Back
  *    leads back. This screen stays under both: what a person has under way on
  *    an approval is there when they return (`useCraft`).
+ *  · THE CRAFT'S OWN PAGE, the one every entity has, is the last line: what it is
+ *    for, its links and messages, Run, Chat and Edit. On a computer they stand
+ *    in the strip beside the craft.
  *  · THE SHELL draws the name and the ‹ around it (`MobileShell`).
  *
  * Making a craft, and adding, moving or removing its pages, is a computer's
@@ -18,6 +21,7 @@ import type { EntityId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { CRAFT_KIND } from '../domain';
 import { PhoneLinkRow } from '../mobile-pages';
+import { useOpenAfterClose } from '../stores/overlayHistory';
 import { HostedEntityColumn } from '../views/hostedEntityColumn';
 import { CraftNotReady } from './CraftNotReady';
 import { GraphPage } from './GraphPage';
@@ -44,6 +48,8 @@ export interface PhoneCraftProps {
   onNavigate(target: CraftTarget): void;
   /** Open what is no page of this craft. */
   onOpenEntity(id: EntityId): void;
+  /** Open the page this craft has as an entity. */
+  onOpenOwnPage(id: EntityId): void;
   /** The name of what is on the screen, for the shell's header; null while it is not known. */
   onTitle(title: string | null): void;
   onNotice?: ((text: string) => void) | undefined;
@@ -58,6 +64,7 @@ export function PhoneCraft(props: PhoneCraftProps) {
 
   /** What the person wants to say in the craft's chat, while the chat is open. */
   const [saying, setSaying] = useState<string | null>(null);
+  const openAfterChat = useOpenAfterClose(saying !== null);
 
   const openPage = (id: EntityId) => onNavigate({ craftId, pageId: id });
   const openEntity = (id: EntityId) => (handle.pages.some((row) => row.id === id) ? openPage(id) : props.onOpenEntity(id));
@@ -76,6 +83,9 @@ export function PhoneCraft(props: PhoneCraftProps) {
         </div>
       );
     }
+    const about = (
+      <PhoneLinkRow kind={CRAFT_KIND} title="About this craft" note="Description, links, messages, Run and Chat" now={Date.now()} onOpen={() => props.onOpenOwnPage(craftId)} />
+    );
     const product = handle.craft?.product;
     if (product) {
       return (
@@ -88,11 +98,18 @@ export function PhoneCraft(props: PhoneCraftProps) {
           onAnswer={handle.answer}
           onOpenPage={openPage}
           onAsk={setSaying}
+          foot={about}
         />
       );
     }
-    if (handle.pages.length === 0) return <p className="crf-empty">No pages yet. They are made on a computer.</p>;
-    return <PageRows craftTitle={title} pages={handle.pages} onOpen={openPage} />;
+    return (
+      <div className="pp">
+        {handle.pages.length === 0
+          ? <p className="crf-empty">No pages yet. They are made on a computer.</p>
+          : <PageRows craftTitle={title} pages={handle.pages} onOpen={openPage} />}
+        {about}
+      </div>
+    );
   };
   return (
     <div className="phc" data-testid="phone-craft">
@@ -103,9 +120,8 @@ export function PhoneCraft(props: PhoneCraftProps) {
           seam={props.seam}
           craftId={craftId}
           text={saying}
-          /* The page first: it takes the place of the sheet in history. */
           onOpenEntity={(id) => {
-            openEntity(id);
+            openAfterChat(() => openEntity(id));
             setSaying(null);
           }}
           onDismiss={() => setSaying(null)}
@@ -118,7 +134,7 @@ export function PhoneCraft(props: PhoneCraftProps) {
 function PageRows({ craftTitle, pages, onOpen }: { craftTitle: string | null; pages: readonly CraftPageRow[]; onOpen(id: EntityId): void }) {
   const now = Date.now();
   return (
-    <ul className="pp pp-links" aria-label={`Pages of ${craftTitle || 'the craft'}`}>
+    <ul className="pp-links" aria-label={`Pages of ${craftTitle || 'the craft'}`}>
       {pages.map((page) => (
         <li key={page.id}>
           <PhoneLinkRow kind={page.kind} title={page.title} at={page.activityAt} now={now} onOpen={() => onOpen(page.id)} />
@@ -135,7 +151,7 @@ function PhonePage({ page, craftId, seam, panelHost, onNavigate, onOpenEntity, o
     return (
       <>
         <div className="phc__controls" ref={setControls} />
-        <GraphPage seam={seam} graphId={page.id} controlsSlot={controls} onAsk={onAsk} onOpenEntity={onOpenEntity} />
+        <GraphPage seam={seam} graphId={page.id} controlsSlot={controls} onAsk={onAsk} onOpenEntity={onOpenEntity} version={page.version} />
       </>
     );
   }

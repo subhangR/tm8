@@ -11,8 +11,20 @@
   min-width: 0;
   min-height: 0;
 }
-.phc .dsn-btn {
+.phc .dsn-btn,
+.phc :is(.page-age, .pn-state) .pn-btn {
   min-height: var(--mobile-touch-min, 44px);
+}
+.phc > .page-age {
+  flex: none;
+}
+.phc :is(.page-age, .pn-state) .pn-btn {
+  padding-inline: var(--pn-space-4);
+}
+/* The last line under a product's path. The rows of a phone bring the gutter that the path has already. */
+.phc .cpo .pl-r {
+  width: auto;
+  margin: var(--pn-space-6) calc(-1 * var(--pn-space-4)) 0;
 }
 /* Under 16px iOS zooms into the field that gets the keyboard. */
 .phc :is(.cpo-ask__note textarea, .crf-find__input) {

@@ -158,7 +158,8 @@ is cheap to reverse and will be revisited after a real-phone pass.
    generic entity page, which replaces the "no phone screen" toast (audit E3). A graph screen waits for
    a real-phone pass. **Craft has its own since 2026-12-23** (`craft/PhoneCraft.tsx`): its home, a craft
    and each of the craft's pages are entries of their own, and every link to a craft opens it there. A
-   page of a craft that is a graph shows as one; a graph anywhere else is still the generic page.
+   page of a craft that is a graph shows as one; a graph anywhere else is still the generic page. The
+   craft's generic page is the last line of the craft, "About this craft": `e/{id}?origin=crafts`.
 8. **Messages section:** task, doc and session pages show Messages below the body and above Linked,
    with the latest 3 and "View all". Other kinds list messages under Linked.
 
