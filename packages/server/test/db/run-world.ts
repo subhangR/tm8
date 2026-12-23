@@ -113,6 +113,11 @@ export class RunWorld {
       [runTask, run, over.n ?? 1, over.node ?? NODE, this.space.ownerId, over.commit ?? null, session]))[0]!.id;
   }
 
+  /** A task that no run has. */
+  async loose(title: string): Promise<string> {
+    return (await this.space.as(this.space.owner, (q) => q(`select public.create_task($1,$2) #>> '{entity,id}' id`, [this.space.spaceId, title])))[0]!.id as string;
+  }
+
   private pulls = 0;
   /** An open pull request that a task tracks. */
   async pull(taskId: string, head = 'abc1234'): Promise<{ id: string; number: number }> {
