@@ -7,7 +7,7 @@
  *
  * WHAT ENDS NOW COUNTS FROM THE NEXT TICK ON. A try that is settled here keeps its place and its task until the facts say
  * that it is over, and it is settled only once its process is gone. Only a session that somebody started by hand, in a run
- * that watches, counts as over at once: nobody ever settles it.
+ * that watches, counts as over as soon as its work is: there nobody ends or settles it.
  *
  * NOTHING IS TYPED INTO A TERMINAL THAT MAY BE ASKING. A silent one may show a question for permission, and the text could
  * answer it. That it writes is no proof of work either: whoever opens a terminal makes it draw itself anew. So "it writes"
@@ -465,8 +465,10 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
         if (one.outcome !== null) return one;
         const step = judgeTry(one, task, run, now);
         note(decision, { tryId: one.id, runTaskId: task.id, n: one.n, sessionId: one.session?.id ?? null }, step);
-        if (one.id === null && step.do === 'settle') {
-          return { ...one, outcome: step.outcome, said: step.said, endedAt: one.session?.endedAt ?? latest(one.startedAt, task.statusAt) };
+        if (one.id === null) {
+          const s = one.session;
+          const last = step.do === 'end' && s && s.outcome !== 'open' ? judgeTry({ ...one, session: { ...s, process: 'ended' } }, task, run, now) : step;
+          if (last.do === 'settle') return { ...one, outcome: last.outcome, said: last.said, endedAt: s?.endedAt ?? s?.outcomeAt ?? latest(one.startedAt, task.statusAt) };
         }
         open = { facts: one, step };
         return one;

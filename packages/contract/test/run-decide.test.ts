@@ -715,6 +715,13 @@ describe('decideRun: a run that only watches', () => {
     expect(decide(f, 500)).toEqual({ ...d, start: decide(f, 500).start });
   });
 
+  it('takes it for over as soon as its work is, although its process lives on: here nobody ends that', () => {
+    const lives = (outcome: 'completed' | 'stopped') => decide(facts([task('a', {}, DONE), task('b', { needs: ['a'] })],
+      [byHand('a', { session: session({ outcome, outcomeAt: at(40) }) })], { run: { mode: 'watch', limits: { agents: 1, tries: 3, hours: 3 } } }));
+    expect(lives('completed')).toMatchObject({ settle: [], end: [{ tryId: null, runTaskId: 'a', ending: 'done' }], start: { runTaskId: 'b' } });
+    expect(starts(lives('stopped'))).toBe('b');
+  });
+
   it('does not count the sessions a person had on their own part as tries of an agent', () => {
     const own = (outcome: RunTryOutcome) => decide(facts([task('a', { owner: 'pete' }, { ownerKind: 'member' })], [byHand('a', { outcome, endedAt: at(30) })], { run: { mode: 'watch' } }));
     for (const outcome of ['handed_over', 'ended_by_hand', 'timed_out', 'lost'] as const) expect(own(outcome)).toMatchObject({ start: null, asks: [{ about: 'yours', memberId: 'pete' }] });
