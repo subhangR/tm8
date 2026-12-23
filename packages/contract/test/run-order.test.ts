@@ -34,20 +34,30 @@ function turnsOf(plan: RunPlan, agents: number): { starts: string[]; waits: stri
   return turns;
 }
 
-/** Up to six parts. Each needs some of those before it, or only their test, and they change files in a few folders. Some tasks only read. */
-const anyPlan = (d: Dice): RunPlan => readRunPlan(planOf(...Array.from({ length: 1 + d.below(6) }, (_, i) => {
-  const needs = Array.from({ length: i }, (_, j) => `p${j}`).filter(() => d.chance(0.35)).map((key) => (d.chance(0.2) ? `${key}-test` : key));
-  if (d.chance(0.2)) return { nodes: [task(`p${i}`, `Part ${i}`), task(`p${i}-test`, `After part ${i}`)], edges: [edge(`p${i}-test`, 'depends_on', `p${i}`), ...needs.map((need) => edge(`p${i}`, 'depends_on', need))] };
-  const made = part(`p${i}`, `Part ${i}`, needs, { files: [d.one(['src/', 'src/a/', 'src/b/', 'docs/', `own/${i}/`, `own/${i}/`])] });
-  return d.chance(0.3) ? { ...made, edges: [...made.edges, edge(`p${i}-review`, 'depends_on', `p${i}-test`)] } : made;
-})));
+/**
+ * Up to six parts that change files in a few folders. Each needs some of those before it, or only their test, and its own test
+ * or review may wait for any other part. Some tasks only read.
+ */
+const anyPlan = (d: Dice): RunPlan => {
+  const ids = Array.from({ length: 1 + d.below(6) }, (_, i) => `p${i}`);
+  return readRunPlan(planOf(...ids.map((id, i) => {
+    const needs = ids.slice(0, i).filter(() => d.chance(0.35)).map((key) => (d.chance(0.2) ? `${key}-test` : key));
+    if (d.chance(0.2)) return { nodes: [task(id, id), task(`${id}-test`, `After ${id}`)], edges: [edge(`${id}-test`, 'depends_on', id), ...needs.map((need) => edge(id, 'depends_on', need))] };
+    const made = part(id, id, needs, { files: [d.one(['src/', 'src/a/', 'src/b/', 'docs/', `own/${i}/`, `own/${i}/`])] });
+    const more = ids.filter((other) => other !== id && d.chance(0.15)).map((other) => edge(d.one([`${id}-test`, `${id}-review`]), 'depends_on', other));
+    return { ...made, edges: [...made.edges, ...more, ...(d.chance(0.3) ? [edge(`${id}-review`, 'depends_on', `${id}-test`)] : [])] };
+  })));
+};
 
 it('for any plan and any number of agents', () => {
-  for (let seed = 1; seed <= 150; seed += 1) {
-    const d = dice(seed);
-    const plan = anyPlan(d);
+  let ran = 0;
+  for (let seed = 1; seed <= 400; seed += 1) {
+    const plan = anyPlan(dice(seed));
+    if (plan.problems.length > 0) continue; // some wait for each other, and such a plan does not run
+    ran += 1;
     for (const agents of [1, 2, 3, 12]) {
-      expect(turnsOf(plan, agents), `seed ${seed}, ${agents} agents`).toEqual(runGroups(plan, agents).map(({ starts, waits }) => ({ starts, waits })));
+      expect(turnsOf(plan, agents), `seed ${seed}, ${agents} agents`).toEqual(runGroups(plan, agents).groups.map(({ starts, waits }) => ({ starts, waits })));
     }
   }
+  expect(ran).toBeGreaterThan(100);
 });
