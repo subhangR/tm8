@@ -9,6 +9,9 @@
 //
 // For each shot it prints console errors, anything past the right edge of a phone, text under 11px and touch targets
 // under 44px inside the page, and the serious problems axe finds. It exits 1 when there is one.
+//
+// "graph" instead of a list compares the graph's own filters on two laptops with a build that has no dashboard. The
+// pages of Observe stand in the same column, and may not push a filter out of sight.
 // TM8_CHROMIUM names a browser when Playwright's own is not installed; TM8_AXE the axe script.
 import { chromium } from '@playwright/test';
 import { createServer } from 'node:http';
@@ -22,9 +25,10 @@ const AXE = process.env.TM8_AXE ?? createRequire(import.meta.url).resolve('axe-c
 const SPACE = 'sp-atelier';
 const PAGES = ['overview', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'];
 const SIZES = { desktop: [1440, 900], laptop: [1180, 760], phone: [390, 844], small: [360, 740] };
+const LAPTOPS = [[1366, 650], [1440, 789]];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.json': 'application/json' };
 const list = (v, d) => (v === undefined ? d : Array.isArray(v) ? v : [v]);
-const shots = process.argv[2] ? JSON.parse(process.argv[2]) : [
+const shots = process.argv[2] === 'graph' ? [] : process.argv[2] ? JSON.parse(process.argv[2]) : [
   ...PAGES.map((p) => ({ path: `/observe/${p}`, name: p, size: ['desktop', 'phone'], theme: ['light', 'dark'], full: true })),
   { path: '/observe', name: 'pages', size: ['phone'], theme: ['light', 'dark'] },
   { path: '/graph', name: 'graph', size: ['desktop'], theme: ['light', 'dark'] },
@@ -44,6 +48,42 @@ const browser = await chromium.launch(process.env.TM8_CHROMIUM
   : { channel: 'chrome' });
 
 let problems = 0;
+/** How many of the graph's filters, and of the rows of its two lists, can be seen. */
+async function graphFilters([width, height], query) {
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', timezoneId: 'UTC', locale: 'en-GB' });
+  const page = await context.newPage();
+  await page.goto(`${origin}/e2e/observe-harness.html?${query}#/s/${SPACE}/graph`, { waitUntil: 'load' });
+  await page.waitForSelector('[data-testid="graph-view"]', { timeout: 40000 });
+  await page.getByRole('button', { name: 'All time' }).click();
+  await page.getByRole('button', { name: 'Everything', exact: true }).click();
+  await page.waitForTimeout(800);
+  const seen = await page.evaluate(() => {
+    const host = document.querySelector('.app-frame-panel-host').getBoundingClientRect();
+    return { filters: [...document.querySelectorAll('.app-frame-panel-host .gv-select__face')].filter((f) => { const b = f.getBoundingClientRect(); return b.top >= host.top - 1 && b.bottom <= host.bottom + 1; }).length };
+  });
+  await page.screenshot({ path: join(OUT, `graph-${width}x${height}-${query ? 'without' : 'with'}.png`) });
+  for (const name of ['Entities', 'Edges']) {
+    const face = page.locator('.gv-select__face', { hasText: name });
+    await face.scrollIntoViewIfNeeded();
+    await face.click();
+    await page.waitForTimeout(150);
+    seen[name] = await page.evaluate(() => {
+      const host = document.querySelector('.app-frame-panel-host').getBoundingClientRect();
+      const list = document.querySelector('.gv-select__pop').getBoundingClientRect();
+      return [...document.querySelectorAll('.gv-select__pop .gv-select__row')].filter((r) => { const b = r.getBoundingClientRect(); return b.top >= host.top - 1 && b.bottom <= Math.min(host.bottom, list.bottom) + 1; }).length;
+    });
+    if (name === 'Entities') await page.screenshot({ path: join(OUT, `graph-${width}x${height}-${query ? 'without' : 'with'}-entities.png`) });
+    await face.click();
+  }
+  await context.close();
+  return seen;
+}
+if (process.argv[2] === 'graph') for (const size of LAPTOPS) {
+  const [today, now] = [await graphFilters(size, 'telemetry=off'), await graphFilters(size, '')];
+  const lost = Object.keys(today).filter((k) => today[k] - now[k] > 1);
+  problems += lost.length;
+  console.log(`${lost.length ? 'LOOK ' : 'ok   '}the graph at ${size.join(' by ')}: in sight without the dashboard ${JSON.stringify(today)}, with it ${JSON.stringify(now)}`);
+}
 for (const shot of shots) for (const size of list(shot.size, ['desktop'])) for (const theme of list(shot.theme, ['light'])) {
   const [width, height] = SIZES[size];
   const phone = width < 500;

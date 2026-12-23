@@ -6,7 +6,7 @@ import {
 } from '@tm8/contract';
 import { needsOf, pageStates, roomOf } from './needs';
 import { alerts, delivery, known, machine, missing, overview, security, server, sessionDetail, sessionList, usage } from './telemetry.testkit';
-import { ALERTS, RESULTS, compact, dayName, jobName, lasted, modelName, money, refusalName, since, workName } from './words';
+import { ALERTS, RESULTS, compact, dayName, jobName, lasted, modelName, money, percent, refusalName, since, workName } from './words';
 
 describe('the test data is what the contract allows', () => {
   it.each([
@@ -40,19 +40,32 @@ describe('is there room for more agents', () => {
 });
 
 describe('what needs a look', () => {
-  it('is the three lines of the approved page, worst first', () => {
-    expect(needsOf(overview()).map((n) => n.lead + n.rest)).toEqual([
+  it('is the three lines of the approved page, worst first, and then the open alerts they do not say', () => {
+    expect(needsOf(overview(), alerts()).map((n) => n.lead + n.rest)).toEqual([
       `10 server restarts ended 33 agent sessions ${since(overview().period)}.`,
       expect.stringMatching(/^Is there room for more agents on this server\? No\./),
       '408 of 410 tasks marked working have no live agent.',
+      '3 more alerts are open: a loop that is switched on did not run, a loop failed 3 times in a row, pull request checks not read for 1 hour.',
     ]);
   });
   it('is nothing when nothing is wrong, and one of a thing is said in the singular', () => {
-    expect(needsOf(overview({ restarts: [], machine: null, tasks: { working: 2, withLiveAgent: 2 } }))).toEqual([]);
-    expect(needsOf(overview({ restarts: [], machine: null, tasks: { working: 1, withLiveAgent: 0 } })).map((n) => n.lead)).toEqual(['1 of 1 task marked working has no live agent']);
+    const quiet = alerts({ items: alerts().items.map((a) => (a.state.value === 'open' ? { ...a, state: { value: 'quiet' as const, missing: null } } : a)) });
+    expect(needsOf(overview({ restarts: [], machine: null, tasks: { working: 2, withLiveAgent: 2 } }), quiet)).toEqual([]);
+    expect(needsOf(overview({ restarts: [], machine: null, tasks: { working: 1, withLiveAgent: 0 } }), quiet).map((n) => n.lead)).toEqual(['1 of 1 task marked working has no live agent']);
+  });
+  it('counts an open alert only once: what a line already says is not said again', () => {
+    const calm = overview({ restarts: [], tasks: { working: 2, withLiveAgent: 2 }, machine: machine({ load: known(1), swapUsedBytes: known(0) }) });
+    expect(needsOf(calm, alerts()).map((n) => n.lead + n.rest)).toEqual(['6 alerts are open: swap above 80% for 10 minutes, load above the number of cores for 10 minutes, task marked working with no live agent for 1 hour and 3 more.']);
+    const one = alerts({ items: alerts().items.map((a) => (a.id === 'loop_failing' ? a : { ...a, state: { value: 'quiet' as const, missing: null } })) });
+    expect(needsOf(calm, one).map((n) => n.lead + n.rest)).toEqual(['1 alert is open: a loop failed 3 times in a row.']);
+  });
+  it('does not take a machine nobody could read for good news, and says nothing of one this person may not see', () => {
+    const blind = overview({ restarts: [], tasks: { working: 0, withLiveAgent: 0 }, machine: machine({ load: missing(), memoryUsedBytes: missing(), swapUsedBytes: missing() }) });
+    expect(needsOf(blind, null).map((n) => [n.id, n.lead + n.rest])).toEqual([['room', 'Is there room for more agents on this server? Nobody can say: there is no reading of its load or its memory.']]);
+    expect(needsOf({ ...blind, machine: null }, null)).toEqual([]);
   });
   it('gives the list of pages the same facts in a few words, and is quiet about the rest', () => {
-    expect(pageStates(overview(), alerts())).toEqual({ overview: '3 to look at', server: 'Overloaded', delivery: '408 tasks, no agent', alerts: '6 open' });
+    expect(pageStates(overview(), alerts())).toEqual({ overview: '4 to look at', server: 'Overloaded', delivery: '408 tasks, no agent', alerts: '6 open' });
     expect(pageStates(null, null)).toEqual({});
   });
 });
@@ -83,6 +96,10 @@ describe('names', () => {
 });
 
 describe('numbers and times', () => {
+  it('never round a small cost to nothing, nor a share to all of it', () => {
+    expect([money(0), money(0.004), money(0.0099), money(0.01), money(20.89)]).toEqual(['$0.00', 'under $0.01', 'under $0.01', '$0.01', '$20.89']);
+    expect([percent(721, 723), percent(723, 723), percent(1, 3), percent(0, 0)]).toEqual([99, 100, 33, 0]);
+  });
   it('round a big number and never up to a thousand k', () => {
     expect([0, 842, 1499, 614_629, 999_499, 999_500, 117_600_000].map(compact)).toEqual(['0', '842', '1k', '615k', '999k', '1M', '117.6M']);
     expect([0.32, 20.891, 1240.4].map(money)).toEqual(['$0.32', '$20.89', '$1,240']);

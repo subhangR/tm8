@@ -27,6 +27,7 @@ import { GateApp } from '../src/views/GateApp';
  *            gaps        what the server could not count: two restarts, two parts of a tool's tokens, the last two days
  *            empty       a new Space: nothing ran, nothing is switched on
  *            failing     the server answers nothing
+ *   ?telemetry=off         a build without the dashboard: the graph has its panel to itself, as before there was one
  */
 const params = new URLSearchParams(window.location.search);
 const role = params.get('role') ?? 'server-admin';
@@ -68,7 +69,7 @@ seam.identity = async () => {
   const who = await identity();
   return { ...who, isNodeAdmin: serverAdmin, isOwner: serverAdmin, memberships: who.memberships.map((m) => ({ ...m, role: role === 'member' ? 'member' : 'admin' })) };
 };
-seam.telemetry = state === 'failing'
+if (params.get('telemetry') !== 'off') seam.telemetry = state === 'failing'
   ? Object.fromEntries(Object.keys(telemetryPort()).map((k) => [k, async () => { throw new Error('the node did not answer within 30000ms'); }])) as unknown as ReturnType<typeof telemetryPort>
   : telemetryPort(forRole, [...(serverAdmin ? [] : ['server' as const]), ...(role === 'member' ? ['security' as const] : [])]);
 

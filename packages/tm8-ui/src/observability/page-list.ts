@@ -24,6 +24,9 @@ const PAGES: Readonly<Record<ObservePage, PageInfo>> = {
 export const pageOf = (page: ObservePage): PageInfo => PAGES[page];
 export const GRAPH = { title: 'Graph', asks: 'How is all the work connected?' };
 
+/** A page of the mode: one of these, or the graph. */
+export type ObservePlace = ObservePage | 'graph';
+
 /** What this person is, as far as is known. Null: not known yet, so the server's answer decides. */
 export interface ObserveAccess { spaceAdmin: boolean | null; serverAdmin: boolean | null }
 

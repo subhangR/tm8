@@ -7,8 +7,9 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ObservePage } from '../routes/types';
-import { isRefused, mayOpen, pageOf, type ObserveAccess } from './page-list';
-import { ObserveNav, PagesScreen, useTroubles, type ObservePlace } from './ObserveNav';
+import { isRefused, mayOpen, pageOf, type ObserveAccess, type ObservePlace } from './page-list';
+import { ObserveNav } from './ObserveNav';
+import { PagesScreen } from './PagesScreen';
 import { AgentPage } from './pages/agent';
 import { AgentsPage } from './pages/agents';
 import { AlertsPage } from './pages/alerts';
@@ -19,6 +20,7 @@ import { ServerPage } from './pages/server';
 import { TokensPage } from './pages/tokens';
 import { Doors, PageHead, Refused, Unserved, type ObserveDoors } from './panels/parts';
 import type { ObserveReads } from './reads';
+import { useTroubles } from './troubles';
 
 const SCREENS = {
   overview: OverviewPage, agents: AgentsPage, agent: AgentPage, tokens: TokensPage, server: ServerPage, delivery: DeliveryPage, security: SecurityPage, alerts: AlertsPage,

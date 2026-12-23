@@ -4,21 +4,21 @@
  * what, that a number tm8 does not have is said and never drawn as 0, and that what a page says follows from what the
  * server answered.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { SpaceId } from '@tm8/contract';
 import { clockTime } from '../kit/time';
 import { OBSERVE_PAGES, type ObservePage } from '../routes/types';
 import { useChartLayout } from './charts/chart.testkit';
-import { ObserveNav } from './ObserveNav';
 import { ObserveScreen } from './ObserveScreen';
+import { PagesList } from './PagesList';
 import { layersOf } from './pages/tokens';
 import type { ObserveAccess } from './page-list';
 import type { TelemetryPort } from './port';
-import { observeReads } from './reads';
+import { FIVE_MINUTES, observeReads } from './reads';
 import { since, when } from './words';
 import {
-  SPACE, alerts, counts, delivery, known, machine, missing, overview, restarts, security, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort,
+  NOW, SPACE, alerts, counts, delivery, known, machine, missing, overview, restarts, security, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort,
   usage,
   type Answers,
 } from './telemetry.testkit';
@@ -36,13 +36,17 @@ function show(page: ObservePage | null, { answers, access = ADMIN, port, ...rest
   return render(<ObserveScreen reads={reads} page={page} access={access} {...doors} {...rest} />);
 }
 const panel = (name: string | RegExp) => screen.findByRole('article', { name });
+/** The twelve alerts with none of them open. */
+const quiet = () => alerts({ items: alerts().items.map((a) => (a.state.value === 'open' ? { ...a, state: { value: 'quiet' as const, missing: null } } : a)) });
+/** Nothing wrong anywhere. */
+const calm = (some: Partial<ReturnType<typeof overview>> = {}) => overview({ restarts: [], tasks: { working: 2, withLiveAgent: 2 }, machine: machine({ load: known(1), swapUsedBytes: known(0) }), ...some });
 const rowsOf = (el: HTMLElement): string[] => [...el.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent).join(' | '));
 
 /* --------------------------------------------------------------- who sees what */
 
 describe('who sees which page', () => {
   const list = (access: ObserveAccess) => {
-    render(<ObserveNav reads={observeReads(telemetryPort(), SPACE as SpaceId)} access={access} current="overview" onOpen={doors.onOpen} />);
+    render(<PagesList reads={observeReads(telemetryPort(), SPACE as SpaceId)} access={access} current="overview" onOpen={doors.onOpen} />);
     return within(screen.getByRole('navigation', { name: 'Pages of Observe' })).getAllByRole('button').map((b) => b.querySelector('.frame-nav__label')!.textContent);
   };
 
@@ -202,6 +206,29 @@ describe('a number is live, or the panel says what is missing', () => {
     expect((await panel('Cost by teammate')).textContent).toContain('2 days of these 15 have no totals, so what was used then is not in these numbers.');
   });
 
+  it('a day one model did not report is a hole in that model and is said, in the chart, the table and below it', async () => {
+    const byModel = [
+      { model: 'claude-opus-5-5', counting: 'claude' as const, tokens: series(Array(15).fill(10e6)) },
+      { model: 'grok-4.6', counting: 'codex' as const, tokens: { values: Array.from({ length: 15 }, (_, i) => (i === 7 || i === 8 ? null : 20e6)), missing: 'not_reported' as const } },
+    ];
+    show('tokens', { answers: { usage: usage({ byModel }) } });
+    const perDay = await panel('Tokens per day by model');
+    expect(perDay.querySelectorAll('.ob-hole')).toHaveLength(1);
+    expect(rowsOf(perDay)[7]).toMatch(/\| Not reported \| 10M$/);
+    expect(perDay.textContent).toContain('Grok 4.6 did not report its tokens on every day. Those places are hatched.');
+    expect(perDay.textContent).not.toContain('have no totals');
+  });
+
+  it('a model of two sizes, one of which did not report, says at least', async () => {
+    const byModel = [
+      { model: 'claude-opus-5-5', counting: 'claude' as const, tokens: { values: Array.from({ length: 15 }, (_, i) => (i === 7 ? null : 20e6)), missing: 'not_reported' as const } },
+      { model: 'claude-opus-5-5[1m]', counting: 'claude' as const, tokens: series(Array(15).fill(1e6)) },
+    ];
+    show('tokens', { answers: { usage: usage({ byModel }) } });
+    const rows = rowsOf(await panel('Tokens per day by model'));
+    expect([rows[6], rows[7], rows[8]].map((r) => r!.split(' | ')[1])).toEqual(['21M', 'at least 1M', '21M']);
+  });
+
   it('a day from before tm8 kept totals is not a day without tokens', async () => {
     const base = usage();
     const byModel = base.byModel.map((m) => ({ ...m, tokens: series(m.tokens.values.map((v, i) => (i < 5 ? null : v))) }));
@@ -230,7 +257,7 @@ describe('a Space where nothing happened yet', () => {
     const { container } = show('overview', {
       answers: {
         overview: overview({ sessions: { started: 0, results: counts(), byDay: [] }, restarts: [], tasks: { working: 0, withLiveAgent: 0 }, loops: { on: 0, neverRan: 0, failing: 0 }, dearestChat: null, machine: machine({ load: known(0.4), swapUsedBytes: known(0) }) }),
-        sessions: sessionList([]),
+        sessions: sessionList([]), alerts: quiet(),
       },
     });
     expect(await screen.findByText('Nothing needs a look.')).toBeTruthy();
@@ -277,9 +304,49 @@ describe('what the pages say follows from the answers', () => {
     expect(container.textContent).toContain(`10 server restarts ended 33 agent sessions ${since(overview().period)}.`);
   });
 
-  it('says how many sessions are not drawn when there are more than it was given', async () => {
-    show('overview', { answers: { sessions: { ...sessionList(), started: 812 } } });
-    expect((await panel(/^Every agent since/)).textContent).toContain('The newest 100 of 812 sessions.');
+  it('with more sessions than it was given, the axis begins at the oldest one shown and both pages say which they are', async () => {
+    const from = Date.parse('2026-12-20T11:00:00.000Z');
+    const items = Array.from({ length: 50 }, (_, i) => session({ startedAt: new Date(from + (49 - i) * 3_600_000).toISOString(), endedAt: new Date(from + (49 - i) * 3_600_000 + 600_000).toISOString() }));
+    show('overview', { answers: { sessions: { ...sessionList(items), started: 1312 } } });
+    const fleet = await panel('The newest 50 agents');
+    expect(fleet.textContent).toContain(`The newest 50 of 1,312 sessions ${since(overview().period)}.`);
+    const xs = [...fleet.querySelectorAll('.ob-span')].map((b) => Number(b.getAttribute('x')));
+    // The first bar stands at the very start, not two thirds along an empty week.
+    expect(Math.min(...xs)).toBeLessThan(2);
+    // Restarts from before that are not on it: 20 Dec 08:31 is the last one before eleven.
+    expect([...fleet.querySelectorAll('.ob-restart text')].map((t) => t.textContent)).toEqual(['2', '3', '4']);
+    cleanup();
+    show('agents', { answers: { sessions: { ...sessionList(items), started: 1312 } } });
+    expect((await panel('How full the agent was at the end')).textContent).toContain('the 10 fullest of the newest 50 sessions.');
+  });
+
+  it('Overview: one count of the sessions that restarts ended, and the ring asks its own question', async () => {
+    const o = overview();
+    // Twelve of the sessions that started in the period were lost. Restarts ended 33: the others are older.
+    show('overview', { answers: { overview: { ...o, sessions: { ...o.sessions, results: { ...o.sessions.results, restart: 12, finished: 69 } } } } });
+    await panel('How sessions ended');
+    expect(screen.getByText('10 server restarts ended 33 agent sessions')).toBeTruthy();
+    expect(screen.getByText('lost in restarts').parentElement!.textContent).toMatch(/^33lost in restartsIn 10 server restarts/);
+    expect((await panel('How sessions ended')).querySelector('.ob-panel__sub')!.textContent).toBe(`The 100 sessions that started ${since(o.period)}. A restart can also end an older one.`);
+    cleanup();
+    show('overview', { answers: { overview: { ...o, restarts: restarts().slice(0, 1).map((r) => ({ ...r, sessionsEnded: missing() })) } } });
+    await panel('How sessions ended');
+    expect(screen.getByText('lost in restarts').parentElement!.textContent).toMatch(/^Not recordedlost in restarts/);
+  });
+
+  it('Overview: nothing needs a look only when everything that could say otherwise was read', async () => {
+    show('overview', { answers: { overview: calm(), alerts: quiet() } });
+    expect((await screen.findByText('Nothing needs a look.')).parentElement!.textContent).toBe('Nothing needs a look. No restart ended a session, every task marked working has a live agent and no alert is open.');
+    cleanup();
+    show('overview', { answers: { overview: calm() } });
+    expect(await screen.findByText('6 alerts are open')).toBeTruthy();
+    expect(screen.queryByText('Nothing needs a look.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'See alerts' }));
+    expect(doors.onOpen).toHaveBeenCalledWith('alerts');
+    cleanup();
+    show('overview', { port: { ...telemetryPort(telemetry({ overview: calm() })), alerts: async () => { throw new Error('slow'); } } });
+    expect(await screen.findByText('The alerts could not be read.')).toBeTruthy();
+    expect(screen.queryByText('Nothing needs a look.')).toBeNull();
   });
 
   it('Agents: two sizes of a model are one model, and an unknown state reads No signal', async () => {
@@ -298,7 +365,7 @@ describe('what the pages say follows from the answers', () => {
     const pick = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Session' });
     expect(pick.value).toBe(list.items[0]!.id);
     fireEvent.change(pick, { target: { value: list.items[3]!.id } });
-    expect(doors.onOpen).toHaveBeenCalledWith('agent', list.items[3]!.id);
+    expect(doors.onOpen).toHaveBeenLastCalledWith('agent', list.items[3]!.id);
     const launch = await panel('Asked for and started with');
     expect(launch.textContent).toContain('3 settings are not what the loop asked for.');
     expect(within(launch).getAllByRole('listitem').map((b) => b.textContent)).toContain('EffortAsked for: maxStarted with: Not setWrong');
@@ -351,6 +418,44 @@ describe('what the pages say follows from the answers', () => {
     expect(rowsOf(await panel('Twelve alerts'))[1]).toContain('It is about the machine, not about this Space | Server admins only');
   });
 
+  it('Alerts: a chat that could not answer is not called a session, and there are no numbers to switch on', async () => {
+    show('alerts');
+    const rows = rowsOf(await panel('Twelve alerts'));
+    expect(rows.find((r) => r.startsWith('Login expired'))).toMatch(/\| 2 times, 3 sessions or chats\. Last on /);
+    expect(screen.getByRole('button', { name: 'Sources' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Numbers' })).toBeNull();
+  });
+
+  it('Security: no call was refused is said of the days that are recorded, and of no other', async () => {
+    const days = security().connectorCalls.days;
+    const calls = (values: (number | null)[]) => security({ refusals: [], connectorCalls: { days, succeeded: series(values), failed: series(values), refused: series(values) } });
+    show('security', { answers: { security: calls(days.map(() => null)) } });
+    expect((await panel('Why calls were refused')).textContent).toContain('Not recorded. This server does not keep its connector calls that long.');
+    cleanup();
+    show('security', { answers: { security: calls(days.map((_, i) => (i < 8 ? null : 0))) } });
+    expect((await panel('Why calls were refused')).textContent).toContain('No connector call was refused on the 7 days that are recorded.');
+  });
+
+  it('Overview: a machine without swap has none, instead of none of it in use', async () => {
+    show('overview', { answers: { overview: overview({ machine: machine({ swapUsedBytes: known(0), swapTotalBytes: known(0) }) }) } });
+    expect((await screen.findByText('on this machine')).parentElement!.textContent).toMatch(/^No swapon this machineMemory is at 52%/);
+  });
+
+  it('Server: its head and the sentence below it come from one reading', async () => {
+    const [busy, idle] = [machine({ load: known(8.9), swapUsedBytes: known(0) }), machine({ load: known(3.1), swapUsedBytes: known(0) })];
+    show('server', { answers: { overview: overview({ machine: busy }), server: server({ machine: idle }) } });
+    expect((await screen.findByText('Is there room for more agents on this server?')).parentElement!.textContent).toContain('Yes: load was 3.1');
+    expect(document.querySelector('.ob-head .kit-trouble')).toBeNull();
+    cleanup();
+    show('server', { answers: { overview: overview({ machine: idle }), server: server({ machine: busy }) } });
+    expect((await screen.findByText('Overloaded')).closest('.ob-head')).toBeTruthy();
+  });
+
+  it('Delivery: says that the done tasks are all there ever were', async () => {
+    show('delivery');
+    expect((await panel('Done tasks with proof')).textContent).toContain('All 723 tasks ever marked done.');
+  });
+
   it('Security: two codes that mean one thing are one row', async () => {
     show('security', { answers: { security: security({ refusals: [{ reason: 'root_not_member', calls: 2 }, { reason: 'root_left_chain_space', calls: 1 }, { reason: 'brand_new', calls: 1 }] }) } });
     expect(rowsOf(await panel('Why calls were refused'))).toEqual(['The person behind it left the Space | 3 calls refused', 'Brand new | 1 call refused']);
@@ -385,11 +490,83 @@ describe('tokens of two ways of counting', () => {
   it('are never added up, not even for one model or for the small ones together', () => {
     expect(layersOf([use('grok-4.6', 'claude', 4, 4), use('grok-4.6', 'codex', 1, 1), use('claude-opus-5-5', 'claude', 7, null), use('claude-opus-5-5[1m]', 'claude', 3, null)])).toEqual([
       { name: 'Opus 5.5', values: [10, null] }, { name: 'Grok 4.6, counted by Claude', values: [4, 4] }, { name: 'Grok 4.6, counted by Codex', values: [1, 1] },
-    ]);
+    ].map(expect.objectContaining));
     const many = Array.from({ length: 12 }, (_, i) => use(`model-${i}`, i % 2 ? 'codex' : 'claude', 100 - i));
     const layers = layersOf(many);
     expect(layers).toHaveLength(8);
-    expect(layers.slice(6)).toEqual([{ name: 'Other models, counted by Claude', values: [94 + 92 + 90] }, { name: 'Other models, counted by Codex', values: [93 + 91 + 89] }]);
+    expect(layers.slice(6)).toEqual([{ name: 'Other models, counted by Claude', values: [94 + 92 + 90] }, { name: 'Other models, counted by Codex', values: [93 + 91 + 89] }].map(expect.objectContaining));
+  });
+});
+
+/* -------------------------------------------------- what time does to a page */
+
+describe('a page that stays open', () => {
+  const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  beforeEach(() => { vi.useFakeTimers({ now: NOW + 20_000 }); });
+  afterEach(() => { vi.useRealTimers(); });
+  /** A port whose reads fail from the moment `down` is set, for the reads that `which` names. */
+  function falling(which: (read: string, query: { from?: string }) => boolean) {
+    const state = { down: false };
+    const port = Object.fromEntries(Object.entries(telemetryPort()).map(([name, read]) => [name, async (query: { from?: string }) => {
+      if (state.down && which(name, query)) throw new Error('the tm8 node did not answer');
+      return (read as (q: unknown) => unknown)(query);
+    }])) as unknown as TelemetryPort;
+    return { state, reads: observeReads(port, SPACE as SpaceId) };
+  }
+  const stale = (el: ParentNode = document) => el.querySelector('.ob-stale')?.textContent ?? null;
+
+  it('One agent: the session it opened with goes into the address, and a newer one never takes its place', async () => {
+    Object.values(doors).forEach((d) => d.mockClear());
+    const list = sessionList();
+    const answers = telemetry({ sessions: list });
+    const reads = observeReads(telemetryPort(answers), SPACE as SpaceId);
+    const first = list.items[0]!.id;
+    const page = (sessionId?: string) => <ObserveScreen reads={reads} page="agent" access={ADMIN} sessionId={sessionId} {...doors} />;
+    const view = render(page());
+    await pass(10);
+    expect(doors.onOpen.mock.calls).toEqual([['agent', first, { replace: true }]]);
+    view.rerender(page(first));
+    answers.sessions = { ...list, items: [session({ title: 'Started just now', startedAt: new Date(NOW).toISOString(), endedAt: null, result: 'live' }), ...list.items] };
+    await pass(FIVE_MINUTES + 10);
+    const pick = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Session' });
+    expect([pick.value, pick.options[0]!.textContent]).toEqual([first, expect.stringContaining('Started just now')]);
+    expect(doors.onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('One agent: says when its numbers were read, and that they are old when no newer ones come', async () => {
+    const { state, reads } = falling(() => true);
+    render(<ObserveScreen reads={reads} page="agent" access={ADMIN} sessionId={sessionList().items[0]!.id} {...doors} />);
+    await pass(10);
+    const read = clockTime(NOW + 20_000);
+    expect(document.querySelector('.ob-head__covers')!.textContent).toBe(`Read at ${read}.`);
+    expect(stale()).toBeNull();
+    state.down = true;
+    await pass(3 * 3_600_000);
+    expect(document.querySelector('.ob-facts')).toBeTruthy();
+    expect(stale()).toBe(`The newest read failed, so these are the numbers of ${read}.Try again`);
+  });
+
+  it('Overview and Server: a panel with a read of its own says that its numbers are old', async () => {
+    for (const [page, name, which] of [
+      ['overview', /^Every agent since/, (read: string) => read === 'sessions'],
+      ['server', 'Sessions ended by each restart', (read: string, q: { from?: string }) => read === 'server' && Date.parse(q.from!) < NOW - 2 * 86_400_000],
+    ] as const) {
+      const { state, reads } = falling(which);
+      render(<ObserveScreen reads={reads} page={page} access={ADMIN} {...doors} />);
+      await pass(10);
+      const own = () => screen.getByRole('article', { name });
+      expect(stale(own())).toBeNull();
+      state.down = true;
+      await pass(3_600_000);
+      expect(stale(own()), page).toMatch(/^The newest read failed, so these are the numbers of \d\d:\d\d\./);
+      // Only that panel: the page's own numbers are new.
+      expect(document.querySelectorAll('.ob-stale'), page).toHaveLength(1);
+      state.down = false;
+      fireEvent.click(within(own()).getByRole('button', { name: 'Try again' }));
+      await pass(10);
+      expect(stale(), page).toBeNull();
+      cleanup();
+    }
   });
 });
 
@@ -434,7 +611,9 @@ describe('on a phone', () => {
     await within(list).findByText('408 tasks, no agent');
     fireEvent.click(within(list).getByRole('button', { name: /^Tokens and cost/ }));
     expect(doors.onOpen).toHaveBeenCalledWith('tokens');
-    expect(within(list).getByRole('button', { name: /^Graph/ }).textContent).toContain('How is all the work connected?');
+    // The graph has no phone layout. The list does not lead there, and says where it is.
+    expect(within(list).queryByRole('button', { name: /Graph/ })).toBeNull();
+    expect(screen.getByText('The graph needs a wide screen. On a computer it is in this same list.')).toBeTruthy();
   });
   it('a desktop opens the mode on Overview', async () => {
     show(null);

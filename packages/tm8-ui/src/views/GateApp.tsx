@@ -2365,9 +2365,11 @@ export function GateApp(props: GateAppProps = {}) {
     () => ({ spaceAdmin: viewerIdentity ? adminAccess.space : null, serverAdmin: viewerIdentity ? adminAccess.node : null }),
     [viewerIdentity, adminAccess.space, adminAccess.node],
   );
-  const openObserve = useCallback((place: ObservePlace, sessionId?: string) => navigateRouteView(
-    place === 'graph' ? { view: 'graph' } : { view: 'observe', page: place, ...(sessionId ? { sessionId: sessionId as EntityId } : {}) },
-  ), [navigateRouteView]);
+  const openObserve = useCallback((place: ObservePlace, sessionId?: string) => {
+    /* The graph is a place of the menu, so it is remembered as one: coming back lands on it, as on the pages. */
+    if (place === 'graph') navigateTo({ type: 'view', ref: 'graph' });
+    else navigateRouteView({ view: 'observe', page: place, ...(sessionId ? { sessionId: sessionId as EntityId } : {}) });
+  }, [navigateTo, navigateRouteView]);
   /* Named by its id alone: the address resolves the kind and opens it where this shell opens that kind. */
   const openByAddress = useCallback((id: string) => navigateRouteView({ view: 'entity', entityId: id as EntityId, origin: null }), [navigateRouteView]);
   const openTaskList = useCallback(() => navigateTo({ type: 'kind', ref: DEFAULT_LEFT_KIND }), [navigateTo]);
@@ -2993,13 +2995,14 @@ export function GateApp(props: GateAppProps = {}) {
   const framed = threeModes && !LEGACY_BAR && data.ready && !!data.spaceId;
   const onGraph = activeTarget?.type === 'view' && activeTarget.ref === 'graph' && navView.view !== 'newSession' && navView.view !== 'boardV2';
   const observing = onGraph || navView.view === 'observe';
-  /* The pages of Observe, beside each of them. Beside the graph they stand above its own controls. */
+  /* The pages of Observe, beside each of them. The graph's own controls need the column, so there they are one row. */
   const observeNavEl = framed && observing && observe ? (
     <ObserveNav
       reads={observe}
       access={observeAccess}
       current={navView.view === 'observe' ? navView.page ?? 'overview' : 'graph'}
       onOpen={openObserve}
+      folded={onGraph}
     />
   ) : null;
   const frameTitle =

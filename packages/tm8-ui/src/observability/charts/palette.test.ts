@@ -6,9 +6,12 @@
  * whether a new colour is legible, so this measures it: a mark against the card it
  * is drawn on, and the text of a tile against the tile.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_STYLES } from '@tm8/contract';
-import { HUES } from './core';
+import { HUES, type Hue } from './core';
 
 function luminance(hex: string): number {
   const h = hex.replace('#', '');
@@ -21,6 +24,15 @@ function luminance(hex: string): number {
 function contrast(a: string, b: string): number {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi! + 0.05) / (lo! + 0.05);
+}
+
+/** Which token `charts.css` writes on a chart colour with (`--ob-on`): the hue's own, else the theme's. */
+const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'charts.css'), 'utf8');
+function inkOn(hue: Hue, dark: boolean): string {
+  const of = (selector: string) => [...css.matchAll(/^([^{\n]+)\{([^}]*)\}/gm)].filter(([, s]) => s!.trim() === selector).flatMap(([, , body]) => /--ob-on:\s*var\((--[\w-]+)\)/.exec(body!)?.[1] ?? []).at(-1);
+  const token = (dark ? of(`.cv2-root[data-theme='dark'] .ob-h-${hue}`) : undefined) ?? of(`.ob-h-${hue}`) ?? (dark ? of(".cv2-root[data-theme='dark']") : undefined) ?? of('.cv2-root');
+  expect(token, `no ink for ${hue}`).toBeDefined();
+  return token!;
 }
 
 describe.each(Object.values(BUILTIN_STYLES))('$title', ({ tokens }) => {
@@ -43,5 +55,10 @@ describe.each(Object.values(BUILTIN_STYLES))('$title', ({ tokens }) => {
       const text = colour(hue === 'amber' ? '--pn-x-tile-ink-on-amber' : '--pn-x-tile-ink');
       expect(contrast(colour(`--pn-x-tile-${hue}`), text), hue).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('carries the text on every chart colour at 4.5 to 1 or better', () => {
+    const dark = luminance(colour('--pn-paper')) < 0.5;
+    for (const hue of HUES) expect(contrast(colour(`--pn-x-chart-${hue}`), colour(inkOn(hue, dark))), hue).toBeGreaterThanOrEqual(4.5);
   });
 });

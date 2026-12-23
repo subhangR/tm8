@@ -8,7 +8,7 @@ import {
   type TelemetryResultCounts, type TelemetryStep, type TelemetryStopKind, type TelemetryWork,
 } from '@tm8/contract';
 import { clockTime, parseInstant, shortDate } from '../kit/time';
-import { num, type Hue } from './charts';
+import { num, type Hue } from './charts/core';
 
 /* ------------------------------------------------------------------ results */
 
@@ -37,9 +37,10 @@ export function compact(n: number): string {
   if (n >= 999_500) return `${Math.round(n / 100_000) / 10}M`;
   return n >= 1000 ? `${Math.round(n / 1000)}k` : num(n);
 }
-/** "$20.89", and "$1,240" where the cents say nothing. */
-export const money = (usd: number): string => (usd >= 1000 ? `$${num(Math.round(usd))}` : `$${usd.toFixed(2)}`);
-export const percent = (part: number, whole: number): number => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+/** "$20.89", "$1,240" where the cents say nothing, and "under $0.01" for what is little and not nothing. */
+export const money = (usd: number): string => (usd >= 1000 ? `$${num(Math.round(usd))}` : usd > 0 && usd < 0.01 ? 'under $0.01' : `$${usd.toFixed(2)}`);
+/** A share in whole percent. 100 is all of it, and never nearly all. */
+export const percent = (part: number, whole: number): number => (whole > 0 ? Math.min(Math.round((part / whole) * 100), part < whole ? 99 : Infinity) : 0);
 const GB = 1024 ** 3;
 /** "16.3" of gigabytes. The unit is said once, after the pair. */
 export const gigabytes = (bytes: number): string => (Math.round((bytes / GB) * 10) / 10).toFixed(1);
@@ -188,8 +189,11 @@ export const STEPS: Readonly<Record<TelemetryStep['step'], { hue: Hue; text: str
   ended: { hue: 'slate', text: 'Ended' },
 };
 
-/** Each alert, what it watches, and the thing it counts. `never` says why one of them can have no answer yet. */
-export const ALERTS: Readonly<Record<TelemetryAlertId, { name: string; area: string; one: string; never?: string }>> = {
+/**
+ * Each alert, what it watches, and the thing it counts. `chats`: it touches chats as well as sessions, and the server
+ * counts them together. `never` says why one of them can have no answer yet.
+ */
+export const ALERTS: Readonly<Record<TelemetryAlertId, { name: string; area: string; one: string; chats?: true; never?: string }>> = {
   restart_ended_sessions: { name: 'A restart ended running agents', area: 'Server', one: 'time' },
   swap_high: { name: 'Swap above 80% for 10 minutes', area: 'Server', one: 'time' },
   load_high: { name: 'Load above the number of cores for 10 minutes', area: 'Server', one: 'time' },
@@ -198,8 +202,8 @@ export const ALERTS: Readonly<Record<TelemetryAlertId, { name: string; area: str
   loop_failing: { name: 'A loop failed 3 times in a row', area: 'Loops', one: 'loop' },
   launch_differs: { name: 'Agent started with different settings than asked', area: 'Launch', one: 'session' },
   checks_not_read: { name: 'Pull request checks not read for 1 hour', area: 'Delivery', one: 'pull request' },
-  login_stopped: { name: 'Login expired or revoked', area: 'Security', one: 'time' },
-  provider_limit: { name: 'Provider limit reached', area: 'Security', one: 'time' },
+  login_stopped: { name: 'Login expired or revoked', area: 'Security', one: 'time', chats: true },
+  provider_limit: { name: 'Provider limit reached', area: 'Security', one: 'time', chats: true },
   agent_silent: { name: 'Agent silent for 15 minutes mid-task', area: 'Agents', one: 'time', never: 'Agents do not say what they are doing yet' },
   spend_limit: { name: 'Spend above your daily limit', area: 'Cost', one: 'time', never: 'There is no daily limit to set yet' },
 };

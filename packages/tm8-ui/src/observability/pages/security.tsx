@@ -1,7 +1,7 @@
 /** SECURITY. Who did what, what was refused, and which logins stopped working? For admins of the Space only. */
 import type { TelemetrySecurity } from '@tm8/contract';
 import { HBars, StackedBars, num, type Hue } from '../charts';
-import { Blocks, DataTable, LivePage, Panel, PanelGrid, useDoors } from '../panels/parts';
+import { Blocks, DataTable, LivePage, Panel, PanelGrid, useDoors, type Chip } from '../panels/parts';
 import { useLive, type ObserveReads } from '../reads';
 import { STOPS, count, dayName, dayNumber, modelName, refusalName, since, when } from '../words';
 
@@ -56,7 +56,11 @@ function Refusals({ data }: { data: TelemetrySecurity }) {
   );
 }
 
-const ANSWERS = { waiting: { hue: 'amber', text: 'Waiting' }, resolved: { hue: 'green', text: 'Answered' }, dismissed: { hue: 'slate', text: 'Dismissed' } } as const;
+/** What became of a request. `Done`: tm8 closed it itself, because it was approved, merged or no longer needed. */
+const ANSWERS: Readonly<Record<TelemetrySecurity['approvals'][number]['answer'], Chip>> = {
+  waiting: { hue: 'amber', text: 'Waiting' }, resolved: { hue: 'green', text: 'Answered' }, done: { hue: 'green', text: 'Done' },
+  dismissed: { hue: 'slate', text: 'Dismissed' }, unknown: { hue: 'slate', text: 'Not known' },
+};
 
 function Approvals({ data }: { data: TelemetrySecurity }) {
   const { openEntity } = useDoors();

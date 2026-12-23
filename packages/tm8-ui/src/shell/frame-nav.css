@@ -212,10 +212,6 @@
 /* THE PAGES OF ONE MODE (Observe): a handful of rows, all in sight. Rows are Settings' height and corners; the page
    that is open is a quiet fill, so what is wrong on another page is the only colour in the list. */
 .frame-nav[data-variant='pages'] .frame-nav__list { padding: var(--pn-space-3) var(--pn-space-2) var(--pn-space-4); }
-/* Without the app frame (the legacy desktop) it is a column of its own beside the page. */
-.shell-body > .frame-nav[data-variant='pages'] { flex: none; width: 260px; border-right: 1px solid var(--pn-line); }
-/* Above a screen's own controls (the graph's) it takes the room of its rows and no more. */
-.app-frame-panel[data-host] > .frame-nav[data-variant='pages'] { flex: none; height: auto; border-bottom: 1px solid var(--pn-line); }
 .frame-nav[data-variant='pages'] .frame-nav__heading {
   padding: var(--pn-space-2) var(--pn-space-2) var(--pn-space-1);
   font-family: var(--pn-ui);

@@ -87,8 +87,23 @@ describe('nothing recorded', () => {
     ]} />);
     // Two layers on each side of the hole.
     expect(container.querySelectorAll('.ob-layer')).toHaveLength(4);
-    expect(cells(container)[2]).toEqual(['Hour 2', 'Not recorded', 'Not recorded', 'Not recorded']);
-    expect(cells(container)[3]).toEqual(['Hour 3', '3M', '0M', '3M']);
+    expect(cells(container)[2]).toEqual(['Hour 2', 'Not recorded', 'Not recorded']);
+    expect(cells(container)[3]).toEqual(['Hour 3', '3M', '0M']);
+  });
+
+  it('a day one layer did not report is a hatched hole in that layer: it is not zero, and the others keep their place', () => {
+    chartWidth(900);
+    const series = (opus: (number | null)[]) => [
+      { name: 'Opus', hue: 'blue' as const, values: opus, says: opus.map((v) => (v === null ? 'Not reported' : undefined)) }, { name: 'GPT', hue: 'teal' as const, values: [5, 5, 5, 5, 5] },
+    ];
+    const whole = render(<Areas label="Tokens" {...time} at={[0, 1, 2, 3, 4]} unit="M" series={series([20, 20, 20, 20, 20])} />).container;
+    const { container } = render(<Areas label="Tokens" {...time} at={[0, 1, 2, 3, 4]} unit="M" series={series([20, 20, null, 20, 20])} />);
+    // Opus in two pieces, GPT in one, and the hole between the pieces is hatched.
+    expect(container.querySelectorAll('.ob-layer.ob-h-blue')).toHaveLength(2);
+    expect(container.querySelectorAll('.ob-layer.ob-h-teal')).toHaveLength(1);
+    expect(container.querySelectorAll('.ob-hole')).toHaveLength(1);
+    expect(container.querySelector('.ob-layer.ob-h-teal')!.getAttribute('d')).toBe(whole.querySelector('.ob-layer.ob-h-teal')!.getAttribute('d'));
+    expect(cells(container)[2]).toEqual(['Hour 2', 'Not reported', '5M']);
   });
 
   it('a gauge with no reading says so, to the eye and to a screen reader', () => {
@@ -247,14 +262,43 @@ describe('reading a chart', () => {
     expect(said()).toBe('');
   });
 
+  const finger = (on: Element) => fireEvent.pointerDown(on, { pointerType: 'touch', pressure: 0.5 });
+
   it('with a finger: the first touch reads the value, the second opens it', () => {
     const { container } = render(<HBars label="Cost by teammate" rows={rows} />);
-    const ben = container.querySelector('[data-k="1"]')!;
-    fireEvent.pointerDown(ben, { pointerType: 'touch', pressure: 0.5 });
+    const [ada, ben] = [container.querySelector('[data-k="0"]')!, container.querySelector('[data-k="1"]')!];
+    finger(ben); fireEvent.click(ben);
     expect(open).not.toHaveBeenCalled();
     const tip = document.querySelector<HTMLElement>('.ob-tip')!;
     expect(within(tip).getByText('Touch again to open this session')).toBeTruthy();
-    fireEvent.pointerDown(ben, { pointerType: 'touch', pressure: 0.5 });
+    // Another mark is a first touch again.
+    finger(ada); fireEvent.click(ada);
+    finger(ben); fireEvent.click(ben);
+    expect(open).not.toHaveBeenCalled();
+    finger(ben); fireEvent.click(ben);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('with a finger: opens when the touch ends, so the click that follows cannot press what came instead', () => {
+    const { container } = render(<HBars label="Cost by teammate" rows={rows} />);
+    const ben = container.querySelector('[data-k="1"]')!;
+    finger(ben); fireEvent.click(ben);
+    finger(ben);
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(ben);
+    expect(open).toHaveBeenCalledTimes(1);
+    // A finger that lands to scroll the page ends without a click, and opens nothing.
+    finger(ben); fireEvent.pointerCancel(ben, { pointerType: 'touch' });
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('with a mouse: one click opens', () => {
+    const { container } = render(<HBars label="Cost by teammate" rows={rows} />);
+    const ben = container.querySelector('[data-k="1"]')!;
+    fireEvent.pointerMove(ben, { pointerType: 'mouse' });
+    fireEvent.pointerDown(ben, { pointerType: 'mouse' });
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(ben);
     expect(open).toHaveBeenCalledTimes(1);
   });
 
