@@ -148,8 +148,9 @@ async function again(cmd: CommandContext): Promise<ExitCode> {
   const [runId, key] = [requireArg(cmd, 0, '<run-id>'), requireArg(cmd, 1, '<task-key>')];
   const note = cmd.options.value('note');
   const run = await press(cmd, clientFor(cmd.ctx), 'runs.tasks.again', { runId, key }, note ? { note } : {});
-  const title = run.tasks.find((task) => !task.dropped && task.plan.key === key)?.plan.title ?? key;
-  cmd.out.data(run, () => `“${title}” starts once more, and so do its test and its review.\n${stands(run)}`);
+  const now = run.tasks.filter((task) => !task.dropped).map((task) => task.plan);
+  const judged = now.some((task) => task.of === key) ? ', and its test and its review come after it' : '';
+  cmd.out.data(run, () => `“${now.find((task) => task.key === key)?.title ?? key}” gets another try${judged}.\n${stands(run)}`);
   return EXIT_OK;
 }
 

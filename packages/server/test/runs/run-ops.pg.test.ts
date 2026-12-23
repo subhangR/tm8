@@ -328,6 +328,7 @@ describe('what a person does to a run', () => {
 
   it('pause, stop and resume are answered with the run as it is then, and stand in its log', async () => {
     const { plan: page, id } = await started('Held and let go');
+    refused(await state(id, { state: 'paused', mode: 'act' }), 400, 'invalid_input'); // only going on has a mode
     expect((await stands(id, { state: 'paused' })).run).toMatchObject({ state: 'paused', stateBy: world.space.ownerId });
     /* With the plan it has, nothing is read or confirmed again, also when somebody moved its nodes on the page. An answer that got lost is given again. */
     await world.space.redraw(page, { layout: { 't-store': { x: 10, y: 20 } } });

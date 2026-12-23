@@ -225,10 +225,11 @@ describe('tm8 run limits and again', () => {
   });
 
   it('again sends one task back, with what the next agent should know', async () => {
-    const { stdout } = await run('again', RUN, 't-store', '--note', 'The list is empty');
-    await run('again', RUN, 't-store');
-    expect(sent('runs.tasks.again').map(({ params, body: { clientMutationId: _, ...body } }) => [params, body])).toEqual([[{ runId: RUN, key: 't-store' }, { note: 'The list is empty' }], [{ runId: RUN, key: 't-store' }, {}]]);
-    expect(stdout.trimEnd().split('\n')).toEqual(['“Store” starts once more, and so do its test and its review.', 'Run 1 is running, and only watched: 1 of 2 tasks done.']);
+    facts.tasks[1]!.plan.of = 't-store';
+    const first = async (...argv: string[]) => (await run('again', RUN, ...argv)).stdout.split('\n')[0];
+    expect(await first('t-store', '--note', 'The list is empty')).toBe('“Store” gets another try, and its test and its review come after it.');
+    expect(await first('t-test')).toBe('“Test the store” gets another try.');
+    expect(sent('runs.tasks.again').map(({ params, body: { clientMutationId: _, ...body } }) => [params, body])).toEqual([[{ runId: RUN, key: 't-store' }, { note: 'The list is empty' }], [{ runId: RUN, key: 't-test' }, {}]]);
     await expect(run('again', RUN)).rejects.toThrow('<task-key>');
   });
 });
