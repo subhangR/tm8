@@ -87,22 +87,27 @@ export function judgeTry(oneTry: RunTryFacts, task: RunTaskFacts, run: RunFacts[
   /** `closeFor`: with its work open, somebody could bring the old agent back beside the new one. So that is closed first. */
   const settle = (outcome: RunTryOutcome, said: string, closeFor: RunEnding | null = null): RunTryStep =>
     ({ do: 'settle', outcome, said, close: s.outcome === 'open' ? closeFor : null });
+  /** What its task says of its work, or null: that goes on. */
+  const settleByTask = (closeFor: RunEnding | null = null): RunTryStep | null => {
+    switch (task.status) {
+      case 'done': return settle('done', TASK_DONE, closeFor);
+      case 'in_review': return settle('handed_over', 'It handed its task over to be looked at.', closeFor);
+      case 'blocked': return settle('blocked', wrote, closeFor);
+      default: return null;
+    }
+  };
 
   // 3. It was closed for `lost`, when tm8 went down before it was settled. Any other ending has its own word, and so has a
   // person who stopped it while it booted.
   if (ended && !s.began && (endedFor === 'lost' || (endedFor === null && s.outcome === 'open'))) return settle('not_started', how, 'lost');
   if (ended && s.outcome === 'completed') { // 4 to 8
-    if (task.status === 'done') return settle('done', TASK_DONE);
-    if (task.status === 'in_review') return settle('handed_over', 'It handed its task over to be looked at.');
-    if (task.status === 'blocked') return settle('blocked', wrote);
-    return off ? settle('replaced', off) : settle('gave_back', `It ended its work without finishing the task. ${wrote}`);
+    return settleByTask() ?? (off ? settle('replaced', off) : settle('gave_back', `It ended its work without finishing the task. ${wrote}`));
   }
   if (ended && endedFor) { // 9
     switch (endedFor) {
       case 'time': return settle('timed_out', `It took more than ${count(hours, 'hour', 'hours')}.`, endedFor);
       case 'plan': return settle('replaced', off ?? NOT_IN_PLAN, endedFor);
-      case 'done': return task.status === 'done' ? settle('done', TASK_DONE, endedFor)
-        : task.status === 'blocked' ? settle('blocked', wrote, endedFor) : settle('replaced', 'Its task was opened again.', endedFor);
+      case 'done': return settleByTask(endedFor) ?? settle('replaced', off ?? 'Its task was opened again.', endedFor);
       case 'lost': return settle('lost', reason(s.comeBackSays ?? s.endedReason), endedFor);
       case 'login': return settle('no_login', how, endedFor);
     }
@@ -113,7 +118,8 @@ export function judgeTry(oneTry: RunTryFacts, task: RunTaskFacts, run: RunFacts[
     if (off) return settle('replaced', off, 'plan');
     if (s.comeBack === 'waiting' || s.comeBack === 'coming') return wait(s.comeBackSays ?? 'Its process ended, and it comes back by itself.');
     if (s.endedKind === 'credential_revoked') return settle('no_login', how, 'login');
-    if (task.status === 'blocked') return settle('blocked', wrote, 'done'); // also 15: a person has to act first
+    const byTask = settleByTask('done'); // also 15: a person has to act first, so it is not brought back
+    if (byTask) return byTask;
     if (s.comeBack === 'not_back') return settle('lost', reason(s.comeBackSays), 'lost');
     if (run.state === 'stopped') return wait('It comes back when the run is started again.');
     if (oneTry.ending === 'stop' || oneTry.broughtBack === 0) return { do: 'bring_back', says: how };
@@ -148,8 +154,8 @@ export function judgeTry(oneTry: RunTryFacts, task: RunTaskFacts, run: RunFacts[
   const from = latest(oneTry.startedAt, s.answeredAt, s.backAt, s.resumedAt);
   /** For how long it could have closed, or moved its task on. */
   const had = since(latest(from, task.statusAt));
-  if (task.status === 'done') { // 23
-    return had > RUN_TIMES.doneButOpen ? end('done', TASK_DONE) : wait('Its task is done. It may still close by itself.');
+  if (task.status === 'done' || (task.status === 'in_review' && s.askedAt === null)) { // 23
+    return had > RUN_TIMES.doneButOpen ? end('done', 'Its work is over.') : wait('Its work is over. It may still close by itself.');
   }
   // Also 23. A person has to act first, so it only holds a place. It has said why, or it had its time to.
   if (task.status === 'blocked' && s.askedAt === null) {

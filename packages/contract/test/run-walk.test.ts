@@ -103,9 +103,10 @@ class World {
     expect(this.open().length).toBeLessThan(this.run.limits.agents);
     expect(this.open().length + this.elsewhere).toBeLessThan(6);
     expect([on.takenAt, on.others]).toEqual([null, 0]);
-    // "Try again" is good for one more, also when somebody lowers the limit after it.
+    // "Try again" is good for one more, also when somebody lowers the limit after it. What is done is done once more only when a
+    // commit followed, whatever it took to get there, and as often as a task may be tried.
     const again = on.again !== null && on.again.at > own.at(-1)!.endedAt!;
-    if (!again) expect(count('gave_back', 'lost')).toBeLessThan(allowed);
+    if (!again) expect(on.status === 'done' ? count('done') : count('gave_back', 'lost')).toBeLessThan(allowed);
 
     const { files: [folder], needs, of } = on.plan;
     // Two that change the same files never run together, and what is behind it has landed.
@@ -116,10 +117,7 @@ class World {
       expect([build.status, build.others, this.triesOn(build.id).some((t) => t.outcome === null)]).toEqual(['done', 0, false]);
       expect(commit).toBe(this.pullOf(build)!.head);
     }
-    if (on.status === 'done') { // tested once more, because a commit followed
-      expect(this.lastDone(runTaskId)!.commit).not.toBe(commit);
-      if (!again) expect(count('done')).toBeLessThan(allowed);
-    }
+    if (on.status === 'done') expect(this.lastDone(runTaskId)!.commit).not.toBe(commit);
     this.move(on, 'working');
     this.tries.push(oneTry(runTaskId, { n, commit, hours: this.run.limits.hours, startedAt: at(this.minutes), session: session({ id: `${runTaskId}-session-${n}`, writesSince: at(this.minutes) }) }));
   }
@@ -230,7 +228,7 @@ class World {
         case 1: this.gone(t, dice.one(['crashed', 'out_of_memory', 'credential_revoked', 'exited_clean'])); break;
         case 2: this.move(on, 'blocked'); on.said = 'I need a key. 🔑'.repeat(20); this.closed(t, 'completed'); break;
         case 3: this.closed(t, 'completed'); break;
-        case 4: this.move(on, 'in_review'); this.closed(t, 'completed'); break;
+        case 4: this.move(on, 'in_review'); if (dice.chance(0.5)) this.closed(t, 'completed'); break;
         case 5: this.closed(t, 'stopped'); this.gone(t, 'stopped_by_operator'); break;
         case 6: Object.assign(s, { quietSince: at(this.minutes), writesSince: null, askedAt: dice.chance(0.5) ? at(this.minutes) : null }); break;
         case 7: Object.assign(s, { quietSince: null, writesSince: at(this.minutes) }); break;
