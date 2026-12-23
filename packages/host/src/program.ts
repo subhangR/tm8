@@ -6,6 +6,7 @@ import * as nodePty from 'node-pty';
 
 import { execClean, isStarting } from './exec-clean.js';
 import type { Group } from './groups.js';
+import { hear } from './hear.js';
 import { OutputBuffer } from './output-buffer.js';
 import type { End, Held, Start } from './protocol.js';
 
@@ -66,7 +67,7 @@ export class Program {
         name: 'xterm-256color', cols, rows, cwd, env: clean.env, encoding: null as unknown as undefined, // bytes, not text
       });
       this.pid = this.term.pid;
-      this.term.onData((data) => this.print('out', data as unknown as Buffer));
+      hear(this.term, (data) => this.print('out', data));
       this.term.onExit(({ exitCode, signal }) => this.finish(exitCode, signal || null));
       return;
     }

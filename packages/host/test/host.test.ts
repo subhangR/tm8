@@ -1,7 +1,7 @@
 // The host as it is deployed: a program of its own, with real terminals and pipes in it.
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readlinkSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -74,6 +74,21 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     tm8.say({ t: 'noted', epoch: seven.epoch });
     await soon(async () => expect((await programs()).map(({ epoch }) => epoch)).toEqual([killed.epoch]));
     tm8.say({ t: 'noted', epoch: killed.epoch });
+  });
+
+  it('hears a program to its last word, also when it has ended before the host came to read', async () => {
+    await arrive();
+    // More than one read of a terminal gives, and less than it holds while nobody reads.
+    const { epoch, pid } = await tm8.start(host, 'while [ ! -e now ]; do sleep 0.01; done; exec head -c 8000 /dev/zero');
+    host.process.kill('SIGSTOP');
+    writeFileSync(join(host.dir, 'now'), '');
+    try {
+      await soon(() => expect(readFileSync(`/proc/${String(pid)}/stat`, 'utf8')).toContain(') Z '));
+    } finally {
+      host.process.kill('SIGCONT');
+    }
+    expect((await tm8.end(epoch)).out.to).toBe(8_000);
+    expect(tm8.text(epoch).length).toBe(8_000);
   });
 
   it('never holds two of one agent', async () => {
@@ -189,6 +204,7 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     await soon(() => expect(file(host, 'names')).toContain('TERM='));
     for (const { pid } of own) expect(holds(pid)).toEqual([]);
     expect(file(host, 'names').split('\n').map((line) => line.split('=')[0]).filter((name) => name && !(name in host.env)).sort()).toEqual(['PWD', 'TERM']);
+    expect(statSync(join(host.dir, 'names')).mode & 0o777).toBe(0o666 & ~process.umask());
     // And the same look at the host itself does find something.
     expect(holds(host.process.pid!).filter((held) => held.includes('ptmx')).length).toBeGreaterThan(1);
     expect(readlinkSync(`/proc/${String(own[0]!.pid)}/fd/0`)).toMatch(/^\/dev\/pts\//);
