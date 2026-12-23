@@ -3,13 +3,19 @@
  * so the board, the list and the page of a pull request cannot call one thing by two names.
  */
 import {
-  LANES, agentState, groupOf, pullRequestState, shortCommit, standingOf,
+  LANES, agentState, groupOf, pullRequestState, shortCommit, standingOf, whyNotRead,
   type BoardSession, type LaneId, type PullRequestCheck, type PullRequestPage, type PullRequestRow, type PullRequestSentBack, type Standing, type WorkAsk,
   type WorkPullRequest, type WorkTone,
 } from '@tm8/contract';
+import { ageAgo } from '../kit/time';
 import { count, instant, lasted } from '../observability/words';
 
-export const agoOf = (at: string, now: number): string => `${lasted(now - instant(at))} ago`;
+const DAY_MS = 86_400_000;
+/** "17 min ago", "26 h 17 min ago", and by the day from the second day on. */
+export function agoOf(at: string, now: number): string {
+  const ms = now - instant(at);
+  return ageAgo(ms < 2 * DAY_MS ? lasted(ms) : count(Math.floor(ms / DAY_MS), 'day'));
+}
 
 /* -------------------------------------------------------------------- a session */
 
@@ -71,15 +77,16 @@ export function lanesOf(sessions: readonly BoardSession[], viewerId: string | nu
   };
 }
 
-/** "2 agents wait for you, and 1 for somebody else." */
+/** "2 agents wait for you, and 1 for somebody else." Who asked nobody in particular waits for whoever comes first. */
 export function waitLine(sessions: readonly BoardSession[], viewerId: string | null): { yours: number; text: string } {
   const asks = sessions.flatMap((s) => (s.ask && standingOf(s).lane === 'person' ? [s.ask] : []));
-  const yours = asks.filter((a) => a.person?.id === viewerId).length;
-  const others = asks.length - yours;
-  const waits = (n: number) => `${count(n, 'agent')} ${n === 1 ? 'waits' : 'wait'}`;
-  if (asks.length === 0) return { yours, text: 'No agent waits for an answer.' };
-  if (yours === 0) return { yours, text: `No agent waits for you. ${waits(others)} for somebody else.` };
-  return { yours, text: others === 0 ? `${waits(yours)} for you.` : `${waits(yours)} for you, and ${others} for somebody else.` };
+  if (asks.length === 0) return { yours: 0, text: 'No agent waits for an answer.' };
+  const yours = asks.filter((a) => a.person !== null && a.person.id === viewerId).length;
+  const anybody = asks.filter((a) => a.person === null).length;
+  const parts = ([[yours, 'you'], [anybody, 'anybody'], [asks.length - yours - anybody, 'somebody else']] as const).filter(([n]) => n > 0);
+  const waits = parts.map(([n, whom], i) => (i === 0 ? `${count(n, 'agent')} ${n === 1 ? 'waits' : 'wait'} for ${whom}` : `${n} for ${whom}`));
+  const text = waits.length === 1 ? waits[0]! : `${waits.slice(0, -1).join(', ')}, and ${waits.at(-1)!}`;
+  return { yours, text: `${yours > 0 ? '' : 'No agent waits for you. '}${text}.` };
 }
 
 /* --------------------------------------------------------------- a pull request */
@@ -94,11 +101,21 @@ export function checksLine(pr: WorkPullRequest): string | null {
   return failed > 0 ? `${failed} of ${all} failed` : running > 0 ? `${running} of ${all} still ${running === 1 ? 'runs' : 'run'}` : `${passed} of ${all} passed`;
 }
 
-export interface Need { id: 'checks' | 'conflicts' | 'comments' | 'github'; head: string; text: string; tone: WorkTone }
+/** tm8 asks about a quiet pull request once an hour (306). What is much older than that is said to be. */
+const OLD_READ_MS = 2 * 3_600_000;
+/** When tm8 last asked GitHub about it, and why nothing new comes from there. `old`: what is shown of it may no longer be so. */
+export function lastAsked(pr: WorkPullRequest, now: number): { text: string; old: boolean } {
+  const why = whyNotRead(pr);
+  if (pr.lastPolledAt === null) return { text: why ?? 'Not recorded', old: true };
+  return { text: `${agoOf(pr.lastPolledAt, now)}${why ? `. ${why}` : ''}`, old: why !== null || now - instant(pr.lastPolledAt) > OLD_READ_MS };
+}
+
+export interface Need { id: 'checks' | 'conflicts' | 'comments' | 'github' | 'old'; head: string; text: string; tone: WorkTone }
 /** What a merge asks for, one line each, on the newest commit. */
-export function needsOf(pr: WorkPullRequest): Need[] {
+export function needsOf(pr: WorkPullRequest, now: number): Need[] {
   const at = pr.headSha ? ` on ${shortCommit(pr.headSha)}` : '';
   const checks = checksLine(pr);
+  const asked = lastAsked(pr, now);
   const conflicts: Record<string, Omit<Need, 'id' | 'head'>> = {
     conflicted: { text: `With ${pr.baseRef ?? 'the branch it merges into'}`, tone: 'block' }, clean: { text: `None with ${pr.baseRef ?? 'the branch it merges into'}`, tone: 'run' },
     unknown: { text: 'GitHub is still working it out', tone: 'info' },
@@ -108,6 +125,8 @@ export function needsOf(pr: WorkPullRequest): Need[] {
     { id: 'conflicts', head: 'Conflicts', ...(conflicts[pr.mergeState ?? ''] ?? { text: 'Not known', tone: 'idle' }) },
     ...(pr.openThreads > 0 ? [{ id: 'comments' as const, head: 'Comments', text: `${pr.openThreads} not resolved`, tone: 'wait' as const }] : []),
     ...(pr.heldByGitHub && pullRequestState(pr).key === 'held' ? [{ id: 'github' as const, head: 'GitHub', text: 'Waits for something it requires, often a review', tone: 'info' as const }] : []),
+    // Where the checks are not known, the state says this already.
+    ...(asked.old && pullRequestState(pr).key !== 'unknown' ? [{ id: 'old' as const, head: 'Last asked', text: asked.text, tone: 'wait' as const }] : []),
   ];
 }
 
@@ -137,10 +156,11 @@ const CONCLUSIONS: Readonly<Record<string, string>> = {
   skipped: 'Skipped', neutral: 'Neutral', stale: 'Out of date', cancelled: 'Cancelled', timed_out: 'Took too long', action_required: 'Waits for an approval',
   startup_failure: 'Did not start',
 };
-export function checkWord(check: PullRequestCheck): { word: string; tone: WorkTone } {
-  const { result } = check;
-  const word = check.conclusion === null ? undefined : CONCLUSIONS[check.conclusion];
-  return result === 'running' ? { word: 'Running', tone: 'info' } : { word: word ?? (result === 'failed' ? 'Failed' : 'Passed'), tone: result === 'failed' ? 'block' : 'run' };
+/** What passed is quiet, so that what did not is seen. */
+export function checkWord({ result, conclusion }: PullRequestCheck): { word: string; tone: WorkTone } {
+  if (result === 'running') return { word: 'Running', tone: 'info' };
+  const word = conclusion === null ? undefined : CONCLUSIONS[conclusion];
+  return result === 'failed' ? { word: word ?? 'Failed', tone: 'block' } : { word: word ?? 'Passed', tone: word ? 'idle' : 'done' };
 }
 export const checkTook = (check: PullRequestCheck): string | null =>
   (check.startedAt && check.endedAt ? lasted(instant(check.endedAt) - instant(check.startedAt)) : null);

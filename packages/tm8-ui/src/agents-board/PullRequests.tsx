@@ -29,11 +29,16 @@ function Owner({ pr }: { pr: PullRequestRow }) {
   const { openEntity } = useDoors();
   const { session, task } = pr;
   return (
-    <span className="ab-table__who">
+    <span className="ab-who">
       {session ? <Face teammate={session.teammate} size={20} /> : null}
       <span>
         {session ? <Door open={() => openEntity(session.id, 'work_session')}>{session.title ?? 'A session without a name'}</Door> : <span className="ab-quiet">No agent known</span>}
-        {task ? <span className="ab-quiet">Task: <Door open={() => openEntity(task.id, 'task')}>{task.title}</Door>{pr.tasks > 1 ? `, and ${pr.tasks - 1} more` : ''}</span> : <span className="ab-quiet">No task tracks it</span>}
+        {task ? (
+          <span className="ab-task ab-quiet">
+            <span>Task: </span>
+            <span><Door open={() => openEntity(task.id, 'task')}>{task.title}</Door>{pr.tasks > 1 ? `, and ${pr.tasks - 1} more` : ''}</span>
+          </span>
+        ) : <span className="ab-quiet">No task tracks it</span>}
       </span>
     </span>
   );
@@ -71,7 +76,7 @@ function Group({ id, name, means, all, now }: { id: PullRequestGroupId; name: st
                   <>
                     <td data-label="On the newest commit">
                       {/* Why nobody knows its checks says more than three lines that say "not known". */}
-                      {state.key === 'unknown' ? <span className="ab-why">{state.why}</span> : <Marks label={`What pull request ${pr.number} needs`} items={needsOf(pr)} />}
+                      {state.key === 'unknown' ? <span className="ab-why">{state.why}</span> : <Marks label={`What pull request ${pr.number} needs`} items={needsOf(pr, now)} />}
                     </td>
                     <td data-label="Who acts now"><span className="ab-move" data-person={move.person || undefined}>{move.text}</span></td>
                   </>

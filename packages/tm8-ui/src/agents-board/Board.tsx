@@ -71,7 +71,7 @@ function Ask({ s, viewerId }: { s: Item['session']; viewerId: string | null }) {
     <div className="ab-card__ask ab-card__press">
       <p>{ask.words}{s.asks > 1 ? <span className="ab-quiet"> And {s.asks - 1} more.</span> : null}</p>
       {/* A request that stands on the session itself is answered there, and the title leads there already. */}
-      {ask.entityId !== s.id ? <Door open={() => openEntity(ask.entityId, ask.entityKind)}>{askedOf(ask, viewerId) === 'you' ? 'Answer it' : 'Look at it'}</Door> : null}
+      {ask.entityId !== s.id ? <Door open={() => openEntity(ask.entityId, ask.entityKind)}>{ask.person === null || askedOf(ask, viewerId) === 'you' ? 'Answer it' : 'Look at it'}</Door> : null}
     </div>
   );
 }
@@ -93,6 +93,9 @@ function Column({ lane, now, viewerId }: { lane: Lane; now: number; viewerId: st
   );
 }
 
+/** It has none. Where a row is a block of its own, a line for that would only be in the way (agents-board.css). */
+const None = () => <td data-none=""><span className="ab-quiet">None</span></td>;
+
 /** The same work as rows: one group for each column. */
 function Rows({ caption, items, now, first }: { caption: string; items: readonly Item[]; now: number; first: number }) {
   const { openEntity } = useDoors();
@@ -109,11 +112,13 @@ function Rows({ caption, items, now, first }: { caption: string; items: readonly
             const quiet = quietLine(s, now);
             return (
               <tr key={s.id}>
-                <td className="ab-table__who">
-                  <Face teammate={s.teammate} size={20} />
-                  <span><Door open={() => openEntity(s.id, 'work_session')}>{s.title ?? NO_NAME}</Door><span className="ab-quiet">{s.teammate?.title ?? 'No teammate recorded'}</span></span>
+                <td>
+                  <span className="ab-who">
+                    <Face teammate={s.teammate} size={20} />
+                    <span><Door open={() => openEntity(s.id, 'work_session')}>{s.title ?? NO_NAME}</Door><span className="ab-quiet">{s.teammate?.title ?? 'No teammate recorded'}</span></span>
+                  </span>
                 </td>
-                <td data-label="Task">{s.task ? <Door open={() => openEntity(s.task!.id, 'task')}>{s.task.title}</Door> : <span className="ab-quiet">None</span>}</td>
+                {s.task ? <td data-label="Task"><Door open={() => openEntity(s.task!.id, 'task')}>{s.task.title}</Door></td> : <None />}
                 <td data-label="Model">{modelName(s.model)}</td>
                 <td data-label="State">
                   <State word={standing.word} tone={standing.tone}>{time}</State>
@@ -121,7 +126,7 @@ function Rows({ caption, items, now, first }: { caption: string; items: readonly
                   {time === null || s.ask ? <span className="ab-table__more ab-quiet">{agentLine(s, now)}</span> : null}
                   {quiet ? <span className="ab-table__more ab-quiet">{quiet}</span> : null}
                 </td>
-                <td data-label="Pull request">{pull ? <PullLine pr={pull} open={() => openEntity(pull.id, 'pull_request')} /> : <span className="ab-quiet">None</span>}</td>
+                {pull ? <td data-label="Pull request"><PullLine pr={pull} open={() => openEntity(pull.id, 'pull_request')} /></td> : <None />}
               </tr>
             );
           })}
@@ -164,7 +169,7 @@ export function BoardView({ data, viewerId, phone }: { data: AgentsBoard; viewer
         </div>
       </div>
       <Facts label="Right now" items={[
-        { label: 'Running', value: sessions.filter((s) => s.endedAt === null).length },
+        { label: 'Running, in all columns', value: sessions.filter((s) => s.endedAt === null).length },
         { label: 'With an open pull request', value: sessions.filter((s) => s.pullRequests.some((p) => p.state === 'open' || p.state === 'draft')).length },
         // Of one project tm8 does not count those that are not on the board.
         project ? null : { label: `Ended ${from}`, value: data.ended },
@@ -179,13 +184,13 @@ export function BoardView({ data, viewerId, phone }: { data: AgentsBoard; viewer
           </section>
         ))
       )}
-      <section className="ab-group" aria-label="Ended">
-        <h2>Ended<span className="ab-count">{ended.length}</span></h2>
+      <section className="ab-group" aria-label="Nothing left to do">
+        <h2>Nothing left to do<span className="ab-count">{ended.length}</span></h2>
         <p className="ab-note">
-          Nothing is left to do for them: they finished, were stopped or ended by themselves {from}.
+          They finished, were stopped or ended {from}. What ended and still needs somebody stands above.
           {data.ended > BOARD_ENDED_MAX ? ` Of the ${data.ended} sessions that ended, the board has the newest ${BOARD_ENDED_MAX}.` : ''}
         </p>
-        {ended.length === 0 ? null : <Rows caption="Ended" items={ended} now={now} first={ENDED_SHOWN} />}
+        {ended.length === 0 ? null : <Rows caption="Nothing left to do" items={ended} now={now} first={ENDED_SHOWN} />}
       </section>
     </>
   );

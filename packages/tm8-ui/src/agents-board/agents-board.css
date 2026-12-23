@@ -128,13 +128,11 @@
 .ab-table { width: 100%; margin-top: var(--pn-space-2); border-collapse: collapse; table-layout: fixed; }
 .ab-table th { padding: 0 var(--pn-space-4) var(--pn-space-1) 0; text-align: left; font-size: var(--pn-fs-label); font-weight: 500; color: var(--ab-mute); border-bottom: 1px solid var(--pn-line-2); }
 .ab-table td { padding: var(--pn-space-2) var(--pn-space-4) var(--pn-space-2) 0; vertical-align: top; border-bottom: 1px solid var(--pn-line); overflow-wrap: anywhere; }
-.ab-table__who { display: flex; align-items: flex-start; gap: var(--pn-space-2); min-width: 0; }
-.ab-table td.ab-table__who { display: table-cell; }
-.ab-table td.ab-table__who > span:first-child { float: left; margin-right: var(--pn-space-2); }
-.ab-table__who > span:last-child, .ab-table td > span:only-child { min-width: 0; }
-.ab-table .ab-quiet, .ab-table__more { display: block; font-size: var(--pn-fs-label); }
-.ab-table td > .ab-quiet:only-child { display: inline; }
-.ab-num { display: inline; }
+/* A face, and beside it a name with a quieter line under it. */
+.ab-who { display: flex; align-items: flex-start; gap: var(--pn-space-2); min-width: 0; }
+.ab-who > span:last-child { min-width: 0; }
+.ab-who .ab-quiet, .ab-table .ab-quiet, .ab-table__more { display: block; font-size: var(--pn-fs-label); }
+.ab-who .ab-task { display: flex; gap: var(--pn-space-1); }
 .ab-move { color: var(--pn-ink-2); }
 .ab-move[data-person] { color: var(--ab-wait); font-weight: 500; }
 
@@ -171,7 +169,8 @@
   .ab-col { display: block; }
   .ab-split { grid-template-columns: minmax(0, 1fr); }
   .ab-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
-  .ab-table, .ab-table tbody, .ab-table tr, .ab-table td, .ab-table td.ab-table__who { display: block; }
+  .ab-table, .ab-table tbody, .ab-table tr, .ab-table td { display: block; }
+  .ab-table td[data-none] { display: none; }
   .ab-table tr { padding: var(--pn-space-3) 0; border-bottom: 1px solid var(--pn-line); }
   .ab-table td { padding: 2px 0; border: 0; }
   .ab-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--pn-fs-label); color: var(--ab-mute); }
@@ -184,4 +183,6 @@
 .cv2-root[data-shell='mobile'] .ab-pr { padding: 0; }
 .cv2-root[data-shell='mobile'] .ab-switch, .cv2-root[data-shell='mobile'] .ab-switch button { min-height: var(--mobile-touch-min); }
 .cv2-root[data-shell='mobile'] .ab-select { min-height: var(--mobile-touch-min); font-size: var(--pn-fs-title); }
-.cv2-root[data-shell='mobile'] .ab-page .ab-door, .cv2-root[data-shell='mobile'] .ab-pr .ab-door, .cv2-root[data-shell='mobile'] .ab-ask-why { min-height: var(--mobile-touch-min); display: inline-flex; align-items: center; flex-wrap: wrap; }
+.cv2-root[data-shell='mobile'] a.ab-door { display: inline-block; }
+/* One line of text becomes as high as a finger needs. A card opens by its whole area, so its name stays as it is. */
+.cv2-root[data-shell='mobile'] .ab-door:not(.ab-card__title), .cv2-root[data-shell='mobile'] .ab-ask-why { padding-block: calc((var(--mobile-touch-min) - 1lh) / 2); }

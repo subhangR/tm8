@@ -15,7 +15,7 @@ import { AppFrame } from './AppFrame';
 
 const SPACE = 'space-app-frame-rail-test';
 
-function mount(mode: string | undefined) {
+function mount(mode: string | undefined, panel: 'host' | null = 'host') {
   const gate = {
     shellTabs: [],
     viewTabs: [],
@@ -28,7 +28,7 @@ function mount(mode: string | undefined) {
     activeViewTabId: null,
   } as unknown as WorkspaceGateHandles;
   render(
-    <AppFrame gate={gate} spaceId={SPACE} viewerId="viewer-1" title="Observe" panel="host" strip {...(mode ? { pinnedMode: mode } : {})} goToWork={vi.fn()}>
+    <AppFrame gate={gate} spaceId={SPACE} viewerId="viewer-1" title="Observe" panel={panel} strip {...(mode ? { pinnedMode: mode } : {})} goToWork={vi.fn()}>
       <div>graph</div>
     </AppFrame>,
   );
@@ -70,6 +70,13 @@ describe('Observe with the pinned-only rail on', () => {
     fireEvent.click(screen.getByTestId('tws-show-panel'));
     expect(screen.getByTestId('app-frame').dataset.panelCollapsed).toBeUndefined();
     expect(screen.getByTestId('tws-paneltop')).toBeTruthy();
+  });
+
+  it('offers no Show panel on a screen that has none, also when the panel was put away before', () => {
+    getRailStore(SPACE).getState().setCollapsed(true);
+    mount('agents', null);
+    expect(screen.getByTestId('app-frame').dataset.panel).toBe('none');
+    expect(screen.queryByTestId('tws-show-panel')).toBeNull();
   });
 
   it('leaves a mode not yet in the pinned shell as it was', () => {

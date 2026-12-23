@@ -8,7 +8,7 @@ import { PullRequestPage } from './PullRequestPage';
 import { workReads } from './reads';
 import { setView } from './view';
 import {
-  HEAD, ME, NOW, OTHER, SPACE, ago, ask, board, check, checking, cutOff, failing, finished, list, merged, owner, page, pull, row, session, withPull, workPort,
+  HEAD, ME, NOW, OTHER, SPACE, ask, back, board, check, checking, cutOff, failing, finished, list, merged, owner, page, pull, row, session, withPull, workPort,
 } from './work-board.testkit';
 
 const doors = { openEntity: vi.fn(), openPage: vi.fn(), openSteps: vi.fn() };
@@ -51,7 +51,7 @@ describe('the board', () => {
     expect(within(review).getByRole('button', { name: 'Pull request octo/widgets 33, Checks running' }).textContent).toBe('#335 of 14 checks still run');
     expect(review.textContent).toContain('Finished 2 h ago');
     expect(texts(await column('Ready to merge'), '.ab-card__title')).toEqual(['Work 4']);
-    expect(texts(screen.getByRole('region', { name: 'Ended' }), 'tbody .ab-door')).toEqual(['Work 5']);
+    expect(texts(screen.getByRole('region', { name: 'Nothing left to do' }), 'tbody .ab-door')).toEqual(['Work 5']);
     expect(screen.getByText('1 agent waits for you.')).toBeTruthy();
   });
 
@@ -119,7 +119,7 @@ describe('the board', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Show the work of one project' }), { target: { value: map.id } });
     expect(texts(await column('Running'), '.ab-card__title')).toEqual(['Work 1']);
     // How many of one project ended is not counted anywhere, so no number is given for it.
-    expect(screen.getByRole('region', { name: 'Ended' }).querySelector('.ab-count')!.textContent).toBe('0');
+    expect(screen.getByRole('region', { name: 'Nothing left to do' }).querySelector('.ab-count')!.textContent).toBe('0');
     expect(document.body.textContent).not.toContain('9');
     first.unmount();
     showBoard(sessions);
@@ -128,7 +128,7 @@ describe('the board', () => {
 
   it('says so when more sessions ended than the board has', async () => {
     showBoard([session(1, finished)], { ended: BOARD_ENDED_MAX + 40 });
-    expect((await screen.findByRole('region', { name: 'Ended' })).textContent).toContain(`Of the ${BOARD_ENDED_MAX + 40} sessions that ended, the board has the newest ${BOARD_ENDED_MAX}.`);
+    expect((await screen.findByRole('region', { name: 'Nothing left to do' })).textContent).toContain(`Of the ${BOARD_ENDED_MAX + 40} sessions that ended, the board has the newest ${BOARD_ENDED_MAX}.`);
   });
 
   it('on a phone what a person has to do comes first', async () => {
@@ -145,7 +145,7 @@ describe('the pull requests', () => {
     show('pull-requests', {
       pullRequests: async () => list(
         [row(1), row(2, failing), row(3, { ...failing, session: owner(3, { running: true, endedAt: null }) }), row(4, checking), row(5, { ciStatus: null, problem: 'no_access' }), row(6, { state: 'draft', session: null, task: null, tasks: 0 })],
-        [row(7, { ...merged, settledAt: ago(90) })],
+        [row(7, { ...merged, settledAt: back(90) })],
       ),
     });
     expect(texts(await at('Ready to merge'), 'td')).toEqual(['#1 Change 1octo/widgets', 'Work 1Task: Task 1', 'Checks 14 of 14 checks passed on 5e0b3aaConflicts None with main', 'A person merges it.']);
@@ -209,7 +209,7 @@ describe('the page of one pull request', () => {
 
   it('leads to its commit, its tasks and its agent, and says what nobody records', async () => {
     open(async () => page(row(1, { session: owner(1, { running: true, endedAt: null }) }), {
-      commit: { id: ask(9).id, message: 'Draw the map\n\nWith four views.', author: 'mira', committedAt: ago(30) },
+      commit: { id: ask(9).id, message: 'Draw the map\n\nWith four views.', author: 'mira', committedAt: back(30) },
     }));
     fireEvent.click(await screen.findByRole('button', { name: 'Draw the map' }));
     expect(doors.openEntity).toHaveBeenLastCalledWith(ask(9).id);

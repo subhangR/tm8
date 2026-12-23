@@ -13,6 +13,7 @@ import {
   mergeBlockOf,
   pullRequestState,
   standingOf,
+  whyNotRead,
   type BoardSession,
   type WorkAsk,
   type WorkPullRequest,
@@ -82,6 +83,12 @@ describe('the state of a pull request', () => {
     expect(why({ followed: false, lastPolledAt: null, fetchedAt: null })).toBe('No task tracks it, so tm8 does not ask GitHub about it.');
     expect(why({ lastPolledAt: null, fetchedAt: null })).toBe('tm8 has not asked GitHub about it yet.');
     expect(why({})).toContain('tm8 has no check results for commit 5e0b3aa.');
+  });
+
+  it('why nothing new comes from GitHub is said of what is open, and not of what is merged', () => {
+    expect(whyNotRead(pull())).toBeNull();
+    expect(whyNotRead(pull({ followed: false }))).toBe('No task tracks it, so tm8 does not ask GitHub about it.');
+    expect(whyNotRead(pull({ followed: false, state: 'merged' }))).toBeNull();
   });
 });
 

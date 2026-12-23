@@ -118,6 +118,9 @@ const request = (space: SpaceName, on: string, reason: string, over: { from?: st
     [world.spaces[space], on, reason, over.status ?? 'open', world.teammates[space], over.from ?? null, over.signal ? 'system' : 'agent', over.signal ?? null, over.to ?? null,
       over.type ?? 'decide', over.level ?? 'normal', ago(over.hoursAgo ?? 1)])).rows[0].id as string);
 
+/** `n` ids that nothing else has, and their numbers. */
+const numbered = (n: number) => `select md5('numbered ' || g)::uuid as id, g from generate_series(${n}, ${n * 2}) g`;
+
 /* --------------------------------------------------------------- who may read */
 
 describe('a member reads their own Space, and no other', () => {
@@ -295,21 +298,34 @@ describe('the agents board', () => {
     expect([one.pullRequests.length, one.pulls]).toEqual([BOARD_PULLS_MAX, BOARD_PULLS_MAX + 2]);
   });
 
-  it('does not read all commits and all worktrees for each pull request', async () => {
-    for (let i = 0; i < 30; i += 1) await pull('A', { branch: `work-${i}` });
-    await world.raw(async (c) => {
-      await c.query(`insert into public.entities(id, space_id, kind, position, created_by) select md5('c' || g)::uuid, $1, 'commit', 0, $2 from generate_series(1, 4000) g`, [world.spaces.A, world.members['miaA']]);
-      await c.query(`insert into public.commits(entity_id, space_id, url, repo, sha) select md5('c' || g)::uuid, $1, 'https://example.test', 'octo/widgets', md5(g::text) || '00000000' from generate_series(1, 4000) g`, [world.spaces.A]);
+  it.each([
+    ['commits', (n: number) => `insert into public.commits(entity_id, space_id, url, repo, sha)
+      select id, $1, 'https://example.test', 'octo/widgets', md5(g::text) || '00000000' from (${numbered(n)}) x`],
+    ['worktrees', (n: number) => `insert into public.worktrees(entity_id, space_id, project_id, path, branch, base_ref, base_commit_oid)
+      select id, $1, $1, '/tmp/' || g, 'other-' || g, 'main', repeat('a', 40) from (${numbered(n)}) x`],
+  ] as const)('reads no more in a Space with thousands of %s', async (table, insert) => {
+    const some = 30;
+    for (let i = 0; i < some; i += 1) await pull('A', { branch: `work-${i}` });
+    // The pages the read touches. The first time also counts how it is planned.
+    const touched = () => world.as('mia', undefined, async (q) => {
+      let pages = 0;
+      for (let turn = 0; turn < 2; turn += 1) {
+        const [row] = await q.query<{ 'QUERY PLAN': [{ Plan: Record<string, number> }] }>(
+          'explain (analyze, buffers, format json) select public.read_agents_board($1, $2, 100, 10)', [world.spaces.A, ago(168)]);
+        const { Plan } = row!['QUERY PLAN'][0];
+        pages = Plan['Shared Hit Blocks']! + Plan['Shared Read Blocks']!;
+      }
+      return pages;
     });
-    await world.scratch.query('analyze public.commits, public.pull_requests, public.entities, public.worktrees');
-    const rowsRead = await world.as('mia', undefined, async (q) => {
-      const soFar = async () => Number((await q.query<{ n: string }>(
-        `select coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0) as n from pg_stat_xact_user_tables where relname = 'commits'`))[0]?.n ?? 0);
-      const before = await soFar();
-      await q.rpc('read_agents_board', [world.spaces.A, ago(168).toISOString(), 100, 10]);
-      return await soFar() - before;
-    });
-    expect(rowsRead).toBeLessThan(200);
+    const fill = async (n: number) => {
+      await world.raw((c) => c.query(insert(n), [world.spaces.A]));
+      await world.scratch.query(`analyze public.${table}`);
+    };
+    await fill(1);
+    const before = await touched();
+    await fill(8000);
+    // For each pull request a step or two more in a tree, and not the whole table.
+    expect(await touched() - before).toBeLessThan(some * 6);
   });
 });
 

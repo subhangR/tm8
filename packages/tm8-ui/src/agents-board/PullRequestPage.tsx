@@ -6,13 +6,13 @@
  * commit, asks GitHub again and refuses with its own words, so nothing is decided on what this page read a minute ago.
  */
 import { useMemo } from 'react';
-import { agentState, groupOf, pullRequestState, shortCommit, type PullRequestPage as Page, type PullRequestThread } from '@tm8/contract';
+import { groupOf, pullRequestState, shortCommit, type PullRequestPage as Page, type PullRequestThread } from '@tm8/contract';
 import { absTime, useNow } from '../kit/time';
 import { when } from '../observability/words';
 import { Commit, Door, Face, Facts, Marks, Stale, State, useFirst, waitingFor } from './parts';
 import type { WorkBoardPort } from './port';
 import { pullRequestRead, useWork } from './reads';
-import { agoOf, checkTook, checkWord, needsOf, nextMove, storyOf } from './words';
+import { agoOf, checkTook, checkWord, lastAsked, needsOf, nextMove, storyOf } from './words';
 import './agents-board.css';
 
 export interface PullRequestPageProps {
@@ -42,7 +42,7 @@ const Out = ({ href, children }: { href: string; children: string }) => <a class
 
 function Read({ page, onOpenEntity, onMerge }: { page: Page } & Pick<PullRequestPageProps, 'onOpenEntity' | 'onMerge'>) {
   const now = useNow();
-  const { pullRequest: pr, commit, checks, tasks } = page;
+  const { pullRequest: pr, commit, tasks } = page;
   const state = pullRequestState(pr);
   const move = nextMove(pr, now);
   const open = pr.state === 'open' || pr.state === 'draft';
@@ -60,7 +60,7 @@ function Read({ page, onOpenEntity, onMerge }: { page: Page } & Pick<PullRequest
           { label: 'On GitHub', value: <Out href={pr.url}>{`${pr.repository} #${pr.number}`}</Out> },
           { label: 'Branch', value: pr.headRef ? <><code className="ab-code">{pr.headRef}</code>{pr.baseRef ? <> into <code className="ab-code">{pr.baseRef}</code></> : null}</> : 'Not recorded' },
           { label: 'Newest commit', value: pr.headSha ? <><Commit sha={pr.headSha} />{commit ? <> {named({ id: commit.id, title: commit.message.split('\n', 1)[0] || null }, 'Open the commit')}</> : null}</> : 'Not recorded' },
-          { label: 'Last read', value: pr.lastPolledAt ? <span title={absTime(pr.lastPolledAt)}>{agoOf(pr.lastPolledAt, now)}</span> : 'tm8 has not asked GitHub yet' },
+          { label: 'tm8 last asked GitHub', value: <span title={pr.lastPolledAt ? absTime(pr.lastPolledAt) : undefined}>{lastAsked(pr, now).text}</span> },
         ]} />
       </header>
       <div className="ab-split">
@@ -70,7 +70,7 @@ function Read({ page, onOpenEntity, onMerge }: { page: Page } & Pick<PullRequest
           <Story page={page} />
         </div>
         <aside className="ab-split__side" aria-label="What it needs, and whose work it is">
-          {open ? <section><h3>What the merge needs</h3><Marks label="What the merge needs" items={needsOf(pr)} /></section> : null}
+          {open ? <section><h3>What the merge needs</h3><Marks label="What the merge needs" items={needsOf(pr, now)} /></section> : null}
           <section>
             <h3>Its task{tasks.length > 1 ? 's' : ''}</h3>
             {tasks.length === 0 ? <p className="ab-note">No task tracks it. tm8 reads its checks by itself once one does.</p>
@@ -79,18 +79,18 @@ function Read({ page, onOpenEntity, onMerge }: { page: Page } & Pick<PullRequest
           <section>
             <h3>Its agent</h3>
             {pr.session === null ? <p className="ab-note">tm8 knows no agent session it belongs to. A person may have made it.</p> : (
-              <div className="ab-table__who">
+              <div className="ab-who">
                 <Face teammate={pr.session.teammate} />
                 <span>
                   {named(pr.session, 'A session without a name')}
-                  <span className="ab-quiet">{pr.session.teammate?.title ? `${pr.session.teammate.title}. ` : ''}{pr.session.running ? `${agentState({ status: 'running', outcome: 'open', endedKind: null }).word}.` : pr.session.endedAt ? `Ended ${agoOf(pr.session.endedAt, now)}.` : 'Its work is done.'}</span>
+                  <span className="ab-quiet">{pr.session.teammate?.title ? `${pr.session.teammate.title}. ` : ''}{pr.session.running ? 'Running.' : pr.session.endedAt ? `Ended ${agoOf(pr.session.endedAt, now)}.` : 'Its work is done.'}</span>
                 </span>
               </div>
             )}
           </section>
           <section>
             <h3>Not recorded</h3>
-            <p className="ab-note">Reviews by agents, test runs before the pull request, its files, and where it runs. {checks.length === 0 ? 'tm8 has no check of its newest commit either.' : ''}</p>
+            <p className="ab-note">Reviews by agents, test runs before the pull request, its files, and where it runs.</p>
           </section>
         </aside>
       </div>

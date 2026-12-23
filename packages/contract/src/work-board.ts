@@ -233,7 +233,7 @@ export function pullRequestState(pr: WorkPullRequest): StateWord<PullRequestStat
     case 'ci_red': return word('failed', 'Checks failed', 'block', block.text);
     case 'ci_running': return word('running', 'Checks running', 'info', block.text);
     case undefined: break;
-    default: return word('unknown', 'Checks not known', 'idle', whyNotKnown(pr) ?? block!.text);
+    default: return word('unknown', 'Checks not known', 'idle', whyNotRead(pr) ?? block!.text);
   }
   if (pr.heldByGitHub) {
     return word('held', 'Held by GitHub', 'info', 'Nothing stops the merge in tm8, and GitHub says that something it requires is missing, often a review.');
@@ -241,8 +241,9 @@ export function pullRequestState(pr: WorkPullRequest): StateWord<PullRequestStat
   return word('ready', 'Ready to merge', 'done', `Nothing stops the merge of commit ${shortCommit(pr.headSha!)}. Only a person merges.`);
 }
 
-/** Why tm8 has no checks, when the reason is about how it reads them and not about the commit. */
-function whyNotKnown(pr: WorkPullRequest): string | null {
+/** Why tm8 gets nothing new about it from GitHub. Null while it does, and once it is merged or closed. */
+export function whyNotRead(pr: WorkPullRequest): string | null {
+  if (pr.state === 'merged' || pr.state === 'closed') return null;
   if (pr.problem === 'not_found') return 'GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.';
   if (pr.problem === 'no_access') return 'GitHub refused the login of tm8.';
   if (pr.problem === 'no_answer') return 'GitHub gave no answer when tm8 last asked.';
