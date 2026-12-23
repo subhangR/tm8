@@ -33,6 +33,7 @@
 .ny-page .ny-ask__title { margin-top: var(--pn-space-2); max-width: 64ch; font-size: var(--pn-fs-h3); font-weight: 600; line-height: var(--pn-lh-snug); white-space: pre-line; overflow-wrap: anywhere; color: var(--pn-ink); }
 .ny-page .ny-ask__facts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--pn-space-3) var(--pn-space-8); margin-top: var(--pn-space-4); }
 .ny-ask__facts dt { font-size: var(--pn-fs-label); font-weight: 500; }
+.ny-page .ny-ask__facts dd + dt { margin-top: var(--pn-space-3); }
 .ny-ask__facts dd { overflow-wrap: anywhere; color: var(--pn-ink); }
 
 .ny-ask__answer { display: flex; flex-direction: column; gap: var(--pn-space-2); margin-top: var(--pn-space-4); }

@@ -15,7 +15,7 @@ import { tm8Asks } from '../domain/attention-kinds';
 import { Timestamp } from '../kit';
 import { useMobileSurface } from '../mobile';
 import type { NavView } from '../routes';
-import { isActionable, levelOf, readsTheSame, screenOf, shortHandle } from './attention-selectors';
+import { isActionable, levelOf, namedIn, readsTheSame, screenOf, shortHandle } from './attention-selectors';
 import { useAttention } from './attention-store';
 import { noteGoesTo } from './attention-subtitles';
 import { useRead } from './use-read';
@@ -107,11 +107,13 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
 
   const nameOf = (id: EntityId) => {
     const name = api.nameOf(id);
-    return { title: name?.title ?? shortHandle(id), kind: name?.kind, word: name ? getKind(name.kind).label.toLowerCase() : null };
+    return { id, title: name?.title ?? shortHandle(id), kind: name?.kind, label: name ? getKind(name.kind).label : null };
   };
   const session = request.sourceWorkSessionId ? nameOf(request.sourceWorkSessionId) : null;
-  const sessionWord = session?.word ?? 'session';
+  const sessionLabel = session?.label ?? 'Session';
+  const sessionWord = sessionLabel.toLowerCase();
   const by = asks?.for === 'tm8' ? 'tm8' : asks?.for === 'session' && session ? null : request.requestedBy.displayName;
+  const about = namedIn(request).map(nameOf).filter((named) => named.label !== null);
 
   const member = !request.assigneeId ? 'anyone here' : request.assigneeId === api.viewerId ? 'you' : doors.memberName(request.assigneeId) ?? 'another member';
   const elsewhere = oneSurface ? asks?.phone : undefined;
@@ -144,10 +146,12 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
         <div>
           <dt>Asked by</dt>
           <dd>
-            {by}{by && session ? ', in ' : null}
-            {session ? <>{sessionWord} <Door onOpen={() => doors.openEntity(request.sourceWorkSessionId!, session.kind)}>{session.title}</Door></> : null}
+            {by}
+            {session ? <>{by ? `, in ${sessionWord} ` : `${sessionLabel} `}<Door onOpen={() => doors.openEntity(session.id, session.kind)}>{session.title}</Door></> : null}
             {session && request.sourceSessionLive === false ? ', which has ended' : null}
           </dd>
+          {about.length > 0 ? <dt>About</dt> : null}
+          {about.map(({ id, title: name, kind, label }) => <dd key={id}><Door onOpen={() => doors.openEntity(id, kind)}>{name}</Door>, {label!.toLowerCase()}</dd>)}
         </div>
         {next ? <div><dt>What happens next</dt><dd>{next}</dd></div> : null}
       </dl>
@@ -193,7 +197,7 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
             ) : (
               <>
                 {asks
-                  ? button((!elsewhere && asks.open) || `Open the ${pinned.word ?? noun}`, () => (screen && !elsewhere ? doors.openView(screen) : doors.openEntity(request.entityId, pinned.kind)), 'primary')
+                  ? button((!elsewhere && asks.open) || `Open the ${pinned.label?.toLowerCase() ?? noun}`, () => (screen && !elsewhere ? doors.openView(screen) : doors.openEntity(request.entityId, pinned.kind)), 'primary')
                   : button('Resolve', () => void settle(), 'primary')}
                 {listens ? button('Answer with a note', () => setWriting(true)) : null}
                 {asks && !asks.only ? resolve : null}

@@ -221,6 +221,11 @@ export function countsOf(
   return { mine, all };
 }
 
+/** Whether a request is in a list: whose it is, and whether it asks for something or only informs. */
+export function inList(row: AttentionRequest, filter: AttentionFilter, scope: AttentionScope, viewerId: string | null | undefined): boolean {
+  return inScope(row, scope) && (filter !== 'mine' || isMine([row], viewerId));
+}
+
 /** The queue in chapter 1's order, optionally narrowed to the viewer's own. */
 export function buildQueue(
   byRoot: ReadonlyMap<EntityId, readonly AttentionRequest[]>,
@@ -233,8 +238,7 @@ export function buildQueue(
 ): AttentionQueueRow[] {
   const out: AttentionQueueRow[] = [];
   for (const [rootId, group] of byRoot) {
-    const eligible = group.filter((row) => inScope(row, options.scope ?? 'actionable')
-      && (options.filter !== 'mine' || (options.viewerId != null && row.assigneeId === options.viewerId)));
+    const eligible = group.filter((row) => inList(row, options.filter, options.scope ?? 'actionable', options.viewerId));
     const chip = chipFromRows(eligible);
     if (!chip) continue;
     const mine = isMine(eligible, options.viewerId);
@@ -294,6 +298,13 @@ export function screenOf(row: Pick<AttentionRequest, 'signal' | 'entityId'>): Na
   const door = tm8Asks(row.signal)?.door;
   if (door === 'craft') return { view: 'craft', craftId: row.entityId };
   return door === 'space-links' ? { view: 'settings', section: 'space-links' } : null;
+}
+
+const ID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g;
+
+/** What tm8's own words name by id: what a loop wants to change. */
+export function namedIn(row: Pick<AttentionRequest, 'signal' | 'reason'>): EntityId[] {
+  return tm8Asks(row.signal)?.names ? [...new Set(row.reason.match(ID))] as EntityId[] : [];
 }
 
 /** Whether an answer to `a` fits `b`: all that is read of a request is the same. What else moves a version, as its points, nobody answers. */

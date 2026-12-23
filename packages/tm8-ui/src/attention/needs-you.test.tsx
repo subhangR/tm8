@@ -110,6 +110,22 @@ describe('each kind of request leads to where it is answered', () => {
     expect(buttons(card('Build finished'))).toEqual(['Resolve', 'Answer with a note']);
   });
 
+  it('what a loop wants to change is named by id in the request, and by name here, with the way there', async () => {
+    const task = '01a2a04a-621b-72bd-85ec-cfa43c398f67';
+    const reason = (id: string) => `The loop "Morning" asks to run entities.delete: entities.delete ${id}`;
+    const { doors } = await mount([
+      mine({ id: 'a', entityId: 'l', origin: 'system', signal: 'loop.approval', reason: reason(task), sourceWorkSessionId: 's' as EntityId }),
+      mine({ id: 'b', entityId: 'l', reason: `What is ${task}?` }),
+    ], { kinds: { l: 'loop', s: 'work_session' } });
+    const loop = card(reason(task));
+    expect(cards()[0]!.textContent).toContain('Asked bySession Title s');
+    expect(cards()[0]!.textContent).toContain(`AboutTitle ${task}, task`);
+    fireEvent.click(loop.getByRole('button', { name: `Title ${task}` }));
+    expect(doors.openEntity).toHaveBeenLastCalledWith(task, 'task');
+    // An agent's own words are shown as they are.
+    expect(card(`What is ${task}?`).queryByText('About')).toBeNull();
+  });
+
   it('leaves out the command that tm8 adds for the command line, and nothing of what an agent says', async () => {
     const offer = 'Olive offers you the bridge to "Friends: tm8 bridge x": it would move onto your number. Accept in tm8: tm8 bridge handover accept 01a2 (or decline 01a2)';
     await mount([mine({ id: 'a', entityId: 'x', origin: 'system', signal: 'bridge.handover', reason: offer }), mine({ id: 'b', entityId: 'x', reason: 'Shall I run: tm8 loop enable 01a2' })], { kinds: { x: 'bridge' } });
@@ -155,6 +171,17 @@ describe('an answer', () => {
     expect(asked()).toEqual(['Which font?']);
     expect(document.activeElement).toBe(cards()[0]);
     expect(onPick).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on with what waits for the person, not with what the same item asks of others', async () => {
+    const { onPick } = await mount(
+      [mine({ entityId: 'a', reason: 'Which colour?', level: 'high' }), req({ entityId: 'a', reason: 'Who paints it?' }), mine({ entityId: 'b', reason: 'Which font?' })], { panel: true });
+    expect(asked()).toEqual(['Which colour?', 'Who paints it?']);
+    readIt();
+    await press(card('Which colour?'), 'Resolve without a note');
+    expect(asked()).toEqual(['Which font?']);
+    expect(onPick).toHaveBeenLastCalledWith('b', { replace: true });
+    expect(listed()).toEqual(['b']);
   });
 
   it('that arrives after the person went on to something else does not take them away', async () => {
@@ -298,6 +325,16 @@ describe('the page and the bell', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Title b/ })); });
     expect(onPick).toHaveBeenLastCalledWith('b', undefined);
     expect(fake.v2.markSeen.mock.calls.map(([id]) => id)).toEqual(['a']);
+  });
+
+  it('the open item stays, and the list too, when what it asked of the person is settled elsewhere', async () => {
+    const { fake } = await mount([mine({ id: 'r1', entityId: 'a', reason: 'Which colour?', level: 'high' }), req({ entityId: 'a', reason: 'Who paints it?' }), mine({ entityId: 'b' })], { panel: true });
+    fake.table.rows.find((row) => row.id === 'r1')!.status = 'resolved';
+    fake.upsert('a', badge(1));
+    await waitFor(() => expect(asked()).toEqual(['Who paints it?']));
+    expect(screen.getByText('This one waits for others, or for anyone here.')).toBeTruthy();
+    expect(screen.getByTestId('attention-filter-mine').getAttribute('aria-pressed')).toBe('true');
+    expect(listed()).toEqual(['b']);
   });
 
   it('without a panel the list stands under the item and leaves it out', async () => {

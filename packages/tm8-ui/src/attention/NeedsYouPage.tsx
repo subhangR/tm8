@@ -8,15 +8,15 @@
  * The open item is in the address, so one that comes in does not take its place.
  * It is marked seen when the person leaves it, not when it opens: the order puts
  * what was seen last, and the row would jump away while they read it. After the
- * last answer on an item the first that still waits is here.
+ * last answer that the list wants of it, the first that still waits is here.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { EntityId } from '@tm8/contract';
+import type { AttentionRequest, EntityId } from '@tm8/contract';
 import { getKind, KindIcon } from '../domain';
 import { AttentionChipView } from './AttentionChipView';
 import { AttentionList, type AttentionView } from './AttentionList';
-import { isActionable, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
+import { inList, namedIn, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
 import { useAttention } from './attention-store';
 import { Door, RequestCard, type NeedsYouDoors } from './RequestCard';
 import './needs-you.css';
@@ -34,15 +34,24 @@ export interface NeedsYouPageProps {
 
 const things = (n: number) => (n === 1 ? '1 thing waits' : `${n} things wait`);
 
+type List = Pick<AttentionView, 'filter' | 'scope'>;
+/** The bell's lists, the person's own first: an item that opens by its address is in the first of them that has it. */
+const LISTS: readonly List[] = [{ filter: 'mine', scope: 'actionable' }, { filter: 'mine', scope: 'fyi' }, { filter: 'all', scope: 'actionable' }, { filter: 'all', scope: 'fyi' }];
+
 export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null }: NeedsYouPageProps) {
   const api = useAttention();
   const picked = rootId ? api.queue('all', 'all').find((row) => row.rootId === rootId) : undefined;
+  const inside = (request: AttentionRequest, list: List) => inList(request, list.filter, list.scope, api.viewerId);
 
-  /* Until the person chooses, the list is the one that the open item is in. */
-  const [chosen, choose] = useState<Partial<Pick<AttentionView, 'filter' | 'scope'>>>({});
+  /* Until the person chooses, the list is the one that the item was in when it opened: what is settled on it does not move them to another. */
+  const [chosen, choose] = useState<Partial<List>>({});
+  const [found, find] = useState<{ item: EntityId; list: List } | null>(null);
+  if (picked && api.viewerId && found?.item !== picked.rootId) {
+    find({ item: picked.rootId, list: LISTS.find((list) => picked.requests.some((request) => inside(request, list))) ?? LISTS[0]! });
+  }
   const view: AttentionView = {
-    filter: chosen.filter ?? (picked && !picked.mine ? 'all' : 'mine'),
-    scope: chosen.scope ?? (picked && !picked.requests.some(isActionable) ? 'fyi' : 'actionable'),
+    ...(found && found.item === rootId ? found.list : LISTS[0]!),
+    ...chosen,
     setFilter: (filter) => choose((was) => ({ ...was, filter })),
     setScope: (scope) => choose((was) => ({ ...was, scope })),
   };
@@ -58,7 +67,7 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
   const { markSeen, readNames } = api;
   useEffect(() => (open ? () => void markSeen(open) : undefined), [open, markSeen]);
 
-  const named = row ? [...new Set(row.requests.flatMap((request) => [request.entityId, request.sourceWorkSessionId ?? request.entityId]))].join(' ') : '';
+  const named = row ? [...new Set(row.requests.flatMap((request) => [request.entityId, request.sourceWorkSessionId ?? request.entityId, ...namedIn(request)]))].join(' ') : '';
   useEffect(() => {
     if (named) readNames(named.split(' '));
   }, [named, readNames]);
@@ -103,7 +112,8 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
           {noun ? <span>{noun}</span> : null}
         </div>
         {requests.map((request) => (
-          <RequestCard key={request.id} request={request} noun={noun?.toLowerCase() ?? 'work item'} doors={doors} onAnswered={() => answered(row.rootId, requests.length === 1)} />
+          <RequestCard key={request.id} request={request} noun={noun?.toLowerCase() ?? 'work item'} doors={doors}
+            onAnswered={() => answered(row.rootId, !requests.some((other) => other !== request && inside(other, view)))} />
         ))}
       </>
     );
@@ -141,7 +151,8 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
       {panel ? createPortal(list, panel) : null}
       <div className="ny-page__in">
         <h1 className="ny-title">{status !== 'ready' ? 'Needs you' : mine === 0 ? 'Nothing is waiting for you' : `${things(mine)} for you`}</h1>
-        {row?.mine && mine > 1 ? <p className="ny-sub">The most urgent comes first. When you have answered it, the next one is here.</p> : null}
+        {status !== 'ready' || !row ? null : !row.mine ? <p className="ny-sub">This one waits for others, or for anyone here.</p>
+          : mine > 1 ? <p className="ny-sub">The most urgent comes first. When you have answered it, the next one is here.</p> : null}
         <div ref={place}>{body}</div>
         {panel ? null : list}
       </div>

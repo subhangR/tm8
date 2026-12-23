@@ -32,6 +32,8 @@ export interface Tm8Asks {
   phone?: string;
   /** It is answered there and nowhere else: resolved here, it would be gone without an answer. */
   only?: true;
+  /** Its words name what it is about by id. */
+  names?: true;
 }
 
 const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
@@ -49,7 +51,7 @@ const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
   conflict: { for: 'requester', door: 'item', next: 'Gone by itself once the same step runs without a conflict.' },
   depends_on: { for: 'tm8', door: 'item', next: 'Gone by itself once what is in the way is done.' },
   tracking_stale: { for: 'tm8', door: 'item', next: 'Gone by itself once tm8 can read the pull request again.' },
-  'loop.approval': { for: 'session', door: 'item', next: 'tm8 does not let a loop do this, also not after a yes. If you agree, do it yourself.' },
+  'loop.approval': { for: 'session', door: 'item', names: true, next: 'tm8 does not let a loop do this, also not after a yes. If you agree, do it yourself.' },
   'loop.owner_left': { for: 'tm8', door: 'item', next: 'Switch it on again there, and it runs in your name.' },
   space_link: { for: 'tm8', door: 'space-links', open: 'Open Space links', next: 'You sign in there again, or take the link away. Then this is gone by itself.' },
   'bridge.handover': { for: 'requester', door: 'item', only: true, next: 'You accept or decline it there.' },
