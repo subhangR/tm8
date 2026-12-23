@@ -956,6 +956,13 @@ export interface AttentionRequest {
    * says what is asked, and many ask to approve; only this says of what.
    */
   signal?: string | null;
+  /**
+   * Whether Resolve leaves it open for the VIEWER, because one place alone
+   * answers it: an approval in its craft (473), an offered bridge and a proposed
+   * memory on the bridge's page (475). Who may not decide a proposed memory puts
+   * their own request away. Absent on a node from before 475.
+   */
+  staysOpen?: boolean;
   /** The Resolve that settled it, so Undo can reopen exactly that set. */
   resolutionBatchId?: string | null;
 }
@@ -986,8 +993,8 @@ export interface AttentionRequestMutationResult {
   resolutionBatchId?: string | null;
   /**
    * Of a Resolve that named its `requests`: the ids of those that are still
-   * open on the roll-up root. A craft's request to approve is not among them:
-   * nothing but its answer in the craft settles it.
+   * open on the roll-up root. What one place alone answers is not among them
+   * (`AttentionRequest.staysOpen`).
    */
   leftOpen?: string[];
 }

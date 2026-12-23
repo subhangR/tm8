@@ -6,7 +6,9 @@
  * one optional note and one Resolve all (not for an approval alone: that row
  * leads to its craft, nor for an offered bridge). It settles the rows of this
  * block as they stood when the note or the button was first touched (`useRead`).
- * The entity stays usable underneath
+ * When one says something else by then the block shows both, and sends once the
+ * person says that they read it. A note stays when everything is settled
+ * elsewhere. The entity stays usable underneath
  * (Q1): the detail panel mounts it in a zero-height dock, so it floats over
  * the body (a pill collapsed, a card open) and never pushes the entity down. Hidden when nothing is
  * pending. Settled history has no UI surface yet: R9 sends it to an Activity
@@ -19,7 +21,7 @@
  * the requests this viewer has not seen yet; a request arriving later is
  * unseen again and is marked on the next render that shows it.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AttentionRequest, EntityAttentionSummary, EntityId } from '@tm8/contract';
 import { useMobileSurface } from '../mobile';
 import { AttentionChipView, useAttentionOptional } from './index';
@@ -96,7 +98,10 @@ export function AttentionBlock(props: AttentionBlockProps) {
   );
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const { begin, read, end, late } = useRead(requests);
+  /** How many answers landed. What is left then stands where they were given. */
+  const [answers, setAnswers] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
+  const { begin, stands, send, end, changed, late } = useRead(requests, { place: `${answers} ${requests.length === 0}` });
 
   // Seen covers EVERY request on the entity, including the ones the banner
   // shows instead of the block (G4: opening marks everything seen).
@@ -111,7 +116,31 @@ export function AttentionBlock(props: AttentionBlockProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, unseenKey]);
 
-  if (!api || requests.length === 0) return null;
+  if (!api || (requests.length === 0 && note === '')) return null;
+  if (requests.length === 0) {
+    return (
+      <section className="att-block" data-testid="attention-block-gone" aria-label="Attention requests">
+        <p className="att-block__scope" role="alert">This was settled while you were writing. What you wrote was not sent.</p>
+        <div className="att-block__foot">
+          <label className="att-block__note">
+            <span className="att-block__note-label">Your note</span>
+            <input type="text" readOnly value={note} data-testid="attention-block-note" />
+          </label>
+          <button
+            type="button"
+            className="att-btn"
+            onClick={() => {
+              if (!stands()) return;
+              setNote('');
+              end();
+            }}
+          >
+            Put it away
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   // Filtered (a session's own detail): the chip must count what the block
   // shows, so it is derived from those rows rather than the root's badge.
@@ -132,18 +161,29 @@ export function AttentionBlock(props: AttentionBlockProps) {
   };
 
   const resolveAll = async () => {
+    const answered = send();
+    if (busy || changed.length > 0 || answered.length === 0) return;
     setBusy(true);
     try {
       // Cleared on submit; a resolve that did not land gives the note back,
       // unless something new was typed meanwhile. It is still for the same rows.
       const typed = note;
       setNote('');
-      if (await api.resolve(root, typed.trim() || undefined, read(), aside)) end();
-      else setNote((current) => (current === '' ? typed : current));
+      if (await api.resolve(root, typed.trim() || undefined, answered, aside)) {
+        end();
+        setAnswers((n) => n + 1);
+      } else setNote((current) => (current === '' ? typed : current));
     } finally {
       setBusy(false);
     }
   };
+  const readAgain = () => {
+    if (!stands()) return;
+    end();
+    field.current?.focus();
+  };
+  const said = changed.filter((was) => !requests.some((now) => now.id === was.id && now.reason === was.reason)).map((was) => `“${was.reason}”`);
+  const cameIn = late - changed.length;
 
   return (
     <section
@@ -189,9 +229,15 @@ export function AttentionBlock(props: AttentionBlockProps) {
               {aside.length} raised by this {props.noun ?? 'session'} {aside.length === 1 ? 'is' : 'are'} answered in its banner.
             </p>
           ) : null}
-          {late > 0 ? (
+          {cameIn > 0 ? (
             <p className="att-block__scope" role="status" data-testid="attention-block-late">
-              {late} changed or came in after you started, and {late === 1 ? 'stays' : 'stay'} open.
+              {cameIn} came in after you started, and {cameIn === 1 ? 'stays' : 'stay'} open.
+            </p>
+          ) : null}
+          {changed.length > 0 ? (
+            <p className="att-block__scope" role="alert" data-testid="attention-block-changed">
+              {changed.length === 1 ? 'This' : `${changed.length} of these`} changed while you were answering.
+              {said.length === 0 ? null : ` ${changed.length === 1 ? 'It' : 'They'} said: ${said.join(', ')}`} Read {changed.length === 1 ? 'it' : 'them'} again before you answer.
             </p>
           ) : null}
           {settles === 0 ? null : (
@@ -207,6 +253,7 @@ export function AttentionBlock(props: AttentionBlockProps) {
               <label className="att-block__note">
                 <span className="att-block__note-label">Note — {noteTarget(answerable, props.noun ?? 'entity')}</span>
                 <input
+                  ref={field}
                   type="text"
                   value={note}
                   placeholder="Optional"
@@ -215,20 +262,25 @@ export function AttentionBlock(props: AttentionBlockProps) {
                     setNote(event.target.value);
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !busy) void resolveAll();
+                    if (event.key === 'Enter') void resolveAll();
                   }}
                   data-testid="attention-block-note"
                 />
               </label>
-              <button
-                type="button"
-                className="att-btn att-btn--primary"
-                disabled={busy}
-                onClick={() => void resolveAll()}
-                data-testid="attention-block-resolve"
-              >
-                {settles < count ? 'Resolve the rest' : 'Resolve all'}
-              </button>
+              {changed.length > 0 ? (
+                <button key="read" type="button" className="att-btn att-btn--primary" onClick={readAgain}>I read it</button>
+              ) : (
+                <button
+                  key="resolve"
+                  type="button"
+                  className="att-btn att-btn--primary"
+                  disabled={busy}
+                  onClick={() => void resolveAll()}
+                  data-testid="attention-block-resolve"
+                >
+                  {settles < count ? 'Resolve the rest' : 'Resolve all'}
+                </button>
+              )}
             </div>
           )}
         </>

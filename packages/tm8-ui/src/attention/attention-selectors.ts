@@ -342,14 +342,16 @@ export function isCraftApproval(row: Pick<AttentionRequest, 'signal'>): boolean 
  * What tm8 asks and one place alone answers: an approval in its craft, an
  * offered bridge and a proposed memory on the bridge's page. Resolve looks like
  * an answer and is none, so it leaves such a request where it is: it is not
- * offered for one alone, and beside others it says so (`leftByResolve`).
+ * offered for one alone, and beside others it says so (`leftByResolve`). The
+ * node says which stay for this person (475): who may not decide a proposed
+ * memory puts their own request away.
  */
-export function answeredThere(row: Pick<AttentionRequest, 'signal'>): boolean {
-  return leftByResolve([row]) !== '';
+export function answeredThere(row: Pick<AttentionRequest, 'signal' | 'staysOpen'>): boolean {
+  return row.staysOpen ?? tm8Asks(row.signal)?.only !== undefined;
 }
 
-export function leftByResolve(rows: readonly Pick<AttentionRequest, 'signal'>[]): string {
-  return [...new Set(rows.flatMap((row) => tm8Asks(row.signal)?.only ?? []))].join(' ');
+export function leftByResolve(rows: readonly Pick<AttentionRequest, 'signal' | 'staysOpen'>[]): string {
+  return [...new Set(rows.filter(answeredThere).map((row) => tm8Asks(row.signal)?.only ?? 'What is answered in its own place stays.'))].join(' ');
 }
 
 /** `#a41f`: the short handle chapter 4 uses for a session. */

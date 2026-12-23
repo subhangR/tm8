@@ -126,6 +126,8 @@ export interface MobileShellProps {
   onOpenObserve?: () => void;
   /** The page Needs you, for the drawer and the bell's sheet. */
   onOpenNeedsYou?: () => void;
+  /** Any other screen by its address, for what the bell's sheet leads to. */
+  onOpenView?: (view: NavView) => void;
 
   /*
    * THE ACCOUNT AFFORDANCE'S INPUTS — DEF-003.
@@ -663,15 +665,11 @@ export function MobileShell(props: MobileShellProps) {
    * Browser history still gets its ordinary push (ruling 1: Back is real
    * history and is never fought); what resets is the in-app stack Up walks.
    */
-  /* THE DRAWER'S "NEEDS YOU" COUNT — the number `AttentionHeaderButton` and
-     the sheet title draw: mine when any are mine, else all. */
+  /* THE DRAWER'S "NEEDS YOU" COUNT — what waits for this person, as the page it
+     leads to counts it. What waits for others is behind the bell. */
   const attention = useAttentionOptional();
   const attentionCounts = attention ? attention.counts() : null;
-  const needsYouCount = attentionCounts
-    ? attentionCounts.mine > 0
-      ? attentionCounts.mine
-      : attentionCounts.all
-    : 0;
+  const needsYouCount = attentionCounts?.mine ?? 0;
   const resetScreenStacks = useCallback(() => {
     screenStackStore.getState().clearAll();
     /* The ‹ stack too: what follows lands as the only entry above Chat. */
@@ -976,6 +974,7 @@ export function MobileShell(props: MobileShellProps) {
               /* The page first, then the sheet goes: the push takes the sheet's place in history. */
               {...(props.onOpenNeedsYou && props.placed?.route.view !== 'needsYou'
                 ? { onOpenPage: () => { props.onOpenNeedsYou?.(); setAttentionOpen(false); } } : {})}
+              {...(props.onOpenView ? { onOpenView: (view: NavView) => { props.onOpenView?.(view); setAttentionOpen(false); } } : {})}
               onDismiss={() => setAttentionOpen(false)}
               onOpenEntity={(id, kind) => {
                 setAttentionOpen(false);

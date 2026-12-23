@@ -17,6 +17,7 @@ import { EntityListPanel } from '../panels';
 import { getKind, type ActionContext, type QueryFilter } from '../domain';
 import { FIXTURE_SPACE_ID, fixtureSummaries } from '../fixtures';
 import { noteTarget, rollupLine, sessionWaitingLine, shortSessionId } from './attention-subtitles';
+import { READ_MS } from './use-read';
 
 const TASK = '01a0dd99-0000-7000-8000-00000000a0a1' as EntityId;
 const SESSION = '01a0dd99-0000-7000-8000-00000000a41f' as EntityId;
@@ -100,7 +101,7 @@ function fakeApi(requests: AttentionRequest[], over: Partial<AttentionApi> = {})
 }
 
 beforeEach(() => localStorage.clear());
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('AttentionBlock (tab 3, variant A)', () => {
   const two = [
@@ -143,16 +144,16 @@ describe('AttentionBlock (tab 3, variant A)', () => {
     expect(api.resolve).toHaveBeenCalledWith(TASK, 'exponential, cap 1h', two, []);
   });
 
-  it('settles what stood here when the note was begun, and says what came in or changed since', async () => {
+  it('settles what stood here when the note was begun, and says what came in since', async () => {
     let api = fakeApi(two);
     const block = () => <AttentionApiProvider api={api}><AttentionBlock entityId={TASK} noun="task" /></AttentionApiProvider>;
     const view = render(block());
     expect(screen.queryByTestId('attention-block-late')).toBeNull();
     fireEvent.focus(screen.getByTestId('attention-block-note'));
     fireEvent.change(screen.getByTestId('attention-block-note'), { target: { value: 'both fine' } });
-    api = { ...api, requestsFor: () => [two[0]!, { ...two[1]!, reason: 'Delete the table?', version: 2 }, request({ id: 'r3', reason: 'And the font?' })] };
+    api = { ...api, requestsFor: () => [...two, request({ id: 'r3', reason: 'And the font?' }), request({ id: 'r4', reason: 'And the size?' })] };
     view.rerender(block());
-    expect(screen.getByTestId('attention-block-late').textContent).toBe('2 changed or came in after you started, and stay open.');
+    expect(screen.getByTestId('attention-block-late').textContent).toBe('2 came in after you started, and stay open.');
     await act(async () => { fireEvent.click(screen.getByTestId('attention-block-resolve')); });
     expect(api.resolve).toHaveBeenCalledWith(TASK, 'both fine', two, []);
     // What is there now is the next answer's.
@@ -467,6 +468,10 @@ describe('SessionWaitingBanner (tab 4)', () => {
     fireEvent.click(pressed);
     // It does not become the button that sends: a browser would send the form with the same press.
     expect(pressed.isConnected).toBe(false);
+    // Nor does a second press where it was: the old note is not for the new words until they had their moment.
+    await send();
+    expect(api.resolve).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + READ_MS });
     await send();
     expect(api.resolve).toHaveBeenLastCalledWith(TASK, 'fixed', [changed], [next]);
     // Then the next one is there.

@@ -32,6 +32,8 @@ export interface Tm8Asks {
   phone?: string;
   /** It is answered there and nowhere else. Resolved, it would be gone without an answer: Resolve leaves it, and says this. */
   only?: string;
+  /** What is said in the place of `next` to a person who may not decide it. */
+  others?: string;
   /** Its words name what it is about by id. */
   names?: true;
 }
@@ -61,6 +63,7 @@ const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
   bridge_memory_proposal: {
     for: 'requester', door: 'item', next: 'You accept or drop it there.',
     only: 'The proposed memory stays: it is accepted or dropped on the bridge’s page.',
+    others: 'A member of the group decides it there. Resolve puts it away for you alone.',
   },
   'bridge.runtime_down': { for: 'tm8', door: 'item', next: 'Gone by itself once the connection is back.' },
   'bridge.connection_down': { for: 'tm8', door: 'item', next: 'Gone by itself once the connection is linked again.' },
@@ -72,4 +75,11 @@ const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
 export function tm8Asks(signal: string | null | undefined): Tm8Asks | null {
   if (!signal) return null;
   return TM8_ASKS[signal] ?? { for: 'tm8', door: 'item', next: '' };
+}
+
+const CONNECTOR: Tm8Asks = { for: 'requester', door: 'item', next: 'An admin of this space approves it there.' };
+
+/** A member asks the admins for a connector (345), in their own name and without a mark. An answer to it approves nothing. */
+export function connectorAsks(kind: string | null | undefined, actionType: string | null | undefined): Tm8Asks | null {
+  return kind === 'mcp_server' && actionType === 'approve' ? CONNECTOR : null;
 }

@@ -44,6 +44,7 @@ describe('attentionRequests.list row', () => {
       sourceSessionLive: true,
       origin: 'system',
       signal: 'craft_approval',
+      staysOpen: true,
       resolutionBatchId: null,
     };
     expect(AttentionRequestSchema.parse(row)).toEqual(row);

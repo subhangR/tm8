@@ -2796,6 +2796,7 @@ export function GateApp(props: GateAppProps = {}) {
           }
           onOpenObserve={() => navigateRouteView(OBSERVE_LIST)}
           onOpenNeedsYou={() => navigateRouteView(NEEDS_YOU)}
+          onOpenView={navigateRouteView}
           placed={placedOnPhone()}
           {...(viewerMemberId ? { viewerMemberId } : {})}
           {...(data.spaces.find((sp) => sp.id === data.spaceId)?.name

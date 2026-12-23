@@ -50,6 +50,8 @@ export interface AttentionEntityRef {
 export interface AttentionDraft {
   note: string;
   read: AttentionRequest;
+  /** It went with an answer. Until then it is the person's: also when its request is settled elsewhere. */
+  sent?: boolean;
 }
 
 export interface AttentionApi extends AttentionCommands {
@@ -71,7 +73,7 @@ export interface AttentionApi extends AttentionCommands {
   nameOf(id: EntityId | string): EntityName | null;
   /** Reads the names of other entities too: a session that asked, a form. Once each. */
   readNames(ids: readonly (EntityId | string)[]): void;
-  /** Answers that are written and not sent, by request, each with the request as it was read. */
+  /** What was written, by request, each with the request as it was read. */
   drafts: Map<string, AttentionDraft>;
   /** The live Undo offer after a Resolve, or null. */
   undo: AttentionUndo | null;
@@ -261,6 +263,12 @@ export function AttentionProvider(props: AttentionProviderProps) {
         return next;
       });
     },
+    keepNote: (kept, note, sent) => {
+      for (const row of kept) {
+        const draft = note?.trim() ? { note, read: row } : drafts.get(row.id);
+        if (draft) drafts.set(row.id, { ...draft, sent });
+      }
+    },
     markSeenLocally: (ids) => setSeenRows((current) => new Set([...current, ...ids])),
     applyResult: (result) => {
       const id = result.entity.id as string;
@@ -281,7 +289,7 @@ export function AttentionProvider(props: AttentionProviderProps) {
     refresh,
     now,
     newId,
-  }), [seam, setUndo, showError, refresh, readsStarted, now, newId]);
+  }), [seam, drafts, setUndo, showError, refresh, readsStarted, now, newId]);
 
   const api = useMemo<AttentionApi>(() => ({
     ...commands,

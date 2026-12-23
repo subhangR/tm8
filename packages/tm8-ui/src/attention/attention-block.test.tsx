@@ -69,7 +69,7 @@ it('Resolve all pressed twice leaves what came in after it was begun', async () 
   write('blue');
   fake.table.rows.push(req({ entityId: 'a', reason: 'Drop the table?' }));
   fake.upsert('a', badge(2));
-  await waitFor(() => expect(screen.getByTestId('attention-block-late').textContent).toContain('1 changed or came in after you started'));
+  await waitFor(() => expect(screen.getByTestId('attention-block-late').textContent).toBe('1 came in after you started, and stays open.'));
   readIt();
   await press('Resolve all');
   await press('Resolve all');
@@ -86,8 +86,12 @@ it('a note that is being written stays when everything is settled elsewhere, and
   fake.upsert('a', null);
   expect((await screen.findByTestId('attention-block-gone')).textContent).toContain('This was settled while you were writing. What you wrote was not sent.');
   expect(note().value).toBe('a long and careful answer');
+  // A press that was meant for Resolve all does not throw the words away.
   await press('Put it away');
-  expect(screen.queryByTestId('attention-block')).toBeNull();
+  expect(note().value).toBe('a long and careful answer');
+  readIt();
+  await press('Put it away');
+  expect(screen.queryByTestId('attention-block-note')).toBeNull();
   fake.table.rows.push(req({ entityId: 'a', reason: 'Drop the table?' }));
   fake.upsert('a', badge(1));
   expect(await screen.findByText('Drop the table?')).toBeTruthy();

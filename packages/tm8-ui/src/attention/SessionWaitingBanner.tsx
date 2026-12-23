@@ -19,6 +19,7 @@ import type { AttentionRequest, EntityId } from '@tm8/contract';
 import { AttentionChipView, useAttentionOptional, type AttentionQueueRow } from './index';
 import { readsTheSame } from './attention-selectors';
 import { attentionAge, noteTarget } from './attention-subtitles';
+import { READ_MS } from './use-read';
 import './attention-surfaces.css';
 
 export interface SessionWaitingBannerProps {
@@ -54,6 +55,8 @@ export function SessionWaitingBanner({ sessionId, tone = 'light' }: SessionWaiti
   const [busy, setBusy] = useState(false);
   /** What Resolve was pressed on, as it was read. */
   const [read, setRead] = useState<Raised | null>(null);
+  /** When the new words were said to be read. A second press on that does not send the old note to them. */
+  const [readAt, setReadAt] = useState(0);
   // What is open NOW, read after the command settles (the closure's is stale).
   const modeNow = useRef(mode);
   modeNow.current = mode;
@@ -154,7 +157,7 @@ export function SessionWaitingBanner({ sessionId, tone = 'light' }: SessionWaiti
           className="att-banner__form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!busy && !changed) void submit();
+            if (!busy && !changed && Date.now() - readAt >= READ_MS) void submit();
           }}
         >
           <input
@@ -167,7 +170,7 @@ export function SessionWaitingBanner({ sessionId, tone = 'light' }: SessionWaiti
           />
           {/* Two keys, two buttons: one that became the other while it is pressed would send the form. */}
           {changed ? (
-            <button key="read" type="button" className="att-btn att-btn--primary" onClick={() => setRead(shown)}>I read it</button>
+            <button key="read" type="button" className="att-btn att-btn--primary" onClick={() => { setRead(shown); setReadAt(Date.now()); }}>I read it</button>
           ) : (
             <button key="send" type="submit" className="att-btn att-btn--primary" disabled={busy || (mode === 'reply' && !text.trim())}>
               {mode === 'reply' ? 'Send' : 'Resolve'}

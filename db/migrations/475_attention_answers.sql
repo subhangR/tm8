@@ -18,13 +18,23 @@
 --    and does not go out to the group.
 --
 -- 3. IN THEIR OWN NAME. What acts as a member without being that person settles
---    nothing in their name. A teammate settles in its own, as before.
+--    nothing in their name, and takes no answer back. A teammate settles in its
+--    own, as before.
 --
 -- 4. ITS MARK. A request of tm8 has a signal key, and that is now a rule of the
 --    table. The last one without it, to sign in to a space link again, goes
 --    through the signal writers (266) like the others. So 474's rule covers its
 --    words, it is asked of the member whose login it is, and it is gone once they
 --    are signed in or took the link away.
+--
+-- 5. WHAT ONE PLACE ALONE ANSWERS. An offered bridge (424) and a proposed memory
+--    (416) are decided on the bridge's page. Resolving everything on the bridge
+--    leaves their requests open, for anyone, as 473 has it for an approval of a
+--    craft. A member who may not decide a proposed memory puts their own request
+--    away: each member of the group has one. The list says which stay.
+--
+-- 6. WHERE A QUESTION COUNTS. A question on a session counts on the task the
+--    session works on, and on the session itself once that work has ended (302).
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -54,6 +64,43 @@ begin
 end
 $$;
 revoke all on function internal.require_own_answer(uuid) from public;
+
+-- -----------------------------------------------------------------------------
+-- What one place alone answers.
+-- -----------------------------------------------------------------------------
+-- Whether Resolve leaves a request open for the caller. A proposed memory waits
+-- for a member who may decide it. Decided or expired, its requests end with it.
+create function internal.attention_stays_open(p_signal_key text, p_space_id uuid, p_assignee_id uuid) returns boolean
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+declare proposal public.bridge_memory_proposals;
+begin
+  if starts_with(p_signal_key, 'craft_approval:') or starts_with(p_signal_key, 'bridge.handover:') then return true; end if;
+  if starts_with(p_signal_key, 'bridge_memory_proposal:') is not true then return false; end if;
+  select * into proposal from public.bridge_memory_proposals where id = split_part(p_signal_key, ':', 2)::uuid;
+  if proposal.id is null or proposal.status <> 'pending' or proposal.expires_at <= now() then return false; end if;
+  return not (internal.caller_is_person() and coalesce(p_assignee_id = internal.current_member_id(p_space_id), false)
+              and not internal.bridge_memory_proposal_can_decide(proposal));
+end
+$$;
+revoke all on function internal.attention_stays_open(text, uuid, uuid) from public;
+grant execute on function internal.attention_stays_open(text, uuid, uuid) to tm8_app;
+
+-- 473's rule for the bridge's own: with everything on the item it stays, by its id the one who was asked puts it away.
+create function internal.bridge_request_put_away() returns trigger
+language plpgsql security definer set search_path = public, internal, pg_temp as $$
+begin
+  if not internal.attention_stays_open(old.signal_key, old.space_id, old.assignee_id) then return new; end if;
+  if new.resolution_batch_id is not null then return null; end if;
+  if internal.caller_is_person() and old.assignee_id = internal.current_member_id(old.space_id) then return new; end if;
+  raise exception 'only the person who was asked puts this request away: it is answered on the bridge''s page' using errcode = '42501',
+    detail = jsonb_build_object('reason', 'human_session_required')::text;
+end
+$$;
+revoke all on function internal.bridge_request_put_away() from public;
+create trigger attention_requests_bridge_put_away before update on public.attention_requests
+for each row when ((starts_with(old.signal_key, 'bridge.handover:') or starts_with(old.signal_key, 'bridge_memory_proposal:'))
+  and new.status in ('resolved', 'dismissed') and old.status is distinct from new.status)
+execute function internal.bridge_request_put_away();
 
 -- -----------------------------------------------------------------------------
 -- The answer. 265's function with 474's change, the requests it is for, and
@@ -159,13 +206,13 @@ begin
     'resolutionBatchId', case when changed > 0 then batch::text else null end
   );
   if p_requests is not null then
-    -- A craft's request to approve is not among them: it stays by itself (473), and the screen says that.
+    -- What one place alone answers is not among them: it stays by itself, and the screen says that.
     result := result || jsonb_build_object('leftOpen', (
       select coalesce(jsonb_agg(ar.id order by ar.created_at, ar.id), '[]'::jsonb) from public.attention_requests ar
        where ar.entity_id = any(internal.attention_root_candidates(root))
          and ar.status in ('open', 'acknowledged')
          and internal.attention_root_id(ar.entity_id) = root
-         and starts_with(ar.signal_key, 'craft_approval:') is not true));
+         and not internal.attention_stays_open(ar.signal_key, ar.space_id, ar.assignee_id)));
   end if;
   return internal.ledger_record(p_client_mutation_id, 'attentionRequests.resolveEntity', result);
 end
@@ -192,6 +239,10 @@ begin
      $new$  if p_status in ('resolved', 'dismissed') then perform internal.require_own_answer(actor); end if;
 
   if current.version <> p_expected_version then$new$),
+    ('public.unresolve_attention_batch(uuid,uuid,text)'::regprocedure,
+     $old$  actor := internal.resolve_actor(p_actor_id, space);$old$,
+     $new$  actor := internal.resolve_actor(p_actor_id, space);
+  perform internal.require_own_answer(actor);$new$),
     ('public.list_due_attention_notes(integer)'::regprocedure,
      $old$starts_with(ar.signal_key, 'merge:')$old$,
      $new$internal.attention_asker_waits(ar.signal_key)$new$),
@@ -291,6 +342,23 @@ update public.attention_requests ar
  where ar.id = asked.id;
 
 reset role;
+
+-- -----------------------------------------------------------------------------
+-- Where a question counts. 302 keeps the edge of work that has ended, and finds
+-- the questions of a task by its current work only (attention_root_candidates).
+-- The way back, 264's, has to say the same, or an answer finds none of them.
+-- -----------------------------------------------------------------------------
+do $patch$
+declare
+  old_text constant text := $old$(s.kind = 'work_session' and e.type = 'working_on')$old$;
+  src text := pg_get_functiondef('internal.attention_root_id(uuid)'::regprocedure);
+begin
+  if position(old_text in src) = 0 then
+    raise exception '475: internal.attention_root_id no longer has the line this migration changes';
+  end if;
+  execute replace(src, old_text, $new$(s.kind = 'work_session' and e.type = 'working_on' and (e.props->>'endedAt') is null)$new$);
+end
+$patch$;
 
 alter table public.attention_requests
   add constraint attention_requests_system_has_signal_check check (origin <> 'system' or signal_key is not null);

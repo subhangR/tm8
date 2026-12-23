@@ -337,6 +337,10 @@ describe('an answer', () => {
     expect(asked()).toEqual(beside ? ['Which colour?', 'Which font?'] : ['Which colour?']);
     expect(headline()).toBe(beside ? '1 thing waits for you' : 'Nothing is waiting for you');
     expect(buttons(it)).toEqual(['Put it away']);
+    // A press that was meant for the button before it does not throw the words away.
+    await press(it, 'Put it away');
+    expect(field.value).toBe('a long and careful answer');
+    readIt();
     await press(it, 'Put it away');
     expect(asked()).toEqual(beside ? ['Which font?'] : []);
     expect(fake.resolveAttention).not.toHaveBeenCalled();

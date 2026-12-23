@@ -16,7 +16,7 @@ import type { AttentionRequest, EntityId } from '@tm8/contract';
 import { getKind, KindIcon } from '../domain';
 import { AttentionChipView } from './AttentionChipView';
 import { AttentionList, type AttentionView } from './AttentionList';
-import { askerOf, inList, namedIn, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
+import { askerOf, inList, namedIn, rootOf, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
 import { useAttention } from './attention-store';
 import { Door, RequestCard, type NeedsYouDoors } from './RequestCard';
 import './needs-you.css';
@@ -40,7 +40,11 @@ const LISTS: readonly List[] = [{ filter: 'mine', scope: 'actionable' }, { filte
 
 export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null }: NeedsYouPageProps) {
   const api = useAttention();
-  const picked = rootId ? api.queue('all', 'all').find((row) => row.rootId === rootId) : undefined;
+  const everything = api.queue('all', 'all');
+  const picked = rootId ? everything.find((row) => row.rootId === rootId) : undefined;
+  /* What is being written stays when its question is settled elsewhere. */
+  const waits = (id: string) => everything.some((row) => row.requests.some((request) => request.id === id));
+  const unsent = [...api.drafts.values()].filter(({ read, sent }) => !sent && rootOf(read) === rootId && !waits(read.id)).map(({ read }) => read);
   const inside = (request: AttentionRequest, list: List) => inList(request, list.filter, list.scope, api.viewerId);
 
   /* Until the person chooses, the list is the one that the item was in when it opened: what is settled on it does not move them to another. */
@@ -57,7 +61,7 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
   };
   const rows = api.queue(view.filter, view.scope);
   const row = rootId ? picked : rows[0];
-  const open = row?.rootId ?? null;
+  const open = row?.rootId ?? (unsent.length > 0 ? rootId : null);
 
   const first = rootId || !api.viewerId ? null : open;
   useEffect(() => {
@@ -101,19 +105,22 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
   if (status === 'loading') body = <p className="ny-calm" role="status">Loading what waits for you…</p>;
   else if (status === 'error') {
     body = <Calm title="This could not be loaded" action={{ text: 'Try again', run: api.refresh }}>tm8 does not know whether something waits for you.</Calm>;
-  } else if (row) {
-    const requests = toAnswer(row, api.viewerId);
-    const noun = row.kind ? getKind(row.kind).label : null;
+  } else if (open) {
+    const requests = toAnswer({ requests: [...(row?.requests ?? []), ...unsent] }, api.viewerId);
+    const name = row ?? api.nameOf(open);
+    const kind = name?.kind ?? undefined;
+    const noun = kind ? getKind(kind).label : null;
     body = (
       <>
         <div className="ny-item">
-          {row.kind ? <KindIcon kind={row.kind} size={16} /> : null}
-          <h2><Door onOpen={() => doors.openEntity(row.rootId, row.kind ?? undefined)}>{row.title ?? shortHandle(row.rootId)}</Door></h2>
+          {kind ? <KindIcon kind={kind} size={16} /> : null}
+          <h2><Door onOpen={() => doors.openEntity(open, kind)}>{name?.title ?? shortHandle(open)}</Door></h2>
           {noun ? <span>{noun}</span> : null}
         </div>
-        {requests.map((request) => (
+        {requests.map((request, n) => (
           <RequestCard key={request.id} request={request} noun={noun?.toLowerCase() ?? 'work item'} doors={doors}
-            onAnswered={() => answered(row.rootId, !requests.some((other) => other !== request && inside(other, view)))} />
+            above={requests.slice(0, n).map((one) => one.id).join()} gone={unsent.includes(request)}
+            onAnswered={() => answered(open, !requests.some((other) => other !== request && (unsent.includes(other) || inside(other, view))))} />
         ))}
       </>
     );

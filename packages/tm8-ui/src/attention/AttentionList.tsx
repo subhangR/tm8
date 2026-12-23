@@ -15,9 +15,10 @@
  * - Each row: chip, title, type tag, highest priority reason, then
  *   `via session #… · persona · age · assigned to you`.
  * - Row actions: Open, Seen, Resolve. Resolve shows every request it settles,
- *   as it stood when it was pressed, with a one-line optional note. Then the row
- *   leaves in place and the shell's toast offers Undo. What changes or comes in
- *   meanwhile stays open (`useRead`). There is no Decline and no Snooze (Q4, Q8),
+ *   as it stood when it was pressed, with a one-line optional note, and settles
+ *   them once they had a moment to be read. Then the row leaves in place and the
+ *   shell's toast offers Undo. The note is there again when it did not land. What
+ *   changes or comes in meanwhile stays open (`useRead`). There is no Decline and no Snooze (Q4, Q8),
  *   and no row cap. A row that only asks what one place alone answers has no
  *   Resolve (`answeredThere`): an approval in its craft, an offered bridge.
  */
@@ -168,15 +169,19 @@ function AttentionListRow(props: {
   onResolve(note: string, read: AttentionQueueRow['requests']): void;
 }) {
   const { row, title, now } = props;
+  const { drafts } = useAttention();
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
-  const { begin, read, end, late } = useRead(row.requests);
+  /* What it settles is shown in full once Resolve was pressed, and needs its moment to be read. */
+  const { begin, read, send, end, late } = useRead(row.requests, { place: noting ? 'open' : '' });
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (noting) input.current?.focus();
   }, [noting]);
   const start = () => {
     begin();
+    /* What was written before is there again: it did not land, or it was taken back. */
+    setNote((was) => was || (row.requests.map((request) => drafts.get(request.id)?.note).find(Boolean) ?? ''));
     setNoting(true);
   };
   const stop = () => {
@@ -246,7 +251,8 @@ function AttentionListRow(props: {
               className="att-list__note"
               onSubmit={(event) => {
                 event.preventDefault();
-                const answered = read();
+                const answered = send();
+                if (answered.length === 0) return;
                 stop();
                 props.onResolve(note, answered);
               }}

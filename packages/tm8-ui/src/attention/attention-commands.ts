@@ -12,7 +12,7 @@
  *
  * AN ANSWER IS FOR WHAT THE PERSON READ (475). It names the requests, each in
  * the version that was on the screen. The node settles those that are still so
- * and says which stayed open; the toast says how many of them are news.
+ * and says which stayed open; the toast says what of that is news (`news`).
  *
  * DEGRADING BEFORE S4. `markSeen`, `unresolve` and `withdraw` have server ops
  * only once S4 lands; until then `commands.attentionV2` has no such method and:
@@ -40,8 +40,13 @@ export const UNDO_WINDOW_MS = 8_000;
 const NOT_AS_READ = 'Nothing was sent: it changed, or somebody answered it first.';
 const OLDER_NODE = 'This tm8 server is older than the app. It can only answer everything on this item at once: resolve it from the bell.';
 
-export const stayedOpen = (n: number): string =>
-  n === 1 ? '1 request stayed open: it changed or came in after you started.' : `${n} requests stayed open: they changed or came in after you started.`;
+/** What a Resolve has to say beyond that it landed: what stayed open, and what somebody settled before it came. */
+function news(stayed: number, missed: number): string {
+  return [
+    stayed === 0 ? '' : stayed === 1 ? '1 request stayed open: it changed or came in after you started.' : `${stayed} requests stayed open: they changed or came in after you started.`,
+    missed === 0 ? '' : `Your answer is not on ${missed === 1 ? '1 request: it was' : `${missed} requests: they were`} settled before.`,
+  ].filter(Boolean).join(' ');
+}
 
 /** What the store needs from the seam: the reads, the events and five writes. */
 export interface AttentionSeam extends Pick<Seam, 'attentionRequests' | 'onEvent' | 'onResync' | 'entity'> {
@@ -56,8 +61,8 @@ export interface AttentionUndo {
   expiresAt: number;
   /** The rows this Resolve settled, as they were, for the v1 fallback. */
   rows: readonly AttentionRequest[];
-  /** How many requests stayed open that the person may think are settled. Known once the node has replied. */
-  stayed?: number;
+  /** What the person may think is settled by it and is not. Known once the node has replied. */
+  news?: string;
 }
 
 /** The store operations the commands drive. Implemented by the provider. */
@@ -76,6 +81,12 @@ export interface AttentionCommandContext {
    * another surface).
    */
   settleRows(ids: readonly string[]): void;
+  /**
+   * Keeps what was written with each request it was for: it is there again when
+   * the answer does not land, and after Undo. Without a note, what is kept
+   * already is `sent` by now, or is not.
+   */
+  keepNote(rows: readonly AttentionRequest[], note: string | undefined, sent: boolean): void;
   markSeenLocally(ids: readonly string[]): void;
   /** Reconcile from a command response. */
   applyResult(result: AttentionRequestMutationResult): void;
@@ -185,6 +196,7 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
       const batchId = ctx.newId();
       const ids = rows.map((row) => row.id);
       const all = forAll(root, ids);
+      ctx.keepNote(rows, note, true);
       ctx.hideRows(ids, ctx.rowsOn(root).every((row) => ids.includes(row.id)) ? root : undefined);
       ctx.setError(null);
       const undo: AttentionUndo = { rootId: root, batchId, expiresAt: ctx.now() + UNDO_WINDOW_MS, rows };
@@ -214,10 +226,16 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
             ctx.setError(NOT_AS_READ);
             return false;
           }
-          const stayed = (result.leftOpen ?? []).filter((id) => !known.some((row) => row.id === id)).length;
-          if (stayed > 0) {
-            if (offered) ctx.setUndo({ ...undo, stayed });
-            else ctx.setError(stayedOpen(stayed));
+          if (result.leftOpen) {
+            const left = result.leftOpen;
+            const changed = rows.filter((row) => left.includes(row.id));
+            ctx.keepNote(changed, undefined, false);
+            const said = news(
+              left.filter((id) => !known.some((row) => row.id === id)).length,
+              settledChildren > 0 ? 0 : rows.length - changed.length - result.affectedCount,
+            );
+            if (said && offered) ctx.setUndo({ ...undo, news: said });
+            else if (said) ctx.setError(said);
           }
           return true;
         } catch (error) {
@@ -234,6 +252,7 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
       inflight.set(batchId, run);
       const landed = await run;
       inflight.delete(batchId);
+      if (!landed) ctx.keepNote(rows, undefined, false);
       ctx.settleRows(ids);
       ctx.refresh();
       return landed;
@@ -252,6 +271,7 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
       try {
         const result = await send(root, `attention-answer:${batchId}`, answerOf(batchId, note, [request]), forAll(root, [request.id]));
         if (result.affectedCount === 0) return notRecorded(NOT_AS_READ);
+        ctx.keepNote([request], note, true);
         ctx.hideRows([request.id]);
         ctx.applyResult(result);
         ctx.setUndo({ rootId: root, batchId, expiresAt, rows: [request] });
@@ -315,6 +335,8 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
         ctx.settleRows(failed);
         ctx.setError(`Couldn't undo: ${messageOf(error)}`);
       }
+      /* It is not sent any more, and the person's again. */
+      ctx.keepNote(undo.rows.filter((row) => reopened.has(row.id)), undefined, false);
       ctx.refresh();
     },
 
