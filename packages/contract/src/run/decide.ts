@@ -218,6 +218,7 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
   const askOn = (p: Part): RunAsk | null => {
     const { task, name, last, open } = p;
     const ask = (about: RunAskAbout, since: string, says: string): RunAsk => askFor(about, since, says, { runTaskId: task.id });
+    if (task.status === 'cancelled') return null;
     if (task.status === 'blocked') {
       const build = task.plan.of === null ? undefined : byKey.get(task.plan.of);
       return ask('blocked', task.statusAt, `${name} cannot go on${task.said ? `. It said: ${quote(task.said, 200)}` : ', and nobody wrote why.'}${
@@ -257,7 +258,8 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
   /** Those that ended since somebody last pressed Start or Resume, in the order they ended. */
   const ended = parts.flatMap((p) => p.tries).filter((t) => t.endedAt !== null && ms(t.endedAt) > ms(run.stateAt))
     .sort((a, b) => ms(a.endedAt!) - ms(b.endedAt!) || compare(a.runTaskId, b.runTaskId) || a.n - b.n);
-  const failedStarts = ended.length - 1 - ended.findLastIndex((t) => t.outcome !== 'not_started');
+  let failedStarts = 0;
+  while (ended.at(-1 - failedStarts)?.outcome === 'not_started') failedStarts += 1;
   const hold = decision.hold = holdOf(facts, ended, failedStarts);
 
   const asks: RunAsk[] = [];
@@ -353,7 +355,7 @@ function note(to: RunDecision, on: RunOnTry, step: RunTryStep): void {
 function workOf({ task, tries, last }: Part): RunStart['from'] {
   const [pull] = task.pulls.filter(isOpenPull).sort((a, b) => b.number - a.number);
   if (!pull && last?.outcome === 'done' && task.pulls.some((x) => x.state === 'merged')) return null;
-  const sessionId = tries.findLast((t) => t.session !== null)?.session?.id ?? null;
+  const sessionId = [...tries].reverse().find((t) => t.session !== null)?.session?.id ?? null;
   const commit = pull?.head ?? null;
   return sessionId === null && commit === null ? null : { sessionId, commit };
 }

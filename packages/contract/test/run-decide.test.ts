@@ -14,7 +14,7 @@ const at = (minutes: number): string => new Date(EIGHT + minutes * 60_000).toISO
 const now = (minutes: number): Date => new Date(EIGHT + minutes * 60_000);
 
 const RUN: RunFacts['run'] = {
-  id: 'run', craftId: 'craft', spaceId: 'space', name: 'Run 1: Observability', number: 1, mode: 'act', state: 'running', stateAt: at(0), stateBy: 'olive',
+  id: 'run', craftId: 'craft', spaceId: 'space', name: 'Run 1', number: 1, mode: 'act', state: 'running', stateAt: at(0), stateBy: 'olive',
   limits: { agents: 4, tries: 3, hours: 3 }, projectId: 'project', baseRef: null, person: { id: 'olive', name: 'Olive' }, yours: [],
 };
 const APPROVED: RunFacts['approvals'] = ([1, 2, 3] as const).map((approval) => ({ approval, state: 'approved', answeredAt: at(-10 + approval), pages: [] }));
@@ -617,12 +617,16 @@ class World {
   /** What `claim_run_try` holds, whoever asks. */
   private claim(runTaskId: string, n: number): void {
     const own = this.tries.filter((t) => t.runTaskId === runTaskId);
+    const { again, extraTries } = this.task(runTaskId);
     expect(this.run.state).toBe('running');
     expect(own.every((t) => t.outcome !== null)).toBe(true);
     expect(n).toBe(own.length + 1);
     expect(this.open().length).toBeLessThan(this.run.limits.agents);
     expect(this.open().length + this.elsewhere).toBeLessThan(6);
-    expect(own.filter((t) => t.outcome === 'gave_back' || t.outcome === 'lost').length).toBeLessThan(this.run.limits.tries + this.task(runTaskId).extraTries);
+    // "Try again" is good for one more, also when somebody lowers the limit after it.
+    if (again === null || again.at <= own.at(-1)!.endedAt!) {
+      expect(own.filter((t) => t.outcome === 'gave_back' || t.outcome === 'lost').length).toBeLessThan(this.run.limits.tries + extraTries);
+    }
     // Two that change the same files never run together.
     const [folder] = this.task(runTaskId).plan.files;
     if (folder) expect(this.open().map((t) => this.task(t.runTaskId).plan.files[0])).not.toContain(folder);
