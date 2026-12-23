@@ -1,14 +1,13 @@
 import * as pty from 'node-pty';
 import type { IPty } from 'node-pty';
 import { randomUUID } from 'node:crypto';
+import { execClean, isStarting, OutputBuffer, type ReplaySlice } from '@tm8/host';
 import {
   agentLaunchArgv,
   agentWorkdirRefusal,
   resolveAgentIsolation,
   type AgentIsolation,
 } from '../spawn/agent-isolation.js';
-import { execClean, isStarting } from './exec-clean.js';
-import { OutputBuffer, type ReplaySlice } from './OutputBuffer.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
 import type {
   AttachResult,
@@ -563,7 +562,7 @@ export class PtyHostService {
         sessionId, uid: launch.uid, cwd,
       });
     }
-    // It holds this terminal and none of the others (exec-clean.ts).
+    // It holds this terminal and none of the others.
     const clean = execClean({ ...launch, cwd, env });
     const proc = pty.spawn(clean.file, clean.args, {
       name: 'xterm-256color',

@@ -74,6 +74,14 @@ export class OutputBuffer {
     return this.produced - this.bufferedBytes;
   }
 
+  /** Forget what lies before the absolute `offset`. A chunk goes only as a whole,
+   *  so a few bytes before it can stay. */
+  discardBefore(offset: number): void {
+    while (this.chunks.length > 0 && this.startOffset + this.chunks[0]!.length <= offset) {
+      this.bufferedBytes -= this.chunks.shift()!.length;
+    }
+  }
+
   /** Append newly produced output. Takes ownership of `chunk` and retains the
    *  reference without copying (see the buffer-ownership note on the class) — the
    *  caller must not mutate it afterward. Evicts oldest chunks over the cap, but

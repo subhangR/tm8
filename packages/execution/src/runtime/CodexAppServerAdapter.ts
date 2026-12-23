@@ -1,6 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { CODEX_ULTRA_EFFORTS } from '@tm8/contract';
-import { spawnClean } from '../pty/exec-clean.js';
+import { spawnClean } from '@tm8/host';
 import { boundedLines, HARNESS_FRAME_MAX_CHARS } from './BoundedLines.js';
 import { composeChatEnv } from './chat-env.js';
 import { harnessFailure } from './HarnessRegistry.js';

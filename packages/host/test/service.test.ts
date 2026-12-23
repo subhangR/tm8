@@ -1,0 +1,109 @@
+// The host as a service of systemd: its socket, its part of the kernel's group tree, its end. Only there
+// can a program over its memory limit end alone. GitHub's machine is made for one run and lets a test
+// make such a service. Anywhere else this is skipped: it takes root, and a real machine is no place for it.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir, userInfo } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { alive, MAIN, run, soon, Tm8 } from './tm8.js';
+
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
+
+const UNIT = 'tm8-host-test', SOCKET = `/run/${UNIT}.sock`;
+const MEMORY = 200 * 1024 * 1024;
+const HOG = `${process.execPath} -e 'const all = []; for (;;) all.push(Buffer.alloc(1e7, 1))'`;
+const root = (...args: string[]) => execFileSync('sudo', ['-n', ...args], { encoding: 'utf8' });
+const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] === 'true')('the host as a service', () => {
+  const place = { dir: '', env: { PATH: process.env['PATH']!, SHELL: '/bin/sh' } };
+  const log = () => root('journalctl', '-u', UNIT, '-o', 'cat', '--no-pager');
+  const state = () => root('systemctl', 'show', UNIT, '-p', 'ActiveState', '--value').trim();
+  let tm8: Tm8;
+
+  beforeAll(() => {
+    place.dir = mkdtempSync(join(tmpdir(), 'tm8-host-service-'));
+    const { uid, gid } = userInfo();
+    // The settings of deploy/host. Without swap, so that the limit is reached within seconds.
+    root('systemd-run', '--quiet', `--unit=${UNIT}`, `--uid=${String(uid)}`, `--gid=${String(gid)}`,
+      `--socket-property=ListenStream=${SOCKET}`, '--socket-property=SocketMode=0666',
+      ...['Delegate=yes', 'DelegateSubgroup=host', 'KillMode=mixed', 'TimeoutStopSec=20', 'OOMPolicy=continue', 'OOMScoreAdjust=-500', 'MemorySwapMax=0'].flatMap((property) => ['-p', property]),
+      process.execPath, MAIN);
+  });
+  afterAll(() => {
+    root('systemctl', 'stop', `${UNIT}.socket`, `${UNIT}.service`);
+    rmSync(place.dir, { recursive: true, force: true });
+  });
+
+  it('sleeps until somebody knocks', async () => {
+    expect(state()).toBe('inactive');
+    tm8 = await Tm8.connect(SOCKET, 'first');
+    expect(tm8.hello).toMatchObject({ user: userInfo().username, uid: userInfo().uid, programs: [] });
+    expect(state()).toBe('active');
+    expect((await run('--ask', SOCKET)).out).toBe('protocol=1 agents=0 others=0 ended=0 draining=no tm8=yes\n');
+    expect(log()).not.toContain('without a memory limit');
+  });
+
+  it('one that runs out of memory ends alone, and the host knows why', async () => {
+    const neighbour = await tm8.start(place, 'exec cat', { memory: MEMORY });
+    // What an agent has started goes first, and the agent hears of it.
+    const agent = await tm8.start(place, `${HOG}; echo "it ended with $?"; exec cat`, { memory: MEMORY });
+    await soon(() => expect(tm8.text(agent.epoch)).toContain('it ended with 137'), 60_000);
+    expect([alive(agent.pid), alive(neighbour.pid)]).toEqual([true, true]);
+
+    const { epoch } = await tm8.start(place, `exec ${HOG}`, { memory: MEMORY });
+    expect((await tm8.end(epoch, 60_000)).ended).toMatchObject({ signal: 9, outOfMemory: true });
+    expect([alive(agent.pid), alive(neighbour.pid)]).toEqual([true, true]);
+
+    // SIGKILL from elsewhere looks the same to everybody but the kernel.
+    process.kill(neighbour.pid, 'SIGKILL');
+    expect((await tm8.end(neighbour.epoch)).ended).toMatchObject({ signal: 9, outOfMemory: false });
+    // When all of them are too much, a program goes before the host.
+    expect(readFileSync(`/proc/${String(agent.pid)}/oom_score_adj`, 'utf8')).toBe('300\n');
+  });
+
+  it('what an ended agent has left running goes when its time is up, counted from its last end', async () => {
+    const leaves = async (id: string, leftoversMs?: number) => {
+      const { epoch } = await tm8.start(place, 'setsid sleep 300 & echo $!', { id, ...(leftoversMs === undefined ? {} : { leftoversMs }) });
+      await tm8.end(epoch);
+      return Number(tm8.text(epoch));
+    };
+    const ofShell = await leaves('shell');
+    const first = await leaves('agent', 2_000);
+    const again = await tm8.start(place, 'exec cat', { id: 'agent', leftoversMs: 2_000 });
+    await wait(3_000);
+    expect(alive(first)).toBe(true);
+    tm8.say({ t: 'end', epoch: again.epoch });
+    await tm8.end(again.epoch);
+    await wait(1_000);
+    expect(alive(first)).toBe(true);
+    await soon(() => expect(alive(first)).toBe(false));
+    expect(log()).toMatch(/^ending what agent had left running: sleep \(\d+ MB\)$/m);
+    // What a person's shell leaves is nobody's business. But the host is not empty while it is there.
+    expect(alive(ofShell)).toBe(true);
+    expect((await run('--ask', SOCKET)).out).toContain(' agents=1 others=1 ');
+    process.kill(ofShell, 'SIGKILL');
+  });
+
+  it('when it dies, its programs end with it, and the next one is another', async () => {
+    const { boot } = tm8.hello;
+    const terminal = await tm8.start(place, 'exec cat'), pipes = await tm8.start(place, 'exec sleep 300', { how: 'pipes' });
+    root('systemctl', 'kill', '--kill-whom=main', '-s', 'KILL', UNIT);
+    await soon(() => expect([alive(terminal.pid), alive(pipes.pid), tm8.socket.closed]).toEqual([false, false, true]));
+    tm8 = await soon(() => Tm8.connect(SOCKET, 'second'));
+    expect(tm8.hello.boot).not.toBe(boot);
+    expect(tm8.hello.programs).toEqual([]);
+  });
+
+  it('when it is stopped, everybody has time to finish, and tm8 hears of no end', async () => {
+    const agents = [];
+    for (let i = 0; i < 3; i += 1) agents.push(await tm8.start(place, `trap 'sleep 1; echo bye >> bye; exit 0' HUP; echo up; while :; do sleep 0.05; done`));
+    for (const { epoch } of agents) await soon(() => expect(tm8.text(epoch)).toContain('up'));
+    root('systemctl', 'stop', `${UNIT}.socket`, `${UNIT}.service`);
+    expect(readFileSync(join(place.dir, 'bye'), 'utf8')).toBe('bye\n'.repeat(3));
+    expect(agents.some(({ pid }) => alive(pid))).toBe(false);
+    expect(tm8.said('ended')).toEqual([]);
+  });
+});

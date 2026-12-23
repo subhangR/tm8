@@ -3,7 +3,7 @@ import { watch, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { TOOL_MAX_OUTPUT_BYTES, type ToolDefinition } from '@tm8/contract';
-import { OutputBuffer } from '../pty/OutputBuffer.js';
+import { OutputBuffer } from '@tm8/host';
 import type { PtyHostService } from '../pty/PtyHostService.js';
 import type { FrameSink, Logger } from '../pty/types.js';
 import { shellQuote } from '../spawn/manifest.js';

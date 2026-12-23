@@ -1,6 +1,6 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { isAbsolute } from 'node:path';
-import { spawnClean } from '../pty/exec-clean.js';
+import { spawnClean } from '@tm8/host';
 import { boundedLines } from './BoundedLines.js';
 import { harnessFailure } from './HarnessRegistry.js';
 import type { McpDescriptor } from './harness-types.js';

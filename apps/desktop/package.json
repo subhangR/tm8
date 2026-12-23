@@ -53,6 +53,10 @@
         "to": "packages/execution/dist"
       },
       {
+        "from": "../../packages/host/dist",
+        "to": "packages/host/dist"
+      },
+      {
         "//": "NOT optional, and its absence is SILENT. `cliBinDir()` resolves",
         "//2": "`../../../cli/dist` relative to packages/execution/dist/spawn/ and",
         "//3": "returns null rather than throwing when it misses, so a bundle",
