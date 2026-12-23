@@ -240,7 +240,9 @@ describe('a start is refused in words', () => {
       vi.stubEnv('TM8_RUNS', 'watch');
       await http.restart();
       expect(await says(craft)).toEqual(['This server only watches runs for now.', 'check', 'limits']);
-      expect((await checkOf(craft, `projectId=${world.project.id}`)).server).toBe('watch');
+      /* Who does not say how, asks to watch. */
+      const check = await checkOf(craft, `projectId=${world.project.id}`);
+      expect([check.server, check.checks.refused]).toEqual(['watch', null]);
       expect(RunFactsSchema.parse(ok(await press(craft, { mode: 'watch' }))).run).toMatchObject({ mode: 'watch', state: 'running' });
       vi.stubEnv('TM8_RUNS', '');
       await http.restart();

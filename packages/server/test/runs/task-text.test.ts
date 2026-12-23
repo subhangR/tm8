@@ -54,6 +54,9 @@ describe('the text of a task of a run', () => {
     expect(text).toContain('Server samples, restarts and requests');
     expect(text).toContain('When it is done, complete the task. What waits for it goes on then.');
     for (const word of ['session', 'agents', 'blocked']) expect(text).not.toContain(word);
+    expect(taskText(task({ owner: 'olive' }), craft)).toContain('When it is done, raise a pull request, link it to this task, and complete the task. What waits for it goes on when that is merged.');
+    /* A build lands on a person's review as on an agent's. */
+    expect(taskText({ ...test, owner: 'olive' }, craft)).toContain('Complete the task only when all of it holds. If something is wrong, move it to blocked and write on it what has to change.');
   });
 
   it('says nothing of what it waits for: that can change while an agent is at work', () => {

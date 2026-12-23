@@ -46,7 +46,10 @@ function personRules(task: RunPlanTask): string[] {
   const done = task.done.filter((line) => line.run === null).map((line) => quoted(line.says));
   return [
     [task.done.length > done.length ? 'Done means the criteria on this task.' : '', done.length > 0 ? `Done means: ${listed(done)}.` : ''].filter((part) => part).join(' '),
-    'When it is done, complete the task. What waits for it goes on then.',
+    /* The run goes by the same facts as for an agent: a merged pull request, and a judge that is done only when all is well. */
+    task.of !== null ? 'Complete the task only when all of it holds. If something is wrong, move it to blocked and write on it what has to change.'
+      : task.files.length > 0 ? 'When it is done, raise a pull request, link it to this task, and complete the task. What waits for it goes on when that is merged.'
+        : 'When it is done, complete the task. What waits for it goes on then.',
   ];
 }
 
