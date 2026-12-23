@@ -7,9 +7,9 @@
 # IT CANNOT REACH A REAL HOST, SERVICE OR DATABASE. The script runs under `env -i` with ONE
 # directory on its PATH: the stubs below, and links to the plain tools it needs. A command that is
 # neither does not exist there. The `ssh` stub runs the remote half right here, with /opt/tm8,
-# /etc/tm8 and /var/backups moved into the sandbox, and refuses it if it names another such path.
-# The database is a text file, and the `node` stub answers for db/migrate.mjs from it; the
-# sandbox's own migrate.mjs is a placeholder.
+# /etc/tm8, /var/backups and /run/tm8 moved into the sandbox, and refuses it if it names another
+# such path. The database is a text file, and the `node` stub answers for db/migrate.mjs from it;
+# the sandbox's own migrate.mjs is a placeholder.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,28 +23,46 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 # ---- stubs ---------------------------------------------------------------------------------
-# Whatever changes the box, or asks its database, adds a word to $BOX/log, so a run reads as what
-# was done, in order. A file <step>-fails in $BOX makes that step fail.
 mkdir -p "$BIN" "$TMP/tmp"
-for tool in awk bash cat chmod cp date df grep mkdir mktemp rm sed seq sha256sum stat tail tar tr; do
+for tool in awk bash cat chmod cp cut date df env flock grep mkdir mkfifo mktemp rm sed seq sha256sum stat tail tar tr true; do
   ln -s "$(command -v "$tool")" "$BIN/$tool"
 done
 stub() { { echo '#!/usr/bin/env bash'; cat; } >"$BIN/$1"; chmod +x "$BIN/$1"; }   # <name>, body on stdin
 
+stub step <<'EOF'
+# Whatever changes the box, or asks its database, calls `step <word>`: the word goes to $BOX/log, so a run
+# reads as what was done, in order. $BOX/cut-at-<word> ends the connection during the step, and
+# $BOX/<word>-fails holds how many times it still fails.
+echo "$1" >>"$BOX/log"
+if [[ -e $BOX/cut-at-$1 ]]; then
+  rm "$BOX/cut-at-$1"; line=$(<"$BOX/line.pid"); kill -9 "$line"
+  while kill -0 "$line" 2>/dev/null; do :; done
+fi
+left=$(cat "$BOX/$1-fails" 2>/dev/null || echo 0)
+[[ $left == 0 ]] || { echo $((left - 1)) >"$BOX/$1-fails"; exit 1; }
+EOF
 stub ssh <<'EOF'
 # ssh -o ConnectTimeout=15 <host> <words>: joins the words, and a shell parses them again, as ssh does.
+# The box is a process of its own, as under sshd: when the line (the cat) is cut, ssh ends with 255 and
+# the box goes on, until it writes to the line.
 shift 3
-reroot() { sed "s#/opt/tm8#$BOX&#g; s#/etc/tm8#$BOX&#g; s#/var/backups#$BOX&#g"; }
+reroot() { sed "s#/opt/tm8#$BOX&#g; s#/etc/tm8#$BOX&#g; s#/var/backups#$BOX&#g; s#/run/tm8#$BOX&#g"; }
 script=$(reroot)
 if grep -nE '/(opt|etc|var|srv|home|root|run|usr)/' <<<"${script//"$BOX/"/}" >&2; then
   echo "ssh stub: not run, it names a path outside the sandbox: move it in reroot()" >&2; exit 97
 fi
-exec bash -c "$(reroot <<<"$*")" < <(printf '%s\n' "$script")
+rm -f "$BOX/line" "$BOX/ended"; mkfifo "$BOX/line"
+cat "$BOX/line" & line=$!; echo "$line" >"$BOX/line.pid"
+{ env --default-signal=PIPE bash -c "$(reroot <<<"$*")" < <(printf '%s\n' "$script"); echo $? >"$BOX/ended"; } >"$BOX/line" 2>&1 &
+wait "$line" 2>/dev/null || exit 255
+exit "$(<"$BOX/ended")"
 EOF
 stub git <<EOF
-[[ " \$* " != *" checkout "* ]] || echo checkout >>"\$BOX/log"
-[[ " \$* " != *" clean "* ]] || echo wipe >>"\$BOX/log"
-exec "$(command -v git)" "\$@"   # the real one, on throwaway repositories
+# The real one, on throwaway repositories.
+[[ " \$* " != *" checkout "* ]] || step checkout || exit 1
+[[ " \$* " != *" clean "* ]] || step wipe || exit 1
+if [[ " \$* " == *" fetch "* && -e \$BOX/fetch-leaves-gc ]]; then tail -f /dev/null >/dev/null 2>&1 & echo \$! >"\$BOX/gc.pid"; fi
+exec "$(command -v git)" "\$@"
 EOF
 stub runuser <<'EOF'
 # Without the -l: a login shell reads /etc/profile, which puts the real PATH back.
@@ -54,11 +72,10 @@ EOF
 stub node <<'EOF'
 # node db/migrate.mjs <status|up> [--i-mean-prod], in the runner's words, from a ledger of "<file> <sum>".
 [[ $1 == db/migrate.mjs && -f $1 ]] || { echo "node stub: unexpected: $* (in $PWD)" >&2; exit 97; }
-echo "$2" >>"$BOX/log"
-if [[ -e $BOX/database-fails ]]; then echo "database unreachable: sandbox"; exit 1; fi
 if [[ $TM8_DATABASE_URL == *:5442/* && $* != *--i-mean-prod* ]]; then
   echo "db/migrate.mjs: refusing to run: port 5442" >&2; exit 1
 fi
+step "$2" || { [[ $2 == up ]] && echo "ERROR:  canceling statement due to lock timeout" || echo "database unreachable: sandbox"; exit 1; }
 files=0 drifted=0 pending=()
 for f in db/migrations/*.sql; do
   name=${f##*/} files=$((files + 1)) sum=$(sha256sum <"$f" | tr -d ' -')
@@ -75,7 +92,7 @@ fi
 [[ ! -e $BOX/up-skips ]] || { echo "migrations applied"; exit 0; }
 for p in "${pending[@]}"; do
   if grep -q BREAKS "db/migrations/${p% *}"; then echo "  apply  ${p% *} ... FAILED"; exit 1; fi
-  echo "$p" >>"$BOX/ledger"
+  echo "$p" >>"$BOX/ledger"; echo "  apply  ${p% *} ... ok"
 done
 EOF
 stub psql <<'EOF'
@@ -83,25 +100,25 @@ stub psql <<'EOF'
 cat "$BOX/db-bytes"
 EOF
 stub pg_dump <<'EOF'
-echo dump >>"$BOX/log"
 for arg; do [[ $arg != --file=* ]] || cat "$BOX/ledger" >"${arg#--file=}"; done
-[[ ! -e $BOX/dump-fails ]]
+step dump   # when it fails, what it wrote so far is still there, as with the real one
 EOF
 stub bun <<'EOF'
 [[ $* == "run build" ]] || exit 0   # bun install
-if [[ $PWD == */packages/tm8-ui ]]; then mkdir -p dist; : >dist/index.html; exit 0; fi
-echo build >>"$BOX/log"
-[[ ! -e $BOX/build-fails ]] || exit 1
-mkdir -p packages/server/dist; : >packages/server/dist/index.js
+if [[ $PWD == */packages/tm8-ui ]]; then step ui && mkdir -p dist && : >dist/index.html; exit; fi
+[[ ! -e $BOX/build-reads ]] || cat >/dev/null   # its stdin, which is the rest of the script
+step build && mkdir -p packages/server/dist && : >packages/server/dist/index.js
 EOF
 stub systemctl <<'EOF'
+# $BOX/active names the release that the running server was started from.
 case $1 in
-  is-active) [[ -e $BOX/active ]] && echo active || echo inactive ;;
-  stop) echo stop >>"$BOX/log"; rm -f "$BOX/active" ;;
-  *) echo "$1" >>"$BOX/log"; : >"$BOX/active" ;;
+  is-active) if [[ -e $BOX/$2-dead ]]; then echo failed; exit 3; fi
+             if [[ -e $BOX/active ]]; then echo active; else echo inactive; exit 3; fi ;;
+  stop) step stop && rm -f "$BOX/active" ;;
+  *) step "$1" && git -C "$BOX"/opt/tm8/* log -1 --format=%s >"$BOX/active" ;;
 esac
 EOF
-stub curl <<<'[[ ! -e $BOX/active ]] || echo "{\"db\":\"ok\"}"'
+stub curl <<<'[[ ! -e $BOX/active || -e $BOX/health-fails ]] || echo "{\"db\":\"ok\"}"'
 stub id <<<'echo 0'
 stub chown <<<':'
 stub sleep <<<':'
@@ -119,19 +136,23 @@ release() { # <name> <file=sql>...: a commit that adds or edits these migrations
 release old 001_one='create table one();'
 release broken 002_two='create table two();' 003_three=BREAKS
 release next 003_three='create table three();'
+OLD=$(git -C "$ORIGIN" rev-parse old); OLD=${OLD:0:12}
 git clone -q "$ORIGIN" "$DEV"
 
 sandbox() { env -i PATH="$BIN" HOME="$TMP" TMPDIR="$TMP/tmp" BOX="$BOX" "$@"; }
 box() { # <prod|staging> <port>: it runs `old`, its database has 001, and one older dump is there
-  rm -rf "$BOX"; mkdir -p "$BOX/opt/tm8" "$BOX/etc/tm8" "$BOX/var/backups/tm8"
+  rm -rf "$BOX"; mkdir -p "$BOX/opt/tm8" "$BOX/etc/tm8" "$BOX/var/backups/tm8" "$BOX/run"
   git clone -q --branch old "$ORIGIN" "$BOX/opt/tm8/$1"; git -C "$BOX/opt/tm8/$1" checkout -q --detach
   printf 'TM8_DATABASE_URL=postgres://tm8_app@127.0.0.1:%s/tm8_%s\nTM8_PG_PORT=%s\n' "$2" "$1" "$2" >"$BOX/etc/tm8/$1.env"
-  : >"$BOX/ledger"; : >"$BOX/active"; echo 1000 >"$BOX/db-bytes"; echo older >"$BOX/var/backups/tm8/older.dump"
-  (cd "$BOX/opt/tm8/$1" && sandbox TM8_DATABASE_URL=sandbox node db/migrate.mjs up)
+  : >"$BOX/ledger"; echo old >"$BOX/active"; echo 1000 >"$BOX/db-bytes"; echo older >"$BOX/var/backups/tm8/older.dump"
+  (cd "$BOX/opt/tm8/$1" && sandbox TM8_DATABASE_URL=sandbox node db/migrate.mjs up >/dev/null)
 }
+fails() { echo "${2:-99}" >"$BOX/$1-fails"; }   # <step> [times]
+cut_at() { : >"$BOX/cut-at-$1"; }               # <step>: Ctrl-C, or the network, during it
 deploy() { # <args of deploy.sh>: as a person runs it, from a clone, typing the confirmation
   : >"$BOX/log"
   OUT=$(cd "$DEV" && sandbox bash "$DEPLOY" "$@" 2>&1 <<<"deploy prod" | sed 's/\x1b\[[0-9;]*m//g'); RC=$?
+  for _ in {1..200}; do [[ ! -s $BOX/ended ]] || break; sleep 0.05; done   # after a cut, the box goes on
   DID=$(tr '\n' ' ' <"$BOX/log"); DID=${DID% }
 }
 
@@ -154,11 +175,21 @@ says() { # <name> <text>...: the person reads each of these
   for t; do grep -qF -- "$t" <<<"$OUT" || missing+="[$t] "; done
   [[ -z $missing ]]; report "$name" $? "not said: $missing"
 }
-at() { git -C "$BOX/opt/tm8/prod" log -1 --format=%s; }
 applied() { sed 's/_.*//' "$BOX/ledger" | tr '\n' ' '; }
 dumps() { sed 's/_.*//' "$BOX"/var/backups/tm8/*.dump | tr '\n' ' '; }   # what each one holds
-MIGRATED="status dump checkout build stop up start status"
-RESTARTED="status checkout build restart status"
+now() { echo "$(cat "$BOX/active" 2>/dev/null || echo nothing) runs, on $(applied)"; }   # the box, as a person finds it
+typed() { sed -n 's#^ *\./deploy/utho/deploy\.sh ##p' <<<"$OUT"; }   # the commands the person is told to type
+stopped() { # <name> <what was done> <the box, as a person finds it> <what to type> <text>...: a deploy that failed
+  local did="it did" said="it did"
+  ran "$1" failed "$2"; is "... the box" "$3" "$(now)"; is "... what to type" "$4" "$(typed)"; says "... why" "${@:5}"
+  [[ $2 == *stop* || $2 == *restart* ]] || did="it did not"
+  ! grep -qF 'This run has stopped nothing' <<<"$OUT" || said="it did not"
+  is "... and whether it stopped tm8" "$did" "$said"
+}
+BUILT="status dump checkout build ui"
+MIGRATED="$BUILT stop up start status"
+RESTARTED="status checkout build ui restart status"
+OLD_RUNS="old runs, on 001 " NEXT_RUNS="next runs, on 001 002 003 "
 
 # ==== 1. the database says what is pending, not the checkout ==================================
 box prod 5442; deploy prod next --plan
@@ -173,44 +204,30 @@ deploy prod old
 ran "back to the old commit: the newer database stays, no dump, a restart" deployed "$RESTARTED"
 
 # A run fails, and a person repeats the command.
-box prod 5442; : >"$BOX/dump-fails"; deploy prod next
-ran "the backup fails" failed "status dump"
-is "... and the checkout has not moved" old "$(at)"
-rm "$BOX/dump-fails"; deploy prod next
-ran "repeated after a failed backup: takes it, applies what is pending" deployed "$MIGRATED"
-
-box prod 5442; : >"$BOX/build-fails"; deploy prod next
-ran "the build fails: nothing is stopped" failed "status dump checkout build"
+box prod 5442; fails build; deploy prod next
 rm "$BOX/build-fails"; deploy prod next
 ran "repeated after a failed build: takes a backup, applies what is pending" deployed "$MIGRATED"
-is "... and the database has all of it" "001 002 003 " "$(applied)"
-says "... which the person reads, though the checkout shows no change" "002_two.sql" "003_three.sql" "failed run"
+is "... the box" "$NEXT_RUNS" "$(now)"
+says "... and the plan prints it all in full again" "deployed: $OLD" "create table two();" "create table three();"
 
-box prod 5442; deploy prod broken
-ran "a migration fails: the services stay stopped" failed "status dump checkout build stop up"
-deploy prod broken
-ran "repeated without a fix: fails again" failed "status dump checkout build stop up"
+box prod 5442; deploy prod broken; deploy prod broken
+ran "repeated after a failed migration, without a fix: fails again" failed "$BUILT stop up up up"
 deploy prod next
-ran "repeated with the fix: takes a backup, goes on, starts the services" deployed "$MIGRATED"
-is "... and the database has all of it, once" "001 002 003 " "$(applied)"
+ran "... with the fix: takes a backup, goes on, starts the services" deployed "$MIGRATED"
+is "... the database has all of it, once" "$NEXT_RUNS" "$(now)"
 
-box prod 5442; : >"$BOX/database-fails"; deploy prod next
-ran "the database does not answer: nothing is changed" failed "status"
-says "... and why" "database unreachable" "nothing was changed"
+box prod 5442; fails status; deploy prod next
+stopped "the database does not answer" "status" "$OLD_RUNS" "" "database unreachable" "nothing was changed"
 box prod 5442; sed -i 's/$/0/' "$BOX/ledger"; deploy prod next
-ran "an applied migration was edited since: nothing is changed" failed "status"
-says "... and which" "DRIFT    001_one.sql" "nothing was changed"
-box prod 5442; : >"$BOX/up-skips"; deploy prod next
-ran "something is still pending after the start: failed" failed "$MIGRATED"
-says "... and how much" "deploy FAILED" "1 applied, 2 pending, 0 drifted"
+stopped "an applied migration was edited since" "status" "$OLD_RUNS" "" "DRIFT    001_one.sql" "nothing was changed"
 
-# ==== 2. room for the backup ==================================================================
+# ==== 2. the backup ===========================================================================
 box prod 5442; echo 9000000000000000000 >"$BOX/db-bytes"; deploy prod next
-ran "too little room for the backup: nothing is changed" failed "status"
-is "... the checkout has not moved, and the older dump is there" "old, older " "$(at), $(dumps)"
-says "... and what is missing" "no room for the backup" "tm8_prod is 8583068847656 MB" "Nothing was changed"
+stopped "too little room for it" "status" "$OLD_RUNS" "" \
+  "no room for the backup" "tm8_prod is 8583068847656 MB" "Nothing was changed" "tm8-prod is active"
+is "... and the older dump is there" "older " "$(dumps)"
 deploy prod next --no-backup
-ran "--no-backup asks for no room" deployed "status checkout build stop up start status"
+ran "--no-backup asks for no room" deployed "status checkout build ui stop up start status"
 deploy prod next
 ran "nothing pending asks for no room" deployed "$RESTARTED"
 box staging 5443; echo 9000000000000000000 >"$BOX/db-bytes"; deploy staging next --from-scratch
@@ -218,13 +235,100 @@ ran "staging --from-scratch, too little room: nothing is wiped" failed "status"
 echo 1000 >"$BOX/db-bytes"; deploy staging next --from-scratch
 ran "staging --from-scratch" deployed "status dump checkout wipe build stop up start status"
 
-# ==== 3. the advice after a failed migration ==================================================
-box prod 5442; deploy prod broken
-says "a failed migration: go on, go back, and where a dump goes" "one transaction" "run this deploy again" \
-  "deploy the commit that ran before" "new, empty database" "$BOX/var/backups/tm8/tm8_prod_before_"
-deploy prod broken --no-backup
-says "... and without a backup it names no older dump as this run's" "none (--no-backup)"
-OUT=$(grep -nE 'pg_restore.*(--clean| -c )' "$GUIDE")
+box prod 5442; fails dump; deploy prod next
+stopped "it fails" "status dump" "$OLD_RUNS" "" "pg_dump failed" "tm8-prod is active"
+is "... its broken file is gone, the older dump is not" "older.dump" "$(ls "$BOX/var/backups/tm8")"
+rm "$BOX/dump-fails"; deploy prod next
+ran "repeated after a failed backup" deployed "$MIGRATED"
+
+# ==== 3. the connection ends: Ctrl-C, or the network ==========================================
+# Before the stop, tm8 runs on. From the stop on, the box finishes the deploy by itself.
+ends_during() { # <step> <what is done all the same> <the box, as a person finds it>
+  box prod 5442; cut_at "$1"; deploy prod next
+  is "cut at '$1'" "[$2] $3" "[$DID] $(now)"
+  says "... and what to type" "$DEPLOY prod --status"
+}
+ends_during dump  "status dump"                "$OLD_RUNS"
+ends_during build "status dump checkout build" "$OLD_RUNS"
+ends_during ui    "$BUILT"                     "$OLD_RUNS"
+deploy prod --status
+says "... --status does not take the checkout for what runs" "did not get through" "$OLD"
+deploy prod next
+ran "... and repeated, it gets through" deployed "$MIGRATED"
+ends_during stop  "$MIGRATED"                  "$NEXT_RUNS"
+ends_during up    "$MIGRATED"                  "$NEXT_RUNS"
+ends_during start "$MIGRATED"                  "$NEXT_RUNS"
+deploy prod --status
+is "... --status has nothing to add" "" "$(grep -F 'did not get through' <<<"$OUT")"
+cut_at restart; deploy prod next
+is "cut at 'restart'" "[$RESTARTED] $NEXT_RUNS" "[$DID] $(now)"
+
+box prod 5442; cut_at stop; fails up 3; deploy prod next
+is "cut at 'stop', and every try to migrate fails" "[$BUILT stop up up up] nothing runs, on 001 " "[$DID] $(now)"
+deploy prod --status
+says "... --status says what state tm8 is in, and why" "tm8 is DOWN" "tm8-prod is inactive" "lock timeout"
+is "... and the one thing to type" "prod $OLD" "$(typed)"
+read -r -a command < <(typed); deploy "${command[@]:-none}"
+ran "... which brings tm8 back" deployed "$RESTARTED"
+is "... the box" "$OLD_RUNS" "$(now)"
+
+# The box may still be finishing when the person types the same command again.
+box prod 5442; exec 8>"$BOX/run/tm8-deploy-prod.lock"; flock 8
+deploy prod next
+ran "a second deploy while one is going on: does nothing" failed ""
+says "... and where to look" "still going on" "deploy.sh prod --status"
+deploy prod --status
+says "... --status says so" "a deploy is going on right now"
+exec 8>&-; : >"$BOX/fetch-leaves-gc"; deploy prod next
+ran "... and once it is over, the same command works" deployed "$MIGRATED"
+deploy prod --status; kill "$(<"$BOX/gc.pid")"; rm "$BOX/fetch-leaves-gc"
+is "... a gc that git leaves behind does not keep the lock" "" "$(grep -F 'going on right now' <<<"$OUT")"
+rm "$BOX/active"; fails build; deploy prod old; deploy prod --status
+is "tm8 is down and the last deploy did not reach the stop: --status still has the one thing to type" \
+  "prod $(git -C "$ORIGIN" rev-parse next | cut -c1-12)" "$(typed)"
+
+# ==== 4. a step fails: is tm8 up, and what to type ============================================
+box prod 5442; rm -rf "$BOX/opt/tm8/prod"; deploy prod next
+ran "there is no checkout on the box" failed ""
+says "... and it does not blame the connection" "remote error: $BOX/opt/tm8/prod is not a checkout"
+box prod 5442; fails checkout; deploy prod next
+stopped "the checkout fails" "status dump checkout" "$OLD_RUNS" "" "checkout --detach failed" "tm8-prod is active"
+box prod 5442; fails build; deploy prod next
+stopped "the build fails" "status dump checkout build" "$OLD_RUNS" "" "build failed" "tm8-prod is active"
+box prod 5442; fails ui; deploy prod next
+stopped "the UI build fails" "$BUILT" "$OLD_RUNS" "" "vite build failed" "tm8-prod is active"
+box prod 5442; : >"$BOX/build-reads"; deploy prod next
+stopped "a step swallows the rest of the script" "status dump checkout build" "$OLD_RUNS" "" "did not reach its end" "tm8-prod is active"
+
+box prod 5442; fails stop; deploy prod next
+stopped "the stop fails" "$BUILT stop" "$OLD_RUNS" "prod $OLD" "systemctl stop failed" "tm8-prod is active"
+box prod 5442; fails up 2; deploy prod next
+ran "a lock is in the way twice: the third try gets through" deployed "$BUILT stop up up up start status"
+box prod 5442; fails up 3; deploy prod next
+stopped "a lock is in the way three times" "$BUILT stop up up up" "nothing runs, on 001 " "prod $OLD" \
+  "tm8 is DOWN" "lock timeout" "one transaction" "new, empty database" "$BOX/var/backups/tm8/tm8_prod_before_"
+fails ui; deploy prod next
+stopped "... repeated, and the UI build fails: tm8 is still down, and the commit to go back to is not the failed one" \
+  "$BUILT" "nothing runs, on 001 " "prod $OLD" "vite build failed" "tm8 is DOWN"
+box prod 5442; deploy prod broken --no-backup
+stopped "a migration is broken, and no backup was taken" "status checkout build ui stop up up up" "nothing runs, on 001 002 " \
+  "prod $OLD" "tm8 is DOWN" "003_three.sql ... FAILED" "none (--no-backup)"
+box prod 5442; fails start; deploy prod next
+stopped "the start fails" "$BUILT stop up start" "nothing runs, on 001 002 003 " "prod $OLD" "systemctl start failed" "tm8 is DOWN"
+box prod 5442; deploy prod next; fails restart; deploy prod old
+stopped "the restart fails" "status checkout build ui restart" "$NEXT_RUNS" \
+  "prod $(git -C "$ORIGIN" rev-parse next | cut -c1-12)" "systemctl restart failed" "tm8-prod is active"
+
+box prod 5442; fails health; deploy prod next
+stopped "the new server does not answer" "$BUILT stop up start" "$NEXT_RUNS" "prod $OLD" "unhealthy after 30s" "tm8-prod is active"
+box staging 5443; : >"$BOX/tm8-staging-ui-dead"; deploy staging next
+stopped "one of two units is not up" "status dump checkout build stop up start" "$NEXT_RUNS" "staging $OLD" \
+  "tm8-staging-ui is failed after deploy" "tm8 is DOWN" "tm8-staging is active"
+box prod 5442; : >"$BOX/up-skips"; deploy prod next
+stopped "something is still pending after the start" "$MIGRATED" "next runs, on 001 " "prod $OLD" \
+  "deploy FAILED" "1 applied, 2 pending, 0 drifted" "tm8-prod is active"
+
+OUT=$(grep -nE 'pg_restore.*(--clean| -c )' "$GUIDE"; grep -n 'pg_restore --create' "$GUIDE" | grep -v -- '--exit-on-error')
 [[ -z $OUT ]]; report "the operator guide restores no dump over a live database" $? "it says:"
 
 # ==== the sandbox itself ======================================================================
