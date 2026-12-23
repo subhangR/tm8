@@ -43,15 +43,26 @@ export class RunWorld {
     db.apply(migrationFiles());
     const space = await CraftSpace.seed(db);
     const project = await linkProject(db, space.spaceId, 'Shop');
-    const mate = async (name: string) => (await db.query<{ id: string }>(
-      `with e as (insert into public.entities(space_id,kind,position,created_by) values($1,'team_member',0,$2) returning id)
-       insert into public.team_members(entity_id,owner_member_id,name,model) select id,$2,$3,'claude-opus-5-6' from e returning entity_id id`,
-      [space.spaceId, space.ownerId, name]))[0]!.id;
+    const mate = (name: string) => teammate(db, space.spaceId, space.ownerId, name);
     return new RunWorld(db, space, project, { builder: await mate('Builder'), tester: await mate('Tester'), reviewer: await mate('Reviewer') });
   }
 
   destroy(): Promise<void> {
     return this.db.destroy();
+  }
+
+  private far: Promise<{ id: string; member: string; mate: string; caller: Caller }> | undefined;
+  /** Another space, with a person and a teammate of its own. Always the same one. */
+  another(): Promise<{ id: string; member: string; mate: string; caller: Caller }> {
+    this.far ??= (async () => {
+      await this.db.query(`insert into public.user_profiles(identity_id,display_name) values('craft-far','Fay')`);
+      const [{ id }] = (await this.db.query<{ id: string }>(`insert into public.spaces(name,created_by_identity) values('Elsewhere','craft-far') returning id`)) as [{ id: string }];
+      const [{ member }] = (await this.db.query<{ member: string }>(
+        `with e as (insert into public.entities(id,space_id,kind,position,created_by) select made.id,$1::uuid,'member',0,made.id from (select internal.new_id() id) made returning id)
+         insert into public.members(entity_id,space_id,identity_id,role,display_name) select id,$1::uuid,'craft-far','owner','Fay' from e returning entity_id member`, [id])) as [{ member: string }];
+      return { id, member, mate: await teammate(this.db, id, member, 'Far builder'), caller: { identityId: 'craft-far', authKind: 'browser' } };
+    })();
+    return this.far;
   }
 
   /** A task of a build plan as the server reads it. Without more: a build, by the builder, in a folder of its own. */
@@ -96,10 +107,31 @@ export class RunWorld {
   }
 
   /** A try on a task of a run, written straight into the table. */
-  async tried(run: string, runTask: string, session: string | null = null, over: { n?: number; node?: string } = {}): Promise<string> {
+  async tried(run: string, runTask: string, session: string | null = null, over: { n?: number; node?: string; commit?: string } = {}): Promise<string> {
     return (await this.db.query<{ id: string }>(
-      `insert into public.run_tries(run_task_id,run_id,n,node_id,person_id,hours,session_id,why) values($1,$2,$3,$4,$5,3,$6,'It was its turn') returning id`,
-      [runTask, run, over.n ?? 1, over.node ?? NODE, this.space.ownerId, session]))[0]!.id;
+      `insert into public.run_tries(run_task_id,run_id,n,node_id,person_id,hours,commit_sha,session_id,why) values($1,$2,$3,$4,$5,3,$6,$7,'It was its turn') returning id`,
+      [runTask, run, over.n ?? 1, over.node ?? NODE, this.space.ownerId, over.commit ?? null, session]))[0]!.id;
+  }
+
+  private pulls = 0;
+  /** An open pull request that a task tracks. */
+  async pull(taskId: string, head = 'abc1234'): Promise<{ id: string; number: number }> {
+    const number = (this.pulls += 1);
+    const id = (await this.db.query<{ id: string }>(
+      `with e as (insert into public.entities(space_id,kind,position,created_by) values($1,'pull_request',0,$2) returning id)
+       insert into public.pull_requests(entity_id,space_id,url,repo,number,head_ref,head_sha)
+       select id,$1,'https://github.com/example/shop/pull/'||$3::text,'example/shop',$3::int,'tm8/api',$4 from e returning entity_id id`,
+      [this.space.spaceId, this.space.ownerId, number, head]))[0]!.id;
+    await this.db.query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'tracks',$4)`, [this.space.spaceId, taskId, id, this.space.ownerId]);
+    return { id, number };
+  }
+
+  /** Something that is written on a task. */
+  async says(taskId: string, author: string, body: string): Promise<string> {
+    return (await this.db.query<{ id: string }>(
+      `with e as (insert into public.entities(space_id,kind,position,created_by) values($1,'message',0,$2) returning id)
+       insert into public.messages(entity_id,anchor_id,author_id,body,created_at) select id,$3,$2,$4,clock_timestamp() from e returning entity_id id`,
+      [this.space.spaceId, author, taskId, body]))[0]!.id;
   }
 
   /** A line in the log of a run, as the job writes it. */
@@ -139,6 +171,14 @@ export class RunWorld {
       await this.space.door('complete_task', taskId, await this.space.version(taskId), [], null);
     } else await this.space.as(this.space.owner, (q) => q('select public.set_work_state($1,$2,null,null,null,$3)', [taskId, status, cmid('work')]));
   }
+}
+
+/** A teammate of a space, and who made them. */
+export async function teammate(db: W1ScratchDatabase, spaceId: string, by: string, name: string): Promise<string> {
+  return (await db.query<{ id: string }>(
+    `with e as (insert into public.entities(space_id,kind,position,created_by) values($1,'team_member',0,$2) returning id)
+     insert into public.team_members(entity_id,owner_member_id,name,model) select id,$2,$3,'claude-opus-5-6' from e returning entity_id id`,
+    [spaceId, by, name]))[0]!.id;
 }
 
 /** A folder with a repository, linked to a space. */
