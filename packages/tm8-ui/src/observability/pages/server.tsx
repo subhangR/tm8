@@ -2,7 +2,7 @@
 import type { TelemetryMachine, TelemetryNumber, TelemetrySeries, TelemetryServer } from '@tm8/contract';
 import { clockTime, relTime, useNow } from '../../kit/time';
 import { HBars, Lines, StackedBars, num, type GaugeProps, type Hue, type LineSeries } from '../charts';
-import { costOf, leavesOut, roomLine } from '../needs';
+import { cameBack, costOf, leavesOut, roomLine } from '../needs';
 import { DataTable, GaugeRow, LivePage, NeedList, Panel, PanelGrid } from '../panels/parts';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import { count, gigabytes, instant, jobName, jobState, missingWords, percent, restartWhy, when } from '../words';
@@ -64,20 +64,20 @@ const COST: readonly { from: number; hue: Hue; label: string }[] = [
 
 function RestartCost({ week }: { week: Live<TelemetryServer> }) {
   const restarts = week.data?.restarts ?? [];
-  const { ended, unknown } = costOf(restarts);
+  const { ended, back, unknown } = costOf(restarts);
   const cost = (n: number) => COST.find((c) => n >= c.from)!;
   // The newest ones, oldest first, as they happened. One whose number is not recorded has no bar.
   const rows = restarts.slice(-12).map((r) => {
     const n = r.sessionsEnded.value;
     return {
       label: when(r.at), value: n, hue: n === null ? 'slate' as const : cost(n).hue, note: restartWhy(r), also: restartWhy(r),
-      ...(n === null ? { text: '', missing: missingWords(r.sessionsEnded) } : { text: String(n), exact: `${count(n, 'session')} ended` }),
+      ...(n === null ? { text: '', missing: missingWords(r.sessionsEnded) } : { text: String(n), exact: `${count(n, 'session')} ended${r.cameBack ? `, ${cameBack(r.cameBack)}` : ''}` }),
     };
   });
   return (
     <Panel
       title="Sessions ended by each restart" span={6} live={week} source="tm8’s record of each time it started, and the sessions that ended with the one before."
-      sub={`${count(restarts.length, 'restart')} in the last 7 days, ${count(ended, 'session')} in every Space together.${leavesOut(unknown)}${restarts.length > rows.length ? ` The newest ${rows.length}.` : ''}`}
+      sub={`${count(restarts.length, 'restart')} in the last 7 days, ${count(ended, 'session')} in every Space together.${back ? ` ${cameBack(back)}.` : ''}${leavesOut(unknown)}${restarts.length > rows.length ? ` The newest ${rows.length}.` : ''}`}
       legend={COST.filter((c) => rows.some((r) => r.value !== null && cost(r.value) === c)).map((c) => ({ label: c.label, hue: c.hue }))} none={restarts.length === 0 && 'tm8 did not restart in the last 7 days.'}
     >
       <HBars label="Sessions ended by each server restart" rows={rows} what="Restart" value="Sessions ended" also="Why" />

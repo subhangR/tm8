@@ -175,6 +175,23 @@ describe('a number is live, or the panel says what is missing', () => {
     expect(within(cost).queryByText('None')).toBeNull();
   });
 
+  it('a session that came back by itself is not lost, and every restart says how many did', async () => {
+    const list = restarts().map((r, i) => (i === 9 ? { ...r, cameBack: 4 } : i === 8 ? { ...r, cameBack: 2 } : r));
+    const { container } = show('overview', { answers: { overview: overview({ restarts: list }) } });
+    const tile = () => screen.getByText('lost in restarts').parentElement!.textContent;
+    await panel(/^Every agent since/);
+    expect(container.textContent).toContain(`10 server restarts ended 33 agent sessions ${since(overview().period)}. 6 came back by themselves.`);
+    expect(tile()).toBe('27lost in restartsIn 10 server restarts, 6 came back by themselves');
+    cleanup();
+    // The last one ended four, and all of them are back. Nothing was lost, and nothing needs a look.
+    show('overview', { answers: { overview: calm({ restarts: list.slice(9) }), alerts: quiet() } });
+    expect((await screen.findByText('Nothing needs a look.')).parentElement!.textContent).toContain('No session was lost in a restart,');
+    expect(tile()).toBe('0lost in restartsIn 1 server restart, 4 came back by themselves');
+    cleanup();
+    show('server', { answers: { server: server({ restarts: list }) } });
+    await within(await panel('Sessions ended by each restart')).findByText('10 restarts in the last 7 days, 33 sessions in every Space together. 6 came back by themselves.');
+  });
+
   it('a week whose restarts nobody counted is not called a clean one', async () => {
     show('overview', { answers: { overview: overview({ restarts: restarts().slice(0, 1).map((r) => ({ ...r, sessionsEnded: missing() })), machine: null, tasks: { working: 0, withLiveAgent: 0 } }) } });
     expect((await screen.findByText('1 server restart')).parentElement!.textContent).toBe(`1 server restart ${since(overview().period)}. How many sessions it ended is not recorded.`);
@@ -344,7 +361,7 @@ describe('what the pages say follows from the answers', () => {
 
   it('Overview: nothing needs a look only when everything that could say otherwise was read', async () => {
     show('overview', { answers: { overview: calm(), alerts: quiet() } });
-    expect((await screen.findByText('Nothing needs a look.')).parentElement!.textContent).toBe('Nothing needs a look. No restart ended a session, every task marked working has a live agent and no alert is open.');
+    expect((await screen.findByText('Nothing needs a look.')).parentElement!.textContent).toBe('Nothing needs a look. No session was lost in a restart, every task marked working has a live agent and no alert is open.');
     cleanup();
     show('overview', { answers: { overview: calm() } });
     expect(await screen.findByText('6 alerts are open')).toBeTruthy();

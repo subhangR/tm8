@@ -139,6 +139,7 @@ const JOBS: Readonly<Record<string, string>> = {
   'attention.note-delivery': 'Needs you, delivery',
   'forms.deliveries': 'Form answers, delivery',
   'execution.lost-session-reaper': 'Lost-session check',
+  'execution.come-back': 'Sessions back after a restart',
   'execution.completed-auto-close': 'Finished sessions, closing',
   'execution.session-artifact-reclaim': 'Old session files',
   'execution.worktree-pool': 'Ready code folders',
