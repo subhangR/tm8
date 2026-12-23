@@ -8,8 +8,8 @@
  *   task    {id, spec: {kind: 'task', title, hint?, step, files?, done: [{says, run?}], of?, model?, effort?}}
  *   owner   an edge `assigned_to` from the task to {id, ref}
  *
- * The other edges read as the plan's findings read them (orchestration.ts). Nothing throws. What is written and cannot be read
- * is a problem, never left out: a person approved it.
+ * The other edges read as the plan's findings read them (orchestration.ts). Nothing throws. What stands in one of these members
+ * and cannot be read is a problem, never left out: a person approved it. Other members are ignored, as in every graph.
  */
 import { CRAFT_STEPS, type CraftStepId } from '../craft-product.js';
 import { compare, isRow, join, listOf, nothing, quoted, rowOf, textOf, type Row } from '../graph-rows.js';
@@ -54,22 +54,23 @@ interface PlanLink { type: string; def: OrchestrationEdgeType | null; from: stri
 function linkOf(raw: unknown): PlanLink {
   const row = rowOf(raw);
   const { type, def, reversed } = resolveEdgeType(textOf(row['type']));
-  const [from, to] = [row['src'], row['dst']].map((end) => (typeof end === 'string' ? end : '')) as [string, string];
-  return { type: type || 'relates_to', def, ...(reversed ? { from: to, to: from } : { from, to }), note: textOf(row['note']) };
+  const end = (value: unknown): string => (typeof value === 'string' ? value : '');
+  return { type: type || 'relates_to', def, from: end(row[reversed ? 'dst' : 'src']), to: end(row[reversed ? 'src' : 'dst']), note: textOf(row['note']) };
 }
 
 /** What a member says, as text, also when it is no text. */
 const wordOf = (value: unknown): string | null => (nothing(value) ? null : textOf(value) ?? JSON.stringify(value));
-const all = (value: unknown): unknown[] => (Array.isArray(value) ? value : nothing(value) ? [] : [value]);
+/** What a member lists. One thing need not stand in a list. */
+const eachOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : nothing(value) ? [] : [value]);
 
 /** The paths it may change. Undefined: it does not say. Null: nobody can read what it says. */
 function filesOf(value: unknown): string[] | null | undefined {
-  const paths = all(value).map(textOf);
+  const paths = eachOf(value).map(textOf);
   return nothing(value) ? undefined : paths.every((path): path is string => path !== null) ? paths : null;
 }
 
 /** The "done means" lines. Null: one without words. */
-const linesOf = (value: unknown): (RunPlanTask['done'][number] | null)[] => all(value).map((raw) => {
+const linesOf = (value: unknown): (RunPlanTask['done'][number] | null)[] => eachOf(value).map((raw) => {
   const run = textOf(rowOf(raw)['run']);
   const says = textOf(rowOf(raw)['says']) ?? textOf(raw) ?? run;
   return says === null ? null : { says, run };
@@ -112,7 +113,7 @@ export function readRunPlan(content: { graphType: string | null; nodes: unknown;
   /* What stands where only a task can stand, by the words of the edge, has to be one. */
   const misplaced = new Set(links.flatMap(({ def, from, to }) => [def?.srcKinds.join() === 'task' ? from : '', def?.dstKinds.join() === 'task' ? to : '']));
   for (const { key, name, spec, kind, ref } of nodes.values()) {
-    if (kind === 'task' || (kind === null ? !spec && !misplaced.has(key) : !misplaced.has(key))) continue;
+    if (kind === 'task' || !(misplaced.has(key) || (spec && kind === null))) continue;
     problem(ref !== null ? `${quoted(name)} only points at a task that exists. Write its spec in the plan.`
       : kind === null ? `${quoted(name)} does not say what it is. Write its kind.`
         : `${quoted(name)} is written as ${quoted(kind)}, and stands where only a task can stand.`, [key]);
@@ -172,20 +173,13 @@ export function readRunPlan(content: { graphType: string | null; nodes: unknown;
     if (same.length > 0) problem(`The one who builds ${quoted(title)} also judges it.`, [key, ...same.map((task) => task.key)]);
   }
 
-  const behind = tasksBehind(tasks);
-  const looped = new Set<string>();
-  for (const { key } of tasks) {
-    if (looped.has(key) || !behind.get(key)!.has(key)) continue;
-    const loop = tasks.filter((task) => behind.get(key)!.has(task.key) && behind.get(task.key)!.has(key));
-    for (const task of loop) looped.add(task.key);
-    /* A test or a review is named only where it is no loop without it. */
-    const builds = loop.filter((task) => !loop.some((other) => other.key === task.of));
-    const named = builds.length > 1 ? builds : loop;
-    problem(`${join(named.map((task) => quoted(task.title)))} wait for each other, so none can start.`, named.map((task) => task.key));
-  }
+  for (const loop of loopsOf(tasks)) problem(`${join(loop.map((task) => quoted(task.title)))} wait for each other, so none can start.`, loop.map((task) => task.key));
 
-  setChains(tasks);
-  return { tasks, problems: problems.sort((a, b) => compare(a.keys[0] ?? '', b.keys[0] ?? '')) };
+  const chains = chainsOf(tasks);
+  return {
+    tasks: tasks.map((task) => ({ ...task, chain: chains.get(task.key)! })),
+    problems: problems.sort((a, b) => compare(a.keys[0] ?? '', b.keys[0] ?? '')),
+  };
 }
 
 /* ----------------------------------------------------------------- order */
@@ -218,19 +212,31 @@ export function tasksBehind(tasks: readonly RunPlanTask[]): Map<string, Readonly
   }));
 }
 
+/** The tasks of each loop. A test or a review is among them only where it is no loop without it. */
+function loopsOf(tasks: readonly RunPlanTask[]): RunPlanTask[][] {
+  const behind = tasksBehind(tasks);
+  const seen = new Set<string>();
+  return tasks.flatMap(({ key }) => {
+    if (seen.has(key) || !behind.get(key)!.has(key)) return [];
+    const loop = tasks.filter((task) => behind.get(key)!.has(task.key) && behind.get(task.key)!.has(key));
+    for (const task of loop) seen.add(task.key);
+    const builds = loop.filter((task) => !loop.some((other) => other.key === task.of));
+    return [builds.length > 1 ? builds : loop];
+  });
+}
+
 /** The longest chain that waits for each task. A test and a review count as much as their build, which cannot land without them. */
-function setChains(tasks: readonly RunPlanTask[]): void {
+function chainsOf(tasks: readonly RunPlanTask[]): Map<string, number> {
   const before = waitsFor(tasks);
-  const chains = new Map<string, number>();
+  const known = new Map<string, number>();
   const chainOf = (key: string): number => {
-    const known = chains.get(key);
-    if (known !== undefined) return known;
-    chains.set(key, 1); // Where a loop comes back to it. Such a plan does not run.
-    const chain = 1 + Math.max(0, ...tasks.filter((task) => before.get(task.key)!.has(key)).map((task) => chainOf(task.key)));
-    chains.set(key, chain);
-    return chain;
+    if (!known.has(key)) {
+      known.set(key, 1); // Where a loop comes back to it. Such a plan does not run.
+      known.set(key, 1 + Math.max(0, ...tasks.filter((task) => before.get(task.key)!.has(key)).map((task) => chainOf(task.key))));
+    }
+    return known.get(key)!;
   };
-  for (const task of tasks) task.chain = Math.max(chainOf(task.key), task.of === null ? 0 : chainOf(task.of));
+  return new Map(tasks.map((task) => [task.key, Math.max(chainOf(task.key), task.of === null ? 0 : chainOf(task.of))]));
 }
 
 /**
