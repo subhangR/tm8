@@ -4,7 +4,7 @@
  * `crafts.approvals.record`, and read on both read paths and by an agent.
  */
 import { randomUUID } from 'node:crypto';
-import { CRAFT_PAGE_ROLES, EntityContextResultSchema, EntityDetailSchema, craftApprovals, type CraftPageVersion, type CraftProductState } from '@tm8/contract';
+import { AttentionRequestSchema, CRAFT_PAGE_ROLES, EntityContextResultSchema, EntityDetailSchema, craftApprovals, type CraftPageVersion, type CraftProductState } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDb } from '../../src/db/index.js';
@@ -218,6 +218,16 @@ describe('answering an approval', () => {
       { approval: 2, title: 'Approve the full design', state: 'not-ready', why: 'Approval 1 comes first.' },
       { approval: 3, title: 'Approve the start of the build', state: 'not-ready', why: 'Approval 1 comes first.' },
     ]);
+  });
+});
+
+describe('the request to approve', () => {
+  it('says what tm8 raised it for: its type alone is not enough, others ask to approve something too', async () => {
+    const { craft } = await withPrototype('Asked for');
+    ok(await call('POST', `/v2/entities/${craft}/attention-requests`, { reason: 'Approve these words', actionType: 'approve' }, 'agent'));
+    const { items } = ok(await call('GET', `/v2/attention-requests?spaceId=${space.spaceId}&entityId=${craft}`));
+    expect(items.map((item: unknown) => AttentionRequestSchema.parse(item)).map((r: any) => [r.reason, r.actionType, r.origin, r.signal]).sort()).toEqual([
+      ['Approve the prototype', 'approve', 'system', 'craft_approval'], ['Approve these words', 'approve', 'agent', null]]);
   });
 });
 

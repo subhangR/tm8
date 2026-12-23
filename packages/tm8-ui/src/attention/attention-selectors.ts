@@ -288,9 +288,10 @@ export function openTargetOf(
  * tm8 asks for an approval of a product craft (473). It is answered in the
  * craft. Resolve looks like an answer and is none, so it leaves such a request
  * where it is: it is not offered for one alone, and beside others it says so.
+ * Only this signal: tm8 also asks to approve a merge, and that is no craft's.
  */
-export function isCraftApproval(row: Pick<AttentionRequest, 'origin' | 'actionType'>): boolean {
-  return row.origin === 'system' && row.actionType === 'approve';
+export function isCraftApproval(row: Pick<AttentionRequest, 'signal'>): boolean {
+  return row.signal === 'craft_approval';
 }
 
 export const APPROVAL_STAYS = 'The request to approve stays: it is answered in the craft.';

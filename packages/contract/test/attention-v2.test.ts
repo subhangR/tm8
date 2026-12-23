@@ -43,9 +43,12 @@ describe('attentionRequests.list row', () => {
       sourceWorkSessionId: ID,
       sourceSessionLive: true,
       origin: 'system',
+      signal: 'craft_approval',
       resolutionBatchId: null,
     };
     expect(AttentionRequestSchema.parse(row)).toEqual(row);
+    /* A person or an agent raised it: tm8 has no word for what it is about. */
+    expect(AttentionRequestSchema.safeParse({ ...row, origin: 'agent', signal: null }).success).toBe(true);
   });
 
   it('rejects an unknown level', () => {
