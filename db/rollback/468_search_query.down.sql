@@ -6,6 +6,7 @@ set role tm8_graph_owner;
 
 drop function if exists public.search_hydrate(uuid, bigint[], uuid[]);
 drop function if exists public.search_active_model();
+drop function if exists public.search_vectors_setup(text, text, integer);
 drop function if exists public.search_set_vector_state(jsonb);
 drop function if exists public.search_nearest(uuid, integer, real[], jsonb, integer);
 drop function if exists public.search_vocab(uuid, text[]);

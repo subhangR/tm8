@@ -417,3 +417,41 @@ test('nearest: exact cosine order inside one space', { skip: hasVector ? false :
   assert.equal(json('select public.search_active_model()', { claims: A }).name, 'test-model');
   ok(`delete from internal.search_state where key = 'vectors'`, { url: OWNER_URL });
 });
+
+test('vectors setup: activates the model, builds its index and records the state', { skip: hasVector ? false : 'pgvector is not installed on this server' }, () => {
+  denied('search_vectors_setup: a member', `select public.search_vectors_setup('m', 'r', 8)`, { claims: A });
+  ok('create extension if not exists vector with schema extensions', { url: OWNER_URL });
+
+  const state = json(`select public.search_vectors_setup('setup-model', 'r1', 8)`, { claims: WORKER });
+  assert.equal(state.available, true, JSON.stringify(state));
+  assert.ok(['vector', 'halfvec'].includes(state.type));
+  assert.equal(state.dims, 8);
+  assert.equal(state.index, true, 'the approximate index was not built');
+  assert.equal(json('select public.search_active_model()', { claims: A }).id, state.modelId);
+  const indexes = () => rows(
+    `select indexname from pg_indexes where tablename = 'search_embeddings' and indexname like 'search_embeddings_hnsw_m%'`,
+    { url: OWNER_URL },
+  ).map((row) => row.indexname);
+  assert.deepEqual(indexes(), [`search_embeddings_hnsw_m${state.modelId}_idx`]);
+
+  // The same call again changes nothing; another model replaces the index.
+  assert.equal(json(`select public.search_vectors_setup('setup-model', 'r1', 8)`, { claims: WORKER }).modelId, state.modelId);
+  const next = json(`select public.search_vectors_setup('setup-model', 'r2', 16)`, { claims: WORKER });
+  assert.notEqual(next.modelId, state.modelId);
+  assert.deepEqual(indexes(), [`search_embeddings_hnsw_m${next.modelId}_idx`]);
+
+  // The index serves the query the vector leg runs.
+  const claimed = json('select public.search_claim_embed(200)', { claims: WORKER });
+  const vectors = claimed.chunks.map((chunk, index) => ({
+    chunkId: chunk.chunkId, embedding: Array.from({ length: 16 }, (_, axis) => (axis === index % 16 ? 1 : 0.01)),
+  }));
+  ok(`select public.search_apply_embeddings(${next.modelId}, ${literal(JSON.stringify(vectors))}::jsonb)`, { claims: WORKER });
+  const nearest = rows(
+    `select * from public.search_nearest(${uuid(world.spaceA)}, ${next.modelId}, array[1, ${Array(15).fill('0.01').join(', ')}]::real[], '{}'::jsonb, 3)`,
+    { claims: A },
+  );
+  assert.ok(nearest.length > 0 && nearest[0].distance < 0.01, JSON.stringify(nearest));
+
+  assert.throws(() => ok(`select public.search_vectors_setup('m', 'r', 4)`, { claims: WORKER }), /between 8 and 4000/);
+  ok(`delete from internal.search_state where key = 'vectors'`, { url: OWNER_URL });
+});

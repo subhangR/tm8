@@ -78,9 +78,11 @@ import { createBridgeFixSweepJob } from './scheduler/jobs/bridge-fix-sweep.js';
 import { createBridgeMemoryProposalExpiryJob } from './scheduler/jobs/bridge-memory-proposal-expiry.js';
 import { DbSpaceCredentialStore } from './credentials/space-credential-store.js';
 import { createEventSubjectBackfillJob } from './scheduler/jobs/event-subject-backfill.js';
-import { createSearchIndexerJob, createSearchMaintenanceJob } from './scheduler/jobs/search-indexer.js';
+import { createSearchIndexerJob, createSearchMaintenanceJob, type EmbedStage } from './scheduler/jobs/search-indexer.js';
 import { readSearchConfig } from './search/config.js';
+import { ModelHost } from './search/model-host.js';
 import { createSearchCapabilities } from './search/query.js';
+import { embedProgramArgs, findEmbedProgram, VectorRuntime } from './search/vectors.js';
 import { createClipboardStore } from './files/clipboard-store.js';
 import { createLoopbackOwnerResolver } from './identity/loopback.js';
 import { sessionIssuedHere } from './identity/pg-auth.js';
@@ -1599,7 +1601,42 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         const o = await owner();
         return { identityId: o.identityId, nodeAdmin: o.isNodeAdmin, requestId };
       };
-      scheduler.register(createSearchIndexerJob({ db, claims: searchClaims('search-indexer') }));
+      // Local vectors and reranking (DESIGN.md §9, §10): only where the model
+      // host program is installed. It loads its models in the background;
+      // until it is ready, and whenever it is not, search answers with
+      // keywords. `TM8_EMBED_BIN=` (set, empty) turns this off.
+      let embed: EmbedStage | undefined;
+      const embedProgram = findEmbedProgram(searchConfig, process.env, REPO_ROOT);
+      if (embedProgram) {
+        const searchLog = {
+          info: (message: string, detail?: Record<string, unknown>) => console.log(`[search] ${message}`, detail ?? ''),
+          warn: (message: string, detail?: Record<string, unknown>) => console.warn(`[search] ${message}`, detail ?? ''),
+        };
+        let vectors: VectorRuntime | undefined;
+        const modelHost = new ModelHost({
+          command: embedProgram,
+          args: embedProgramArgs(searchConfig),
+          logger: searchLog,
+          // A host with no model files yet fails the same way every time:
+          // retry quickly after a crash, rarely after many failures in a row.
+          maxBackoffMs: 10 * 60_000,
+          onReady: (info) => { void vectors?.setup(info); },
+        });
+        vectors = new VectorRuntime({
+          db,
+          claims: searchClaims('search-vectors'),
+          host: modelHost,
+          capabilities: searchCapabilities,
+          rerank: searchConfig.rerank,
+          logger: searchLog,
+        });
+        embed = vectors.embedStage;
+        const stopModelHost = (): void => modelHost.stop();
+        process.once('exit', stopModelHost);
+        server.http.once('close', () => { stopModelHost(); process.off('exit', stopModelHost); });
+        modelHost.warm();
+      }
+      scheduler.register(createSearchIndexerJob({ db, claims: searchClaims('search-indexer'), ...(embed ? { embed } : {}) }));
       scheduler.register(createSearchMaintenanceJob({ db, claims: searchClaims('search-maintenance') }));
     }
     // The file-upload slot sweep — expiry + staged-byte cleanup (094). Only
