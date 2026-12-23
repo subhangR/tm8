@@ -5,12 +5,12 @@
 -- what an approval waits for: an answer (472), a role given or taken, a page
 -- with a role written, deleted or restored, the craft itself restored. It reads
 -- the rule and then:
---   * raises 266's signal for each approval a person can answer now, once,
---     assigned to the craft's owner, and clears it for each one they cannot;
---   * tells open screens. A craft's summary names its pages' versions and the
---     answers, so a page that moves is a change of the craft. As in 307, that is
---     one `entity.upsert` a transaction, marked `derived` so the change feed does
---     not read it as an edit. A raised or cleared request already sends one.
+--   * raises a system signal (264) for each approval a person can answer now,
+--     once, assigned to the craft's owner, and clears it for each one they cannot;
+--   * tells open screens. A craft's summary names its pages' versions, the
+--     answers and what waits, so each of them is a change of the craft. As in 307,
+--     that is one `entity.upsert` a transaction, marked `derived` so the change
+--     feed does not read it as an edit.
 --
 -- PUT AWAY IS PUT AWAY. Once a person resolves or dismisses the request for an
 -- approval, it is not raised again until the next answer on the craft. The craft
@@ -19,9 +19,14 @@
 --
 -- TWO PAGES WRITTEN AT ONCE. Every write in a space holds its event row until it
 -- commits (013), and these triggers fire after the one that takes it. So the
--- second writer's sync sees what the first one wrote. What a sync writes itself
--- is locked before the event row (470's `craft_lock`), by the triggers that fire
--- before.
+-- second writer's sync sees what the first one wrote. The requests it settles
+-- are locked before the event row (470's `craft_lock`), by the triggers that
+-- fire before.
+--
+-- THE SYNC DOES NOT TOUCH THE CRAFT'S ROW, so it writes its requests itself: 266's
+-- raise and clear also move the craft's activity. That lock would come after the
+-- event row. Whoever deletes the craft, or asks a question on it, has the row
+-- first and then wants the event row, and the two would wait for each other.
 --
 -- WHAT IT COSTS THE REST. A page that could have a role and has none: one lookup
 -- by index (edges_dst_type_idx) when its version moves, no lock. A task, a
@@ -50,9 +55,7 @@ declare
   answered timestamptz;
   waits record;
   signal text;
-  raised record;
   told text := coalesce(current_setting('tm8.crafts_told', true), '');
-  sent boolean := false;
 begin
   select e.* into craft from public.product_crafts p join public.entities e on e.id = p.craft_id where p.craft_id = p_craft_id;
   -- Nobody sees a deleted craft's requests (the access rule), and it syncs when it is restored.
@@ -63,23 +66,21 @@ begin
 
   for waits in select * from internal.craft_approval_states(p_craft_id) loop
     signal := 'craft_approval:' || p_craft_id || ':' || waits.approval;
-    if waits.ready and waits.state in ('waiting', 'changed') then
-      continue when exists (select 1 from public.attention_requests put_away
-        where put_away.entity_id = p_craft_id and put_away.signal_key = signal and put_away.status in ('resolved', 'dismissed')
-          and put_away.resolved_at > coalesce(answered, '-infinity'));
-      select * into raised from internal.raise_attention_signal(craft.space_id, p_craft_id, signal,
-        internal.craft_approval_title(waits.approval) || case when waits.state = 'changed' then ' again: a page it covers changed' else '' end,
-        'normal', 'approve', coalesce(internal.actor_id(), craft.created_by));
-      if raised.created then
-        update public.attention_requests set assignee_id = owner where id = raised.request_id;
-        sent := true;
-      end if;
-    elsif internal.clear_attention_signal(craft.space_id, signal, p_craft_id) > 0 then
-      sent := true;
+    if not waits.ready or waits.state not in ('waiting', 'changed') then
+      update public.attention_requests set status = 'cleared', resolved_at = now(), version = version + 1
+       where entity_id = p_craft_id and signal_key = signal and status in ('open', 'acknowledged');
+    -- Not while it is open, and not after a person put it away.
+    elsif not exists (select 1 from public.attention_requests r
+        where r.entity_id = p_craft_id and r.signal_key = signal and (r.status in ('open', 'acknowledged')
+          or (r.status in ('resolved', 'dismissed') and r.resolved_at > coalesce(answered, '-infinity')))) then
+      insert into public.attention_requests(space_id, entity_id, reason, points, requested_by, origin, signal_key, level, action_type, assignee_id)
+      values (craft.space_id, p_craft_id,
+              internal.craft_approval_title(waits.approval) || case when waits.state = 'changed' then ' again: a page it covers changed' else '' end,
+              40, coalesce(internal.actor_id(), craft.created_by), 'system', signal, 'normal', 'approve', owner);
     end if;
   end loop;
 
-  if sent or position(p_craft_id::text in told) > 0 then return; end if;
+  if position(p_craft_id::text in told) > 0 then return; end if;
   insert into public.workspace_events(space_id, seq, event_type, payload)
   values (craft.space_id, internal.next_event_seq(craft.space_id), 'entity.upsert',
           to_jsonb(craft) || jsonb_build_object('derived', 'approvals'));
