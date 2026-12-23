@@ -114,6 +114,18 @@ describe('a loop that ran before runs on, without what it cannot have, and says 
     expect((await fire({ memoryIds: [ID(5)] }, { memories: [] })).started).not.toHaveProperty('memoryIds');
   });
 
+  it('and a folder that tm8 cannot read is not the folder of the project', async () => {
+    const { started, says } = await fire({ projectId: ID(4), workdir: { mode: 'shared' } });
+    expect(started.projectId).toBeNull();
+    expect(says).toBe('It has a setting that tm8 does not know: workdir {"mode":"shared"}. It ran in an empty folder. tm8 does not know the folder it asks for.');
+  });
+
+  it('a question that fails stops it no more than a setting', async () => {
+    const { started, says } = await fire({ reasoningEffort: 'max' }, { unmet: () => { throw new Error('nobody answers'); } });
+    expect(started).toMatchObject({ reasoningEffort: 'max' });
+    expect(says).toBeNull();
+  });
+
   it('and one that is refused although nothing was found wrong is started once more as it was before', async () => {
     const config = { model: 'claude-opus-5-5', accessMode: 'plan', projectId: ID(4), reasoningEffort: 'max' };
     const { asked, started, says } = await fire(config, { refuses: ({ projectId }) => (projectId ? new Error('git worktree add failed') : null) });

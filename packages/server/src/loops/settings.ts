@@ -26,13 +26,15 @@ const asksForMore = (config: LoopSpawnConfig): boolean => JUDGED.some((setting) 
 
 /** What can be read of a stored config, some of which is older than any check of it (384), and what cannot. */
 export function readSpawnConfig(stored: unknown): { config: LoopSpawnConfig; unknown: string[] } {
-  const fields: Record<string, { safeParse(value: unknown): { success: boolean } } | undefined> = LoopSpawnConfigSchema.shape;
-  const entries = Object.entries(typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? stored : {});
-  const reads = ([key, value]: [string, unknown]) => fields[key]?.safeParse(value).success === true;
-  return {
-    config: Object.fromEntries(entries.filter(reads)) as LoopSpawnConfig,
-    unknown: entries.filter((entry) => !reads(entry)).map(([key, value]) => (key in fields ? `${key} ${typeof value === 'string' ? value : JSON.stringify(value)}` : key)),
-  };
+  const fields = new Map<string, { safeParse(value: unknown): { success: boolean } }>(Object.entries(LoopSpawnConfigSchema.shape));
+  const config: Record<string, unknown> = {};
+  const unknown: string[] = [];
+  for (const [key, value] of Object.entries(typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? stored : {})) {
+    const field = fields.get(key);
+    if (field?.safeParse(value).success) config[key] = value;
+    else unknown.push(field ? `${key} ${typeof value === 'string' ? value : JSON.stringify(value)}` : key);
+  }
+  return { config: config as LoopSpawnConfig, unknown };
 }
 
 /** A loop's settings in the words of a start. */
@@ -98,7 +100,8 @@ interface SavedLoop { spaceId: string; action: string; teamMemberId: string | nu
 /** Refuses, by its field, a setting that no run of this loop could have. A mode or a memory is no reason: see above. */
 export async function assertMeetable(unmet: UnmetSettingOf | undefined, claims: DbClaims, { spaceId, action, teamMemberId, config }: SavedLoop): Promise<void> {
   if (!unmet || action !== 'spawn' || teamMemberId === null || !asksForMore(config)) return;
-  const found = await unmet(claims, { spaceId, teamMemberId, ...startSettings(config) });
+  // Only the settings are judged here. Whatever else is wrong (no such teammate, a login nobody can read) the save says itself, or the run.
+  const found = await unmet(claims, { spaceId, teamMemberId, ...startSettings(config) }).catch(() => null);
   if (!found) return;
   const path = `definition.config.${found.setting}`;
   throw new CollabError('invalid_input', `${path}: ${found.why}`, { details: { path } });
