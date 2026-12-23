@@ -166,6 +166,13 @@ class Taker {
   }
 }
 
+/** The place that stands on its own around a part, `internet`, or null when nobody said where the part stands. */
+function outermost(places: ReadonlyMap<string, ArchitecturePlace>, part: ArchitecturePart): string | null {
+  let at = part.place;
+  for (let around = at === null ? undefined : places.get(at); around && around.within !== null; around = places.get(around.within)) at = around.within;
+  return at;
+}
+
 /** Reads the content of a graph as a map. Total: it never throws, and reads an odd row as far as it can. */
 export function readArchitecture(content: unknown): ArchitectureMap {
   const row = rowOf(content);
@@ -231,12 +238,6 @@ export function readArchitecture(content: unknown): ArchitectureMap {
   }
 
   const partOf = new Map(parts.map((part) => [part.id, part]));
-  /** The place that stands on its own around a part, `internet`, or null. */
-  const outermost = (part: ArchitecturePart): string | null => {
-    let at = part.place;
-    for (let around = at === null ? undefined : placeOf.get(at); around && around.within !== null; around = placeOf.get(around.within)) at = around.within;
-    return at;
-  };
 
   const rawEdges = listOf(row['edges']);
   const keys = graphEdgeKeys(rawEdges);
@@ -274,7 +275,7 @@ export function readArchitecture(content: unknown): ArchitectureMap {
     if (n !== own) trouble('number', `${quoted(a.name)} to ${quoted(b.name)} has ${twice ? `the number ${own}, which another connection has` : 'no number (`n`)'}: the map numbers it ${n}.`, { connections: [n] });
     const odd = (says: string) => trouble('drawn', `Connection ${n} ${says}`, { connections: [n] });
     const [network, security] = [edge.under('network'), edge.under('security')];
-    const [near, far] = [outermost(a), outermost(b)];
+    const [near, far] = [outermost(placeOf, a), outermost(placeOf, b)];
     return {
       n, from, to, flows: edge.text('note'),
       network: { how: network.text('how'), port: network.text('port') },
@@ -310,14 +311,15 @@ export function readArchitecture(content: unknown): ArchitectureMap {
 
 /**
  * What tm8 can tell from the map alone. It judges what is written, not what runs: a door that is open and that nobody wrote
- * down is not found here.
+ * down is not found here. What a part does not say is not known. It is never taken for closed, so a check that asks for it
+ * does not pass.
  */
 export interface ArchitectureCheck {
   id: 'drawn' | 'placed' | 'said' | 'joined' | 'doors' | 'stores' | 'entry' | 'guarded' | 'answered' | 'runs';
   view: ArchitectureViewId;
   /** What is true when it passes. */
   text: string;
-  /** Its view is written. Before that it says nothing. */
+  /** Its view is written. Before that it says nothing. What is written and not drawn is told of every map. */
   ready: boolean;
   /** Empty: it passed. */
   problems: ArchitectureProblem[];
@@ -328,7 +330,6 @@ export interface ArchitectureCheck {
 
 export function architectureChecks(map: ArchitectureMap): ArchitectureCheck[] {
   const { parts, connections, threats } = map;
-  const nameOf = new Map(parts.map((part) => [part.id, part.name]));
   const byId = new Map(parts.map((part) => [part.id, part]));
   const found = (check: string): ArchitectureProblem[] => map.troubles.filter((one) => one.check === check).map(({ says, parts: about, connections: on }) => ({ says, parts: about, connections: on }));
   const problem = (says: string, about: Partial<ArchitectureProblem> = {}): ArchitectureProblem => ({ says, parts: [], connections: [], ...about });
@@ -338,41 +339,70 @@ export function architectureChecks(map: ArchitectureMap): ArchitectureCheck[] {
   const silent = (list: readonly ArchitectureConnection[], what: string): ArchitectureProblem[] =>
     (list.length === 0 ? [] : [problem(`${list.length === 1 ? 'Connection' : 'Connections'} ${join(list.map((one) => String(one.n)))} ${list.length === 1 ? 'does' : 'do'} not say ${what}.`, { connections: list.map((one) => one.n) })]);
 
-  /* What someone else runs, and what a person holds in their hands, opens nothing of ours. */
+  /** What is written and has no place on the drawing. An approval covers it too, so it is said where everybody reads it. */
+  const beside = (name: string, extra: readonly ArchitectureExtra[], about: Partial<ArchitectureProblem> = {}): ArchitectureProblem[] => {
+    const also = join(extra.map((one) => `${one.name}: ${one.value}`));
+    return extra.length === 0 ? [] : [problem(`${name} also says ${also}${/[.!?]$/.test(also) ? '' : '.'}`, about)];
+  };
+
+  /* What someone else runs opens nothing of ours. */
   const ours = parts.filter((part) => part.is !== 'outside');
   const open = ours.filter((part) => part.network.open === 'internet');
   const doors = open.filter((part) => part.is === 'door');
   const wrong = open.filter((part) => part.is !== 'door');
+  const untold = ours.filter((part) => part.network.open === null);
   const stores = ours.filter((part) => part.is === 'store');
-  const fromOutside = connections.filter((one) => byId.get(one.from)!.place === INTERNET && ![INTERNET, null].includes(byId.get(one.to)!.place));
+  /* What comes from outside: from the internet, or from another place that stands on its own, because between two of those lies
+     the internet. A caller that does not say where it stands may stand there too. */
+  const places = new Map(map.places.map((place) => [place.id, place]));
+  const fromOutside = connections.flatMap((one) => {
+    const [from, to] = [byId.get(one.from)!, byId.get(one.to)!];
+    const [near, far] = [outermost(places, from), outermost(places, to)];
+    if (far === INTERNET || (near !== null && (near === far || (far === null && near !== INTERNET)))) return [];
+    return [{
+      n: one.n, from, to, where: near === null ? quoted(from.name) : near === INTERNET ? 'the internet' : quoted(places.get(near)!.name),
+      unknown: near === null ? `, and nobody said where ${quoted(from.name)} stands` : '',
+    }];
+  });
   const running = ours.filter((part) => part.infrastructure.runs === null);
   const stuck = ours.filter((part) => part.infrastructure.back === null && part.infrastructure.change !== 'there');
 
   const check = (id: ArchitectureCheck['id'], view: ArchitectureViewId, text: string, problems: ArchitectureProblem[], about: { parts?: string[]; connections?: number[] } = {}): ArchitectureCheck =>
-    ({ id, view, text, ready: map.written[view], problems, parts: about.parts ?? [], connections: about.connections ?? [] });
+    ({ id, view, text, ready: id === 'drawn' || map.written[view], problems, parts: about.parts ?? [], connections: about.connections ?? [] });
   const ids = (list: readonly { id: string }[]) => list.map((one) => one.id);
   const all = connections.map((one) => one.n);
 
   return [
-    check('drawn', 'system', 'Everything that is written here is on the map', found('drawn')),
+    check('drawn', 'system', 'Everything that is written here is on the map', [
+      ...found('drawn'), ...found('number'),
+      ...[map.ground, ...map.places].flatMap((place) => beside(quoted(place.name), place.extra)),
+      ...parts.flatMap((part) => beside(quoted(part.name), part.extra, { parts: [part.id] })),
+      ...connections.flatMap((one) => beside(`Connection ${one.n}`, one.extra, { connections: [one.n] })),
+      ...threats.flatMap((threat) => beside(quoted(threat.name), threat.extra, { connections: threat.connections })),
+    ]),
     check('placed', 'system', 'Every part says where it stands', found('placed'), { parts: ids(parts) }),
     check('said', 'system', 'Every part says what it does, and every connection what flows', [
       ...lacking(parts.filter((part) => part.does === null), 'does not say what it does', 'do not say what they do'),
       ...silent(connections.filter((one) => one.flows === null), 'what flows'),
     ], { parts: ids(parts), connections: all }),
     check('doors', 'network',
-      wrong.length > 0 ? 'Only a door is open to the internet' : doors.length === 0 ? 'Nothing is open to the internet' : `Only ${join(doors.map((part) => quoted(part.name)))} ${doors.length === 1 ? 'is' : 'are'} open to the internet`,
-      lacking(wrong, 'is open to the internet and is not a door', 'are open to the internet and are not doors'), { parts: ids(open) }),
+      wrong.length + untold.length > 0 ? 'Only a door is open to the internet'
+        : doors.length === 0 ? 'Nothing of ours is open to the internet' : `Only ${join(doors.map((part) => quoted(part.name)))} ${doors.length === 1 ? 'is' : 'are'} open to the internet`, [
+        ...lacking(wrong, 'is open to the internet and is not a door', 'are open to the internet and are not doors'),
+        ...lacking(untold, 'does not say what it is open to', 'do not say what they are open to'),
+      ], { parts: ids(open) }),
     ...(stores.length === 0 ? [] : [check('stores', 'network', 'No store can be reached from the internet', [
       ...lacking(stores.filter((part) => part.network.open === 'internet'), 'is open to the internet', 'are open to the internet'),
-      ...fromOutside.filter((one) => byId.get(one.to)!.is === 'store').map((one) => problem(`Connection ${one.n} goes from ${quoted(nameOf.get(one.from)!)} straight to ${quoted(nameOf.get(one.to)!)}.`, { parts: [one.to], connections: [one.n] })),
+      ...lacking(stores.filter((part) => part.network.open !== 'internet' && part.place === INTERNET), 'stands on the internet', 'stand on the internet'),
+      ...lacking(stores.filter((part) => part.network.open !== 'internet' && part.place === null), 'does not say where it stands', 'do not say where they stand'),
+      ...lacking(stores.filter((part) => part.network.open === null && part.place !== INTERNET), 'does not say what it is open to', 'do not say what they are open to'),
+      ...fromOutside.filter(({ to }) => to.is === 'store').map(({ n, from, to, unknown }) => problem(`Connection ${n} goes from ${quoted(from.name)} straight to ${quoted(to.name)}${unknown}.`, { parts: [to.id], connections: [n] })),
     ], { parts: ids(stores) })]),
-    check('entry', 'network', 'What comes from the internet comes in through a door', fromOutside.flatMap((one) => {
-      const to = byId.get(one.to)!;
+    check('entry', 'network', 'What comes from the internet comes in through a door', fromOutside.flatMap(({ n, to, where, unknown }) => {
       /* A store and a part that is open and no door are said above. */
       if (to.is === 'outside' || to.is === 'store' || wrong.includes(to) || (to.is === 'door' && to.network.open === 'internet')) return [];
-      return [problem(`Connection ${one.n} comes from the internet to ${quoted(to.name)}, which ${to.is === 'door' ? 'does not say that it is open to the internet' : 'is not a door'}.`, { parts: [to.id], connections: [one.n] })];
-    }), { connections: fromOutside.map((one) => one.n) }),
+      return [problem(`Connection ${n} comes from ${where} to ${quoted(to.name)}, which ${to.is === 'door' ? 'does not say that it is open to the internet' : 'is not a door'}${unknown}.`, { parts: [to.id], connections: [n] })];
+    }), { connections: fromOutside.map(({ n }) => n) }),
     check('joined', 'network', 'Every connection says how it connects', silent(connections.filter((one) => one.network.how === null && one.network.port === null), 'how it connects'), { connections: all }),
     check('guarded', 'security', 'Every connection says who may use it', silent(connections.filter((one) => one.security.who === null), 'who may use it'), { connections: all }),
     ...(threats.length === 0 ? [] : [check('answered', 'security', 'Every threat has an answer, and the connections it is about', [

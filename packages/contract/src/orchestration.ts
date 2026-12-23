@@ -245,9 +245,14 @@ export function graphNodeRef(node: NodeLike): EntityId | null {
   return bare && ENTITY_ID_FORM.test(bare) ? (bare as EntityId) : null;
 }
 
-/** The row-local key edges name: `key` (legacy, wins) → `id` → the ref → `#index`. */
+/**
+ * The row-local key edges name: `key` (legacy, wins) → `id` → the ref, for a node that is nothing but a ref → `#index`.
+ * A node with a spec is never named by its ref: a Run writes that, so an approval does not keep it (472,
+ * `craft_page_content`, which names nodes in the same way), and what is drawn must not hang on it.
+ */
 export function graphNodeKey(node: NodeLike, index: number): string {
-  return str(node.key) ?? str(node.id) ?? graphNodeRef(node) ?? `#${index}`;
+  const spec = node.spec !== null && typeof node.spec === 'object' && !Array.isArray(node.spec);
+  return str(node.key) ?? str(node.id) ?? (spec ? null : graphNodeRef(node)) ?? `#${index}`;
 }
 
 /**
