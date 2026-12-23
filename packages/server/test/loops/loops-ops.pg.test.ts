@@ -9,7 +9,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LoopViewSchema } from '@tm8/contract';
+import { CollabError, LoopViewSchema } from '@tm8/contract';
 import type { SpawnRequest, UnmetSetting } from '@tm8/execution';
 import { createDb } from '../../src/db/index.js';
 import type { Db, DbClaims } from '../../src/db/types.js';
@@ -336,6 +336,13 @@ describe('a setting that no run could have', () => {
     ok(await create({ title: 'Routed', schedule: 'every 1h', action: 'dispatch', config: { reasoningEffort: 'ultra' } }));
     ok(await spawnLoop('Plain', { config: { accessMode: 'plan', mode: 'coordinated-worker', memoryIds: [randomUUID()] } }));
     expect(judged).toEqual([]);
+  });
+
+  it('is all that is judged: when the question itself fails, the save is refused for its own reasons or not at all', async () => {
+    unmet = () => { throw new CollabError('not_found', 'team member not found in this space'); };
+    ok(await spawnLoop('Asked in vain', { config: { reasoningEffort: 'max' } }));
+    expect((await spawnLoop('Nobody runs it', { teamMemberId: randomUUID(), config: { reasoningEffort: 'max' } })).json.error.message)
+      .toContain('must name a live team_member');
   });
 
   it('is said by the run that went without it, in its record and on the loop’s page', async () => {
