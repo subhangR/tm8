@@ -28,13 +28,30 @@
 --
 -- The vector leg is written against `real[]` and builds its statement at run
 -- time from internal.search_state('vectors'), so this file has no dependency
--- on pgvector. The server's capability step installs the extension and the
--- index when it can and records what it found; until then the leg answers
--- with no rows and the query serves keyword results.
+-- on pgvector. Where the database server has pgvector this migration enables
+-- it; search_vectors_setup, called by the server once its model host is up,
+-- builds the index and records what it found. Until then the leg answers with
+-- no rows and the query serves keyword results.
 --
 -- Rollback: db/rollback/468_search_query.down.sql.
 
 set local lock_timeout = '5s';
+-- pgvector is optional. Where the database server has it, enable it now, while
+-- this migration still runs as the role that may: it is not a trusted
+-- extension before 0.8, so the schema owner cannot do this later by itself.
+-- A server without it migrates all the same and search answers with keywords.
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'vector') then
+    begin
+      create extension if not exists vector with schema extensions;
+    exception when others then
+      raise notice 'search: pgvector is installed but could not be enabled (%). Keyword search is unaffected.', sqlerrm;
+    end;
+  end if;
+end
+$$;
+
 set role tm8_graph_owner;
 
 -- ---------------------------------------------------------------------------
@@ -554,6 +571,111 @@ begin
 end
 $$;
 
+-- Turn vectors on for one embedding model, or record why they stay off.
+-- The server calls this at boot once its model host has said which model it
+-- runs. It runs as the schema owner because two steps need that: enabling
+-- pgvector where the database server has it but this database does not, and
+-- building the approximate index. Both do nothing on every later call.
+create function public.search_vectors_setup(p_name text, p_revision text, p_dims integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, internal, pg_temp
+as $$
+declare
+  v_version text;
+  v_schema text;
+  v_major integer := 0;
+  v_minor integer := 0;
+  v_type text;
+  v_model_id integer;
+  v_index boolean := false;
+  v_index_name text;
+  v_max_indexed integer;
+  v_reason text;
+  v_state jsonb;
+  r record;
+begin
+  perform internal.search_require_worker();
+  if p_dims is null or p_dims < 8 or p_dims > 4000 then
+    raise exception 'an embedding has between 8 and 4000 dimensions' using errcode = '22023';
+  end if;
+
+  select e.extversion, n.nspname into v_version, v_schema
+    from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+   where e.extname = 'vector';
+  if v_version is null then
+    if not exists (select 1 from pg_available_extensions where name = 'vector') then
+      v_reason := 'pgvector is not installed on this database server';
+    else
+      begin
+        execute 'create extension if not exists vector with schema extensions';
+        select e.extversion, n.nspname into v_version, v_schema
+          from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+         where e.extname = 'vector';
+      exception when others then
+        v_reason := 'pgvector is installed on the database server but not enabled in this database; '
+          || 'as a database superuser run: create extension vector with schema extensions';
+      end;
+    end if;
+  end if;
+  if v_version is not null and v_schema <> 'extensions' then
+    v_reason := format('pgvector is enabled in schema %s; search expects it in schema extensions', v_schema);
+  end if;
+  if v_reason is not null or v_version is null then
+    v_state := jsonb_build_object('available', false, 'reason', coalesce(v_reason, 'pgvector is not available'));
+    perform public.search_set_vector_state(v_state);
+    return v_state;
+  end if;
+
+  begin
+    v_major := split_part(v_version, '.', 1)::integer;
+    v_minor := (regexp_match(split_part(v_version, '.', 2), '^[0-9]+'))[1]::integer;
+  exception when others then
+    v_major := 0;
+    v_minor := 0;
+  end;
+  -- halfvec (0.7.0) halves the index for no measurable loss at these widths.
+  v_type := case when (v_major, v_minor) >= (0, 7) then 'halfvec' else 'vector' end;
+
+  v_model_id := (public.search_model_activate(p_name, p_revision, p_dims) ->> 'modelId')::integer;
+
+  -- One partial index per model: a model switch starts a new, empty one.
+  v_index_name := format('search_embeddings_hnsw_m%s_idx', v_model_id);
+  for r in
+    select indexname from pg_indexes
+     where schemaname = 'public' and tablename = 'search_embeddings'
+       and indexname like 'search\_embeddings\_hnsw\_m%\_idx' and indexname <> v_index_name
+  loop
+    execute format('drop index if exists public.%I', r.indexname);
+  end loop;
+  -- pgvector indexes up to 2,000 dimensions as vector, 4,000 as halfvec.
+  v_max_indexed := (case when v_type = 'halfvec' then 4000 else 2000 end);
+  if p_dims <= v_max_indexed then
+    begin
+      execute format(
+        'create index if not exists %I on public.search_embeddings using hnsw ((embedding::extensions.%I(%s)) extensions.%I) where model_id = %s',
+        v_index_name, v_type, p_dims, v_type || '_cosine_ops', v_model_id);
+      v_index := true;
+    exception when others then
+      -- Without the index every vector search is an exact scan: slower on a
+      -- very large Space, never wrong.
+      v_index := false;
+    end;
+  end if;
+
+  v_state := jsonb_build_object(
+    'available', true, 'type', v_type, 'dims', p_dims, 'modelId', v_model_id,
+    'index', v_index, 'iterative', (v_major, v_minor) >= (0, 8), 'version', v_version,
+    'model', jsonb_build_object('name', btrim(p_name), 'revision', btrim(p_revision)));
+  perform public.search_set_vector_state(v_state);
+  return v_state;
+end
+$$;
+
+comment on function public.search_vectors_setup(text, text, integer) is
+  'Search v1: enable pgvector if the database server has it, make (name, revision) the active embedding model, build its approximate index, and record the result. Node only.';
+
 -- The active model, for the query path: which model to embed the query with.
 create function public.search_active_model()
 returns jsonb
@@ -664,6 +786,7 @@ revoke all on function public.search_titles(uuid, text, jsonb, integer) from pub
 revoke all on function public.search_vocab(uuid, text[]) from public;
 revoke all on function public.search_nearest(uuid, integer, real[], jsonb, integer) from public;
 revoke all on function public.search_set_vector_state(jsonb) from public;
+revoke all on function public.search_vectors_setup(text, text, integer) from public;
 revoke all on function public.search_active_model() from public;
 revoke all on function public.search_hydrate(uuid, bigint[], uuid[]) from public;
 
@@ -672,6 +795,7 @@ grant execute on function public.search_titles(uuid, text, jsonb, integer) to tm
 grant execute on function public.search_vocab(uuid, text[]) to tm8_app;
 grant execute on function public.search_nearest(uuid, integer, real[], jsonb, integer) to tm8_app;
 grant execute on function public.search_set_vector_state(jsonb) to tm8_app;
+grant execute on function public.search_vectors_setup(text, text, integer) to tm8_app;
 grant execute on function public.search_active_model() to tm8_app;
 grant execute on function public.search_hydrate(uuid, bigint[], uuid[]) to tm8_app;
 
