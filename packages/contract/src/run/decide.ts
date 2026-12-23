@@ -308,7 +308,7 @@ function standing(parts: readonly Part[], now: Date) {
     return build && notDone(build) ? [] : notLanded(q); // before its build is done, a test has nothing to say
   }));
 
-  const atWork = (p: Part): boolean => p.open !== null || p.task.others > 0;
+  const atWork = (p: Part): boolean => p.open !== null || p.task.others > 0 || p.task.takenAt !== null;
   const begun = (p: Part): boolean => p.last !== null || !['open', 'pulled'].includes(p.task.status);
   /** Those who have its files: they change the same ones, have begun and have not landed. Of dropped and cancelled ones only who still works. */
   const holders = once((p) => parts.filter((q) => q !== p && filesMeet(p.task.plan.files, q.task.plan.files)
