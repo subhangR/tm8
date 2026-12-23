@@ -226,7 +226,15 @@ describe('482: the tasks', () => {
 
   it('show only what says something new: where each of 100 needs all before it, that is a chain, and it starts like any other', async () => {
     const keys = Array.from({ length: 100 }, (_, i) => `t${String(i).padStart(2, '0')}`);
+    // As on a server that has had a run before: Postgres knows the tables, and nothing of this run.
+    await world.start(await world.product('A run before it', keys.map((key, i) => world.task(key, { needs: keys.slice(Math.max(0, i - 1), i) }))));
+    await query('analyze public.runs, public.run_tasks, public.entities, public.edges');
     const facts = await world.start(await world.product('The densest plan', keys.map((key, i) => world.task(key, { needs: keys.slice(0, i) }))));
+    // With nothing left to compare each with each it takes a tenth of a second, and otherwise several.
+    await world.db.transaction(async (client) => {
+      await client.query(`set local jit = off; set local statement_timeout = '1s'`);
+      await client.query('select count(*) from internal.run_order($1)', [facts.run.id]);
+    });
     const at = new Map(facts.tasks.map((t) => [t.taskId, keys.indexOf(t.plan.key)]));
     const drawn = await query(`select src_id, dst_id from public.edges where type = 'depends_on' and src_id = any($1)`, [[...at.keys()]]);
     expect(drawn).toHaveLength(99);

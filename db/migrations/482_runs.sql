@@ -399,24 +399,25 @@ $$;
 revoke all on function internal.run_task_words(jsonb) from public;
 
 -- What waits for what among the tasks of a run: what a task needs, and for a test or a review the build it judges. Without
--- what follows from the rest: of "b after a", "c after b" and "c after a", the last says nothing new. In a circle nothing is
--- left out, so that it is refused.
+-- what also follows from the rest: of "b after a", "c after b" and "c after a", the last says nothing new. In a circle
+-- nothing is left out, so that it is refused. Postgres knows nothing of a run that has just begun and expects a handful of
+-- rows. Without the setting it may compare each of thousands with each.
 create function internal.run_order(p_run_id uuid) returns table (src_id uuid, dst_id uuid)
-language sql stable set search_path = public, internal, pg_temp as $$
+language sql stable set search_path = public, internal, pg_temp set enable_nestloop = off as $$
   with recursive waits as materialized (
     select mine.task_id as src, other.task_id as dst
       from public.run_tasks mine
       cross join lateral (select jsonb_array_elements_text(mine.plan -> 'needs') as key union select mine.plan ->> 'of') needs
       join public.run_tasks other on other.run_id = p_run_id and other.dropped_at is null and other.key = needs.key
      where mine.run_id = p_run_id and mine.dropped_at is null
-  ), behind(src, dst) as (
-    select w.src, w.dst from waits w
+  ), behind(src, dst, direct) as (
+    select w.src, w.dst, true from waits w
     union
-    select b.src, w.dst from behind b join waits w on w.src = b.dst
+    select b.src, w.dst, false from behind b join waits w on w.src = b.dst
   )
   select w.src, w.dst from waits w
-   where not exists (select 1 from waits near join behind far on far.src = near.dst where near.src = w.src and far.dst = w.dst)
-      or exists (select 1 from behind back where back.src = w.dst and back.dst = w.src)
+  except
+  select b.src, b.dst from behind b where not b.direct and not exists (select 1 from behind c where c.src = c.dst)
 $$;
 revoke all on function internal.run_order(uuid) from public;
 
