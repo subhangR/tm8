@@ -6,7 +6,10 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { IncomingHttpHeaders } from 'node:http';
-import { BOARD_ENDED_MAX, BOARD_PULLS_MAX, standingOf, type AgentsBoard, type PullRequestList, type PullRequestPage, type SpaceSessionsMode } from '@tm8/contract';
+import {
+  BOARD_ENDED_MAX, BOARD_PULLS_MAX, BOARD_SESSIONS_MAX, standingOf,
+  type AgentsBoard, type BoardSession, type PullRequestList, type PullRequestPage, type SpaceSessionsMode, type WorkPullRequest,
+} from '@tm8/contract';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HandlerRegistry } from '../../src/facade/registry.js';
@@ -72,6 +75,9 @@ beforeEach(() => world.raw(async (c) => {
 /* ----------------------------------------------------------------- fixtures */
 
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+/** "Since 16 Dec" is all of that day. */
+const startOfDay = (readAt: string, daysBefore: number) => `${new Date(Date.parse(readAt) - daysBefore * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
+const standing = (s: BoardSession | undefined) => standingOf(s!, Date.now());
 const HEAD = '5e0b3aa1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7';
 const OLD_HEAD = 'a4471be1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7';
 
@@ -94,19 +100,50 @@ const handOver = (space: SpaceName, taskId: string, sessionId: string, from: Spa
      identity_id, request_id, author_id, source_space_id, resolved_content_version)
    values ($1, $2, $3, 'delivered', 'recorded', 'h', '{}', 'h', $4, 'r', $5, $6, 1)`,
   [randomUUID(), taskId, sessionId, world.identity(space === 'A' ? 'mia' : 'bo'), world.members[space === 'A' ? 'miaA' : 'boB'], world.spaces[from]]));
-interface PullFacts { number?: number; state?: string; title?: string; head?: string | null; ci?: string | null; mergeable?: string | null; updated?: Date; polled?: Date | null; pollError?: string; branch?: string; by?: string }
+interface PullFacts { number?: number; state?: string; title?: string; head?: string | null; ci?: string | null; mergeable?: string | null; updated?: Date; polled?: Date | null; fetched?: null; pollError?: string; branch?: string; by?: string }
 let numbers = 0;
-const pull = (space: SpaceName, facts: PullFacts = {}) => world.raw(async (c) => {
-  const id = await world.entity(c, space, 'pull_request');
-  const number = facts.number ?? (numbers += 1);
-  await c.query(
-    `insert into public.pull_requests(entity_id, space_id, url, repo, number, title, state, head_sha, head_ref, base_ref, ci_status, mergeable_state, fetched_at, last_polled_at, last_poll_error, created_at, updated_at)
-     values ($1, $2, $3, 'octo/widgets', $4, $5, $6, $7, $8, 'main', $9, $10, $11, $11, $12, $13, $13)`,
-    [id, world.spaces[space], `https://github.com/octo/widgets/pull/${number}`, number, facts.title ?? `Change ${number}`, facts.state ?? 'open',
-      facts.head === undefined ? HEAD : facts.head, facts.branch ?? null, facts.ci ?? null, facts.mergeable ?? null, facts.polled === undefined ? ago(0.1) : facts.polled,
-      facts.pollError ?? null, facts.updated ?? ago(1)]);
-  if (facts.by) await world.edge(c, space, 'authored_from', id, facts.by);
+const pull = async (space: SpaceName, facts: PullFacts = {}) => {
+  const id = await world.raw(async (c) => {
+    const one = await world.entity(c, space, 'pull_request');
+    const number = facts.number ?? (numbers += 1);
+    const polled = facts.polled === undefined ? ago(0.1) : facts.polled;
+    await c.query(
+      `insert into public.pull_requests(entity_id, space_id, url, repo, number, title, state, head_sha, head_ref, base_ref, ci_status, mergeable_state, fetched_at, last_polled_at, last_poll_error, created_at, updated_at)
+       values ($1, $2, $3, 'octo/widgets', $4, $5, $6, $7, $8, 'main', $9, $10, $11, $12, $13, $14, $14)`,
+      [one, world.spaces[space], `https://github.com/octo/widgets/pull/${number}`, number, facts.title ?? `Change ${number}`, facts.state ?? 'open',
+        facts.head === undefined ? HEAD : facts.head, facts.branch ?? null, facts.ci ?? null, facts.mergeable ?? null, facts.fetched === null ? null : polled, polled,
+        facts.pollError ?? null, facts.updated ?? ago(1)]);
+    if (facts.by) await world.edge(c, space, 'authored_from', one, facts.by);
+    return one;
+  });
+  if (facts.state === 'merged' || facts.state === 'closed') await logged(space, id, facts.state, facts.updated ?? ago(1));
   return id;
+};
+/** Linked by its address, and GitHub never showed it to tm8. */
+const NEVER_READ = { head: null, fetched: null, pollError: 'not_found: 404' } as const;
+let events = 0;
+/** What the log keeps when a pull request changes its state (082). */
+const logged = (space: SpaceName, pullId: string, state: string, at: Date) => world.raw((c) => c.query(
+  `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids) values ($1, $2, 'git.pr_state_changed', $3, $4, array[$5::uuid])`,
+  [world.spaces[space], (events += 1), JSON.stringify({ state }), at, pullId]));
+/** GitHub merges or closes it, now. */
+const settle = async (space: SpaceName, pullId: string, state: 'merged' | 'closed') => {
+  await world.raw((c) => c.query('update public.pull_requests set state = $2, updated_at = now() where entity_id = $1', [pullId, state]));
+  await logged(space, pullId, state, new Date());
+};
+/** A folder with a branch in it, where a session works. */
+const worksOn = (space: SpaceName, sessionId: string, branch: string) => world.raw(async (c) => {
+  const [lane, folder] = [await world.entity(c, space, 'worktree'), randomUUID()];
+  await c.query(`insert into public.projects(id, name, working_dir) values ($1, 'Shop', $2)`, [folder, `/tmp/${folder}`]);
+  await c.query(`insert into public.worktrees(entity_id, project_id, path, branch, base_ref, base_commit_oid, status, space_id) values ($1, $2, $3, $4, 'main', $5, 'active', $6)`,
+    [lane, folder, `/tmp/wt/${lane}`, branch, 'a'.repeat(40), world.spaces[space]]);
+  await world.edge(c, space, 'in_worktree', sessionId, lane);
+});
+/** A commit a session made. */
+const made = (space: SpaceName, sessionId: string, sha: string) => world.raw(async (c) => {
+  const id = await world.entity(c, space, 'commit');
+  await c.query(`insert into public.commits(entity_id, space_id, url, repo, sha, message) values ($1, $2, 'https://example.test', 'octo/widgets', $3, 'A commit')`, [id, world.spaces[space], sha]);
+  await world.edge(c, space, 'authored_from', id, sessionId);
 });
 const check = (space: SpaceName, pullId: string, name: string, conclusion: string | null, head = HEAD) => world.raw((c) => c.query(
   `insert into public.pr_check_facts(space_id, pr_entity_id, head_sha, check_name, status, conclusion, details_url, started_at, completed_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
@@ -190,9 +227,9 @@ describe('the agents board', () => {
 
     const answer = await board();
     expect(new Set(answer.sessions.map((s) => s.title))).toEqual(new Set(['Runs', 'Quiet', 'Ended lately', 'Old, with a pull request']));
-    expect(answer.ended).toBe(1);
+    expect([answer.ended, answer.total]).toEqual([1, 4]);
     expect(answer.spaceId).toBe(world.spaces.A);
-    expect(Date.parse(answer.readAt) - Date.parse(answer.since)).toBe(7 * 86_400_000);
+    expect(answer.since).toBe(startOfDay(answer.readAt, 7));
     // The last to start comes first.
     expect(answer.sessions.map((s) => s.title)[0]).toBe('Quiet');
   });
@@ -209,7 +246,7 @@ describe('the agents board', () => {
       status: 'idle', outcome: 'open', endedKind: null, endedAt: null, task: { id: now, title: 'The map', status: 'working' }, tasks: 3, ask: null, asks: 0, pullRequests: [], pulls: 0,
     });
     expect(Date.parse(s!.startedAt)).toBeCloseTo(ago(3).getTime(), -4);
-    expect(standingOf(s!).why).toBe('Its process runs. No agent tool tells tm8 what it is doing at this moment.');
+    expect(standing(s).why).toBe('Its process runs. No agent tool tells tm8 what it is doing at this moment.');
     // What it was given counts before what it worked on.
     await world.raw((c) => c.query(`delete from public.edges where dst_id = $1`, [now]));
     expect((await board()).sessions[0]!.task!.title).toBe('Not begun');
@@ -233,7 +270,38 @@ describe('the agents board', () => {
     expect(await asked('olu')).toEqual(['Asked of Olu', olu, 2]);
     // To somebody who was not asked, the oldest.
     expect(await asked('ada')).toEqual(['Asked of Olu', olu, 2]);
-    expect(standingOf((await board()).sessions[0]!)).toMatchObject({ lane: 'person', word: 'Waits for a person' });
+    expect(standing((await board()).sessions[0])).toMatchObject({ lane: 'person', word: 'Waits for a person' });
+  });
+
+  it('a question comes before a request to merge, and the column is the same for every reader', async () => {
+    const id = await session('A', { title: 'Asks twice' });
+    const [mia, olu] = [world.members['miaA']!, world.members['oluA']!];
+    await request('A', await pull('A', { ci: 'passing', mergeable: 'clean', by: id }), 'Merge octo/widgets#1?', { from: id, to: mia, signal: `merge:${mia}`, type: 'approve', hoursAgo: 3 });
+    const seen = async (as: string) => { const [s] = (await board(as)).sessions; return [standing(s).lane, s!.ask!.words, s!.asks]; };
+    for (const as of ['mia', 'olu', 'ada']) expect(await seen(as), as).toEqual(['ready', 'Merge octo/widgets#1?', 1]);
+    await request('A', id, 'May I drop the old table?', { from: id, to: olu, hoursAgo: 1 });
+    for (const as of ['mia', 'olu', 'ada']) expect(await seen(as), as).toEqual(['person', 'May I drop the old table?', 2]);
+  });
+
+  it('says an agent is on a failed check when tm8 sends the check to it: its process runs, its work may be done', async () => {
+    const id = await session('A', { title: 'Done, and still open', status: 'idle', outcome: 'completed' });
+    const red = await pull('A', { ci: 'failing', by: id });
+    await world.raw((c) => c.query(`insert into public.pending_session_nudges(space_id, pr_entity_id, loop_kind, scope_key, head_sha, payload, status) values ($1, $2, 'ci_failure', 'tests', $3, '{"name":"tests"}', 'pending')`, [world.spaces.A, red, HEAD]));
+    const { pending } = await world.as('mia', 'A', (q) => q.rpc<{ pending: { owningSessionId: string }[] }>('public.claim_pending_nudges', [20, 48]));
+    expect(pending.map((p) => p.owningSessionId)).toEqual([id]);
+    expect(standing((await board()).sessions[0])).toMatchObject({ lane: 'running', word: 'Finished' });
+    expect((await page(red)).pullRequest.session).toMatchObject({ id, running: true, endedAt: null });
+    expect((await pulls()).open[0]!.session).toMatchObject({ running: true });
+  });
+
+  it('a pull request that tm8 never read is not open: it keeps no session here, and the card of its session still has it', async () => {
+    const [old, now] = [await ended('A', 24 * 40, { title: 'Old' }), await session('A', { title: 'Now' })];
+    await pull('A', { by: old, ...NEVER_READ });
+    const linked = await pull('A', { by: now, ...NEVER_READ });
+    const answer = await board();
+    expect(answer.sessions.map((s) => s.title)).toEqual(['Now']);
+    expect(answer.sessions[0]).toMatchObject({ pulls: 1, pullRequests: [{ id: linked, fetchedAt: null, problem: 'not_found' }] });
+    expect(standing(answer.sessions[0]).lane).toBe('running');
   });
 
   it('knows the form a session made, a request that stands on the session, and a request to merge', async () => {
@@ -252,26 +320,33 @@ describe('the agents board', () => {
     expect(by['Form']!.ask).toMatchObject({ entityId: form, entityKind: 'form', words: 'Form: Which colour?', person: null, toMerge: false });
     expect(by['Stood on']!.ask).toMatchObject({ entityId: stoodOn, entityKind: 'work_session' });
     expect(by['Merges']!.ask).toMatchObject({ entityId: ready, entityKind: 'pull_request', toMerge: true });
-    expect(standingOf(by['Merges']!).lane).toBe('ready');
+    expect(standing(by['Merges']).lane).toBe('ready');
   });
 
   it('finds the pull request of a session by who made it and by its branch, and counts the checks of its newest commit only', async () => {
-    const [made, branch] = [await session('A', { title: 'Made it' }), await session('A', { title: 'On the branch' })];
-    const mine = await pull('A', { ci: 'failing', mergeable: 'blocked', by: made });
+    const [maker, branch] = [await session('A', { title: 'Made it' }), await session('A', { title: 'On the branch' })];
+    const mine = await pull('A', { ci: 'failing', mergeable: 'blocked', by: maker });
     for (const [name, conclusion] of [['build', 'success'], ['lint', 'skipped'], ['test', 'failure'], ['stopped', 'cancelled'], ['e2e', null]] as const) await check('A', mine, name, conclusion);
     await check('A', mine, 'from before', 'failure', OLD_HEAD);
-    await world.raw(async (c) => {
-      const [lane, folder] = [await world.entity(c, 'A', 'worktree'), randomUUID()];
-      await c.query(`insert into public.projects(id, name, working_dir) values ($1, 'Shop', $2)`, [folder, `/tmp/${folder}`]);
-      await c.query(`insert into public.worktrees(entity_id, project_id, path, branch, base_ref, base_commit_oid, status, space_id) values ($1, $2, $3, 'the-branch', 'main', $4, 'active', $5)`,
-        [lane, folder, `/tmp/wt/${lane}`, 'a'.repeat(40), world.spaces.A]);
-      await world.edge(c, 'A', 'in_worktree', branch, lane);
-    });
-    const theirs = await pull('A', { branch: 'the-branch', polled: null });
+    await worksOn('A', branch, 'the-branch');
+    const theirs = await pull('A', { branch: 'the-branch' });
     const by = Object.fromEntries((await board()).sessions.map((s) => [s.title, s]));
     expect(by['Made it']).toMatchObject({ pulls: 1, pullRequests: [{ id: mine, repository: 'octo/widgets', state: 'open', headSha: HEAD, ciStatus: 'failing', mergeState: 'clean',
-      heldByGitHub: true, checks: { passed: 2, failed: 2, running: 1 }, openThreads: 0, followed: false, problem: null }] });
-    expect(by['On the branch']!.pullRequests).toMatchObject([{ id: theirs, headRef: 'the-branch', ciStatus: null, lastPolledAt: null, checks: { passed: 0, failed: 0, running: 0 } }]);
+      heldByGitHub: 'blocked', checks: { passed: 2, failed: 2, running: 1 }, openThreads: 0, followed: false, problem: null }] });
+    expect(by['On the branch']!.pullRequests).toMatchObject([{ id: theirs, headRef: 'the-branch', ciStatus: null, checks: { passed: 0, failed: 0, running: 0 } }]);
+  });
+
+  it('keeps with a session what was merged, also when only a branch or a commit leads to it', async () => {
+    const cutOff = { exitedAt: ago(20), endedKind: 'server_restart', status: 'failed' };
+    const [byBranch, byCommit] = [await session('A', { title: 'By its branch', ...cutOff }), await session('A', { title: 'By its commit', ...cutOff })];
+    await worksOn('A', byBranch, 'the-branch');
+    await made('A', byCommit, OLD_HEAD);
+    const all = [await pull('A', { branch: 'the-branch', ci: 'pending' }), await pull('A', { head: OLD_HEAD, ci: 'pending' })];
+    const lanes = async () => (await board()).sessions.map((s) => [s.title, s.pulls, standing(s).lane]).sort();
+    expect(await lanes()).toEqual([['By its branch', 1, 'review'], ['By its commit', 1, 'review']]);
+    for (const id of all) await settle('A', id, 'merged');
+    // Their work was cut off and is merged. It needs nobody.
+    expect(await lanes()).toEqual([['By its branch', 1, 'ended'], ['By its commit', 1, 'ended']]);
   });
 
   it('keeps what a finished session merged lately beside it, after what is still open', async () => {
@@ -296,6 +371,21 @@ describe('the agents board', () => {
     expect(answer.sessions.every((s) => s.endedAt === null || Date.now() - Date.parse(s.endedAt) < (BOARD_ENDED_MAX + 1) * 60_000)).toBe(true);
     const one = answer.sessions.find((s) => s.title === 'Busy')!;
     expect([one.pullRequests.length, one.pulls]).toEqual([BOARD_PULLS_MAX, BOARD_PULLS_MAX + 2]);
+    expect(answer.total).toBe(BOARD_ENDED_MAX + 1);
+  });
+
+  it('has two hundred sessions at most, the last to start, and says how many belong here', async () => {
+    await world.raw(async (c) => {
+      const many = `select md5('runs ' || g)::uuid as id, now() - make_interval(mins => g::integer) as at from generate_series(1, ${BOARD_SESSIONS_MAX + 5}) g`;
+      await c.query(`insert into public.entities(id, space_id, kind, position, created_by) select id, $1, 'work_session', 0, $2 from (${many}) m`, [world.spaces.A, world.members['miaA']]);
+      await c.query(`insert into public.work_sessions(entity_id, title, session_kind, status, started_at, credential_binding, workdir_mode)
+        select id, 'One of many', 'agent', 'running', at, 'legacy', 'scratch' from (${many}) m`);
+    });
+    const answer = await board();
+    expect([answer.sessions.length, answer.total]).toEqual([BOARD_SESSIONS_MAX, BOARD_SESSIONS_MAX + 5]);
+    const starts = answer.sessions.map((s) => Date.parse(s.startedAt));
+    expect(starts).toEqual([...starts].sort((a, b) => b - a));
+    expect(Date.now() - starts.at(-1)!).toBeLessThan((BOARD_SESSIONS_MAX + 1) * 60_000);
   });
 
   // As in real life: each commit and each worktree leads to a session, or Postgres never comes to look at them, and the
@@ -317,15 +407,16 @@ describe('the agents board', () => {
       let pages = 0;
       for (let turn = 0; turn < 2; turn += 1) {
         const [row] = await q.query<{ 'QUERY PLAN': [{ Plan: Record<string, number> }] }>(
-          'explain (analyze, buffers, format json) select public.read_agents_board($1, $2, 100, 10)', [world.spaces.A, ago(168)]);
+          'explain (analyze, buffers, format json) select public.read_agents_board($1, $2, 200, 100, 10)', [world.spaces.A, ago(168)]);
         const { Plan } = row!['QUERY PLAN'][0];
         pages = Plan['Shared Hit Blocks']! + Plan['Shared Read Blocks']!;
       }
       return pages;
     });
+    // `vacuum`: what the tests before this one deleted is still in the tables, and a table read in full would count it.
     const fill = async (n: number) => {
       await world.raw((c) => c.query(insert(`(${numbered(n)}) x`, world.spaces.A, one)));
-      await world.scratch.query(`analyze public.${table}, public.edges`);
+      await world.scratch.query(`vacuum (analyze) public.${table}, public.edges, public.pull_requests, public.work_sessions, public.entities`);
     };
     await fill(1);
     const before = await touched();
@@ -342,29 +433,54 @@ describe('the list of pull requests', () => {
     const [running, done] = [await session('A', { title: 'Runs' }), await ended('A', 5, { title: 'Done' })];
     const [first, second] = [await pull('A', { number: 11, by: done, updated: ago(50), ci: 'failing' }), await pull('A', { number: 12, by: running, updated: ago(3), state: 'draft' })];
     const [merged, closed, long] = [await pull('A', { number: 13, state: 'merged', updated: ago(30) }), await pull('A', { number: 14, state: 'closed', updated: ago(20) }), await pull('A', { number: 15, state: 'merged', updated: ago(24 * 15) })];
+    const never = await pull('A', { number: 16, ...NEVER_READ });
     const [t1, t2] = [await task('A', 'The change', 'in_review'), await task('A', 'Another')];
     await link('A', 'tracks', t1, first);
     await link('A', 'tracks', t2, first);
-    await world.raw((c) => c.query(
-      `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids) values ($1, 1, 'git.pr_state_changed', '{"state":"merged"}', $2, array[$3::uuid])`,
-      [world.spaces.A, ago(29), merged]));
     const answer = await pulls();
+    expect(answer.since).toBe(startOfDay(answer.readAt, 14));
     expect(answer.open.map((p) => p.id)).toEqual([second, first]);
+    expect(answer.unread.map((p) => p.id)).toEqual([never]);
     expect(answer.settled.map((p) => p.id)).toEqual([closed, merged]);
     expect(JSON.stringify(answer)).not.toContain(long);
-    expect([answer.openTotal, answer.settledTotal]).toEqual([2, 2]);
+    expect([answer.openTotal, answer.unreadTotal, answer.settledTotal]).toEqual([2, 1, 2]);
     expect(answer.open[1]).toMatchObject({
       session: { id: done, title: 'Done', teammate: { title: 'Helper' }, running: false }, task: { id: t1, title: 'The change', status: 'in_review' }, tasks: 2, followed: true, settledAt: null });
     expect(answer.open[0]).toMatchObject({ session: { id: running, running: true, endedAt: null }, task: null, tasks: 0, followed: false });
-    // The event log knows when the one was merged. Nobody wrote down when the other was closed.
-    expect(Date.parse(answer.settled[1]!.settledAt!)).toBeCloseTo(ago(29).getTime(), -4);
-    expect(answer.settled[0]!.settledAt).toBeNull();
+    expect(Date.parse(answer.settled[1]!.settledAt!)).toBeCloseTo(ago(30).getTime(), -4);
+  });
+
+  it('what closed lately is so by the event log: a new look at an old one does not bring it back', async () => {
+    const old = await pull('A', { state: 'merged', updated: ago(24 * 300) });
+    const again = await pull('A', { state: 'closed', updated: ago(24 * 20) });
+    // As when somebody lets tm8 read the whole Space again (081): each row is written, and nothing has changed.
+    await world.as('mia', 'A', (q) => q.rpc('public.apply_pull_request_facts', [old, 'Same title', 'merged', HEAD, null, 'a-branch', 'main', 'clean']));
+    expect(await pulls()).toMatchObject({ settled: [], settledTotal: 0 });
+    // Closed long ago, opened again, and merged now.
+    await logged('A', again, 'open', ago(2));
+    await settle('A', again, 'merged');
+    expect((await pulls()).settled.map((p) => p.id)).toEqual([again]);
   });
 
   it('says why tm8 could not read one, in words of its own and not in those of GitHub', async () => {
-    for (const [i, said] of ['not_found: 404', 'unauthorized: 403', 'unavailable: Bad Gateway', 'provider gitlab is not implemented'].entries()) await pull('A', { number: 21 + i, pollError: said });
-    expect(Object.fromEntries((await pulls()).open.map((p) => [p.number, p.problem]))).toEqual({ 21: 'not_found', 22: 'no_access', 23: 'no_answer', 24: 'no_answer' });
-    expect(JSON.stringify(await pulls())).not.toMatch(/Gateway|gitlab/);
+    const said: Record<string, WorkPullRequest['problem']> = {
+      'not_found: 404': 'not_found', 'unauthorized: 403': 'no_access', 'unavailable: Bad Gateway': 'no_answer',
+      // The pull request was read, and its checks were not.
+      'checks unauthorized: 403': 'no_checks', 'checks not_found: 404': 'no_checks', 'checks unavailable: timeout': 'no_answer',
+      // GitHub has no part in these.
+      'provider gitlab is not implemented': 'own_error', 'no repo recorded': 'own_error', 'apply failed: deadlock detected': 'own_error',
+    };
+    const words = Object.keys(said);
+    for (const [i, pollError] of words.entries()) await pull('A', { number: 21 + i, pollError });
+    const answer = await pulls();
+    expect(Object.fromEntries(answer.open.map((p) => [words[p.number - 21], p.problem]))).toEqual(said);
+    expect(JSON.stringify(answer)).not.toMatch(/Gateway|gitlab|deadlock/);
+  });
+
+  it('keeps GitHub’s own word where it holds a merge back', async () => {
+    const held = { clean: null, has_hooks: null, unknown: null, dirty: null, blocked: 'blocked', behind: 'behind', unstable: 'unstable' };
+    for (const mergeable of Object.keys(held)) await pull('A', { title: mergeable, ci: 'passing', mergeable });
+    expect(Object.fromEntries((await pulls()).open.map((p) => [p.title, p.heldByGitHub]))).toEqual(held);
   });
 });
 

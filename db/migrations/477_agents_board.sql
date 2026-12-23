@@ -35,6 +35,24 @@ create index commits_sha_idx on public.commits (sha);
 --    these checks who is asking, so none may be called from outside.
 -- -----------------------------------------------------------------------------
 
+/*
+ * What was merged or closed since `p_since`, and when, as the event log has it (082). The
+ * row itself does not say: each look at GitHub moves its `updated_at`. As in 469, the
+ * events of the period are read once, by their time.
+ */
+create function internal.work_settled(p_space_id uuid, p_since timestamptz) returns table (id uuid, at timestamptz)
+language plpgsql stable set search_path = public, internal, pg_temp rows 100 as $$
+begin
+  return query
+    select pr.entity_id, max(v.occurred_at)
+      from public.workspace_events v cross join lateral unnest(v.subject_ids) s(id)
+      join public.pull_requests pr on pr.entity_id = s.id and pr.space_id = p_space_id and pr.state = v.payload->>'state'
+     where v.occurred_at >= p_since and v.space_id = p_space_id and v.event_type = 'git.pr_state_changed' and pr.state in ('merged', 'closed')
+     group by pr.entity_id;
+end
+$$;
+revoke all on function internal.work_settled(uuid, timestamptz) from public;
+
 -- A pull request as every page shows it. A check counts as the verdict counts it (474).
 create function internal.work_pull_request(pr public.pull_requests) returns jsonb
 language sql stable set search_path = public, internal, pg_temp as $$
@@ -94,9 +112,10 @@ revoke all on function internal.work_tasks(uuid, uuid) from public;
 -- 2. The read.
 -- -----------------------------------------------------------------------------
 
--- `p_ended_max`: how many of the sessions that ended since `p_since` come one by one, the newest. `p_pulls_max`: how many
--- pull requests of one session. `jit = off`: compiling this query takes longer than running it.
-create function public.read_agents_board(p_space_id uuid, p_since timestamptz, p_ended_max integer, p_pulls_max integer) returns jsonb
+-- `p_max`: how many sessions come one by one, the last to start. `p_ended_max`: how many of those that ended since `p_since`
+-- are among them at most, the last to end. `p_pulls_max`: how many pull requests of one session. `jit = off`: compiling this
+-- query takes longer than running it.
+create function public.read_agents_board(p_space_id uuid, p_since timestamptz, p_max integer, p_ended_max integer, p_pulls_max integer) returns jsonb
 language plpgsql stable security definer set search_path = public, internal, pg_temp set jit = off as $$
 declare
   v_me uuid;
@@ -105,19 +124,21 @@ begin
   v_me := internal.current_member_id(p_space_id);
   return (
     with pulls as materialized (
-      select o.session_id, pr.entity_id as id, true as is_open, pr.created_at as at
+      select o.session_id, pr.entity_id as id, pr.state in ('open', 'draft') as is_open, pr.created_at as at
         from public.pull_requests pr
         join public.entities e on e.id = pr.entity_id and e.deleted_at is null and e.visibility = 'space'
         -- `offset 0`: otherwise the question is asked again for each place that names its answer.
         cross join lateral (select internal.pr_owning_session(pr.entity_id) as session_id offset 0) o
-       where pr.space_id = p_space_id and pr.state in ('open', 'draft') and o.session_id is not null
+       where pr.space_id = p_space_id and o.session_id is not null
+         and (pr.state in ('open', 'draft') and pr.fetched_at is not null or pr.entity_id in (select s.id from internal.work_settled(p_space_id, p_since) s))
       union all
-      -- What closed lately belongs to the session that made it known to tm8. Who would get its failures no longer matters.
+      -- Linked, and never read: tm8 does not know whether it is open, so it keeps no session on the board. Its branch and its
+      -- commit are not known either, and so it belongs to the session that linked it.
       select a.dst_id, pr.entity_id, false, pr.created_at
         from public.pull_requests pr
         join public.entities e on e.id = pr.entity_id and e.deleted_at is null and e.visibility = 'space'
         join public.edges a on a.src_id = pr.entity_id and a.type = 'authored_from'
-       where pr.space_id = p_space_id and pr.state in ('merged', 'closed') and pr.updated_at >= p_since
+       where pr.space_id = p_space_id and pr.state in ('open', 'draft') and pr.fetched_at is null
     ), asks as materialized (
       select a.* from internal.work_asks(p_space_id) a
     ), ended as materialized (
@@ -126,7 +147,7 @@ begin
         from public.entities e join public.work_sessions ws on ws.entity_id = e.id
        where e.space_id = p_space_id and e.kind = 'work_session' and e.activity_at >= p_since and e.deleted_at is null and e.visibility = 'space'
          and ws.session_kind = 'agent' and ws.status in ('exited', 'failed') and ws.exited_at >= p_since
-    ), chosen as materialized (
+    ), belong as materialized (
       select ws.entity_id as id
         from public.work_sessions ws join public.entities e on e.id = ws.entity_id
        where ws.status in ('spawning', 'running', 'idle') and ws.session_kind = 'agent'
@@ -135,31 +156,35 @@ begin
       select p.session_id from pulls p where p.is_open
       union
       (select n.id from ended n order by n.at desc, n.id limit p_ended_max)
+    ), shown as materialized (
+      select ws.entity_id as id, coalesce(ws.started_at, ws.created_at) as started_at
+        from belong b join public.work_sessions ws on ws.entity_id = b.id order by 2 desc, 1 limit p_max
     )
     select jsonb_build_object(
-      'ended', (select count(*) from ended),
+      'ended', (select count(*) from ended), 'total', (select count(*) from belong),
       'sessions', coalesce(jsonb_agg(jsonb_build_object(
         'id', ws.entity_id, 'title', nullif(btrim(ws.title), ''), 'model', ws.model, 'agentTool', ws.agent_tool,
         'teammate', case when tm.entity_id is not null then jsonb_build_object('id', tm.entity_id, 'title', nullif(btrim(tm.name), '')) end,
         'project', (select jsonb_build_object('id', d.entity_id, 'title', nullif(btrim(d.name), '')) from public.project_projection_details d
                      where d.entity_id = ws.project_entity_id and internal.entity_readable(d.entity_id)),
         'status', ws.status, 'statusSince', ws.status_changed_at, 'outcome', ws.outcome, 'endedKind', ws.ended_kind,
-        'startedAt', coalesce(ws.started_at, ws.created_at),
-        'endedAt', case when ws.status in ('exited', 'failed') then coalesce(ws.exited_at, ws.status_changed_at) end,
+        'startedAt', c.started_at,
+        'endedAt',case when ws.status in ('exited', 'failed') then coalesce(ws.exited_at, ws.status_changed_at) end,
         'task', t.task, 'tasks', t.tasks,
         'ask', a.ask, 'asks', a.asks,
-        'pullRequests', p.list, 'pulls', p.pulls) order by coalesce(ws.started_at, ws.created_at) desc, ws.entity_id), '[]'))
-      from chosen c
+        'pullRequests', p.list, 'pulls', p.pulls) order by c.started_at desc, c.id), '[]'))
+      from shown c
       join public.work_sessions ws on ws.entity_id = c.id
       cross join lateral (select internal.telemetry_teammate(ws.entity_id) as id offset 0) mate
       left join public.entities me on me.id = mate.id and me.space_id = p_space_id and me.deleted_at is null and me.visibility = 'space'
       left join public.team_members tm on tm.entity_id = me.id
       cross join lateral internal.work_tasks(p_space_id, ws.entity_id) t
       cross join lateral (
-        -- What is asked of the reader first, then the oldest.
+        -- A request to merge last: what is ready says that by itself, and the question behind it would not be seen. So whether
+        -- there is a question is the same for every reader, and which of them it is depends on who reads: theirs, or the oldest.
         select (array_agg(jsonb_build_object('id', x.id, 'entityId', x.entity_id, 'entityKind', x.entity_kind, 'words', x.words, 'at', x.at, 'toMerge', x.to_merge,
                  'person', case when m.entity_id is not null then jsonb_build_object('id', m.entity_id, 'title', nullif(btrim(m.display_name), '')) end)
-                 order by (x.person_id = v_me) is true desc, x.at, x.id))[1] as ask, count(*) as asks
+                 order by x.to_merge, (x.person_id = v_me) is true desc, x.at, x.id))[1] as ask, count(*) as asks
           from asks x left join public.members m on m.entity_id = x.person_id and m.space_id = p_space_id where x.session_id = ws.entity_id) a
       cross join lateral (
         select coalesce(jsonb_agg(internal.work_pull_request(pr) order by n.place) filter (where n.place <= p_pulls_max), '[]') as list, count(*) as pulls
@@ -167,7 +192,7 @@ begin
           join public.pull_requests pr on pr.entity_id = n.id) p);
 end
 $$;
-revoke all on function public.read_agents_board(uuid, timestamptz, integer, integer) from public;
-grant execute on function public.read_agents_board(uuid, timestamptz, integer, integer) to tm8_app;
+revoke all on function public.read_agents_board(uuid, timestamptz, integer, integer, integer) from public;
+grant execute on function public.read_agents_board(uuid, timestamptz, integer, integer, integer) to tm8_app;
 
 reset role;

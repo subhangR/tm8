@@ -5,8 +5,8 @@
  * back "lately" goes, and the shape: `Z` for times, and the contract's words for the ones GitHub and the watcher use.
  */
 import {
-  AgentsBoardSchema, BOARD_DAYS, BOARD_ENDED_MAX, BOARD_PULLS_MAX, PULL_REQUESTS_OPEN_MAX, PULL_REQUESTS_SETTLED_DAYS, PULL_REQUESTS_SETTLED_MAX,
-  PullRequestListSchema, PullRequestPageSchema,
+  AgentsBoardSchema, BOARD_DAYS, BOARD_ENDED_MAX, BOARD_PULLS_MAX, BOARD_SESSIONS_MAX, MERGE_HOLDS,
+  PULL_REQUESTS_OPEN_MAX, PULL_REQUESTS_SETTLED_DAYS, PULL_REQUESTS_SETTLED_MAX, PULL_REQUESTS_UNREAD_MAX, PullRequestListSchema, PullRequestPageSchema,
   type AgentsBoard, type BoardSession, type PullRequestList, type PullRequestPage, type PullRequestRow, type PullRequestSentBack, type WorkPullRequest,
 } from '@tm8/contract';
 
@@ -26,19 +26,20 @@ export function registerWorkBoardHandlers(registry: HandlerRegistry, deps: Facad
     'execution.board.get': async (ctx) => {
       const spaceId = requireUuidParam(ctx, 'spaceId');
       const { readAt, since } = lately(BOARD_DAYS);
-      const raw = await read<RawBoard>(ctx, 'read_agents_board', [spaceId, since, BOARD_ENDED_MAX, BOARD_PULLS_MAX]);
-      return AgentsBoardSchema.parse({ spaceId, readAt, since, ended: raw.ended, sessions: raw.sessions.map(sessionOf) } satisfies AgentsBoard);
+      const raw = await read<RawBoard>(ctx, 'read_agents_board', [spaceId, since, BOARD_SESSIONS_MAX, BOARD_ENDED_MAX, BOARD_PULLS_MAX]);
+      return AgentsBoardSchema.parse({ spaceId, readAt, since, ended: raw.ended, total: raw.total, sessions: raw.sessions.map(sessionOf) } satisfies AgentsBoard);
     },
     'tracking.pr.list': async (ctx) => {
       const spaceId = requireUuidParam(ctx, 'spaceId');
       const { readAt, since } = lately(PULL_REQUESTS_SETTLED_DAYS);
-      const raw = await read<RawList>(ctx, 'read_pull_requests', [spaceId, since, PULL_REQUESTS_OPEN_MAX, PULL_REQUESTS_SETTLED_MAX]);
+      const raw = await read<RawList>(ctx, 'read_pull_requests', [spaceId, since, PULL_REQUESTS_OPEN_MAX, PULL_REQUESTS_UNREAD_MAX, PULL_REQUESTS_SETTLED_MAX]);
       return PullRequestListSchema.parse({
-        spaceId, readAt, since, open: raw.open.map(rowOf), openTotal: raw.openTotal, settled: raw.settled.map(rowOf), settledTotal: raw.settledTotal,
+        spaceId, readAt, since, open: raw.open.map(rowOf), openTotal: raw.openTotal, unread: raw.unread.map(rowOf), unreadTotal: raw.unreadTotal,
+        settled: raw.settled.map(rowOf), settledTotal: raw.settledTotal,
       } satisfies PullRequestList);
     },
     'tracking.pr.get': async (ctx) => {
-      const { readAt } = lately(0);
+      const readAt = new Date().toISOString();
       const raw = await read<RawPage>(ctx, 'read_pull_request', [requireUuidParam(ctx, 'id')]);
       return PullRequestPageSchema.parse({
         readAt,
@@ -52,9 +53,10 @@ export function registerWorkBoardHandlers(registry: HandlerRegistry, deps: Facad
   });
 }
 
+/** From the start of a day, 00:00 UTC, as every period of Observe: the page says "since 16 Dec", and that is all of that day. */
 function lately(days: number): { readAt: string; since: string } {
   const now = Date.now();
-  return { readAt: new Date(now).toISOString(), since: new Date(now - days * DAY_MS).toISOString() };
+  return { readAt: new Date(now).toISOString(), since: new Date((Math.floor(now / DAY_MS) - days) * DAY_MS).toISOString() };
 }
 
 const iso = (at: string): string => new Date(at).toISOString();
@@ -65,19 +67,25 @@ const isoOrNull = (at: string | null): string | null => (at === null ? null : is
 type RawPull = Omit<WorkPullRequest, 'mergeState' | 'heldByGitHub' | 'problem'> & { mergeableState: string | null; pollError: string | null };
 type RawRow = RawPull & Pick<PullRequestRow, 'session' | 'task' | 'tasks' | 'settledAt'>;
 type RawSession = Omit<BoardSession, 'pullRequests'> & { pullRequests: RawPull[] };
-interface RawBoard { ended: number; sessions: RawSession[] }
-interface RawList { open: RawRow[]; openTotal: number; settled: RawRow[]; settledTotal: number }
+interface RawBoard { ended: number; total: number; sessions: RawSession[] }
+interface RawList { open: RawRow[]; openTotal: number; unread: RawRow[]; unreadTotal: number; settled: RawRow[]; settledTotal: number }
 interface RawSentBack { at: string; loop: string; status: string; reason: string | null; commit: string | null; name: string | null }
 type RawPage = Pick<PullRequestPage, 'commit' | 'checks' | 'threads' | 'tasks' | 'merge'> & { pullRequest: RawRow; sentBack: RawSentBack[] };
 
-/** What the watcher writes when GitHub gives it nothing is `reason: detail` (tracking/github.ts). The detail is for the log. */
-const PROBLEMS: Readonly<Record<string, WorkPullRequest['problem']>> = { not_found: 'not_found', unauthorized: 'no_access' };
+/**
+ * What the watcher writes when GitHub gives it nothing is `reason: detail` (tracking/github.ts), with `checks ` before it when
+ * that was about the checks. Everything else it writes is an error of its own. The detail is for the log.
+ */
+const PROBLEMS: Readonly<Record<string, WorkPullRequest['problem']>> = {
+  not_found: 'not_found', unauthorized: 'no_access', unavailable: 'no_answer',
+  'checks not_found': 'no_checks', 'checks unauthorized': 'no_checks', 'checks unavailable': 'no_answer',
+};
 
 function pullOf({ mergeableState, pollError, ...raw }: RawPull): WorkPullRequest {
   const { ciStatus = null, mergeState = null } = projectForgeFacts(raw.ciStatus, mergeableState, raw.headRef, raw.headSha);
   return {
-    ...raw, ciStatus, mergeState, heldByGitHub: mergeableState === 'blocked',
-    problem: pollError === null ? null : PROBLEMS[pollError.split(':', 1)[0]!] ?? 'no_answer',
+    ...raw, ciStatus, mergeState, heldByGitHub: MERGE_HOLDS.find((held) => held === mergeableState) ?? null,
+    problem: pollError === null ? null : PROBLEMS[pollError.split(':', 1)[0]!] ?? 'own_error',
     fetchedAt: isoOrNull(raw.fetchedAt), lastPolledAt: isoOrNull(raw.lastPolledAt), firstSeenAt: iso(raw.firstSeenAt),
   };
 }

@@ -24,7 +24,8 @@ language sql stable set search_path = public, internal, pg_temp as $$
            'session', case when ws.entity_id is not null then jsonb_build_object(
              'id', ws.entity_id, 'title', nullif(btrim(ws.title), ''),
              'teammate', case when tm.entity_id is not null then jsonb_build_object('id', tm.entity_id, 'title', nullif(btrim(tm.name), '')) end,
-             'running', ws.status in ('spawning', 'running', 'idle') and ws.outcome = 'open',
+             -- By its process, whatever became of its work: that is who gets the failures (103's claim_pending_nudges).
+             'running', ws.status in ('spawning', 'running', 'idle'),
              'endedAt', case when ws.status in ('exited', 'failed') then coalesce(ws.exited_at, ws.status_changed_at) end) end,
            'task', t.list->0, 'tasks', jsonb_array_length(t.list),
            -- As the event log has it (082): the pull request itself does not say. The log is asked by its subject alone. With
@@ -49,29 +50,32 @@ language sql stable set search_path = public, internal, pg_temp as $$
 $$;
 revoke all on function internal.work_pull_request_rows(uuid[]) from public;
 
-create function public.read_pull_requests(p_space_id uuid, p_since timestamptz, p_open_max integer, p_settled_max integer) returns jsonb
+create function public.read_pull_requests(p_space_id uuid, p_since timestamptz, p_open_max integer, p_unread_max integer, p_settled_max integer) returns jsonb
 language plpgsql stable security definer set search_path = public, internal, pg_temp set jit = off as $$
 begin
   perform internal.require_space_member(p_space_id);
   return (
     with mine as materialized (
-      -- tm8 stops reading a pull request once it is merged or closed, so its last change is that one.
-      select m.id, m.is_open, row_number() over (partition by m.is_open order by m.at desc, m.id) as place
-        from (select pr.entity_id as id, pr.state in ('open', 'draft') as is_open, case when pr.state in ('open', 'draft') then pr.created_at else pr.updated_at end as at
-                from public.pull_requests pr join public.entities e on e.id = pr.entity_id and e.deleted_at is null and e.visibility = 'space'
-               where pr.space_id = p_space_id and (pr.state in ('open', 'draft') or pr.updated_at >= p_since)) m
+      select m.id, m.part, row_number() over (partition by m.part order by m.at desc, m.id) as place
+        from (-- A pull request is linked as open. Until tm8 has read it, nobody knows whether it is.
+              select pr.entity_id as id, case when pr.fetched_at is null then 'unread' else 'open' end as part, pr.created_at as at
+                from public.pull_requests pr where pr.space_id = p_space_id and pr.state in ('open', 'draft')
+              union all
+              select s.id, 'settled', s.at from internal.work_settled(p_space_id, p_since) s) m
+        join public.entities e on e.id = m.id and e.deleted_at is null and e.visibility = 'space'
     ), shown as materialized (
       select r.id, r.item from internal.work_pull_request_rows(array(
-        select m.id from mine m where m.place <= case when m.is_open then p_open_max else p_settled_max end)) r
+        select m.id from mine m where m.place <= case m.part when 'open' then p_open_max when 'unread' then p_unread_max else p_settled_max end)) r
     )
     select jsonb_build_object(
-      'open', coalesce(jsonb_agg(s.item order by m.place) filter (where m.is_open and s.id is not null), '[]'), 'openTotal', count(*) filter (where m.is_open),
-      'settled', coalesce(jsonb_agg(s.item order by m.place) filter (where not m.is_open and s.id is not null), '[]'), 'settledTotal', count(*) filter (where not m.is_open))
+      'open', coalesce(jsonb_agg(s.item order by m.place) filter (where m.part = 'open' and s.id is not null), '[]'), 'openTotal', count(*) filter (where m.part = 'open'),
+      'unread', coalesce(jsonb_agg(s.item order by m.place) filter (where m.part = 'unread' and s.id is not null), '[]'), 'unreadTotal', count(*) filter (where m.part = 'unread'),
+      'settled', coalesce(jsonb_agg(s.item order by m.place) filter (where m.part = 'settled' and s.id is not null), '[]'), 'settledTotal', count(*) filter (where m.part = 'settled'))
       from mine m left join shown s on s.id = m.id);
 end
 $$;
-revoke all on function public.read_pull_requests(uuid, timestamptz, integer, integer) from public;
-grant execute on function public.read_pull_requests(uuid, timestamptz, integer, integer) to tm8_app;
+revoke all on function public.read_pull_requests(uuid, timestamptz, integer, integer, integer) from public;
+grant execute on function public.read_pull_requests(uuid, timestamptz, integer, integer, integer) to tm8_app;
 
 create function public.read_pull_request(p_pull_request_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
