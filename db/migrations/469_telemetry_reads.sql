@@ -195,10 +195,12 @@ language sql stable set search_path = public, internal, pg_temp as $$
     'id', s.id, 'spaceId', s.space_id, 'work', jsonb_build_object('kind', s.work_kind, 'id', s.work_id, 'name', s.provider),
     'teammateId', internal.telemetry_teammate(s.id), 'model', s.model, 'startedAt', s.started_at, 'endedAt', s.ended_at,
     'result', s.result, 'endedKind', s.ended_kind, 'read', ws.usage is not null,
-    'contextTokens', (ws.usage #>> '{transcript,lastTurnContextTokens}')::bigint,
-    'contextWindow', (ws.usage #>> '{transcript,contextWindow}')::bigint,
-    'costUsd', (ws.usage #>> '{harness,costUsd}')::numeric)
-    from public.work_sessions ws where ws.entity_id = s.id
+    'contextTokens', internal.telemetry_count(u.said->'lastTurnContextTokens'), 'contextWindow', internal.telemetry_count(u.said->'contextWindow'),
+    'costUsd', internal.telemetry_number(u.cost))
+    from public.work_sessions ws
+   -- Taken out once: every step into a stored document unpacks the whole of it.
+   cross join lateral (select ws.usage->'transcript' as said, ws.usage #> '{harness,costUsd}' as cost offset 0) u
+   where ws.entity_id = s.id
 $$;
 revoke all on function internal.telemetry_session_json(internal.telemetry_session) from public;
 
@@ -367,7 +369,7 @@ revoke all on function internal.telemetry_launch(uuid[]) from public;
 create function internal.telemetry_dearest_chat(p_space_id uuid, p_from timestamptz, p_to timestamptz)
 returns table (chat_id uuid, answers bigint, cost numeric)
 language sql stable set search_path = public, internal, pg_temp as $$
-  select t.chat_id, count(*) filter (where t.state = 'completed'), sum(t.total_cost_usd)
+  select t.chat_id, count(*) filter (where t.state = 'completed'), sum(internal.telemetry_number(t.total_cost_usd))
     from public.chat_turns t join public.entities e on e.id = t.chat_id
    where t.completed_at >= p_from and t.completed_at < p_to and e.deleted_at is null and (p_space_id is null or e.space_id = p_space_id)
    group by t.chat_id having count(*) filter (where t.state = 'completed') > 0
@@ -527,9 +529,10 @@ begin
   return jsonb_build_object(
     'session', (select internal.telemetry_session_json(row(s.*)::internal.telemetry_session)
                   from internal.telemetry_sessions(v_space, v_at, v_at + interval '1 microsecond') s where s.id = p_session_id),
-    'tools', case when ws.usage is not null then coalesce((
-      select jsonb_agg(jsonb_build_object('name', t->>'name', 'calls', (t->>'count')::integer) order by (t->>'count')::integer desc, t->>'name')
-        from jsonb_array_elements(ws.usage #> '{transcript,tools}') t), '[]') end,
+    'tools', case when jsonb_typeof(ws.usage #> '{transcript,tools}') = 'array' then (
+      select coalesce(jsonb_agg(jsonb_build_object('name', x.name, 'calls', x.calls) order by x.calls desc, x.name), '[]')
+        from (select t->>'name' as name, internal.telemetry_count(t->'count') as calls from jsonb_array_elements(ws.usage #> '{transcript,tools}') t) x
+       where x.name is not null and x.calls is not null) end,
     'launch', (select jsonb_agg(jsonb_build_object('setting', l.setting, 'asked', l.asked, 'started', l.started, 'same', l.same) order by l.n)
                  from internal.telemetry_launch(array[p_session_id]) l),
     'steps', (
@@ -631,7 +634,7 @@ begin
                             from (select u.counting, internal.telemetry_tokens(sum(u.input_tokens), sum(u.cache_read_tokens), sum(u.cache_write_tokens), sum(u.output_tokens)) as tokens,
                                          sum(u.total) as total
                                     from u where u.source_id = c.chat_id group by u.counting) g order by g.total desc nulls last limit 1),
-                 'answers', (select jsonb_agg(jsonb_build_object('turnId', t.turn_id, 'at', t.completed_at, 'failed', t.state = 'error', 'costUsd', t.total_cost_usd)
+                 'answers', (select jsonb_agg(jsonb_build_object('turnId', t.turn_id, 'at', t.completed_at, 'failed', t.state = 'error', 'costUsd', internal.telemetry_number(t.total_cost_usd))
                                       order by t.completed_at, t.turn_ordinal)
                                from public.chat_turns t where t.chat_id = c.chat_id and t.completed_at >= p_from and t.completed_at < p_to))
           from internal.telemetry_dearest_chat(p_space_id, p_from, p_to) c),
@@ -733,7 +736,9 @@ begin
           from (select c.deny_reason, count(*) as n from calls c where c.outcome = 'denied' and c.day >= v_since group by c.deny_reason) g), '[]'),
       'approvals', coalesce((
         select jsonb_agg(jsonb_build_object('id', a.id, 'at', a.created_at, 'entityId', a.entity_id, 'askedBy', a.requested_by,
-                 'answer', case when a.status in ('open', 'acknowledged') then 'waiting' when a.status = 'resolved' then 'resolved' else 'dismissed' end,
+                 -- `cleared`: tm8 closed it (266). Whatever else comes one day is not known, and no answer is made up for it.
+                 'answer', case a.status when 'open' then 'waiting' when 'acknowledged' then 'waiting' when 'resolved' then 'resolved'
+                                         when 'dismissed' then 'dismissed' when 'cleared' then 'done' else 'unknown' end,
                  'ask', case when internal.entity_readable(a.entity_id) then a.reason end,
                  'answeredAt', case when a.status not in ('open', 'acknowledged') then a.resolved_at end) order by a.created_at desc, a.id)
           from (select q.* from public.attention_requests q join public.entities e on e.id = q.entity_id
@@ -830,7 +835,7 @@ begin
     'jobs', coalesce((
       select jsonb_agg(jsonb_build_object('since', r.started_at, 'jobs', r.jobs) order by r.started_at)
         from public.telemetry_starts r
-       where r.node_id = p_node_id and (r.started_at >= p_from or r.started_at = (
+       where r.node_id = p_node_id and (r.started_at >= p_from and r.started_at < p_to or r.started_at = (
          select max(l.started_at) from public.telemetry_starts l where l.node_id = p_node_id))), '[]'));
 end
 $$;

@@ -62,15 +62,25 @@ create index work_sessions_usage_recorded_idx on public.work_sessions(usage_reco
 create index chat_turns_completed_idx on public.chat_turns(completed_at) where completed_at is not null;
 
 -- -----------------------------------------------------------------------------
--- Reading a document.
+-- Reading what a tool left behind. EVERY NUMBER, HERE AND IN 469, COMES THROUGH
+-- THESE THREE. A document can say anything, and one that says something odd must
+-- not break a sum, and never a read for a whole Space. These set no path, so that
+-- Postgres folds them into the query.
 -- -----------------------------------------------------------------------------
 
--- A number of tokens, or null: a part that was not reported, and anything that is no such number.
+-- A number from 0 to 1e15, or null. `NaN` passes a check for `>= 0`, and no sum survives it.
+create function internal.telemetry_number(p_value numeric) returns numeric
+language sql immutable as $$ select case when p_value between 0 and 1e15 then p_value end $$;
+revoke all on function internal.telemetry_number(numeric) from public;
+
+-- The same out of a document, where it can be missing, a text, a list or anything else.
+create function internal.telemetry_number(p_value jsonb) returns numeric
+language sql immutable as $$ select case when jsonb_typeof(p_value) = 'number' then internal.telemetry_number(p_value::numeric) end $$;
+revoke all on function internal.telemetry_number(jsonb) from public;
+
+-- A number of tokens or of calls: a fraction is rounded down.
 create function internal.telemetry_count(p_value jsonb) returns bigint
-language sql immutable set search_path = public, internal, pg_temp as $$
-  select case when jsonb_typeof(p_value) = 'number' then
-    case when p_value::numeric between 0 and 1e15 then p_value::numeric::bigint end end
-$$;
+language sql immutable as $$ select floor(internal.telemetry_number(p_value))::bigint $$;
 revoke all on function internal.telemetry_count(jsonb) from public;
 
 -- What is left of a number without a part of it. Not `greatest` alone: over a null it would answer 0.
@@ -136,7 +146,7 @@ declare
 begin
   with read_again as (
     select ws.entity_id as id, e.space_id, ws.usage_recorded_at, (ws.usage_recorded_at at time zone 'UTC')::date as day,
-           case when jsonb_typeof(ws.usage #> '{harness,costUsd}') = 'number' then (ws.usage #>> '{harness,costUsd}')::numeric end as cost,
+           internal.telemetry_number(ws.usage #> '{harness,costUsd}') as cost,
            u.*, row_number() over (partition by ws.entity_id order by internal.telemetry_total(u.input, u.cache_read, u.cache_write, u.output) desc, u.model) = 1 as is_main
       from public.work_sessions ws join public.entities e on e.id = ws.entity_id
      cross join lateral internal.telemetry_session_use(ws.usage, ws.usage_source, ws.model) u
@@ -185,7 +195,7 @@ begin
            coalesce(t.provider, t.pricing_provider) is distinct from 'anthropic' as reads_inside,
            internal.telemetry_count(t.usage->'input_tokens') as input, internal.telemetry_count(t.usage->'cache_read_input_tokens') as cache_read,
            internal.telemetry_count(t.usage->'cache_creation_input_tokens') as cache_write, internal.telemetry_count(t.usage->'output_tokens') as output,
-           t.total_cost_usd, t.completed_at
+           internal.telemetry_number(t.total_cost_usd) as cost, t.completed_at
       from answered a join public.chat_turns t on t.chat_id = a.chat_id and t.usage is not null
        and t.completed_at >= a.day::timestamp at time zone 'UTC' and t.completed_at < (a.day + 1)::timestamp at time zone 'UTC'
   )
@@ -194,7 +204,7 @@ begin
      input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd, recorded_at)
   select c.space_id, t.day, 'chat', t.chat_id, t.model, case when bool_or(t.reads_inside) then 'codex' else 'claude' end, c.teammate_id,
          sum(case when t.reads_inside then internal.telemetry_without(t.input, coalesce(t.cache_read, 0) + coalesce(t.cache_write, 0)) else t.input end),
-         sum(t.cache_read), sum(t.cache_write), sum(t.output), sum(t.total_cost_usd), max(t.completed_at)
+         sum(t.cache_read), sum(t.cache_write), sum(t.output), sum(t.cost), max(t.completed_at)
     from turns t join public.chats c on c.entity_id = t.chat_id
    group by c.space_id, t.day, t.chat_id, t.model, c.teammate_id
   on conflict (source_id, day, model) do update

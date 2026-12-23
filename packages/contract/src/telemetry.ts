@@ -246,7 +246,10 @@ export const TelemetryOverviewSchema = z.object({
     /** Every UTC day of the period, by the day a session started. */
     byDay: z.array(z.object({ day: Day, results: TelemetryResultCountsSchema }).strict()),
   }).strict(),
-  /** Oldest first. A restart that ended no session is in the list for server admins only. */
+  /**
+   * Oldest first. A restart that ended none of the sessions this reader may see is in the list with 0. The first start on
+   * record is no restart, and is in it only when it ended some.
+   */
   restarts: z.array(TelemetryRestartSchema),
   /** Tasks marked working at this moment, and how many of them a live session is working on. */
   tasks: z.object({ working: Count, withLiveAgent: Count }).strict(),
@@ -320,7 +323,7 @@ export type TelemetryStep = z.infer<typeof TelemetryStepSchema>;
 
 export const TelemetrySessionDetailSchema = z.object({
   session: TelemetrySessionSchema,
-  /** Most used first. Null: this session's use was never read, because it is live or its transcript was gone. */
+  /** Most used first. Null: not known, because it is live or its transcript was gone or could not be read. */
   tools: z.array(z.object({ name: z.string(), calls: Count }).strict()).nullable(),
   /**
    * What its loop asked for, as the loop stood then. Null: no loop started it, so what was asked for is not kept apart
@@ -516,7 +519,11 @@ export const TelemetrySecuritySchema = z.object({
     ask: z.string().nullable(),
     entity: TelemetryRefSchema,
     askedBy: TelemetryRefSchema.nullable(),
-    answer: z.enum(['waiting', 'resolved', 'dismissed']),
+    /**
+     * `resolved` and `dismissed`: somebody said so. `done`: tm8 closed it, because it was approved, merged or no longer
+     * needed. `unknown`: it has a status this read does not know.
+     */
+    answer: z.enum(['waiting', 'resolved', 'dismissed', 'done', 'unknown']),
     answeredAt: IsoTimestamp.nullable(),
   }).strict()),
 }).strict();
