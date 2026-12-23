@@ -470,7 +470,6 @@ language plpgsql stable security definer set search_path = public, internal, pg_
 declare
   space uuid := (select e.space_id from public.entities e where e.id = p_craft_id and e.kind = 'craft' and internal.entity_readable(e.id));
   plan public.entities;
-  version integer;
   content jsonb;
 begin
   if space is null then
@@ -478,17 +477,16 @@ begin
   end if;
   select page.* into plan from public.edges c join public.entities page on page.id = c.dst_id and page.deleted_at is null
    where c.src_id = p_craft_id and c.type = 'contains' and c.props ->> 'pageRole' = 'plan';
-  version := plan.version;
   content := internal.entity_content(plan.id);
   if exists (select 1 from internal.craft_approval_states(p_craft_id) s where s.approval = 3 and s.state = 'approved') then
-    version := (internal.answered_plan(internal.craft_last_answer(p_craft_id, 3)) ->> 'version')::integer;
+    plan.version := (internal.answered_plan(internal.craft_last_answer(p_craft_id, 3)) ->> 'version')::integer;
     select v.snapshot -> 'content' into content from public.entity_versions v
-     where v.entity_id = plan.id and v.version <= read_run_start.version order by v.version desc limit 1;
+     where v.entity_id = plan.id and v.version <= plan.version order by v.version desc limit 1;
   end if;
   return jsonb_build_object(
     'spaceId', space, 'craftId', p_craft_id, 'title', (select title from public.crafts where entity_id = p_craft_id),
     'product', (select internal.craft_product(craft_id) from public.product_crafts where craft_id = p_craft_id),
-    'plan', case when plan.id is not null then jsonb_build_object('entityId', plan.id, 'version', version, 'kind', plan.kind,
+    'plan', case when plan.id is not null then jsonb_build_object('entityId', plan.id, 'version', plan.version, 'kind', plan.kind,
       'graphType', content ->> 'graph_type', 'nodes', coalesce(content -> 'nodes', '[]'), 'edges', coalesce(content -> 'edges', '[]')) end,
     'openRun', (select jsonb_build_object('id', r.story_id, 'name', 'Run ' || r.number) from public.runs r
                  where r.craft_id = p_craft_id and (internal.run_state(r)).state in ('running', 'paused')),
@@ -616,7 +614,7 @@ grant execute on function public.read_run(uuid, text) to tm8_app;
 create function public.list_runs(p_craft_id uuid) returns jsonb
 language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
 begin
-  if not internal.entity_readable(p_craft_id) then
+  if not exists (select 1 from public.crafts c where c.entity_id = p_craft_id and internal.entity_readable(c.entity_id)) then
     raise exception 'no such craft' using errcode = 'P0002';
   end if;
   return (

@@ -167,7 +167,7 @@ describe('482: the tasks', () => {
     const [api, web, docs, old] = [world.task('api'), world.task('web', { needs: ['api'] }), world.task('docs', { needs: ['web'] }), world.task('old')];
     const { run, ...before } = await world.start(await world.product('Newer plan', [api, web, docs, old]));
     const was = { run, ...before };
-    await query(`insert into public.run_tries(run_task_id,run_id,n,node_id,hours,why) values($1,$2,1,$3,3,'It was its turn')`, [taskOf(was, 'web').id, run.id, NODE]);
+    await world.tried(run.id, taskOf(was, 'web').id);
     await world.work(taskOf(was, 'old').taskId, 'done');
 
     await replan(run.id, [{ ...api, title: 'Another api' }, { ...web, chain: 4 }, { ...docs, needs: ['api'] }]);
@@ -204,10 +204,8 @@ describe('482: reading', () => {
     const [api, mine] = [taskOf(started, 'api'), taskOf(started, 'mine')];
     const session = await world.spawn(api.taskId);
     await world.session(session, 'running');
-    const [{ id: tryId }] = (await query(
-      `insert into public.run_tries(run_task_id,run_id,n,node_id,person_id,hours,session_id,why) values($1,$2,1,$3,$4,3,$5,'It was its turn') returning id`,
-      [api.id, started.run.id, NODE, world.space.ownerId, session])) as [{ id: string }];
-    await query(`insert into public.run_log(run_id,what,key,why,run_task_id,n,session_id,acted) values($1,'tell','tell:'||$2::text||':1:time:x','15 minutes left',$2,1,$3,true)`, [started.run.id, api.id, session]);
+    const tryId = await world.tried(started.run.id, api.id, session);
+    await world.noted(started.run.id, 'tell', `tell:${api.id}:1:time:x`, { task: api.id, n: 1, session });
     const pr = (await query(
       `with e as (insert into public.entities(space_id,kind,position,created_by) values($1,'pull_request',0,$2) returning id)
        insert into public.pull_requests(entity_id,space_id,url,repo,number,state,head_ref,head_sha) select id,$1,'https://github.com/example/shop/pull/7','example/shop',7,'draft','tm8/api','abc1234' from e returning entity_id id`,
@@ -340,9 +338,8 @@ describe('482: reading', () => {
     const elsewhere = async (node: string | null = null) => ((await world.space.as(world.space.owner, (q) => q('select public.read_run($1,$2) r', [two.run.id, node])))[0]!.r as RunFacts).elsewhere;
     const before = [await elsewhere(), await elsewhere('node-a')];
     const [mine, stopped] = [await world.spawn(one.tasks[0]!.taskId), await world.spawn(one.tasks[1]!.taskId)];
-    for (const [at, session, node] of [[0, mine, 'node-a'], [1, stopped, 'node-b']] as const) {
-      await query(`insert into public.run_tries(run_task_id,run_id,n,node_id,hours,session_id,why) values($1,$2,1,$3,3,$4,'It was its turn')`, [one.tasks[at]!.id, one.run.id, node, session]);
-    }
+    await world.tried(one.run.id, one.tasks[0]!.id, mine, { node: 'node-a' });
+    await world.tried(one.run.id, one.tasks[1]!.id, stopped, { node: 'node-b' });
     expect([await elsewhere(), await elsewhere('node-a')]).toEqual([before[0]! + 2, before[1]! + 1]);
     // In a run that was stopped, one whose session has ended waits without a place.
     await world.session(stopped, 'failed', { kind: 'stopped_by_operator' });
@@ -494,8 +491,7 @@ describe('482: a start, and everybody else who writes in the space at that momen
 describe('the last of it', () => {
   it('goes with its space: scripts/purge-spaces.sql', async () => {
     const { run, tasks } = await world.start(await world.product('Purged', world.part('api')));
-    await query(`insert into public.run_tries(run_task_id,run_id,n,node_id,person_id,hours,session_id,why) values($1,$2,1,$3,$4,3,$5,'It was its turn')`,
-      [tasks[0]!.id, run.id, NODE, world.space.ownerId, await world.spawn(tasks[0]!.taskId)]);
+    await world.tried(run.id, tasks[0]!.id, await world.spawn(tasks[0]!.taskId));
     const purge = spawnSync(psqlPath(), ['--no-psqlrc', '-q', '-v', `space_a=${world.space.spaceId}`, '-v', `space_b=${world.space.spaceId}`, '-v', 'identity=craft-owner',
       world.db.url, '-f', join(REPO_ROOT, 'scripts/purge-spaces.sql'), '-c', 'commit'], { encoding: 'utf8' });
     expect([purge.status, purge.stderr.split('\n').filter((line) => line.includes('ERROR'))]).toEqual([0, []]);

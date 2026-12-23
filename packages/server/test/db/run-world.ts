@@ -95,6 +95,19 @@ export class RunWorld {
     return this.space.as(by, async (q) => (await q('select public.read_run($1) r', [run]))[0]!.r as RunFacts);
   }
 
+  /** A try on a task of a run, written straight into the table. */
+  async tried(run: string, runTask: string, session: string | null = null, over: { n?: number; node?: string } = {}): Promise<string> {
+    return (await this.db.query<{ id: string }>(
+      `insert into public.run_tries(run_task_id,run_id,n,node_id,person_id,hours,session_id,why) values($1,$2,$3,$4,$5,3,$6,'It was its turn') returning id`,
+      [runTask, run, over.n ?? 1, over.node ?? NODE, this.space.ownerId, session]))[0]!.id;
+  }
+
+  /** A line in the log of a run, as the job writes it. */
+  async noted(run: string, what: string, key: string, over: { task?: string; n?: number; session?: string; acted?: boolean } = {}): Promise<void> {
+    await this.db.query('insert into public.run_log(run_id,what,key,why,run_task_id,n,session_id,acted) values($1,$2,$3,$4,$5,$6,$7,$8)',
+      [run, what, key, 'Its reason', over.task ?? null, over.n ?? null, over.session ?? null, over.acted ?? true]);
+  }
+
   /** Something the server's own job does: no person, and its claim. */
   job<T>(work: (q: Sql) => Promise<T>, claim = 'runs.controller'): Promise<T> {
     return this.db.transaction(async (client) => {
@@ -104,11 +117,14 @@ export class RunWorld {
     });
   }
 
-  /** A session that somebody starts on a task by hand, through the door every start takes. */
+  /** A session that somebody starts on a task by hand, through the doors every start takes. */
   async spawn(taskId: string, teammate: string = this.team.builder, over: { by?: Caller; parent?: string; project?: string } = {}): Promise<string> {
-    return this.space.as(over.by ?? this.space.owner, async (q) => ((await q(
+    const by = over.by ?? this.space.owner;
+    const id = await this.space.as(by, async (q) => ((await q(
       `select public.execution_spawn($1,$2,array[$3]::uuid[],$4,$5,null,null,'worker','claude-opus-5-6','claude-code','By hand',$6,false,500,null,$7,$8) r`,
       [this.space.spaceId, teammate, taskId, over.project ?? null, over.project ? 'project' : 'scratch', NODE, cmid('spawn'), over.parent ?? null]))[0]!.r as { entity: { id: string } }).entity.id);
+    await this.space.as(by, (q) => q('select public.record_session_credential_binding($1,$2)', [id, JSON.stringify({ effectiveCredentialSources: { anthropic: 'node' } })]));
+    return id;
   }
 
   /** What its server writes down about a session: that it runs, waits, or has ended and how. */

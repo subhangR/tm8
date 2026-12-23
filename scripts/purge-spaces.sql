@@ -19,9 +19,11 @@ begin;
 set local statement_timeout = '300s';
 select set_config('tm8.identity_id', :'identity', true);
 
--- (2) retire the stale `running` work session
+-- (2) retire the stale `running` work sessions, each under a mutation id of its
+-- own: two ids made in the same minute begin alike, and the second session was
+-- taken for a repeat of the first and stayed live
 select public.work_session_transition(id::uuid, 'exited', 0, null, null,
-                                      'space-purge-' || left(id::text, 8))
+                                      'space-purge-' || id::text)
   from (select ws.entity_id as id
           from public.work_sessions ws
           join public.entities e on e.id = ws.entity_id
