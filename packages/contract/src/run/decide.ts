@@ -235,7 +235,7 @@ function standing(parts: readonly Part[], now: Date) {
     const build = buildOf(p);
     const judged = finishedTry(p);
     const head = build ? pullOf(build)?.head ?? null : null;
-    return p.task.status === 'done' && judged !== null && judged.id !== null && head !== null && !sameCommit(judged.commit, head);
+    return p.task.status === 'done' && judged !== null && judged === p.last && judged.id !== null && head !== null && !sameCommit(judged.commit, head);
   };
   const notDone = (p: Part): string | null => {
     const { task, name } = p;

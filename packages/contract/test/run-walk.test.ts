@@ -122,9 +122,11 @@ class World {
   }
 
   private readonly pullOf = (t: RunTaskFacts): RunPullFacts | undefined => [...t.pulls].reverse().sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open'))[0];
-  /** Every agent that judged it judged this commit. What people judged themselves has none. */
-  private readonly judged = (key: string, commit: string | null): boolean =>
-    this.part(key).every((t) => t.status === 'done' && (t.plan.of !== key || (this.lastDone(t.id)?.commit ?? commit) === commit));
+  /** Every agent that had the last word on it judged this commit. What people judged themselves counts for any. */
+  private readonly judged = (key: string, commit: string | null): boolean => this.part(key).every((t) => {
+    const last = this.triesOn(t.id).at(-1);
+    return t.status === 'done' && (t.plan.of !== key || last === undefined || last !== this.lastDone(t.id) || last.commit === commit);
+  });
   private mayBeMerged(id: string, commit: string | null): void {
     const { plan: { key }, others } = this.task(id);
     expect([this.judged(key, commit), others, this.pullOf(this.task(id))!.head]).toEqual([true, 0, commit]);

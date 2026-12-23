@@ -362,6 +362,9 @@ describe('decideRun: which task starts', () => {
     it('goes by the word of a person who judged it, and of whoever did it in a run that only watches', () => {
       expect(asked(decide(f('new', [])))).toEqual(['merge']);
       expect(asked(decide(f('new', judges(null).map((t) => ({ ...t, id: null })))))).toEqual(['merge']);
+      // The agent that was to judge once more was lost. A person did it then.
+      const lost = ['a-review', 'a-test'].map((id) => over(id, 'lost', 55, { n: 2, commit: 'new' }));
+      expect(asked(decide(f('new', [...judges('old'), ...lost])))).toEqual(['merge']);
     });
   });
 
