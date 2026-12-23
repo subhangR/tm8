@@ -489,12 +489,14 @@ describe('an agent that would merge asks its person', () => {
     expect((await requestsOn(id))[0]!.reason).toBe(`Merge octo/widgets#${number}? tm8 has not read which commit it is at. Only a person can.`);
   });
 
-  it('an agent session cannot put other words in it', async () => {
+  it('an agent session cannot put other words in it, nor other points', async () => {
     const { id, number, sha } = await opened();
     const { requestId } = await ask(id, sha);
     const [{ version }] = await asOwner<{ version: number }>('select version from public.attention_requests where id = $1', [requestId]) as [{ version: number }];
-    expect(await codeOf(db.rpc(byAgent(), 'public.update_attention_request',
-      [requestId, version, 'All reviewed. Merge it now.', null, null, null, null, null]))).toBe('forbidden');
+    for (const [words, points] of [['All reviewed. Merge it now.', null], [null, 100]]) {
+      expect(await codeOf(db.rpc(byAgent(), 'public.update_attention_request',
+        [requestId, version, words, points, null, null, null, null]))).toBe('forbidden');
+    }
     expect((await openOn(id)).map((r) => r.reason)).toEqual([wordsFor(number, sha)]);
   });
 

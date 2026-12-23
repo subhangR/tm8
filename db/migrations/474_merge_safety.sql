@@ -27,10 +27,12 @@
 --
 -- 3. The attention functions learn about that request. It is the one signal a
 --    person answers, so however it is put away the session that asked hears of
---    it: the note, or without one that this was not a yes. Nobody but tm8 words
---    it. And 266's "system rows are deduped by signal_key only, never by
---    reason" becomes true of 264's index: two people asked from one chat are
---    asked the same thing.
+--    it: the note, or without one that this was not a yes. And 266's "system
+--    rows are deduped by signal_key only, never by reason" becomes true of
+--    264's index: two people asked from one chat are asked the same thing.
+--    Of every request tm8 raised itself (signal_key), a loop's approval as much
+--    as this one: it reads and ranks as tm8 raised it, where any session could
+--    reword it before its person read it. A person may still change the points.
 --    Of every request: an answer is in the words of whoever gave it. Any session
 --    could put others in their place in the seconds before it is sent.
 -- =============================================================================
@@ -180,14 +182,19 @@ grant execute on function public.record_pull_request_merge(uuid, text, text) to 
 -- -----------------------------------------------------------------------------
 -- 3. What the functions of 103 and 265 learn, each in the line it is about. create or replace keeps owner and grants.
 -- -----------------------------------------------------------------------------
--- Whether the caller is who settled a request. A person is that only signed in: a caller through a space link, and a
--- tool run (a `cli` session bound to a work session), act as the member without being them.
+-- A person, signed in. A caller through a space link, and a tool run (a `cli` session bound to a work session), act as
+-- the member without being them.
+create function internal.caller_is_person() returns boolean
+language sql stable set search_path = public, internal, pg_temp as $$
+  select coalesce(internal.claim_text('tm8.auth_kind'), '') in ('browser', 'cli')
+     and internal.claim_text('tm8.work_session_id') is null
+$$;
+revoke all on function internal.caller_is_person() from public;
+
 create function internal.settled_by_caller(ar public.attention_requests, p_actor uuid) returns boolean
 language sql stable set search_path = public, internal, pg_temp as $$
   select coalesce(ar.resolved_by = p_actor, false)
-     and (exists (select 1 from public.team_members t where t.entity_id = p_actor)
-          or (coalesce(internal.claim_text('tm8.auth_kind'), '') in ('browser', 'cli')
-              and internal.claim_text('tm8.work_session_id') is null))
+     and (internal.caller_is_person() or exists (select 1 from public.team_members t where t.entity_id = p_actor))
 $$;
 revoke all on function internal.settled_by_caller(public.attention_requests, uuid) from public;
 
@@ -229,8 +236,10 @@ $new$),
      $new$case when ar.origin = 'system' and starts_with(ar.signal_key, 'merge:') is not true then null$new$),
     ('public.update_attention_request(uuid,integer,text,integer,text,text,uuid,text)'::regprocedure,
      $old$  if p_points is not null and p_points not between 1 and 100 then$old$,
-     $new$  if btrim(p_reason) <> current.reason and starts_with(current.signal_key, 'merge:') then
-    raise exception 'tm8 words its own request to merge' using errcode = '42501';
+     $new$  if current.signal_key is not null
+     and (btrim(p_reason) <> current.reason or (p_points <> current.points and not internal.caller_is_person())) then
+    raise exception 'tm8 raised this attention request: nobody else words it, and only a person changes its points'
+      using errcode = '42501';
   end if;
   if current.status not in ('open', 'acknowledged') and (p_resolution_note is not null or p_status in ('resolved', 'dismissed'))
      and not internal.settled_by_caller(current, actor) then

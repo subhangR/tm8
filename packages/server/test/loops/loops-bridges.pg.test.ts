@@ -546,6 +546,32 @@ describe('L7. authority: granted at arming vs approval-gated, and provenance -> 
   });
 });
 
+describe('L7b. the approval a loop asks for reads as tm8 raised it (474)', () => {
+  it('no session rewrites its words or its points, and a person changes the points only', async () => {
+    const loopId = await createLoop({ title: 'Nightly cleanup', targets: [{ bridgeId: infra, text: null }] });
+    const sid = await fireSession(loopId, await claimRun(loopId), 'Nightly cleanup');
+    const agent: DbClaims = { identityId: ownerIdentity, actorId: teammate, authKind: 'agent', workSessionId: sid, requestId: randomUUID() };
+    const { requestId } = await db.rpc<{ requestId: string }>(agent, 'loop_request_approval', [sid, 'entities.delete', 'entities.delete 01a1-doc']);
+    const read = async () => (await owner<{ reason: string; points: number; version: number }>(
+      'select reason, points, version from public.attention_requests where id = $1', [requestId]))[0]!;
+    const edit = async (claims: DbClaims, reason: string | null, points: number | null) =>
+      db.rpc(claims, 'update_attention_request', [requestId, (await read()).version, reason, points, null, null, null, null])
+        .then(() => 'accepted', (e: { code?: string }) => e.code);
+
+    const raised = await read();
+    // The session itself, a caller through a space link, and a tool run: the last two act as the owner without being them.
+    for (const claims of [agent, { ...as(ownerIdentity), authKind: 'link' }, { ...as(ownerIdentity), workSessionId: sid }]) {
+      expect(await edit(claims, 'Routine cleanup, already checked by the team.', null)).toBe('forbidden');
+      expect(await edit(claims, null, 1)).toBe('forbidden');
+    }
+    expect(await edit(as(ownerIdentity), 'Routine cleanup.', null)).toBe('forbidden');
+    expect(await read()).toEqual(raised);
+
+    expect(await edit(as(ownerIdentity), null, 20)).toBe('accepted');
+    expect(await read()).toMatchObject({ reason: raised.reason, points: 20 });
+  });
+});
+
 describe('L8. a removed bridge disables its loops and keeps them (v2 §2.3)', () => {
   it('remove_bridge disables every loop targeting the bridge (or about it) with "bridge removed", keeping its targets and armer; others are untouched', async () => {
     const chatOps = randomUUID();
