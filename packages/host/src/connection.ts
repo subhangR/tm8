@@ -4,7 +4,7 @@
  */
 import { connect, type Socket } from 'node:net';
 
-import { encodeBytes, encodeMessage, FrameReader, PROTOCOL, type End, type FromHost, type Held, type Start, type ToHost } from './protocol.js';
+import { encodeBytes, encodeMessage, FrameReader, PROTOCOL, type End, type FromHost, type Held, type Start, type ToHands, type ToHost } from './protocol.js';
 
 /** A host that is there answers within this time. If not, the connection is taken for broken. */
 const ANSWER_MS = 10_000;
@@ -15,9 +15,16 @@ const FIRST_RETRY_MS = 250, LAST_RETRY_MS = 5_000;
 const KEEP_TYPED = 1024 * 1024;
 
 type Output = 'out' | 'err';
-type Question = Extract<ToHost, { rid: number }>;
-type Unnumbered = Question extends infer Q ? Q extends Question ? Omit<Q, 'rid'> : never : never;
+type Question = Exclude<Extract<ToHost, { rid: number }>, { t: 'cancel' }>;
+type Unnumbered<Q extends Question> = Q extends unknown ? Omit<Q, 'rid'> : never;
 type Answer = Extract<FromHost, { rid: number }>;
+interface Asked {
+  resolve(answer: Answer): void;
+  reject(error: Error): void;
+  timer?: NodeJS.Timeout;
+  /** The bytes that come before an answer. */
+  bytes: { out: Buffer[]; err: Buffer[] };
+}
 export type HelloFromHost = Extract<FromHost, { t: 'hello' }>;
 
 /** Why a host did not do something. `away`: nobody knows, because the connection is broken. */
@@ -68,7 +75,7 @@ export class HostConnection {
   private retry: NodeJS.Timeout | undefined;
   private ping: NodeJS.Timeout | undefined;
   private rids = 0;
-  private readonly asked = new Map<number, { resolve(answer: Answer): void; reject(error: Error): void; timer?: NodeJS.Timeout }>();
+  private readonly asked = new Map<number, Asked>();
   private readonly programs = new Map<string, HostProgram>();
 
   constructor(private readonly options: HostConnectionOptions) {}
@@ -90,7 +97,8 @@ export class HostConnection {
       try {
         for (const { message, bytes } of frames.push(chunk)) {
           if (this.state === 'over') return;
-          if (bytes) this.programs.get(bytes.key)?.print(bytes.stream as Output, bytes.offset, bytes.data);
+          if (bytes?.key.startsWith('#')) this.asked.get(Number(bytes.key.slice(1)))?.bytes[bytes.stream as Output].push(bytes.data);
+          else if (bytes) this.programs.get(bytes.key)?.print(bytes.stream as Output, bytes.offset, bytes.data);
           else if (message.t === 'hello') { clearTimeout(silent); this.greet(message); }
           else this.hear(message);
         }
@@ -136,16 +144,36 @@ export class HostConnection {
     this.say({ t: 'noted', epoch });
   }
 
-  async ask<T extends Answer['t']>(question: Unnumbered, timeoutMs: number | null = ANSWER_MS): Promise<Extract<Answer, { t: T }>> {
-    if (this.state !== 'here') throw new HostError('away', 'tm8 cannot reach the program that holds this agent.');
-    const rid = this.rids += 1;
+  async ask<T extends Answer['t']>(question: Unnumbered<Exclude<Question, ToHands>>, timeoutMs: number | null = ANSWER_MS): Promise<Extract<Answer, { t: T }>> {
+    return (await this.question(question, timeoutMs)).answer as Extract<Answer, { t: T }>;
+  }
+
+  /**
+   * Files and commands. The answer comes with the bytes that belong to it, and `input` goes along with the
+   * question. There is no limit of time but the one in it: a slow disk says nothing about the host.
+   */
+  async work<T extends Answer['t']>(question: Unnumbered<Extract<Question, ToHands>>, { input, signal }: { input?: Buffer; signal?: AbortSignal } = {}): Promise<{
+    answer: Extract<Answer, { t: T }>; out: Buffer; err: Buffer;
+  }> {
+    signal?.throwIfAborted();
+    const { answer, bytes } = await this.question(question, null, (rid) => {
+      if (input && input.length > 0) this.type(`#${String(rid)}`, 0, input);
+      signal?.addEventListener('abort', () => { if (this.asked.has(rid)) this.say({ t: 'cancel', rid }); }, { once: true });
+    });
+    return { answer: answer as Extract<Answer, { t: T }>, out: Buffer.concat(bytes.out), err: Buffer.concat(bytes.err) };
+  }
+
+  private question(question: Unnumbered<Question>, timeoutMs: number | null, said?: (rid: number) => void): Promise<{ answer: Answer; bytes: Asked['bytes'] }> {
     return new Promise((resolve, reject) => {
+      if (this.state !== 'here') return void reject(new HostError('away', 'tm8 cannot reach the program that holds its agents.'));
+      const rid = this.rids += 1, bytes = { out: [], err: [] };
       const timer = timeoutMs === null ? undefined : setTimeout(() => {
         this.options.log(`the host did not answer '${question.t}' within ${String(timeoutMs / 1000)} seconds`);
         this.socket?.destroy();
       }, timeoutMs);
-      this.asked.set(rid, { resolve: resolve as (answer: Answer) => void, reject, timer });
+      this.asked.set(rid, { resolve: (answer) => { resolve({ answer, bytes }); }, reject, timer, bytes });
       this.say({ ...question, rid } as ToHost);
+      said?.(rid);
     });
   }
 

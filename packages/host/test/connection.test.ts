@@ -235,6 +235,24 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     await soon(() => expect(file(host, 'typed').length + ear.notTaken).toBe(30 * part.length), 60_000);
   });
 
+  it('files and commands bring their bytes along, also many at once, and can be called off', async () => {
+    const { host, connection } = await setUp();
+    const file = join(host.dir, 'file'), content = Buffer.alloc(3 * MB, 'tm8 ');
+    await connection.work({ t: 'write', file, bytes: content.length }, { input: content });
+    const [whole, part, none, upper] = await Promise.all([
+      connection.work<'read'>({ t: 'read', file }), connection.work<'read'>({ t: 'read', file, from: 4, length: 3 }),
+      connection.work({ t: 'read', file: `${file}.not` }).catch((error: HostError) => error.code),
+      connection.work<'ran'>({ t: 'run', file: 'sh', args: ['-c', 'tr a-z A-Z; echo wrong >&2; exit 3'], env: host.env, input: 5, timeoutMs: 5_000, maxBytes: 100 }, { input: Buffer.from('hallo') }),
+    ]);
+    expect([whole.out.equals(content), whole.answer.stat.size, part.out.toString(), none]).toEqual([true, content.length, 'tm8', 'ENOENT']);
+    expect([upper.answer.code, upper.out.toString(), upper.err.toString()]).toEqual([3, 'HALLO', 'wrong\n']);
+
+    const off = new AbortController();
+    const needless = connection.work<'ran'>({ t: 'run', file: 'sleep', args: ['60'], env: host.env, timeoutMs: 60_000, maxBytes: 100 }, { signal: off.signal });
+    setTimeout(() => { off.abort(); }, 200);
+    expect((await needless).answer).toMatchObject({ stopped: 'cancel' });
+  });
+
   it('the next tm8 goes on from its byte, and an end that nobody saw comes after the last words', async () => {
     const { host, connection } = await setUp();
     const [first, ear] = run(connection, start(host, 'echo one; read -r go; echo two; read -r go; echo three; exit 4', { tag: { kind: 'agent' } }));
