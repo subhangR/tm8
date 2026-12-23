@@ -56,7 +56,8 @@ export interface StartQuestions {
   /** The commit a copy of the project would start from. */
   base(workingDir: string, baseRef: string | null): Promise<unknown>;
   launch(context: SpawnContext): ResolvedLaunchConfig;
-  login(launch: ResolvedLaunchConfig): Promise<unknown>;
+  /** That a person has no GitHub login refuses no start: it goes without, and has nothing to push with. */
+  login(launch: ResolvedLaunchConfig): Promise<{ readonly gitHubCredential: unknown }>;
 }
 
 /** What a refusal says of itself: a `SpawnError` in `detail`, an error of the graph in `details`, one of Git by itself. */
@@ -132,6 +133,10 @@ export async function unmetSetting(asked: SpawnRequest, ask: StartQuestions): Pr
     if (source && provider) return { setting: 'credentialSource', why: whyNoLogin(source, provider) };
     throw error;
   }
-  const refusal = source ? await refusalOf(ask.login(launch)) : null;
-  return source && refusal ? { setting: 'credentialSource', why: whyNoLogin(source, refusal.provider) } : null;
+  if (!source) return null;
+  const login = ask.login(launch);
+  const refusal = await refusalOf(login);
+  if (refusal) return { setting: 'credentialSource', why: whyNoLogin(source, refusal.provider) };
+  if (source === 'member' && !(await login).gitHubCredential) return { setting: 'credentialSource', why: whyNoLogin(source, 'github') };
+  return null;
 }

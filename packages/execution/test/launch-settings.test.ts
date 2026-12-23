@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PtyHostService } from '../src/pty/PtyHostService.js';
 import { SpawnService, type SpawnServiceOptions } from '../src/spawn/SpawnService.js';
-import type { SpawnRequest } from '../src/spawn/types.js';
+import type { GitHubCredential, SpawnRequest } from '../src/spawn/types.js';
 import { WorktreeManager } from '../src/worktree/index.js';
 import { FakeGraph } from './fake-graph.js';
 
@@ -109,6 +109,15 @@ describe('what a start could not have is said before it', () => {
     expect(await ask(asked, { worktrees: new WorktreeManager({ worktreeRoot: join(dataDir, 'copies') }), credentialHome: { resolve: async () => null } }))
       .toEqual({ setting, why });
     expect(graph.created, 'and nothing is started').toEqual([]);
+  });
+
+  it('a login of its person, who has one for the tool and none for GitHub', async () => {
+    const withGitHub = (login: GitHubCredential | null) => ask({ credentialSource: 'member' }, {
+      credentialHome: { resolve: async () => ({ provider: 'anthropic', homeDir: dataDir, configDir: dataDir }) },
+      gitHubCredentials: { resolve: async () => login },
+    });
+    expect(await withGitHub(null)).toEqual({ setting: 'credentialSource', why: 'The person it runs for has no GitHub login, or this Space does not allow it.' });
+    expect(await withGitHub({ provider: 'github', login: 'mia', token: 'not-a-token' })).toBeNull();
   });
 
   it('nothing, when it could have them all', async () => {
