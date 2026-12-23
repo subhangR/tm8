@@ -795,10 +795,12 @@ describe('482: an edge of a kind that must not close a circle', () => {
       'insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,$4,$5) returning id', [space.spaceId, ids[from], ids[to], type, space.ownerId]))[0]!.id as string;
     await query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) select $1,l.id,lead(l.id) over (order by l.at),'depends_on',$2 from unnest($3::uuid[]) with ordinality l(id,at) order by l.at limit 298`,
       [space.spaceId, space.ownerId, ids]);
-    for (const [from, to] of [[1, 0], [298, 0], [5, 5]] as const) expect((await refusal(link(from, to))).code, `${from} to ${to}`).toBe('23514');
-    // The same way once more, other kinds of edges, and one that is only turned round.
+    for (const [from, to, says] of [[1, 0, 'would create a cycle'], [298, 0, 'would create a cycle'], [5, 5, 'cannot target itself']] as const) {
+      expect(await refusal(link(from, to)), `${from} to ${to}`).toEqual({ code: '23514', message: `acyclic edge depends_on ${says}` });
+    }
+    // The same way once more, other kinds of edges, one of them round and round, and one edge that is only turned round.
     await link(0, 298);
-    for (const type of ['relates_to', 'follows_up']) await link(298, 0, type);
+    for (const [from, to, type] of [[298, 0, 'follows_up'], [298, 0, 'relates_to'], [0, 298, 'relates_to']] as const) await link(from, to, type);
     await query('update public.edges set src_id = dst_id, dst_id = src_id where id = $1', [await link(298, 299)]);
   });
 });
