@@ -353,7 +353,7 @@ begin
   values (p_node_id, p_at, p_build, case when not v_unseen then v_away end, p_memory_kills, v_ended, v_doubtful,
     case when p_kept is not null then array(
       select ws.entity_id from public.work_sessions ws
-       where ws.entity_id = any (p_kept) and ws.node_id = p_node_id and ws.session_kind = 'agent' order by ws.entity_id) end,
+       where ws.entity_id = any (p_kept) and ws.session_kind = 'agent' order by ws.entity_id) end,
     case
       when before.id is null then 'first_start'
       when v_unseen and (v_stopped or before.build <> p_build) then 'deploy'
@@ -387,11 +387,11 @@ revoke all on function internal.restart_words() from public;
 
 /*
  * Whether a session was at work at that moment: its last change before it. By the session, and not back through the log
- * (486). Postgres plans it each time for the session that is asked for. A plan for any session reads the whole log while
- * that is short.
+ * (486). In plpgsql, where Postgres plans it for the session that is asked for. In SQL it plans for any session, and then
+ * reads the whole log.
  */
 create function internal.was_at_work(p_session_id uuid, p_until timestamptz) returns boolean
-language plpgsql stable set search_path = public, internal, pg_temp set plan_cache_mode = force_custom_plan as $$
+language plpgsql stable set search_path = public, internal, pg_temp as $$
 begin
   return coalesce((
     select ev.at_work from (

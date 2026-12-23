@@ -446,22 +446,24 @@ describe('a host that ends while tm8 is up', () => {
   it('reads what the event log has of these agents to know who was at work, and not what happened to everybody', async () => {
     const node = 'host-long-log';
     const machine = await up(node);
-    // More than five: from the sixth on Postgres would rather use one plan for all of them.
-    const agents = await Promise.all(Array.from({ length: 8 }, () => machine.agent({ startedAt: at(-3 * DAY) })));
-    for (const id of agents) await world.did(id, 'A', 'running', at(-2 * DAY));
+    // Of the one the log knows nothing. The other had much to do until two days ago: Postgres would rather go back through the
+    // log for it, and expects to meet it soon.
+    const [silent, atWork] = [await machine.agent(), await machine.agent({ startedAt: at(-3 * DAY) })];
     await world.raw((c) => c.query(
       `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
-       select $1, 4e9::bigint + n, 'session.process_changed', '{"to":"idle"}', now() - make_interval(secs => 200 + n), array[md5('other ' || n % 40)::uuid] from generate_series(1, 20000) n`,
-      [world.spaces.A]));
+       select $1::uuid, 4e9::bigint + n, 'session.process_changed', '{"to":"idle"}'::jsonb, now() - make_interval(secs => 200 + n), array[md5('other ' || n % 40)::uuid] from generate_series(1, 20000) n
+       union all
+       select $1::uuid, 5e9::bigint + n, 'session.process_changed', '{"to":"running"}'::jsonb, now() - make_interval(days => 2, secs => n), array[$2::uuid] from generate_series(1, 400) n`,
+      [world.spaces.A, atWork]));
     await world.scratch.query('analyze public.workspace_events');
     const rowsRead = await world.db.tx(JOB, async (q) => {
       const soFar = async () => Number((await q.query<{ n: string }>(
         `select coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0) as n from pg_stat_xact_user_tables where relname = 'workspace_events'`))[0]?.n ?? 0);
       const before = await soFar();
-      for (const id of agents) await q.rpc('list_host_comeback', [node, id, at(-20).toISOString()]);
+      for (const id of [silent, atWork]) await q.rpc('list_host_comeback', [node, id, at(-20).toISOString()]);
       return await soFar() - before;
     });
-    for (const id of agents) expect(await entries(id)).toMatchObject([{ was_working: true }]);
+    for (const id of [silent, atWork]) expect(await entries(id)).toMatchObject([{ was_working: id === atWork }]);
     expect(rowsRead).toBeLessThan(1000);
   });
 
