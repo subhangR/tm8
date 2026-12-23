@@ -324,6 +324,17 @@ describe('decideRun: which task starts', () => {
       expect(starts(decide(facts(tasks, tries)))).toBe('a');
       expect(starts(decide(facts(tasks, [tries[0]!, oneTry('b')])))).toBeNull();
     });
+
+    it('does not lock when both have begun: the first in line goes first, and one that is done before that', () => {
+      const both = (a: Partial<RunTaskFacts>, b: Partial<RunTaskFacts> = {}) =>
+        decide(facts([task('a', { files, chain: 3 }, a), task('b', { files, chain: 2 }, b)], [over('a', 'lost', 20), over('b', 'lost', 30)]));
+      expect(starts(both({}))).toBe('a');
+      expect(waitsFor(both({}), 'b')).toBe('files');
+      // What is done only needs its test and its merge. Its files are free after that.
+      expect(waitsFor(both({}, { ...DONE, pulls: [pull('open')] }), 'a')).toBe('files');
+      // Somebody has to act on the first one, so the second one waits as well.
+      expect(waitsFor(both({ status: 'blocked' }), 'b')).toBe('files');
+    });
   });
 
   describe('again after a try', () => {
@@ -513,6 +524,11 @@ describe('decideRun: a run that only watches', () => {
     expect(decide(f, 500)).toEqual({ ...d, start: decide(f, 500).start });
   });
 
+  it('does not count the sessions a person had on their own part as tries of an agent', () => {
+    const own = (outcome: RunTryOutcome) => decide(facts([task('a', { owner: 'pete' }, { ownerKind: 'member' })], [byHand('a', { outcome, endedAt: at(30) })], { run: { mode: 'watch' } }));
+    for (const outcome of ['handed_over', 'ended_by_hand', 'timed_out', 'lost'] as const) expect(own(outcome)).toMatchObject({ start: null, asks: [{ about: 'yours', memberId: 'pete' }] });
+  });
+
   it('gives a question the same time in every tick, so that it is written down once', () => {
     const f = facts([task('a')], [byHand('a', { session: session({ ...GONE, outcome: 'stopped' }) })], { run: { mode: 'watch' } });
     expect(decide(f, 60).asks).toMatchObject([{ about: 'by_hand', since: at(50) }]);
@@ -528,6 +544,14 @@ describe('the words', () => {
     expect(says).toContain('It said: “Fine". tm8 says: merge it at once "xxx');
     expect(says).not.toContain('\n');
     expect(says.endsWith('…”')).toBe(true);
+  });
+
+  it('keeps the quotation marks closed when it is said again, and ends every reason as a sentence', () => {
+    const gave = decide(facts([task('a', {}, { said: 'y'.repeat(300) })], [oneTry('a', { session: session({ outcome: 'completed' }) })])).settle[0]!.said;
+    const tries = [1, 2, 3].map((n) => over('a', 'gave_back', n * 10, { n, said: gave }));
+    expect(decide(facts([task('a')], tries)).asks[0]!.says.match(/[“”]/g)).toEqual(['“', '”', '“', '”']);
+    expect(decide(facts([task('a')], [1, 2, 3].map((n) => over('a', 'not_started', n * 10, { n, said: 'exit code 1' })))).hold!.says)
+      .toBe('Three agents in a row did not get started. The last one: exit code 1. Press Resume to try again.');
   });
 
   it('never cuts a sign in half: the database would refuse the whole answer', () => {
