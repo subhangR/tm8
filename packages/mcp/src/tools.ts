@@ -86,6 +86,19 @@ const READ_GUIDES = [
   guide('entities.hierarchy', 'Read ancestors/descendants around an entity.', { params: { id: '<entity-id>' } }),
   guide('entities.connections', 'Read typed graph connections.', { params: { id: '<entity-id>' }, query: { limit: '50' } }),
   guide('entities.versions', 'Read version history.', { params: { id: '<entity-id>' }, query: { limit: '50' } }),
+  /* Search (docs/features/search/DESIGN.md §13.2). The template carries only
+     what every call needs: a filter shown there would be copied into calls
+     that did not mean it, so the optional keys are described, never templated.
+     The lists are ONE comma-separated string because this door refuses a
+     repeated key, which is what an array becomes on the way out. */
+  guide('search.query', 'Find entities by words: ranked search over the titles, bodies, messages and memories of one Space, best first, '
+    + 'each hit with its id, kind, score and a snippet of what matched. q takes words, "quoted phrases", -excluded words and identifiers '
+    + '(an entity id, file path, commit hash or #issue number), and tolerates typos. Optional query keys include kinds, status and labels '
+    + '(each ONE comma-separated string such as "task,doc", never an array), within (an entity id: search under it), limit (default 8, at most 50), '
+    + 'snippetChars, totalBytes, and cursor (the returned nextCursor, sent with the same q and filters). '
+    + 'An empty items list with index.pending above 0 can mean "not indexed yet".', {
+    query: { spaceId: '<space-id>', q: '<words>', limit: '8' },
+  }),
   guide('collections.query', 'Find entities by space, kind, status, assignee, hierarchy or edge.', {
     body: { spaceId: '<space-id>', kinds: ['task'], filters: { status: ['working'] }, limit: 50 },
   }),
@@ -1065,21 +1078,28 @@ function queryRecord(raw: unknown): Record<string, QueryValue> | undefined {
  * and the scale stay behind in `screenshot`, because those are what the model
  * needs to convert its next click's coordinates — the image block alone does
  * not carry them.
+ *
+ * A direct tool may likewise return a `textContent` string. It becomes the text
+ * block in place of the JSON and is removed from `structuredContent`, so a
+ * client that forwards both halves to its model sends a compact rendering and
+ * the data once each, not the same JSON twice. Only `search` does this today;
+ * every other result is the JSON in both halves, as before.
  */
 function success(value: Record<string, unknown>): McpToolResult {
-  const { imageContent, ...rest } = value as { imageContent?: unknown } & Record<string, unknown>;
+  const { imageContent, textContent, ...rest } = value as { imageContent?: unknown; textContent?: unknown } & Record<string, unknown>;
+  const text = typeof textContent === 'string' ? textContent : JSON.stringify(rest);
   const image = imageContent as { mimeType?: unknown; data?: unknown } | undefined;
   if (image && typeof image.data === 'string' && typeof image.mimeType === 'string') {
     return {
       content: [
-        { type: 'text', text: JSON.stringify(rest) },
+        { type: 'text', text },
         { type: 'image', data: image.data, mimeType: image.mimeType },
       ],
       structuredContent: rest,
     };
   }
   return {
-    content: [{ type: 'text', text: JSON.stringify(rest) }],
+    content: [{ type: 'text', text }],
     structuredContent: rest,
   };
 }
