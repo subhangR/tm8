@@ -461,8 +461,9 @@ OUT=$(grep -nE 'pg_restore.*(--clean| -c )' "$GUIDE"; grep -n 'pg_restore --crea
 # ==== 5. agents live in a session host ========================================================
 did() { [[ "$RC [$DID]" == "$2 [$3]" ]]; report "$1" $? "want exit $2 [$3], got exit $RC [$DID]"; }   # <name> <exit> <what was done>
 hosts() { # those that tm8 finds, and the settings line that makes it look
-  local s p; s=$(ls "$BOX/run/tm8-host" 2>/dev/null | sed 's/\.sock$//' | xargs) p=$(ls "$BOX/opt/tm8-host" 2>/dev/null | xargs)
-  [[ $s == "$p" ]] || s="sockets of [$s], programs of [$p]"
+  local s p u; s=$(ls "$BOX/run/tm8-host" 2>/dev/null | sed 's/\.sock$//' | xargs) p=$(ls "$BOX/opt/tm8-host" 2>/dev/null | xargs)
+  u=$(ls "$BOX/etc/systemd/system" | sed -n 's/^tm8-host@\(.*\)\.service$/\1/p' | xargs)
+  [[ "$s, $s" == "$p, $u" ]] || s="sockets of [$s], programs of [$p], units of [$u]"
   if grep -q '^TM8_SESSION_HOSTS=' "$BOX"/etc/tm8/*.env; then echo "on: ${s:-none}"; else echo "off: ${s:-none}"; fi
 }
 lives() { sed -i "s/agents=[0-9]* others=[0-9]* ended=[0-9]*/agents=$2 others=$3 ended=${4:-0}/" "$BOX/host/$1"; }   # <prod-1> <agents> <others> [ended]
