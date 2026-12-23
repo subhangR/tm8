@@ -73,6 +73,9 @@ class World {
     }
     for (const e of d.end) {
       const t = tryOf(e.tryId);
+      const { answeredAt, resumedAt, outcome } = t.session!;
+      // Nobody is ended for their time or their task right after a person gave an answer, or resumed them.
+      if (t.ending === null && outcome === 'open' && (e.ending === 'time' || e.ending === 'done')) expect([answeredAt, resumedAt].filter((x) => x !== null && x > at(this.minutes - 1))).toEqual([]);
       Object.assign(t, { ending: e.ending, endingAt: at(this.minutes) });
       if (e.ending !== 'stop') this.closed(t, 'stopped');
       this.gone(t, 'stopped_by_operator');
@@ -235,7 +238,7 @@ class World {
         case 9: this.gone(t); s.began = dice.chance(0.5); break;
         case 10: s.process = 'unknown'; break;
         case 11: this.done(on, dice.chance(0.5)); this.closed(t, 'completed'); break;
-        case 12: this.move(on, 'blocked'); on.said = 'I need a key.'; Object.assign(s, { quietSince: at(this.minutes), writesSince: null }); break;
+        case 12: this.move(on, 'blocked'); on.said = 'I need a key.'; Object.assign(s, { quietSince: at(this.minutes), writesSince: null, askedAt: dice.chance(0.5) ? at(this.minutes) : s.askedAt }); break;
         default: break;
       }
     }

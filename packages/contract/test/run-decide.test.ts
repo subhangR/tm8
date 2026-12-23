@@ -50,7 +50,9 @@ describe('judgeTry: the first line that fits decides', () => {
     ['9 ended because its task is done', { s: { ...GONE }, one: { ending: 'done' }, task: { status: 'done' } }, { do: 'settle', outcome: 'done', close: 'done' }],
     ['9 ended because its task is blocked', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'done' }, task: { status: 'blocked', said: 'I need a key.' } },
       { do: 'settle', outcome: 'blocked', said: 'It said: “I need a key.”', close: null }],
-    ['9 given up', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'lost' } }, { do: 'settle', outcome: 'lost', close: null }],
+    ['9 the same, and somebody has opened its task again meanwhile', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'done' }, task: { status: 'open' } },
+      { do: 'settle', outcome: 'replaced', said: 'Its task was opened again.' }],
+    ['9 given up',{ s: { ...GONE, outcome: 'stopped' }, one: { ending: 'lost' } }, { do: 'settle', outcome: 'lost', close: null }],
     ['9 ended without a login', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'login' } }, { do: 'settle', outcome: 'no_login', close: null }],
     ['10 somebody stopped it', { s: { ...GONE, outcome: 'stopped', endedReason: 'Stopped by Olive.' } }, { do: 'settle', outcome: 'ended_by_hand', said: 'Stopped by Olive.', close: null }],
     ['10 also after the run had stopped', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'stop', endingAt: at(50) } }, { do: 'settle', outcome: 'ended_by_hand' }],
@@ -98,6 +100,9 @@ describe('judgeTry: the first line that fits decides', () => {
     ['23 its task is blocked, and it still writes why', { task: { status: 'blocked', statusAt: at(58), said: 'I need a key.' } }, { do: 'wait' }],
     ['23 its task is blocked, and it has said nothing yet', { s: silent(58), task: { status: 'blocked', statusAt: at(58) } }, { do: 'wait' }],
     ['23 its task is blocked for a while, whatever it does', { task: { status: 'blocked', statusAt: at(49) } }, { do: 'end', ending: 'done' }],
+    ['23 a person has answered it just now, long after it blocked its task', { s: { ...silent(30), answeredAt: at(699.5) }, task: { status: 'blocked', statusAt: at(30), said: 'Which one?' }, at: 700 }, { do: 'wait' }],
+    ['23 it goes on with the answer', { s: { answeredAt: at(699), writesSince: at(699.1) }, task: { status: 'blocked', statusAt: at(30), said: 'Which one?' }, at: 701 }, { do: 'wait' }],
+    ['23 it does nothing with the answer', { s: { ...silent(30), answeredAt: at(699) }, task: { status: 'blocked', statusAt: at(30), said: 'Which one?' }, at: 700 }, { do: 'end', ending: 'done' }],
     ['24 it asked a person itself, also when it blocked its task', { s: { ...silent(30), askedAt: at(30) }, task: { status: 'blocked', statusAt: at(30), said: 'Which one?' }, at: 700 }, { do: 'wait' }],
     ['24 it asked a person and is silent', { s: { ...silent(30), askedAt: at(30) }, at: 700 }, { do: 'wait' }],
     ['24 the person opens its terminal in the morning', { s: { writesSince: at(699.9), askedAt: at(30) }, at: 700 }, { do: 'wait' }],
@@ -630,6 +635,10 @@ describe('decideRun: what it asks', () => {
 
   it('does not ask a person about an agent that asked them itself, nor while it may still raise its pull request', () => {
     expect(asked(decide(facts([task('a')], [oneTry('a', { session: session({ ...silent(10), askedAt: at(10) }) })])))).toEqual([]);
+    // They have answered just now, and it does not write yet. Later it is asked about, since that answer.
+    const answered = facts([task('a')], [oneTry('a', { session: session({ ...silent(10), answeredAt: at(59.9) }) })]);
+    expect(asked(decide(answered))).toEqual([]);
+    expect(decide(answered, 80).asks).toMatchObject([{ about: 'quiet', since: at(59.9) }]);
     expect(asked(decide(facts([task('a', { files: ['src/'] }, { ...DONE, statusAt: at(58) })], [oneTry('a')])))).toEqual([]);
   });
 

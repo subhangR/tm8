@@ -101,7 +101,8 @@ export function judgeTry(oneTry: RunTryFacts, task: RunTaskFacts, run: RunFacts[
     switch (endedFor) {
       case 'time': return settle('timed_out', `It took more than ${count(hours, 'hour', 'hours')}.`, endedFor);
       case 'plan': return settle('replaced', off ?? NOT_IN_PLAN, endedFor);
-      case 'done': return task.status === 'blocked' ? settle('blocked', wrote, endedFor) : settle('done', TASK_DONE, endedFor);
+      case 'done': return task.status === 'done' ? settle('done', TASK_DONE, endedFor)
+        : task.status === 'blocked' ? settle('blocked', wrote, endedFor) : settle('replaced', 'Its task was opened again.', endedFor);
       case 'lost': return settle('lost', reason(s.comeBackSays ?? s.endedReason), endedFor);
       case 'login': return settle('no_login', how, endedFor);
     }
@@ -143,17 +144,21 @@ export function judgeTry(oneTry: RunTryFacts, task: RunTaskFacts, run: RunFacts[
     if (silent || since(run.stateAt) >= RUN_TIMES.stopGrace) return end('stop', 'The run was stopped.');
     return writes ? { do: 'tell', about: 'stop', since: run.stateAt, words: STOP_WORDS } : wait('The run was stopped. It ends when it is silent.');
   }
+  /** Its clock runs from here: it began, got an answer, came back, or a person resumed it. */
+  const from = latest(oneTry.startedAt, s.answeredAt, s.backAt, s.resumedAt);
+  /** For how long it could have closed, or moved its task on. */
+  const had = since(latest(from, task.statusAt));
   if (task.status === 'done') { // 23
-    return since(task.statusAt) > RUN_TIMES.doneButOpen ? end('done', TASK_DONE) : wait('Its task is done. It may still close by itself.');
+    return had > RUN_TIMES.doneButOpen ? end('done', TASK_DONE) : wait('Its task is done. It may still close by itself.');
   }
   // Also 23. A person has to act first, so it only holds a place. It has said why, or it had its time to.
   if (task.status === 'blocked' && s.askedAt === null) {
-    return (task.said !== null && silent) || since(task.statusAt) > RUN_TIMES.doneButOpen ? end('done', 'Its task is blocked until a person acts.')
+    return (task.said !== null && silent && had >= RUN_TIMES.stopQuiet) || had > RUN_TIMES.doneButOpen ? end('done', 'Its task is blocked until a person acts.')
       : wait('Its task is blocked. It may still write why.');
   }
   if (s.askedAt !== null && !writes) return wait('It asked a person. Its time does not run until there is an answer.'); // 24
 
-  const over = ms(latest(oneTry.startedAt, s.answeredAt, s.backAt, s.resumedAt)) + hours * 60 * MINUTE;
+  const over = ms(from) + hours * 60 * MINUTE;
   const left = (over - now.getTime()) / MINUTE;
   // A warning counts only for the end that it named. An answer or a longer limit moves the end, and then it is warned anew.
   const warned = oneTry.warnedAt !== null && ms(oneTry.warnedAt) >= over - RUN_TIMES.timeWarning * MINUTE ? since(oneTry.warnedAt) : null;
@@ -346,8 +351,9 @@ function askOn(p: Part, build: Part | undefined, run: RunFacts['run'], now: Date
     // On a blocked task it is ended first: only then can a person say "try again".
     const s = open.facts.session;
     if (open.step.do !== 'wait' || task.status === 'done' || s?.process !== 'alive' || s.askedAt !== null || s.quietSince === null) return null;
-    if (minutesSince(s.quietSince, now) < RUN_TIMES.quiet) return null;
-    return ask('quiet', s.quietSince, `The agent on ${name} has been silent for ${RUN_TIMES.quiet} minutes. It may wait at a question in its terminal.`);
+    const quiet = latest(s.quietSince, s.answeredAt);
+    if (minutesSince(quiet, now) < RUN_TIMES.quiet) return null;
+    return ask('quiet', quiet, `The agent on ${name} has been silent for ${RUN_TIMES.quiet} minutes. It may wait at a question in its terminal.`);
   }
   if (task.status === 'blocked') {
     const why = task.said ? `. It said: ${quote(task.said, 200)}` : ', and nobody wrote why.';
