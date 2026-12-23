@@ -65,6 +65,7 @@ export * from './vault.js';
 export * from './upload-recovery.js';
 export * from './saved-login.js';
 export * from './telemetry.js';
+export * from './work-board.js';
 
 export * from "./seat-change.js";
 
