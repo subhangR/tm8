@@ -346,7 +346,7 @@ chown -R tm8:tm8 "$DIR"
 # umask 022 explicitly: the services must be able to read what we produce.
 say "building as tm8 (bun install --frozen-lockfile, tsc -b)"
 runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && bun install --frozen-lockfile >/dev/null && bun run build" \
-  || rdie "build failed — nothing has been stopped, the old build is still serving"
+  || rdie "build failed — this run has stopped nothing; what was serving still is"
 rok "server + CLI built"
 
 if [[ "$BUILD_UI" == 1 ]]; then
