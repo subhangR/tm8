@@ -70,9 +70,10 @@ function PointsAt({ map, check, onPick }: { map: MapNow; check: ArchitectureChec
 
 /* ---------------------------------------------------- what each view adds */
 
-/** Every place with its hint, whole: the drawing has room for the hint of the outermost ones only. */
-function Places({ map, ground }: { map: MapNow; /** The ground is asked about, also when no part stands on it. */ ground?: boolean }) {
-  const places = [...(ground || map.parts.some((part) => part.place === INTERNET) ? [{ id: INTERNET, within: null, ...map.ground }] : []), ...map.places];
+/** What is written about the places, whole: the drawing has room for the hint of the outermost ones only. `all`: also where nothing is. */
+function Places({ map, all }: { map: MapNow; all?: boolean }) {
+  const places = [...(all || map.parts.some((part) => part.place === INTERNET) ? [{ id: INTERNET, within: null, ...map.ground }] : []), ...map.places]
+    .filter((place) => all || place.hint !== null || place.extra.length > 0);
   if (places.length === 0) return null;
   return (
     <MapSection title="The places">
@@ -109,7 +110,8 @@ export function ViewNotes({ map, view, onOpenInfrastructure, ...picking }: Share
             ))}
           </PickList>
         </MapSection>
-        <Places map={map} ground />
+        {/* Who can reach a place is what this view asks, so a place that says nothing is named. */}
+        <Places map={map} all />
       </>
     );
   }

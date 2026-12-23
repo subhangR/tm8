@@ -139,7 +139,7 @@ export function ProductOverview(props: ProductOverviewProps) {
                     page.approval ? (
                       <li key={`approval-${page.approval.n}`}>
                         {page.approval.n === 2 && props.onOpenDesign && page.approval.covers.some((role) => product.pages.some((one) => one.role === role && one.version !== null)) ? (
-                          <p className="cpo-step__part"><button type="button" className="cpo-link" onClick={props.onOpenDesign}>Read the full design on one page</button></p>
+                          <p className="cpo-ask__read"><button type="button" className="cpo-link" onClick={props.onOpenDesign}>Read the full design on one page</button></p>
                         ) : null}
                         <CraftApprovalBox
                           drafts={props.drafts}

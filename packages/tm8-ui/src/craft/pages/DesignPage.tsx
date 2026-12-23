@@ -14,7 +14,7 @@
 import type { ReactNode } from 'react';
 import { ARCHITECTURE_WORDS, readArchitecture, type ArchitectureViewId, type CraftProductState, type EntityDetail, type EntityId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
-import { Timestamp } from '../../kit';
+import { Timestamp, useNow } from '../../kit';
 import { StateWord } from '../CraftApprovalBox';
 import type { CraftPageRow } from '../craft-source';
 import { WORDS } from '../map/map-view';
@@ -39,10 +39,12 @@ export interface DesignPageProps {
 
 /** The facts of a page in one line. The version is the one on the screen. */
 export function PageFacts({ page, row, detail, children }: { page: RolePage; row: CraftPageRow | undefined; detail: Pick<EntityDetail, 'version' | 'updatedAt'> | null | undefined; children?: ReactNode }) {
+  /* The shared clock ticks twice a minute. A page that was saved since then changed just now, not "in a moment". */
+  const tick = useNow();
   return (
     <p className="cr-facts">
       {page.version === null ? <span>Nothing is written on it yet</span> : (
-        <span>Version <strong>{detail?.version ?? page.version}</strong>{detail ? <>, last changed <Timestamp at={detail.updatedAt} /></> : null}</span>
+        <span>Version <strong>{detail?.version ?? page.version}</strong>{detail ? <>, last changed <Timestamp at={detail.updatedAt} now={Math.max(tick, Date.parse(detail.updatedAt))} /></> : null}</span>
       )}
       {page.approved === null ? null : <span>Version <strong>{page.approved}</strong> was approved</span>}
       {row?.running ? <span>An agent is at work on it now</span> : null}

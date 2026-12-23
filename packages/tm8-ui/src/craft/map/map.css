@@ -4,6 +4,7 @@
 .cv2-root .cr-map {
   /* The planes of the drawing, from the outside in: the internet, a place, a place in it, a part. */
   --m-ground: var(--pn-surface);
+  --m-dot: color-mix(in srgb, var(--pn-ink) 13%, var(--m-ground));
   --m-machine: color-mix(in srgb, var(--pn-card) 55%, var(--pn-paper));
   --m-room: color-mix(in srgb, var(--pn-ink) 3.5%, var(--m-machine));
   --m-part: var(--pn-card);
@@ -57,13 +58,12 @@
 .cv2-root .cr-map-dock { position: sticky; bottom: var(--pn-space-3); z-index: 3; max-height: min(46vh, 340px); margin-top: var(--pn-space-6); padding: var(--pn-space-4); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--pn-card); box-shadow: var(--pn-sh-pop); }
 
 /* -- the drawing: it scrolls in its own box where there is no room for it ---- */
-.cv2-root .cr-map-figure { min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--m-ground); }
+.cv2-root .cr-map-figure { min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: radial-gradient(circle, var(--m-dot) 0.5px, transparent 1.1px) 0 0 / 12px 12px local, var(--m-ground); }
 .cv2-root .cr-map-svg { display: block; width: 100%; min-width: calc(var(--m-wide) * 0.92); max-width: calc(var(--m-wide) * 1.25); height: auto; margin-inline: auto; font-family: var(--pn-ui); user-select: none; }
 /* On a phone nothing scrolls sideways: the drawing fits, and the lists under it say everything in full. */
 .cv2-root[data-shell='mobile'] .cr-map-figure { overflow-x: hidden; }
 .cv2-root[data-shell='mobile'] .cr-map-svg { min-width: 0; }
 .cv2-root .cr-map-ground { fill: var(--m-ground); }
-.cv2-root .cr-map-dot { fill: color-mix(in srgb, var(--pn-ink) 16%, var(--m-ground)); }
 .cv2-root .cr-map-machine { fill: var(--m-machine); }
 .cv2-root .cr-map-room { fill: var(--m-room); stroke: color-mix(in srgb, var(--pn-ink) 30%, var(--m-machine)); }
 .cv2-root .cr-map-wall { fill: none; stroke: var(--pn-ink); stroke-width: 2.5; }
@@ -198,7 +198,7 @@
 .cv2-root .cr-map-check-meta { display: flex; grid-column: 2; gap: var(--pn-space-2); color: var(--m-mute); font-size: var(--pn-fs-label); }
 .cv2-root .cr-map-why { display: grid; gap: var(--pn-space-1); padding: 0 0 var(--pn-space-2) 22px; color: var(--pn-ink-2); overflow-wrap: anywhere; }
 .cv2-root .cr-map-empty .cr-map-why { padding-left: 0; }
-.cv2-root .cr-map .cr-map-more { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; color: var(--m-mute); font-size: var(--pn-fs-label); font-weight: 500; }
+.cv2-root .cr-map .cr-map-more { display: inline-flex; align-items: center; gap: var(--pn-space-2); min-height: 28px; padding: 0; color: var(--m-mute); font-size: var(--pn-fs-label); font-weight: 500; }
 .cv2-root .cr-map .cr-map-more:hover { color: var(--pn-ink); }
 .cv2-root .cr-map-pair { display: grid; gap: 1px; }
 .cv2-root .cr-map-pair-a { font-weight: 500; }
@@ -239,14 +239,18 @@
 .cv2-root .cr-map-line-of { display: block; }
 
 /* A map on its own in a panel (BlueprintBlock.tsx): it is read like a page, not framed like a canvas. */
-.cv2-root .pn-blueprint.pn-blueprint--map { display: block; aspect-ratio: auto; max-height: none; padding: var(--pn-space-4) var(--pn-space-5) var(--pn-space-8); overflow: auto; background: var(--pn-card); }
+.cv2-root .pn-blueprint.pn-blueprint--map { display: block; aspect-ratio: auto; max-height: none; padding: var(--pn-space-4) var(--pn-space-5) var(--pn-space-8); overflow: auto; background: var(--pn-x-page-bg); }
 .cv2-root .pn-section[data-testid='block-blueprint'] > .pn-blueprint.pn-blueprint--map { overflow: auto; }
 
 /* -- little room -------------------------------------------------------------- */
-/* The dock is a low band with the four views side by side, so it never covers the side of the drawing you look at. */
+/* The dock is a low band: the name and the connections in one line, and the four views side by side under it. */
 @container crmap (min-width: 621px) {
   .cv2-root .cr-map-dock .cr-map-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--pn-space-5); }
-  .cv2-root .cr-map-dock .cr-map-facts > :not(.cr-map-group:has(> dl)) { grid-column: 1 / -1; }
+  .cv2-root .cr-map-dock .cr-map-facts > :not(.cr-map-group) { grid-column: 1 / -1; }
+  .cv2-root .cr-map-dock .cr-map-facts > .cr-map-facts-head { grid-area: 1 / 1 / 2 / 3; }
+  .cv2-root .cr-map-dock .cr-map-facts > .cr-map-group:not(:has(> dl)) { grid-area: 1 / 3 / 2 / -1; margin: 0; padding: 0 var(--pn-space-8) 0 0; border: 0; }
+  .cv2-root .cr-map-dock .cr-map-group { margin-top: var(--pn-space-3); padding-top: var(--pn-space-2); }
+  .cv2-root .cr-map-dock .cr-map-close { position: absolute; top: var(--pn-space-3); right: var(--pn-space-3); margin: 0; }
   .cv2-root .cr-map-dock .cr-map-dl--cols > div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
   .cv2-root .cr-map-dock .cr-map-list { display: flex; flex-wrap: wrap; gap: 0 var(--pn-space-5); }
   .cv2-root .cr-map-dock .cr-map-mini { width: auto; }

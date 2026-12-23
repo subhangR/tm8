@@ -278,6 +278,17 @@
   outline-offset: 2px;
   border-radius: var(--pn-r-sm);
 }
+/* All that an approval covers, on one page: the link stands with the pages it is about. */
+.cpo-ask__read {
+  padding: var(--pn-space-3) 0 var(--pn-space-2) 28px;
+  border-top: 1px solid var(--pn-line);
+  font-size: var(--pn-fs-sm);
+}
+.cpo-ask__read .cpo-link {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
 /* The question: the one box, edged in the colour of its word. */
 .cpo-ask[data-state='open'] {
   gap: var(--pn-space-2);

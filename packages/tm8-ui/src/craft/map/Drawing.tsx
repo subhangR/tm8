@@ -1,12 +1,12 @@
 /**
- * THE DRAWING of the architecture map: one SVG. The ground is the internet, a heavy outline is the wall of a place, and a door
+ * THE DRAWING of the architecture map: one SVG. It stands on the internet, a heavy outline is the wall of a place, and a door
  * stands in a gap of it. Where things stand is `map-layout.ts`; it is the same in every view. A view changes what a part says,
  * how a line is drawn and what stands beside its number.
  *
  * Picking something dims the rest. The arrow keys walk from a part along a line to the next part. Everything on the drawing is
  * also in the lists under it, whole.
  */
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import type { ArchitectureViewId } from '@tm8/contract';
 import { roundedPath, type Point } from '../layout';
 import { GUARD_ICON, Icon } from './Bits';
@@ -72,7 +72,6 @@ export function Drawing({ view, map, layout, lit, picked, onPick, labelId, howId
   howId: string;
 }) {
   const svg = useRef<SVGSVGElement>(null);
-  const dots = `cr-map-dots${useId().replace(/[^a-z0-9]/gi, '')}`;
   /* The typeface and the two sizes the words are set in, read from the tokens, so the line breaks are measured with them. */
   const [type, setType] = useState({ family: 'system-ui, sans-serif', name: 13, fact: 12 });
   useLayoutEffect(() => {
@@ -138,10 +137,7 @@ export function Drawing({ view, map, layout, lit, picked, onPick, labelId, howId
       ref={svg} className="cr-map-svg" viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ '--m-wide': `${layout.width}px` } as CSSProperties}
       data-view={view} data-picked={lit ? '' : undefined} data-testid="map-drawing" role="group" aria-labelledby={labelId} aria-describedby={howId} onClick={onClick} onKeyDown={onKeyDown}
     >
-      {/* The internet: open ground, drawn as a field of fine dots, and clear under its name. */}
-      <defs><pattern id={dots} width={12} height={12} patternUnits="userSpaceOnUse"><circle className="cr-map-dot" cx={6} cy={6} r={0.7} /></pattern></defs>
-      <rect className="cr-map-ground" width={layout.width} height={layout.height} />
-      <rect width={layout.width} height={layout.height} fill={`url(#${dots})`} />
+      {/* The internet is the open ground of the figure, a field of fine dots, and clear under its name. */}
       <g aria-hidden>
         {layout.ground ? (
           <>
@@ -166,7 +162,8 @@ export function Drawing({ view, map, layout, lit, picked, onPick, labelId, howId
         const open = view === 'network' && part.network.open === 'internet' ? WORDS.openSays : null;
         const x = box.x + (box.inWall ? 22 : 10);
         const room = box.x + box.width - 6 - x;
-        const name = linesOf(part.name, room, nameFont, store && !tall ? 1 : 2);
+        const person = view === 'system' && part.is === 'person';
+        const name = linesOf(part.name, room - (person ? 18 : 0), nameFont, store && !tall ? 1 : 2);
         const full = [says.lead, says.text].filter(Boolean).join(' ');
         const fact = linesOf(full, room - (says.lead ? 3 : 0), factFont, (tall ? 5 : store ? 2 : 3) - name.length - (open ? 1 : 0));
         const y = box.y + (store ? (tall ? 34 : 27) : 21);
@@ -190,7 +187,7 @@ export function Drawing({ view, map, layout, lit, picked, onPick, labelId, howId
               ))}
               {open ? <tspan className="cr-map-lead" x={x} dy={fact.length ? 15 : 0}>{open}</tspan> : null}
             </text>
-            {view === 'system' && part.is === 'person' ? <g className="cr-map-role" transform={`translate(${box.x + box.width - 21} ${box.y + 8})`} aria-hidden><Icon name="user" /></g> : null}
+            {person ? <g className="cr-map-role" transform={`translate(${box.x + box.width - 21} ${box.y + 8})`} aria-hidden><Icon name="user" /></g> : null}
             {marks.has(part.id) ? <path className="cr-map-mark" d={`M${box.x + 1} ${box.y - 6}l7.5 13h-15z`} /> : null}
           </g>
         );

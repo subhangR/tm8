@@ -22,7 +22,7 @@ import { Drawing } from './Drawing';
 import { Key } from './Key';
 import { Lists } from './Lists';
 import { mapLayout } from './map-layout';
-import { linkIn, linkTitle, litBy, mapNow, nameIn, partIn, pickKey, stillThere, viewName, type Pick } from './map-view';
+import { inReadingOrder, linkIn, linkTitle, litBy, mapNow, nameIn, partIn, pickKey, stillThere, viewName, type Pick } from './map-view';
 import { Checks, FactsOf, ViewNotes } from './Side';
 import './map.css';
 
@@ -57,8 +57,11 @@ export function ArchitectureMap({ content, view: opened = 'system', onView, onAs
   const root = useRef<HTMLDivElement>(null);
   const figure = useRef<HTMLElement>(null);
   const wide = useElementWidth(root) >= WIDE;
-  const map = useMemo(() => mapNow(content), [content]);
-  const layout = useMemo(() => mapLayout(map), [map]);
+  const [map, layout] = useMemo(() => {
+    const read = mapNow(content);
+    const placed = mapLayout(read);
+    return [inReadingOrder(read, placed), placed] as const;
+  }, [content]);
 
   const [view, setView] = useState(opened);
   useEffect(() => setView(opened), [opened]);
@@ -174,7 +177,8 @@ export function ArchitectureMap({ content, view: opened = 'system', onView, onAs
                 <div className="cr-map-main">{drawing}{lists}</div>
                 <aside className="cr-map-side" aria-label={facts ? 'What is picked' : 'Checks and notes'}>{facts ?? <>{checks}{notes}</>}</aside>
               </div>
-            ) : <div className="cr-map-main">{drawing}{checks}{lists}{notes}</div>}
+              /* The threats are what the Security view is about: they come before the lists. */
+            ) : <div className="cr-map-main">{drawing}{checks}{view === 'security' ? <>{notes}{lists}</> : <>{lists}{notes}</>}</div>}
           </>
         )}
       </div>

@@ -38,11 +38,19 @@ describe('the four views', () => {
     const stood = at();
     expect(map.getByText('What are the parts, and what flows between them?')).toBeTruthy();
     expect(map.part('Read API').getAttribute('aria-label')).toBe('Read API. The server, in The server machine. Answers the screens');
-    for (const [view, says] of [['Network', 'Port 8080, inside the machine'], ['Security', 'Holds nothing'], ['Infrastructure', 'New. The build, at a quiet time']] as const) {
+    for (const [view, says] of [['Network', 'Port 8080, inside the machine'], ['Security', 'Holds: Nothing'], ['Infrastructure', 'New. The build, at a quiet time']] as const) {
       map.open(view);
       expect(map.part('Read API').getAttribute('aria-label')).toContain(says);
       expect(at()).toBe(stood);
     }
+  });
+
+  it('list the parts as the drawing is read, and each place before what is in it: the graph keeps no order', () => {
+    const map = mount({ content: changed((nodes) => { nodes.reverse(); }) });
+    expect(within(map.section('Parts')).getAllByRole('button').map((row) => row.querySelector('.cr-map-row-name')!.firstChild!.textContent)).toEqual([
+      'Dashboard screens', 'WhatsApp', 'nginx', 'Outside check', 'Agent sessions', 'Read API', 'Recorders', 'Totals job', 'Alerts', 'Telemetry tables']);
+    expect([...map.section('The places').querySelectorAll('dt')].map((one) => one.textContent)).toEqual([
+      'Internet', 'The server machine', 'The server, in The server machine', 'Database, in The server machine']);
   });
 
   it('show every word that is written, somewhere: a person approves all of it', () => {

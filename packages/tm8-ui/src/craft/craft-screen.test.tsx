@@ -761,6 +761,13 @@ describe('the pinned rail', () => {
     const { view } = await mountGate(`${FIXTURE_CRAFT}/design`, withBrief(true));
     await waitFor(() => view.getByTestId('full-design'));
     expect(selectedTab(view)).toEqual(['The full design']);
+    /* Its link is the one that is copied. */
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    fireEvent.click(await waitFor(() => view.getByTestId('tws-more')));
+    fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: 'Copy link' })));
+    vi.unstubAllGlobals();
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/craft/${FIXTURE_CRAFT}/design$`)));
     fireEvent.click(within(view.getByTestId('craft-page-tabs')).getByRole('tab', { name: 'Overview' }));
     await waitFor(() => view.getByTestId('product-overview'));
     expect(selectedTab(view)).toEqual(['Overview']);

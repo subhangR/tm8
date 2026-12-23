@@ -6,7 +6,7 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: var(--pn-card);
+  background: var(--pn-x-page-bg);
   color: var(--pn-ink);
   font-size: var(--pn-fs-sm);
   line-height: var(--pn-lh-snug);
@@ -48,6 +48,8 @@
 }
 
 /* -- the text of a design page: sections a person can find with their eyes, tables with hairlines and no boxes ------- */
+/* It starts where the head starts. */
+.cv2-root .cr-body.cr-read .tws-panel [data-testid='reader-body'] { max-width: calc(var(--pn-read-measure) + 2 * var(--pn-space-5)); margin-inline: 0; padding-inline: var(--pn-space-5); }
 .cv2-root .cr-read .md-root.rd-md { max-width: var(--pn-read-measure); font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); }
 .cv2-root .cr-read .md-root.rd-md :is(h1, h2) { margin: var(--pn-space-10) 0 var(--pn-space-2); font-size: var(--pn-fs-title); letter-spacing: normal; line-height: var(--pn-lh-snug); }
 .cv2-root .cr-read .md-root.rd-md h3 { margin: var(--pn-space-5) 0 var(--pn-space-1); font-size: var(--pn-fs-body); letter-spacing: normal; }
@@ -65,5 +67,5 @@
 .cv2-root .cr-part { margin-top: var(--pn-space-10); padding-top: var(--pn-space-5); border-top: 1px solid var(--pn-line-2); }
 .cv2-root .cr-part > .cr-head { margin-bottom: var(--pn-space-5); }
 .cv2-root :is(.cr-part, .cr-full__ask):focus { outline: none; }
-.cv2-root .cpo.cr-full__ask { flex: none; margin-top: var(--pn-space-12); overflow: visible; }
+.cv2-root .cpo.cr-full__ask { flex: none; margin-top: var(--pn-space-12); overflow: visible; background: none; }
 .cv2-root .cr-full__ask > .cpo-ask:not([data-state='open']) { padding-left: 0; }

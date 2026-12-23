@@ -112,9 +112,9 @@ const PAGES_MIN = 320;
 /** The separator track (8px) plus the pane's 1px border. */
 const PANE_CHROME = 8 + 1;
 
-/** `/craft/{craft}` as an absolute URL — what the craft's "Copy link" copies. */
-function craftLinkUrl(spaceId: SpaceId, craftId: EntityId): string {
-  const { hash } = build(normalize({ spaceId, target: { view: 'craft', craftId }, panels: emptyPanels() }));
+/** `/craft/{craft}`, or its full design, as an absolute URL — what the craft's "Copy link" copies. */
+function craftLinkUrl(spaceId: SpaceId, craftId: EntityId, design: boolean): string {
+  const { hash } = build(normalize({ spaceId, target: { view: 'craft', craftId, ...(design ? { design } : {}) }, panels: emptyPanels() }));
   return new URL(hash, window.location.href).toString();
 }
 
@@ -459,7 +459,7 @@ export function CraftScreen(props: CraftScreenProps) {
         {gate && stripTab ? <ChatDock tab={stripTab} onOpenEntity={(id) => openEntity(id as EntityId)} /> : null}
         {gate && stripTab ? (
           <EntityChromeContext.Provider value={chrome}>
-            <ActionStrip tab={stripTab} linkUrl={activePage ? undefined : craftLinkUrl(spaceId, craftId)} />
+            <ActionStrip tab={stripTab} linkUrl={activePage ? undefined : craftLinkUrl(spaceId, craftId, design)} />
           </EntityChromeContext.Provider>
         ) : gate ? null : (
           <div className="dsn-strip-lite" ref={setLiteSlot} data-testid="dsn-strip-lite" />

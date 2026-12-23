@@ -6,8 +6,10 @@
  */
 import {
   ARCHITECTURE_VIEWS, INTERNET, architectureChecks, readArchitecture,
-  type ArchitectureCheck, type ArchitectureConnection, type ArchitectureMap, type ArchitecturePart, type ArchitectureThreat, type ArchitectureViewId,
+  type ArchitectureCheck, type ArchitectureConnection, type ArchitectureMap, type ArchitecturePart, type ArchitecturePlace, type ArchitectureThreat, type ArchitectureViewId,
 } from '@tm8/contract';
+import type { Box } from '../layout';
+import type { MapLayout } from './map-layout';
 
 export const NOT_WRITTEN = 'Not written';
 
@@ -24,14 +26,20 @@ export const WORDS = {
 export type Guard = NonNullable<ArchitectureConnection['security']['guard']>;
 
 export const viewName = (id: ArchitectureViewId): string => ARCHITECTURE_VIEWS.find((view) => view.id === id)!.name;
-/** The start of a sentence, inside one. A name in capitals stays as it is. */
-export const lower = (text: string): string => (/^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text);
 
 /** The map with what tm8 checked on it: read once for each content. */
 export interface MapNow extends ArchitectureMap { checks: ArchitectureCheck[] }
 export function mapNow(content: unknown): MapNow {
   const map = readArchitecture(content);
   return { ...map, checks: architectureChecks(map).filter((check) => check.ready) };
+}
+
+/** The parts in the order the drawing is read, from left to right and from top to bottom, and each place before what is in it. */
+export function inReadingOrder(map: MapNow, layout: MapLayout): MapNow {
+  const boxes = new Map<string, Box>(layout.places.map((place) => [place.id, place.box]));
+  const by = (boxOf: ReadonlyMap<string, Box>) => (a: { id: string }, b: { id: string }) => boxOf.get(a.id)!.x - boxOf.get(b.id)!.x || boxOf.get(a.id)!.y - boxOf.get(b.id)!.y;
+  const placesIn = (around: string | null): ArchitecturePlace[] => map.places.filter((place) => place.within === around).sort(by(boxes)).flatMap((place) => [place, ...placesIn(place.id)]);
+  return { ...map, parts: [...map.parts].sort(by(layout.parts)), places: placesIn(null) };
 }
 
 /* ---------------------------------------------------------------- lookups */
@@ -91,12 +99,13 @@ export function litBy(pick: Pick | null, map: MapNow): Lit | null {
 export function partLine(part: ArchitecturePart, view: ArchitectureViewId): { lead?: string; text: string; missing?: true } {
   const { network, security, infrastructure } = part;
   if (view === 'infrastructure' && infrastructure.change !== null) return { lead: `${WORDS.change[infrastructure.change]}.`, text: infrastructure.ships ?? infrastructure.runs ?? '' };
-  /* "Holds nothing": the word alone would not say what the line is about. */
-  const text = view === 'system' ? part.does : view === 'network' ? network.listens : view === 'security' ? security.holds && `Holds ${lower(security.holds)}` : infrastructure.ships ?? infrastructure.runs;
+  /* "Holds: Nothing". Without the first word the line would not say what it is about, and what the author wrote stays as it is. */
+  const text = view === 'system' ? part.does : view === 'network' ? network.listens : view === 'security' ? security.holds && `Holds: ${security.holds}` : infrastructure.ships ?? infrastructure.runs;
   return text === null ? { text: NOT_WRITTEN, missing: true } : { text };
 }
 /** What the list of connections says in a view. A connection has nothing of its own in the infrastructure view, so that says what flows. */
 export function linkLine(one: ArchitectureConnection, view: ArchitectureViewId): string | null {
-  if (view === 'network') return one.network.how !== null || one.network.port !== null ? [one.network.how, one.network.port === null ? null : `port ${one.network.port}`].filter(Boolean).join(', ') : null;
+  const { how, port } = one.network;
+  if (view === 'network') return how !== null && port !== null ? `${how}, port ${port}` : how ?? (port && `Port ${port}`);
   return view === 'security' ? one.security.who : one.flows;
 }
