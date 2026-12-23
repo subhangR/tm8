@@ -13,7 +13,7 @@ import '../src/styles/native.css';
 import type { TelemetryResultCounts } from '@tm8/contract';
 import { createFixtureSeam, FIXTURE_SPACE_ID } from '../src/data/fixtures/seam-fixture';
 import {
-  NOW, alerts, counts, iso, machine, missing, overview, restarts, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort, usage, type Answers,
+  NOW, alerts, counts, iso, known, machine, missing, overview, restarts, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort, usage, type Answers,
 } from '../src/observability/telemetry.testkit';
 import { installActiveStyle } from '../src/theme/style-store';
 import { GateApp } from '../src/views/GateApp';
@@ -28,7 +28,7 @@ import { GateApp } from '../src/views/GateApp';
  *   ?state=  live (default)
  *            first-day   the day this ships: no curve is older than two hours, no early restart has a reason
  *            gaps        what the server could not count: two restarts, two parts of a tool's tokens, the last two days,
- *                        and two days of one model
+ *                        and two days of one model. And a loop that has not run yet
  *            busy        more sessions than one read gives: the newest 500 of 1,300
  *            empty       a new Space: nothing ran, nothing is switched on
  *            failing     the server answers nothing
@@ -57,22 +57,29 @@ const firstDay: Answers = telemetry({
 const BUSY = 13;
 const often = (c: TelemetryResultCounts) => Object.fromEntries(Object.entries(c).map(([result, n]) => [result, n * BUSY])) as unknown as TelemetryResultCounts;
 const usual = overview().sessions;
+const { byWork, byModel } = sessionList();
 const some = sessions().filter((s) => s.result !== 'live');
 const busy: Answers = telemetry({
-  overview: overview({ sessions: { started: usual.started * BUSY, results: often(usual.results), byDay: usual.byDay.map((d) => ({ ...d, results: often(d.results) })) } }),
+  overview: overview({
+    sessions: { started: usual.started * BUSY, results: often(usual.results), byDay: usual.byDay.map((d) => ({ ...d, results: often(d.results) })) },
+    restarts: restarts().map((r) => ({ ...r, sessionsEnded: known(r.sessionsEnded.value! * BUSY) })),
+  }),
   sessions: {
     ...sessionList(Array.from({ length: 500 }, (_, i) => {
       const s = some[i % some.length]!;
       const start = NOW - (i + 1) * 11 * 60_000;
       return session({ title: s.title, work: s.work, model: s.model, result: s.result, startedAt: iso(start), endedAt: iso(Math.min(NOW, start + (12 + ((i * 31) % 190)) * 60_000)) });
     })),
-    started: usual.started * BUSY,
+    // The read counts all of them in its groups. Only the list stops at five hundred.
+    started: usual.started * BUSY, byWork: byWork.map((g) => ({ ...g, results: often(g.results) })), byModel: byModel.map((g) => ({ ...g, results: often(g.results) })),
   },
 });
 const uncounted = restarts().map((r, i) => (i === 1 || i === 9 ? { ...r, sessionsEnded: missing() } : r));
 const all = usage();
 const partial = { counting: 'codex' as const, tokens: { value: { input: 402_000, cacheRead: 7_610_000, cacheWrite: null, output: null }, missing: null }, costUsd: missing('not_reported') };
+const work = telemetry().delivery;
 const gaps: Answers = telemetry({
+  delivery: { ...work, loops: [...work.loops, { ...work.loops.find((l) => l.state === 'fine')!, loop: { id: 'new', title: 'Monthly report' }, lastRunAt: null, recent: { runs: 0, finished: 0, failed: 0 } }] },
   overview: overview({ restarts: uncounted }),
   server: server({ restarts: uncounted }),
   usage: usage({

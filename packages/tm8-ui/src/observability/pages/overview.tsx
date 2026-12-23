@@ -7,7 +7,7 @@ import { costOf, needsOf, type Need } from '../needs';
 import { LivePage, NeedList, Panel, PanelGrid, Tiles, useDoors, type Door, type Tile } from '../panels/parts';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import {
-  RESULTS, compact, count, dayName, dayNumber, instant, lasted, missingWords, modelName, money, percent, restartWhy, resultOf, resultsIn, since, when, workId, workName,
+  RESULTS, compact, count, dayName, dayNumber, instant, lasted, missingWords, modelName, money, percent, readAt, restartWhy, resultOf, resultsIn, since, when, workId, workName,
 } from '../words';
 
 /* ------------------------------------------------------------ what needs a look */
@@ -22,8 +22,8 @@ function Needs({ data, alerts }: { data: TelemetryOverview; alerts: Live<Telemet
     alerts: { text: 'See alerts', open: () => openPage('alerts') },
   };
   const needs = needsOf(data, alerts.data).map((n) => ({ ...n, id: n.id as string, door: door[n.id] }));
-  // "Nothing" also says that no alert is open, so it waits for them.
-  if (!alerts.data && alerts.failure) needs.push({ id: 'unread', hue: 'slate', lead: 'The alerts could not be read.', rest: '', word: '', door: door.alerts });
+  // "Nothing" also says that no alert is open, so it waits for them, and those of an hour ago do not say it.
+  if (alerts.failure) needs.push({ id: 'unread', hue: 'slate', lead: `The alerts could not be read${alerts.data ? ` since ${readAt(alerts.data.period.to)}` : ''}.`, rest: '', word: '', door: door.alerts });
   if (needs.length > 0) return <NeedList needs={needs} />;
   return alerts.data
     ? <NeedList needs={[{ id: 'none', hue: 'green', lead: 'Nothing needs a look.', rest: ' No restart ended a session, every task marked working has a live agent and no alert is open.' }]} />

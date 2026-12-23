@@ -46,7 +46,7 @@ const rowsOf = (el: HTMLElement): string[] => [...el.querySelectorAll('tbody tr'
 
 describe('who sees which page', () => {
   const list = (access: ObserveAccess) => {
-    render(<PagesList reads={observeReads(telemetryPort(), SPACE as SpaceId)} access={access} current="overview" onOpen={doors.onOpen} />);
+    render(<PagesList reads={observeReads(telemetryPort(), SPACE as SpaceId)} access={access} current="overview" onSelect={doors.onOpen} />);
     return within(screen.getByRole('navigation', { name: 'Pages of Observe' })).getAllByRole('button').map((b) => b.querySelector('.frame-nav__label')!.textContent);
   };
 
@@ -563,6 +563,18 @@ describe('a page that stays open', () => {
     vi.setSystemTime(NOW + 27 * 3_600_000);
     await pass(60_000);
     expect(stale()).toContain(`the numbers of ${when(NOW + 20_000)}.`);
+  });
+
+  it('Overview: alerts that could not be read again are not passed off as today’s, open or not', async () => {
+    const { state, reads } = falling((read) => read === 'alerts');
+    render(<ObserveScreen reads={reads} page="overview" access={ADMIN} {...doors} />);
+    await pass(10);
+    expect(screen.getByText('3 more alerts are open')).toBeTruthy();
+    expect(screen.queryByText(/^The alerts could not be read/)).toBeNull();
+    state.down = true;
+    await pass(3_600_000);
+    expect(screen.getByText('3 more alerts are open')).toBeTruthy();
+    expect(screen.getByText(`The alerts could not be read since ${clockTime(alerts().period.to)}.`)).toBeTruthy();
   });
 
   it('Overview and Server: a panel with a read of its own says that its numbers are old', async () => {
