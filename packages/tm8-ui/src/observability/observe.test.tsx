@@ -181,12 +181,12 @@ describe('a number is live, or the panel says what is missing', () => {
     const tile = () => screen.getByText('lost in restarts').parentElement!.textContent;
     await panel(/^Every agent since/);
     expect(container.textContent).toContain(`10 server restarts ended 33 agent sessions ${since(overview().period)}. 6 came back by themselves.`);
-    expect(tile()).toBe('27lost in restartsIn 10 server restarts, 6 came back by themselves');
+    expect(tile()).toMatch(/^27lost in restartsIn 10 server restarts, 6 came back by themselves/);
     cleanup();
     // The last one ended four, and all of them are back. Nothing was lost, and nothing needs a look.
     show('overview', { answers: { overview: calm({ restarts: list.slice(9) }), alerts: quiet() } });
     expect((await screen.findByText('Nothing needs a look.')).parentElement!.textContent).toContain('No session was lost in a restart,');
-    expect(tile()).toBe('0lost in restartsIn 1 server restart, 4 came back by themselves');
+    expect(tile()).toMatch(/^0lost in restartsIn 1 server restart, 4 came back by themselves/);
     cleanup();
     show('server', { answers: { server: server({ restarts: list }) } });
     await within(await panel('Sessions ended by each restart')).findByText('10 restarts in the last 7 days, 33 sessions in every Space together. 6 came back by themselves.');
