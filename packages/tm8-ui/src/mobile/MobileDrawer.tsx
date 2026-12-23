@@ -79,9 +79,11 @@ import {
   getKind,
   homeRailGroups,
   isDrawerChatKind,
+  VIEW_ART,
   type KindArt,
   type KindConfig,
 } from '../domain';
+import { AGENTS_TITLE } from '../agents-board';
 import { getRailStore, workspacePinnedKinds } from '../tab-workspace/runtime/railStore';
 import { VectorIcon } from '../kit';
 import { VIEW_PRESENTATION, type MenuTarget } from '../shell';
@@ -289,6 +291,8 @@ export interface MobileDrawerProps {
   readonly onOpenObserve?: (() => void) | undefined;
   /** A page of Observe is on screen, which no `activeTarget` says. */
   readonly observing?: boolean | undefined;
+  /** The agents board, route-only like Observe. Absent: no server to read it from. */
+  readonly agentsBoard?: { open(): void; current: boolean } | undefined;
   readonly onNewThread: () => void;
 
   /**
@@ -498,6 +502,18 @@ export function MobileDrawer(props: MobileDrawerProps) {
                 {props.needsYouCount}
               </span>
             </button>
+          ) : null}
+
+          {/* ── AGENTS ────────────────────────────────────────────────────
+              Who works on what, and who has to act. Beside Needs you, because
+              it answers the next question and every session is behind it. */}
+          {props.agentsBoard ? (
+            <ul className="mdrawer__rows">
+              <DestinationRow
+                art={VIEW_ART.board} label={AGENTS_TITLE.board} current={props.agentsBoard.current}
+                onPress={() => { props.agentsBoard?.open(); onDismiss(); }}
+              />
+            </ul>
           ) : null}
 
           {/* ── THE TREES ─────────────────────────────────────────────────

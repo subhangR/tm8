@@ -250,7 +250,8 @@ export function AppFrame({
               >
                 <VectorIcon paths={SIDEBAR_SHOW_ART} size={16} />
               </button>
-            ) : panelCollapsed ? (
+            ) : panelCollapsed && panel !== null ? (
+              /* A screen without a panel (the Crafts home, the agents board) has none to show. */
               <ShowPanel spaceId={spaceId} />
             ) : null}
             {/* Pinned: the mode's own switcher leads the band, as the

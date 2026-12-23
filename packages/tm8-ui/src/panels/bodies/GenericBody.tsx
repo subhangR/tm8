@@ -19,6 +19,7 @@ import type { AuthoringCommands } from '../../authoring';
 import { LoopDefinitionHost, LoopHeaderBlock, LoopRunsBlock, definitionSection } from '../../loops/LoopPageBlocks';
 import type { LoopsClient } from '../../loops/api';
 import type { LoopFormSources } from '../../loops/sources';
+import { LazyPullRequestPage, type WorkBoardPort } from '../../agents-board';
 import { BridgePageBlock } from '../../bridges/BridgePage';
 import type { BridgesPort } from '../../bridges/api';
 import { BlueprintBlock } from './BlueprintBlock';
@@ -52,7 +53,7 @@ export interface ArtifactPreviewCommands {
 type GenericBodyCommands = Partial<
   ArtifactPreviewCommands & Pick<AuthoringCommands, 'patchEntity'> & { managed: ManagedPort }
   & { loops: LoopsClient; loopForm: LoopFormSources; deleteEntity: LoopDeleteEntity }
-  & { bridges: BridgesPort }
+  & { bridges: BridgesPort; workBoard: WorkBoardPort }
 >;
 type LoopDeleteEntity = NonNullable<Parameters<typeof LoopHeaderBlock>[0]['deleteEntity']>;
 
@@ -78,6 +79,7 @@ export function GenericBody({
   blocks,
   onOpenEntity,
   commands,
+  onMerge,
   onSaved,
   downloadHref,
   membership,
@@ -89,6 +91,8 @@ export function GenericBody({
 }: {
   detail: EntityDetail;
   blocks: readonly ContentBlockRef[];
+  /** Opens the panel's merge confirmation, for a page with a button of its own. Absent ⇒ no button. */
+  onMerge?: () => void;
   /**
    * The live story page for the `storyline` block, composed by the host
    * (`storySurfaceFor`). Absent ⇒ the block draws the row's static read.
@@ -154,6 +158,7 @@ export function GenericBody({
           block={block}
           onOpenEntity={onOpenEntity}
           commands={commands}
+          onMerge={onMerge}
           onSaved={onSaved}
           downloadHref={downloadHref}
           membership={membership}
@@ -173,6 +178,7 @@ function ContentBlock({
   block,
   onOpenEntity,
   commands,
+  onMerge,
   onSaved,
   downloadHref,
   membership,
@@ -183,6 +189,7 @@ function ContentBlock({
 }: {
   detail: EntityDetail;
   block: ContentBlockRef;
+  onMerge?: () => void;
   storySurface?: ReactNode;
   serverBaseUrl?: string;
   onOpenEntity?: (id: string) => void;
@@ -274,6 +281,11 @@ function ContentBlock({
          `commands.bridges`, the same way the loop page reads `commands.loops`. */
       case 'bridge-page':
         return <BridgePageBlock detail={detail} port={commands?.bridges} loops={commands?.loops} onOpenEntity={onOpenEntity} />;
+      /* The page of a pull request, over its own read. Without a server behind the seam: the fields that are stored on it. */
+      case 'pull-request-page':
+        return commands?.workBoard
+          ? <LazyPullRequestPage key={detail.id} id={detail.id} port={commands.workBoard} onOpenEntity={onOpenEntity} onMerge={onMerge} />
+          : <><LinkSummaryBlock detail={detail} /><FieldsBlock detail={detail} /></>;
       /* The same extracted block `ProfileBody` and `SubtreeBody` draw — one
          implementation, three bodies, so a generic kind can list its peers
          over one edge type as registry data. */

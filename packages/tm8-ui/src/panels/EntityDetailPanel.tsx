@@ -1036,6 +1036,17 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
 
   /** A const, so the guard below narrows inside the commit callback too. */
   const mergePr = props.mergePr;
+  /**
+   * A body's own door to the bar's merge confirmation. The keyboard goes along: to the bar's button, which the
+   * confirmation follows. A phone has no bar, so there is nothing to open there.
+   */
+  const mergeVerb = config.panel.primaries?.find((ref) => resolveAction(ref).flow === 'merge-pr');
+  const onMerge = mergeVerb && mergePr && mergeSubject && !oneSurface
+    ? () => {
+        openFlow(mergeVerb);
+        setTimeout(() => actionBarRef.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus(), 0);
+      }
+    : undefined;
 
   /**
    * THE CONTROL STRIP — ONE ROW, UNDER THE TABS.
@@ -1884,6 +1895,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
                     railSlot={phonePage ? controlBand : railStrip}
                     railTailSlot={railTail}
                     formsBanner={oneSurface ? formsBanner : null}
+                    onMerge={onMerge}
                   />
                   {bodyConsumesSlot ? null : attachmentSlot}
                   {/* Not under a terminal: it owns the screen down to its
@@ -2179,6 +2191,8 @@ function PanelBody(
     railTailSlot?: ReactNode;
     /** The phone's pending-forms banner, for the session body to draw. */
     formsBanner?: ReactNode;
+    /** Opens the bar's merge confirmation. */
+    onMerge?: () => void;
   },
 ) {
   const { detail, tab, reasons, onOpenEntity, save } = props;
@@ -2622,6 +2636,7 @@ function PanelBody(
          has, mounted as the SAME host-composed surface (task 01a101c5). */
       messagesSurface={config.panel.composition === 'canvas' ? props.discussionSurface : undefined}
       commands={props.commands}
+      onMerge={props.onMerge}
       onSaved={props.onSaved}
       downloadHref={props.attachments?.downloadHref}
       membership={props.membershipAuthoring}
