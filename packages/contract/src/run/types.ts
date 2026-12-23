@@ -97,7 +97,7 @@ export interface RunCheckFacts {
 
 export type RunTryOutcome = 'done' | 'handed_over' | 'blocked' | 'gave_back' | 'lost' | 'timed_out'
   | 'ended_by_hand' | 'no_login' | 'replaced' | 'not_started';
-/** Why the run itself ended or closed a session. */
+/** Why the run itself ended or closed a session. `done`: its work is over, or a person has to act before anybody can go on. */
 export type RunEnding = 'stop' | 'time' | 'plan' | 'done' | 'lost' | 'login';
 
 /** What the database knows of a run (`read_run`, 482): the controller decides on it, and the screen shows it. */
@@ -201,7 +201,7 @@ export interface RunSessionFacts {
   comeBack: 'waiting' | 'coming' | 'not_back' | null; comeBackSays: string | null;
   /** When the list last brought it back. */
   backAt: string | null;
-  /** When somebody last resumed it by hand. */
+  /** When a person last resumed it. An agent that resumes another does not count. */
   resumedAt: string | null;
   /** The oldest open question it asked a person itself (source_session_id, no signal_key, not fyi). */
   askedAt: string | null;

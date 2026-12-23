@@ -50,7 +50,10 @@ describe('judgeTry: the first line that fits decides', () => {
     ['9 ended because its task is done', { s: { ...GONE }, one: { ending: 'done' }, task: { status: 'done' } }, { do: 'settle', outcome: 'done', close: 'done' }],
     ['9 ended because its task is blocked', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'done' }, task: { status: 'blocked', said: 'I need a key.' } },
       { do: 'settle', outcome: 'blocked', said: 'It said: “I need a key.”', close: null }],
-    ['9 given up', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'lost' } }, { do: 'settle', outcome: 'lost', close: null }],
+    ['9 ended because it had handed its task over', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'done' }, task: { status: 'in_review' } }, { do: 'settle', outcome: 'handed_over', close: null }],
+    ['9 the same, and somebody has opened its task again meanwhile', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'done' }, task: { status: 'open' } },
+      { do: 'settle', outcome: 'replaced', said: 'Its task was opened again.' }],
+    ['9 given up',{ s: { ...GONE, outcome: 'stopped' }, one: { ending: 'lost' } }, { do: 'settle', outcome: 'lost', close: null }],
     ['9 ended without a login', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'login' } }, { do: 'settle', outcome: 'no_login', close: null }],
     ['10 somebody stopped it', { s: { ...GONE, outcome: 'stopped', endedReason: 'Stopped by Olive.' } }, { do: 'settle', outcome: 'ended_by_hand', said: 'Stopped by Olive.', close: null }],
     ['10 also after the run had stopped', { s: { ...GONE, outcome: 'stopped' }, one: { ending: 'stop', endingAt: at(50) } }, { do: 'settle', outcome: 'ended_by_hand' }],
@@ -63,7 +66,8 @@ describe('judgeTry: the first line that fits decides', () => {
     ['14 its login was taken away', { s: { ...GONE, endedKind: 'credential_revoked', endedReason: 'Its login was disconnected.' } },
       { do: 'settle', outcome: 'no_login', said: 'Its login was disconnected.', close: 'login' }],
     ['15 its task is blocked, so it is not brought back', { s: { ...GONE }, task: { status: 'blocked', said: 'I need a key.' } }, { do: 'settle', outcome: 'blocked', close: 'done' }],
-    ['15 it does not come back', { s: { ...GONE, comeBack: 'not_back', comeBackSays: 'Its folder is gone.' } }, { do: 'settle', outcome: 'lost', said: 'Its folder is gone.', close: 'lost' }],
+    ['15 the same when it had handed its task over', { s: { ...GONE }, task: { status: 'in_review' } }, { do: 'settle', outcome: 'handed_over', close: 'done' }],
+    ['15 it does not come back',{ s: { ...GONE, comeBack: 'not_back', comeBackSays: 'Its folder is gone.' } }, { do: 'settle', outcome: 'lost', said: 'Its folder is gone.', close: 'lost' }],
     ['16 its process ended in a stopped run', { s: { ...GONE }, one: { ending: 'stop', endingAt: at(61) }, run: stopped, at: 70 }, { do: 'wait' }],
     ['17 it ended for the first time', { s: { ...GONE } }, { do: 'bring_back', says: 'It crashed.' }],
     ['17 it was ended by a Stop, and the run was started again', { s: { ...GONE }, one: { ending: 'stop', endingAt: at(50), broughtBack: 1 } }, { do: 'bring_back' }],
@@ -94,12 +98,18 @@ describe('judgeTry: the first line that fits decides', () => {
 
     ['23 its task is done for a while', { task: { status: 'done', statusAt: at(49) } }, { do: 'end', ending: 'done' }],
     ['23 its task is done, and it may still close by itself', { task: { status: 'done', statusAt: at(51) } }, { do: 'wait' }],
-    ['23 its task is blocked, and it has said why', { s: silent(59), task: { status: 'blocked', statusAt: at(58), said: 'I need a key.' } }, { do: 'end', ending: 'done' }],
+    ['23 it handed its task over a while ago', { task: { status: 'in_review', statusAt: at(49) } }, { do: 'end', ending: 'done' }],
+    ['23 it has only just handed it over', { task: { status: 'in_review', statusAt: at(51) } }, { do: 'wait' }],
+    ['23 its task is blocked, and it has said why',{ s: silent(59), task: { status: 'blocked', statusAt: at(58), said: 'I need a key.' } }, { do: 'end', ending: 'done' }],
     ['23 its task is blocked, and it still writes why', { task: { status: 'blocked', statusAt: at(58), said: 'I need a key.' } }, { do: 'wait' }],
     ['23 its task is blocked, and it has said nothing yet', { s: silent(58), task: { status: 'blocked', statusAt: at(58) } }, { do: 'wait' }],
     ['23 its task is blocked for a while, whatever it does', { task: { status: 'blocked', statusAt: at(49) } }, { do: 'end', ending: 'done' }],
+    ['23 a person has answered it just now, long after it blocked its task', { s: { ...silent(30), answeredAt: at(699.5) }, task: { status: 'blocked', statusAt: at(30), said: 'Which one?' }, at: 700 }, { do: 'wait' }],
+    ['23 it goes on with the answer', { s: { answeredAt: at(699), writesSince: at(699.1) }, task: { status: 'blocked', statusAt: at(30), said: 'Which one?' }, at: 701 }, { do: 'wait' }],
+    ['23 it does nothing with the answer', { s: { ...silent(30), answeredAt: at(699) }, task: { status: 'blocked', statusAt: at(30), said: 'Which one?' }, at: 700 }, { do: 'end', ending: 'done' }],
     ['24 it asked a person itself, also when it blocked its task', { s: { ...silent(30), askedAt: at(30) }, task: { status: 'blocked', statusAt: at(30), said: 'Which one?' }, at: 700 }, { do: 'wait' }],
-    ['24 it asked a person and is silent', { s: { ...silent(30), askedAt: at(30) }, at: 700 }, { do: 'wait' }],
+    ['24 the same when it handed its task over', { s: { ...silent(30), askedAt: at(30) }, task: { status: 'in_review', statusAt: at(30) }, at: 700 }, { do: 'wait' }],
+    ['24 it asked a person and is silent',{ s: { ...silent(30), askedAt: at(30) }, at: 700 }, { do: 'wait' }],
     ['24 the person opens its terminal in the morning', { s: { writesSince: at(699.9), askedAt: at(30) }, at: 700 }, { do: 'wait' }],
     ['25 its hours are over and it is silent', { s: silent(100), at: 180 }, { do: 'end', ending: 'time', says: 'Its 3 hours for this task were over.' }],
     ['25 the same, 15 minutes after it was warned', { one: { warnedAt: at(165) }, at: 180 }, { do: 'end', ending: 'time' }],
@@ -229,6 +239,9 @@ describe('decideRun: which task starts', () => {
       expect(built(1)).toMatchObject({ start: null, waiting: [{ says: 'Somebody is at work on “a”.' }, { says: 'Somebody is at work on “a”.' }] });
       expect(asked(built(0, DONE))).toEqual(['merge']);
       expect(asked(built(1, DONE))).toEqual([]);
+      // They may still raise its pull request.
+      const bare = (others: number) => asked(decide(facts([task('a', { files: ['src/'] }, { ...DONE, others })], [over('a', 'done', 40)])));
+      expect([bare(0), bare(1)]).toEqual([['no_pull'], []]);
     });
 
     it('the files it changes count, also when the plan has dropped the task', () => {
@@ -268,7 +281,7 @@ describe('decideRun: which task starts', () => {
     const first = (more: Partial<RunTaskFacts>, judged: Partial<RunTaskFacts> = DONE) => build('first', { chain: 3 }, more, judged);
 
     it.each<[string, RunTaskFacts[], string]>([
-      ['it is not done', first({ status: 'working' }), '“first” is not done yet.'],
+      ['it is not done, whatever its test says', first({ status: 'working' }, {}), '“first” is not done yet.'],
       ['its test is not done', first({ ...DONE, pulls: [pull('merged')] }, { status: 'working' }), '“first-review” is not done yet. “first-test” is not done yet.'],
       ['its pull request is not merged', first({ ...DONE, pulls: [pull('open')] }), '“first” is not merged yet.'],
       ['a second pull request of it is open', first({ ...DONE, pulls: [pull('merged', 1), pull('open', 2)] }), '“first” is not merged yet.'],
@@ -312,12 +325,15 @@ describe('decideRun: which task starts', () => {
     it('starts them at the head of the pull request, and only once tm8 has read it after the work', () => {
       const built = (more: Partial<RunPullFacts>, minutes = 41) => decide(facts(first({ ...DONE, pulls: [pull('open', 7, { readAt: at(40.5), ...more })] }, {}), [over('first', 'done', 40)]), minutes);
       expect(built({}).start).toMatchObject({ commit: 'head-7', from: { sessionId: null, commit: 'head-7' } });
-      // The last push came just before the end, and tm8 reads GitHub about once a minute. For five minutes it waits for that.
-      expect(built({ readAt: at(39) })).toMatchObject({ start: null });
-      expect(built({ readAt: at(39) }).waiting[0]).toMatchObject({ for: 'work', says: 'tm8 has not read the newest commit of “first” yet.' });
-      expect(built({ readAt: at(39) }, 45).start).toMatchObject({ commit: 'head-7' });
+      // The last push came just before the end, and tm8 reads GitHub about once a minute. For five minutes it waits for that, and
+      // nobody is told that nothing can go on.
+      for (const readAt of [at(39), null]) { // null: the pull request was only just linked
+        expect(built({ readAt })).toMatchObject({ start: null, asks: [] });
+        expect(built({ readAt }).waiting[0]).toMatchObject({ for: 'work', says: 'tm8 has not read the newest commit of “first” yet.' });
+        expect(built({ readAt }, 45).start).toMatchObject({ commit: 'head-7' });
+      }
       // A repository that tm8 cannot read: they begin where the work was done.
-      expect(built({ readAt: null, head: null }).start).toMatchObject({ commit: null, from: { sessionId: 'first-session-1', commit: null } });
+      expect(built({ readAt: null, head: null }, 45).start).toMatchObject({ commit: null, from: { sessionId: 'first-session-1', commit: null } });
       const none = decide(facts(first(DONE, {}), [over('first', 'done', 40)]));
       expect([none.start, none.waiting[0]!.says, asked(none)]).toEqual([null, '“first” has no pull request yet.', ['no_pull']]);
     });
@@ -366,8 +382,8 @@ describe('decideRun: which task starts', () => {
     it('goes by the word of a person who judged it, and of whoever did it in a run that only watches', () => {
       expect(asked(decide(f('new', [])))).toEqual(['merge']);
       expect(asked(decide(f('new', judges(null).map((t) => ({ ...t, id: null })))))).toEqual(['merge']);
-      // The agent that was to judge once more was lost. A person did it then.
-      const lost = ['a-review', 'a-test'].map((id) => over(id, 'lost', 55, { n: 2, commit: 'new' }));
+      // The last agent on it was lost. A person did it then.
+      const lost = ['a-review', 'a-test'].map((id) => over(id, 'lost', 55, { n: 2, commit: 'old' }));
       expect(asked(decide(f('new', [...judges('old'), ...lost])))).toEqual(['merge']);
     });
   });
@@ -382,6 +398,8 @@ describe('decideRun: which task starts', () => {
       const again = f([pull('merged', 1, { stateAt: at(30) })], [first, second]);
       expect([starts(again), waitsFor(again, 'b')]).toEqual([null, 'work']);
       expect(again.asks).toMatchObject([{ about: 'no_pull', says: '“a” was done again and has no pull request since, so its new code is only in its own branch. Raise one and link it, or try it again.' }]);
+      // The same when the agent handed its task over, and a person found it good.
+      expect(starts(f([pull('merged', 1, { stateAt: at(30) })], [first, { ...second, outcome: 'handed_over' }]))).toBeNull();
       expect(starts(f([pull('merged', 1, { stateAt: at(30) }), pull('merged', 2, { stateAt: at(59) })], [first, second]))).toBe('b');
       // Nobody knows when it was merged: as before 486.
       expect(starts(f([pull('merged', 1, { stateAt: null })], [first, second]))).toBe('b');
@@ -403,6 +421,9 @@ describe('decideRun: which task starts', () => {
       expect(d.waiting).toEqual([{ runTaskId: 'b', for: 'files', says: '“a” changes the same files, so this comes after it.' }]);
       expect(waitsFor(decide(facts(pair({ ...DONE, pulls: [pull('open')] }), [over('a', 'done', 40)])), 'b')).toBe('files');
       expect(starts(decide(facts(pair({ ...DONE, pulls: [pull('merged')] }), [over('a', 'done', 40)])))).toBe('b');
+      // Somebody merged it before its test, which may still send it back.
+      const early = [...build('a', { files, chain: 5 }, { ...DONE, pulls: [pull('merged')] }), task('b', { files })];
+      expect(waitsFor(decide(facts(early, [over('a', 'done', 40)])), 'b')).toBe('files');
     });
 
     it('waits as well for one that a person does, and for an agent of a dropped task until it has ended', () => {
@@ -568,6 +589,11 @@ describe('decideRun: what it asks', () => {
     expect(d.start).toBeNull();
   });
 
+  it('says since when a person’s own part can begin: since the last test before it', () => {
+    const before = landed('first').map((t) => (t.id === 'first-review' ? { ...t, statusAt: at(52) } : t));
+    expect(decide(facts([...before, task('a', { needs: ['first'] }, person)])).asks).toMatchObject([{ about: 'yours', since: at(52) }]);
+  });
+
   it('says for a test or a review that the build can be sent back', () => {
     const tasks = build('a', { title: 'Recorders' }, { ...DONE, pulls: [pull('open')] });
     tasks[1] = { ...tasks[1]!, status: 'blocked', said: '2 of 14 checks failed.' };
@@ -619,6 +645,10 @@ describe('decideRun: what it asks', () => {
 
   it('does not ask a person about an agent that asked them itself, nor while it may still raise its pull request', () => {
     expect(asked(decide(facts([task('a')], [oneTry('a', { session: session({ ...silent(10), askedAt: at(10) }) })])))).toEqual([]);
+    // They have answered just now, and it does not write yet. Later it is asked about, since that answer.
+    const answered = facts([task('a')], [oneTry('a', { session: session({ ...silent(10), answeredAt: at(59.9) }) })]);
+    expect(asked(decide(answered))).toEqual([]);
+    expect(decide(answered, 80).asks).toMatchObject([{ about: 'quiet', since: at(59.9) }]);
     expect(asked(decide(facts([task('a', { files: ['src/'] }, { ...DONE, statusAt: at(58) })], [oneTry('a')])))).toEqual([]);
   });
 
@@ -683,6 +713,13 @@ describe('decideRun: a run that only watches', () => {
     expect(d.settle).toMatchObject([{ tryId: null, runTaskId: 'a', n: 1, sessionId: 'session', outcome: 'gave_back' }]);
     expect(d.start).toMatchObject({ runTaskId: 'a', n: 2 });
     expect(decide(f, 500)).toEqual({ ...d, start: decide(f, 500).start });
+  });
+
+  it('takes it for over as soon as its work is, although its process lives on: here nobody ends that', () => {
+    const lives = (outcome: 'completed' | 'stopped') => decide(facts([task('a', {}, DONE), task('b', { needs: ['a'] })],
+      [byHand('a', { session: session({ outcome, outcomeAt: at(40) }) })], { run: { mode: 'watch', limits: { agents: 1, tries: 3, hours: 3 } } }));
+    expect(lives('completed')).toMatchObject({ settle: [], end: [{ tryId: null, runTaskId: 'a', ending: 'done' }], start: { runTaskId: 'b' } });
+    expect(starts(lives('stopped'))).toBe('b');
   });
 
   it('does not count the sessions a person had on their own part as tries of an agent', () => {

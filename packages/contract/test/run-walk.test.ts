@@ -58,8 +58,8 @@ class World {
     if (t.session?.process === 'alive') Object.assign(t.session, { process: 'ended', endedAt: at(this.minutes), endedKind: kind, endedReason: `It ended: ${kind}.`, quietSince: null, writesSince: null, comeBack: null });
   };
   private readonly closed = (t: RunTryFacts, outcome: 'completed' | 'stopped'): void => { if (t.session!.outcome === 'open') Object.assign(t.session!, { outcome, outcomeAt: at(this.minutes) }); };
-  /** One more commit. tm8 reads of it at once, or some time later. */
-  private readonly push = (p: RunPullFacts, readAt = at(this.minutes)): void => { Object.assign(p, { head: `c0mm1t${(this.commits += 1)}`, readAt }); };
+  /** One more commit. */
+  private readonly push = (p: RunPullFacts, readAt: string | null = at(this.minutes)): void => { Object.assign(p, { head: `c0mm1t${(this.commits += 1)}`, readAt }); };
 
   /** One tick of the controller. What it decided, after it was done. */
   tick(): RunDecision {
@@ -73,6 +73,9 @@ class World {
     }
     for (const e of d.end) {
       const t = tryOf(e.tryId);
+      const { answeredAt, resumedAt, outcome } = t.session!;
+      // Nobody is ended for their time or their task right after a person gave an answer, or resumed them.
+      if (t.ending === null && outcome === 'open' && (e.ending === 'time' || e.ending === 'done')) expect([answeredAt, resumedAt].filter((x) => x !== null && x > at(this.minutes - 1))).toEqual([]);
       Object.assign(t, { ending: e.ending, endingAt: at(this.minutes) });
       if (e.ending !== 'stop') this.closed(t, 'stopped');
       this.gone(t, 'stopped_by_operator');
@@ -100,9 +103,10 @@ class World {
     expect(this.open().length).toBeLessThan(this.run.limits.agents);
     expect(this.open().length + this.elsewhere).toBeLessThan(6);
     expect([on.takenAt, on.others]).toEqual([null, 0]);
-    // "Try again" is good for one more, also when somebody lowers the limit after it.
+    // "Try again" is good for one more, also when somebody lowers the limit after it. What is done is done once more only when a
+    // commit followed, whatever it took to get there, and as often as a task may be tried.
     const again = on.again !== null && on.again.at > own.at(-1)!.endedAt!;
-    if (!again) expect(count('gave_back', 'lost')).toBeLessThan(allowed);
+    if (!again) expect(on.status === 'done' ? count('done') : count('gave_back', 'lost')).toBeLessThan(allowed);
 
     const { files: [folder], needs, of } = on.plan;
     // Two that change the same files never run together, and what is behind it has landed.
@@ -113,10 +117,7 @@ class World {
       expect([build.status, build.others, this.triesOn(build.id).some((t) => t.outcome === null)]).toEqual(['done', 0, false]);
       expect(commit).toBe(this.pullOf(build)!.head);
     }
-    if (on.status === 'done') { // tested once more, because a commit followed
-      expect(this.lastDone(runTaskId)!.commit).not.toBe(commit);
-      if (!again) expect(count('done')).toBeLessThan(allowed);
-    }
+    if (on.status === 'done') expect(this.lastDone(runTaskId)!.commit).not.toBe(commit);
     this.move(on, 'working');
     this.tries.push(oneTry(runTaskId, { n, commit, hours: this.run.limits.hours, startedAt: at(this.minutes), session: session({ id: `${runTaskId}-session-${n}`, writesSince: at(this.minutes) }) }));
   }
@@ -161,12 +162,12 @@ class World {
     this.gone(t, 'exited_clean');
   }
 
-  /** Done, with its last commit in a pull request. */
+  /** Done, with its last commit in a pull request. tm8 has read that already, or only what was there before it, or nothing. */
   private done(on: RunTaskFacts, raised = true): void {
     this.move(on, 'done');
     if (on.plan.files.length === 0) return;
     if (raised && !on.pulls.some((p) => p.state === 'open')) on.pulls.push(pull('open', 100 + on.pulls.length, { stateAt: at(this.minutes) }));
-    for (const p of on.pulls) if (p.state === 'open') this.push(p, at(this.minutes + 0.1));
+    for (const p of on.pulls) if (p.state === 'open') this.push(p, this.d.one([at(this.minutes + 0.1), at(this.minutes - 1), null]));
   }
 
   /** People do what they are asked for, all of it or a part. */
@@ -227,7 +228,7 @@ class World {
         case 1: this.gone(t, dice.one(['crashed', 'out_of_memory', 'credential_revoked', 'exited_clean'])); break;
         case 2: this.move(on, 'blocked'); on.said = 'I need a key. 🔑'.repeat(20); this.closed(t, 'completed'); break;
         case 3: this.closed(t, 'completed'); break;
-        case 4: this.move(on, 'in_review'); this.closed(t, 'completed'); break;
+        case 4: this.move(on, 'in_review'); if (dice.chance(0.5)) this.closed(t, 'completed'); break;
         case 5: this.closed(t, 'stopped'); this.gone(t, 'stopped_by_operator'); break;
         case 6: Object.assign(s, { quietSince: at(this.minutes), writesSince: null, askedAt: dice.chance(0.5) ? at(this.minutes) : null }); break;
         case 7: Object.assign(s, { quietSince: null, writesSince: at(this.minutes) }); break;
@@ -235,7 +236,7 @@ class World {
         case 9: this.gone(t); s.began = dice.chance(0.5); break;
         case 10: s.process = 'unknown'; break;
         case 11: this.done(on, dice.chance(0.5)); this.closed(t, 'completed'); break;
-        case 12: this.move(on, 'blocked'); on.said = 'I need a key.'; Object.assign(s, { quietSince: at(this.minutes), writesSince: null }); break;
+        case 12: this.move(on, 'blocked'); on.said = 'I need a key.'; Object.assign(s, { quietSince: at(this.minutes), writesSince: null, askedAt: dice.chance(0.5) ? at(this.minutes) : s.askedAt }); break;
         default: break;
       }
     }
@@ -272,6 +273,9 @@ it('never breaks a promise, and comes to its end when things go well', { timeout
       expect(words.filter((x) => x === '' || (x && x.length > 500))).toEqual([]); // what a request takes
       // The same facts in another order are the same facts.
       expect(decideRun({ ...f, approvals: d.shuffled(f.approvals), tasks: d.shuffled(f.tasks), tries: d.shuffled(f.tries) }, moment)).toEqual(decision);
+      // Nobody is asked about what passes by itself. A silent agent is the exception: its time runs out.
+      const later = decideRun(f, { ...moment, now: now(w.minutes + 10) });
+      expect(asks.filter((a) => a.about !== 'quiet' && !later.asks.some((b) => b.about === a.about && b.runTaskId === a.runTaskId))).toEqual([]);
       w.badDay(decision);
     }
     let last = w.tick();
