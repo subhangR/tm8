@@ -336,9 +336,22 @@ The re-run backs up (if migrations are pending), installs dependencies,
 rebuilds the server **and** the UI, migrates, restarts the unit and checks
 `/health`. It leaves the env file alone.
 
-**A restart ends every running agent session.** Each one is a process under the
-server. Pick a quiet moment. Sessions can be resumed afterwards, but whatever a
-session was doing at that instant is interrupted.
+**A restart ends every running agent session, and tm8 starts them again by
+itself.** Each one is a process under the server. A minute after tm8 is up, the
+sessions this restart ended come back, a few at a time: for the same person, on
+the same login, model, effort and folder. Those that were at work are told to go
+on; the others wait at their prompt as before. While the machine has more work
+than cores, or nine tenths of its memory in use, they wait, for an hour at most.
+
+Whatever an agent was doing at that instant is still interrupted, a running
+command included, so pick a quiet moment all the same.
+
+What stays ended: a session that somebody stopped, that had finished or failed,
+or whose login is gone; one that would come back with other rights, on another
+login or in another folder than before; and one that a restart has ended for the
+fourth time within an hour. Each says why on its own page, and can be resumed by
+hand. **Settings → Server → After a restart** lists them all for a server admin,
+and has the switch that turns this off.
 
 **To roll back:** check out the previous commit and re-run the installer. If
 the upgrade ran migrations, also restore the dump it took first (§7), because the

@@ -164,3 +164,24 @@ signal that matters, and it should be wired before it is needed, not after.
 Stating the uncomfortable half plainly: **until the split lands, a deploy still
 kills every running agent.** Nothing in step 1 changes that. It changes only
 whether the graph tells the truth about it afterwards.
+
+## Since migration 480: they come back
+
+The split has not landed. What has: the sessions a restart ended are resumed by
+the server itself (`packages/server/src/come-back/job.ts`, `db/migrations/480_…`,
+OPERATOR-GUIDE §8). Nobody has to press "Resume all", and an agent that was at
+work goes on with its conversation.
+
+That is not survival, and this is what the split would still add:
+
+- **Nothing is interrupted.** Today the turn an agent was in is cut off, and what
+  it had not written to its transcript is gone. It is asked to look at what it
+  left behind and go on.
+- **Running commands live on.** A build, a test run or a dev server that an agent
+  started ends with it today.
+- **No gap.** Today an agent is away for a minute and longer, and a server that is
+  short of room lets them wait.
+- **Agents that cannot be resumed.** Only Claude Code and Codex can be. Every other
+  tool, and a terminal a person has open, still ends for good.
+- **What is only in the process**: scrollback, a prompt half typed, an open
+  permission question.
