@@ -27,7 +27,7 @@
   --m-fade: 0.34;
 }
 .cv2-root .cr-map :where(h3, p, ul, dl, dd, figure) { margin: 0; padding: 0; list-style: none; }
-.cv2-root .cr-map button { margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cv2-root .cr-map button:where(:not(.dsn-btn)) { margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .cv2-root .cr-map button:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
 .cv2-root .cr-map-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -40,8 +40,6 @@
 .cv2-root .cr-map-tab[aria-selected='true']::after { background: var(--pn-ink); }
 .cv2-root .cr-map-asks { margin: var(--pn-space-5) 0 var(--pn-space-3); font-size: var(--pn-fs-title); font-weight: 600; text-wrap: balance; }
 .cv2-root .cr-map-empty { display: grid; justify-items: start; gap: var(--pn-space-3); max-width: 68ch; padding: var(--pn-space-4) 0; color: var(--pn-ink-2); font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); }
-.cv2-root .cr-map-empty .dsn-btn { font-size: var(--pn-fs-label); }
-
 /* -- the layout ------------------------------------------------------------ */
 .cv2-root .cr-map-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(264px, 25%, 304px); gap: var(--pn-space-6); align-items: start; }
 .cv2-root .cr-map-main,
