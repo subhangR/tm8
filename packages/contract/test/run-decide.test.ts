@@ -196,6 +196,12 @@ describe('decideRun: what holds a run', () => {
     expect(decide(facts([task('a')], [1, 2, 3].map((n) => over('a', 'not_started', n * 10, { n })), resumed))).toMatchObject({ hold: null, start: { n: 4 } });
   });
 
+  it('is held by the first that fits, since it first was so', () => {
+    const changed = APPROVED.map((a) => (a.approval === 1 ? { ...a, state: 'changed' as const } : a));
+    expect(decide(facts(one, [], { run: { person: null }, approvals: changed })).hold).toMatchObject({ by: 'person' });
+    expect(decide(facts([...one, task('b')], [over('a', 'no_login', 30), over('b', 'no_login', 20)])).hold).toMatchObject({ by: 'login', since: at(20) });
+  });
+
   it('goes on with the agents at work while it is held, and ends them when it is stopped', () => {
     const at_work = [oneTry('a')];
     expect(decide(facts(one, at_work, { run: { state: 'paused' } }))).toMatchObject({ end: [], tell: [], hold: { by: 'paused' } });
@@ -258,6 +264,7 @@ describe('decideRun: which task starts', () => {
       ['its test is not done', first({ ...DONE, pulls: [pull('merged')] }, { status: 'working' }), '“first-review” is not done yet. “first-test” is not done yet.'],
       ['its pull request is not merged', first({ ...DONE, pulls: [pull('open')] }), '“first” is not merged yet.'],
       ['a second pull request of it is open', first({ ...DONE, pulls: [pull('merged', 1), pull('open', 2)] }), '“first” is not merged yet.'],
+      ['a second one is a draft', first({ ...DONE, pulls: [pull('merged', 1), pull('draft', 2)] }), '“first” is not merged yet.'],
       ['it was cancelled', first({ status: 'cancelled' }), '“first” was cancelled. Take it out of the plan to go on without it.'],
       ['the plan no longer has it', [task('first', {}, { ...DONE, dropped: true })], '“first” is no longer in the plan.'],
       ['nobody knows it', [], '“first” is not in the plan.'],
@@ -313,6 +320,9 @@ describe('decideRun: which task starts', () => {
 
     it('waits as well for one that a person does, and for an agent of a dropped task until it has ended', () => {
       expect(waitsFor(decide(facts(pair({ status: 'working', ownerKind: 'member' }))), 'b')).toBe('files');
+      expect(waitsFor(decide(facts(pair({ others: 1 }))), 'b')).toBe('files');
+      // Somebody has only put their name on it.
+      expect(waitsFor(decide(facts(pair({ status: 'pulled', ownerKind: 'member' }))), 'b')).toBeUndefined();
       expect(waitsFor(decide(facts(pair({ dropped: true }), [oneTry('a')])), 'b')).toBe('files');
       expect(starts(decide(facts(pair({ dropped: true }), [over('a', 'replaced', 40)])))).toBe('b');
       expect(starts(decide(facts(pair({ status: 'cancelled' }), [over('a', 'replaced', 40)])))).toBe('b');
@@ -323,6 +333,9 @@ describe('decideRun: which task starts', () => {
       const tries = [over('a', 'done', 20), over('b', 'gave_back', 45)];
       expect(starts(decide(facts(tasks, tries)))).toBe('a');
       expect(starts(decide(facts(tasks, [tries[0]!, oneTry('b')])))).toBeNull();
+      // Built already, `b` cannot be tested before `a` has landed again. So its files do not stop `a`.
+      const built = [tasks[0]!, { ...tasks[1]!, ...DONE, pulls: [pull('open')] }, task('b-test', { step: 'test', of: 'b' })];
+      expect(starts(decide(facts(built, [tries[0]!, over('b', 'done', 45)])))).toBe('a');
     });
 
     it('does not lock when both have begun: the first in line goes first, and one that is done before that', () => {
@@ -359,6 +372,8 @@ describe('decideRun: which task starts', () => {
       expect(used).toMatchObject({ start: null, asks: [{ about: 'tries' }] });
       expect(after(['gave_back', 'lost', 'gave_back'], { extraTries: 1, again: { at: at(31), note: null } }).start).toMatchObject({ n: 4 });
       expect(asked(after(['gave_back', 'lost', 'gave_back', 'lost'], { extraTries: 1, again: { at: at(31), note: null } }))).toEqual(['tries']);
+      // The one more try that a person gave is not used up by an agent that was never there.
+      expect(after(['gave_back', 'lost', 'gave_back', 'not_started'], { extraTries: 1, again: { at: at(31), note: null } }).start).toMatchObject({ n: 5 });
     });
 
     it('waits a minute after one that was not started, five after two in a row', () => {
@@ -376,11 +391,12 @@ describe('decideRun: which task starts', () => {
     expect(decide(facts(built, tries)).start).toMatchObject({ runTaskId: 'a-review', n: 1, from: { sessionId: 'a-session-2', commit: 'head-7' } });
     // The second try of the review also begins at the build: a review changes nothing.
     expect(decide(facts(built, [...tries, over('a-review', 'lost', 50)])).start).toMatchObject({ runTaskId: 'a-review', n: 2, from: { sessionId: 'a-session-2' } });
-    const later = [task('a', { files: ['src/'] }, { pulls: [pull('open', 7)] })];
+    const later = [task('a', { files: ['src/'] }, { pulls: [pull('open', 5), pull('draft', 7)] })];
     expect(decide(facts(later, [over('a', 'lost', 20), over('a', 'not_started', 25, { n: 2, session: null })])).start).toMatchObject({ n: 3, from: { sessionId: 'a-session-1', commit: 'head-7' } });
-    // What is merged is on main, so there it begins.
+    // What is merged is on main, so there it begins, unless an agent has worked on it since.
     const merged = [task('a', { files: ['src/'] }, { pulls: [pull('merged', 7)], again: { at: at(50), note: null } })];
     expect(decide(facts(merged, [over('a', 'done', 20)])).start).toMatchObject({ n: 2, from: null });
+    expect(decide(facts(merged, [over('a', 'done', 20), over('a', 'lost', 55, { n: 2 })])).start).toMatchObject({ n: 3, from: { sessionId: 'a-session-2', commit: null } });
   });
 });
 
@@ -467,11 +483,26 @@ describe('decideRun: what it asks', () => {
     expect(f('stopped')).toEqual([]);
     expect(f('finished')).toEqual([]);
     expect(f('paused')).toEqual(['blocked']);
+    // Resume takes the new plan over, so whoever paused the run hears of it too.
+    expect(asked(decide(facts([task('a')], [], { run: { state: 'paused' }, newPlan: true })))).toEqual(['plan']);
   });
 
   it('does not ask a person about an agent that asked them itself, nor while it may still raise its pull request', () => {
     expect(asked(decide(facts([task('a')], [oneTry('a', { session: session({ ...silent(10), askedAt: at(10) }) })])))).toEqual([]);
     expect(asked(decide(facts([task('a', { files: ['src/'] }, { ...DONE, statusAt: at(58) })], [oneTry('a')])))).toEqual([]);
+  });
+
+  it('speaks of a silent agent after 20 minutes, not when it is done or is ended just now', () => {
+    const f = (since: number, minutes: number, more: Partial<RunTaskFacts> = {}) => asked(decide(facts([task('a', {}, more)], [oneTry('a', { session: session(silent(since)) })]), minutes));
+    expect(f(40, 59.9)).toEqual([]);
+    expect(f(40, 60)).toEqual(['quiet']);
+    expect(f(30, 60, { ...DONE, statusAt: at(55) })).toEqual([]);
+    expect(f(100, 180)).toEqual([]);
+  });
+
+  it('asks for room on the disk only when an agent waits for it', () => {
+    const noRoom = { says: 'This server has 2.9 GB free, and needs 5.', lasting: true, since: at(12) };
+    expect(asked(decide(facts([task('a')], [oneTry('a')]), 60, { noRoom }))).toEqual([]);
   });
 
   it('asks a person for their own part only when it is their turn, and until it is done', () => {

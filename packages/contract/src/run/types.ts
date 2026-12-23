@@ -132,7 +132,7 @@ export interface RunTaskFacts {
 }
 
 export interface RunTryFacts {
-  /** Null: a session somebody started by hand, in a run that only watches. It is judged, and never settled. */
+  /** Null: a session somebody started by hand, in a run that only watches. The newest on a task is judged and never settled; those before it read `replaced`. */
   id: string | null;
   runTaskId: string;
   n: number;
