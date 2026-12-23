@@ -28,8 +28,8 @@ const taskOf = (facts: RunFacts, key: string) => facts.tasks.find((t) => t.plan.
 /** The plan as the server reads it now, taken over as `continue_run` will do it. */
 const replan = (run: string, tasks: Product['tasks']) => world.db.transaction(async (client) => {
   await client.query('set local role tm8_graph_owner');
-  await client.query(`select set_config('tm8.identity_id',$1,true), set_config('tm8.auth_kind','browser',true), set_config('tm8.actor_id',$2,true)`, [world.space.owner.identityId, world.space.ownerId]);
-  await client.query('select internal.put_run_plan($1,$2)', [run, JSON.stringify(tasks.map(input))]);
+  await client.query(`select set_config('tm8.identity_id',$1,true), set_config('tm8.auth_kind','browser',true)`, [world.space.owner.identityId]);
+  await client.query('select internal.put_run_plan($1,$2,$3)', [run, world.space.ownerId, JSON.stringify(tasks.map(input))]);
 });
 /** A session that has ended goes on, resumed by somebody. */
 const resume = (session: string, by: Caller = world.space.owner) => world.space.as(by, (q) => q('select public.execution_resume($1,500,null,$2,$3)', [session, cmid('resume'), NODE]));
@@ -139,8 +139,8 @@ describe('482: what a start needs', () => {
   it('not the request to approve, which somebody can put away at that moment', async () => {
     const product = await world.product('Put away', [world.task('api')], 2);
     const pages = await world.space.covered(product.craft, 3);
-    const [start] = await world.space.together(() => world.start(product, { pages }), () => world.space.putAway(product.craft));
-    expect(start).toBe('done');
+    // The start answers it, so there is nothing left to put away.
+    expect(await world.space.together(() => world.start(product, { pages }), () => world.space.putAway(product.craft))).toEqual(['done', '40001']);
   });
 
   it('two at once leave one run, and the second names it, whether they also give approval 3 or it stands already', async () => {
@@ -210,9 +210,12 @@ describe('482: the tasks', () => {
   });
 
   it('show what waits for what, and nobody is told "Blocked by", also not when an agent works on one that waits', async () => {
-    const facts = await world.start(await world.product('Order', [...world.part('api'), world.task('web', { needs: ['api'] })]));
+    const plan = [...world.part('api'), world.task('web', { needs: ['api'] })];
+    // Another run of the same plan has nothing to do with it.
+    await world.start(await world.product('Beside it', plan));
+    const facts = await world.start(await world.product('Order', plan));
     const id = (key: string) => taskOf(facts, key).taskId;
-    const order = await query(`select src_id src, dst_id dst, props from public.edges where type = 'depends_on' and src_id = any($1)`, [facts.tasks.map((t) => t.taskId)]);
+    const order = await query(`select src_id src, dst_id dst, props from public.edges where type = 'depends_on' and (src_id = any($1) or dst_id = any($1))`, [facts.tasks.map((t) => t.taskId)]);
     expect(order).toHaveLength(3);
     expect(order).toEqual(expect.arrayContaining(['api-test', 'api-review', 'web'].map((key) => ({ src: id(key), dst: id('api'), props: { hard: false } }))));
     const session = await world.spawn(id('web'));
@@ -238,7 +241,7 @@ describe('482: the tasks', () => {
     await replan(run.id, product.tasks.map((t) => ({ ...t, title: `${t.title}, in other words`, needs: [], notes: ['Says more.'], chain: 9 })));
     expect(await all()).toEqual(before);
     // Without tasks there is no plan.
-    expect((await refusal(query('select internal.put_run_plan($1,null)', [run.id]))).code).toBe('22023');
+    expect((await refusal(query('select internal.put_run_plan($1,$2,null)', [run.id, world.space.ownerId]))).code).toBe('22023');
   });
 
   it('are made anew for what was approved about them, and for nothing the server adds', async () => {
@@ -257,16 +260,19 @@ describe('482: the tasks', () => {
   });
 
   it('of a newer plan: one that changed is dropped and made new, the others keep their tries, also when what they need has changed', async () => {
-    const [api, web, docs] = [world.task('api'), world.task('web', { needs: ['api'] }), world.task('docs', { needs: ['web'] })];
-    const product = await world.product('Newer plan', [api, web, docs, world.task('gone'), world.task('old', { needs: ['web'] })]);
-    const { run, ...before } = await world.start(product);
-    const was = { run, ...before };
+    const [api, web, docs, here] = [world.task('api'), world.task('web', { needs: ['api'] }), world.task('docs', { needs: ['web'] }), world.task('here')];
+    const beside = await world.start(await world.product('Beside it', [api, web, docs]));
+    const product = await world.product('Newer plan', [api, web, docs, here, world.task('gone'), world.task('old', { needs: ['web'] })]);
+    const was = await world.start(product);
+    const { run } = was;
     await world.tried(run.id, taskOf(was, 'web').id);
     await world.work(taskOf(was, 'old').taskId, 'done');
     await world.space.remove(taskOf(was, 'gone').taskId);
 
+    // `here` has another key now. Its words are the same, and it is another task.
+    const plan = [{ ...api, title: 'Another api' }, { ...web, chain: 4 }, { ...docs, needs: ['api'] }, { ...here, key: 'there' }];
     await approveAnother(product);
-    await replan(run.id, [{ ...api, title: 'Another api' }, { ...web, chain: 4 }, { ...docs, needs: ['api'] }]);
+    await replan(run.id, plan);
     const now = await world.read(run.id);
     // What did not change is the same row, the same task and the same try. It waits for the new one.
     for (const key of ['web', 'docs']) expect(taskOf(now, key)).toMatchObject({ id: taskOf(was, key).id, taskId: taskOf(was, key).taskId });
@@ -274,10 +280,20 @@ describe('482: the tasks', () => {
     expect(now.tries.map((t) => [t.runTaskId, t.n, t.outcome])).toEqual([[taskOf(was, 'web').id, 1, null]]);
     expect(taskOf(now, 'api').taskId).not.toBe(taskOf(was, 'api').taskId);
     // What went is cancelled, unless it was done or somebody had deleted it.
-    expect(now.tasks.filter((t) => t.dropped).map((t) => [t.plan.title, t.status])).toEqual([['Task api', 'cancelled'], ['Task gone', 'cancelled'], ['Task old', 'done']]);
+    const dropped = now.tasks.filter((t) => t.dropped);
+    expect(dropped.map((t) => [t.plan.title, t.status])).toEqual([['Task api', 'cancelled'], ['Task gone', 'cancelled'], ['Task here', 'cancelled'], ['Task old', 'done']]);
+    expect(taskOf(now, 'there').status).toBe('open');
     const waits = await query(`select src_id src, dst_id dst from public.edges where type = 'depends_on' and src_id = any($1)`, [now.tasks.map((t) => t.taskId)]);
     expect(waits).toHaveLength(2);
     expect(waits).toEqual(expect.arrayContaining(['web', 'docs'].map((key) => ({ src: taskOf(now, key).taskId, dst: taskOf(now, 'api').taskId }))));
+    // Another run of the same tasks is as it was.
+    expect((await world.read(beside.run.id)).tasks).toEqual(beside.tasks);
+
+    // Somebody goes on with one that was dropped. The next plan leaves it to them.
+    await world.work(dropped[0]!.taskId, 'open');
+    await approveAnother(product);
+    await replan(run.id, plan);
+    expect((await world.read(run.id)).tasks.map((t) => [t.id, t.dropped, t.status])).toEqual(now.tasks.map((t) => [t.id, t.dropped, t.id === dropped[0]!.id ? 'open' : t.status]));
   });
 
   it('keep the edges that a person drew, also where the new plan says the same, and lose only what the old one said', async () => {
@@ -300,12 +316,17 @@ describe('482: the tasks', () => {
     const product = await world.product('Judged anew', tasks);
     const before = await world.start(product);
     for (const key of ['api', 'api-test']) await world.work(taskOf(before, key).taskId, 'done');
+    const plan = tasks.map((t) => (t.key === 'api' ? { ...t, title: 'Another api' } : t));
     await approveAnother(product);
-    await replan(before.run.id, tasks.map((t) => (t.key === 'api' ? { ...t, title: 'Another api' } : t)));
+    await replan(before.run.id, plan);
     const now = await world.read(before.run.id);
     expect(tasks.map((t) => t.key).filter((key) => taskOf(now, key).id === taskOf(before, key).id)).toEqual(['web', 'web-test', 'web-review']);
     expect(['api', 'api-test', 'api-review'].map((key) => taskOf(now, key).status)).toEqual(['open', 'open', 'open']);
     expect(now.tasks.filter((t) => t.dropped).map((t) => [t.plan.key, t.status])).toEqual([['api', 'done'], ['api-review', 'cancelled'], ['api-test', 'done']]);
+    // The next plan leaves the new build as it is, and its judges with it.
+    await approveAnother(product);
+    await replan(before.run.id, plan);
+    expect((await world.read(before.run.id)).tasks).toEqual(now.tasks);
   });
 
   it('belong to one command: their events carry its mutation id, and the run is told once more as a whole', async () => {
@@ -317,6 +338,7 @@ describe('482: the tasks', () => {
       `select client_mutation_id id, payload ->> 'derived' derived, payload ->> 'id' about from public.workspace_events where space_id = $1 and seq > $2 order by seq`, [world.space.spaceId, seq]);
     // What a story sums up of its tasks is told at the end of any command (307), with nobody's id.
     expect([...new Set(events.filter((e) => e.derived !== 'progress').map((e) => e.id))]).toEqual([id]);
+    expect(await query('select 1 from public.workspace_events where space_id = $1 and seq <= $2 and client_mutation_id = $3', [world.space.spaceId, seq, id])).toEqual([]);
     expect(events.filter((e) => e.derived === 'run').map((e) => e.about)).toEqual([run.id]);
     // Once in each transaction, however many doors change it there, and not when its story is gone.
     const told = async () => (await query(`select 1 from public.workspace_events where payload ->> 'id' = $1 and payload ->> 'derived' = 'run'`, [run.id])).length;
@@ -369,9 +391,11 @@ describe('482: reading', () => {
   it('what a session is doing, how it ended, and what the come-back list says of that', async () => {
     const started = await world.start(await world.product('Sessions', [world.task('api')]));
     const task = taskOf(started, 'api');
-    const session = await world.spawn(task.taskId);
-    await world.tried(started.run.id, task.id, session);
+    const tryId = await world.tried(started.run.id, task.id);
     const now = async () => (await world.read(started.run.id)).tries[0]!.session!;
+    expect(await now()).toBeNull();
+    const session = await world.spawn(task.taskId);
+    await query('update public.run_tries set session_id = $2 where id = $1', [tryId, session]);
     expect(await now()).toMatchObject({ process: 'starting', began: false, quietSince: null, writesSince: null });
     // Neither a warning that was only noted while the run watched, nor the word to stop, says that its time is nearly over.
     await world.noted(started.run.id, 'tell', `tell:${task.id}:1:time:x`, { task: task.id, n: 1, acted: false });
@@ -452,8 +476,8 @@ describe('482: reading', () => {
     expect(await asked()).toEqual([null, null]);
 
     const [first, second, third] = [await ask(), await ask(), await ask()];
-    const [since] = await asked();
-    expect(since).toEqual(ISO);
+    const [{ since }] = (await query('select internal.w2_iso(created_at) since from public.attention_requests where id = $1', [first])) as [{ since: string }];
+    expect(await asked()).toEqual([since, null]);
     // Seen is not answered, and neither is what an agent settles or tm8 clears.
     await settle(first!, 'acknowledged', null);
     expect(await asked()).toEqual([since, null]);
@@ -556,9 +580,10 @@ describe('482: reading', () => {
     const started = await world.start(await world.product('Watched', [world.task('api'), world.task('web')]), { mode: 'watch' });
     const task = taskOf(started, 'api');
     const [first, second] = [await world.spawn(task.taskId), await world.spawn(task.taskId)];
-    // A shell is no agent.
-    const shell = await world.spawn(task.taskId);
+    // A shell is no agent, and one that is only linked to the task does not work on it.
+    const [shell, linked] = [await world.spawn(task.taskId), await world.spawn(await world.loose('Something else'))];
     await query(`update public.work_sessions set session_kind = 'shell' where entity_id = $1`, [shell]);
+    await query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'relates_to',$4)`, [world.space.spaceId, linked, task.taskId, world.space.ownerId]);
     await world.noted(started.run.id, 'tell', `tell:${task.id}:2:time:x`, { task: task.id, n: 2, acted: false });
     // What it did itself, when it acted before, is over.
     await world.tried(started.run.id, taskOf(started, 'web').id);
@@ -572,8 +597,10 @@ describe('482: reading', () => {
 
   it('a task that somebody deleted is cancelled, and the plan still has it', async () => {
     const started = await world.start(await world.product('Lost task', [world.task('api')]));
-    await world.space.remove(taskOf(started, 'api').taskId);
-    expect((await world.read(started.run.id)).tasks).toMatchObject([{ dropped: false, status: 'cancelled', statusAt: ISO }]);
+    const { taskId } = taskOf(started, 'api');
+    await world.space.remove(taskId);
+    const [{ at }] = (await query('select internal.w2_iso(deleted_at) at from public.entities where id = $1', [taskId])) as [{ at: string }];
+    expect((await world.read(started.run.id)).tasks).toMatchObject([{ dropped: false, status: 'cancelled', statusAt: at }]);
   });
 
   it('says that the plan was approved in other words, and that its person left', async () => {
@@ -634,17 +661,20 @@ describe('482: reading', () => {
     expect(now.people).toEqual(expect.arrayContaining([
       { id: world.team.builder, name: 'Builder', kind: 'team_member', model: 'claude-opus-5-6' }, { id: world.space.ownerId, name: 'Olive', kind: 'member', model: null }]));
 
-    // Approved at a version that left no snapshot of its own: the one before it is what was read (472).
-    await query('update public.entities set version = 2 where id = $1', [product.plan]);
+    const node = (title: string, over: Row = {}) => ({ id: 'api', spec: { kind: 'task', title }, ...over });
+    await world.space.approve(product.craft, 3);
+    // Approved again in other words, at a version that left no snapshot of its own: the one before it is what was read (472).
+    await world.space.redraw(product.plan, { nodes: [node('Another api')] });
+    await query('update public.entities set version = 3 where id = $1', [product.plan]);
     await world.space.approve(product.craft, 3);
     // A new layout and an id that a Run wrote are no change of what was approved, and its words are read from that version.
-    await world.space.redraw(product.plan, { nodes: [{ id: 'api', ref: world.space.agentId, spec: { kind: 'task', title: 'Task api' } }] });
-    expect((await source()).plan).toMatchObject({ version: 2, nodes: [{ id: 'api', spec: { kind: 'task', title: 'Task api' } }] });
-    const { run } = await world.start(product, { version: 2 });
+    await world.space.redraw(product.plan, { nodes: [node('Another api', { ref: world.space.agentId })] });
+    expect((await source()).plan).toEqual({ entityId: product.plan, version: 3, kind: 'graph', graphType: 'entity', nodes: [node('Another api')], edges: [] });
+    const { run } = await world.start(product, { version: 3 });
     expect((await source()).openRun).toEqual({ id: run.id, name: 'Run 1' });
     // Asked again, it is the plan as it is now.
     await world.space.askForChanges(product.craft, 3, 'Shorter');
-    expect((await source()).plan).toMatchObject({ version: 3, nodes: [{ id: 'api', ref: world.space.agentId }] });
+    expect((await source()).plan).toMatchObject({ version: 4, nodes: [node('Another api', { ref: world.space.agentId })] });
     // A run that is paused is open, and one that was deleted is not.
     await query(`update public.runs set state = 'paused' where story_id = $1`, [run.id]);
     expect((await source()).openRun).toEqual({ id: run.id, name: 'Run 1' });
@@ -665,6 +695,7 @@ describe('482: reading', () => {
   });
 
   it('the runs of a craft, and the log of one, newest first and in pages', async () => {
+    await world.start(await world.product('Of another craft', [world.task('api')]));
     const product = await world.product('Listed', [world.task('api'), world.task('web')]);
     const { run, tasks } = await world.start(product);
     await world.work(tasks[0]!.taskId, 'done');
@@ -795,10 +826,12 @@ describe('482: an edge of a kind that must not close a circle', () => {
       'insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,$4,$5) returning id', [space.spaceId, ids[from], ids[to], type, space.ownerId]))[0]!.id as string;
     await query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) select $1,l.id,lead(l.id) over (order by l.at),'depends_on',$2 from unnest($3::uuid[]) with ordinality l(id,at) order by l.at limit 298`,
       [space.spaceId, space.ownerId, ids]);
-    for (const [from, to] of [[1, 0], [298, 0], [5, 5]] as const) expect((await refusal(link(from, to))).code, `${from} to ${to}`).toBe('23514');
-    // The same way once more, other kinds of edges, and one that is only turned round.
+    for (const [from, to, says] of [[1, 0, 'would create a cycle'], [298, 0, 'would create a cycle'], [5, 5, 'cannot target itself']] as const) {
+      expect(await refusal(link(from, to)), `${from} to ${to}`).toEqual({ code: '23514', message: `acyclic edge depends_on ${says}` });
+    }
+    // The same way once more, other kinds of edges, one of them round and round, and one edge that is only turned round.
     await link(0, 298);
-    for (const type of ['relates_to', 'follows_up']) await link(298, 0, type);
+    for (const [from, to, type] of [[298, 0, 'follows_up'], [298, 0, 'relates_to'], [0, 298, 'relates_to']] as const) await link(from, to, type);
     await query('update public.edges set src_id = dst_id, dst_id = src_id where id = $1', [await link(298, 299)]);
   });
 });
@@ -824,7 +857,7 @@ describe('482: a start, and everybody else who writes in the space at that momen
 
   it('neither ends with an error: a new page, a session that starts in the project, a teammate or the craft that is edited', async () => {
     const { space, team, project } = world;
-    const task = ((await space.door('create_task', space.spaceId, 'Its own task', null, '', '{}', null, null, 'medium', '[]', null, null, null, null, 'attached_to')).entity as { id: string }).id;
+    const task = await world.loose('Its own task');
     const others: Record<string, (craft: string) => Promise<unknown>> = {
       'a new page': () => space.doc('Made meanwhile'),
       'a session that starts in the project': () => world.spawn(task, undefined, { project: project.id }),

@@ -381,7 +381,7 @@ describe('483: a try ends', () => {
       expect((await on.facts()).session).toMatchObject({ comeBack: null, backAt: ISO });
       // Observe counts what restarts ended and brought back. This is neither.
       const [observed] = await query(`select internal.telemetry_restarts(null, now() - interval '1 day', now(), true, $1) r`, [on.node]);
-      expect((observed!.r as Row[]).map((r) => r.cameBack)).toEqual([0]);
+      expect((observed!.r as Row[]).map((r) => r.cameBack)).toEqual([0, 0]);
       expect(await said()).toBe('It hit an error.');
     });
 
@@ -458,7 +458,7 @@ describe('483: what a person is asked', () => {
     expect([await sync(run), await sync(run)]).toEqual([1, 0]);
     expect(await asked(task('api'))).toEqual([]);
     expect(await sync(run, blocked)).toBe(1);
-    expect(await query('select status, resolved_at is not null over from public.attention_requests where entity_id = $1 order by created_at', [task('api')])).toEqual([{ status: 'cleared', over: true }, { status: 'open', over: false }]);
+    expect(await query('select status, resolved_at is not null as ended from public.attention_requests where entity_id = $1 order by created_at', [task('api')])).toEqual([{ status: 'cleared', ended: true }, { status: 'open', ended: false }]);
   });
 
   it('is not asked again after a person put it away, until there is a new reason', async () => {

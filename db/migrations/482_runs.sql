@@ -386,7 +386,7 @@ revoke all on function internal.run_changed(uuid) from public;
 --    or has in other words, is dropped, and its tm8 task cancelled unless it is
 --    done. The tests and reviews of a build go with it, whatever they say
 --    themselves: a build that changed never lands on the judgement of the old one.
---    The caller has bound the person, and holds the locks.
+--    The caller knows the person, and holds the locks.
 -- -----------------------------------------------------------------------------
 
 -- What was approved about a task. How the server words its other edges (`notes`), what it waits for (`needs`) and what is
@@ -420,10 +420,9 @@ language sql stable set search_path = public, internal, pg_temp as $$
 $$;
 revoke all on function internal.run_order(uuid) from public;
 
-create function internal.put_run_plan(p_run_id uuid, p_tasks jsonb) returns void
+create function internal.put_run_plan(p_run_id uuid, p_person_id uuid, p_tasks jsonb) returns void
 language plpgsql set search_path = public, internal, pg_temp as $$
 declare
-  person uuid := internal.actor_id();
   space uuid := (select space_id from public.entities where id = p_run_id);
   project uuid := (select l.project_entity_id from public.runs r join public.project_links l on l.project_id = r.project_id where r.story_id = p_run_id and l.space_id = space);
   t record;
@@ -449,7 +448,7 @@ begin
      order by h.task_id
   loop
     update public.run_tasks set dropped_at = clock_timestamp() where id = t.id;
-    if t.unfinished then perform public.set_work_state(t.task_id, 'cancelled', person); end if;
+    if t.unfinished then perform public.set_work_state(t.task_id, 'cancelled', p_person_id); end if;
   end loop;
 
   update public.run_tasks rt set plan = n -> 'plan'
@@ -466,10 +465,10 @@ begin
     if t.owner is null then
       raise exception 'the owner of "%" is no teammate and no person of this space, or not any more', t.plan ->> 'title' using errcode = '22023';
     end if;
-    made := (public.create_task(space, t.plan ->> 'title', person, t.words, p_acceptance_criteria => t.criteria) #>> '{entity,id}')::uuid;
+    made := (public.create_task(space, t.plan ->> 'title', p_person_id, t.words, p_acceptance_criteria => t.criteria) #>> '{entity,id}')::uuid;
     insert into public.edges(space_id, src_id, dst_id, type, props, created_by) values
-      (space, p_run_id, made, 'contains', jsonb_build_object('position', t.at), person),
-      (space, made, project, 'in_project', '{}', person);
+      (space, p_run_id, made, 'contains', jsonb_build_object('position', t.at), p_person_id),
+      (space, made, project, 'in_project', '{}', p_person_id);
     insert into public.run_tasks(run_id, key, plan, task_id, owner_id) values (p_run_id, t.plan ->> 'key', t.plan, made, t.owner);
   end loop;
 
@@ -479,11 +478,11 @@ begin
      and e.type = 'depends_on' and e.props ->> 'hard' = 'false'
      and not exists (select 1 from internal.run_order(p_run_id) o where o.src_id = e.src_id and o.dst_id = e.dst_id);
   insert into public.edges(space_id, src_id, dst_id, type, props, created_by)
-  select space, o.src_id, o.dst_id, 'depends_on', '{"hard": false}', person from internal.run_order(p_run_id) o
+  select space, o.src_id, o.dst_id, 'depends_on', '{"hard": false}', p_person_id from internal.run_order(p_run_id) o
    where not exists (select 1 from public.edges e where e.src_id = o.src_id and e.dst_id = o.dst_id and e.type = 'depends_on');
 end
 $$;
-revoke all on function internal.put_run_plan(uuid, jsonb) from public;
+revoke all on function internal.put_run_plan(uuid, uuid, jsonb) from public;
 
 -- -----------------------------------------------------------------------------
 -- 5. Start. `p_pages`: the pages of approval 3 as the person saw them, when this
@@ -503,13 +502,11 @@ declare
   nth integer;
   run uuid;
 begin
-  perform internal.require_replay_principal(p_client_mutation_id);
   replay := internal.ledger_replay(p_client_mutation_id, 'crafts.runs.start');
   if replay is not null then
     perform internal.require_replay_subject(replay ->> 'craftId', p_craft_id::text, 'entity');
     return public.read_run((replay ->> 'runId')::uuid);
   end if;
-  perform internal.bind_actor(person);
 
   -- One start at a time on a craft. A run whose story was deleted ended then, and is not in the way.
   perform internal.craft_lock(p_craft_id);
@@ -543,7 +540,7 @@ begin
   insert into public.runs(story_id, craft_id, number, mode, state_by, person_id, approval_id, project_id, base_ref, agents, tries, hours, yours)
   values (run, p_craft_id, nth, p_mode, person, person, approval, p_project_id, nullif(btrim(p_base_ref), ''),
           (p_limits ->> 'agents')::smallint, (p_limits ->> 'tries')::smallint, (p_limits ->> 'hours')::smallint, p_yours);
-  perform internal.put_run_plan(run, p_tasks);
+  perform internal.put_run_plan(run, person, p_tasks);
   perform internal.log_run(run, 'started', 'started:' || internal.w2_iso(clock_timestamp()),
     format('Tasks: %s. Agents at once: %s. Tries for each task: %s. Hours for each try: %s.',
            jsonb_array_length(p_tasks), p_limits ->> 'agents', p_limits ->> 'tries', p_limits ->> 'hours'), person);
@@ -621,7 +618,7 @@ create function internal.run_task_facts(r public.runs) returns jsonb
 language sql stable set search_path = public, internal, pg_temp as $$
   select jsonb_agg(jsonb_build_object(
       'id', rt.id, 'taskId', rt.task_id, 'plan', rt.plan, 'ownerKind', owner.kind, 'dropped', rt.dropped_at is not null,
-      'status', case when e.deleted_at is not null then 'cancelled' when e.status_category in ('done', 'cancelled') then e.status_category else t.work_status end,
+      'status', case when e.deleted_at is not null then 'cancelled' else t.work_status end,
       'statusAt', internal.w2_iso(coalesce(e.deleted_at, t.updated_at)), 'takenAt', internal.w2_iso(internal.run_task_taken_at(rt.task_id)),
       'said', (select left(m.body, 300) from public.messages m
                 where m.anchor_id = rt.task_id and m.author_id = rt.owner_id and m.redacted_at is null order by m.created_at desc, m.entity_id desc limit 1),
