@@ -69,6 +69,11 @@ describe('DbGraphPort.loadSessionLaunchPosture harness choice', () => {
     expect(await load({ harness_choice: ['inherit'] })).not.toHaveProperty('harnessChoice');
   });
 
+  it('carries the recorded effort, so a resumed session does not fall back to the tool’s own', async () => {
+    expect(await load({ reasoning_effort: 'max' })).toMatchObject({ reasoningEffort: 'max' });
+    expect(await load({ reasoning_effort: null })).not.toHaveProperty('reasoningEffort');
+  });
+
   it('carries the recorded launch.selection and selectionReasons for resume to replay', async () => {
     const posture = await load({ selection: { memoryIds: ['m'] }, selection_reasons: { skills: 'cli' } });
     expect(posture!.selection).toEqual({ memoryIds: ['m'] });

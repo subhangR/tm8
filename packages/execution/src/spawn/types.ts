@@ -411,6 +411,8 @@ export type StoredCredentialSources = Partial<Record<CredentialProvider, Credent
 export interface SessionLaunchPosture {
   accessMode: AccessMode | null;
   permissionMode: PermissionMode | null;
+  /** `launch.reasoningEffort`, which resume replays. A child session never inherits it. */
+  reasoningEffort?: ReasoningEffort | null;
   /**
    * Deprecated common source written by pre-split manifests. Current readers
    * use it only as a fallback for provider keys that are absent.

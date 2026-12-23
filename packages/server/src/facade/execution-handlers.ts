@@ -88,6 +88,7 @@ import { BudgetExceededError } from '@tm8/prompt';
 import { dispatchRequestInjection } from '@tm8/prompt';
 import { TOOL_LOOP_NOT_RUNNABLE, type LoopExecutorPort } from '../scheduler/jobs/loops.js';
 import { firingKeyFor } from '../loops/firing.js';
+import { requireSpawnConfig } from '../loops/write.js';
 import type { ToolRuntime } from '../tools/runtime.js';
 import type { BridgeCommandPorts } from '../bridges/commands/ports.js';
 import type { W2MessagesHandoffsServiceOptions } from './services/w2/messages-handoffs.js';
@@ -1444,6 +1445,7 @@ export class DbGraphPort implements GraphPort {
     const rows = await this.db.query<{
       access_mode: string | null;
       permission_mode: string | null;
+      reasoning_effort: string | null;
       credential_source: string | null;
       credential_sources: unknown;
       space_credential_ids: unknown;
@@ -1458,6 +1460,7 @@ export class DbGraphPort implements GraphPort {
       this.claims(auth),
       `select sm.manifest #>> '{launch,accessMode}'       as access_mode,
               sm.manifest #>> '{launch,permissionMode}'   as permission_mode,
+              sm.manifest #>> '{launch,reasoningEffort}'  as reasoning_effort,
               sm.manifest #>> '{launch,credentialSource}' as credential_source,
               sm.manifest #>  '{launch,credentialSources}' as credential_sources,
               sm.manifest #>  '{launch,spaceCredentialIds}' as space_credential_ids,
@@ -3307,17 +3310,24 @@ export function createLoopExecutorPort(deps: {
 
       let sessionId: string;
       if (runner) {
+        // Every setting the loop's form offers. One that is not understood, or
+        // that cannot be met, refuses the start, and the run says which.
+        const asked = requireSpawnConfig(loop.config);
         sessionId = (await spawnService.spawn(claims, {
           spaceId: loop.spaceId,
           teamMemberId: runner,
           parentSessionId: null,
           taskIds: [taskId],
-          projectId: null,
-          mode: null,
-          model: (loop.config?.['model'] as string | undefined) ?? null,
-          agentTool: (loop.config?.['agentTool'] as string | undefined) ?? null,
-          reasoningEffort: null,
-          accessMode: (loop.config?.['accessMode'] as never) ?? null,
+          projectId: asked.projectId ?? null,
+          ...(asked.workdir ? { workdir: asked.workdir } : {}),
+          mode: asked.mode ?? null,
+          model: asked.model ?? null,
+          agentTool: asked.agentTool ?? null,
+          reasoningEffort: asked.reasoningEffort ?? null,
+          accessMode: asked.accessMode ?? null,
+          ...(asked.memoryIds?.length ? { memoryIds: asked.memoryIds } : {}),
+          ...(asked.credentialSource ? { credentialSource: asked.credentialSource } : {}),
+          ...(asked.interactionProfileId ? { interactionProfileId: asked.interactionProfileId } : {}),
           title: loop.title,
           // The loop's instruction is launch-manifest context, not a runtime
           // prompt — the same channel `--context` uses. A bridge loop's targets
@@ -4728,6 +4738,7 @@ export function sessionLaunchPostureFromRecord(row: {
   space_credential_ids: unknown;
   harness_choice: unknown;
   /** Resume's read carries these; the Forms spawn's does not (a new session never replays them). */
+  reasoning_effort?: string | null;
   selection?: unknown;
   selection_reasons?: unknown;
   /** `launch.contextBudgets`: the launch's budget override, replayed by resume. */
@@ -4774,6 +4785,7 @@ export function sessionLaunchPostureFromRecord(row: {
     ...(typeof row.harness_choice === 'object' && row.harness_choice !== null && !Array.isArray(row.harness_choice)
       ? { harnessChoice: row.harness_choice as Record<string, unknown> }
       : {}),
+    ...(row.reasoning_effort != null ? { reasoningEffort: row.reasoning_effort as SessionLaunchPosture['reasoningEffort'] } : {}),
     // The launch's selection, for resume to replay. Parsed there with the
     // contract's own schemas; a malformed one is not replayed.
     ...(row.selection != null ? { selection: row.selection } : {}),

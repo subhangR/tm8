@@ -1,0 +1,76 @@
+// A session starts with the settings that were asked for, or it does not start (PLAN 1.3), and it keeps them when it is
+// resumed. Before this, an effort the model does not have went to the command line all the same, and a resume had none.
+
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PtyHostService } from '../src/pty/PtyHostService.js';
+import { SpawnService } from '../src/spawn/SpawnService.js';
+import type { SpawnRequest } from '../src/spawn/types.js';
+import { FakeGraph } from './fake-graph.js';
+
+const AUTH = { identityId: 'identity-1' };
+const ASK: SpawnRequest = {
+  spaceId: '11111111-1111-4111-8111-111111111111', teamMemberId: '22222222-2222-4222-8222-222222222222',
+};
+const SESSION = '44444444-4444-4444-8444-444444444444';
+
+let dataDir: string;
+let pty: PtyHostService;
+let graph: FakeGraph;
+const service = (env: NodeJS.ProcessEnv) =>
+  new SpawnService({ graph, pty, baseUrl: 'http://127.0.0.1:4614', dataDir, nodeId: 'test-node', env: { PATH: process.env.PATH ?? '', ...env } });
+
+beforeEach(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'tm8-launch-settings-'));
+  graph = new FakeGraph({ workingDir: dataDir });
+  pty = new PtyHostService();
+});
+afterEach(async () => {
+  pty.shutdownAll();
+  await rm(dataDir, { recursive: true, force: true });
+});
+
+describe('a start whose settings cannot be met', () => {
+  it.each<[string, Partial<SpawnRequest>, string]>([
+    ['an effort the model does not have', { model: 'claude-opus-5-5', reasoningEffort: 'ultra' },
+      'claude-opus-5-5 does not take reasoning effort ultra. It takes low, medium, high or max.'],
+    ['an effort nobody knows', { model: 'claude-opus-5-5', reasoningEffort: 'turbo' as never },
+      'claude-opus-5-5 does not take reasoning effort turbo. It takes low, medium, high or max.'],
+    ['the effort of a teammate’s own model', { reasoningEffort: 'xhigh' },
+      'claude-opus-5-5 does not take reasoning effort xhigh. It takes low, medium, high or max.'],
+    ['a model of another tool', { model: 'gpt-5.6-sol', agentTool: 'claude-code' }, 'gpt-5.6-sol runs on codex, not on claude-code.'],
+    ['a base for a folder that is no copy', { workdir: { mode: 'project', baseRef: 'origin/main' } },
+      'A base ref (origin/main) is for a working copy of its own, and this start asks for the project folder.'],
+  ])('is refused before there is a session: %s', async (_name, asked, reason) => {
+    graph = new FakeGraph({ workingDir: dataDir, model: 'claude-opus-5-5' });
+    await expect(service({ TM8_AGENT_CMD: 'echo-agent' }).spawn(AUTH, { ...ASK, ...asked }))
+      .rejects.toMatchObject({ code: 'invalid_input', message: reason });
+    expect(graph.created).toEqual([]);
+  });
+
+  it('starts what can be met, and records it', async () => {
+    const { manifest } = await service({ TM8_AGENT_CMD: 'echo-agent' }).spawn(AUTH, { ...ASK, model: 'claude-opus-5-5', reasoningEffort: 'max' });
+    expect(manifest.launch).toMatchObject({ model: 'claude-opus-5-5', reasoningEffort: 'max' });
+  });
+
+  it('does not judge a model it has no entry for', async () => {
+    const { manifest } = await service({ TM8_AGENT_CMD: 'echo-agent' }).spawn(AUTH, { ...ASK, model: 'claude-of-tomorrow', reasoningEffort: 'xhigh' });
+    expect(manifest.launch).toMatchObject({ model: 'claude-of-tomorrow', reasoningEffort: 'xhigh' });
+  });
+});
+
+it('a resumed session has the effort it was started with', async () => {
+  graph.resumeInfo = {
+    sessionId: SESSION, spaceId: ASK.spaceId, teamMemberId: ASK.teamMemberId, parentSessionId: null, projectId: null, taskIds: [],
+    workdirMode: 'project', workdirPath: dataDir, mode: 'worker', model: 'claude-opus-5-5', agentTool: 'claude-code', title: 'Work',
+    status: 'failed', nativeSessionId: '55555555-5555-4555-8555-555555555555', agentConfigDir: null,
+  };
+  graph.postures.set(SESSION, { accessMode: 'auto', permissionMode: 'auto', reasoningEffort: 'max' });
+  // A replay answers with the command line and starts nothing.
+  graph.resumeReplayed = true;
+  const { command, manifest } = await service({}).resume(AUTH, { sessionId: SESSION });
+  expect(command).toContain('--effort max');
+  expect(manifest.launch.reasoningEffort).toBe('max');
+});

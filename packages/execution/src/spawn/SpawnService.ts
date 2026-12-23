@@ -91,6 +91,7 @@ import {
   withAgentResume,
   type ResolvedLaunchConfig,
 } from './manifest.js';
+import { assertSettingsCanBeMet } from './launch-settings.js';
 import { detectCheckoutBranch } from './checkout-branch.js';
 import { SpawnPhaseTimer, type SpawnTimings } from './spawn-timings.js';
 import {
@@ -1962,6 +1963,7 @@ export class SpawnService {
       ? request.inheritPosture
       : childLaunchPosture(parentPosture);
     const launch = timer.timeSync('resolveLaunchConfig', () => resolveLaunchConfig(request, context, this.env, inherited));
+    assertSettingsCanBeMet(request, launch);
     // Fail before creating a work_session row when a coordinated mode has no
     // concrete parent to receive its result. composeManifest repeats this
     // guard so direct callers cannot manufacture an unroutable prompt.
@@ -3097,6 +3099,8 @@ export class SpawnService {
       mode: info.mode,
       model: info.model,
       agentTool: info.agentTool,
+      // On no row, like the posture: without it a session started at `max` came back at the tool's default.
+      reasoningEffort: recordedPosture?.reasoningEffort ?? null,
       title: info.title || null,
       clientMutationId: request.clientMutationId ?? null,
       ...(launchSelection.selection ? { selection: launchSelection.selection } : {}),
