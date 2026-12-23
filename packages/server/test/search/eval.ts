@@ -224,7 +224,7 @@ export function formatEvalReport(title: string, report: EvalReport): string {
 /** The questions that did not put a right answer first, for tuning. */
 export function formatMisses(report: EvalReport): string {
   return report.outcomes
-    .filter((outcome) => outcome.relevant.length > 0 && outcome.reciprocalRank < 1)
+    .filter((outcome) => outcome.relevant.length > 0 && (outcome.reciprocalRank < 1 || outcome.recall < 1))
     .map((outcome) => `${outcome.id} [${outcome.class}] rr=${outcome.reciprocalRank.toFixed(2)} recall=${outcome.recall.toFixed(2)} q=${JSON.stringify(outcome.q)}\n   want ${outcome.relevant.join(', ')}\n   got  ${outcome.got.slice(0, EVAL_K).join(', ') || '(nothing)'}${outcome.warnings.length ? `\n   warn ${outcome.warnings.join(', ')}` : ''}`)
     .join('\n');
 }

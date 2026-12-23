@@ -393,7 +393,8 @@ export class SearchEngine {
 
     let ranked = this.applyPriors(gathered.ranked);
     if (!include.has('superseded')) ranked = ranked.filter((item) => !item.entity.superseded);
-    ranked = this.rollUpMessages(ranked);
+    // Inside one entity the caller is asking for its messages one by one.
+    if (!query.within) ranked = this.rollUpMessages(ranked);
     if (!include.has('duplicates')) ranked = this.foldDuplicateTitles(ranked);
 
     let reranked = false;
