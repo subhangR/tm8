@@ -33,7 +33,8 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
       process.execPath, MAIN);
   });
   afterAll(() => {
-    root('systemctl', 'stop', `${UNIT}.socket`, `${UNIT}.service`);
+    // The last test has stopped it already, if all went well.
+    root('sh', '-c', `systemctl stop ${UNIT}.socket ${UNIT}.service || true`);
     rmSync(place.dir, { recursive: true, force: true });
   });
 
@@ -66,7 +67,8 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
 
   it('what an ended agent has left running goes when its time is up, counted from its last end', async () => {
     const leaves = async (id: string, leftoversMs?: number) => {
-      const { epoch } = await tm8.start(place, 'setsid sleep 300 & echo $!', { id, ...(leftoversMs === undefined ? {} : { leftoversMs }) });
+      // It does not mind that the terminal closes, as a server that somebody left running.
+      const { epoch } = await tm8.start(place, `trap '' HUP; sleep 300 & echo $!`, { id, ...(leftoversMs === undefined ? {} : { leftoversMs }) });
       await tm8.end(epoch);
       return Number(tm8.text(epoch));
     };
