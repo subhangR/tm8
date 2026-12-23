@@ -79,11 +79,25 @@ it('on a phone, which has no Craft, an approval says where it is answered', asyn
   expect(screen.getAllByTestId('attention-list-row').filter(el => within(el).queryByText(ELSEWHERE)).map(el => el.dataset.root)).toEqual(['craft-1']);
 });
 
-it('Resolve on a craft that also waits for an approval says that it does not approve', async () => {
-  mount([approval, req({ entityId: 'craft-1', reason: 'Look at the wording' })]);
+it('Resolve on a craft that also waits for an approval settles the rest: the approval stays in the row', async () => {
+  /* As the node does it: resolving everything on a craft leaves its request to approve (473). */
+  const { fake } = mount([approval, req({ id: 'wording', entityId: 'craft-1', reason: 'Look at the wording' })], fake => {
+    fake.resolveAttention.mockImplementation(async (id) => {
+      fake.table.rows.find(row => row.id === 'wording')!.status = 'resolved';
+      return { request: null, entity: { id, badges: { attention: badge(1) } } as never, affectedCount: 1 };
+    });
+  });
   const row = within(await screen.findByTestId('attention-list-row'));
   fireEvent.click(row.getByTestId('attention-resolve'));
-  expect(row.getByTestId('attention-resolve-scope').textContent).toContain('This does not approve anything: the craft still waits for your answer.');
+  expect(row.getByTestId('attention-resolve-scope').textContent).toBe(
+    'Resolves 1 pending request on this work item, including FYI and other assignees. The request to approve stays: it is answered in the craft.');
+  fireEvent.click(row.getByTestId('attention-resolve-confirm'));
+  /* At once, before the node replies, and after it. */
+  const left = () => within(screen.getByTestId('attention-list-row'));
+  expect(left().getByTestId('attention-row-priority').textContent).toContain('1 actionable');
+  expect(left().queryByTestId('attention-resolve')).toBeNull();
+  await waitFor(() => expect(fake.resolveAttention).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(left().getByText('Approve the prototype')).toBeTruthy());
 });
 
 it('finds urgent actions after a FYI-only first page and counts the full pending inventory', async () => {

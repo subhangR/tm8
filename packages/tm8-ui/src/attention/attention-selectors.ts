@@ -286,14 +286,14 @@ export function openTargetOf(
 
 /**
  * tm8 asks for an approval of a product craft (473). It is answered in the
- * craft. Resolve only puts the request away, which looks like an answer and is
- * none: it is not offered for such a request alone, and beside others it says so.
+ * craft. Resolve looks like an answer and is none, so it leaves such a request
+ * where it is: it is not offered for one alone, and beside others it says so.
  */
 export function isCraftApproval(row: Pick<AttentionRequest, 'origin' | 'actionType'>): boolean {
   return row.origin === 'system' && row.actionType === 'approve';
 }
 
-export const RESOLVE_IS_NO_APPROVAL = 'This does not approve anything: the craft still waits for your answer.';
+export const APPROVAL_STAYS = 'The request to approve stays: it is answered in the craft.';
 
 /** Compact age: `45s`, `12m`, `3h`, `2d`. */
 export function formatAge(fromIso: string, now: number): string {

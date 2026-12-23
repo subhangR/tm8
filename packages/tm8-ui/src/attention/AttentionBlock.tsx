@@ -30,7 +30,7 @@ import {
 } from './attention-subtitles';
 import { isAnswerableForm } from '../domain/attention-kinds';
 import { build, defaultRoute } from '../routes/codec';
-import { isCraftApproval, RESOLVE_IS_NO_APPROVAL } from './attention-selectors';
+import { APPROVAL_STAYS, isCraftApproval } from './attention-selectors';
 import './attention-surfaces.css';
 
 const COLLAPSE_KEY = 'tm8.attention.block.collapsed.';
@@ -117,6 +117,7 @@ export function AttentionBlock(props: AttentionBlockProps) {
     : api.chipFor({ id: root, badges: props.badges ?? null }) ?? chipOf(requests);
   const oldest = requests.reduce((min, r) => (r.createdAt < min ? r.createdAt : min), requests[0]!.createdAt);
   const count = requests.length;
+  const settles = requests.filter((r) => !isCraftApproval(r)).length;
 
   const toggle = () => {
     setCollapsed((was) => {
@@ -175,8 +176,8 @@ export function AttentionBlock(props: AttentionBlockProps) {
               />
             ))}
           </ul>
-          {requests.some(isCraftApproval) && !requests.every(isCraftApproval) ? (
-            <p className="att-block__scope" data-testid="attention-block-approval">{RESOLVE_IS_NO_APPROVAL}</p>
+          {settles > 0 && settles < count ? (
+            <p className="att-block__scope" data-testid="attention-block-approval">{APPROVAL_STAYS}</p>
           ) : null}
           {hidden > 0 ? (
             /* Resolve is root-scoped: it also settles what this session raised
@@ -185,7 +186,7 @@ export function AttentionBlock(props: AttentionBlockProps) {
               Resolve all also settles {hidden} raised by this {props.noun ?? 'session'} (shown in its banner).
             </p>
           ) : null}
-          {requests.every(isCraftApproval) ? null : (
+          {settles === 0 ? null : (
             <div className="att-block__foot">
               <label className="att-block__note">
                 <span className="att-block__note-label">Note — {noteTarget(requests, props.noun ?? 'entity')}</span>
@@ -207,7 +208,7 @@ export function AttentionBlock(props: AttentionBlockProps) {
                 onClick={() => void resolveAll()}
                 data-testid="attention-block-resolve"
               >
-                Resolve all
+                {settles < count ? 'Resolve the rest' : 'Resolve all'}
               </button>
             </div>
           )}

@@ -197,14 +197,14 @@ describe('AttentionBlock (tab 3, variant A)', () => {
     expect(screen.getByRole('link', { name: 'Go to the approval' }).getAttribute('href')).toBe(`#/s/${FIXTURE_SPACE_ID}/craft/${CRAFT}`);
     expect(screen.queryByTestId('attention-block-resolve')).toBeNull();
     expect(screen.queryByTestId('attention-block-note')).toBeNull();
-    /* Beside another request there is something to resolve, and it says what that does not do. */
+    /* Beside another request there is something to resolve, and it says what stays. */
     rerender(
       <AttentionApiProvider api={fakeApi([approval, request({ id: 'r2', entityId: CRAFT, rootId: CRAFT })])}>
         <AttentionBlock entityId={CRAFT} noun="craft" />
       </AttentionApiProvider>,
     );
     expect(screen.getByTestId('attention-block-resolve')).toBeTruthy();
-    expect(screen.getByTestId('attention-block-approval').textContent).toBe('This does not approve anything: the craft still waits for your answer.');
+    expect(screen.getByTestId('attention-block-approval').textContent).toBe('The request to approve stays: it is answered in the craft.');
   });
 
   it('Withdraw appears only for the raising agent session, never for a human viewer', () => {

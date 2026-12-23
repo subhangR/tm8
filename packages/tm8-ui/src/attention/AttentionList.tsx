@@ -23,7 +23,7 @@ import type { EntityId } from '@tm8/contract';
 import { useMobileSurface } from '../mobile';
 import { useAttention } from './attention-store';
 import type { AttentionFilter, AttentionQueueRow, AttentionScope } from './attention-selectors';
-import { formatAge, isActionable, isCraftApproval, openTargetOf, RESOLVE_IS_NO_APPROVAL } from './attention-selectors';
+import { formatAge, isActionable, isCraftApproval, openTargetOf, APPROVAL_STAYS } from './attention-selectors';
 import { AttentionChipView } from './AttentionChipView';
 import './attention-v2.css';
 
@@ -159,6 +159,8 @@ function AttentionListRow(props: {
     : primary.entityId !== row.rootId ? `via ${shortHandle(primary.entityId)}` : null;
   const actionable = row.requests.filter(isActionable).length;
   const fyi = row.requests.length - actionable;
+  const settles = row.requests.filter((request) => !isCraftApproval(request)).length;
+  const stays = settles < row.requests.length;
   const facts = [
     source,
     primary.requestedBy.displayName,
@@ -199,8 +201,8 @@ function AttentionListRow(props: {
         {oneSurface && isCraftApproval(primary) ? <p className="att-list__order">Answer it on a computer: Craft has no phone layout yet.</p> : null}
         {noting ? (
           <p className="att-list__order" data-testid="attention-resolve-scope">
-            Resolves all {row.requests.length} pending {row.requests.length === 1 ? 'request' : 'requests'} on this work item, including FYI and other assignees.
-            {row.requests.some(isCraftApproval) ? ` ${RESOLVE_IS_NO_APPROVAL}` : null}
+            Resolves {stays ? null : 'all '}{settles} pending {settles === 1 ? 'request' : 'requests'} on this work item, including FYI and other assignees.
+            {stays ? ` ${APPROVAL_STAYS}` : null}
           </p>
         ) : null}
         {noting ? (
@@ -239,7 +241,7 @@ function AttentionListRow(props: {
           {row.seen ? null : (
             <button type="button" className="att-list__act" data-testid="attention-seen" onClick={props.onSeen}>Seen</button>
           )}
-          {row.requests.every(isCraftApproval) ? null : (
+          {settles === 0 ? null : (
             <button type="button" className="att-list__act" data-testid="attention-resolve" onClick={() => setNoting(true)}>
               Resolve
             </button>
