@@ -1277,5 +1277,8 @@ analyze public.search_docs;
 analyze public.search_chunks;
 analyze public.search_embeddings;
 analyze public.search_terms;
+analyze internal.search_queue;
+analyze internal.search_models;
+analyze internal.search_state;
 
 reset role;
