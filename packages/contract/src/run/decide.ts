@@ -425,7 +425,7 @@ function workOf(p: Part): RunStart['from'] {
 function startOf(p: Part, build: Part | undefined, again: boolean): RunStart {
   const { task, last } = p;
   const commit = build ? pullOf(build)?.head ?? null : null;
-  const from = commit !== null ? { sessionId: null, commit } : build ? workOf(build) : last ? workOf(p) : null;
+  const from = commit !== null ? { sessionId: null, commit } : workOf(build ?? p);
   const start = { runTaskId: task.id, n: (last?.n ?? 0) + 1, commit, from };
   if (last && saidAgain(p)) return { ...start, why: 'A person said: try again.', because: task.again?.note ?? last.said };
   if (build && again) return { ...start, why: `${build.name} has a newer commit than the one that was judged.`, because: null };

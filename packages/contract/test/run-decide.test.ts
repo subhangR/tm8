@@ -507,6 +507,8 @@ describe('decideRun: which task starts', () => {
     expect(decide(facts(built, [...tries, over('a-review', 'lost', 50)])).start).toMatchObject({ runTaskId: 'a-review', n: 2, from: { sessionId: null, commit: 'head-7' } });
     const later = [task('a', { files: ['src/'] }, { pulls: [pull('open', 5), pull('draft', 7)] })];
     expect(decide(facts(later, [over('a', 'lost', 20), over('a', 'not_started', 25, { n: 2, session: null })])).start).toMatchObject({ n: 3, commit: null, from: { sessionId: 'a-session-1', commit: 'head-7' } });
+    // Somebody began it by hand and gave it back: the first agent goes on from their pull request.
+    expect(decide(facts(later)).start).toMatchObject({ n: 1, from: { sessionId: null, commit: 'head-7' } });
     // What is merged is on main, so there it begins, unless an agent has worked on it since.
     const merged = [task('a', { files: ['src/'] }, { pulls: [pull('merged', 7)], again: { at: at(50), note: null } })];
     expect(decide(facts(merged, [over('a', 'done', 20)])).start).toMatchObject({ n: 2, from: null });
