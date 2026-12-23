@@ -490,6 +490,12 @@ if selected "test:packages/integrations"; then
   else
     skip "test deploy/utho/deploy.sh" "needs GNU tools, so Linux only"
   fi
+  # Its session host under a real systemd. That test changes the machine it runs on.
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    run_stage "test deploy/host under systemd" sudo env PATH="$PATH" GITHUB_ACTIONS=true bash deploy/host/systemd.test.sh
+  else
+    skip "test deploy/host under systemd" "only on a machine that is thrown away afterwards"
+  fi
 fi
 
 # --- 4. migrations ----------------------------------------------------------

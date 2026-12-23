@@ -124,7 +124,7 @@ switch_on() {
     rok "tm8 is up, and its agents live in host $SLOT-$NUMBER from now on"
     say "$(come_back "$BACK")"
     say "check:      $ME --status     in some minutes: how many are back"
-    say "proof:      ./deploy/utho/deploy.sh $SLOT $(git -c safe.directory="$DIR" -C "$DIR" rev-parse --short=12 HEAD)     then: the same once more, and nobody ends"
+    say "            ./deploy/utho/deploy.sh $SLOT $(git -c safe.directory="$DIR" -C "$DIR" rev-parse --short=12 HEAD 2>/dev/null)     then the same version once more: nobody ends"
     say "take back:  $ME --undo"
     return
   fi
