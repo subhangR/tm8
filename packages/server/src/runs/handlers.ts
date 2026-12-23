@@ -47,12 +47,14 @@ export function registerRunHandlers(registry: HandlerRegistry, deps: FacadeDeps)
 
       const { run, newPlan, approvals, tasks } = await deps.db.rpc<RunFacts>(claims, 'read_run', [runId]);
       const approval = approvals.find((one) => one.approval === 3);
-      /* It goes on with the plan it has: that was read and confirmed when it started. */
-      const known = newPlan || approval?.state !== 'approved' ? null
-        : { pages: approval.pages, confirmed: [...linesToConfirm(tasks.filter((task) => !task.dropped).map((task) => task.plan)).map((line) => line.key), 'unused'] };
+      /* With the plan it has, it goes on as it was started: all of that was read and confirmed then. */
+      const same = !newPlan && approval?.state === 'approved';
+      const known = same ? [...linesToConfirm(tasks.filter((task) => !task.dropped).map((task) => task.plan)).map((line) => line.key), 'unused'] : [];
       const mode = input.mode ?? run.mode;
-      const next = await prepareRun(deps.db, claims, run.craftId, { mode, limits: run.limits, projectId: run.projectId, confirmed: input.confirmed ?? known?.confirmed ?? [] }, server, true);
-      assertReady(next, input.pages ?? known?.pages ?? []);
+      const next = await prepareRun(deps.db, claims, run.craftId, { mode, limits: run.limits, projectId: run.projectId, confirmed: input.confirmed ?? known }, server, true);
+      /* Unless somebody approved other words between the two readings. */
+      const answered = next.source.product?.approvals.find((one) => one.approval === 3)?.at;
+      assertReady(next, input.pages ?? (same && answered === approval.answeredAt && next.pages ? next.pages : []));
       return deps.db.rpc<RunFacts>(claims, 'continue_run', [runId, ...planOf(next), mode, yoursOf(next), input.clientMutationId]);
     }, 'only a person pauses, resumes, stops or accepts a run, not an agent'),
     'runs.setLimits': requireHumanSession(async (ctx): Promise<RunFacts> => {

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RunCheckViewSchema, RunFactsSchema, RunListSchema, RunLogSchema, type CraftPageVersion, type RunCheckView } from '@tm8/contract';
+import { RunCheckViewSchema, RunFactsSchema, RunListSchema, RunLogSchema, type CraftPageVersion, type RunCheckView, type RunFacts } from '@tm8/contract';
 import { DEFAULT_MODEL } from '@tm8/execution';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -311,5 +311,115 @@ describe('a start is refused in words', () => {
       vi.stubEnv('TM8_RUNS', 'act');
       await http.restart();
     }
+  });
+});
+
+describe('what a person does to a run', () => {
+  const started = async (title: string, over: Record<string, unknown> = {}) => {
+    const made = await product(title);
+    const run = RunFactsSchema.parse(ok(await press(made.craft, over)));
+    return { ...made, run, id: run.run.id };
+  };
+  const state = (id: string, body: Record<string, unknown>, as: As = 'person') => http.call('POST', `/v2/runs/${id}/state`, body, as);
+  const stands = async (id: string, body: Record<string, unknown>): Promise<RunFacts> => RunFactsSchema.parse(ok(await state(id, body)));
+  const limit = (id: string, over: Record<string, number>, as: As = 'person') => http.call('PATCH', `/v2/runs/${id}/limits`, { limits: { agents: 2, tries: 3, hours: 3, ...over } }, as);
+  const again = (id: string, key: string, body: Record<string, unknown> = {}, as: As = 'person') => http.call('POST', `/v2/runs/${id}/tasks/${key}/again`, body, as);
+  const live = (run: RunFacts) => Object.fromEntries(run.tasks.filter((task) => !task.dropped).map((task) => [task.plan.key, task]));
+
+  it('pause, stop and resume are answered with the run as it is then, and stand in its log', async () => {
+    const { plan: page, id } = await started('Held and let go');
+    expect((await stands(id, { state: 'paused' })).run).toMatchObject({ state: 'paused', stateBy: world.space.ownerId });
+    /* With the plan it has, nothing is read or confirmed again, also when somebody moved its nodes on the page. An answer that got lost is given again. */
+    await world.space.redraw(page, { layout: { 't-store': { x: 10, y: 20 } } });
+    const clientMutationId = randomUUID();
+    const going = await stands(id, { state: 'running', clientMutationId });
+    expect(going.run).toMatchObject({ state: 'running', mode: 'act', yours: [{ task: 't-store', says: PHONE }] });
+    expect(await stands(id, { state: 'running', clientMutationId })).toEqual(going);
+    expect((await stands(id, { state: 'stopped' })).run.state).toBe('stopped');
+    expect((await stands(id, { state: 'running' })).run.state).toBe('running');
+    expect(RunLogSchema.parse(ok(await http.call('GET', `/v2/runs/${id}/log`))).map((line) => line.what)).toEqual(['resumed', 'stopped', 'resumed', 'paused', 'started']);
+  });
+
+  it('is a person’s: no agent, and no tool that a person runs', async () => {
+    const { id } = await started('Not theirs');
+    for (const as of ['agent', 'tool'] as const) {
+      for (const to of ['paused', 'running', 'stopped', 'finished']) refused(await state(id, { state: to }, as), 403, 'forbidden');
+      refused(await limit(id, {}, as), 403, 'forbidden');
+      refused(await again(id, 't-store', {}, as), 403, 'forbidden');
+    }
+    expect(ok(await http.call('GET', `/v2/runs/${id}`)).run).toMatchObject({ state: 'running', limits: { agents: 2, tries: 3, hours: 3 } });
+  });
+
+  it('goes on with a plan in other words once the person has read and confirmed it. What did not change stays', async () => {
+    const { craft, plan: page, run, id } = await started('Other words');
+    const changed = plan();
+    const refusal = async (body: Record<string, unknown>) => refused(await state(id, { state: 'running', ...body }), 409, 'conflict');
+    /* First this press gives approval 3 again. Then somebody else has given it already. */
+    for (const [title, approved] of [['Go live on Monday', false], ['Go live on Friday', true]] as const) {
+      const before = RunFactsSchema.parse(ok(await http.call('GET', `/v2/runs/${id}`)));
+      spec(changed, 't-live').title = title;
+      await world.space.redraw(page, changed);
+      if (approved) await world.space.approve(craft, 3, { by: world.space.other });
+      expect((await refusal({})).message).toBe(`Confirm first that you check this yourself: “${PHONE}”.`);
+      expect((await refusal({ confirmed: ['t-store#1'] })).details).toMatchObject({ reason: 'page_changed' });
+      const { pages } = await checkOf(craft);
+      const next = await stands(id, { state: 'running', confirmed: ['t-store#1'], pages });
+      expect(live(next)['t-live']!.plan.title).toBe(title);
+      expect(live(next)['t-live']!.taskId).not.toBe(live(before)['t-live']!.taskId);
+      expect(live(next)['t-store']!.taskId).toBe(live(run)['t-store']!.taskId);
+      expect(next.newPlan).toBe(false);
+    }
+    /* Somebody approves other words in the middle of a press: nobody read them. */
+    const answer = http.db.rpc.bind(http.db);
+    const moved = vi.spyOn(http.db, 'rpc').mockImplementation(async (claims, fn, args) => {
+      if (fn === 'read_run_start') {
+        spec(changed, 't-live').title = 'Go live at once';
+        await world.space.redraw(page, changed);
+        await world.space.approve(craft, 3, { by: world.space.other });
+      }
+      return answer(claims, fn, args);
+    });
+    try {
+      expect((await refusal({})).details).toMatchObject({ reason: 'page_changed' });
+    } finally {
+      moved.mockRestore();
+    }
+  });
+
+  it('goes from watching to acting, as far as this server does', async () => {
+    const { id } = await started('Watched first', { mode: 'watch' });
+    try {
+      vi.stubEnv('TM8_RUNS', 'watch');
+      await http.restart();
+      expect(refused(await state(id, { state: 'running', mode: 'act' }), 409, 'conflict')).toMatchObject({ message: 'This server only watches runs for now.', details: { check: 'limits' } });
+    } finally {
+      vi.stubEnv('TM8_RUNS', 'act');
+      await http.restart();
+    }
+    expect((await stands(id, { state: 'running', mode: 'act' })).run.mode).toBe('act');
+  });
+
+  it('takes other limits, inside what this server has room for', async () => {
+    const { id } = await started('Other limits');
+    expect(RunFactsSchema.parse(ok(await limit(id, { hours: 5 }))).run.limits).toEqual({ agents: 2, tries: 3, hours: 5 });
+    expect(refused(await limit(id, { agents: 9 }), 409, 'conflict')).toMatchObject({ message: 'This server has room for 4 agents, not 9.', details: { reason: 'check', check: 'limits' } });
+    expect(refused(await limit(id, { tries: 0, hours: 9 }), 409, 'conflict').message).toBe('Tries for each task can be 1 to 5, not 0. Hours for each try can be 1 to 8, not 9.');
+    expect(ok(await http.call('GET', `/v2/runs/${id}`)).run.limits).toEqual({ agents: 2, tries: 3, hours: 5 });
+  });
+
+  it('sends one task back for another try, with what the next agent should know', async () => {
+    const { run, id } = await started('Sent back');
+    expect(refused(await again(id, 't-gone'), 404, 'not_found').message).toBe('the plan of this run has no such task');
+    refused(await again(id, 't-store'), 409, 'conflict'); // nobody has tried it yet
+    const tried = await world.tried(id, live(run)['t-store']!.id);
+    await world.db.query(`update public.run_tries set outcome = 'blocked', ended_at = now() where id = $1`, [tried]);
+    expect(live(RunFactsSchema.parse(ok(await again(id, 't-store', { note: 'The list is empty' }))))['t-store']!.again).toMatchObject({ note: 'The list is empty' });
+  });
+
+  it('is accepted when every task is done, and not before', async () => {
+    const { run, id } = await started('Accepted');
+    refused(await state(id, { state: 'finished' }), 409, 'conflict');
+    for (const { taskId } of run.tasks) await world.work(taskId, 'done');
+    expect((await stands(id, { state: 'finished' })).run.state).toBe('finished');
   });
 });
