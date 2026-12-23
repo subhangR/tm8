@@ -60,6 +60,13 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
       ],
     }));
     expect(tasks.map((one) => one.needs)).toEqual([[], ['t-a'], ['t-a', 't-b']]);
+    /* A task in the place of a page: the findings read an order there too. */
+    const direct = (type: string, from: string, to: string) => read(planOf({ nodes: [task('t-a', 'A'), task('t-b', 'B')], edges: [edge(from, type, to)] })).tasks.map((one) => one.needs);
+    expect(direct('consumes', 't-b', 't-a')).toEqual([[], ['t-a']]);
+    expect(direct('produces', 't-a', 't-b')).toEqual([[], ['t-a']]);
+    /* What only stands beside it is no order. */
+    expect(direct('relates_to', 't-b', 't-a')).toEqual([[], []]);
+    expect(direct('remembers', 't-b', 't-a')).toEqual([[], []]);
   });
 
   it('tells the other edges as sentences, with what stands on them and on the thing', () => {

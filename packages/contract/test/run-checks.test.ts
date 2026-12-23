@@ -227,7 +227,11 @@ describe('check 2: owners, tests and reviews', () => {
     fails(loose, '“Load test” does not say what it is. Write its kind.', ['x']);
     for (const type of ['depends_on', 'consumes']) {
       fails(planOf(part('t-api', 'Orders API'), { nodes: [], edges: [edge('t-api', type, 't-gone')] }), '“Orders API” waits for “t-gone”, which is not in the plan.', ['t-api']);
+      fails(planOf(part('t-api', 'Orders API'), { nodes: [], edges: [{ src: 't-api', type }] }), '“Orders API” waits for something, which is not in the plan.', ['t-api']);
     }
+    /* Nor does anybody make what it uses, though the plan says so. */
+    fails(planOf(part('t-api', 'Orders API'), { nodes: [{ id: 'd-1', spec: { kind: 'doc', title: 'Calls' } }], edges: [edge('t-gone', 'produces', 'd-1'), edge('t-api', 'consumes', 'd-1')] }),
+      '“Orders API” waits for “t-gone”, which is not in the plan.', ['t-api']);
     fails(reworded(shop(), 't-api', { effort: 'extreme' }), 'There is no effort “extreme”. It is low, medium, high, xhigh, max or ultra.', ['t-api']);
   });
 

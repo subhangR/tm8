@@ -119,6 +119,13 @@ export function readRunPlan(content: { graphType: string | null; nodes: unknown;
         : `${quoted(name)} is written as ${quoted(kind)}, and stands where only a task can stand.`, [key]);
   }
 
+  /** What comes right before a thing: what a task depends on and what it uses, and whoever makes a page. */
+  const comesBefore = (key: string): string[] => links.flatMap(({ def, from, to }) => {
+    if (def?.role !== 'flow' && def?.role !== 'dependency') return [];
+    const [first, then] = def.order === 'dst-first' ? [to, from] : [from, to];
+    return then === key ? [first] : [];
+  });
+
   const proposed = new Map<string, string[]>();
   /** Builds whose files nobody can tell. Their test and their review judge them all the same. */
   const untold = new Set<string>();
@@ -137,9 +144,9 @@ export function readRunPlan(content: { graphType: string | null; nodes: unknown;
       problem(`Say what ${quoted(name)} may change.`, [key]);
     }
 
-    const waits = from.flatMap((link) => (link.type === 'depends_on' || link.type === 'consumes' ? [link] : []));
-    for (const { to } of waits) if (!nodes.has(to)) problem(`${quoted(name)} waits for ${to === '' ? 'something' : quoted(to)}, which is not in the plan.`, [key]);
-    const needs = waits.flatMap(({ type, to }) => (type === 'depends_on' ? [to] : links.filter((link) => link.type === 'produces' && link.to === to).map((link) => link.from)));
+    const near = comesBefore(key);
+    const before = [...new Set([...near, ...near.filter((one) => !isTask(nodes.get(one))).flatMap(comesBefore)])];
+    for (const one of before) if (!nodes.has(one)) problem(`${quoted(name)} waits for ${one === '' ? 'something' : quoted(one)}, which is not in the plan.`, [key]);
 
     const effort = wordOf(spec['effort'])?.toLowerCase() ?? null;
     const known = CODEX_ULTRA_EFFORTS.find((one) => one === effort) ?? null;
@@ -151,7 +158,7 @@ export function readRunPlan(content: { graphType: string | null; nodes: unknown;
     return {
       key, title: name, hint: wordOf(spec['hint']), step: step ?? 'build', owner: owners.size === 1 ? [...owners.values()][0]!.ref ?? '' : '',
       files: files ?? [], done: done.flatMap((line) => line ?? []), of: wordOf(spec['of']),
-      needs: [...new Set(needs)].filter((other) => other !== key && isTask(nodes.get(other))).sort(compare),
+      needs: before.filter((one) => one !== key && isTask(nodes.get(one))).sort(compare),
       notes: links.filter((link) => (link.from === key || link.to === key) && link.type !== 'assigned_to' && link.type !== 'depends_on').map((link) => noteOf(link, key, nodes)).sort(compare),
       chain: 1, model: wordOf(spec['model']), effort: known,
     };
