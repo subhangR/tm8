@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { posix } from 'node:path';
 
 /**
  * DID THE KERNEL KILL SOMETHING FOR MEMORY?
@@ -47,8 +48,22 @@ import { readFile } from 'node:fs/promises';
  * container without the file, a permission refusal). Null means "no evidence
  * either way" and MUST NOT be rendered as "not an OOM".
  */
-export async function readOomKillCount(cgroupFile = '/proc/self/cgroup'): Promise<number | null> {
-  const path = await resolveMemoryEventsPath(cgroupFile);
+export function readOomKillCount(cgroupFile = '/proc/self/cgroup'): Promise<number | null> {
+  return readCount(cgroupFile, (own) => own);
+}
+
+/**
+ * The same counter for the group above this one, which counts for every group in
+ * it. A unit gets a new group, and a count from 0, each time it starts, so its own
+ * count cannot say what ended the run before. This one lives on: a rise says that
+ * the kernel killed something in one of these groups, not that it was tm8's.
+ */
+export function readOomKillCountAbove(cgroupFile = '/proc/self/cgroup', mount?: string): Promise<number | null> {
+  return readCount(cgroupFile, posix.dirname, mount);
+}
+
+async function readCount(cgroupFile: string, group: (own: string) => string, mount = '/sys/fs/cgroup'): Promise<number | null> {
+  const path = await resolveMemoryEventsPath(cgroupFile, group, mount);
   if (path === null) return null;
   try {
     const text = await readFile(path, 'utf8');
@@ -68,14 +83,14 @@ export async function readOomKillCount(cgroupFile = '/proc/self/cgroup'): Promis
  * `/proc/self/cgroup` on v2 holds exactly one line, `0::<path>`, where the path
  * is relative to the cgroup mount.
  */
-async function resolveMemoryEventsPath(cgroupFile: string): Promise<string | null> {
+async function resolveMemoryEventsPath(cgroupFile: string, group: (own: string) => string, mount: string): Promise<string | null> {
   try {
     const text = await readFile(cgroupFile, 'utf8');
     const match = /^0::(.*)$/m.exec(text);
     const rel = match?.[1];
     if (rel === undefined || rel === '') return null;
     // A leading slash is already present in the v2 line; join without doubling.
-    return `/sys/fs/cgroup${rel}/memory.events`;
+    return `${mount}${group(rel)}/memory.events`;
   } catch {
     return null;
   }

@@ -51,6 +51,11 @@ export interface DurableEventPumpDeps {
   /** Events per connection per Space per tick. */
   readonly batch?: number;
   readonly onError?: (message: string) => void;
+  /**
+   * After each round: the longest an event sent in it can have waited, which is
+   * the round itself and the pause before it.
+   */
+  readonly onRound?: (longestWaitMs: number) => void;
 }
 
 export interface DurableEventPump {
@@ -129,6 +134,7 @@ export function createDurableEventPump(deps: DurableEventPumpDeps): DurableEvent
       // deliver the same page twice.
       if (running) return 0;
       running = true;
+      const began = Date.now();
       let delivered = 0;
       try {
         for (const sink of deps.registry.sinks()) {
@@ -147,6 +153,7 @@ export function createDurableEventPump(deps: DurableEventPumpDeps): DurableEvent
         }
       } finally {
         running = false;
+        deps.onRound?.(Date.now() - began + intervalMs);
       }
       return delivered;
     },

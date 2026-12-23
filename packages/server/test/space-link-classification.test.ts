@@ -80,6 +80,8 @@ const PASSES: Record<string, string> = {
   'forms.questions.move': 'edit',
   'forms.questions.remove': 'edit',
   'forms.questions.update': 'edit',
+  'telemetry.sessions.query': 'reads how sessions ended and what they used; no body, no token',
+  'telemetry.sessions.get': 'reads what one session used and the steps tm8 saw of it; no body, no token',
 };
 
 /** Start ops that pass only with the row's allow_spawn on (W7b, owner form response 01a0fbb4). */

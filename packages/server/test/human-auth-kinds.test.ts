@@ -78,6 +78,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     // their agent carrying their identity, and never by another MCP token.
     'packages/server/src/mcp/tokens.ts',
     'packages/server/src/mcp/registry.ts',
+    // Observe (469): the server's numbers, and logins, connector calls and approvals.
+    'packages/server/src/telemetry/handlers.ts',
     // §5.6 (346): the audit read is a human oversight surface (lead ruling on #1321).
     'packages/server/src/mcp/audit.ts',
     'packages/server/src/tools/handlers.ts',

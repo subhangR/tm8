@@ -1288,6 +1288,92 @@ const ROWS: Record<OperationName, Row> = {
       'the desktop status strip polls it; a figure the host cannot supply is null',
     ],
   },
+  'node.telemetry.get': {
+    cmd: null,
+    sum: 'Read this server over time: CPU, memory, swap, requests, failures, restarts with their reason, background jobs — server admin, human sessions only',
+    authz: 'server',
+    input: 'none',
+    tags: ['observe', 'metrics', 'restart', 'latency', 'status'],
+    reason: 'human_settings_only',
+    notes: [
+      'a step with nothing recorded is null, never zero',
+    ],
+  },
+  'telemetry.overview.get': {
+    cmd: null,
+    sum: 'Read how the agent sessions of a period ended, day by day, the restarts, and the tasks and loops that need a look',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'dashboard', 'sessions', 'restart'],
+    reason: 'ui_observe_only',
+    notes: [
+      'with `spaceId` it answers for one Space; without, for every Space together, which only a server admin may read',
+    ],
+  },
+  'telemetry.sessions.query': {
+    cmd: null,
+    sum: 'Read agent sessions with how each ended, by kind of work and by model',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'dashboard', 'agents', 'outcome'],
+    reason: 'ui_observe_only',
+    notes: [
+      'with `spaceId` it answers for one Space; without, for every Space together, which only a server admin may read',
+    ],
+  },
+  'telemetry.sessions.get': {
+    cmd: null,
+    sum: 'Read one agent session: what it used, what it was asked to start with, and the steps tm8 saw',
+    authz: 'session',
+    input: 'none',
+    tags: ['observe', 'dashboard', 'agent', 'steps', 'launch'],
+    reason: 'ui_observe_only',
+  },
+  'telemetry.usage.get': {
+    cmd: null,
+    sum: 'Read tokens and cost by day, model, teammate and loop, as the tools reported them',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'dashboard', 'tokens', 'cost', 'spend'],
+    reason: 'ui_observe_only',
+    notes: [
+      'with `spaceId` it answers for one Space; without, for every Space together, which only a server admin may read',
+      'Claude and Codex count re-read tokens differently: never add the two',
+    ],
+  },
+  'telemetry.delivery.get': {
+    cmd: null,
+    sum: 'Read pull requests by repository, loops, done tasks with proof, and the time from start to merged',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'dashboard', 'delivery', 'prs', 'loops'],
+    reason: 'ui_observe_only',
+    notes: [
+      'with `spaceId` it answers for one Space; without, for every Space together, which only a server admin may read',
+    ],
+  },
+  'telemetry.security.get': {
+    cmd: null,
+    sum: 'Read what stopped agents, connector calls and refusals by day, and requests to approve — admin of the Space, human sessions only',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'dashboard', 'login', 'limit', 'approval'],
+    reason: 'human_settings_only',
+    notes: [
+      'with `spaceId` it answers for one Space; without, for every Space together, which only a server admin may read',
+    ],
+  },
+  'telemetry.alerts.list': {
+    cmd: null,
+    sum: 'Read the twelve conditions of the dashboard as they are now; nothing is sent to anyone',
+    authz: 'space',
+    input: 'none',
+    tags: ['observe', 'dashboard', 'alerts'],
+    reason: 'ui_observe_only',
+    notes: [
+      'with `spaceId` it answers for one Space; without, for every Space together, which only a server admin may read',
+    ],
+  },
   'serverConnections.list': {
     cmd: ['server', 'list'],
     syn: 'tm8 server list',
@@ -4443,6 +4529,9 @@ const NOUN_BY_FAMILY: Record<string, string> = {
   meta: 'node',
   // `github.repos.list` (repo picker): read-only, no CLI command; grouped with projects.
   github: 'project',
+  // `telemetry.*` (Observe, 469): the dashboard's reads, no CLI command.
+  // generator.ts nounForOperation says the same.
+  telemetry: 'telemetry',
 };
 
 function nounFor(operation: OperationName): string {
@@ -4496,6 +4585,7 @@ function exposureFor(operation: OperationName): Exposure {
 // to 161 rows. RECOMPUTED from `JSON.stringify(OPERATIONS)`, not adjusted.
 // Tools 3: re-computed from JSON.stringify(OPERATIONS); CLI wiring does not alter the catalog.
 export const CATALOG_DIGEST =
+  /* +8 telemetry reads (Observe, 469): RECOMPUTED from JSON.stringify(OPERATIONS), equal to the regenerated manifest digest. MEASURED. */
   /* +2 mcp.registry.search|resolve (MCP Registry import): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +1 github.repos.list (repo picker): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
   /* +3 bridges.asks.open|get|consume (L4, 448): RECOMPUTED, equal to the regenerated manifest digest. MEASURED. */
@@ -4592,7 +4682,7 @@ export const CATALOG_DIGEST =
   /* +4 bridges.handover.* (Q7/Q8, 424) over #1443 94bcc78f7: RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.conversations.create (a new WhatsApp group, bridged in one call): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
-  'sha256:030c34b010b2652966e1cb3c8fb10ec8552640b436f3ecd60083859b894784a8';
+  'sha256:7a47faabeda934c6f73af7a187bc0576170d1e87dd3856fca2c7ba6ed262e36e';
 
 export const GRAMMAR_VERSION = '2';
 
@@ -5798,6 +5888,7 @@ const NOUN_SUMMARY: Record<string, string> = {
   pr: 'Pull requests: a person merges one that a task tracks; an agent asks its person to',
   skill: 'Skills: create, edit, list, and equip a teammate with one',
   worktree: 'Git worktrees of a session: status, stage, commit, merge, branch, stash',
+  telemetry: 'The numbers behind Observe: how sessions ended, tokens and cost, delivery, stopped logins',
 };
 
 /** Family nouns ∪ command nouns, sorted. Both resolve through `tm8 help <noun>`. */
