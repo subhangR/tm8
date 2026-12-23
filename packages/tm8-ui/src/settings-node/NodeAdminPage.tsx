@@ -262,8 +262,14 @@ function NodeContents({
   if (section === 'filesystem')
     return <FilesystemAccessSection port={ports.filesystem} />;
   if (section === 'accounts') return <Accounts load={ports.accounts} />;
-  if (section === 'restarts' && ports.comeBack)
-    return <AfterRestartSection port={ports.comeBack} />;
+  if (section === 'restarts')
+    return ports.comeBack ? (
+      <AfterRestartSection port={ports.comeBack} />
+    ) : (
+      <SectionFrame title={sections.restarts}>
+        <p role="alert">Not available on this node.</p>
+      </SectionFrame>
+    );
   return <Configuration load={ports.configuration} />;
 }
 
