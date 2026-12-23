@@ -107,7 +107,7 @@
 .ab-card { position: relative; display: flex; flex-direction: column; gap: var(--pn-space-1); margin: 0 calc(var(--pn-space-2) * -1); padding: var(--pn-space-3) var(--pn-space-2) var(--pn-space-2); border-bottom: 1px solid var(--pn-line); }
 .ab-card:hover { background: var(--pn-hover); }
 .ab-card__top { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--pn-space-2); }
-.ab-card__name { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; font-size: var(--pn-fs-label); }
+.ab-card__name { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; font-size: var(--pn-fs-label); overflow-wrap: anywhere; }
 .ab-card__title { font-size: var(--pn-fs-sm); font-weight: 600; text-decoration: none; }
 /* The whole card opens what its title names. What else can be pressed on it lies above that. */
 .ab-card__title::after { content: ''; position: absolute; inset: 0; }
@@ -132,7 +132,7 @@
 .ab-who { display: flex; align-items: flex-start; gap: var(--pn-space-2); min-width: 0; }
 .ab-who > span:last-child { min-width: 0; }
 .ab-who .ab-quiet, .ab-table .ab-quiet, .ab-table__more { display: block; font-size: var(--pn-fs-label); }
-.ab-who .ab-task { display: flex; align-items: baseline; gap: var(--pn-space-1); }
+.ab-who .ab-task { display: flex; gap: var(--pn-space-1); }
 .ab-task > :first-child { flex: none; }
 .ab-move { color: var(--pn-ink-2); }
 .ab-move[data-person] { color: var(--ab-wait); font-weight: 500; }
@@ -185,5 +185,6 @@
 .cv2-root[data-shell='mobile'] .ab-switch, .cv2-root[data-shell='mobile'] .ab-switch button { min-height: var(--mobile-touch-min); }
 .cv2-root[data-shell='mobile'] .ab-select { min-height: var(--mobile-touch-min); font-size: var(--pn-fs-title); }
 .cv2-root[data-shell='mobile'] a.ab-door { display: inline-block; }
-/* One line of text becomes as high as a finger needs. A card opens by its whole area, so its name stays as it is. */
-.cv2-root[data-shell='mobile'] .ab-door:not(.ab-card__title), .cv2-root[data-shell='mobile'] .ab-ask-why { padding-block: calc((var(--mobile-touch-min) - 1lh) / 2); }
+/* One line of text becomes as high as a finger needs, and the word beside it goes along. A card opens by its whole area,
+   so its name stays as it is. */
+.cv2-root[data-shell='mobile'] :is(.ab-door:not(.ab-card__title), .ab-ask-why, .ab-task > :first-child) { padding-block: calc((var(--mobile-touch-min) - 1lh) / 2); }

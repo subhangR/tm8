@@ -298,20 +298,20 @@ describe('the agents board', () => {
     expect([one.pullRequests.length, one.pulls]).toEqual([BOARD_PULLS_MAX, BOARD_PULLS_MAX + 2]);
   });
 
-  // Each commit and each worktree leads to a session, as in real life: without that Postgres never comes to look at them.
+  // As in real life: each commit and each worktree leads to a session, or Postgres never comes to look at them, and the
+  // worktrees are of many projects, or the index they have on project and branch is good enough.
   it.each([
     ['commits', (from: string, space: string, one: string) => `
       insert into public.commits(entity_id, space_id, url, repo, sha) select id, '${space}', 'https://example.test', 'octo/widgets', md5(g::text) || '00000000' from ${from};
       insert into public.edges(space_id, src_id, dst_id, type, created_by) select '${space}', id, '${one}', 'authored_from', '${one}' from ${from}`],
     ['worktrees', (from: string, space: string, one: string) => `
-      insert into public.worktrees(entity_id, space_id, project_id, path, branch, base_ref, base_commit_oid) select id, '${space}', '${one}', '/tmp/' || g, 'other-' || g, 'main', repeat('a', 40) from ${from};
+      insert into public.worktrees(entity_id, space_id, project_id, path, branch, base_ref, base_commit_oid) select id, '${space}', md5('project ' || g % 40)::uuid, '/tmp/' || g, 'other-' || g, 'main', repeat('a', 40) from ${from};
       insert into public.edges(space_id, src_id, dst_id, type, created_by) select '${space}', '${one}', id, 'in_worktree', '${one}' from ${from}`],
   ] as const)('reads no more in a Space with thousands of %s', async (table, insert) => {
     const some = 30;
     for (let i = 0; i < some; i += 1) await pull('A', { branch: `work-${i}` });
-    // The session they lead to. The folder of the worktrees has the same id.
     const one = await session('A');
-    await world.raw((c) => c.query(`insert into public.projects(id, name, working_dir) values ($1, 'Shop', $2)`, [one, `/tmp/${one}`]));
+    await world.raw((c) => c.query(`insert into public.projects(id, name, working_dir) select md5('project ' || g)::uuid, 'P' || g, '/tmp/p' || g from generate_series(0, 39) g on conflict do nothing`));
     // The pages the read touches. The first time also counts how it is planned.
     const touched = () => world.as('mia', undefined, async (q) => {
       let pages = 0;
@@ -330,7 +330,7 @@ describe('the agents board', () => {
     await fill(1);
     const before = await touched();
     await fill(8000);
-    // For each pull request a few steps more in a tree (5), and not all there is of it (56 pages of worktrees, 178 of commits).
+    // For each pull request a few steps more in a tree (5 pages), and not all commits (178) or every project in turn (117).
     expect(await touched() - before).toBeLessThan(some * 10);
   });
 });

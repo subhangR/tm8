@@ -25,7 +25,8 @@ set role tm8_graph_owner;
 
 -- Which agent a pull request belongs to (103's pr_owning_session) is asked for each
 -- open one. Two of its three answers go by the name of the branch and by the commit,
--- and without these each question reads all worktrees and all commits there are.
+-- and without these each question tries every project in turn, and reads all commits
+-- of the Space.
 create index worktrees_branch_idx on public.worktrees (branch);
 create index commits_sha_idx on public.commits (sha);
 
