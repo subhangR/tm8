@@ -1,0 +1,40 @@
+# tm8 session host %i: it holds the agents' terminals, so that a restart of tm8 ends none of them.
+# %i is its slot and its number, as in prod-1. deploy/utho/host-setup.sh puts it on the box, and
+# deploy/utho/deploy.sh puts a newer one beside it (docs/ops/SESSION-HOST.md).
+[Unit]
+Description=tm8 session host %i
+Requires=tm8-host@%i.socket
+After=tm8-host@%i.socket
+StartLimitIntervalSec=0
+# It ends only with its socket. After a library update Ubuntu restarts the services that use the
+# library (needrestart), and a restart of this one ends every agent. It passes over what refuses a
+# stop by hand, and so does a `systemctl restart` that somebody types by mistake.
+RefuseManualStop=yes
+
+[Service]
+User=tm8
+Group=tm8
+WorkingDirectory=/
+Environment=LANG=C.UTF-8
+Environment=PATH=/usr/lib/postgresql/16/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/tm8/.local/bin
+ExecStart=/usr/bin/node /opt/tm8-host/%i/dist/main.js
+Restart=always
+RestartSec=1
+# Only the host is asked to end, and it ends the agents. If they were asked too, one could be gone
+# before the host knows why, and tm8 would take it for one that had finished.
+KillMode=mixed
+TimeoutStopSec=20
+# Beside tm8. A service with an @ gets a group of its own otherwise, and its weight counts only in there.
+Slice=system.slice
+# tm8 has 100: it answers also when the agents want every core.
+CPUWeight=50
+# The host makes a group with a limit for each agent, beside the one it runs in itself.
+Delegate=yes
+DelegateSubgroup=host
+# When memory runs out, one agent ends and the others go on. The host is the last to go.
+OOMPolicy=continue
+OOMScoreAdjust=-500
+MemoryHigh=18G
+MemoryMax=20G
+MemorySwapMax=2G
+TasksMax=12000

@@ -59,10 +59,18 @@
 #
 # The delta is for the PERSON. What is really pending, the box asks its database: the
 # checkout cannot tell, because a run that failed may already have moved it.
+#
+# AGENTS. Where tm8 uses session hosts (docs/ops/SESSION-HOST.md) they live in a service of
+# their own, and a deploy ends none of them: it starts a new host beside the old one, and
+# switches an old one off when nobody is in it. Only a tm8 that cannot look into a host, as
+# when you go back far enough, ends the host first. The plan says so, with the number of
+# agents, before you confirm. The rule and its reason are in host-box.sh.
 # =============================================================================
 set -euo pipefail
 
 SSH_HOST="${TM8_UTHO_SSH:-utho}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/host-box.sh"
 
 BOLD=$'\033[1m'; DIM=$'\033[2m'; RED=$'\033[31m'; GRN=$'\033[32m'; YEL=$'\033[33m'; OFF=$'\033[0m'
 step_n=0
@@ -119,7 +127,7 @@ remote() { ssh -o ConnectTimeout=15 "$SSH_HOST" "$@"; }
 # every argument after it shifts down by one. That silently turned $ENVFILE into a
 # unit name here. Multi-word values are passed comma-joined and split remotely;
 # multi-line values (the migration diff) are not passed as arguments at all.
-remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@"; }
+remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE"; cat)"; }
 # The deploy on the box ends with 0 or 1. Anything else is ssh: 255 for Ctrl-C and the network.
 connection_ended() {
   [[ "$1" != 1 ]] || exit 1
@@ -133,9 +141,9 @@ connection_ended() {
 # =============================================================================
 if [[ "$MODE" == status ]]; then
   printf '\n%stm8 %s on %s%s\n' "$BOLD" "$TARGET" "$SSH_HOST" "$OFF"
-  remote_script "$DIR" "$PORT" "$UNITS" <<'REMOTE'
+  remote_script "$DIR" "$PORT" "$UNITS" "$ENVFILE" <<'REMOTE'
 set -u
-DIR="$1"; PORT="$2"; UNITS="$(echo "$3" | tr ',' ' ')"
+DIR="$1"; PORT="$2"; UNITS="$(echo "$3" | tr ',' ' ')"; ENVFILE="$4"; SLOT="${DIR##*/}"
 sha="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse --short HEAD 2>/dev/null || echo '?')"
 desc="$(git -c safe.directory="$DIR" -C "$DIR" log -1 --format='%s' 2>/dev/null || true)"
 echo "      checkout $DIR @ $sha"
@@ -145,6 +153,7 @@ for u in $UNITS; do
   s="$(systemctl is-active "$u" 2>/dev/null)" || down=1
   printf '      %-18s %s\n' "$u" "${s:-inactive}"
 done
+host_status
 # Health on the SERVER port directly. nginx :8888 redirects http→https and the
 # server enforces a host allowlist, so a curl through the proxy returns 301 or
 # "is not this node" and neither means the deploy is broken.
@@ -242,6 +251,21 @@ else
   git diff "$CURRENT" "$SHA" -- db/migrations/ | sed 's/^/      /'
 fi
 
+# Which hosts the new tm8 can look into is read out of its commit. Who lives in them, the box knows.
+printf '\n      %sagents in this deploy%s\n' "$BOLD" "$OFF"
+ENDS=no
+if git cat-file -e "$SHA^{commit}" 2>/dev/null; then
+  host_facts "$(git show "$SHA:packages/host/package.json" 2>/dev/null || true)" \
+    || die "cannot read the numbers in packages/host/package.json of $REF, so nobody can say which agents it ends."
+  BACK=no; ! git cat-file -e "$SHA:db/migrations/480_sessions_come_back.sql" 2>/dev/null || BACK=yes
+  remote_script "$DIR" "$ENVFILE" "$NUMBER" "$SPEAKS" "$BACK" <<'REMOTE' || { [[ $? == 3 ]] || die "$SSH_HOST did not say who lives where."; ENDS=yes; }
+SLOT="${1##*/}"; ENVFILE="$2"; NUMBER="$3"; SPEAKS="$4"
+host_plan "$5"
+REMOTE
+else
+  warn "UNKNOWN — the commit is not here. If it has to end somebody in a session host, the box refuses."
+fi
+
 if [[ "$MODE" == plan ]]; then
   printf '\n      %s--plan: nothing was changed.%s\n' "$DIM" "$OFF"
   exit 0
@@ -254,6 +278,7 @@ if [[ "$TARGET" == prod && "$ASSUME_YES" == 0 ]]; then
   step "confirm"
   info "This will STOP tm8-prod, apply the migrations printed above to tm8_prod (and any a"
   info "failed run left pending), and restart on the new build. Read them before answering."
+  [[ "$ENDS" == no ]] || info "It also ENDS who lives in the session host named above."
   printf '\n      type %sdeploy prod%s to proceed: ' "$BOLD" "$OFF"
   read -r reply
   [[ "$reply" == "deploy prod" ]] || die "aborted — nothing was changed."
@@ -264,13 +289,12 @@ fi
 # 4. do it, on the box
 # =============================================================================
 step "deploy $TARGET → ${SHA:0:12}"
-remote_script "$DIR" "$SHA" "$PORT" "$ENVFILE" "$UNITS" "$BUILD_UI" "$DO_BACKUP" "$FROM_SCRATCH" \
+remote_script "$DIR" "$SHA" "$PORT" "$ENVFILE" "$UNITS" "$BUILD_UI" "$DO_BACKUP" "$FROM_SCRATCH" "$ENDS" \
   <<'REMOTE' || connection_ended "$?"
 set -euo pipefail
 DIR="$1"; SHA="$2"; PORT="$3"; ENVFILE="$4"; UNITS="$(echo "$5" | tr ',' ' ')"; BUILD_UI="$6"
-DO_BACKUP="$7"; FROM_SCRATCH="$8"
+DO_BACKUP="$7"; FROM_SCRATCH="$8"; ENDS="$9"; SLOT="${DIR##*/}"
 
-say()  { printf '      %s\n' "$*"; }
 rok()  { printf '      \033[32m✓\033[0m %s\n' "$*"; }
 rdie() { printf '\n\033[31mremote error:\033[0m %s\n' "$*" >&2; exit 1; }
 
@@ -293,9 +317,16 @@ rm -f "$LOG"   # from here on a log means that this deploy got as far as the sto
 RAN="$(cat "$NOTE" 2>/dev/null || true)"; [[ -n "$RAN" ]] || RAN="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" \
   || rdie "$DIR is not a checkout"
 ASIDE=""; STOPPING=0; THROUGH=0
+# For the session hosts: the one this run has added, those it has ended, the commit that tm8 was
+# started on, why that is not the one asked for (WANTED), and what to type where it is not the usual way back.
+ADDED=""; ENDED=""; RUNS=""; INSTEAD=""; WANTED="$SHA"; NEXT=""; WHY_NEXT=""
+brings_back() { # <commit>: can its tm8 bring sessions back (480)
+  if git -c safe.directory="$DIR" -C "$DIR" cat-file -e "$1:db/migrations/480_sessions_come_back.sql" 2>/dev/null; then echo yes; else echo no; fi
+}
 at_exit() {
   local rc=$? u s units="" up=1
   rm -rf "$ASIDE"
+  [[ $STOPPING == 1 || -z "$ADDED" ]] || host_end "$ADDED" || true   # no tm8 has used it yet
   # Not by the exit status alone: it is 0 when this shell is killed, and when a step ate
   # the rest of the script, which comes in on stdin.
   if [[ $THROUGH == 0 ]]; then
@@ -307,7 +338,16 @@ at_exit() {
     [[ $STOPPING == 1 ]] || units+=". This run has stopped nothing"
     if [[ $up == 1 ]]; then printf '\n      %s.\n' "$units"
     else printf '\n      \033[31mtm8 is DOWN.\033[0m %s.\n' "$units"; fi
-    if [[ $up == 0 || $STOPPING == 1 ]]; then
+    [[ $up == 0 || -z "$RUNS" ]] || say "What runs now is ${RUNS:0:12}."
+    if [[ -n "$ENDED" ]]; then
+      say "Missing: who lived in $ENDED."
+      if [[ $up == 1 ]]; then say "$(come_back "$(brings_back "$RUNS")")"
+      else say "$(come_back "$(brings_back "$RAN")") It has to be up within two hours for that."; fi
+    fi
+    if [[ -n "$NEXT" ]]; then
+      say "$WHY_NEXT"
+      say "    $NEXT"
+    elif [[ $up == 0 || $STOPPING == 1 ]]; then
       say "To have back what ran before, type:"
       say "    ./deploy/utho/deploy.sh ${DIR##*/} ${RAN:0:12}"
       say "Then fix the cause and run this deploy again. It applies what is still pending."
@@ -316,7 +356,7 @@ at_exit() {
     fi
   fi >&2
   [[ $STOPPING == 0 ]] || cat "$LOG" >&3
-  [[ $THROUGH == 0 ]] || rm -f "$LOG"
+  [[ $THROUGH == 0 && -z "$NEXT" ]] || rm -f "$LOG"
   exit $((1 - THROUGH))
 }
 trap at_exit EXIT
@@ -366,6 +406,25 @@ esac
 rok "$DB_NAME has ${DB_STATE##*$'\n'}"
 sed -n 's/^  pending /        pending/p' <<<"$DB_STATE"
 
+# --- the session hosts: which of them go -------------------------------------
+# The rule is in host-box.sh. Agents come and go: whoever ends by this deploy, the plan has named,
+# or it stops here. Asked once more before tm8 stops, because the build takes minutes.
+who_goes() { # GOING: the hosts that this deploy ends or switches off
+  local n said fate
+  GOING=""
+  for n in $(host_found); do
+    said="$(host_ask "$n")"; fate="$(host_fate "$n" "$said")"
+    [[ "$fate" != stays ]] || continue
+    [[ "$fate" == off || "$ENDS" == yes ]] || host_empty "$said" || rdie "host $SLOT-$n has to end for this: $(host_who "$said"). The plan did not say so.
+      Nobody has ended. Type it again, and read the plan:
+          ./deploy/utho/deploy.sh $SLOT ${SHA:0:12}"
+    GOING+="$n "
+  done
+}
+host_facts "$(git -c safe.directory="$DIR" -C "$DIR" cat-file blob "$SHA:packages/host/package.json" 2>/dev/null || true)" \
+  || rdie "cannot read the numbers in packages/host/package.json of ${SHA:0:12}"
+who_goes
+
 # --- backup, before anything is changed --------------------------------------
 # Only when migrations are actually pending: a dump of an unchanged schema is
 # noise, and this box's dumps are large.
@@ -395,90 +454,106 @@ else
   say "no migrations pending; skipping the dump"
 fi
 
-# --- checkout ----------------------------------------------------------------
-# Both checkouts are detached HEAD, so --detach is the move for either. It also
-# cannot fast-forward the wrong branch by accident.
+# --- checkout and build ------------------------------------------------------
+# A function, because it is needed a second time when what ran before has to start after all.
+lay_out() { # <commit>: its files and its build, in the place tm8 starts from
+  # Both checkouts are detached HEAD, so --detach is the move for either. It also
+  # cannot fast-forward the wrong branch by accident.
+  if [[ "$FROM_SCRATCH" == 1 ]]; then
+    say "--from-scratch: discarding the checkout's build state"
+    git -c safe.directory="$DIR" -C "$DIR" checkout --detach --force "$1" >/dev/null 2>&1 \
+      || rdie "checkout --detach failed"
+    # -x removes ignored files (dist, node_modules); -e keeps nothing back. This is
+    # why --from-scratch is refused for prod.
+    git -c safe.directory="$DIR" -C "$DIR" clean -xdff >/dev/null || rdie "git clean failed"
+    rok "checkout wiped clean and detached at $1"
+  else
+    git -c safe.directory="$DIR" -C "$DIR" checkout --detach --force "$1" >/dev/null 2>&1 \
+      || rdie "checkout --detach failed"
+    rok "detached at $1"
+  fi
+
+  # Root just wrote into the tree; hand it back before tm8 tries to build.
+  chown -R tm8:tm8 "$DIR"
+
+  # AS tm8. umask 022 explicitly: the services must be able to read what we produce.
+  say "building as tm8 (bun install --frozen-lockfile, tsc -b)"
+  runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && bun install --frozen-lockfile >/dev/null && bun run build" 9>&- \
+    || rdie "build failed"
+  rok "server + CLI built"
+
+  if [[ "$BUILD_UI" == 1 ]]; then
+    # Prod only. `bun run build` above is tsc -b and does NOT touch the UI; prod
+    # serves packages/tm8-ui/dist, so skipping this ships a stale UI, silently.
+    #
+    # ONE BUNDLE SINCE 2026-09-15. packages/tm8-ui is the only UI package; the
+    # alternate at /ui-2.0/ and the legacy oracle were both deleted.
+    #
+    # STALE SYMLINK FIRST. packages/tm8-ui/dist has been a symlink into the (now
+    # deleted) alternate package on this box, while a root-owned env named the old
+    # path. That makes a vite build write THROUGH it, outside the package. Remove
+    # it before building; idempotent, and a no-op on a box that never had one.
+    if [[ -L "$DIR/packages/tm8-ui/dist" ]]; then
+      rm -f "$DIR/packages/tm8-ui/dist"
+      rok "removed stale symlink $DIR/packages/tm8-ui/dist -> (gone)"
+    fi
+
+    say "building the UI bundle (separate vite build — prod serves dist)"
+    runuser -u tm8 -- bash -lc "cd '$DIR/packages/tm8-ui' && umask 022 && bun run build >/dev/null" 9>&- \
+      || rdie "vite build failed"
+    [[ -f "$DIR/packages/tm8-ui/dist/index.html" ]] || rdie "vite build reported success but dist/index.html is missing"
+    rok "UI bundle built"
+
+    # /etc/tm8/prod.env is 0600 root:root, so the checkout update alone cannot move
+    # these pointers — and a stale TM8_UI_DIR serves the WRONG UI, or since the
+    # deletion NO UI, with every other check green. Fix them here, where we are
+    # root anyway. Both edits are idempotent: no-ops once the env file is right.
+    #
+    # ANCHORED TO THE TM8_UI_DIR LINE (2026-09-07). It was not, and the unanchored
+    # form rewrote TM8_UI_2_0_DIR as collateral while aiming at TM8_UI_DIR,
+    # pointing it at a directory that did not exist; the mount then registered
+    # nothing and /ui-2.0/ answered "no operation bound" on a box that rebuilt the
+    # bundle every deploy. The seeder could not repair it either, because it
+    # appended only when the key was ABSENT and the key was present-and-wrong. The
+    # pair were a one-way ratchet into the broken state. Both of those blocks are
+    # gone with the mount; the ANCHOR stays, because the hazard it fixes is the
+    # unanchored sed, not the variable it damaged.
+    #
+    # THIS REPAIR IS NOW LOAD-BEARING, not defensive: a box whose TM8_UI_DIR still
+    # names the deleted package has no bundle to fall back to, so the site serves
+    # the API and nothing else.
+    if grep -q "^TM8_UI_DIR=.*packages/tm8_ui_2.0/dist" "$ENVFILE"; then
+      sed -i '/^TM8_UI_DIR=/ s|packages/tm8_ui_2.0/dist|packages/tm8-ui/dist|' "$ENVFILE"
+      rok "TM8_UI_DIR moved to packages/tm8-ui/dist in $ENVFILE"
+    fi
+    # The second-mount pointers are dead: the server stopped reading them when the
+    # alternate package was deleted. They are inert rather than harmful, but a
+    # deployed env naming a package that no longer exists is exactly the kind of
+    # thing the next reader spends an hour on. Strip them.
+    if grep -qE '^TM8_UI_(1|2)_0_DIR=' "$ENVFILE"; then
+      sed -i -E '/^TM8_UI_(1|2)_0_DIR=/d' "$ENVFILE"
+      rok "removed the dead TM8_UI_1_0_DIR/TM8_UI_2_0_DIR pointers from $ENVFILE"
+    fi
+  else
+    say "staging runs vite DEV against source — no UI build (the checkout already updated it)"
+  fi
+  [[ -f "$DIR/packages/server/dist/index.js" ]] || rdie "packages/server/dist/index.js missing after build"
+}
 mkdir -p /var/backups/tm8; echo "$RAN" > "$NOTE"
-if [[ "$FROM_SCRATCH" == 1 ]]; then
-  say "--from-scratch: discarding the checkout's build state"
-  git -c safe.directory="$DIR" -C "$DIR" checkout --detach --force "$SHA" >/dev/null 2>&1 \
-    || rdie "checkout --detach failed"
-  # -x removes ignored files (dist, node_modules); -e keeps nothing back. This is
-  # why --from-scratch is refused for prod.
-  git -c safe.directory="$DIR" -C "$DIR" clean -xdff >/dev/null || rdie "git clean failed"
-  rok "checkout wiped clean and detached at $SHA"
-else
-  git -c safe.directory="$DIR" -C "$DIR" checkout --detach --force "$SHA" >/dev/null 2>&1 \
-    || rdie "checkout --detach failed"
-  rok "detached at $SHA"
-fi
+lay_out "$SHA"
 
-# Root just wrote into the tree; hand it back before tm8 tries to build.
-chown -R tm8:tm8 "$DIR"
-
-# --- build, as tm8 -----------------------------------------------------------
-# umask 022 explicitly: the services must be able to read what we produce.
-say "building as tm8 (bun install --frozen-lockfile, tsc -b)"
-runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && bun install --frozen-lockfile >/dev/null && bun run build" 9>&- \
-  || rdie "build failed"
-rok "server + CLI built"
-
-if [[ "$BUILD_UI" == 1 ]]; then
-  # Prod only. `bun run build` above is tsc -b and does NOT touch the UI; prod
-  # serves packages/tm8-ui/dist, so skipping this ships a stale UI, silently.
-  #
-  # ONE BUNDLE SINCE 2026-09-15. packages/tm8-ui is the only UI package; the
-  # alternate at /ui-2.0/ and the legacy oracle were both deleted.
-  #
-  # STALE SYMLINK FIRST. packages/tm8-ui/dist has been a symlink into the (now
-  # deleted) alternate package on this box, while a root-owned env named the old
-  # path. That makes a vite build write THROUGH it, outside the package. Remove
-  # it before building; idempotent, and a no-op on a box that never had one.
-  if [[ -L "$DIR/packages/tm8-ui/dist" ]]; then
-    rm -f "$DIR/packages/tm8-ui/dist"
-    rok "removed stale symlink $DIR/packages/tm8-ui/dist -> (gone)"
-  fi
-
-  say "building the UI bundle (separate vite build — prod serves dist)"
-  runuser -u tm8 -- bash -lc "cd '$DIR/packages/tm8-ui' && umask 022 && bun run build >/dev/null" 9>&- \
-    || rdie "vite build failed"
-  [[ -f "$DIR/packages/tm8-ui/dist/index.html" ]] || rdie "vite build reported success but dist/index.html is missing"
-  rok "UI bundle built"
-
-  # /etc/tm8/prod.env is 0600 root:root, so the checkout update alone cannot move
-  # these pointers — and a stale TM8_UI_DIR serves the WRONG UI, or since the
-  # deletion NO UI, with every other check green. Fix them here, where we are
-  # root anyway. Both edits are idempotent: no-ops once the env file is right.
-  #
-  # ANCHORED TO THE TM8_UI_DIR LINE (2026-09-07). It was not, and the unanchored
-  # form rewrote TM8_UI_2_0_DIR as collateral while aiming at TM8_UI_DIR,
-  # pointing it at a directory that did not exist; the mount then registered
-  # nothing and /ui-2.0/ answered "no operation bound" on a box that rebuilt the
-  # bundle every deploy. The seeder could not repair it either, because it
-  # appended only when the key was ABSENT and the key was present-and-wrong. The
-  # pair were a one-way ratchet into the broken state. Both of those blocks are
-  # gone with the mount; the ANCHOR stays, because the hazard it fixes is the
-  # unanchored sed, not the variable it damaged.
-  #
-  # THIS REPAIR IS NOW LOAD-BEARING, not defensive: a box whose TM8_UI_DIR still
-  # names the deleted package has no bundle to fall back to, so the site serves
-  # the API and nothing else.
-  if grep -q "^TM8_UI_DIR=.*packages/tm8_ui_2.0/dist" "$ENVFILE"; then
-    sed -i '/^TM8_UI_DIR=/ s|packages/tm8_ui_2.0/dist|packages/tm8-ui/dist|' "$ENVFILE"
-    rok "TM8_UI_DIR moved to packages/tm8-ui/dist in $ENVFILE"
-  fi
-  # The second-mount pointers are dead: the server stopped reading them when the
-  # alternate package was deleted. They are inert rather than harmful, but a
-  # deployed env naming a package that no longer exists is exactly the kind of
-  # thing the next reader spends an hour on. Strip them.
-  if grep -qE '^TM8_UI_(1|2)_0_DIR=' "$ENVFILE"; then
-    sed -i -E '/^TM8_UI_(1|2)_0_DIR=/d' "$ENVFILE"
-    rok "removed the dead TM8_UI_1_0_DIR/TM8_UI_2_0_DIR pointers from $ENVFILE"
-  fi
-else
-  say "staging runs vite DEV against source — no UI build (the checkout already updated it)"
-fi
-[[ -f "$DIR/packages/server/dist/index.js" ]] || rdie "packages/server/dist/index.js missing after build"
+# --- the session host that this tm8 brings along -----------------------------
+# Beside the ones that run, and before the stop: a host that does not start must not cost a running tm8.
+own_host() {
+  host_facts "$(cat "$DIR/packages/host/package.json" 2>/dev/null || true)" || rdie "cannot read the numbers in $DIR/packages/host/package.json"
+  host_on && [[ "$NUMBER" != none ]] || return 0
+  [[ -e "/run/tm8-host/$SLOT-$NUMBER.sock" ]] || ADDED="$NUMBER"
+  host_put "$NUMBER" || rdie "host $SLOT-$NUMBER could not be put there"
+  if host_answers "$NUMBER"; then rok "host $SLOT-$NUMBER is there and answers"
+  else [[ -z "$ADDED" ]] || rdie "without its host no agent could start"; fi
+}
+own_host
+who_goes
 
 # --- stop, migrate, start ----------------------------------------------------
 # systemctl only. A clean node exit is status 0, so Restart=on-failure will NOT
@@ -492,9 +567,13 @@ say "now stopping, migrating, starting and checking $UNITS; this is printed when
 trap '' HUP INT TERM   # a `kill` typed too late does not leave tm8 down either
 exec 3>&1 >"$LOG" 2>&1; STOPPING=1
 say "$(date -u +%FT%TZ) $DB_NAME → ${SHA:0:12}"
-if [[ "$HAS_MIGRATIONS" == 1 ]]; then
-  say "stopping $UNITS (the old build must not run against a changing schema)"
+VERB=restart
+if [[ "$HAS_MIGRATIONS" == 1 || -n "$GOING" ]]; then
+  VERB=start
+  say "stopping $UNITS (the old build must not run against a changing schema, or use a host that ends)"
   systemctl stop $UNITS || rdie "systemctl stop failed — nothing was migrated"
+fi
+if [[ "$HAS_MIGRATIONS" == 1 ]]; then
   say "migrating $DB_NAME"
   # Three tries: the likeliest failure is a lock in the way, and that is gone seconds later.
   for try in 1 2 3; do
@@ -506,23 +585,37 @@ if [[ "$HAS_MIGRATIONS" == 1 ]]; then
     say "try $try of 3 failed; the next one is in 10 seconds"; sleep 10
   done
   rok "migrations applied"
-  systemctl start $UNITS || rdie "systemctl start failed"
-else
-  say "no migrations — restarting in place"
-  systemctl restart $UNITS || rdie "systemctl restart failed"
 fi
+# Now that nothing else can fail before the start, the hosts end that this tm8 will not look into.
+for n in $GOING; do
+  said="$(host_ask "$n")"
+  host_empty "$said" || ENDED+="${ENDED:+, }host $SLOT-$n ($(host_who "$said"))"
+  if host_end "$n"; then rok "host $SLOT-$n has ended, and nothing of it lives"
+  elif [[ "$(host_fate "$n" "$said")" == off ]]; then say "! host $SLOT-$n could not be switched off. Nobody lives in it, so this goes on"
+  else
+    INSTEAD="something in host $SLOT-$n cannot be ended, so ${SHA:0:12} may not start: what lives there would be there twice.
+      If it says this again another time, the machine needs a restart."
+    say "something in host $SLOT-$n cannot be ended, so what ran before starts again, ${RAN:0:12}. Building it takes some minutes"
+    SHA="$RAN"; lay_out "$SHA"; own_host
+    break
+  fi
+done
+[[ "$VERB" == start ]] || say "no migrations — restarting in place"
+systemctl "$VERB" $UNITS || rdie "systemctl $VERB failed"
+RUNS="$SHA"
 
 # --- verify ------------------------------------------------------------------
 # On the SERVER port. Through nginx you get a 301 (http→https) or a host-allowlist
 # refusal, and neither is evidence about the deploy.
-for i in $(seq 1 30); do
+# A minute: with session hosts tm8 looks for its agents first, and only then answers.
+for i in $(seq 1 60); do
   health="$(curl -s --max-time 3 "http://127.0.0.1:$PORT/health" 2>/dev/null || true)"
   case "$health" in *'"db"'*'ok'*|*'db:ok'*) break ;; esac
   sleep 1
 done
 case "$health" in
   *ok*) rok "health on 127.0.0.1:$PORT — $health" ;;
-  *)    rdie "unhealthy after 30s: ${health:-no response}
+  *)    rdie "unhealthy after 60s: ${health:-no response}
       journalctl -u ${UNITS%% *} -n 50 --no-pager" ;;
 esac
 for u in $UNITS; do
@@ -540,7 +633,28 @@ DB_STATE="$(migrate "$DIR" status || true)"; DB_STATE="${DB_STATE##*$'\n'}"
   || rdie "deploy FAILED — the new server runs on a database it does not fit.
       $DB_NAME: ${DB_STATE:-no answer}"
 rok "database verified: $DB_STATE"
-rm -f "$NOTE"; THROUGH=1   # from now on this is the commit to go back to
+rm -f "$NOTE"              # from now on this is the commit to go back to
+if [[ -n "$INSTEAD" ]]; then
+  WHY_NEXT="That is what ran before. To try this deploy again later, type:"; NEXT="./deploy/utho/deploy.sh $SLOT ${WANTED:0:12}"
+  rdie "$INSTEAD"
+fi
+
+# Last of all: has tm8 found its host? tm8 itself is through, so the note above is gone, and
+# host-setup.sh may be typed. What helps depends on who does not answer. A minute, because a busy
+# machine answers late, and what is typed after a "no" ends agents.
+if host_on && [[ "$NUMBER" != none ]]; then
+  for i in $(seq 1 12); do ! host_used || break; sleep 5; done
+  if ! host_used; then
+    if host_answers "$NUMBER" && [[ "$RAN" != "$SHA" ]]; then
+      WHY_NEXT="To have back what ran before, type:"; NEXT="./deploy/utho/deploy.sh $SLOT ${RAN:0:12}"
+    else
+      WHY_NEXT="To let tm8 hold its agents itself again, without the host, type:"; NEXT="./deploy/utho/host-setup.sh $SLOT --undo"
+    fi
+    rdie "tm8 is up, but host $SLOT-$NUMBER does not take agents from it, so none can start"
+  fi
+  for n in $(host_found); do rok "host $SLOT-$n: $(host_who "$(host_ask "$n")")"; done
+fi
+THROUGH=1
 REMOTE
 
 printf '\n      %s%s deployed%s  ref %s → %s\n' "$GRN" "$TARGET" "$OFF" "$REF" "${SHA:0:12}"
