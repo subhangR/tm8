@@ -95,6 +95,14 @@ describe('the path', () => {
     expect(props.onGiveRole).toHaveBeenCalledWith('sketch', 'prototype');
   });
 
+  it('lists the pages without a role apart', () => {
+    const { view, props } = mount(ASKED, [], { pages: [row('brief-page', 'doc', 'Brief'), row('notes', 'doc', 'Interview notes')] });
+    const others = view.getByRole('region', { name: 'Other pages' });
+    expect(within(others).queryByText('Brief')).toBeNull();
+    press(others, 'Interview notes');
+    expect(props.onOpenPage).toHaveBeenCalledWith('notes');
+  });
+
   it('leads to the full design on one page, once some of it is written', () => {
     const onOpenDesign = vi.fn();
     const read = { name: 'Read the full design on one page' };
@@ -105,14 +113,6 @@ describe('the path', () => {
     expect(onOpenDesign).toHaveBeenCalled();
     cleanup();
     expect(mount({ ...ASKED, solution: 2 }).view.queryByRole('button', read)).toBeNull();
-  });
-
-  it('lists the pages without a role apart', () => {
-    const { view, props } = mount(ASKED, [], { pages: [row('brief-page', 'doc', 'Brief'), row('notes', 'doc', 'Interview notes')] });
-    const others = view.getByRole('region', { name: 'Other pages' });
-    expect(within(others).queryByText('Brief')).toBeNull();
-    press(others, 'Interview notes');
-    expect(props.onOpenPage).toHaveBeenCalledWith('notes');
   });
 });
 

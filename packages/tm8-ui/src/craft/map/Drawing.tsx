@@ -6,7 +6,7 @@
  * Picking something dims the rest. The arrow keys walk from a part along a line to the next part. Everything on the drawing is
  * also in the lists under it, whole.
  */
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import type { ArchitectureViewId } from '@tm8/contract';
 import { roundedPath, type Point } from '../layout';
 import { GUARD_ICON, Icon } from './Bits';
@@ -135,7 +135,7 @@ export function Drawing({ view, map, layout, lit, picked, onPick, labelId, howId
 
   return (
     <svg
-      ref={svg} className="cr-map-svg" viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ minWidth: layout.width * 0.92, maxWidth: layout.width * 1.25 }}
+      ref={svg} className="cr-map-svg" viewBox={`0 0 ${layout.width} ${layout.height}`} style={{ '--m-wide': `${layout.width}px` } as CSSProperties}
       data-view={view} data-picked={lit ? '' : undefined} data-testid="map-drawing" role="group" aria-labelledby={labelId} aria-describedby={howId} onClick={onClick} onKeyDown={onKeyDown}
     >
       {/* The internet: open ground, drawn as a field of fine dots, and clear under its name. */}

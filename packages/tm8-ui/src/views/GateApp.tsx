@@ -2473,16 +2473,16 @@ export function GateApp(props: GateAppProps = {}) {
       }),
     [],
   );
-  /* A product's full design on one page. */
-  const openDesign = useCallback(
-    (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId, design: true }),
-    [],
-  );
   const craftNotice = useCallback(
     (text: string) =>
       notices.push({ id: `crf:${Date.now()}`, tone: 'info', title: 'Craft', body: text, ttlMs: 6000 }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [notices.push],
+  );
+  /* A product's full design on one page. */
+  const openDesign = useCallback(
+    (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId, design: true }),
+    [],
   );
   /* D31: the tm8 mark goes to the desktop's landing, Work (legacy desktop
      too, now that Home is gone); the phone's is its chat screen. */

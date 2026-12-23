@@ -58,7 +58,10 @@
 
 /* -- the drawing: it scrolls in its own box where there is no room for it ---- */
 .cv2-root .cr-map-figure { min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--m-ground); }
-.cv2-root .cr-map-svg { display: block; width: 100%; height: auto; margin-inline: auto; font-family: var(--pn-ui); user-select: none; }
+.cv2-root .cr-map-svg { display: block; width: 100%; min-width: calc(var(--m-wide) * 0.92); max-width: calc(var(--m-wide) * 1.25); height: auto; margin-inline: auto; font-family: var(--pn-ui); user-select: none; }
+/* On a phone nothing scrolls sideways: the drawing fits, and the lists under it say everything in full. */
+.cv2-root[data-shell='mobile'] .cr-map-figure { overflow-x: hidden; }
+.cv2-root[data-shell='mobile'] .cr-map-svg { min-width: 0; }
 .cv2-root .cr-map-ground { fill: var(--m-ground); }
 .cv2-root .cr-map-dot { fill: color-mix(in srgb, var(--pn-ink) 16%, var(--m-ground)); }
 .cv2-root .cr-map-machine { fill: var(--m-machine); }

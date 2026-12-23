@@ -4,7 +4,8 @@
  * are unchanged: the canvas dispatches on `graphType` (R3), a node selected
  * in any view is selected everywhere and opens its INSPECTOR, each agent
  * patch is DIFFED against the previous fold of the same row and the strip
- * over the canvas says what changed.
+ * over the canvas says what changed. An `architecture` graph is no plan: `map/`
+ * draws it, with its own views, facts and checks on the page itself.
  *
  * LIVE BY EVENTS: the agent's guarded patches arrive as durable
  * `entity.upsert` events and the page re-reads the row on each one (R1).
@@ -14,9 +15,6 @@
  * shared verbs sit in its BOTTOM. With `stripFind`, "Find a node" is a strip
  * button too (the canvas's box shows only once summoned), and `onOpen` adds
  * the page's Open.
- *
- * AN ARCHITECTURE MAP (`graphType` `architecture`) is drawn by `map/`, with
- * its four views and its checks on the page itself.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -70,7 +68,6 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   const [diffByVersion, setDiffByVersion] = useState<ReadonlyMap<number, BlueprintDiff>>(new Map());
   const prevViewRef = useRef<{ version: number; view: BlueprintView } | null>(null);
   const [pickedNode, setNodeKey] = useState<string | null>(null);
-  const letGo = useCallback(() => setNodeKey(null), []);
   const [viewChoice, setViewChoice] = useState<CraftViewId>('flow');
   /* Which edges the canvas draws — view-only, the row keeps them all. */
   const [edgeDetail, setEdgeDetail] = useState<BlueprintEdgeDetail>(DEFAULT_EDGE_DETAIL);
@@ -155,7 +152,10 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
     [content, refTitles, viewChoice, edgeDetail],
   );
   const viewId: CraftViewId = view ? resolveView(viewChoice, view) : 'flow';
-  const selectedNode = view && pickedNode && nodeByKey(view, pickedNode) ? pickedNode : null;
+  /* An architecture map has no inspector here. It takes a node that was pressed in the chat, and shows it itself. */
+  const isMap = view?.graphType === 'architecture';
+  const letGo = useCallback(() => setNodeKey(null), []);
+  const selectedNode = view && !isMap && pickedNode && nodeByKey(view, pickedNode) ? pickedNode : null;
 
   /* What the patch changed, keyed on the ROW VERSION: resolving a
      reference's title re-folds the view too, and that is not the agent. */
@@ -265,20 +265,8 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
       )
     : null;
 
-  /* AN ARCHITECTURE MAP IS NO PLAN OF TASKS: it has its own drawing, views, facts and checks. */
-  if (view?.graphType === 'architecture') {
-    return (
-      <section className="crf-canvas dsn-graph" aria-label="Architecture map" data-testid="crf-canvas-pane" ref={pageRef}>
-        {controls}
-        <div className="crf-scroll">
-          <ArchitectureMap content={content} onAsk={onAsk} {...map} wanted={pickedNode} onWanted={letGo} />
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="crf-canvas dsn-graph" aria-label="Blueprint" data-testid="crf-canvas-pane" ref={pageRef}>
+    <section className="crf-canvas dsn-graph" aria-label={isMap ? 'Architecture map' : 'Blueprint'} data-testid="crf-canvas-pane" ref={pageRef}>
       {controls}
       {lastDiff && isEntityGraph ? (
         <DiffStrip diff={lastDiff} view={view!} onSelect={setNodeKey} onDismiss={() => setLastDiff(null)} />
@@ -332,6 +320,10 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
               )}
             </>
           )
+        ) : isMap ? (
+          <div className="crf-scroll">
+            <ArchitectureMap content={content} onAsk={onAsk} {...map} wanted={pickedNode} onWanted={letGo} />
+          </div>
         ) : (
           <p className="crf-empty" data-testid="crf-unknown-type">
             {`Graph type “${view.graphType}” has no renderer in this build — the row is intact; a future type renders here.`}
