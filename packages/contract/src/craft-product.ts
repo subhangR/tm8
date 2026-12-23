@@ -42,7 +42,7 @@ export interface CraftPageRoleInfo {
   /** The kind the page is made as. A page of another kind may have the role too. */
   kind: 'doc' | 'artifact' | 'graph';
   /** A graph page's type. Run makes real tasks of an `entity` graph, so only the build plan is one. */
-  graphType?: 'entity' | 'mermaid';
+  graphType?: 'entity' | 'architecture';
   step: CraftStepId;
   holds: string;
 }
@@ -52,7 +52,7 @@ export const CRAFT_PAGE_ROLES: readonly CraftPageRoleInfo[] = [
   { role: 'brief', name: 'Brief', kind: 'doc', step: 'plan', holds: 'Goal, users, what done means, what is left out' },
   { role: 'prototype', name: 'Prototype', kind: 'artifact', step: 'design', holds: 'Clickable screens, phone and desktop' },
   { role: 'solution', name: 'Solution design', kind: 'doc', step: 'design', holds: 'Features, data, operations, choices and why' },
-  { role: 'architecture', name: 'Architecture', kind: 'graph', graphType: 'mermaid', step: 'design', holds: 'One map: system, network, security, infrastructure' },
+  { role: 'architecture', name: 'Architecture', kind: 'graph', graphType: 'architecture', step: 'design', holds: 'One map: system, network, security, infrastructure' },
   { role: 'infrastructure', name: 'Infrastructure and cost', kind: 'doc', step: 'infra', holds: 'Where it runs, backup, way back, monthly cost' },
   { role: 'plan', name: 'Build plan', kind: 'graph', graphType: 'entity', step: 'build', holds: 'Parts, owners, order, what runs together' },
   { role: 'tests', name: 'Test and release plan', kind: 'doc', step: 'test', holds: 'What proves each part works' },

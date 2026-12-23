@@ -374,8 +374,8 @@ export type CoherenceCode =
   | 'input_without_producer'
   | 'orphan_spec';
 
-export interface CoherenceFinding {
-  code: CoherenceCode;
+export interface CoherenceFinding<Code extends string = CoherenceCode> {
+  code: Code;
   severity: CoherenceSeverity;
   /** One sentence a human or an agent can act on, naming the node ids. */
   message: string;

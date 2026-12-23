@@ -99,7 +99,9 @@ export type EntityContextCraftPage =
   | { id: string; kind: string; title: string; status: string; position: number | null;
       titleTruncated?: true; deleted?: true;
       /** A product craft's page: its role, and its version, or `empty` while nothing is written on it. */
-      role?: CraftPageRole; version?: number; empty?: true }
+      role?: CraftPageRole; version?: number; empty?: true;
+      /** How such a page is written, for a role that has a guide. Only while the page is empty. */
+      how?: string }
   | { id: string; unreadable: true; position: number | null };
 
 export const EntityContextCraftPageSchema = z.union([
@@ -114,6 +116,7 @@ export const EntityContextCraftPageSchema = z.union([
     role: CraftPageRoleSchema.optional(),
     version: z.number().int().positive().optional(),
     empty: z.literal(true).optional(),
+    how: z.string().optional(),
   }).strict(),
   z.object({ id: z.string().min(1), unreadable: z.literal(true), position: z.number().nullable() }).strict(),
 ]);
