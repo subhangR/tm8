@@ -145,6 +145,27 @@ it('tells how an agent ended: by itself, by hand, or because nobody knows yet', 
   expect((await log(on)).filter((l) => !l.startsWith('seen'))).toEqual(['settle halt 1', 'bring_back crash 1', 'ask halt by_hand']);
 });
 
+it('warns an agent that is at work before its time is over, and ends it 15 minutes after that', async () => {
+  const on = await watched('Time', [world.task('api')]);
+  const session = await byHand(on, 'api');
+  /** So many minutes ago somebody started it, and it has worked for the last five of them without a pause. */
+  const since = async (minutes: number) => {
+    await query(`update public.edges set created_at = now() - make_interval(mins => $2) where src_id = $1 and type = 'working_on'`, [session, minutes]);
+    await query(`update public.work_sessions set status_changed_at = now() - interval '5 minutes' where entity_id = $1`, [session]);
+  };
+  await since(170);
+  await tick();
+  await since(185);
+  await tick();
+  expect(await log(on)).toEqual(['seen api 1', 'tell api 1']);
+  // Nobody edits the log. Here the warning becomes 16 minutes old.
+  await query('alter table public.run_log disable trigger user');
+  await query(`update public.run_log set at = at - interval '16 minutes' where run_id = $1 and what = 'tell'`, [on.run]);
+  await query('alter table public.run_log enable trigger user');
+  await tick();
+  expect(await log(on)).toEqual(['seen api 1', 'tell api 1', 'end api 1']);
+});
+
 it('says that a run is held, once for each time', async () => {
   const on = await watched('Held', [world.task('api')]);
   const state = (to: string) => query('update public.runs set state = $2, state_at = clock_timestamp() where story_id = $1', [on.run, to]);
