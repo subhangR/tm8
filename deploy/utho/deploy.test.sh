@@ -180,11 +180,13 @@ dumps() { sed 's/_.*//' "$BOX"/var/backups/tm8/*.dump | tr '\n' ' '; }   # what 
 now() { echo "$(cat "$BOX/active" 2>/dev/null || echo nothing) runs, on $(applied)"; }   # the box, as a person finds it
 typed() { sed -n 's#^ *\./deploy/utho/deploy\.sh ##p' <<<"$OUT"; }   # the commands the person is told to type
 stopped() { # <name> <what was done> <the box, as a person finds it> <what to type> <text>...: a deploy that failed
-  local did="it did" said="it did"
+  local did="it did" said="it did" new=""
   ran "$1" failed "$2"; is "... the box" "$3" "$(now)"; is "... what to type" "$4" "$(typed)"; says "... why" "${@:5}"
   [[ $2 == *stop* || $2 == *restart* ]] || did="it did not"
   ! grep -qF 'This run has stopped nothing' <<<"$OUT" || said="it did not"
   is "... and whether it stopped tm8" "$did" "$said"
+  [[ $did == "it did" || $2 != *checkout* || $3 == nothing* ]] || new="      Do not restart it"   # old server, new files
+  is "... and whether a restart is safe" "$new" "$(grep -o '^ *Do not restart it' <<<"$OUT")"
 }
 BUILT="status dump checkout build ui"
 MIGRATED="$BUILT stop up start status"
@@ -252,7 +254,7 @@ ends_during dump  "status dump"                "$OLD_RUNS"
 ends_during build "status dump checkout build" "$OLD_RUNS"
 ends_during ui    "$BUILT"                     "$OLD_RUNS"
 deploy prod --status
-says "... --status does not take the checkout for what runs" "did not get through" "$OLD"
+says "... --status does not take the checkout for what runs" "did not get through" "$OLD" "Do not restart it"
 deploy prod next
 ran "... and repeated, it gets through" deployed "$MIGRATED"
 ends_during stop  "$MIGRATED"                  "$NEXT_RUNS"
@@ -271,6 +273,10 @@ is "... and the one thing to type" "prod $OLD" "$(typed)"
 read -r -a command < <(typed); deploy "${command[@]:-none}"
 ran "... which brings tm8 back" deployed "$RESTARTED"
 is "... the box" "$OLD_RUNS" "$(now)"
+
+box prod 5442; cut_at start; fails health; deploy prod next; deploy prod --status
+says "cut at 'start', and the new server does not answer: --status says so" "unhealthy after 30s" "tm8-prod is active"
+is "... and the one thing to type" "prod $OLD" "$(typed)"
 
 # The box may still be finishing when the person types the same command again.
 box prod 5442; exec 8>"$BOX/run/tm8-deploy-prod.lock"; flock 8

@@ -156,8 +156,12 @@ if [[ "$busy" == 1 ]]; then
   echo "      ! a deploy is going on right now. Look again in a minute."
 elif [[ -n "$ran" ]]; then
   echo "      ! the last deploy did not get through. Before it, ${ran:0:12} ran."
-  [[ "$down" == 0 ]] || cat "$RUN.log" 2>/dev/null \
-    || printf '      To have it back, type:\n          ./deploy/utho/deploy.sh %s %s\n' "${DIR##*/}" "${ran:0:12}"
+  if [[ -e "$RUN.log" ]]; then cat "$RUN.log"   # it got as far as the stop, and this is how it went on
+  elif [[ "$down" == 1 ]]; then
+    printf '      To have it back, type:\n          ./deploy/utho/deploy.sh %s %s\n' "${DIR##*/}" "${ran:0:12}"
+  else
+    echo "      Do not restart it before a deploy got through: the files it starts from are the new ones already."
+  fi
 fi
 REMOTE
   exit 0
@@ -302,6 +306,8 @@ at_exit() {
       say "To have back what ran before, type:"
       say "    ./deploy/utho/deploy.sh ${DIR##*/} ${RAN:0:12}"
       say "Then fix the cause and run this deploy again. It applies what is still pending."
+    elif [[ -s "$NOTE" ]]; then
+      say "Do not restart it before a deploy got through: the files it starts from are the new ones already."
     fi
   fi >&2
   [[ $STOPPING == 0 ]] || cat "$LOG" >&3
