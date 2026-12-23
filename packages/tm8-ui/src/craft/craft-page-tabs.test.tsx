@@ -49,11 +49,13 @@ const inView = (view: ReturnType<typeof render>) => [...view.getByRole('tablist'
 }).map((tab) => tab.querySelector('[role="tab"]')!.textContent);
 
 describe('the page tabs of a craft', () => {
-  it('a tab is as wide as its name and does not shrink', () => {
+  it('a tab is as wide as its name and does not shrink; its hidden menu and its dot take no room from the name', () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'craft-page-tabs.css'), 'utf8');
-    const rule = /\.cpt__tab \{([^}]*)\}/.exec(css)![1]!;
-    expect(rule).toMatch(/flex: 0 0 auto;/);
-    expect(/\.cpt__tabs \{([^}]*)\}/.exec(css)![1]!).toMatch(/overflow-x: auto;/);
+    const rules = (selector: string) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter(([, selectors]) => selectors!.replace(/\/\*[\s\S]*?\*\//g, '').split(',').some((one) => one.trim() === selector)).map(([, , body]) => body!).join('');
+    expect(rules('.cpt__tab')).toMatch(/flex: 0 0 auto;/);
+    expect(rules('.cpt__tabs')).toMatch(/overflow-x: auto;/);
+    for (const over of ['.cpt__more', '.cpt__updated']) expect(rules(over)).toMatch(/position: absolute;/);
   });
 
   it('the page on screen has its tab in view: when it is chosen, when the pages arrive, when the bar gets narrower', () => {

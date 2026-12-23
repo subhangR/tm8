@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AttentionRequest, EntityId } from '@tm8/contract';
@@ -263,4 +266,10 @@ it('states and resolves the complete root scope, including FYI, and Undo restore
   await waitFor(() => expect(screen.getByTestId('attention-top-all-count').textContent).toBe('1'));
   fireEvent.click(screen.getByTestId('attention-scope-fyi'));
   expect(screen.getByTestId('attention-list-row').querySelector('.att-list__reason')!.textContent).toBe('Build report');
+});
+
+it('a row that was seen is quieter and stays readable: only its title, priority and reason are dimmed, never the row', () => {
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'attention-v2.css'), 'utf8');
+  const seen = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => selector!.includes('.att-list__row--seen')).map(([, selector, body]) => [selector!.split('\n').at(-1)!.trim(), body!.trim()]);
+  expect(seen).toEqual([['.att-list__row--seen :is(.att-list__name, .att-list__priority, .att-list__reason)', 'opacity: 0.7;']]);
 });
