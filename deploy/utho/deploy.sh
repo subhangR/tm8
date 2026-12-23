@@ -56,6 +56,9 @@
 # The migration delta is printed IN FULL and prod requires typed confirmation
 # before anything is stopped. That gate is not optional: a migration that reached
 # prod unread once killed every messages.post on the box.
+#
+# The delta is for the PERSON. What is really pending, the box asks its database: the
+# checkout cannot tell, because a run that failed may already have moved it.
 # =============================================================================
 set -euo pipefail
 
@@ -182,7 +185,7 @@ info "deployed: ${CURRENT:0:12}"
 info "target:   ${SHA:0:12}"
 
 if [[ "$CURRENT" == "$SHA" ]]; then
-  warn "the box is ALREADY on this commit — a deploy would rebuild and restart identically"
+  warn "the checkout is ALREADY on this commit — it is deployed, or a failed run left it there"
 fi
 
 # The delta is computed LOCALLY, so it works even when the box has not fetched the
@@ -200,7 +203,8 @@ fi
 
 printf '\n      %smigrations in this deploy%s\n' "$BOLD" "$OFF"
 if [[ -z "$MIGRATION_DELTA" ]]; then
-  ok "none — no file under db/migrations/ changed. No dump and no \`migrate up\` needed."
+  ok "none — no file under db/migrations/ changed since the checkout's commit."
+  info "The box still asks its database: what a failed run left pending is backed up for and applied."
 elif [[ "$MIGRATION_DELTA" == UNKNOWN ]]; then
   warn "UNKNOWN — cannot enumerate. Treat as risky."
 else
@@ -221,8 +225,8 @@ fi
 # =============================================================================
 if [[ "$TARGET" == prod && "$ASSUME_YES" == 0 ]]; then
   step "confirm"
-  info "This will STOP tm8-prod, apply the migrations printed above to tm8_prod,"
-  info "and restart on the new build. Read them before answering."
+  info "This will STOP tm8-prod, apply the migrations printed above to tm8_prod (and any a"
+  info "failed run left pending), and restart on the new build. Read them before answering."
   printf '\n      type %sdeploy prod%s to proceed: ' "$BOLD" "$OFF"
   read -r reply
   [[ "$reply" == "deploy prod" ]] || die "aborted — nothing was changed."
@@ -233,17 +237,10 @@ fi
 # 4. do it, on the box
 # =============================================================================
 step "deploy $TARGET → ${SHA:0:12}"
-# The remote side only ever branches on WHETHER migrations are pending, so it gets a
-# single-word flag. Passing the diff itself would shatter it into one positional
-# parameter per word the moment it crossed ssh.
-HAS_MIGRATIONS=0
-[[ -n "$MIGRATION_DELTA" ]] && HAS_MIGRATIONS=1
-
-remote_script "$DIR" "$SHA" "$PORT" "$ENVFILE" "$UNITS" "$BUILD_UI" "$DO_BACKUP" "$FROM_SCRATCH" \
-              "$HAS_MIGRATIONS" <<'REMOTE'
+remote_script "$DIR" "$SHA" "$PORT" "$ENVFILE" "$UNITS" "$BUILD_UI" "$DO_BACKUP" "$FROM_SCRATCH" <<'REMOTE'
 set -euo pipefail
 DIR="$1"; SHA="$2"; PORT="$3"; ENVFILE="$4"; UNITS="$(echo "$5" | tr ',' ' ')"; BUILD_UI="$6"
-DO_BACKUP="$7"; FROM_SCRATCH="$8"; HAS_MIGRATIONS="${9:-0}"
+DO_BACKUP="$7"; FROM_SCRATCH="$8"
 
 say()  { printf '      %s\n' "$*"; }
 rok()  { printf '      \033[32m✓\033[0m %s\n' "$*"; }
@@ -269,6 +266,62 @@ git -c safe.directory="$DIR" -C "$DIR" cat-file -e "${SHA}^{commit}" 2>/dev/null
   || rdie "$SHA is not on the box after fetch — is it pushed to origin?"
 rok "fetched; $SHA present"
 
+# --- what is pending, asked of the DATABASE ----------------------------------
+# Never read off the checkout's commit. A run that failed after moving the checkout
+# left it on the new commit, so the next run saw no change, took no dump, skipped the
+# migrations, started the new server on the old database and said "deployed".
+#
+# It is asked with the new commit's db/, laid out aside: until the backup is on the
+# disk the checkout does not move, so everything that stops here changes nothing.
+#
+# migrate.mjs refuses port 5442 (prod) unless told --i-mean-prod; this deploy
+# migrates whichever database the env file names, so it says so only for 5442.
+MIGRATE_FLAGS=""; [[ "$PG_PORT" == 5442 ]] && MIGRATE_FLAGS="--i-mean-prod"
+migrate() { # <directory that holds db/> <status|up>
+  runuser -u tm8 -- bash -lc "cd '$1' && TM8_DATABASE_URL='$MIGRATE_URL' node db/migrate.mjs $2 $MIGRATE_FLAGS"
+}
+ASIDE="$(mktemp -d)"; trap 'rm -rf "$ASIDE"' EXIT
+chmod 755 "$ASIDE"   # tm8 reads it
+git -c safe.directory="$DIR" -C "$DIR" archive "$SHA" db | tar -x -C "$ASIDE" || rdie "cannot read db/ out of $SHA"
+DB_STATE="$(migrate "$ASIDE" status || true)"
+case "$DB_STATE" in
+  *" 0 pending, 0 drifted") HAS_MIGRATIONS=0 ;;
+  *" pending, 0 drifted")   HAS_MIGRATIONS=1 ;;
+  *) sed '/^  applied /d; s/^/      /' <<<"$DB_STATE"
+     rdie "$DB_NAME cannot be migrated as it is — nothing was changed" ;;
+esac
+rok "$DB_NAME has ${DB_STATE##*$'\n'}"
+sed -n 's/^  pending /        pending/p' <<<"$DB_STATE"
+
+# --- backup, before anything is changed --------------------------------------
+# Only when migrations are actually pending: a dump of an unchanged schema is
+# noise, and this box's dumps are large.
+if [[ "$DO_BACKUP" == 1 && "$HAS_MIGRATIONS" == 1 ]]; then
+  mkdir -p /var/backups/tm8
+  # ROOM FIRST: the dump goes to the disk the live database writes to, and a full
+  # disk stops that database. A dump is compressed and holds no indexes, so the size
+  # of the database is room enough. Nothing here deletes an old dump to make some.
+  size="$(psql -XAtc 'select pg_database_size(current_database())' "$MIGRATE_URL")" \
+    || rdie "cannot read the size of $DB_NAME — nothing was changed"
+  free="$(df -B1 --output=avail /var/backups/tm8 | tail -n 1)"
+  (( size > 0 && free >= size )) || rdie "no room for the backup: $DB_NAME is $((size / 1048576)) MB, and /var/backups/tm8
+      has $((free / 1048576)) MB free. Nothing was changed. Make room (old dumps there can move
+      off the box), then run this deploy again."
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  dump="/var/backups/tm8/${DB_NAME}_before_${SHA:0:12}_${stamp}.dump"
+  # The restrictive umask is SCOPED TO THIS SUBSHELL. Leaving the deploy shell at
+  # umask 077 once produced root-owned 0600 source and dist files that the tm8
+  # services could not read — a working build that would not boot.
+  ( umask 077; pg_dump --format=custom --dbname="$MIGRATE_URL" --file="$dump" ) \
+    || rdie "pg_dump failed — refusing to migrate without a backup"
+  echo "$dump" > /var/backups/tm8/LAST_BACKUP
+  rok "backup $dump ($(stat -c %s "$dump") bytes, mode $(stat -c %a "$dump"))"
+elif [[ "$HAS_MIGRATIONS" == 1 ]]; then
+  say "! --no-backup with pending migrations — you own that"
+else
+  say "no migrations pending; skipping the dump"
+fi
+
 # --- checkout ----------------------------------------------------------------
 # Both checkouts are detached HEAD, so --detach is the move for either. It also
 # cannot fast-forward the wrong branch by accident.
@@ -288,26 +341,6 @@ fi
 
 # Root just wrote into the tree; hand it back before tm8 tries to build.
 chown -R tm8:tm8 "$DIR"
-
-# --- backup, before the schema is touched -----------------------------------
-# Only when migrations are actually pending: a dump of an unchanged schema is
-# noise, and this box's dumps are large.
-if [[ "$DO_BACKUP" == 1 && "$HAS_MIGRATIONS" == 1 ]]; then
-  mkdir -p /var/backups/tm8
-  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  dump="/var/backups/tm8/${DB_NAME}_before_${SHA:0:12}_${stamp}.dump"
-  # The restrictive umask is SCOPED TO THIS SUBSHELL. Leaving the deploy shell at
-  # umask 077 once produced root-owned 0600 source and dist files that the tm8
-  # services could not read — a working build that would not boot.
-  ( umask 077; pg_dump --format=custom --dbname="$MIGRATE_URL" --file="$dump" ) \
-    || rdie "pg_dump failed — refusing to migrate without a backup"
-  echo "$dump" > /var/backups/tm8/LAST_BACKUP
-  rok "backup $dump ($(stat -c %s "$dump") bytes, mode $(stat -c %a "$dump"))"
-elif [[ "$HAS_MIGRATIONS" == 1 ]]; then
-  say "! --no-backup with pending migrations — you own that"
-else
-  say "no migrations pending; skipping the dump"
-fi
 
 # --- build, as tm8 -----------------------------------------------------------
 # umask 022 explicitly: the services must be able to read what we produce.
@@ -380,14 +413,15 @@ if [[ "$HAS_MIGRATIONS" == 1 ]]; then
   say "stopping $UNITS (the old build must not run against a changing schema)"
   systemctl stop $UNITS || rdie "systemctl stop failed"
   say "migrating $DB_NAME"
-  # migrate.mjs refuses port 5442 (prod) unless told --i-mean-prod; this deploy
-  # migrates whichever database the env file names, so it says so only for 5442.
-  MIGRATE_FLAGS=""; [[ "$PG_PORT" == 5442 ]] && MIGRATE_FLAGS="--i-mean-prod"
-  if ! runuser -u tm8 -- bash -lc "cd '$DIR' && TM8_DATABASE_URL='$MIGRATE_URL' node db/migrate.mjs up $MIGRATE_FLAGS"; then
+  if ! migrate "$DIR" up; then
     printf '\n      \033[31mmigration FAILED and the services are STOPPED.\033[0m\n'
-    say "the pre-migration dump is at $(cat /var/backups/tm8/LAST_BACKUP 2>/dev/null || echo '(none)')"
-    say "restarting the old code against the partially-migrated schema is NOT safe."
-    rdie "migration failed — fix forward or restore the dump, then: systemctl start $UNITS"
+    say "Each migration is one transaction: the failed one left nothing, those before it stay."
+    say "Go on:   fix the cause and run this deploy again. Repeating is safe, it applies the rest."
+    say "Go back: deploy the commit that ran before. The migrations that did apply stay."
+    say "Do NOT restore the dump over $DB_NAME: that loses what was written since, and leaves"
+    say "a broken database. A dump goes into a new, empty database."
+    say "The dump this run took: ${dump:-none (--no-backup)}"
+    rdie "migration failed — $UNITS stopped until one of the two is done"
   fi
   rok "migrations applied"
   systemctl start $UNITS || rdie "systemctl start failed"
@@ -418,6 +452,13 @@ rok "units active: $UNITS"
 got="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)"
 [[ "$got" == "$SHA" ]] || rdie "checkout is $got, expected $SHA"
 rok "checkout verified at ${SHA:0:12}"
+# And the database: /health answers ok on a schema this build cannot work with.
+DB_STATE="$(migrate "$DIR" status || true)"; DB_STATE="${DB_STATE##*$'\n'}"
+[[ "$DB_STATE" == *" 0 pending, 0 drifted" ]] \
+  || rdie "deploy FAILED — the new server runs on a database it does not fit.
+      $DB_NAME: ${DB_STATE:-no answer}
+      Run this deploy again, or deploy the commit that ran before."
+rok "database verified: $DB_STATE"
 REMOTE
 
 printf '\n      %s%s deployed%s  ref %s → %s\n' "$GRN" "$TARGET" "$OFF" "$REF" "${SHA:0:12}"
