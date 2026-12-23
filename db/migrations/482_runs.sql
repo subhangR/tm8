@@ -336,12 +336,15 @@ revoke all on function internal.run_task_taken_at(uuid) from public;
 
 -- Who can own a task: teammates that are not deactivated, and active members.
 create function internal.run_people(p_space_id uuid) returns table (id uuid, name text, kind text, model text)
-language sql stable set search_path = public, internal, pg_temp as $$
-  select tm.entity_id, tm.name, 'team_member', tm.model from public.team_members tm
-    join public.entities e on e.id = tm.entity_id where e.space_id = p_space_id and e.deleted_at is null and tm.deactivated_at is null
-  union all
-  select m.entity_id, internal.w2_actor_summary(m.entity_id) ->> 'displayName', 'member', null from public.members m
-   where m.space_id = p_space_id and m.status = 'active'
+language plpgsql stable set search_path = public, internal, pg_temp as $$
+begin
+  return query
+    select tm.entity_id, tm.name, 'team_member', tm.model from public.team_members tm
+      join public.entities e on e.id = tm.entity_id where e.space_id = p_space_id and e.deleted_at is null and tm.deactivated_at is null
+    union all
+    select m.entity_id, internal.w2_actor_summary(m.entity_id) ->> 'displayName', 'member', null from public.members m
+     where m.space_id = p_space_id and m.status = 'active';
+end
 $$;
 revoke all on function internal.run_people(uuid) from public;
 

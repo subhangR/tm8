@@ -4,7 +4,7 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { RunAsk, RunFacts, RunLimits, RunPlanTask } from '@tm8/contract';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createDb } from '../../src/db/client.js';
 import type { Db, DbClaims } from '../../src/db/types.js';
@@ -52,6 +52,9 @@ const claimed = async (runTask: string): Promise<string> => {
   return got.tryId!;
 };
 const settle = (tryId: string, outcome: string, said = 'So it ended.') => job<boolean>('settle_run_try', tryId, outcome, said);
+/** These people have left the space. After each test they are back. */
+const left = (...members: string[]) => query(`update public.members set status = 'left', left_at = now() where entity_id = any($1)`, [members]);
+afterEach(() => query(`update public.members set status = 'active', left_at = null where status = 'left'`));
 const state = (run: string, to: string) => query('update public.runs set state = $2, state_at = clock_timestamp() where story_id = $1', [run, to]);
 
 describe('483: a try begins', () => {
@@ -76,8 +79,12 @@ describe('483: a try begins', () => {
     await world.space.together(...[b, c].map(({ id }) => async () => { got.push(await claim(id('x'), 1, node)); }));
     expect(got.map((g) => g.reason ?? 'claimed')).toEqual(['claimed', 'room']);
     expect((await claim(c.id('x'), 1, 'another-server')).claimed).toBe(true);
+    // Its own agents take places as well.
+    const alone = await going('One place, alone', [world.task('x'), world.task('y')]);
+    expect([await claim(alone.id('x'), 1, 'a-small-server'), await claim(alone.id('y'), 1, 'a-small-server')]).toMatchObject([{ claimed: true }, { claimed: false, reason: 'room' }]);
   });
 
+  /** By the answer. What comes after a comma says how it came to that. */
   const NOT: Record<string, (on: Going) => Promise<unknown>> = {
     held: ({ run }) => state(run, 'paused'),
     watching: ({ run }) => query(`update public.runs set mode = 'watch' where story_id = $1`, [run]),
@@ -87,14 +94,15 @@ describe('483: a try begins', () => {
       await world.space.redraw(product.plan, { nodes: [{ id: 'api', spec: { kind: 'task', title: 'Something else' } }] });
       await world.space.approve(product.craft, 3);
     },
-    person: ({ run }) => query('update public.runs set person_id = null where story_id = $1', [run]),
+    'person, there is none': ({ run }) => query('update public.runs set person_id = null where story_id = $1', [run]),
+    'person, who has left': async ({ run }) => { await query('update public.runs set person_id = $2 where story_id = $1', [run, world.space.otherId]); await left(world.space.otherId); },
     dropped: ({ id }) => query('update public.run_tasks set dropped_at = now() where id = $1', [id('api')]),
     limit: async ({ run, id }) => { await query('update public.runs set agents = 1 where story_id = $1', [run]); await claimed(id('web')); },
   };
-  it.each(Object.keys(NOT))('looks again at everything, and answers "%s"', async (reason) => {
-    const on = await going(`Not now: ${reason}`, [world.task('api'), world.task('web')]);
-    await NOT[reason]!(on);
-    expect(await claim(on.id('api'))).toEqual({ claimed: false, reason });
+  it.each(Object.keys(NOT))('looks again at everything, and answers "%s"', async (why) => {
+    const on = await going(`Not now: ${why}`, [world.task('api'), world.task('web')]);
+    await NOT[why]!(on);
+    expect(await claim(on.id('api'))).toEqual({ claimed: false, reason: why.split(',')[0] });
     expect(await query('select 1 from public.run_tries where run_task_id = $1', [on.id('api')])).toEqual([]);
   });
 
@@ -299,6 +307,14 @@ describe('483: the session of a try', () => {
     await settle(second, 'not_started');
     await expect(job('record_run_try', second, await world.spawn(task('api')))).rejects.toMatchObject({ details: { reason: 'not_its_session' } });
   });
+
+  it('is the first of two that could be it: the other one was started by hand after it', async () => {
+    const { run, id, task } = await going('Two could be it', [world.task('api')]);
+    const its = await claimed(id('api'));
+    const [mine] = [await world.spawn(task('api')), await world.spawn(task('api'))];
+    expect(await job('recover_run_tries', run)).toBe(1);
+    expect(await session(its)).toBe(mine);
+  });
 });
 
 describe('483: a try ends', () => {
@@ -334,7 +350,8 @@ describe('483: a try ends', () => {
     /** A server that has been up for hours, and an agent of a run on it whose process has just ended. */
     async function ended(node: string, over: { kind?: string; ending?: string } = {}) {
       const on = await going(`Back on ${node}`, [world.task('api')]);
-      const [{ id: start }] = (await query(`insert into public.telemetry_starts(node_id,started_at,reason) values($1, now() - make_interval(hours => $2), 'requested') returning id`, [node, HOURS])) as [{ id: number }];
+      const [, { id: start }] = (await query(
+        `insert into public.telemetry_starts(node_id,started_at,reason) select $1, now() - make_interval(hours => h), 'requested' from unnest(array[$2::int * 2, $2::int]) h returning id`, [node, HOURS])) as [unknown, { id: number }];
       const tryId = await claimed(on.id('api'));
       const mine = await world.spawn(on.task('api'));
       await job('record_run_try', tryId, mine);
@@ -354,6 +371,7 @@ describe('483: a try ends', () => {
       const at = (await on.facts()).session!.endedAt;
       expect([await on.bring(), await on.bring()]).toEqual([true, true]);
       expect(await on.facts()).toMatchObject({ broughtBack: 1, ending: null, session: { comeBack: 'waiting' } });
+      expect(await query('select start_id, listed_by from public.session_comebacks where session_id = $1', [on.mine])).toEqual([{ start_id: on.start, listed_by: 'run' }]);
       expect(await lines(on.run, 'bring_back')).toEqual([{ key: `bring_back:${on.mine}:${at}`, why: 'It hit an error.', n: 1 }]);
       // Given out hours after the server started, for the person it works for, to go on with its work.
       expect(await on.next()).toEqual([expect.objectContaining({ sessionId: on.mine, identityId: 'craft-owner', wasWorking: true })]);
@@ -382,17 +400,21 @@ describe('483: a try ends', () => {
       expect(await on.bring()).toBe(false);
       await query(`update internal.node_policy set value = 'on' where key = 'sessions_come_back'`);
       expect((await on.facts()).broughtBack).toBe(0);
-      // The list gave up on this ending before.
+      // The list gave up on this ending, and had brought it back from the one before.
       await on.bring();
       await query(`update public.session_comebacks set state = 'not_back', reason = 'An hour went by.' where session_id = $1`, [on.mine]);
+      await query(`insert into public.session_comebacks(session_id,ended_at,start_id,was_working,state,settled_at) select session_id, ended_at - interval '1 hour', start_id, true, 'back', now() from public.session_comebacks where session_id = $1`, [on.mine]);
       expect(await on.bring()).toBe(false);
       await settle(on.tryId, 'lost');
       expect(await on.bring()).toBe(false);
       const alive = await going('Alive', [world.task('api')]);
       const tryId = await claimed(alive.id('api'));
       expect(await job('list_run_comeback', tryId, on.node, 'x'), 'no session yet').toBe(false);
-      await job('record_run_try', tryId, await world.spawn(alive.task('api')));
+      const lives = await world.spawn(alive.task('api'));
+      await job('record_run_try', tryId, lives);
       expect(await job('list_run_comeback', tryId, on.node, 'x'), 'its process lives').toBe(false);
+      await world.session(lives, 'exited');
+      expect(await job('list_run_comeback', tryId, on.node, 'x')).toBe(true);
     });
   });
 });
@@ -417,18 +439,26 @@ describe('483: what a person is asked', () => {
   it('is asked once, in new words when they change, and no longer when the reason is gone; after that it can be asked again', async () => {
     const { run, id, task } = await going('Asked', [world.task('api')]);
     const blocked = ask({ runTaskId: id('api') });
+    const moved = async () => (await query('select activity_at from public.entities where id = $1', [task('api')]))[0]!.activity_at as Date;
+    const [before, seq] = [await moved(), await lastSeq()];
     expect([await sync(run, blocked), await sync(run, blocked)]).toEqual([1, 0]);
+    // The task moves up, and open screens read the run again.
+    expect((await moved()).getTime()).toBeGreaterThan(before.getTime());
+    expect(await query(`select 1 from public.workspace_events where space_id = $1 and seq > $2 and payload ->> 'derived' = 'run' and payload ->> 'id' = $3`, [world.space.spaceId, seq, run])).toHaveLength(1);
     expect(await asked(task('api'))).toEqual([{
       reason: 'It cannot go on.', assignee_id: world.space.ownerId, requested_by: world.team.builder, signal_key: `run:${id('api')}:blocked`,
       level: 'normal', points: 40, action_type: 'unblock', origin: 'system', source_session_id: null,
     }]);
     expect(await lines(run, 'ask')).toEqual([{ key: `ask:${id('api')}:blocked:${blocked.since}`, why: 'It cannot go on.', n: null }]);
-    expect(await sync(run, { ...blocked, says: 'It needs a login.' })).toBe(1);
-    expect((await asked(task('api'))).map((r) => r.reason)).toEqual(['It needs a login.']);
+    // Somebody has seen it. It is the same one all the same.
+    await query(`update public.attention_requests set status = 'acknowledged' where entity_id = $1`, [task('api')]);
+    expect(await sync(run, blocked)).toBe(0);
+    expect(await sync(run, { ...blocked, says: ` It needs a login.${'!'.repeat(600)}` })).toBe(1);
+    expect((await asked(task('api'))).map((r) => r.reason)).toEqual([`It needs a login.${'!'.repeat(483)}`]);
     expect([await sync(run), await sync(run)]).toEqual([1, 0]);
     expect(await asked(task('api'))).toEqual([]);
     expect(await sync(run, blocked)).toBe(1);
-    expect((await query('select status from public.attention_requests where entity_id = $1 order by created_at', [task('api')])).map((r) => r.status)).toEqual(['cleared', 'open']);
+    expect(await query('select status, resolved_at is not null over from public.attention_requests where entity_id = $1 order by created_at', [task('api')])).toEqual([{ status: 'cleared', over: true }, { status: 'open', over: false }]);
   });
 
   it('is not asked again after a person put it away, until there is a new reason', async () => {
@@ -456,16 +486,18 @@ describe('483: what a person is asked', () => {
     expect(await asked(mine.taskId)).toMatchObject([{ assignee_id: world.space.ownerId, requested_by: world.space.ownerId }]);
     expect(await asked(facts.run.id)).toMatchObject([{ assignee_id: world.space.otherId, signal_key: `run:${facts.run.id}:room`, level: 'high', points: 70 }]);
     // Its person leaves: from now on it is the craft's owner.
-    await query(`update public.members set status = 'left', left_at = now() where entity_id = $1`, [world.space.otherId]);
-    try {
-      expect(await sync(facts.run.id, ...asks)).toBe(2);
-      expect((await asked(facts.run.id)).map((r) => r.assignee_id)).toEqual([world.space.ownerId]);
-      // One who is named and has left is not asked either: nobody would see it.
-      await sync(facts.run.id, ask({ about: 'yours', runTaskId: api.id, memberId: world.space.otherId }));
-      expect((await asked(api.taskId)).map((r) => r.assignee_id)).toEqual([world.space.ownerId]);
-    } finally {
-      await query(`update public.members set status = 'active', left_at = null where entity_id = $1`, [world.space.otherId]);
-    }
+    await left(world.space.otherId);
+    expect(await sync(facts.run.id, ...asks)).toBe(2);
+    expect((await asked(facts.run.id)).map((r) => r.assignee_id)).toEqual([world.space.ownerId]);
+    // One who is named and has left is not asked either: nobody would see it.
+    await sync(facts.run.id, ask({ about: 'yours', runTaskId: api.id, memberId: world.space.otherId }));
+    expect((await asked(api.taskId)).map((r) => r.assignee_id)).toEqual([world.space.ownerId]);
+    // When both are gone it lies there for whoever looks. To merge there is nobody to ask.
+    await left(world.space.ownerId, world.space.otherId);
+    const pull = await world.pull(api.taskId, HEAD);
+    expect(await sync(facts.run.id, asks[2]!, ask({ about: 'merge', runTaskId: api.id, pullId: pull.id, commit: HEAD, action: 'approve' }))).toBe(2);
+    expect((await asked(facts.run.id)).map((r) => r.assignee_id)).toEqual([null]);
+    expect(await asked(pull.id)).toEqual([]);
   });
 
   it('to merge it is the request an agent would make: its key and its words, and one of the two only', async () => {
@@ -572,9 +604,10 @@ describe('483: which runs there are to look after', () => {
     const { run } = await world.start(product, { by: world.space.other });
     const mine = async () => (await open()).find((r) => r.run_id === run.id);
     expect(await mine()).toEqual({ run_id: run.id, space_id: world.space.spaceId, identity_id: 'craft-other' });
-    await query(`update public.members set status = 'left', left_at = now() where entity_id = $1`, [world.space.otherId]);
+    await left(world.space.otherId);
     expect((await mine())!.identity_id).toBe('craft-owner');
-    await query(`update public.members set status = 'active', left_at = null where entity_id = $1`, [world.space.otherId]);
+    await left(world.space.ownerId, world.space.otherId);
+    expect((await mine())!.identity_id).toBeNull();
     await state(run.id, 'paused');
     expect(await has(run.id)).toBe(true);
     await state(run.id, 'finished');
@@ -588,9 +621,12 @@ describe('483: which runs there are to look after', () => {
     expect(await has(run), 'claimed, and its session not noted yet').toBe(true);
     const mine = await world.spawn(task('api'));
     await job('record_run_try', tryId, mine);
-    expect(await has(run)).toBe(true);
-    await world.session(mine, 'failed', { kind: 'stopped_by_operator' });
-    expect(await has(run)).toBe(false);
+    for (const status of ['failed', 'exited'] as const) {
+      expect(await has(run)).toBe(true);
+      await world.session(mine, status, { kind: 'stopped_by_operator' });
+      expect(await has(run), status).toBe(false);
+      await world.space.as(world.space.owner, (q) => q('select public.execution_resume($1,500,null,$2,$3)', [mine, cmid('resume'), NODE]));
+    }
 
     const gone = await going('Deleted run', [world.task('api')]);
     const its = await claimed(gone.id('api'));
