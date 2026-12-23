@@ -2479,6 +2479,7 @@ const ROWS: Record<OperationName, Row> = {
       'a run starts when every check of `tm8 run check` passes; the refusal says which one is in the way (exit 6)',
       '--pages: while approval 3 does not stand, Start gives it with the same press, for the build plan and the test plan at the versions you read. Without it nothing is sent and both are printed',
       '--confirm <key>, once for each line that only you can check; the check prints the keys',
+      'a test or a review has passed when its agent says so: tm8 does not run the commands of the plan itself yet',
       'without --act the run only watches: its tasks are real, and tm8 writes down what it would do',
     ],
     examples: ['tm8 run start <craft-id> --project <id> --pages <plan-id>@<n>,<tests-id>@<n> --confirm <key>'],
@@ -4817,7 +4818,8 @@ export const CATALOG_DIGEST =
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +2 node.comeBack.get|set (480): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +3 execution.board.get, tracking.pr.list|get (477, 478), beside the two above. MEASURED. */
-  'sha256:332e7a2c2d47a1a4730f9ae33205cb2265c0ef3b67b609169c9e74b5d92b7760';
+  /* +5 crafts.runs.check|start|list, runs.get, runs.log.list (482): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
+  'sha256:354451ff2921bcdcb9bf2516c4d50bdf726b0bc2b462759d244c0ce88ef2d09e';
 
 export const GRAMMAR_VERSION = '2';
 

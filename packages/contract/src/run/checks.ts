@@ -109,7 +109,8 @@ function proof({ tasks, problems }: RunPlan, yours: RunChecks['yours'], confirme
   const commands = tasks.flatMap((task) => task.done).filter((line) => line.run !== null).length;
   const one = yours.length === 1;
   const says = [
-    ...(commands > 0 ? [`${commands} by a command.`] : []),
+    /* What a passed test is worth, until tm8 has a judge of its own. */
+    ...(commands > 0 ? [`${commands} by a command. tm8 does not run commands itself yet: it goes by what the agents report.`] : []),
     ...(yours.length > 0 ? [`${yours.length} ${one ? 'is' : 'are'} yours: ${join(yours.map((line) => quoted(line.says.replace(/\.$/, ''))))}.`] : []),
   ].join(' ');
   const keys = [...new Set(yours.map((line) => line.task))];

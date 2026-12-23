@@ -13,7 +13,7 @@ import { DEFAULT_MODEL, agentCredentialProviderFor, agentToolForModel, apiKeyBac
 
 import type { Db, DbClaims } from '../db/types.js';
 import type { RunSettings } from './settings.js';
-import { taskCriteria, taskText, type RunTaskCraft } from './task-text.js';
+import { listed, quoted, taskCriteria, taskText, type RunTaskCraft } from './task-text.js';
 
 /** What a person asks a run to be. */
 export type RunAsked = Pick<RunCheckFacts, 'mode' | 'limits' | 'projectId' | 'confirmed'>;
@@ -46,7 +46,10 @@ export function assertReady({ source, checks, pages }: PreparedRun, seen: readon
   const refuse = (says: string, details: Record<string, unknown>): never => { throw new CollabError('conflict', says, { details }); };
   if (checks.refused) refuse(checks.refused.says, { reason: 'check', check: checks.refused.check });
   const open = checks.checks.find((check) => check.state !== 'pass');
-  if (open) refuse(`${open.detail} Confirm first that you check ${checks.yours.length === 1 ? 'it' : 'them'} yourself.`, { reason: 'check', check: open.id });
+  if (open) {
+    const lines = listed(checks.yours.map((line) => quoted(line.says)));
+    refuse(open.state === 'you' ? `Confirm first that you check ${checks.yours.length === 1 ? 'this' : 'these'} yourself: ${lines}.` : open.detail, { reason: 'check', check: open.id });
+  }
   /* Approval 3 stands and this person saw it before that: then what was approved has to be what they saw. */
   const there = pages ?? (seen && startOf(source.product!).last!.pages);
   if (pageKey(seen) !== pageKey(there)) refuse('A page changed after you read it. Look at it again, then start.', { reason: 'page_changed' });

@@ -49,6 +49,8 @@ const check = (id: RunCheckId, change: Change = {}) => {
 };
 const states = (change: Change) => checkRun(facts(change)).checks.map((one) => one.state);
 const NOT_WRITTEN = { state: 'not-yet', detail: 'The build plan is not written yet.', keys: [] };
+/** The person has to know what a passed test is worth, until tm8 has a judge of its own. */
+const commands = (n: number) => `${n} by a command. tm8 does not run commands itself yet: it goes by what the agents report.`;
 
 describe('checkRun: the five checks before Run', () => {
   it('says the same five sentences, always in this order, and a run starts when all of them pass', () => {
@@ -57,7 +59,7 @@ describe('checkRun: the five checks before Run', () => {
       ['approvals', 'pass', 'Approvals 1 and 2 are in place, and no approved page has changed', 'Start approves the build plan and the test plan as you see them.'],
       ['owners', 'pass', 'Every part has one owner. Every part with code has a test and a review', '6 tasks for 3 teammates. 2 tasks change files.'],
       ['files', 'pass', 'No two parts that can run together change the same files', 'None share a file or a folder.'],
-      ['proof', 'pass', 'Every “done means” line can be proved', '6 by a command.'],
+      ['proof', 'pass', 'Every “done means” line can be proved', commands(6)],
       ['limits', 'pass', 'Limits are set', '4 agents at once, 3 tries for each task, 3 hours for each try.'],
     ]);
     expect(refused).toBeNull();
@@ -282,17 +284,17 @@ describe('check 4: what done means', () => {
   });
 
   it('row 22: lines without a command, not all confirmed', () => {
-    expect(check('proof', { plan: mine })).toEqual({ state: 'you', detail: '6 by a command. 1 is yours: “It reads well on a phone”.', keys: ['t-api'] });
+    expect(check('proof', { plan: mine })).toEqual({ state: 'you', detail: `${commands(6)} 1 is yours: “It reads well on a phone”.`, keys: ['t-api'] });
     expect(checkRun(facts({ plan: mine })).yours).toEqual([{ key: 't-api#1', task: 't-api', says: PHONE }]);
     expect(checkRun(facts({ plan: mine })).refused).toBeNull();
     const two = lines(shop(), PHONE, { says: 'It is quick.' });
-    expect(check('proof', { plan: two, confirmed: ['t-api#0'] })).toEqual({ state: 'you', detail: '5 by a command. 2 are yours: “It reads well on a phone” and “It is quick”.', keys: ['t-api'] });
+    expect(check('proof', { plan: two, confirmed: ['t-api#0'] })).toEqual({ state: 'you', detail: `${commands(5)} 2 are yours: “It reads well on a phone” and “It is quick”.`, keys: ['t-api'] });
     expect(check('proof', { plan: planOf({ nodes: [task('t-a', 'A', { done: PHONE })], edges: [edge('t-a', 'assigned_to', 'tm-ada')] }) }).detail).toBe('1 is yours: “It reads well on a phone”.');
   });
 
   it('row 23: all of them confirmed', () => {
-    expect(check('proof', { plan: mine, confirmed: ['t-api#1', 't-gone#0'] })).toEqual({ state: 'pass', detail: '6 by a command. 1 is yours: “It reads well on a phone”. You check it yourself.', keys: ['t-api'] });
-    expect(check('proof', { plan: lines(shop(), PHONE, 'It is quick'), confirmed: ['t-api#0', 't-api#1'] }).detail).toBe('5 by a command. 2 are yours: “It reads well on a phone” and “It is quick”. You check them yourself.');
+    expect(check('proof', { plan: mine, confirmed: ['t-api#1', 't-gone#0'] })).toEqual({ state: 'pass', detail: `${commands(6)} 1 is yours: “It reads well on a phone”. You check it yourself.`, keys: ['t-api'] });
+    expect(check('proof', { plan: lines(shop(), PHONE, 'It is quick'), confirmed: ['t-api#0', 't-api#1'] }).detail).toBe(`${commands(5)} 2 are yours: “It reads well on a phone” and “It is quick”. You check them yourself.`);
   });
 
   it('a line without words is said, and not left out', () => {

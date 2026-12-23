@@ -83,6 +83,10 @@ const PASSES: Record<string, string> = {
   'forms.questions.update': 'edit',
   'telemetry.sessions.query': 'reads how sessions ended and what they used; no body, no token',
   'telemetry.sessions.get': 'reads what one session used and the steps tm8 saw of it; no body, no token',
+  'crafts.runs.check': 'judges a build plan before a run of it (482); changes nothing and starts nothing',
+  'crafts.runs.list': 'reads the runs of a craft and how many of their tasks are done; no body, no token',
+  'runs.get': 'reads the tasks and tries of a run; no body, no token, and no folder on the server',
+  'runs.log.list': 'reads what tm8 did in a run and why; no body, no token',
 };
 
 /** Start ops that pass only with the row's allow_spawn on (W7b, owner form response 01a0fbb4). */
@@ -136,7 +140,7 @@ describe('spaceLinks.invoke classification — every start, grant and session-bo
   });
 
   it('the other session starts stay refused at home (process_start), switch on', () => {
-    for (const op of ['chat.start', 'chat.setModel', 'execution.prompt', 'execution.terminal.start', 'forms.responses.submit']) {
+    for (const op of ['chat.start', 'chat.setModel', 'execution.prompt', 'execution.terminal.start', 'forms.responses.submit', 'crafts.runs.start']) {
       expect(spaceLinkRefusal(op, 'command', {}, true)).toBe('process_start');
     }
   });

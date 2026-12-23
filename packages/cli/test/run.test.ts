@@ -32,14 +32,14 @@ beforeEach(() => {
     room: 4, server: 'watch', pages: [{ role: 'plan', entityId: PLAN, version: 2 }, { role: 'tests', entityId: TESTS, version: 7 }],
   };
   const task = (key: string, title: string, status: 'done' | 'working') => ({
-    id: id(7), taskId: id(8), plan: planned(key, title), ownerKind: 'team_member' as const, dropped: false, status, statusAt: '2026-12-23T10:00:00.000Z', said: null, pulls: [], extraTries: 0, again: null, others: 0 });
+    id: `run-task ${key}`, taskId: id(8), plan: planned(key, title), ownerKind: 'team_member' as const, dropped: false, status, statusAt: '2026-12-23T10:00:00.000Z', said: null, pulls: [], extraTries: 0, again: null, others: 0 });
   facts = {
     run: {
       id: RUN, craftId: CRAFT, spaceId: id(9), name: 'Run 1', number: 1, mode: 'watch', state: 'running', stateAt: '2026-12-23T09:00:00.000Z', stateBy: OLIVE,
       limits: { agents: 2, tries: 3, hours: 3 }, projectId: PROJECT, baseRef: null, person: { id: OLIVE, name: 'Olive' }, yours: [{ task: 't-store', says: 'It reads well' }],
     },
     approvals: [], newPlan: false, elsewhere: 0, tasks: [task('t-store', 'Store', 'done'), task('t-test', 'Test the store', 'working')],
-    tries: [1, 2].map((n) => ({ id: id(7), runTaskId: id(7), n, hours: 3, startedAt: '2026-12-23T09:10:00.000Z', ending: null, endingAt: null, warnedAt: null, broughtBack: 0, outcome: n === 1 ? 'lost' as const : null, said: null, endedAt: null, session: null })),
+    tries: [1, 2].map((n) => ({ id: id(7), runTaskId: 'run-task t-store', n, hours: 3, startedAt: '2026-12-23T09:10:00.000Z', ending: null, endingAt: null, warnedAt: null, broughtBack: 0, outcome: n === 1 ? 'lost' as const : null, said: null, endedAt: null, session: null })),
   };
   const line = (n: number, what: RunLog[number]['what'], key: string | null, why: string, acted = false) => ({
     id: n, at: `2026-12-23T09:0${n}:00.000Z`, what, runTaskId: key && id(7), task: key, title: key && 'Store', n: key ? 1 : null, sessionId: null, by: null, acted, why });
@@ -94,7 +94,9 @@ describe('tm8 run start', () => {
   });
 
   it('sends nothing until the pages are named that it approves, and none when approval 3 stands', async () => {
-    await expect(run('start', CRAFT, '--project', PROJECT)).rejects.toMatchObject({ message: 'Start approves two pages: name them, at the versions you read, with --pages', hint: `they are now --pages ${SEEN} (Build plan, Test and release plan)` });
+    await expect(run('start', CRAFT, '--project', PROJECT)).rejects.toMatchObject({ message: 'Start approves these pages: name them, at the versions you read, with --pages', hint: `they are now --pages ${SEEN} (Build plan, Test and release plan)` });
+    /* One of the two is not enough either. */
+    await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${PLAN}@2`)).rejects.toThrow('Start approves these pages');
     await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${CRAFT}@2`)).rejects.toThrow(`${CRAFT} is not a page that Start approves`);
     await expect(run('start', CRAFT)).rejects.toThrow('--project');
     expect(sent('crafts.runs.start')).toEqual([]);
@@ -111,7 +113,7 @@ describe('tm8 run list, show and log', () => {
     const { stdout } = await run('show', RUN);
     expect(stdout.trimEnd().split('\n')).toEqual([
       'Run 1 is running, and only watched: 1 of 2 tasks done.', 'Its agents work for Olive. 2 agents at once, 3 tries for each task, 3 hours for each try.',
-      '  t-store  done     Store  try 2, after 1: lost', '  t-test   working  Test the store',
+      '  t-store  done     Store           try 1 lost, try 2 open', '  t-test   working  Test the store',
       'Yours to check at the end:', '  t-store  It reads well',
     ]);
   });

@@ -19,8 +19,8 @@ export interface RunTaskCraft {
   persons: ReadonlySet<string>;
 }
 
-const quoted = (text: string): string => `“${text.replace(/\.$/, '')}”`;
-const listed = (texts: readonly string[]): string => (texts.length < 2 ? texts.join('') : `${texts.slice(0, -1).join(', ')} and ${texts.at(-1)}`);
+export const quoted = (text: string): string => `“${text.replace(/\.$/, '')}”`;
+export const listed = (texts: readonly string[]): string => (texts.length < 2 ? texts.join('') : `${texts.slice(0, -1).join(', ')} and ${texts.at(-1)}`);
 const bullets = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n');
 
 /** The lines that a command proves. A person's line is none: the task could not be completed while it is open, and an agent cannot tick it. */

@@ -82,7 +82,7 @@ describe('the check before a run', () => {
       ['approvals', 'pass', 'Start approves the build plan and the test plan as you see them.'],
       ['owners', 'pass', '4 tasks for 3 teammates and 1 person. 1 task changes files.'],
       ['files', 'pass', 'None share a file or a folder.'],
-      ['proof', 'you', `4 by a command. 1 is yours: “${PHONE}”.`],
+      ['proof', 'you', `4 by a command. tm8 does not run commands itself yet: it goes by what the agents report. 1 is yours: “${PHONE}”.`],
       ['limits', 'pass', '4 agents at once, 3 tries for each task, 3 hours for each try.'],
     ]);
     expect(check.checks.yours).toEqual([{ key: 't-store#1', task: 't-store', says: PHONE }]);
@@ -191,7 +191,7 @@ describe('a start is refused in words', () => {
     const silent = await product('Never done', { change: (graph) => { spec(graph, 't-live').done = []; } });
     expect(await says(silent.craft)).toEqual(['Say when “Go live” is done.', 'check', 'proof']);
     const fine = await product('Fine');
-    expect(await says(fine.craft, { confirmed: [] })).toEqual([`4 by a command. 1 is yours: “${PHONE}”. Confirm first that you check it yourself.`, 'check', 'proof']);
+    expect(await says(fine.craft, { confirmed: [] })).toEqual([`Confirm first that you check this yourself: “${PHONE}”.`, 'check', 'proof']);
     expect(await says(fine.craft, { limits: { agents: 9, tries: 3, hours: 3 } })).toEqual(['This server has room for 4 agents, not 9.', 'check', 'limits']);
     const other = await linkProject(world.db, world.space.spaceId, 'Notes', { repo: null });
     expect(await says(fine.craft, { projectId: other.id })).toEqual(['“Notes” has no repository. Choose the project whose code it changes.', 'check', 'limits']);
