@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { CRAFT_STEPS, CraftProductStateSchema, type CraftStepId } from '../craft-product.js';
 import { ChatReasoningEffortSchema, IsoTimestamp } from '../schemas.js';
-import type { RunFacts } from './types.js';
+import type { RunFacts, RunPlanTask } from './types.js';
 
 /** The database cannot see a process. `live` is pty.liveSessionIds(). */
 export function withLiveSessions(facts: RunFacts, live: ReadonlySet<string>): RunFacts {
@@ -19,10 +19,10 @@ const Count = z.number().int().nonnegative();
 const At = IsoTimestamp.nullable();
 const Text = z.string().nullable();
 
-export const RunPlanTaskSchema = z.object({
+/** Also a task of a plan that is not right yet: its owner is '' while it has none, or two. The checks refuse to start that. */
+export const RunPlanTaskSchema: z.ZodType<RunPlanTask> = z.object({
   key: z.string().min(1), title: z.string(), hint: Text,
   step: z.enum(CRAFT_STEPS.map((s) => s.id) as [CraftStepId, ...CraftStepId[]]),
-  /** '' in a plan that is not right yet: a task without an owner, or with two. */
   owner: z.string(), files: z.array(z.string()),
   done: z.array(z.object({ says: z.string(), run: Text }).strict()),
   of: Text, needs: z.array(z.string()), notes: z.array(z.string()), chain: Count,
