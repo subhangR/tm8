@@ -5,7 +5,7 @@ import { Avatar } from '../kit/Avatar';
 import { VectorIcon } from '../kit/VectorIcon';
 import type { Live } from '../observability/reads';
 import { readAt } from '../observability/words';
-import { checksLine } from './words';
+import { askedLine, checksLine } from './words';
 
 const ART = {
   done: ['M3.5 8.5l3 3 6-7'],
@@ -40,8 +40,8 @@ export function Door({ open, className, label, children }: { open(): void; class
 }
 
 /** One pull request as one line: its number, its state, its checks. `bare`: the line above says its state already. */
-export function PullLine({ pr, open, bare }: { pr: WorkPullRequest; open(): void; bare?: boolean }) {
-  const { word, tone } = pullRequestState(pr);
+export function PullLine({ pr, now, open, bare }: { pr: WorkPullRequest; now: number; open(): void; bare?: boolean }) {
+  const { word, tone } = pullRequestState(pr, now);
   const checks = pr.state === 'open' || pr.state === 'draft' ? checksLine(pr) : null;
   return (
     <Door open={open} className="ab-pull" label={`Pull request ${pr.repository} ${pr.number}, ${word}`}>
@@ -50,6 +50,11 @@ export function PullLine({ pr, open, bare }: { pr: WorkPullRequest; open(): void
       {checks ? <span className="ab-pull__checks">{checks}</span> : null}
     </Door>
   );
+}
+/** From when that is. */
+export function Asked({ pr, now }: { pr: WorkPullRequest; now: number }) {
+  const line = askedLine(pr, now);
+  return line ? <span className="ab-quiet">{line}</span> : null;
 }
 
 interface MarkLine { id: string; tone: WorkTone; head?: ReactNode; text: ReactNode }

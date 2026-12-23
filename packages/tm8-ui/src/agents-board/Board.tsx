@@ -6,10 +6,10 @@
  * column says "Running" and a card says since when its terminal is quiet, and nothing more is claimed.
  */
 import { memo, useId, useMemo, useState } from 'react';
-import { BOARD_ENDED_MAX, leadPullRequest, pullRequestState, type AgentsBoard, type LaneId, type WorkTone } from '@tm8/contract';
+import { BOARD_ENDED_MAX, agentState, isOpen, leadPullRequest, pullRequestState, type AgentsBoard, type LaneId, type WorkTone } from '@tm8/contract';
 import { useNow } from '../kit/time';
 import { modelName, since } from '../observability/words';
-import { Door, Face, Facts, PullLine, State, Switch, useFirst } from './parts';
+import { Asked, Door, Face, Facts, PullLine, State, Switch, useFirst } from './parts';
 import { setView, useDoors, useView } from './view';
 import { agentLine, askedOf, lanesOf, quietLine, standingTime, waitLine, type Lane } from './words';
 
@@ -26,7 +26,7 @@ const Card = memo(function Card({ item: { session: s, standing }, now, viewerId 
   const { openEntity, openSteps } = useDoors();
   const [why, setWhy] = useState(false);
   const id = useId();
-  const pull = leadPullRequest(s.pullRequests);
+  const pull = leadPullRequest(s.pullRequests, now);
   const waits = s.ask !== null && standing.lane === 'person';
   const time = standingTime(s, standing, now);
   const quiet = quietLine(s, now);
@@ -48,8 +48,9 @@ const Card = memo(function Card({ item: { session: s, standing }, now, viewerId 
       {quiet ? <p className="ab-card__line ab-quiet">{quiet}</p> : null}
       {pull ? (
         <p className="ab-card__line ab-card__press">
-          <PullLine pr={pull} bare={standing.word === pullRequestState(pull).word} open={() => openEntity(pull.id, 'pull_request')} />
+          <PullLine pr={pull} now={now} bare={standing.word === pullRequestState(pull, now).word} open={() => openEntity(pull.id, 'pull_request')} />
           {s.pulls > 1 ? <span className="ab-quiet">and {s.pulls - 1} more</span> : null}
+          <Asked pr={pull} now={now} />
         </p>
       ) : null}
       <div className="ab-card__why">
@@ -107,7 +108,7 @@ function Rows({ caption, items, now, first }: { caption: string; items: readonly
         <thead><tr><th scope="col">Agent</th><th scope="col">Task</th><th scope="col">Model</th><th scope="col">State</th><th scope="col">Pull request</th></tr></thead>
         <tbody>
           {shown.map(({ session: s, standing }) => {
-            const pull = leadPullRequest(s.pullRequests);
+            const pull = leadPullRequest(s.pullRequests, now);
             const time = standingTime(s, standing, now);
             const quiet = quietLine(s, now);
             return (
@@ -126,7 +127,7 @@ function Rows({ caption, items, now, first }: { caption: string; items: readonly
                   {time === null || s.ask ? <span className="ab-table__more ab-quiet">{agentLine(s, now)}</span> : null}
                   {quiet ? <span className="ab-table__more ab-quiet">{quiet}</span> : null}
                 </td>
-                {pull ? <td data-label="Pull request"><PullLine pr={pull} open={() => openEntity(pull.id, 'pull_request')} /></td> : <None />}
+                {pull ? <td data-label="Pull request"><PullLine pr={pull} now={now} open={() => openEntity(pull.id, 'pull_request')} /><Asked pr={pull} now={now} /></td> : <None />}
               </tr>
             );
           })}
@@ -149,8 +150,8 @@ export function BoardView({ data, viewerId, phone }: { data: AgentsBoard; viewer
   const projects = useMemo(() => projectsOf(data), [data]);
   const project = projects.some((p) => p.id === view.project) ? view.project : '';
   const sessions = useMemo(() => (project ? data.sessions.filter((s) => s.project?.id === project) : data.sessions), [data, project]);
-  const { lanes, ended } = useMemo(() => lanesOf(sessions, viewerId), [sessions, viewerId]);
-  const wait = waitLine(sessions, viewerId);
+  const { lanes, ended } = useMemo(() => lanesOf(sessions, viewerId, now), [sessions, viewerId, now]);
+  const wait = waitLine(sessions, viewerId, now);
   // One column under the other, so what a person has to do comes first.
   const inOrder = phone ? [lanes[1]!, lanes[0]!, ...lanes.slice(2)] : lanes;
   const from = since({ spaceId: data.spaceId, from: data.since, to: data.readAt });
@@ -170,10 +171,13 @@ export function BoardView({ data, viewerId, phone }: { data: AgentsBoard; viewer
       </div>
       <Facts label="Right now" items={[
         { label: 'Running, in all columns', value: sessions.filter((s) => s.endedAt === null).length },
-        { label: 'With an open pull request', value: sessions.filter((s) => s.pullRequests.some((p) => p.state === 'open' || p.state === 'draft')).length },
+        { label: 'With an open pull request', value: sessions.filter((s) => s.pullRequests.some(isOpen)).length },
         // Of one project tm8 does not count those that are not on the board.
         project ? null : { label: `Ended ${from}`, value: data.ended },
       ]} />
+      {data.total > data.sessions.length ? (
+        <p className="ab-note">{`${data.total} sessions belong on this board. It shows the last ${data.sessions.length} to start, and its numbers count only those.`}</p>
+      ) : null}
       {view.as === 'board' ? (
         <div className="ab-cols">{inOrder.map((lane) => <Column key={lane.id} lane={lane} now={now} viewerId={viewerId} />)}</div>
       ) : (
@@ -184,13 +188,14 @@ export function BoardView({ data, viewerId, phone }: { data: AgentsBoard; viewer
           </section>
         ))
       )}
-      <section className="ab-group" aria-label="Nothing left to do">
-        <h2>Nothing left to do<span className="ab-count">{ended.length}</span></h2>
+      <section className="ab-group" aria-label="Finished or ended">
+        <h2>Finished or ended<span className="ab-count">{ended.length}</span></h2>
         <p className="ab-note">
-          They finished, were stopped or ended {from}. What ended and still needs somebody stands above.
-          {data.ended > BOARD_ENDED_MAX ? ` Of the ${data.ended} sessions that ended, the board has the newest ${BOARD_ENDED_MAX}.` : ''}
+          {`They finished, were stopped or ended ${from}. What is known to need somebody stands above.`}
+          {ended.some((x) => agentState(x.session).key === 'ended') ? ' Where it says Ended, the process ended by itself and nobody marked its work as done.' : ''}
+          {data.ended > BOARD_ENDED_MAX ? ` Of the ${data.ended} sessions that ended, the board takes the last ${BOARD_ENDED_MAX}.` : ''}
         </p>
-        {ended.length === 0 ? null : <Rows caption="Nothing left to do" items={ended} now={now} first={ENDED_SHOWN} />}
+        {ended.length === 0 ? null : <Rows caption="Finished or ended" items={ended} now={now} first={ENDED_SHOWN} />}
       </section>
     </>
   );

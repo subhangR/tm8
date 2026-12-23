@@ -8,7 +8,7 @@ import { PullRequestPage } from './PullRequestPage';
 import { workReads } from './reads';
 import { setView } from './view';
 import {
-  HEAD, ME, NOW, OTHER, SPACE, ask, back, board, check, checking, cutOff, failing, finished, list, merged, owner, page, pull, row, session, withPull, workPort,
+  HEAD, ME, NOW, OTHER, SPACE, ask, back, board, check, checking, cutOff, failing, finished, list, merged, neverRead, owner, page, pull, row, session, withPull, workPort,
 } from './work-board.testkit';
 
 const doors = { openEntity: vi.fn(), openPage: vi.fn(), openSteps: vi.fn() };
@@ -50,9 +50,26 @@ describe('the board', () => {
     const review = await column('In review');
     expect(within(review).getByRole('button', { name: 'Pull request octo/widgets 33, Checks running' }).textContent).toBe('#335 of 14 checks still run');
     expect(review.textContent).toContain('Finished 2 h ago');
+    expect(review.textContent).toContain('GitHub asked 2 min ago');
     expect(texts(await column('Ready to merge'), '.ab-card__title')).toEqual(['Work 4']);
-    expect(texts(screen.getByRole('region', { name: 'Nothing left to do' }), 'tbody .ab-door')).toEqual(['Work 5']);
+    expect(texts(screen.getByRole('region', { name: 'Finished or ended' }), 'tbody .ab-door')).toEqual(['Work 5']);
     expect(screen.getByText('1 agent waits for you.')).toBeTruthy();
+  });
+
+  it('nothing is ready on what tm8 knew days ago, and the card says when GitHub was last asked', async () => {
+    const then = back(5 * 24 * 60);
+    showBoard([session(1, { ...finished, ...withPull(pull(44, { problem: 'no_access', lastPolledAt: then, fetchedAt: then })) })]);
+    const review = await column('In review');
+    expect(review.textContent).toContain('Not confirmed');
+    expect(review.textContent).toContain('14 of 14 checks passed');
+    expect(review.textContent).toContain('GitHub asked 5 days ago');
+    expect((await column('Ready to merge')).textContent).toContain('Nothing is ready.');
+  });
+
+  it('a pull request that tm8 never read is on its card, and not in the count of open ones', async () => {
+    showBoard([session(1, withPull(pull(9, neverRead)))]);
+    expect(within(await column('Running')).getByRole('button', { name: 'Pull request octo/widgets 9, Not read yet' })).toBeTruthy();
+    expect(screen.getByLabelText('Right now').textContent).toContain('With an open pull request0');
   });
 
   it('a card says why it stands where it does, and leads to the session, to its pull request, to what it asks and to its steps', async () => {
@@ -120,16 +137,32 @@ describe('the board', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Show the work of one project' }), { target: { value: map.id } });
     expect(texts(await column('Running'), '.ab-card__title')).toEqual(['Work 1']);
     // How many of one project ended is not counted anywhere, so no number is given for it.
-    expect(screen.getByRole('region', { name: 'Nothing left to do' }).querySelector('.ab-count')!.textContent).toBe('0');
+    expect(screen.getByRole('region', { name: 'Finished or ended' }).querySelector('.ab-count')!.textContent).toBe('0');
     expect(document.body.textContent).not.toContain('Ended since');
     first.unmount();
     showBoard(sessions);
     expect(texts(await column('Running'), '.ab-card__title')).toEqual(['Work 1']);
   });
 
-  it('says so when more sessions ended than the board has', async () => {
-    showBoard([session(1, finished)], { ended: BOARD_ENDED_MAX + 40 });
-    expect((await screen.findByRole('region', { name: 'Nothing left to do' })).textContent).toContain(`Of the ${BOARD_ENDED_MAX + 40} sessions that ended, the board has the newest ${BOARD_ENDED_MAX}.`);
+  it('says so when more sessions ended than the board has, or more belong here', async () => {
+    showBoard([session(1, finished)], { ended: BOARD_ENDED_MAX + 40, total: 231 });
+    expect((await screen.findByRole('region', { name: 'Finished or ended' })).textContent).toContain(`Of the ${BOARD_ENDED_MAX + 40} sessions that ended, the board takes the last ${BOARD_ENDED_MAX}.`);
+    expect(screen.getByText('231 sessions belong on this board. It shows the last 1 to start, and its numbers count only those.')).toBeTruthy();
+    cleanup();
+    showBoard([session(1, finished)]);
+    await screen.findByRole('region', { name: 'Finished or ended' });
+    expect(document.body.textContent).not.toContain('belong on this board');
+  });
+
+  it('what ended by itself is not said to be done: nobody marked it so', async () => {
+    showBoard([session(1, { status: 'exited', endedKind: 'exited_clean', endedAt: back(180) })]);
+    const over = await screen.findByRole('region', { name: 'Finished or ended' });
+    expect(over.textContent).toContain('Ended3 h ago');
+    expect(over.textContent).toContain('Where it says Ended, the process ended by itself and nobody marked its work as done.');
+    expect(document.body.textContent).not.toMatch(/nothing (is )?left to do/i);
+    cleanup();
+    showBoard([session(1, finished)]);
+    expect((await screen.findByRole('region', { name: 'Finished or ended' })).textContent).not.toContain('Where it says Ended');
   });
 
   it('on a phone what a person has to do comes first', async () => {
@@ -145,14 +178,19 @@ describe('the pull requests', () => {
   it('stand under what they need, each with its agent, its task and who acts now', async () => {
     show('pull-requests', {
       pullRequests: async () => list(
-        [row(1), row(2, failing), row(3, { ...failing, session: owner(3, { running: true, endedAt: null }) }), row(4, checking), row(5, { ciStatus: null, problem: 'no_access' }), row(6, { state: 'draft', session: null, task: null, tasks: 0 })],
+        [row(1), row(2, failing), row(3, { ...failing, session: owner(3, { running: true, endedAt: null }) }), row(4, checking), row(5, { ciStatus: null, problem: 'no_access' }), row(6, { state: 'draft', session: null, task: null, tasks: 0 }),
+          row(8, { problem: 'no_access' }), row(9, { heldByGitHub: 'behind' })],
         [row(7, { ...merged, settledAt: back(90) })],
       ),
     });
     expect(texts(await at('Ready to merge'), 'td')).toEqual(['#1 Change 1octo/widgets', 'Work 1Task: Task 1', 'Checks 14 of 14 checks passed on 5e0b3aaConflicts None with main', 'A person merges it.']);
     expect(texts(await at('Needs a fix'), '.ab-move')).toEqual(['Somebody has to pick it up. Its agent ended 1 h ago.', 'Its agent, which is running.']);
     expect((await at('Checks running')).textContent).toContain('5 of 14 checks still run on 5e0b3aa');
-    expect((await at('Needs a look on GitHub')).textContent).toContain('GitHub refused the login of tm8.');
+    const look = await at('Needs a look on GitHub');
+    expect(texts(look, 'td').filter((_, i) => i % 4 === 2)).toEqual([
+      'GitHub refused the login of tm8.', 'Nothing stopped the merge when tm8 last read it. GitHub refused the login of tm8.',
+      'Checks 14 of 14 checks passed on 5e0b3aaConflicts None with mainGitHub says that its branch is behind the branch it merges into, and has to be brought up to date first',
+    ]);
     expect((await at('Drafts')).textContent).toContain('No agent knownNo task tracks it');
     expect(texts(await at('Merged or closed'), 'td').slice(2)).toEqual(['Merged 1 h 30 min ago', '5e0b3aa']);
     expect(screen.getByText('1 pull request is ready for a person to merge. 1 needs a fix, and no agent is on it.')).toBeTruthy();
@@ -171,6 +209,15 @@ describe('the pull requests', () => {
     expect(screen.queryByRole('button', { name: /merge/i })).toBeNull();
   });
 
+  it('those that tm8 never read stand apart, and are not counted as open', async () => {
+    show('pull-requests', { pullRequests: async () => list([], [], { unread: [row(9, neverRead)], unreadTotal: 340 }) });
+    const unread = await at('Not read yet');
+    expect(unread.textContent).toContain('tm8 has never read these from GitHub, so it does not know whether they are open. The newest 1 of 340.');
+    expect(texts(unread, 'td').slice(2)).toEqual(['GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.', 'A person looks at it on GitHub.']);
+    expect(screen.getByLabelText('Right now').textContent).toContain('Open0Not read yet340');
+    expect(screen.getByText('tm8 knows of no pull request that is open.')).toBeTruthy();
+  });
+
   it('says that there is none, and how one comes here', async () => {
     show('pull-requests', { pullRequests: async () => list([]) });
     expect(await screen.findByText('No pull request is open.')).toBeTruthy();
@@ -179,14 +226,15 @@ describe('the pull requests', () => {
 });
 
 describe('the page of one pull request', () => {
-  const open = (answer: () => Promise<ReturnType<typeof page>>, some: { onMerge?: () => void } = {}) =>
-    render(<PullRequestPage id={row(1).id} port={workPort({ pullRequest: answer })} onOpenEntity={doors.openEntity} {...some} />);
+  const open = (answer: () => Promise<ReturnType<typeof page>>, some: Partial<Parameters<typeof PullRequestPage>[0]> = {}) =>
+    render(<PullRequestPage id={row(1).id} port={workPort({ pullRequest: answer })} onOpenEntity={doors.openEntity} stored={<p>What is stored on it</p>} {...some} />);
+  const merge = { open: vi.fn(), onDoubt: vi.fn() };
 
   it('says what stops the merge, whose move it is, and each check by its name', async () => {
     open(async () => page(row(1, { ...failing, openThreads: 1 }), {
       checks: [check('lint', { result: 'failed', conclusion: 'failure' }), check('test'), check('build', { conclusion: 'skipped', url: null })],
       threads: [{ path: 'src/map.ts', line: 12, author: 'noor', text: 'Draw a gap as a gap.', comments: 3, resolved: false, outdated: true }, { path: null, line: null, author: null, text: 'Done', comments: 1, resolved: true, outdated: false }],
-    }), { onMerge: vi.fn() });
+    }), { merge });
     expect((await screen.findByText('Checks failed')).textContent).toBe('Checks failed');
     expect(document.body.textContent).toContain('Checks failed on commit 5e0b3aa. Who acts now: Somebody has to pick it up. Its agent ended 1 h ago.');
     const checks = screen.getByRole('region', { name: 'Checks' });
@@ -198,14 +246,42 @@ describe('the page of one pull request', () => {
   });
 
   it('the one merge is behind one button that names the commit, and only where there is a confirmation to open', async () => {
-    const onMerge = vi.fn();
-    const first = open(async () => page(row(1)), { onMerge });
+    const first = open(async () => page(row(1)), { merge });
     fireEvent.click(await screen.findByRole('button', { name: 'Merge 5e0b3aa…' }));
-    expect(onMerge).toHaveBeenCalledTimes(1);
+    expect(merge.open).toHaveBeenCalledTimes(1);
+    expect(merge.onDoubt).toHaveBeenLastCalledWith(null);
     first.unmount();
     open(async () => page(row(1)));
     expect(await screen.findByText('Ready to merge')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Merge/ })).toBeNull();
+  });
+
+  it('is merged as soon as the row around it says so, and not only when this page asks again', async () => {
+    const props = { id: row(1).id, port: workPort({ pullRequest: async () => page(row(1)) }), merge, stored: null };
+    const { rerender } = render(<PullRequestPage {...props} rowState="open" />);
+    await screen.findByRole('button', { name: 'Merge 5e0b3aa…' });
+    rerender(<PullRequestPage {...props} rowState="merged" />);
+    expect(screen.getByText('Merged')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Merge/ })).toBeNull();
+    expect(document.body.textContent).not.toContain('Ready to merge');
+  });
+
+  it('one that tm8 never read says so, and still has the way to merge what somebody looked at on GitHub', async () => {
+    open(async () => page(row(1, { ...neverRead, title: null })), { merge });
+    expect(await screen.findByText('Not read yet')).toBeTruthy();
+    expect(document.body.textContent).toContain('tm8 has never read it, so it does not know whether it is open. GitHub does not show it to tm8');
+    fireEvent.click(screen.getByRole('button', { name: 'Merge…' }));
+    expect(merge.open).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['upstream_unavailable', 'This could not be read.'], ['not_implemented', null], ['not_found', null],
+  ] as const)('when it does not come (%s), what is stored on the pull request stands there as before', async (code, words) => {
+    open(async () => { throw Object.assign(new Error('x'), { code }); });
+    expect(await screen.findByText('What is stored on it')).toBeTruthy();
+    if (words) expect(screen.getByText(words)).toBeTruthy();
+    // A server that is older than this page has nothing to be sorry for: it shows what it always did.
+    else expect(screen.getByTestId('pull-request-page').textContent).toBe('What is stored on it');
   });
 
   it('leads to its commit, its tasks and its agent, and says what nobody records', async () => {

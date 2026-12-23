@@ -19,7 +19,8 @@ import type { AuthoringCommands } from '../../authoring';
 import { LoopDefinitionHost, LoopHeaderBlock, LoopRunsBlock, definitionSection } from '../../loops/LoopPageBlocks';
 import type { LoopsClient } from '../../loops/api';
 import type { LoopFormSources } from '../../loops/sources';
-import { LazyPullRequestPage, type WorkBoardPort } from '../../agents-board';
+import { LazyPullRequestPage, type MergeDoor, type WorkBoardPort } from '../../agents-board';
+import { pullRequestFactsOf } from '../../pull-requests';
 import { BridgePageBlock } from '../../bridges/BridgePage';
 import type { BridgesPort } from '../../bridges/api';
 import { BlueprintBlock } from './BlueprintBlock';
@@ -79,7 +80,7 @@ export function GenericBody({
   blocks,
   onOpenEntity,
   commands,
-  onMerge,
+  merge,
   onSaved,
   downloadHref,
   membership,
@@ -91,8 +92,8 @@ export function GenericBody({
 }: {
   detail: EntityDetail;
   blocks: readonly ContentBlockRef[];
-  /** Opens the panel's merge confirmation, for a page with a button of its own. Absent ⇒ no button. */
-  onMerge?: () => void;
+  /** The panel's merge confirmation, for a page with a button of its own. Absent ⇒ no button. */
+  merge?: MergeDoor;
   /**
    * The live story page for the `storyline` block, composed by the host
    * (`storySurfaceFor`). Absent ⇒ the block draws the row's static read.
@@ -158,7 +159,7 @@ export function GenericBody({
           block={block}
           onOpenEntity={onOpenEntity}
           commands={commands}
-          onMerge={onMerge}
+          merge={merge}
           onSaved={onSaved}
           downloadHref={downloadHref}
           membership={membership}
@@ -178,7 +179,7 @@ function ContentBlock({
   block,
   onOpenEntity,
   commands,
-  onMerge,
+  merge,
   onSaved,
   downloadHref,
   membership,
@@ -189,7 +190,7 @@ function ContentBlock({
 }: {
   detail: EntityDetail;
   block: ContentBlockRef;
-  onMerge?: () => void;
+  merge?: MergeDoor;
   storySurface?: ReactNode;
   serverBaseUrl?: string;
   onOpenEntity?: (id: string) => void;
@@ -281,11 +282,8 @@ function ContentBlock({
          `commands.bridges`, the same way the loop page reads `commands.loops`. */
       case 'bridge-page':
         return <BridgePageBlock detail={detail} port={commands?.bridges} loops={commands?.loops} onOpenEntity={onOpenEntity} />;
-      /* The page of a pull request, over its own read. Without a server behind the seam: the fields that are stored on it. */
       case 'pull-request-page':
-        return commands?.workBoard
-          ? <LazyPullRequestPage key={detail.id} id={detail.id} port={commands.workBoard} onOpenEntity={onOpenEntity} onMerge={onMerge} />
-          : <><LinkSummaryBlock detail={detail} /><FieldsBlock detail={detail} /></>;
+        return <PullRequestBlock detail={detail} port={commands?.workBoard} onOpenEntity={onOpenEntity} merge={merge} />;
       /* The same extracted block `ProfileBody` and `SubtreeBody` draw — one
          implementation, three bodies, so a generic kind can list its peers
          over one edge type as registry data. */
@@ -429,6 +427,29 @@ function LinkSummaryBlock({ detail }: { detail: EntityDetail }) {
       ) : null}
     </div>
   );
+}
+
+/**
+ * THE PAGE OF A PULL REQUEST, over its own read (`agents-board/PullRequestPage`), in a panel and on a phone. What is stored
+ * on the row stands in its place where there is no server that has the page, and for as long as it cannot be read.
+ */
+export function PullRequestBlock({ detail, port, titled, ...page }: {
+  detail: EntityDetail;
+  port: WorkBoardPort | undefined;
+  onOpenEntity?: ((id: string) => void) | undefined;
+  merge?: MergeDoor | undefined;
+  /** What is around it shows no title: a phone. */
+  titled?: boolean;
+}) {
+  const stored = (
+    <>
+      {titled ? <h2 className="ab-pr__title">{detail.title || 'Without a title'}</h2> : null}
+      <LinkSummaryBlock detail={detail} />
+      <FieldsBlock detail={detail} />
+    </>
+  );
+  if (!port) return stored;
+  return <LazyPullRequestPage key={detail.id} id={detail.id} port={port} titled={titled} rowState={pullRequestFactsOf(detail)?.lifecycle} stored={stored} {...page} />;
 }
 
 /**

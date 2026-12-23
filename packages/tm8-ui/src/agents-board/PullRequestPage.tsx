@@ -2,52 +2,71 @@
  * ONE PULL REQUEST: what stops the merge, its checks one by one, whose work it is, and what tm8 did with each failure.
  * It is the body of the pull request's own page, wherever that opens: a tab of Work, a panel, or a page on a phone.
  *
- * THERE IS ONE MERGE, the confirmation every pull request panel has. The button here opens it (`onMerge`). It names the
- * commit, asks GitHub again and refuses with its own words, so nothing is decided on what this page read a minute ago.
+ * THERE IS ONE MERGE, the confirmation every pull request panel has, and the button here opens it. It names the commit, asks
+ * GitHub again and refuses with its own words, so nothing is decided on what this page read a minute ago. Where the page does
+ * not call it ready although nothing stops the merge, the confirmation says so in the same words (`onDoubt`).
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { groupOf, pullRequestState, shortCommit, type PullRequestPage as Page, type PullRequestThread } from '@tm8/contract';
 import { absTime, useNow } from '../kit/time';
 import { when } from '../observability/words';
 import { Commit, Door, Face, Facts, Marks, Stale, State, useFirst, waitingFor } from './parts';
 import type { WorkBoardPort } from './port';
 import { pullRequestRead, useWork } from './reads';
-import { agoOf, checkTook, checkWord, lastAsked, needsOf, nextMove, storyOf } from './words';
+import { agoOf, checkTook, checkWord, lastAsked, mergeDoubt, needsOf, nextMove, storyOf } from './words';
 import './agents-board.css';
+
+/** The merge confirmation of the panel around the page. */
+export interface MergeDoor {
+  open(): void;
+  /** What the page knows against a merge that nothing stops (`mergeDoubt`), or null. */
+  onDoubt(why: string | null): void;
+}
 
 export interface PullRequestPageProps {
   id: string;
   port: WorkBoardPort;
   onOpenEntity?: ((id: string) => void) | undefined;
-  /** Opens the merge confirmation of the panel around it. Absent: this surface has none. */
-  onMerge?: (() => void) | undefined;
+  /** Absent: this surface has no confirmation, and the page no button. */
+  merge?: MergeDoor | undefined;
+  /** The state of the row around it. That hears of a merge at once, and this page asks only every fifteen seconds. */
+  rowState?: string | undefined;
+  /** What is stored on the pull request itself. It stands here when this page cannot be read, or the server is older and has none. */
+  stored: ReactNode;
   /** What is around it shows no title: a phone. */
   titled?: boolean;
 }
 
-export function PullRequestPage({ id, port, onOpenEntity, onMerge, titled }: PullRequestPageProps) {
+export function PullRequestPage({ id, port, onOpenEntity, merge, rowState, stored, titled }: PullRequestPageProps) {
+  const now = useNow();
   const read = useMemo(() => pullRequestRead(port), [port]);
   const live = useWork(read, id, port.onMoved);
-  const pr = live.data?.pullRequest;
+  const over = rowState === 'merged' || rowState === 'closed' ? rowState : null;
+  const page = useMemo(() => (live.data && over ? { ...live.data, pullRequest: { ...live.data.pullRequest, state: over } } : live.data), [live.data, over]);
+  const doubt = page && mergeDoubt(page.pullRequest, now);
+  const onDoubt = merge?.onDoubt;
+  useEffect(() => { onDoubt?.(doubt); }, [onDoubt, doubt]);
+  const missing = page === null ? live.failure : null;
   return (
     <div className="ab-pr" data-testid="pull-request-page">
-      {waitingFor(live)}
-      {titled && pr ? <h2 className="ab-pr__title"><span className="ab-num">#{pr.number}</span> {pr.title ?? 'Without a title'}</h2> : null}
-      {live.data ? <><Stale live={live} at={live.data.readAt} /><Read page={live.data} onOpenEntity={onOpenEntity} onMerge={onMerge} /></> : null}
+      {/* A server that is older than this page did not fail: what it stores is all there is to show. */}
+      {missing?.kind === 'unserved' ? null : waitingFor(live)}
+      {missing ? stored : null}
+      {titled && page ? <h2 className="ab-pr__title"><span className="ab-num">#{page.pullRequest.number}</span> {page.pullRequest.title ?? 'Without a title'}</h2> : null}
+      {page ? <><Stale live={live} at={page.readAt} /><Read page={page} now={now} onOpenEntity={onOpenEntity} onMerge={merge?.open} /></> : null}
     </div>
   );
 }
 
 const Out = ({ href, children }: { href: string; children: string }) => <a className="ab-door" href={href} target="_blank" rel="noreferrer">{children}</a>;
 
-function Read({ page, onOpenEntity, onMerge }: { page: Page } & Pick<PullRequestPageProps, 'onOpenEntity' | 'onMerge'>) {
-  const now = useNow();
+function Read({ page, now, onOpenEntity, onMerge }: { page: Page; now: number; onMerge: (() => void) | undefined } & Pick<PullRequestPageProps, 'onOpenEntity'>) {
   const { pullRequest: pr, commit, tasks } = page;
-  const state = pullRequestState(pr);
+  const state = pullRequestState(pr, now);
   const move = nextMove(pr, now);
   const open = pr.state === 'open' || pr.state === 'draft';
   // The confirmation has a way for a commit whose checks nobody knows. For everything else that is in the way it has none.
-  const mergeable = open && (groupOf(pr) === 'merge' || groupOf(pr) === 'look');
+  const mergeable = open && ['merge', 'look', 'unread'].includes(groupOf(pr, now));
   const named = (entity: { id: string; title: string | null }, none: string) => (
     onOpenEntity ? <Door open={() => onOpenEntity(entity.id)}>{entity.title ?? none}</Door> : <>{entity.title ?? none}</>);
   return (
@@ -83,7 +102,7 @@ function Read({ page, onOpenEntity, onMerge }: { page: Page } & Pick<PullRequest
                 <Face teammate={pr.session.teammate} />
                 <span>
                   {named(pr.session, 'A session without a name')}
-                  <span className="ab-quiet">{pr.session.teammate?.title ? `${pr.session.teammate.title}. ` : ''}{pr.session.running ? 'Running.' : pr.session.endedAt ? `Ended ${agoOf(pr.session.endedAt, now)}.` : 'Its work is done.'}</span>
+                  <span className="ab-quiet">{pr.session.teammate?.title ? `${pr.session.teammate.title}. ` : ''}{pr.session.endedAt ? `Ended ${agoOf(pr.session.endedAt, now)}.` : 'Running.'}</span>
                 </span>
               </div>
             )}

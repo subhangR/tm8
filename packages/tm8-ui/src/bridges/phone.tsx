@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import type { EntityDetail } from '@tm8/contract';
-import { LazyPullRequestPage, type WorkBoardPort } from '../agents-board';
+import type { WorkBoardPort } from '../agents-board';
 import { getKind } from '../domain';
 import type { LoopsClient } from '../loops/api';
+import { PullRequestBlock } from '../panels/bodies/GenericBody';
 import type { BridgesPort } from './api';
 import { BridgePageBlock } from './BridgePage';
 
@@ -29,7 +30,7 @@ export function phoneBodyFor(
   if (!detail) return undefined;
   const blocks = getKind(detail.kind).panel.blocks ?? [];
   if (blocks.some((b) => b.block === 'pull-request-page') && commands?.workBoard) {
-    return <LazyPullRequestPage key={detail.id} id={detail.id} port={commands.workBoard} onOpenEntity={onOpenEntity} titled />;
+    return <PullRequestBlock detail={detail} port={commands.workBoard} onOpenEntity={onOpenEntity} titled />;
   }
   if (!blocks.some((b) => b.block === 'bridge-page')) return undefined;
   return <BridgePageBlock detail={detail} port={commands?.bridges} loops={commands?.loops} onOpenEntity={onOpenEntity} />;

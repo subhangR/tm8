@@ -17,12 +17,16 @@ export const HEAD = '5e0b3aa1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7';
 
 export const pull = (n: number, some: Partial<WorkPullRequest> = {}): WorkPullRequest => ({
   id: id(2, n), repository: 'octo/widgets', number: n, title: `Change ${n}`, url: `https://github.com/octo/widgets/pull/${n}`, state: 'open',
-  headRef: `change-${n}`, baseRef: 'main', headSha: HEAD, ciStatus: 'passing', mergeState: 'clean', heldByGitHub: false,
+  headRef: `change-${n}`, baseRef: 'main', headSha: HEAD, ciStatus: 'passing', mergeState: 'clean', heldByGitHub: null,
   fetchedAt: back(2), lastPolledAt: back(2), followed: true, problem: null, checks: { passed: 14, failed: 0, running: 0 }, openThreads: 0, firstSeenAt: back(180), ...some,
 });
 export const failing = { ciStatus: 'failing', checks: { passed: 13, failed: 1, running: 0 } } as const;
 export const checking = { ciStatus: 'pending', checks: { passed: 9, failed: 0, running: 5 } } as const;
 export const merged = { state: 'merged' } as const;
+/** Linked by its address, and GitHub never showed it to tm8. */
+export const neverRead = {
+  fetchedAt: null, headSha: null, headRef: null, baseRef: null, ciStatus: null, mergeState: null, problem: 'not_found', checks: { passed: 0, failed: 0, running: 0 },
+} as const;
 
 export const ask = (n: number, some: Partial<WorkAsk> = {}): WorkAsk => ({
   id: id(3, n), entityId: id(4, n), entityKind: 'form', words: `Question ${n}?`, person: ME, at: back(40), toMerge: false, ...some,
@@ -38,7 +42,7 @@ export const finished = { status: 'exited', outcome: 'completed', endedKind: 'ex
 export const cutOff = { status: 'failed', endedKind: 'server_restart', endedAt: back(30) } as const;
 
 export const board = (sessions: BoardSession[], some: Partial<AgentsBoard> = {}): AgentsBoard => AgentsBoardSchema.parse({
-  spaceId: SPACE, readAt: back(0), since: back(7 * 24 * 60), sessions, ended: sessions.filter((s) => s.endedAt !== null).length, ...some,
+  spaceId: SPACE, readAt: back(0), since: back(7 * 24 * 60), sessions, total: sessions.length, ended: sessions.filter((s) => s.endedAt !== null).length, ...some,
 });
 
 export const owner = (n: number, some: Partial<PullRequestSession> = {}): PullRequestSession => ({
@@ -48,7 +52,7 @@ export const row = (n: number, some: Partial<PullRequestRow> = {}): PullRequestR
   ...pull(n), session: owner(n), task: { id: id(7, n), title: `Task ${n}`, status: 'in_review' }, tasks: 1, settledAt: null, ...some,
 });
 export const list = (open: PullRequestRow[], settled: PullRequestRow[] = [], some: Partial<PullRequestList> = {}): PullRequestList => PullRequestListSchema.parse({
-  spaceId: SPACE, readAt: back(0), since: back(14 * 24 * 60), open, openTotal: open.length, settled, settledTotal: settled.length, ...some,
+  spaceId: SPACE, readAt: back(0), since: back(14 * 24 * 60), open, openTotal: open.length, unread: [], unreadTotal: 0, settled, settledTotal: settled.length, ...some,
 });
 
 export const check = (name: string, some: Partial<PullRequestCheck> = {}): PullRequestCheck => ({

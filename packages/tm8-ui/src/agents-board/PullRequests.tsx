@@ -9,9 +9,9 @@ import { useNow } from '../kit/time';
 import { count, dayName } from '../observability/words';
 import { Commit, Door, Face, Facts, Marks, State, useFirst } from './parts';
 import { useDoors } from './view';
-import { needsOf, nextMove, settledLine } from './words';
+import { needsOf, nextMove, notKnown, settledLine } from './words';
 
-const TONE: Readonly<Record<PullRequestGroupId, WorkTone>> = { merge: 'done', fix: 'block', look: 'wait', wait: 'info', draft: 'idle', settled: 'idle' };
+const TONE: Readonly<Record<PullRequestGroupId, WorkTone>> = { merge: 'done', fix: 'block', look: 'wait', wait: 'info', draft: 'idle', unread: 'idle', settled: 'idle' };
 const FIRST: Readonly<Partial<Record<PullRequestGroupId, number>>> = { settled: 10 };
 
 function Name({ pr }: { pr: PullRequestRow }) {
@@ -61,7 +61,7 @@ function Group({ id, name, means, all, now }: { id: PullRequestGroupId; name: st
         </thead>
         <tbody>
           {shown.map((pr) => {
-            const state = pullRequestState(pr);
+            const state = pullRequestState(pr, now);
             const move = nextMove(pr, now);
             return (
               <tr key={pr.id}>
@@ -75,8 +75,7 @@ function Group({ id, name, means, all, now }: { id: PullRequestGroupId; name: st
                 ) : (
                   <>
                     <td data-label="On the newest commit">
-                      {/* Why nobody knows its checks says more than three lines that say "not known". */}
-                      {state.key === 'unknown' ? state.why : <Marks label={`What pull request ${pr.number} needs`} items={needsOf(pr, now)} />}
+                      {notKnown(pr, now) ?? <Marks label={`What pull request ${pr.number} needs`} items={needsOf(pr, now)} />}
                     </td>
                     <td data-label="Who acts now"><span className="ab-move" data-person={move.person || undefined}>{move.text}</span></td>
                   </>
@@ -93,25 +92,31 @@ function Group({ id, name, means, all, now }: { id: PullRequestGroupId; name: st
 
 export function PullRequestsView({ data }: { data: PullRequestList }) {
   const now = useNow();
-  const all = [...data.open, ...data.settled];
-  const by = (id: PullRequestGroupId) => all.filter((pr) => groupOf(pr) === id);
+  const all = [...data.open, ...data.unread, ...data.settled];
+  const by = (id: PullRequestGroupId) => all.filter((pr) => groupOf(pr, now) === id);
   const from = dayName(data.since.slice(0, 10));
   const groups = PULL_REQUEST_GROUPS.map((g) => ({ ...g, all: by(g.id) })).filter((g) => g.all.length > 0);
+  const means = (g: (typeof groups)[number]): string => {
+    if (g.id === 'settled') return `Since ${from}${data.settledTotal > data.settled.length ? `, the last ${data.settled.length} of ${data.settledTotal}` : ''}.`;
+    return g.id === 'unread' && data.unreadTotal > data.unread.length ? `${g.means} The newest ${data.unread.length} of ${data.unreadTotal}.` : g.means;
+  };
   const ready = by('merge').length;
-  const stuck = data.open.filter((pr) => groupOf(pr) === 'fix' && !pr.session?.running).length;
+  const stuck = by('fix').filter((pr) => !pr.session?.running).length;
+  const none = data.openTotal > 0 ? 'No pull request is ready to merge.' : data.unreadTotal > 0 ? 'tm8 knows of no pull request that is open.' : 'No pull request is open.';
   return (
     <>
       <p className="ab-wait" data-yours={ready > 0 || undefined}>
-        {ready > 0 ? `${count(ready, 'pull request')} ${ready === 1 ? 'is' : 'are'} ready for a person to merge.` : data.openTotal > 0 ? 'No pull request is ready to merge.' : 'No pull request is open.'}
+        {ready > 0 ? `${count(ready, 'pull request')} ${ready === 1 ? 'is' : 'are'} ready for a person to merge.` : none}
         {stuck > 0 ? ` ${stuck} ${stuck === 1 ? 'needs' : 'need'} a fix, and no agent is on ${stuck === 1 ? 'it' : 'them'}.` : ''}
       </p>
-      <Facts label="Right now" items={[{ label: 'Open', value: data.openTotal }, { label: `Merged or closed since ${from}`, value: data.settledTotal }]} />
+      <Facts label="Right now" items={[
+        { label: 'Open', value: data.openTotal }, data.unreadTotal > 0 ? { label: 'Not read yet', value: data.unreadTotal } : null,
+        { label: `Merged or closed since ${from}`, value: data.settledTotal },
+      ]} />
       {data.openTotal > PULL_REQUESTS_OPEN_MAX ? <p className="ab-note">Of the {data.openTotal} open ones the newest {PULL_REQUESTS_OPEN_MAX} are here.</p> : null}
       {all.length === 0 ? (
         <p className="ab-note">There is none yet. One comes here when an agent or a person links a pull request to a task. tm8 then asks GitHub about it by itself, and sends what fails back to its agent.</p>
-      ) : groups.map((g) => (
-        <Group key={g.id} id={g.id} name={g.name} means={g.id === 'settled' ? `Since ${from}${data.settledTotal > data.settled.length ? `, the last ${data.settled.length} of ${data.settledTotal}` : ''}.` : g.means} all={g.all} now={now} />
-      ))}
+      ) : groups.map((g) => <Group key={g.id} id={g.id} name={g.name} means={means(g)} all={g.all} now={now} />)}
     </>
   );
 }
