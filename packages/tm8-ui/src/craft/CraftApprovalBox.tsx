@@ -5,18 +5,25 @@
  *
  * The answer is about the versions on this screen: they go with it, and the
  * node refuses it if a page moved in between. The box keeps the versions it
- * first showed. When a page moves on from them it names the page, and Approve
- * is back once the person says that they looked at it. Asking for changes needs
- * a note, written here and not in a dialog.
+ * first showed. When a page moves on from them, or stood on this screen in an
+ * older version, it names the page, and Approve is back once the person says
+ * that they looked at it. Asking for changes needs a note, written here and not
+ * in a dialog. What is under way is not the box's own (`approval-drafts.ts`).
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { useStore } from 'zustand';
 import { craftPageRoleName, type CraftApproval, type CraftApprovalNumber, type CraftPageVersion, type CraftRolePage, type EntityId } from '@tm8/contract';
 import { Timestamp } from '../kit';
-import type { CraftAnswer, CraftDrafts } from './craft-source';
+import { olderPages, pageStoodHere } from '../views/PageAge';
+import { changeDraft, createCraftDrafts, draftOf, showBox, type ApprovalDraft, type CraftDrafts } from './approval-drafts';
+import type { CraftAnswer } from './craft-source';
 import type { PathTone } from './product-path';
 
+/** After "I looked at it" no button takes a press for this long: the next one may stand where the finger still is. */
+const HOLD_MS = 500;
+
 export interface CraftApprovalBoxProps {
-  /** What this box showed and what is being written in it, kept while the person looks at a page elsewhere. */
+  /** What the person has under way, kept while they look at a page elsewhere. */
   drafts?: CraftDrafts | undefined;
   approval: CraftApproval;
   /** The craft's pages with a role, as they are now. */
@@ -66,59 +73,77 @@ export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, 
   const covered = pages.filter((page): page is CraftPageVersion => approval.covers.includes(page.role) && page.version !== null);
   const who = last?.by.id === viewerId ? 'You' : last?.by.displayName || 'Someone';
 
-  const draft = drafts?.get(n);
+  const [own] = useState(createCraftDrafts);
+  const underWay = drafts ?? own;
+  const draft = useStore(underWay, (all) => draftOf(all, n));
+  const older = useStore(olderPages, (all) => all.ids);
+  const { writing, note, sending, problem } = draft;
+  const change = (to: Partial<ApprovalDraft>) => changeDraft(underWay, n, to);
+  useEffect(() => showBox(underWay, n), [underWay, n]);
+  const boxRef = useRef<HTMLElement | null>(null);
+
   /* The versions this box first showed when it waited. Only an answer ends that, because what comes after it the
      approval tells by itself. A page that is emptied and written again does not: the box remembers what was there. */
-  const [shown, setShown] = useState<readonly CraftPageVersion[] | null>(draft?.shown ?? null);
   const answered = state.key === 'approved' || state.key === 'changes-asked';
-  if (answered ? shown !== null : state.needsYou && shown === null) setShown(answered ? null : covered);
-  const was = (page: CraftPageVersion) => shown?.find((one) => one.role === page.role);
-  const moved = state.needsYou && shown ? covered.filter((page) => was(page)?.entityId !== page.entityId || was(page)?.version !== page.version) : [];
-
-  const [writing, setWriting] = useState<'note' | 'changes' | null>(draft?.writing ?? null);
-  const [note, setNote] = useState(draft?.note ?? '');
+  const shown = answered ? null : draft.shown ?? (state.needsYou ? covered : null);
   useEffect(() => {
-    drafts?.set(n, { shown, writing, note });
-  }, [drafts, n, shown, writing, note]);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const boxRef = useRef<HTMLElement | null>(null);
-  const looked = () => {
-    setShown(covered);
-    setProblem(null);
+    if (shown !== draft.shown) change({ shown });
+  });
+  const was = (page: CraftPageVersion) => shown?.find((one) => one.role === page.role);
+  const moved = state.needsYou && shown
+    ? covered.filter((page) => was(page)?.entityId !== page.entityId || was(page)?.version !== page.version || older.includes(page.entityId))
+    : [];
+  const asksToLook = moved.length === 0 ? null : [
+    moved.length === 1 ? 'A page changed while you were reading.' : 'Pages changed while you were reading.',
+    `${moved.map((page) => `${craftPageRoleName(page.role)} is now ${was(page)?.entityId === page.entityId ? `version ${page.version}` : 'another page'}`).join(', ')}.`,
+    `Look at ${moved.length === 1 ? 'it' : 'them'} again, then answer.`,
+  ].join(' ');
+
+  const [looked, setLooked] = useState<{ asked: string; at: string } | null>(null);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!held) return;
+    const timer = setTimeout(() => setHeld(false), HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [held]);
+  const look = (asked: string) => {
+    setLooked({ asked, at: moved.map((page) => `${craftPageRoleName(page.role)}, version ${page.version}`).join(', and ') });
+    setHeld(true);
+    change({ shown: covered, problem: null });
+    for (const page of moved) pageStoodHere(page.entityId, false);
   };
 
-  const put = (what: 'note' | 'changes' | null) => {
-    setWriting(what);
-    setProblem(null);
-    if (what === null) setNote('');
-  };
+  const write = (what: 'note' | 'changes' | null) => change({ writing: what, problem: null, ...(what === null ? { note: '' } : {}) });
   const answer = async (decision: CraftAnswer['decision']) => {
     const said = writing ? note.trim() : '';
     if (decision === 'changes_asked' && !said) {
-      setProblem('Say what should change.');
+      change({ problem: 'Say what should change.' });
       return;
     }
-    setBusy(true);
-    setProblem(null);
+    const isSending = () => draftOf(underWay.getState(), n).sending;
+    if (isSending()) return;
+    change({ sending: true, problem: null });
     const refused = await onAnswer({ approval: n, decision, pages: covered, ...(said ? { note: said } : {}) });
-    setBusy(false);
-    if (refused) {
-      setProblem(refused);
-      /* A button that was off has lost the keyboard. */
-      boxRef.current?.focus();
-    } else {
-      put(null);
-      /* The button pressed is gone: whoever used the keyboard lands on the result. */
-      boxRef.current?.focus();
-    }
+    /* A read can be faster than the reply: then the craft shows the answer, and nothing of it is left here. */
+    if (isSending()) change(refused ? { sending: false, problem: refused } : { sending: false, writing: null, note: '' });
+    /* The button pressed is gone, or was off and has lost the keyboard: whoever used it lands on the result. */
+    boxRef.current?.focus();
   };
 
   const button = (label: string, onClick: () => void, look?: 'primary' | 'quiet') => (
-    <button type="button" className={look ? `dsn-btn cpo-btn--${look}` : 'dsn-btn'} disabled={busy} onClick={onClick}>
+    <button
+      type="button"
+      className={look ? `dsn-btn cpo-btn--${look}` : 'dsn-btn'}
+      disabled={sending}
+      aria-disabled={held || undefined}
+      onClick={held ? undefined : onClick}
+    >
       {label}
     </button>
   );
+  /** The button that sends the answer says so while it is on its way. */
+  const send = (label: string, decision: CraftAnswer['decision'], look: 'primary' | 'quiet') =>
+    button(sending ? 'Sending…' : label, () => void answer(decision), look);
 
   let body;
   let actions = null;
@@ -150,11 +175,11 @@ export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, 
     );
     actions = (
       <>
-        {moved.length > 0
-          ? button(moved.length === 1 ? 'I looked at it' : 'I looked at them', looked, 'primary')
-          : button('Approve', () => void answer('approved'), 'primary')}
-        {button('Ask for changes', () => put('changes'))}
-        {writing === 'note' ? button('Remove the note', () => put(null), 'quiet') : button('Add a note', () => put('note'), 'quiet')}
+        {asksToLook && !sending
+          ? button(moved.length === 1 ? 'I looked at it' : 'I looked at them', () => look(asksToLook), 'primary')
+          : send('Approve', 'approved', 'primary')}
+        {button('Ask for changes', () => write('changes'))}
+        {writing === 'note' ? button('Remove the note', () => write(null), 'quiet') : button('Add a note', () => write('note'), 'quiet')}
       </>
     );
   } else if (!last || state.key === 'not-ready') {
@@ -179,12 +204,12 @@ export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, 
         {state.key === 'changes-asked' ? <p className="cpo-ask__line">{state.why} tm8 does not tell an agent by itself.</p> : null}
       </>
     );
-    if (canAnswer && state.key === 'approved') actions = button('Ask for changes', () => put('changes'), 'quiet');
+    if (canAnswer && state.key === 'approved') actions = button('Ask for changes', () => write('changes'), 'quiet');
     else if (canAnswer && state.key === 'changes-asked') {
       actions = (
         <>
           {button('Put it in the chat', () => onAsk(`I ${says.no}: ${last.note}`))}
-          {button('Approve as it is', () => void answer('approved'), 'quiet')}
+          {send('Approve as it is', 'approved', 'quiet')}
         </>
       );
     }
@@ -212,29 +237,31 @@ export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, 
             rows={3}
             maxLength={4000}
             value={note}
-            onChange={(event) => setNote(event.target.value)}
+            readOnly={sending}
+            onChange={(event) => change({ note: event.target.value })}
             onKeyDown={(event: KeyboardEvent) => {
-              if (event.key !== 'Escape') return;
+              if (event.key !== 'Escape' || sending) return;
               event.preventDefault();
               event.stopPropagation();
-              put(null);
+              write(null);
               boxRef.current?.focus();
             }}
           />
         </label>
       ) : null}
-      {moved.length > 0 ? (
-        <p className="cpo-ask__problem" role="alert">
-          {moved.length === 1 ? 'A page changed while you were reading.' : 'Pages changed while you were reading.'}{' '}
-          {moved.map((page) => `${craftPageRoleName(page.role)} is now ${was(page)?.entityId === page.entityId ? `version ${page.version}` : 'another page'}`).join(', ')}.{' '}
-          Look at {moved.length === 1 ? 'it' : 'them'} again, then answer.
+      {asksToLook ? <p className="cpo-ask__problem" role="alert">{asksToLook}</p> : null}
+      {looked && state.needsYou && !asksToLook ? (
+        /* As high as the line that asked for it, so that nothing under it moves while the finger is still there. */
+        <p className="cpo-ask__looked">
+          <span aria-hidden="true">{looked.asked}</span>
+          <span>You looked at {looked.at}.</span>
         </p>
       ) : null}
-      {problem && moved.length === 0 ? <p className="cpo-ask__problem" role="alert">{problem}</p> : null}
+      {problem && !asksToLook ? <p className="cpo-ask__problem" role="alert">{problem}</p> : null}
       {writing === 'changes' ? (
         <div className="cpo-ask__actions">
-          {button('Ask for changes', () => void answer('changes_asked'), 'primary')}
-          {button('Cancel', () => put(null), 'quiet')}
+          {send('Ask for changes', 'changes_asked', 'primary')}
+          {button('Cancel', () => write(null), 'quiet')}
         </div>
       ) : actions ? <div className="cpo-ask__actions">{actions}</div> : null}
     </section>

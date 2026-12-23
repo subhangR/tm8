@@ -88,7 +88,7 @@ describe('MobileDrawer v3 — New chat, then collapsible trees', () => {
     expect(onNewThread).toHaveBeenCalledTimes(1);
   });
 
-  it('draws Needs you · N under New chat only when something is waiting, and opens the sheet', () => {
+  it('draws Needs you · N under New chat only when something is waiting, and opens the page', () => {
     expect(mountDrawer({ onOpenAttention: NOOP, needsYouCount: 0 }).queryByTestId('mobile-drawer-needs-you')).toBeNull();
     resetDrawerOpenState();
     const onOpenAttention = vi.fn();

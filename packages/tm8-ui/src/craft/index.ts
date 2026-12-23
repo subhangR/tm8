@@ -1,5 +1,7 @@
 export { CraftScreen } from './CraftScreen';
 export type { CraftScreenProps, CraftTarget } from './CraftScreen';
+export { PhoneCraft } from './PhoneCraft';
+export type { PhoneCraftProps } from './PhoneCraft';
 export { craftSourceFromSeam, fixtureCraftSource } from './craft-source';
 export type { CraftPageRow, CraftSource } from './craft-source';
 export { blueprintView } from './blueprint-model';

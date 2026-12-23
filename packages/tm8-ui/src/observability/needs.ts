@@ -56,11 +56,17 @@ export interface Need {
   word: string;
 }
 
-/** What restarts cost: how many ended a session, how many sessions that were, and how many restarts have no number. */
-export function costOf(restarts: readonly TelemetryRestart[]): { cut: number; ended: number; unknown: number } {
-  const known = restarts.flatMap((r) => (r.sessionsEnded.value === null ? [] : [r.sessionsEnded.value]));
-  return { cut: known.filter((n) => n > 0).length, ended: known.reduce((n, v) => n + v, 0), unknown: restarts.length - known.length };
+/**
+ * What restarts cost: how many ended a session, how many sessions that were, how many of those are back by themselves, and
+ * how many restarts have no number. Lost is what ended and is not back.
+ */
+export function costOf(restarts: readonly TelemetryRestart[]): { cut: number; ended: number; back: number; lost: number; unknown: number } {
+  const known = restarts.flatMap((r) => (r.sessionsEnded.value === null ? [] : [{ ended: r.sessionsEnded.value, back: r.cameBack }]));
+  const ended = known.reduce((n, r) => n + r.ended, 0);
+  const back = known.reduce((n, r) => n + r.back, 0);
+  return { cut: known.filter((r) => r.ended > 0).length, ended, back, lost: ended - back, unknown: restarts.length - known.length };
 }
+export const cameBack = (n: number): string => `${num(n)} came back by ${n === 1 ? 'itself' : 'themselves'}`;
 /** Said after a total that could not count every restart. */
 export const leavesOut = (unknown: number): string =>
   (unknown === 0 ? '' : ` That leaves out ${count(unknown, 'restart')}: how many sessions ${unknown === 1 ? 'it' : 'they'} ended is not recorded.`);
@@ -93,16 +99,16 @@ function openLine(alerts: TelemetryAlertList, said: ReadonlySet<TelemetryAlertId
  * `alerts` null: they have not been read, and nothing here says that none is open.
  */
 export function needsOf(o: TelemetryOverview, alerts: TelemetryAlertList | null): Need[] {
-  const { cut, ended, unknown } = costOf(o.restarts);
+  const { cut, ended, back, lost, unknown } = costOf(o.restarts);
   const room = o.machine ? roomOf(o.machine) : null;
   const alone = o.tasks.working - o.tasks.withLiveAgent;
   const lines: Need[] = [];
   // The alerts that a line stands for, so that nothing is said twice.
   const said = new Set<TelemetryAlertId>();
   const say = (line: Need, ...instead: TelemetryAlertId[]) => { lines.push(line); instead.forEach((id) => said.add(id)); };
-  if (ended > 0) {
+  if (lost > 0) {
     say({
-      id: 'restarts', hue: 'red', rest: ` ${since(o.period)}.${leavesOut(unknown)}`, word: `${count(ended, 'session')} lost`,
+      id: 'restarts', hue: 'red', rest: ` ${since(o.period)}.${back ? ` ${cameBack(back)}.` : ''}${leavesOut(unknown)}`, word: `${count(lost, 'session')} lost`,
       lead: `${count(cut, 'server restart')} ended ${count(ended, 'agent session')}`,
     }, 'restart_ended_sessions');
   } else if (unknown > 0) {

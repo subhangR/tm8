@@ -102,6 +102,8 @@ import {
   type NodeCredentialPolicyEntry,
   type NodeCredentialsStatusView,
   type NodeAccountListView,
+  type ComeBackSwitch,
+  type ComeBackView,
   type PathGrantListView,
   type PathGrantView,
   type NodeMetricsView,
@@ -844,6 +846,14 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
         params: { grantId },
         body: { clientMutationId: newId('pathgrantrevoke') },
       });
+    },
+
+    nodeComeBackGet(): Promise<ComeBackView> {
+      return http.call<ComeBackView>('node.comeBack.get');
+    },
+
+    nodeComeBackSet(on: boolean): Promise<ComeBackSwitch> {
+      return http.call<ComeBackSwitch>('node.comeBack.set', { body: { on, clientMutationId: newId('comeback') } });
     },
 
     nodeAccountsList(): Promise<NodeAccountListView> {

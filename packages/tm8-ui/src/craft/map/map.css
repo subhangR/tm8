@@ -1,0 +1,273 @@
+/* THE ARCHITECTURE MAP (ArchitectureMap.tsx). Tokens only. Colour means state, as everywhere: a problem is red, and nothing
+   else has a hue. Places and kinds of parts are told apart by weight, line and fill. */
+
+.cv2-root .cr-map {
+  /* The planes of the drawing, from the outside in: the internet, a place, a place in it, a part. */
+  --m-ground: var(--pn-surface);
+  --m-dot: color-mix(in srgb, var(--pn-ink) 13%, var(--m-ground));
+  --m-machine: color-mix(in srgb, var(--pn-card) 55%, var(--pn-paper));
+  --m-room: color-mix(in srgb, var(--pn-ink) 3.5%, var(--m-machine));
+  --m-part: var(--pn-card);
+  --m-edge: color-mix(in srgb, var(--pn-ink) 34%, var(--m-part));
+  --m-edge-soft: color-mix(in srgb, var(--pn-ink) 17%, var(--m-part));
+  --m-line: var(--pn-ink-2);
+  /* A line of less weight. It still has to be seen: 3 to 1 or more on every plane, in every palette (map-css.test.ts). */
+  --m-quiet: color-mix(in srgb, var(--pn-ink) 55%, var(--m-machine));
+  --m-mute: color-mix(in srgb, var(--pn-ink-3) 78%, var(--pn-ink));
+  --m-wrong: color-mix(in srgb, var(--pn-block) 78%, var(--pn-ink));
+  --m-fade: 0.3;
+  container: crmap / inline-size;
+  min-width: 0;
+  color: var(--pn-ink);
+  font-size: var(--pn-fs-sm);
+  line-height: var(--pn-lh-snug);
+}
+.cv2-root[data-theme='dark'] .cr-map,
+[data-theme='dark'] .cv2-root .cr-map {
+  --m-part: color-mix(in srgb, var(--pn-ink) 6%, var(--pn-card));
+  --m-fade: 0.34;
+}
+.cv2-root .cr-map :where(h3, p, ul, dl, dd, figure) { margin: 0; padding: 0; list-style: none; }
+.cv2-root .cr-map button:where(:not(.dsn-btn)) { margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.cv2-root .cr-map button:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 1px; }
+.cv2-root .cr-map-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* -- the four views -------------------------------------------------------- */
+.cv2-root .cr-map-tabs { display: flex; flex-wrap: wrap; gap: var(--pn-space-1) var(--pn-space-5); border-bottom: 1px solid var(--pn-line); }
+.cv2-root .cr-map-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 1px; color: var(--m-mute); font-weight: 500; white-space: nowrap; }
+.cv2-root .cr-map-tab:hover { color: var(--pn-ink); }
+.cv2-root .cr-map-tab::after { content: ''; position: absolute; right: 0; bottom: -1px; left: 0; height: 2px; border-radius: 1px; }
+.cv2-root .cr-map-tab[aria-selected='true'] { color: var(--pn-ink); font-weight: 600; }
+.cv2-root .cr-map-tab[aria-selected='true']::after { background: var(--pn-ink); }
+.cv2-root .cr-map-asks { margin: var(--pn-space-5) 0 var(--pn-space-3); font-size: var(--pn-fs-title); font-weight: 600; text-wrap: balance; }
+.cv2-root .cr-map-empty { display: grid; justify-items: start; gap: var(--pn-space-3); max-width: 68ch; padding: var(--pn-space-4) 0; color: var(--pn-ink-2); font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); }
+/* -- the layout ------------------------------------------------------------ */
+/* The drawing, and the lists under it. The side column stands beside both, and comes between them for the keyboard. */
+.cv2-root .cr-map-body { display: grid; grid-template: auto 1fr / minmax(0, 1fr) clamp(264px, 25%, 304px); column-gap: var(--pn-space-6); align-items: start; }
+.cv2-root .cr-map-main,
+.cv2-root .cr-map-side { min-width: 0; }
+.cv2-root .cr-map-body > .cr-map-main { grid-column: 1; }
+.cv2-root .cr-map-body > .cr-map-side { grid-area: 1 / 2 / 3 / 3; }
+.cv2-root .cr-map-section { margin-top: var(--pn-space-10); }
+.cv2-root .cr-map-side > .cr-map-section:first-child { margin-top: 0; }
+.cv2-root .cr-map-section > h3 { margin-bottom: var(--pn-space-2); font-size: var(--pn-fs-title); font-weight: 600; }
+.cv2-root .cr-map-count { color: var(--m-mute); font-size: var(--pn-fs-label); font-weight: 400; font-variant-numeric: tabular-nums; }
+.cv2-root .cr-map-section > h3 .cr-map-count { margin-left: var(--pn-space-3); font-size: var(--pn-fs-sm); }
+.cv2-root .cr-map-note { margin: calc(-1 * var(--pn-space-1)) 0 var(--pn-space-3); color: var(--m-mute); }
+/* What is picked stays in sight while the lists scroll. */
+.cv2-root .cr-map-side:has(> .cr-map-facts) { position: sticky; top: var(--pn-space-4); max-height: calc(100vh - 80px); overflow-y: auto; }
+/* Without room for a side column it docks at the bottom of the page. */
+.cv2-root .cr-map-dock { position: sticky; bottom: var(--pn-space-3); z-index: 3; max-height: min(46vh, 340px); margin-top: var(--pn-space-6); padding: var(--pn-space-4); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--pn-card); box-shadow: var(--pn-sh-pop); }
+
+/* -- the drawing: it scrolls in its own box where there is no room for it ---- */
+.cv2-root .cr-map-figure { min-width: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: radial-gradient(circle, var(--m-dot) 0.5px, transparent 1.1px) 0 0 / 12px 12px local, var(--m-ground); }
+.cv2-root .cr-map-svg { display: block; width: 100%; min-width: calc(var(--m-wide) * 0.92); max-width: calc(var(--m-wide) * 1.25); height: auto; margin-inline: auto; font-family: var(--pn-ui); user-select: none; }
+/* On a phone nothing scrolls sideways: the drawing fits, and the lists under it say everything in full. */
+.cv2-root[data-shell='mobile'] .cr-map-figure { overflow-x: hidden; }
+.cv2-root[data-shell='mobile'] .cr-map-svg { min-width: 0; }
+.cv2-root .cr-map-ground { fill: var(--m-ground); }
+.cv2-root .cr-map-machine { fill: var(--m-machine); }
+.cv2-root .cr-map-room { fill: var(--m-room); stroke: color-mix(in srgb, var(--pn-ink) 30%, var(--m-machine)); }
+.cv2-root .cr-map-wall { fill: none; stroke: var(--pn-ink); stroke-width: 2.5; }
+.cv2-root .cr-map-wall--room { stroke-width: 1.5; }
+.cv2-root [data-lost] .cr-map-machine { fill: none; }
+.cv2-root [data-lost] .cr-map-wall { stroke: var(--m-mute); stroke-width: 1.25; stroke-dasharray: 4 4; }
+.cv2-root .cr-map-zone { fill: var(--pn-ink); font-size: var(--pn-fs-sm); font-weight: 600; }
+.cv2-root .cr-map-zone-note { fill: var(--m-mute); font-size: var(--pn-fs-label); font-weight: 400; }
+.cv2-root .cr-map-zone--room { fill: var(--pn-ink-2); font-size: var(--pn-fs-label); }
+
+.cv2-root :is(.cr-map-part, .cr-map-link) { cursor: pointer; transition: opacity var(--pn-dur-base) var(--pn-ease-standard); }
+.cv2-root :is(.cr-map-part, .cr-map-link):focus { outline: none; }
+.cv2-root :is(.cr-map-part, .cr-map-link)[data-dim] { opacity: var(--m-fade); }
+.cv2-root .cr-map-ring { fill: none; stroke: var(--pn-brand); stroke-width: 2; visibility: hidden; pointer-events: none; }
+.cv2-root :is(.cr-map-part, .cr-map-link):focus-visible .cr-map-ring { visibility: visible; }
+.cv2-root .cr-map-box { fill: var(--m-part); stroke: var(--m-edge); stroke-width: 1; }
+.cv2-root .cr-map-rim { fill: none; }
+.cv2-root .cr-map-ribs { fill: none; stroke: var(--m-edge); opacity: 0.55; }
+.cv2-root .cr-map-part[data-is='store'] .cr-map-box:not(.cr-map-rim) { fill: color-mix(in srgb, var(--m-part) 55%, transparent); }
+.cv2-root .cr-map-part:hover .cr-map-box { stroke: var(--pn-ink-2); }
+.cv2-root .cr-map-name { fill: var(--pn-ink); font-size: var(--pn-fs-sm); font-weight: 600; }
+.cv2-root .cr-map-fact { fill: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map-fact[data-missing] { font-style: italic; }
+.cv2-root .cr-map-lead { fill: var(--pn-ink-2); font-weight: 600; }
+.cv2-root .cr-map-role { color: var(--m-mute); }
+.cv2-root .cr-map-mark { fill: color-mix(in srgb, var(--pn-block) 92%, var(--pn-ink)); stroke: var(--m-machine); stroke-width: 4; stroke-linejoin: round; paint-order: stroke; pointer-events: none; }
+
+/* A connection: a line, its head, its number, and one fact beside the number. */
+.cv2-root .cr-map-link { color: var(--m-line); }
+.cv2-root .cr-map-reach { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; }
+.cv2-root .cr-map-touch { fill: transparent; pointer-events: all; }
+.cv2-root .cr-map-line { fill: none; stroke: currentcolor; stroke-width: 1.5; }
+.cv2-root .cr-map-head { fill: currentcolor; }
+.cv2-root .cr-map-badge { fill: var(--m-part); stroke: currentcolor; stroke-width: 1.25; }
+.cv2-root .cr-map-n { fill: var(--pn-ink); font-size: var(--pn-fs-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cv2-root .cr-map-n[data-long] { font-size: var(--pn-fs-micro); }
+.cv2-root .cr-map-slot { fill: var(--m-mute); font-size: var(--pn-fs-label); font-variant-numeric: tabular-nums; }
+.cv2-root .cr-map-slot-mark { color: var(--pn-ink-2); }
+
+/* System: someone else's service is dashed and empty. */
+.cv2-root [data-view='system'] .cr-map-part[data-is='outside'] .cr-map-box { fill: var(--m-ground); stroke-dasharray: 4 3; }
+/* Network: what listens is firm, what only calls is light, and a line through a wall is heavy. */
+.cv2-root [data-view='network'] .cr-map-wall { stroke-width: 3; }
+.cv2-root [data-view='network'] .cr-map-wall--room { stroke-width: 1.75; }
+.cv2-root [data-view='network'] .cr-map-room { stroke: var(--pn-ink-2); stroke-width: 1.5; }
+.cv2-root [data-view='network'] .cr-map-part[data-open='nothing'] .cr-map-box { stroke: var(--m-edge-soft); }
+.cv2-root [data-view='network'] .cr-map-part[data-open='nothing'] .cr-map-name { fill: var(--pn-ink-2); }
+.cv2-root [data-view='network'] .cr-map-part[data-open='inside'] .cr-map-box { stroke: var(--pn-ink-2); stroke-width: 1.25; }
+.cv2-root [data-view='network'] .cr-map-part[data-open='internet'] .cr-map-box { stroke: var(--pn-ink); stroke-width: 2.25; }
+.cv2-root [data-view='network'] .cr-map-link[data-crosses='inside'] { color: var(--m-quiet); }
+.cv2-root [data-view='network'] .cr-map-link[data-crosses='inside'] .cr-map-line { stroke-width: 1.25; }
+.cv2-root [data-view='network'] .cr-map-link[data-crosses='wall'] { color: var(--pn-ink); }
+.cv2-root [data-view='network'] .cr-map-link[data-crosses='wall'] .cr-map-line { stroke-width: 2.5; }
+/* Security: a line that asks for no sign-in is dotted, one that leaves for someone else is dashed. */
+.cv2-root [data-view='security'] .cr-map-link[data-guard='open'] .cr-map-line { stroke-width: 2.25; stroke-dasharray: 0.1 5; stroke-linecap: round; }
+.cv2-root [data-view='security'] .cr-map-link[data-guard='out'] .cr-map-line { stroke-dasharray: 7 4; }
+/* Infrastructure: new is firm, changed is firm and broken, what is there already is a ghost. Lines go quiet. */
+.cv2-root [data-view='infrastructure'] .cr-map-zone--room { fill: var(--pn-ink); }
+.cv2-root [data-view='infrastructure'] .cr-map-link { color: var(--m-quiet); }
+.cv2-root [data-view='infrastructure'] .cr-map-link .cr-map-line { stroke-width: 1.25; }
+.cv2-root [data-view='infrastructure'] .cr-map-link .cr-map-n { fill: var(--m-mute); }
+.cv2-root [data-view='infrastructure'] .cr-map-part:is([data-change='new'], [data-change='changed']) .cr-map-box { stroke: var(--pn-ink); stroke-width: 1.5; }
+.cv2-root [data-view='infrastructure'] .cr-map-part[data-change='changed'] .cr-map-box { stroke-dasharray: 9 3; }
+.cv2-root [data-view='infrastructure'] .cr-map-part[data-change='there'] .cr-map-box { fill: transparent; stroke: var(--m-edge-soft); }
+.cv2-root [data-view='infrastructure'] .cr-map-part[data-change='there'] .cr-map-name { fill: var(--pn-ink-2); }
+/* In every view: what is wrong is red, and what is picked and what goes with it is in full ink. */
+.cv2-root .cr-map-svg[data-view] .cr-map-part[data-problem] .cr-map-box { stroke: var(--pn-block); stroke-width: 1.75; stroke-dasharray: none; }
+.cv2-root .cr-map-svg[data-picked] .cr-map-link:not([data-dim]) { color: var(--pn-ink); }
+.cv2-root .cr-map-svg[data-picked] .cr-map-link:not([data-dim]) .cr-map-n { fill: var(--pn-ink); }
+.cv2-root .cr-map-svg[data-view] .cr-map-link:is(:hover, [data-on]) { color: var(--pn-ink); }
+.cv2-root .cr-map-svg[data-view] .cr-map-link:is(:hover, [data-on]) .cr-map-line { stroke-width: 2.5; }
+.cv2-root .cr-map-svg[data-view] .cr-map-link[data-on] .cr-map-badge { fill: var(--pn-ink); }
+.cv2-root .cr-map-svg[data-view] .cr-map-link[data-on] .cr-map-n { fill: var(--pn-paper); }
+.cv2-root .cr-map-svg[data-view] .cr-map-part[data-on] .cr-map-box { stroke: var(--pn-ink); stroke-width: 2.25; stroke-dasharray: none; }
+.cv2-root .cr-map-svg[data-view] .cr-map-part[data-on][data-problem] .cr-map-box { stroke: var(--pn-block); }
+
+/* -- the key ---------------------------------------------------------------- */
+.cv2-root .cr-map-key { display: flex; flex-wrap: wrap; gap: var(--pn-space-1) var(--pn-space-5); margin-top: var(--pn-space-3); color: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map-key li { display: inline-flex; align-items: center; gap: 6px; min-height: 20px; }
+.cv2-root .cr-map-sw { flex: none; overflow: visible; }
+.cv2-root .cr-map-sw-box { fill: var(--m-part); stroke: var(--m-edge); }
+.cv2-root .cr-map-sw-box[data-kind='outside'] { fill: var(--m-ground); stroke-dasharray: 4 3; }
+.cv2-root .cr-map-sw-box:is([data-kind='store'], [data-kind='there']) { fill: transparent; }
+.cv2-root .cr-map-sw-box:is([data-kind='open'], [data-kind='new'], [data-kind='changed']) { stroke: var(--pn-ink); stroke-width: 1.5; }
+.cv2-root .cr-map-sw-box[data-kind='open'] { stroke-width: 2; }
+.cv2-root .cr-map-sw-box[data-kind='changed'] { stroke-dasharray: 6 2.5; }
+.cv2-root .cr-map-sw-box[data-kind='there'] { stroke: var(--m-edge-soft); }
+.cv2-root .cr-map-sw-wall { fill: none; stroke: var(--pn-ink); stroke-width: 2.5; }
+.cv2-root .cr-map-sw-line { fill: none; stroke: var(--m-line); stroke-width: 1.5; }
+.cv2-root .cr-map-sw-line[data-kind='wall'] { stroke: var(--pn-ink); stroke-width: 2.5; }
+.cv2-root .cr-map-sw-line[data-kind='inside'] { stroke: var(--m-quiet); stroke-width: 1.25; }
+.cv2-root .cr-map-sw-line[data-kind='open'] { stroke-width: 2.25; stroke-dasharray: 0.1 5; stroke-linecap: round; }
+.cv2-root .cr-map-sw-line[data-kind='out'] { stroke-dasharray: 7 4; }
+.cv2-root .cr-map-sw-head { fill: var(--m-line); }
+.cv2-root .cr-map-sw-port { font-variant-numeric: tabular-nums; }
+.cv2-root .cr-map-sw-guard { display: inline-flex; align-items: center; gap: 4px; color: var(--pn-ink-2); }
+
+/* The mark and the word of a check, and the number of a connection as it stands on the drawing. */
+.cv2-root .cr-map-sign { flex: none; fill: color-mix(in srgb, var(--pn-block) 92%, var(--pn-ink)); }
+.cv2-root .cr-map-tick { color: var(--m-mute); }
+.cv2-root .cr-map-state { color: var(--pn-ink-2); font-weight: 500; }
+.cv2-root .cr-map-state[data-problem] { color: var(--m-wrong); }
+.cv2-root .cr-map-num { display: inline-grid; place-items: center; flex: none; justify-self: start; box-sizing: border-box; min-width: 24px; height: 24px; padding: 0 2px; border: 1.25px solid var(--m-line); border-radius: 12px; white-space: nowrap; background: var(--m-part); color: var(--pn-ink); font-size: var(--pn-fs-label); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.cv2-root .cr-map-num[data-on] { border-color: var(--pn-ink); background: var(--pn-ink); color: var(--pn-paper); }
+.cv2-root .cr-map-nums { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.cv2-root .cr-map [data-missing] { color: var(--m-mute); font-style: italic; }
+
+/* -- the two lists ----------------------------------------------------------- */
+.cv2-root .cr-map-sched { --cols: 28px minmax(0, 0.9fr) minmax(0, 1.5fr); min-width: 0; }
+.cv2-root .cr-map-sched[data-cols='3'] { --cols: 28px minmax(0, 0.9fr) minmax(0, 1.1fr) minmax(0, 1fr); }
+.cv2-root .cr-map-sched[data-cols='4'] { --cols: 28px minmax(0, 0.9fr) minmax(0, 0.7fr) minmax(0, 1.1fr) minmax(0, 0.9fr); }
+.cv2-root .cr-map-heads { display: grid; grid-template-columns: var(--cols); gap: var(--pn-space-3); padding: 0 var(--pn-space-2) 6px; border-bottom: 1px solid var(--pn-line-2); color: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map .cr-map-row { display: grid; grid-template-columns: var(--cols); align-items: start; gap: var(--pn-space-3); width: 100%; min-height: 36px; padding: var(--pn-space-2); border-bottom: 1px solid var(--pn-line); color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.cv2-root .cr-map .cr-map-row:hover { background: var(--pn-hover); }
+.cv2-root .cr-map .cr-map-row[aria-pressed='true'] { background: var(--pn-active); }
+.cv2-root .cr-map-row-lead { display: flex; align-items: center; min-height: 22px; }
+.cv2-root .cr-map-row-name { padding-top: 1px; color: var(--pn-ink); font-weight: 500; }
+.cv2-root .cr-map-to { color: var(--m-mute); font-weight: 400; }
+.cv2-root .cr-map-row-where { display: block; color: var(--m-mute); font-size: var(--pn-fs-label); font-weight: 400; }
+.cv2-root .cr-map-cell { min-width: 0; padding-top: 1px; }
+.cv2-root .cr-map-guard { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; vertical-align: -2px; color: var(--pn-ink-2); }
+
+/* -- the side column --------------------------------------------------------- */
+.cv2-root .cr-map-list { display: grid; gap: 1px; }
+/* Rows that can be picked reach a little past the text, so the text stays on the column's edge. */
+.cv2-root .cr-map :is(.cr-map-check, .cr-map-pair, .cr-map-threat, .cr-map-mini) { width: calc(100% + 2 * var(--pn-space-2)); margin: 0 calc(-1 * var(--pn-space-2)); padding: var(--pn-space-2); border-radius: var(--pn-r-sm); }
+.cv2-root .cr-map :is(.cr-map-check, .cr-map-pair, .cr-map-threat, .cr-map-mini):hover { background: var(--pn-hover); }
+.cv2-root .cr-map :is(.cr-map-check, .cr-map-pair, .cr-map-threat, .cr-map-mini)[aria-pressed='true'] { background: var(--pn-active); }
+.cv2-root .cr-map-check { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 2px var(--pn-space-2); align-items: start; }
+.cv2-root .cr-map-check > :first-child { margin-top: 2px; }
+.cv2-root .cr-map-check-text { color: var(--pn-ink-2); }
+.cv2-root .cr-map-check[data-problem] .cr-map-check-text { color: var(--pn-ink); font-weight: 500; }
+.cv2-root .cr-map-check-meta { display: flex; grid-column: 2; gap: var(--pn-space-2); color: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map-why { display: grid; gap: var(--pn-space-1); padding: 0 0 var(--pn-space-2) 22px; color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.cv2-root .cr-map-empty .cr-map-why { padding-left: 0; }
+.cv2-root .cr-map .cr-map-more { display: inline-flex; align-items: center; gap: var(--pn-space-2); min-height: 28px; padding: 0; color: var(--m-mute); font-size: var(--pn-fs-label); font-weight: 500; }
+.cv2-root .cr-map .cr-map-more:hover { color: var(--pn-ink); }
+.cv2-root .cr-map-pair { display: grid; gap: 1px; }
+.cv2-root .cr-map-pair-a { font-weight: 500; }
+.cv2-root .cr-map-pair-b { color: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map-threat { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px var(--pn-space-3); align-items: start; }
+.cv2-root .cr-map-threat-q { font-weight: 500; }
+.cv2-root .cr-map-threat-a { grid-column: 1 / -1; color: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map-open { display: grid; gap: var(--pn-space-2); padding: 0 0 var(--pn-space-3) 22px; }
+.cv2-root .cr-map-threat ~ .cr-map-open { padding-left: 0; }
+.cv2-root .cr-map-open-k { color: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map-chips { display: flex; flex-wrap: wrap; gap: var(--pn-space-1); }
+.cv2-root .cr-map .cr-map-chip { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--pn-space-2); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-xs); background: var(--pn-card); font-size: var(--pn-fs-label); font-weight: 500; }
+.cv2-root .cr-map .cr-map-chip:hover { background: var(--pn-hover); }
+.cv2-root .cr-map-dl { display: grid; gap: var(--pn-space-3); }
+.cv2-root .cr-map-dl > div { display: grid; gap: 1px; }
+.cv2-root .cr-map-dl dt { color: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map-dl dd { min-width: 0; overflow-wrap: anywhere; }
+.cv2-root .cr-map-dl--cols { gap: 6px; }
+.cv2-root .cr-map-dl--cols > div { grid-template-columns: 76px minmax(0, 1fr); gap: var(--pn-space-3); align-items: baseline; }
+.cv2-root .cr-map-dl--cols dt { overflow-wrap: anywhere; }
+.cv2-root .cr-map .cr-map-a { padding: 0; font-weight: 500; text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; }
+.cv2-root .cr-map .cr-map-a:hover { text-decoration-color: currentcolor; }
+
+/* What is picked. */
+.cv2-root .cr-map-facts-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--pn-space-3); }
+.cv2-root .cr-map-facts-head h3 { display: flex; align-items: flex-start; gap: var(--pn-space-2); font-size: var(--pn-fs-title); font-weight: 600; text-wrap: balance; }
+.cv2-root .cr-map-facts-head p { margin-top: 2px; color: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map .cr-map-close { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin: -4px -6px 0 0; border-radius: var(--pn-r-sm); }
+.cv2-root .cr-map .cr-map-close:hover { background: var(--pn-hover); }
+.cv2-root .cr-map .cr-map-flag { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--pn-space-2); align-items: start; width: 100%; margin-top: var(--pn-space-3); padding: var(--pn-space-2) var(--pn-space-3); border: 1px solid color-mix(in srgb, var(--pn-block) 55%, var(--pn-line-2)); border-radius: var(--pn-r-sm); background: var(--pn-block-soft); }
+.cv2-root .cr-map-flag > :first-child { margin-top: 2px; }
+.cv2-root .cr-map-group { margin-top: var(--pn-space-4); padding-top: var(--pn-space-3); border-top: 1px solid var(--pn-line); }
+.cv2-root .cr-map :is(p, button).cr-map-group-name { display: inline-block; margin-bottom: var(--pn-space-2); padding: 0; color: var(--m-mute); font-size: var(--pn-fs-label); font-weight: 600; }
+.cv2-root .cr-map button.cr-map-group-name:hover { color: var(--pn-ink); text-decoration: underline; text-underline-offset: 3px; }
+.cv2-root .cr-map .cr-map-group[data-here] > .cr-map-group-name { color: var(--pn-ink); }
+.cv2-root .cr-map-mini { display: flex; align-items: center; gap: var(--pn-space-2); }
+.cv2-root .cr-map-mini-k { min-width: 34px; color: var(--m-mute); font-size: var(--pn-fs-label); }
+.cv2-root .cr-map-line-of { display: block; }
+
+/* A map on its own in a panel (BlueprintBlock.tsx): it is read like a page, not framed like a canvas. */
+.cv2-root .pn-blueprint.pn-blueprint--map { display: block; aspect-ratio: auto; max-height: none; padding: var(--pn-space-4) var(--pn-space-5) var(--pn-space-8); overflow: auto; background: var(--pn-x-page-bg); }
+.cv2-root .pn-section[data-testid='block-blueprint'] > .pn-blueprint.pn-blueprint--map { overflow: auto; }
+
+/* -- little room -------------------------------------------------------------- */
+/* The dock is a low band: the name and the connections in one line, and the four views side by side under it. */
+@container crmap (min-width: 621px) {
+  .cv2-root .cr-map-dock .cr-map-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--pn-space-5); }
+  .cv2-root .cr-map-dock .cr-map-facts > :not(.cr-map-group) { grid-column: 1 / -1; }
+  .cv2-root .cr-map-dock .cr-map-facts > .cr-map-facts-head { grid-area: 1 / 1 / 2 / 3; }
+  .cv2-root .cr-map-dock .cr-map-facts > .cr-map-group:not(:has(> dl)) { grid-area: 1 / 3 / 2 / -1; margin: 0; padding: 0 var(--pn-space-8) 0 0; border: 0; }
+  .cv2-root .cr-map-dock .cr-map-group { margin-top: var(--pn-space-3); padding-top: var(--pn-space-2); }
+  .cv2-root .cr-map-dock .cr-map-close { position: absolute; top: var(--pn-space-3); right: var(--pn-space-3); margin: 0; }
+  .cv2-root .cr-map-dock .cr-map-dl--cols > div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .cv2-root .cr-map-dock .cr-map-list { display: flex; flex-wrap: wrap; gap: 0 var(--pn-space-5); }
+  .cv2-root .cr-map-dock .cr-map-mini { width: auto; }
+}
+/* A row of a list becomes a block: its name, then each fact with its label. */
+@container crmap (max-width: 620px) {
+  .cv2-root .cr-map-heads { display: none; }
+  .cv2-root .cr-map-sched { border-top: 1px solid var(--pn-line-2); }
+  .cv2-root .cr-map .cr-map-row { grid-template-columns: 28px minmax(0, 1fr); gap: 2px var(--pn-space-2); min-height: 44px; padding: var(--pn-space-3) var(--pn-space-1); }
+  .cv2-root .cr-map-row > .cr-map-cell { grid-column: 2; }
+  .cv2-root .cr-map-cell::before { content: attr(data-label) ': '; color: var(--m-mute); font-size: var(--pn-fs-label); font-style: normal; }
+  .cv2-root .cr-map :is(.cr-map-tab, .cr-map-check, .cr-map-pair, .cr-map-threat, .cr-map-mini, .cr-map-chip, .cr-map-more, .cr-map-close) { min-height: 44px; }
+  .cv2-root .cr-map .cr-map-close { width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cv2-root :is(.cr-map-part, .cr-map-link) { transition: none; }
+}

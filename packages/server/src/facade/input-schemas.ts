@@ -6,6 +6,7 @@ import {
   BridgeInviteParticipantSchema, BridgeLinkBeginInputSchema, BridgeLinkRevokeInputSchema,
   BridgeMemoryProposalResolveInputSchema, BridgeParticipantUpdateInputSchema, BridgeWorkStartInputSchema,
   BridgeAskOpenInputSchema, BridgeAskConsumeInputSchema,
+  ComeBackSetInputSchema,
   LabelArchiveInputSchema, LabelCreateInputSchema, LabelUpdateInputSchema, RecordCraftApprovalInputSchema,
   LoopCreateInputSchema, LoopUpdateInputSchema, LoopEnableInputSchema, LoopDisableInputSchema, LoopPauseInputSchema,
   LoopResumeInputSchema, LoopRunNowInputSchema, LoopRunStopInputSchema, LoopSchedulePreviewInputSchema,
@@ -393,6 +394,7 @@ export const INPUT_SCHEMAS: Partial<Record<OperationName, ZodTypeAny>> = {
   'credentials.space.myDefault.clear': CredentialsSpaceCommandInputSchema,
   'credentials.space.policy.set': CredentialsSpacePolicySetInputSchema,
   'node.credentials.policy.set': NodeCredentialsPolicySetInputSchema,
+  'node.comeBack.set': ComeBackSetInputSchema,
   'node.pathGrants.create': PathGrantCreateInputSchema,
   'node.pathGrants.revoke': PathGrantRevokeInputSchema,
 

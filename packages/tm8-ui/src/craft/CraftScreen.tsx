@@ -17,12 +17,13 @@
  *    selected ⇒ the craft's own strip. The tab keeps its own side column
  *    (Chat · Messages · Links), beside the body, never in place of it.
  *
- * The route mirrors the selected tab (no page ⇒ Overview).
+ * The route mirrors the selected tab (no page ⇒ Overview). A product's full
+ * design, `/craft/{craft}/design`, stands in the overview's place.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand';
-import type { EntityId, SpaceId } from '@tm8/contract';
+import type { ArchitectureViewId, CraftProductState, EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import type { ChatHomeL2Bridge } from '../chat-home/real-port';
 import type { TriggerOption } from '../rich-input';
@@ -41,7 +42,9 @@ import {
   useEntityChromeValue,
   type WorkspaceRuntime,
 } from '../tab-workspace/embed';
+import { GraphShownElsewhere } from '../panels/bodies/BlueprintBlock';
 import { HostedEntityColumn } from '../views/hostedEntityColumn';
+import { EntityPageAge } from '../views/PageAge';
 import { useFrameSlots } from '../shell/AppFrame';
 import { isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
 import { getRailStore } from '../tab-workspace/runtime/railStore';
@@ -49,8 +52,10 @@ import { CraftSidePanel } from './CraftSidePanel';
 import { GraphPage, type ToolNote } from './GraphPage';
 import { CraftOverview } from './CraftOverview';
 import { CraftNameField } from './CraftNameField';
+import { CraftNotReady } from './CraftNotReady';
 import { CraftTabStrip } from './CraftTabStrip';
 import { CraftPageTabs } from './CraftPageTabs';
+import { DesignPage, isDesignRole } from './pages';
 import { craftWorkspacesPortOf, useCraftWorkspace } from './useCraftWorkspace';
 import { useCraft, type CraftHandle } from './useCraft';
 import type { CraftPageRow, CraftSource, NewPageKind } from './craft-source';
@@ -74,7 +79,10 @@ export interface CraftScreenProps {
   source: CraftSource;
   craftId: EntityId;
   pageId?: EntityId | undefined;
+  /** A product craft: the address asks for its full design (`/craft/{craft}/design`). */
+  design?: boolean | undefined;
   onNavigate(target: CraftTarget): void;
+  onOpenDesign?: ((craftId: EntityId) => void) | undefined;
   /** The home's source, for the title's ▾ craft switcher. Absent ⇒ the title is plain text. */
   crafts?: CraftsSource | undefined;
   /**
@@ -107,16 +115,16 @@ const PAGES_MIN = 320;
 /** The separator track (8px) plus the pane's 1px border. */
 const PANE_CHROME = 8 + 1;
 
-/** `/craft/{craft}` as an absolute URL — what the craft's "Copy link" copies. */
-function craftLinkUrl(spaceId: SpaceId, craftId: EntityId): string {
-  const { hash } = build(normalize({ spaceId, target: { view: 'craft', craftId }, panels: emptyPanels() }));
+/** `/craft/{craft}`, or its full design, as an absolute URL — what the craft's "Copy link" copies. */
+function craftLinkUrl(spaceId: SpaceId, craftId: EntityId, design: boolean): string {
+  const { hash } = build(normalize({ spaceId, target: { view: 'craft', craftId, ...(design ? { design } : {}) }, panels: emptyPanels() }));
   return new URL(hash, window.location.href).toString();
 }
 
 const noop = () => undefined;
 
 export function CraftScreen(props: CraftScreenProps) {
-  const { seam, spaceId, nodeKey, source, craftId, pageId, onNavigate, gate, panelHost, onNotice, framed = false } = props;
+  const { seam, spaceId, nodeKey, source, craftId, pageId, onNavigate, onOpenDesign, gate, panelHost, onNotice, framed = false } = props;
   const frame = useFrameSlots();
   const frameTop = frame.top;
   /* THE PINNED RAIL (task 01a14b46): the band is the only chrome — the
@@ -238,6 +246,17 @@ export function CraftScreen(props: CraftScreenProps) {
     [openTab, craftId, source],
   );
 
+  /* THE FULL DESIGN OF A PRODUCT is nobody's tab: it stands in the overview's place while the address asks for it. */
+  const product = handle.craft?.product;
+  const design = props.design === true && product !== undefined && !activePage;
+  const showOverview = () => {
+    activateTab(craftId);
+    if (props.design) onNavigate({ craftId });
+  };
+  const openDesign = product && onOpenDesign ? () => onOpenDesign(craftId) : undefined;
+  /* The view of the architecture map stays while the craft is open: its page is made anew each time its tab is. */
+  const [mapView, setMapView] = useState<ArchitectureViewId>('system');
+
   /* An entity opened from the chat or a page: a page of this craft is
      selected; anything else opens in the column over the page (or leaves). */
   const [detailId, setDetailId] = useState<EntityId | null>(null);
@@ -288,18 +307,8 @@ export function CraftScreen(props: CraftScreenProps) {
   const onNewPage = useNewPage(handle, seedPrompt, (id) => selectPage(id));
 
   const body: ReactNode =
-    handle.state === 'loading' ? (
-      <p className="crf-empty" role="status">Loading the craft…</p>
-    ) : handle.state === 'deleted' ? (
-      <div className="crf-empty" data-testid="dsn-deleted">
-        <p>This craft was deleted.</p>
-        <button type="button" className="dsn-btn" onClick={() => onNavigate({})}>Back to Crafts</button>
-      </div>
-    ) : handle.state === 'error' ? (
-      <div className="crf-empty" data-testid="dsn-error">
-        <p>This craft could not be read.</p>
-        <button type="button" className="dsn-btn" onClick={handle.retry}>Retry</button>
-      </div>
+    handle.state !== 'ready' ? (
+      <CraftNotReady state={handle.state} onRetry={handle.retry} onHome={() => onNavigate({})} />
     ) : activePage ? (
       <PageBody
         key={activePage.id}
@@ -311,6 +320,11 @@ export function CraftScreen(props: CraftScreenProps) {
         controlsSlot={controlsSlot}
         pinned={pinned}
         viewerId={props.viewerId}
+        product={product}
+        mapView={mapView}
+        onMapView={setMapView}
+        onOpenPage={selectPage}
+        onOpenDesign={openDesign}
         onAsk={seedPrompt}
         onOpenEntity={openEntity}
         onNotice={onNotice}
@@ -323,6 +337,8 @@ export function CraftScreen(props: CraftScreenProps) {
         handle={handle}
         viewerId={props.viewerId}
         panel={{ seam, source, gate, runtime, onOpenPage: selectPage, onAsk: seedPrompt, onOpenEntity: openEntity, onNotice, ...(pinned ? { frameless: true, controlsSlot } : {}) }}
+        design={design}
+        onOpenDesign={openDesign}
         onOpenEntity={openEntity}
         onClose={() => onNavigate({})}
       />
@@ -398,8 +414,9 @@ export function CraftScreen(props: CraftScreenProps) {
           activeTabId={tabs.activeTab.id}
           pages={handle.pages}
           craftTitle={title}
+          design={design}
           updated={handle.updated}
-          onSelect={activateTab}
+          onSelect={(tabId) => (tabId === craftId ? showOverview() : activateTab(tabId))}
           onClose={tabs.close}
           onMove={tabs.move}
           onOpenPage={(page) => selectPage(page.id)}
@@ -435,7 +452,7 @@ export function CraftScreen(props: CraftScreenProps) {
         {gate && stripTab ? <ChatDock tab={stripTab} onOpenEntity={(id) => openEntity(id as EntityId)} /> : null}
         {gate && stripTab ? (
           <EntityChromeContext.Provider value={chrome}>
-            <ActionStrip tab={stripTab} linkUrl={activePage ? undefined : craftLinkUrl(spaceId, craftId)} />
+            <ActionStrip tab={stripTab} linkUrl={activePage ? undefined : craftLinkUrl(spaceId, craftId, design)} />
           </EntityChromeContext.Provider>
         ) : gate ? null : (
           <div className="dsn-strip-lite" ref={setLiteSlot} data-testid="dsn-strip-lite" />
@@ -455,10 +472,11 @@ export function CraftScreen(props: CraftScreenProps) {
               pages={handle.pages}
               activePageId={activePage?.id ?? null}
               craftTitle={title}
-              product={handle.craft?.product !== undefined}
+              product={product !== undefined}
+              design={design}
               updated={handle.updated}
               onSelect={(page) => selectPage(page.id)}
-              onOverview={() => activateTab(craftId)}
+              onOverview={showOverview}
               onNew={onNewPage}
               onAddExisting={(id) => void handle.addExisting(id).then((ok) => ok && selectPage(id))}
               onRemovePage={(id) => void handle.remove(id)}
@@ -527,23 +545,56 @@ interface PageBodyProps {
   /** The pinned rail: a page's Find and Open are strip buttons too. */
   pinned?: boolean | undefined;
   viewerId?: string | undefined;
+  /** A product craft: which page has which role. */
+  product: CraftProductState | undefined;
+  mapView: ArchitectureViewId;
+  onMapView(view: ArchitectureViewId): void;
+  /** Open a page of this craft in its tab. */
+  onOpenPage(id: EntityId): void;
+  onOpenDesign: (() => void) | undefined;
   onAsk(text: string): void;
   onOpenEntity(id: EntityId): void;
   onNotice?: ((text: string) => void) | undefined;
   onToolNote(note: ToolNote | null): void;
 }
 
+/** One page. The solution, the architecture and the infrastructure of a product stand in a frame of their own (`DesignPage`). */
+function PageBody(props: PageBodyProps) {
+  const { page, product, seam, gate, onOpenPage, onMapView } = props;
+  const role = product?.pages.find((one) => one.entityId === page.id)?.role;
+  if (!product || !isDesignRole(role)) return <PageView {...props} />;
+  return (
+    <DesignPage
+      seam={seam}
+      role={role}
+      product={product}
+      page={page}
+      detail={gate?.data.detailOf(page.id)}
+      onOpenPage={onOpenPage}
+      onOpenMap={(id, view) => {
+        onMapView(view);
+        onOpenPage(id);
+      }}
+      onOpenDesign={props.onOpenDesign}
+    >
+      <PageView {...props} />
+    </DesignPage>
+  );
+}
+
 /**
  * One page's body, in its kind's full view. A page that is itself a craft is
  * that craft's overview, inline — no nested page rows.
  */
-function PageBody(props: PageBodyProps) {
+function PageView(props: PageBodyProps) {
   const { page, seam, gate, runtime } = props;
   if (page.kind === 'craft') return <CraftPage {...props} />;
   if (page.kind === 'graph') {
+    const infrastructure = props.product?.pages.find((one) => one.role === 'infrastructure')?.entityId as EntityId | undefined;
     return (
       <>
         <GraphPage
+          map={{ view: props.mapView, onView: props.onMapView, ...(infrastructure ? { onOpenInfrastructure: () => props.onOpenPage(infrastructure) } : {}) }}
           seam={seam}
           graphId={page.id}
           controlsSlot={props.controlsSlot}
@@ -552,13 +603,19 @@ function PageBody(props: PageBodyProps) {
           onAsk={props.onAsk}
           onOpenEntity={props.onOpenEntity}
           onToolNote={props.onToolNote}
+          version={page.version}
         />
         {gate ? <GraphChrome page={page} runtime={runtime} onOpenEntity={props.onOpenEntity} /> : null}
       </>
     );
   }
   if (!gate) return <PlainPage page={page} onOpen={() => props.onOpenEntity(page.id)} />;
-  return <WorkspacePage page={page} runtime={runtime} onOpenEntity={props.onOpenEntity} />;
+  return (
+    <>
+      <EntityPageAge data={gate.data} id={page.id} />
+      <WorkspacePage page={page} runtime={runtime} onOpenEntity={props.onOpenEntity} />
+    </>
+  );
 }
 
 /**
@@ -605,14 +662,17 @@ function WorkspacePage({
  * built), but the strip must be the graph's own, exactly as in Home: Run,
  * Edit, Links · Messages, Rename and Delete. Those are drawn by the entity
  * panel into the strip's slots, so its body is mounted HIDDEN: only its
- * portals show, and it loads the detail the strip's Links/Messages read.
+ * portals show, and it loads the detail the strip's Links/Messages read. The
+ * graph itself is not drawn there a second time.
  */
 function GraphChrome({ page, runtime, onOpenEntity }: { page: CraftPageRow; runtime: WorkspaceRuntime; onOpenEntity(id: EntityId): void }) {
   const tab = useEmbeddedTab(runtime, page.id, page.kind);
   if (!tab) return null;
   return (
     <div hidden className="dsn-graph-chrome" data-testid="dsn-graph-chrome">
-      <EntityTabBody tab={tab} adapter={getKindAdapter(page.kind)} onOpenEntity={(id) => onOpenEntity(id as EntityId)} onClose={noop} />
+      <GraphShownElsewhere.Provider value>
+        <EntityTabBody tab={tab} adapter={getKindAdapter(page.kind)} onOpenEntity={(id) => onOpenEntity(id as EntityId)} onClose={noop} />
+      </GraphShownElsewhere.Provider>
     </div>
   );
 }

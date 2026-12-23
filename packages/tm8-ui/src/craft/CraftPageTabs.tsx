@@ -30,6 +30,8 @@ export interface CraftPageTabsProps {
   craftTitle: string;
   /** A product craft: its Overview keeps a tab. */
   product?: boolean | undefined;
+  /** Its full design is on the screen, in the Overview's place: it has a tab while it is. */
+  design?: boolean | undefined;
   /** Pages changed while they were not on screen. */
   updated: ReadonlySet<string>;
   onSelect(page: CraftPageRow): void;
@@ -119,16 +121,18 @@ export function CraftPageTabs(props: CraftPageTabsProps) {
     };
   }, [menu]);
 
-  const overview = activePageId === null;
+  const design = props.design === true;
+  const overview = activePageId === null && !design;
   const order = pages.map((page) => page.id as string);
   const overflow = useStripScroll(listRef, activePageId, order.join());
   /* What the arrow keys walk: the pages, and a product's Overview before them. */
-  const stops: readonly (CraftPageRow | 'overview')[] = props.product ? ['overview', ...pages] : pages;
-  const onKeyDown = (event: KeyboardEvent, at: CraftPageRow | 'overview') => {
+  const stops: readonly (CraftPageRow | 'overview' | 'design')[] = props.product ? ['overview', ...(design ? ['design' as const] : []), ...pages] : pages;
+  const onKeyDown = (event: KeyboardEvent, at: CraftPageRow | 'overview' | 'design') => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     const next = stops[(stops.indexOf(at) + (event.key === 'ArrowRight' ? 1 : -1) + stops.length) % stops.length];
-    if (!next) return;
+    /* The full design is on the screen already, or it is no stop. */
+    if (!next || next === 'design') return;
     if (next === 'overview') props.onOverview();
     else onSelect(next);
     const tab = next === 'overview' ? '[data-testid="craft-tab-overview"]' : `[data-page="${next.id}"]`;
@@ -161,6 +165,14 @@ export function CraftPageTabs(props: CraftPageTabsProps) {
             >
               <KindIcon kind="craft" size={14} />
               <span className="cpt__title">Overview</span>
+            </button>
+          </div>
+        ) : null}
+        {design ? (
+          <div className="cpt__tab" data-active="" data-testid="craft-tab-design">
+            <button type="button" role="tab" aria-selected tabIndex={0} className="cpt__main" title="The solution, the architecture and the infrastructure on one page" onKeyDown={(event) => onKeyDown(event, 'design')}>
+              <KindIcon kind="craft" size={14} />
+              <span className="cpt__title">The full design</span>
             </button>
           </div>
         ) : null}

@@ -7,8 +7,9 @@
  *
  * The header's status pill IS the Pause / Resume control, and its `⋯` holds
  * Move, Hand over, Send a test message, Copy bridge id and Remove. An open
- * hand-over offer is a banner under the header (HandoverBanner). Every write goes
- * through `BridgesPort`; a refusal is drawn as a refusal where it happened.
+ * hand-over offer is a banner under the header (HandoverBanner), and so is each
+ * memory that the group proposed (ProposalBanners). Every write goes through
+ * `BridgesPort`; a refusal is drawn as a refusal where it happened.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { bridgeProviderLabel, BridgeProviderMark } from './bridge-marks';
@@ -20,6 +21,7 @@ import { STATUS_TONE, TARGET_GLYPH, bridgeFailureOf, statusLine } from './format
 import { useDismissable } from '../panels/useDismissable';
 import { HandoverBanner } from './HandoverBanner';
 import { HandoverDialog } from './HandoverDialog';
+import { ProposalBanners } from './ProposalBanners';
 import { RemoveBridgeDialog } from './RemoveBridgeDialog';
 import { pendingReason, unservedReason } from './reasons';
 import { SlackChannelLink, useSlackWorkspace } from './SlackLink';
@@ -125,6 +127,7 @@ export function BridgePageBlock({
         />
       ) : null}
       {handoverNote ? <p className="brg-hint" role="status">{handoverNote}</p> : null}
+      <ProposalBanners key={detail.id} bridgeId={detail.id} port={port} />
       <div className="brg-tabs" role="tablist" aria-label="Bridge">
         {BRIDGE_TABS.map((t) => (
           <button

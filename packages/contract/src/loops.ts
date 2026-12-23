@@ -111,6 +111,8 @@ export interface LoopRun {
   status: LoopRunStatus;
   skipReason: LoopRunSkipReason | null;
   error: string | null;
+  /** The loop's settings this run could not have and went without, in sentences for a person. Null: none. */
+  leftOut: string | null;
   taskId: EntityId | null;
   sessionId: EntityId | null;
   startedAt: string | null;
@@ -308,6 +310,7 @@ export const LoopRunSchema = z.object({
   firedAt: Instant, trigger: LoopRunTriggerSchema, requestedBy: Actor.nullable(),
   action: LoopActionSchema, attempt: z.number().int().positive(),
   status: LoopRunStatusSchema, skipReason: LoopRunSkipReasonSchema.nullable(), error: z.string().nullable(),
+  leftOut: z.string().nullable(),
   taskId: Id.nullable(), sessionId: Id.nullable(),
   startedAt: Instant.nullable(), endedAt: Instant.nullable(), durationMs: z.number().int().nonnegative().nullable(),
   exitCode: z.number().int().nullable(), outputTail: z.string().nullable(),

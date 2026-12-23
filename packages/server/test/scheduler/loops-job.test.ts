@@ -96,6 +96,7 @@ function harness(opts: {
   parked?: Array<{ entityId: string; spaceId: string; title: string }>;
   open?: OpenLoopRun[];
   live?: string[];
+  comingBack?: Awaited<ReturnType<LoopExecutorPort['comingBack']>>;
   claims?: LoopRunClaim[];
   fire?: LoopExecutorPort['fire'];
   stop?: LoopExecutorPort['stopSession'];
@@ -137,6 +138,7 @@ function harness(opts: {
     dueReadClaims: async () => WORKER,
     claimsForLoop: (loop, actAsIdentity) => ({ identityId: actAsIdentity, nodeAdmin: false, requestId: `loop-executor:${loop.entityId}` }),
     liveSessionIds: () => opts.live ?? [],
+    comingBack: async () => opts.comingBack ?? { waiting: [], begun: [] },
     fire: opts.fire
       ?? (async (loop, claims, firedAt, runId) => {
         rec.fired.push({ loopId: loop.entityId, firedAt: firedAt.toISOString(), runId, identity: claims.identityId });
@@ -182,8 +184,14 @@ describe('the due sweep', () => {
     expect(order.indexOf('loop_run_claim')).toBeLessThan(order.indexOf('loop_run_launched'));
     expect(rec.fired.map((f) => f.runId)).toEqual(['run-1', 'run-2']);
     const launched = rpcsNamed(rec, 'loop_run_launched');
-    expect(launched.map((r) => r.args)).toEqual([['run-1', 'task-1', 'session-1'], ['run-2', 'task-1', 'session-2']]);
+    expect(launched.map((r) => r.args)).toEqual([['run-1', 'task-1', 'session-1', null], ['run-2', 'task-1', 'session-2', null]]);
     expect(outcome).toMatchObject({ affected: 2, detail: { due: 2, fired: 2, skipped: 0, failed: 0 } });
+  });
+
+  it('writes on the run what it went without', async () => {
+    const { db, port, rec } = harness({ due: [dueLoop()], fire: async () => ({ taskId: 'task-1', sessionId: 'session-1', leftOut: 'It ran in an empty folder.' }) });
+    await createLoopsJob({ db, port }).run(ctx());
+    expect(rpcsNamed(rec, 'loop_run_launched').map((r) => r.args)).toEqual([['run-1', 'task-1', 'session-1', 'It ran in an empty folder.']]);
   });
 
   it('hands the claim the advanced instant FROM THE FIRING INSTANT (misfire: skip, never backfill) and the live set', async () => {
@@ -406,7 +414,7 @@ describe('actions', () => {
       fire: async () => ({ taskId: null, sessionId: 'tool-run-1' }),
     });
     await createLoopsJob({ db, port }).run(ctx());
-    expect(rpcsNamed(rec, 'loop_run_launched')[0]!.args).toEqual(['run-1', null, 'tool-run-1']);
+    expect(rpcsNamed(rec, 'loop_run_launched')[0]!.args).toEqual(['run-1', null, 'tool-run-1', null]);
   });
 });
 
@@ -465,6 +473,23 @@ describe('the max-runtime and settle sweep (§3.3)', () => {
     expect(rpcsNamed(rec, 'loop_run_settle').map((r) => r.args)).toEqual([['r-ghost', 'failed', SESSION_LOST]]);
     expect(rec.stopped).toHaveLength(0);
     expect(outcome).toMatchObject({ detail: { lost: 1 } });
+  });
+
+  it('a run whose session a restart ended goes on while that session may still come back (480), and is over when it does not', async () => {
+    const run = openRun({ sessionStatus: 'failed', firedAt: new Date(AT.getTime() - 60 * 60_000).toISOString(), maxRuntimeSeconds: 60 });
+    for (const [state, inTheWay] of [['waiting', ['s-other']], ['begun', ['s-other', 'session-open']]] as const) {
+      const { db, port, rec } = harness({ due: [dueLoop()], open: [run], live: ['s-other'],
+        comingBack: { waiting: [], begun: [], [state]: ['session-open'] } });
+      await createLoopsJob({ db, port }).run(ctx());
+      expect(rpcsNamed(rec, 'loop_run_settle'), state).toHaveLength(0);
+      expect(rec.stopped, state).toHaveLength(0);
+      // One whose return has begun is in the way of the next run, as a live one is. For one that only waits, no run is left out.
+      expect(rpcsNamed(rec, 'loop_run_claim')[0]!.args, state).toContainEqual(inTheWay);
+    }
+
+    const leftBehind = harness({ open: [run] });
+    await createLoopsJob(leftBehind).run(ctx());
+    expect(rpcsNamed(leftBehind.rec, 'loop_run_settle').map((r) => r.args)).toEqual([['run-open', 'failed', 'the session failed']]);
   });
 
   it('a session missing on one sweep and exited by the next settles from its facts, never as lost (review 1398 item 17)', async () => {
@@ -638,7 +663,7 @@ describe('bridge loops (Bridges L, D26)', () => {
       },
     });
     await createLoopsJob({ db, port }).run(ctx());
-    expect(rpcsNamed(rec, 'loop_run_launched').map(r => r.args)).toEqual([['run-1', null, null]]);
+    expect(rpcsNamed(rec, 'loop_run_launched').map(r => r.args)).toEqual([['run-1', null, null, null]]);
     expect(rpcsNamed(rec, 'loop_run_settle').map(r => r.args)).toEqual([['run-1', 'completed', null]]);
   });
 

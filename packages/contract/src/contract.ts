@@ -25,7 +25,8 @@ import type { LoopAction, LoopConcurrency } from './loops.js';
 import type { OperationName } from './catalog.js';
 import type { FormQuestionRow, FormSectionRow, FormSettings, FormStatus } from './forms.js';
 import type { RelevanceLevel } from './launch-suggest.js';
-import type { CoherenceFinding } from './orchestration.js';
+import type { ArchitectureFindingCode } from './architecture.js';
+import type { CoherenceCode, CoherenceFinding } from './orchestration.js';
 import type { EntityHeaderView, HeaderTextInput } from './selection-header.js';
 import type { EntityContextStory, StoryContent, StoryState } from './story.js';
 import type { CraftContent, CraftState, EntityContextCraftApproval, EntityContextCraftPage } from './craft.js';
@@ -58,7 +59,8 @@ export type CoreEntityKind =
   // self-contained blueprint; referenced entities stay outside, the flow
   // between them lives inside the row. Content-discriminated `graphType`
   // ('entity' = orchestratable blueprint, 'mermaid' = durable diagram source,
-  // more later). It never writes real public.edges while being crafted.
+  // 'architecture' = one map in four views, more later). It never writes real
+  // public.edges while being crafted.
   | 'graph'
   // Chat as an Entity (2026-09-03, migration 176). A conversation with a
   // teammate is the ANCHOR of its own transcript, a spawn parent, and an
@@ -956,6 +958,13 @@ export interface AttentionRequest {
    * says what is asked, and many ask to approve; only this says of what.
    */
   signal?: string | null;
+  /**
+   * Whether Resolve leaves it open for the VIEWER, because one place alone
+   * answers it: an approval in its craft (473), an offered bridge and a proposed
+   * memory on the bridge's page (475). Who may not decide a proposed memory puts
+   * their own request away. Absent on a node from before 475.
+   */
+  staysOpen?: boolean;
   /** The Resolve that settled it, so Undo can reopen exactly that set. */
   resolutionBatchId?: string | null;
 }
@@ -984,6 +993,12 @@ export interface AttentionRequestMutationResult {
    * share, which is what Undo sends back. Optional until S4.
    */
   resolutionBatchId?: string | null;
+  /**
+   * Of a Resolve that named its `requests`: the ids of those that are still
+   * open on the roll-up root. What one place alone answers is not among them
+   * (`AttentionRequest.staysOpen`).
+   */
+  leftOpen?: string[];
 }
 
 export interface PullState {
@@ -1147,9 +1162,10 @@ export type CoreEntityContent =
       nextRunAt: string | null; lastRunAt: string | null; lastError: string | null }
   /**
    * Craft P1: the whole graph in one row (R1). `graphType` discriminates
-   * (R3): 'entity' uses nodes/edges/layout; 'mermaid' uses `source`; future
-   * types choose their own members. All four carry on every read — an arm a
-   * type does not use is simply empty. `layout` is presentation only.
+   * (R3): 'entity' uses nodes/edges/layout; 'mermaid' uses `source`;
+   * 'architecture' uses nodes/edges (architecture.ts); future types choose
+   * their own members. All four carry on every read — an arm a type does not
+   * use is simply empty. `layout` is presentation only.
    */
   /**
    * A chat has NO content beyond its summary (R5). The working directory and
@@ -1161,11 +1177,12 @@ export type CoreEntityContent =
   | { kind: 'graph'; graphType: string; nodes: GraphNode[]; edges: GraphEdgeSpec[];
       layout: Record<string, { x: number; y: number }>; source: string | null;
       /**
-       * Coherence findings (`checkGraphCoherence`), DERIVED ON READ for an
-       * 'entity' graph — never stored, never snapshotted, never hashed. Absent
-       * on other graph types. The craft agent reads it after each patch.
+       * What is wrong with the row, DERIVED ON READ — never stored, never
+       * snapshotted, never hashed: `checkGraphCoherence` for an 'entity' graph,
+       * `architectureFindings` for an 'architecture' one, absent on other types.
+       * The craft agent reads it after each patch.
        */
-      findings?: CoherenceFinding[] }
+      findings?: CoherenceFinding<CoherenceCode | ArchitectureFindingCode>[] }
   /**
    * The whole Excalidraw scene in one row (194 D2).
    *
@@ -4053,10 +4070,22 @@ export interface UpdateAttentionRequestInput extends CommandContext {
   resolutionNote?: string;
 }
 
+/** A request as a person read it: these words and no others. */
+export interface AttentionRequestRead {
+  id: string;
+  version: number;
+}
+
 /** POST /v2/entities/:entityId/attention-requests/resolve. */
 export interface ResolveEntityAttentionInput extends CommandContext {
   clientMutationId: string;
   resolutionNote?: string;
+  /**
+   * The requests this answers, as the person read them (475). One that changed
+   * since stays open, and so does every other one; `leftOpen` on the result says
+   * which. Without it: every open request on the roll-up root.
+   */
+  requests?: AttentionRequestRead[];
   /**
    * Attention v2: a CLIENT-generated uuid naming this Resolve, so the UI can
    * settle rows in place and offer Undo before the server replies. The server

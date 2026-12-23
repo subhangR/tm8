@@ -23,7 +23,7 @@ export const SETTINGS_ROUTE_SECTIONS = [
   'node-credentials', 'filesystem-access',
 ] as const;
 export type SettingsRouteSection = (typeof SETTINGS_ROUTE_SECTIONS)[number];
-export const NODE_ADMIN_ROUTE_SECTIONS = ['credentials', 'filesystem', 'accounts', 'configuration'] as const;
+export const NODE_ADMIN_ROUTE_SECTIONS = ['credentials', 'filesystem', 'accounts', 'restarts', 'configuration'] as const;
 export type NodeAdminRouteSection = (typeof NODE_ADMIN_ROUTE_SECTIONS)[number];
 
 /**
@@ -32,6 +32,10 @@ export type NodeAdminRouteSection = (typeof NODE_ADMIN_ROUTE_SECTIONS)[number];
  */
 export const OBSERVE_PAGES = ['overview', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'] as const;
 export type ObservePage = (typeof OBSERVE_PAGES)[number];
+
+/** The agents board (`/agents`) and the list of pull requests beside it (`/agents/pull-requests`). */
+export const AGENTS_PAGES = ['board', 'pull-requests'] as const;
+export type AgentsPage = (typeof AGENTS_PAGES)[number];
 
 /**
  * The three outer panel tabs, fixed order — the vocabulary of `t=`.
@@ -273,9 +277,21 @@ export type NavView =
    * cost a menu revision and a migration to say what the client can say.
    */
   | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId }
+  /*
+   * THE AGENTS BOARD and the pull requests by what they need (2026-12-23).
+   * Route-only like Observe's pages. They are screens of Work, whose own route
+   * is the tabs view, and their door is a button on the rail.
+   */
+  | { view: 'agents'; page: AgentsPage }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }
+  /*
+   * NEEDS YOU (2026-12-23): everything that waits for a person. Route-only like
+   * Observe's pages: a screen of Work whose doors are the bell and the palette.
+   * `rootId` is the open item, by the entity its requests count on.
+   */
+  | { view: 'needsYou'; rootId?: EntityId }
   /* The task Board (2026-08-16): a whole-centre kanban screen, flat segment,
      no parameters of its own — same posture as the four above. */
   | { view: 'board' }
@@ -286,8 +302,9 @@ export type NavView =
    * a page of a craft that is itself a page (at most two page rows, so no deeper
    * segment). Each key is present only when the one before it is: the codec
    * drops a page without a craft, and a nested page without a page.
+   * `/craft/{craft}/design` is a product's full design on one page.
    */
-  | { view: 'craft'; craftId?: EntityId; pageId?: EntityId }
+  | { view: 'craft'; craftId?: EntityId; pageId?: EntityId; design?: true }
   /*
    * The Help shelf (2026-08-19): whole-centre contents + reader. Addressable
    * even though Help is not in the default tab spine — its door is a bar

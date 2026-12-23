@@ -131,6 +131,9 @@ export const BACKGROUND_JOB_CLAIMS = [
   // 467: the recorder of the Observe dashboard. It opens the telemetry doors,
   // which write numbers about the server, and nothing else.
   'telemetry',
+  // 480: the job that brings back the sessions a restart ended. It opens the
+  // doors of that list; each session is resumed as the person it worked for.
+  'execution.come-back',
 ] as const;
 export type BackgroundJobClaim = (typeof BACKGROUND_JOB_CLAIMS)[number];
 

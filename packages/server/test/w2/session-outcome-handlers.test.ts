@@ -12,10 +12,15 @@
  *
  * The SQL rules themselves are proven in test/db/session-outcome-301.pg.test.ts.
  */
+import { tmpdir } from 'node:os';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getOperation, type OperationName } from '@tm8/contract';
-import { registerExecutionHandlers, SELF_CLOSE_DELAY_MS } from '../../src/facade/execution-handlers.js';
+import { SpawnService } from '@tm8/execution';
+import {
+  createBridgeWorkerPort, createLoopExecutorPort, DbGraphPort, registerExecutionHandlers, SELF_CLOSE_DELAY_MS,
+} from '../../src/facade/execution-handlers.js';
 import { HandlerRegistry } from '../../src/facade/registry.js';
 import type { LoopbackOwner } from '../../src/identity/loopback.js';
 import type { Db, DbClaims, Querier } from '../../src/db/types.js';
@@ -175,6 +180,27 @@ describe('execution.terminate — the work is the caller’s choice while it is 
     expect(transitionOf(h)).toBeUndefined();
   });
 
+  it('an open session whose process has ended, by itself or with the server, only gets the word about its work', async () => {
+    // Writing an ending over the one it has was refused (`failed -> exited`), so the person read an error for a stop that was made.
+    for (const status of ['failed', 'exited']) {
+      const stopped = harness({ outcome: 'open', status }, false);
+      await call(stopped, 'execution.terminate', { outcome: 'stop' });
+      expect(fns(stopped), status).toEqual(['stop_work_session']);
+      const done = harness({ outcome: 'open', status }, false);
+      await call(done, 'execution.terminate', { outcome: 'complete', receiptMessageId: '33333333-3333-4333-8333-333333333333' });
+      expect(fns(done), status).toEqual(['complete_work_session']);
+    }
+  });
+
+  it('one that was stopped or completed before, and has ended, is left as it is', async () => {
+    for (const outcome of ['stopped', 'completed']) {
+      const h = harness({ outcome, status: 'failed' }, false);
+      // The answer is the session as it stands, and this database has none to show.
+      await expect(call(h, 'execution.terminate', {})).rejects.toThrow(`no such entity: ${SESSION}`);
+      expect(fns(h), outcome).toEqual([]);
+    }
+  });
+
   it('S2: on a completed session it only closes the process (exited_clean), no outcome write', async () => {
     const h = harness({ outcome: 'completed', status: 'running' });
     await call(h, 'execution.terminate', {});
@@ -196,6 +222,37 @@ describe('execution.terminate — the work is the caller’s choice while it is 
     expect(transitionOf(gone)).toEqual(expect.arrayContaining(['failed', 'lost']));
     const here = harness({ outcome: 'open', status: 'running' }, true);
     await expect(call(here, 'execution.terminate', { markLost: true })).rejects.toBeTruthy();
+  });
+});
+
+describe('a loop and a chat group stop a session as a person does', () => {
+  const claims: DbClaims = { identityId: 'mia', nodeAdmin: false, requestId: 'stop' };
+  const spawner = (h: ReturnType<typeof harness>) => new SpawnService({
+    graph: new DbGraphPort(h.db), pty: h.pty as never, baseUrl: 'http://127.0.0.1:1', dataDir: tmpdir(), nodeId: 'here', env: {} });
+  const ways: [string, (h: ReturnType<typeof harness>) => Promise<void>][] = [
+    ['a loop', (h) => createLoopExecutorPort({ db: h.db, pty: h.pty as never, spawnService: spawner(h), resolveOwner: async () => OWNER })
+      .stopSession(claims, SESSION, { reason: 'replaced', endedReason: 'It gave way.', clientMutationId: null })],
+    ['a chat group', (h) => createBridgeWorkerPort({ db: h.db, spawnService: spawner(h) })
+      .stopWorker(claims, SESSION, { reason: 'It gave way.', clientMutationId: 'stop' })],
+  ];
+
+  it.each(ways)('%s: its work first, then its process, with the reason', async (_name, stop) => {
+    const h = harness({ outcome: 'open', status: 'running' });
+    await stop(h);
+    expect(fns(h)[0]).toBe('stop_work_session');
+    expect(h.db.rpcs[0]!.args.slice(0, 2)).toEqual([SESSION, 'It gave way.']);
+    expect(h.pty.kills).toBe(1);
+    expect(transitionOf(h)).toEqual(expect.arrayContaining(['stopped_by_operator', 'It gave way.']));
+  });
+
+  it.each(ways)('%s: one that only waits to come back gets the word about its work, and no second ending', async (_name, stop) => {
+    // `failed -> exited` was refused, so a loop that replaces its last run left out the new one.
+    const waiting = harness({ outcome: 'open', status: 'failed' }, false);
+    await stop(waiting);
+    expect(fns(waiting)).toEqual(['stop_work_session']);
+    const again = harness({ outcome: 'stopped', status: 'failed' }, false);
+    await stop(again);
+    expect(fns(again)).toEqual([]);
   });
 });
 

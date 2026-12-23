@@ -56,6 +56,11 @@ export interface MergePullRequestFlowProps {
   /** The person looked at the commit the branch is at now. */
   onLook?: () => void;
   /**
+   * What the page of the pull request says against a merge that nothing stops: GitHub holds it back, or tm8 has no answer of
+   * today. It is said here too, and the button stays on, because the merge asks GitHub again.
+   */
+  doubt?: string | null;
+  /**
    * The GitHub login the merge will be attributed to. `null`/absent ⇒ this
    * node has not told us one, and the line says "your GitHub account" instead
    * of naming a login it does not have.
@@ -75,6 +80,7 @@ export function MergePullRequestFlow({
   pr,
   seen,
   onLook,
+  doubt,
   githubLogin,
   onMerge,
   onDismiss,
@@ -148,6 +154,8 @@ export function MergePullRequestFlow({
               </span>
               {` — ${mergeRefusalText(refusal)}`}
             </p>
+          ) : doubt && block === null && !moved ? (
+            <p className="pm__confirm-text" data-testid="pr-merge-doubt">{`${doubt} The merge asks GitHub again.`}</p>
           ) : null}
 
           {unknown ? (

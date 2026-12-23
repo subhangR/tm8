@@ -33,6 +33,7 @@ import type { Logger, PtyActivity, PtyExitInfo, PtyKillOutcome, PtySessionStatus
 import {
   BudgetExceededError,
   BYTE_BUDGETS,
+  cameBackInjection,
   composePrompt,
   dispatchRequestInjection,
   primaryContextBudgetV2,
@@ -91,6 +92,8 @@ import {
   withAgentResume,
   type ResolvedLaunchConfig,
 } from './manifest.js';
+import { assertAsItWas, assertItsSandbox, heldToItsLogin } from './as-it-was.js';
+import { assertSettingsCanBeMet, unmetSetting, type UnmetSetting } from './launch-settings.js';
 import { detectCheckoutBranch } from './checkout-branch.js';
 import { SpawnPhaseTimer, type SpawnTimings } from './spawn-timings.js';
 import {
@@ -112,7 +115,7 @@ import {
   type WorkSessionUsage,
   type WorkSessionUsageSource,
 } from '../transcript/session-usage.js';
-import { probeCodexSandbox } from './sandbox-probe.js';
+import { probeCodexSandbox, type SandboxAvailability } from './sandbox-probe.js';
 import {
   type AgentCredentialHome,
   type AgentCredentialHomePort,
@@ -268,7 +271,7 @@ export interface SpawnServiceOptions {
    * the model will read (§4.2) — derived from the definition it resolved, never
    * from the request.
    */
-  mcpBindings?: { bind(auth: GraphAuth, input: { sessionId: string; spaceId: string; teamMemberId: string; targetIds?: string[]; mcpSelections?: Array<{serverId: string; credentialId?: string}>; agentToken: string; resume?: boolean }): Promise<Array<{serverId: string; credentialId?: string; serverKey?: string}>> };
+  mcpBindings?: { bind(auth: GraphAuth, input: { sessionId: string; spaceId: string; teamMemberId: string; targetIds?: string[]; mcpSelections?: Array<{serverId: string; credentialId?: string}>; agentToken: string; resume?: boolean; comeBack?: boolean }): Promise<Array<{serverId: string; credentialId?: string; serverKey?: string}>> };
   graph: GraphPort;
   pty: PtyHostService;
   /** Where the agent reports back — becomes TM8_BASE_URL. */
@@ -420,6 +423,8 @@ export interface AdmitOptions {
    * of the launch ran beside it. Absent, the boot starts at once.
    */
   bootAfter?: Promise<unknown>;
+  /** Called as its agent begins. From here on it may do work, so a start that fails now is not made once more. */
+  agentBegins?: () => void;
 }
 
 /**
@@ -832,6 +837,9 @@ export class SpawnService {
 
   /** Drain-on-live listeners (Forms W2, 214). See `onSessionLive`. */
   private readonly sessionLiveListeners = new Set<SessionLiveListener>();
+
+  /** From the first moment of a shutdown (`recordShutdown`) nobody is brought back by itself: it would only be cut off again. */
+  private goingDown = false;
 
   private readonly mcpBindings: SpawnServiceOptions['mcpBindings'];
   private readonly generalBrowserProvider: GeneralBrowserLaunchProvider | undefined;
@@ -1404,17 +1412,7 @@ export class SpawnService {
    * per node boot, not one per spawn.
    */
   private async resolveSandboxPosture(launch: ResolvedLaunchConfig): Promise<SandboxDecision> {
-    // Only codex has an OS-level sandbox tm8 drives through flags. Claude Code's
-    // permission modes are enforced inside the agent, so there is nothing here
-    // to probe and nothing that can silently fail this way.
-    if (launch.agentTool !== 'codex' || directApiSessionProvider(launch, this.env)) return CONFINED;
-    if (launch.permissionMode === 'bypassPermissions') return CONFINED;
-
-    const availability = await probeCodexSandbox({
-      binary: this.env.TM8_AGENT_CMD?.trim() || 'codex',
-      env: this.env,
-      logger: this.logger,
-    });
+    const availability = await this.sandboxFor(launch);
     if (availability.usable) return CONFINED;
 
     const strict = this.env.TM8_REQUIRE_CODEX_SANDBOX?.trim() === '1';
@@ -1451,6 +1449,20 @@ export class SpawnService {
       },
     );
     return { unavailable: true, degradedReason: availability.detail };
+  }
+
+  /** What this node says about the sandbox a launch asks for; usable where it asks for none. */
+  private async sandboxFor(launch: ResolvedLaunchConfig): Promise<SandboxAvailability> {
+    // Only codex has an OS-level sandbox tm8 drives through flags. Claude Code's
+    // permission modes are enforced inside the agent, so there is nothing here
+    // to probe and nothing that can silently fail this way.
+    if (launch.agentTool !== 'codex' || directApiSessionProvider(launch, this.env)) return { usable: true };
+    if (launch.permissionMode === 'bypassPermissions') return { usable: true };
+    return probeCodexSandbox({
+      binary: this.env.TM8_AGENT_CMD?.trim() || 'codex',
+      env: this.env,
+      logger: this.logger,
+    });
   }
 
   /**
@@ -1824,8 +1836,8 @@ export class SpawnService {
    * an argument that handler never passes. Only the in-process loop executor
    * fills it.
    */
-  async spawn(auth: GraphAuth, request: SpawnRequest, server?: SpawnServerFacts): Promise<SpawnResult> {
-    const { boot } = await this.admit(auth, request, server);
+  async spawn(auth: GraphAuth, request: SpawnRequest, server?: SpawnServerFacts, options?: AdmitOptions): Promise<SpawnResult> {
+    const { boot } = await this.admit(auth, request, server, options);
     const outcome = await boot;
     if (!outcome.ok) throw outcome.error;
     return outcome.result;
@@ -1876,7 +1888,32 @@ export class SpawnService {
         boot: Promise.resolve({ ok: true, result: { ...this.replayedResult(request, admitted), timings } }),
       };
     }
-    return { admission, boot: this.boot(auth, request, admitted, timer, options.bootAfter) };
+    return { admission, boot: this.boot(auth, request, admitted, timer, options) };
+  }
+
+  /**
+   * The first setting of this start that it could not have, and why, or null. It asks what an admission and the first
+   * steps of a boot ask, in their words, and starts nothing. For a loop: whoever saves it is told, and when it runs
+   * nobody is there to choose again.
+   */
+  unmetSetting(auth: GraphAuth, request: SpawnRequest): Promise<UnmetSetting | null> {
+    const { spaceId, teamMemberId } = request;
+    return unmetSetting(request, {
+      context: () => this.graph.loadSpawnContext(auth, { spaceId, teamMemberId, projectId: request.projectId ?? null, taskIds: [], parentSessionId: null }),
+      profile: () => this.graph.resolveInteractionProfile(auth, { spaceId, teamMemberId, interactionProfileId: request.interactionProfileId ?? null }),
+      base: async (workingDir, baseRef) => {
+        if (!this.worktrees) throw new SpawnError('this node cannot provision worktrees — no worktree area is configured', 'invalid_input');
+        return this.worktrees.resolveRepositoryBase(workingDir, baseRef ?? undefined);
+      },
+      launch: (context) => resolveLaunchConfig(request, context, this.env),
+      login: (launch) => resolveSessionCredentials({ auth, spaceId, launch }, {
+        ...(this.spaceCredentials ? { spaceCredentials: this.spaceCredentials } : {}),
+        resolveMemberHome: (source) => this.resolveCredentialHome(auth, launch.agentTool, launch.model, source),
+        resolveMemberGitHub: () => this.resolveGitHubCredential(auth),
+        // There is no session whose home the key could be written to.
+        materializeApiKeyHome: async ({ provider }) => ({ provider, homeDir: '', configDir: '' }),
+      }),
+    });
   }
 
   /**
@@ -1962,6 +1999,7 @@ export class SpawnService {
       ? request.inheritPosture
       : childLaunchPosture(parentPosture);
     const launch = timer.timeSync('resolveLaunchConfig', () => resolveLaunchConfig(request, context, this.env, inherited));
+    assertSettingsCanBeMet(request, launch);
     // Fail before creating a work_session row when a coordinated mode has no
     // concrete parent to receive its result. composeManifest repeats this
     // guard so direct callers cannot manufacture an unroutable prompt.
@@ -2202,7 +2240,7 @@ export class SpawnService {
     request: SpawnRequest,
     admitted: AdmittedLaunch,
     timer: SpawnPhaseTimer,
-    bootAfter: Promise<unknown> | undefined,
+    { bootAfter, agentBegins }: AdmitOptions,
   ): Promise<SpawnBootOutcome> {
     const { sessionId, context, launch, worktree, cwd, workdir } = admitted;
     let bootExit: PtyExitInfo | undefined;
@@ -2510,6 +2548,7 @@ export class SpawnService {
         ...(request.cols ? { cols: request.cols } : {}),
         ...(request.rows ? { rows: request.rows } : {}),
       }));
+      agentBegins?.();
       this.wakeTerminalWaiters(sessionId);
 
       // Arm the watcher before the first post-spawn await. A very short-lived
@@ -3029,8 +3068,10 @@ export class SpawnService {
     // another node owns is NOT ours to call lost: its PTY may be live there.
     // `spawning` is excluded too — that is a launch between its row and its
     // first PTY, and calling it lost would race the very spawn in flight.
+    // Nor is it ours when nobody asked (`comeBack`): then somebody was first.
     if (
-      (info.status === 'running' || info.status === 'idle')
+      !request.comeBack
+      && (info.status === 'running' || info.status === 'idle')
       && (info.nodeId == null || this.nodeId == null || info.nodeId === this.nodeId)
     ) {
       await this.markLost(auth, sessionId);
@@ -3064,7 +3105,7 @@ export class SpawnService {
     // Read BEFORE the context: the launch's selection lives there too, and
     // whether it rendered `<context_index>` (so the loader reads its headers).
     const recorded = await this.recordedPosture(auth, sessionId);
-    const recordedPosture = recorded.posture;
+    const recordedPosture = request.comeBack ? heldToItsLogin(recorded.posture) : recorded.posture;
     // The launch's exact sets, replayed (design 01a0d348 §5.1). Without this a
     // resumed session came back on the edge defaults while its rewritten
     // manifest claimed it had never selected anything.
@@ -3097,6 +3138,8 @@ export class SpawnService {
       mode: info.mode,
       model: info.model,
       agentTool: info.agentTool,
+      // On no row, like the posture: without it a session started at `max` came back at the tool's default.
+      reasoningEffort: recordedPosture?.reasoningEffort ?? null,
       title: info.title || null,
       clientMutationId: request.clientMutationId ?? null,
       ...(launchSelection.selection ? { selection: launchSelection.selection } : {}),
@@ -3182,6 +3225,10 @@ export class SpawnService {
     const cwd =
       worktreeCwd ??
       (context.project ? context.project.workingDir : join(this.dataDir, 'scratch', sessionId));
+    if (request.comeBack && recordedPosture) {
+      assertAsItWas(info, recordedPosture, launch, cwd);
+      assertItsSandbox(recordedPosture, await this.sandboxFor(launch));
+    }
 
     // Resolve the native id BEFORE any state change (fail-closed, maestro's
     // codex_resume_id_unavailable pattern). Claude ids are pre-minted at spawn,
@@ -3270,12 +3317,16 @@ export class SpawnService {
       }
     }
 
+    if (request.comeBack && this.goingDown) {
+      throw new SpawnError('tm8 is going down, so nobody is brought back.', 'conflict', { reason: 'going_down' });
+    }
     const { commandResult, replayed } = await this.graph.resumeWorkSession(auth, {
       sessionId,
       clientMutationId: request.clientMutationId ?? null,
       // THIS node is about to own the PTY, so it must own the row — a session
       // first spawned elsewhere migrates here on resume.
       nodeId: this.nodeId,
+      ...(request.comeBack ? { comeBack: { endedAt: request.comeBack.endedAt, by: request.comeBack.by } } : {}),
     });
     // A successful resurrection supersedes any process-local cleanup retry left
     // from the prior run. Without this, a late retry could fail the new run.
@@ -3405,6 +3456,7 @@ export class SpawnService {
       if (this.mcpBindings) launch.mcpSelections = await this.mcpBindings.bind(auth, {
         sessionId, spaceId: info.spaceId, teamMemberId: info.teamMemberId,
         targetIds: context.tasks.map(task => task.id), agentToken, resume: true,
+        ...(request.comeBack ? { comeBack: true } : {}),
       });
 
       // Same pair on resume, with the credential this resume just minted: a
@@ -3483,6 +3535,9 @@ export class SpawnService {
         launch,
         nativeSessionId,
         this.env,
+        request.comeBack
+          ? cameBackInjection({ sessionId, goOn: request.comeBack.goOn, gitHubLoginGone: credentials.launch.effectiveCredentialSources?.github === 'member' && !gitHubCredential })
+          : '',
       );
 
       // Resolved on resume too, not just spawn: a member who connects their
@@ -4758,6 +4813,7 @@ export class SpawnService {
    * @returns how many sessions were annotated.
    */
   async recordShutdown(auth: GraphAuth, signal: string): Promise<number> {
+    this.goingDown = true;
     const live = this.pty.liveSessionIds();
     if (live.length === 0) return 0;
 

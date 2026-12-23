@@ -79,9 +79,11 @@ import {
   getKind,
   homeRailGroups,
   isDrawerChatKind,
+  VIEW_ART,
   type KindArt,
   type KindConfig,
 } from '../domain';
+import { AGENTS_TITLE } from '../agents-board';
 import { getRailStore, workspacePinnedKinds } from '../tab-workspace/runtime/railStore';
 import { VectorIcon } from '../kit';
 import { VIEW_PRESENTATION, type MenuTarget } from '../shell';
@@ -272,12 +274,12 @@ export interface MobileDrawerProps {
   readonly onOpenChat: (id: EntityId) => void;
 
   /**
-   * How many attention requests are waiting — the SAME number the attention
-   * button and sheet title use (mine when any are mine, else all). The
-   * "Needs you" row draws only when this is above zero; absent ⇒ no row.
+   * How many things wait for this person — the SAME number the page it leads to
+   * says. The "Needs you" row draws only when this is above zero; absent ⇒ no
+   * row.
    */
   readonly needsYouCount?: number | undefined;
-  /** Opens the `AttentionSheet`. The chat screen has no header to carry it. */
+  /** Opens the page Needs you. The chat screen has no header to carry the bell. */
   readonly onOpenAttention?: (() => void) | undefined;
 
   /** Opens the conversation list — the Chats section's See all. */
@@ -289,6 +291,8 @@ export interface MobileDrawerProps {
   readonly onOpenObserve?: (() => void) | undefined;
   /** A page of Observe is on screen, which no `activeTarget` says. */
   readonly observing?: boolean | undefined;
+  /** The agents board, route-only like Observe. Absent: no server to read it from. */
+  readonly agentsBoard?: { open(): void; current: boolean } | undefined;
   readonly onNewThread: () => void;
 
   /**
@@ -485,7 +489,6 @@ export function MobileDrawer(props: MobileDrawerProps) {
               type="button"
               className="mdrawer__row mdrawer__needs"
               data-testid="mobile-drawer-needs-you"
-              aria-haspopup="dialog"
               aria-label={`Needs you: ${props.needsYouCount} waiting`}
               onClick={() => {
                 props.onOpenAttention?.();
@@ -498,6 +501,18 @@ export function MobileDrawer(props: MobileDrawerProps) {
                 {props.needsYouCount}
               </span>
             </button>
+          ) : null}
+
+          {/* ── AGENTS ────────────────────────────────────────────────────
+              Who works on what, and who has to act. Beside Needs you, because
+              it answers the next question and every session is behind it. */}
+          {props.agentsBoard ? (
+            <ul className="mdrawer__rows">
+              <DestinationRow
+                art={VIEW_ART.board} label={AGENTS_TITLE.board} current={props.agentsBoard.current}
+                onPress={() => { props.agentsBoard?.open(); onDismiss(); }}
+              />
+            </ul>
           ) : null}
 
           {/* ── THE TREES ─────────────────────────────────────────────────

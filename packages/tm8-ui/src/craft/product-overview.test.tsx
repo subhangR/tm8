@@ -75,7 +75,7 @@ describe('the path', () => {
     /* The chat takes a graph page for a plan of tasks. The architecture is not one, so it is told. */
     const { view: later, props: next } = mount({ ...ASKED, solution: 2 }, [answer(1, ASKED)]);
     press(step(later, 2), 'Ask the chat for it');
-    expect(next.onAsk).toHaveBeenCalledWith(expect.stringMatching(/^Write this craft’s Architecture page\. .* It is a Mermaid graph\. $/));
+    expect(next.onAsk).toHaveBeenCalledWith(expect.stringMatching(/^Write this craft’s Architecture page\. .* It is a graph of the type architecture, not a plan of tasks: .*\. $/));
     cleanup();
     /* While a person is asked, nothing is next. */
     expect(mount(ASKED).view.queryByRole('button', { name: 'Ask the chat for it' })).toBeNull();
@@ -95,12 +95,30 @@ describe('the path', () => {
     expect(props.onGiveRole).toHaveBeenCalledWith('sketch', 'prototype');
   });
 
+  it('on a phone leaves the choice of a page to a computer, and still puts the next one in the chat', () => {
+    const { view } = mount({ ...EMPTY, brief: 3 }, [], { onGiveRole: undefined, candidates: undefined });
+    expect(within(step(view, 2)).getByRole('button', { name: 'Ask the chat for it' })).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Choose a page' })).toBeNull();
+  });
+
   it('lists the pages without a role apart', () => {
     const { view, props } = mount(ASKED, [], { pages: [row('brief-page', 'doc', 'Brief'), row('notes', 'doc', 'Interview notes')] });
     const others = view.getByRole('region', { name: 'Other pages' });
     expect(within(others).queryByText('Brief')).toBeNull();
     press(others, 'Interview notes');
     expect(props.onOpenPage).toHaveBeenCalledWith('notes');
+  });
+
+  it('leads to the full design on one page, once some of it is written', () => {
+    const onOpenDesign = vi.fn();
+    const read = { name: 'Read the full design on one page' };
+    expect(mount(ASKED, [], { onOpenDesign }).view.queryByRole('button', read)).toBeNull();
+    cleanup();
+    const { view } = mount({ ...ASKED, solution: 2 }, [answer(1, ASKED)], { onOpenDesign });
+    press(step(view, 4), read.name);
+    expect(onOpenDesign).toHaveBeenCalled();
+    cleanup();
+    expect(mount({ ...ASKED, solution: 2 }).view.queryByRole('button', read)).toBeNull();
   });
 });
 

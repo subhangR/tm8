@@ -65,14 +65,22 @@ export async function claimLoopRun(db: Db, claims: DbClaims, request: LoopRunCla
   ]);
 }
 
+/** What a firing started: the derived task (null for a tool firing) and the session (null for a post, which starts none). */
+export interface LoopLaunch {
+  readonly taskId: string | null;
+  readonly sessionId: string | null;
+  /** The settings it went without, and why, in sentences for a person (loops/settings.ts). */
+  readonly leftOut?: string | null;
+}
+
 /** After the port fired: the run gets its task and session; the loop's retry counter and last_error clear. */
 export async function recordLoopLaunch(
   db: Db,
   claims: DbClaims,
   runId: string,
-  launched: { taskId: string | null; sessionId: string | null },
+  launched: LoopLaunch,
 ): Promise<void> {
-  await db.rpc(claims, 'loop_run_launched', [runId, launched.taskId, launched.sessionId]);
+  await db.rpc(claims, 'loop_run_launched', [runId, launched.taskId, launched.sessionId, launched.leftOut ?? null]);
 }
 
 /**

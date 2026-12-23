@@ -72,7 +72,7 @@
  * row, the drawer and the attention sheet all call it.
  */
 import type { EntityId } from '@tm8/contract';
-import { slugOfKind } from '../domain';
+import { CRAFT_KIND, slugOfKind } from '../domain';
 import type { MenuTarget } from '../shell';
 
 /** The second argument of the gate's `navigateTo`. */
@@ -84,11 +84,18 @@ export interface NavigateOptions {
 export type PhoneNavigate = (target: MenuTarget, opts?: NavigateOptions) => void;
 
 /**
+ * A craft has a phone screen of its own, so its list opens it there, and it is
+ * made on a computer. The page every kind has is the one behind that screen.
+ */
+export const opensInCraft = (kind: string): boolean => kind === CRAFT_KIND;
+
+/**
  * Push `id`'s page onto the phone: its kind's screen with it open, or the
- * generic entity page for a kind with no list.
+ * generic entity page for a kind with no list. A craft opens in Craft.
  */
 export function openEntityOnPhone(navigateTo: PhoneNavigate, id: EntityId, kind: string): boolean {
-  if (slugOfKind(kind)) navigateTo({ type: 'kind', ref: kind }, { open: id });
+  if (opensInCraft(kind)) navigateTo({ type: 'view', ref: 'craft' }, { open: id });
+  else if (slugOfKind(kind)) navigateTo({ type: 'kind', ref: kind }, { open: id });
   else navigateTo({ type: 'entity', ref: id, kind }, { open: id });
   return true;
 }

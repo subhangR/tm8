@@ -4,10 +4,10 @@
  */
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES, CraftStateSchema, applyGraphLinks, craftApprovals } from '@tm8/contract';
+import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES, CraftStateSchema, applyGraphLinks, craftApprovals, graphNodeKey, readArchitecture } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { CraftSpace, ROLES, cmid, refusal, type Caller } from './craft-space.js';
+import { CraftSpace, ROLES, cmid, refusal, type Caller, type Row } from './craft-space.js';
 import { REPO_ROOT, createW1ScratchDatabase, migrationFiles, psqlPath, type W1ScratchDatabase } from './w1-pg.js';
 
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
@@ -295,6 +295,70 @@ describe('472: a yes is about what the person read, not about a version number',
     await space.approve(craft, 3);
     await space.redraw(plan, { nodes: [...twins].reverse() });
     expect(await said(craft, 3)).toEqual(['changed', ['plan']]);
+  });
+
+  it('covers every word an architecture map shows, and stands when nothing it shows has changed', async () => {
+    const { craft, pages } = await space.readyProduct('Mapped');
+    const map = {
+      nodes: [
+        { id: 'z-machine', spec: { kind: 'place', title: 'The machine', hint: 'One rented server' } }, { id: 'z-data', spec: { kind: 'place', title: 'Database', in: 'z-machine' } },
+        { id: 'p-door', spec: { kind: 'part', title: 'nginx', hint: 'The public address', in: 'z-machine', is: 'door', network: { listens: 'Port 443', open: 'internet' }, security: { letsIn: 'Everyone', holds: 'Nothing' } } },
+        { id: 'p-orders', spec: { kind: 'part', title: 'Orders', in: 'z-data', is: 'store', infrastructure: { runs: 'The database', ships: 'A new table', back: 'Leave it unused', change: 'new' }, cost: 'Not known to the map' } },
+        { id: 'r-1', spec: { kind: 'threat', title: 'Someone reads all orders', answer: 'The owner is checked on every read', connections: [1] } },
+      ] as Row[],
+      edges: [{ n: 1, src: 'p-door', dst: 'p-orders', note: 'An order', network: { how: 'SQL', port: 5432 }, security: { who: 'Its own login', guard: 'login' }, when: 'Not known to the map' }] as Row[],
+    };
+    const graph = await space.graph('Architecture', map.nodes, map.edges);
+    await space.role(craft, pages.architecture!, null);
+    await space.role(craft, graph, 'architecture');
+    for (const n of [1, 2]) await space.approve(craft, n);
+    const print = async () => (await database.query<{ print: string }>('select internal.craft_page_print($1) print', [graph]))[0]!.print;
+    const [approved, shown] = [await print(), JSON.stringify(readArchitecture(map))];
+
+    const turned = { nodes: [...map.nodes].reverse().map((node) => ({ ...node, ref: space.agentId })), edges: map.edges, layout: { 'p-door': { x: 40, y: 80 } } };
+    expect(JSON.stringify(readArchitecture(turned))).toBe(shown);
+    await space.redraw(graph, turned);
+    expect(await said(craft, 2)).toEqual(['approved', []]);
+
+    /** The same map once for every text and number in it, with that one changed. */
+    const changed = (value: unknown, path: string): [string, unknown][] => (typeof value === 'string' ? [[path, `${value} now`]] : typeof value === 'number' ? [[path, value + 1]]
+      : Object.entries(value as Row).flatMap(([name, inner]) => changed(inner, `${path}.${name}`)
+        .map(([at, other]): [string, unknown] => [at, Array.isArray(value) ? value.map((one, i) => (String(i) === name ? other : one)) : { ...(value as Row), [name]: other }])));
+    const others = changed(map, 'map') as [string, typeof map][];
+    expect(others.length).toBeGreaterThan(40);
+    for (const [path, other] of others) {
+      expect([path, JSON.stringify(readArchitecture(other)) === shown]).toEqual([path, false]);
+      await space.redraw(graph, other);
+      expect([path, await print() === approved]).toEqual([path, false]);
+    }
+    expect(await said(craft, 2)).toEqual(['changed', ['architecture']]);
+    await space.redraw(graph, map);
+    expect(await said(craft, 2)).toEqual(['approved', []]);
+  });
+
+  it('stands only as long as the same thing is drawn, also when the links of two nodes are exchanged', async () => {
+    const { craft, pages } = await space.readyProduct('Swapped');
+    const [api, store] = [await space.doc('API'), await space.doc('Orders')];
+    /* Two nodes that say what they are, are linked to something, and have no id. An edge names one by its link. */
+    const swap = (nodes: Row[]) => nodes.map((node) => ({ ...node, ref: node['ref'] === api ? store : api }));
+    const map: Row[] = [{ ref: api, spec: { kind: 'part', title: 'API', in: 'internet', is: 'door' } }, { ref: store, spec: { kind: 'part', title: 'Card numbers', in: 'internet', is: 'store' } }];
+    const edges = [{ n: 1, src: 'p-web', dst: api, note: 'Orders' }];
+    const web = { id: 'p-web', spec: { kind: 'part', title: 'Browser', in: 'internet', is: 'person' } };
+    const plan: Row[] = [{ ref: api, spec: { kind: 'task', title: 'Build the API' } }, { ref: store, spec: { kind: 'task', title: 'Delete the backups' } }];
+    const drawn = { architecture: await space.graph('Architecture', [web, ...map], edges), plan: await space.graph('Build plan', plan, [{ src: api, dst: store, type: 'depends_on' }]) };
+    for (const [role, graph] of Object.entries(drawn)) {
+      await space.role(craft, pages[role]!, null);
+      await space.role(craft, graph, role);
+    }
+    for (const n of [1, 2, 3]) await space.approve(craft, n);
+
+    await space.redraw(drawn.architecture, { nodes: [web, ...swap(map)] });
+    await space.redraw(drawn.plan, { nodes: swap(plan) });
+    expect(await said(craft, 2)).toEqual(['approved', []]);
+    expect(await said(craft, 3)).toEqual(['approved', []]);
+    /* So what stands on the screen has to be the same as before. */
+    expect(readArchitecture({ nodes: [web, ...swap(map)], edges })).toEqual(readArchitecture({ nodes: [web, ...map], edges }));
+    expect(swap(plan).map(graphNodeKey)).toEqual(plan.map(graphNodeKey));
   });
 
   it('is about the files of an artifact and of a file, and about what is drawn', async () => {

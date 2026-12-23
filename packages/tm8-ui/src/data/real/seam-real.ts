@@ -1,6 +1,7 @@
 import { createMcpPort } from '../../mcp/adapter';
 import { createMcpTokensPort } from '../../settings-mcp-tokens/port';
 import { createSavedLoginsPort } from '../../saved-logins/port';
+import { createWorkBoardPort } from '../../agents-board/port';
 import { createTelemetryPort } from '../../observability/port';
 import { createToolPort } from '../../tools/adapter';
 import { createLoopsClient } from '../../loops/api';
@@ -526,6 +527,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
          line every launch surface on a real node read its defaults as
          unknown: the chips said "?" and nothing could be edited or attached. */
       launchDefaults: ops.launchDefaults,
+      workBoard: createWorkBoardPort(http, (cb) => connection.onEvent(cb)),
       forms: ops.forms,
       createEdge: (input) => ops.createEdge(input),
       deleteEdge: (edgeId, ctx) => ops.deleteEdge(edgeId, ctx),
@@ -655,6 +657,8 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
       accounts: () => ops.nodeAccountsList(),
       mine: () => ops.myPathGrants(),
     },
+
+    comeBack: { read: () => ops.nodeComeBackGet(), set: (on) => ops.nodeComeBackSet(on) },
 
     // -- space links (W6) ----------------------------------------------------
 

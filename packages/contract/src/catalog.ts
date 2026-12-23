@@ -361,6 +361,9 @@ export const OPERATIONS = [
   // observed facts, checks passed, head unchanged), acting-member credential only.
   // Only a person merges: an agent session is refused and its person is asked.
   { name: 'tracking.pr.merge',       method: 'POST',   path: '/v2/tracking/pr/:id/merge',                   kind: 'command', status: 'v1', humanOnly: true },
+  // The pull requests of a Space by what they need, and one of them with its checks one by one (478; work-board.ts).
+  { name: 'tracking.pr.list',        method: 'GET',    path: '/v2/spaces/:spaceId/tracking/pr',             kind: 'read',    status: 'v1' },
+  { name: 'tracking.pr.get',         method: 'GET',    path: '/v2/tracking/pr/:id',                         kind: 'read',    status: 'v1' },
 
   // edges
   { name: 'edges.list',              method: 'GET',    path: '/v2/edges',                                   kind: 'read',    status: 'v1' },
@@ -649,6 +652,8 @@ export const OPERATIONS = [
   { name: 'spaces.interactionProfile.setDefault',        method: 'PUT',    path: '/v2/spaces/:spaceId/interaction-profile-default',                    kind: 'command', status: 'v1' },
   // A21 (D2/C-1): point-in-time PTY liveness for one space's work_sessions.
   { name: 'execution.liveness',                          method: 'GET',    path: '/v2/spaces/:spaceId/execution/liveness',                             kind: 'read',    status: 'v1' },
+  // The agents board (477; work-board.ts): sessions that run, ended lately, or have an open pull request.
+  { name: 'execution.board.get',                         method: 'GET',    path: '/v2/spaces/:spaceId/execution/board',                                kind: 'read',    status: 'v1' },
 
   // artifacts — versioned, viewable static-web bundles (TM8-ARTIFACTS-DESIGN §8.1).
   { name: 'artifacts.create',                            method: 'POST',   path: '/v2/artifacts',                                                      kind: 'command', status: 'v1' },
@@ -879,6 +884,9 @@ export const OPERATIONS = [
   { name: 'telemetry.delivery.get',                      method: 'GET',    path: '/v2/telemetry/delivery',                                             kind: 'read',    status: 'v1' },
   { name: 'telemetry.security.get',                      method: 'GET',    path: '/v2/telemetry/security',                                             kind: 'read',    status: 'v1', humanOnly: true },
   { name: 'telemetry.alerts.list',                       method: 'GET',    path: '/v2/telemetry/alerts',                                               kind: 'read',    status: 'v1' },
+  // Sessions a restart ended come back by themselves (480; come-back.ts): the switch and the record, for a server admin.
+  { name: 'node.comeBack.get',                           method: 'GET',    path: '/v2/node/come-back',                                                 kind: 'read',    status: 'v1', humanOnly: true },
+  { name: 'node.comeBack.set',                           method: 'PUT',    path: '/v2/node/come-back',                                                 kind: 'command', status: 'v1', humanOnly: true },
 
   // What the agent SAID — the third face of a session, after `execution.launch`
   // (told) and `execution.journal` (did). The bytes are the agent's OWN native

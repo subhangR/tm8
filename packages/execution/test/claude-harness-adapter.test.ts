@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { launchModel } from '@tm8/contract';
 import {
   ClaudeHarnessAdapter,
   type HarnessSession,
@@ -304,5 +305,13 @@ describe('Claude shared-port conformance', () => {
         config: { ...data.config, target: { ...data.config.target, provider: 'moonshot' } },
       }),
     ).rejects.toMatchObject({ failure: { code: 'unsupported_capability' } });
+  });
+  it('takes the efforts that the picker offers for Claude, and no other', async () => {
+    const at = (reasoningEffort: unknown) => {
+      const data = input(material());
+      return open({ ...data, config: { ...data.config, target: { ...data.config.target, reasoningEffort: reasoningEffort as never } } });
+    };
+    for (const effort of launchModel('claude-opus-5-5')!.efforts) await expect(at(effort), effort).resolves.toBeDefined();
+    await expect(at('ultra')).rejects.toMatchObject({ failure: { code: 'unsupported_capability' } });
   });
 });

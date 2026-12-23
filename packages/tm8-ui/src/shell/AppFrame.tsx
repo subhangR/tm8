@@ -250,7 +250,8 @@ export function AppFrame({
               >
                 <VectorIcon paths={SIDEBAR_SHOW_ART} size={16} />
               </button>
-            ) : panelCollapsed ? (
+            ) : panelCollapsed && panel !== null ? (
+              /* A screen without a panel (the Crafts home, the agents board) has none to show. */
               <ShowPanel spaceId={spaceId} />
             ) : null}
             {/* Pinned: the mode's own switcher leads the band, as the
@@ -279,9 +280,10 @@ export function AppFrame({
             would silently resize the first column. In the slot the navigator
             IS the panel and the handle is the navigator's; beside it (Craft)
             the handle stays the panel's and the navigator keeps the 48px strip
-            it starts in.
+            it starts in. A screen with neither (the Crafts home, the agents
+            board) has nothing to widen.
           */}
-          {expanded || panelCollapsed || (navigator && navCollapsed && !hasPanel) ? null : (
+          {expanded || panelCollapsed || !(hasPanel || (navigator && !navCollapsed)) ? null : (
             <div className={inSlot || (navigator && !navCollapsed && !hasPanel) ? 'tws-resizer tws-nav-resizer' : 'tws-resizer'}>
               <PanelResizer
                 side="left"

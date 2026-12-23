@@ -44,6 +44,7 @@ import {
   SETTINGS_ROUTE_SECTIONS,
   NODE_ADMIN_ROUTE_SECTIONS,
   OBSERVE_PAGES,
+  AGENTS_PAGES,
   emptyPanels,
 } from './types';
 
@@ -261,13 +262,15 @@ function craftOf(segments: readonly string[]): CraftView {
     if (!segment || !ID_LIKE.test(segment)) break;
     view[key] = segment as EntityId;
   }
+  /* The full design stands where a page would. The word is too short to be an id. */
+  if (view.craftId && segments[1] === 'design') view.design = true;
   return view;
 }
 
 /** The craft view → its path after `/craft`, each id only under the one before it. */
 function craftPath(view: CraftView): string {
   if (!view.craftId) return '';
-  if (!view.pageId) return `/${enc(view.craftId)}`;
+  if (!view.pageId) return `/${enc(view.craftId)}${view.design ? '/design' : ''}`;
   return `/${enc(view.craftId)}/${enc(view.pageId)}`;
 }
 
@@ -493,12 +496,18 @@ function parseTarget(
       const session = page === 'agent' ? rest[2] : undefined;
       return { view: 'observe', page, ...(session && ID_LIKE.test(session) ? { sessionId: session as EntityId } : {}) };
     }
+    case 'agents':
+      return { view: 'agents', page: AGENTS_PAGES.find((p) => p === rest[1]) ?? 'board' };
     case 'files':
       return { view: 'files' };
     case 'git':
       return { view: 'git' };
     case 'messages':
       return { view: 'messages' };
+    case 'needs-you': {
+      const root = rest[1];
+      return { view: 'needsYou', ...(root && ID_LIKE.test(root) ? { rootId: root as EntityId } : {}) };
+    }
     case 'board':
       /* The task Board (2026-08-16) — same flat whole-centre posture. */
       return { view: 'board' };
@@ -639,12 +648,16 @@ function pathOf(route: Route): string {
     case 'observe':
       if (!t.page) return `${base}/observe`;
       return `${base}/observe/${t.page}${t.page === 'agent' && t.sessionId ? `/${enc(t.sessionId)}` : ''}`;
+    case 'agents':
+      return t.page === 'board' ? `${base}/agents` : `${base}/agents/${t.page}`;
     case 'files':
       return `${base}/files`;
     case 'git':
       return `${base}/git`;
     case 'messages':
       return `${base}/messages`;
+    case 'needsYou':
+      return t.rootId ? `${base}/needs-you/${enc(t.rootId)}` : `${base}/needs-you`;
     case 'board':
       return `${base}/board`;
     case 'craft':

@@ -169,7 +169,7 @@ export function designRunInstruction(design: Pick<PromptDesignContext, 'id' | 'c
   return `You were launched on craft ${design.id}. Its pages follow as data, in page order; `
     + 'a page is an ordinary entity (a graph, doc, artifact, drawing, or a nested craft whose own pages are listed under it). '
     + 'Your job is to CREATE THE ENTITIES ITS GRAPH PAGES DESCRIBE, AND NOTHING ELSE unless the launch text says so. '
-    + 'Other pages are context: read them where a blueprint needs them, but create nothing from them. '
+    + 'Other pages are context, and so is a graph of another type (an `architecture` map): read them where a blueprint needs them, but create nothing from them. '
     + blueprintMaterializeSteps(design.confirmOnlyKinds ?? [])
     + ' Do NOT dispatch, spawn or start work on anything you create: what happens next is the launch text\'s call, and with none, nobody\'s yet. '
     + `When done, post the node → entity map for each graph page on the craft (\`tm8 message send --to ${design.id}\`) and report it on your task.`;

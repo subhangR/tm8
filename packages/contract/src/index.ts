@@ -36,6 +36,7 @@ export * from './progress.js';
 export * from './edges.js';
 export * from './kind-info.js';
 export * from './orchestration.js';
+export * from './architecture.js';
 export * from './selection-header.js';
 export * from './context-budgets.js';
 export * from './human-auth.js';
@@ -65,6 +66,8 @@ export * from './vault.js';
 export * from './upload-recovery.js';
 export * from './saved-login.js';
 export * from './telemetry.js';
+export * from './come-back.js';
+export * from './work-board.js';
 
 export * from "./seat-change.js";
 

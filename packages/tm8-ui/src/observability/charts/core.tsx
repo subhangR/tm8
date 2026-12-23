@@ -14,6 +14,7 @@ import {
   type KeyboardEvent, type PointerEvent, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { num } from '../number';
 
 /** The nine chart colours of `styles/canvas-extra.css`. */
 export const HUES = ['blue', 'teal', 'green', 'amber', 'orange', 'red', 'magenta', 'violet', 'slate'] as const;
@@ -28,9 +29,7 @@ export const hue = (h: Hue): string => `ob-h-${h}`;
 
 /* ------------------------------------------------------------------ numbers */
 
-const GROUPED = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-/** "614,629", "7.1". Never a long tail of decimals. */
-export const num = (v: number): string => GROUPED.format(Math.round(v * 100) / 100);
+export { num };
 
 /**
  * Round axis steps: 1, 2, 2.5, 5 or 10 times a power of ten, with the top at or above `max`.

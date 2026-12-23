@@ -17,8 +17,8 @@ export interface CraftCard {
   /** The kinds of the craft's pages, IN PAGE ORDER (one per page). Empty until read. */
   pageKinds: readonly string[];
   pageCount: number;
-  /** Chats `about` the craft. */
-  chatCount: number;
+  /** Chats `about` the craft. Absent where they were not read. */
+  chatCount?: number | undefined;
   /** ISO instant the craft last changed (the tile's "edited …"). */
   activityAt: string;
   /** A session is live on the craft right now. */
@@ -51,8 +51,8 @@ function cardProduct(product: CraftProductState | undefined): Pick<CraftCard, 'p
   return { product: { step: `Step ${current.n} of ${steps.length}, ${current.name}`, waiting: waiting ? `${waiting.state.word}: ${waiting.title}` : null } };
 }
 
-/** A craft row → its card, before page kinds and chats are known. */
-export function cardOfSummary(summary: EntitySummary, chatCount = 0): CraftCard {
+/** A craft row → its card, before page kinds are known. */
+export function cardOfSummary(summary: EntitySummary, chatCount?: number): CraftCard {
   return {
     id: summary.id,
     title: summary.title,
@@ -85,19 +85,22 @@ export function chatCountsBySubject(chats: readonly EntitySummary[]): Map<string
  * only on a detail read (a summary carries page KINDS, not ids), so the detail
  * is read only for the crafts that hold a craft page — or for every craft
  * while summaries do not carry page kinds yet. Bounded by the one list page.
+ *
+ * `chats: false` leaves the chats out: up to 500 of them are read for one
+ * number on each card, which is not worth it on a phone.
  */
-export function craftsSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftsSource {
+export function craftsSourceFromSeam(seam: Seam, spaceId: SpaceId, { chats: withChats = true }: { chats?: boolean } = {}): CraftsSource {
   return {
     async list() {
       const [crafts, chats] = await Promise.all([
         seam.query({ spaceId, kinds: [DESIGN_KIND], sort: 'activityAt_desc', limit: LIST_LIMIT }),
-        seam.query({ spaceId, kinds: ['chat'], sort: 'activityAt_desc', limit: CHAT_SCAN_LIMIT }),
+        withChats ? seam.query({ spaceId, kinds: ['chat'], sort: 'activityAt_desc', limit: CHAT_SCAN_LIMIT }) : null,
       ]);
-      const counts = chatCountsBySubject(chats.page.items);
+      const counts = chats && chatCountsBySubject(chats.page.items);
       const nested = new Set<string>();
       const cards = await Promise.all(
         crafts.page.items.map(async (summary) => {
-          const card = cardOfSummary(summary, counts.get(summary.id) ?? 0);
+          const card = cardOfSummary(summary, counts ? counts.get(summary.id) ?? 0 : undefined);
           const kinds = designStateOf(summary)?.pageKinds;
           if (kinds && !kinds.includes(DESIGN_KIND)) return card;
           try {
@@ -131,7 +134,7 @@ export function craftsSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftsSource
       return seam.onEvent((event) => {
         if (event.type !== 'entity.upsert' && event.type !== 'entity.deleted') return;
         const kind = event.entity.kind as string;
-        if (kind === DESIGN_KIND || kind === 'chat' || kind === 'work_session') onChange();
+        if (kind === DESIGN_KIND || (withChats && kind === 'chat') || kind === 'work_session') onChange();
       });
     },
   };

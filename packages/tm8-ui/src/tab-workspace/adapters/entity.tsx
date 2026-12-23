@@ -13,7 +13,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
   type ReactNode,
 } from 'react';
 import { useStore } from 'zustand';
@@ -33,7 +32,7 @@ import { useSessionShowsTerminal } from '../../panels/bodies/WorkSessionContent'
 import { useRowLifecycle } from '../../views/useRowLifecycle';
 import { useEntityVerbs } from '../../views/useEntityVerbs';
 import { ToolLaunchProvider } from '../../tools/context';
-import type { GateData } from '../../views/useGateData';
+import { useDetailAvailability, type Availability, type PullableData } from '../../views/useDetailAvailability';
 import type { WorkspaceRuntime } from '../runtime/dispatch';
 import { type EntityTabRecord, type TabId, type TabRecord, type TabSubview, type TabUi } from '../runtime/types';
 import { useWorkspace } from '../view/context';
@@ -147,8 +146,6 @@ function isRestoredTab(runtime: WorkspaceRuntime, tabId: TabId): boolean {
 // Host bundle — the same ports FullViewScreen assembles, built once per body
 // ---------------------------------------------------------------------------
 
-type PullableData = GateData & { pull?: (id: string) => void };
-
 function useWorkspacePanelHost(
   data: PullableData,
   entityId: string,
@@ -242,84 +239,6 @@ function useWorkspacePanelHost(
     viewerMemberId,
   };
   return { host, verbs };
-}
-
-// ---------------------------------------------------------------------------
-// Availability — never an endless spinner (§13, design log §11)
-// ---------------------------------------------------------------------------
-
-type Availability =
-  | { state: 'ready' }
-  | { state: 'loading'; visible: boolean; slow: boolean }
-  | { state: 'not_found' }
-  | { state: 'forbidden' }
-  | { state: 'failed'; message: string };
-
-const SKELETON_DELAY_MS = 200;
-/** After this long without a detail, ask the node WHY (one read, nothing ingested by us). */
-const PROBE_AFTER_MS = 1_500;
-const SLOW_AFTER_MS = 10_000;
-
-function errorCode(error: unknown): string | null {
-  const code = (error as { code?: unknown } | null | undefined)?.code;
-  return typeof code === 'string' ? code : null;
-}
-
-function useAvailability(data: PullableData, entityId: string): { availability: Availability; retry(): void } {
-  const detail = data.detailOf(entityId);
-  const [attempt, setAttempt] = useState(0);
-  const [visible, setVisible] = useState(false);
-  const [slow, setSlow] = useState(false);
-  const [failure, setFailure] = useState<Availability | null>(null);
-  const hasDetail = detail !== undefined;
-
-  useEffect(() => {
-    if (hasDetail) return;
-    setVisible(false);
-    setSlow(false);
-    setFailure(null);
-    /* The data layer reads and stores; this body only asks for it. */
-    data.pull?.(entityId);
-    let live = true;
-    const timers = [
-      setTimeout(() => live && setVisible(true), SKELETON_DELAY_MS),
-      setTimeout(() => live && setSlow(true), SLOW_AFTER_MS),
-      setTimeout(() => {
-        if (!live || data.detailOf(entityId)) return;
-        data.seam.entity(entityId as never).then(
-          () => {
-            /* It answers now: hand the store its copy through the layer's own refetch. */
-            if (live) data.refetchDetail(entityId);
-          },
-          (error: unknown) => {
-            if (!live) return;
-            const code = errorCode(error);
-            if (code === 'not_found') setFailure({ state: 'not_found' });
-            else if (code === 'forbidden') setFailure({ state: 'forbidden' });
-            else
-              setFailure({
-                state: 'failed',
-                message: String((error as { message?: string })?.message ?? 'The node did not answer.'),
-              });
-          },
-        );
-      }, PROBE_AFTER_MS),
-    ];
-    return () => {
-      live = false;
-      timers.forEach(clearTimeout);
-    };
-    // `data` churns per GateApp render; the read is keyed on the id and attempt.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entityId, attempt, hasDetail]);
-
-  const retry = useCallback(() => {
-    data.refetchDetail(entityId);
-    setAttempt((n) => n + 1);
-  }, [data, entityId]);
-
-  if (hasDetail) return { availability: { state: 'ready' }, retry };
-  return { availability: failure ?? { state: 'loading', visible, slow }, retry };
 }
 
 function TabState({
@@ -504,7 +423,7 @@ export function EntityTabBody({ tab, adapter, onHandle, onOpenEntity: hostOpen, 
   const { gate, dispatch, runtime } = useWorkspace();
   const data = gate.data as PullableData;
   const chrome = useEntityChrome();
-  const { availability, retry } = useAvailability(data, tab.entityId);
+  const { availability, retry } = useDetailAvailability(data, tab.entityId);
   const keptChat = useKeptChat(tab.entityId);
   const darkTheme = useAlwaysDarkTheme();
   const sessionOnTerminal = useSessionShowsTerminal(
@@ -653,7 +572,6 @@ export function EntityTabBody({ tab, adapter, onHandle, onOpenEntity: hostOpen, 
     menuSlot: chrome?.menuSlot ?? null,
     dangerSlot: chrome?.dangerSlot ?? null,
     omitActions: WORKSPACE_OWN_ACTIONS,
-    omitConnectors: true,
     omitFooter: true,
     onMenuDone: () => chrome?.setMenuOpen(false),
   };
@@ -683,6 +601,7 @@ export function EntityTabBody({ tab, adapter, onHandle, onOpenEntity: hostOpen, 
             activeTab: panelTabOf(tab.ui.subview),
             onTabChange,
             embeddedChrome,
+            omitConnectors: true,
           }}
         />
       </ToolLaunchProvider>
@@ -722,7 +641,7 @@ export function EntityPeek({
 }) {
   const { gate } = useWorkspace();
   const data = gate.data as PullableData;
-  const { availability, retry } = useAvailability(data, entityId);
+  const { availability, retry } = useDetailAvailability(data, entityId);
   const { host, verbs } = useWorkspacePanelHost(data, entityId, onOpenTab);
   if (availability.state !== 'ready') {
     if (availability.state === 'loading') return <div className="tws-chat-wait" role="status" aria-label="Loading" />;

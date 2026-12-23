@@ -112,6 +112,7 @@
 .cv2-root .att-block__note-label { font-size: 11px; color: var(--pn-ink-3); }
 .cv2-root .att-block__note input,
 .cv2-root .att-banner__form input {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
   padding: 5px 8px;

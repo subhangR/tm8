@@ -1,7 +1,8 @@
 /**
  * THE UNDO TOAST (Attention v2, chapter 3): one per shell, whichever surface
- * resolved. It shows for the 8s the server keeps a Resolve undoable, and shows
- * a command failure the same way. Renders nothing outside a provider, so a host
+ * resolved. It shows for the 8s the server keeps a Resolve undoable, says what
+ * it did not settle when that is not what the person expects, and shows a
+ * command failure the same way. Renders nothing outside a provider, so a host
  * can mount it unconditionally.
  */
 import { useAttentionOptional } from './attention-store';
@@ -15,7 +16,7 @@ export function AttentionUndoToast() {
     <div className="att-toast" role="status" aria-live="polite" data-testid="attention-toast">
       {undo ? (
         <>
-          <span className="att-toast__text">Resolved.</span>
+          <span className="att-toast__text">Resolved.{undo.news ? ` ${undo.news}` : ''}</span>
           <button
             type="button"
             className="att-toast__act"
@@ -26,7 +27,7 @@ export function AttentionUndoToast() {
           </button>
         </>
       ) : (
-        <span className="att-toast__text att-toast__text--error">{error}</span>
+        <span className="att-toast__text">{error}</span>
       )}
     </div>
   );

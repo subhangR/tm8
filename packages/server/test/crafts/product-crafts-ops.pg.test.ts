@@ -122,7 +122,7 @@ describe('making a craft', () => {
     const pages = CRAFT_PAGE_ROLES.filter((r) => r.kind !== 'artifact');
     expect(craft.content.pages.map((p: any) => [p.pageRole, p.kind, p.title])).toEqual(pages.map((r) => [r.role, r.kind, r.name]));
     // Run makes real tasks of every `entity` graph in a craft: only the build plan is one.
-    expect(craft.content.pages.filter((p: any) => p.kind === 'graph').map((p: any) => [p.pageRole, p.state.graphType])).toEqual([['architecture', 'mermaid'], ['plan', 'entity']]);
+    expect(craft.content.pages.filter((p: any) => p.kind === 'graph').map((p: any) => [p.pageRole, p.state.graphType])).toEqual([['architecture', 'architecture'], ['plan', 'entity']]);
     // Nothing is written on any of them, so none has a version to name.
     expect(craft.state.product).toEqual({
       pages: craft.content.pages.map((p: any) => ({ role: p.pageRole, entityId: p.id, version: null })), approvals: [] });
@@ -141,6 +141,47 @@ describe('making a craft', () => {
     const craft = await makeCraft('Stays blank');
     refused(await call('PATCH', `/v2/entities/${craft.id}`, { expectedVersion: craft.version, content: { craftType: 'product' } }), 400, 'invalid_input');
     refused(await call('POST', '/v2/entities', { spaceId: space.spaceId, kind: 'craft', title: 'Odd', content: { craftType: 'service' } }), 400, 'invalid_input');
+  });
+});
+
+describe('the architecture page', () => {
+  it('is written as a map, tells the agent what is wrong with it, and is approved with the rest of the design', async () => {
+    const { craft } = await withPrototype('Mapped');
+    ok(await answer(craft, 1, 'approved', await onScreen(craft, 1)));
+    const pages = Object.fromEntries((await productOf(craft)).pages.map((p) => [p.role, p.entityId]));
+    const context = EntityContextResultSchema.parse(ok(await call('GET', `/v2/entities/${craft}/context?schema=v2`, undefined, 'agent'))) as any;
+    // How to write a page is told for the pages that have a guide.
+    const guided = (told: any) => told.pages.filter((p: any) => p.how).map((p: any) => p.role);
+    expect(guided(context)).toEqual(['solution', 'architecture', 'infrastructure']);
+
+    const draw = async (nodes: unknown[], edges: unknown[] = []) =>
+      ok(await call('PATCH', `/v2/entities/${pages['architecture']}`, { expectedVersion: await space.version(pages['architecture']!), content: { nodes, edges } }, 'agent'));
+    const machine = { id: 'z', spec: { kind: 'place', title: 'The machine' } };
+    await draw([machine, { id: 'api', spec: { kind: 'part', title: 'API', hint: 'Answers', in: 'cellar', network: { open: 'internet' } } }]);
+    const { content } = await read(pages['architecture']!);
+    expect(content).toMatchObject({ graphType: 'architecture', nodes: [machine, { spec: { network: { open: 'internet' } } }] });
+    expect(content.findings.map((f: any) => [f.code, f.severity])).toEqual([['map_placed', 'warning'], ['map_doors', 'warning'], ['map_view', 'info'], ['map_view', 'info']]);
+
+    for (const role of ['solution', 'infrastructure']) await writeDoc(pages[role]!, `## ${role}`);
+    ok(await answer(craft, 2, 'approved', await onScreen(craft, 2)));
+    // And after the first patch as well: a map is written view by view, and a page can still be another kind of graph.
+    const written = EntityContextResultSchema.parse(ok(await call('GET', `/v2/entities/${craft}/context?schema=v2`, undefined, 'agent'))) as any;
+    expect(guided(written)).toEqual(['solution', 'architecture', 'infrastructure']);
+    expect(written.pages.find((p: any) => p.role === 'architecture')).toMatchObject({ version: 2 });
+
+    // What the map says is what was approved.
+    await draw([machine, { id: 'api', spec: { kind: 'part', title: 'API', hint: 'Answers', in: 'z', network: { open: 'inside' } } }]);
+    expect(craftApprovals(await productOf(craft))[1]!.state).toMatchObject({ key: 'changed', why: 'Architecture went from version 2 to version 3 after it was approved.' });
+
+    // An older product has a Mermaid graph there. Its agent is told how to make the map of it.
+    const patchPage = async (content: Record<string, unknown>) =>
+      ok(await call('PATCH', `/v2/entities/${pages['architecture']}`, { expectedVersion: await space.version(pages['architecture']!), content }, 'agent'));
+    await patchPage({ graphType: 'mermaid', source: 'graph TD; web-->api', nodes: [], edges: [] });
+    const older = EntityContextResultSchema.parse(ok(await call('GET', `/v2/entities/${craft}/context?schema=v2`, undefined, 'agent'))) as any;
+    const { how } = older.pages.find((p: any) => p.role === 'architecture');
+    expect(how).toContain('`source: null`');
+    await patchPage({ graphType: 'architecture', source: null, nodes: [machine] });
+    expect((await read(pages['architecture']!)).content.findings.filter((f: any) => f.severity === 'error')).toEqual([]);
   });
 });
 

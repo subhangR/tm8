@@ -934,6 +934,12 @@
   font-family: var(--pn-mono);
   font-size: var(--pn-fs-label);
 }
+/* A card of the rail lies over the content, and the rail makes the layer it is
+   in: while one is open the rail rises with it, above a tab's title bar and
+   everything else that Work lays over the content. */
+.tws-rail:has(.tws-rail-pop) {
+  z-index: 50;
+}
 .tws-rail-pop {
   position: fixed;
   z-index: 20;

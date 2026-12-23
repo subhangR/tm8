@@ -76,6 +76,10 @@ describe('pendingHandoverOf', () => {
     expect(pendingHandoverOf(item(reason, 'cleared'))).toBeNull();
     expect(pendingHandoverOf(item(`The runtime is down; see tm8 bridge handover accept ${id}`))).toBeNull();
     expect(pendingHandoverOf(item('Bridge failed to send 3 messages'))).toBeNull();
+    /* The server's own words in a request of an agent (no signal) or for something else are no offer of the server's. */
+    expect(pendingHandoverOf({ ...item(reason), signal: 'bridge.handover' })).not.toBeNull();
+    expect(pendingHandoverOf({ ...item(reason), signal: null })).toBeNull();
+    expect(pendingHandoverOf({ ...item(reason), signal: 'bridge.turn_failed' })).toBeNull();
   });
 });
 

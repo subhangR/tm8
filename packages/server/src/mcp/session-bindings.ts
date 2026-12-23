@@ -26,6 +26,8 @@ import { resolveMcpSelections } from './definitions.js';
 export interface McpBindInput {
   sessionId: string; spaceId: string; teamMemberId: string; targetIds?: string[];
   mcpSelections?: McpSelection[]; agentToken: string; resume?: boolean;
+  /** The server brings it back after a restart (480): nobody launches it, so its root and chain are the recorded ones. */
+  comeBack?: boolean;
   /**
    * §6's provenance root, derived by the server from `launched_by` — never from
    * anything the session says about itself. Absent means "the launcher claims in
@@ -60,6 +62,8 @@ interface McpProvenance {
     | 'no_human_provenance' | 'root_not_in_space' | 'depth_exceeded';
   rootMemberId?: string; rootIdentityId?: string; rootAuthKind?: string | null;
   chain?: string[]; chainSpaceIds?: string[]; depth?: number; via?: string; loopId?: string;
+  /** Only from `mcp_provenance_to_keep` (480): the recorded source, where `mcpSource` names a live one. */
+  sourceSessionId?: string | null; sourceAuthSessionId?: string | null;
   /**
    * 351 (B35 tightening 3), on `bind_mcp_session`'s RETURN only. What was
    * actually recorded, as against what the re-derivation said in `reason`.
@@ -143,11 +147,15 @@ export class McpSessionBindings {
      * for the in-process loop executor, whose claims are the node owner's and
      * which may not be able to read the session as an entity at all.
      */
-    const source = ['agent', 'agent_runtime'].includes(claims.authKind ?? '') ? claims.mcpSource : undefined;
-    const provenance = await this.db.rpc<McpProvenance>(claims, 'mcp_provenance_for_bind', [
-      input.sessionId, tokenHash,
-      source?.sessionId ?? null, source?.authSessionId ?? null,
-    ]);
+    const bearer = ['agent', 'agent_runtime'].includes(claims.authKind ?? '') ? claims.mcpSource : undefined;
+    const provenance = input.comeBack
+      ? await this.db.rpc<McpProvenance>(claims, 'mcp_provenance_to_keep', [input.sessionId, tokenHash])
+      : await this.db.rpc<McpProvenance>(claims, 'mcp_provenance_for_bind', [
+          input.sessionId, tokenHash,
+          bearer?.sessionId ?? null, bearer?.authSessionId ?? null,
+        ]);
+    const source = input.comeBack
+      ? { sessionId: provenance.sourceSessionId, authSessionId: provenance.sourceAuthSessionId } : bearer;
     const root = provenance.reason === 'ready' ? provenance : undefined;
     /*
      * Resolution runs under the ROOT's claims, because 341's

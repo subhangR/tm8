@@ -14,8 +14,8 @@
 import type { ReactNode } from 'react';
 import type { Connections, EdgeView, EntityDetail, EntitySummary, MessageView } from '@tm8/contract';
 import { KindIcon, getKind } from '../domain';
-import { phoneTime, tintOf } from '../mobile-lists/phone-row';
-import '../mobile-lists/phone-list.css';
+import { phoneTime } from '../mobile-lists/phone-row';
+import { PhoneLinkRow } from './PhoneLinkRow';
 import { PhoneMessages } from './PhoneMessages';
 import './phone-page.css';
 
@@ -123,39 +123,19 @@ export function PhoneEntityPage(props: PhoneEntityPageProps): ReactNode {
             <div key={`${group.label}:${gi}`} className="pp-grp">
               <h3 className="pp-grp__h">{group.label}</h3>
               <ul className="pp-links">
-                {group.items.map((item) => {
-                  /* An edge's endpoint is a summary whose state may be partial,
-                     so the row reads only the facts every summary carries. */
-                  const at = item.activityAt || item.updatedAt;
-                  const time = phoneTime(at, now);
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className="pl-r pp-link"
-                        data-testid="phone-linked-row"
-                        onClick={() => props.onOpenEntity(item.id, item.kind)}
-                      >
-                        <span className={`pl-g pl-g--${tintOf(item.kind)}`} aria-hidden>
-                          <KindIcon kind={item.kind} size={18} />
-                        </span>
-                        <span className="pl-b">
-                          <span className="pl-l1">
-                            <span className="pl-t">{item.title || 'Untitled'}</span>
-                            {time ? (
-                              <time className="pl-tm" dateTime={at}>
-                                {time}
-                              </time>
-                            ) : null}
-                          </span>
-                          <span className="pl-l2">
-                            <span className="pl-meta">{getKind(item.kind).label}</span>
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  );
-                })}
+                {group.items.map((item) => (
+                  <li key={item.id}>
+                    {/* An edge's endpoint is a summary whose state may be partial,
+                        so the row reads only the facts every summary carries. */}
+                    <PhoneLinkRow
+                      kind={item.kind}
+                      title={item.title}
+                      at={item.activityAt || item.updatedAt}
+                      now={now}
+                      onOpen={() => props.onOpenEntity(item.id, item.kind)}
+                    />
+                  </li>
+                ))}
               </ul>
             </div>
           ))

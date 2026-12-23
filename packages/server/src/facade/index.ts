@@ -20,6 +20,8 @@ import { registerChatDefaultsHandlers } from '../chat/defaults.js';
 import { registerMembershipHandlers, type MembershipHandlerDeps } from '../membership/handlers.js';
 import { registerNodeMetricsHandlers } from '../node-metrics/handlers.js';
 import { registerTelemetryHandlers, type TelemetryHandlerOptions } from '../telemetry/handlers.js';
+import { registerComeBackHandlers } from '../come-back/handlers.js';
+import { registerWorkBoardHandlers } from '../work-board/handlers.js';
 import type { JevAdvisorResolver } from '../jev/port.js';
 import type { SessionSocketPort } from '../identity/session-sockets.js';
 /**
@@ -140,8 +142,9 @@ export interface RegisterFacadeHandlersDeps {
    * `loops.runs.stop` stops through — the SAME instance the scheduler job
    * runs, built once in main.ts. A parameter here rather than a field on
    * `FacadeDeps`, for the reason this header gives for `credentials`: it
-   * reaches exactly one call. Absent: runs are listed and read; Run now and
-   * stop answer 501.
+   * reaches the loops and no other handler. Absent: runs are listed and read;
+   * Run now and stop answer 501. With it, what no run could have is refused
+   * when a loop is saved (`unmetSetting`), here and through `entities.*`.
    */
   readonly loops?: LoopHandlerDeps;
   /**
@@ -285,7 +288,7 @@ export function registerFacadeHandlers(
    * mounted and the difference goes unnoticed; and two entity readers would let
    * `entities.get` and `entities.children` disagree about the same row.
    */
-  registerW2EntitiesCommandsTrackingHandlers(registry, facade);
+  registerW2EntitiesCommandsTrackingHandlers(registry, facade, deps.loops);
   registerMcpDefinitionHandlers(registry, facade);
   registerMcpAuditHandlers(registry, facade);
   // §5.5: `mcp.tokens.*` is mounted unconditionally, like the audit read. It
@@ -294,7 +297,7 @@ export function registerFacadeHandlers(
   registerMcpTokenHandlers(registry, facade);
   registerMcpRegistryHandlers(registry, deps.mcpRegistry);
   registerToolHandlers(registry, facade, deps.tools);
-  registerLoopHandlers(registry, facade);
+  registerLoopHandlers(registry, facade, deps.loops);
   // Bridges L (D26): a bridge loop's worker asks its owner before what cannot be undone.
   registry.addGuard(loopAuthorityGuard(facade));
   // Bridges B0a (395): the bridges.* catalog doors.
@@ -338,7 +341,12 @@ export function registerFacadeHandlers(
   // node.metrics.get: host CPU/memory/load/disk for the desktop status strip (node admin).
   registerNodeMetricsHandlers(registry, facade);
   // Observe (469): telemetry.* and node.telemetry.get, one read for each screen.
-  registerTelemetryHandlers(registry, facade, deps.telemetry ?? { nodeId: `${deps.config.host}:${deps.config.port}` });
+  const thisServer = deps.telemetry ?? { nodeId: `${deps.config.host}:${deps.config.port}` };
+  registerTelemetryHandlers(registry, facade, thisServer);
+  // node.comeBack.get/set (480): the sessions a restart ended come back by themselves.
+  registerComeBackHandlers(registry, facade, thisServer);
+  // The agents board and the pull request pages (477, 478).
+  registerWorkBoardHandlers(registry, facade);
   // Tier 4 git×graph: the read-only file-contention map over active worktrees.
   registerContentionHandlers(registry, facade);
   // Git UI wave: the session git rail — status/diff reads and the #76 verbs

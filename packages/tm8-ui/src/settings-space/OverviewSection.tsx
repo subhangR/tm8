@@ -51,6 +51,7 @@ const NODE_HINTS: Record<NodeAdminRouteSection, string> = {
   credentials: 'The server’s own keys and fallback policy',
   filesystem: 'Which folders members may browse',
   accounts: 'Everyone with an account on this server',
+  restarts: 'Whether agents come back by themselves',
   configuration: 'Environment and code constants',
 };
 

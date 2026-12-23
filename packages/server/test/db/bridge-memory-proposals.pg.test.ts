@@ -282,6 +282,48 @@ describe('accept and drop (in tm8, human-only, D62)', () => {
   });
 });
 
+describe('its requests wait for the decision (475)', () => {
+  interface Settled { affectedCount: number; leftOpen?: string[] }
+  const requestOf = async (proposalId: string, who: Person) => (await scratch.query<{ id: string; version: number }>(
+    `select id::text, version from public.attention_requests where signal_key = $1`, [`bridge_memory_proposal:${proposalId}:${member[who]}`]))[0]!;
+  const answer = (who: Person, requests?: unknown[], authKind: Kind = 'browser', extra: Partial<DbClaims> = {}) => as(who, q => q.rpc<Settled>(
+    'resolve_attention_root', [infra, null, null, null, null, ...(requests ? [JSON.stringify(requests)] : [])]), authKind, extra);
+  const openFor = async (proposalId: string) => (await attentionOf(proposalId)).filter(i => i.status === 'open').map(i => i.assignee_id).sort();
+  /** What the app is told: whether Resolve leaves it open for this person. */
+  const stays = (who: Person, proposalId: string) => as(who, async q => (await q.query<{ stays: boolean }>(
+    `select internal.attention_stays_open(signal_key, space_id, assignee_id) stays from public.attention_requests where signal_key = $1`,
+    [`bridge_memory_proposal:${proposalId}:${member[who]}`]))[0]!.stays);
+
+  it('nobody puts them away for everybody: not an agent, the command line or an old app that resolves the whole bridge', async () => {
+    const p = await propose(infra, people.verified.infra, 'We deploy on Tuesdays');
+    const everybody = [member.verified, member.asserted, member.asserted2].sort();
+    await answer('owner', undefined, 'agent', { actorId: teammate, sessionSpaceId: spaceId });
+    await answer('verified', undefined, 'cli');
+    await answer('plain');
+    expect(await openFor(p.id)).toEqual(everybody);
+    const own = await requestOf(p.id, 'verified');
+    expect(await answer('verified', [own])).toMatchObject({ affectedCount: 0, leftOpen: [] });
+    const byId = await refusal(as('owner', q => q.rpc('update_attention_request', [own.id, own.version, null, null, 'resolved', null, null, null]),
+      'agent', { actorId: teammate, sessionSpaceId: spaceId }));
+    expect(byId.code).toBe('forbidden');
+    expect(await openFor(p.id)).toEqual(everybody);
+    await resolve('asserted', p.id, 'drop');
+    expect(await openFor(p.id)).toEqual([]);
+  });
+
+  it('whoever may not decide puts their own away, and nobody else\'s', async () => {
+    // Asked through an asserted link: a member with a verified one decides, or an admin.
+    const p = await propose(infra, people.asserted.infra, 'Prod is frozen on Fridays');
+    expect([await stays('asserted2', p.id), await stays('verified', p.id)]).toEqual([false, true]);
+    expect(await answer('asserted2', [await requestOf(p.id, 'asserted2'), await requestOf(p.id, 'asserted')])).toMatchObject({ affectedCount: 1 });
+    expect(await openFor(p.id)).toEqual([member.verified, member.asserted].sort());
+    // Their teammate does not do it for them.
+    await answer('asserted', undefined, 'cli', { workSessionId: randomUUID() }).catch(() => {});
+    expect(await openFor(p.id)).toEqual([member.verified, member.asserted].sort());
+    await resolve('verified', p.id, 'drop');
+  });
+});
+
 describe('expiry after 14 days (D63)', () => {
   it('refuses a decision past expiry, and the node admin\'s sweep expires it and clears its inbox items', async () => {
     const p = await propose(infra, people.verified.infra, 'Old news');

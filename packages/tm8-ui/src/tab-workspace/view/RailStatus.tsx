@@ -8,7 +8,8 @@ import { VIEW_ART } from '../../domain/kind-art';
  *
  *   [Needs you] — a bell with the Personal count badge; the tooltip carries
  *                 both counts; a click opens the existing `AttentionList`
- *                 (mine) in a popover to the right of the rail.
+ *                 (mine) in a popover to the right of the rail, which leads on
+ *                 to the page with the same list.
  *   [You]       — the viewer's avatar; a click opens one card: server
  *                 health (`ServerHealth`, the status strip's data drawn as
  *                 bars) above the account menu.
@@ -17,12 +18,13 @@ import { cloneElement, isValidElement, useCallback, useLayoutEffect, useRef, use
 import { createPortal } from 'react-dom';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
-import { AttentionList, isCraftApproval, useAttentionOptional } from '../../attention';
+import { AttentionList, screenOf, useAttentionOptional } from '../../attention';
 import { CRAFT_KIND } from '../../domain';
 import { useAnchoredPopover } from '../../kit/anchoredPopover';
 import { Avatar } from '../../kit/Avatar';
 import { VectorIcon } from '../../kit/VectorIcon';
 import { useDismissable } from '../../panels/useDismissable';
+import { build, defaultRoute } from '../../routes';
 import { ServerHealth } from '../../status-strip/ServerHealth';
 import { useShellFrame } from './context';
 import { RAIL_BELL_ART, RAIL_USER_ART } from './railArt';
@@ -38,6 +40,8 @@ interface RailPopoverButtonProps {
   /** Drawn at the icon's top right: the count badge or the run dot. */
   mark?: ReactNode;
   expanded: boolean;
+  /** The page behind this button is on the screen. */
+  current?: boolean | undefined;
   /** The expanded rail's label (defaults to `label`). */
   rowLabel?: ReactNode;
   testId: string;
@@ -61,6 +65,7 @@ export function RailPopoverButton({
   icon,
   mark,
   expanded,
+  current,
   rowLabel,
   testId,
   popoverLabel,
@@ -105,6 +110,7 @@ export function RailPopoverButton({
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-current={current ? 'page' : undefined}
         title={tip}
         data-testid={testId}
         onClick={() => setOpen((value) => !value)}
@@ -136,7 +142,7 @@ export function RailPopoverButton({
 
 /** [Needs you]: the attention bell. Renders nothing without the attention provider. */
 export function RailAttention({ expanded }: { expanded: boolean }) {
-  const { gate } = useShellFrame();
+  const { gate, spaceId } = useShellFrame();
   const api = useAttentionOptional();
   if (!api) return null;
   const counts = api.counts();
@@ -167,6 +173,7 @@ export function RailAttention({ expanded }: { expanded: boolean }) {
         ) : null
       }
       expanded={expanded}
+      current={gate.atNeedsYou}
       testId="tws-rail-attention"
       popoverLabel="Needs you"
     >
@@ -176,12 +183,14 @@ export function RailAttention({ expanded }: { expanded: boolean }) {
           title="Needs you"
           onOpen={(id: EntityId, row) => {
             close();
-            /* Work holds every kind but the craft, which has its own screen: an
-               approval is answered there. For the rest the route opens a Work
-               tab (the URL sync's history path). */
-            const craft = isCraftApproval(row.primary) || (row.kind === CRAFT_KIND && id === row.rootId);
-            gate.navigateView(craft ? { view: 'craft', craftId: id } : { view: 'tabs', tab: id });
+            /* Work holds every kind but the craft, which has its own screen. For
+               the rest the route opens a Work tab (the URL sync's history path). */
+            const craft = row.kind === CRAFT_KIND && id === row.rootId;
+            gate.navigateView(screenOf(row.primary) ?? (craft ? { view: 'craft', craftId: id } : { view: 'tabs', tab: id }));
           }}
+          foot={gate.atNeedsYou ? null : (
+            <a className="att-list__more" href={build(defaultRoute(spaceId, { view: 'needsYou' })).hash} onClick={close}>Open Needs you</a>
+          )}
         />
       )}
     </RailPopoverButton>

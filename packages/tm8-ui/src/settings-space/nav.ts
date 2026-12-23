@@ -169,6 +169,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroupDef[] = [
           node('credentials', 'Credentials & fallback', ['api key', 'keys', 'node credentials', 'fallback', 'policy']),
           node('filesystem', 'Filesystem access', ['folders', 'paths', 'directories', 'grants']),
           node('accounts', 'Accounts', ['users', 'signup', 'node accounts']),
+          node('restarts', 'After a restart', ['restart', 'deploy', 'resume', 'come back', 'lost sessions']),
           node('configuration', 'Configuration', ['environment', 'env', 'restart', 'node configuration']),
         ],
       },

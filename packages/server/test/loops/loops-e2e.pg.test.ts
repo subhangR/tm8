@@ -131,6 +131,40 @@ it('Run now refuses while a run is live, then fires at once when forced; stop se
   }, { timeout: 30_000, interval: 500 });
 });
 
+it('a loop with settings no run can have, from before they were asked for, runs and says what it went without; saving one is refused', async () => {
+  const loop = await json<LoopView>(['loop', 'create', 'From before', '--schedule', 'every 1d', '--teammate', runner,
+    '--model', 'claude-opus-5-5', '--agent-tool', 'claude-code', '--reasoning-effort', 'max', '--access-mode', 'plan']);
+  // As older versions let it be stored. Until 480 a run was given the model, the tool and the access, and nothing else.
+  await node.database.query('alter table public.loops disable trigger loops_w2_snapshot_version');
+  await node.database.query('update public.loops set config = $2 where entity_id = $1', [loop.id, JSON.stringify({
+    model: 'claude-opus-5-5', agentTool: 'claude-code', accessMode: 'plan', reasoningEffort: 'ultra', mode: 'coordinated-worker',
+    workdir: { mode: 'worktree' }, memoryIds: [randomUUID()], credentialSource: 'space', interactionProfileId: randomUUID(), maxTurns: 20 })]);
+  await node.database.query('alter table public.loops enable trigger loops_w2_snapshot_version');
+
+  const { run } = await json<LoopRunResult>(['loop', 'run-now', loop.id]);
+  expect(run).toMatchObject({ status: 'running', error: null });
+  sessions.add(run.sessionId!);
+  for (const sentence of [
+    'It has a setting that tm8 does not know: maxTurns.',
+    'It ran as a worker. No session coordinates a loop.',
+    'It ran without a memory that is not there any more.',
+    'It ran in an empty folder. A copy of its own is made from a project, and there is none.',
+    'It ran with the usual interaction profile. The interaction profile is not active, or not in this Space.',
+    'It ran with the usual reasoning effort. claude-opus-5-5 does not take reasoning effort ultra. It takes low, medium, high, xhigh or max.',
+    'It ran on the login that tm8 chooses. This Space has no Claude login that can be used.',
+  ]) expect(run.leftOut).toContain(sentence);
+  // What it could have, it has.
+  const [started] = await node.database.query<{ launch: Record<string, unknown>; workdir_mode: string }>(
+    `select m.manifest->'launch' as launch, w.workdir_mode from public.session_manifests m join public.work_sessions w on w.entity_id = m.work_session_id
+      where m.work_session_id = $1`, [run.sessionId]);
+  expect(started).toMatchObject({ launch: { model: 'claude-opus-5-5', accessMode: 'plan', reasoningEffort: null }, workdir_mode: 'scratch' });
+
+  const { version } = await json<LoopView>(['loop', 'show', loop.id]);
+  const refused = await cli(['loop', 'edit', loop.id, '--reasoning-effort', 'max', '--expect-version', String(version)]);
+  expect(refused.stderr, 'what is still wrong with it').toContain('A copy of its own is made from a project, and there is none.');
+  expect(refused.code).not.toBe(0);
+});
+
 /*
  * A human at a terminal, in the CLI's own words — the transcript LOOPS.md
  * quotes. Every step is asserted; with LOOPS_E2E_TRANSCRIPT=<file> set, what

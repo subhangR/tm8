@@ -17,7 +17,7 @@ export type {
   AttentionQueueRow,
   AttentionScope,
 } from './attention-selectors';
-export { formatAge, isCraftApproval, PENDING_STATUSES } from './attention-selectors';
+export { formatAge, isCraftApproval, PENDING_STATUSES, screenOf } from './attention-selectors';
 export { UNDO_WINDOW_MS } from './attention-commands';
 export { readEntityOpenAttention } from './entity-open-attention';
 export type { AttentionSeam, AttentionUndo } from './attention-commands';
@@ -26,5 +26,8 @@ export { AttentionChipView, EntityAttentionChip, chipLabel, chipText, useEntityC
 export type { AttentionChipViewProps } from './AttentionChipView';
 export { AttentionList, shortHandle } from './AttentionList';
 export type { AttentionListProps } from './AttentionList';
+export { NeedsYouPage } from './NeedsYouPage';
+export type { NeedsYouPageProps } from './NeedsYouPage';
+export type { NeedsYouDoors } from './RequestCard';
 export { AttentionTopSegment } from './AttentionTopSegment';
 export type { AttentionTopSegmentProps } from './AttentionTopSegment';

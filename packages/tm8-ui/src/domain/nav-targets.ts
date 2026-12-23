@@ -260,10 +260,18 @@ export function landingOfRoute(view: NavView): Landing | null {
          rewrite every page of the mode to it. */
       return { target: null, openEntity: null };
 
+    case 'agents':
+      /* The agents board and the pull requests beside it: route-only screens of Work. */
+      return { target: null, openEntity: null };
+
     case 'boardV2':
       /* Board v2 — route-only for the same no-migration reason as newSession.
          `target: null`: no menu group owns it; the shell appends its tab
          client-side and highlights it off the route directly. */
+      return { target: null, openEntity: null };
+
+    case 'needsYou':
+      /* A screen of Work, whose door is the bell: no menu row owns it. */
       return { target: null, openEntity: null };
 
     case 'channels':
@@ -349,6 +357,8 @@ export function landingOfRoute(view: NavView): Landing | null {
 export function routeViewOf(target: MenuTarget, openEntity: EntityId | null = null): NavView | null {
   switch (target.type) {
     case 'view': {
+      /* An open craft has an address of its own, under the one of its home. */
+      if (openEntity && target.ref === 'craft') return { view: 'craft', craftId: openEntity };
       /* AN OPEN ENTITY PROMOTES A VIEW SCREEN TO THE `e/{id}` FORM, exactly as
          it does for a kind screen below — which is what makes an entity opened
          on a view screen shareable at all. `channels` is excluded because it is

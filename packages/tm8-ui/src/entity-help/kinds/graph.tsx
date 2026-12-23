@@ -22,6 +22,8 @@
  *     tm8-ui/src/domain/edge-kinds.ts
  *   - `graph query` and `saved-view` are the Space's graph, not this kind:
  *     `tm8 help graph`, `tm8 help saved-view`
+ *   - the architecture map (`graphType` 'architecture'), and Run leaving it alone:
+ *     contract/src/architecture.ts, prompt/src/design-context.ts
  */
 import type { KindHelpModule } from '../types';
 import { Stagger } from '../motion/Reveal';
@@ -43,6 +45,10 @@ export const GRAPH_HELP: KindHelpModule = {
           Before it, planning happened straight onto the Board. Every idea became a real task the moment it was
           spoken, every guess became a real edge, and throwing a plan away meant cleaning up after it. A graph lets
           the plan be wrong for free.
+        </p>
+        <p>
+          One graph is not a plan. The Architecture page of a product craft is a map: the parts of the product, where
+          they stand and what connects them, in four views. Run creates nothing from it.
         </p>
       </>
     ),

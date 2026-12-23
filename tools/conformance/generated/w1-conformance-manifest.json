@@ -1,28 +1,28 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:ce16fe58a7d605e721f160684cbf927ed5ef198d23abb04a83cf6d8493209f7f",
+  "catalogDigest": "sha256:332e7a2c2d47a1a4730f9ae33205cb2265c0ef3b67b609169c9e74b5d92b7760",
   "catalog": {
-    "total": 449,
-    "v1": 447,
+    "total": 454,
+    "v1": 452,
     "reserved": 2,
-    "http": 447,
+    "http": 452,
     "ws": 1,
-    "registerableV1Http": 445,
+    "registerableV1Http": 450,
     "methods": {
-      "GET": 156,
+      "GET": 160,
       "POST": 221,
       "PATCH": 25,
       "DELETE": 23,
-      "PUT": 22,
+      "PUT": 23,
       "WS": 2
     },
     "kinds": {
-      "read": 163,
-      "command": 284,
+      "read": 167,
+      "command": 285,
       "stream": 2
     },
-    "uniqueNames": 449,
-    "uniqueBindings": 448
+    "uniqueNames": 454,
+    "uniqueBindings": 453
   },
   "reservedOperations": [
     "search.query",
@@ -1608,6 +1608,20 @@
         "source": "server-router"
       },
       {
+        "operation": "tracking.pr.list",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/tracking/pr",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "tracking.pr.get",
+        "method": "GET",
+        "path": "/v2/tracking/pr/:id",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "edges.list",
         "method": "GET",
         "path": "/v2/edges",
@@ -2497,6 +2511,13 @@
         "source": "server-router"
       },
       {
+        "operation": "execution.board.get",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/execution/board",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "artifacts.create",
         "method": "POST",
         "path": "/v2/artifacts",
@@ -3148,6 +3169,20 @@
         "source": "server-router"
       },
       {
+        "operation": "node.comeBack.get",
+        "method": "GET",
+        "path": "/v2/node/come-back",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "node.comeBack.set",
+        "method": "PUT",
+        "path": "/v2/node/come-back",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "execution.transcript",
         "method": "GET",
         "path": "/v2/work-sessions/:workSessionId/transcript",
@@ -3547,7 +3582,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 417
+    "unimplementedV1Http": 422
   },
   "schemas": {
     "additive": {
@@ -7088,6 +7123,40 @@
         "publicComposite": null
       },
       {
+        "operation": "tracking.pr.list",
+        "noun": "tracking",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/tracking.pr.list",
+        "intentTags": [
+          "tracking",
+          "pr",
+          "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "tracking.pr.get",
+        "noun": "tracking",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/tracking.pr.get",
+        "intentTags": [
+          "tracking",
+          "pr",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
         "operation": "edges.list",
         "noun": "edge",
         "exposure": "public",
@@ -9229,6 +9298,23 @@
         "publicComposite": null
       },
       {
+        "operation": "execution.board.get",
+        "noun": "session",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/execution.board.get",
+        "intentTags": [
+          "execution",
+          "board",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
         "operation": "artifacts.create",
         "noun": "artifact",
         "exposure": "public",
@@ -10805,6 +10891,42 @@
           "telemetry",
           "alerts",
           "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "node.comeBack.get",
+        "noun": "credential",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/node.comeBack.get",
+        "intentTags": [
+          "node",
+          "come",
+          "back",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "node.comeBack.set",
+        "noun": "credential",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/node.comeBack.set",
+        "intentTags": [
+          "node",
+          "come",
+          "back",
+          "set"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,

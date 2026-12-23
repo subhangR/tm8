@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { CLAUDE_CODE_EFFORTS } from '@tm8/contract';
 import { ClaudeHeadlessAdapter } from './ClaudeHeadlessAdapter.js';
 import { AgentRuntimeError, type TurnItem } from './types.js';
 import { HarnessSessionBase, validateLaunch } from './HarnessSessionBase.js';
@@ -61,10 +62,8 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
     validateLaunch(input, this.kind, this.options.nodeId);
     if (input.config.target.serviceTier !== null)
       throw harnessFailure('unsupported_capability', 'open', 'Claude service tier is unsupported');
-    if (
-      input.config.target.reasoningEffort !== null &&
-      !['low', 'medium', 'high', 'max'].includes(input.config.target.reasoningEffort)
-    )
+    const { reasoningEffort } = input.config.target;
+    if (reasoningEffort !== null && !CLAUDE_CODE_EFFORTS.some((effort) => effort === reasoningEffort))
       throw harnessFailure(
         'unsupported_capability',
         'open',
