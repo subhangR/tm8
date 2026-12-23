@@ -10,7 +10,7 @@ difference and the reason.
 
 | Part | Where |
 |---|---|
-| The index: passages, titles, identifiers, the work queue, the vector table and the query doors | `db/migrations/467_search_index.sql`, `468_search_query.sql` |
+| The index: passages, titles, identifiers, the work queue, the vector table and the query doors | `db/migrations/475_search_index.sql`, `476_search_query.sql` |
 | The indexer job (fills and refreshes the index, backfills, removes) | `packages/server/src/search/indexer.ts`, `document.ts`, `chunk.ts`, `identifiers.ts` |
 | The query engine (parse, keyword, title and vector legs, fusion, priors, rerank, snippets, byte budget) | `packages/server/src/search/query.ts`, `parse.ts`, `snippet.ts` |
 | The model host client and the embedding stage | `packages/server/src/search/model-host.ts`, `vectors.ts` |
@@ -172,6 +172,12 @@ Postgres 16 with pgvector 0.6.0:
 | Keyword evaluation, `search-eval.pg.test.ts` | pass (the table in §3) |
 | Three-way evaluation with the stand-in models, `search-eval-hybrid.pg.test.ts` | pass |
 | `install.sh --dry-run`; `bash -n` on the installer and both deploy scripts | clean |
+
+The two migrations were numbered 467 and 468 during that run. Open pull
+requests already claim those numbers, so the files were renamed to 475 and
+476 afterwards, with no change to their contents. The migration gate, the
+whole database suite, the server's search tests and the CLI's search tests
+were run again after the rename and pass.
 
 The two failures are not from this work and fail the same way on `main` at
 `3c1e9d9`: `packages/server/test/tracking/git-contention.test.ts` (one test

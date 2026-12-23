@@ -1,5 +1,5 @@
 // =============================================================================
-// Search v1 (467_search_index.sql): the index tables, their RLS, the enqueue
+// Search v1 (475_search_index.sql): the index tables, their RLS, the enqueue
 // triggers and the node-admin doors.
 //
 // The real indexer is the server's scheduler job; this suite plays its part

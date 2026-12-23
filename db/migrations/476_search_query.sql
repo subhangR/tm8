@@ -1,7 +1,7 @@
--- 468_search_query.sql
+-- 476_search_query.sql
 --
 -- Search v1, the read side (docs/features/search/DESIGN.md §10 and §12).
--- 467 built the index and the doors that fill it. This file adds the doors a
+-- 475 built the index and the doors that fill it. This file adds the doors a
 -- query reads through.
 --
 -- WHY THE LEGS ARE DEFINER DOORS AND NOT PLAIN SELECTS UNDER RLS. The design
@@ -33,7 +33,7 @@
 -- builds the index and records what it found. Until then the leg answers with
 -- no rows and the query serves keyword results.
 --
--- Rollback: db/rollback/468_search_query.down.sql.
+-- Rollback: db/rollback/476_search_query.down.sql.
 
 set local lock_timeout = '5s';
 -- pgvector is optional. Where the database server has it, enable it now, while
@@ -92,7 +92,7 @@ as $$
 $$;
 
 -- A redacted message keeps its entity row, so the entity policy alone does not
--- hide it. 467 removes its index row in the redacting transaction; this is the
+-- hide it. 475 removes its index row in the redacting transaction; this is the
 -- query-time half of the same rule (DESIGN.md §12).
 create function internal.search_live(p_entity_id uuid, p_kind text)
 returns boolean
@@ -188,7 +188,7 @@ $$;
 
 -- p_text is in websearch syntax (quoted phrases, -excluded, `or`). It is read
 -- twice, stemmed and exact, and the two are ORed, which is how the index was
--- built (467 internal.search_tsv). Identifier lexemes are ANDed on, or ORed
+-- built (475 internal.search_tsv). Identifier lexemes are ANDed on, or ORed
 -- when p_any asks for the relaxed query. p_excluded is words or phrases the
 -- result must not hold; it is applied last, so it binds the whole query however
 -- the rest was combined (websearch's own "-word" binds only its neighbour once

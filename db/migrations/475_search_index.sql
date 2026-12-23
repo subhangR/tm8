@@ -1,5 +1,5 @@
 -- =============================================================================
--- 467_search_index.sql
+-- 475_search_index.sql
 --
 -- Search v1 (docs/features/search/DESIGN.md): the index tables, the row-level
 -- security that makes a search row visible exactly when its entity is, the
@@ -32,7 +32,7 @@
 -- the node owner's claims, the same posture as public.backfill_event_subject_ids
 -- (205). tm8_app can SELECT the index through RLS and can do nothing else to it.
 --
--- Rollback: db/rollback/467_search_index.down.sql
+-- Rollback: db/rollback/475_search_index.down.sql
 -- =============================================================================
 
 -- They live in their own schema, not in public: every function in public must

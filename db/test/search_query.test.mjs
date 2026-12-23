@@ -1,5 +1,5 @@
 // =============================================================================
-// Search v1 (468_search_query.sql): the read doors.
+// Search v1 (476_search_query.sql): the read doors.
 //
 // The legs are SECURITY DEFINER because no search operator is leakproof, so
 // they cannot lean on RLS and stay indexed. That makes them the place a leak

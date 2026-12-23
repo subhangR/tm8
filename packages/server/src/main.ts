@@ -622,7 +622,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
    * memory-only until L2's one-time values store (PR #1527) replaces it.
    */
   /**
-   * Search (467/468). Keyword search needs nothing but the index. The object
+   * Search (475/476). Keyword search needs nothing but the index. The object
    * is shared with the model host, which fills in the query embedder and the
    * reranker once its program and model files are found, and clears them again
    * if it goes away: `search.query` reads it on every request.
@@ -1520,7 +1520,7 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         },
       }),
     );
-    // The search index (467). Writes only queue an entity id; this job turns
+    // The search index (475). Writes only queue an entity id; this job turns
     // the queue into index rows about a second later, walks a node that
     // predates the index, and re-checks drift. `TM8_SEARCH_INDEXER=off` stops
     // it: queries then answer from an index that goes stale.
