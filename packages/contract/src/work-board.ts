@@ -24,14 +24,19 @@ import { IsoTimestamp } from './schemas.js';
 const Id = z.string().uuid();
 const Count = z.number().int().nonnegative();
 
-/** How far back "lately" goes on the board, how many of the sessions that ended in it come one by one, and how many pull requests of one session. */
+/**
+ * How far back "lately" goes on the board, in whole days before today. Then how many sessions come one by one, how many of
+ * those that ended lately are among them, and how many pull requests of one session.
+ */
 export const BOARD_DAYS = 7;
+export const BOARD_SESSIONS_MAX = 200;
 export const BOARD_ENDED_MAX = 100;
 export const BOARD_PULLS_MAX = 10;
-/** The same for pull requests that were merged or closed, and the most open ones that come in one answer. */
+/** The same for pull requests that were merged or closed, and the most that come in one answer of those that are open, and of those tm8 never read. */
 export const PULL_REQUESTS_SETTLED_DAYS = 14;
 export const PULL_REQUESTS_SETTLED_MAX = 50;
 export const PULL_REQUESTS_OPEN_MAX = 300;
+export const PULL_REQUESTS_UNREAD_MAX = 50;
 
 /* ------------------------------------------------------------------ facts */
 
@@ -43,20 +48,26 @@ export type WorkRef = z.infer<typeof WorkRefSchema>;
 export const WorkTaskSchema = WorkRefSchema.extend({ status: z.string() }).strict();
 export type WorkTask = z.infer<typeof WorkTaskSchema>;
 
-/** Why tm8 brought nothing back when it last asked GitHub. */
-export const PULL_REQUEST_PROBLEMS = ['not_found', 'no_access', 'no_answer'] as const;
+/**
+ * Why tm8 brought nothing back when it last asked GitHub. `no_checks`: it could read the pull request, and not its checks.
+ * `own_error`: GitHub has no part in it.
+ */
+export const PULL_REQUEST_PROBLEMS = ['not_found', 'no_access', 'no_checks', 'no_answer', 'own_error'] as const;
+/** What GitHub holds against a merge besides a conflict, in its own word (`mergeable_state`). */
+export const MERGE_HOLDS = ['blocked', 'behind', 'unstable'] as const;
 
 export const WorkPullRequestSchema = z.object({
   id: Id,
   repository: z.string(), number: z.number().int().positive(), title: z.string().nullable(), url: z.string(),
+  /** `open` and `draft` say nothing while `fetchedAt` is null: a pull request is linked as open, whatever became of it (`isOpen`). */
   state: z.enum(['open', 'draft', 'merged', 'closed']),
   headRef: z.string().nullable(), baseRef: z.string().nullable(),
   /** The commit its branch was at when tm8 last read it. Everything below about checks is about this commit. */
   headSha: z.string().nullable(),
   ciStatus: z.enum(['passing', 'failing', 'pending']).nullable(),
   mergeState: z.enum(['clean', 'conflicted', 'unknown']).nullable(),
-  /** GitHub says that something it requires for a merge is missing. It does not say what. */
-  heldByGitHub: z.boolean(),
+  heldByGitHub: z.enum(MERGE_HOLDS).nullable(),
+  /** When tm8 last wrote down what GitHub said, null if it never did, and when it last asked, whatever came back. */
   fetchedAt: IsoTimestamp.nullable(), lastPolledAt: IsoTimestamp.nullable(),
   /** tm8 asks GitHub about it by itself. It does so for the open ones that a task tracks. */
   followed: z.boolean(),
@@ -101,11 +112,14 @@ export const BoardSessionSchema = z.object({
   endedAt: IsoTimestamp.nullable(),
   /** The task it works on now, or else the one it was given, or worked on last. `tasks` counts all of them. */
   task: WorkTaskSchema.nullable(), tasks: Count,
-  /** What it asks of a person: one for the reader before one for somebody else, then the oldest. `asks` counts all of them. */
+  /**
+   * What it asks of a person: a request to merge only when it asks for nothing else, then one for the reader before one for
+   * somebody else, then the oldest. `asks` counts all of them.
+   */
   ask: WorkAskSchema.nullable(), asks: Count,
   /**
-   * The pull requests that belong to it: the open ones, then those it made that closed lately, each newest first and at
-   * most `BOARD_PULLS_MAX`. `pulls` counts all of them.
+   * The pull requests that belong to it: the open ones, then those that closed lately and those tm8 never read, each newest
+   * first and at most `BOARD_PULLS_MAX`. `pulls` counts all of them.
    */
   pullRequests: z.array(WorkPullRequestSchema), pulls: Count,
 }).strict();
@@ -113,10 +127,13 @@ export type BoardSession = z.infer<typeof BoardSessionSchema>;
 
 export const AgentsBoardSchema = z.object({
   spaceId: Id, readAt: IsoTimestamp,
-  /** Sessions that ended since then are on the board, whatever became of them. */
+  /** Sessions that ended since then belong on the board, whatever became of them. */
   since: IsoTimestamp,
-  /** All that run, all that have an open pull request, and the newest `BOARD_ENDED_MAX` of those that ended. */
-  sessions: z.array(BoardSessionSchema),
+  /**
+   * Those that run, those with an open pull request, and the last `BOARD_ENDED_MAX` that ended: of all these the last
+   * `BOARD_SESSIONS_MAX` to start. `total` counts all of these.
+   */
+  sessions: z.array(BoardSessionSchema), total: Count,
   /** How many ended since then, all of them. */
   ended: Count,
 }).strict();
@@ -125,7 +142,7 @@ export type AgentsBoard = z.infer<typeof AgentsBoardSchema>;
 /** The agent session a pull request belongs to (`internal.pr_owning_session`). */
 export const PullRequestSessionSchema = WorkRefSchema.extend({
   teammate: WorkRefSchema.nullable(),
-  /** Its process runs and its work is not done. */
+  /** Its process runs, whatever became of its work. As long as it does, tm8 sends it what fails. */
   running: z.boolean(),
   endedAt: IsoTimestamp.nullable(),
 }).strict();
@@ -145,6 +162,8 @@ export const PullRequestListSchema = z.object({
   spaceId: Id, readAt: IsoTimestamp, since: IsoTimestamp,
   /** Newest first, at most `PULL_REQUESTS_OPEN_MAX`. `openTotal` counts all of them. */
   open: z.array(PullRequestRowSchema), openTotal: Count,
+  /** Those tm8 never read, so nobody knows whether they are open. Newest first, at most `PULL_REQUESTS_UNREAD_MAX`. */
+  unread: z.array(PullRequestRowSchema), unreadTotal: Count,
   /** Merged or closed since then, the last one first, at most `PULL_REQUESTS_SETTLED_MAX`. */
   settled: z.array(PullRequestRowSchema), settledTotal: Count,
 }).strict();
@@ -220,12 +239,39 @@ const word = <K extends string>(key: K, text: string, tone: WorkTone, why: strin
 
 /* ----------------------------------------------------------- pull request */
 
-export type PullRequestStateKey = 'merged' | 'closed' | 'draft' | 'conflict' | 'failed' | 'running' | 'unknown' | 'held' | 'ready';
+export type PullRequestStateKey = 'merged' | 'closed' | 'unread' | 'draft' | 'conflict' | 'failed' | 'running' | 'unknown' | 'held' | 'old' | 'ready';
 
-/** `mergeBlockOf` decides what stops a merge, here as at the merge door. This only gives each reason its word. */
-export function pullRequestState(pr: WorkPullRequest): StateWord<PullRequestStateKey> {
+/** It is open on GitHub, as far as tm8 has read it. */
+export const isOpen = (pr: WorkPullRequest): boolean => pr.fetchedAt !== null && (pr.state === 'open' || pr.state === 'draft');
+
+/** What GitHub says with each of its words. */
+export const HELD_BECAUSE: Readonly<Record<(typeof MERGE_HOLDS)[number], string>> = {
+  blocked: 'something it requires is missing, often a review',
+  behind: 'its branch is behind the branch it merges into, and has to be brought up to date first',
+  unstable: 'a check has not passed, though it does not require that one',
+};
+
+const DAY_MS = 86_400_000;
+const sentences = (...all: (string | null)[]): string => all.filter(Boolean).join(' ');
+/** GitHub was asked, and lets tm8 see nothing, or not enough to call it ready. */
+const refused = (pr: WorkPullRequest): boolean => pr.problem === 'not_found' || pr.problem === 'no_access' || pr.problem === 'no_checks';
+/**
+ * When GitHub last answered, for one that was read. "Nothing new" is an answer too, and only the time of the last look has
+ * it. When that look brought nothing back, what is sure is when tm8 last wrote something down.
+ */
+const answeredAt = (pr: WorkPullRequest): string => (pr.problem === null ? pr.lastPolledAt : null) ?? pr.fetchedAt!;
+
+/**
+ * `mergeBlockOf` decides what stops a merge, here as at the merge door, and this gives each reason its word. What it lets
+ * through is still not called ready while GitHub holds it back, or while what tm8 knows of it is a day old or refused since.
+ * The merge asks GitHub again, so that stops nobody: the confirmation says the same sentence beside its button.
+ */
+export function pullRequestState(pr: WorkPullRequest, now: number): StateWord<PullRequestStateKey> {
   if (pr.state === 'merged') return word('merged', 'Merged', 'merged', `It is on ${pr.baseRef ?? 'the branch it was made for'}.`);
   if (pr.state === 'closed') return word('closed', 'Closed', 'idle', 'It was closed without a merge.');
+  if (pr.fetchedAt === null) {
+    return word('unread', 'Not read yet', 'idle', sentences('tm8 has never read it, so it does not know whether it is open.', whyNotRead(pr)));
+  }
   if (pr.state === 'draft') return word('draft', 'Draft', 'idle', 'Its author has not offered it for a merge yet.');
   const block = mergeBlockOf(pr);
   switch (block?.reason) {
@@ -235,8 +281,10 @@ export function pullRequestState(pr: WorkPullRequest): StateWord<PullRequestStat
     case undefined: break;
     default: return word('unknown', 'Checks not known', 'idle', whyNotRead(pr) ?? block!.text);
   }
-  if (pr.heldByGitHub) {
-    return word('held', 'Held by GitHub', 'info', 'Nothing stops the merge in tm8, and GitHub says that something it requires is missing, often a review.');
+  if (pr.heldByGitHub) return word('held', 'Held back', 'info', `GitHub says that ${HELD_BECAUSE[pr.heldByGitHub]}.`);
+  if (refused(pr) || now - Date.parse(answeredAt(pr)) > DAY_MS) {
+    return word('old', 'Not confirmed', 'idle',
+      sentences(`Nothing stopped the merge when tm8 last read it${pr.problem === null ? ', more than a day ago' : ''}.`, whyNotRead(pr)));
   }
   return word('ready', 'Ready to merge', 'done', `Nothing stops the merge of commit ${shortCommit(pr.headSha!)}. Only a person merges.`);
 }
@@ -246,7 +294,9 @@ export function whyNotRead(pr: WorkPullRequest): string | null {
   if (pr.state === 'merged' || pr.state === 'closed') return null;
   if (pr.problem === 'not_found') return 'GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.';
   if (pr.problem === 'no_access') return 'GitHub refused the login of tm8.';
+  if (pr.problem === 'no_checks') return 'GitHub does not let tm8 read its checks.';
   if (pr.problem === 'no_answer') return 'GitHub gave no answer when tm8 last asked.';
+  if (pr.problem === 'own_error') return 'The last look at GitHub failed in tm8 itself.';
   if (!pr.followed) return 'No task tracks it, so tm8 does not ask GitHub about it.';
   if (pr.lastPolledAt === null) return 'tm8 has not asked GitHub about it yet.';
   return null;
@@ -256,17 +306,18 @@ export function whyNotRead(pr: WorkPullRequest): string | null {
 export const PULL_REQUEST_GROUPS = [
   { id: 'merge', name: 'Ready to merge', means: 'Nothing stops the merge. Only a person merges.' },
   { id: 'fix', name: 'Needs a fix', means: 'A check failed, or the branch has conflicts. tm8 sends that to its agent.' },
-  { id: 'look', name: 'Needs a look on GitHub', means: 'tm8 has no result for its newest commit, or GitHub waits for something more.' },
+  { id: 'look', name: 'Needs a look on GitHub', means: 'tm8 does not know how its newest commit stands now, or GitHub holds it back.' },
   { id: 'wait', name: 'Checks running', means: 'Nobody has to act.' },
   { id: 'draft', name: 'Drafts', means: 'Not offered for a merge yet.' },
+  { id: 'unread', name: 'Not read yet', means: 'tm8 has never read these from GitHub, so it does not know whether they are open.' },
   { id: 'settled', name: 'Merged or closed', means: 'Nothing is left to do.' },
 ] as const;
 export type PullRequestGroupId = (typeof PULL_REQUEST_GROUPS)[number]['id'];
 
 const GROUP: Readonly<Record<PullRequestStateKey, PullRequestGroupId>> = {
-  ready: 'merge', conflict: 'fix', failed: 'fix', unknown: 'look', held: 'look', running: 'wait', draft: 'draft', merged: 'settled', closed: 'settled',
+  ready: 'merge', conflict: 'fix', failed: 'fix', unknown: 'look', held: 'look', old: 'look', running: 'wait', draft: 'draft', unread: 'unread', merged: 'settled', closed: 'settled',
 };
-export const groupOf = (pr: WorkPullRequest): PullRequestGroupId => GROUP[pullRequestState(pr).key];
+export const groupOf = (pr: WorkPullRequest, now: number): PullRequestGroupId => GROUP[pullRequestState(pr, now).key];
 
 /* ------------------------------------------------------------------ agent */
 
@@ -299,38 +350,43 @@ export const LANES = [
   { id: 'review', name: 'In review', means: 'Its pull request is open and not ready yet', empty: 'No pull request is being checked. Work comes here when its pull request is open.' },
   { id: 'ready', name: 'Ready to merge', means: 'Nothing stops the merge. Only a person merges', empty: 'Nothing is ready. Work comes here when the checks passed on its newest commit.' },
 ] as const;
-/** `ended`: in no column, because nothing is left to do for it. */
+/** `ended`: in no column. It finished, was stopped or ended, and nothing says that somebody has to act on it. */
 export type LaneId = (typeof LANES)[number]['id'] | 'ended';
 
 /** The pull request that needs the most. Of two that need the same, the newest. */
-export function leadPullRequest(pullRequests: readonly WorkPullRequest[]): WorkPullRequest | null {
-  const urgency: readonly PullRequestGroupId[] = ['fix', 'merge', 'look', 'wait', 'draft', 'settled'];
-  const rank = (pr: WorkPullRequest): number => urgency.indexOf(groupOf(pr));
+export function leadPullRequest(pullRequests: readonly WorkPullRequest[], now: number): WorkPullRequest | null {
+  const urgency: readonly PullRequestGroupId[] = ['fix', 'merge', 'look', 'wait', 'draft', 'unread', 'settled'];
+  const rank = (pr: WorkPullRequest): number => urgency.indexOf(groupOf(pr, now));
   return pullRequests.reduce<WorkPullRequest | null>((lead, pr) => (lead === null || rank(pr) < rank(lead) ? pr : lead), null);
 }
 
 export interface Standing { lane: LaneId; word: string; tone: WorkTone; why: string }
 
-/** Which column a session stands in, and why. Nobody moves a card: a card moves when its facts change. */
-export function standingOf(s: BoardSession): Standing {
+/**
+ * Which column a session stands in, and why. Nobody moves a card: a card moves when its facts change. It is the same column
+ * for whoever reads: only the words beside it name who is waited for.
+ */
+export function standingOf(s: BoardSession, now: number): Standing {
   const agent = agentState(s);
-  const running = agent.key === 'running' || agent.key === 'starting';
-  const lead = leadPullRequest(s.pullRequests);
-  const pr = lead && pullRequestState(lead);
+  const working = agent.key === 'running' || agent.key === 'starting';
+  const lead = leadPullRequest(s.pullRequests, now);
+  const pr = lead && pullRequestState(lead, now);
   const at = (lane: LaneId, state: StateWord, why = state.why): Standing => ({ lane, word: state.word, tone: state.tone, why });
 
-  // A request to merge what is ready is that merge, and not a second thing that waits.
+  // A request to merge what is ready is that merge, and not a second thing that waits. It stands in `ask` only when the
+  // session asks for nothing else.
   if (pr?.key === 'ready' && (s.ask === null || s.ask.toMerge)) return at('ready', pr);
   if (s.ask) {
     return { lane: 'person', word: 'Waits for a person', tone: 'wait', why: 'It asked a person for something, and has no answer yet. tm8 cannot see whether it goes on meanwhile.' };
   }
   if (pr?.key === 'conflict' || pr?.key === 'failed') {
-    return running
-      ? at('running', agent, `${pr.why} Its agent is running, so the fix is with the agent.`)
+    // By the process, whatever became of the work: tm8 sends the failure to every agent whose process runs.
+    return s.endedAt === null
+      ? at('running', agent, `${pr.why} The process of its agent runs, so the fix is with the agent.`)
       : at('person', pr, `${pr.why} Its agent is not running, so nobody is on it.`);
   }
-  if (pr?.key === 'running' || pr?.key === 'unknown' || pr?.key === 'held' || (pr?.key === 'draft' && !running)) return at('review', pr);
-  if (running) return at('running', agent);
+  if (pr?.key === 'running' || pr?.key === 'unknown' || pr?.key === 'held' || pr?.key === 'old' || (pr?.key === 'draft' && !working)) return at('review', pr);
+  if (working) return at('running', agent);
   if (agent.key === 'interrupted' && pr?.key !== 'merged') return at('person', agent, `${agent.why} tm8 does not bring it back by itself.`);
   return at('ended', agent);
 }

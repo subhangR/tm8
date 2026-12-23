@@ -9,6 +9,7 @@ import {
   PULL_REQUEST_GROUPS,
   agentState,
   groupOf,
+  isOpen,
   leadPullRequest,
   mergeBlockOf,
   pullRequestState,
@@ -21,15 +22,21 @@ import {
 
 const HEAD = '5e0b3aa1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7';
 const AT = '2026-12-22T10:00:00.000Z';
-const id = (n: number): string => `01a00000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+/** Five minutes after tm8 last asked GitHub. */
+const NOW = Date.parse(AT) + 5 * 60_000;
+const hoursAgo = (n: number): string => new Date(NOW - n * 3_600_000).toISOString();
+const id =(n: number): string => `01a00000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
 const pull = (over: Partial<WorkPullRequest> = {}): WorkPullRequest => ({
   id: id(1), repository: 'octo/widgets', number: 7, title: 'Draw the map', url: 'https://github.com/octo/widgets/pull/7',
-  state: 'open', headRef: 'map', baseRef: 'main', headSha: HEAD, ciStatus: 'passing', mergeState: 'clean', heldByGitHub: false,
+  state: 'open', headRef: 'map', baseRef: 'main', headSha: HEAD, ciStatus: 'passing', mergeState: 'clean', heldByGitHub: null,
   fetchedAt: AT, lastPolledAt: AT, followed: true, problem: null,
   checks: { passed: 14, failed: 0, running: 0 }, openThreads: 0, firstSeenAt: AT, ...over,
 });
-const ask = (over: Partial<WorkAsk> = {}): WorkAsk => ({
+/** Linked by its address, and nothing more. */
+const NEVER_READ = { fetchedAt: null, headSha: null, headRef: null, baseRef: null, ciStatus: null, mergeState: null, checks: { passed: 0, failed: 0, running: 0 } } as const;
+const stateOf = (over: Partial<WorkPullRequest> = {}) => pullRequestState(pull(over), NOW);
+const ask =(over: Partial<WorkAsk> = {}): WorkAsk => ({
   id: id(2), entityId: id(3), entityKind: 'form', words: 'Which colour?', person: { id: id(4), title: 'Mira' }, at: AT, toMerge: false, ...over,
 });
 const session = (over: Partial<BoardSession> = {}): BoardSession => ({
@@ -43,7 +50,9 @@ const ended = (endedKind: string | null, over: Partial<BoardSession> = {}): Boar
 describe('the state of a pull request', () => {
   it.each([
     [{}, 'ready', 'Ready to merge'],
-    [{ heldByGitHub: true }, 'held', 'Held by GitHub'],
+    [{ heldByGitHub: 'blocked' }, 'held', 'Held back'],
+    [{ problem: 'no_access' }, 'old', 'Not confirmed'],
+    [NEVER_READ, 'unread', 'Not read yet'],
     [{ mergeState: 'conflicted' }, 'conflict', 'Conflicts'],
     [{ ciStatus: 'failing' }, 'failed', 'Checks failed'],
     [{ ciStatus: 'pending' }, 'running', 'Checks running'],
@@ -53,7 +62,7 @@ describe('the state of a pull request', () => {
     [{ state: 'merged' }, 'merged', 'Merged'],
     [{ state: 'closed' }, 'closed', 'Closed'],
   ] as const)('%o reads %s', (over, key, word) => {
-    expect(pullRequestState(pull(over))).toMatchObject({ key, word });
+    expect(pullRequestState(pull(over), NOW)).toMatchObject({ key, word });
   });
 
   it('is ready exactly when the merge door would let it through, and says why not in the same words', () => {
@@ -62,26 +71,57 @@ describe('the state of a pull request', () => {
     ];
     for (const over of all) {
       const block = mergeBlockOf(pull(over));
-      expect(pullRequestState(pull(over)).key === 'ready', JSON.stringify(over)).toBe(block === null);
+      expect(pullRequestState(pull(over), NOW).key === 'ready', JSON.stringify(over)).toBe(block === null);
     }
-    expect(pullRequestState(pull({ ciStatus: 'failing' })).why).toBe('Checks failed on commit 5e0b3aa.');
-    expect(pullRequestState(pull({ mergeState: 'conflicted' })).why).toBe('Its branch has conflicts with the branch it merges into.');
+    expect(stateOf({ ciStatus: 'failing' }).why).toBe('Checks failed on commit 5e0b3aa.');
+    expect(stateOf({ mergeState: 'conflicted' }).why).toBe('Its branch has conflicts with the branch it merges into.');
   });
 
-  it('a pull request GitHub holds back is not called ready', () => {
-    expect(pullRequestState(pull({ heldByGitHub: true })).why).toBe(
-      'Nothing stops the merge in tm8, and GitHub says that something it requires is missing, often a review.');
+  it('a pull request GitHub holds back is not called ready, and says what GitHub said', () => {
+    expect(stateOf({ heldByGitHub: 'blocked' }).why).toBe('GitHub says that something it requires is missing, often a review.');
+    expect(stateOf({ heldByGitHub: 'behind' })).toMatchObject({ key: 'held', why: 'GitHub says that its branch is behind the branch it merges into, and has to be brought up to date first.' });
+    expect(stateOf({ heldByGitHub: 'unstable' })).toMatchObject({ key: 'held', why: 'GitHub says that a check has not passed, though it does not require that one.' });
     // GitHub also calls it blocked while a check it requires has failed. The check is the news.
-    expect(pullRequestState(pull({ heldByGitHub: true, ciStatus: 'failing' })).key).toBe('failed');
+    expect(stateOf({ heldByGitHub: 'blocked', ciStatus: 'failing' }).key).toBe('failed');
+  });
+
+  it('what tm8 last knew more than a day ago, or is refused since, is not called ready', () => {
+    // GitHub had no news for four days, and said so an hour ago. That is an answer of today.
+    expect(stateOf({ lastPolledAt: hoursAgo(23), fetchedAt: hoursAgo(90) }).key).toBe('ready');
+    expect(stateOf({ lastPolledAt: hoursAgo(25), fetchedAt: hoursAgo(90) })).toMatchObject({ key: 'old', why: 'Nothing stopped the merge when tm8 last read it, more than a day ago.' });
+    expect(stateOf({ lastPolledAt: hoursAgo(25), followed: false }).why).toBe('Nothing stopped the merge when tm8 last read it, more than a day ago. No task tracks it, so tm8 does not ask GitHub about it.');
+    // Read by hand, and never by tm8 itself.
+    expect(stateOf({ lastPolledAt: null, fetchedAt: hoursAgo(2) }).key).toBe('ready');
+    expect(stateOf({ problem: 'no_access' }).why).toBe('Nothing stopped the merge when tm8 last read it. GitHub refused the login of tm8.');
+    for (const problem of ['not_found', 'no_checks'] as const) expect(stateOf({ problem }).key, problem).toBe('old');
+    // One look that failed says nothing against the answer before it, until that one is a day old, however often tm8 asked since.
+    for (const problem of ['no_answer', 'own_error'] as const) {
+      expect(stateOf({ problem, fetchedAt: hoursAgo(2) }).key, problem).toBe('ready');
+      expect(stateOf({ problem, fetchedAt: hoursAgo(25) }).key, problem).toBe('old');
+    }
+    // What needs a fix still does.
+    expect(stateOf({ problem: 'no_access', ciStatus: 'failing' }).key).toBe('failed');
+  });
+
+  it('one that tm8 never read is not called open: nobody knows', () => {
+    const why = (over: Partial<WorkPullRequest>) => stateOf({ ...NEVER_READ, ...over }).why;
+    const never = 'tm8 has never read it, so it does not know whether it is open.';
+    expect(why({ problem: 'not_found' })).toBe(`${never} GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.`);
+    expect(why({ lastPolledAt: null })).toBe(`${never} tm8 has not asked GitHub about it yet.`);
+    expect(why({ lastPolledAt: null, followed: false })).toBe(`${never} No task tracks it, so tm8 does not ask GitHub about it.`);
+    expect([pull(NEVER_READ), pull({ state: 'merged' }), pull(), pull({ state: 'draft' })].map(isOpen)).toEqual([false, false, true, true]);
+    // Merged in tm8 before tm8 ever read it: that is known.
+    expect(stateOf({ ...NEVER_READ, state: 'merged' }).key).toBe('merged');
   });
 
   it('checks that are not known say why nobody knows them', () => {
-    const why = (over: Partial<WorkPullRequest>) => pullRequestState(pull({ ciStatus: null, ...over })).why;
+    const why = (over: Partial<WorkPullRequest>) => stateOf({ ciStatus: null, ...over }).why;
     expect(why({ problem: 'not_found' })).toBe('GitHub does not show it to tm8: it is gone, or tm8 has no access to its repository.');
     expect(why({ problem: 'no_access' })).toBe('GitHub refused the login of tm8.');
+    expect(why({ problem: 'no_checks' })).toBe('GitHub does not let tm8 read its checks.');
     expect(why({ problem: 'no_answer' })).toBe('GitHub gave no answer when tm8 last asked.');
-    expect(why({ followed: false, lastPolledAt: null, fetchedAt: null })).toBe('No task tracks it, so tm8 does not ask GitHub about it.');
-    expect(why({ lastPolledAt: null, fetchedAt: null })).toBe('tm8 has not asked GitHub about it yet.');
+    expect(why({ problem: 'own_error' })).toBe('The last look at GitHub failed in tm8 itself.');
+    expect(why({ followed: false })).toBe('No task tracks it, so tm8 does not ask GitHub about it.');
     expect(why({})).toContain('tm8 has no check results for commit 5e0b3aa.');
   });
 
@@ -94,10 +134,10 @@ describe('the state of a pull request', () => {
 
 describe('what a pull request needs', () => {
   it.each([
-    [{}, 'merge'], [{ ciStatus: 'failing' }, 'fix'], [{ mergeState: 'conflicted' }, 'fix'], [{ ciStatus: null }, 'look'], [{ heldByGitHub: true }, 'look'],
+    [{}, 'merge'], [{ ciStatus: 'failing' }, 'fix'], [{ mergeState: 'conflicted' }, 'fix'], [{ ciStatus: null }, 'look'], [{ heldByGitHub: 'behind' }, 'look'], [{ problem: 'no_access' }, 'look'], [NEVER_READ, 'unread'],
     [{ ciStatus: 'pending' }, 'wait'], [{ state: 'draft' }, 'draft'], [{ state: 'merged' }, 'settled'], [{ state: 'closed' }, 'settled'],
   ] as const)('%o: %s', (over, group) => {
-    expect(groupOf(pull(over))).toBe(group);
+    expect(groupOf(pull(over), NOW)).toBe(group);
     expect(PULL_REQUEST_GROUPS.map((g) => g.id)).toContain(group);
   });
 });
@@ -132,19 +172,28 @@ describe('the state of an agent', () => {
 });
 
 describe('the column a session stands in', () => {
-  const lane = (s: BoardSession) => standingOf(s).lane;
+  const lane = (s: BoardSession) => standingOf(s, NOW).lane;
 
   it('an agent that runs, with no pull request or with one that needs a fix, is running', () => {
     expect(lane(session())).toBe('running');
     expect(lane(session({ status: 'spawning' }))).toBe('running');
     expect(lane(session({ pullRequests: [pull({ state: 'draft' })] }))).toBe('running');
-    const fixing = standingOf(session({ pullRequests: [pull({ ciStatus: 'failing' })] }));
+    const fixing = standingOf(session({ pullRequests: [pull({ ciStatus: 'failing' })] }), NOW);
     expect(fixing).toMatchObject({ lane: 'running', word: 'Running' });
-    expect(fixing.why).toBe('Checks failed on commit 5e0b3aa. Its agent is running, so the fix is with the agent.');
+    expect(fixing.why).toBe('Checks failed on commit 5e0b3aa. The process of its agent runs, so the fix is with the agent.');
+  });
+
+  it('a fix is with its agent for as long as the process runs, also when the work was marked as done', () => {
+    // tm8 sends the failure to every agent whose process runs (103), so nobody else has to pick it up.
+    for (const status of ['running', 'idle'] as const) {
+      const done = standingOf(session({ status, outcome: 'completed', pullRequests: [pull({ ciStatus: 'failing' })] }), NOW);
+      expect(done).toMatchObject({ lane: 'running', word: 'Finished' });
+      expect(done.why).toBe('Checks failed on commit 5e0b3aa. The process of its agent runs, so the fix is with the agent.');
+    }
   });
 
   it('an open question stands under a person, whether the agent runs or not', () => {
-    expect(standingOf(session({ ask: ask(), asks: 1 }))).toMatchObject({ lane: 'person', word: 'Waits for a person', tone: 'wait' });
+    expect(standingOf(session({ ask: ask(), asks: 1 }), NOW)).toMatchObject({ lane: 'person', word: 'Waits for a person', tone: 'wait' });
     expect(lane(ended('server_restart', { ask: ask(), asks: 1 }))).toBe('person');
     expect(lane(session({ ask: ask(), asks: 1, pullRequests: [pull()] }))).toBe('person');
   });
@@ -158,7 +207,7 @@ describe('the column a session stands in', () => {
   });
 
   it('an open pull request that is not ready is in review', () => {
-    for (const over of [{ ciStatus: 'pending' }, { ciStatus: null }, { heldByGitHub: true }] as const) {
+    for (const over of [{ ciStatus: 'pending' }, { ciStatus: null }, { heldByGitHub: 'unstable' }, { problem: 'no_access' }] as const) {
       expect(lane(session({ pullRequests: [pull(over)] })), JSON.stringify(over)).toBe('review');
       expect(lane(ended('exited_clean', { outcome: 'completed', pullRequests: [pull(over)] })), JSON.stringify(over)).toBe('review');
     }
@@ -166,14 +215,21 @@ describe('the column a session stands in', () => {
   });
 
   it('a pull request that needs a fix, with no agent running, needs a person', () => {
-    const stuck = standingOf(ended('exited_clean', { outcome: 'completed', pullRequests: [pull({ mergeState: 'conflicted' })] }));
+    const stuck = standingOf(ended('exited_clean', { outcome: 'completed', pullRequests: [pull({ mergeState: 'conflicted' })] }), NOW);
     expect(stuck).toMatchObject({ lane: 'person', word: 'Conflicts', tone: 'block' });
     expect(stuck.why).toBe('Its branch has conflicts with the branch it merges into. Its agent is not running, so nobody is on it.');
   });
 
+  it('a pull request tm8 never read puts a session in no column: that goes by its agent alone', () => {
+    const never = { pullRequests: [pull(NEVER_READ)] };
+    expect(lane(session(never))).toBe('running');
+    expect(lane(ended('exited_clean', { outcome: 'completed', ...never }))).toBe('ended');
+    expect(lane(ended('server_restart', never))).toBe('person');
+  });
+
   it('work that was cut off needs a person, unless its pull request is merged', () => {
-    expect(standingOf(ended('server_restart'))).toMatchObject({ lane: 'person', word: 'Interrupted' });
-    expect(standingOf(ended('server_restart')).why).toBe(
+    expect(standingOf(ended('server_restart'), NOW)).toMatchObject({ lane: 'person', word: 'Interrupted' });
+    expect(standingOf(ended('server_restart'), NOW).why).toBe(
       'Its process ended (server restart), and its work is still open. tm8 does not bring it back by itself.');
     expect(lane(ended('server_restart', { pullRequests: [pull({ state: 'merged' })] }))).toBe('ended');
     expect(lane(ended('server_restart', { pullRequests: [pull({ state: 'closed' })] }))).toBe('person');
@@ -197,12 +253,14 @@ describe('the pull request a session is judged by', () => {
     const [merged, unknown, ready, failed] = [
       pull({ id: id(11), state: 'merged' }), pull({ id: id(12), ciStatus: null }), pull({ id: id(13) }), pull({ id: id(14), ciStatus: 'failing' }),
     ] as const;
-    expect(leadPullRequest([])).toBeNull();
-    expect(leadPullRequest([merged, unknown])?.id).toBe(unknown.id);
-    expect(leadPullRequest([merged, unknown, ready])?.id).toBe(ready.id);
-    expect(leadPullRequest([merged, unknown, ready, failed])?.id).toBe(failed.id);
+    expect(leadPullRequest([], NOW)).toBeNull();
+    expect(leadPullRequest([merged, unknown], NOW)?.id).toBe(unknown.id);
+    expect(leadPullRequest([merged, unknown, ready], NOW)?.id).toBe(ready.id);
+    expect(leadPullRequest([merged, unknown, ready, failed], NOW)?.id).toBe(failed.id);
+    // Nobody knows what one needs that tm8 never read. It comes before what needs nothing any more.
+    expect(leadPullRequest([merged, pull({ id: id(16), ...NEVER_READ })], NOW)?.id).toBe(id(16));
     // Two that need the same: the newest, which comes first.
-    expect(leadPullRequest([pull({ id: id(15) }), ready])?.id).toBe(id(15));
+    expect(leadPullRequest([pull({ id: id(15) }), ready], NOW)?.id).toBe(id(15));
   });
 });
 
