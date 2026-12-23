@@ -37,8 +37,13 @@ import { SkillScanInputSchema } from '../skills/handlers.js';
  * registry lookup, not before. An operation nobody has implemented must
  * answer `501 not_implemented` (DEV-13) — validating its input first would
  * make an unbuilt op answer `400 invalid_input`, which is a lie about why the
- * request failed, and would break the reserved-op honesty rule outright
- * (`GET /v2/search` with no `q` must be 501, never 400).
+ * request failed, and would break the reserved-op honesty rule outright (a
+ * reserved row must be 501 whatever it is sent, never 400).
+ *
+ * This table binds request BODIES only. A read that takes its input from the
+ * query string binds nothing here and is not a gap: `search.query`
+ * (`GET /v2/search`) has no body, and its handler parses the URL against the
+ * contract's `SearchQuerySchema`.
  *
  * Only 1:1 bindings are listed — an operation whose input schema is not
  * unambiguously named in the contract is left OUT rather than guessed at, and
