@@ -349,17 +349,27 @@ itself.** Each one is a process under the server. A minute after tm8 is up, the
 sessions this restart ended come back, a few at a time: for the same person, on
 the same login, model, effort and folder. Those that were at work are told to go
 on; the others wait at their prompt as before. While the machine has more work
-than cores, or nine tenths of its memory in use, they wait, for an hour at most.
+than cores, nine tenths of its memory in use, or less than 3 GB or 5% of its disk
+free, they wait, for an hour at most.
 
 Whatever an agent was doing at that instant is still interrupted, a running
 command included, so pick a quiet moment all the same.
 
-What stays ended: a session that somebody stopped, that had finished or failed,
-or whose login is gone; one that would come back with other rights, on another
-login or in another folder than before; and one that a restart has ended for the
-fourth time within an hour. Each says why on its own page, and can be resumed by
-hand. **Settings → Server → After a restart** lists them all for a server admin,
-and has the switch that turns this off.
+What stays ended:
+
+- a session that somebody stopped, that had finished or failed, or whose login is
+  gone. Only a GitHub login may be gone: it comes back without, and is told;
+- one whose task is done, was cancelled, or has another agent on it by now;
+- one that would come back with other rights, on another login, in another folder
+  or without the sandbox it had;
+- one that ended more than two hours before tm8 was up again;
+- one that would come back for the fourth time within an hour, or the seventh
+  within a day;
+- all of them, after memory ran out: the same agents would fill it again.
+
+Each says why on its own page, and can be resumed by hand. **Settings → Server →
+After a restart** lists them all for a server admin, and has the switch that
+turns this off.
 
 **To roll back:** check out the previous commit and re-run the installer. If
 the upgrade ran migrations, also restore the dump it took first (§7), because the
