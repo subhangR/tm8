@@ -2,9 +2,10 @@
 // can a program over its memory limit end alone. GitHub's machine is made for one run and lets a test
 // make such a service. Anywhere else this is skipped: it takes root, and a real machine is no place for it.
 import { execFileSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -34,10 +35,10 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
   beforeAll(() => {
     place.dir = mkdtempSync(join(tmpdir(), 'tm8-host-service-'));
     chmodSync(place.dir, 0o755);
-    // What is deployed, and nothing beside it.
-    for (const name of ['dist', 'package.json', 'node_modules/node-pty']) {
-      cpSync(realpathSync(fileURLToPath(new URL(`../${name}`, import.meta.url))), join(place.dir, 'host', name), { recursive: true });
-    }
+    // What is deployed, and nothing beside it. Where bun has put node-pty differs, and Node knows.
+    const here = (name: string) => fileURLToPath(new URL(`../${name}`, import.meta.url));
+    const parts = { dist: here('dist'), 'package.json': here('package.json'), 'node_modules/node-pty': dirname(createRequire(import.meta.url).resolve('node-pty/package.json')) };
+    for (const [name, path] of Object.entries(parts)) cpSync(path, join(place.dir, 'host', name), { recursive: true, dereference: true });
     service(UNIT, userInfo().username);
   });
   afterAll(() => {
