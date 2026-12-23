@@ -23,10 +23,9 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EntityId } from '@tm8/contract';
-import { useMobileSurface } from '../mobile';
 import { useAttention } from './attention-store';
 import type { AttentionFilter, AttentionQueueRow, AttentionScope } from './attention-selectors';
-import { answeredThere, askerOf, formatAge, isActionable, isCraftApproval, leftByResolve, openTargetOf, shortHandle } from './attention-selectors';
+import { answeredThere, askerOf, formatAge, isActionable, leftByResolve, openTargetOf, shortHandle } from './attention-selectors';
 import { noteTarget } from './attention-subtitles';
 import { AttentionChipView } from './AttentionChipView';
 import { useRead } from './use-read';
@@ -169,7 +168,6 @@ function AttentionListRow(props: {
   onResolve(note: string, read: AttentionQueueRow['requests']): void;
 }) {
   const { row, title, now } = props;
-  const { oneSurface } = useMobileSurface();
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
   const { begin, read, end, late } = useRead(row.requests);
@@ -230,8 +228,6 @@ function AttentionListRow(props: {
         </div>
         {noting ? null : <div className="att-list__reason" title={primary.reason}>{primary.reason}</div>}
         <div className="att-list__facts">{facts}</div>
-        {/* `craft` has no phone layout (MobileShell's refusal card): Open shows its pages there, and no approval. */}
-        {oneSurface && isCraftApproval(primary) ? <p className="att-list__order">Answer it on a computer: Craft has no phone layout yet.</p> : null}
         {noting ? (
           <>
             <p className="att-list__order" data-testid="attention-resolve-scope">

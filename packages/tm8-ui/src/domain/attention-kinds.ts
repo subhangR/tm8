@@ -46,7 +46,6 @@ const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
     for: 'tm8', door: 'craft', open: 'Go to the approval',
     only: 'The request to approve stays: it is answered in the craft.',
     next: 'You approve it there, or ask for changes with a note.',
-    phone: 'Answer it on a computer: Craft has no phone layout yet.',
   },
   form: { for: 'requester', door: 'item', open: 'Answer the form', next: 'Your answers go to whoever opened it. Then this is gone by itself.' },
   conflict: { for: 'requester', door: 'item', next: 'Gone by itself once the same step runs without a conflict.' },

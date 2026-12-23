@@ -139,9 +139,9 @@ describe('each kind of request leads to where it is answered', () => {
     ], { kinds: { pr: 'pull_request', c: 'craft' }, phone: true });
     expect(cards()[0]!.textContent).toContain('You merge it on a computer');
     fireEvent.click(within(screen.getByTestId('needs-you-row')).getByRole('button'));
-    expect(cards()[0]!.textContent).toContain('Answer it on a computer');
-    await press(card('Approve it'), 'Open the craft');
-    expect(doors.openEntity).toHaveBeenCalledWith('c', 'craft');
+    expect(cards()[0]!.textContent).not.toContain('on a computer');
+    await press(card('Approve it'), 'Go to the approval');
+    expect(doors.openView).toHaveBeenCalledWith({ view: 'craft', craftId: 'c' });
   });
 });
 
