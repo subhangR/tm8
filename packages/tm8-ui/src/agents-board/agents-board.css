@@ -132,7 +132,8 @@
 .ab-who { display: flex; align-items: flex-start; gap: var(--pn-space-2); min-width: 0; }
 .ab-who > span:last-child { min-width: 0; }
 .ab-who .ab-quiet, .ab-table .ab-quiet, .ab-table__more { display: block; font-size: var(--pn-fs-label); }
-.ab-who .ab-task { display: flex; gap: var(--pn-space-1); }
+.ab-who .ab-task { display: flex; align-items: baseline; gap: var(--pn-space-1); }
+.ab-task > :first-child { flex: none; }
 .ab-move { color: var(--pn-ink-2); }
 .ab-move[data-person] { color: var(--ab-wait); font-weight: 500; }
 
