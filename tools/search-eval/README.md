@@ -7,8 +7,19 @@ queries with their expected answers.
 - `validate.mjs` checks that the fixture is well formed and that the
   mechanically checkable answers are right.
 
-The runner that loads the fixture into a Space and scores search results lives
-in the server package's tests, not here.
+The runners that load the fixture into a Space and score search results live
+in the server package's tests, not here:
+
+- `packages/server/test/db/search-eval.pg.test.ts` runs with every pull
+  request. It measures keyword search, with no model on the node, and fails
+  below the design's gates.
+- `packages/server/test/db/search-eval-hybrid.pg.test.ts` runs only when
+  `TM8_SEARCH_EVAL_MODELS` names a directory of model files. It measures the
+  same questions three ways: keywords, keywords and vectors, and with the
+  reranker.
+
+Both write their tables to the file named by `TM8_SEARCH_EVAL_REPORT`.
+`docs/features/search/VERIFY.md` holds the last recorded results.
 
 ## The content is invented
 
