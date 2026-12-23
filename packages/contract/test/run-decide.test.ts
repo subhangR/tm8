@@ -339,6 +339,10 @@ describe('decideRun: which task starts', () => {
       // tm8 cannot read the repository, so nobody knows the commit, then as now.
       expect(decide(f(null, judges(null))).asks).toMatchObject([{ about: 'merge', commit: null, says: 'Merge #7? tm8 has not read which commit it is at. “a” is built, tested and reviewed, as its agents report. Only a person can.' }]);
       expect(asked(decide(f('new', judges('old'))))).toEqual([]);
+      // Their tasks are done, and their sessions have not closed yet.
+      const closing = (commit: string) => ['a-review', 'a-test'].map((id) => oneTry(id, { commit }));
+      expect(asked(decide(f('new', closing('new'))))).toEqual(['merge']);
+      expect(asked(decide(f('new', closing('old'))))).toEqual([]);
     });
 
     it('has it tested and reviewed again, by itself', () => {
