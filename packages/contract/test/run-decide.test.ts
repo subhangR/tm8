@@ -461,6 +461,8 @@ describe('decideRun: which task starts', () => {
       expect(waitsFor(both({}, { ...DONE, pulls: [pull('open')] }), 'a')).toBe('files');
       // Somebody has to act on the first one. Both have begun, so the second one goes on meanwhile.
       expect(starts(both({ status: 'blocked' }))).toBe('b');
+      // Not when a person is at work on it.
+      expect(waitsFor(both({ status: 'working', takenAt: at(35) }), 'b')).toBe('files');
       // One that has not begun waits for it.
       expect(waitsFor(decide(facts([task('a', { files }, { status: 'blocked' }), task('b', { files })])), 'b')).toBe('files');
     });
