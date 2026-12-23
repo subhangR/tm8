@@ -160,6 +160,8 @@ export const BOOLEAN_OPTIONS: ReadonlySet<string> = new Set([
   'dry-run',             // mcp import — plan only, no writes
   'trust-stdio',         // mcp import — register connectors that run a local command
   'with-credentials',    // mcp import — also seal each literal token as the member's own private credential
+  'act',                 // run check|start — tm8 starts agents itself, rather than only watching (482)
+  'by-task',             // run log — the lines of each task under each other
 ]);
 
 /**

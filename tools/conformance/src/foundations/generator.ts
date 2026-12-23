@@ -199,6 +199,7 @@ function nounForOperation(operation: OperationName): string {
     case 'loops': return 'loop';
     case 'labels': return 'label';
     case 'crafts': return 'craft';
+    case 'runs': return 'run';
     case 'identity': return 'identity';
     case 'auth': return 'auth';
     case 'serverConnections': return 'server';

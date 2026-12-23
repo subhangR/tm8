@@ -42,6 +42,7 @@ import { KIND_COMMANDS } from './kind.js';
 import { SKILL_COMMANDS } from './skill.js';
 import { LABEL_COMMANDS } from './label.js';
 import { CRAFT_COMMANDS } from './craft.js';
+import { RUN_COMMANDS } from './run.js';
 import { SPACE_COMMANDS } from './space.js';
 import { IDENTITY_COMMANDS } from './identity.js';
 import { AUTH_COMMANDS } from './auth.js';
@@ -129,6 +130,7 @@ export const COMMANDS: CommandModule[] = [
   ...SKILL_COMMANDS,
   ...LABEL_COMMANDS,
   ...CRAFT_COMMANDS,
+  ...RUN_COMMANDS,
   ...MCP_COMMANDS,
   MCP_IMPORT_COMMAND,
   ...TOOL_COMMANDS,
