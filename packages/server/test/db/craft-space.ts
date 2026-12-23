@@ -3,7 +3,7 @@
  * product craft suites (470 to 473). Every door is called the way tm8-server
  * calls it: as `tm8_app`, with the caller's claims and nothing else.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES } from '@tm8/contract';
 
@@ -195,6 +195,23 @@ export class CraftSpace {
          from public.edges c join public.entities e on e.id = c.dst_id and e.deleted_at is null
         where c.src_id = $1 and c.type = 'contains' and c.props ->> 'pageRole' = any($2)
         order by array_position($2, c.props ->> 'pageRole')`, [craft, CRAFT_APPROVALS.find((a) => a.n === approval)?.covers ?? []]);
+  }
+
+  /** A chat about something, as the app starts one. */
+  chat(about: string): Promise<Row> {
+    return this.door('start_chat', randomUUID(), this.spaceId, this.agentId, 'opus', 'anthropic', 'claude', 'craft', 'scratch', null, randomUUID(), '/tmp', 'About it', 'Hello', [], about);
+  }
+
+  /** A question of somebody's own, raised on the craft. */
+  async ask(craft: string, question: string, by: Caller = this.agent): Promise<void> {
+    await this.call(by, `public.create_attention_request($1,$2,null,null,$3,null,'normal','decide',null)`, [craft, question, cmid('ask')]);
+  }
+
+  /** Puts away, by itself, the request to approve that a craft has open. */
+  async putAway(craft: string, status: 'resolved' | 'dismissed' = 'dismissed', by: Caller = this.owner): Promise<void> {
+    const [request] = await this.db.query<{ id: string; version: number }>(
+      `select id, version from public.attention_requests where entity_id = $1 and origin = 'system' and status in ('open', 'acknowledged')`, [craft]);
+    await this.call(by, 'public.update_attention_request($1,$2,null,null,$3,null,null,$4)', [request!.id, request!.version, status, cmid('away')]);
   }
 
   async answer(craft: string, approval: number, decision: 'approved' | 'changes_asked', given: Answer = {}): Promise<void> {

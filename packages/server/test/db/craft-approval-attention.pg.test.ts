@@ -91,37 +91,43 @@ describe('473: an approval that waits asks the craft\'s owner', () => {
   it('stays away once a person puts it away, until the next answer on the craft', async () => {
     const { craft, pages } = await space.readyProduct('Put away');
     const state = async () => (await database.query<{ state: string }>('select state from internal.craft_approval_states($1) where approval = 1', [craft]))[0]!.state;
-    for (const [i, putAway] of [
-      () => space.door('resolve_entity_attention', craft, null, null),
-      async () => {
-        const [request] = await asked(craft);
-        return space.door('update_attention_request', request!.id, 1, null, null, 'dismissed', null, null);
-      },
-    ].entries()) {
+    for (const status of ['resolved', 'dismissed'] as const) {
       expect(await reasons(craft)).toEqual(['Approve the prototype']);
-      await putAway();
-      await space.write(pages.brief!, `Said again ${i}`);
+      await space.putAway(craft, status);
+      await space.write(pages.brief!, `Said again, ${status}`);
       await space.write(pages.brief!, '');
-      await space.write(pages.brief!, `And once more ${i}`);
+      await space.write(pages.brief!, `And once more, ${status}`);
       expect(await asked(craft)).toEqual([]);
       // The craft itself still says that it waits.
       expect(await state()).toBe('waiting');
       await space.askForChanges(craft, 1, 'Shorter');
-      await space.write(pages.brief!, `Short ${i}`);
+      await space.write(pages.brief!, `Short, ${status}`);
     }
     expect(await reasons(craft)).toEqual(['Approve the prototype']);
   });
 
-  it('is put away by a person only: an agent cannot take the question from them', async () => {
+  it('is put away by a person only: an agent or a tool run cannot take the question from them', async () => {
     const { craft } = await space.readyProduct('Not for an agent');
-    const [request] = await asked(craft);
-    for (const [door, ...params] of [
-      ['resolve_attention_root($1)', craft], [`update_attention_request($1,1,null,null,'dismissed')`, request!.id],
-    ] as [string, string][]) {
-      expect(await refusal(space.as(space.agent, (q) => q(`select public.${door}`, params)))).toMatchObject({
-        code: '42501', message: expect.stringContaining('only a person'), detail: { reason: 'human_session_required' } });
+    const tool = { ...space.owner, authKind: 'cli', workSessionId: '01a29f47-634f-7379-a63d-93cf1d9d2501' };
+    for (const by of [space.agent, tool]) {
+      for (const status of ['resolved', 'dismissed'] as const) {
+        expect(await refusal(space.putAway(craft, status, by))).toMatchObject({
+          code: '42501', message: expect.stringContaining('only a person'), detail: { reason: 'human_session_required' } });
+      }
     }
     expect(await reasons(craft)).toEqual(['Approve the prototype']);
+  });
+
+  it('is left alone when everything on the craft is resolved: that settles the other questions, for a person and for an agent', async () => {
+    const { craft } = await space.readyProduct('Another question');
+    for (const by of [space.owner, space.agent]) {
+      const question = `Which colour, ${by.authKind}?`;
+      await space.ask(craft, question, by);
+      expect(await reasons(craft)).toEqual(['Approve the prototype', question]);
+      const [{ done }] = (await space.as(by, (q) => q(`select public.resolve_attention_root($1) ->> 'affectedCount' done`, [craft]))) as [{ done: string }];
+      expect(done).toBe('1');
+      expect(await reasons(craft)).toEqual(['Approve the prototype']);
+    }
   });
 
   it('asks nobody about a deleted craft', async () => {
@@ -156,9 +162,10 @@ describe('473: an approval that waits asks the craft\'s owner', () => {
 describe('473: open screens hear of it', () => {
   it('of an answer, whether or not a request was still open', async () => {
     const { craft } = await space.readyProduct('Heard');
-    await space.door('resolve_entity_attention', craft, null, null);
-    expect(await told(craft, () => space.askForChanges(craft, 1, 'Bigger'))).toEqual([{ event_type: 'entity.upsert', derived: 'approvals' }]);
-    expect((await told(craft, () => space.approve(craft, 1))).length).toBeGreaterThan(0);
+    await space.putAway(craft);
+    for (const answer of [() => space.askForChanges(craft, 1, 'Bigger'), () => space.approve(craft, 1)]) {
+      expect(await told(craft, answer)).toEqual([{ event_type: 'entity.upsert', derived: 'approvals' }]);
+    }
   });
 
   it('of a new version of a page with a role, and of no other page', async () => {

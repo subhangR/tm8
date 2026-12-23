@@ -91,6 +91,8 @@ $$;
 -- What a person reads on a page: its title and what is on it, and nothing else.
 -- Left out, so not a change: labels and the place in the tree, a graph's layout
 -- and the order of its lists, how a drawing is shown and how often it was saved.
+-- A node, an edge and an element are taken whole but for what is named here, so
+-- a member that nobody thought of counts.
 create function internal.craft_page_content(p_entity_id uuid) returns jsonb
 language sql stable set search_path = public, internal, pg_temp as $$
   select case e.kind
@@ -101,14 +103,14 @@ language sql stable set search_path = public, internal, pg_temp as $$
         (select jsonb_agg(node order by node) from (
           -- A node with a spec says what is to be made. A Run adds the id of what
           -- it made (`ref`), and that is not a change. A node without a spec is
-          -- the thing it points at. The key is `graphNodeKey` in the contract.
-          select case when jsonb_typeof(n -> 'spec') = 'object'
-                      then jsonb_build_array(coalesce(n ->> 'key', n ->> 'id', '#' || (at - 1)), n -> 'spec')
-                      else jsonb_build_array(coalesce(n ->> 'key', n ->> 'id', n ->> 'ref', n ->> 'entityId'), coalesce(n ->> 'ref', n ->> 'entityId'))
-                 end as node
-            from jsonb_array_elements(g.nodes) with ordinality as list(n, at)) nodes),
-        (select jsonb_agg(edge order by edge) from (
-          select jsonb_build_array(x -> 'src', x -> 'type', x -> 'dst', x -> 'note') as edge from jsonb_array_elements(g.edges) x) edges))
+          -- the thing it points at. The key is `graphNodeKey` in the contract;
+          -- nodes that share one are told apart by their order.
+          select jsonb_build_array(key, row_number() over (partition by key order by at),
+                   n - 'id' - 'key' - case when jsonb_typeof(n -> 'spec') = 'object' then array['ref', 'entityId'] else '{}'::text[] end) as node
+            from (select n, at, case when jsonb_typeof(n -> 'spec') = 'object' then coalesce(n ->> 'key', n ->> 'id', '#' || (at - 1))
+                                     else coalesce(n ->> 'key', n ->> 'id', n ->> 'ref', n ->> 'entityId') end as key
+                    from jsonb_array_elements(g.nodes) with ordinality as list(n, at)) keyed) nodes),
+        (select jsonb_agg(edge order by edge) from jsonb_array_elements(g.edges) edge))
         from public.graphs g where g.entity_id = e.id)
     when 'drawing' then (
       select jsonb_build_array(d.title, d.format, d.files,
@@ -119,7 +121,7 @@ language sql stable set search_path = public, internal, pg_temp as $$
       select jsonb_build_array(a.name, r.manifest_sha256)
         from public.artifacts a join public.artifact_bundle_revisions r on r.id = a.current_revision_id where a.entity_id = e.id)
     when 'file' then (
-      select jsonb_build_array(f.name, f.checksum_sha256, f.size_bytes) from public.files f where f.entity_id = e.id)
+      select jsonb_build_array(f.name, f.mime_type, f.checksum_sha256, f.size_bytes) from public.files f where f.entity_id = e.id)
   end from public.entities e where e.id = p_entity_id
 $$;
 

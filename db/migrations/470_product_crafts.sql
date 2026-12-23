@@ -21,7 +21,7 @@
 -- an approval would not notice.
 --
 -- ONE ORDER OF LOCKS (`craft_lock`) for every change that can move an approval:
--- the craft's open requests, the craft, then the space's event row.
+-- the page, the craft's open requests, the craft, then the space's event row.
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -63,17 +63,22 @@ create unique index edges_craft_page_role_uq on public.edges(src_id, (props ->> 
 
 -- What a change of a product's roles, pages or answers may write (472, 473),
 -- taken before the space's event row: the craft's open requests, then the craft.
--- This is the order the rest of tm8 takes them in. A rename has the craft and
--- then wants the event row; putting a request away has the request, then the
--- craft, then the event row. The other way round, two people at once wait for
--- each other until Postgres ends one of them with an error.
+-- This is the order the rest of tm8 takes them in. A save has the page and then
+-- wants the event row; a rename has the craft; putting a request away has the
+-- request, then the craft. The other way round, two people at once wait for each
+-- other until Postgres ends one of them with an error.
+--
+-- `for key share` on the craft is what a row that names it takes anyway. It keeps
+-- a rename out, which has the craft `for update`, and lets everything pass that
+-- only moves the craft's activity: a new link to it (a chat, a Run, a page) does
+-- that after the event row, a question asked on it before.
 create function internal.craft_lock(p_craft_id uuid) returns void
 language plpgsql set search_path = public, internal, pg_temp as $$
 begin
   perform 1 from public.attention_requests
     where entity_id = p_craft_id and signal_key like 'craft_approval:%' and status in ('open', 'acknowledged')
     order by id for no key update;
-  perform 1 from public.entities where id = p_craft_id for no key update;
+  perform 1 from public.entities where id = p_craft_id for key share;
 end
 $$;
 
@@ -83,9 +88,11 @@ declare
   page_kind text;
 begin
   if tg_op = 'DELETE' then
+    perform 1 from public.entities where id = old.dst_id for no key update;
     perform internal.craft_lock(old.src_id);
     return old;
   end if;
+  perform 1 from public.entities where id = new.dst_id for no key update;
   perform internal.craft_lock(new.src_id);
   if not new.props ? 'pageRole' then return new; end if;
 
@@ -143,11 +150,13 @@ begin
   perform internal.bind_actor(actor);
   perform internal.live_entity(p_entity_id);
 
-  -- One role change at a time on a craft, so the page that has the role can be
-  -- named. The page's own edge comes before the craft, as when it is taken out.
+  -- One role change at a time on a craft (its row here), so the page that has the
+  -- role can be named. The page's own edge comes first, as when it is taken out.
   perform 1 from public.edges where src_id = p_craft_id and dst_id = p_entity_id and type = 'contains' for no key update;
+  perform 1 from public.entities where id = p_entity_id for no key update;
   perform internal.craft_lock(p_craft_id);
-  if not exists (select 1 from public.product_crafts where craft_id = p_craft_id) then
+  perform 1 from public.product_crafts where craft_id = p_craft_id for no key update;
+  if not found then
     raise exception 'only a product craft gives its pages roles' using errcode = '22023';
   end if;
 
