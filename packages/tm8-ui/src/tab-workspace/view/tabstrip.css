@@ -96,13 +96,13 @@
 .tws-ts-scroll::-webkit-scrollbar {
   display: none;
 }
-.tws-ts-scroll[data-fade-start] {
+:is(.tws-ts-scroll, .cpt__tabs)[data-fade-start] {
   mask-image: linear-gradient(to right, transparent, black 16px);
 }
-.tws-ts-scroll[data-fade-end] {
+:is(.tws-ts-scroll, .cpt__tabs)[data-fade-end] {
   mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);
 }
-.tws-ts-scroll[data-fade-start][data-fade-end] {
+:is(.tws-ts-scroll, .cpt__tabs)[data-fade-start][data-fade-end] {
   mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
 }
 

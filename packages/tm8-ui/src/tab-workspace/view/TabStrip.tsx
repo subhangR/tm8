@@ -42,6 +42,7 @@ import { openSideSection, sidePatch, sideSectionOfSubview } from './sideSection'
 import { entityMenuItems, readTranscriptText, type TabMenuItem } from './tabEntityMenu';
 import { usePanelPrimaries } from '../../views/usePanelPrimaries';
 import { useFreshGlow, type FreshGlowAttrs } from '../../domain/useFreshGlow';
+import { useStripScroll } from './useStripScroll';
 import './tabstrip.css';
 
 /** Soft cap (Spec A §6): the toast fires as the open-tab count crosses it. */
@@ -533,15 +534,11 @@ export function TabStrip({ leading }: TabStripProps = {}) {
   >(null);
   const [dragId, setDragId] = useState<TabId | null>(null);
   const [drop, setDrop] = useState<Drop | null>(null);
-  const [overflow, setOverflow] = useState<{ over: boolean; start: boolean; end: boolean }>({
-    over: false,
-    start: false,
-    end: false,
-  });
   /** Set by a close the strip asked for: focus follows to the newly active tab. */
   const refocusAfterClose = useRef(false);
 
   const tabIds = useMemo(() => tabs.map((t) => t.id), [tabs]);
+  const overflow = useStripScroll(scrollerRef, active, tabIds);
   const rovingId = focusId && tabIds.includes(focusId) ? focusId : active && tabIds.includes(active) ? active : tabIds[0];
 
   const tabEl = useCallback(
@@ -669,52 +666,6 @@ export function TabStrip({ leading }: TabStripProps = {}) {
     const r = event.currentTarget.getBoundingClientRect();
     setMenu({ type: 'tab', tabId, at: { x: r.left, y: r.bottom }, trigger: event.currentTarget });
   };
-
-  // ---- scroll: wheel → horizontal, edge fades, overflow detection -----------
-  const measure = useCallback(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const over = el.scrollWidth > el.clientWidth + 1;
-    const start = over && el.scrollLeft > 1;
-    const end = over && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    setOverflow((prev) => (prev.over === over && prev.start === start && prev.end === end ? prev : { over, start, end }));
-  }, []);
-  useLayoutEffect(measure, [measure, tabIds]);
-  useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    const onWheel = (event: WheelEvent) => {
-      // A trackpad's horizontal swipe scrolls natively; a vertical wheel is mapped across.
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || el.scrollWidth <= el.clientWidth) return;
-      event.preventDefault();
-      el.scrollLeft += event.deltaY;
-    };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    el.addEventListener('scroll', measure, { passive: true });
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(el);
-    return () => {
-      el.removeEventListener('wheel', onWheel);
-      el.removeEventListener('scroll', measure);
-      observer?.disconnect();
-    };
-  }, [measure]);
-
-  // Activation scrolls the strip into view — the strip only, never the page.
-  useLayoutEffect(() => {
-    const el = scrollerRef.current;
-    if (!el || !active) return;
-    /* Tab ids are generated tokens; `CSS.escape` is absent in jsdom. */
-    const id = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(active) : active;
-    const tab = el.querySelector<HTMLElement>(`[data-tab-id="${id}"]`);
-    if (!tab) return;
-    // The scroller is the tab's offsetParent (position: relative).
-    const left = tab.offsetLeft;
-    const right = left + tab.offsetWidth;
-    if (left < el.scrollLeft) el.scrollLeft = left;
-    else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth;
-    measure();
-  }, [active, tabIds, measure]);
 
   // ---- drag to reorder ----------------------------------------------------------
   const onDragStart = (event: DragEvent<HTMLDivElement>, tabId: TabId) => {

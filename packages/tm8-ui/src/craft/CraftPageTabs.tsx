@@ -4,7 +4,8 @@
  *   [craft ▾] [◇ Plan] [▤ Brief] [▦ Sketch] [+]
  *
  *  · The craft's pages ARE the tabs, in page order. There is no second row:
- *    the band is the only chrome over the page body.
+ *    the band is the only chrome over the page body. A tab is as wide as its
+ *    name; with many of them the bar scrolls, the page on screen in view.
  *  · [+] makes a page (graph / doc / artifact / drawing / craft), adds an
  *    existing entity as one, or shows the Overview (every page, stacked).
  *  · "Remove from craft" is on a tab's ⋯ and its context menu. It takes the
@@ -17,7 +18,9 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { EntityId, EntitySummary } from '@tm8/contract';
 import { getKind, KindIcon } from '../domain';
 import { MembershipPicker } from '../panels/bodies/MembershipBlock';
+import { useStripScroll } from '../tab-workspace/view/useStripScroll';
 import { NEW_PAGE_KINDS, type CraftPageRow, type NewPageKind } from './craft-source';
+import '../tab-workspace/view/tabstrip.css';
 import './craft-page-tabs.css';
 
 export interface CraftPageTabsProps {
@@ -116,13 +119,9 @@ export function CraftPageTabs(props: CraftPageTabsProps) {
     };
   }, [menu]);
 
-  /* Keep the selected tab in view: the band is as wide as the content column. */
-  useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [activePageId]);
-
   const overview = activePageId === null;
   const order = pages.map((page) => page.id as string);
+  const overflow = useStripScroll(listRef, activePageId, order.join());
   /* What the arrow keys walk: the pages, and a product's Overview before them. */
   const stops: readonly (CraftPageRow | 'overview')[] = props.product ? ['overview', ...pages] : pages;
   const onKeyDown = (event: KeyboardEvent, at: CraftPageRow | 'overview') => {
@@ -140,7 +139,14 @@ export function CraftPageTabs(props: CraftPageTabsProps) {
 
   return (
     <div className="cpt" data-testid="craft-page-tabs">
-      <div className="cpt__tabs" ref={listRef} role="tablist" aria-label={`Pages of ${craftTitle || 'the craft'}`}>
+      <div
+        className="cpt__tabs"
+        ref={listRef}
+        role="tablist"
+        aria-label={`Pages of ${craftTitle || 'the craft'}`}
+        data-fade-start={overflow.start || undefined}
+        data-fade-end={overflow.end || undefined}
+      >
         {overview || props.product ? (
           <div className="cpt__tab" data-active={overview || undefined} data-testid="craft-tab-overview">
             <button
