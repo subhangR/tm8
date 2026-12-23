@@ -9,7 +9,7 @@ import { craftApprovals, craftPageRoleName, type CraftProductState } from '../cr
 import { isRow, join, quoted, rowOf } from '../graph-rows.js';
 import { storedLaunchModel } from '../launch-models.js';
 import { graphNodeKey, graphNodeRef } from '../orchestration.js';
-import { filesMeet, tasksBehind } from './plan.js';
+import { filesMeet, runGroups, tasksBehind } from './plan.js';
 import type { RunCheck, RunCheckFacts, RunChecks, RunLimits, RunPlan, RunStartSource } from './types.js';
 
 /** What a person can set each limit to. */
@@ -32,21 +32,22 @@ export function checkRun(facts: RunCheckFacts): RunChecks {
   const { source, confirmed } = facts;
   const plan = source.product?.pages.some((page) => page.role === 'plan' && page.version !== null) ? facts.plan : null;
   const yours = (plan?.tasks ?? []).flatMap((task) => task.done.flatMap((line, at) => (line.run === null ? [{ key: `${task.key}#${at}`, task: task.key, says: line.says }] : [])));
+  const unused = plan?.unused ?? [];
   const ofPlan = (check: (read: RunPlan) => Finding): Finding => (plan ? check(plan) : notYet('The build plan is not written yet.'));
   const ofTasks = (check: (read: RunPlan) => Finding): Finding => ofPlan((read) => (read.tasks.length === 0 ? notYet('The build plan has no tasks yet.') : check(read)));
 
   const checks: RunCheck[] = [
-    { id: 'approvals', says: 'Approvals 1 and 2 are in place, and no approved page has changed', ...approvals(source.product) },
+    { id: 'approvals', says: 'Approvals 1 and 2 are in place, and no approved page has changed', ...approvals(source.product, unused, confirmed.includes('unused')) },
     { id: 'owners', says: 'Every part has one owner. Every part with code has a test and a review', ...ofPlan((read) => owners(read, source)) },
     { id: 'files', says: 'No two parts that can run together change the same files', ...ofTasks(files) },
     { id: 'proof', says: 'Every “done means” line can be proved', ...ofTasks((read) => proof(read, yours, confirmed)) },
     { id: 'limits', says: 'Limits are set', ...limits(facts) },
   ];
   const first = checks.find((check) => check.state === 'fail');
-  return { checks, refused: first ? { check: first.id, says: first.detail } : null, yours };
+  return { checks, refused: first ? { check: first.id, says: first.detail } : null, yours, unused };
 }
 
-function approvals(product: CraftProductState | null): Finding {
+function approvals(product: CraftProductState | null, unused: readonly string[], known: boolean): Finding {
   const no = (says: string): Finding => fail({ says, keys: [] });
   if (!product) return no('Only a product is built by a run.');
   const all = craftApprovals(product);
@@ -55,8 +56,11 @@ function approvals(product: CraftProductState | null): Finding {
   const start = all.find((one) => one.n === 3)!;
   if (start.waitsFor !== null) return no(start.waitsFor);
   if (start.state.key === 'changes-asked') return no('You asked for changes on the build plan or the test plan.');
-  if (start.state.key !== 'approved') return pass('Start approves the build plan and the test plan as you see them.');
-  return pass(`${join(all.flatMap((one) => one.last!.pages).map((page) => `${craftPageRoleName(page.role)} version ${page.version}`))}.`);
+  const says = start.state.key !== 'approved' ? 'Start approves the build plan and the test plan as you see them.'
+    : `${join(all.flatMap((one) => one.last!.pages).map((page) => `${craftPageRoleName(page.role)} version ${page.version}`))}.`;
+  if (unused.length === 0) return pass(says);
+  /* Whoever approves words that nobody follows has to know it. */
+  return { state: known ? 'pass' : 'you', detail: `${says} No agent gets to read this in the build plan: ${unused.join(' ')}`, keys: [] };
 }
 
 function owners({ tasks, problems }: RunPlan, source: RunStartSource): Finding {
@@ -89,12 +93,19 @@ function nameInPlan(owner: string, source: RunStartSource): string {
   return at === -1 ? owner : graphNodeKey(nodes[at]!, at);
 }
 
-function files({ tasks }: RunPlan): Finding {
+function files(plan: RunPlan): Finding {
+  const { tasks, problems } = plan;
+  const found: Problem[] = problems.filter((one) => one.check === 'files');
+  const { never } = runGroups(plan, tasks.length);
+  const names = tasks.filter((task) => never.includes(task.key)).map((task) => quoted(task.title));
+  if (never.length > 0) found.push({ says: `${join(names)} can never start, because something ${never.length === 1 ? 'it waits' : 'they wait'} for is never done.`, keys: never });
+  if (found.length > 0) return fail(...found);
+
   const behind = tasksBehind(tasks);
   const builds = tasks.filter((task) => task.files.length > 0);
   const pairs = builds.flatMap((one, at) => builds.slice(at + 1).filter((other) => filesMeet(one.files, other.files)).map((other) => ({ one, other })));
   const free = pairs.filter(({ one, other }) => !behind.get(one.key)!.has(other.key) && !behind.get(other.key)!.has(one.key));
-  if (free.length === 0) return pass(pairs.length > 0 ? 'Those that share files wait for each other in the plan.' : 'None share a file or a folder.');
+  if (free.length === 0) return pass(pairs.length > 0 ? 'Those that share files run one after the other, in the order of the plan.' : 'None share a file or a folder.');
   const says = builds.flatMap((build) => {
     const others = free.filter(({ one }) => one === build).map(({ other }) => quoted(other.title));
     return others.length === 0 ? [] : others.length === 1 ? [`${quoted(build.title)} and ${others[0]} change the same files, so they run one after the other.`]
