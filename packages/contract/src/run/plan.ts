@@ -197,11 +197,9 @@ export function readRunPlan(content: { graphType: string | null; nodes: unknown;
 function waitsFor(tasks: readonly RunPlanTask[]): Map<string, Set<string>> {
   const judged = new Map(tasks.map((task) => [task.key, task.of]));
   return new Map(tasks.map((task) => {
-    const landed = task.needs.flatMap((key) => [key, judged.get(key) ?? key]).filter((key) => key !== task.of);
+    const landed = task.needs.flatMap((key) => [key, judged.get(key) ?? key]).filter((key) => key !== task.of && key !== task.key);
     const judges = tasks.filter((one) => one.of !== null && landed.includes(one.of)).map((one) => one.key);
-    const before = new Set([...task.needs, ...landed, ...judges, ...(task.of === null ? [] : [task.of])]);
-    before.delete(task.key);
-    return [task.key, before];
+    return [task.key, new Set([...task.needs, ...landed, ...judges, ...(task.of === null || task.of === task.key ? [] : [task.of])])];
   }));
 }
 
