@@ -10,9 +10,12 @@ import { decideRun, type RunDecision, type RunFacts, type RunMoment, type RunPul
 import { dice, type Dice } from './fixtures/dice.js';
 import { APPROVED, RUN, at, build, now, oneTry, pull, session, task } from './fixtures/run-facts.js';
 
+const isOpen = (p: RunPullFacts): boolean => p.state === 'open' || p.state === 'draft';
+
 /**
- * Some builds with their tests and reviews. Each needs some of those before it, some share files, and some are a person's. The
- * test of one may need another part too, also a later one, as long as they do not wait for each other in a ring.
+ * Some builds with their tests and reviews, and tasks that only read. Each needs some of those before it, some share files, and
+ * some are a person's. The test of one may need another part too, also a later one, as long as they do not wait for each other
+ * in a ring.
  */
 function anyPlan(d: Dice): RunTaskFacts[] {
   const parts = Array.from({ length: 1 + d.below(5) }, (_, i) => i);
@@ -24,7 +27,8 @@ function anyPlan(d: Dice): RunTaskFacts[] {
   return parts.flatMap((i) => {
     const [one, test, review] = build(`p${i}`, { needs: needs[i]!.map((j) => `p${j}`), files: [`src/${d.below(3)}/`], chain: chain(i), title: 'A very long title 🚀'.repeat(20) },
       { ownerKind: d.chance(0.2) ? 'member' : 'team_member' }) as [RunTaskFacts, RunTaskFacts, RunTaskFacts];
-    return [one, { ...test, plan: { ...test.plan, needs: testNeeds[i]!.map((j) => `p${j}`) } }, review];
+    if (d.chance(0.2)) return [{ ...one, plan: { ...one.plan, files: [] } }];
+    return [one, { ...test, plan: { ...test.plan, needs: testNeeds[i]!.map((j) => `p${j}`) } }, ...(d.chance(0.8) ? [review] : [])];
   });
 }
 
@@ -130,10 +134,15 @@ class World {
     }
     if (on.status === 'done') expect(this.lastDone(runTaskId)!.commit).not.toBe(commit);
     this.move(on, 'working');
-    this.tries.push(oneTry(runTaskId, { n, commit, hours: this.run.limits.hours, startedAt: at(this.minutes), session: session({ id: `${runTaskId}-session-${n}`, writesSince: at(this.minutes) }) }));
+    const agent = session({ id: `${runTaskId}-session-${n}`, writesSince: at(this.minutes) });
+    this.tries.push(oneTry(runTaskId, { n, commit, hours: this.run.limits.hours, startedAt: at(this.minutes), session: this.d.chance(0.9) ? agent : null })); // null: tm8 went down
   }
 
-  private readonly pullOf = (t: RunTaskFacts): RunPullFacts | undefined => [...t.pulls].reverse().sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open'))[0];
+  /** The newest one that is open, or else that was merged with the last work in it. */
+  private readonly pullOf = (t: RunTaskFacts): RunPullFacts | undefined => {
+    const began = this.lastDone(t.id)?.startedAt ?? '';
+    return t.pulls.filter(isOpen).at(-1) ?? t.pulls.filter((p) => p.state === 'merged' && p.stateAt! > began).at(-1);
+  };
   /** Every agent that had the last word on it judged this commit. What people judged themselves counts for any. */
   private readonly judged = (key: string, commit: string | null): boolean => this.part(key).every((t) => {
     const last = this.triesOn(t.id).at(-1);
@@ -141,12 +150,11 @@ class World {
   });
   private mayBeMerged(id: string, commit: string | null): void {
     const { plan: { key }, others } = this.task(id);
-    expect([this.judged(key, commit), others, this.pullOf(this.task(id))!.head]).toEqual([true, 0, commit]);
+    expect([this.judged(key, commit), others, this.pullOf(this.task(id))]).toMatchObject([true, 0, { state: 'open', head: commit }]);
   }
   private landed(key: string): boolean {
     const [on] = this.part(key) as [RunTaskFacts];
-    const began = this.lastDone(on.id)?.startedAt ?? '';
-    return on.pulls.every((p) => p.state === 'merged') && on.pulls.some((p) => p.stateAt! > began) && this.judged(key, this.pullOf(on)!.head);
+    return (on.plan.files.length === 0 || this.pullOf(on)?.state === 'merged') && this.judged(key, this.pullOf(on)?.head ?? null);
   }
 
   /** The agents work well, the people do what they are asked for, and the server lives. */
@@ -177,16 +185,18 @@ class World {
   private done(on: RunTaskFacts, raised = true): void {
     this.move(on, 'done');
     if (on.plan.files.length === 0) return;
-    if (raised && !on.pulls.some((p) => p.state === 'open')) on.pulls.push(pull('open', 100 + on.pulls.length, { stateAt: at(this.minutes) }));
-    for (const p of on.pulls) if (p.state === 'open') this.push(p, this.d.one([at(this.minutes + 0.1), at(this.minutes - 1), null]));
+    if (raised && !on.pulls.some(isOpen)) on.pulls.push(pull(this.d.one(['open', 'open', 'draft']), 100 + on.pulls.length, { stateAt: at(this.minutes) }));
+    for (const p of on.pulls) if (isOpen(p)) this.push(p, this.d.one([at(this.minutes + 0.1), at(this.minutes - 1), null]));
   }
+  private readonly change = (p: RunPullFacts, state: RunPullFacts['state']): void => { Object.assign(p, { state, stateAt: at(this.minutes) }); };
 
   /** People do what they are asked for, all of it or a part. */
   private answer(d: RunDecision, share: number): void {
     for (const { about, runTaskId, pullId, commit } of d.asks.filter(() => this.d.chance(share))) {
       const on = runTaskId === null ? null : this.task(runTaskId);
       const asked = on?.pulls.find((p) => p.id === pullId);
-      if (about === 'merge' && asked!.head === commit) Object.assign(asked!, { state: 'merged', stateAt: at(this.minutes) }); // 474 refuses another commit
+      if (about === 'merge' && asked!.head === commit) this.change(asked!, 'merged'); // 474 refuses another commit
+      if (about === 'draft') for (const p of on!.pulls) if (p.state === 'draft') this.change(p, 'open');
       if (about === 'no_pull') { if (this.d.chance(0.5)) this.done(on!); else this.again(on!.id); }
       if (about === 'tries' && on!.status === 'done') this.again(on!.id);
       if (about === 'stuck') for (const t of this.tasks) if (t.status === 'cancelled') this.move(t, 'open');
@@ -225,7 +235,8 @@ class World {
   badDay(d: RunDecision): void {
     const { d: dice } = this;
     for (const t of this.open()) {
-      const s = t.session!;
+      const s = t.session;
+      if (s === null) continue;
       const on = this.task(t.runTaskId);
       if (s.comeBack === 'waiting' && dice.chance(0.5)) {
         if (dice.chance(0.7)) Object.assign(s, { process: 'alive', comeBack: null, backAt: at(this.minutes), writesSince: at(this.minutes) });
@@ -254,9 +265,9 @@ class World {
     this.answer(d, 0.3);
     const any = dice.one(this.tasks);
     switch (dice.below(14)) {
-      case 0: Object.assign(this.run, { state: dice.one(['paused', 'stopped', 'running', 'running']), stateAt: at(this.minutes) }); break;
-      case 1: this.run.person = dice.chance(0.8) ? RUN.person : null; break;
-      case 2: this.approvals = APPROVED.map((a) => (dice.chance(0.1) ? { ...a, state: 'changed' } : a)); break;
+      case 0: Object.assign(this.run, { state: dice.one(['paused', 'stopped', 'running', 'running', 'running', 'running']), stateAt: at(this.minutes) }); break;
+      case 1: this.run.person = dice.chance(0.9) ? RUN.person : null; break;
+      case 2: this.approvals = APPROVED.map((a) => (dice.chance(0.05) ? { ...a, state: 'changed' } : a)); break;
       case 3: this.elsewhere = dice.below(7); break;
       case 4: this.noRoom = dice.chance(0.3) ? { says: 'This server is busy.', lasting: dice.chance(0.5), since: at(this.minutes) } : null; break;
       case 5: this.run.limits = { agents: 1 + dice.below(4), tries: 1 + dice.below(4), hours: 1 + dice.below(4) }; break;
@@ -264,7 +275,8 @@ class World {
       case 7: any.others = dice.below(2); break;
       case 8: this.inOtherWords(); break;
       case 9: if (this.triesOn(any.id).every((t) => t.outcome !== null) && !any.dropped) this.move(any, 'working', true); break;
-      case 10: for (const p of any.pulls) if (p.state === 'open') this.push(p, at(this.minutes - 3)); break;
+      case 10: for (const p of this.tasks.flatMap((t) => t.pulls)) if (isOpen(p) && dice.chance(0.5)) this.push(p, at(this.minutes - 3)); break;
+      case 11: for (const p of any.pulls) if (isOpen(p)) this.change(p, dice.one(['merged', 'closed'])); break;
       default: break;
     }
   }
@@ -274,6 +286,7 @@ it('never breaks a promise, and comes to its end when things go well', { timeout
   for (let seed = 1; seed <= 60; seed += 1) {
     const d = dice(seed);
     const w = new World(d);
+    const calm = d.one([0, 0.3, 0.6, 0.9]); // with good moments in between it gets further
     for (let step = 0; step < 60; step += 1) {
       w.minutes += d.one([0.2, 1, 5, 20, 90]);
       const [f, moment] = [w.facts(), w.moment()];
@@ -293,7 +306,7 @@ it('never breaks a promise, and comes to its end when things go well', { timeout
       // Nobody is asked about what passes by itself. A silent agent is the exception: its time runs out.
       const later = decideRun(f, { ...moment, now: now(w.minutes + 10) });
       expect(asks.filter((a) => a.about !== 'quiet' && !later.asks.some((b) => b.about === a.about && b.runTaskId === a.runTaskId))).toEqual([]);
-      w.badDay(decision);
+      if (d.chance(calm)) w.goodDay(decision); else w.badDay(decision);
     }
     let last = w.tick();
     const ended = () => last.asks.map((a) => a.about).includes('accept');
