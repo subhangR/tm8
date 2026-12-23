@@ -148,6 +148,9 @@ import { createBridgeSessionDelivery } from './bridges/runtime/deliver.js';
 import type { BridgeCommandHook } from './bridges/runtime/command-hook.js';
 import { bridgeWatchdogJob } from './scheduler/jobs/bridge-watchdog.js';
 import { createTelemetry, type Telemetry } from './telemetry/index.js';
+import { MachineReader } from './telemetry/machine.js';
+import { HostMetricsSampler } from './node-metrics/host-metrics.js';
+import { createComeBackJob } from './come-back/job.js';
 import { LOCAL_KEY_ID, localKeyProvider } from './credentials/key-provider.js';
 import pg from 'pg';
 import { WsAdmissionController } from './http/ws-admission.js';
@@ -1629,6 +1632,16 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
         reclaim: (retention) => runtime.reclaimSessionArtifacts(retention),
         retention: sessionHomeRetentionFromEnv(),
       }));
+      // 480: the sessions a restart ended come back. Their list is written with
+      // the record of the start, so without telemetry there is none.
+      if (telemetry) {
+        scheduler.register(createComeBackJob({
+          db,
+          nodeId,
+          machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir }) }),
+          resume: (auth, request) => runtime.spawnService.resume(auth, request),
+        }));
+      }
       // Warm worktree lanes follow their project's default base and refill
       // after bursts (TM8_WORKTREE_POOL; worktree reconciliation warms them at
       // boot).

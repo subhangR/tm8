@@ -180,6 +180,7 @@ export {
 } from './worktree-reconcile.js';
 export type {
   AgentMode,
+  ComeBack,
   CommandNetworkPolicy,
   CreateWorkSessionInput,
   CreateWorkSessionResult,

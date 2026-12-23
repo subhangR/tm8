@@ -96,6 +96,7 @@ function harness(opts: {
   parked?: Array<{ entityId: string; spaceId: string; title: string }>;
   open?: OpenLoopRun[];
   live?: string[];
+  comingBack?: string[];
   claims?: LoopRunClaim[];
   fire?: LoopExecutorPort['fire'];
   stop?: LoopExecutorPort['stopSession'];
@@ -137,6 +138,7 @@ function harness(opts: {
     dueReadClaims: async () => WORKER,
     claimsForLoop: (loop, actAsIdentity) => ({ identityId: actAsIdentity, nodeAdmin: false, requestId: `loop-executor:${loop.entityId}` }),
     liveSessionIds: () => opts.live ?? [],
+    comingBack: async () => opts.comingBack ?? [],
     fire: opts.fire
       ?? (async (loop, claims, firedAt, runId) => {
         rec.fired.push({ loopId: loop.entityId, firedAt: firedAt.toISOString(), runId, identity: claims.identityId });
@@ -465,6 +467,20 @@ describe('the max-runtime and settle sweep (§3.3)', () => {
     expect(rpcsNamed(rec, 'loop_run_settle').map((r) => r.args)).toEqual([['r-ghost', 'failed', SESSION_LOST]]);
     expect(rec.stopped).toHaveLength(0);
     expect(outcome).toMatchObject({ detail: { lost: 1 } });
+  });
+
+  it('a run whose session a restart ended goes on while that session may still come back (480), and is over when it does not', async () => {
+    const run = openRun({ sessionStatus: 'failed', firedAt: new Date(AT.getTime() - 60 * 60_000).toISOString(), maxRuntimeSeconds: 60 });
+    const waiting = harness({ due: [dueLoop()], open: [run], live: ['s-other'], comingBack: ['session-open'] });
+    await createLoopsJob(waiting).run(ctx());
+    expect(rpcsNamed(waiting.rec, 'loop_run_settle')).toHaveLength(0);
+    expect(waiting.rec.stopped).toHaveLength(0);
+    // And it is in the way of the next run, as a live one is.
+    expect(rpcsNamed(waiting.rec, 'loop_run_claim')[0]!.args).toContainEqual(['s-other', 'session-open']);
+
+    const leftBehind = harness({ open: [run] });
+    await createLoopsJob(leftBehind).run(ctx());
+    expect(rpcsNamed(leftBehind.rec, 'loop_run_settle').map((r) => r.args)).toEqual([['run-open', 'failed', 'the session failed']]);
   });
 
   it('a session missing on one sweep and exited by the next settles from its facts, never as lost (review 1398 item 17)', async () => {

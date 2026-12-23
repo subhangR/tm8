@@ -1299,6 +1299,28 @@ const ROWS: Record<OperationName, Row> = {
       'a step with nothing recorded is null, never zero',
     ],
   },
+  'node.comeBack.get': {
+    cmd: null,
+    sum: 'Read which sessions came back by themselves after a restart, which did not and why — server admin, human sessions only',
+    authz: 'server',
+    input: 'none',
+    tags: ['restart', 'resume', 'session', 'settings'],
+    reason: 'human_settings_only',
+    notes: [
+      'everybody else reads on the session itself why it did not come back',
+    ],
+  },
+  'node.comeBack.set': {
+    cmd: null,
+    sum: 'Switch on or off that sessions come back by themselves after a restart — server admin, human sessions only',
+    authz: 'server',
+    input: 'bound',
+    tags: ['restart', 'resume', 'session', 'settings'],
+    reason: 'human_settings_only',
+    notes: [
+      'off also ends the wait of those that have not come back yet',
+    ],
+  },
   'telemetry.overview.get': {
     cmd: null,
     sum: 'Read how the agent sessions of a period ended, day by day, the restarts, and the tasks and loops that need a look',

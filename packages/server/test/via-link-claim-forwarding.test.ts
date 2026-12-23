@@ -61,6 +61,8 @@ describe('via_link claim forwarding (256, W7p)', () => {
       // Generation launch checks reconstruct runtime claims from the verified bearer read.
       'chat/fenced-turn.ts',
       'chat/harness-composition.ts',
+      // 480: resumes a session after a restart as the person and through the link its token was for.
+      'come-back/job.ts',
       'facade/context.ts',
       // #884: the invoke executor pins the inner link identity to the link's
       // target in every mode, beside the viaLinkId it already sets.

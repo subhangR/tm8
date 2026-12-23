@@ -186,6 +186,11 @@ export interface LoopExecutorPort {
   /** Session ids with a genuinely live PTY right now (the liveness probe). */
   liveSessionIds(): readonly string[];
   /**
+   * Sessions of this node that a restart ended and that the server is bringing back by itself (480). For a loop they are
+   * live: its run is not over, and the next one waits for it.
+   */
+  comingBack(): Promise<readonly string[]>;
+  /**
    * The node whose sessions `liveSessionIds` speaks for (the execution
    * runtime's `nodeId`, the `work_sessions.node_id` its spawns record). Absent
    * or null: every session counts as this node's, SpawnService's rule.
@@ -366,7 +371,8 @@ export function createLoopsJob(opts: LoopsJobOptions): ScheduledJob {
         );
       }
 
-      const due = await db.query<DueLoop>(worker, CLAIMABLE_SQL, [maxPerTick, nowIso, [...port.liveSessionIds()]]);
+      const comingBack = await port.comingBack();
+      const due = await db.query<DueLoop>(worker, CLAIMABLE_SQL, [maxPerTick, nowIso, [...port.liveSessionIds(), ...comingBack]]);
       let fired = 0;
       let skipped = 0;
       let failed = 0;
@@ -393,7 +399,7 @@ export function createLoopsJob(opts: LoopsJobOptions): ScheduledJob {
             trigger: 'schedule',
             // Read per claim, not per tick: a session launched while this tick
             // was spawning the loops ahead (Run now, say) is an overlap here.
-            liveSessionIds: port.liveSessionIds(),
+            liveSessionIds: [...port.liveSessionIds(), ...comingBack],
             nextRunAt: advance,
             scheduleError,
             actedAsIdentityId: loop.actAsIdentity,
@@ -466,7 +472,7 @@ export function createLoopsJob(opts: LoopsJobOptions): ScheduledJob {
         }
       }
 
-      const sweep = await sweepOpenRuns({ db, port, worker, now, live: port.liveSessionIds(), launchGraceMs, missingSince, ctx });
+      const sweep = await sweepOpenRuns({ db, port, worker, now, live: port.liveSessionIds(), comingBack, launchGraceMs, missingSince, ctx });
       const idleClosed = await closeIdleInteractiveRuns({ db, port, worker, now, ctx });
       let released = 0;
       try {
@@ -509,6 +515,8 @@ export function createLoopsJob(opts: LoopsJobOptions): ScheduledJob {
  *     with no session yet takes the launch rule below;
  *   - a launch with no session after `launchGraceMs` → 'failed' (the server
  *     died between the claim and the launch record);
+ *   - a session on its way back after a restart (480) → left open, until it is
+ *     live again or does not come back;
  *   - a session at a terminal status → 'stopped', 'completed' or 'failed' from
  *     its facts, so the open set stays the live set;
  *   - a session THIS node hosts, missing from its PTY map on two sweeps at
@@ -525,6 +533,7 @@ async function sweepOpenRuns(input: {
   worker: DbClaims;
   now: Date;
   live: readonly string[];
+  comingBack: readonly string[];
   launchGraceMs: number;
   missingSince: Map<string, number>;
   ctx: JobContext;
@@ -569,6 +578,8 @@ async function sweepOpenRuns(input: {
       }
       continue;
     }
+
+    if (input.comingBack.includes(run.sessionId)) continue;
 
     const exited = outcomeOfExitedSession(run);
     if (exited !== null) {

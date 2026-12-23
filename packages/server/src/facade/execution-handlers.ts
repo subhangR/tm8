@@ -82,6 +82,7 @@ import {
   type WorktreeReconcileReport,
   SpawnPhaseTimer,
   spawnLaunchFacts,
+  type ComeBack,
 } from '@tm8/execution';
 import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTION_REFERENCE_KINDS } from '@tm8/contract';
 import { BudgetExceededError } from '@tm8/prompt';
@@ -1455,6 +1456,8 @@ export class DbGraphPort implements GraphPort {
       context_budgets: unknown;
       effective_plugins: unknown;
       skill_overrides: unknown;
+      harness_surface: string | null;
+      ran_on: unknown;
       context_index: string | null;
     }>(
       this.claims(auth),
@@ -1474,6 +1477,8 @@ export class DbGraphPort implements GraphPort {
                            where p ->> 'source' = 'effective-skill'), '[]'::jsonb)
               end                                           as effective_plugins,
               sm.manifest #>  '{launch,harness,skillOverrides}' as skill_overrides,
+              sm.manifest #>> '{launch,harness,surface}'  as harness_surface,
+              coalesce(sm.resumed_on, sm.manifest #> '{launch,effectiveCredentialSources}') as ran_on,
               sm.manifest #>> '{context,index,source}'    as context_index
          from public.session_manifests sm
         where sm.work_session_id = $1`,
@@ -1485,8 +1490,17 @@ export class DbGraphPort implements GraphPort {
 
   async resumeWorkSession(
     auth: GraphAuth,
-    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null },
+    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null; comeBack?: ComeBack },
   ): Promise<ResumeWorkSessionResult> {
+    if (input.comeBack) {
+      // The same door, opened by the server's own job (480) for the person the session works for. The claim of a job is
+      // never bound beside a pinned Space, so the pin stays behind; the database checks the person's place itself.
+      const { identityId, viaLinkId, requestId } = this.claims(auth);
+      const commandResult = await this.db.rpc<Record<string, unknown>>(
+        { identityId, viaLinkId, requestId, backgroundJob: 'execution.come-back' }, 'public.come_back_session',
+        [input.sessionId, input.comeBack.endedAt, input.comeBack.by, this.sessionCap, input.nodeId]);
+      return { commandResult, replayed: false };
+    }
     const result = await this.db.rpc<Record<string, unknown>>(
       this.claims(auth),
       'public.execution_resume',
@@ -3246,6 +3260,7 @@ export function createLoopExecutorPort(deps: {
       requestId: `loop-executor:${loop.entityId}`,
     }),
     liveSessionIds: () => pty.liveSessionIds(),
+    comingBack: async () => db.rpc<string[]>(await dueReadClaims(), 'sessions_coming_back', [deps.nodeId ?? null]),
     nodeId: deps.nodeId ?? null,
     async fire(loop, claims, firedAt, runId) {
       // Until the tool action exists (loops PR3) a tool loop is refused here, the
@@ -4747,6 +4762,9 @@ export function sessionLaunchPostureFromRecord(row: {
   effective_plugins?: unknown;
   /** `launch.harness.skillOverrides`, the skill plan resume replays; narrowed downstream. */
   skill_overrides?: unknown;
+  /** `launch.harness.surface`, and what each login of the latest run came from (480). */
+  harness_surface?: string | null;
+  ran_on?: unknown;
   /** `context.index.source`. */
   context_index?: string | null;
 }): SessionLaunchPosture {
@@ -4801,6 +4819,8 @@ export function sessionLaunchPostureFromRecord(row: {
     ...(typeof row.skill_overrides === 'object' && row.skill_overrides !== null && !Array.isArray(row.skill_overrides)
       ? { skillOverrides: row.skill_overrides as Record<string, unknown> }
       : {}),
+    ...(row.harness_surface != null ? { harnessSurface: row.harness_surface } : {}),
+    ...(row.ran_on != null ? { effectiveCredentialSources: row.ran_on as SessionLaunchPosture['effectiveCredentialSources'] } : {}),
     // The launch rendered `<context_index>`; its resume renders it too.
     ...(row.context_index === 'env' || row.context_index === 'profile' || row.context_index === 'default'
       ? { contextIndex: row.context_index }

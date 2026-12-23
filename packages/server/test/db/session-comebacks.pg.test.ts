@@ -1,0 +1,442 @@
+/**
+ * 480: the sessions a restart ended, and the doors the server brings them back through.
+ *
+ * On trial: that only what the restart ended is brought back, once, for the person it worked for; that whoever comes
+ * second finds it taken; and that a server that keeps restarting stops trying.
+ */
+import { randomUUID } from 'node:crypto';
+import type { ComeBackView } from '@tm8/contract';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { registerComeBackHandlers } from '../../src/come-back/handlers.js';
+import type { DbClaims } from '../../src/db/types.js';
+import { DbGraphPort } from '../../src/facade/execution-handlers.js';
+import { HandlerRegistry } from '../../src/facade/registry.js';
+import { createFacadeServer, type FacadeServer } from '../../src/http/server.js';
+import type { RequestIdentity } from '../../src/http/types.js';
+import { NODE, TelemetryWorld, type Person, type SessionFacts, type SpaceName } from './telemetry-world.js';
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 300_000 });
+
+let world: TelemetryWorld;
+beforeAll(async () => { world = await TelemetryWorld.create('session_comebacks'); });
+afterAll(async () => { await world?.destroy(); });
+
+const MINUTE = 60;
+/** Seconds from now, negative for the past: the doors go by the clock. */
+const at = (seconds: number) => new Date(Date.now() + seconds * 1000);
+const job = <T = unknown>(fn: string, args: unknown[], over: Partial<DbClaims> = {}) =>
+  world.db.rpc<T>({ backgroundJob: 'execution.come-back', requestId: 'come-back', ...over }, fn, args);
+const start = (when: Date, node = NODE) => world.worker((q) => q.rpc<number>('record_telemetry_start', [node, when.toISOString(), 'aaaaaaa', '2026-01-01T00:00:00Z', 0]));
+const stop = (id: number, when: Date) => world.worker((q) => q.rpc('record_telemetry_stop', [id, when.toISOString(), false]));
+const sample = (id: number, when: Date) => world.worker((q) => q.rpc('record_telemetry', [id, JSON.stringify({ at: when.toISOString() }), null, null, null]));
+
+interface Entry { state: string; reason: string | null; was_working: boolean; ended_at: Date; tried_at: Date | null; settled_at: Date | null }
+const entries = (session: string) => world.scratch.query<Entry>(
+  'select * from public.session_comebacks where session_id = $1 order by ended_at', [session]);
+const entry = async (session: string) => (await entries(session)).at(-1);
+const row = async (session: string) => (await world.scratch.query<{ status: string; outcome: string; ended_reason: string | null; exited_at: Date | null; node_id: string }>(
+  'select status, outcome, ended_reason, exited_at, node_id from public.work_sessions where entity_id = $1', [session]))[0]!;
+interface Next { sessionId: string; endedAt: string; spaceId: string; identityId: string; viaLinkId: string | null; wasWorking: boolean }
+const next = (node: string, limit = 50) => job<Next[]>('next_session_comebacks', [node, limit]);
+
+/** The access an agent has: one token at a time, for the account of the person it works for. */
+const token = (session: string, who: Person, over: { createdAt?: Date; revoked?: boolean } = {}) => world.raw(async (c) => {
+  await c.query('update public.auth_sessions set revoked_at = now() where work_session_id = $1 and revoked_at is null', [session]);
+  await c.query(
+    `insert into public.auth_sessions(account_id, kind, acting_as_team_member_id, work_session_id, token_hash, expires_at, space_id, created_at, revoked_at)
+     select a.id, 'agent', $2, $1, md5($5) || md5($5 || 'x'), now() + interval '7 days', e.space_id, $3, case when $4 then now() end
+       from public.accounts a, public.entities e where a.identity_id = $6 and e.id = $1`,
+    [session, world.teammates.A, over.createdAt ?? at(-3600), over.revoked ?? false, randomUUID(), world.identity(who)]);
+});
+/** What it was doing, as the server wrote it down at the time. */
+const did = (session: string, space: SpaceName, to: string, when: Date) => world.raw((c) => c.query(
+  `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
+   values ($2, internal.next_event_seq($2), 'session.process_changed', jsonb_build_object('id', $1::text, 'to', $3::text), $4, array[$1::uuid])`,
+  [session, world.spaces[space], to, when]));
+
+/** What everybody reads on a session that is on the list. */
+const WAITS = 'Stopped when the server restarted. It comes back by itself in a few minutes, or when there is room for it.';
+/** A person stopped it, or its work was marked as done. */
+const OUTCOME = `update public.work_sessions set outcome = $2, outcome_at = now(), outcome_source = 'self' where entity_id = $1`;
+
+/** A session of Mia's in Space A that was live when the server went down. */
+async function cutOff(node: string, exitedAt: Date, facts: SessionFacts & { who?: Person | null } = {}): Promise<string> {
+  const id = await world.session('A', { node, startedAt: at(-3000), exitedAt, endedKind: 'server_restart', ...facts });
+  if (facts.who !== null) await token(id, facts.who ?? 'mia');
+  return id;
+}
+/** The run before was asked to stop two minutes ago, and this one is up since `upFor` seconds. */
+async function restarted(node: string, upFor = 100, sessions: (stoppedAt: Date) => Promise<void> = async () => {}): Promise<number> {
+  const before = await start(at(-4000), node);
+  const stoppedAt = at(-upFor - 20);
+  await stop(before, stoppedAt);
+  await sessions(stoppedAt);
+  return start(at(-upFor), node);
+}
+/** This server process, and another one. */
+const ME = randomUUID(), OTHER = randomUUID();
+const comeBack = (session: string, endedAt: Date, who: Person, node: string, cap = 100, by = ME) =>
+  job('come_back_session', [session, endedAt.toISOString(), by, cap, node], { identityId: world.identity(who) });
+const settle = (session: string, endedAt: Date, why: string | null, passing = false, by = ME) =>
+  job<string>('settle_session_comeback', [session, endedAt.toISOString(), why, passing, by]);
+
+describe('what a restart ended is on the list', () => {
+  it('with those the server ended or took along, and with the reason beside those that stay', async () => {
+    const ids: Record<string, string> = {};
+    await restarted('list', 100, async (stoppedAt) => {
+      const after = (seconds: number) => new Date(stoppedAt.getTime() + seconds * 1000);
+      ids.cut = await cutOff('list', after(1));
+      ids.alongWithIt = await cutOff('list', after(-2), { endedKind: 'crashed' });
+      ids.inDoubt = await cutOff('list', after(21), { endedKind: 'unknown' });
+      ids.memory = await cutOff('list', after(21), { endedKind: 'out_of_memory' });
+      ids.stopped = await cutOff('list', after(1), { outcome: 'stopped' });
+      ids.done = await cutOff('list', after(1), { outcome: 'completed' });
+      ids.finished = await cutOff('list', after(-60), { endedKind: 'exited_clean', status: 'exited' });
+      ids.failed = await cutOff('list', after(-60), { endedKind: 'crashed' });
+      ids.loginGone = await cutOff('list', after(1), { endedKind: 'credential_revoked' });
+      ids.elsewhere = await cutOff('another-server', after(1));
+    });
+    expect(await entry(ids.cut!)).toMatchObject({ state: 'waiting', reason: null, settled_at: null });
+    expect(await entry(ids.alongWithIt!)).toMatchObject({ state: 'waiting' });
+    expect(await entry(ids.inDoubt!)).toMatchObject({ state: 'not_back', reason: 'tm8 cannot tell what ended it.' });
+    expect(await entry(ids.memory!)).toMatchObject({ state: 'not_back', reason: 'It was ended because memory ran out.' });
+    for (const other of ['stopped', 'done', 'finished', 'failed', 'loginGone', 'elsewhere']) expect(await entries(ids[other]!), other).toEqual([]);
+    // Everybody who opens the session reads the same.
+    expect((await row(ids.cut!)).ended_reason).toBe(WAITS);
+    expect((await row(ids.memory!)).ended_reason).toBe('Stopped when the server restarted, and did not come back by itself. It was ended because memory ran out.');
+  });
+
+  it('says which were at work, and does not take the signal to stop for work', async () => {
+    const ids: Record<string, string> = {};
+    await restarted('work', 100, async (stoppedAt) => {
+      const after = (seconds: number) => new Date(stoppedAt.getTime() + seconds * 1000);
+      for (const name of ['atWork', 'atRest', 'woken', 'unknown']) ids[name] = await cutOff('work', after(2));
+      await did(ids.atWork!, 'A', 'idle', after(-900));
+      await did(ids.atWork!, 'A', 'running', after(-300));
+      await did(ids.atRest!, 'A', 'running', after(-900));
+      await did(ids.atRest!, 'A', 'idle', after(-300));
+      await did(ids.woken!, 'A', 'idle', after(-300));
+      await did(ids.woken!, 'A', 'running', after(1));
+      for (const id of Object.values(ids)) if (id !== ids.unknown) await did(id, 'A', 'failed', after(2));
+    });
+    const working = async (name: string) => (await entry(ids[name]!))!.was_working;
+    expect({ atWork: await working('atWork'), atRest: await working('atRest'), woken: await working('woken'), unknown: await working('unknown') })
+      .toEqual({ atWork: true, atRest: false, woken: false, unknown: false });
+  });
+
+  it('lists one ending once, however many starts see it', async () => {
+    const node = 'once';
+    const session = await cutOff(node, at(-119));
+    const first = await restarted(node, 120);
+    // It went down again two seconds later, and the start after it looks a little further back than that.
+    await stop(first, at(-118));
+    await start(at(-110), node);
+    expect(await entries(session)).toHaveLength(1);
+  });
+
+  it('starts nothing after a restart while it is switched off, and says that it is', async () => {
+    const node = 'off';
+    let session = '';
+    await world.as('ada', 'A', (q) => q.rpc('set_sessions_come_back', [false]));
+    try {
+      await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+      expect(await entry(session)).toMatchObject({ state: 'not_back', reason: 'Coming back by itself is switched off on this server.' });
+    } finally {
+      await world.as('ada', 'A', (q) => q.rpc('set_sessions_come_back', [true]));
+    }
+    expect(await next(node), 'switched on again, it is for the next restart').toEqual([]);
+  });
+});
+
+describe('who is next', () => {
+  it('waits a minute, then takes a few: first those that were at work, each for the person it worked for', async () => {
+    const node = 'next';
+    const ids: string[] = [];
+    await restarted(node, 100, async (stoppedAt) => {
+      for (let n = 0; n < 3; n += 1) ids.push(await cutOff(node, new Date(stoppedAt.getTime() + n * 10)));
+      await did(ids[2]!, 'A', 'running', new Date(stoppedAt.getTime() - 30_000));
+      // Olu resumed the last one later on: from then it worked for Olu.
+      await token(ids[2]!, 'olu', { createdAt: at(-600) });
+    });
+    expect((await next(node, 2)).map((n) => [n.sessionId, n.identityId, n.wasWorking])).toEqual([
+      [ids[2], world.identity('olu'), true], [ids[0], world.identity('mia'), false]]);
+    expect((await next(node, 1))[0]).toMatchObject({ spaceId: world.spaces.A, viaLinkId: null });
+
+    const fresh = 'fresh';
+    await restarted(fresh, 40, async (stoppedAt) => { await cutOff(fresh, stoppedAt); });
+    expect(await next(fresh), 'up for 40 seconds').toEqual([]);
+  });
+
+  it('leaves out what somebody dealt with meanwhile, and whoever lost their place, and says so', async () => {
+    const node = 'meanwhile';
+    const ids: Record<string, string> = {};
+    await restarted(node, 100, async (stoppedAt) => {
+      for (const name of ['stopped', 'done', 'resumed', 'crashedAgain', 'noPerson', 'left', 'disabled', 'tokenTaken', 'waits']) {
+        ids[name] = await cutOff(node, stoppedAt, { who: name === 'noPerson' ? null : name === 'left' ? 'sam' : 'mia' });
+      }
+      await token(ids.disabled!, 'bo', { createdAt: at(-600) });
+      await token(ids.tokenTaken!, 'mia', { createdAt: at(-600), revoked: true });
+    });
+    await world.raw(async (c) => {
+      await c.query(OUTCOME, [ids.stopped, 'stopped']);
+      await c.query(OUTCOME, [ids.done, 'completed']);
+      await c.query(`update public.work_sessions set status = 'running', exited_at = null where entity_id = $1`, [ids.resumed]);
+      await c.query(`update public.work_sessions set exited_at = now() where entity_id = $1`, [ids.crashedAgain]);
+    });
+    expect((await next(node)).map((n) => n.sessionId)).toEqual([ids.waits]);
+    const why = async (name: string) => (await entry(ids[name]!))!.reason;
+    expect(await why('stopped')).toBe('Somebody stopped it first.');
+    expect(await why('done')).toBe('Its work was marked as done first.');
+    expect(await why('resumed')).toBe('Somebody resumed it first.');
+    expect(await why('crashedAgain')).toBe('Somebody resumed it first.');
+    for (const gone of ['noPerson', 'left', 'disabled', 'tokenTaken']) {
+      expect(await why(gone), gone).toBe('The person it worked for has no access to this Space any more, or took it away from this session.');
+    }
+    // A person's own words about it are left alone.
+    expect((await row(ids.stopped!)).ended_reason).toBe(WAITS);
+    expect((await row(ids.left!)).ended_reason).toContain('did not come back by itself. The person it worked for');
+  });
+
+  it('gives up after an hour, with what it waited for', async () => {
+    const node = 'hour';
+    let session = '';
+    await restarted(node, 61 * MINUTE, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+    await job('hold_session_comebacks', [node, 'This server is busy: the load is 12 on 8 cores.']);
+    expect(await entry(session)).toMatchObject({ state: 'waiting', reason: 'This server is busy: the load is 12 on 8 cores.' });
+    expect(await next(node)).toEqual([]);
+    expect(await entry(session)).toMatchObject({ state: 'not_back', reason: 'An hour went by. This server is busy: the load is 12 on 8 cores.' });
+  });
+
+  it('stops trying when each restart ends it again', async () => {
+    const node = 'loop';
+    const session = await cutOff(node, at(-101));
+    // Three times within the hour it was tried, and three times a restart took it down.
+    const ran = await start(at(-3000), node);
+    for (const minutes of [50, 30, 10]) {
+      await world.raw((c) => c.query(
+        `insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, reason, tried_at, settled_at)
+         values ($1, $2, $3, true, 'back', null, $4, $4)`, [session, at(-minutes * MINUTE - 60), ran, at(-minutes * MINUTE)]));
+    }
+    await stop(ran, at(-102));
+    await start(at(-90), node);
+    expect(await next(node)).toEqual([]);
+    expect(await entry(session)).toMatchObject({
+      state: 'not_back', reason: 'It came back 3 times within an hour, and tm8 restarted again each time.' });
+  });
+
+  it('starts nothing while another server runs under the same name', async () => {
+    const node = 'twin';
+    let session = '';
+    const mine = await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+    const [{ id: other }] = await world.scratch.query<{ id: number }>(
+      'select id from public.telemetry_starts where node_id = $1 and id <> $2', [node, mine]) as [{ id: number }];
+    await sample(mine, at(-15));
+    await sample(other, at(-10));
+    expect(await next(node)).toEqual([]);
+    expect(await entry(session)).toMatchObject({ state: 'waiting', reason: 'Another tm8 server runs under the same name (twin).' });
+  });
+});
+
+describe('coming back', () => {
+  it('gives a session to whoever asks first, and to nobody after', async () => {
+    const node = 'race';
+    let session = '';
+    await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+    const { ended_at: endedAt } = (await entry(session))!;
+    const both = await Promise.allSettled([comeBack(session, endedAt, 'mia', node), comeBack(session, endedAt, 'mia', node, 100, OTHER)]);
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(both.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'invariant_violation', details: { reason: 'not_waiting' } } });
+    expect(await row(session)).toMatchObject({ status: 'spawning', outcome: 'open', ended_reason: null });
+    expect(await entry(session)).toMatchObject({ state: 'coming' });
+
+    const [first, second] = both[0]!.status === 'fulfilled' ? [ME, OTHER] : [OTHER, ME];
+    expect(await settle(session, endedAt, 'It failed.', false, second), 'whoever lost has no say in it').toBe('coming');
+    expect(await settle(session, endedAt, null, false, first)).toBe('back');
+    expect(await entry(session)).toMatchObject({ state: 'back', reason: null });
+    // The agent came back, not its person.
+    const [told] = await world.scratch.query<{ actor_id: string }>(
+      `select actor_id from public.activity where entity_id = $1 and verb = 'restored'`, [session]);
+    expect(told).toEqual({ actor_id: world.teammates.A });
+    await expect(comeBack(session, endedAt, 'mia', node)).rejects.toMatchObject({ code: 'invariant_violation' });
+  });
+
+  it('is asked for by the server as the person it worked for, also when their session is pinned to one Space', async () => {
+    const node = 'port';
+    let session = '';
+    await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+    const endedAt = (await next(node))[0]!.endedAt;
+    await new DbGraphPort(world.db, 100).resumeWorkSession(
+      { identityId: world.identity('mia'), nodeAdmin: false, sessionSpaceId: world.spaces.A, requestId: 'come-back' },
+      { sessionId: session, clientMutationId: null, nodeId: node, comeBack: { endedAt, by: ME } });
+    expect(await row(session)).toMatchObject({ status: 'spawning', node_id: node });
+    expect(await entry(session)).toMatchObject({ state: 'coming' });
+  });
+
+  it('knows the login of the latest run: a person may have resumed it on another one than it started on', async () => {
+    const port = new DbGraphPort(world.db, 100);
+    const mia = world.claims('mia', 'A');
+    const session = await world.session('A', { node: 'login', status: 'spawning' });
+    await world.raw((c) => c.query('insert into public.session_manifests(work_session_id, manifest) values ($1, $2)', [session,
+      JSON.stringify({ launch: { effectiveCredentialSources: { anthropic: 'node', github: 'node' }, harness: { surface: 'minimal' } } })]));
+    expect(await port.loadSessionLaunchPosture(mia, session)).toMatchObject({
+      effectiveCredentialSources: { anthropic: 'node', github: 'node' }, harnessSurface: 'minimal' });
+    await port.recordCredentialBinding(mia, session, { tool: 'claude-code', effectiveCredentialSources: { anthropic: 'member', github: 'node' } });
+    expect(await port.loadSessionLaunchPosture(mia, session)).toMatchObject({ effectiveCredentialSources: { anthropic: 'member', github: 'node' } });
+  });
+
+  it('never reopens what a person stopped or finished a moment before', async () => {
+    const node = 'stopped-first';
+    const ids: string[] = [];
+    await restarted(node, 100, async (stoppedAt) => { for (let n = 0; n < 2; n += 1) ids.push(await cutOff(node, stoppedAt)); });
+    for (const [n, outcome] of [[0, 'stopped'], [1, 'completed']] as const) {
+      await world.raw((c) => c.query(OUTCOME, [ids[n], outcome]));
+      await expect(comeBack(ids[n]!, (await entry(ids[n]!))!.ended_at, 'mia', node)).rejects.toMatchObject({ code: 'invariant_violation' });
+      expect(await row(ids[n]!)).toMatchObject({ status: 'failed', outcome });
+    }
+  });
+
+  it('waits on when there is no place, and when something passing went wrong', async () => {
+    const node = 'full';
+    let session = '';
+    await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+    await world.session('A', { node, startedAt: at(-60) });
+    const { ended_at: endedAt } = (await entry(session))!;
+    await expect(comeBack(session, endedAt, 'mia', node, 1)).rejects.toMatchObject({ code: 'limit_exceeded' });
+    expect(await settle(session, endedAt, 'All places for sessions are taken.', true)).toBe('waiting');
+    expect(await entry(session)).toMatchObject({ state: 'waiting', reason: 'All places for sessions are taken.', tried_at: null });
+    // Once it has begun, the same thing is the end of this try.
+    await comeBack(session, endedAt, 'mia', node);
+    expect(await settle(session, endedAt, 'The database did not answer.', true)).toBe('not_back');
+  });
+
+  it('asks the session how it went when nobody could write it down', async () => {
+    const node = 'unsaid';
+    const ids: string[] = [];
+    await restarted(node, 1200, async (stoppedAt) => { for (let n = 0; n < 3; n += 1) ids.push(await cutOff(node, stoppedAt)); });
+    for (const id of ids) await comeBack(id, (await entry(id))!.ended_at, 'mia', node);
+    await world.raw(async (c) => {
+      await c.query(`update public.session_comebacks set tried_at = now() - interval '11 minutes' where session_id = any($1)`, [ids.slice(0, 2)]);
+      await c.query(`update public.work_sessions set status = 'idle' where entity_id = $1`, [ids[0]]);
+      await c.query(`update public.work_sessions set status = 'failed', ended_reason = 'Failed to resume: no such login', exited_at = now() where entity_id = $1`, [ids[1]]);
+    });
+    expect(await next(node)).toEqual([]);
+    expect(await Promise.all(ids.map(async (id) => { const e = (await entry(id))!; return [e.state, e.reason]; }))).toEqual([
+      ['back', null], ['not_back', 'Failed to resume: no such login'], ['coming', null]]);
+  });
+
+  it('when tm8 goes down in the middle, closes that try and starts from the new ending', async () => {
+    const node = 'cut-twice';
+    let session = '';
+    const run = await restarted(node, 200, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+    await comeBack(session, (await entry(session))!.ended_at, 'mia', node);
+    // It dies without a word. The next start finds the session half started, and ends it.
+    await sample(run, at(-90));
+    await world.raw((c) => c.query(
+      `update public.work_sessions set status = 'failed', ended_kind = 'server_restart', exited_at = $2 where entity_id = $1`, [session, at(-79)]));
+    await start(at(-80), node);
+    expect((await entries(session)).map((e) => [e.state, e.reason])).toEqual([
+      ['not_back', 'tm8 restarted again while it was coming back.'], ['waiting', null]]);
+    expect((await next(node)).map((n) => n.sessionId)).toEqual([session]);
+  });
+});
+
+describe('who may', () => {
+  const doors: [string, unknown[]][] = [
+    ['next_session_comebacks', [NODE, 1]], ['hold_session_comebacks', [NODE, 'x']],
+    ['come_back_session', [randomUUID(), new Date().toISOString(), ME, 8, NODE]],
+    ['settle_session_comeback', [randomUUID(), new Date().toISOString(), null, false, ME]],
+  ];
+  it.each(doors)('%s: the server’s own job, and nobody else', async (door, args) => {
+    const call = (claims: DbClaims) => world.db.rpc(claims, door, args);
+    const refused = { code: 'forbidden' };
+    await expect(call(world.claims('ada'))).rejects.toMatchObject(refused);
+    await expect(call(world.claims('mia', 'A', { authKind: 'agent' }))).rejects.toMatchObject(refused);
+    await expect(call(world.claims('ada', 'A', { backgroundJob: 'execution.come-back' }))).rejects.toMatchObject(refused);
+    await expect(call({ backgroundJob: 'telemetry' })).rejects.toMatchObject(refused);
+  });
+
+  it('nobody reads or writes the table itself', async () => {
+    for (const sql of ['select 1 from public.session_comebacks', 'delete from public.session_comebacks']) {
+      await expect(world.as('ada', undefined, (q) => q.query(sql)), sql).rejects.toMatchObject({ code: 'forbidden' });
+    }
+  });
+
+  it('the switch and the list are for a server admin, and for no agent of theirs', async () => {
+    const refused = { code: 'forbidden' };
+    for (const [fn, args] of [['set_sessions_come_back', [false]], ['read_session_comebacks', [NODE]]] as const) {
+      for (const claims of [world.claims('olu', 'A'), world.claims('mia', 'A'), world.claims('ada', 'A', { authKind: 'agent' })]) {
+        await expect(world.db.rpc(claims, fn, args), `${fn} ${claims.identityId}`).rejects.toMatchObject(refused);
+      }
+    }
+  });
+});
+
+describe('the switch and the record, over HTTP', () => {
+  const node = 'wire';
+  let server: FacadeServer;
+  let url = '';
+  beforeAll(async () => {
+    const config = { host: '127.0.0.1', port: 0, databaseUrl: undefined, uiDir: undefined, maxBodyBytes: 1024 };
+    const registry = new HandlerRegistry();
+    registerComeBackHandlers(registry, { db: world.db, config, owner: async () => ({ identityId: 'nobody', isNodeAdmin: false }) as never }, { nodeId: node });
+    server = createFacadeServer({ config, registry, identityResolver: (headers) => {
+      const [who, authKind] = String(headers.authorization).split('/') as [Person, RequestIdentity['authKind']];
+      return { kind: 'bearer', identityId: world.identity(who), sessionId: randomUUID(), authKind, nodeAdmin: who === 'ada', sessionSpaceId: world.spaces.A };
+    } });
+    url = `${(await server.listen()).url}/v2/node/come-back`;
+  });
+  afterAll(async () => { await server?.close(); });
+  const call = async <T>(as: string, on?: boolean) => {
+    const answer = await fetch(url, { headers: { authorization: as, 'content-type': 'application/json' },
+      ...(on === undefined ? {} : { method: 'PUT', body: JSON.stringify({ on, clientMutationId: randomUUID() }) }) });
+    return { status: answer.status, data: (await answer.json() as { data?: T }).data };
+  };
+
+  it('a server admin reads what became of each, by the title where they may know it, and switches it off for those that wait too', async () => {
+    let known = '', elsewhere = '';
+    await restarted(node, 100, async (stoppedAt) => {
+      known = await cutOff(node, stoppedAt, { title: 'Fix the invoices' });
+      elsewhere = await world.session('B', { node, startedAt: at(-3000), exitedAt: new Date(stoppedAt.getTime() + 21_000), endedKind: 'out_of_memory' });
+    });
+    const { ended_at: endedAt } = (await entry(known))!;
+    expect((await call<ComeBackView>('ada/browser')).data).toEqual({ on: true, entries: [
+      expect.objectContaining({ sessionId: elsewhere, title: null, state: 'not_back', reason: 'It was ended because memory ran out.' }),
+      { sessionId: known, title: 'Fix the invoices', endedAt: endedAt.toISOString(), state: 'waiting', reason: null, settledAt: null, endedAgainAt: null }] });
+    try {
+      expect(await call('ada/browser', false)).toEqual({ status: 200, data: { on: false } });
+      expect((await call<ComeBackView>('ada/browser')).data).toMatchObject({
+        on: false, entries: [{}, { state: 'not_back', reason: 'Coming back by itself is switched off on this server.', settledAt: expect.any(String) }] });
+      await expect(comeBack(known, endedAt, 'mia', node)).rejects.toMatchObject({ code: 'invariant_violation' });
+    } finally {
+      expect((await call('ada/browser', true)).data).toEqual({ on: true });
+    }
+  });
+
+  it('says when one that was back has ended again', async () => {
+    const session = await world.session('A', { node, startedAt: at(-3000), exitedAt: at(-20), endedKind: 'crashed' });
+    await world.raw((c) => c.query(
+      `insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, tried_at, settled_at)
+       select $1, $2, max(id), true, 'back', $3, $3 from public.telemetry_starts where node_id = $4`, [session, at(-60), at(-50), node]));
+    expect((await call<ComeBackView>('ada/browser')).data!.entries.find((e) => e.sessionId === session)).toMatchObject({
+      state: 'back', reason: null, endedAgainAt: expect.any(String) });
+  });
+
+  it('nobody else, and no agent of theirs', async () => {
+    for (const as of ['olu/browser', 'mia/cli', 'ada/agent']) {
+      expect((await call(as)).status, as).toBe(403);
+      expect((await call(as, false)).status, as).toBe(403);
+    }
+  });
+});
+
+it('a loop takes a session that is on its way back for one that is live', async () => {
+  const node = 'loops';
+  let session = '';
+  await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+  const comingBack = (over: Partial<DbClaims>) => world.db.rpc<string[]>({ identityId: world.identity('ada'), ...over }, 'sessions_coming_back', [node]);
+  expect(await comingBack({ backgroundJob: 'loops.execute-due' })).toEqual([session]);
+  await settle(session, (await entry(session))!.ended_at, 'Its worktree is gone.');
+  expect(await comingBack({ backgroundJob: 'loops.execute-due' })).toEqual([]);
+  await expect(comingBack({})).rejects.toMatchObject({ code: 'forbidden' });
+});

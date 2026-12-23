@@ -414,6 +414,12 @@ export interface SessionLaunchPosture {
   /** `launch.reasoningEffort`, which resume replays. A child session never inherits it. */
   reasoningEffort?: ReasoningEffort | null;
   /**
+   * What each login of its latest run came from, and `launch.harness.surface`: what it really ran on, not what was asked
+   * for. A session that comes back by itself is held to them (`ResumeRequest.comeBack`); nothing else reads them.
+   */
+  effectiveCredentialSources?: StoredCredentialSources | null;
+  harnessSurface?: string | null;
+  /**
    * Deprecated common source written by pre-split manifests. Current readers
    * use it only as a fallback for provider keys that are absent.
    */
@@ -1126,6 +1132,20 @@ export interface ResumeRequest {
   clientMutationId?: string | null;
   cols?: number;
   rows?: number;
+  /**
+   * The server brings the session back by itself after a restart (480). Nobody chose anything and nobody looks on, so it
+   * comes back as it was, on the login it ran on, or it does not come back.
+   */
+  comeBack?: ComeBack & {
+    /** It was at work, so it is told to go on. */
+    goOn: boolean;
+  };
+}
+
+/** Which ending comes back, as the database wrote it, and the server process that tries. */
+export interface ComeBack {
+  endedAt: string;
+  by: string;
 }
 
 /**
@@ -1327,10 +1347,12 @@ export interface GraphPort {
    * `public.execution_resume` — the ONE legal path back from `exited`/`failed`
    * to `spawning`. Enforces persona authorization, the concurrency cap, and
    * clears the previous run's exit evidence, all inside the single-writer guard.
+   * With `comeBack`, `public.come_back_session` (480) calls it: only while the
+   * session is still as the restart left it, and only once.
    */
   resumeWorkSession(
     auth: GraphAuth,
-    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null },
+    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null; comeBack?: ComeBack },
   ): Promise<ResumeWorkSessionResult>;
   /**
    * `public.record_work_session_usage` (185) — the whole-conversation provider

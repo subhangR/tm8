@@ -13,6 +13,7 @@ import {
   BYTE_BUDGETS,
   BudgetExceededError,
   TRUSTED_CONTROL_TYPES,
+  cameBackInjection,
   commandHelpControl,
   completionCheckControl,
   contextRefreshInjection,
@@ -156,6 +157,16 @@ describe('§14.1 worker bootstrap — the coordinator kind (176)', () => {
       const xml = workerBootstrapControl({ ...BOOTSTRAP, coordinatorKind });
       expect(xml).toContain('coordinator_kind="work_session"');
     }
+  });
+});
+
+describe('back after a restart', () => {
+  it('says what happened, that nobody wrote it, and to go on instead of starting over', () => {
+    const xml = cameBackInjection({ sessionId: 'ses_1' });
+    expect(xml).toContain('<trusted_control type="tm8.session-input" version="1" kind="came_back">');
+    expect(xml).toContain('<to session_id="ses_1" />');
+    expect(xml).toMatch(/server restarted.*No person wrote this.*command that was running has ended.*go on where you stopped.*Do not start over/s);
+    expect(xml.endsWith('</trusted_control>')).toBe(true);
   });
 });
 

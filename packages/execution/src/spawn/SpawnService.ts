@@ -33,6 +33,7 @@ import type { Logger, PtyActivity, PtyExitInfo, PtyKillOutcome, PtySessionStatus
 import {
   BudgetExceededError,
   BYTE_BUDGETS,
+  cameBackInjection,
   composePrompt,
   dispatchRequestInjection,
   primaryContextBudgetV2,
@@ -91,6 +92,7 @@ import {
   withAgentResume,
   type ResolvedLaunchConfig,
 } from './manifest.js';
+import { assertAsItWas, heldToItsLogin } from './as-it-was.js';
 import { assertSettingsCanBeMet } from './launch-settings.js';
 import { detectCheckoutBranch } from './checkout-branch.js';
 import { SpawnPhaseTimer, type SpawnTimings } from './spawn-timings.js';
@@ -269,7 +271,7 @@ export interface SpawnServiceOptions {
    * the model will read (§4.2) — derived from the definition it resolved, never
    * from the request.
    */
-  mcpBindings?: { bind(auth: GraphAuth, input: { sessionId: string; spaceId: string; teamMemberId: string; targetIds?: string[]; mcpSelections?: Array<{serverId: string; credentialId?: string}>; agentToken: string; resume?: boolean }): Promise<Array<{serverId: string; credentialId?: string; serverKey?: string}>> };
+  mcpBindings?: { bind(auth: GraphAuth, input: { sessionId: string; spaceId: string; teamMemberId: string; targetIds?: string[]; mcpSelections?: Array<{serverId: string; credentialId?: string}>; agentToken: string; resume?: boolean; comeBack?: boolean }): Promise<Array<{serverId: string; credentialId?: string; serverKey?: string}>> };
   graph: GraphPort;
   pty: PtyHostService;
   /** Where the agent reports back — becomes TM8_BASE_URL. */
@@ -3031,8 +3033,10 @@ export class SpawnService {
     // another node owns is NOT ours to call lost: its PTY may be live there.
     // `spawning` is excluded too — that is a launch between its row and its
     // first PTY, and calling it lost would race the very spawn in flight.
+    // Nor is it ours when nobody asked (`comeBack`): then somebody was first.
     if (
-      (info.status === 'running' || info.status === 'idle')
+      !request.comeBack
+      && (info.status === 'running' || info.status === 'idle')
       && (info.nodeId == null || this.nodeId == null || info.nodeId === this.nodeId)
     ) {
       await this.markLost(auth, sessionId);
@@ -3066,7 +3070,7 @@ export class SpawnService {
     // Read BEFORE the context: the launch's selection lives there too, and
     // whether it rendered `<context_index>` (so the loader reads its headers).
     const recorded = await this.recordedPosture(auth, sessionId);
-    const recordedPosture = recorded.posture;
+    const recordedPosture = request.comeBack ? heldToItsLogin(recorded.posture) : recorded.posture;
     // The launch's exact sets, replayed (design 01a0d348 §5.1). Without this a
     // resumed session came back on the edge defaults while its rewritten
     // manifest claimed it had never selected anything.
@@ -3186,6 +3190,7 @@ export class SpawnService {
     const cwd =
       worktreeCwd ??
       (context.project ? context.project.workingDir : join(this.dataDir, 'scratch', sessionId));
+    if (request.comeBack && recordedPosture) assertAsItWas(info, recordedPosture, launch, cwd);
 
     // Resolve the native id BEFORE any state change (fail-closed, maestro's
     // codex_resume_id_unavailable pattern). Claude ids are pre-minted at spawn,
@@ -3280,6 +3285,7 @@ export class SpawnService {
       // THIS node is about to own the PTY, so it must own the row — a session
       // first spawned elsewhere migrates here on resume.
       nodeId: this.nodeId,
+      ...(request.comeBack ? { comeBack: { endedAt: request.comeBack.endedAt, by: request.comeBack.by } } : {}),
     });
     // A successful resurrection supersedes any process-local cleanup retry left
     // from the prior run. Without this, a late retry could fail the new run.
@@ -3409,6 +3415,7 @@ export class SpawnService {
       if (this.mcpBindings) launch.mcpSelections = await this.mcpBindings.bind(auth, {
         sessionId, spaceId: info.spaceId, teamMemberId: info.teamMemberId,
         targetIds: context.tasks.map(task => task.id), agentToken, resume: true,
+        ...(request.comeBack ? { comeBack: true } : {}),
       });
 
       // Same pair on resume, with the credential this resume just minted: a
@@ -3487,6 +3494,7 @@ export class SpawnService {
         launch,
         nativeSessionId,
         this.env,
+        request.comeBack?.goOn ? cameBackInjection({ sessionId }) : '',
       );
 
       // Resolved on resume too, not just spawn: a member who connects their

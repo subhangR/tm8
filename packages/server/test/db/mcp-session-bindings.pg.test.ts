@@ -28,12 +28,16 @@ const account=randomUUID(), otherAccount=randomUUID(), identity='mcp-launcher-'+
 const auth:DbClaims={identityId:identity,authKind:'browser',sessionSpaceId:space};
 let server:string, credential:string;
 const definition={name:'bindingfixture',transport:'http',url:'https://example.test/mcp',envKeys:[],headerKeys:['Authorization'],auth:{type:'api_key',headerName:'Authorization'},approved:true};
-async function runtime(runtimeIdentity=identity) {
- const sessionId=randomUUID(), authSessionId=randomUUID(), secret=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
+/** A session with an agent's token, or a new token for one that is resumed. */
+async function runtime(runtimeIdentity=identity,resumed?:string) {
+ const sessionId=resumed??randomUUID(), authSessionId=randomUUID(), secret=randomUUID().replaceAll('-','')+randomUUID().replaceAll('-','');
  await scratch.transaction(async c=>{
   await c.query('set local role tm8_graph_owner');
-  await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'work_session',$3)",[sessionId,space,member]);
-  await c.query("insert into public.work_sessions(entity_id,title,status,share_mode) values($1,'MCP fixture','spawning','space')",[sessionId]);
+  if(resumed) await c.query('update public.auth_sessions set revoked_at=now() where work_session_id=$1',[resumed]);
+  else {
+   await c.query("insert into public.entities(id,space_id,kind,created_by) values($1,$2,'work_session',$3)",[sessionId,space,member]);
+   await c.query("insert into public.work_sessions(entity_id,title,status,share_mode) values($1,'MCP fixture','spawning','space')",[sessionId]);
+  }
   await c.query("insert into public.auth_sessions(id,account_id,kind,acting_as_team_member_id,work_session_id,token_hash,expires_at,space_id) values($1,$2,'agent',$3,$4,$5,now()+interval '1 hour',$6)",[authSessionId,runtimeIdentity===identity?account:otherAccount,teammate,sessionId,hashToken(secret),space]);
  });
  return {sessionId,authSessionId,token:`tm8s_${authSessionId}.${secret}`,claims:{identityId:runtimeIdentity,authKind:'agent',sessionSpaceId:space,authSessionId}};
@@ -252,6 +256,25 @@ it('delegation derives the human from the live parent binding and reauthorizes c
  await expect(bindings.bind(child.claims,{sessionId:child.sessionId,spaceId:space,teamMemberId:teammate,agentToken:child.token,mcpSelections:[{serverId:server,credentialId:selected}]})).rejects.toBeTruthy();
  await scratch.query('update public.auth_sessions set revoked_at=now() where id=$1',[parent.authSessionId]);
  await expect(bindings.bind(source,{sessionId:child.sessionId,spaceId:space,teamMemberId:teammate,agentToken:child.token,resume:true})).rejects.toBeTruthy();
+});
+it('a session the server brings back after a restart keeps its connectors, on the word of its own record (480)',async()=>{
+ const selected=randomUUID();
+ await db.rpc(auth,'create_mcp_credential',[selected,space,server,'Come-back fixture',Buffer.alloc(32,7),Buffer.alloc(12,3),'api_key',null,false,1]);
+ const parent=await runtime(otherIdentity),child=await runtime(otherIdentity);
+ await bindings.bind(auth,{sessionId:parent.sessionId,spaceId:space,teamMemberId:teammate,agentToken:parent.token,mcpSelections:[]});
+ const source={...parent.claims,mcpSource:{sessionId:parent.sessionId,authSessionId:parent.authSessionId}};
+ const picks=await bindings.bind(source,{sessionId:child.sessionId,spaceId:space,teamMemberId:teammate,agentToken:child.token,mcpSelections:[{serverId:server,credentialId:selected}]});
+ // Nobody launches it: the server resumes it for the person its token was for, with no kind of login.
+ const again=await runtime(otherIdentity,child.sessionId);
+ const resume=(over:object={})=>bindings.bind({identityId:otherIdentity,nodeAdmin:false,sessionSpaceId:space},
+  {sessionId:child.sessionId,spaceId:space,teamMemberId:teammate,agentToken:again.token,resume:true,...over});
+ await expect(resume()).rejects.toThrow(/requires a human root/);
+ await expect(resume({comeBack:true}),'it is not on its way back').rejects.toMatchObject({code:'forbidden'});
+ const start=await db.rpc<number>({backgroundJob:'telemetry'},'record_telemetry_start',['node',new Date().toISOString(),'aaaaaaa','2026-01-01T00:00:00Z',0]);
+ await scratch.query("insert into public.session_comebacks(session_id,ended_at,start_id,was_working,state) values($1,now(),$2,false,'coming')",[child.sessionId,start]);
+ expect(await resume({comeBack:true})).toEqual(picks);
+ expect(await bindings.authorize(again.claims,child.sessionId,server)).toMatchObject({
+  launcherIdentityId:identity,identityId:otherIdentity,credentialId:selected,chain:[child.sessionId,parent.sessionId]});
 });
 it('withdrawn sharing denies an already running grantee session',async()=>{
  const selected=randomUUID();

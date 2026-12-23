@@ -20,6 +20,7 @@ import { registerChatDefaultsHandlers } from '../chat/defaults.js';
 import { registerMembershipHandlers, type MembershipHandlerDeps } from '../membership/handlers.js';
 import { registerNodeMetricsHandlers } from '../node-metrics/handlers.js';
 import { registerTelemetryHandlers, type TelemetryHandlerOptions } from '../telemetry/handlers.js';
+import { registerComeBackHandlers } from '../come-back/handlers.js';
 import type { JevAdvisorResolver } from '../jev/port.js';
 import type { SessionSocketPort } from '../identity/session-sockets.js';
 /**
@@ -338,7 +339,10 @@ export function registerFacadeHandlers(
   // node.metrics.get: host CPU/memory/load/disk for the desktop status strip (node admin).
   registerNodeMetricsHandlers(registry, facade);
   // Observe (469): telemetry.* and node.telemetry.get, one read for each screen.
-  registerTelemetryHandlers(registry, facade, deps.telemetry ?? { nodeId: `${deps.config.host}:${deps.config.port}` });
+  const thisServer = deps.telemetry ?? { nodeId: `${deps.config.host}:${deps.config.port}` };
+  registerTelemetryHandlers(registry, facade, thisServer);
+  // node.comeBack.get/set (480): the sessions a restart ended come back by themselves.
+  registerComeBackHandlers(registry, facade, thisServer);
   // Tier 4 git×graph: the read-only file-contention map over active worktrees.
   registerContentionHandlers(registry, facade);
   // Git UI wave: the session git rail — status/diff reads and the #76 verbs

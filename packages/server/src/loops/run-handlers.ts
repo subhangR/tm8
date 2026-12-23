@@ -142,7 +142,7 @@ export function registerLoopRunHandlers(registry: HandlerRegistry, deps: FacadeD
         loopId: loop.entityId,
         now,
         trigger: 'manual',
-        liveSessionIds: executor.liveSessionIds(),
+        liveSessionIds: [...executor.liveSessionIds(), ...await executor.comingBack()],
         actedAsIdentityId: loop.actAsIdentity,
         requestedBy: input.actorId ?? null,
         force: input.force ?? false,
