@@ -6,7 +6,7 @@
  *         → rerank → cut to the byte budget
  *
  * Every step is deterministic and none of them calls a language model. The
- * legs are SECURITY DEFINER doors (468) that check membership and apply the
+ * legs are SECURITY DEFINER doors (476) that check membership and apply the
  * entity policy themselves; this file never reads the index tables directly.
  *
  * The keyword leg always runs. The vector leg and the reranker are optional

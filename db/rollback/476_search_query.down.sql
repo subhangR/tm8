@@ -1,6 +1,6 @@
--- Rollback of 468_search_query.sql. Run by hand, in one transaction:
---   psql "$TM8_DATABASE_URL" -1 -f db/rollback/468_search_query.down.sql
--- Drops the search read doors. The index (467) is left as it is.
+-- Rollback of 476_search_query.sql. Run by hand, in one transaction:
+--   psql "$TM8_DATABASE_URL" -1 -f db/rollback/476_search_query.down.sql
+-- Drops the search read doors. The index (475) is left as it is.
 
 set role tm8_graph_owner;
 
@@ -23,4 +23,4 @@ drop function if exists internal.search_require_reader(uuid);
 
 reset role;
 
-delete from public.applied_migrations where filename = '468_search_query.sql';
+delete from public.applied_migrations where filename = '476_search_query.sql';
