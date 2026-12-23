@@ -1,0 +1,215 @@
+/**
+ * ONE REQUEST, WITH THE REAL WAY TO ANSWER IT. A question is answered here, with
+ * a note. What tm8 asks is answered where it leads: a merge on its pull request,
+ * an approval in its craft, a form in the form. Whoever asked can be told
+ * something with a note, and a note never does what was asked.
+ *
+ * The answer is for the words that stood here when it was begun (`useRead`).
+ * When they change meanwhile the card shows both, keeps the note, and sends once
+ * the person says that they read them.
+ */
+import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { AttentionRequest, EntityId } from '@tm8/contract';
+import { getKind } from '../domain';
+import { tm8Asks } from '../domain/attention-kinds';
+import { Timestamp } from '../kit';
+import { useMobileSurface } from '../mobile';
+import type { NavView } from '../routes';
+import { isActionable, levelOf, screenOf, shortHandle } from './attention-selectors';
+import { useAttention } from './attention-store';
+import { noteGoesTo } from './attention-subtitles';
+import { useRead } from './use-read';
+
+/** What the page around it can open, and whom it knows by name. */
+export interface NeedsYouDoors {
+  openEntity(id: EntityId, kind?: string): void;
+  openView(view: NavView): void;
+  memberName(id: string): string | null | undefined;
+}
+
+export interface RequestCardProps {
+  request: AttentionRequest;
+  /** The kind of the item it counts on, as a word in a sentence. */
+  noun: string;
+  doors: NeedsYouDoors;
+  onAnswered(): void;
+}
+
+const LEVEL = { urgent: 'Urgent', high: 'High priority', normal: null, fyi: null } as const;
+
+/** The words an answer is for. What else moves a version, as its points, is not on the screen. */
+const words = (r: AttentionRequest) => JSON.stringify([r.reason, levelOf(r), r.assigneeId, r.requestedBy.id, r.sourceWorkSessionId]);
+
+export function RequestCard({ request, noun, doors, onAnswered }: RequestCardProps) {
+  const api = useAttention();
+  const { oneSurface } = useMobileSurface();
+  /* The card may stand where one was just answered: a second press meant for that one is not for this. */
+  const { begin, read, end, late } = useRead(useMemo(() => [request], [request]), true);
+  const asks = tm8Asks(request.signal);
+  const acts = isActionable(request);
+  const question = !asks && acts;
+  /* Kept beyond the answer: Undo brings the request back, and what was written with it. */
+  const [note, setNote] = useState(() => api.drafts.get(request.id) ?? '');
+  const [writing, setWriting] = useState(question || note !== '');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const title = useId();
+
+  const was = late > 0 ? read()[0] : undefined;
+  const changed = was && words(was) !== words(request) ? was : null;
+
+  const write = (text: string) => {
+    begin();
+    setNote(text);
+    setProblem(null);
+    if (text) api.drafts.set(request.id, text);
+    else api.drafts.delete(request.id);
+  };
+  const cancel = () => {
+    write('');
+    setWriting(false);
+    end();
+  };
+  const readAgain = () => {
+    end();
+    (field.current ?? box.current)?.focus();
+  };
+  /* A note that is opened takes the keyboard. Two questions on one page do not fight for it. */
+  const wasWriting = useRef(writing);
+  useLayoutEffect(() => {
+    if (writing !== wasWriting.current) (field.current ?? box.current)?.focus();
+    wasWriting.current = writing;
+  }, [writing]);
+
+  const settle = async (said?: string) => {
+    /* The version moved and none of its words did: what stands here is what was read. */
+    const answered = was && !changed ? request : read()[0];
+    if (busy || !answered) return;
+    setBusy(true);
+    setProblem(null);
+    const refused = await api.answer(answered, said);
+    setBusy(false);
+    if (!refused) return onAnswered();
+    setProblem(refused);
+    /* A button that was off has lost the keyboard. */
+    box.current?.focus();
+  };
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    if (note.trim()) return void settle(note.trim());
+    setProblem(question ? 'Write an answer first, or resolve it without a note.' : 'Write the note first.');
+    field.current?.focus();
+  };
+
+  const nameOf = (id: EntityId) => {
+    const name = api.nameOf(id);
+    return { title: name?.title ?? shortHandle(id), kind: name?.kind, word: name ? getKind(name.kind).label.toLowerCase() : null };
+  };
+  const session = request.sourceWorkSessionId ? nameOf(request.sourceWorkSessionId) : null;
+  const sessionWord = session?.word ?? 'session';
+  const by = asks?.for === 'tm8' ? 'tm8' : asks?.for === 'session' && session ? null : request.requestedBy.displayName;
+
+  const member = !request.assigneeId ? 'anyone here' : request.assigneeId === api.viewerId ? 'you' : doors.memberName(request.assigneeId) ?? 'another member';
+  const elsewhere = oneSurface ? asks?.phone : undefined;
+  /* Whoever asked can be told something. tm8 itself reads no note, and what is answered there and only there takes none. */
+  const listens = asks?.for !== 'tm8' && !asks?.only;
+  const next = [
+    asks ? elsewhere ?? asks.next : acts ? `Your answer ${goes(request, sessionWord, noun)}.` : 'Nothing waits on this. Resolve it when you have read it.',
+    asks && listens ? `A note ${goes(request, sessionWord, noun)}. It does nothing else.` : '',
+  ].join(' ').trim();
+
+  const screen = screenOf(request);
+  const pinned = nameOf(request.entityId);
+  const button = (label: string, press: () => void, look?: 'primary' | 'quiet') => (
+    <button type="button" className={look ? `ny-btn ny-btn--${look}` : 'ny-btn'} disabled={busy} onClick={press}>{label}</button>
+  );
+  const resolve = button('Resolve without a note', () => void settle(), 'quiet');
+
+  return (
+    <section ref={box} className="ny-ask" data-testid="needs-you-request" data-level={levelOf(request)} aria-labelledby={title} tabIndex={-1}>
+      <p className="ny-ask__line">
+        <span className="ny-state" data-tone={acts ? 'wait' : 'idle'}>
+          <span className="ny-state__dot" aria-hidden />
+          {acts ? `Waiting for ${member}` : 'For your information'}
+        </span>
+        {LEVEL[levelOf(request)] ? <span>{LEVEL[levelOf(request)]}</span> : null}
+        <Timestamp at={request.createdAt} prefix="Asked" />
+      </p>
+      <h3 id={title} className="ny-ask__title">{request.reason}</h3>
+      <dl className="ny-ask__facts">
+        <div>
+          <dt>Asked by</dt>
+          <dd>
+            {by}{by && session ? ', in ' : null}
+            {session ? <>{sessionWord} <Door onOpen={() => doors.openEntity(request.sourceWorkSessionId!, session.kind)}>{session.title}</Door></> : null}
+            {session && request.sourceSessionLive === false ? ', which has ended' : null}
+          </dd>
+        </div>
+        {next ? <div><dt>What happens next</dt><dd>{next}</dd></div> : null}
+      </dl>
+      <form
+        className="ny-ask__answer"
+        onSubmit={send}
+        onFocus={begin}
+        onPointerDown={begin}
+        onBlur={(event) => {
+          // Touched and left without a word: the next touch begins anew.
+          if (note === '' && !event.currentTarget.contains(event.relatedTarget)) end();
+        }}
+      >
+        {writing ? (
+          <label className="ny-ask__note">
+            {question ? 'Your answer' : 'Your note'}
+            <textarea
+              ref={field}
+              data-keeps-draft
+              rows={3}
+              maxLength={1000}
+              value={note}
+              readOnly={busy}
+              onChange={(event) => write(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !changed) event.currentTarget.form?.requestSubmit();
+              }}
+            />
+          </label>
+        ) : null}
+        {changed ? (
+          <p className="ny-ask__problem" role="alert">
+            This changed while you were answering.{changed.reason === request.reason ? null : ` It said: “${changed.reason}”`} Read it again before you answer.
+          </p>
+        ) : problem ? <p className="ny-ask__problem" role="alert">{problem}</p> : null}
+        <div className="ny-ask__actions">
+          {changed ? button('I read it', readAgain, 'primary')
+            : writing ? (
+              <>
+                <button type="submit" className="ny-btn ny-btn--primary" disabled={busy}>{question ? 'Send the answer' : 'Send the note'}</button>
+                {question ? resolve : button('Cancel', cancel, 'quiet')}
+              </>
+            ) : (
+              <>
+                {asks
+                  ? button((!elsewhere && asks.open) || `Open the ${pinned.word ?? noun}`, () => (screen && !elsewhere ? doors.openView(screen) : doors.openEntity(request.entityId, pinned.kind)), 'primary')
+                  : button('Resolve', () => void settle(), 'primary')}
+                {listens ? button('Answer with a note', () => setWriting(true)) : null}
+                {asks && !asks.only ? resolve : null}
+              </>
+            )}
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/** Words that open the thing they name. */
+export function Door({ onOpen, children }: { onOpen(): void; children: ReactNode }) {
+  return <button type="button" className="ny-door" onClick={onOpen}>{children}</button>;
+}
+
+/** Where what is written here goes, said before it is written. */
+function goes(request: AttentionRequest, session: string, noun: string): string {
+  if (noteGoesTo([request]).sessions.length > 0) return `goes to the ${session} that asked`;
+  return `is posted on this ${noun}${request.sourceWorkSessionId ? `, because the ${session} that asked has ended` : ''}`;
+}

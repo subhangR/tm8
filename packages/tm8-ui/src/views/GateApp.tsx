@@ -54,7 +54,7 @@ import { fetchNodeClaim, readCachedNodeClaim } from '../auth/session';
 import { CommandPalette, type PaletteView } from '../shell/CommandPalette';
 import { CopyLinkControl } from '../share';
 import { useShellKind } from '../mobile';
-import { MobileShell } from './MobileShell';
+import { MobileShell, type PlacedScreen } from './MobileShell';
 import { isUnbuiltViewRef } from './view-ref-screens';
 import { PromptsOverlay } from '../prompts';
 import { ProjectGitScreen } from '../git/ProjectGitScreen';
@@ -102,7 +102,7 @@ import { ShortcutsOverlay } from '../shell/ShortcutsOverlay';
 import { allKinds, CHANNEL_KIND, CRAFT_KIND, KindIcon, VIEW_ART, landingOfRoute, navViewOfName, routeViewOf } from '../domain';
 import type { Landing } from '../domain/nav-targets';
 import type { NavView } from '../routes';
-import { emptyPanels, workRedirectOf, type WorkRedirect } from '../routes';
+import { build, defaultRoute, emptyPanels, workRedirectOf, type WorkRedirect } from '../routes';
 import { getKind } from '../domain';
 import { buildSpawnInput, launchTitleFor, newLaunchMutationId } from '../domain/launch';
 import type { DispatchSelection, LaunchSelection } from './LaunchSheet';
@@ -147,7 +147,7 @@ import { CustomKindsSettings } from './CustomKindsSettings';
 import { FilesExplorerScreen, filesExplorerPortFromSeam } from '../files-explorer';
 import { InboxView } from './InboxView';
 import { StatusStrip } from '../status-strip';
-import { AttentionProvider, AttentionTopSegment, AttentionUndoToast } from '../attention';
+import { AttentionProvider, AttentionTopSegment, AttentionUndoToast, NeedsYouPage, type NeedsYouDoors } from '../attention';
 import { MessagesView } from './MessagesView';
 import { nodeKeyOf } from '../data/launch-cache';
 import {
@@ -175,6 +175,7 @@ import { OBSERVE_PLACE, readLastSpace, readLastTarget, WORK_PLACE, writeLastTarg
 import { desktopModes } from '../shell/desktop-modes';
 import { AppFrame, useFrameSlots, type AppFrameProps } from '../shell/AppFrame';
 import { isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
+import { RAIL_BELL_ART } from '../tab-workspace/view/railArt';
 import { FullViewScreen, hasFullView } from './entity-full/FullViewScreen';
 import {
   NewSpaceProjectDialog,
@@ -295,6 +296,12 @@ function FramedObserveScreen(props: ComponentProps<typeof LazyObserveScreen>) {
   return <LazyObserveScreen {...props} band={useFrameSlots().top} />;
 }
 
+/** Needs you inside the app frame: its list stands in the frame's panel. */
+function FramedNeedsYou(props: ComponentProps<typeof NeedsYouPage>) {
+  const { panel, top } = useFrameSlots();
+  return <NeedsYouPage {...props} panel={panel} band={top} />;
+}
+
 /** The shell body inside the app frame on the three-mode desktop; bare otherwise. */
 function FramedBody({
   framed,
@@ -351,6 +358,7 @@ const WORK_VIEW: NavView = { view: 'tabs' };
 /** Observe opens on the page that says what to look at first; on a phone, on its list of pages. */
 const OBSERVE_VIEW: NavView = { view: 'observe', page: 'overview' };
 const OBSERVE_LIST: NavView = { view: 'observe', page: null };
+const NEEDS_YOU: NavView = { view: 'needsYou' };
 
 
 /**
@@ -2169,6 +2177,7 @@ export function GateApp(props: GateAppProps = {}) {
             { id: 'view:workspace', label: 'Work', glyph: <VectorIcon paths={VIEW_ART.workspace} /> },
             { id: 'view:graph', label: 'Graph', glyph: <VectorIcon paths={VIEW_ART.graph} /> },
           ]),
+      { id: 'route:needs-you', label: 'Needs you', glyph: <VectorIcon paths={RAIL_BELL_ART} /> },
       { id: 'view:channels', label: 'Channels', glyph: <VectorIcon paths={VIEW_ART.channels} /> },
       // Both rows are now MOUNTED views, so the palette offers them as live
       // destinations. A palette row for a ref that falls through to the
@@ -2204,6 +2213,8 @@ export function GateApp(props: GateAppProps = {}) {
       navStore.getState().navigate(WORK_VIEW);
     } else if (scope === 'route' && ref === 'observe') {
       navStore.getState().navigate(OBSERVE_VIEW);
+    } else if (scope === 'route' && ref === 'needs-you') {
+      navStore.getState().navigate(NEEDS_YOU);
     } else if (scope === 'view' && ref === 'channels' && channelEntities[0]) {
       navigateTo({ type: 'entity', ref: channelEntities[0].id, kind: channelEntities[0].kind });
     } else if (scope === 'view') {
@@ -2279,7 +2290,7 @@ export function GateApp(props: GateAppProps = {}) {
     /* Board v2 has no menu group — its tab is the client-appended seat, so it
        is claimed off the ROUTE, exactly as its screen mount is. */
     if (navView.view === 'boardV2') return BOARD_V2_TAB_ID;
-    if (navView.view === 'tabs') return WORKSPACE_TABS_TAB_ID;
+    if (navView.view === 'tabs' || navView.view === 'needsYou') return WORKSPACE_TABS_TAB_ID;
     if (navView.view === 'observe') return OBSERVE_GROUP_ID;
     /* A kind's list is Home's (Craft redesign §2): the rail opens it from any
        mode, and a kind Home's browser does not host yet keeps its own list
@@ -2432,6 +2443,20 @@ export function GateApp(props: GateAppProps = {}) {
       />
     );
   };
+  /* NEEDS YOU: the page behind the bell, over the same attention store. */
+  const pickNeedsYou = useCallback((rootId: EntityId | null, how?: { replace: boolean }) => {
+    const view: NavView = { view: 'needsYou', ...(rootId ? { rootId } : {}) };
+    if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
+    else navigateRouteView(view);
+  }, [navigateRouteView]);
+  const needsYouDoors = useMemo<NeedsYouDoors>(() => ({
+    openEntity: openFromObserve,
+    openView: navigateRouteView,
+    memberName: (id) => data.members.find((member) => member.id === id)?.displayName,
+  }), [openFromObserve, navigateRouteView, data.members]);
+  const needsYouScreen = navView.view === 'needsYou'
+    ? <FramedNeedsYou key={data.spaceId} rootId={navView.rootId ?? null} onPick={pickNeedsYou} doors={needsYouDoors} />
+    : null;
   /* Secure Vault's paste warning (vault/paste-warning.ts): the seam reports it and this shell shows it.
      It offers to open the vault only where the settings below mount a vault section. */
   useEffect(() => registerPasteWarningHost({
@@ -2594,7 +2619,7 @@ export function GateApp(props: GateAppProps = {}) {
   /* The workspace switcher sits in Home's switcher slot only (Craft redesign
      §2). An open flag with no switcher on screen would latch and pop it open
      the next time Home mounts it, so it never outlives the slot. */
-  const workspaceSwitcherShown = !threeModes || activeGroupId === WORKSPACE_TABS_TAB_ID;
+  const workspaceSwitcherShown = !threeModes || (activeGroupId === WORKSPACE_TABS_TAB_ID && navView.view !== 'needsYou');
   const workspaceSwitcherOpen = useStore(workspaceList, (s) => s.open);
   useEffect(() => {
     if (!workspaceSwitcherShown && workspaceSwitcherOpen) workspaceList.setState({ open: false });
@@ -2718,6 +2743,18 @@ export function GateApp(props: GateAppProps = {}) {
     );
   }
 
+  /**
+   * WHAT ONLY THE ADDRESS NAMES, ON THE PHONE: Observe, the desktop's own pages one at a time with the list of them as
+   * the first, and Needs you. Up swaps the page for the one above it, so the system Back still leaves honestly
+   * (CONTRACT §5 ruling 4).
+   */
+  function placedOnPhone(): PlacedScreen | null {
+    if (navView.view === 'needsYou') return { route: navView, title: 'Needs you', screen: needsYouScreen, up: null };
+    if (navView.view !== 'observe') return null;
+    const up = { label: 'Up to Observe', run: () => navStore.setState((s) => ({ view: OBSERVE_LIST, history: 'replace', revision: s.revision + 1 })) };
+    return { route: navView, title: navView.page ? pageOf(navView.page).title : 'Observe', screen: observeScreen({ phone: true }), up: navView.page ? up : null };
+  }
+
   if (shell === 'mobile' && data.spaceId) {
     /* `data-shell` MARKS THE ROOT SO THE PHONE CAN DECLINE THE ZOOM LEVER.
        `app.css` puts `zoom: 1.1` on every `.cv2-root` — a user-ruled taste
@@ -2757,18 +2794,9 @@ export function GateApp(props: GateAppProps = {}) {
               ? (openAccount) => settingsPageFor({ framed: false, stacked: true, onOpenAppearance: openAccount })
               : null
           }
-          /* Observe on the phone: the desktop's own pages, one at a time, with the list of pages as the first. */
           onOpenObserve={() => navigateRouteView(OBSERVE_LIST)}
-          observe={
-            navView.view === 'observe'
-              ? {
-                  route: navView,
-                  title: navView.page ? pageOf(navView.page).title : 'Observe',
-                  screen: observeScreen({ phone: true }),
-                  up: navView.page ? () => navStore.setState((s) => ({ view: OBSERVE_LIST, history: 'replace', revision: s.revision + 1 })) : null,
-                }
-              : null
-          }
+          onOpenNeedsYou={() => navigateRouteView(NEEDS_YOU)}
+          placed={placedOnPhone()}
           {...(viewerMemberId ? { viewerMemberId } : {})}
           {...(data.spaces.find((sp) => sp.id === data.spaceId)?.name
             ? { spaceLabel: data.spaces.find((sp) => sp.id === data.spaceId)?.name }
@@ -2917,6 +2945,7 @@ export function GateApp(props: GateAppProps = {}) {
               navigateTo(WORKSPACE_TARGET);
               nav.push(id as EntityId);
             }}
+            {...(navView.view === 'needsYou' ? {} : { pageHref: build(defaultRoute(data.spaceId, NEEDS_YOU)).hash })}
           />
         }
       />
@@ -2970,7 +2999,7 @@ export function GateApp(props: GateAppProps = {}) {
     />
   ) : null;
   const modeSwitcherEl: ReactNode = threeModes
-    ? (({ [WORKSPACE_TABS_TAB_ID]: workspaceSwitcherEl, craft: craftSwitcherEl } as Record<string, ReactNode>)[activeGroupId ?? ''] ?? null)
+    ? (({ [WORKSPACE_TABS_TAB_ID]: workspaceSwitcherShown ? workspaceSwitcherEl : null, craft: craftSwitcherEl } as Record<string, ReactNode>)[activeGroupId ?? ''] ?? null)
     : workspaceSwitcherEl;
   const accountEl =
     authAccount && data.viewerActor ? (
@@ -3002,7 +3031,7 @@ export function GateApp(props: GateAppProps = {}) {
                       spaceId={data.spaceId}
                       target={activeTarget ?? WORKSPACE_TARGET}
                       openEntity={openOnScreen}
-                      {...(workspaceShareRoute ? { routeView: workspaceShareRoute } : navView.view === 'observe' ? { routeView: navView } : {})}
+                      {...(workspaceShareRoute ? { routeView: workspaceShareRoute } : navView.view === 'observe' || navView.view === 'needsYou' ? { routeView: navView } : {})}
                     />
                   ) : null}
                   {/* THE ROLLBACK, and the only control that performs
@@ -3112,9 +3141,10 @@ export function GateApp(props: GateAppProps = {}) {
     openInbox: openInboxView,
     viewTabs,
     shellTabs,
-    atViewRoot: !(threeModes && navView.view === 'kind'),
+    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou')),
     activeViewTabId: activeGroupId,
     activeScreenRef: activeTarget?.type === 'view' ? activeTarget.ref : null,
+    atNeedsYou: navView.view === 'needsYou',
     onSelectViewTab: openTab,
     switcherSlot: switcherEl,
     modeSwitcherSlot: modeSwitcherEl,
@@ -3240,7 +3270,7 @@ export function GateApp(props: GateAppProps = {}) {
           viewerId={viewerMemberId}
           title={frameTitle}
           /* Observe's list has the rows of its menu group too, so it comes before a group's rail. */
-          panel={(onGraph ? observeNavEl && 'host' : observeNavEl) ?? (railConfig ? menuRailEl : settingsNavEl ?? craftPanel ?? (onGraph ? 'host' : null))}
+          panel={(onGraph ? observeNavEl && 'host' : observeNavEl) ?? (railConfig ? menuRailEl : settingsNavEl ?? craftPanel ?? (onGraph || needsYouScreen ? 'host' : null))}
           panelHead={onGraph ? observeNavEl : null}
           strip={onGraph}
           goToWork={goToWork}
@@ -3253,6 +3283,7 @@ export function GateApp(props: GateAppProps = {}) {
           {...(settingsFramed ? { pinnedMode: 'settings' } : {})}
           {...(observing ? { pinnedMode: 'graph' } : {})}
           {...(craftPinned ? { pinnedMode: 'craft' } : {})}
+          {...(needsYouScreen ? { pinnedMode: 'needs-you' } : {})}
         >
         <div className="shell-body">
           {/* THE CHAT SLOT's interim host (entity chat §3.1): a sheet from the
@@ -3323,6 +3354,8 @@ export function GateApp(props: GateAppProps = {}) {
             /* ◉ Observe's pages (2026-12-22). ROUTE-matched like the two above: the mode's seat in the menu is the
                graph's, whose arm is further down. No frame (the legacy desktop) ⇒ the list of pages is drawn here. */
             observeScreen({ withNav: !framed })
+          ) : data.ready && needsYouScreen ? (
+            needsYouScreen
           ) : data.ready &&
             activeTarget?.type === 'entity' &&
             activeTarget.kind === voiceKind.kind ? (

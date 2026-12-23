@@ -268,6 +268,26 @@ it('states and resolves the complete root scope, including FYI, and Undo restore
   expect(screen.getByTestId('attention-list-row').querySelector('.att-list__reason')!.textContent).toBe('Build report');
 });
 
+it('Resolve shows every request it settles as it stood, and leaves what changes or comes in meanwhile', async () => {
+  const { fake } = mount([
+    req({ id: 'r1', entityId: 'task', reason: 'Which colour?', level: 'high' }),
+    req({ id: 'r2', entityId: 'task', reason: 'Keep the old data?' }),
+  ]);
+  const row = within(await screen.findByTestId('attention-list-row'));
+  fireEvent.click(row.getByTestId('attention-resolve'));
+  const read = () => [...row.getByTestId('attention-resolve-read').children].map(item => item.textContent);
+  expect(read()).toEqual(['Which colour?', 'Keep the old data?']);
+  expect(row.queryByTestId('attention-resolve-late')).toBeNull();
+  Object.assign(fake.table.rows[1]!, { reason: 'Delete the old data?', version: 2 });
+  fake.table.rows.push(req({ id: 'r3', entityId: 'task', reason: 'Which font?' }));
+  fake.upsert('task', badge(3));
+  await waitFor(() => expect(row.getByTestId('attention-resolve-late').textContent).toBe('2 changed or came in since, and stay open.'));
+  expect(read()).toEqual(['Which colour?', 'Keep the old data?']);
+  await act(async () => { fireEvent.click(row.getByTestId('attention-resolve-confirm')); });
+  expect(fake.table.rows.map(r => r.status)).toEqual(['resolved', 'open', 'open']);
+  expect(screen.getByTestId('attention-toast').textContent).toContain('2 requests stayed open');
+});
+
 it('a row that was seen is quieter and stays readable: only its title, priority and reason are dimmed, never the row', () => {
   const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'attention-v2.css'), 'utf8');
   const seen = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => selector!.includes('.att-list__row--seen')).map(([, selector, body]) => [selector!.split('\n').at(-1)!.trim(), body!.trim()]);

@@ -23,6 +23,8 @@ import type {
   EntityAttentionSummary,
   EntityId,
 } from '@tm8/contract';
+import { tm8Asks } from '../domain/attention-kinds';
+import type { NavView } from '../routes';
 
 /** The one pending set. Legacy `acknowledged` is open (chapter 1). */
 export const PENDING_STATUSES: readonly AttentionRequestStatus[] = ['open', 'acknowledged'];
@@ -285,6 +287,22 @@ export function openTargetOf(
 }
 
 /**
+ * The screen a request of tm8 is answered on, when that is not the page of the
+ * thing it is pinned on: a craft's path, the settings of space links.
+ */
+export function screenOf(row: Pick<AttentionRequest, 'signal' | 'entityId'>): NavView | null {
+  const door = tm8Asks(row.signal)?.door;
+  if (door === 'craft') return { view: 'craft', craftId: row.entityId };
+  return door === 'space-links' ? { view: 'settings', section: 'space-links' } : null;
+}
+
+/** What waits on one item, as this person answers it: what is asked of them first, then by priority. */
+export function toAnswer(row: Pick<AttentionQueueRow, 'requests'>, viewerId: string | null): AttentionRequest[] {
+  const theirs = (request: AttentionRequest) => Number(isMine([request], viewerId));
+  return [...row.requests].sort((a, b) => theirs(b) - theirs(a) || priorityFirst(a, b));
+}
+
+/**
  * tm8 asks for an approval of a product craft (473). It is answered in the
  * craft. Resolve looks like an answer and is none, so it leaves such a request
  * where it is: it is not offered for one alone, and beside others it says so.
@@ -295,6 +313,11 @@ export function isCraftApproval(row: Pick<AttentionRequest, 'signal'>): boolean 
 }
 
 export const APPROVAL_STAYS = 'The request to approve stays: it is answered in the craft.';
+
+/** `#a41f`: the short handle chapter 4 uses for a session. */
+export function shortHandle(id: string): string {
+  return `#${id.replace(/-/g, '').slice(-4)}`;
+}
 
 /** Compact age: `45s`, `12m`, `3h`, `2d`. */
 export function formatAge(fromIso: string, now: number): string {

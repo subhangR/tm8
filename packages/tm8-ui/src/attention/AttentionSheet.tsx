@@ -50,7 +50,12 @@ export function AttentionHeaderButton(props: { expanded: boolean; onOpen(): void
   );
 }
 
-export function AttentionSheet(props: { onDismiss(): void; onOpenEntity(id: EntityId, kind: string | null): void }) {
+export function AttentionSheet(props: {
+  onDismiss(): void;
+  onOpenEntity(id: EntityId, kind: string | null): void;
+  /** The page with the same list. The shell opens it: the sheet's own step in history goes with the push. */
+  onOpenPage?: () => void;
+}) {
   const api = useAttentionOptional();
   if (!api) return null;
   const { mine, all } = api.counts();
@@ -64,6 +69,7 @@ export function AttentionSheet(props: { onDismiss(): void; onOpenEntity(id: Enti
         <AttentionList
           title={`${all} need action`}
           onOpen={(id, row) => props.onOpenEntity(id, id === row.rootId ? row.kind : null)}
+          foot={props.onOpenPage ? <button type="button" className="att-list__more" onClick={props.onOpenPage}>Open Needs you</button> : null}
         />
       </div>
     </MobileSheet>

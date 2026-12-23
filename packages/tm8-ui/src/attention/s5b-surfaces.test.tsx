@@ -16,7 +16,7 @@ import { needsMeListSource, needsMeLoading, needsMeRecheckAt, needsMeRows, PULL_
 import { EntityListPanel } from '../panels';
 import { getKind, type ActionContext, type QueryFilter } from '../domain';
 import { FIXTURE_SPACE_ID, fixtureSummaries } from '../fixtures';
-import { rollupLine, sessionWaitingLine, shortSessionId } from './attention-subtitles';
+import { noteTarget, rollupLine, sessionWaitingLine, shortSessionId } from './attention-subtitles';
 
 const TASK = '01a0dd99-0000-7000-8000-00000000a0a1' as EntityId;
 const SESSION = '01a0dd99-0000-7000-8000-00000000a41f' as EntityId;
@@ -84,8 +84,13 @@ function fakeApi(requests: AttentionRequest[], over: Partial<AttentionApi> = {})
     counts: () => ({ mine: rows.length, all: rows.length }),
     queue: () => rows,
     requestsFor: (root) => requests.filter((r) => (r.rootId ?? r.entityId) === root),
+    viewerId: null,
+    nameOf: () => null,
+    readNames: vi.fn(),
+    drafts: new Map(),
     markSeen: vi.fn(async () => {}),
     resolve: vi.fn(async () => true),
+    answer: vi.fn(async () => null),
     unresolve: vi.fn(async () => {}),
     withdraw: vi.fn(async () => {}),
     reply: vi.fn(async () => true),
@@ -125,7 +130,8 @@ describe('AttentionBlock (tab 3, variant A)', () => {
     expect(screen.getByText('Pick retry policy: 3× fixed or exponential up to 1h?')).toBeTruthy();
     expect(screen.getByText('review')).toBeTruthy();
     expect(screen.getByText(`via session ${shortSessionId(SESSION_2)}`)).toBeTruthy();
-    expect(screen.getByText('Note — sent to 2 sessions')).toBeTruthy();
+    // The other one has ended: what is for it is posted on the task, as the node does.
+    expect(screen.getByText(`Note — sent to session ${shortSessionId(SESSION)} and posted on this task`)).toBeTruthy();
 
     fireEvent.click(screen.getAllByTestId('attention-block-source')[0]!);
     expect(open).toHaveBeenCalledWith(SESSION);
@@ -134,7 +140,23 @@ describe('AttentionBlock (tab 3, variant A)', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('attention-block-resolve'));
     });
-    expect(api.resolve).toHaveBeenCalledWith(TASK, 'exponential, cap 1h');
+    expect(api.resolve).toHaveBeenCalledWith(TASK, 'exponential, cap 1h', two, []);
+  });
+
+  it('settles what stood here when the note was begun, and says what came in or changed since', async () => {
+    let api = fakeApi(two);
+    const block = () => <AttentionApiProvider api={api}><AttentionBlock entityId={TASK} noun="task" /></AttentionApiProvider>;
+    const view = render(block());
+    expect(screen.queryByTestId('attention-block-late')).toBeNull();
+    fireEvent.focus(screen.getByTestId('attention-block-note'));
+    fireEvent.change(screen.getByTestId('attention-block-note'), { target: { value: 'both fine' } });
+    api = { ...api, requestsFor: () => [two[0]!, { ...two[1]!, reason: 'Delete the table?', version: 2 }, request({ id: 'r3', reason: 'And the font?' })] };
+    view.rerender(block());
+    expect(screen.getByTestId('attention-block-late').textContent).toBe('2 changed or came in after you started, and stay open.');
+    await act(async () => { fireEvent.click(screen.getByTestId('attention-block-resolve')); });
+    expect(api.resolve).toHaveBeenCalledWith(TASK, 'both fine', two, []);
+    // What is there now is the next answer's.
+    expect(screen.queryByTestId('attention-block-late')).toBeNull();
   });
 
   it('opening marks the entity seen (once for the unseen set), and never resolves', () => {
@@ -250,21 +272,20 @@ describe('AttentionBlock (tab 3, variant A)', () => {
     expect(api.markSeen).toHaveBeenCalledWith(SESSION);
   });
 
-  it('on a session, Resolve all says it also settles what the session raised, and the chip counts what is shown', () => {
-    const api = fakeApi([
-      request({ id: 'raised', entityId: SESSION, rootId: SESSION }),
-      request({ id: 'pinned', entityId: SESSION, rootId: SESSION, sourceWorkSessionId: null, origin: 'human', points: 10 }),
-    ]);
+  it('on a session, Resolve all leaves what the session raised to its banner, and the chip counts what is shown', async () => {
+    const raised = request({ id: 'raised', entityId: SESSION, rootId: SESSION });
+    const pinned = request({ id: 'pinned', entityId: SESSION, rootId: SESSION, sourceWorkSessionId: null, origin: 'human', points: 10 });
+    const api = fakeApi([raised, pinned]);
     render(
       <AttentionApiProvider api={api}>
         <AttentionBlock entityId={SESSION} excludeRaisedBy={SESSION} noun="session" />
       </AttentionApiProvider>,
     );
-    expect(screen.getByTestId('attention-block-scope').textContent).toBe(
-      'Resolve all also settles 1 raised by this session (shown in its banner).',
-    );
+    expect(screen.getByTestId('attention-block-scope').textContent).toBe('1 raised by this session is answered in its banner.');
     expect(screen.getByTestId('attention-block-toggle').textContent).toContain('10');
     expect(screen.getByTestId('attention-block-toggle').textContent).not.toContain('120');
+    await act(async () => { fireEvent.click(screen.getByTestId('attention-block-resolve')); });
+    expect(api.resolve).toHaveBeenCalledWith(SESSION, undefined, [pinned], [raised]);
   });
 
   it('with only raised requests on a session, the block hides but opening still marks seen', () => {
@@ -358,7 +379,8 @@ describe('AttentionBlock (tab 3, variant A)', () => {
 
 describe('SessionWaitingBanner (tab 4)', () => {
   it('shows the REAL reason the session raised on its task, with Resolve and Reply', async () => {
-    const api = fakeApi([request({ id: 'r1' })]);
+    const raised = request({ id: 'r1' });
+    const api = fakeApi([raised]);
     render(
       <AttentionApiProvider api={api}>
         <SessionWaitingBanner sessionId={SESSION} />
@@ -381,7 +403,24 @@ describe('SessionWaitingBanner (tab 4)', () => {
     await act(async () => {
       fireEvent.submit(screen.getByTestId('session-waiting-input').closest('form')!);
     });
-    expect(api.resolve).toHaveBeenCalledWith(TASK, undefined);
+    expect(api.resolve).toHaveBeenCalledWith(TASK, undefined, [raised], []);
+  });
+
+  it('answers the request it showed when Resolve was pressed, whatever the session asks meanwhile', async () => {
+    const asked = request({ id: 'r1' });
+    let api = fakeApi([asked]);
+    const banner = () => <AttentionApiProvider api={api}><SessionWaitingBanner sessionId={SESSION} /></AttentionApiProvider>;
+    const view = render(banner());
+    fireEvent.click(screen.getByTestId('session-waiting-resolve'));
+    fireEvent.change(screen.getByTestId('session-waiting-input'), { target: { value: 'fixed' } });
+    const next = request({ id: 'r2', reason: 'Drop the old table?', createdAt: new Date().toISOString() });
+    const changed = { ...asked, reason: 'Retry for ever?', version: 2 };
+    api = { ...fakeApi([next, changed]), resolve: api.resolve };
+    view.rerender(banner());
+    expect(screen.getByTestId('session-waiting-reason').textContent).toBe(asked.reason);
+    await act(async () => { fireEvent.submit(screen.getByTestId('session-waiting-input').closest('form')!); });
+    expect(api.resolve).toHaveBeenCalledWith(TASK, 'fixed', [asked], [next]);
+    expect(screen.getByTestId('session-waiting-reason').textContent).toBe('Drop the old table?');
   });
 
   it('shows only what THIS session raised, not a sibling session\'s newer request on the same task', () => {
@@ -398,7 +437,7 @@ describe('SessionWaitingBanner (tab 4)', () => {
     expect(screen.getByTestId('session-waiting-banner').textContent).not.toContain('Theirs');
   });
 
-  it('Resolve settles ONE root, and says first what else on it that settles', async () => {
+  it('Resolve settles the ONE request it shows, and says first what else on that work item stays open', async () => {
     const DOC = '01a0dd99-0000-7000-8000-0000000d0c01' as EntityId;
     const api = fakeApi([
       request({ id: 'mine-task', createdAt: new Date(Date.now() - 1000).toISOString() }),
@@ -425,13 +464,13 @@ describe('SessionWaitingBanner (tab 4)', () => {
     expect(screen.getByTestId('session-waiting-banner').textContent).toContain('+1 more elsewhere');
     fireEvent.click(screen.getByTestId('session-waiting-resolve'));
     expect(screen.getByTestId('session-waiting-scope').textContent).toBe(
-      'Resolves every open request on task Wire refund webhook, including 1 other.',
+      'Resolves this one. 1 other on task Wire refund webhook stays open.',
     );
     await act(async () => {
       fireEvent.submit(screen.getByTestId('session-waiting-input').closest('form')!);
     });
     expect(api.resolve).toHaveBeenCalledTimes(1);
-    expect(api.resolve).toHaveBeenCalledWith(TASK, undefined);
+    expect(vi.mocked(api.resolve).mock.calls[0]).toMatchObject([TASK, undefined, [{ id: 'mine-task' }], [{ id: 'sibling' }]]);
   });
 
   it('a failed Reply comes back as a REPLY, never as a Resolve note', async () => {
@@ -557,6 +596,21 @@ describe('tile lines (F1 two marks, tab 5 roll-up) — through the real EntityLi
   it('line helpers', () => {
     expect(sessionWaitingLine('x', true)).toBe('ended · waiting on you: x');
     expect(rollupLine(TASK, [request({ id: 'a' })])).toBeNull();
+  });
+
+  it('a note says where the node sends it: to each session that waits, and on the item for whoever does not', () => {
+    const asked = request({ id: 'a' });
+    const ended = request({ id: 'b', sourceWorkSessionId: SESSION_2, sourceSessionLive: false });
+    const byPerson = request({ id: 'c', origin: 'human', sourceWorkSessionId: null });
+    const tm8 = request({ id: 'd', origin: 'system', sourceWorkSessionId: null });
+    const other = request({ id: 'e', sourceWorkSessionId: SESSION_2 });
+    expect(noteTarget([asked], 'task')).toBe(`sent to session ${shortSessionId(SESSION)}`);
+    expect(noteTarget([asked, other], 'task')).toBe('sent to 2 sessions');
+    expect(noteTarget([ended], 'task')).toBe('posted on this task');
+    expect(noteTarget([asked, byPerson], 'task')).toBe(`sent to session ${shortSessionId(SESSION)} and posted on this task`);
+    // Nobody asked for what tm8 raised: it is on the item only when it is nowhere else.
+    expect(noteTarget([tm8], 'task')).toBe('posted on this task');
+    expect(noteTarget([asked, tm8], 'task')).toBe(`sent to session ${shortSessionId(SESSION)}`);
   });
 });
 

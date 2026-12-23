@@ -48,6 +48,8 @@ export interface AttentionEntityRef {
 }
 
 export interface AttentionApi extends AttentionCommands {
+  /** The viewer's member id: a request assigned to it is theirs. */
+  viewerId: string | null;
   status: 'loading' | 'ready' | 'error';
   /** Last complete rows remain visible after a failed refresh, explicitly marked stale. */
   refreshError?: string | null;
@@ -60,6 +62,12 @@ export interface AttentionApi extends AttentionCommands {
   queue(filter: AttentionFilter, scope?: AttentionScope): readonly AttentionQueueRow[];
   /** Pending requests on `root` (own and rolled up), newest first. */
   requestsFor(root: EntityId | string): readonly AttentionRequest[];
+  /** The name and kind of an entity the queue speaks of; null until it is read. The roots are read by themselves. */
+  nameOf(id: EntityId | string): EntityName | null;
+  /** Reads the names of other entities too: a session that asked, a form. Once each. */
+  readNames(ids: readonly (EntityId | string)[]): void;
+  /** Answers that are written and not sent, by request: they are still there after a look at something else. */
+  drafts: Map<string, string>;
   /** The live Undo offer after a Resolve, or null. */
   undo: AttentionUndo | null;
   /** The last command failure, shown by the toast; cleared by the next command. */
@@ -122,6 +130,8 @@ export function AttentionProvider(props: AttentionProviderProps) {
   const [names, setNames] = useState<ReadonlyMap<EntityId, EntityName>>(new Map());
   const [undo, setUndoState] = useState<AttentionUndo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const drafts = useRef(new Map<string, string>()).current;
+  useEffect(() => () => drafts.clear(), [drafts, spaceId, viewerId]);
 
   // A new space starts clean.
   useEffect(() => {
@@ -157,24 +167,25 @@ export function AttentionProvider(props: AttentionProviderProps) {
 
   const byRoot = useMemo(() => groupByRoot(rows), [rows]);
 
-  // Hydrate root titles, once per root.
+  // Hydrate titles, once per entity: every root's, and what a surface asks for.
   const asked = useRef<Set<string>>(new Set());
   useEffect(() => {
     asked.current = new Set();
   }, [seam, spaceId]);
-  useEffect(() => {
-    for (const rootId of byRoot.keys()) {
-      if (asked.current.has(rootId)) continue;
-      asked.current.add(rootId);
-      void seam.entity(rootId).then(
-        (detail) => setNames((current) => new Map(current).set(rootId, {
+  const readNames = useCallback((ids: Iterable<EntityId | string>) => {
+    for (const id of ids as Iterable<EntityId>) {
+      if (asked.current.has(id)) continue;
+      asked.current.add(id);
+      void seam.entity(id).then(
+        (detail) => setNames((current) => new Map(current).set(id, {
           title: detail.title,
           kind: detail.state.kind,
         })),
         () => { /* An unreadable root shows its id; there is nothing better to say. */ },
       );
     }
-  }, [seam, byRoot]);
+  }, [seam]);
+  useEffect(() => readNames(byRoot.keys()), [readNames, byRoot]);
 
   // Latest values for the commands, which must not change identity per render.
   const live = useRef({ rows, undo });
@@ -269,6 +280,8 @@ export function AttentionProvider(props: AttentionProviderProps) {
 
   const api = useMemo<AttentionApi>(() => ({
     ...commands,
+    viewerId,
+    drafts,
     status: pending.state.phase,
     refreshError: pending.state.phase === 'ready' ? pending.state.refreshError : null,
     chipFor(entity) {
@@ -296,10 +309,12 @@ export function AttentionProvider(props: AttentionProviderProps) {
       if (hiddenRoots.has(String(root))) return [];
       return requestsOn(rows, root as EntityId);
     },
+    nameOf: (id) => names.get(id as EntityId) ?? null,
+    readNames,
     undo,
     error,
     refresh,
-  }), [commands, pending.state, rows, byRoot, badges, hiddenRoots, names, viewerId, undo, error, refresh]);
+  }), [commands, drafts, pending.state, rows, byRoot, badges, hiddenRoots, names, readNames, viewerId, undo, error, refresh]);
 
   const counts = api.counts();
   useEffect(() => {

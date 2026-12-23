@@ -273,6 +273,12 @@ export type NavView =
    * cost a menu revision and a migration to say what the client can say.
    */
   | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId }
+  /*
+   * NEEDS YOU (2026-12-23): everything that waits for a person. Route-only like
+   * Observe's pages: a screen of Work whose doors are the bell and the palette.
+   * `rootId` is the open item, by the entity its requests count on.
+   */
+  | { view: 'needsYou'; rootId?: EntityId }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }

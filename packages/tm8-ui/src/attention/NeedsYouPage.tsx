@@ -1,0 +1,172 @@
+/**
+ * NEEDS YOU: everything that waits for a person, one item at a time, with the
+ * real way to answer it. The items, their order and their count are the bell's:
+ * the list is `AttentionList` over the same store. On a desktop it stands in the
+ * frame's panel beside the item. Where there is no panel (a phone, a panel that
+ * is folded away) it stands under it.
+ *
+ * The open item is in the address, so one that comes in does not take its place.
+ * It is marked seen when the person leaves it, not when it opens: the order puts
+ * what was seen last, and the row would jump away while they read it. After the
+ * last answer on an item the first that still waits is here.
+ */
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import type { EntityId } from '@tm8/contract';
+import { getKind, KindIcon } from '../domain';
+import { AttentionChipView } from './AttentionChipView';
+import { AttentionList, type AttentionView } from './AttentionList';
+import { formatAge, isActionable, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
+import { useAttention } from './attention-store';
+import { Door, RequestCard, type NeedsYouDoors } from './RequestCard';
+import './needs-you.css';
+
+export interface NeedsYouPageProps {
+  /** The open item, by the entity it counts on. Null: the first that waits. */
+  rootId: EntityId | null;
+  /** Puts an item into the address. `replace`: no step for Back. */
+  onPick(rootId: EntityId | null, how?: { replace: boolean }): void;
+  doors: NeedsYouDoors;
+  /** The frame's panel, and the band that names the screen, where the shell has them. */
+  panel?: HTMLElement | null;
+  band?: HTMLElement | null;
+}
+
+const things = (n: number) => (n === 1 ? '1 thing waits' : `${n} things wait`);
+
+export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null }: NeedsYouPageProps) {
+  const api = useAttention();
+  const picked = rootId ? api.queue('all', 'all').find((row) => row.rootId === rootId) : undefined;
+
+  /* Until the person chooses, the list is the one that the open item is in. */
+  const [chosen, choose] = useState<Partial<Pick<AttentionView, 'filter' | 'scope'>>>({});
+  const view: AttentionView = {
+    filter: chosen.filter ?? (picked && !picked.mine ? 'all' : 'mine'),
+    scope: chosen.scope ?? (picked && !picked.requests.some(isActionable) ? 'fyi' : 'actionable'),
+    setFilter: (filter) => choose((was) => ({ ...was, filter })),
+    setScope: (scope) => choose((was) => ({ ...was, scope })),
+  };
+  const rows = api.queue(view.filter, view.scope);
+  const row = rootId ? picked : rows[0];
+  const open = row?.rootId ?? null;
+
+  const first = rootId ? null : open;
+  useEffect(() => {
+    if (first) onPick(first, { replace: true });
+  }, [first, onPick]);
+
+  const { markSeen, readNames } = api;
+  useEffect(() => (open ? () => void markSeen(open) : undefined), [open, markSeen]);
+
+  const named = row ? [...new Set(row.requests.flatMap((request) => [request.entityId, request.sourceWorkSessionId ?? request.entityId]))].join(' ') : '';
+  useEffect(() => {
+    if (named) readNames(named.split(' '));
+  }, [named, readNames]);
+
+  const page = useRef<HTMLDivElement>(null);
+  const place = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (page.current) page.current.scrollTop = 0;
+  }, [open]);
+  /* The button that was pressed is gone with its card: the keyboard goes on with what waits now. */
+  const [answers, setAnswers] = useState(0);
+  useEffect(() => {
+    if (answers > 0) place.current?.querySelector<HTMLElement>('[tabindex="-1"]')?.focus();
+  }, [answers]);
+  const answered = (last: boolean) => {
+    setAnswers((n) => n + 1);
+    if (last) onPick(null, { replace: true });
+  };
+
+  const { mine, all } = api.counts();
+  const others = rows.filter((item) => item.rootId !== open).length;
+  const team = view.filter === 'mine' && view.scope === 'actionable' ? all : 0;
+
+  let body: ReactNode;
+  if (api.status === 'loading') body = <p className="ny-calm" role="status">Loading what waits for you…</p>;
+  else if (api.status === 'error') {
+    body = <Calm title="This could not be loaded" action={{ text: 'Try again', run: api.refresh }}>tm8 does not know whether something waits for you.</Calm>;
+  } else if (row) {
+    const requests = toAnswer(row, api.viewerId);
+    const noun = row.kind ? getKind(row.kind).label : null;
+    body = (
+      <>
+        <header className="ny-item">
+          {row.kind ? <KindIcon kind={row.kind} size={16} /> : null}
+          <h2><Door onOpen={() => doors.openEntity(row.rootId, row.kind ?? undefined)}>{row.title ?? shortHandle(row.rootId)}</Door></h2>
+          {noun ? <span>{noun}</span> : null}
+        </header>
+        {requests.map((request) => (
+          <RequestCard key={request.id} request={request} noun={noun?.toLowerCase() ?? 'work item'} doors={doors} onAnswered={() => answered(requests.length === 1)} />
+        ))}
+      </>
+    );
+  } else if (rootId) {
+    body = (
+      <Calm title="This no longer waits" {...(rows.length > 0 ? { action: { text: 'Show what waits', run: () => onPick(null, { replace: true }) } } : {})}>
+        It was answered, or it settled by itself.
+      </Calm>
+    );
+  } else {
+    body = (
+      <Calm
+        {...(view.scope === 'fyi' ? { title: 'Nothing to read here' } : view.filter === 'all' ? { title: 'Nothing waits for anyone here' } : {})}
+        {...(team > 0 ? { action: { text: 'Show the team’s', run: () => view.setFilter('all') } } : {})}
+      >
+        tm8 asks here when an agent has a question, or when a merge or an approval needs a person.
+        {team > 0 ? ` ${things(team)} for others, or for anyone here.` : null}
+      </Calm>
+    );
+  }
+
+  const list = (
+    <AttentionList
+      view={view}
+      title={panel ? 'Needs you' : !row ? 'What waits here' : others > 0 ? 'Also waiting' : 'Nothing else waits here'}
+      className="ny-list"
+      onOpen={(_target, item) => onPick(item.rootId)}
+      renderRow={(item) => (panel || item.rootId !== open ? <WaitingRow key={item.rootId} row={item} current={item.rootId === open} onPick={() => onPick(item.rootId)} /> : null)}
+    />
+  );
+
+  return (
+    <div className="ny-page" ref={page} data-testid="needs-you">
+      {band ? createPortal(<span className="ny-band">Needs you</span>, band) : null}
+      {panel ? createPortal(list, panel) : null}
+      <div className="ny-page__in">
+        {/* Not known is not nothing. */}
+        <h1 className="ny-title">{api.status !== 'ready' ? 'Needs you' : mine === 0 ? 'Nothing is waiting for you' : `${things(mine)} for you`}</h1>
+        {row?.mine && mine > 1 ? <p className="ny-sub">What is most urgent comes first. After your answer the next one is here.</p> : null}
+        <div ref={place}>{body}</div>
+        {panel ? null : list}
+      </div>
+    </div>
+  );
+}
+
+function Calm({ title, action, children }: { title?: string; action?: { text: string; run(): void }; children: ReactNode }) {
+  return (
+    <div className="ny-calm" tabIndex={-1} data-testid="needs-you-calm">
+      {title ? <h2>{title}</h2> : null}
+      <p>{children}</p>
+      {action ? <button type="button" className="ny-btn" onClick={action.run}>{action.text}</button> : null}
+    </div>
+  );
+}
+
+/** An item in the list. It opens here, beside or above the list, and not where it is about. */
+function WaitingRow({ row, current, onPick }: { row: AttentionQueueRow; current: boolean; onPick(): void }) {
+  const now = Date.now();
+  return (
+    <li className={row.seen ? 'att-list__row att-list__row--seen' : 'att-list__row'} data-testid="needs-you-row" data-root={row.rootId}>
+      <button type="button" className="ny-row" aria-current={current || undefined} onClick={onPick}>
+        <AttentionChipView chip={row.chip} now={now} />
+        <span className="att-list__body">
+          <span className="att-list__name">{row.title ?? shortHandle(row.rootId)}</span>
+          <span className="att-list__reason">{row.primary.reason}</span>
+          <span className="att-list__facts">{row.primary.requestedBy.displayName} · {formatAge(row.primary.createdAt, now)}</span>
+        </span>
+      </button>
+    </li>
+  );
+}

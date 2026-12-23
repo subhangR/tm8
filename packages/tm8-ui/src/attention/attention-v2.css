@@ -23,9 +23,7 @@
 
 .att-toast__text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .att-toast__text--error {
@@ -233,6 +231,20 @@
   font-size: var(--pn-fs-micro);
 }
 
+/* What an answer is for: every request it settles, in full. */
+.att-list__read {
+  margin: var(--pn-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--pn-fs-label);
+  overflow-wrap: anywhere;
+}
+.att-list__read li + li {
+  margin-top: var(--pn-space-1);
+  padding-top: var(--pn-space-1);
+  border-top: 1px solid var(--pn-line);
+}
+
 .att-list__acts {
   display: flex;
   flex: none;
@@ -285,6 +297,28 @@
   color: var(--pn-ink-3);
   font-size: var(--pn-fs-sm);
   text-align: center;
+}
+
+/* From the list to the page with the same list. */
+.att-list__more {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--pn-space-3);
+  border: 0;
+  border-top: 1px solid var(--pn-line);
+  background: none;
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: var(--pn-fs-sm);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.att-list__more:hover {
+  background: var(--pn-hover);
 }
 
 /* The top-bar segment (chapter 4, mock tab 2). */

@@ -4,7 +4,8 @@
  *
  * Every open request that counts on this entity, its own and rolled up, with
  * one optional note and one Resolve all (not for an approval alone: that row
- * leads to its craft). The entity stays usable underneath
+ * leads to its craft). It settles the rows of this block as they stood when the
+ * note or the button was first touched (`useRead`). The entity stays usable underneath
  * (Q1): the detail panel mounts it in a zero-height dock, so it floats over
  * the body (a pill collapsed, a card open) and never pushes the entity down. Hidden when nothing is
  * pending. Settled history has no UI surface yet: R9 sends it to an Activity
@@ -31,6 +32,7 @@ import {
 import { isAnswerableForm } from '../domain/attention-kinds';
 import { build, defaultRoute } from '../routes/codec';
 import { APPROVAL_STAYS, isCraftApproval } from './attention-selectors';
+import { useRead } from './use-read';
 import './attention-surfaces.css';
 
 const COLLAPSE_KEY = 'tm8.attention.block.collapsed.';
@@ -93,6 +95,7 @@ export function AttentionBlock(props: AttentionBlockProps) {
   );
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const { begin, read, end, late } = useRead(requests);
 
   // Seen covers EVERY request on the entity, including the ones the banner
   // shows instead of the block (G4: opening marks everything seen).
@@ -111,13 +114,14 @@ export function AttentionBlock(props: AttentionBlockProps) {
 
   // Filtered (a session's own detail): the chip must count what the block
   // shows, so it is derived from those rows rather than the root's badge.
-  const hidden = all.length - requests.length;
-  const chip = hidden > 0
+  const aside = all.filter((r) => !requests.includes(r));
+  const chip = aside.length > 0
     ? chipOf(requests)
     : api.chipFor({ id: root, badges: props.badges ?? null }) ?? chipOf(requests);
   const oldest = requests.reduce((min, r) => (r.createdAt < min ? r.createdAt : min), requests[0]!.createdAt);
   const count = requests.length;
-  const settles = requests.filter((r) => !isCraftApproval(r)).length;
+  const answerable = requests.filter((r) => !isCraftApproval(r));
+  const settles = answerable.length;
 
   const toggle = () => {
     setCollapsed((was) => {
@@ -132,8 +136,10 @@ export function AttentionBlock(props: AttentionBlockProps) {
       // Cleared on submit; a resolve that did not land gives the note back,
       // unless something new was typed meanwhile.
       const typed = note;
+      const answered = read();
       setNote('');
-      if (!(await api.resolve(root, typed.trim() || undefined))) {
+      end();
+      if (!(await api.resolve(root, typed.trim() || undefined, answered, aside))) {
         setNote((current) => (current === '' ? typed : current));
       }
     } finally {
@@ -179,17 +185,29 @@ export function AttentionBlock(props: AttentionBlockProps) {
           {settles > 0 && settles < count ? (
             <p className="att-block__scope" data-testid="attention-block-approval">{APPROVAL_STAYS}</p>
           ) : null}
-          {hidden > 0 ? (
-            /* Resolve is root-scoped: it also settles what this session raised
-               here, which the banner shows rather than the block. Say so. */
+          {aside.length > 0 ? (
+            /* What this session raised here stands in its banner, and is answered there. */
             <p className="att-block__scope" data-testid="attention-block-scope">
-              Resolve all also settles {hidden} raised by this {props.noun ?? 'session'} (shown in its banner).
+              {aside.length} raised by this {props.noun ?? 'session'} {aside.length === 1 ? 'is' : 'are'} answered in its banner.
+            </p>
+          ) : null}
+          {late > 0 ? (
+            <p className="att-block__scope" role="status" data-testid="attention-block-late">
+              {late} changed or came in after you started, and {late === 1 ? 'stays' : 'stay'} open.
             </p>
           ) : null}
           {settles === 0 ? null : (
-            <div className="att-block__foot">
+            <div
+              className="att-block__foot"
+              onFocus={begin}
+              onPointerDown={begin}
+              onBlur={(event) => {
+                // Touched and left without a word: the next touch begins anew.
+                if (note === '' && !event.currentTarget.contains(event.relatedTarget)) end();
+              }}
+            >
               <label className="att-block__note">
-                <span className="att-block__note-label">Note — {noteTarget(requests, props.noun ?? 'entity')}</span>
+                <span className="att-block__note-label">Note — {noteTarget(answerable, props.noun ?? 'entity')}</span>
                 <input
                   type="text"
                   value={note}

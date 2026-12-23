@@ -7,8 +7,7 @@
  * rows from the module's selectors and hand them here.
  */
 import type { AttentionRequest, EntityId } from '@tm8/contract';
-import { formatAge } from './attention-selectors';
-import { shortHandle } from './AttentionList';
+import { formatAge, shortHandle } from './attention-selectors';
 
 /** `#a41f`: the last four hex digits. A v7 uuid's head is its timestamp, so
  *  sibling sessions started the same minute share it; the tail does not. */
@@ -71,14 +70,24 @@ export function rollupLine(
 }
 
 /**
- * Where the one note in a block goes (chapter 3): the raising session when there
- * is one, `N sessions` when several asked, otherwise the root's own thread.
+ * Whom a note on these requests reaches, as the node sends it (chapter 3, 475):
+ * each session that asked and is still there, and the work item for the ones
+ * whose session has ended or that nobody's session asked. What tm8 raised by
+ * itself has no asker: the note is on the work item only if it is nowhere else.
  */
+export function noteGoesTo(requests: readonly AttentionRequest[]): { sessions: readonly EntityId[]; item: boolean } {
+  const asked = requests.filter((r) => r.origin !== 'system' || r.sourceWorkSessionId);
+  const there = asked.filter((r) => r.sourceWorkSessionId && r.sourceSessionLive !== false);
+  return { sessions: [...new Set(there.map((r) => r.sourceWorkSessionId!))], item: asked.length === 0 || there.length < asked.length };
+}
+
+/** The same in words, for the one note of a block. */
 export function noteTarget(requests: readonly AttentionRequest[], rootNoun: string): string {
-  const sessions = [...new Set(requests.map((r) => r.sourceWorkSessionId).filter((s): s is EntityId => !!s))];
-  if (sessions.length === 1) return `sent to session ${shortSessionId(sessions[0]!)}`;
-  if (sessions.length > 1) return `sent to ${sessions.length} sessions`;
-  return `posted on this ${rootNoun}`;
+  const { sessions, item } = noteGoesTo(requests);
+  return [
+    sessions.length === 1 ? `sent to session ${shortSessionId(sessions[0]!)}` : sessions.length > 1 ? `sent to ${sessions.length} sessions` : null,
+    item ? `posted on this ${rootNoun}` : null,
+  ].filter(Boolean).join(' and ');
 }
 
 /** The session a request came from, as the block's jump line reads it. */

@@ -43,6 +43,8 @@ export interface WorkspaceGateHandles {
   atViewRoot?: boolean;
   /** The view the shell shows (`inbox`, `settings`, `files`…), or null on an entity: the rail's screens read current off it. */
   activeScreenRef?: string | null | undefined;
+  /** The page Needs you is on the screen: the bell reads current, and its list does not lead there again. */
+  atNeedsYou?: boolean;
   onSelectViewTab(id: string): void;
   /** The existing SpaceSwitcher element, ready to mount. */
   switcherSlot: ReactNode;

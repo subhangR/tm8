@@ -63,7 +63,8 @@ export function readPlace(root: Element): EntryPlace {
       const path = pathOf(root, el);
       if (path) scrolls.push({ path, top: el.scrollTop });
     }
-    if (el instanceof HTMLTextAreaElement && el.value !== '') {
+    /* Not a field that keeps its own words, by what they answer (Needs you): once one is answered, the next takes its place. */
+    if (el instanceof HTMLTextAreaElement && el.value !== '' && !('keepsDraft' in el.dataset)) {
       const path = pathOf(root, el);
       if (path) drafts.push({ path, value: el.value });
     }

@@ -175,7 +175,7 @@ describe('AttentionProvider', () => {
     expect(ref.api!.counts()).toEqual({ mine: 1, all: 1 });
 
     let done!: Promise<boolean>;
-    act(() => { done = ref.api!.resolve('task-1' as EntityId, '  ship it '); });
+    act(() => { done = ref.api!.resolve('task-1' as EntityId, '  ship it ', ref.api!.requestsFor('task-1')); });
     // In place, before the server answers.
     expect(ref.api!.counts()).toEqual({ mine: 0, all: 0 });
     expect(ref.api!.chipFor(summary('task-1', badge(2)))).toBeNull();
@@ -195,14 +195,14 @@ describe('AttentionProvider', () => {
       req({ entityId: 'sess-1', rootId: 'task-1' as EntityId }),
     ], { v2: true });
     const ref = await ready(mount(fake));
-    await act(() => ref.api!.resolve('task-1' as EntityId));
+    await act(() => ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')));
     expect(fake.resolveAttention.mock.calls.map((c) => c[0])).toEqual(['task-1']);
   });
 
   it('Undo before S4 reopens each row at its bumped version', async () => {
     const fake = fakeSeam([req({ id: 'r1', entityId: 'task-1', version: 3 })]);
     const ref = await ready(mount(fake));
-    await act(() => ref.api!.resolve('task-1' as EntityId));
+    await act(() => ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')));
     const batch = ref.api!.undo!.batchId;
     await act(() => ref.api!.unresolve(batch));
     expect(fake.updateAttentionRequest).toHaveBeenCalledWith('r1', expect.objectContaining({ expectedVersion: 4, status: 'open' }));
@@ -213,7 +213,7 @@ describe('AttentionProvider', () => {
   it('Undo with S4 sends the batch to unresolve', async () => {
     const fake = fakeSeam([req({ entityId: 'task-1' })], { v2: true });
     const ref = await ready(mount(fake));
-    await act(() => ref.api!.resolve('task-1' as EntityId));
+    await act(() => ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')));
     const batch = ref.api!.undo!.batchId;
     await act(() => ref.api!.unresolve(batch));
     expect(fake.v2.unresolve).toHaveBeenCalledWith(batch, expect.anything());
@@ -224,7 +224,7 @@ describe('AttentionProvider', () => {
     const fake = fakeSeam([req({ entityId: 'task-1' })]);
     const ref = await ready(mount(fake));
     vi.useFakeTimers();
-    await act(() => ref.api!.resolve('task-1' as EntityId));
+    await act(() => ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')));
     expect(ref.api!.undo).not.toBeNull();
     act(() => { vi.advanceTimersByTime(UNDO_WINDOW_MS + 1); });
     expect(ref.api!.undo).toBeNull();
@@ -233,7 +233,7 @@ describe('AttentionProvider', () => {
   it('a failed resolve rolls back and says so; nothing throws', async () => {
     const fake = fakeSeam([req({ entityId: 'task-1' })], { failResolve: true });
     const ref = await ready(mount(fake));
-    await act(() => ref.api!.resolve('task-1' as EntityId));
+    await act(() => ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')));
     expect(ref.api!.counts().all).toBe(1);
     expect(ref.api!.undo).toBeNull();
     expect(ref.api!.error).toMatch(/Couldn't resolve/);
@@ -298,19 +298,136 @@ describe('AttentionProvider', () => {
   });
 });
 
+function gated() {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  return { gate, release };
+}
+
+describe('an answer is for what the person read (475)', () => {
+  const TASK = 'task-1' as EntityId;
+  const toast = () => document.querySelector('[data-testid="attention-toast"]')?.textContent;
+  const NOT_AS_READ = 'Nothing was sent: it changed, or somebody answered it first.';
+
+  it('names each request in the version it was read; what changed or came in since stays, and the toast says so', async () => {
+    const fake = fakeSeam([req({ id: 'r1', entityId: TASK }), req({ id: 'r2', entityId: TASK })], { v2: true });
+    const ref = await ready(mount(fake));
+    const read = ref.api!.requestsFor(TASK);
+    fake.table.rows[1]!.version = 2;
+    fake.table.rows.push(req({ id: 'r3', entityId: TASK }));
+    await act(() => ref.api!.resolve(TASK, 'ok', read));
+    expect(fake.resolveAttention).toHaveBeenCalledWith(TASK, expect.objectContaining({
+      resolutionNote: 'ok', requests: [{ id: 'r1', version: 1 }, { id: 'r2', version: 1 }],
+    }));
+    expect(fake.table.rows.map((r) => r.status)).toEqual(['resolved', 'open', 'open']);
+    expect(toast()).toBe('Resolved. 2 requests stayed open: they changed or came in after you started.Undo');
+    await waitFor(() => expect(ref.api!.requestsFor(TASK).map((r) => r.id)).toEqual(['r2', 'r3']));
+  });
+
+  it('what the surface shows as open beside it is no news', async () => {
+    const fake = fakeSeam([req({ id: 'r1', entityId: TASK }), req({ id: 'r2', entityId: TASK })], { v2: true });
+    const ref = await ready(mount(fake));
+    const [asked, beside] = ref.api!.requestsFor(TASK);
+    await act(() => ref.api!.resolve(TASK, undefined, [asked!], [beside!]));
+    expect(fake.table.rows.map((r) => r.status)).toEqual(['resolved', 'open']);
+    expect(toast()).toBe('Resolved.Undo');
+  });
+
+  it('nothing left of what was read: it says so, offers no Undo, and shows what is there', async () => {
+    const fake = fakeSeam([req({ id: 'r1', entityId: TASK })], { v2: true });
+    const ref = await ready(mount(fake));
+    const read = ref.api!.requestsFor(TASK);
+    fake.table.rows[0]!.version = 2;
+    let landed: boolean | undefined;
+    await act(async () => { landed = await ref.api!.resolve(TASK, 'ok', read); });
+    expect(landed).toBe(false);
+    expect(ref.api!.undo).toBeNull();
+    expect(toast()).toBe(NOT_AS_READ);
+    await waitFor(() => expect(ref.api!.requestsFor(TASK)).toMatchObject([{ id: 'r1', version: 2 }]));
+  });
+
+  it('answer settles the one request, once the node has it, and leaves what is beside it', async () => {
+    const { gate, release } = gated();
+    const fake = fakeSeam([req({ id: 'r1', entityId: TASK }), req({ id: 'r2', entityId: TASK })], { gate, v2: true });
+    const ref = await ready(mount(fake));
+    let said: Promise<string | null>;
+    act(() => { said = ref.api!.answer(ref.api!.requestsFor(TASK)[0]!, ' blue '); });
+    // On the screen until it is recorded: what goes wrong is said beside it.
+    expect(ref.api!.requestsFor(TASK)).toHaveLength(2);
+    expect(ref.api!.undo).toBeNull();
+    await act(async () => { release(); expect(await said).toBeNull(); });
+    expect(fake.resolveAttention).toHaveBeenCalledWith(TASK, expect.objectContaining({ resolutionNote: 'blue', requests: [{ id: 'r1', version: 1 }] }));
+    expect(fake.table.rows.map((r) => r.status)).toEqual(['resolved', 'open']);
+    expect(ref.api!.requestsFor(TASK).map((r) => r.id)).toEqual(['r2']);
+    expect(toast()).toBe('Resolved.Undo');
+  });
+
+  it('answer says why it was not recorded, and the request is still there', async () => {
+    const fake = fakeSeam([req({ id: 'r1', entityId: TASK })], { v2: true });
+    const ref = await ready(mount(fake));
+    const read = ref.api!.requestsFor(TASK)[0]!;
+    const answer = async () => {
+      let said: string | null = null;
+      await act(async () => { said = await ref.api!.answer(read, 'blue'); });
+      return said;
+    };
+    fake.resolveAttention.mockRejectedValueOnce(new Error('refused'));
+    expect(await answer()).toBe('Your answer was not recorded. Try again.');
+    // No reply is no refusal: it may have been recorded.
+    fake.resolveAttention.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'upstream_unavailable' }));
+    expect(await answer()).toMatch(/^tm8 did not reply, so your answer may have been sent\./);
+    fake.table.rows[0]!.version = 2;
+    expect(await answer()).toBe(NOT_AS_READ);
+    expect(ref.api!.requestsFor(TASK)).toHaveLength(1);
+    expect(ref.api!.undo).toBeNull();
+    // Said beside the question, so the toast does not say it a second time.
+    expect(ref.api!.error).toBeNull();
+  });
+});
+
+describe('a node from before 475, which settles everything on an item with any answer', () => {
+  const TASK = 'task-1' as EntityId;
+  /** It refuses the list as a field it does not know. */
+  const older = (rows: AttentionRequest[]) => {
+    const fake = fakeSeam(rows, { v2: true });
+    const settle = fake.resolveAttention.getMockImplementation()!;
+    fake.resolveAttention.mockImplementation(async (id, input) => {
+      if ('requests' in input) throw Object.assign(new Error('request body failed contract validation'), { code: 'invalid_input', details: { issues: [{ code: 'unrecognized_keys', keys: ['requests'], path: [] }] } });
+      return settle(id, input);
+    });
+    return fake;
+  };
+
+  it('is answered as before when all of that was in front of the person', async () => {
+    const fake = older([req({ id: 'r1', entityId: TASK }), req({ id: 'r2', entityId: TASK })]);
+    const ref = await ready(mount(fake));
+    await act(() => ref.api!.resolve(TASK, 'ok', ref.api!.requestsFor(TASK)));
+    expect(fake.table.rows.map((r) => r.status)).toEqual(['resolved', 'resolved']);
+    expect(fake.resolveAttention).toHaveBeenLastCalledWith(TASK, expect.not.objectContaining({ requests: expect.anything() }));
+    expect(ref.api!.error).toBeNull();
+  });
+
+  it('is not when more is open there than the answer is for: nothing is settled, and it says why', async () => {
+    const fake = older([req({ id: 'r1', entityId: TASK }), req({ id: 'r2', entityId: TASK })]);
+    const ref = await ready(mount(fake));
+    const [asked, beside] = ref.api!.requestsFor(TASK);
+    await act(() => ref.api!.resolve(TASK, 'ok', [asked!], [beside!]));
+    expect(ref.api!.error).toContain('This tm8 server is older than the app.');
+    let said: string | null = null;
+    await act(async () => { said = await ref.api!.answer(asked!, 'ok'); });
+    expect(said).toContain('This tm8 server is older than the app.');
+    expect(fake.table.rows.map((r) => r.status)).toEqual(['open', 'open']);
+  });
+});
+
 describe('review fixes (S5a review, findings 1, 2, 4)', () => {
-  function gated() {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    return { gate, release };
-  }
 
   it('Undo pressed while the resolve is in flight waits for it, then really reopens (v1)', async () => {
     const { gate, release } = gated();
     const fake = fakeSeam([req({ id: 'r1', entityId: 'task-1', version: 3 })], { gate });
     const ref = await ready(mount(fake));
     let resolving!: Promise<boolean>;
-    act(() => { resolving = ref.api!.resolve('task-1' as EntityId); });
+    act(() => { resolving = ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')); });
     const batch = ref.api!.undo!.batchId;
     let undoing!: Promise<void>;
     act(() => { undoing = ref.api!.unresolve(batch); });
@@ -325,7 +442,7 @@ describe('review fixes (S5a review, findings 1, 2, 4)', () => {
     const fake = fakeSeam([req({ id: 'r1', entityId: 'task-1' })], { gate, v2: true });
     const ref = await ready(mount(fake));
     let resolving!: Promise<boolean>;
-    act(() => { resolving = ref.api!.resolve('task-1' as EntityId); });
+    act(() => { resolving = ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')); });
     const batch = ref.api!.undo!.batchId;
     let undoing!: Promise<void>;
     act(() => { undoing = ref.api!.unresolve(batch); });
@@ -341,7 +458,7 @@ describe('review fixes (S5a review, findings 1, 2, 4)', () => {
       req({ id: 'r2', entityId: 'task-1' }),
     ], { failUpdateFor: 'r2' });
     const ref = await ready(mount(fake));
-    await act(() => ref.api!.resolve('task-1' as EntityId));
+    await act(() => ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')));
     await act(() => ref.api!.unresolve(ref.api!.undo!.batchId));
     expect(ref.api!.error).toMatch(/Couldn't undo/);
     // r1 was reopened on the server; the read after the settle shows it.
@@ -352,7 +469,7 @@ describe('review fixes (S5a review, findings 1, 2, 4)', () => {
   it('a settled hide ends when a later read has the row open again (reopened elsewhere)', async () => {
     const fake = fakeSeam([req({ id: 'r1', entityId: 'task-1' })]);
     const ref = await ready(mount(fake));
-    await act(() => ref.api!.resolve('task-1' as EntityId));
+    await act(() => ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')));
     await waitFor(() => expect(ref.api!.counts().all).toBe(0));
     // Another surface reopens it; the next read is the truth.
     fake.table.rows[0]!.status = 'open';
@@ -371,7 +488,7 @@ describe('review fixes (S5a review, findings 1, 2, 4)', () => {
     const fake = fakeSeam([req({ id: 'r1', entityId: 'task-1' })], { v2: true });
     fake.v2.unresolve.mockRejectedValue(Object.assign(new Error('undo window closed'), { code: 'conflict' }));
     const ref = await ready(mount(fake));
-    await act(() => ref.api!.resolve('task-1' as EntityId));
+    await act(() => ref.api!.resolve('task-1' as EntityId, undefined, ref.api!.requestsFor('task-1')));
     await act(() => ref.api!.unresolve(ref.api!.undo!.batchId));
     expect(ref.api!.error).toMatch(/Couldn't undo/);
     await waitFor(() => expect(ref.api!.counts().all).toBe(0));
