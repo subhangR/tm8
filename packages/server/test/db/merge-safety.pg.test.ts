@@ -618,6 +618,9 @@ describe('an agent that would merge asks its person', () => {
       await resolve(again.id, 'Yes, go ahead.');
       await update(reopened, { ...another, status: 'open' }, byAgent());
       expect(await sent(reopened)).toBeNull();
+      // Nor does the old answer stay beside the new question for whoever reads the list.
+      expect(await asOwner('select status, reason, resolution_note from public.attention_requests where id = $1', [reopened]))
+        .toEqual([{ status: 'open', reason: another.reason, resolution_note: null }]);
     });
 
     it.each(['resolved', 'dismissed'])('and never a note that somebody else had left on it: %s by its id without a word', async (status) => {

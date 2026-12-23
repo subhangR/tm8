@@ -254,8 +254,8 @@ $new$),
     ('public.update_attention_request(uuid,integer,text,integer,text,text,uuid,text)'::regprocedure,
      $old$case when p_resolution_note is null then resolution_note else p_resolution_note end$old$,
      $new$case
-             -- 474: the call that settles a request gives the answer, also when it gives none.
-             when p_resolution_note is null and coalesce(p_status, '') not in ('resolved', 'dismissed') then resolution_note
+             -- 474: the call that settles a request gives the answer, also when it gives none; opened again it has none.
+             when p_resolution_note is null and coalesce(p_status, '') not in ('resolved', 'dismissed', 'open') then resolution_note
              else p_resolution_note
            end$new$),
     ('public.update_attention_request(uuid,integer,text,integer,text,text,uuid,text)'::regprocedure,
