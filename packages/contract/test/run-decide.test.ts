@@ -339,6 +339,10 @@ describe('decideRun: which task starts', () => {
       // tm8 cannot read the repository, so nobody knows the commit, then as now.
       expect(decide(f(null, judges(null))).asks).toMatchObject([{ about: 'merge', commit: null, says: 'Merge #7? tm8 has not read which commit it is at. “a” is built, tested and reviewed, as its agents report. Only a person can.' }]);
       expect(asked(decide(f('new', judges('old'))))).toEqual([]);
+      // Their tasks are done, and their sessions have not closed yet.
+      const closing = (commit: string) => ['a-review', 'a-test'].map((id) => oneTry(id, { commit }));
+      expect(asked(decide(f('new', closing('new'))))).toEqual(['merge']);
+      expect(asked(decide(f('new', closing('old'))))).toEqual([]);
     });
 
     it('has it tested and reviewed again, by itself', () => {
@@ -362,6 +366,9 @@ describe('decideRun: which task starts', () => {
     it('goes by the word of a person who judged it, and of whoever did it in a run that only watches', () => {
       expect(asked(decide(f('new', [])))).toEqual(['merge']);
       expect(asked(decide(f('new', judges(null).map((t) => ({ ...t, id: null })))))).toEqual(['merge']);
+      // The agent that was to judge once more was lost. A person did it then.
+      const lost = ['a-review', 'a-test'].map((id) => over(id, 'lost', 55, { n: 2, commit: 'new' }));
+      expect(asked(decide(f('new', [...judges('old'), ...lost])))).toEqual(['merge']);
     });
   });
 
@@ -504,6 +511,8 @@ describe('decideRun: which task starts', () => {
     expect(decide(facts(built, [...tries, over('a-review', 'lost', 50)])).start).toMatchObject({ runTaskId: 'a-review', n: 2, from: { sessionId: null, commit: 'head-7' } });
     const later = [task('a', { files: ['src/'] }, { pulls: [pull('open', 5), pull('draft', 7)] })];
     expect(decide(facts(later, [over('a', 'lost', 20), over('a', 'not_started', 25, { n: 2, session: null })])).start).toMatchObject({ n: 3, commit: null, from: { sessionId: 'a-session-1', commit: 'head-7' } });
+    // Somebody began it by hand and gave it back: the first agent goes on from their pull request.
+    expect(decide(facts(later)).start).toMatchObject({ n: 1, from: { sessionId: null, commit: 'head-7' } });
     // What is merged is on main, so there it begins, unless an agent has worked on it since.
     const merged = [task('a', { files: ['src/'] }, { pulls: [pull('merged', 7)], again: { at: at(50), note: null } })];
     expect(decide(facts(merged, [over('a', 'done', 20)])).start).toMatchObject({ n: 2, from: null });

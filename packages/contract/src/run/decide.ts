@@ -200,8 +200,9 @@ function failedStarts({ task, tries }: Part, pressed: string): number {
 type Pull = RunPullFacts;
 const isOpen = (x: Pull): boolean => x.state === 'open' || x.state === 'draft';
 const newest = (pulls: readonly Pull[]): Pull | null => [...pulls].sort((a, b) => b.number - a.number)[0] ?? null;
+const finished = (t: RunTryFacts): boolean => t.outcome === 'done' || t.outcome === 'handed_over';
 /** Its last try in which an agent finished the work. */
-const finishedTry = (p: Part): RunTryFacts | null => [...p.tries].reverse().find((t) => t.outcome === 'done' || t.outcome === 'handed_over') ?? null;
+const finishedTry = (p: Part): RunTryFacts | null => [...p.tries].reverse().find(finished) ?? null;
 /** What was merged with its work in it. When a task was sent back, a merge from before that try has nothing of it. */
 function mergedPulls(p: Part): Pull[] {
   const work = finishedTry(p);
@@ -230,12 +231,13 @@ function standing(parts: readonly Part[], now: Date) {
   const buildOf = (p: Part): Part | undefined => (p.task.plan.of === null ? undefined : byKey.get(p.task.plan.of));
   const judgesOf = once((p) => live.filter((q) => q.task.plan.of === p.task.plan.key));
 
-  /** A test or a review that is done, and its build has another commit since. What a person judged, or did by hand, has none. */
+  /** A test or a review that an agent did, and its build has another commit since. What a person judged, or did by hand, has none. */
   const outdated = (p: Part): boolean => {
+    const { task, last } = p;
     const build = buildOf(p);
-    const judged = finishedTry(p);
     const head = build ? pullOf(build)?.head ?? null : null;
-    return p.task.status === 'done' && judged !== null && judged.id !== null && head !== null && !sameCommit(judged.commit, head);
+    if (task.status !== 'done' || last === null || last.id === null || head === null) return false;
+    return (last.outcome === null || finished(last)) && !sameCommit(last.commit, head); // null: its session has still to close
   };
   const notDone = (p: Part): string | null => {
     const { task, name } = p;
@@ -425,7 +427,7 @@ function workOf(p: Part): RunStart['from'] {
 function startOf(p: Part, build: Part | undefined, again: boolean): RunStart {
   const { task, last } = p;
   const commit = build ? pullOf(build)?.head ?? null : null;
-  const from = commit !== null ? { sessionId: null, commit } : build ? workOf(build) : last ? workOf(p) : null;
+  const from = commit !== null ? { sessionId: null, commit } : workOf(build ?? p);
   const start = { runTaskId: task.id, n: (last?.n ?? 0) + 1, commit, from };
   if (last && saidAgain(p)) return { ...start, why: 'A person said: try again.', because: task.again?.note ?? last.said };
   if (build && again) return { ...start, why: `${build.name} has a newer commit than the one that was judged.`, because: null };
