@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parseInvocation } from '../src/args.js';
 import { RUN_COMMANDS } from '../src/commands/run.js';
-import { discoveryFor } from '../src/discovery/operations.js';
+import { commandDiscovery, discoveryFor } from '../src/discovery/operations.js';
 import { createOutput } from '../src/output.js';
 import type { CommandContext } from '../src/run.js';
 
@@ -44,8 +44,9 @@ beforeEach(() => {
   const line = (n: number, what: RunLog[number]['what'], key: string | null, why: string, acted = false) => ({
     id: n, at: `2026-12-23T09:0${n}:00.000Z`, what, runTaskId: key && id(7), task: key, title: key && 'Store', n: key ? 1 : null, sessionId: null, by: null, acted, why });
   log = [line(3, 'seen', 't-store', 'A session appeared'), line(2, 'start', 't-store', 'Nothing is missing before it.'), { ...line(1, 'started', null, 'Started with 2 tasks', true), by: { id: OLIVE, name: 'Olive' } }];
-  invoke.mockReset().mockImplementation(async (_client: unknown, op: string, request: { query?: Record<string, string | undefined> }) => ({
-    'crafts.runs.check': view, 'crafts.runs.start': facts, 'runs.get': facts,
+  invoke.mockReset().mockImplementation(async (_client: unknown, op: string, request: { query?: Record<string, string | undefined>; body?: Record<string, unknown> }) => ({
+    'crafts.runs.check': view, 'crafts.runs.start': facts, 'runs.get': facts, 'runs.tasks.again': facts,
+    'runs.setState': { ...facts, run: { ...facts.run, state: request.body?.['state'] } }, 'runs.setLimits': { ...facts, run: { ...facts.run, limits: request.body?.['limits'] } },
     'crafts.runs.list': [{ id: RUN, name: 'Run 1', number: 1, mode: 'watch', state: 'running', stateAt: '2026-12-23T09:00:00.000Z', tasks: 2, done: 1 }],
     'runs.log.list': log.filter((one) => !request.query?.['before'] || one.id < Number(request.query['before'])).slice(0, Number(request.query?.['limit'] ?? 100)),
   })[op]);
@@ -121,7 +122,7 @@ describe('tm8 run start', () => {
   });
 
   it('sends nothing until the pages are named that it approves', async () => {
-    const both = { message: 'name the build plan and the test plan, at the versions you read, with --pages', hint: `Start approves them, and \`tm8 run check ${CRAFT}\` prints what starts. They are now --pages ${SEEN} (Build plan, Test and release plan)` };
+    const both = { message: 'name the build plan and the test plan, at the versions you read, with --pages', hint: `This approves them, and \`tm8 run check ${CRAFT}\` prints what starts. They are now --pages ${SEEN} (Build plan, Test and release plan)` };
     await expect(run('start', CRAFT, '--project', PROJECT)).rejects.toMatchObject(both);
     await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${PLAN}@2`)).rejects.toMatchObject(both);
     await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${CRAFT}@2`)).rejects.toThrow(`${CRAFT} is neither the build plan nor the test plan of this craft`);
@@ -168,8 +169,69 @@ describe('tm8 run list, show and log', () => {
   });
 });
 
-it('every operation of a run is found by its command, and start is told to be a person’s', () => {
-  expect(['crafts.runs.check', 'crafts.runs.start', 'crafts.runs.list', 'runs.get', 'runs.log.list'].map((op) => discoveryFor(op as Parameters<typeof discoveryFor>[0]).command?.join(' ')))
-    .toEqual(['run check', 'run start', 'run list', 'run show', 'run log']);
-  expect(discoveryFor('crafts.runs.start').notes?.join(' ')).toContain('only a person');
+describe('tm8 run pause, stop, finish and resume', () => {
+  const pressed = () => sent('runs.setState').map(({ params, body: { clientMutationId, ...body } }) => { expect([params.runId, typeof clientMutationId]).toEqual([RUN, 'string']); return body; });
+
+  it('say what happens to the agents now, and how to go on', async () => {
+    facts.run.mode = 'act';
+    expect((await run('pause', RUN)).stdout.trimEnd().split('\n')).toEqual(['Run 1 is paused: 1 of 2 tasks done.', `No new agent starts, and those at work finish their task. Go on with \`tm8 run resume ${RUN}\`.`]);
+    expect((await run('stop', RUN)).stdout.trimEnd().split('\n')).toEqual(['Run 1 is stopped: 1 of 2 tasks done.', `Each agent saves its work and ends, after 10 minutes at the latest. Go on with \`tm8 run resume ${RUN}\`.`]);
+    expect((await run('finish', RUN)).stdout.trimEnd()).toBe('Run 1 is finished: 1 of 2 tasks done.');
+    expect(pressed()).toEqual([{ state: 'paused' }, { state: 'stopped' }, { state: 'finished' }]);
+    /* A run that only watches has started nobody. */
+    facts.run.mode = 'watch';
+    expect((await run('pause', RUN)).stdout.trimEnd().split('\n')).toEqual(['Run 1 is paused, and only watched: 1 of 2 tasks done.', `Go on with \`tm8 run resume ${RUN}\`.`]);
+  });
+
+  it('resume goes on with what was read and confirmed at the start, and with --act starts agents', async () => {
+    facts.approvals = [{ approval: 3, state: 'approved', answeredAt: null, pages: [] }];
+    expect((await run('resume', RUN)).stdout.trimEnd()).toBe('Run 1 is running, and only watched: 1 of 2 tasks done.');
+    await run('resume', RUN, '--act');
+    expect(pressed()).toEqual([{ state: 'running' }, { state: 'running', mode: 'act' }]);
+    expect(sent('crafts.runs.check')).toEqual([]);
+  });
+
+  it('resume with a plan in other words names the pages and what is confirmed, as a start does', async () => {
+    facts.approvals = [{ approval: 3, state: 'approved', answeredAt: null, pages: [] }];
+    facts.newPlan = true;
+    view.approves = false;
+    const { stdout } = await run('resume', RUN, '--confirm', 't-store#1');
+    expect(sent('crafts.runs.check')).toEqual([{ params: { craftId: CRAFT }, query: { agents: '2', tries: '3', hours: '3', projectId: PROJECT, mode: 'watch' } }]);
+    expect(pressed()).toEqual([{ state: 'running', pages: view.pages, confirmed: ['t-store#1'] }]);
+    expect(stdout).toContain('  t-store  Store\n    Build, by Olive\n    Changes no files');
+  });
+
+  it('resume sends nothing until the pages are named that it approves', async () => {
+    facts.approvals = [{ approval: 3, state: 'changed', answeredAt: null, pages: [] }];
+    await expect(run('resume', RUN)).rejects.toMatchObject({ message: 'name the build plan and the test plan, at the versions you read, with --pages', hint: expect.stringContaining(SEEN) });
+    expect(pressed()).toEqual([]);
+    await run('resume', RUN, '--act', '--pages', SEEN);
+    expect(pressed()).toEqual([{ state: 'running', mode: 'act', pages: view.pages, confirmed: [] }]);
+  });
+});
+
+describe('tm8 run limits and again', () => {
+  it('limits changes those that are named and leaves the others', async () => {
+    const { stdout } = await run('limits', RUN, '--agents', '1', '--hours', '5');
+    expect(sent('runs.setLimits')).toMatchObject([{ params: { runId: RUN }, body: { limits: { agents: 1, tries: 3, hours: 5 } } }]);
+    expect(stdout.trimEnd()).toBe('1 agent at once, 3 tries for each task, 5 hours for each try.');
+    await expect(run('limits', RUN)).rejects.toThrow('name a limit: --agents, --tries or --hours');
+    expect(sent('runs.setLimits')).toHaveLength(1);
+  });
+
+  it('again sends one task back, with what the next agent should know', async () => {
+    const { stdout } = await run('again', RUN, 't-store', '--note', 'The list is empty');
+    await run('again', RUN, 't-store');
+    expect(sent('runs.tasks.again').map(({ params, body: { clientMutationId: _, ...body } }) => [params, body])).toEqual([[{ runId: RUN, key: 't-store' }, { note: 'The list is empty' }], [{ runId: RUN, key: 't-store' }, {}]]);
+    expect(stdout.trimEnd().split('\n')).toEqual(['“Store” starts once more, and so do its test and its review.', 'Run 1 is running, and only watched: 1 of 2 tasks done.']);
+    await expect(run('again', RUN)).rejects.toThrow('<task-key>');
+  });
+});
+
+it('every operation of a run is found by its command, and what changes a run is told to be a person’s', () => {
+  const found = (op: string) => discoveryFor(op as Parameters<typeof discoveryFor>[0]);
+  expect(['crafts.runs.check', 'crafts.runs.start', 'crafts.runs.list', 'runs.get', 'runs.log.list', 'runs.setState', 'runs.setLimits', 'runs.tasks.again'].map((op) => found(op).command?.join(' ')))
+    .toEqual(['run check', 'run start', 'run list', 'run show', 'run log', 'run resume', 'run limits', 'run again']);
+  for (const op of ['crafts.runs.start', 'runs.setState', 'runs.setLimits', 'runs.tasks.again']) expect(found(op).notes?.join(' '), op).toContain('only a person');
+  for (const path of ['pause', 'stop', 'finish']) expect(commandDiscovery(['run', path])?.syntax).toContain(`tm8 run ${path} <run-id>`);
 });

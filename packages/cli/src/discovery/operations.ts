@@ -2514,6 +2514,51 @@ const ROWS: Record<OperationName, Row> = {
       '--by-task reads the whole log and puts the lines of each task under each other, the oldest first; --limit is at most 500 lines',
     ],
   },
+  'runs.setState': {
+    cmd: ['run', 'resume'],
+    syn: 'tm8 run resume <run-id> [--act] [--pages <page-id>@<version>,...] [--confirm <key>...] [--mutation-id <id>]',
+    sum: 'Let a run go on: after a pause or a stop, with a build plan that was approved again, or with --act from watching to starting agents',
+    authz: 'entity',
+    input: 'bound',
+    side: 'execution',
+    tags: ['run', 'resume', 'continue', 'start', 'again', 'plan', 'act'],
+    notes: [
+      'only a person resumes a run: an agent session and a tool run are refused (exit 4). From then on its agents work for whoever pressed, on that person\'s login',
+      'the checks of `tm8 run check` are made once more, and the refusal says which one is in the way (exit 6)',
+      'with the plan it has, nothing is read or confirmed again. When the plan was approved in other words, or its approval is open, --pages and --confirm are as for `tm8 run start`. Tasks that did not change keep their agents and their work',
+      'agents that a stop ended come back into their own sessions',
+    ],
+    examples: ['tm8 run resume <run-id>', 'tm8 run resume <run-id> --act'],
+  },
+  'runs.setLimits': {
+    cmd: ['run', 'limits'],
+    syn: 'tm8 run limits <run-id> [--agents <n>] [--tries <n>] [--hours <n>] [--mutation-id <id>]',
+    sum: 'Change how many agents of a run work at once, how often a task is tried, and for how long',
+    authz: 'entity',
+    input: 'bound',
+    tags: ['run', 'limits', 'agents', 'tries', 'hours'],
+    notes: [
+      'only a person sets them: an agent session and a tool run are refused (exit 4). A limit that is not named stays as it is',
+      'a lower limit stops nobody, it counts from the next start of an agent on. More hours count at once',
+    ],
+    examples: ['tm8 run limits <run-id> --agents 2'],
+  },
+  'runs.tasks.again': {
+    cmd: ['run', 'again'],
+    syn: 'tm8 run again <run-id> <task-key> [--note <text>] [--mutation-id <id>]',
+    sum: 'Send a task of a run back for one more try, with its test and its review',
+    authz: 'entity',
+    input: 'bound',
+    side: 'execution',
+    tags: ['run', 'again', 'retry', 'back', 'task', 'try'],
+    notes: [
+      'only a person sends a task back: an agent session and a tool run are refused (exit 4)',
+      '<task-key> is the id of the task in the build plan; `tm8 run show <run-id>` prints it',
+      '--note goes on the task, so the next agent reads what has to change',
+      'it is refused while an agent works on the task, its test or its review, and when it was never tried (exit 6)',
+    ],
+    examples: ['tm8 run again <run-id> <task-key> --note "<what has to change>"'],
+  },
   'collections.removeItem': {
     cmd: ['collection', 'remove'],
     syn: 'tm8 collection remove <collection-id> <entity-id> --yes [--mutation-id <id>]',
@@ -5655,6 +5700,19 @@ COMMAND_ALIASES.set('craft ask-changes', {
 });
 COMMAND_OPS.set('craft ask-changes', ['crafts.approvals.record']);
 COMMAND_ORDER.splice(COMMAND_ORDER.indexOf('craft approve') + 1, 0, 'craft ask-changes');
+// The other states of a run: one row with `run resume`.
+for (const { verb, summary, note } of [
+  { verb: 'pause', summary: 'Pause a run: no new agent starts, and those at work finish their task', note: 'an agent that dies meanwhile still comes back; to end them all use `tm8 run stop`' },
+  { verb: 'stop', summary: 'Stop a run: each agent saves its work and ends', note: 'an agent ends when it falls silent, after ten minutes at the latest. Its folder, its branch and its conversation stay, and `tm8 run resume <run-id>` brings it back' },
+  { verb: 'finish', summary: 'Accept the product of a run: it is finished for good', note: 'it is refused while a task is not done or an agent is at work (exit 6). `tm8 run show <run-id>` prints the lines that are yours to check first' },
+]) {
+  COMMAND_ALIASES.set(`run ${verb}`, {
+    path: ['run', verb], syntax: `tm8 run ${verb} <run-id> [--mutation-id <id>]`, summary, examples: [`tm8 run ${verb} <run-id>`],
+    notes: ['only a person does this: an agent session and a tool run are refused (exit 4)', note],
+  });
+  COMMAND_OPS.set(`run ${verb}`, ['runs.setState']);
+  COMMAND_ORDER.splice(COMMAND_ORDER.indexOf('run resume'), 0, `run ${verb}`);
+}
 COMMAND_OPS.set('bridge get', ['bridges.get']);
 COMMAND_ORDER.splice(COMMAND_ORDER.indexOf('bridge show') + 1, 0, 'bridge get');
 COMMAND_OPS.set('bridge import-config', ['bridges.list', 'bridges.create', 'bridges.participants.update']);

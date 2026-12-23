@@ -388,6 +388,7 @@ export const SPACE_LINK_REFUSED: readonly SpaceLinkRefusedPrefix[] = [
   { prefix: 'loops.', kinds: 'command', reason: 'process_start' },
   // A run (482) starts agents for whoever pressed Start, and only a person does. Its reads stay open.
   { prefix: 'crafts.runs.', kinds: 'command', reason: 'process_start' },
+  { prefix: 'runs.', kinds: 'command', reason: 'process_start' },
   { prefix: 'chat.start', kinds: 'all', reason: 'process_start', exact: true },
   { prefix: 'chat.setCredentials', kinds: 'all', reason: 'process_start', exact: true },
   { prefix: 'chat.setModel', kinds: 'all', reason: 'process_start', exact: true },
