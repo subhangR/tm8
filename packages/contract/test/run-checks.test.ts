@@ -159,7 +159,11 @@ describe('check 2: owners, tests and reviews', () => {
   });
 
   it('row 12: the owner is nobody who can be started here', () => {
-    fails(shop(), '“tm-cy” is not a teammate you can start.', ['t-api-review', 't-store-review'], { source: { people: PEOPLE.filter((one) => one.id !== CY) } });
+    const gone: Change = { source: { people: PEOPLE.filter((one) => one.id !== CY) } };
+    fails(shop(), '“tm-cy” is not a teammate you can start.', ['t-api-review', 't-store-review'], gone);
+    /* By the node that owns it, not by one that says something else beside the same id. */
+    const plan = shop();
+    fails({ ...plan, nodes: [{ id: 'd-cy', ref: CY, spec: { kind: 'doc', title: 'About Cy' } }, ...plan.nodes] }, '“tm-cy” is not a teammate you can start.', ['t-api-review', 't-store-review'], gone);
   });
 
   it('row 13: an agent does not merge or deploy', () => {
@@ -200,6 +204,8 @@ describe('check 2: owners, tests and reviews', () => {
     fails(ownedBy(shop(), 't-api-test', 'tm-ada'), 'The one who builds “Orders API” also judges it.', ['t-api', 't-api-test']);
     const same = ownedBy(shop(), 't-api-review', 'tm-ada-2');
     fails({ ...same, nodes: [...same.nodes, { id: 'tm-ada-2', ref: ADA }] }, 'The one who builds “Orders API” also judges it.', ['t-api', 't-api-review']);
+    /* Nobody is not the same one. */
+    fails(ownedBy(ownedBy(shop(), 't-api'), 't-api-test'), '“Orders API” has no owner. “Test Orders API” has no owner.', ['t-api', 't-api-test']);
   });
 
   it('row 18: a judge of nothing, or one that changes files', () => {
@@ -233,6 +239,7 @@ describe('check 2: owners, tests and reviews', () => {
     fails(planOf(part('t-api', 'Orders API'), { nodes: [{ id: 'd-1', spec: { kind: 'doc', title: 'Calls' } }], edges: [edge('t-gone', 'produces', 'd-1'), edge('t-api', 'consumes', 'd-1')] }),
       '“Orders API” waits for “t-gone”, which is not in the plan.', ['t-api']);
     fails(reworded(shop(), 't-api', { effort: 'extreme' }), 'There is no effort “extreme”. It is low, medium, high, xhigh, max or ultra.', ['t-api']);
+    fails(reworded(shop(), 't-api', { effort: ['max'] }), 'There is no effort “["max"]”. It is low, medium, high, xhigh, max or ultra.', ['t-api']);
   });
 
   it('says all that is wrong, so the plan is repaired in one go', () => {
@@ -251,11 +258,12 @@ describe('check 3: files', () => {
   const files = (plan: Graph) => check('files', { plan });
 
   it('row 20: two builds share files, and neither needs the other', () => {
-    const shared = (needs: string[]) => planOf(part('t-a', 'List', [], { files: ['src/shop/'] }), part('t-b', 'Basket', needs, { files: ['src/shop/basket.ts'] }), part('t-c', 'Mail', [], { files: ['src/mail/'] }));
+    const shared = (needs: string[], before: string[] = []) => planOf(part('t-a', 'List', before, { files: ['src/shop/'] }), part('t-b', 'Basket', needs, { files: ['src/shop/basket.ts'] }), part('t-c', 'Mail', [], { files: ['src/mail/'] }));
     expect(files(shared([]))).toEqual({ state: 'pass', detail: '“List” and “Basket” change the same files, so they run one after the other.', keys: ['t-a', 't-b'] });
     /* Also where the plan has them in order already, however far apart. */
     const order = { state: 'pass', detail: 'Those that share files wait for each other in the plan.', keys: [] };
     expect(files(shared(['t-a']))).toEqual(order);
+    expect(files(shared([], ['t-b']))).toEqual(order);
     expect(files(shared(['t-a-test']))).toEqual(order);
     const three = planOf(...['a', 'b', 'c'].map((id) => part(`t-${id}`, id.toUpperCase(), [], { files: ['src/'] })));
     expect(files(three)).toEqual({ state: 'pass', detail: '“A” changes the same files as “B” and “C”, so it does not run beside them. “B” and “C” change the same files, so they run one after the other.', keys: ['t-a', 't-b', 't-c'] });
@@ -269,6 +277,8 @@ describe('check 4: what done means', () => {
 
   it('row 21: a task that does not say when it is done', () => {
     for (const done of [[], undefined, null]) expect(check('proof', { plan: reworded(shop(), 't-api', { done }) })).toEqual({ state: 'fail', detail: 'Say when “Orders API” is done.', keys: ['t-api'] });
+    /* Each check speaks for itself. */
+    expect(states({ plan: reworded(shop(), 't-api', { done: [] }) })).toEqual(['pass', 'pass', 'pass', 'fail', 'pass']);
   });
 
   it('row 22: lines without a command, not all confirmed', () => {

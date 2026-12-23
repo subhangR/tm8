@@ -30,6 +30,10 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
     });
   });
 
+  it('takes a node for a task however the word is written', () => {
+    expect(read(planOf({ nodes: [task('t-a', 'A', { kind: 'Task' })], edges: [edge('t-a', 'assigned_to', 'tm-ada')] })).tasks.map((one) => one.key)).toEqual(['t-a']);
+  });
+
   it('reads a step by its id or its name, and the phase of a plan from before', () => {
     const step = (spec: Json) => byKey(read(planOf({ nodes: [task('t-a', 'A', { step: undefined, files: [], ...spec })], edges: [] })))['t-a']!.step;
     expect(['deploy', 'Deploy', 'Raise PR', 'infra', 'Infrastructure', ' Test '].map((one) => step({ step: one }))).toEqual(['deploy', 'deploy', 'pr', 'infra', 'infra', 'test']);
@@ -60,6 +64,9 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
       ],
     }));
     expect(tasks.map((one) => one.needs)).toEqual([[], ['t-a'], ['t-a', 't-b']]);
+    /* What comes right before it, in the order of the ids. What comes before that is no need of its own. */
+    const three = planOf(part('t-a', 'A'), part('t-b', 'B', ['t-a']), part('t-c', 'C', ['t-b']), { nodes: [{ id: 'd-1', spec: { kind: 'doc', title: 'Words' } }], edges: [edge('t-a', 'produces', 'd-1'), edge('t-c-test', 'consumes', 'd-1'), edge('t-c-test', 'depends_on', 't-a-test')] });
+    expect([byKey(read(three))['t-c']!.needs, byKey(read(three))['t-c-test']!.needs]).toEqual([['t-b'], ['t-a', 't-a-test']]);
     /* A task in the place of a page: the findings read an order there too. */
     const direct = (type: string, from: string, to: string) => read(planOf({ nodes: [task('t-a', 'A'), task('t-b', 'B')], edges: [edge(from, type, to)] })).tasks.map((one) => one.needs);
     expect(direct('consumes', 't-b', 't-a')).toEqual([[], ['t-a']]);
@@ -73,7 +80,7 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
     const brief = '01a00000-0000-7000-8000-0000000000f1';
     const notes = byKey(read(planOf({
       nodes: [
-        task('t-api', 'API'), task('t-app', 'App'), { id: 'd-brief', ref: brief },
+        task('t-api', 'API', { hint: 'Quick' }), task('t-app', 'App', { hint: 'Few screens' }), { id: 'd-brief', ref: brief },
         { id: 'd-calls', spec: { kind: 'doc', title: 'Calls', hint: 'Every call with its errors' } },
         { id: 'm-utc', spec: { kind: 'memory', title: 'Dates are UTC' } }, { id: 's-sql', spec: { kind: 'skill', title: 'SQL' } },
       ],
@@ -81,7 +88,7 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
         edge('t-api', 'assigned_to', 'tm-ada', { note: 'She knows it' }), edge('t-app', 'depends_on', 't-api', { note: 'For the numbers' }),
         edge('t-api', 'produces', 'd-calls', { note: 'Draft it first.' }), edge('t-app', 'consumes', 'd-calls'),
         edge('t-api', 'equips', 's-sql'), edge('t-api', 'remembers', 'm-utc'), edge('t-api', 'implements', 'd-brief'), edge('d-brief', 'attached_to', 't-app'),
-        edge('t-app', 'relates_to', 't-api', { note: 'The same words for an order' }),
+        edge('t-app', 'relates_to', 't-api', { note: 'The same words for an order' }), edge('t-api', 'relates_to', 't-api'),
       ],
     })));
     expect(notes['t-api']!.notes).toEqual([
@@ -98,10 +105,9 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
   it('is the same plan whatever order the lists are in: an approval does not keep it', () => {
     const plan = planOf(part('t-a', 'A'), part('t-b', 'B', ['t-a']), {
       nodes: [{ id: 'd-1', spec: { kind: 'doc', title: 'Words' } }, task('t-loose', 'Loose')],
-      edges: [edge('t-a', 'produces', 'd-1'), edge('t-a', 'relates_to', 't-b'), edge('t-b', 'depends_on', 't-gone')],
+      edges: [edge('t-a', 'produces', 'd-1'), edge('t-a', 'relates_to', 't-b'), edge('t-b', 'depends_on', 't-gone'), edge('t-b', 'depends_on', 't-away')],
     });
-    const { problems } = read(plan);
-    expect(problems.length).toBeGreaterThan(1);
+    expect(read(plan).problems.map((one) => one.says)).toEqual(['“B” waits for “t-away”, which is not in the plan.', '“B” waits for “t-gone”, which is not in the plan.', '“Loose” has no owner.']);
     expect(read({ ...plan, nodes: [...plan.nodes].reverse(), edges: [...plan.edges].reverse() })).toEqual(read(plan));
   });
 
@@ -115,7 +121,9 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
     /* Nor as an owner: a teammate that is only proposed stays one. */
     const proposed = (ref?: string) => read(ownedBy({ ...plan, nodes: [...plan.nodes, { id: 'tm-new', ...(ref ? { ref } : {}), spec: { kind: 'team_member', title: 'New' } }] }, 't-a', 'tm-new'));
     expect(proposed(ADA)).toEqual(proposed());
+    /* Nobody owns such a task, and nobody owns one with two owners. */
     expect(byKey(proposed(ADA))['t-a']!.owner).toBe('');
+    expect(byKey(read(ownedBy(plan, 't-a', 'tm-ada', 'tm-bo')))['t-a']!.owner).toBe('');
   });
 
   it('counts the longest chain that waits for a task: what needs a build waits for its test and its review too', () => {
@@ -141,6 +149,7 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
     for (const nodes of [null, 7, 'x', {}, odd]) for (const list of [null, 7, edges]) expect(() => runGroups(readRunPlan({ graphType: 'entity', nodes, edges: list }), 2)).not.toThrow();
     const ring = planOf(part('a', 'A', ['c']), part('b', 'B', ['a']), part('c', 'C', ['b']));
     expect(read(ring).tasks).toHaveLength(9);
+    expect(read(ring).problems).toEqual([{ check: 'owners', says: '“A”, “B” and “C” wait for each other, so none can start.', keys: ['a', 'b', 'c'] }]);
     expect(runGroups(read(ring), 4)).toEqual([]);
   });
 });

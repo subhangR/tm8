@@ -198,9 +198,9 @@ export function readRunPlan(content: { graphType: string | null; nodes: unknown;
 function waitsFor(tasks: readonly RunPlanTask[]): Map<string, Set<string>> {
   const judged = new Map(tasks.map((task) => [task.key, task.of]));
   return new Map(tasks.map((task) => {
-    const landed = task.needs.flatMap((key) => [key, judged.get(key) ?? key]).filter((key) => key !== task.of && key !== task.key);
-    const judges = tasks.filter((one) => one.of !== null && landed.includes(one.of)).map((one) => one.key);
-    return [task.key, new Set([...task.needs, ...landed, ...judges, ...(task.of === null || task.of === task.key ? [] : [task.of])])];
+    const builds = task.needs.map((key) => judged.get(key) ?? key).filter((key) => key !== task.of && key !== task.key);
+    const judges = tasks.filter((one) => one.of !== null && builds.includes(one.of)).map((one) => one.key);
+    return [task.key, new Set([...task.needs, ...judges, ...(task.of === null || task.of === task.key ? [] : [task.of])])];
   }));
 }
 
@@ -253,7 +253,8 @@ function chainsOf(tasks: readonly RunPlanTask[]): Map<string, number> {
 export function runGroups(plan: RunPlan, agents: number): { n: number; starts: string[]; waits: string[] }[] {
   const places = Math.max(1, Math.floor(agents));
   const before = waitsFor(plan.tasks);
-  const order = [...plan.tasks].sort((a, b) => b.chain - a.chain || compare(a.key, b.key));
+  /* The longest chain first, then the first key: the tasks of a plan come in the order of their keys. */
+  const order = [...plan.tasks].sort((a, b) => b.chain - a.chain);
   const done = new Set<string>();
   const groups: ReturnType<typeof runGroups> = [];
   for (;;) {
