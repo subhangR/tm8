@@ -1,15 +1,15 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:ce16fe58a7d605e721f160684cbf927ed5ef198d23abb04a83cf6d8493209f7f",
+  "catalogDigest": "sha256:5be27e1a187d10200dda934096f820a0571ca5bce906bb78aa0c3de8f9094fb4",
   "catalog": {
-    "total": 449,
-    "v1": 447,
+    "total": 452,
+    "v1": 450,
     "reserved": 2,
-    "http": 447,
+    "http": 450,
     "ws": 1,
-    "registerableV1Http": 445,
+    "registerableV1Http": 448,
     "methods": {
-      "GET": 156,
+      "GET": 159,
       "POST": 221,
       "PATCH": 25,
       "DELETE": 23,
@@ -17,12 +17,12 @@
       "WS": 2
     },
     "kinds": {
-      "read": 163,
+      "read": 166,
       "command": 284,
       "stream": 2
     },
-    "uniqueNames": 449,
-    "uniqueBindings": 448
+    "uniqueNames": 452,
+    "uniqueBindings": 451
   },
   "reservedOperations": [
     "search.query",
@@ -1608,6 +1608,20 @@
         "source": "server-router"
       },
       {
+        "operation": "tracking.pr.list",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/tracking/pr",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "tracking.pr.get",
+        "method": "GET",
+        "path": "/v2/tracking/pr/:id",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "edges.list",
         "method": "GET",
         "path": "/v2/edges",
@@ -2493,6 +2507,13 @@
         "operation": "execution.liveness",
         "method": "GET",
         "path": "/v2/spaces/:spaceId/execution/liveness",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "execution.board.get",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/execution/board",
         "status": "registered",
         "source": "server-router"
       },
@@ -3547,7 +3568,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 417
+    "unimplementedV1Http": 420
   },
   "schemas": {
     "additive": {
@@ -7088,6 +7109,40 @@
         "publicComposite": null
       },
       {
+        "operation": "tracking.pr.list",
+        "noun": "tracking",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/tracking.pr.list",
+        "intentTags": [
+          "tracking",
+          "pr",
+          "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "tracking.pr.get",
+        "noun": "tracking",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/tracking.pr.get",
+        "intentTags": [
+          "tracking",
+          "pr",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
         "operation": "edges.list",
         "noun": "edge",
         "exposure": "public",
@@ -9223,6 +9278,23 @@
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": "ExecutionLivenessSchema",
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "execution.board.get",
+        "noun": "session",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/execution.board.get",
+        "intentTags": [
+          "execution",
+          "board",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
         "invocationSyntax": null,
         "actionDiscoverable": true,
         "reason": null,
