@@ -380,13 +380,15 @@ describe('482: reading', () => {
   it('what the server needs before a start: the words that were approved, and who and what there is to choose from', async () => {
     const tasks = [world.task('api')];
     const product = await world.product('Before a start', tasks, 2);
+    const local = await linkProject(world.db, world.space.spaceId, 'Only here', { trust: 'untrusted', repo: null });
     const source = async (by: Caller = world.space.owner) => (await world.space.as(by, (q) => q('select public.read_run_start($1) r', [product.craft])))[0]!.r as RunStartSource;
     const now = await source(world.space.agent);
     expect(now).toMatchObject({
       spaceId: world.space.spaceId, craftId: product.craft, title: 'Before a start', openRun: null, product: { pages: expect.any(Array), approvals: expect.any(Array) },
       plan: { entityId: product.plan, version: 1, kind: 'graph', graphType: 'entity', nodes: [{ id: 'api', spec: { kind: 'task', title: 'Task api' } }], edges: [] },
     });
-    expect(now.projects).toEqual(expect.arrayContaining([{ id: world.project.id, name: 'Shop', trusted: true, repository: true }]));
+    expect(now.projects).toEqual(expect.arrayContaining([
+      { id: world.project.id, name: 'Shop', trusted: true, repository: true }, { id: local.id, name: 'Only here', trusted: false, repository: false }]));
     expect(now.people).toEqual(expect.arrayContaining([
       { id: world.team.builder, name: 'Builder', kind: 'team_member', model: 'claude-opus-5-6' }, { id: world.space.ownerId, name: 'Olive', kind: 'member', model: null }]));
 
