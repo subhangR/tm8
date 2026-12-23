@@ -205,7 +205,13 @@ export class Host {
 
   private begin(message: StartMessage): void {
     const { t: _t, rid: _rid, ...start } = message;
-    const group = this.groups?.make(start.id, start.memory) ?? null;
+    let group: Group | null = null;
+    try {
+      group = this.groups?.make(start.id, start.memory) ?? null;
+    } catch (error) {
+      // The limit protects the others. Without it an agent still works.
+      this.log(`${start.id} runs without a memory limit of its own: ${(error as Error).message}`);
+    }
     try {
       const program = new Program(start, group, {
         output: (from, stream, offset, data) => this.pass(from, stream, offset, data),
