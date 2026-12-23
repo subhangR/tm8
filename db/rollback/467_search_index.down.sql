@@ -31,6 +31,7 @@ drop function if exists public.search_apply_embeddings(integer, jsonb);
 drop function if exists public.search_claim_embed(integer);
 drop function if exists public.search_model_activate(text, text, integer);
 drop function if exists public.search_reindex(uuid);
+drop function if exists public.search_recount_due(integer, uuid[]);
 drop function if exists public.search_recount_terms(uuid);
 drop function if exists public.search_reconcile(integer);
 drop function if exists public.search_backfill(integer);
@@ -40,6 +41,7 @@ drop function if exists public.search_claim(integer);
 drop function if exists internal.search_require_worker();
 drop function if exists internal.search_detail_enqueue();
 drop function if exists internal.search_entities_enqueue();
+drop function if exists internal.search_flag_recount(uuid);
 drop function if exists internal.search_enqueue(uuid, uuid, smallint);
 drop function if exists internal.search_source(uuid);
 
@@ -50,6 +52,7 @@ drop table if exists public.search_terms;
 drop table if exists internal.search_models;
 drop table if exists internal.search_queue;
 drop table if exists internal.search_state;
+drop table if exists internal.search_recount_flags;
 drop sequence if exists internal.search_queue_seq;
 
 drop function if exists internal.search_scene_text_of_body(text);

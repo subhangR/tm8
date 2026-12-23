@@ -280,6 +280,12 @@ test('a tombstone or a redaction is gone at query time, even with a stale index 
   assert.ok(!ids(keyword('quokka')).includes(doomed.id), 'a tombstoned entity was returned from a stale index row');
   assert.ok(!ids(titles('doomed quokka plan')).includes(doomed.id));
   assert.ok(!ids(keyword('wombat')).includes(message.id), 'a tombstoned message was returned from a stale index row');
+  // The vocabulary door must not say which words stand together in a passage
+  // the caller cannot open.
+  const probe = json(`select public.search_vocab(${uuid(world.spaceA)}, array['wombat secret', 'quokka plan'])`, { claims: A });
+  for (const answer of probe) {
+    assert.equal(answer.known, false, `search_vocab said an unreadable passage holds "${answer.term}"`);
+  }
   const hydrated = json(
     `select public.search_hydrate(${uuid(world.spaceA)}, '{}'::bigint[], array[${uuid(doomed.id)}, ${uuid(message.id)}])`,
     { claims: A },

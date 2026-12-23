@@ -10,6 +10,7 @@ import { SearchResultSchema, type SearchQuery, type SearchResult } from '@tm8/co
 import { createDb } from '../../src/db/client.js';
 import type { Db, DbClaims } from '../../src/db/types.js';
 import { parseSearchQuery } from '../../src/facade/handlers/w2/search.js';
+import { runSearchIndexerTick } from '../../src/scheduler/jobs/search-indexer.js';
 import { createSearchCapabilities, SearchEngine, type Reranker } from '../../src/search/query.js';
 import {
   buildSearchWorld, createDoc, createMemory, createTask, drain, postMessage, supersede, type SearchWorld,
@@ -285,6 +286,43 @@ describe('search.query', () => {
     for (const q of ["'; drop table public.search_docs; --", 'a & b | !c', '((', ':*', '\\', '%_%']) {
       await search(q);
     }
+  });
+});
+
+describe('the indexer job', () => {
+  const terms = async (word: string): Promise<number> => {
+    const rows = await database.query<{ n: string }>(
+      'select count(*)::text as n from public.search_terms where space_id = $1 and term = $2', [world.spaceA, word],
+    );
+    return Number(rows[0]!.n);
+  };
+
+  it('takes the words of deleted content out of the vocabulary, once per gap for a Space', async () => {
+    const options = { db, claims: async () => world.worker, recounted: new Map<string, number>(), recountGapMs: 60_000 };
+    const signal = new AbortController().signal;
+    const first = await createDoc(db, world.a, world.spaceA, 'Pangolin ledger', 'The pangolin ledger is kept by hand.');
+    const second = await createDoc(db, world.a, world.spaceA, 'Narwhal ledger', 'The narwhal ledger is kept by machine.');
+    await runSearchIndexerTick(options, signal);
+    expect(await terms('pangolin')).toBe(1);
+    expect(await terms('narwhal')).toBe(1);
+
+    await db.rpc(world.a, 'public.delete_entity', [first, world.memberA, `del-${first}`]);
+    const tick = await runSearchIndexerTick(options, signal);
+    expect(tick).toMatchObject({ detail: { recounted: 1 } });
+    expect(await terms('pangolin')).toBe(0);
+    expect(options.recounted.has(world.spaceA)).toBe(true);
+
+    // A second delete inside the gap waits: a recount reads the whole Space.
+    await db.rpc(world.a, 'public.delete_entity', [second, world.memberA, `del-${second}`]);
+    await runSearchIndexerTick(options, signal);
+    expect(await terms('narwhal')).toBe(1);
+
+    // Once the gap has passed the next quiet tick picks it up.
+    options.recounted.set(world.spaceA, Date.now() - 61_000);
+    const later = await runSearchIndexerTick(options, signal);
+    expect(later).toMatchObject({ detail: { recounted: 1 } });
+    expect(await terms('narwhal')).toBe(0);
+    expect((await search('narwhal')).items).toEqual([]);
   });
 });
 
