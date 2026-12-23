@@ -292,6 +292,7 @@ const NO_CONTRACT_TYPE_TO_COMPARE: readonly string[] = [
 
 /** Contract-owned schemas whose runtime identity is checked below. */
 const CONTRACT_IDENTITY_ONLY_OPERATIONS: readonly string[] = [
+  'node.comeBack.set',
   'bridges.create',
   'bridges.update',
   'bridges.retarget',
@@ -488,6 +489,7 @@ describe('INPUT_SCHEMAS field parity with the contract types', () => {
       'labels.update': contract.LabelUpdateInputSchema,
       'labels.archive': contract.LabelArchiveInputSchema,
       'crafts.approvals.record': contract.RecordCraftApprovalInputSchema,
+      'node.comeBack.set': contract.ComeBackSetInputSchema,
       'bridges.work.start': contract.BridgeWorkStartInputSchema,
       'bridges.asks.open': contract.BridgeAskOpenInputSchema,
       'bridges.asks.consume': contract.BridgeAskConsumeInputSchema,

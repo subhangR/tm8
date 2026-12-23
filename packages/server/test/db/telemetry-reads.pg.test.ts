@@ -237,6 +237,11 @@ describe('what is about the machine, or about every Space together, is for serve
        select x.id, r.started_at, r.id, true, x.state, case when x.state = 'not_back' then 'Somebody stopped it first.' end, now()
          from public.telemetry_starts r, unnest($1::uuid[], $2::text[]) x(id, state) where r.reason = 'out_of_memory' and r.started_at = $3`,
       [[a, b, other], ['back', 'back', 'not_back'], day(2, 10, 1)]));
+    // One of A that no restart ended, and that its run put on the list of the same start, is no part of this.
+    await world.raw((c) => c.query(
+      `insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, settled_at, listed_by)
+       select $1, r.started_at + interval '30 minutes', r.id, true, 'back', now(), 'run' from public.telemetry_starts r where r.reason = 'out_of_memory' and r.started_at = $2`,
+      [later, day(2, 10, 1)]));
     expect(await restarts('mia', space('A'))).toEqual([[day(2, 10, 1), 1, 1], [day(2, 11), 0, 0], [day(2, 12, 1), 1, 0]].map(([at, n, cameBack]) => (
       { at: (at as Date).toISOString(), sessionsEnded: counted(n as number), cameBack, recorded: true, reason: hidden, downSeconds: hidden })));
     expect((await restarts('bo', space('B'))).map((r) => r.cameBack)).toEqual([0, 1, 0, 0]);

@@ -4722,7 +4722,8 @@ export const CATALOG_DIGEST =
   /* +4 bridges.handover.* (Q7/Q8, 424) over #1443 94bcc78f7: RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.conversations.create (a new WhatsApp group, bridged in one call): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
-  'sha256:ce16fe58a7d605e721f160684cbf927ed5ef198d23abb04a83cf6d8493209f7f';
+  /* +2 node.comeBack.get|set (480): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
+  'sha256:c5028d690d3307c37d0d8a1cbd2ef3e115040529dc2890d852e3cce18ba00e88';
 
 export const GRAMMAR_VERSION = '2';
 

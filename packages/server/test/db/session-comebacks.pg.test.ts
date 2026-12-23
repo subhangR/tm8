@@ -56,7 +56,7 @@ const did = (session: string, space: SpaceName, to: string, when: Date) => world
   [session, world.spaces[space], to, when]));
 
 /** What everybody reads on a session that is on the list. */
-const WAITS = 'Stopped when the server restarted. It comes back by itself in a few minutes, or when there is room for it.';
+const WAITS = 'Stopped because the server was restarted. It comes back by itself in a few minutes, or when there is room for it.';
 /** A person stopped it, or its work was marked as done. */
 const OUTCOME = `update public.work_sessions set outcome = $2, outcome_at = now(), outcome_source = 'self' where entity_id = $1`;
 
@@ -102,9 +102,10 @@ describe('what a restart ended is on the list', () => {
     expect(await entry(ids.inDoubt!)).toMatchObject({ state: 'not_back', reason: 'tm8 cannot tell what ended it.' });
     expect(await entry(ids.memory!)).toMatchObject({ state: 'not_back', reason: 'It was ended because memory ran out.' });
     for (const other of ['stopped', 'done', 'finished', 'failed', 'loginGone', 'elsewhere']) expect(await entries(ids[other]!), other).toEqual([]);
-    // Everybody who opens the session reads the same.
+    // Everybody who opens the session reads the same. What the restart did not end keeps the words it has.
     expect((await row(ids.cut!)).ended_reason).toBe(WAITS);
-    expect((await row(ids.memory!)).ended_reason).toBe('Stopped when the server restarted, and did not come back by itself. It was ended because memory ran out.');
+    expect((await row(ids.alongWithIt!)).ended_reason).toBe(WAITS);
+    expect((await row(ids.memory!)).ended_reason).toBeNull();
   });
 
   it('says which were at work, and does not take the signal to stop for work', async () => {
@@ -142,6 +143,7 @@ describe('what a restart ended is on the list', () => {
     try {
       await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
       expect(await entry(session)).toMatchObject({ state: 'not_back', reason: 'Coming back by itself is switched off on this server.' });
+      expect((await row(session)).ended_reason).toMatch(/restarted, and did not come back by itself\. Coming back by itself is switched off/);
     } finally {
       await world.as('ada', 'A', (q) => q.rpc('set_sessions_come_back', [true]));
     }
@@ -182,7 +184,7 @@ describe('who is next', () => {
       await c.query(OUTCOME, [ids.stopped, 'stopped']);
       await c.query(OUTCOME, [ids.done, 'completed']);
       await c.query(`update public.work_sessions set status = 'running', exited_at = null where entity_id = $1`, [ids.resumed]);
-      await c.query(`update public.work_sessions set exited_at = now() where entity_id = $1`, [ids.crashedAgain]);
+      await c.query(`update public.work_sessions set exited_at = now(), ended_reason = 'It ended by itself.' where entity_id = $1`, [ids.crashedAgain]);
     });
     expect((await next(node)).map((n) => n.sessionId)).toEqual([ids.waits]);
     const why = async (name: string) => (await entry(ids[name]!))!.reason;
@@ -193,15 +195,19 @@ describe('who is next', () => {
     for (const gone of ['noPerson', 'left', 'disabled', 'tokenTaken']) {
       expect(await why(gone), gone).toBe('The person it worked for has no access to this Space any more, or took it away from this session.');
     }
-    // A person's own words about it are left alone.
-    expect((await row(ids.stopped!)).ended_reason).toBe(WAITS);
-    expect((await row(ids.left!)).ended_reason).toContain('did not come back by itself. The person it worked for');
+    // It says no longer that it comes back, and what a later ending says about itself is left alone.
+    expect((await row(ids.stopped!)).ended_reason).toBe('Stopped because the server was restarted.');
+    expect((await row(ids.left!)).ended_reason).toBe(
+      'Stopped because the server was restarted, and did not come back by itself. The person it worked for has no access to this Space any more, or took it away from this session.');
+    expect((await row(ids.crashedAgain!)).ended_reason).toBe('It ended by itself.');
   });
 
   it('gives up after an hour, with what it waited for', async () => {
     const node = 'hour';
     let session = '';
     await restarted(node, 61 * MINUTE, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+    // The start wrote the list just now, and says that it is up for an hour.
+    await world.raw((c) => c.query('update public.session_comebacks set listed_at = $2 where session_id = $1', [session, at(-61 * MINUTE)]));
     await job('hold_session_comebacks', [node, 'This server is busy: the load is 12 on 8 cores.']);
     expect(await entry(session)).toMatchObject({ state: 'waiting', reason: 'This server is busy: the load is 12 on 8 cores.' });
     expect(await next(node)).toEqual([]);
@@ -222,7 +228,7 @@ describe('who is next', () => {
     await start(at(-90), node);
     expect(await next(node)).toEqual([]);
     expect(await entry(session)).toMatchObject({
-      state: 'not_back', reason: 'It came back 3 times within an hour, and tm8 restarted again each time.' });
+      state: 'not_back', reason: 'It came back 3 times within an hour, and ended again each time.' });
   });
 
   it('starts nothing while another server runs under the same name', async () => {
@@ -336,7 +342,7 @@ describe('coming back', () => {
       `update public.work_sessions set status = 'failed', ended_kind = 'server_restart', exited_at = $2 where entity_id = $1`, [session, at(-79)]));
     await start(at(-80), node);
     expect((await entries(session)).map((e) => [e.state, e.reason])).toEqual([
-      ['not_back', 'tm8 restarted again while it was coming back.'], ['waiting', null]]);
+      ['not_back', 'tm8 restarted while it was coming back.'], ['waiting', null]]);
     expect((await next(node)).map((n) => n.sessionId)).toEqual([session]);
   });
 });
@@ -427,6 +433,64 @@ describe('the switch and the record, over HTTP', () => {
       expect((await call(as)).status, as).toBe(403);
       expect((await call(as, false)).status, as).toBe(403);
     }
+  });
+});
+
+describe('an ending that no restart caused, put on the list by the run the session works for', () => {
+  const list = (session: string, endedAt: Date, node: string) => world.raw((c) => c.query(
+    `insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, listed_by)
+     select $1, $2, max(id), true, 'waiting', 'run' from public.telemetry_starts where node_id = $3`, [session, endedAt, node]));
+  const listed = (session: string, seconds: number) => world.raw((c) => c.query(
+    'update public.session_comebacks set listed_at = $2 where session_id = $1', [session, at(seconds)]));
+  const crashed = async (node: string, words: string) => {
+    const id = await cutOff(node, at(-30), { endedKind: 'crashed' });
+    await world.raw((c) => c.query('update public.work_sessions set ended_reason = $2 where entity_id = $1', [id, words]));
+    await list(id, (await row(id)).exited_at!, node);
+    return id;
+  };
+
+  it('has its own hour, on a server that has been up for longer', async () => {
+    const node = 'run-hour';
+    await start(at(-5 * 60 * MINUTE), node);
+    const session = await crashed(node, 'It hit an error.');
+    expect((await next(node)).map((n) => [n.sessionId, n.wasWorking])).toEqual([[session, true]]);
+    await listed(session, -59 * MINUTE);
+    expect(await next(node)).toHaveLength(1);
+    await listed(session, -61 * MINUTE);
+    expect(await next(node)).toEqual([]);
+    expect(await entry(session)).toMatchObject({ state: 'not_back', reason: 'An hour went by. Its turn did not come.' });
+    expect((await row(session)).ended_reason, 'what is said about the ending stays true').toBe('It hit an error.');
+  });
+
+  it('comes back through the same door, three times within an hour at most, and nothing says that tm8 restarted', async () => {
+    const node = 'run-back';
+    await start(at(-5 * 60 * MINUTE), node);
+    const session = await crashed(node, 'It hit an error.');
+    await comeBack(session, (await entry(session))!.ended_at, 'mia', node);
+    expect(await entry(session)).toMatchObject({ state: 'coming' });
+    // It ended again, and again: three tries within the hour, and a fourth that is not made.
+    await world.raw(async (c) => {
+      for (const minutes of [40, 20]) {
+        await c.query(
+          `insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, tried_at, settled_at, listed_by)
+           select session_id, $2, start_id, true, 'back', $3, $3, 'run' from public.session_comebacks where session_id = $1 limit 1`,
+          [session, at(-minutes * MINUTE - 60), at(-minutes * MINUTE)]);
+      }
+      await c.query(`update public.work_sessions set status = 'failed', exited_at = $2, ended_reason = 'It hit an error again.' where entity_id = $1`, [session, at(0)]);
+    });
+    await list(session, (await row(session)).exited_at!, node);
+    expect(await next(node)).toEqual([]);
+    expect((await entry(session))!.reason).toBe('It came back 3 times within an hour, and ended again each time.');
+    expect((await row(session)).ended_reason).toBe('It hit an error again.');
+  });
+
+  it('is not on the list of what the restarts ended', async () => {
+    const node = 'run-list';
+    let session = '';
+    await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+    await crashed(node, 'It hit an error.');
+    const { entries: shown } = await world.as('ada', 'A', (q) => q.rpc<{ entries: { sessionId: string }[] }>('read_session_comebacks', [node]));
+    expect(shown.map((e) => e.sessionId)).toEqual([session]);
   });
 });
 

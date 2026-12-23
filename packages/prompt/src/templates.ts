@@ -292,17 +292,17 @@ export function dispatchRequestInjection(f: DispatchRequestFacts): string {
   return `${control}\n${untrustedData({ type: 'dispatch-note', body: f.note })}`;
 }
 
-// -- back after a restart (480) -----------------------------------------------
+// -- brought back by the server (480) ----------------------------------------
 
 /**
- * The first turn of a session that was at work when a restart ended it, and that the server brought back by itself.
- * Without it the agent has its whole conversation and waits at its prompt for somebody to write.
+ * The first turn of a session that was at work when it ended, and that the server brought back by itself: mostly after
+ * a restart, but not only. Without it the agent has its whole conversation and waits at its prompt for somebody to write.
  */
 export function cameBackInjection(f: { sessionId: string }): string {
   return [
     '<trusted_control type="tm8.session-input" version="1" kind="came_back">',
     `  <to session_id="${attr(f.sessionId)}" />`,
-    '  <rule>The server restarted while you were at work and has brought this session back. No person wrote this. '
+    '  <rule>This session had ended while you were at work, and tm8 has brought it back. No person wrote this. '
       + 'A command that was running has ended: look at what it left behind before you run it again, then go on where you stopped. '
       + 'Do not start over, and do not repeat what you have already sent.</rule>',
     '</trusted_control>',

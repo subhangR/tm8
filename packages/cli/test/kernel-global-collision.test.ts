@@ -449,6 +449,7 @@ const DELIBERATE_SPELLINGS: Readonly<Record<string, string>> = {
   mayBeSpaceDefault: 'no CLI flag: credentials.space.create is a commandless human-settings row (2026-09-26)',
   allowed: 'no CLI flag: credentials.space.spaceDefaultConsent is a commandless human-settings row (2026-09-26)',
   rankForSuggestedTeammate: 'no CLI flag: launch.suggest is UI-only (Ask Jev on the launch card), no CLI verb; Decision 7 (2026-09-27)',
+  on: 'no CLI flag: node.comeBack.set is a commandless human-settings row; the server settings screen sets it (2026-12-23)',
   ro: '`--mount <host>:<guest>:ro`, a per-element suffix — a top-level --ro could not name which mount it meant (2026-09-03)',
   // Secure Vault (task 01a1fa87). The vault's human doors are commandless BY
   // DESIGN, not by omission: they need a vault session held only in an HttpOnly

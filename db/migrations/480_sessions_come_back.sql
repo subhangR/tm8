@@ -24,6 +24,12 @@
 -- once starts nobody. A session is tried three times within an hour at most, over
 -- all restarts. After an hour without room it is left to a person.
 --
+-- NOT ONLY FOR RESTARTS. This is the one road back for an agent that nobody
+-- resumes. A run of a product puts the ones on the list that ended by themselves
+-- (`listed_by`), and they come back under the same rules. The sentences here say
+-- nothing of a restart but where one was, and the list of a server admin, which is
+-- about restarts, leaves them out.
+--
 -- FOR WHOM. The person whose account the agent's own token is for: whoever started
 -- or last resumed it. That token was given for one Space and, through a space link,
 -- for no more than the link; the server binds both again. If it was taken away, or
@@ -58,6 +64,9 @@ create table public.session_comebacks (
   -- The server process that began it. Only that one can say how it went.
   tried_by    uuid,
   settled_at  timestamptz,
+  -- Each has an hour from here on. run: no restart ended it; the run it works for wants it back.
+  listed_at   timestamptz not null default clock_timestamp(),
+  listed_by   text not null default 'restart' check (listed_by in ('restart', 'run')),
   primary key (session_id, ended_at),
   check (state <> 'not_back' or reason is not null)
 );
@@ -95,10 +104,13 @@ begin
      set state = case when p_why is null then 'back' else 'not_back' end, reason = left(p_why, 1000), settled_at = now()
    where session_id = p_session_id and ended_at = p_ended_at and state in ('waiting', 'coming');
   if not found or p_why is null then return; end if;
-  -- Only while it is as the restart left it. A person's own ending, or a resume that failed, has its own words.
+  -- Only where that sentence still stands. What ended otherwise, or was resumed and failed, has its own words. One that
+  -- somebody stopped or finished meanwhile was not going to come back.
   update public.work_sessions
-     set ended_reason = 'Stopped when the server restarted, and did not come back by itself. ' || left(p_why, 1000)
-   where entity_id = p_session_id and exited_at = p_ended_at and outcome = 'open' and status in ('exited', 'failed');
+     set ended_reason = 'Stopped because the server was restarted'
+           || case when outcome = 'open' then ', and did not come back by itself. ' || left(p_why, 1000) else '.' end
+   where entity_id = p_session_id and exited_at = p_ended_at and status in ('exited', 'failed')
+     and ended_reason like 'Stopped because the server was restarted%';
   if found then
     update public.entities set version = version + 1, updated_at = now() where id = p_session_id;
   end if;
@@ -135,10 +147,11 @@ declare
     select r.stopped_at - interval '1 second' from public.telemetry_starts r
      where r.node_id = new.node_id and r.stopped_at = new.away_since), 'infinity');
   s record;
+  v_why text;
 begin
   -- What the run before had begun and nobody can finish. If the session was live, it is among the new endings.
   update public.session_comebacks c
-     set state = 'not_back', reason = 'tm8 restarted again while it was coming back.', settled_at = now()
+     set state = 'not_back', reason = 'tm8 restarted while it was coming back.', settled_at = now()
     from public.telemetry_starts r
    where r.id = c.start_id and r.node_id = new.node_id and c.state = 'coming';
 
@@ -154,19 +167,18 @@ begin
     on conflict do nothing
     returning session_id, ended_at
   loop
-    perform internal.settle_session_comeback(s.session_id, s.ended_at, x.why)
-       from public.work_sessions ws
-      cross join lateral (select case
+    v_why := (select case
         when ws.ended_kind = 'out_of_memory' then 'It was ended because memory ran out.'
-        when ws.ended_kind = 'unknown' or ws.entity_id = any (new.doubtful_sessions) then 'tm8 cannot tell what ended it.'
-        when not internal.sessions_come_back() then 'Coming back by itself is switched off on this server.'
-      end) x(why)
-     where ws.entity_id = s.session_id and x.why is not null;
-    if not found then
-      update public.work_sessions set ended_reason = 'Stopped when the server restarted. It comes back by itself in a few minutes, or when there is room for it.'
+        when ws.ended_kind = 'unknown' or ws.entity_id = any (new.doubtful_sessions) then 'tm8 cannot tell what ended it.' end
+      from public.work_sessions ws where ws.entity_id = s.session_id);
+    if v_why is null then
+      update public.work_sessions
+         set ended_reason = 'Stopped because the server was restarted. It comes back by itself in a few minutes, or when there is room for it.'
        where entity_id = s.session_id;
       update public.entities set version = version + 1, updated_at = now() where id = s.session_id;
+      if not internal.sessions_come_back() then v_why := 'Coming back by itself is switched off on this server.'; end if;
     end if;
+    if v_why is not null then perform internal.settle_session_comeback(s.session_id, s.ended_at, v_why); end if;
   end loop;
   return null;
 end
@@ -216,7 +228,7 @@ begin
   end if;
 
   for w in
-    select c.session_id, c.ended_at, c.was_working, c.reason, e.space_id, e.deleted_at, ws.outcome, ws.exited_at, who.identity_id, who.via_link_id,
+    select c.session_id, c.ended_at, c.was_working, c.reason, c.listed_at, e.space_id, e.deleted_at, ws.outcome, ws.exited_at, who.identity_id, who.via_link_id,
            (select count(*) from public.session_comebacks t where t.session_id = c.session_id and t.tried_at > now() - interval '1 hour') as tried
       from public.session_comebacks c
       join public.telemetry_starts r on r.id = c.start_id and r.node_id = p_node_id
@@ -238,8 +250,8 @@ begin
       when w.outcome = 'completed' then 'Its work was marked as done first.'
       when w.exited_at is distinct from w.ended_at then 'Somebody resumed it first.'
       when w.identity_id is null then 'The person it worked for has no access to this Space any more, or took it away from this session.'
-      when w.tried >= 3 then format('It came back %s times within an hour, and tm8 restarted again each time.', w.tried)
-      when now() > cur.started_at + interval '1 hour' then 'An hour went by. ' || coalesce(w.reason, 'Its turn did not come.')
+      when w.tried >= 3 then format('It came back %s times within an hour, and ended again each time.', w.tried)
+      when now() > greatest(cur.started_at, w.listed_at) + interval '1 hour' then 'An hour went by. ' || coalesce(w.reason, 'Its turn did not come.')
     end;
     if v_why is not null then
       perform internal.settle_session_comeback(w.session_id, w.ended_at, v_why);
@@ -315,6 +327,7 @@ begin
       from (select c.*, ws.outcome, ws.exited_at from public.session_comebacks c
               join public.telemetry_starts r on r.id = c.start_id and r.node_id = p_node_id
               join public.work_sessions ws on ws.entity_id = c.session_id
+             where c.listed_by = 'restart'
              order by c.ended_at desc, c.session_id limit 100) x), '[]'));
 end
 $$;

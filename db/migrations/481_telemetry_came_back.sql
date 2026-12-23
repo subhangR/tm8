@@ -24,7 +24,7 @@ create or replace function internal.telemetry_restarts(
              (select count(*) from public.entities e where e.id = any (r.ended_sessions) and (p_space_id is null or e.space_id = p_space_id)) as certain,
              (select count(*) from public.entities e where e.id = any (r.doubtful_sessions) and (p_space_id is null or e.space_id = p_space_id)) as doubtful,
              (select count(*) from public.session_comebacks c join public.entities e on e.id = c.session_id
-               where c.start_id = r.id and c.state = 'back' and (p_space_id is null or e.space_id = p_space_id)) as back
+               where c.start_id = r.id and c.listed_by = 'restart' and c.state = 'back' and (p_space_id is null or e.space_id = p_space_id)) as back
         from public.telemetry_starts r
        where r.started_at >= p_from and r.started_at < p_to and (p_node_id is null or r.node_id = p_node_id)
       union all
