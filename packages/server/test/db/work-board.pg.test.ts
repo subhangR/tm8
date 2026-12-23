@@ -300,15 +300,13 @@ describe('the agents board', () => {
 
   // Each commit and each worktree leads to a session, as in real life: without that Postgres never comes to look at them.
   it.each([
-    ['commits', (n: number) => [
-      `insert into public.commits(entity_id, space_id, url, repo, sha) select id, $1, 'https://example.test', 'octo/widgets', md5(g::text) || '00000000' from (${numbered(n)}) x`,
-      `insert into public.edges(space_id, src_id, dst_id, type, created_by) select $1, id, $2, 'authored_from', $2 from (${numbered(n)}) x`,
-    ]],
-    ['worktrees', (n: number) => [
-      `insert into public.worktrees(entity_id, space_id, project_id, path, branch, base_ref, base_commit_oid) select id, $1, $2, '/tmp/' || g, 'other-' || g, 'main', repeat('a', 40) from (${numbered(n)}) x`,
-      `insert into public.edges(space_id, src_id, dst_id, type, created_by) select $1, $2, id, 'in_worktree', $2 from (${numbered(n)}) x`,
-    ]],
-  ] as const)('reads no more in a Space with thousands of %s', async (table, inserts) => {
+    ['commits', (from: string, space: string, one: string) => `
+      insert into public.commits(entity_id, space_id, url, repo, sha) select id, '${space}', 'https://example.test', 'octo/widgets', md5(g::text) || '00000000' from ${from};
+      insert into public.edges(space_id, src_id, dst_id, type, created_by) select '${space}', id, '${one}', 'authored_from', '${one}' from ${from}`],
+    ['worktrees', (from: string, space: string, one: string) => `
+      insert into public.worktrees(entity_id, space_id, project_id, path, branch, base_ref, base_commit_oid) select id, '${space}', '${one}', '/tmp/' || g, 'other-' || g, 'main', repeat('a', 40) from ${from};
+      insert into public.edges(space_id, src_id, dst_id, type, created_by) select '${space}', '${one}', id, 'in_worktree', '${one}' from ${from}`],
+  ] as const)('reads no more in a Space with thousands of %s', async (table, insert) => {
     const some = 30;
     for (let i = 0; i < some; i += 1) await pull('A', { branch: `work-${i}` });
     // The session they lead to. The folder of the worktrees has the same id.
@@ -326,7 +324,7 @@ describe('the agents board', () => {
       return pages;
     });
     const fill = async (n: number) => {
-      await world.raw(async (c) => { for (const insert of inserts(n)) await c.query(insert, [world.spaces.A, one]); });
+      await world.raw((c) => c.query(insert(`(${numbered(n)}) x`, world.spaces.A, one)));
       await world.scratch.query(`analyze public.${table}, public.edges`);
     };
     await fill(1);

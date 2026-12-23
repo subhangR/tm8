@@ -224,7 +224,9 @@ describe('the page of one pull request', () => {
 
   it('without checks it says so, and never that they passed', async () => {
     open(async () => page(row(1, { ciStatus: null, checks: { passed: 0, failed: 0, running: 0 }, headSha: HEAD, session: null, task: null, tasks: 0 })));
-    expect((await screen.findByRole('region', { name: 'Checks' })).textContent).toBe('Checks0tm8 has none for commit 5e0b3aa. Look at it on GitHub before you merge.');
+    expect((await screen.findByRole('region', { name: 'Checks' })).textContent).toBe('Checkstm8 has none for commit 5e0b3aa. Look at it on GitHub before you merge.');
+    // None stored is not none: a 0 would say more than tm8 knows.
+    expect(screen.getByRole('region', { name: 'Review comments' }).textContent).toBe('Review commentsNone is recorded. tm8 can read them only with a GitHub login for this Space.');
     expect(document.body.textContent).toContain('No task tracks it.');
     expect(document.body.textContent).toContain('tm8 knows no agent session it belongs to.');
     expect(document.body.textContent).not.toMatch(/passed/i);

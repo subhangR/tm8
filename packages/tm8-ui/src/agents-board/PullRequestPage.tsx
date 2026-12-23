@@ -102,8 +102,8 @@ function Checks({ page: { pullRequest: pr, checks } }: { page: Page }) {
   const { shown, more } = useFirst(checks, 30);
   return (
     <section aria-label="Checks">
-      <h3>Checks<span className="ab-count">{checks.length}</span></h3>
-      {checks.length === 0 ? <p className="ab-note">{pr.headSha ? <>tm8 has none for commit <Commit sha={pr.headSha} />. </> : null}{pr.state === 'open' ? 'Look at it on GitHub before you merge.' : ''}</p> : (
+      <h3>Checks{checks.length > 0 ? <span className="ab-count">{checks.length}</span> : null}</h3>
+      {checks.length === 0 ? <p className="ab-note">{pr.headSha ? <>tm8 has none for commit <Commit sha={pr.headSha} />.</> : 'None is recorded.'}{pr.state === 'open' ? ' Look at it on GitHub before you merge.' : ''}</p> : (
         <ul className="ab-checks">
           {shown.map((check) => {
             const { word, tone } = checkWord(check);
@@ -124,13 +124,13 @@ function Checks({ page: { pullRequest: pr, checks } }: { page: Page }) {
 
 function Threads({ threads }: { threads: readonly PullRequestThread[] }) {
   const openOnes = threads.filter((t) => !t.resolved);
-  const [first, rest] = [openOnes, threads.filter((t) => t.resolved)];
+  const resolved = threads.length - openOnes.length;
   return (
     <section aria-label="Review comments">
-      <h3>Review comments<span className="ab-count">{openOnes.length}</span></h3>
+      <h3>Review comments{threads.length > 0 ? <span className="ab-count">{openOnes.length}</span> : null}</h3>
       {threads.length === 0 ? <p className="ab-note">None is recorded. tm8 can read them only with a GitHub login for this Space.</p> : (
         <ul className="ab-threads">
-          {first.map((t, i) => (
+          {openOnes.map((t, i) => (
             <li key={i}>
               <p className="ab-quiet">{t.author ?? 'Somebody'}{t.path ? <> on <code className="ab-code">{t.path}{t.line === null ? '' : `:${t.line}`}</code></> : null}{t.outdated ? ', and the lines have changed since' : ''}</p>
               <p className="ab-threads__text">{t.text}</p>
@@ -139,7 +139,7 @@ function Threads({ threads }: { threads: readonly PullRequestThread[] }) {
           ))}
         </ul>
       )}
-      {rest.length > 0 ? <p className="ab-note">{rest.length} {rest.length === 1 ? 'is' : 'are'} resolved.</p> : null}
+      {resolved > 0 ? <p className="ab-note">{resolved} {resolved === 1 ? 'is' : 'are'} resolved.</p> : null}
     </section>
   );
 }
