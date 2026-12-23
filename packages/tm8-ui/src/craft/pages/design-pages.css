@@ -1,0 +1,69 @@
+/* THE DESIGN PAGES OF A PRODUCT: one in its own tab (DesignPage.tsx), and all three on one page (FullDesign.tsx).
+   Tokens only. A state is a word first (`.cpo-state`), its colour only repeats it. */
+
+.cv2-root :is(.cr-page, .cr-full) {
+  --cr-mute: color-mix(in srgb, var(--pn-ink-3) 78%, var(--pn-ink));
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font-size: var(--pn-fs-sm);
+  line-height: var(--pn-lh-snug);
+}
+.cv2-root :is(.cr-head, .cr-side, .cr-note) :is(h1, h2, p, ul) { margin: 0; padding: 0; list-style: none; }
+
+/* -- the head: what it is, where it stands, its version ----------------------- */
+.cv2-root .cr-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--pn-space-1) var(--pn-space-3); }
+.cv2-root .cr-head > h1 { font-size: var(--pn-fs-h2); font-weight: 600; line-height: var(--pn-lh-tight); letter-spacing: var(--pn-track-tight); }
+.cv2-root .cr-head > h2 { font-size: var(--pn-fs-h3); font-weight: 600; letter-spacing: var(--pn-track-tight); }
+.cv2-root .cr-head > .cpo-state { font-size: var(--pn-fs-sm); }
+.cv2-root .cr-head__title { min-width: 0; color: var(--cr-mute); overflow-wrap: anywhere; }
+.cv2-root .cr-head > .cr-facts { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: 2px var(--pn-space-6); color: var(--cr-mute); }
+.cv2-root .cr-facts strong { color: var(--pn-ink); font-weight: 500; }
+.cv2-root .cr-head > .cr-lead { flex: 1 0 100%; color: var(--pn-ink-2); font-size: var(--pn-fs-body); }
+.cv2-root .cr-link { padding: 0; border: 0; border-radius: var(--pn-r-xs); background: none; color: var(--pn-ink); font: inherit; font-weight: 500; text-align: left; text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; cursor: pointer; }
+.cv2-root .cr-link:hover { text-decoration-color: currentcolor; }
+.cv2-root :is(.cr-page, .cr-full) :is(.cr-link, .dsn-btn):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.cv2-root .cr-note { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pn-space-3); margin: 0; padding: var(--pn-space-2) 0; color: var(--pn-ink-2); font-size: var(--pn-fs-body); }
+
+/* -- one page in its tab -------------------------------------------------------- */
+.cv2-root .cr-page { display: flex; flex-direction: column; container: crpage / inline-size; }
+.cv2-root .cr-page > .cr-head { flex: none; padding: var(--pn-space-5) var(--pn-space-5) var(--pn-space-3); }
+.cv2-root .cr-split { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) clamp(220px, 27%, 300px); min-height: 0; }
+.cv2-root .cr-page[data-role='architecture'] .cr-split { grid-template-columns: minmax(0, 1fr); }
+.cv2-root .cr-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cv2-root .cr-side { display: grid; align-content: start; gap: var(--pn-space-8); min-height: 0; padding: var(--pn-space-3) var(--pn-space-5) var(--pn-space-8) var(--pn-space-4); overflow: auto; }
+.cv2-root .cr-side section { display: grid; justify-items: start; gap: var(--pn-space-2); min-width: 0; }
+.cv2-root .cr-side h2 { font-size: var(--pn-fs-title); font-weight: 600; }
+.cv2-root .cr-side p { color: var(--pn-ink-2); }
+.cv2-root .cr-side ul { width: 100%; }
+.cv2-root .cr-side li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--pn-space-3); padding: 7px 0; border-top: 1px solid var(--pn-line); }
+.cv2-root .cr-side li > span:last-child { color: var(--cr-mute); font-size: var(--pn-fs-label); }
+/* Without room beside the page, what it stands on goes above it, in one row. */
+@container crpage (max-width: 760px) {
+  .cv2-root .cr-split { display: flex; flex-direction: column; }
+  .cv2-root .cr-body { flex: 1; }
+  .cv2-root .cr-side { flex: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--pn-space-5); order: -1; padding: 0 var(--pn-space-5) var(--pn-space-3); }
+}
+
+/* -- the text of a design page: sections a person can find with their eyes, tables with hairlines and no boxes ------- */
+.cv2-root .cr-read .md-root.rd-md { max-width: var(--pn-read-measure); font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); }
+.cv2-root .cr-read .md-root.rd-md :is(h1, h2) { margin: var(--pn-space-10) 0 var(--pn-space-2); font-size: var(--pn-fs-title); letter-spacing: normal; line-height: var(--pn-lh-snug); }
+.cv2-root .cr-read .md-root.rd-md h3 { margin: var(--pn-space-5) 0 var(--pn-space-1); font-size: var(--pn-fs-body); letter-spacing: normal; }
+.cv2-root .cr-read .md-root.rd-md > :first-child { margin-top: 0; }
+.cv2-root .cr-read .md-root.rd-md :is(h1, h2) + p { color: var(--pn-ink-2); }
+.cv2-root .cr-read .md-table { width: 100%; }
+.cv2-root .cr-read .md-table :is(th, td) { padding: 9px var(--pn-space-5) 9px 0; border: 0; border-bottom: 1px solid var(--pn-line); line-height: var(--pn-lh-snug); }
+.cv2-root .cr-read .md-table th { border-bottom-color: var(--pn-line-2); background: none; color: var(--cr-mute); font-size: var(--pn-fs-label); font-weight: 500; }
+.cv2-root .cr-read .md-table td { color: var(--pn-ink-2); }
+.cv2-root .cr-read .md-table td:first-child { color: var(--pn-ink); font-weight: 500; }
+
+/* -- all three on one page -------------------------------------------------------- */
+.cv2-root .cr-full { overflow: auto; }
+.cv2-root .cr-full__in { max-width: 1280px; margin: 0 auto; padding: var(--pn-space-5) var(--pn-space-6) var(--pn-space-16); }
+.cv2-root .cr-part { margin-top: var(--pn-space-10); padding-top: var(--pn-space-5); border-top: 1px solid var(--pn-line-2); }
+.cv2-root .cr-part > .cr-head { margin-bottom: var(--pn-space-5); }
+.cv2-root :is(.cr-part, .cr-full__ask):focus { outline: none; }
+.cv2-root .cpo.cr-full__ask { flex: none; margin-top: var(--pn-space-12); overflow: visible; }
+.cv2-root .cr-full__ask > .cpo-ask:not([data-state='open']) { padding-left: 0; }

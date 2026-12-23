@@ -31,6 +31,8 @@ export interface CraftTabStripProps {
   /** The craft's pages, in page order. */
   pages: readonly CraftPageRow[];
   craftTitle: string;
+  /** A product's full design is on the screen, in the overview's place: it has a tab while it is. */
+  design?: boolean | undefined;
   /** Pages changed while their tab was not the active one. */
   updated: ReadonlySet<string>;
   onSelect(tabId: string): void;
@@ -179,7 +181,7 @@ export function CraftTabStrip(props: CraftTabStripProps) {
       </div>
       <div className="tws-ts-scroll cts-strip__scroll" role="tablist" aria-label={`Tabs of ${craftTitle || 'the craft'}`}>
         {tabs.map((tab, index) => {
-          const active = tab.id === activeTabId;
+          const active = tab.id === activeTabId && !props.design;
           const title = titleOf(tab);
           const isUpdated = !active && !tab.pinned && updated.has(tab.entityId);
           return (
@@ -259,6 +261,14 @@ export function CraftTabStrip(props: CraftTabStripProps) {
             </div>
           );
         })}
+        {props.design ? (
+          <div className="tws-ts-tab cts-tab" data-active="" data-pinned="" data-testid="craft-tab-design">
+            <button type="button" role="tab" className="tws-ts-tab-main" aria-selected title="The solution, the architecture and the infrastructure on one page">
+              <span className="tws-ts-icon"><KindIcon kind="craft" size={14} /></span>
+              <span className="tws-ts-title">The full design</span>
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

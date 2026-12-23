@@ -2473,6 +2473,11 @@ export function GateApp(props: GateAppProps = {}) {
       }),
     [],
   );
+  /* A product's full design on one page. */
+  const openDesign = useCallback(
+    (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId, design: true }),
+    [],
+  );
   const craftNotice = useCallback(
     (text: string) =>
       notices.push({ id: `crf:${Date.now()}`, tone: 'info', title: 'Craft', body: text, ttlMs: 6000 }),
@@ -3484,7 +3489,9 @@ export function GateApp(props: GateAppProps = {}) {
               crafts={craftsSource}
               craftId={navView.craftId}
               pageId={navView.pageId}
+              design={navView.design}
               onNavigate={navigateCraft}
+              onOpenDesign={openDesign}
               framed={craftFramed}
               gate={workspaceGate}
               bridge={chatBridge}

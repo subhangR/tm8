@@ -757,6 +757,21 @@ describe('the pinned rail', () => {
     expect(document.activeElement).toBe(overview);
   });
 
+  it('the full design of a product stands in the overview’s place while the address asks for it, with a tab of its own', async () => {
+    const { view } = await mountGate(`${FIXTURE_CRAFT}/design`, withBrief(true));
+    await waitFor(() => view.getByTestId('full-design'));
+    expect(selectedTab(view)).toEqual(['The full design']);
+    fireEvent.click(within(view.getByTestId('craft-page-tabs')).getByRole('tab', { name: 'Overview' }));
+    await waitFor(() => view.getByTestId('product-overview'));
+    expect(selectedTab(view)).toEqual(['Overview']);
+    expect(view.queryByTestId('craft-tab-design')).toBeNull();
+    cleanup();
+    /* A blank craft has no such page: the address opens the craft. */
+    const { view: blank } = await mountGate(`${FIXTURE_CRAFT}/design`, withBrief(false));
+    await waitFor(() => expect(selectedTab(blank)).toEqual(['Brief']));
+    expect(blank.queryByTestId('full-design')).toBeNull();
+  });
+
   it('what is put in the chat is on the screen: the panel was closed, or hidden by the full width, or shows a session', async () => {
     const { view } = await mountGate(FIXTURE_CRAFT, async (seam) => {
       await withBrief(true)(seam);

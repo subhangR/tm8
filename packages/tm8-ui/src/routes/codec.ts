@@ -261,13 +261,15 @@ function craftOf(segments: readonly string[]): CraftView {
     if (!segment || !ID_LIKE.test(segment)) break;
     view[key] = segment as EntityId;
   }
+  /* The full design stands where a page would. The word is too short to be an id. */
+  if (view.craftId && segments[1] === 'design') view.design = true;
   return view;
 }
 
 /** The craft view → its path after `/craft`, each id only under the one before it. */
 function craftPath(view: CraftView): string {
   if (!view.craftId) return '';
-  if (!view.pageId) return `/${enc(view.craftId)}`;
+  if (!view.pageId) return `/${enc(view.craftId)}${view.design ? '/design' : ''}`;
   return `/${enc(view.craftId)}/${enc(view.pageId)}`;
 }
 

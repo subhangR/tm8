@@ -75,6 +75,20 @@ describe('the page tabs of a craft', () => {
     expect(inView(late)).toEqual(['Runbook']);
   });
 
+  it('the full design has a tab beside the Overview, only while it is on the screen', () => {
+    const onOverview = vi.fn();
+    const onSelect = vi.fn();
+    const view = render(bar({ design: true, onOverview, onSelect }));
+    const names = () => view.getAllByRole('tab').slice(0, 3).map((tab) => [tab.textContent, tab.getAttribute('aria-selected')]);
+    expect(names()).toEqual([['Overview', 'false'], ['The full design', 'true'], ['Brief', 'false']]);
+    fireEvent.keyDown(view.getByRole('tab', { name: 'The full design' }), { key: 'ArrowRight' });
+    expect(onSelect).toHaveBeenCalledWith(PAGES[0]);
+    fireEvent.click(view.getByRole('tab', { name: 'Overview' }));
+    expect(onOverview).toHaveBeenCalled();
+    view.rerender(bar({}));
+    expect(names()[1]).toEqual(['Brief', 'false']);
+  });
+
   it('the wheel moves the bar sideways', () => {
     const view = render(bar({}));
     const tabs = view.getByRole('tablist');
