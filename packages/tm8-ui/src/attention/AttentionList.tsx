@@ -169,7 +169,6 @@ function AttentionListRow(props: {
   onResolve(note: string, read: AttentionQueueRow['requests']): void;
 }) {
   const { row, title, now } = props;
-  const { drafts } = useAttention();
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
   /* What it settles is shown in full once Resolve was pressed, and needs its moment to be read. */
@@ -178,6 +177,7 @@ function AttentionListRow(props: {
   useEffect(() => {
     if (noting) input.current?.focus();
   }, [noting]);
+  const { drafts } = useAttention();
   const start = () => {
     begin();
     /* What was written before is there again: it did not land, or it was taken back. */
