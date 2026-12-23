@@ -22,6 +22,7 @@
 // src/facade/execution-handlers.ts.
 
 export { NODE_BOOT_ID, PtyHostService, stripScrollbackDeviceQueries } from './pty/PtyHostService.js';
+export { spawnClean } from './pty/exec-clean.js';
 export { OutputBuffer, type ReplaySlice } from './pty/OutputBuffer.js';
 export { TerminalStateMirror } from './pty/TerminalStateMirror.js';
 // Two-signal prompt-delivery completion bridge (honest delivery-saga settle —

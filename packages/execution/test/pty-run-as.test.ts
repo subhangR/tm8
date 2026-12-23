@@ -20,6 +20,7 @@ import {
   AGENT_RUN_AS_KNOB,
   type AgentIsolation,
 } from '../src/spawn/agent-isolation.js';
+import { startedProgram } from './clean-start.js';
 
 const LAUNCHER = fileURLToPath(new URL('../../../deploy/vault/agent-launcher/tm8-agent-exec', import.meta.url));
 const AGENT_UID = 60_000;
@@ -79,8 +80,9 @@ describe('PtyHostService without agent isolation (today, and with the knob unset
     const host = new PtyHostService({ defaultShell: '/bin/sh', agentIsolation: null });
     host.spawn({ sessionId: 'session-1', command: 'claude --model opus', cwd: '/tmp', env: ENV });
 
-    expect(ptyMock.spawn.mock.calls[0]?.[0]).toBe('/bin/sh');
-    expect(ptyMock.spawn.mock.calls[0]?.[1]).toEqual(['-c', 'claude --model opus']);
+    const { file, args } = startedProgram(ptyMock.spawn.mock.calls[0]);
+    expect(file).toBe('/bin/sh');
+    expect(args).toEqual(['-c', 'claude --model opus']);
     host.shutdownAll();
   });
 });
@@ -92,7 +94,8 @@ describe('PtyHostService with agent isolation (review F03)', () => {
     const host = new PtyHostService({ defaultShell: '/bin/sh', agentIsolation: door.isolation });
     host.spawn({ sessionId: 'session-1', command: 'claude --model opus', cwd: '/tmp', env: ENV });
 
-    const [file, args, options] = ptyMock.spawn.mock.calls[0] as [string, string[], { cwd: string; env: unknown }];
+    const { file, args } = startedProgram(ptyMock.spawn.mock.calls[0]);
+    const options = ptyMock.spawn.mock.calls[0]?.[2] as { cwd: string };
     expect(file).toBe(door.isolation.sudo);
     expect(args.slice(0, 3)).toEqual(['-n', '-u', '#60000']);
     expect(args).toContain(LAUNCHER);
@@ -107,11 +110,11 @@ describe('PtyHostService with agent isolation (review F03)', () => {
     const host = new PtyHostService({ defaultShell: '/bin/sh', agentIsolation: door.isolation });
     host.spawn({ sessionId: 'session-1', command: 'agent', cwd: '/tmp', env: ENV });
 
-    const [, args, options] = ptyMock.spawn.mock.calls[0] as [string, string[], { env: unknown }];
+    const { args, env } = startedProgram(ptyMock.spawn.mock.calls[0]);
     // The env boundary pty-env.test.ts pins is unchanged by isolation: the complete allowlist, and
     // nothing of process.env.
-    expect(options.env).toEqual(ENV);
-    expect(args.join(' ')).not.toContain('sk-ant-secret');
+    expect(env).toEqual(ENV);
+    expect(JSON.stringify(ptyMock.spawn.mock.calls[0]?.slice(0, 2))).not.toContain('sk-ant-secret');
     expect(args).toContain('--preserve-env=ANTHROPIC_API_KEY,HOME,PATH,SHELL,TM8_SESSION_ID');
     host.shutdownAll();
   });
@@ -162,7 +165,7 @@ describe('PtyHostService reads the knob itself when no isolation is passed', () 
     vi.stubEnv(AGENT_RUN_AS_KNOB, undefined as unknown as string);
     const host = new PtyHostService({ defaultShell: '/bin/sh' });
     host.spawn({ sessionId: 'session-1', command: 'agent', cwd: '/tmp', env: ENV });
-    expect(ptyMock.spawn.mock.calls[0]?.[0]).toBe('/bin/sh');
+    expect(startedProgram(ptyMock.spawn.mock.calls[0]).file).toBe('/bin/sh');
     host.shutdownAll();
   });
 

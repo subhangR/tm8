@@ -7,6 +7,7 @@ import {
   resolveAgentIsolation,
   type AgentIsolation,
 } from '../spawn/agent-isolation.js';
+import { execClean, isStarting } from './exec-clean.js';
 import { OutputBuffer, type ReplaySlice } from './OutputBuffer.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
 import type {
@@ -562,7 +563,9 @@ export class PtyHostService {
         sessionId, uid: launch.uid, cwd,
       });
     }
-    const proc = pty.spawn(launch.file, launch.args, {
+    // It holds this terminal and none of the others (exec-clean.ts).
+    const clean = execClean({ ...launch, cwd, env });
+    const proc = pty.spawn(clean.file, clean.args, {
       name: 'xterm-256color',
       cols: initialCols,
       rows: initialRows,
@@ -570,7 +573,7 @@ export class PtyHostService {
       // The caller supplies the COMPLETE allowlisted child environment. Never
       // merge process.env here: that would leak database URLs and unrelated
       // operator secrets while the manifest audits only the curated names.
-      env,
+      env: clean.env,
       encoding: null as unknown as undefined, // emit raw Buffers, not decoded strings
     });
 
@@ -780,7 +783,7 @@ export class PtyHostService {
       const waiters = this.bootWaiters.get(sessionId) ?? new Set<(exit: PtyExitInfo) => void>();
       waiters.add(onExit);
       this.bootWaiters.set(sessionId, waiters);
-      const timer = setTimeout(() => {
+      const settle = () => {
         if (settled) return;
         settled = true;
         waiters.delete(onExit);
@@ -789,7 +792,13 @@ export class PtyHostService {
         resolve(current === entry && !entry.exited
           ? null
           : { exitCode: entry.exitCode, signal: null });
-      }, settleMs);
+      };
+      // The window belongs to the program: the start before it does not count.
+      let timer: ReturnType<typeof setTimeout>;
+      const open = () => {
+        timer = isStarting(entry.proc.pid) ? setTimeout(open, 10) : setTimeout(settle, settleMs);
+      };
+      open();
     });
   }
 
