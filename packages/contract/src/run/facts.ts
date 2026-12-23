@@ -31,19 +31,19 @@ export const RunPlanTaskSchema: z.ZodType<RunPlanTask> = z.object({
 
 const TaskFacts = z.object({
   id: Id, taskId: Id, plan: RunPlanTaskSchema, ownerKind: z.enum(['team_member', 'member']), dropped: z.boolean(),
-  status: z.enum(['open', 'pulled', 'working', 'in_review', 'blocked', 'done', 'cancelled']), statusAt: IsoTimestamp, said: Text,
-  pulls: z.array(z.object({ id: Id, number: Count, state: z.enum(['open', 'draft', 'merged', 'closed']), branch: Text, head: Text }).strict()),
+  status: z.enum(['open', 'pulled', 'working', 'in_review', 'blocked', 'done', 'cancelled']), statusAt: IsoTimestamp, takenAt: At, said: Text,
+  pulls: z.array(z.object({ id: Id, number: Count, state: z.enum(['open', 'draft', 'merged', 'closed']), stateAt: At, branch: Text, head: Text, readAt: At }).strict()),
   extraTries: Count, again: z.object({ at: IsoTimestamp, note: Text }).strict().nullable(), others: Count,
 }).strict();
 
 const SessionFacts = z.object({
-  id: Id, process: z.enum(['starting', 'alive', 'ended', 'unknown']), began: z.boolean(), outcome: z.enum(['open', 'completed', 'stopped']),
+  id: Id, process: z.enum(['starting', 'alive', 'ended', 'unknown']), began: z.boolean(), outcome: z.enum(['open', 'completed', 'stopped']), outcomeAt: At,
   endedKind: Text, endedReason: Text, endedAt: At, quietSince: At, writesSince: At,
-  comeBack: z.enum(['waiting', 'coming', 'not_back']).nullable(), comeBackSays: Text, backAt: At, askedAt: At, answeredAt: At, folder: Text,
+  comeBack: z.enum(['waiting', 'coming', 'not_back']).nullable(), comeBackSays: Text, backAt: At, resumedAt: At, askedAt: At, answeredAt: At, folder: Text,
 }).strict();
 
 const TryFacts = z.object({
-  id: Id.nullable(), runTaskId: Id, n: Count, hours: Count, startedAt: IsoTimestamp,
+  id: Id.nullable(), runTaskId: Id, n: Count, commit: Text, hours: Count, startedAt: IsoTimestamp,
   ending: z.enum(['stop', 'time', 'plan', 'done', 'lost', 'login']).nullable(), endingAt: At, warnedAt: At, broughtBack: Count,
   outcome: z.enum(['done', 'handed_over', 'blocked', 'gave_back', 'lost', 'timed_out', 'ended_by_hand', 'no_login', 'replaced', 'not_started']).nullable(),
   said: Text, endedAt: At, session: SessionFacts.nullable(),

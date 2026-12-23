@@ -26,20 +26,20 @@ beforeEach(() => {
         { id: 'owners', state: 'fail', says: 'Every part has one owner', detail: '“Store” has no owner.', keys: ['t-store'] },
         { id: 'proof', state: 'you', says: 'Every “done means” line can be proved', detail: '1 is yours: “It reads well”.', keys: ['t-store'] },
       ],
-      refused: { check: 'owners', says: '“Store” has no owner.' }, yours: [{ key: 't-store#1', task: 't-store', says: 'It reads well' }],
+      refused: { check: 'owners', says: '“Store” has no owner.' }, yours: [{ key: 't-store#1', task: 't-store', says: 'It reads well' }], unused: [],
     },
-    tasks: [planned('t-store', 'Store'), planned('t-test', 'Test the store')], groups: [{ n: 1, starts: ['t-store'], waits: ['t-test'] }],
+    tasks: [planned('t-store', 'Store'), planned('t-test', 'Test the store')], owners: [{ id: OLIVE, name: 'Olive', model: null }], groups: [{ n: 1, starts: ['t-store'], waits: ['t-test'] }], never: [],
     room: 4, server: 'watch', pages: [{ role: 'plan', entityId: PLAN, version: 2 }, { role: 'tests', entityId: TESTS, version: 7 }], approves: true,
   };
   const task = (key: string, title: string, status: 'done' | 'working') => ({
-    id: `run-task ${key}`, taskId: id(8), plan: planned(key, title), ownerKind: 'team_member' as const, dropped: false, status, statusAt: '2026-12-23T10:00:00.000Z', said: null, pulls: [], extraTries: 0, again: null, others: 0 });
+    id: `run-task ${key}`, taskId: id(8), plan: planned(key, title), ownerKind: 'team_member' as const, dropped: false, status, statusAt: '2026-12-23T10:00:00.000Z', takenAt: null, said: null, pulls: [], extraTries: 0, again: null, others: 0 });
   facts = {
     run: {
       id: RUN, craftId: CRAFT, spaceId: id(9), name: 'Run 1', number: 1, mode: 'watch', state: 'running', stateAt: '2026-12-23T09:00:00.000Z', stateBy: OLIVE,
       limits: { agents: 2, tries: 3, hours: 3 }, projectId: PROJECT, baseRef: null, person: { id: OLIVE, name: 'Olive' }, yours: [{ task: 't-store', says: 'It reads well' }],
     },
     approvals: [], newPlan: false, elsewhere: 0, tasks: [task('t-store', 'Store', 'done'), task('t-test', 'Test the store', 'working')],
-    tries: [1, 2].map((n) => ({ id: id(7), runTaskId: 'run-task t-store', n, hours: 3, startedAt: '2026-12-23T09:10:00.000Z', ending: null, endingAt: null, warnedAt: null, broughtBack: 0, outcome: n === 1 ? 'lost' as const : null, said: null, endedAt: null, session: null })),
+    tries: [1, 2].map((n) => ({ id: id(7), runTaskId: 'run-task t-store', n, commit: null, hours: 3, startedAt: '2026-12-23T09:10:00.000Z', ending: null, endingAt: null, warnedAt: null, broughtBack: 0, outcome: n === 1 ? 'lost' as const : null, said: null, endedAt: null, session: null })),
   };
   const line = (n: number, what: RunLog[number]['what'], key: string | null, why: string, acted = false) => ({
     id: n, at: `2026-12-23T09:0${n}:00.000Z`, what, runTaskId: key && id(7), task: key, title: key && 'Store', n: key ? 1 : null, sessionId: null, by: null, acted, why });
@@ -71,9 +71,32 @@ describe('tm8 run check', () => {
       'passed   Approvals 1 and 2 are in place, and no approved page has changed', '         Start approves both plans.',
       'failed   Every part has one owner', '         “Store” has no owner. [t-store]',
       'yours    Every “done means” line can be proved', '         1 is yours: “It reads well”. [t-store]',
-      'Only you can check these. Confirm them with Start:', '  --confirm t-store#1  It reads well',
       'What could start together:', '  1  Store. Waits for a place: Test the store',
+      'Only you can check these. Confirm them with Start:', '  --confirm t-store#1  It reads well',
       `Start approves Build plan and Test and release plan, so it names what you read: --pages ${SEEN}`,
+    ]);
+  });
+
+  it('prints what starts, word for word, once nothing is in the way', async () => {
+    const BEA = id(7);
+    view.checks = { checks: [], refused: null, yours: [], unused: ['“Store” also says: budget “Small”.'] };
+    view.owners = [{ id: BEA, name: 'Bea', model: 'claude-opus-5-6' }, { id: OLIVE, name: 'Olive', model: null }];
+    view.tasks = [
+      { ...planned('t-store', 'Store'), owner: BEA, files: ['src/store/', 'db/'], model: 'gpt-6.3-astra', effort: 'max', done: [{ says: 'Orders come back', run: 'pnpm test store' }, { says: 'It reads well', run: null }] },
+      { ...planned('t-test', 'Test the store'), step: 'test', owner: BEA, of: 't-store', done: [{ says: 'pnpm test', run: 'pnpm test' }] },
+      { ...planned('t-live', 'Go live'), step: 'deploy', effort: 'max' }, { ...planned('t-more', 'More'), owner: CRAFT },
+    ];
+    view.groups = [];
+    view.never = ['t-live', 't-more'];
+    const lines = (await run('check', CRAFT)).stdout.trimEnd().split('\n');
+    expect(lines.slice(0, -1)).toEqual([
+      'What starts, word for word:',
+      '  t-store  Store', '    Build, by Bea, on gpt-6.3-astra, effort max', '    May change src/store/, db/', '    Done means: Orders come back: `pnpm test store`', '    Done means: It reads well (a person checks it)',
+      '  t-test  Test the store', '    Test, by Bea, on claude-opus-5-6', '    Judges t-store. Changes no files', '    Done means: `pnpm test`',
+      '  t-live  Go live', '    Deploy, by Olive', '    Changes no files',
+      '  t-more  More', `    Build, by ${CRAFT}`, '    Changes no files',
+      'What could start together:', '  never  Go live, More',
+      'No agent gets to read a part of the plan, see above. Take it out, or confirm with Start that you know it:', '  --confirm unused',
     ]);
   });
 
@@ -89,12 +112,16 @@ describe('tm8 run start', () => {
     const { stdout } = await run('start', CRAFT, '--project', PROJECT, '--act', '--confirm', 't-store#1', '--confirm', 't-test#0', '--agents', '2', '--base', 'main', '--pages', SEEN);
     expect(sent('crafts.runs.start')).toEqual([{ params: { craftId: CRAFT }, body: {
       clientMutationId: expect.any(String), mode: 'act', limits: { agents: 2, tries: 3, hours: 3 }, projectId: PROJECT, baseRef: 'main', confirmed: ['t-store#1', 't-test#0'], pages: view.pages } }]);
-    expect(stdout).toContain(`Run 1 is running, and only watched: 1 of 2 tasks done.`);
-    expect(stdout).toContain(`tm8 run show ${RUN}`);
+    /* What started is printed once more, as the run has it now. */
+    expect(stdout.trimEnd().split('\n')).toEqual([
+      'Run 1 is running, and only watched: 1 of 2 tasks done.',
+      '  t-store  Store', '    Build, by Olive', '    Changes no files', '  t-test  Test the store', '    Build, by Olive', '    Changes no files',
+      `See it with \`tm8 run show ${RUN}\`.`,
+    ]);
   });
 
   it('sends nothing until the pages are named that it approves', async () => {
-    const both = { message: 'name the build plan and the test plan, at the versions you read, with --pages', hint: `Start approves them. They are now --pages ${SEEN} (Build plan, Test and release plan)` };
+    const both = { message: 'name the build plan and the test plan, at the versions you read, with --pages', hint: `Start approves them, and \`tm8 run check ${CRAFT}\` prints what starts. They are now --pages ${SEEN} (Build plan, Test and release plan)` };
     await expect(run('start', CRAFT, '--project', PROJECT)).rejects.toMatchObject(both);
     await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${PLAN}@2`)).rejects.toMatchObject(both);
     await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${CRAFT}@2`)).rejects.toThrow(`${CRAFT} is neither the build plan nor the test plan of this craft`);

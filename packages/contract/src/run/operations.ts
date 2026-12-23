@@ -18,7 +18,7 @@ const Mode = z.enum(['watch', 'act']);
 const State = z.enum(['running', 'paused', 'stopped', 'finished']);
 /** Pages at the versions a person looked at. */
 const Pages = RecordCraftApprovalInputSchema.innerType().shape.pages;
-/** Keys of `yours` in the check. */
+/** Keys of `yours` in the check, and `unused`. */
 const Confirmed = z.array(z.string()).max(1000);
 /** Any number: `checkRun` says in words what a limit can be. */
 const Limits = z.object({ agents: z.number(), tries: z.number(), hours: z.number() }).strict();
@@ -34,15 +34,17 @@ const Check = z.enum(['approvals', 'owners', 'files', 'proof', 'limits']);
 const Checks: z.ZodType<RunChecks> = z.object({
   checks: z.array(z.object({ id: Check, state: z.enum(['pass', 'you', 'fail', 'not-yet']), says: z.string(), detail: z.string(), keys: z.array(z.string()) }).strict()),
   refused: z.object({ check: Check, says: z.string() }).strict().nullable(),
-  yours: z.array(z.object({ key: z.string(), task: z.string(), says: z.string() }).strict()),
+  yours: z.array(z.object({ key: z.string(), task: z.string(), says: z.string() }).strict()), unused: z.array(z.string()),
 }).strict();
 
 export const RunCheckViewSchema = z.object({
   checks: Checks,
   /** The plan as tasks, also while it is not right yet. */
   tasks: z.array(RunPlanTaskSchema),
-  /** Which of them could start together: `runGroups`. */
-  groups: z.array(z.object({ n: Count, starts: z.array(z.string()), waits: z.array(z.string()) }).strict()),
+  /** Who owns them, as far as this Space knows them. `model`: what a teammate runs on where the plan names none. Null: a person. */
+  owners: z.array(z.object({ id: Id, name: z.string(), model: z.string().nullable() }).strict()),
+  /** Which of them could start together, and which can never start: `runGroups`. */
+  groups: z.array(z.object({ n: Count, starts: z.array(z.string()), waits: z.array(z.string()) }).strict()), never: z.array(z.string()),
   /** How many agents of all runs together this server takes, and what it does with a run. */
   room: Count, server: z.enum(['off', 'watch', 'act']),
   /** The build plan and the test plan at the versions read here, and whether Start approves them with the same press. Null while neither is written. */
@@ -52,7 +54,8 @@ export type RunCheckView = z.infer<typeof RunCheckViewSchema>;
 
 /**
  * `crafts.runs.start`. `pages`: those of the check that this person read, also when approval 3 stands, because somebody can have
- * approved other words since. `confirmed`: the keys of `yours` in that check, for the lines that this person checks.
+ * approved other words since. `confirmed`: the keys of `yours` in that check, for the lines that this person checks, and `unused`
+ * once they know what no agent gets to read.
  */
 export const StartRunInputSchema = z.object({
   clientMutationId: z.string().min(1), mode: Mode, limits: Limits, projectId: Id, baseRef: z.string().trim().min(1).max(200).optional(),
@@ -62,8 +65,9 @@ export type StartRunInput = z.infer<typeof StartRunInputSchema>;
 
 /**
  * `runs.setState`. `running` is Resume, Start again, going on with a newly approved plan, and going from watching to acting: the
- * five checks once more, and whoever presses is the one the agents work for from then on. A line that was confirmed for this run
- * stays confirmed. `pages` are needed when the plan is not the one of this run any more. `finished` accepts the product.
+ * five checks once more, and whoever presses is the one the agents work for from then on. While it goes on with the plan it has,
+ * what was read and confirmed for it still holds. With another one, or to give approval 3 again, `pages` and `confirmed` are
+ * needed as for Start. `finished` accepts the product.
  */
 export const SetRunStateInputSchema = z.discriminatedUnion('state', [
   z.object({ clientMutationId: z.string().min(1), state: z.literal('running'), mode: Mode.optional(), confirmed: Confirmed.optional(), pages: Pages.optional() }).strict(),

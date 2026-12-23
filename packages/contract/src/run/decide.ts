@@ -6,32 +6,38 @@
  * NO LIMIT IS HELD HERE. `claim_run_try` looks again, under a lock, at all that lets an agent start.
  *
  * WHAT ENDS NOW COUNTS FROM THE NEXT TICK ON. A try that is settled here keeps its place and its task until the facts say
- * that it is over. Only a session that somebody started by hand, in a run that watches, counts as over at once: nobody
- * ever settles it.
+ * that it is over, and it is settled only once its process is gone. Only a session that somebody started by hand, in a run
+ * that watches, counts as over at once: nobody ever settles it.
  *
  * NOTHING IS TYPED INTO A TERMINAL THAT MAY BE ASKING. A silent one may show a question for permission, and the text could
  * answer it. That it writes is no proof of work either: whoever opens a terminal makes it draw itself anew. So "it writes"
  * is a minute without a pause.
  *
+ * A TEST IS WORTH AS MUCH AS THE COMMIT IT WAS ABOUT. A test and a review judge the head of the pull request, and that
+ * commit is written to their try. When another one follows, they judge once more, and until then nobody is asked to merge.
+ *
  * NOBODY WAITS IN SILENCE. Whatever stands still is in `waiting` with its reason, and when nothing at all can go on, a
- * person is asked. `run-decide.test.ts` lets made-up runs go wrong in every way and brings each of them to its end.
+ * person is asked. `run-walk.test.ts` lets made-up runs go wrong in every way and brings each of them to its end.
  */
 import { CRAFT_APPROVALS } from '../craft-product.js';
 import { plainExcerpt } from '../excerpt.js';
 import { filesMeet } from './plan.js';
 import type {
-  RunAsk, RunAskAbout, RunDecision, RunEnding, RunFacts, RunLimits, RunMoment, RunOnTry, RunStart, RunTaskFacts, RunTryFacts, RunTryOutcome, RunTryStep,
+  RunAsk, RunAskAbout, RunDecision, RunEnding, RunFacts, RunLimits, RunMoment, RunOnTry, RunPullFacts, RunStart, RunTaskFacts, RunTryFacts, RunTryOutcome, RunTryStep,
 } from './types.js';
 
 /** Minutes. All of them are guesses, kept in one place. */
 export const RUN_TIMES = {
-  noSession: 2, writes: 1, stopGrace: 10, stopQuiet: 1, timeWarning: 15, quiet: 20, doneButOpen: 10,
-  /** After an agent that was not started, and after two in a row. After three the run is held. */
+  noSession: 2, writes: 1, closing: 1, stopGrace: 10, stopQuiet: 1, timeWarning: 15, quiet: 20, doneButOpen: 10,
+  /** After the work on a build has ended: tm8 reads GitHub about once a minute. */
+  newHead: 5,
+  /** After an agent that was not started, and after two in a row on the same task. After three a person is asked. */
   startAgain: [1, 5],
 } as const;
 
+const MINUTE = 60_000;
 const ms = (at: string): number => Date.parse(at);
-const minutesSince = (at: string, now: Date): number => (now.getTime() - ms(at)) / 60_000;
+const minutesSince = (at: string, now: Date): number => (now.getTime() - ms(at)) / MINUTE;
 const latest = (first: string, ...more: (string | null)[]): string =>
   more.reduce<string>((last, at) => (at !== null && ms(at) > ms(last) ? at : last), first);
 
@@ -48,6 +54,8 @@ function reason(text: string | null): string {
   if (said === '') return 'tm8 did not record why it ended.';
   return /[.!?…”]$/.test(said) ? said : `${said}.`;
 }
+/** Two different ones at most. */
+const two = (reasons: readonly string[]): string | null => [...new Set(reasons)].slice(0, 2).join(' ') || null;
 
 const STOP_WORDS = 'The run you work for was stopped. Commit and push what you have now, and write on your task what is left to do. '
   + 'Your session ends when you fall silent, at the latest 10 minutes after the stop. It can go on from there later.';
@@ -71,6 +79,7 @@ export function judgeTry(oneTry: RunTryFacts, task: RunTaskFacts, run: RunFacts[
 
   const ended = s.process === 'ended';
   const how = reason(s.endedReason);
+  const wrote = task.said ? `It said: ${quote(task.said, 200)}` : 'It did not say why.';
   const hours = Math.max(oneTry.hours, run.limits.hours);
   const off = task.dropped ? NOT_IN_PLAN : task.status === 'cancelled' ? 'Its task was cancelled.' : null;
   /** What the run ended it for, for good. After a Stop it comes back. */
@@ -82,8 +91,7 @@ export function judgeTry(oneTry: RunTryFacts, task: RunTaskFacts, run: RunFacts[
   // 3. It was closed for `lost`, when tm8 went down before it was settled. Any other ending has its own word, and so has a
   // person who stopped it while it booted.
   if (ended && !s.began && (endedFor === 'lost' || (endedFor === null && s.outcome === 'open'))) return settle('not_started', how, 'lost');
-  if (s.outcome === 'completed') { // 4 to 8
-    const wrote = task.said ? `It said: ${quote(task.said, 200)}` : 'It did not say why.';
+  if (ended && s.outcome === 'completed') { // 4 to 8
     if (task.status === 'done') return settle('done', TASK_DONE);
     if (task.status === 'in_review') return settle('handed_over', 'It handed its task over to be looked at.');
     if (task.status === 'blocked') return settle('blocked', wrote);
@@ -93,17 +101,18 @@ export function judgeTry(oneTry: RunTryFacts, task: RunTaskFacts, run: RunFacts[
     switch (endedFor) {
       case 'time': return settle('timed_out', `It took more than ${count(hours, 'hour', 'hours')}.`, endedFor);
       case 'plan': return settle('replaced', off ?? NOT_IN_PLAN, endedFor);
-      case 'done': return settle('done', TASK_DONE, endedFor);
+      case 'done': return task.status === 'blocked' ? settle('blocked', wrote, endedFor) : settle('done', TASK_DONE, endedFor);
       case 'lost': return settle('lost', reason(s.comeBackSays ?? s.endedReason), endedFor);
       case 'login': return settle('no_login', how, endedFor);
     }
   }
-  if (s.outcome === 'stopped' && !endedFor) return settle('ended_by_hand', s.endedReason ? how : 'Somebody stopped it.'); // 10
+  if (ended && s.outcome === 'stopped') return settle('ended_by_hand', s.endedReason ? how : 'Somebody stopped it.'); // 10
   if (ended) { // 11 to 18
     if (task.status === 'done') return settle('done', TASK_DONE, 'done');
     if (off) return settle('replaced', off, 'plan');
     if (s.comeBack === 'waiting' || s.comeBack === 'coming') return wait(s.comeBackSays ?? 'Its process ended, and it comes back by itself.');
     if (s.endedKind === 'credential_revoked') return settle('no_login', how, 'login');
+    if (task.status === 'blocked') return settle('blocked', wrote, 'done'); // also 15: a person has to act first
     if (s.comeBack === 'not_back') return settle('lost', reason(s.comeBackSays), 'lost');
     if (run.state === 'stopped') return wait('It comes back when the run is started again.');
     if (oneTry.ending === 'stop' || oneTry.broughtBack === 0) return { do: 'bring_back', says: how };
@@ -116,30 +125,41 @@ export function judgeTry(oneTry: RunTryFacts, task: RunTaskFacts, run: RunFacts[
   switch (endedFor) { // 20. It was to be ended, and lives.
     case 'time': return end(endedFor, timeIsUp);
     case 'plan': return end(endedFor, off ?? NOT_IN_PLAN);
-    case 'done': return end(endedFor, TASK_DONE);
+    case 'done': return end(endedFor, 'Its work is over.');
     case 'lost': return end(endedFor, 'It was given up, and another agent goes on with its task.');
     case 'login': return end(endedFor, 'The login it worked with is gone.');
     case null: break;
   }
+  // Also 20. Its work is over, and its process closes by itself, unless something that it started still runs.
+  if (s.outcome !== 'open') {
+    if (s.outcomeAt !== null && since(s.outcomeAt) < RUN_TIMES.closing) return wait('Its work is over, and it closes.');
+    return s.outcome === 'completed' ? end('done', 'Its work is over.') : end('stop', 'Somebody stopped it.');
+  }
   if (off) return end('plan', off); // 21
   const writes = s.writesSince !== null && since(s.writesSince) >= RUN_TIMES.writes;
+  const silent = s.quietSince !== null && since(s.quietSince) >= RUN_TIMES.stopQuiet;
   if (run.state === 'stopped') { // 22
-    if (oneTry.endingAt !== null && ms(oneTry.endingAt) >= ms(run.stateAt)) return wait('Somebody resumed it after the run was stopped.');
-    const quiet = s.quietSince !== null && since(s.quietSince) >= RUN_TIMES.stopQuiet;
-    if (quiet || since(run.stateAt) >= RUN_TIMES.stopGrace) return end('stop', 'The run was stopped.');
+    if (s.resumedAt !== null && ms(s.resumedAt) >= ms(run.stateAt)) return wait('A person resumed it after the run was stopped.');
+    if (silent || since(run.stateAt) >= RUN_TIMES.stopGrace) return end('stop', 'The run was stopped.');
     return writes ? { do: 'tell', about: 'stop', since: run.stateAt, words: STOP_WORDS } : wait('The run was stopped. It ends when it is silent.');
   }
   if (task.status === 'done') { // 23
     return since(task.statusAt) > RUN_TIMES.doneButOpen ? end('done', TASK_DONE) : wait('Its task is done. It may still close by itself.');
   }
+  // Also 23. A person has to act first, so it only holds a place. It has said why, or it had its time to.
+  if (task.status === 'blocked' && s.askedAt === null) {
+    return (task.said !== null && silent) || since(task.statusAt) > RUN_TIMES.doneButOpen ? end('done', 'Its task is blocked until a person acts.')
+      : wait('Its task is blocked. It may still write why.');
+  }
   if (s.askedAt !== null && !writes) return wait('It asked a person. Its time does not run until there is an answer.'); // 24
 
-  const clock = latest(oneTry.startedAt, s.answeredAt, s.backAt);
-  const left = hours * 60 - since(clock);
-  const warned = oneTry.warnedAt !== null && ms(oneTry.warnedAt) > ms(clock) ? since(oneTry.warnedAt) : null;
+  const over = ms(latest(oneTry.startedAt, s.answeredAt, s.backAt, s.resumedAt)) + hours * 60 * MINUTE;
+  const left = (over - now.getTime()) / MINUTE;
+  // A warning counts only for the end that it named. An answer or a longer limit moves the end, and then it is warned anew.
+  const warned = oneTry.warnedAt !== null && ms(oneTry.warnedAt) >= over - RUN_TIMES.timeWarning * MINUTE ? since(oneTry.warnedAt) : null;
   // 25. At work it is warned first: it may have waited for a person until now, long after its hours were over.
   if (left <= 0 && (warned === null ? s.writesSince === null : warned >= RUN_TIMES.timeWarning)) return end('time', timeIsUp);
-  if (left <= RUN_TIMES.timeWarning && warned === null && writes) return { do: 'tell', about: 'time', since: clock, words: TIME_WORDS }; // 26
+  if (left <= RUN_TIMES.timeWarning && warned === null && writes) return { do: 'tell', about: 'time', since: new Date(over).toISOString(), words: TIME_WORDS }; // 26
   return wait('It is at work.'); // 27
 }
 
@@ -162,103 +182,194 @@ const USED: ReadonlySet<RunTryOutcome | null> = new Set<RunTryOutcome>(['gave_ba
 /** After these another agent starts by itself. After any other a person says "try again". */
 const GOES_ON: ReadonlySet<RunTryOutcome | null> = new Set<RunTryOutcome>(['gave_back', 'lost', 'not_started', 'no_login', 'replaced']);
 
+const triesAllowed = (p: Part, limits: RunLimits): number => limits.tries + p.task.extraTries;
 const triesUsed = (p: Part): number => p.tries.filter((t) => USED.has(t.outcome)).length;
-const triesLeft = (p: Part, limits: RunLimits): boolean => triesUsed(p) < limits.tries + p.task.extraTries;
+const triesDone = (p: Part): number => p.tries.filter((t) => t.outcome === 'done').length;
 /** Since its last try. It is good for one more, whatever the limit says. */
 const saidAgain = ({ task, last }: Part): boolean => task.again !== null && last !== null && last.endedAt !== null && ms(task.again.at) > ms(last.endedAt);
-const mayTry = (p: Part, limits: RunLimits): boolean => p.last === null || saidAgain(p) || (GOES_ON.has(p.last.outcome) && triesLeft(p, limits));
+const mayTry = (p: Part, limits: RunLimits): boolean =>
+  p.last === null || saidAgain(p) || (GOES_ON.has(p.last.outcome) && triesUsed(p) < triesAllowed(p, limits));
+/** How many agents in a row were not started on it, since somebody pressed Start, Resume or Try again. */
+function failedStarts({ task, tries }: Part, pressed: string): number {
+  const from = ms(latest(pressed, task.again?.at ?? null));
+  let n = 0;
+  for (let t = tries.at(-1); t?.outcome === 'not_started' && ms(t.endedAt!) > from; t = tries.at(-1 - n)) n += 1;
+  return n;
+}
+
+type Pull = RunPullFacts;
+const isOpen = (x: Pull): boolean => x.state === 'open' || x.state === 'draft';
+const newest = (pulls: readonly Pull[]): Pull | null => [...pulls].sort((a, b) => b.number - a.number)[0] ?? null;
+const finished = (t: RunTryFacts): boolean => t.outcome === 'done' || t.outcome === 'handed_over';
+/** Its last try in which an agent finished the work. */
+const finishedTry = (p: Part): RunTryFacts | null => [...p.tries].reverse().find(finished) ?? null;
+/** What was merged with its work in it. When a task was sent back, a merge from before that try has nothing of it. */
+function mergedPulls(p: Part): Pull[] {
+  const work = finishedTry(p);
+  return p.task.pulls.filter((x) => x.state === 'merged' && (x.stateAt === null || work === null || ms(x.stateAt) > ms(work.startedAt)));
+}
+/** The pull request that its work is in: the newest open one, or else the newest that was merged. */
+const pullOf = (p: Part): Pull | null => newest(p.task.pulls.filter(isOpen)) ?? newest(mergedPulls(p));
+const sameCommit = (a: string | null, b: string | null): boolean => a?.toLowerCase() === b?.toLowerCase();
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const isOpenPull = (p: RunTaskFacts['pulls'][number]): boolean => p.state === 'open' || p.state === 'draft';
-const two = (reasons: (string | null)[]): string | null => reasons.filter((r) => r !== null).slice(0, 2).join(' ') || null;
 
-/** How the tasks stand to each other. `parts` come in the order in which they start, and so what waits comes after what it waits for. */
-function standing(parts: readonly Part[]) {
+/** Worked out once for each task. */
+function once<T>(work: (p: Part) => T): (p: Part) => T {
+  const known = new Map<Part, T>();
+  return (p) => {
+    if (!known.has(p)) known.set(p, work(p));
+    return known.get(p)!;
+  };
+}
+
+/** How the tasks stand to each other. */
+function standing(parts: readonly Part[], now: Date) {
   const live = parts.filter((p) => !p.task.dropped);
   /** A key can have a row that was dropped and one that the plan has now. */
   const byKey = new Map([...parts.filter((p) => p.task.dropped), ...live].map((p) => [p.task.plan.key, p]));
-  const judgesOf = (p: Part): Part[] => live.filter((q) => q.task.plan.of === p.task.plan.key);
+  const buildOf = (p: Part): Part | undefined => (p.task.plan.of === null ? undefined : byKey.get(p.task.plan.of));
+  const judgesOf = once((p) => live.filter((q) => q.task.plan.of === p.task.plan.key));
 
-  const notDone = ({ task, name }: Part): string | null => {
+  /** A test or a review that an agent did, and its build has another commit since. What a person judged, or did by hand, has none. */
+  const outdated = (p: Part): boolean => {
+    const { task, last } = p;
+    const build = buildOf(p);
+    const head = build ? pullOf(build)?.head ?? null : null;
+    if (task.status !== 'done' || last === null || last.id === null || head === null) return false;
+    return (last.outcome === null || finished(last)) && !sameCommit(last.commit, head); // null: its session has still to close
+  };
+  const notDone = (p: Part): string | null => {
+    const { task, name } = p;
     if (task.dropped) return `${name} is no longer in the plan.`;
     if (task.status === 'cancelled') return `${name} was cancelled. Take it out of the plan to go on without it.`;
-    return task.status === 'done' ? null : `${name} is not done yet.`;
+    if (task.status !== 'done') return `${name} is not done yet.`;
+    return outdated(p) ? `${name} is about an earlier commit.` : null;
   };
-  const notMerged = ({ task, name }: Part): string | null =>
-    (task.plan.files.length === 0 || (task.pulls.some((x) => x.state === 'merged') && !task.pulls.some(isOpenPull)) ? null : `${name} is not merged yet.`);
-  /** LANDED: done, with its tests and reviews, and what it changed is merged. This is what is missing, or null. */
-  const notLanded = (p: Part): string | null => notDone(p) ?? two(judgesOf(p).map(notDone)) ?? notMerged(p);
+  /** LANDED: done, with its tests and reviews, and what it changed is merged. This is what is missing. */
+  const notLanded = (p: Part): string[] => {
+    const own = notDone(p);
+    if (own) return [own];
+    const judges = judgesOf(p).map(notDone).filter((r) => r !== null);
+    if (judges.length > 0) return judges;
+    return p.task.plan.files.length === 0 || (mergedPulls(p).length > 0 && !p.task.pulls.some(isOpen)) ? [] : [`${p.name} is not merged yet.`];
+  };
+  const landed = once((p) => notLanded(p).length === 0);
 
-  /** The keys of all that comes before it, the nearest first. */
-  const before = (p: Part): string[] => {
-    const keys = new Set([p.task.plan.key]);
+  /**
+   * The keys of all that comes before it, the nearest first. What it needs has to land, and so the tests and reviews of that
+   * come before it too, with what they wait for. The build that a test or a review judges only has to be done.
+   */
+  const before = once((p): ReadonlySet<string> => {
+    const { key: own, of } = p.task.plan;
+    const keys = new Set([own]);
     for (const key of keys) { // it also visits what is added on the way
-      const plan = byKey.get(key)?.task.plan;
-      if (plan?.of) keys.add(plan.of);
-      for (const need of plan?.needs ?? []) keys.add(need);
+      const q = byKey.get(key);
+      if (q === undefined) continue;
+      if (q.task.plan.of !== null) keys.add(q.task.plan.of);
+      for (const need of q.task.plan.needs) keys.add(need);
+      if (key !== own && key !== of) for (const judge of judgesOf(q)) keys.add(judge.task.plan.key);
     }
-    return [...keys].slice(1);
+    keys.delete(own);
+    return keys;
+  });
+  /** Why the build of a test or a review is not ready to be judged: that begins at its last commit. */
+  const notFinal = (build: Part): string[] => {
+    const own = notDone(build);
+    if (own) return [own];
+    if (build.open) return [`The agent on ${build.name} has not ended yet.`];
+    if (build.task.others > 0) return [`Somebody is at work on ${build.name}.`];
+    if (build.task.plan.files.length === 0) return [];
+    const pull = pullOf(build);
+    if (pull === null) return [`${build.name} has no pull request yet.`];
+    const worked = finishedTry(build)?.endedAt ?? build.task.statusAt;
+    const unread = pull.readAt !== null && ms(pull.readAt) < ms(worked) && minutesSince(worked, now) < RUN_TIMES.newHead;
+    return unread ? [`tm8 has not read the newest commit of ${build.name} yet.`] : [];
   };
-  /** What it waits for, or null. A test or a review begins at the commit of its build, so that one only has to be final. */
-  const inTheWay = (p: Part): string | null => two(before(p).map((key) => {
+  /** What it still waits for, or null. */
+  const inTheWay = (p: Part): string | null => two([...before(p)].flatMap((key) => {
     const q = byKey.get(key);
-    if (q === undefined) return `${quote(key)} is not in the plan.`;
-    if (key !== p.task.plan.of) return notLanded(q);
-    return notDone(q) ?? (q.open ? `The agent on ${q.name} has not ended yet.` : null);
+    if (q === undefined) return [`${quote(key)} is not in the plan.`];
+    if (key === p.task.plan.of) return notFinal(q);
+    const build = buildOf(q);
+    return build && notDone(build) ? [] : notLanded(q); // before its build is done, a test has nothing to say
   }));
 
+  const atWork = (p: Part): boolean => p.open !== null || p.task.others > 0;
   const begun = (p: Part): boolean => p.last !== null || !['open', 'pulled'].includes(p.task.status);
-  /** The task that changes the same files and goes before it. */
-  const filesTakenBy = (p: Part): Part | undefined => parts.find((q, at) => {
-    if (q === p || !filesMeet(p.task.plan.files, q.task.plan.files)) return false;
-    if (q.open) return true;
-    if (q.task.dropped || q.task.status === 'cancelled') return false;
-    if (q.task.others > 0) return true;
-    if (!begun(q) || notLanded(q) === null) return false;
-    // One that itself waits for this one lets it go first. And of two that have begun, one that is done, or the first in
-    // line: otherwise each would wait for the other for good.
-    return !before(q).includes(p.task.plan.key) && (!begun(p) || q.task.status === 'done' || at < parts.indexOf(p));
+  /** Those who have its files: they change the same ones, have begun and have not landed. Of dropped and cancelled ones only who still works. */
+  const holders = once((p) => parts.filter((q) => q !== p && filesMeet(p.task.plan.files, q.task.plan.files)
+    && (q.open !== null || (!landed(q) && (q.task.others > 0 || (!q.task.dropped && q.task.status !== 'cancelled' && begun(q)))))));
+  /** All that has to happen elsewhere before it has landed: what comes before it and before its tests and reviews, and whoever has its files. */
+  const waitsFor = once((p): ReadonlySet<Part> => {
+    const found = new Set<Part>();
+    const open = [p];
+    for (const q of open) { // it also visits what is added on the way
+      const keys = [q, ...judgesOf(q)].flatMap((x) => [...before(x)]);
+      const next = [...keys.map((key) => byKey.get(key)), ...(q.task.status === 'done' ? [] : holders(q))];
+      for (const x of next) {
+        if (x === undefined || found.has(x) || landed(x)) continue;
+        found.add(x);
+        open.push(x);
+      }
+    }
+    return found;
   });
+  /**
+   * The task that has its files and goes before it. `earlier`: those before it in line that wait for nothing but files. When
+   * tasks wait for each other in a ring, the first of those opens it, or they would stand still for good.
+   */
+  const filesTakenBy = (p: Part, earlier: readonly Part[]): Part | undefined => holders(p).find((q) =>
+    atWork(q) || !waitsFor(q).has(p) || earlier.some((x) => waitsFor(q).has(x) && waitsFor(x).has(p)));
 
-  return { live, byKey, judgesOf, notLanded, before, inTheWay, filesTakenBy };
+  return { live, byKey, buildOf, judgesOf, outdated, notDone, notLanded, landed, before, inTheWay, filesTakenBy };
 }
 
 /* ------------------------------------------------------------- questions */
 
 const ACTION: Readonly<Record<RunAskAbout, RunAsk['action']>> = {
   tries: 'decide', time: 'decide', by_hand: 'decide', plan: 'decide', stuck: 'decide', look: 'review', merge: 'approve', accept: 'approve',
-  blocked: 'unblock', yours: 'unblock', quiet: 'unblock', no_pull: 'unblock', draft: 'unblock',
-  room: 'unblock', login: 'unblock', starts: 'unblock', person: 'unblock',
+  blocked: 'unblock', yours: 'unblock', quiet: 'unblock', no_pull: 'unblock', draft: 'unblock', starts: 'unblock',
+  room: 'unblock', login: 'unblock', person: 'unblock',
 };
 /** Loud is what the whole run waits for, and a merge, as in 474. */
-const LOUD: ReadonlySet<RunAskAbout> = new Set<RunAskAbout>(['merge', 'room', 'login', 'starts', 'person', 'plan', 'stuck']);
-const askFor = (about: RunAskAbout, since: string, says: string, on: Partial<Pick<RunAsk, 'runTaskId' | 'pullId' | 'memberId'>> = {}): RunAsk =>
-  ({ about, runTaskId: null, pullId: null, says, level: LOUD.has(about) ? 'high' : 'normal', action: ACTION[about], since, memberId: null, ...on });
+const LOUD: ReadonlySet<RunAskAbout> = new Set<RunAskAbout>(['merge', 'room', 'login', 'person', 'plan', 'stuck']);
+const askFor = (about: RunAskAbout, since: string, says: string, on: Partial<Pick<RunAsk, 'runTaskId' | 'pullId' | 'commit' | 'memberId'>> = {}): RunAsk =>
+  ({ about, runTaskId: null, pullId: null, commit: null, says, level: LOUD.has(about) ? 'high' : 'normal', action: ACTION[about], since, memberId: null, ...on });
 
 /** What a person has to do about one task, or null. One question for each: what the task itself says comes first. */
-function askOn(p: Part, build: Part | undefined, limits: RunLimits, now: Date): RunAsk | null {
+function askOn(p: Part, build: Part | undefined, run: RunFacts['run'], now: Date): RunAsk | null {
   const { task, name, last, open } = p;
   const ask = (about: RunAskAbout, since: string, says: string): RunAsk => askFor(about, since, says, { runTaskId: task.id });
   if (task.status === 'cancelled') return null;
-  if (task.status === 'blocked') {
-    const why = task.said ? `. It said: ${quote(task.said, 200)}` : ', and nobody wrote why.';
-    return ask('blocked', task.statusAt, `${name} cannot go on${why}${build ? ` Send ${build.name} back, or try this again.` : ''}`);
-  }
   if (open) {
+    // On a blocked task it is ended first: only then can a person say "try again".
     const s = open.facts.session;
     if (open.step.do !== 'wait' || task.status === 'done' || s?.process !== 'alive' || s.askedAt !== null || s.quietSince === null) return null;
     if (minutesSince(s.quietSince, now) < RUN_TIMES.quiet) return null;
     return ask('quiet', s.quietSince, `The agent on ${name} has been silent for ${RUN_TIMES.quiet} minutes. It may wait at a question in its terminal.`);
   }
+  if (task.status === 'blocked') {
+    const why = task.said ? `. It said: ${quote(task.said, 200)}` : ', and nobody wrote why.';
+    return ask('blocked', task.statusAt, `${name} cannot go on${why}${build ? ` Send ${build.name} back, or try this again.` : ''}`);
+  }
   if (task.status === 'in_review') return ask('look', task.statusAt, `${name} is ready for you to look at.`);
   if (task.status === 'done') {
-    if (task.plan.files.length === 0 || task.pulls.some((x) => x.state !== 'closed')) return null;
+    if (task.plan.files.length === 0 || task.others > 0 || pullOf(p) !== null) return null;
+    if (task.pulls.some((x) => x.state === 'merged')) {
+      return ask('no_pull', task.statusAt, `${name} was done again and has no pull request since, so its new code is only in its own branch. Raise one and link it, or try it again.`);
+    }
     return ask('no_pull', task.statusAt, task.pulls.length === 0
       ? `${name} is done and has no pull request, so its code is only in its own branch. Raise one and link it, or try it again.`
       : `${name} is done and its pull request was closed without a merge, so its code is only in its own branch. Open it again, or try this again.`);
   }
-  // From here on it is about the last agent. A person's own part has none.
-  if (task.ownerKind === 'member' || last === null || last.endedAt === null || mayTry(p, limits)) return null;
+  // From here on it is about the last agent. A person's own part has none, and one that a person took on is theirs now.
+  if (task.ownerKind === 'member' || task.takenAt !== null || last === null || last.endedAt === null) return null;
+  const failed = failedStarts(p, run.stateAt);
+  if (failed > RUN_TIMES.startAgain.length) {
+    return ask('starts', last.endedAt, `No agent gets started on ${name}, ${failed} times in a row. The last one: ${reason(last.said)} When that is repaired, try it again.`);
+  }
+  if (mayTry(p, run.limits)) return null;
   switch (last.outcome) {
     case 'timed_out': return ask('time', last.endedAt, `${name} took more than ${count(last.hours, 'hour', 'hours')}, so its agent was stopped. What it did is kept.`);
     case 'ended_by_hand': return ask('by_hand', last.endedAt, `Somebody stopped the agent on ${name}. Try it again, or finish it yourself.`);
@@ -267,14 +378,16 @@ function askOn(p: Part, build: Part | undefined, limits: RunLimits, now: Date): 
   }
 }
 
-/** To merge a build that is done, tested and reviewed. `judges`: its tests and reviews. */
-function askToMerge({ task, name }: Part, judges: readonly Part[]): RunAsk[] {
-  if (task.plan.files.length === 0 || [task, ...judges.map((j) => j.task)].some((t) => t.status !== 'done')) return [];
+/** To merge a build that is done, and whose tests and reviews have judged the commit it is at. */
+function askToMerge(p: Part, judges: readonly Part[]): RunAsk | null {
+  const { task, name } = p;
+  const pull = pullOf(p);
+  if (pull === null || !isOpen(pull)) return null;
   const since = latest(task.statusAt, ...judges.map((j) => j.task.statusAt));
-  const asks = task.pulls.filter((x) => x.state === 'open').sort((a, b) => a.number - b.number).map((x) =>
-    askFor('merge', since, `Merge #${x.number}? ${name} is built, tested and reviewed. Only a person can.`, { runTaskId: task.id, pullId: x.id }));
-  if (!task.pulls.some((x) => x.state === 'draft')) return asks;
-  return [...asks, askFor('draft', since, `${name} is built, tested and reviewed. Mark its pull request ready, so that it can be merged.`, { runTaskId: task.id })];
+  const report = `${name} is built, tested and reviewed, as its agents report.`;
+  if (pull.state === 'draft') return askFor('draft', since, `${report} Mark its pull request ready, so that it can be merged.`, { runTaskId: task.id });
+  const at = pull.head === null ? '? tm8 has not read which commit it is at.' : ` at commit ${pull.head.toLowerCase().slice(0, 7)}?`;
+  return askFor('merge', since, `Merge #${pull.number}${at} ${report} Only a person can.`, { runTaskId: task.id, pullId: pull.id, commit: pull.head });
 }
 
 /* --------------------------------------------------------------- the run */
@@ -282,8 +395,8 @@ function askToMerge({ task, name }: Part, judges: readonly Part[]): RunAsk[] {
 const NEW_PLAN = 'The build plan was approved again in other words. Resume the run to go on with it.';
 const newPlanSince = ({ approvals, run }: RunFacts): string => approvals.find((a) => a.approval === 3)?.answeredAt ?? run.stateAt;
 
-/** Why no new agent starts, whatever the tasks say. The first that fits. `ended` and `failed`: since the last press on Start or Resume. */
-function holdOf(facts: RunFacts, ended: readonly RunTryFacts[], failed: number): RunDecision['hold'] {
+/** Why no new agent starts, whatever the tasks say. The first that fits. `ended`: the tries since the last press on Start or Resume. */
+function holdOf(facts: RunFacts, ended: readonly RunTryFacts[]): RunDecision['hold'] {
   const { run, approvals } = facts;
   if (run.state !== 'running') return { by: run.state, since: run.stateAt, says: `The run is ${run.state}.` };
   if (run.person === null) {
@@ -297,27 +410,27 @@ function holdOf(facts: RunFacts, ended: readonly RunTryFacts[], failed: number):
   }
   if (facts.newPlan) return { by: 'plan', since: newPlanSince(facts), says: NEW_PLAN };
   const login = ended.find((t) => t.outcome === 'no_login');
-  if (login) {
-    return { by: 'login', since: login.endedAt!, says: `An agent lost its login, so no new one starts: ${reason(login.said)} Sign in again, then press Resume.` };
-  }
-  const last = ended.at(-1);
-  if (last === undefined || failed < 3) return null;
-  return { by: 'starts', since: last.endedAt!, says: `Three agents in a row did not get started. The last one: ${reason(last.said)} Press Resume to try again.` };
+  if (login === undefined) return null;
+  return { by: 'login', since: login.endedAt!, says: `An agent lost its login, so no new one starts: ${reason(login.said)} Sign in again, then press Resume.` };
 }
 
 /** Where the work on a task lies: with its last agent, and in its open pull request. What was merged is on main: null. */
-function workOf({ task, tries, last }: Part): RunStart['from'] {
-  const [pull] = task.pulls.filter(isOpenPull).sort((a, b) => b.number - a.number);
-  if (!pull && last?.outcome === 'done' && task.pulls.some((x) => x.state === 'merged')) return null;
-  const sessionId = [...tries].reverse().find((t) => t.session !== null)?.session?.id ?? null;
+function workOf(p: Part): RunStart['from'] {
+  const pull = newest(p.task.pulls.filter(isOpen));
+  if (pull === null && p.last !== null && p.last === finishedTry(p) && mergedPulls(p).length > 0) return null;
+  const sessionId = [...p.tries].reverse().find((t) => t.session !== null)?.session?.id ?? null;
   const commit = pull?.head ?? null;
   return sessionId === null && commit === null ? null : { sessionId, commit };
 }
 
-function startOf(p: Part, build: Part | undefined): RunStart {
+/** `again`: it was done, and another commit followed. */
+function startOf(p: Part, build: Part | undefined, again: boolean): RunStart {
   const { task, last } = p;
-  const start = { runTaskId: task.id, n: (last?.n ?? 0) + 1, from: build ? workOf(build) : last ? workOf(p) : null };
+  const commit = build ? pullOf(build)?.head ?? null : null;
+  const from = commit !== null ? { sessionId: null, commit } : workOf(build ?? p);
+  const start = { runTaskId: task.id, n: (last?.n ?? 0) + 1, commit, from };
   if (last && saidAgain(p)) return { ...start, why: 'A person said: try again.', because: task.again?.note ?? last.said };
+  if (build && again) return { ...start, why: `${build.name} has a newer commit than the one that was judged.`, because: null };
   if (last) return { ...start, why: `It needs another try. ${reason(last.said)}`, because: last.said };
   if (build) return { ...start, why: `${build.name} is done, so its ${task.plan.step === 'test' ? 'test' : 'review'} can start.`, because: null };
   const chain = task.plan.chain - 1;
@@ -346,79 +459,92 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
       });
       return { task, name: quote(task.plan.title), tries, last: tries.at(-1) ?? null, open };
     });
-  const { live, byKey, judgesOf, notLanded, before, inTheWay, filesTakenBy } = standing(parts);
-  const buildOf = (p: Part): Part | undefined => (p.task.plan.of === null ? undefined : byKey.get(p.task.plan.of));
+  const { live, byKey, buildOf, judgesOf, outdated, notDone, notLanded, landed, before, inTheWay, filesTakenBy } = standing(parts, now);
 
   const ended = parts.flatMap((p) => p.tries).filter((t) => t.endedAt !== null && ms(t.endedAt) > ms(run.stateAt))
     .sort((a, b) => ms(a.endedAt!) - ms(b.endedAt!) || compare(a.runTaskId, b.runTaskId) || a.n - b.n);
-  let failed = 0; // how many in a row were not started, up to now
-  while (ended.at(-1 - failed)?.outcome === 'not_started') failed += 1;
-  const hold = decision.hold = holdOf(facts, ended, failed);
+  const hold = decision.hold = holdOf(facts, ended);
 
   type Wait = Omit<RunDecision['waiting'][number], 'runTaskId'>;
   const wait = ({ task }: Part, why: Wait): void => { decision.waiting.push({ runTaskId: task.id, ...why }); };
-  /** Why it is not its turn, whatever holds the run. */
-  const notItsTurn = (p: Part): Wait | null => {
-    const work = inTheWay(p) ?? (p.task.others > 0 ? 'Somebody is at work on it.' : null);
+  /** Why it is not its turn, whatever holds the run. `again`: it was done, and another commit followed. */
+  const notItsTurn = (p: Part, again: boolean): Wait | null => {
+    const { others, ownerKind, takenAt } = p.task;
+    const work = inTheWay(p) ?? (others > 0 ? 'Somebody is at work on it.' : null);
     if (work !== null) return { for: 'work', says: work };
-    if (p.task.ownerKind === 'team_member' && !mayTry(p, run.limits)) {
-      return { for: 'you', says: 'Its last agent is through with it. Press Try again, and a new one goes on.' };
+    if (ownerKind === 'team_member') {
+      if (takenAt !== null) return { for: 'work', says: 'A person has taken it on, so no agent starts on it.' };
+      if (!again && !mayTry(p, run.limits)) return { for: 'you', says: 'Its last agent is through with it. Press Try again, and a new one goes on.' };
     }
-    const other = filesTakenBy(p);
+    const other = filesTakenBy(p, inLine);
+    inLine.push(p);
     return other ? { for: 'files', says: `${other.name} changes the same files, so this comes after it.` } : null;
   };
+  /** Those, up to now, that wait for nothing but files. */
+  const inLine: Part[] = [];
 
   const asks: RunAsk[] = [];
-  const ready: Part[] = [];
+  const ready: { readonly p: Part; readonly again: boolean }[] = [];
+  let soon = false; // one of them starts after a pause
   for (const p of live) {
-    const ask = askOn(p, buildOf(p), run.limits, now);
-    if (ask) asks.push(ask);
-    asks.push(...askToMerge(p, judgesOf(p)));
-    if (p.open || p.task.status === 'done' || p.task.status === 'cancelled') continue;
-    const why: Wait | null = ask ? { for: 'you', says: ask.says } : notItsTurn(p);
-    if (why) wait(p, why);
-    else if (p.task.ownerKind === 'team_member') ready.push(p);
-    else if (hold) wait(p, { for: 'hold', says: hold.says });
-    else {
-      const since = latest(run.stateAt, ...before(p).map((key) => byKey.get(key)!.task.statusAt));
-      const says = `${p.name} is yours in the plan, and everything before it is done.`;
-      asks.push(askFor('yours', since, says, { runTaskId: p.task.id, memberId: p.task.plan.owner }));
-      wait(p, { for: 'you', says });
+    const { task } = p;
+    const build = buildOf(p);
+    const again = outdated(p) && p.open === null;
+    let ask = askOn(p, build, run, now);
+    if (again && build && triesDone(p) >= triesAllowed(p, run.limits) && !saidAgain(p)) {
+      ask = askFor('tries', p.last!.endedAt!, `${p.name} was done ${count(triesDone(p), 'time', 'times')}, and ${build.name} got another commit after each. `
+        + 'See who still pushes to it, then try this again.', { runTaskId: task.id });
     }
+    if (ask) asks.push(ask);
+    if (task.plan.files.length > 0 && task.others === 0 && p.open === null && notDone(p) === null && judgesOf(p).every((j) => notDone(j) === null)) {
+      const merge = askToMerge(p, judgesOf(p));
+      if (merge) asks.push(merge);
+    }
+    if (p.open || task.status === 'cancelled' || (task.status === 'done' && !again)) continue;
+
+    const why: Wait | null = ask ? { for: 'you', says: ask.says } : notItsTurn(p, again);
+    const failed = failedStarts(p, run.stateAt);
+    const pause = failed === 0 ? 0 : RUN_TIMES.startAgain[failed === 1 ? 0 : 1];
+    if (why) wait(p, why);
+    else if (task.ownerKind === 'member') {
+      if (hold) { wait(p, { for: 'hold', says: hold.says }); continue; }
+      const since = latest(run.stateAt, ...[...before(p)].map((key) => byKey.get(key)!.task.statusAt));
+      const says = `${p.name} is yours in the plan, and everything before it is done.`;
+      asks.push(askFor('yours', since, says, { runTaskId: task.id, memberId: task.plan.owner }));
+      wait(p, { for: 'you', says });
+    } else if (!hold && failed > 0 && minutesSince(p.last!.endedAt!, now) < pause) {
+      soon = true;
+      wait(p, { for: 'machine', says: `The last agent did not get started. The next one starts ${count(pause, 'minute', 'minutes')} after it.` });
+    } else ready.push({ p, again });
   }
 
   // The first of them starts. Those who still find a place then start in the next ticks, one in each, and wait for nothing.
-  const busy = parts.reduce((n, p) => n + (p.open ? 1 : 0) + p.task.others, 0);
+  // A session that somebody left open on a part that has landed takes no place.
+  const busy = parts.reduce((n, p) => n + (p.open ? 1 : 0) + (p.task.dropped || landed(p) ? 0 : p.task.others), 0);
   const room = at.room - facts.elsewhere;
   const places = Math.min(run.limits.agents, room) - busy;
-  const pause = failed === 0 ? 0 : RUN_TIMES.startAgain[failed === 1 ? 0 : 1];
-  let nobody: Wait | null = null; // why no agent starts at all
-  if (hold) nobody = { for: 'hold', says: hold.says };
-  else if (noRoom) nobody = { for: 'machine', says: noRoom.says };
-  else if (failed > 0 && minutesSince(ended.at(-1)!.endedAt!, now) < pause) {
-    nobody = { for: 'machine', says: `The last agent did not get started. The next one starts ${count(pause, 'minute', 'minutes')} after it.` };
-  }
+  const nobody: Wait | null = hold ? { for: 'hold', says: hold.says } : noRoom ? { for: 'machine', says: noRoom.says } : null;
   const taken = run.limits.agents <= room ? `Every place of this run is taken (${run.limits.agents}).` : `Every place on this server is taken (${at.room}).`;
-  ready.forEach((p, i) => {
+  ready.forEach(({ p, again }, i) => {
     if (nobody) wait(p, nobody);
     else if (i >= places) wait(p, { for: 'slot', says: taken });
-    else if (i === 0) decision.start = startOf(p, buildOf(p));
+    else if (i === 0) decision.start = startOf(p, buildOf(p), again);
   });
 
   // What the run as a whole waits for.
-  if (hold?.by === 'person' || hold?.by === 'plan' || hold?.by === 'login' || hold?.by === 'starts') asks.push(askFor(hold.by, hold.since, hold.says));
+  if (hold?.by === 'person' || hold?.by === 'plan' || hold?.by === 'login') asks.push(askFor(hold.by, hold.since, hold.says));
   if (hold?.by === 'paused' && facts.newPlan) asks.push(askFor('plan', newPlanSince(facts), NEW_PLAN));
   if (!hold && ready.length > 0 && noRoom?.lasting) asks.push(askFor('room', noRoom.since, `No new agent starts. ${reason(noRoom.says)}`));
-  if (ready.length === 0 && busy === 0 && live.length > 0) {
+  if (ready.length === 0 && !soon && busy === 0 && live.length > 0) {
     const since = latest(run.stateAt, ...live.map((p) => p.task.statusAt), ...ended.map((t) => t.endedAt));
-    const open = live.find((p) => notLanded(p) !== null);
+    const open = live.find((p) => !landed(p));
     if (open === undefined) {
       const only = hold === null || (hold.by === 'paused' && !facts.newPlan); // nothing else waits for a word
-      if (only) asks.push(askFor('accept', since, `Every part is built, tested and merged. ${linesOf(run.yours)}`));
-    } else if (!hold && asks.length === 0) {
+      if (only) asks.push(askFor('accept', since, `Every part is built, tested and merged, as the agents report. ${linesOf(run.yours)}${leftOpen(live)}`));
+    } else if (!hold && asks.length === 0 && !live.some((p) => p.task.takenAt !== null)) {
       const [first] = decision.waiting;
       const who = live.find((p) => p.task.id === first?.runTaskId);
-      asks.push(askFor('stuck', since, `Nothing can go on: ${first && who ? `${who.name} waits. ${first.says}` : notLanded(open)}`));
+      asks.push(askFor('stuck', since, `Nothing can go on: ${first && who ? `${who.name} waits. ${first.says}` : two(notLanded(open))}`));
     }
   }
   if (run.state !== 'stopped' && run.state !== 'finished') decision.asks = asks;
@@ -429,7 +555,15 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
 function linesOf(yours: RunFacts['run']['yours']): string {
   if (yours.length === 0) return 'Accept it, or say what is missing.';
   const more = yours.length > 3 ? ` and ${yours.length - 3} more` : '';
-  return `These lines are yours to check: ${yours.slice(0, 3).map((y) => quote(y.says)).join(', ')}${more}.`;
+  return `These lines are yours to check: ${yours.slice(0, 3).map((y) => quote(y.says, 70)).join(', ')}${more}.`;
+}
+
+/** Sessions that somebody opened by hand and left open. */
+function leftOpen(parts: readonly Part[]): string {
+  const [first, ...more] = parts.filter((p) => p.task.others > 0);
+  if (first === undefined) return '';
+  const name = quote(first.task.plan.title, 60);
+  return more.length === 0 ? ` A session that somebody opened on ${name} is still open.` : ` Sessions that somebody opened on ${name} and ${count(more.length, 'more task', 'more tasks')} are still open.`;
 }
 
 function note(to: RunDecision, on: RunOnTry, step: RunTryStep): void {

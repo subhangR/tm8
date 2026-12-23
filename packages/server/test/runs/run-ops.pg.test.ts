@@ -2,10 +2,12 @@
  * A run over authenticated HTTP, through the whole facade: from an approved build plan to its story, its tasks and its log.
  * Every refusal is in words that a person can act on.
  */
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RunCheckViewSchema, RunFactsSchema, RunListSchema, RunLogSchema, type CraftPageVersion, type RunCheckView } from '@tm8/contract';
+import { DEFAULT_MODEL } from '@tm8/execution';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { DbSpaceCredentialStore } from '../../src/credentials/space-credential-store.js';
@@ -66,11 +68,11 @@ async function product(title: string, { approvals = 2, change = () => {} }: { ap
 }
 const checkOf = async (craft: string, query = `projectId=${world.project.id}&mode=act`, as: As = 'person'): Promise<RunCheckView> =>
   RunCheckViewSchema.parse(ok(await http.call('GET', `/v2/crafts/${craft}/run-check?${query}`, undefined, as)));
-/** What a person sends who has read the check, confirms their line and presses Start. */
+/** What a person sends who has read the check, confirms all that is theirs and presses Start. */
 const press = async (craft: string, over: Record<string, unknown> = {}, as: As = 'person') => {
   const { pages, checks } = await checkOf(craft);
   return http.call('POST', `/v2/crafts/${craft}/runs`, {
-    mode: 'act', limits: { agents: 2, tries: 3, hours: 3 }, projectId: world.project.id, confirmed: checks.yours.map((line) => line.key), pages, ...over }, as);
+    mode: 'act', limits: { agents: 2, tries: 3, hours: 3 }, projectId: world.project.id, confirmed: [...checks.yours.map((line) => line.key), 'unused'], pages, ...over }, as);
 };
 const olive = { identityId: 'craft-owner', authKind: 'browser' };
 
@@ -91,7 +93,21 @@ describe('the check before a run', () => {
       ['t-store-review', world.team.reviewer, [], 't-store'], ['t-store-test', world.team.tester, [], 't-store'],
     ]);
     expect(check.groups).toEqual([{ n: 1, starts: ['t-store'], waits: [] }, { n: 2, starts: ['t-store-review', 't-store-test'], waits: [] }, { n: 3, starts: ['t-live'], waits: [] }]);
-    expect(check).toMatchObject({ room: 4, server: 'act', pages: await world.space.covered(craft, 3), approves: true });
+    expect(check).toMatchObject({ never: [], room: 4, server: 'act', pages: await world.space.covered(craft, 3), approves: true });
+    /* Who starts, and on which model where the plan names none. */
+    expect(check.owners).toEqual([
+      { id: world.team.builder, name: 'Builder', model: 'claude-opus-5-6' }, { id: world.team.reviewer, name: 'Reviewer', model: 'claude-opus-5-6' }, { id: world.team.tester, name: 'Tester', model: 'claude-opus-5-6' },
+      { id: world.space.ownerId, name: 'Olive', model: null },
+    ]);
+  });
+
+  it('names a teammate’s usual model as a launch would, and the tasks that can never start', async () => {
+    await world.db.query('update public.team_members set model = null where entity_id = $1', [world.team.tester]);
+    const { craft } = await product('Round and round', { change: (graph) => { graph.edges.push({ src: 't-store', dst: 't-live', type: 'depends_on' }); } });
+    const check = await checkOf(craft);
+    await world.db.query(`update public.team_members set model = 'claude-opus-5-6' where entity_id = $1`, [world.team.tester]);
+    expect(check.owners.find((one) => one.id === world.team.tester)!.model).toBe(DEFAULT_MODEL);
+    expect([check.groups, check.never, check.checks.refused!.check]).toEqual([[], ['t-live', 't-store', 't-store-review', 't-store-test'], 'owners']);
   });
 
   it('is there for the agent that writes the plan, before anybody chose a project', async () => {
@@ -106,7 +122,7 @@ describe('the check before a run', () => {
   it('nothing is written yet, and a craft that is no product or is not there', async () => {
     const empty = await world.space.product('Nothing written');
     const check = await checkOf(empty);
-    expect([check.checks.checks.map((one) => one.state), check.tasks, check.groups, check.pages]).toEqual([['fail', 'not-yet', 'not-yet', 'not-yet', 'pass'], [], [], null]);
+    expect([check.checks.checks.map((one) => one.state), check.tasks, check.owners, check.groups, check.pages]).toEqual([['fail', 'not-yet', 'not-yet', 'not-yet', 'pass'], [], [], [], null]);
     expect((await checkOf(await world.space.blank('Notes'))).checks.refused).toEqual({ check: 'approvals', says: 'Only a product is built by a run.' });
     refused(await http.call('GET', '/v2/crafts/01a00000-0000-7000-8000-000000000001/run-check'), 404, 'not_found');
   });
@@ -138,6 +154,14 @@ describe('a start', () => {
     const log = RunLogSchema.parse(ok(await http.call('GET', `/v2/runs/${run.run.id}/log?limit=5`)));
     expect(log).toMatchObject([{ what: 'started', by: { id: world.space.ownerId, name: 'Olive' }, acted: true, runTaskId: null }]);
     expect(RunLogSchema.parse(ok(await http.call('GET', `/v2/runs/${run.run.id}/log?before=${log[0]!.id}`)))).toEqual([]);
+  });
+
+  it('that arrives twice, because its answer was lost, makes one run and is answered with it', async () => {
+    const { craft } = await product('Pressed twice');
+    const clientMutationId = randomUUID();
+    const run = ok(await press(craft, { clientMutationId }));
+    expect(ok(await press(craft, { clientMutationId }))).toEqual(run);
+    expect(ok(await http.call('GET', `/v2/crafts/${craft}/runs`))).toHaveLength(1);
   });
 
   it('is a person’s: no agent, and no tool that a person runs', async () => {
@@ -174,6 +198,31 @@ describe('a start', () => {
       expect(RunFactsSchema.parse(ok(await press(craft))).tasks.find((task) => task.plan.key === 't-store')!.plan.hint).toBe('Only the orders');
     }
   });
+
+  it('makes nothing when the plan moves in the middle of a press, between its reading and the door', async () => {
+    const changed = plan();
+    spec(changed, 't-store').title = 'Something nobody read';
+    const answer = http.db.rpc.bind(http.db);
+    /* This press gives approval 3, or it stands and somebody gives it for other words at that moment. */
+    for (const approvals of [2, 3]) {
+      const { craft, plan: page } = await product(`Moves meanwhile, ${approvals}`, { approvals });
+      const moved = vi.spyOn(http.db, 'rpc').mockImplementation(async (claims, fn, args) => {
+        if (fn === 'start_run') {
+          await world.space.redraw(page, changed);
+          if (approvals === 3) await world.space.approve(craft, 3, { by: world.space.other });
+        }
+        return answer(claims, fn, args);
+      });
+      const before = await world.db.query('select entity_id from public.tasks');
+      try {
+        expect(refused(await press(craft), 409, 'conflict').details).toMatchObject({ reason: 'page_changed' });
+      } finally {
+        moved.mockRestore();
+      }
+      expect(ok(await http.call('GET', `/v2/crafts/${craft}/runs`))).toEqual([]);
+      expect(await world.db.query('select entity_id from public.tasks')).toEqual(before);
+    }
+  });
 });
 
 describe('a start is refused in words', () => {
@@ -198,8 +247,18 @@ describe('a start is refused in words', () => {
     expect(await says(fine.craft, { projectId: other.id })).toEqual(['“Notes” has no repository. Choose the project whose code it changes.', 'check', 'limits']);
     expect(ok(await http.call('GET', `/v2/crafts/${fine.craft}/runs`))).toEqual([]);
 
-    ok(await press(fine.craft));
-    expect(await says(fine.craft)).toEqual(['Run 1 is still going. Resume it or stop it first.', 'check', 'limits']);
+    /* All that is left to confirm is said at once. */
+    const more = await product('More words', { change: (graph) => { spec(graph, 't-store').budget = 'Small'; } });
+    const words = 'Confirm first that you know what no agent gets to read in the build plan: “Order store” also says: budget “Small”.';
+    expect(await says(more.craft, { confirmed: ['t-store#1'] })).toEqual([words, 'check', 'approvals']);
+    expect(await says(more.craft, { confirmed: [] })).toEqual([`${words} Confirm first that you check this yourself: “${PHONE}”.`, 'check', 'approvals']);
+    ok(await press(more.craft));
+
+    /* The check tells of an open run beforehand. On a press the database looks, and names the run. */
+    const { id } = ok(await press(fine.craft)).run;
+    expect((await checkOf(fine.craft)).checks.refused).toEqual({ check: 'limits', says: 'Run 1 is still going. Resume it or stop it first.' });
+    expect(refused(await press(fine.craft), 409, 'conflict')).toMatchObject({
+      message: 'run 1 of this craft is still going: resume it or stop it first', details: { reason: 'already_running', runId: id } });
   });
 
   it('when it would run on an API key', async () => {

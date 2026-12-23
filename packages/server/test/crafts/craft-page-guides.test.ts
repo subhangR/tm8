@@ -65,7 +65,7 @@ describe('how an agent writes the build plan and the test plan', () => {
     const nodes = [build, judge('t-api-test', 'test'), judge('t-api-review', 'pr'), { id: 'tm-api', ref: '01a00000-0000-7000-8000-0000000000a1' }, { id: 'tm-qa', ref: '01a00000-0000-7000-8000-0000000000b1' }];
     const edges = [[build.id, 'tm-api'], ['t-api-test', 'tm-qa'], ['t-api-review', 'tm-qa']].map(([src, dst]) => ({ src, dst, type: 'assigned_to' }));
     const read = readRunPlan({ graphType: 'entity', nodes, edges });
-    expect(read.problems).toEqual([]);
+    expect([read.problems, read.unused]).toEqual([[], []]);
     expect(read.tasks[0]).toMatchObject({ key: 't-api', title: 'Orders API', hint: 'Every call with its errors', step: 'build', files: ['src/api/'], done: [{ says: 'Orders come back', run: 'pnpm test orders' }] });
   });
 

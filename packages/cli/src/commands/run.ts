@@ -4,9 +4,10 @@
  *
  * START ALSO ANSWERS APPROVAL 3 while that does not stand, and an answer is about pages at a version, as in `tm8 craft
  * approve`. So the person names what they read, and until then nothing is sent. The same for each line that only a person can
- * check: they confirm it by its key.
+ * check: they confirm it by its key. The check and the start print each task as it is approved, because the picture of a plan
+ * shows neither its commands nor its files.
  */
-import { RUN_LIMITS, craftPageRoleName, type RunCheckView, type RunFacts, type RunList, type RunLog } from '@tm8/contract';
+import { CRAFT_STEPS, RUN_LIMITS, craftPageRoleName, type RunCheckView, type RunFacts, type RunList, type RunLog, type RunPlanTask } from '@tm8/contract';
 
 import type { Tm8Client } from '../client.js';
 import { clientFor, observedInvoke } from '../discovery/observe.js';
@@ -35,17 +36,33 @@ function askCheck(cmd: CommandContext, client: Tm8Client, craftId: string): Prom
 }
 const pagesOption = (pages: NonNullable<RunCheckView['pages']>): string => `--pages ${pages.map((page) => `${page.entityId}@${page.version}`).join(',')}`;
 
+/** Each task word for word: who does it on what, which files it may change, and what proves it. */
+const asApproved = (tasks: readonly RunPlanTask[], owners: RunCheckView['owners']): string[] => tasks.flatMap(({ key, title, step, owner, model, effort, of, files, done }) => {
+  const who = owners.find((one) => one.id === owner);
+  const agent = who?.model ? `, on ${model ?? who.model}${effort ? `, effort ${effort}` : ''}` : '';
+  return [
+    `  ${key}  ${title}`,
+    `    ${CRAFT_STEPS.find((one) => one.id === step)!.name}, by ${who?.name ?? owner}${agent}`,
+    `    ${of ? `Judges ${of}. ` : ''}${files.length > 0 ? `May change ${files.join(', ')}` : 'Changes no files'}`,
+    ...done.map(({ says, run }) => `    Done means: ${run === null ? `${says} (a person checks it)` : says === run ? `\`${run}\`` : `${says}: \`${run}\``}`),
+  ];
+});
+
 async function check(cmd: CommandContext): Promise<ExitCode> {
   assertKnownOptions(cmd, [...LIMITS, 'project', 'act']);
   const view = await askCheck(cmd, clientFor(cmd.ctx), requireArg(cmd, 0, '<craft-id>'));
-  const title = new Map(view.tasks.map((task) => [task.key, task.title]));
-  const names = (keys: readonly string[]): string => keys.map((key) => title.get(key) ?? key).join(', ');
+  const { checks: { checks, refused, yours, unused }, tasks, owners, groups, never, pages, approves } = view;
+  const names = (keys: readonly string[]): string => keys.map((key) => tasks.find((task) => task.key === key)?.title ?? key).join(', ');
   const word = { pass: 'passed', fail: 'failed', you: 'yours', 'not-yet': 'not yet' };
   cmd.out.data(view, () => [
-    ...view.checks.checks.flatMap(({ state, says, detail, keys }) => [`${word[state].padEnd(9)}${says}`, `${' '.repeat(9)}${detail}${keys.length > 0 ? ` [${keys.join(', ')}]` : ''}`]),
-    ...(view.checks.yours.length > 0 ? ['Only you can check these. Confirm them with Start:', ...view.checks.yours.map((line) => `  --confirm ${line.key}  ${line.says}`)] : []),
-    ...(view.groups.length > 0 ? ['What could start together:', ...view.groups.map(({ n, starts, waits }) => `  ${n}  ${names(starts)}${waits.length > 0 ? `. Waits for a place: ${names(waits)}` : ''}`)] : []),
-    ...(view.pages && view.approves ? [`Start approves ${view.pages.map((page) => craftPageRoleName(page.role)).join(' and ')}, so it names what you read: ${pagesOption(view.pages)}`] : []),
+    ...checks.flatMap(({ state, says, detail, keys }) => [`${word[state].padEnd(9)}${says}`, `${' '.repeat(9)}${detail}${keys.length > 0 ? ` [${keys.join(', ')}]` : ''}`]),
+    /* Whoever repairs a plan knows it. It is read when it could start. */
+    ...(refused ? [] : ['What starts, word for word:', ...asApproved(tasks, owners)]),
+    ...(groups.length + never.length > 0 ? ['What could start together:', ...groups.map(({ n, starts, waits }) => `  ${n}  ${names(starts)}${waits.length > 0 ? `. Waits for a place: ${names(waits)}` : ''}`)] : []),
+    ...(never.length > 0 ? [`  never  ${names(never)}`] : []),
+    ...(yours.length > 0 ? ['Only you can check these. Confirm them with Start:', ...yours.map((line) => `  --confirm ${line.key}  ${line.says}`)] : []),
+    ...(unused.length > 0 ? ['No agent gets to read a part of the plan, see above. Take it out, or confirm with Start that you know it:', '  --confirm unused'] : []),
+    ...(pages && approves ? [`Start approves ${pages.map((page) => craftPageRoleName(page.role)).join(' and ')}, so it names what you read: ${pagesOption(pages)}`] : []),
   ].join('\n'));
   return EXIT_OK;
 }
@@ -59,7 +76,7 @@ async function start(cmd: CommandContext): Promise<ExitCode> {
   const seen = named === undefined ? null : namedPages(named);
 
   const client = clientFor(cmd.ctx);
-  const { pages: now, approves, checks } = await askCheck(cmd, client, craftId);
+  const { pages: now, approves, checks, owners } = await askCheck(cmd, client, craftId);
   if (!now) throw new CliError(checks.refused?.says ?? 'The build plan is not written yet.', EXIT_USAGE);
   /* What was approved needs no second reading. */
   const pages = (seen ?? (approves ? [] : now)).map(({ entityId, version }) => {
@@ -69,7 +86,7 @@ async function start(cmd: CommandContext): Promise<ExitCode> {
   });
   if (pages.length < now.length) {
     throw new CliError('name the build plan and the test plan, at the versions you read, with --pages', EXIT_USAGE, {
-      hint: `${approves ? 'Start approves them. ' : ''}They are now ${pagesOption(now)} (${now.map((page) => craftPageRoleName(page.role)).join(', ')})` });
+      hint: `${approves ? `Start approves them, and \`tm8 run check ${craftId}\` prints what starts. ` : ''}They are now ${pagesOption(now)} (${now.map((page) => craftPageRoleName(page.role)).join(', ')})` });
   }
   const base = cmd.options.value('base');
   const run = await observedInvoke<RunFacts>(client, 'crafts.runs.start', { params: { craftId }, body: {
@@ -77,7 +94,7 @@ async function start(cmd: CommandContext): Promise<ExitCode> {
     limits: Object.fromEntries(LIMITS.map((name) => [name, cmd.options.integer(name) ?? RUN_LIMITS[name].start])),
     projectId, ...(base ? { baseRef: base } : {}), confirmed: cmd.options.values('confirm'), pages,
   } });
-  cmd.out.data(run, () => `${stands(run)}\nSee it with \`tm8 run show ${run.run.id}\`.`);
+  cmd.out.data(run, () => [stands(run), ...asApproved(run.tasks.map((task) => task.plan), owners), `See it with \`tm8 run show ${run.run.id}\`.`].join('\n'));
   return EXIT_OK;
 }
 
