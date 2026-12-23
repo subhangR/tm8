@@ -950,6 +950,12 @@ export interface AttentionRequest {
   /** Whether that raising session or chat is still live; false when there is none. */
   sourceSessionLive?: boolean;
   origin?: AttentionOrigin;
+  /**
+   * What tm8 raised it for: the first word of its signal key, as `craft_approval`,
+   * `merge` or `form`. Null for a request of a person or an agent. `actionType`
+   * says what is asked, and many ask to approve; only this says of what.
+   */
+  signal?: string | null;
   /** The Resolve that settled it, so Undo can reopen exactly that set. */
   resolutionBatchId?: string | null;
 }

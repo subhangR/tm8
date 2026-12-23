@@ -164,9 +164,9 @@
   border-bottom: 0;
 }
 
-/* Seen dims the row for this viewer; it never removes it (Q3). */
-.att-list__row--seen {
-  opacity: 0.55;
+/* Seen quiets the row for this viewer; it never removes it (Q3). What is small already keeps its ink: 4.5 to 1. */
+.att-list__row--seen :is(.att-list__name, .att-list__priority, .att-list__reason) {
+  opacity: 0.7;
 }
 
 /* In a narrow list (the rail's popover) the actions wrap under the body

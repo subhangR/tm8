@@ -2934,6 +2934,8 @@ export function createFixtureSeam(): FixtureSeam {
         if (f?.priority?.length && !(s.state.kind === 'task' && f.priority.includes(s.state.priority))) return false;
         if (f?.parentIn?.length && !(s.parentId !== null && f.parentIn.includes(s.parentId))) return false;
         if (f?.idIn?.length && !f.idIn.includes(s.id)) return false;
+        /* The pickers' search (`searchWords` in collections.ts): every word, in any order. */
+        if (f?.words?.toLowerCase().split(/[\s\-_./:]+/).some((word) => !s.title.toLowerCase().includes(word))) return false;
         if (f?.sessionStatus?.length && !(s.state.kind === 'work_session'
           && f.sessionStatus.includes(s.state.status))) return false;
         /* Spec D1: the session tabs' outcome axis. Absent outcome = open. */
@@ -4796,6 +4798,11 @@ export function createFixtureSeam(): FixtureSeam {
         emit(collection.spaceId, { type: 'entity.upsert', entity: clone(collection) }, ctx);
         emit(member.spaceId, { type: 'entity.upsert', entity: clone(member) }, ctx);
         return commandResult(collection, { patches: [clone(collection), clone(member)] });
+      },
+      /** Every craft in the fixture is blank, so this is the node's refusal. `fixtureCraftSource` holds products. */
+      async recordCraftApproval(craftId: EntityId) {
+        requireSummary(craftId);
+        throw new CollabError('invalid_input', 'only a product craft has approvals');
       },
       /** 176: fixture echo of `chat.start` (never turn-running). */
       async startChat(input) {

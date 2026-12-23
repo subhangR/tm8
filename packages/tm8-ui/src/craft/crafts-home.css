@@ -87,6 +87,51 @@
   box-shadow: inset 0 1px 2px color-mix(in srgb, black 22%, transparent);
 }
 
+/* A new craft: its name on one line, then the two kinds, then the buttons. */
+.dsh-make {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 620px;
+  padding: 0 28px 20px;
+  text-align: left;
+}
+.dsh-empty .dsh-make { padding: 0; }
+.dsh-make .crf-name-form { flex-wrap: wrap; }
+.dsh-make .crf-name,
+.dsh-kinds { flex: 1 1 100%; width: 100%; }
+.dsh-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 8px;
+  margin: 4px 0;
+  padding: 0;
+  border: none;
+}
+.dsh-kinds legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: var(--pn-fs-label);
+  font-weight: 500;
+  color: var(--pn-ink-2);
+}
+.dsh-kind {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: start;
+  gap: 2px 8px;
+  padding: 10px 12px;
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-md);
+  cursor: pointer;
+}
+.dsh-kind:hover { border-color: var(--pn-ink-3); }
+.dsh-kind:has(:checked) { border-color: var(--pn-ink); box-shadow: inset 0 0 0 1px var(--pn-ink); }
+.dsh-kind:has(:focus-visible) { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.dsh-kind input { margin: 2px 0 0; accent-color: var(--pn-ink); }
+.dsh-kind__name { font-size: var(--pn-fs-sm); font-weight: 600; color: var(--pn-ink); }
+.dsh-kind__note { grid-column: 2; font-size: var(--pn-fs-label); line-height: var(--pn-lh-snug); color: var(--pn-ink-2); }
+
 .dsh-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -163,6 +208,18 @@
   height: 6px;
   border-radius: 50%;
   background: var(--pn-run);
+}
+
+/* A product's card: the step it is at, and what waits for a person. */
+.dsh-card__path {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--pn-fs-label);
+  color: var(--pn-ink-2);
+}
+.dsh-card__waits {
+  font-weight: 500;
+  color: color-mix(in srgb, var(--pn-wait) 88%, var(--pn-ink));
 }
 
 .dsh-card__meta,

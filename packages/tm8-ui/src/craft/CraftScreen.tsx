@@ -44,6 +44,7 @@ import {
 import { HostedEntityColumn } from '../views/hostedEntityColumn';
 import { useFrameSlots } from '../shell/AppFrame';
 import { isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
+import { getRailStore } from '../tab-workspace/runtime/railStore';
 import { CraftSidePanel } from './CraftSidePanel';
 import { GraphPage, type ToolNote } from './GraphPage';
 import { CraftOverview } from './CraftOverview';
@@ -142,11 +143,15 @@ export function CraftScreen(props: CraftScreenProps) {
   }, [frame.expanded, runtime]);
 
   const [composerSeed, setComposerSeed] = useState<{ text: string; nonce: number } | undefined>(undefined);
+  const seedTaken = useRef(0);
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const seedPrompt = useCallback((text: string) => {
+    /* The chat has to be on the screen: the unframed column, the frame's panel, and not expanded over. */
     setChatCollapsed(false);
+    if (pinned) getRailStore(spaceId).getState().setCollapsed(false);
+    if (runtime.store.getState().layout.expanded) runtime.dispatch({ command: 'workspace.layout.set', args: { expanded: false }, source: 'click' });
     setComposerSeed((was) => ({ text, nonce: (was?.nonce ?? 0) + 1 }));
-  }, []);
+  }, [pinned, spaceId, runtime]);
 
   /* The transcript note for calls that wrote the ACTIVE graph page. A function
      value, so it is stored through an updater, never as one. */
@@ -209,8 +214,9 @@ export function CraftScreen(props: CraftScreenProps) {
     if (!tabs.loaded || handle.state !== 'ready' || routedRef.current === pageId) return;
     routedRef.current = pageId;
     if (!pageId) {
-      /* Pinned: a craft opens on its first page; the Overview is in [+]. */
-      const first = pinned ? handle.pages[0] : undefined;
+      /* Pinned: a craft opens on its first page; the Overview is in [+]. A
+         product opens on its overview, where its steps and approvals are. */
+      const first = pinned && !handle.craft?.product ? handle.pages[0] : undefined;
       if (first) void openTab(first.kind, first.id);
       else activateTab(craftId);
       return;
@@ -304,15 +310,18 @@ export function CraftScreen(props: CraftScreenProps) {
         runtime={runtime}
         controlsSlot={controlsSlot}
         pinned={pinned}
+        viewerId={props.viewerId}
         onAsk={seedPrompt}
         onOpenEntity={openEntity}
+        onNotice={onNotice}
         onToolNote={publishToolNote}
       />
     ) : (
-      /* THE OVERVIEW — the craft's own tab (its detail panel: every page live, stacked). */
+      /* THE OVERVIEW — the craft's own tab (its detail panel: every page live, stacked; a product's path). */
       <CraftOverview
         tab={ownerTab}
-        pages={handle.pages}
+        handle={handle}
+        viewerId={props.viewerId}
         panel={{ seam, source, gate, runtime, onOpenPage: selectPage, onAsk: seedPrompt, onOpenEntity: openEntity, onNotice, ...(pinned ? { frameless: true, controlsSlot } : {}) }}
         onOpenEntity={openEntity}
         onClose={() => onNavigate({})}
@@ -335,6 +344,7 @@ export function CraftScreen(props: CraftScreenProps) {
       viewerName={props.viewerName}
       viewerId={props.viewerId}
       composerSeed={composerSeed}
+      seedTaken={seedTaken}
       onPrompt={seedPrompt}
       toolNote={toolNote ?? undefined}
       onOpenEntity={openEntity}
@@ -445,6 +455,7 @@ export function CraftScreen(props: CraftScreenProps) {
               pages={handle.pages}
               activePageId={activePage?.id ?? null}
               craftTitle={title}
+              product={handle.craft?.product !== undefined}
               updated={handle.updated}
               onSelect={(page) => selectPage(page.id)}
               onOverview={() => activateTab(craftId)}
@@ -515,8 +526,10 @@ interface PageBodyProps {
   controlsSlot: HTMLElement | null;
   /** The pinned rail: a page's Find and Open are strip buttons too. */
   pinned?: boolean | undefined;
+  viewerId?: string | undefined;
   onAsk(text: string): void;
   onOpenEntity(id: EntityId): void;
+  onNotice?: ((text: string) => void) | undefined;
   onToolNote(note: ToolNote | null): void;
 }
 
@@ -553,12 +566,12 @@ function PageBody(props: PageBodyProps) {
  * overview in place. Its pages are not tabs here — they are not pages of
  * this craft.
  */
-function CraftPage({ page, seam, source, gate, runtime, onAsk, onOpenEntity }: PageBodyProps) {
-  const nested = useCraft(source, page.id, null);
+function CraftPage({ page, seam, source, gate, runtime, viewerId, onAsk, onOpenEntity, onNotice }: PageBodyProps) {
+  const nested = useCraft(source, page.id, null, onNotice);
   const tab = useEmbeddedTab(runtime, gate ? page.id : null, gate ? page.kind : null);
   return (
     <div className="dsn-nested" data-testid="dsn-nested" data-craft={page.id}>
-      <CraftOverview tab={tab} pages={nested.pages} panel={{ seam, source, gate, runtime, onAsk, onOpenPage: onOpenEntity, onOpenEntity }} onOpenEntity={onOpenEntity} onClose={noop} />
+      <CraftOverview tab={tab} handle={nested} viewerId={viewerId} panel={{ seam, source, gate, runtime, onAsk, onOpenPage: onOpenEntity, onOpenEntity, onNotice }} onOpenEntity={onOpenEntity} onClose={noop} />
     </div>
   );
 }

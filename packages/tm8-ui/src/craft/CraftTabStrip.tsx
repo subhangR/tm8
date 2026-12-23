@@ -42,7 +42,7 @@ export interface CraftTabStripProps {
   onNew(kind: NewPageKind): void;
   onAddExisting(id: EntityId): void;
   onRemovePage(id: EntityId): void;
-  /** Candidates for "Add existing…" (one bounded recent page). */
+  /** Candidates for "Add existing…" (`CraftSource.candidates`). */
   candidates(text: string): Promise<EntitySummary[]>;
 }
 

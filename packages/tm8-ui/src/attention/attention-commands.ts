@@ -25,6 +25,7 @@ import type {
   EntityId,
 } from '@tm8/contract';
 import type { Seam } from '../data/seam';
+import { isCraftApproval } from './attention-selectors';
 
 /** The Undo window (chapter 3): the server refuses an unresolve after it. */
 export const UNDO_WINDOW_MS = 8_000;
@@ -116,11 +117,13 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
     },
 
     async resolve(root, note) {
-      const rows = ctx.rowsOn(root);
+      const onRoot = ctx.rowsOn(root);
+      /* The node leaves a craft's request to approve where it is (473). */
+      const rows = onRoot.filter((row) => !isCraftApproval(row));
       const batchId = ctx.newId();
       const trimmed = note?.trim() || undefined;
       const ids = rows.map((row) => row.id);
-      ctx.hideRows(ids, root);
+      ctx.hideRows(ids, rows.length === onRoot.length ? root : undefined);
       ctx.setError(null);
       ctx.setUndo({ rootId: root, batchId, expiresAt: ctx.now() + UNDO_WINDOW_MS, rows });
       const input = {

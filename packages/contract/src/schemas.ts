@@ -3274,6 +3274,7 @@ export const AttentionRequestSchema: z.ZodType<AttentionRequest> = z.object({
   sourceWorkSessionId: EntityIdSchema.nullable().optional(),
   sourceSessionLive: z.boolean().optional(),
   origin: AttentionOriginSchema.optional(),
+  signal: z.string().min(1).max(500).nullable().optional(),
   resolutionBatchId: z.string().uuid().nullable().optional(),
 }).strict();
 

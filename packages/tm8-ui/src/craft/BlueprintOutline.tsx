@@ -11,7 +11,7 @@
  */
 import { useMemo, useState, type KeyboardEvent } from 'react';
 import type { BlueprintRow, BlueprintView } from './blueprint-types';
-import { humanStatus, statusTone } from './presentation';
+import { EXISTENCE, humanStatus, statusTone } from './presentation';
 import { titleOf } from './canvas-nav';
 
 export interface BlueprintOutlineProps {
@@ -75,7 +75,9 @@ export function BlueprintOutline({ view, selectedKey, onSelect, onActivate, mark
       >
         <span className="crf-ol__kind">{row?.kindLabel ?? 'Node'}</span>
         <span className="crf-ol__title">{row?.title ?? titleOf(view, key)}</span>
-        {row?.isSpec ? <span className="crf-ol__tag">spec</span> : row?.materialized ? <span className="crf-ol__tag crf-ol__tag--built">built</span> : null}
+        {row && row.existence !== 'exists' && row.existence !== 'linked' ? (
+          <span className="crf-ol__tag" data-built={row.existence === 'built' || undefined}>{EXISTENCE[row.existence].tag}</span>
+        ) : null}
         {row?.status || card?.live ? (
           <span className="crf-ol__status" data-tone={tone}>{card?.live ? 'running' : humanStatus(row?.status ?? null)}</span>
         ) : null}

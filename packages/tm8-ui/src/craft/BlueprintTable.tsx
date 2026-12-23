@@ -7,7 +7,7 @@
  * rank + 1 — the same column the Flow view places the card in.
  */
 import type { BlueprintView } from './blueprint-types';
-import { humanStatus, statusTone } from './presentation';
+import { EXISTENCE, humanStatus, statusTone } from './presentation';
 import { titleOf } from './canvas-nav';
 
 export interface BlueprintTableProps {
@@ -59,9 +59,7 @@ export function BlueprintTable({ view, selectedKey, onSelect, onActivate, marked
                 </button>
               </th>
               <td>
-                <span className="crf-ol__tag" data-built={row.materialized || undefined}>
-                  {row.isSpec ? 'spec' : row.materialized ? 'built' : 'exists'}
-                </span>
+                <span className="crf-ol__tag" data-built={row.existence === 'built' || undefined}>{EXISTENCE[row.existence].tag}</span>
                 {row.status || live.has(row.key) ? (
                   <span className="crf-ol__status" data-tone={statusTone(row.status, live.has(row.key))}>
                     {live.has(row.key) ? 'running' : humanStatus(row.status)}

@@ -126,6 +126,8 @@ export function CraftChatPane({
           skillOptions={skillOptions}
           onOpenEntity={onOpenEntity}
           soloConversation
+          /* Which chat is shown is the craft's to say. Left alone, the surface opens the Space's latest one. */
+          coldStart="composer"
           routeThreadId={requestedThreadId}
           onThreadsChange={setThreads}
           onSelectionChange={onSelectionChange}

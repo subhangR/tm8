@@ -15,13 +15,15 @@
  *   `via session #… · persona · age · assigned to you`.
  * - Row actions: Open, Seen, Resolve. Resolve opens a one-line optional note
  *   inline, then settles; the row leaves in place and the shell's toast offers
- *   Undo. There is no Decline and no Snooze (Q4, Q8), and no row cap.
+ *   Undo. There is no Decline and no Snooze (Q4, Q8), and no row cap. A row that
+ *   only asks for an approval has no Resolve: it is answered in its craft.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { EntityId } from '@tm8/contract';
+import { useMobileSurface } from '../mobile';
 import { useAttention } from './attention-store';
 import type { AttentionFilter, AttentionQueueRow, AttentionScope } from './attention-selectors';
-import { formatAge, isActionable, openTargetOf } from './attention-selectors';
+import { formatAge, isActionable, isCraftApproval, openTargetOf, APPROVAL_STAYS } from './attention-selectors';
 import { AttentionChipView } from './AttentionChipView';
 import './attention-v2.css';
 
@@ -143,6 +145,7 @@ function AttentionListRow(props: {
   onResolve(note: string): void;
 }) {
   const { row, title, now } = props;
+  const { oneSurface } = useMobileSurface();
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -156,6 +159,8 @@ function AttentionListRow(props: {
     : primary.entityId !== row.rootId ? `via ${shortHandle(primary.entityId)}` : null;
   const actionable = row.requests.filter(isActionable).length;
   const fyi = row.requests.length - actionable;
+  const settles = row.requests.filter((request) => !isCraftApproval(request)).length;
+  const stays = settles < row.requests.length;
   const facts = [
     source,
     primary.requestedBy.displayName,
@@ -192,9 +197,12 @@ function AttentionListRow(props: {
         </div>
         <div className="att-list__reason" title={primary.reason}>{primary.reason}</div>
         <div className="att-list__facts">{facts}</div>
+        {/* `craft` has no phone layout (MobileShell's refusal card): Open shows its pages there, and no approval. */}
+        {oneSurface && isCraftApproval(primary) ? <p className="att-list__order">Answer it on a computer: Craft has no phone layout yet.</p> : null}
         {noting ? (
           <p className="att-list__order" data-testid="attention-resolve-scope">
-            Resolves all {row.requests.length} pending {row.requests.length === 1 ? 'request' : 'requests'} on this work item, including FYI and other assignees.
+            Resolves {stays ? null : 'all '}{settles} pending {settles === 1 ? 'request' : 'requests'} on this work item, including FYI and other assignees.
+            {stays ? ` ${APPROVAL_STAYS}` : null}
           </p>
         ) : null}
         {noting ? (
@@ -233,9 +241,11 @@ function AttentionListRow(props: {
           {row.seen ? null : (
             <button type="button" className="att-list__act" data-testid="attention-seen" onClick={props.onSeen}>Seen</button>
           )}
-          <button type="button" className="att-list__act" data-testid="attention-resolve" onClick={() => setNoting(true)}>
-            Resolve
-          </button>
+          {settles === 0 ? null : (
+            <button type="button" className="att-list__act" data-testid="attention-resolve" onClick={() => setNoting(true)}>
+              Resolve
+            </button>
+          )}
         </div>
       )}
     </li>

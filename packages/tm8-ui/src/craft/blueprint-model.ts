@@ -24,7 +24,6 @@ import {
   checkGraphCoherence,
   graphEdgeKeys,
   graphNodeKey,
-  graphNodeMaterialized,
   graphNodeRef,
   orchestrationNodeKind,
   resolveEdgeType,
@@ -42,6 +41,7 @@ import {
   type BlueprintAssigneeGroup,
   type BlueprintAttachedNode,
   type BlueprintCard,
+  type BlueprintExistence,
   type BlueprintLane,
   type BlueprintLaneBy,
   type BlueprintLine,
@@ -91,7 +91,8 @@ interface NodeInfo {
   hint: string | null;
   phase: string | null;
   isSpec: boolean;
-  materialized: boolean;
+  existence: BlueprintExistence;
+  linkedTitle: string | null;
   status: string | null;
   live: boolean;
 }
@@ -143,14 +144,18 @@ export function blueprintView(
     const info: NodeInfo = {
       key,
       refId,
-      kind: resolved?.kind ?? str(spec?.kind) ?? 'entity',
+      /* A node with a spec shows the words of its spec, which is what a person
+         approves. What it is linked to (`refId`) is a link and never its name:
+         anyone who may edit the row can point it at something else. */
+      kind: str(spec?.kind) ?? resolved?.kind ?? 'entity',
       /* An unresolved reference shows its truncated id, honestly — the host
          resolves titles asynchronously and re-folds. */
-      title: resolved?.title ?? str(spec?.title) ?? (refId ? `${refId.slice(0, 8)}…` : 'Untitled'),
+      title: str(spec?.title) ?? resolved?.title ?? (refId ? `${refId.slice(0, 8)}…` : 'Untitled'),
       hint: str(spec?.hint),
       phase: str(spec?.phase),
       isSpec: refId === null,
-      materialized: graphNodeMaterialized(node),
+      existence: refId === null ? 'spec' : resolved?.unreadable ? 'unreadable' : !spec ? 'exists' : resolved ? 'built' : 'linked',
+      linkedTitle: spec && resolved && !resolved.unreadable ? resolved.title : null,
       status: refId ? resolved?.status ?? null : null,
       live: refId ? resolved?.live === true : false,
     };
@@ -210,7 +215,11 @@ export function blueprintView(
   const cardNodes = nodes.filter((n) => !attachedKeys.has(n.key));
 
   // ── Findings ─────────────────────────────────────────────────────────────────
-  const findings = checkGraphCoherence(c, { refKind: (ref) => refTitles?.get(ref)?.kind });
+  /* By the kinds that are drawn: a step's own, or that of the thing a bare reference names, once it was read. */
+  const specified = new Set(rawNodes.filter((node) => str(node.spec?.kind)).map((node) => graphNodeRef(node)));
+  const findings = checkGraphCoherence(c, {
+    refKind: (ref) => (specified.has(ref) || refTitles?.get(ref)?.unreadable ? undefined : refTitles?.get(ref)?.kind),
+  });
   const nodeFindings = new Map<string, CoherenceFinding[]>();
   const edgeFindings = new Map<string, CoherenceFinding[]>();
   findings.forEach((f) => {
@@ -334,7 +343,8 @@ export function blueprintView(
       hint: n.hint,
       phase: n.phase,
       isSpec: n.isSpec,
-      materialized: n.materialized,
+      existence: n.existence,
+      linkedTitle: n.linkedTitle,
       status: n.status,
       live: n.live,
       x: p.x,
@@ -359,7 +369,8 @@ export function blueprintView(
       kind: n.kind,
       title: n.title,
       isSpec: n.isSpec,
-      materialized: n.materialized,
+      existence: n.existence,
+      linkedTitle: n.linkedTitle,
       tasks: assignments.filter((e) => e.cdst === n.key).map((e) => e.csrc)
         .filter((k, i, all) => all.indexOf(k) === i),
       findings: nodeFindings.get(n.key) ?? [],
@@ -431,8 +442,7 @@ export function blueprintView(
     kind: card.kind,
     kindLabel: card.kindLabel,
     title: card.title,
-    isSpec: card.isSpec,
-    materialized: card.materialized,
+    existence: card.existence,
     refId: card.refId,
     status: card.status,
     rank: card.rank,
