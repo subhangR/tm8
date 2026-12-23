@@ -2622,8 +2622,9 @@ export function GateApp(props: GateAppProps = {}) {
    */
   /* The workspace switcher sits in Home's switcher slot only (Craft redesign
      §2). An open flag with no switcher on screen would latch and pop it open
-     the next time Home mounts it, so it never outlives the slot. */
-  const workspaceSwitcherShown = !threeModes || activeGroupId === WORKSPACE_TABS_TAB_ID;
+     the next time Home mounts it, so it never outlives the slot. The agents
+     board has no tabs, so there is no workspace to switch on it. */
+  const workspaceSwitcherShown = !threeModes || (activeGroupId === WORKSPACE_TABS_TAB_ID && navView.view !== 'agents');
   const workspaceSwitcherOpen = useStore(workspaceList, (s) => s.open);
   useEffect(() => {
     if (!workspaceSwitcherShown && workspaceSwitcherOpen) workspaceList.setState({ open: false });
@@ -3001,9 +3002,8 @@ export function GateApp(props: GateAppProps = {}) {
       onNotice={craftNotice}
     />
   ) : null;
-  /* The agents board is a screen of Work without tabs, so there is no workspace to switch on it. */
-  const modeSwitcherEl: ReactNode = navView.view === 'agents' ? null : threeModes
-    ? (({ [WORKSPACE_TABS_TAB_ID]: workspaceSwitcherEl, craft: craftSwitcherEl } as Record<string, ReactNode>)[activeGroupId ?? ''] ?? null)
+  const modeSwitcherEl: ReactNode = threeModes
+    ? (({ [WORKSPACE_TABS_TAB_ID]: workspaceSwitcherShown ? workspaceSwitcherEl : null, craft: craftSwitcherEl } as Record<string, ReactNode>)[activeGroupId ?? ''] ?? null)
     : workspaceSwitcherEl;
   const accountEl =
     authAccount && data.viewerActor ? (
