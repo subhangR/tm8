@@ -162,13 +162,26 @@ describe('§14.1 worker bootstrap — the coordinator kind (176)', () => {
 
 describe('a session that tm8 brought back', () => {
   it('is told what happened, that nobody wrote it, and to go on instead of starting over', () => {
-    const xml = cameBackInjection({ sessionId: 'ses_1' });
+    const xml = cameBackInjection({ sessionId: 'ses_1', goOn: true, gitHubLoginGone: false });
     expect(xml).toContain('<trusted_control type="tm8.session-input" version="1" kind="came_back">');
     expect(xml).toContain('<to session_id="ses_1" />');
     expect(xml).toMatch(/This session had ended.*tm8 has brought it back.*No person wrote this.*command that was running has ended.*go on where you stopped.*Do not start over/s);
+    // Codex reads "aborted" on a message that did go out, and Claude that nobody knows.
+    expect(xml).toContain('Your last action may have gone through, even if it says aborted. Check before you send, push or pay again.');
+    expect(xml).not.toContain('GitHub');
     // A restart is one reason among others: an agent that crashed is brought back the same way.
     expect(xml).not.toMatch(/restart/i);
     expect(xml.endsWith('</trusted_control>')).toBe(true);
+  });
+
+  it('is told that its GitHub login is gone, and one that was not at work is told nothing else to do', () => {
+    const gone = 'The GitHub login this session worked with is gone.';
+    expect(cameBackInjection({ sessionId: 'ses_1', goOn: true, gitHubLoginGone: true })).toMatch(new RegExp(`go on where you stopped.*${gone}`, 's'));
+    const atRest = cameBackInjection({ sessionId: 'ses_1', goOn: false, gitHubLoginGone: true });
+    expect(atRest).toContain(gone);
+    expect(atRest).toContain('there is nothing to do now');
+    expect(atRest).not.toContain('go on where you stopped');
+    expect(cameBackInjection({ sessionId: 'ses_1', goOn: false, gitHubLoginGone: false })).toBe('');
   });
 });
 

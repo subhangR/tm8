@@ -92,7 +92,7 @@ import {
   withAgentResume,
   type ResolvedLaunchConfig,
 } from './manifest.js';
-import { assertAsItWas, heldToItsLogin } from './as-it-was.js';
+import { assertAsItWas, assertItsSandbox, heldToItsLogin } from './as-it-was.js';
 import { assertSettingsCanBeMet } from './launch-settings.js';
 import { detectCheckoutBranch } from './checkout-branch.js';
 import { SpawnPhaseTimer, type SpawnTimings } from './spawn-timings.js';
@@ -115,7 +115,7 @@ import {
   type WorkSessionUsage,
   type WorkSessionUsageSource,
 } from '../transcript/session-usage.js';
-import { probeCodexSandbox } from './sandbox-probe.js';
+import { probeCodexSandbox, type SandboxAvailability } from './sandbox-probe.js';
 import {
   type AgentCredentialHome,
   type AgentCredentialHomePort,
@@ -836,6 +836,9 @@ export class SpawnService {
   /** Drain-on-live listeners (Forms W2, 214). See `onSessionLive`. */
   private readonly sessionLiveListeners = new Set<SessionLiveListener>();
 
+  /** From the first moment of a shutdown (`recordShutdown`) nobody is brought back by itself: it would only be cut off again. */
+  private goingDown = false;
+
   private readonly mcpBindings: SpawnServiceOptions['mcpBindings'];
   private readonly generalBrowserProvider: GeneralBrowserLaunchProvider | undefined;
 
@@ -1407,17 +1410,7 @@ export class SpawnService {
    * per node boot, not one per spawn.
    */
   private async resolveSandboxPosture(launch: ResolvedLaunchConfig): Promise<SandboxDecision> {
-    // Only codex has an OS-level sandbox tm8 drives through flags. Claude Code's
-    // permission modes are enforced inside the agent, so there is nothing here
-    // to probe and nothing that can silently fail this way.
-    if (launch.agentTool !== 'codex' || directApiSessionProvider(launch, this.env)) return CONFINED;
-    if (launch.permissionMode === 'bypassPermissions') return CONFINED;
-
-    const availability = await probeCodexSandbox({
-      binary: this.env.TM8_AGENT_CMD?.trim() || 'codex',
-      env: this.env,
-      logger: this.logger,
-    });
+    const availability = await this.sandboxFor(launch);
     if (availability.usable) return CONFINED;
 
     const strict = this.env.TM8_REQUIRE_CODEX_SANDBOX?.trim() === '1';
@@ -1454,6 +1447,20 @@ export class SpawnService {
       },
     );
     return { unavailable: true, degradedReason: availability.detail };
+  }
+
+  /** What this node says about the sandbox a launch asks for; usable where it asks for none. */
+  private async sandboxFor(launch: ResolvedLaunchConfig): Promise<SandboxAvailability> {
+    // Only codex has an OS-level sandbox tm8 drives through flags. Claude Code's
+    // permission modes are enforced inside the agent, so there is nothing here
+    // to probe and nothing that can silently fail this way.
+    if (launch.agentTool !== 'codex' || directApiSessionProvider(launch, this.env)) return { usable: true };
+    if (launch.permissionMode === 'bypassPermissions') return { usable: true };
+    return probeCodexSandbox({
+      binary: this.env.TM8_AGENT_CMD?.trim() || 'codex',
+      env: this.env,
+      logger: this.logger,
+    });
   }
 
   /**
@@ -3190,7 +3197,10 @@ export class SpawnService {
     const cwd =
       worktreeCwd ??
       (context.project ? context.project.workingDir : join(this.dataDir, 'scratch', sessionId));
-    if (request.comeBack && recordedPosture) assertAsItWas(info, recordedPosture, launch, cwd);
+    if (request.comeBack && recordedPosture) {
+      assertAsItWas(info, recordedPosture, launch, cwd);
+      assertItsSandbox(recordedPosture, await this.sandboxFor(launch));
+    }
 
     // Resolve the native id BEFORE any state change (fail-closed, maestro's
     // codex_resume_id_unavailable pattern). Claude ids are pre-minted at spawn,
@@ -3279,6 +3289,9 @@ export class SpawnService {
       }
     }
 
+    if (request.comeBack && this.goingDown) {
+      throw new SpawnError('tm8 is going down, so nobody is brought back.', 'conflict', { reason: 'going_down' });
+    }
     const { commandResult, replayed } = await this.graph.resumeWorkSession(auth, {
       sessionId,
       clientMutationId: request.clientMutationId ?? null,
@@ -3494,7 +3507,9 @@ export class SpawnService {
         launch,
         nativeSessionId,
         this.env,
-        request.comeBack?.goOn ? cameBackInjection({ sessionId }) : '',
+        request.comeBack
+          ? cameBackInjection({ sessionId, goOn: request.comeBack.goOn, gitHubLoginGone: credentials.launch.effectiveCredentialSources?.github === 'member' && !gitHubCredential })
+          : '',
       );
 
       // Resolved on resume too, not just spawn: a member who connects their
@@ -4770,6 +4785,7 @@ export class SpawnService {
    * @returns how many sessions were annotated.
    */
   async recordShutdown(auth: GraphAuth, signal: string): Promise<number> {
+    this.goingDown = true;
     const live = this.pty.liveSessionIds();
     if (live.length === 0) return 0;
 

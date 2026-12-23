@@ -419,6 +419,8 @@ export interface SessionLaunchPosture {
    */
   effectiveCredentialSources?: StoredCredentialSources | null;
   harnessSurface?: string | null;
+  /** `launch.sandboxDegraded`: why it started without the sandbox it should have had. Null: it had it, or needs none. */
+  sandboxDegraded?: string | null;
   /**
    * Deprecated common source written by pre-split manifests. Current readers
    * use it only as a fallback for provider keys that are absent.

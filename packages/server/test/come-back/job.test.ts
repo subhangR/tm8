@@ -14,13 +14,14 @@ const ID = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
 const SPACE = ID(9);
 const ENDED = '2026-12-23T10:00:00.123456+00:00';
 const GB = 1024 ** 3;
-const calm = { cores: 8, load: 2, memoryUsed: 10 * GB, memoryTotal: 32 * GB } as MachineReading;
+const calm = { cores: 8, load: 2, memoryUsed: 10 * GB, memoryTotal: 32 * GB, diskUsed: 80 * GB, diskTotal: 154 * GB } as MachineReading;
 const next = (n: number, over: object = {}) =>
   ({ sessionId: ID(n), endedAt: ENDED, spaceId: SPACE, identityId: 'mia', viaLinkId: null, wasWorking: true, ...over });
 
-/** One tick over what the database says is next, with a resume that does as told. */
-function setUp(waiting: object[], resume: (request: ResumeRequest) => Promise<unknown> = async () => ({}), machine: MachineReading = calm) {
+/** One tick over what the database says is next, with a resume that does as told. The machine is read in this order, and then stays as it was last. */
+function setUp(waiting: object[], resume: (request: ResumeRequest) => Promise<unknown> = async () => ({}), ...machine: MachineReading[]) {
   const wrote: unknown[][] = [];
+  const readings = machine.length > 0 ? [...machine] : [calm];
   const resumed: { claims: DbClaims; request: ResumeRequest }[] = [];
   const rpc = vi.fn(async (_claims: DbClaims, fn: string, args: unknown[]) => {
     if (fn === 'next_session_comebacks') return waiting;
@@ -28,7 +29,7 @@ function setUp(waiting: object[], resume: (request: ResumeRequest) => Promise<un
     return args[3] === true ? 'waiting' : 'not_back';
   });
   const job = createComeBackJob({
-    db: { rpc } as never, nodeId: 'node', machine: { read: async () => machine },
+    db: { rpc } as never, nodeId: 'node', machine: { read: async () => (readings.length > 1 ? readings.shift()! : readings[0]!) },
     resume: async (claims, request) => { resumed.push({ claims: claims as DbClaims, request }); return resume(request); },
   });
   const stopping = new AbortController();
@@ -79,6 +80,10 @@ describe('holding back', () => {
     ['more work than cores', { load: 9.34 }, 'This server is busy: the load is 9.3 on 8 cores.'],
     ['nine tenths of the memory', { memoryUsed: 29 * GB }, 'This server is short of memory: 91% is in use.'],
     ['a load nobody can read', { load: null }, null],
+    ['a twentieth of the disk', { diskUsed: 146 * GB }, null],
+    ['less than a twentieth of the disk', { diskUsed: 150.2 * GB }, 'This server is short of disk space: 3.8 GB of 154 GB is free.'],
+    ['less than 3 GB on a small disk', { diskUsed: 17.5 * GB, diskTotal: 20 * GB }, 'This server is short of disk space: 2.5 GB of 20 GB is free.'],
+    ['a disk nobody can read', { diskUsed: null, diskTotal: null }, null],
   ])('%s', (_name, over, why) => expect(noRoomOn({ ...calm, ...over })).toBe(why));
 
   it('starts nobody on a server without room, and says what they wait for', async () => {
@@ -86,6 +91,13 @@ describe('holding back', () => {
     expect(await tick()).toMatchObject({ skipped: true });
     expect(resumed).toEqual([]);
     expect(wrote).toEqual([['hold_session_comebacks', 'node', 'This server is busy: the load is 12.0 on 8 cores.']]);
+  });
+
+  it('looks for room again before each one: the one before it has taken some', async () => {
+    const { tick, resumed, wrote } = setUp([next(1), next(2), next(3)], undefined, calm, { ...calm, memoryUsed: 30 * GB });
+    expect(await tick()).toMatchObject({ affected: 1, detail: { back: 1, notBack: 0 } });
+    expect(resumed.map((r) => r.request.sessionId)).toEqual([ID(1)]);
+    expect(wrote.at(-1)).toEqual(['hold_session_comebacks', 'node', 'This server is short of memory: 94% is in use.']);
   });
 
   it('begins them one after the other, so that two never take the last place', async () => {
@@ -99,11 +111,14 @@ describe('holding back', () => {
     expect([resumed.length, atOnce]).toEqual([3, 1]);
   });
 
-  it('waits for a place however long it takes', async () => {
-    const { tick, wrote } = setUp([next(1)], async () => { throw new CollabError('limit_exceeded', 'session concurrency cap reached'); });
+  it.each<[string, Error, string]>([
+    ['a place', new CollabError('limit_exceeded', 'session concurrency cap reached'), 'All places for sessions on this server are taken.'],
+    ['the sandbox it had', new SpawnError('It ran in a sandbox, and this server cannot give it one now', 'conflict', { reason: 'no_sandbox' }),
+      'It ran in a sandbox, and this server cannot give it one now.'],
+  ])('waits for %s however long it takes', async (_name, refusal, why) => {
+    const { tick, wrote } = setUp([next(1)], async () => { throw refusal; });
     for (let n = 0; n < 8; n += 1) await tick();
-    expect(said(wrote)).toEqual(Array.from({ length: 8 }, () =>
-      ({ fn: 'settle_session_comeback', id: ID(1), why: 'All places for sessions on this server are taken.', passing: true })));
+    expect(said(wrote)).toEqual(Array.from({ length: 8 }, () => ({ fn: 'settle_session_comeback', id: ID(1), why, passing: true })));
   });
 
   it('tries again when something passing went wrong, five times', async () => {
@@ -123,5 +138,11 @@ describe('holding back', () => {
     expect(resumed).toHaveLength(1);
     await tick();
     expect(resumed).toHaveLength(1);
+  });
+
+  it('writes nothing about one that was not begun because tm8 goes down: it still waits for the next start', async () => {
+    const { tick, wrote } = setUp([next(1)], async () => { throw new SpawnError('tm8 is going down', 'conflict', { reason: 'going_down' }); });
+    expect(await tick()).toMatchObject({ affected: 0, detail: { notBack: 0 } });
+    expect(wrote).toEqual([]);
   });
 });

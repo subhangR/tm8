@@ -295,16 +295,24 @@ export function dispatchRequestInjection(f: DispatchRequestFacts): string {
 // -- brought back by the server (480) ----------------------------------------
 
 /**
- * The first turn of a session that was at work when it ended, and that the server brought back by itself: mostly after
- * a restart, but not only. Without it the agent has its whole conversation and waits at its prompt for somebody to write.
+ * The first turn of a session that the server brought back by itself: mostly after a restart, but not only. One that was
+ * at work goes on (`goOn`): without a word it has its whole conversation and waits at its prompt for somebody to write.
+ * One that waited for somebody waits again, and is told only what is different now. Empty: there is nothing to say.
  */
-export function cameBackInjection(f: { sessionId: string }): string {
+export function cameBackInjection(f: { sessionId: string; goOn: boolean; gitHubLoginGone: boolean }): string {
+  if (!f.goOn && !f.gitHubLoginGone) return '';
   return [
     '<trusted_control type="tm8.session-input" version="1" kind="came_back">',
     `  <to session_id="${attr(f.sessionId)}" />`,
-    '  <rule>This session had ended while you were at work, and tm8 has brought it back. No person wrote this. '
-      + 'A command that was running has ended: look at what it left behind before you run it again, then go on where you stopped. '
-      + 'Do not start over, and do not repeat what you have already sent.</rule>',
+    f.goOn
+      ? '  <rule>This session had ended while you were at work, and tm8 has brought it back. No person wrote this. '
+        + 'Your last action may have gone through, even if it says aborted. Check before you send, push or pay again. '
+        + 'A command that was running has ended: look at what it left behind before you run it again, then go on where you stopped. '
+        + 'Do not start over.</rule>'
+      : '  <rule>This session had ended, and tm8 has brought it back. No person wrote this, and there is nothing to do now. '
+        + 'Wait for your person.</rule>',
+    ...(f.gitHubLoginGone ? ['  <rule>The GitHub login this session worked with is gone. What needs one fails until your person connects it again. '
+      + 'Say so when you need it, and do not use another login.</rule>'] : []),
     '</trusted_control>',
   ].join('\n');
 }

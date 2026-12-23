@@ -1457,6 +1457,7 @@ export class DbGraphPort implements GraphPort {
       effective_plugins: unknown;
       skill_overrides: unknown;
       harness_surface: string | null;
+      sandbox_degraded: string | null;
       ran_on: unknown;
       context_index: string | null;
     }>(
@@ -1478,6 +1479,7 @@ export class DbGraphPort implements GraphPort {
               end                                           as effective_plugins,
               sm.manifest #>  '{launch,harness,skillOverrides}' as skill_overrides,
               sm.manifest #>> '{launch,harness,surface}'  as harness_surface,
+              sm.manifest #>> '{launch,sandboxDegraded}'  as sandbox_degraded,
               coalesce(sm.resumed_on, sm.manifest #> '{launch,effectiveCredentialSources}') as ran_on,
               sm.manifest #>> '{context,index,source}'    as context_index
          from public.session_manifests sm
@@ -4749,8 +4751,9 @@ export function sessionLaunchPostureFromRecord(row: {
   effective_plugins?: unknown;
   /** `launch.harness.skillOverrides`, the skill plan resume replays; narrowed downstream. */
   skill_overrides?: unknown;
-  /** `launch.harness.surface`, and what each login of the latest run came from (480). */
+  /** `launch.harness.surface`, why it had no sandbox, and what each login of the latest run came from (480). */
   harness_surface?: string | null;
+  sandbox_degraded?: string | null;
   ran_on?: unknown;
   /** `context.index.source`. */
   context_index?: string | null;
@@ -4807,6 +4810,7 @@ export function sessionLaunchPostureFromRecord(row: {
       ? { skillOverrides: row.skill_overrides as Record<string, unknown> }
       : {}),
     ...(row.harness_surface != null ? { harnessSurface: row.harness_surface } : {}),
+    ...(row.sandbox_degraded != null ? { sandboxDegraded: row.sandbox_degraded } : {}),
     ...(row.ran_on != null ? { effectiveCredentialSources: row.ran_on as SessionLaunchPosture['effectiveCredentialSources'] } : {}),
     // The launch rendered `<context_index>`; its resume renders it too.
     ...(row.context_index === 'env' || row.context_index === 'profile' || row.context_index === 'default'

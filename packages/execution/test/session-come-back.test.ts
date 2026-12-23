@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PtyHostService } from '../src/pty/PtyHostService.js';
 import { SpawnService } from '../src/spawn/SpawnService.js';
+import { resetSandboxProbeCache } from '../src/spawn/sandbox-probe.js';
 import type { SessionLaunchPosture, WorkSessionResumeInfo } from '../src/spawn/types.js';
 import { FakeGraph } from './fake-graph.js';
 
@@ -20,8 +21,9 @@ let dataDir: string;
 let project: string;
 let graph: FakeGraph;
 let pty: PtyHostService;
-/** Whether Mia has a login of her own now, and how often it was asked for. */
+/** Whether Mia has a login of her own now, and how often it was asked for. And one for GitHub. */
 let miaHasLogin: boolean;
+let miaHasGitHub: boolean;
 let loginsAsked: number;
 let bound: unknown[];
 
@@ -45,8 +47,15 @@ const service = (env: NodeJS.ProcessEnv = {}) => new SpawnService({
       return miaHasLogin ? { provider: 'anthropic', homeDir: join(dataDir, 'mia'), configDir: join(dataDir, 'mia', 'anthropic') } : null;
     },
   },
+  codexNetworkPreflight: async () => {},
+  gitHubCredentials: { resolve: async () => (miaHasGitHub ? { provider: 'github', login: 'mia', token: 'not-a-token' } : null) },
   mcpBindings: { bind: async (_auth, input) => { bound.push(input); return []; } },
 });
+/** A stand-in for an agent's command line, found before a real one. */
+const script = async (name: string, body: string) => {
+  await writeFile(join(dataDir, 'bin', name), `#!/bin/sh\n${body}\n`);
+  await chmod(join(dataDir, 'bin', name), 0o755);
+};
 
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'tm8-come-back-'));
@@ -54,13 +63,12 @@ beforeEach(async () => {
   await mkdir(project);
   await mkdir(join(dataDir, 'bin'));
   // Not a real agent: it stays up and says what it is told.
-  await writeFile(join(dataDir, 'bin', 'claude'), '#!/bin/sh\nexec cat\n');
-  await chmod(join(dataDir, 'bin', 'claude'), 0o755);
+  await script('claude', 'exec cat');
   graph = new FakeGraph({ workingDir: project });
   graph.resumeInfo = INFO();
   graph.postures.set(SESSION, STARTED);
   pty = new PtyHostService();
-  [miaHasLogin, loginsAsked, bound] = [false, 0, []];
+  [miaHasLogin, miaHasGitHub, loginsAsked, bound] = [false, false, 0, []];
 });
 afterEach(async () => {
   pty.shutdownAll();
@@ -101,6 +109,55 @@ describe('it comes back as it was', () => {
     expect(said).toContain(SESSION);
     expect(said).toMatch(/go on/);
   });
+
+  it('without the GitHub login that is gone, and it is told so, at work or not', async () => {
+    graph.postures.set(SESSION, { ...STARTED, effectiveCredentialSources: { anthropic: 'node', github: 'member' } });
+    const back = async (goOn: boolean) => {
+      const { command } = await service().resume(MIA, { sessionId: SESSION, comeBack: { ...COME_BACK, goOn } });
+      pty.kill(SESSION, false);
+      return command.split(`--resume '${NATIVE}'`)[1]!;
+    };
+    const gone = /GitHub login/;
+    expect(await back(true)).toMatch(gone);
+    expect(await back(true)).toMatch(/go on where you stopped/);
+    expect(await back(false)).toMatch(gone);
+    expect(await back(false)).not.toMatch(/go on where you stopped/);
+    miaHasGitHub = true;
+    expect(await back(true)).not.toMatch(gone);
+    expect(await back(false)).toBe('');
+  });
+});
+
+describe('a Codex session', () => {
+  const codex = () => {
+    graph = new FakeGraph({ workingDir: project, model: 'gpt-6.2-sol' });
+    graph.resumeInfo = { ...INFO(), model: 'gpt-6.2-sol', agentTool: 'codex' };
+  };
+  const started = (sandboxDegraded: string | null): SessionLaunchPosture => ({
+    ...STARTED, reasoningEffort: 'high', effectiveCredentialSources: { openai: 'node', github: 'node' }, sandboxDegraded });
+  // Everything works but the sandbox, as on a machine that forbids it, or that is too busy to answer.
+  beforeEach(async () => { resetSandboxProbeCache(); await script('codex', 'if [ "$1" = sandbox ]; then exit 1; fi\nexec cat'); });
+  afterEach(() => { resetSandboxProbeCache(); });
+  const server = () => service({ TM8_REQUIRE_CODEX_SANDBOX: '' });
+
+  it('that ran in its sandbox never comes back without one: it waits', async () => {
+    codex();
+    graph.postures.set(SESSION, started(null));
+    await expect(server().resume(MIA, { sessionId: SESSION, comeBack: COME_BACK })).rejects.toMatchObject({
+      message: 'It ran in a sandbox, and this server cannot give it one now.', detail: { reason: 'no_sandbox' } });
+    expect([graph.resumes, graph.transitions]).toEqual([[], []]);
+    // The same, not another refusal, where a server never starts one without.
+    await expect(service({ TM8_REQUIRE_CODEX_SANDBOX: '1' }).resume(MIA, { sessionId: SESSION, comeBack: COME_BACK }))
+      .rejects.toMatchObject({ detail: { reason: 'no_sandbox' } });
+  });
+
+  it('that had none is not worse off, and comes back', async () => {
+    codex();
+    graph.postures.set(SESSION, started('this machine forbids it'));
+    const { command } = await server().resume(MIA, { sessionId: SESSION, comeBack: COME_BACK });
+    expect(command).toContain('--dangerously-bypass-approvals-and-sandbox');
+    expect(pty.hasSession(SESSION)).toBe(true);
+  });
 });
 
 describe('it does not come back as something else', () => {
@@ -124,6 +181,16 @@ describe('it does not come back as something else', () => {
     expect(refused).toMatchObject({ code: 'conflict' });
     // It was judged before anything was touched.
     expect([graph.resumes, graph.transitions, bound]).toEqual([[], [], []]);
+  });
+
+  it('nor once tm8 goes down: it would be started only to be cut off', async () => {
+    const goingDown = service();
+    // Asked in the middle of it, while it is judged and nothing has begun.
+    const load = graph.loadSpawnContext.bind(graph);
+    graph.loadSpawnContext = (auth, input) => { void goingDown.recordShutdown(MIA, 'SIGTERM'); return load(auth, input); };
+    await expect(goingDown.resume(MIA, { sessionId: SESSION, comeBack: COME_BACK })).rejects.toMatchObject({ detail: { reason: 'going_down' } });
+    expect([graph.resumes, graph.transitions]).toEqual([[], []]);
+    expect(pty.hasSession(SESSION)).toBe(false);
   });
 
   it('nor when it is live as far as anybody knows: another server may hold it', async () => {

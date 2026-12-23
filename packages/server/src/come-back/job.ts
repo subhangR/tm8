@@ -4,7 +4,7 @@
  *
  * WHO comes back is the database's answer (480): what is on its list, once, for the person it worked for, and not for
  * ever. WHAT comes back is the resume's (`ResumeRequest.comeBack`): the same login, model, effort, rights and folder, or
- * nothing. Here is WHEN: a machine that is short of memory or has more work than cores gets nobody.
+ * nothing. Here is WHEN: a machine that is short of memory or disk, or has more work than cores, gets nobody.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -44,13 +44,22 @@ interface Next {
 /** Opens the doors of 480. It names nobody. */
 const WORKER: DbClaims = { backgroundJob: 'execution.come-back', requestId: 'come-back' };
 
+const GB = 1024 ** 3;
+
 /**
  * Why there is no room for another agent, or null. The limits of Observe ("Is there room for more agents?"), without
- * swap: on a machine that is up for weeks it fills and stays full, and then nobody would ever come back.
+ * swap: on a machine that is up for weeks it fills and stays full, and then nobody would ever come back. The disk, because
+ * the database is on it too, and an agent writes.
  */
-export function noRoomOn(m: Pick<MachineReading, 'memoryUsed' | 'memoryTotal' | 'load' | 'cores'>): string | null {
+export function noRoomOn(m: Pick<MachineReading, 'memoryUsed' | 'memoryTotal' | 'load' | 'cores' | 'diskUsed' | 'diskTotal'>): string | null {
   const memory = m.memoryUsed / m.memoryTotal;
   if (memory >= 0.9) return `This server is short of memory: ${Math.round(memory * 100)}% is in use.`;
+  if (m.diskUsed !== null && m.diskTotal !== null) {
+    const free = m.diskTotal - m.diskUsed;
+    if (free < 3 * GB || free < 0.05 * m.diskTotal) {
+      return `This server is short of disk space: ${(free / GB).toFixed(1)} GB of ${Math.round(m.diskTotal / GB)} GB is free.`;
+    }
+  }
   if (m.load !== null && m.load > m.cores) return `This server is busy: the load is ${m.load.toFixed(1)} on ${m.cores} cores.`;
   return null;
 }
@@ -59,8 +68,15 @@ export function noRoomOn(m: Pick<MachineReading, 'memoryUsed' | 'memoryTotal' | 
 const LASTING: ReadonlySet<string> = new Set([
   'invalid_input', 'not_found', 'forbidden', 'conflict', 'invariant_violation', 'not_implemented', 'payload_too_large',
 ]);
+/**
+ * Not begun, and nothing to write down. Another server, or a person, was first: the next look says which. Or tm8 goes
+ * down: the next start finds the session again.
+ */
+const LEFT_ALONE: ReadonlySet<unknown> = new Set(['not_waiting', 'going_down']);
 const codeOf = (error: unknown): string | undefined =>
   (error instanceof SpawnError || error instanceof CollabError ? error.code : undefined);
+const reasonOf = (error: unknown): unknown =>
+  (error instanceof SpawnError ? error.detail?.reason : error instanceof CollabError ? error.details?.reason : undefined);
 
 /** "the worktree for session 0f3… is gone" as "The worktree for this session is gone." */
 function sentenceOf(error: unknown, sessionId: string): string {
@@ -85,15 +101,15 @@ export function createComeBackJob({ db, nodeId, machine, resume }: ComeBackJobOp
       } satisfies DbClaims, { sessionId: one.sessionId, comeBack: { endedAt: one.endedAt, by, goOn: one.wasWorking } });
     } catch (error) {
       // tm8 is going down, and took the agent along. The next start says so, and finds the session again.
-      if (ctx.signal.aborted) return null;
-      // Another server, or a person, was first. The next look says which.
-      if (error instanceof CollabError && error.details?.reason === 'not_waiting') return null;
+      if (ctx.signal.aborted || LEFT_ALONE.has(reasonOf(error))) return null;
       const code = codeOf(error);
       const full = code === 'limit_exceeded';
-      const tries = (failed.get(one.sessionId) ?? 0) + (full ? 0 : 1);
+      // What it needs may be there later: a place, or the sandbox it had.
+      const waits = full || reasonOf(error) === 'no_sandbox';
+      const tries = (failed.get(one.sessionId) ?? 0) + (waits ? 0 : 1);
       failed.set(one.sessionId, tries);
       const why = full ? 'All places for sessions on this server are taken.' : sentenceOf(error, one.sessionId);
-      if (await settle(why, !(code !== undefined && LASTING.has(code)) && tries < TRIES) === 'waiting') return null;
+      if (await settle(why, waits || !(code !== undefined && LASTING.has(code)) && tries < TRIES) === 'waiting') return null;
       ctx.logger.warn(`session ${one.sessionId} did not come back: ${why}`);
       return false;
     }
@@ -110,14 +126,18 @@ export function createComeBackJob({ db, nodeId, machine, resume }: ComeBackJobOp
       if (ctx.signal.aborted) return { skipped: true, reason: 'tm8 is going down' };
       const next = await db.rpc<Next[]>(WORKER, 'next_session_comebacks', [nodeId, IN_ONE_TICK]);
       if (next.length === 0) return { skipped: true, reason: 'nobody waits to come back' };
-      const why = noRoomOn(await machine.read());
-      if (why !== null) {
-        await db.rpc(WORKER, 'hold_session_comebacks', [nodeId, why]);
-        return { skipped: true, reason: why };
-      }
-      // One after the other: the count of live sessions is read before each, and two at once would both see the last place.
+      // One after the other. Before each, the machine is read again, and so is the count of live sessions: the one before
+      // it has taken some of the room, and two at once would both see the last place.
       const went: (boolean | null)[] = [];
-      for (const one of next) went.push(await bringBack(one, ctx));
+      for (const one of next) {
+        const why = noRoomOn(await machine.read());
+        if (why !== null) {
+          await db.rpc(WORKER, 'hold_session_comebacks', [nodeId, why]);
+          if (went.length === 0) return { skipped: true, reason: why };
+          break;
+        }
+        went.push(await bringBack(one, ctx));
+      }
       const back = went.filter((w) => w === true).length;
       return { affected: back, detail: { back, notBack: went.filter((w) => w === false).length } };
     },
