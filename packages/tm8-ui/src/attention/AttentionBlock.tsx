@@ -196,8 +196,8 @@ export function AttentionBlock(props: AttentionBlockProps) {
           {settles === 0 ? null : (
             <div
               className="att-block__foot"
-              onFocus={begin}
-              onPointerDown={begin}
+              onFocus={() => begin()}
+              onPointerDown={() => begin()}
               onBlur={(event) => {
                 // Touched and left without a word: the next touch begins anew.
                 if (note === '' && !event.currentTarget.contains(event.relatedTarget)) end();

@@ -26,18 +26,17 @@
   overflow-wrap: anywhere;
 }
 
-.att-toast__text--error {
-  color: var(--pn-block-soft);
-}
-
+/* The words say what it is. A colour of the page would not be readable on the inverted ground. */
 .att-toast__act {
   flex: none;
   border: 0;
   background: none;
   padding: 0;
-  color: var(--pn-wait);
+  color: inherit;
   font: inherit;
   font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
@@ -299,15 +298,18 @@
   text-align: center;
 }
 
-/* From the list to the page with the same list. */
+/* From the list to the page with the same list. It stays in sight under a long one. */
 .att-list__more {
+  position: sticky;
+  bottom: 0;
   display: block;
   box-sizing: border-box;
   width: 100%;
+  min-height: 44px;
   padding: var(--pn-space-3);
   border: 0;
   border-top: 1px solid var(--pn-line);
-  background: none;
+  background: var(--pn-card);
   color: var(--pn-ink);
   font: inherit;
   font-size: var(--pn-fs-sm);

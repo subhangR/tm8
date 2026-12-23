@@ -37,16 +37,20 @@ export interface RequestCardProps {
 
 const LEVEL = { urgent: 'Urgent', high: 'High priority', normal: null, fyi: null } as const;
 
+/** tm8's own words can end with a command for the command line. The way there is a button here. */
+const COMMAND = /:? tm8 (?:bridge|loop) [^"]*$/;
+
 export function RequestCard({ request, noun, doors, onAnswered }: RequestCardProps) {
   const api = useAttention();
   const { oneSurface } = useMobileSurface();
+  /* Kept while the person looks at something else, with the words it is for. And beyond the answer: Undo brings both back. */
+  const [draft] = useState(() => api.drafts.get(request.id));
   /* The card may stand where one was just answered: a second press meant for that one is not for this. */
-  const { begin, read, end, late } = useRead(useMemo(() => [request], [request]), true);
+  const { begin, read, end, late } = useRead(useMemo(() => [request], [request]), { cameByItself: true, begun: draft ? [draft.read] : null });
   const asks = tm8Asks(request.signal);
   const acts = isActionable(request);
   const question = !asks && acts;
-  /* Kept beyond the answer: Undo brings the request back, and what was written with it. */
-  const [note, setNote] = useState(() => api.drafts.get(request.id) ?? '');
+  const [note, setNote] = useState(draft?.note ?? '');
   const [writing, setWriting] = useState(question || note !== '');
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,10 +62,10 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
   const changed = was && !readsTheSame(was, request) ? was : null;
 
   const write = (text: string) => {
-    begin();
+    begin(true);
     setNote(text);
     setProblem(null);
-    if (text) api.drafts.set(request.id, text);
+    if (text) api.drafts.set(request.id, { note: text, read: read()[0] ?? request });
     else api.drafts.delete(request.id);
   };
   const cancel = () => {
@@ -71,6 +75,7 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
   };
   const readAgain = () => {
     end();
+    if (note) api.drafts.set(request.id, { note, read: request });
     (field.current ?? box.current)?.focus();
   };
   /* A note that is opened takes the keyboard. Two questions on one page do not fight for it. */
@@ -134,7 +139,7 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
         {LEVEL[levelOf(request)] ? <span>{LEVEL[levelOf(request)]}</span> : null}
         <Timestamp at={request.createdAt} prefix="Asked" />
       </p>
-      <h3 id={title} className="ny-ask__title">{request.reason}</h3>
+      <h3 id={title} className="ny-ask__title">{asks ? request.reason.replace(COMMAND, '.') : request.reason}</h3>
       <dl className="ny-ask__facts">
         <div>
           <dt>Asked by</dt>
@@ -149,8 +154,8 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
       <form
         className="ny-ask__answer"
         onSubmit={send}
-        onFocus={begin}
-        onPointerDown={begin}
+        onFocus={() => begin()}
+        onPointerDown={() => begin()}
         onBlur={(event) => {
           // Touched and left without a word: the next touch begins anew.
           if (note === '' && !event.currentTarget.contains(event.relatedTarget)) end();

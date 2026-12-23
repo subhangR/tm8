@@ -47,6 +47,11 @@ export interface AttentionEntityRef {
   badges?: { attention?: EntityAttentionSummary | null } | null;
 }
 
+export interface AttentionDraft {
+  note: string;
+  read: AttentionRequest;
+}
+
 export interface AttentionApi extends AttentionCommands {
   /** The viewer's member id: a request assigned to it is theirs. */
   viewerId: string | null;
@@ -66,8 +71,8 @@ export interface AttentionApi extends AttentionCommands {
   nameOf(id: EntityId | string): EntityName | null;
   /** Reads the names of other entities too: a session that asked, a form. Once each. */
   readNames(ids: readonly (EntityId | string)[]): void;
-  /** Answers that are written and not sent, by request: they are still there after a look at something else. */
-  drafts: Map<string, string>;
+  /** Answers that are written and not sent, by request, each with the request as it was read. */
+  drafts: Map<string, AttentionDraft>;
   /** The live Undo offer after a Resolve, or null. */
   undo: AttentionUndo | null;
   /** The last command failure, shown by the toast; cleared by the next command. */
@@ -130,7 +135,7 @@ export function AttentionProvider(props: AttentionProviderProps) {
   const [names, setNames] = useState<ReadonlyMap<EntityId, EntityName>>(new Map());
   const [undo, setUndoState] = useState<AttentionUndo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const drafts = useRef(new Map<string, string>()).current;
+  const drafts = useRef(new Map<string, AttentionDraft>()).current;
   useEffect(() => () => drafts.clear(), [drafts, spaceId, viewerId]);
 
   // A new space starts clean.

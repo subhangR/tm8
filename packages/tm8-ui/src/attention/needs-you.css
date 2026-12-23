@@ -63,12 +63,14 @@
 .ny-page .ny-list { margin-top: var(--pn-space-10); border-top: 1px solid var(--pn-line); }
 .ny-list .att-list__row { padding: 0; }
 .ny-row {
-  appearance: none; flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: var(--pn-space-2); margin: 0; padding: var(--pn-space-3);
-  border: 0; background: none; font: inherit; text-align: left; color: inherit; cursor: pointer;
+  appearance: none; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: var(--pn-space-3);
+  border: 0; background: none; font: inherit; line-height: var(--pn-lh-snug); text-align: left; color: inherit; cursor: pointer;
 }
 .ny-row:hover { background: var(--pn-hover); }
 .ny-row[aria-current] { background: var(--pn-active); }
-.ny-row .att-list__body > * { display: block; }
+.ny-row[aria-current] .att-chip { background: var(--pn-card); }
+.ny-row .att-list__reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: var(--pn-fs-label); }
+.ny-row__facts { display: flex; align-items: center; gap: var(--pn-space-2); min-width: 0; margin-top: 2px; }
 
 :is(.ny-page, .ny-list) :is(button, textarea, [tabindex='-1']):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
 .ny-list .ny-row:focus-visible { outline-offset: -2px; }
@@ -86,5 +88,8 @@
 .cv2-root[data-shell='mobile'] .ny-ask__note textarea { font-size: 16px; }
 .cv2-root[data-shell='mobile'] .ny-btn { min-height: 44px; }
 .cv2-root[data-shell='mobile'] .ny-ask__actions > .ny-btn { flex: 1 1 auto; }
-.cv2-root[data-shell='mobile'] .ny-door { min-height: 44px; }
-.cv2-root[data-shell='mobile'] .ny-list .att-list__f { min-height: 44px; padding-inline: var(--pn-space-3); }
+.cv2-root[data-shell='mobile'] .ny-item .ny-door { min-height: 44px; }
+/* Words in a sentence: the thumb has its room around them, and the lines stay where they are. */
+.cv2-root[data-shell='mobile'] .ny-ask__facts .ny-door { position: relative; }
+.cv2-root[data-shell='mobile'] .ny-ask__facts .ny-door::after { content: ''; position: absolute; inset: -13px 0; }
+.cv2-root[data-shell='mobile'] .ny-list .att-list__f { min-height: 44px; padding-inline: var(--pn-space-3); font-size: var(--pn-fs-label); }

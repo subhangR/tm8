@@ -16,7 +16,7 @@ import type { EntityId } from '@tm8/contract';
 import { getKind, KindIcon } from '../domain';
 import { AttentionChipView } from './AttentionChipView';
 import { AttentionList, type AttentionView } from './AttentionList';
-import { formatAge, isActionable, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
+import { isActionable, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
 import { useAttention } from './attention-store';
 import { Door, RequestCard, type NeedsYouDoors } from './RequestCard';
 import './needs-you.css';
@@ -97,11 +97,11 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
     const noun = row.kind ? getKind(row.kind).label : null;
     body = (
       <>
-        <header className="ny-item">
+        <div className="ny-item">
           {row.kind ? <KindIcon kind={row.kind} size={16} /> : null}
           <h2><Door onOpen={() => doors.openEntity(row.rootId, row.kind ?? undefined)}>{row.title ?? shortHandle(row.rootId)}</Door></h2>
           {noun ? <span>{noun}</span> : null}
-        </header>
+        </div>
         {requests.map((request) => (
           <RequestCard key={request.id} request={request} noun={noun?.toLowerCase() ?? 'work item'} doors={doors} onAnswered={() => answered(row.rootId, requests.length === 1)} />
         ))}
@@ -161,16 +161,15 @@ function Calm({ title, action, children }: { title?: string; action?: { text: st
 
 /** An item in the list. It opens here, beside or above the list, and not where it is about. */
 function WaitingRow({ row, current, onPick }: { row: AttentionQueueRow; current: boolean; onPick(): void }) {
-  const now = Date.now();
   return (
     <li className={row.seen ? 'att-list__row att-list__row--seen' : 'att-list__row'} data-testid="needs-you-row" data-root={row.rootId}>
       <button type="button" className="ny-row" aria-current={current || undefined} onClick={onPick}>
-        {/* The question stands beside it, so its label does not say it a second time. */}
-        <AttentionChipView chip={{ ...row.chip, latestReason: '' }} now={now} />
-        <span className="att-list__body">
-          <span className="att-list__name">{row.title ?? shortHandle(row.rootId)}</span>
-          <span className="att-list__reason">{row.primary.reason}</span>
-          <span className="att-list__facts">{row.primary.requestedBy.displayName} · {formatAge(row.primary.createdAt, now)}</span>
+        <span className="att-list__name">{row.title ?? shortHandle(row.rootId)}</span>
+        <span className="att-list__reason">{row.primary.reason}</span>
+        <span className="ny-row__facts">
+          {/* The question stands above it, so its label does not say it a second time. */}
+          <AttentionChipView chip={{ ...row.chip, latestReason: '' }} />
+          <span className="att-list__facts">{row.primary.requestedBy.displayName}</span>
         </span>
       </button>
     </li>

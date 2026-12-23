@@ -110,6 +110,12 @@ describe('each kind of request leads to where it is answered', () => {
     expect(buttons(card('Build finished'))).toEqual(['Resolve', 'Answer with a note']);
   });
 
+  it('leaves out the command that tm8 adds for the command line, and nothing of what an agent says', async () => {
+    const offer = 'Olive offers you the bridge to "Friends: tm8 bridge x": it would move onto your number. Accept in tm8: tm8 bridge handover accept 01a2 (or decline 01a2)';
+    await mount([mine({ id: 'a', entityId: 'x', origin: 'system', signal: 'bridge.handover', reason: offer }), mine({ id: 'b', entityId: 'x', reason: 'Shall I run: tm8 loop enable 01a2' })], { kinds: { x: 'bridge' } });
+    expect(asked()).toEqual(['Olive offers you the bridge to "Friends: tm8 bridge x": it would move onto your number. Accept in tm8.', 'Shall I run: tm8 loop enable 01a2']);
+  });
+
   it('on a phone it says what a phone cannot do yet', async () => {
     const { doors } = await mount([
       mine({ entityId: 'pr', origin: 'system', signal: 'merge', reason: 'Merge it?', level: 'high' }),
@@ -223,13 +229,21 @@ describe('an answer', () => {
   });
 
   it('that is not sent yet is there again after a look at another item', async () => {
-    await mount([mine({ entityId: 'a', reason: 'Which colour?', level: 'high' }), mine({ entityId: 'b', reason: 'Which font?' })], { panel: true });
+    const { fake } = await mount([mine({ id: 'r1', entityId: 'a', reason: 'Which colour?', level: 'high' }), mine({ entityId: 'b', reason: 'Which font?' })], { panel: true });
     write('Which colour?', 'bl');
     const row = (root: string) => within(screen.getAllByTestId('needs-you-row').find((one) => one.dataset.root === root)!).getByRole('button');
     fireEvent.click(row('b'));
     expect((card('Which font?').getByRole('textbox') as HTMLTextAreaElement).value).toBe('');
     fireEvent.click(row('a'));
     expect((card('Which colour?').getByRole('textbox') as HTMLTextAreaElement).value).toBe('bl');
+    expect(card('Which colour?').queryByRole('alert')).toBeNull();
+    // While the person is away the question changes: what they wrote is not for that.
+    fireEvent.click(row('b'));
+    await changeWords(fake, 'r1', 'Drop the table?');
+    await waitFor(() => expect(row('a').textContent).toContain('Drop the table?'));
+    fireEvent.click(row('a'));
+    expect(card('Drop the table?').getByRole('alert').textContent).toContain('It said: “Which colour?”');
+    expect(buttons(card('Drop the table?'))).toEqual(['I read it']);
   });
 
   it('a note to whoever asked to merge is no merge: it settles the request only', async () => {

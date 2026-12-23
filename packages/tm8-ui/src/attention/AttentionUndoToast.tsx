@@ -28,7 +28,7 @@ export function AttentionUndoToast() {
           </button>
         </>
       ) : (
-        <span className="att-toast__text att-toast__text--error">{error}</span>
+        <span className="att-toast__text">{error}</span>
       )}
     </div>
   );

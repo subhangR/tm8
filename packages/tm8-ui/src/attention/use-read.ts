@@ -22,8 +22,12 @@ interface Shown {
 }
 
 export interface ReadRequests {
-  /** The answer is begun: what is on the screen now is what it is for. Changes nothing a second time, or before anything was read. */
-  begin(): void;
+  /**
+   * The answer is begun: what is on the screen now is what it is for. Changes
+   * nothing a second time, or before anything was read. `written`: the person
+   * writes to the one question that stands here, however short it has.
+   */
+  begin(written?: boolean): void;
   /** What the answer is for. */
   read(): readonly AttentionRequest[];
   /** Sent, or given up. The next answer begins anew. */
@@ -32,15 +36,21 @@ export interface ReadRequests {
   late: number;
 }
 
-/**
- * The first rows are what the person came to, and read. `cameByItself`: they
- * took the place of what was answered, so they need their moment too, or a
- * second press meant for the one before would answer them.
- */
-export function useRead(rows: readonly AttentionRequest[], cameByItself = false): ReadRequests {
+export interface ReadOptions {
+  /**
+   * The first rows are not what the person came to and read: they took the place
+   * of what was just answered. They need their moment too, or a second press
+   * meant for the one before would answer them.
+   */
+  cameByItself?: boolean;
+  /** An answer that was begun before, and for what. */
+  begun?: readonly AttentionRequest[] | null;
+}
+
+export function useRead(rows: readonly AttentionRequest[], { cameByItself = false, begun: before = null }: ReadOptions = {}): ReadRequests {
   /** Null until the first rows are up. */
   const shown = useRef<ReadonlyMap<string, Shown> | null>(null);
-  const [begun, setBegun] = useState<readonly AttentionRequest[] | null>(null);
+  const [begun, setBegun] = useState(before);
   const begunNow = useRef(begun);
   begunNow.current = begun;
 
@@ -55,14 +65,15 @@ export function useRead(rows: readonly AttentionRequest[], cameByItself = false)
     }));
   }, [rows, cameByItself]);
 
-  const onScreen = useCallback(() => {
+  const onScreen = useCallback((written = false) => {
     const now = Date.now();
-    return [...(shown.current?.values() ?? [])].flatMap(({ row, since, before }) => (now - since >= READ_MS ? [row] : before ? [before] : []));
+    return [...(shown.current?.values() ?? [])]
+      .flatMap(({ row, since, before: last }) => (now - since >= READ_MS || (written && !last) ? [row] : last ? [last] : []));
   }, []);
 
   return {
-    begin: useCallback(() => {
-      const now = onScreen();
+    begin: useCallback((written) => {
+      const now = onScreen(written);
       if (begunNow.current || now.length === 0) return;
       begunNow.current = now;
       setBegun(now);

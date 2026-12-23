@@ -4,18 +4,18 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AttentionRequest } from '@tm8/contract';
 import { req } from './fake-attention-seam.test-support';
-import { READ_MS, useRead } from './use-read';
+import { READ_MS, useRead, type ReadOptions } from './use-read';
 
 const a = req({ id: 'a', entityId: 'task-1' });
 const b = req({ id: 'b', entityId: 'task-1' });
 const changed = (row: AttentionRequest, version: number): AttentionRequest => ({ ...row, version });
 
-function mount(rows: readonly AttentionRequest[], cameByItself?: boolean) {
-  const hook = renderHook((props: { rows: readonly AttentionRequest[] }) => useRead(props.rows, cameByItself), { initialProps: { rows } });
+function mount(rows: readonly AttentionRequest[], options?: ReadOptions) {
+  const hook = renderHook((props: { rows: readonly AttentionRequest[] }) => useRead(props.rows, options), { initialProps: { rows } });
   return {
     show: (next: readonly AttentionRequest[]) => hook.rerender({ rows: next }),
     pass: (ms: number) => act(() => { vi.advanceTimersByTime(ms); }),
-    begin: () => act(() => hook.result.current.begin()),
+    begin: (written?: boolean) => act(() => hook.result.current.begin(written)),
     end: () => act(() => hook.result.current.end()),
     read: () => hook.result.current.read().map(({ id, version }) => `${id}@${version}`),
     late: () => hook.result.current.late,
@@ -66,7 +66,7 @@ describe('what the person had in front of them', () => {
   });
 
   it('does not take the next one for read that takes the place of what was answered: a second press is not for it', () => {
-    const screen = mount([b], true);
+    const screen = mount([b], { cameByItself: true });
     screen.begin();
     expect(screen.read()).toEqual([]);
     expect(screen.late()).toBe(0);
@@ -75,6 +75,25 @@ describe('what the person had in front of them', () => {
     screen.begin();
     screen.show([changed(b, 2)]);
     expect(screen.read()).toEqual(['b@1']);
+    expect(screen.late()).toBe(1);
+  });
+
+  it('takes a question for read when the person writes to it, however short it stands, and never words that just replaced those', () => {
+    const screen = mount([b], { cameByItself: true });
+    screen.begin(true);
+    screen.show([changed(b, 2)]);
+    expect(screen.read()).toEqual(['b@1']);
+    screen.end();
+    screen.pass(READ_MS);
+    screen.show([changed(b, 3)]);
+    screen.begin(true);
+    expect(screen.read()).toEqual(['b@2']);
+    expect(screen.late()).toBe(1);
+  });
+
+  it('goes on with an answer that was begun before, for the words it was begun for', () => {
+    const screen = mount([changed(a, 2)], { begun: [a] });
+    expect(screen.read()).toEqual(['a@1']);
     expect(screen.late()).toBe(1);
   });
 });
