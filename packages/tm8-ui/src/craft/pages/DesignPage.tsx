@@ -109,7 +109,10 @@ function OnTheMap({ seam, role, page, onOpenMap }: { seam: Seam; role: Exclude<D
       else if (!map.written.infrastructure) says = 'Nobody has written the infrastructure view of the map yet.';
       else {
         const parts = ARCHITECTURE_WORDS.change.map((change) => ({ change, n: map.parts.filter((part) => part.infrastructure.change === change).length })).filter(({ n }) => n > 0);
-        says = `The infrastructure view shows where ${count(map.parts.length, 'part')} run${map.parts.length === 1 ? 's' : ''}${parts.length ? `: ${parts.map(({ change, n }) => `${n} ${WORDS.change[change].toLowerCase()}`).join(', ')}` : ''}.`;
+        /* A part that does not say where it runs is not counted as one that does. */
+        const [all, running] = [map.parts.length, map.parts.filter((part) => part.infrastructure.runs !== null).length];
+        const where = running === 0 ? 'Nobody has written where the parts run' : `The infrastructure view shows where ${running === all ? '' : `${running} of `}${count(all, 'part')} run${all === 1 ? 's' : ''}`;
+        says = `${where}${parts.length ? `: ${parts.map(({ change, n }) => `${n} ${WORDS.change[change].toLowerCase()}`).join(', ')}` : ''}.`;
       }
     }
   }

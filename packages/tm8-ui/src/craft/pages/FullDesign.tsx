@@ -20,7 +20,6 @@ import type { Seam } from '../../data/seam';
 import { getKind } from '../../domain';
 import { Markdown, type MarkdownFileHref } from '../../kit';
 import { BlueprintBlock } from '../../panels/bodies/BlueprintBlock';
-import { withoutLeadingTitle } from '../../panels/bodies/ReaderBody';
 import { CraftApprovalBox, StateWord } from '../CraftApprovalBox';
 import { ArchitectureMap } from '../map';
 import { askFor } from '../ProductOverview';
@@ -46,6 +45,15 @@ export interface FullDesignProps {
 
 const calm = () => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' as const : 'smooth' as const);
 
+/**
+ * A text often opens with its own title as a heading. That is taken away only when it says, letter for letter, what stands
+ * above it already: a person approves every word of the page, so a heading that differs in anything is shown.
+ */
+function withoutItsTitle(text: string, said: readonly string[]): string {
+  const opening = /^(?:[ \t]*\r?\n)* {0,3}#[ \t]+([^\r\n]*)/.exec(text);
+  return opening && said.includes(opening[1]!.trimEnd()) ? text.slice(opening[0].length) : text;
+}
+
 export function FullDesign({ seam, product, pages: rows, viewerId, drafts, fileHref, onAnswer, onOpenPage, onOpenEntity, onAsk }: FullDesignProps) {
   const pages = useMemo(() => rolePages(product).filter(({ info }) => isDesignRole(info.role)), [product]);
   const approval = pages[0]!.approval!;
@@ -61,6 +69,11 @@ export function FullDesign({ seam, product, pages: rows, viewerId, drafts, fileH
     there?.focus({ preventScroll: true });
   };
   const link = (label: string, onClick: () => void) => <button type="button" className="cr-link" onClick={onClick}>{label}</button>;
+  /** A title of the page's own. The approval covers it, so it stands beside the name. */
+  const titleOf = (page: RolePage): string | null => {
+    const title = page.version === null ? undefined : read.of(page.id)?.title;
+    return title && title !== page.info.name ? title : null;
+  };
 
   const bodyOf = (page: RolePage): ReactNode => {
     const { info, id, version } = page;
@@ -81,7 +94,7 @@ export function FullDesign({ seam, product, pages: rows, viewerId, drafts, fileH
         ? <ArchitectureMap content={content} onAsk={onAsk} onOpenInfrastructure={() => goTo('infrastructure')} />
         : <BlueprintBlock detail={detail} onOpenEntity={(entity) => onOpenEntity(entity as EntityId)} />;
     }
-    if (typeof content.body === 'string') return <div className="cr-read"><Markdown source={withoutLeadingTitle(content.body, detail.title || info.name)} className="rd-md" fileHref={fileHref} /></div>;
+    if (typeof content.body === 'string') return <div className="cr-read"><Markdown source={withoutItsTitle(content.body, [info.name, detail.title])} className="rd-md" fileHref={fileHref} /></div>;
     return <div className="cr-note"><p>This page is of the kind {getKind(detail.kind).label.toLowerCase()}. It is not shown here.</p><button type="button" className="dsn-btn" onClick={() => onOpenPage(detail.id)}>Open the page</button></div>;
   };
 
@@ -102,6 +115,7 @@ export function FullDesign({ seam, product, pages: rows, viewerId, drafts, fileH
             <header className="cr-head">
               <h2>{page.info.name}</h2>
               <StateWord tone={page.tone} word={page.word} />
+              {titleOf(page) ? <span className="cr-head__title">{titleOf(page)}</span> : null}
               <PageFacts page={page} row={rows.find((row) => row.id === page.id)} detail={read.of(page.id)}>
                 {page.id ? <span>{link('Open the page', () => onOpenPage(page.id!))}</span> : null}
               </PageFacts>
