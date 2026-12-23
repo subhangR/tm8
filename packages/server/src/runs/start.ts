@@ -4,10 +4,14 @@
  * The check and the press on Start take this one road, so nobody is told "ready" by the one and refused by the other for the
  * same facts. `start_run` (482) looks again at what can change in between: the person, the approvals, the version of the plan,
  * the project, and whether another run is open.
+ *
+ * WHAT STARTS IS WHAT WAS APPROVED, AND THAT IS HELD HERE: the database takes each task and its text as the server gives them.
+ * So the plan and its version come out of one read. That version is the approved one while approval 3 stands, else the one that
+ * this press approves, and the door refuses the start when the approval is about any other.
  */
 import {
   CollabError, checkRun, craftApprovals, readRunPlan,
-  type AcceptanceCriterion, type CraftPageVersion, type CraftProductState, type RunCheckFacts, type RunChecks, type RunPlan, type RunPlanTask, type RunStartSource,
+  type AcceptanceCriterion, type CraftPageVersion, type CraftProductState, type RunCheckFacts, type RunCheckView, type RunChecks, type RunPlan, type RunPlanTask, type RunStartSource,
 } from '@tm8/contract';
 import { DEFAULT_MODEL, agentCredentialProviderFor, agentToolForModel, apiKeyBackendForModel } from '@tm8/execution';
 
@@ -49,15 +53,23 @@ function pagesOf(product: CraftProductState | null): Pick<PreparedRun, 'pages' |
 export function assertReady({ checks, pages }: PreparedRun, seen: readonly CraftPageVersion[]): void {
   const refuse = (says: string, details: Record<string, unknown>): never => { throw new CollabError('conflict', says, { details }); };
   if (checks.refused) refuse(checks.refused.says, { reason: 'check', check: checks.refused.check });
-  const open = checks.checks.find((check) => check.state !== 'pass');
-  if (open) {
-    const lines = listed(checks.yours.map((line) => quoted(line.says)));
-    refuse(open.state === 'you' ? `Confirm first that you check ${checks.yours.length === 1 ? 'this' : 'these'} yourself: ${lines}.` : open.detail, { reason: 'check', check: open.id });
+  const open = checks.checks.filter((check) => check.state !== 'pass');
+  if (open.length > 0) {
+    const says = open.map(({ id, state, detail }) => (state !== 'you' ? detail
+      : id === 'approvals' ? `Confirm first that you know what no agent gets to read in the build plan: ${checks.unused.join(' ')}`
+        : `Confirm first that you check ${checks.yours.length === 1 ? 'this' : 'these'} yourself: ${listed(checks.yours.map((line) => quoted(line.says)))}.`));
+    refuse(says.join(' '), { reason: 'check', check: open[0]!.id });
   }
   /* Also when approval 3 stands: somebody can have approved what this person never read. */
   if (pageKey(seen) !== pageKey(pages ?? [])) refuse('A page changed after you read it. Look at it again, then start.', { reason: 'page_changed' });
 }
 const pageKey = (pages: readonly CraftPageVersion[]): string => JSON.stringify(pages.map(({ role, entityId, version }) => [role, entityId, version]).sort());
+
+/** The owners of the plan's tasks, with what each teammate runs on where the plan names no model. */
+export function ownersOf({ source, plan }: PreparedRun): RunCheckView['owners'] {
+  const owners = new Set(plan?.tasks.map((task) => task.owner));
+  return source.people.filter((one) => owners.has(one.id)).map(({ id, name, kind, model }) => ({ id, name, model: kind === 'member' ? null : model ?? DEFAULT_MODEL }));
+}
 
 /** `p_tasks` of `start_run`: each task as it was approved, with its text and its criteria. */
 export function tasksOf({ source, plan }: PreparedRun): { plan: RunPlanTask; text: string; criteria: AcceptanceCriterion[] }[] {

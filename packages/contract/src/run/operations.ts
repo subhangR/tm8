@@ -32,15 +32,17 @@ const Check = z.enum(['approvals', 'owners', 'files', 'proof', 'limits']);
 const Checks: z.ZodType<RunChecks> = z.object({
   checks: z.array(z.object({ id: Check, state: z.enum(['pass', 'you', 'fail', 'not-yet']), says: z.string(), detail: z.string(), keys: z.array(z.string()) }).strict()),
   refused: z.object({ check: Check, says: z.string() }).strict().nullable(),
-  yours: z.array(z.object({ key: z.string(), task: z.string(), says: z.string() }).strict()),
+  yours: z.array(z.object({ key: z.string(), task: z.string(), says: z.string() }).strict()), unused: z.array(z.string()),
 }).strict();
 
 export const RunCheckViewSchema = z.object({
   checks: Checks,
   /** The plan as tasks, also while it is not right yet. */
   tasks: z.array(RunPlanTaskSchema),
-  /** Which of them could start together: `runGroups`. */
-  groups: z.array(z.object({ n: Count, starts: z.array(z.string()), waits: z.array(z.string()) }).strict()),
+  /** Who owns them, as far as this Space knows them. `model`: what a teammate runs on where the plan names none. Null: a person. */
+  owners: z.array(z.object({ id: Id, name: z.string(), model: z.string().nullable() }).strict()),
+  /** Which of them could start together, and which can never start: `runGroups`. */
+  groups: z.array(z.object({ n: Count, starts: z.array(z.string()), waits: z.array(z.string()) }).strict()), never: z.array(z.string()),
   /** How many agents of all runs together this server takes, and what it does with a run. */
   room: Count, server: z.enum(['off', 'watch', 'act']),
   /** The build plan and the test plan at the versions read here, and whether Start approves them with the same press. Null while neither is written. */
@@ -50,7 +52,8 @@ export type RunCheckView = z.infer<typeof RunCheckViewSchema>;
 
 /**
  * `crafts.runs.start`. `pages`: those of the check that this person read, also when approval 3 stands, because somebody can have
- * approved other words since. `confirmed`: the keys of `yours` in that check, for the lines that this person checks.
+ * approved other words since. `confirmed`: the keys of `yours` in that check, for the lines that this person checks, and `unused`
+ * once they know what no agent gets to read.
  */
 export const StartRunInputSchema = z.object({
   clientMutationId: z.string().min(1), mode: Mode, limits: Limits, projectId: Id, baseRef: z.string().trim().min(1).max(200).optional(),

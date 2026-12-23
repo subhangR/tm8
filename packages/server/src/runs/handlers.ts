@@ -12,7 +12,7 @@ import type { FacadeDeps } from '../facade/deps.js';
 import { requireHumanSession } from '../facade/handlers/w2/credentials.js';
 import type { HandlerRegistry } from '../facade/registry.js';
 import { runSettingsFromEnv } from './settings.js';
-import { assertReady, prepareRun, tasksOf } from './start.js';
+import { assertReady, ownersOf, prepareRun, tasksOf } from './start.js';
 
 export function registerRunHandlers(registry: HandlerRegistry, deps: FacadeDeps): void {
   const server = runSettingsFromEnv(process.env);
@@ -20,8 +20,9 @@ export function registerRunHandlers(registry: HandlerRegistry, deps: FacadeDeps)
     'crafts.runs.check': async (ctx): Promise<RunCheckView> => {
       const craftId = requireUuidParam(ctx, 'craftId');
       const { agents = RUN_LIMITS.agents.start, tries = RUN_LIMITS.tries.start, hours = RUN_LIMITS.hours.start, projectId = null, mode = 'watch' } = queryOf(RunCheckQuerySchema, ctx);
-      const { plan, checks, pages, approves } = await prepareRun(deps.db, claimsFor(await deps.owner(), ctx), craftId, { mode, limits: { agents, tries, hours }, projectId, confirmed: [] }, server);
-      return { checks, tasks: plan?.tasks ?? [], groups: plan ? runGroups(plan, agents) : [], room: server.slots, server: server.mode, pages, approves };
+      const run = await prepareRun(deps.db, claimsFor(await deps.owner(), ctx), craftId, { mode, limits: { agents, tries, hours }, projectId, confirmed: [] }, server);
+      const { plan, checks, pages, approves } = run;
+      return { checks, tasks: plan?.tasks ?? [], owners: ownersOf(run), ...(plan ? runGroups(plan, agents) : { groups: [], never: [] }), room: server.slots, server: server.mode, pages, approves };
     },
     'crafts.runs.start': requireHumanSession(async (ctx): Promise<RunFacts> => {
       const craftId = requireUuidParam(ctx, 'craftId');

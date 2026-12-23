@@ -91,7 +91,7 @@ describe('the architecture page', () => {
     const context = EntityContextResultSchema.parse(ok(await call('GET', `/v2/entities/${craft}/context?schema=v2`, undefined, 'agent'))) as any;
     // How to write a page is told for the pages that have a guide.
     const guided = (told: any) => told.pages.filter((p: any) => p.how).map((p: any) => p.role);
-    expect(guided(context)).toEqual(['solution', 'architecture', 'infrastructure']);
+    expect(guided(context)).toEqual(['solution', 'architecture', 'infrastructure', 'plan', 'tests']);
 
     const draw = async (nodes: unknown[], edges: unknown[] = []) =>
       ok(await call('PATCH', `/v2/entities/${pages['architecture']}`, { expectedVersion: await space.version(pages['architecture']!), content: { nodes, edges } }, 'agent'));
@@ -105,7 +105,7 @@ describe('the architecture page', () => {
     ok(await answer(craft, 2, 'approved', await onScreen(craft, 2)));
     // And after the first patch as well: a map is written view by view, and a page can still be another kind of graph.
     const written = EntityContextResultSchema.parse(ok(await call('GET', `/v2/entities/${craft}/context?schema=v2`, undefined, 'agent'))) as any;
-    expect(guided(written)).toEqual(['solution', 'architecture', 'infrastructure']);
+    expect(guided(written)).toEqual(['solution', 'architecture', 'infrastructure', 'plan', 'tests']);
     expect(written.pages.find((p: any) => p.role === 'architecture')).toMatchObject({ version: 2 });
 
     // What the map says is what was approved.

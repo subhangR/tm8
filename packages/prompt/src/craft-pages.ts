@@ -27,8 +27,9 @@ export const CRAFT_PAGE_GUIDES: Readonly<Record<string, string>> = {
   plan: 'A graph of tasks that a run carries out: it makes a real task of each task node and starts the owner on it. Only the spec counts, never a `ref` beside it. '
     + 'A patch replaces each list whole. A task is `{id: "t-api", spec: {kind: "task", title: "Orders API", hint: "Every call with its errors", step: "build", files: ["src/api/"], '
     + 'done: [{says: "Orders come back", run: "pnpm test orders"}]}}`; `model` and `effort` only to differ from the owner\'s. '
-    + '`step`: plan, design, secure, infra, build, test, pr, merge, deploy or operate. `files`: all it may change, `[]` if it only reads. Tasks with the same files never run together. '
-    + '`done`: each line with the command that proves it; without one a person checks it at the end. '
+    + 'Nobody reads other fields, so use the hint. '
+    + '`step`: plan, design, secure, infra, build, test, pr, merge, deploy or operate. `files`: each path it may change, `[]` if it only reads. Tasks with the same files never run together. '
+    + '`done`: each line with the command that proves it, so one that can fail; without one a person checks it at the end. '
     + 'One owner each: an edge assigned_to `{id: "tm-api", ref: <teammate id>}`, a node without spec. Merging and deploying are a person\'s: ref the member. '
     + 'Whatever changes files needs a test (step "test") and a review (step "pr"), each with `of: "t-api"`, no files and another owner. '
     + 'depends_on only for what has to be merged first. After each patch run `tm8 run check <craft-id>` and repair what failed.',

@@ -2461,6 +2461,7 @@ const ROWS: Record<OperationName, Row> = {
     notes: [
       'it changes nothing, and an agent may ask: whoever writes the build plan runs it after each change and repairs what failed. The approvals, the project and the limits are for the person who starts',
       'each check reads passed, failed, yours (only a person can say so) or not yet (there is no build plan). The names in brackets are the ids of the tasks in the plan',
+      'once nothing is in the way it prints what starts, word for word: who does each task on which model, the files it may change, and the commands that prove it',
       'it judges the text of the plan\'s nodes. What a node with a spec is linked to is never read, here or by a run',
       '--act asks whether tm8 may start agents itself; without it a run only watches and writes down what it would do',
     ],
@@ -2478,7 +2479,7 @@ const ROWS: Record<OperationName, Row> = {
       'only a person starts a run: an agent session and a tool run are refused (exit 4). Its agents work for whoever started it, on that person\'s login',
       'a run starts when every check of `tm8 run check` passes; the refusal says which one is in the way (exit 6)',
       '--pages: while approval 3 does not stand, Start gives it with the same press, for the build plan and the test plan at the versions you read. Without it nothing is sent and both are printed',
-      '--confirm <key>, once for each line that only you can check; the check prints the keys',
+      '--confirm <key>, once for each line that only you can check, and --confirm unused when the plan has words that no agent gets to read; the check prints both',
       'a test or a review has passed when its agent says so: tm8 does not run the commands of the plan itself yet',
       'without --act the run only watches: its tasks are real, and tm8 writes down what it would do',
     ],
