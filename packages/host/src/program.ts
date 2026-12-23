@@ -19,7 +19,7 @@ export const ASKED_FOR_MS = 10_000;
 /** How long output may still come after a program with pipes has ended: what it started can hold them open. */
 const LAST_WORDS_MS = 5_000;
 /** The kernel ends programs before the host when memory runs out. */
-const OOM_SCORE = 300;
+export const OOM_SCORE = 300;
 /** Sizes are kept from the last mark on. This many, and the picture is no longer exact. */
 const MOST_SIZES = 500;
 

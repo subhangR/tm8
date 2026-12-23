@@ -9,6 +9,7 @@ import { homedir, userInfo } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import type { Group, Groups } from './groups.js';
+import { Helper } from './helper.js';
 import { ASKED_FOR_MS, Program } from './program.js';
 import { encodeBytes, encodeMessage, FrameReader, PROTOCOL, type Bytes, type FromHost, type ToHost } from './protocol.js';
 
@@ -38,6 +39,8 @@ export class Host {
   /** By id: what its ended programs have left running, and since when none of them lives. */
   private readonly left = new Map<string, { groups: Group[]; since: number; forMs: number; look?: NodeJS.Timeout }>();
   private tm8: Socket | null = null;
+  /** Does files and commands for this tm8. */
+  private helper: Helper | null = null;
   private draining = false;
   private stopping = false;
 
@@ -96,6 +99,7 @@ export class Host {
         this.quiet();
       }
       this.tm8 = socket;
+      this.helper = new Helper(socket, this.log);
       this.draining = drain;
       this.log(`tm8 is here (${boot})${drain ? ', and nobody new comes to this host' : ''}`);
     }
@@ -118,8 +122,10 @@ export class Host {
     }, BOUND_MS).unref();
   }
 
-  /** Nobody gets output any more until a tm8 asks for it. */
+  /** Nothing goes to the tm8 that was here. The next one asks for what it wants. */
   private quiet(): void {
+    this.helper?.end();
+    this.helper = null;
     for (const program of this.programs.values()) {
       program.live.clear();
       program.behind.clear();
@@ -166,6 +172,7 @@ export class Host {
         if (this.programs.get(message.epoch)?.ended) this.programs.delete(message.epoch);
         return;
       case 'ping': return this.say({ t: 'pong', rid: message.rid });
+      case 'file': case 'read': case 'write': case 'shut': case 'run': return this.helper!.ask(message);
       default: throw refuse('unknown', `This host does not know '${message.t}'.`);
     }
   }
@@ -235,6 +242,7 @@ export class Host {
 
   private type(bytes: Bytes): void {
     const { key, stream, offset, data } = bytes;
+    if (key.startsWith('#')) return this.helper!.give(bytes);
     const waiting = this.waiting.get(key);
     if (waiting) return void waiting.push(() => this.type(bytes));
     const program = this.programs.get(key);

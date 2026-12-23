@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { connect, createServer } from 'node:net';
 
 import { Groups } from './groups.js';
+import { serveHands } from './hands.js';
 import { Host } from './host.js';
 import { encodeMessage, FrameReader, PROTOCOL, type FromHost, type Held } from './protocol.js';
 
@@ -71,6 +72,7 @@ function ask(path: string): void {
 
 const [option, path] = process.argv.slice(2);
 if (option === '--version') log(NAME);
+else if (option === '--hands') serveHands(process.stdin, process.stdout);
 else if (option === '--ask' && path) ask(path);
 else if (option === '--listen' && path) {
   rmSync(path, { force: true });

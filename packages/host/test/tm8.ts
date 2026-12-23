@@ -83,7 +83,7 @@ export class Tm8 {
   text(epoch: string, stream: 'out' | 'err' = 'out'): string { return this.came.get(`${epoch} ${stream}`)?.bytes.toString() ?? ''; }
 
   /** Asks, and gives the answer: also when it is a refusal. */
-  async ask<T extends Question['t']>(question: Unnumbered<Extract<Question, { t: T }>>): Promise<Said<T extends 'start' ? 'started' : T extends 'ping' ? 'pong' : T> | Said<'error'>> {
+  async ask<T extends Question['t']>(question: Unnumbered<Extract<Question, { t: T }>>): Promise<Said<T extends 'start' ? 'started' : T extends 'ping' ? 'pong' : T extends 'run' ? 'ran' : Extract<T, FromHost['t']>> | Said<'error'>> {
     const rid = this.rids += 1;
     this.say({ ...question, rid } as ToHost);
     return soon(() => {

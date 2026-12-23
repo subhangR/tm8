@@ -2,12 +2,13 @@
 // can a program over its memory limit end alone. GitHub's machine is made for one run and lets a test
 // make such a service. Anywhere else this is skipped: it takes root, and a real machine is no place for it.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { alive, MAIN, run, soon, Tm8 } from './tm8.js';
+import { alive, run, soon, Tm8 } from './tm8.js';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 60_000 });
 
@@ -23,17 +24,24 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
   const state = () => root('systemctl', 'show', UNIT, '-p', 'ActiveState', '--value').trim();
   let tm8: Tm8;
 
+  /** The settings of deploy/host. Without swap, so that the limit is reached within seconds. */
+  const service = (unit: string, user: string) => {
+    root('systemd-run', '--quiet', `--unit=${unit}`, `--uid=${user}`,
+      `--socket-property=ListenStream=/run/${unit}.sock`, '--socket-property=SocketMode=0666',
+      ...['Delegate=yes', 'DelegateSubgroup=host', 'KillMode=mixed', 'TimeoutStopSec=20', 'OOMPolicy=continue', 'OOMScoreAdjust=-500', 'MemorySwapMax=0'].flatMap((property) => ['-p', property]),
+      process.execPath, join(place.dir, 'host/dist/main.js'));
+  };
   beforeAll(() => {
     place.dir = mkdtempSync(join(tmpdir(), 'tm8-host-service-'));
-    const { uid, gid } = userInfo();
-    // The settings of deploy/host. Without swap, so that the limit is reached within seconds.
-    root('systemd-run', '--quiet', `--unit=${UNIT}`, `--uid=${String(uid)}`, `--gid=${String(gid)}`,
-      `--socket-property=ListenStream=${SOCKET}`, '--socket-property=SocketMode=0666',
-      ...['Delegate=yes', 'DelegateSubgroup=host', 'KillMode=mixed', 'TimeoutStopSec=20', 'OOMPolicy=continue', 'OOMScoreAdjust=-500', 'MemorySwapMax=0'].flatMap((property) => ['-p', property]),
-      process.execPath, MAIN);
+    chmodSync(place.dir, 0o755);
+    // What is deployed, and nothing beside it.
+    for (const name of ['dist', 'package.json', 'node_modules/node-pty']) {
+      cpSync(realpathSync(fileURLToPath(new URL(`../${name}`, import.meta.url))), join(place.dir, 'host', name), { recursive: true });
+    }
+    service(UNIT, userInfo().username);
   });
   afterAll(() => {
-    root('systemctl', 'stop', `${UNIT}.socket`, `${UNIT}.service`);
+    for (const unit of [UNIT, `${UNIT}-other`]) root('sh', '-c', `systemctl stop ${unit}.socket ${unit}.service || true`);
     rmSync(place.dir, { recursive: true, force: true });
   });
 
@@ -85,6 +93,20 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
     expect(alive(ofShell)).toBe(true);
     expect((await run('--ask', SOCKET)).out).toContain(' agents=1 others=1 ');
     process.kill(ofShell, 'SIGKILL');
+  });
+
+  it('opens a file with its own rights and not with those of tm8, also when it is a link', async () => {
+    const secret = join(place.dir, 'secret'), link = join(place.dir, 'link');
+    writeFileSync(secret, 'only for tm8', { mode: 0o600 });
+    symlinkSync(secret, link);
+    service(`${UNIT}-other`, 'nobody');
+    const other = await Tm8.connect(`/run/${UNIT}-other.sock`, 'first');
+    expect(other.hello.user).toBe('nobody');
+    // tm8 itself may read it. The host may not, and neither may what it runs.
+    expect(readFileSync(link, 'utf8')).toBe('only for tm8');
+    expect(await other.ask({ t: 'read', file: link })).toMatchObject({ t: 'error', code: 'EACCES' });
+    expect(await other.ask({ t: 'run', file: 'cat', args: [link], env: place.env, timeoutMs: 5_000, maxBytes: 100 })).toMatchObject({ t: 'ran', code: 1 });
+    other.socket.destroy();
   });
 
   it('when it dies, its programs end with it, and the next one is another', async () => {

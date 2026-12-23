@@ -77,8 +77,32 @@ export interface Start {
   bound?: boolean;
 }
 
+/** What the host does of `node:fs/promises` by name, with the arguments as they are there. */
+export const FILE_CALLS = ['access', 'chmod', 'copyFile', 'lstat', 'mkdir', 'mkdtemp', 'readdir', 'readlink', 'realpath',
+  'rename', 'rm', 'stat', 'statfs', 'symlink', 'unlink', 'utimes'] as const;
+export type FileKind = 'file' | 'folder' | 'link' | 'other';
+export interface FileStat {
+  kind: FileKind; size: number; mode: number; uid: number; gid: number; dev: number; ino: number; nlink: number;
+  atimeMs: number; mtimeMs: number; ctimeMs: number; birthtimeMs: number;
+}
+
+/**
+ * Files and commands. The bytes of an answer come just before it, and those of a question just after it,
+ * under the key `#<rid>`. A file is named by its path, or by the number of one that is open.
+ */
+export type ToHands =
+  | { t: 'file'; rid: number; name: (typeof FILE_CALLS)[number]; args: unknown[] }
+  /** Up to 4 MB from `from` on. If there is more, the file stays open and the answer gives its number. */
+  | { t: 'read'; rid: number; file: string | number; from?: number; length?: number; flags?: string | number }
+  /** `bytes` say how many follow. With `more` the file stays open, and the next ones go behind these. */
+  | { t: 'write'; rid: number; file: string | number; bytes: number; flags?: string | number; mode?: number; more?: boolean }
+  | { t: 'shut'; rid: number; file: number }
+  /** Runs a command to its end, without a shell. `input` says how many bytes follow for it. */
+  | { t: 'run'; rid: number; file: string; args: string[]; cwd?: string; env: Record<string, string>; input?: number; timeoutMs: number; maxBytes: number };
+
 /** `rid` marks a question: the answer carries the same number. */
 export type ToHost =
+  | ToHands
   /**
    * The first word. Without `boot` it is a guest, who only looks. The last tm8 to say it has the host,
    * and says with it whether the host takes anybody new: no, when a newer one stands beside it.
@@ -120,6 +144,12 @@ export type FromHost =
   | { t: 'output'; rid: number; from: number; to: number; live: boolean }
   | { t: 'note'; rid: number; at: number | null; note: string }
   | { t: 'pong'; rid: number }
+  /** What the call gave. `stat` and `lstat` give a FileStat, and entries of a folder their kind. */
+  | { t: 'file'; rid: number; result: unknown }
+  | { t: 'read'; rid: number; file: number | null; stat: FileStat; from: number; to: number }
+  | { t: 'wrote'; rid: number; file: number | null }
+  /** `stopped`: it took too long, or said too much. */
+  | { t: 'ran'; rid: number; code: number | null; signal: number | null; stopped: 'time' | 'size' | null }
   | { t: 'ended'; program: Held }
   /** tm8 does not read fast enough. This stream has stopped: ask again from your offset. */
   | { t: 'behind'; epoch: string; stream: 'out' | 'err' }
