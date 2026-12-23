@@ -99,6 +99,8 @@ describe.sequential('attention v2 schema (migration 264)', () => {
     );
     messagesBefore = Number((await database.query<{ n: string }>('select count(*) n from public.messages'))[0]!.n);
     database.apply(chain.filter((file) => file >= MIGRATION));
+    // 302 ends every claim from before it. The session takes its task up again.
+    await database.query(`update public.edges set props = props - 'endedAt' - 'endReason' where src_id = $1 and type = 'working_on'`, [f.sessionId]);
   }, 240_000);
 
   afterAll(async () => database?.destroy(), 30_000);

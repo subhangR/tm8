@@ -364,6 +364,7 @@ describe('an answer', () => {
     expect(fake.resolveAttention).not.toHaveBeenCalled();
     expect((it.getByRole('textbox') as HTMLTextAreaElement).value).toBe('yes');
     write('Drop the table?', 'no');
+    readIt();
     await press(it, 'Send the answer');
     expect(fake.resolveAttention).toHaveBeenCalledWith('a', expect.objectContaining({ resolutionNote: 'no', requests: [{ id: 'r1', version: 2 }] }));
   });
