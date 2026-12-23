@@ -310,8 +310,9 @@ copy. If a backup that held both may have leaked, use the node-wide **Revoke
 all connections** (`tm8 mcp credential revoke-all`) and have people reconnect.
 
 **Restore** into a new, empty database, never over the live one. Over a live
-database a dump loses everything written since it was taken, and what newer
-migrations created stays behind, so the next upgrade fails on it.
+database, the tables `pg_restore` can replace lose everything written since the
+dump, the others and whatever newer migrations created stay, and the next upgrade
+fails on that mix.
 
 ```bash
 systemctl stop tm8-prod
@@ -351,9 +352,9 @@ one transaction, so the failed one left nothing behind; repeating is safe and
 applies the rest.
 
 **To roll back:** check out the previous commit and re-run the installer. The
-migrations that were applied stay. Do not restore the dump over the database: that
-loses everything written since the upgrade. Only if the older code cannot run on
-the newer schema, restore the dump into a new database (§7) and accept that loss.
+migrations that were applied stay; do not restore the dump over the database (§7).
+Only if the older code cannot run on the newer schema, restore the dump into a new
+database, and accept that nothing written since the upgrade is in it.
 
 ---
 
