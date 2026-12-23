@@ -156,11 +156,17 @@ export class HostConnection {
     answer: Extract<Answer, { t: T }>; out: Buffer; err: Buffer;
   }> {
     signal?.throwIfAborted();
-    const { answer, bytes } = await this.question(question, null, (rid) => {
-      if (input && input.length > 0) this.type(`#${String(rid)}`, 0, input);
-      signal?.addEventListener('abort', () => { if (this.asked.has(rid)) this.say({ t: 'cancel', rid }); }, { once: true });
-    });
-    return { answer: answer as Extract<Answer, { t: T }>, out: Buffer.concat(bytes.out), err: Buffer.concat(bytes.err) };
+    let callOff = (): void => undefined;
+    try {
+      const { answer, bytes } = await this.question(question, null, (rid) => {
+        if (input && input.length > 0) this.type(`#${String(rid)}`, 0, input);
+        callOff = () => { this.say({ t: 'cancel', rid }); };
+        signal?.addEventListener('abort', callOff);
+      });
+      return { answer: answer as Extract<Answer, { t: T }>, out: Buffer.concat(bytes.out), err: Buffer.concat(bytes.err) };
+    } finally {
+      signal?.removeEventListener('abort', callOff);
+    }
   }
 
   private question(question: Unnumbered<Question>, timeoutMs: number | null, said?: (rid: number) => void): Promise<{ answer: Answer; bytes: Asked['bytes'] }> {
@@ -330,15 +336,12 @@ export class HostProgram {
       this.tell(() => this.hears.lost(new Date()));
       return;
     }
-    const heard = held?.typed ?? 0;
-    if (!held) this.begin();
-    else {
-      this.pid = held.pid;
-      this.typed = Math.max(this.typed, heard);
-      if (!this.answered) this.begin();
-      if (this.size && (this.size.cols !== held.sizes.at(-1)?.cols || this.size.rows !== held.sizes.at(-1)?.rows)) this.resize(this.size.cols, this.size.rows);
-      if (held.ended) this.end = held;
-    }
+    if (!this.answered) this.begin();
+    else if (held) this.pid = held.pid;
+    if (held?.ended) this.end = held;
+    const size = held?.sizes.at(-1), heard = held?.typed ?? 0;
+    if (this.size && (this.size.cols !== size?.cols || this.size.rows !== size?.rows)) this.resize(this.size.cols, this.size.rows);
+    this.typed = Math.max(this.typed, heard);
     const oldest = this.kept[0]?.at ?? this.typed;
     if (oldest > heard) this.hears.refused(oldest - heard);
     for (const { at, data } of this.kept) if (at + data.length > heard) this.host.type(this.epoch, at, data);

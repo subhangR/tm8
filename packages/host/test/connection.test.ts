@@ -1,5 +1,6 @@
 // tm8's side of the host, with a real host and a line in between that can be cut after any byte, or held.
 import { randomUUID } from 'node:crypto';
+import { getEventListeners } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -162,10 +163,12 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     program.type(Buffer.from('typed early\r'));
     await soon(() => expect(ear.text.split('\r\n').sort()).toEqual(['', 'typed early', 'typed early', 'up']));
     expect(file(host, 'pids')).toBe(`${String(program.pid)}\n`);
-    // And one that the host never heard is asked again.
+    // And one that the host never heard is asked again, with the size it has by now.
     line.cutAfter = { up: 10 };
-    const [second, late] = run(connection, start(host, 'echo here; exec cat'));
-    await soon(() => expect(late.text).toBe('here\r\n'));
+    const [second, late] = run(connection, start(host, 'read -r go; stty size; exec cat', { cols: 80, rows: 24 }));
+    second.resize(90, 20);
+    second.type(Buffer.from('\r'));
+    await soon(() => expect(late.text).toBe('\r\n20 90\r\n'));
     expect(alive(second.pid!)).toBe(true);
   });
 
@@ -238,7 +241,9 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
   it('files and commands bring their bytes along, also many at once, and can be called off', async () => {
     const { host, connection } = await setUp();
     const file = join(host.dir, 'file'), content = Buffer.alloc(3 * MB, 'tm8 ');
-    await connection.work({ t: 'write', file, bytes: content.length }, { input: content });
+    const { signal } = new AbortController();
+    await connection.work({ t: 'write', file, bytes: content.length }, { input: content, signal });
+    expect(getEventListeners(signal, 'abort')).toEqual([]);
     const [whole, part, none, upper] = await Promise.all([
       connection.work<'read'>({ t: 'read', file }), connection.work<'read'>({ t: 'read', file, from: 4, length: 3 }),
       connection.work({ t: 'read', file: `${file}.not` }).catch((error: HostError) => error.code),
