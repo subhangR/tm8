@@ -194,6 +194,17 @@ describe('482: the tasks', () => {
     expect(waits).toEqual(expect.arrayContaining([drawn, ...['web', 'docs'].map((key) => ({ src: taskOf(now, key).taskId, dst: taskOf(now, 'api').taskId }))]));
   });
 
+  it('of a build that changed: its test and its review are made anew with it, also one that is done, so nobody lands on the judgement of the old one', async () => {
+    const tasks = [...world.part('api'), ...world.part('web')];
+    const before = await world.start(await world.product('Judged anew', tasks));
+    for (const key of ['api', 'api-test']) await world.work(taskOf(before, key).taskId, 'done');
+    await replan(before.run.id, tasks.map((t) => (t.key === 'api' ? { ...t, title: 'Another api' } : t)));
+    const now = await world.read(before.run.id);
+    expect(tasks.map((t) => t.key).filter((key) => taskOf(now, key).id === taskOf(before, key).id)).toEqual(['web', 'web-test', 'web-review']);
+    expect(['api', 'api-test', 'api-review'].map((key) => taskOf(now, key).status)).toEqual(['open', 'open', 'open']);
+    expect(now.tasks.filter((t) => t.dropped).map((t) => [t.plan.key, t.status])).toEqual([['api', 'done'], ['api-review', 'cancelled'], ['api-test', 'done']]);
+  });
+
   it('belong to one command: their events carry its mutation id, and the run is told once more as a whole', async () => {
     const product = await world.product('Events', world.part('api'), 2);
     const [{ seq }] = (await query('select last_seq seq from public.space_event_seq where space_id = $1', [world.space.spaceId])) as [{ seq: string }];
@@ -504,10 +515,11 @@ describe('482: a start, and everybody else who writes in the space at that momen
     expect(await besideAnEdge(of(link, other.id))).toEqual({ waited: true, ended: 'done' });
     expect((await besideAnEdge(of(unlink, world.project.id))).waited).toBe(true);
     await of(link, world.project.id)();
-    // There is no door that deletes a space; scripts/purge-spaces.sql does. This one is refused by what is in it.
+    // No door archives or deletes a space; scripts/purge-spaces.sql deletes it. Here what is in it refuses that.
     expect(await besideAnEdge(() => query('delete from public.spaces where id = $1', [world.space.spaceId]))).toMatchObject({ waited: true });
-    // And a new page does not.
-    expect((await besideAnEdge(() => query(`select 1 from public.spaces where id = $1 for key share`, [world.space.spaceId]))).waited).toBe(false);
+    // A change of the space waits for this lock and no other. What only names the space, as every new entity does, goes on.
+    expect((await besideAnEdge(() => query('update public.spaces set description = description where id = $1', [world.space.spaceId]))).waited).toBe(true);
+    expect((await besideAnEdge(() => query('select 1 from public.spaces where id = $1 for key share', [world.space.spaceId]))).waited).toBe(false);
   });
 });
 

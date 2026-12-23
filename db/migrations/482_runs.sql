@@ -318,6 +318,8 @@ revoke all on function internal.run_changed(uuid) from public;
 --    Called again with a newer plan (484) it changes what differs: a task that the
 --    plan no longer has, or has in other words, is dropped, and its tm8 task
 --    cancelled unless it is done. What a task waits for is no such difference.
+--    The tests and reviews of a build go with it, whatever they say themselves: a
+--    build that changed never lands on the judgement of the old one.
 --    The caller has bound the person, and holds the locks.
 -- -----------------------------------------------------------------------------
 
@@ -342,11 +344,15 @@ declare
   made uuid;
 begin
   for t in
-    select rt.id, rt.task_id, e.deleted_at is null and coalesce(e.status_category, '') not in ('done', 'cancelled') as unfinished
-      from public.run_tasks rt join public.entities e on e.id = rt.task_id
-     where rt.run_id = p_run_id and rt.dropped_at is null and not exists (
-       select 1 from jsonb_array_elements(p_tasks) n where n #>> '{plan,key}' = rt.key and (n -> 'plan') - 'needs' - 'chain' = rt.plan - 'needs' - 'chain')
-     order by rt.task_id
+    with here as (
+      select rt.id, rt.task_id, rt.key, rt.plan ->> 'of' as judges, exists (
+               select 1 from jsonb_array_elements(p_tasks) n
+                where n #>> '{plan,key}' = rt.key and (n -> 'plan') - 'needs' - 'chain' = rt.plan - 'needs' - 'chain') as stays
+        from public.run_tasks rt where rt.run_id = p_run_id and rt.dropped_at is null)
+    select h.id, h.task_id, e.deleted_at is null and coalesce(e.status_category, '') not in ('done', 'cancelled') as unfinished
+      from here h join public.entities e on e.id = h.task_id
+     where not h.stays or exists (select 1 from here build where build.key = h.judges and not build.stays)
+     order by h.task_id
   loop
     update public.run_tasks set dropped_at = clock_timestamp() where id = t.id;
     if t.unfinished then perform public.set_work_state(t.task_id, 'cancelled', person); end if;
@@ -412,13 +418,9 @@ begin
   end if;
   perform internal.bind_actor(person);
 
-  -- One start at a time on a craft. The owners first too: whoever edits a teammate has it, and then wants the event row.
+  -- One start at a time on a craft. A run whose story was deleted ended then, and is not in the way.
   perform internal.craft_lock(p_craft_id);
   perform 1 from public.product_crafts where craft_id = p_craft_id for no key update;
-  perform 1 from public.entities where id in (select (n #>> '{plan,owner}')::uuid from jsonb_array_elements(p_tasks) n) order by id for key share;
-  select last_seq into before from public.space_event_seq where space_id = craft.space_id for update;
-
-  -- A run whose story was deleted ended then, and is not in the way.
   update public.runs r set state = 'stopped', state_at = gone.deleted_at, state_by = null
     from public.entities gone
    where r.craft_id = p_craft_id and r.state in ('running', 'paused') and gone.id = r.story_id and gone.deleted_at is not null;
@@ -427,6 +429,9 @@ begin
     raise exception 'run % of this craft is still going: resume it or stop it first', going.number
       using errcode = 'TCC01', detail = jsonb_build_object('reason', 'already_running', 'runId', going.story_id)::text;
   end if;
+  -- Whoever edits an owner of a task has them first, and then wants the event row.
+  perform 1 from public.entities where id in (select (n #>> '{plan,owner}')::uuid from jsonb_array_elements(p_tasks) n) order by id for key share;
+  select last_seq into before from public.space_event_seq where space_id = craft.space_id for update;
 
   if p_pages is not null then
     perform public.record_craft_approval(p_craft_id, 3, 'approved', p_pages);
