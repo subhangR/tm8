@@ -1,7 +1,7 @@
 /**
  * 475, against a real Postgres through the real claim binding.
  *
- *   1. An answer settles the requests the person had in front of them, as they read them, and says how many stayed open.
+ *   1. An answer settles the requests the person had in front of them, as they read them, and says which stayed open.
  *   2. What they write reaches whoever asked, once; and when tm8 asked by itself, it stands on the work item.
  *   3. Nothing answers in a person's name but that person.
  *   4. Every request tm8 raises carries its mark: the one to sign in to a space link again as well.
@@ -58,7 +58,7 @@ interface Saw { id: string; version: number }
 const saw = async (...ids: string[]): Promise<Saw[]> =>
   (await asOwner<{ id: string; version: number }>('select id::text, version from public.attention_requests where id = any($1::uuid[]) order by created_at, id', [ids]));
 
-interface Answered { affectedCount: number; resolutionBatchId: string | null; leftOpen?: number }
+interface Answered { affectedCount: number; resolutionBatchId: string | null; leftOpen?: string[] }
 const answer = (about: string, note: string | null, requests?: Saw[], claims = byPerson(), mutation: string | null = null): Promise<Answered> =>
   db.rpc<Answered>(claims, 'public.resolve_attention_root', [about, note, null, mutation, null, ...(requests ? [JSON.stringify(requests)] : [])]);
 
@@ -177,22 +177,22 @@ afterEach(() => asOwner(`update public.attention_requests set status = 'dismisse
   [[task, blocker, craft, session, otherSession, endedSession]]));
 
 describe('an answer settles what the person had in front of them', () => {
-  it('and leaves open what was worded anew or came in after they started, and says how many', async () => {
+  it('and leaves open what was worded anew or came in after they started, and says which', async () => {
     const [read, changes] = [await ask(task, 'Which colour?'), await ask(task, 'Ship on Friday?', otherSession)];
     const screen = await saw(read, changes);
     await reword(changes, 'Ship today?', byAgent(otherSession));
     const late = await ask(task, 'And which font?');
 
-    expect(await answer(task, 'Blue.', screen)).toMatchObject({ affectedCount: 1, leftOpen: 2 });
+    expect(await answer(task, 'Blue.', screen)).toMatchObject({ affectedCount: 1, leftOpen: [changes, late] });
     expect(await statusOf(read, changes, late)).toEqual(['resolved', 'open', 'open']);
     // The person looks again, and answers what it says now.
-    expect(await answer(task, 'Yes.', await saw(changes, late))).toMatchObject({ affectedCount: 2, leftOpen: 0 });
+    expect(await answer(task, 'Yes.', await saw(changes, late))).toMatchObject({ affectedCount: 2, leftOpen: [] });
   });
 
   it('is only for the ones it names: the others wait on, and only its own asker hears of it', async () => {
     const [mine, theirs] = [await ask(task, 'Which colour?'), await ask(task, 'Which font?', otherSession)];
     const { resolutionBatchId, ...rest } = await answer(task, 'Blue.', await saw(mine));
-    expect(rest).toMatchObject({ affectedCount: 1, leftOpen: 1 });
+    expect(rest).toMatchObject({ affectedCount: 1, leftOpen: [theirs] });
     expect(await statusOf(mine, theirs)).toEqual(['resolved', 'open']);
     expect(await sent(resolutionBatchId)).toEqual([[session, 'Attention resolved by Person: "Which colour?"\n\nBlue.']]);
   });
@@ -201,7 +201,7 @@ describe('an answer settles what the person had in front of them', () => {
     const id = await ask(task, 'Which colour?');
     const screen = await saw(id);
     await reword(id, 'Which font?');
-    expect(await answer(task, 'Blue.', screen)).toMatchObject({ affectedCount: 0, resolutionBatchId: null, leftOpen: 1 });
+    expect(await answer(task, 'Blue.', screen)).toMatchObject({ affectedCount: 0, resolutionBatchId: null, leftOpen: [id] });
     expect(await statusOf(id)).toEqual(['open']);
   });
 
@@ -217,12 +217,12 @@ describe('an answer settles what the person had in front of them', () => {
         `select count(*) n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and query like '%resolve_attention_root%'`))[0]!.n).toBe('1'),
       { timeout: 10_000 });
     });
-    expect(await late).toMatchObject({ affectedCount: 0, leftOpen: 1 });
+    expect(await late).toMatchObject({ affectedCount: 0, leftOpen: [id] });
     expect(await asOwner('select status, reason, resolution_note from public.attention_requests where id = $1', [id]))
       .toEqual([{ status: 'open', reason: 'May I drop the table?', resolution_note: null }]);
   });
 
-  it('a caller that names none settles everything that is open, as before, and hears no count', async () => {
+  it('a caller that names none settles everything that is open, as before, and hears of nothing left', async () => {
     const ids = [await ask(task, 'Which colour?'), await ask(session, 'Which font?')];
     await reword(ids[0]!, 'Which colour, for the button?');
     const answered = await answer(task, 'Blue.');
@@ -244,13 +244,13 @@ describe('an answer settles what the person had in front of them', () => {
     const [screen, mutation] = [await saw(id), randomUUID()];
     const first = await answer(task, 'Blue.', screen, byPerson(), mutation);
     expect(await answer(task, 'Blue.', screen, byPerson(), mutation)).toMatchObject(first);
-    expect(first).toMatchObject({ affectedCount: 1, leftOpen: 0 });
+    expect(first).toMatchObject({ affectedCount: 1, leftOpen: [] });
   });
 
-  it('a craft that waits for an approval is not counted: that is answered in the craft', async () => {
+  it('a craft\'s request to approve is not named among them: that is answered in the craft', async () => {
     const approval = await raise(craft, `craft_approval:${craft}:1`, 'Approve the prototype');
     const wording = await ask(craft, 'Is the wording right?');
-    expect(await answer(craft, null, await saw(approval, wording))).toMatchObject({ affectedCount: 1, leftOpen: 0 });
+    expect(await answer(craft, null, await saw(approval, wording))).toMatchObject({ affectedCount: 1, leftOpen: [] });
     expect(await statusOf(approval, wording)).toEqual(['open', 'resolved']);
     await asOwner(`update public.attention_requests set status = 'cleared' where id = $1`, [approval]);
   });
@@ -258,7 +258,7 @@ describe('an answer settles what the person had in front of them', () => {
   it('over the operation the app calls', async () => {
     const [read, late] = [await ask(task, 'Which colour?'), await ask(task, 'Which font?')];
     const answered = await resolveEntity(task, { resolutionNote: 'Blue.', requests: await saw(read) });
-    expect(answered).toMatchObject({ affectedCount: 1, leftOpen: 1, entity: { id: task, badges: { attention: { pendingCount: 1, latestReason: 'Which font?' } } } });
+    expect(answered).toMatchObject({ affectedCount: 1, leftOpen: [late], entity: { id: task, badges: { attention: { pendingCount: 1, latestReason: 'Which font?' } } } });
     expect(await statusOf(read, late)).toEqual(['resolved', 'open']);
     const all = await resolveEntity(task, {});
     expect(all.affectedCount).toBe(1);

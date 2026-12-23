@@ -73,7 +73,7 @@ interface AttentionMutationRpcResult {
   entityId: string;
   affectedCount: number;
   resolutionBatchId?: string | null;
-  leftOpen?: number;
+  leftOpen?: string[];
 }
 
 /**

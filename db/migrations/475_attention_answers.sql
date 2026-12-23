@@ -5,7 +5,7 @@
 --
 -- 1. ONLY WHAT THEY SAW. resolve_attention_root takes the requests the person
 --    had in front of them, each in its version, and settles those that are still
---    so. What changed or came in since stays open, and the answer says how many.
+--    so. What changed or came in since stays open, and the answer says which.
 --    A caller that names none settles everything open on the root, as before.
 --
 -- 2. TO WHOEVER ASKED. An agent that asked through tm8 waits for the answer: to
@@ -48,7 +48,7 @@ begin
   if (internal.claim_text('tm8.work_session_id') is not null or internal.claim_text('tm8.via_link') is not null
       or coalesce(internal.claim_text('tm8.auth_kind'), '') in ('link', 'agent', 'agent_runtime'))
      and exists (select 1 from public.members m where m.entity_id = p_actor) then
-    raise exception 'only the person themselves answers an attention request in their name' using errcode = '42501',
+    raise exception 'only a person answers an attention request in a member''s name' using errcode = '42501',
       detail = jsonb_build_object('reason', 'human_session_required')::text;
   end if;
 end
@@ -161,7 +161,7 @@ begin
   if p_requests is not null then
     -- A craft's request to approve is not among them: it stays by itself (473), and the screen says that.
     result := result || jsonb_build_object('leftOpen', (
-      select count(*)::int from public.attention_requests ar
+      select coalesce(jsonb_agg(ar.id order by ar.created_at, ar.id), '[]'::jsonb) from public.attention_requests ar
        where ar.entity_id = any(internal.attention_root_candidates(root))
          and ar.status in ('open', 'acknowledged')
          and internal.attention_root_id(ar.entity_id) = root

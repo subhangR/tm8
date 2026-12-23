@@ -985,11 +985,11 @@ export interface AttentionRequestMutationResult {
    */
   resolutionBatchId?: string | null;
   /**
-   * Of a Resolve that named its `requests`: how many are still open on the
-   * roll-up root. A craft's request to approve is not among them: nothing but
-   * its answer in the craft settles it.
+   * Of a Resolve that named its `requests`: the ids of those that are still
+   * open on the roll-up root. A craft's request to approve is not among them:
+   * nothing but its answer in the craft settles it.
    */
-  leftOpen?: number;
+  leftOpen?: string[];
 }
 
 export interface PullState {
@@ -4072,7 +4072,7 @@ export interface ResolveEntityAttentionInput extends CommandContext {
   /**
    * The requests this answers, as the person read them (475). One that changed
    * since stays open, and so does every other one; `leftOpen` on the result says
-   * how many. Without it: every open request on the roll-up root.
+   * which. Without it: every open request on the roll-up root.
    */
   requests?: AttentionRequestRead[];
   /**

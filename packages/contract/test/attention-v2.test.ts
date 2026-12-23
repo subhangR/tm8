@@ -86,7 +86,7 @@ describe('the v2 commands', () => {
     expect(shape.success ? [] : shape.error.issues.map((issue) => issue.path[0])).not.toContain('resolutionBatchId');
   });
 
-  it('resolveEntity takes the requests a person read, each in its version, and the result says how many stayed open', () => {
+  it('resolveEntity takes the requests a person read, each in its version, and the result says which stayed open', () => {
     const input = { clientMutationId: 'c', requests: [{ id: BATCH, version: 3 }] };
     expect(ResolveEntityAttentionInputSchema.parse(input)).toEqual(input);
     for (const requests of [[], [{ id: BATCH }], [{ id: 'nope', version: 1 }], [{ id: BATCH, version: 0 }], [{ id: BATCH, version: 1, reason: 'r' }]]) {
@@ -94,8 +94,8 @@ describe('the v2 commands', () => {
     }
     const shape = (leftOpen: unknown) => AttentionRequestMutationResultSchema.safeParse({ request: null, entity: {}, affectedCount: 1, leftOpen });
     const issues = (leftOpen: unknown) => { const result = shape(leftOpen); return result.success ? [] : result.error.issues.map((issue) => issue.path[0]); };
-    expect(issues(2)).not.toContain('leftOpen');
-    expect(issues(-1)).toContain('leftOpen');
+    expect(issues([BATCH])).not.toContain('leftOpen');
+    expect(issues(1)).toContain('leftOpen');
   });
 
   it('markSeen and unresolve take only the command context', () => {

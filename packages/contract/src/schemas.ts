@@ -3361,7 +3361,7 @@ export const AttentionRequestMutationResultSchema: z.ZodType<AttentionRequestMut
   entity: EntitySummarySchema,
   affectedCount: z.number().int().nonnegative(),
   resolutionBatchId: z.string().uuid().nullable().optional(),
-  leftOpen: z.number().int().nonnegative().optional(),
+  leftOpen: z.array(z.string().uuid()).optional(),
 }).strict());
 
 export const MoveEntityInputSchema: z.ZodType<MoveEntityInput> = z.object({
