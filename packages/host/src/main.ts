@@ -76,7 +76,9 @@ else if (option === '--hands') serveHands(process.stdin, process.stdout);
 else if (option === '--ask' && path) ask(path);
 else if (option === '--listen' && path) {
   rmSync(path, { force: true });
-  process.umask(0o077);
+  // For the socket only. What the programs make is theirs to protect.
+  const umask = process.umask(0o077);
   serve({ path });
+  process.umask(umask);
 } else if (option === undefined && process.env['LISTEN_FDS'] === '1' && process.env['LISTEN_PID'] === String(process.pid)) serve({ fd: FROM_SYSTEMD });
 else fail('its socket comes from systemd. By hand: --listen <path>, --ask <path>, --version');
