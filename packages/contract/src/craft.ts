@@ -100,7 +100,7 @@ export type EntityContextCraftPage =
       titleTruncated?: true; deleted?: true;
       /** A product craft's page: its role, and its version, or `empty` while nothing is written on it. */
       role?: CraftPageRole; version?: number; empty?: true;
-      /** How such a page is written, for a role that has a guide. Only while the page is empty. */
+      /** How such a page is written, for a role that has a guide, whether something is on the page or not. */
       how?: string }
   | { id: string; unreadable: true; position: number | null };
 
