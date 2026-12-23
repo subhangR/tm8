@@ -172,7 +172,7 @@ export class HostConnection {
     if (another) {
       // The host that held them is gone, and they ended with their terminals.
       this.programs.clear();
-      for (const program of known) program.hears.lost(this.brokeAt!);
+      for (const program of known) program.tell(() => program.hears.lost(this.brokeAt!));
     } else {
       for (const program of known) program.resume(hello.programs.find(({ epoch }) => epoch === program.epoch));
     }
@@ -237,7 +237,9 @@ export class HostProgram {
   private ending = false;
   private end: Held | null = null;
   private readonly reading = new Set<Output>();
+  private readonly again = new Set<Output>();
   private answered: boolean;
+  private told = false;
 
   constructor(private readonly host: HostConnection, readonly epoch: string, readonly hears: ProgramHears, private readonly start: Start | null) {
     this.answered = start === null;
@@ -283,19 +285,21 @@ export class HostProgram {
       this.answered = true;
       if (epoch !== this.epoch) return this.never(new HostError('lives', 'This agent runs already, and tm8 did not know it.'));
       this.pid = pid;
+      // Whatever it has said until now, the host has kept.
+      this.read('out');
+      if (start.how === 'pipes') this.read('err');
     }, (error: HostError) => {
       // After a break it is asked again, and the host knows whether it has begun.
       if (error.code !== 'away') this.never(error);
     });
-    this.read('out');
-    if (start.how === 'pipes') this.read('err');
   }
 
   /** The host is back, or there for the first time. This is what it has of the program. */
   resume(held: Held | undefined): void {
+    if (this.told) return;
     if (!held && this.answered) {
       this.host.forget(this.epoch);
-      this.hears.lost(new Date());
+      this.tell(() => this.hears.lost(new Date()));
       return;
     }
     const heard = held?.typed ?? 0;
@@ -331,14 +335,16 @@ export class HostProgram {
 
   /** Reads a stream on until it comes by itself. */
   read(stream: Output): void {
-    if (this.reading.has(stream)) return;
+    // The word that it has stopped again can come together with the answer that it had not.
+    if (this.reading.has(stream)) return void this.again.add(stream);
     this.reading.add(stream);
     void (async () => {
       try {
         for (let live = false; !live;) {
+          this.again.delete(stream);
           const answer = await this.host.ask<'output'>({ t: 'output', epoch: this.epoch, stream, from: this.next[stream] });
           if (answer.from > this.next[stream]) this.miss(stream, answer.from);
-          live = answer.live;
+          live = answer.live && !this.again.has(stream);
         }
       } catch {
         return; // It goes on when the host is back.
@@ -347,8 +353,8 @@ export class HostProgram {
       }
       const { end } = this;
       if (!end?.ended || this.next.out < end.out.to || (end.err && this.next.err < end.err.to)) return;
-      this.end = null;
-      this.hears.ended(end.ended);
+      const how = end.ended;
+      this.tell(() => this.hears.ended(how));
     })();
   }
 
@@ -358,8 +364,15 @@ export class HostProgram {
     this.hears.missing(stream, missing);
   }
 
+  /** How it ended is told once, whatever a later host says of it. */
+  tell(end: () => void): void {
+    if (this.told) return;
+    this.told = true;
+    end();
+  }
+
   private never(error: HostError): void {
     this.host.forget(this.epoch);
-    this.hears.failed(error);
+    this.tell(() => this.hears.failed(error));
   }
 }

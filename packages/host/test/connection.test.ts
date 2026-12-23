@@ -1,12 +1,13 @@
 // tm8's side of the host, with a real host and a line in between that can be cut after any byte, or held.
 import { randomUUID } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type Server, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HostConnection, type HelloFromHost, type HostError, type HostProgram, type ProgramHears } from '../src/connection.js';
-import type { End, Held, Start } from '../src/protocol.js';
+import { encodeBytes, encodeMessage, FrameReader, type End, type FromHost, type Held, type Start, type ToHost } from '../src/protocol.js';
 import { alive, file, HostProcess, soon, Tm8 } from './tm8.js';
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 60_000 });
@@ -184,6 +185,42 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     await soon(() => expect(ear.out.length).toBe(bytes + 1));
     expect(ear.out.equals(Buffer.concat([Buffer.alloc(bytes, 'x'), Buffer.from('\n')]))).toBe(true);
     expect(ear.gaps).toBe(0);
+  });
+
+  it('hears that a stream has stopped, also in one breath with the word that it had not', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tm8-made-up-host-')), path = join(dir, 'host.sock');
+    let asked = 0;
+    const madeUp = createServer((socket) => {
+      const frames = new FrameReader<ToHost>(), say = (...words: FromHost[]) => { socket.write(Buffer.concat(words.map(encodeMessage))); };
+      socket.on('error', () => undefined);
+      socket.on('data', (chunk) => {
+        for (const { message } of frames.push(chunk)) {
+          if (message?.t === 'hello') say({ t: 'hello', protocol: 1, version: '', boot: 'made up', user: '', uid: 1, home: '', shell: '', path: '', language: '', draining: false, tm8: true, programs: [], left: 0 });
+          if (message?.t === 'start') say({ t: 'started', rid: message.rid, epoch: message.epoch, pid: 1, reused: false });
+          if (message?.t !== 'output') continue;
+          asked += 1;
+          if (asked === 1) say({ t: 'output', rid: message.rid, from: 0, to: 0, live: true }, { t: 'behind', epoch: message.epoch, stream: 'out' });
+          else { socket.write(encodeBytes(message.epoch, 'out', 0, Buffer.from('the rest'))); say({ t: 'output', rid: message.rid, from: 0, to: 8, live: true }); }
+        }
+      });
+    }).listen(path);
+    open.push(madeUp, { close: () => { rmSync(dir, { recursive: true, force: true }); } });
+    const { connection } = await tm8(path), ear = new Ear();
+    connection.start({ id: 'x', epoch: 'x', tag: null, how: 'terminal', file: 'x', args: [], cwd: '/', env: {} }, ear);
+    await soon(() => expect(ear.text).toBe('the rest'));
+    expect(asked).toBe(2);
+  });
+
+  it('a start waits for the former program of its agent, however long that takes to go', async () => {
+    const { host, connection, said } = await setUp();
+    const [former, one] = run(connection, start(host, `trap '' HUP; echo up; while :; do sleep 0.05; done`, { id: 'agent' }));
+    await soon(() => expect(one.text).toBe('up\r\n'));
+    former.hangUp();
+    const [next, two] = run(connection, start(host, 'read -r word; echo "heard $word"', { id: 'agent' }));
+    next.type(Buffer.from('early\r'));
+    await soon(() => expect(two.text).toContain('heard early'));
+    expect(one.over).toMatchObject({ signal: 9 });
+    expect(said).toEqual(['here']);
   });
 
   it('typing that is not read is refused aloud, and all the rest arrives', async () => {

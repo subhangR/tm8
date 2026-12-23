@@ -21,12 +21,14 @@ export const holds = (pid: number) => readdirSync(`/proc/${String(pid)}/fd`).fil
 
 export class HostProcess {
   readonly dir = mkdtempSync(join(tmpdir(), 'tm8-host-'));
-  readonly socket = join(this.dir, 'host.sock');
+  readonly socket: string;
   readonly env = { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: this.dir, SHELL: '/bin/sh', LANG: 'C.UTF-8' };
   readonly process: ChildProcess;
   log = '';
 
-  constructor() {
+  /** With the socket of a host that is gone, it is the one that comes after it. */
+  constructor(socket?: string) {
+    this.socket = socket ?? join(this.dir, 'host.sock');
     this.process = spawn(process.execPath, [MAIN, '--listen', this.socket], { env: this.env, stdio: ['ignore', 'pipe', 'pipe'] });
     for (const stream of [this.process.stdout!, this.process.stderr!]) stream.on('data', (chunk: Buffer) => { this.log += chunk.toString(); });
   }
