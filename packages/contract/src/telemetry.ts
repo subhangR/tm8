@@ -194,6 +194,8 @@ export const TelemetryRestartSchema = z.object({
    * `not_recorded`: one of these ended just then, and nobody can say whether by itself.
    */
   sessionsEnded: TelemetryNumberSchema,
+  /** How many of them tm8 has brought back by itself since (come-back.ts). */
+  cameBack: Count,
   downSeconds: TelemetryNumberSchema,
   /** False: from before tm8 recorded its starts, worked out from sessions that ended together. */
   recorded: z.boolean(),

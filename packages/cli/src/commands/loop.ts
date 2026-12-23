@@ -466,6 +466,7 @@ export function renderRun(run: LoopRun): string {
   if (run.sessionId) lines.push(`session: ${run.sessionId}`, `transcript: tm8 session transcript ${run.sessionId}`);
   if (run.exitCode !== null) lines.push(`exit code: ${run.exitCode}`);
   if (run.error) lines.push(`error: ${run.error}`);
+  if (run.leftOut) lines.push(`went without: ${run.leftOut}`);
   if (run.usage) lines.push(`usage: ${run.usage.inputTokens ?? '?'} in / ${run.usage.outputTokens ?? '?'} out` +
     ` · cost ${run.usage.costUsd === null ? 'unknown' : `$${run.usage.costUsd} (as reported by the harness)`}`);
   if (run.outputTail) lines.push('output:', run.outputTail.replace(/\n$/, ''));

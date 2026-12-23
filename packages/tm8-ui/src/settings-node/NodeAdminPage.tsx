@@ -11,11 +11,12 @@ import { filesystemAccessPortFromSeam } from '../settings-credentials/filesystem
 import { spaceCredentialsPortFromSeam } from '../settings-credentials/space-port';
 import { SectionFrame, SectionScopeContext } from '../settings-space/SectionFrame';
 import { valueLabel } from '../settings-space/ConfigsSection';
+import { AfterRestartSection } from './AfterRestartSection';
 import '../settings-space/settings.css';
 import './node-admin.css';
 
 export type NodeAdminSection =
-  'credentials' | 'filesystem' | 'accounts' | 'configuration';
+  'credentials' | 'filesystem' | 'accounts' | 'restarts' | 'configuration';
 export interface NodeAdminPageProps {
   seam: Seam;
   spaceId: string;
@@ -30,6 +31,7 @@ const sections: Record<NodeAdminSection, string> = {
   credentials: 'Credentials & fallback',
   filesystem: 'Filesystem access',
   accounts: 'Accounts',
+  restarts: 'After a restart',
   configuration: 'Configuration',
 };
 function sectionOf(value?: string): NodeAdminSection {
@@ -212,7 +214,12 @@ function NodeContents({
       null,
     );
     const filesystem = filesystemAccessPortFromSeam(seam);
+    const comeBack = seam.comeBack;
     return {
+      comeBack: comeBack && {
+        read: () => guard(() => comeBack.read()),
+        set: (on: boolean) => guard(() => comeBack.set(on)),
+      },
       credentials: {
         ...credentials,
         viewer: async () => ({
@@ -255,6 +262,14 @@ function NodeContents({
   if (section === 'filesystem')
     return <FilesystemAccessSection port={ports.filesystem} />;
   if (section === 'accounts') return <Accounts load={ports.accounts} />;
+  if (section === 'restarts')
+    return ports.comeBack ? (
+      <AfterRestartSection port={ports.comeBack} />
+    ) : (
+      <SectionFrame title={sections.restarts}>
+        <p role="alert">Not available on this node.</p>
+      </SectionFrame>
+    );
   return <Configuration load={ports.configuration} />;
 }
 

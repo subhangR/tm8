@@ -41,8 +41,13 @@ const SKIP_REASON: Record<LoopRunSkipReason, string> = {
   schedule_invalid: 'Skipped: the schedule did not parse',
 };
 
-/** The run's error column: the error text, else why it was skipped, else why its session ended. */
+/** The run's note: what went wrong, and what of the loop's settings it went without. */
 export function runNote(run: LoopRun): string {
+  return [wentWrong(run), run.leftOut].filter(Boolean).join(' · ');
+}
+
+/** The error text, else why it was skipped, else why its session ended. */
+function wentWrong(run: LoopRun): string {
   if (run.error) return run.error;
   if (run.status === 'skipped' && run.skipReason) return SKIP_REASON[run.skipReason];
   if (run.status === 'failed' && run.endedKind) return `Session ended: ${run.endedKind.replace(/_/g, ' ')}`;

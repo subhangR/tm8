@@ -140,6 +140,16 @@ describe('SpawnService.admit — answer at admission, boot behind it', () => {
     await expect(service.spawn(AUTH, REQUEST)).rejects.toThrow('manifest row refused');
   });
 
+  it.each<[string, () => unknown, number]>([
+    ['before', () => vi.spyOn(graph, 'recordManifest').mockRejectedValue(new Error('manifest row refused')), 0],
+    ['after', () => { graph.refuseBootPhase = 'agent'; }, 1],
+  ])('spawn() tells whoever would start it once more whether its agent had begun: it failed %s', async (_when, fails, begun) => {
+    fails();
+    const agentBegins = vi.fn();
+    await expect(service.spawn(AUTH, REQUEST, undefined, { agentBegins })).rejects.toThrow();
+    expect(agentBegins).toHaveBeenCalledTimes(begun);
+  });
+
   it('a session stopped while it is briefed gets no process', async () => {
     graph.refuseBootPhase = 'briefing';
 

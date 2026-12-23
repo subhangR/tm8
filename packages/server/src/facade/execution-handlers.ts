@@ -82,12 +82,16 @@ import {
   type WorktreeReconcileReport,
   SpawnPhaseTimer,
   spawnLaunchFacts,
+  type ComeBack,
 } from '@tm8/execution';
-import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTION_REFERENCE_KINDS } from '@tm8/contract';
+import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTION_REFERENCE_KINDS, type LoopSpawnConfig } from '@tm8/contract';
 import { BudgetExceededError } from '@tm8/prompt';
 import { dispatchRequestInjection } from '@tm8/prompt';
 import { TOOL_LOOP_NOT_RUNNABLE, type LoopExecutorPort } from '../scheduler/jobs/loops.js';
+import { isLasting } from '../come-back/job.js';
+import { errorText } from '../loops/bookkeeping.js';
 import { firingKeyFor } from '../loops/firing.js';
+import { asBefore, settingsForRun, startSettings } from '../loops/settings.js';
 import type { ToolRuntime } from '../tools/runtime.js';
 import type { BridgeCommandPorts } from '../bridges/commands/ports.js';
 import type { W2MessagesHandoffsServiceOptions } from './services/w2/messages-handoffs.js';
@@ -1444,6 +1448,7 @@ export class DbGraphPort implements GraphPort {
     const rows = await this.db.query<{
       access_mode: string | null;
       permission_mode: string | null;
+      reasoning_effort: string | null;
       credential_source: string | null;
       credential_sources: unknown;
       space_credential_ids: unknown;
@@ -1453,11 +1458,15 @@ export class DbGraphPort implements GraphPort {
       context_budgets: unknown;
       effective_plugins: unknown;
       skill_overrides: unknown;
+      harness_surface: string | null;
+      sandbox_degraded: string | null;
+      ran_on: unknown;
       context_index: string | null;
     }>(
       this.claims(auth),
       `select sm.manifest #>> '{launch,accessMode}'       as access_mode,
               sm.manifest #>> '{launch,permissionMode}'   as permission_mode,
+              sm.manifest #>> '{launch,reasoningEffort}'  as reasoning_effort,
               sm.manifest #>> '{launch,credentialSource}' as credential_source,
               sm.manifest #>  '{launch,credentialSources}' as credential_sources,
               sm.manifest #>  '{launch,spaceCredentialIds}' as space_credential_ids,
@@ -1471,6 +1480,9 @@ export class DbGraphPort implements GraphPort {
                            where p ->> 'source' = 'effective-skill'), '[]'::jsonb)
               end                                           as effective_plugins,
               sm.manifest #>  '{launch,harness,skillOverrides}' as skill_overrides,
+              sm.manifest #>> '{launch,harness,surface}'  as harness_surface,
+              sm.manifest #>> '{launch,sandboxDegraded}'  as sandbox_degraded,
+              coalesce(sm.resumed_on, sm.manifest #> '{launch,effectiveCredentialSources}') as ran_on,
               sm.manifest #>> '{context,index,source}'    as context_index
          from public.session_manifests sm
         where sm.work_session_id = $1`,
@@ -1482,8 +1494,17 @@ export class DbGraphPort implements GraphPort {
 
   async resumeWorkSession(
     auth: GraphAuth,
-    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null },
+    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null; comeBack?: ComeBack },
   ): Promise<ResumeWorkSessionResult> {
+    if (input.comeBack) {
+      // The same door, opened by the server's own job (480) for the person the session works for. The claim of a job is
+      // never bound beside a pinned Space, so the pin stays behind; the database checks the person's place itself.
+      const { identityId, viaLinkId, requestId } = this.claims(auth);
+      const commandResult = await this.db.rpc<Record<string, unknown>>(
+        { identityId, viaLinkId, requestId, backgroundJob: 'execution.come-back' }, 'public.come_back_session',
+        [input.sessionId, input.comeBack.endedAt, input.comeBack.by, this.sessionCap, input.nodeId]);
+      return { commandResult, replayed: false };
+    }
     const result = await this.db.rpc<Record<string, unknown>>(
       this.claims(auth),
       'public.execution_resume',
@@ -3243,6 +3264,7 @@ export function createLoopExecutorPort(deps: {
       requestId: `loop-executor:${loop.entityId}`,
     }),
     liveSessionIds: () => pty.liveSessionIds(),
+    comingBack: async () => db.rpc(await dueReadClaims(), 'sessions_coming_back', [deps.nodeId ?? null]),
     nodeId: deps.nodeId ?? null,
     async fire(loop, claims, firedAt, runId) {
       // Until the tool action exists (loops PR3) a tool loop is refused here, the
@@ -3306,24 +3328,31 @@ export function createLoopExecutorPort(deps: {
       await writeTriggeredBy(db, claims, taskId, loop.entityId, `loop-task:${loop.entityId}:${taskId}`);
 
       let sessionId: string;
+      let leftOut: string[] = [];
       if (runner) {
-        sessionId = (await spawnService.spawn(claims, {
+        // Every setting the loop's form offers. One that cannot be met stops no
+        // run: it is left out, and the run says so (loops/settings.ts).
+        const settings = await settingsForRun(loop.config, {
+          unmet: (config) => spawnService.unmetSetting(claims, { spaceId: loop.spaceId, teamMemberId: runner, ...startSettings(config) }),
+          memories: async (ids) => (await db.query<{ id: string }>(claims,
+            `select m.entity_id::text as id from public.memories m join public.entities e on e.id = m.entity_id
+              where e.space_id = $1 and e.deleted_at is null and m.entity_id = any($2::uuid[])`, [loop.spaceId, ids])).map((row) => row.id),
+        });
+        leftOut = settings.leftOut;
+        // The loop's instruction is launch-manifest context, not a runtime
+        // prompt — the same channel `--context` uses. A bridge loop's targets
+        // (D26) ride with it: each group's instruction, state and recent log.
+        const promptExtra = loopLaunchContext(loop.prompt, await loadLoopTargets(db, claims, loop.entityId, runId ?? null));
+        let agentBegan = false;
+        const start = async (config: LoopSpawnConfig, key: string): Promise<string> => (await spawnService.spawn(claims, {
           spaceId: loop.spaceId,
           teamMemberId: runner,
           parentSessionId: null,
           taskIds: [taskId],
-          projectId: null,
-          mode: null,
-          model: (loop.config?.['model'] as string | undefined) ?? null,
-          agentTool: (loop.config?.['agentTool'] as string | undefined) ?? null,
-          reasoningEffort: null,
-          accessMode: (loop.config?.['accessMode'] as never) ?? null,
+          ...startSettings(config),
           title: loop.title,
-          // The loop's instruction is launch-manifest context, not a runtime
-          // prompt — the same channel `--context` uses. A bridge loop's targets
-          // (D26) ride with it: each group's instruction, state and recent log.
-          promptExtra: loopLaunchContext(loop.prompt, await loadLoopTargets(db, claims, loop.entityId, runId ?? null)),
-          clientMutationId: `loop-fire:${firingKey}`,
+          promptExtra,
+          clientMutationId: `loop-fire:${key}`,
         }, {
           /*
            * 348, ac1/ac2. THE FIRING'S PROVENANCE ROOT, handed over as a SERVER
@@ -3347,7 +3376,21 @@ export function createLoopExecutorPort(deps: {
            * rooting tier (B21) depends on that.
            */
           triggeredByLoopId: loop.entityId,
-        })).sessionId;
+        }, { agentBegins: () => { agentBegan = true; } })).sessionId;
+        try {
+          sessionId = await start(settings.config, firingKey);
+        } catch (error) {
+          // Nothing was wrong with them, and still the start was refused. Once
+          // more as it ran before 480, unless it asks for no more than that. But
+          // not beside an agent that may have done the work, not when somebody
+          // stopped it, and not for trouble that passes: then this run has
+          // failed, and the next one gets its settings.
+          const before = asBefore(settings.config);
+          const stopped = error instanceof SpawnError && error.detail?.reason === 'boot_cancelled';
+          if (before === null || agentBegan || stopped || !isLasting(toCollabError(error))) throw error;
+          leftOut.push(`It ran without its own settings, because the start with them failed: ${errorText(error).replace(/\.?$/, '.')}`);
+          sessionId = await start(before, `${firingKey}:as-before`);
+        }
       } else {
         // A null runner means "route through the dispatcher" (§4.4). Resolving
         // one is only half of it: a dispatcher that is never TOLD anything sits
@@ -3392,62 +3435,84 @@ export function createLoopExecutorPort(deps: {
         await writeTriggeredBy(db, claims, sessionId, loop.entityId, `loop-session:${firingKey}:${sessionId}`);
       }
 
-      return { taskId, sessionId };
+      return { taskId, sessionId, leftOut: leftOut.length === 0 ? null : leftOut.join(' ') };
     },
-    /**
-     * PR2 (§3.3): stop a run's session the way `execution.terminate` does —
-     * `stop_work_session` while the outcome is open (claims released, outcome
-     * 'stopped'), then `SpawnService.terminate` with 171's ending facts — so a
-     * loop-stopped session is indistinguishable in the graph from an
-     * operator-stopped one, and the max-runtime sweep and `loops.runs.stop`
-     * share one path. A completed session that is merely still open closes as
-     * `exited_clean`, exactly as the HTTP op records it.
-     */
-    stopSession: (claims, sessionId, request) => stopSessionAsOperator(db, spawnService, claims, sessionId, request),
+    /** PR2 (§3.3): the max-runtime sweep and `loops.runs.stop` share one path, and it is the one a person takes. */
+    async stopSession(claims, sessionId, { reason, endedReason, clientMutationId }) {
+      await endSession(db, spawnService, claims, sessionId, { because: { reason, endedReason }, clientMutationId });
+    },
   };
 }
 
+async function sessionOutcome(db: Db, claims: DbClaims, sessionId: string): Promise<'open' | 'completed' | 'stopped'> {
+  const rows = await db.query<{ outcome: string }>(
+    claims,
+    `select ws.outcome from public.work_sessions ws where ws.entity_id = $1`,
+    [sessionId],
+  );
+  const value = rows[0]?.outcome;
+  if (value === undefined) throw new CollabError('not_found', 'work session not found', { details: { sessionId } });
+  return value === 'completed' || value === 'stopped' ? value : 'open';
+}
+
+async function sessionProcessLive(db: Db, claims: DbClaims, sessionId: string): Promise<boolean> {
+  const rows = await db.query<{ status: string }>(
+    claims,
+    `select ws.status from public.work_sessions ws where ws.entity_id = $1`,
+    [sessionId],
+  );
+  const status = rows[0]?.status;
+  return status === 'spawning' || status === 'running' || status === 'idle';
+}
+
 /**
- * Stop a session the way `execution.terminate` does — `stop_work_session`
- * while the outcome is open (claims released, outcome 'stopped'), then
- * `SpawnService.terminate` with 171's ending facts — so a session stopped by
- * a loop or from a bridge (`/stop`) is indistinguishable in the graph from an
- * operator-stopped one. A completed session that is merely still open closes
- * as `exited_clean`, exactly as the HTTP op records it.
+ * Ends a session: its work, where that is still open (claims released, outcome
+ * written), and then its process, with 171's ending facts. THE ONE WAY a person
+ * (`execution.terminate`), a loop and a bridge (`/stop`) do it, so the graph
+ * cannot tell them apart. A completed session that is merely still open closes
+ * as `exited_clean`.
+ *
+ * One without a process has its ending already, by itself or with the server, and
+ * may be waiting to come back (480). A second ending over it is refused, so the
+ * word about its work is all that is written. The answer is the last write's.
  */
-export async function stopSessionAsOperator(
+async function endSession(
   db: Db,
   spawnService: SpawnService,
   claims: DbClaims,
   sessionId: string,
-  request: { reason: string; endedReason: string; clientMutationId: string | null },
-): Promise<void> {
-  const rows = await db.query<{ outcome: string | null }>(
-    claims,
-    'select ws.outcome from public.work_sessions ws where ws.entity_id = $1',
-    [sessionId],
-  );
-  if (rows.length === 0) {
-    throw new CollabError('not_found', 'work session not found', { details: { sessionId } });
+  input: {
+    /** The work is done: complete it rather than stop it. */
+    completes?: { receiptMessageId: string | null };
+    note?: string | null;
+    actorId?: string | null;
+    force?: boolean;
+    /** Who stops it when no person does: the technical text, and the sentence a person reads. */
+    because?: { reason: string; endedReason: string };
+    clientMutationId: string | null;
+  },
+): Promise<unknown> {
+  const { completes, because } = input;
+  const outcome = await sessionOutcome(db, claims, sessionId);
+  let written: unknown = { entity: { id: sessionId } };
+  if (outcome === 'open') {
+    written = completes
+      ? await db.rpc(claims, 'complete_work_session', [sessionId, completes.receiptMessageId, input.actorId ?? null, null])
+      : await db.rpc(claims, 'stop_work_session', [sessionId, because?.endedReason ?? input.note ?? null, input.actorId ?? null, null]);
   }
-  const outcome = rows[0]!.outcome;
-  let ending: { endedKind: WorkSessionEndedKind; endedReason: string };
-  if (outcome === 'completed') {
-    ending = CLOSED_AFTER_COMPLETION;
-  } else {
-    if (outcome !== 'stopped') {
-      await db.rpc(claims, 'stop_work_session', [sessionId, request.endedReason, null, null]);
-    }
-    ending = { endedKind: 'stopped_by_operator', endedReason: request.endedReason };
-  }
-  await rethrowing(() =>
+  if (!(await sessionProcessLive(db, claims, sessionId)) && !(await spawnService.awaitTerminal(sessionId)).live) return written;
+  const finished = outcome === 'completed' || (outcome === 'open' && completes !== undefined);
+  const { commandResult } = await rethrowing(() =>
     spawnService.terminate(claims, sessionId, {
-      force: false,
-      clientMutationId: request.clientMutationId,
-      reason: request.reason,
-      ...ending,
+      force: input.force ?? false,
+      clientMutationId: input.clientMutationId,
+      ...(because ? { reason: because.reason } : {}),
+      ...(finished
+        ? CLOSED_AFTER_COMPLETION
+        : because ? { endedKind: 'stopped_by_operator' as const, endedReason: because.endedReason } : {}),
     }),
   );
+  return commandResult;
 }
 
 /**
@@ -3492,9 +3557,9 @@ export function createBridgeWorkerPort(deps: { db: Db; spawnService: SpawnServic
       const resumed = await rethrowing(() => spawnService.resume(claims, { sessionId, clientMutationId: input.clientMutationId }));
       return { sessionId: resumed.sessionId };
     },
-    stopWorker: (claims, sessionId, input) => stopSessionAsOperator(db, spawnService, claims, sessionId, {
-      reason: input.reason, endedReason: input.reason, clientMutationId: input.clientMutationId,
-    }),
+    async stopWorker(claims, sessionId, { reason, clientMutationId }) {
+      await endSession(db, spawnService, claims, sessionId, { because: { reason, endedReason: reason }, clientMutationId });
+    },
   };
 }
 
@@ -4516,28 +4581,14 @@ function registerHandlers(
       const lost = await rethrowing(() => spawnService.markLost(claims, sessionId));
       return json(await assembleCommandResult(db, claims, lost.commandResult, owner.identityId));
     }
-    const outcome = await sessionOutcome(claims, sessionId);
-    let ending: { endedKind: WorkSessionEndedKind; endedReason: string } | undefined;
-    if (outcome === 'open') {
-      if (input.outcome === 'complete') {
-        await db.rpc(claims, 'complete_work_session', [
-          sessionId, input.receiptMessageId ?? null, envelope.actorId ?? null, null,
-        ]);
-        ending = CLOSED_AFTER_COMPLETION;
-      } else {
-        await db.rpc(claims, 'stop_work_session', [sessionId, input.note ?? null, envelope.actorId ?? null, null]);
-      }
-    } else if (outcome === 'completed') {
-      ending = CLOSED_AFTER_COMPLETION;
-    }
-    const result = await rethrowing(() =>
-      spawnService.terminate(claims, sessionId, {
-        force: input.force ?? false,
-        clientMutationId: envelope.clientMutationId ?? null,
-        ...(ending ?? {}),
-      }),
-    );
-    return json(await assembleCommandResult(db, claims, result.commandResult, owner.identityId));
+    const written = await endSession(db, spawnService, claims, sessionId, {
+      ...(input.outcome === 'complete' ? { completes: { receiptMessageId: input.receiptMessageId ?? null } } : {}),
+      note: input.note ?? null,
+      actorId: envelope.actorId ?? null,
+      force: input.force ?? false,
+      clientMutationId: envelope.clientMutationId ?? null,
+    });
+    return json(await assembleCommandResult(db, claims, written, owner.identityId));
   });
 
   /**
@@ -4609,8 +4660,8 @@ function registerHandlers(
   function scheduleSelfClose(claims: DbClaims, sessionId: string): void {
     const timer = setTimeout(() => {
       void (async () => {
-        if ((await sessionOutcome(claims, sessionId)) !== 'completed') return;
-        if (!(await sessionProcessLive(claims, sessionId))) return;
+        if ((await sessionOutcome(db, claims, sessionId)) !== 'completed') return;
+        if (!(await sessionProcessLive(db, claims, sessionId))) return;
         await spawnService.terminate(claims, sessionId, { clientMutationId: null, ...CLOSED_AFTER_COMPLETION });
       })().catch((error: unknown) => {
         console.warn(`[tm8:complete] closing session ${sessionId} after its completion failed: ${
@@ -4618,27 +4669,6 @@ function registerHandlers(
       });
     }, SELF_CLOSE_DELAY_MS);
     timer.unref?.();
-  }
-
-  async function sessionOutcome(claims: DbClaims, sessionId: string): Promise<'open' | 'completed' | 'stopped'> {
-    const rows = await db.query<{ outcome: string }>(
-      claims,
-      `select ws.outcome from public.work_sessions ws where ws.entity_id = $1`,
-      [sessionId],
-    );
-    const value = rows[0]?.outcome;
-    if (value === undefined) throw new CollabError('not_found', 'work session not found', { details: { sessionId } });
-    return value === 'completed' || value === 'stopped' ? value : 'open';
-  }
-
-  async function sessionProcessLive(claims: DbClaims, sessionId: string): Promise<boolean> {
-    const rows = await db.query<{ status: string }>(
-      claims,
-      `select ws.status from public.work_sessions ws where ws.entity_id = $1`,
-      [sessionId],
-    );
-    const status = rows[0]?.status;
-    return status === 'spawning' || status === 'running' || status === 'idle';
   }
 
   /**
@@ -4728,6 +4758,7 @@ export function sessionLaunchPostureFromRecord(row: {
   space_credential_ids: unknown;
   harness_choice: unknown;
   /** Resume's read carries these; the Forms spawn's does not (a new session never replays them). */
+  reasoning_effort?: string | null;
   selection?: unknown;
   selection_reasons?: unknown;
   /** `launch.contextBudgets`: the launch's budget override, replayed by resume. */
@@ -4736,6 +4767,10 @@ export function sessionLaunchPostureFromRecord(row: {
   effective_plugins?: unknown;
   /** `launch.harness.skillOverrides`, the skill plan resume replays; narrowed downstream. */
   skill_overrides?: unknown;
+  /** `launch.harness.surface`, why it had no sandbox, and what each login of the latest run came from (480). */
+  harness_surface?: string | null;
+  sandbox_degraded?: string | null;
+  ran_on?: unknown;
   /** `context.index.source`. */
   context_index?: string | null;
 }): SessionLaunchPosture {
@@ -4774,6 +4809,7 @@ export function sessionLaunchPostureFromRecord(row: {
     ...(typeof row.harness_choice === 'object' && row.harness_choice !== null && !Array.isArray(row.harness_choice)
       ? { harnessChoice: row.harness_choice as Record<string, unknown> }
       : {}),
+    ...(row.reasoning_effort != null ? { reasoningEffort: row.reasoning_effort as SessionLaunchPosture['reasoningEffort'] } : {}),
     // The launch's selection, for resume to replay. Parsed there with the
     // contract's own schemas; a malformed one is not replayed.
     ...(row.selection != null ? { selection: row.selection } : {}),
@@ -4789,6 +4825,9 @@ export function sessionLaunchPostureFromRecord(row: {
     ...(typeof row.skill_overrides === 'object' && row.skill_overrides !== null && !Array.isArray(row.skill_overrides)
       ? { skillOverrides: row.skill_overrides as Record<string, unknown> }
       : {}),
+    ...(row.harness_surface != null ? { harnessSurface: row.harness_surface } : {}),
+    ...(row.sandbox_degraded != null ? { sandboxDegraded: row.sandbox_degraded } : {}),
+    ...(row.ran_on != null ? { effectiveCredentialSources: row.ran_on as SessionLaunchPosture['effectiveCredentialSources'] } : {}),
     // The launch rendered `<context_index>`; its resume renders it too.
     ...(row.context_index === 'env' || row.context_index === 'profile' || row.context_index === 'default'
       ? { contextIndex: row.context_index }

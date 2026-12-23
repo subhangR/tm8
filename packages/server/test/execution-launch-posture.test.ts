@@ -69,6 +69,16 @@ describe('DbGraphPort.loadSessionLaunchPosture harness choice', () => {
     expect(await load({ harness_choice: ['inherit'] })).not.toHaveProperty('harnessChoice');
   });
 
+  it('carries the recorded effort, so a resumed session does not fall back to the tool’s own', async () => {
+    expect(await load({ reasoning_effort: 'max' })).toMatchObject({ reasoningEffort: 'max' });
+    expect(await load({ reasoning_effort: null })).not.toHaveProperty('reasoningEffort');
+  });
+
+  it('carries why it started without its sandbox, so that one that had it is not brought back without', async () => {
+    expect(await load({ sandbox_degraded: 'this machine forbids it' })).toMatchObject({ sandboxDegraded: 'this machine forbids it' });
+    expect(await load({ sandbox_degraded: null })).not.toHaveProperty('sandboxDegraded');
+  });
+
   it('carries the recorded launch.selection and selectionReasons for resume to replay', async () => {
     const posture = await load({ selection: { memoryIds: ['m'] }, selection_reasons: { skills: 'cli' } });
     expect(posture!.selection).toEqual({ memoryIds: ['m'] });

@@ -80,6 +80,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     'packages/server/src/mcp/registry.ts',
     // Observe (469): the server's numbers, and logins, connector calls and approvals.
     'packages/server/src/telemetry/handlers.ts',
+    // 480: whether sessions come back after a restart is for a server admin, a person.
+    'packages/server/src/come-back/handlers.ts',
     // §5.6 (346): the audit read is a human oversight surface (lead ruling on #1321).
     'packages/server/src/mcp/audit.ts',
     'packages/server/src/tools/handlers.ts',

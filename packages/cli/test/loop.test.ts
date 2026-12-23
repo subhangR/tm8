@@ -29,7 +29,7 @@ const toolView = (id: string, name: string, inputs: ToolView['definition']['inpu
   ...over,
 });
 const loopRun = (): LoopRun => ({ id: RUN, loopId: LOOP, spaceId: SPACE, firedAt: '2026-10-28T10:00:00.000Z', trigger: 'manual',
-  requestedBy: null, action: 'spawn', attempt: 1, status: 'running', skipReason: null, error: null, taskId: null, sessionId: SESSION,
+  requestedBy: null, action: 'spawn', attempt: 1, status: 'running', skipReason: null, error: null, leftOut: null, taskId: null, sessionId: SESSION,
   startedAt: '2026-10-28T10:00:01.000Z', endedAt: null, durationMs: null, exitCode: null, outputTail: null,
   actedAs: { id: MEMBER, kind: 'team_member', displayName: 'Opus' } as LoopRun['actedAs'], endedKind: null, usage: null });
 let server: Server, baseUrl: string;
@@ -71,7 +71,7 @@ beforeAll(async () => {
         data = { run: loopRun() };
       }
       else if (url.pathname.endsWith('/runs')) data = { items: [loopRun()], nextCursor: null };
-      else if (url.pathname.includes('/loop-runs/')) data = { ...loopRun(), status: 'completed', outputTail: 'done\n' };
+      else if (url.pathname.includes('/loop-runs/')) data = { ...loopRun(), status: 'completed', outputTail: 'done\n', leftOut: 'It ran in an empty folder.' };
       else if (url.pathname.endsWith('/header')) data = { ok: true };
       reply(200, { data, requestId: 'test' });
     });
@@ -456,6 +456,7 @@ describe('tm8 loop runs', () => {
     stdout = '';
     expect(await run(['loop', 'run-show', RUN])).toBe(0);
     expect(last().path).toBe(`/v2/loop-runs/${RUN}`); expect(stdout).toContain('output:\ndone');
+    expect(stdout).toContain('went without: It ran in an empty folder.');
     expect(await run(['loop', 'stop', RUN])).toBe(0);
     expect(last()).toMatchObject({ method: 'POST', path: `/v2/loop-runs/${RUN}/stop` });
   });

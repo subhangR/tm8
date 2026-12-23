@@ -9,6 +9,7 @@ export {
   SECRET_TOKEN_SOURCE,
   TOKEN_CHAR_CLASS,
 } from './secret-redaction.js';
+export type { UnmetSetting } from './launch-settings.js';
 // Whether the kernel ended something for memory: the server records it as a reason it started again (467).
 export { oomKillObserved, readOomKillCount, readOomKillCountAbove } from './oom-witness.js';
 export {
@@ -180,6 +181,7 @@ export {
 } from './worktree-reconcile.js';
 export type {
   AgentMode,
+  ComeBack,
   CommandNetworkPolicy,
   CreateWorkSessionInput,
   CreateWorkSessionResult,

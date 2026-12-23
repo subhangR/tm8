@@ -214,7 +214,8 @@ export const LOOP_HELP: KindHelpModule = {
         body: (
           <p>
             Pick a teammate and each firing spawns that teammate, with the loop&rsquo;s advanced settings choosing how
-            it launches. Pick <em>Dispatcher decides</em> and the firing becomes a dispatch request: the Dispatcher
+            it launches. A setting it cannot have is refused when you save; if that only turns out at a firing, the run
+            goes without it and says so. Pick <em>Dispatcher decides</em> and the firing becomes a dispatch request: the Dispatcher
             picks the hands. Pick a tool and the firing runs it with the inputs you typed; a tool that reaches tm8 runs
             as the teammate you name under <em>Runs as</em>. A teammate&rsquo;s task is derived from what the loop is
             about, or from the loop itself, and an open derived task is reused, so successive firings gather on one
@@ -222,7 +223,7 @@ export const LOOP_HELP: KindHelpModule = {
             or edited it. Once that person has left the space, or an agent&rsquo;s edit has disarmed the loop, it acts
             as the space&rsquo;s owner, and the page says so; with no owner either, it is parked as{' '}
             <em>needs arming</em> until someone can run it. (Until loops PR3 ships, a tool loop is refused when it
-            fires, and a teammate&rsquo;s launch carries only its model, agent tool and access mode.)
+            fires.)
           </p>
         ),
       },

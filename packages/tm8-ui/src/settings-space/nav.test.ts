@@ -37,7 +37,7 @@ describe('the one settings nav', () => {
   it('draws every section once for a space and node admin', () => {
     const keys = keysOf(NODE_ADMIN);
     expect(new Set(keys).size).toBe(keys.length);
-    /* Every space section but the two node-owned ones, plus the four node pages. */
+    /* Every space section but the two node-owned ones, plus the five node pages. */
     const space = SETTINGS_SECTIONS.filter((s) => s.id !== 'node-credentials' && s.id !== 'filesystem-access');
     expect(keys.filter((k) => k.startsWith('space:')).sort()).toEqual(space.map((s) => `space:${s.id}`).sort());
     expect(keys.filter((k) => k.startsWith('node:')).sort()).toEqual(NODE_ADMIN_ROUTE_SECTIONS.map((s) => `node:${s}`).sort());
@@ -60,7 +60,7 @@ describe('the one settings nav', () => {
     expect(spaceAdmin.some((k) => k.startsWith('node:'))).toBe(false);
 
     const nodeAdmin = keysOf(NODE_ADMIN);
-    expect(nodeAdmin.filter((k) => k.startsWith('node:'))).toHaveLength(4);
+    expect(nodeAdmin.filter((k) => k.startsWith('node:'))).toHaveLength(5);
   });
 
   it('names rows plainly, and marks Models as this browser inside Account', () => {
@@ -68,7 +68,7 @@ describe('the one settings nav', () => {
     expect(account.items.map((i) => i.label)).toEqual(['Profile', 'Sign-ins & devices', 'Linked identities', 'Agent logins', 'MCP tokens', 'Secure vault', 'Linked spaces', 'Models']);
     expect(account.items.find((i) => i.key === 'space:models')?.detail).toBe('this browser');
     const server = settingsNavGroups(NODE_ADMIN).find((g) => g.id === 'node')!;
-    expect(server.items.map((i) => i.label)).toEqual(['Credentials & fallback', 'Filesystem access', 'Accounts', 'Configuration']);
+    expect(server.items.map((i) => i.label)).toEqual(['Credentials & fallback', 'Filesystem access', 'Accounts', 'After a restart', 'Configuration']);
   });
 
   it('lights a row for every address that already existed', () => {

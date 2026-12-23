@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import type { TelemetryAlertList, TelemetryOverview, TelemetryRestart, TelemetrySession, TelemetrySessionList } from '@tm8/contract';
 import { shortDate } from '../../kit/time';
 import { DotGrid, Donut, StackedBars, Timeline, num, squareIs, type NumberTable, type TimelineSpan } from '../charts';
-import { costOf, needsOf, type Need } from '../needs';
+import { cameBack, costOf, needsOf, type Need } from '../needs';
 import { LivePage, NeedList, Panel, PanelGrid, Tiles, useDoors, type Door, type Tile } from '../panels/parts';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import {
@@ -26,7 +26,7 @@ function Needs({ data, alerts }: { data: TelemetryOverview; alerts: Live<Telemet
   if (alerts.failure) needs.push({ id: 'unread', hue: 'slate', lead: `The alerts could not be read${alerts.data ? ` since ${readAt(alerts.data.period.to)}` : ''}.`, rest: '', word: '', door: door.alerts });
   if (needs.length > 0) return <NeedList needs={needs} />;
   return alerts.data
-    ? <NeedList needs={[{ id: 'none', hue: 'green', lead: 'Nothing needs a look.', rest: ' No restart ended a session, every task marked working has a live agent and no alert is open.' }]} />
+    ? <NeedList needs={[{ id: 'none', hue: 'green', lead: 'Nothing needs a look.', rest: ' No session was lost in a restart, every task marked working has a live agent and no alert is open.' }]} />
     : <p className="ob-loading" role="status">Reading the alerts…</p>;
 }
 
@@ -36,7 +36,7 @@ function tilesOf({ period, sessions: { started, results }, restarts, loops, dear
   // Restarts, manual stops and live sessions say nothing about how well an agent did.
   const judged = started - results.restart - results.stopped - results.live;
   // The sessions that restarts ended in the period, whenever those began: the count of the line above.
-  const { cut, ended, unknown } = costOf(restarts);
+  const { cut, ended, back, lost, unknown } = costOf(restarts);
   const uncounted = ended === 0 && unknown > 0;
   const cost = dearestChat?.costUsd;
   const noSwap = machine?.swapTotalBytes.value === 0;
@@ -48,8 +48,8 @@ function tilesOf({ period, sessions: { started, results }, restarts, loops, dear
     { hue: 'blue', big: compact(started), label: started === 1 ? 'session started' : 'sessions started', sub: since(period), to: 'agents' },
     { hue: 'green', big: compact(results.finished), label: 'finished', sub: `Of ${count(judged, 'session')}, leaving out restarts, manual stops and live ones`, to: 'agents' },
     {
-      hue: 'red', big: uncounted ? 'Not recorded' : compact(ended), words: uncounted, label: 'lost in restarts',
-      sub: cut ? `In ${count(cut, 'server restart')}${unknown ? `, ${unknown} more not recorded` : ''}` : unknown ? `In ${count(unknown, 'server restart')}` : 'No restart ended a session', to: 'server',
+      hue: 'red', big: uncounted ? 'Not recorded' : compact(lost), words: uncounted, label: 'lost in restarts',
+      sub: cut ? `In ${count(cut, 'server restart')}${back ? `, ${cameBack(back)}` : ''}${unknown ? `, ${unknown} more not recorded` : ''}` : unknown ? `In ${count(unknown, 'server restart')}` : 'No restart ended a session', to: 'server',
     },
     loops.on === 0
       ? { hue: 'amber', big: '0', label: 'loops switched on', sub: 'A loop starts work on a schedule', to: 'delivery' }
@@ -151,7 +151,13 @@ function fleetOf(list: TelemetrySessionList, restarts: readonly TelemetryRestart
   });
   const markers = cuts.map((r) => ({
     at: instant(r.at), count: r.sessionsEnded.value, ...toPage('server'),
-    tip: { title: 'Server restart', rows: [{ hue: 'red' as const, label: r.sessionsEnded.value === null ? 'What it ended is not recorded' : `${count(r.sessionsEnded.value, 'session')} ended` }], note: [when(r.at), restartWhy(r)].filter(Boolean).join('. ') },
+    tip: {
+      title: 'Server restart', note: [when(r.at), restartWhy(r)].filter(Boolean).join('. '),
+      rows: [
+        { hue: 'red' as const, label: r.sessionsEnded.value === null ? 'What it ended is not recorded' : `${count(r.sessionsEnded.value, 'session')} ended` },
+        ...(r.cameBack ? [{ hue: 'green' as const, label: cameBack(r.cameBack) }] : []),
+      ],
+    },
   }));
   const table: NumberTable = {
     caption: 'Server restarts', columns: [{ label: 'Server restart' }, { label: 'Why' }, { label: 'Sessions ended', align: 'right' }],

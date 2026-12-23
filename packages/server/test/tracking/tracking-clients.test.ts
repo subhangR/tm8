@@ -262,9 +262,15 @@ describe('the backgroundJob claim', () => {
      *          on this branch.
      *     Any member-request caller must pass its own claims; see #1427.
      *
+     *   - `come-back/job.ts` (480): the constant `execution.come-back` claim of
+     *     the scheduler job that brings sessions back after a restart, naming
+     *     nobody. `facade/execution-handlers.ts` binds it a second time, beside
+     *     the session's person, in `DbGraphPort.resumeWorkSession` and only for a
+     *     resume that carries `comeBack`, which no request can.
+     *
      * (db/types.ts declares it as an optional field, which this pattern does
      * not match.)
      */
-    expect(setters).toEqual(['bridges/outbox.ts', 'facade/execution-handlers.ts', 'main.ts']);
+    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts']);
   });
 });

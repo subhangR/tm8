@@ -231,8 +231,21 @@ describe('what is about the machine, or about every Space together, is for serve
     await recordStart(day(2, 12, 1), { reason: 'crashed', ended: [later], doubtful: [doubtful] });
     const counted = (value: number) => ({ value, missing: null }), unknown = { value: null, missing: 'not_recorded' }, hidden = { value: null, missing: 'not_allowed' };
     const restarts = async (as: string, query: object) => (await get<TelemetryOverview>(as, '/v2/telemetry/overview', { ...query, ...inDays(2, 3) })).restarts;
-    expect(await restarts('mia', space('A'))).toEqual([[day(2, 10, 1), 1], [day(2, 11), 0], [day(2, 12, 1), 1]].map(([at, n]) => (
-      { at: (at as Date).toISOString(), sessionsEnded: counted(n as number), recorded: true, reason: hidden, downSeconds: hidden })));
+    // Two of the three that the second start found ended came back (480), one of them in A. The third did not.
+    await world.raw((c) => c.query(
+      `insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, reason, settled_at)
+       select x.id, r.started_at, r.id, true, x.state, case when x.state = 'not_back' then 'Somebody stopped it first.' end, now()
+         from public.telemetry_starts r, unnest($1::uuid[], $2::text[]) x(id, state) where r.reason = 'out_of_memory' and r.started_at = $3`,
+      [[a, b, other], ['back', 'back', 'not_back'], day(2, 10, 1)]));
+    // One of A that no restart ended, and that its run put on the list of the same start, is no part of this.
+    await world.raw((c) => c.query(
+      `insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, settled_at, listed_by)
+       select $1, r.started_at + interval '30 minutes', r.id, true, 'back', now(), 'run' from public.telemetry_starts r where r.reason = 'out_of_memory' and r.started_at = $2`,
+      [later, day(2, 10, 1)]));
+    expect(await restarts('mia', space('A'))).toEqual([[day(2, 10, 1), 1, 1], [day(2, 11), 0, 0], [day(2, 12, 1), 1, 0]].map(([at, n, cameBack]) => (
+      { at: (at as Date).toISOString(), sessionsEnded: counted(n as number), cameBack, recorded: true, reason: hidden, downSeconds: hidden })));
+    expect((await restarts('bo', space('B'))).map((r) => r.cameBack)).toEqual([0, 1, 0, 0]);
+    expect((await restarts('ada', {})).map((r) => r.cameBack)).toEqual([0, 2, 0, 0]);
     expect((await restarts('bo', space('B'))).map((r) => r.sessionsEnded)).toEqual([counted(1), counted(2), counted(0), unknown]);
     expect(await restarts('ada/A', space('A'))).toMatchObject([
       { sessionsEnded: counted(1), reason: { value: 'out_of_memory', missing: null }, downSeconds: { value: 60, missing: null } },
@@ -381,7 +394,7 @@ describe('how a session ended', () => {
     for (const facts of Object.values(made).flat()) await world.session('B', { ...facts, node: 'another-server' });
     const overview = await get<TelemetryOverview>('bo', '/v2/telemetry/overview', { ...space('B'), ...inDays(24, 25) });
     expect(overview.sessions.results).toEqual(Object.fromEntries(Object.entries(made).map(([result, list]) => [result, list.length])));
-    expect(overview.restarts).toEqual([{ at: seconds(-4).toISOString(), sessionsEnded: { value: 3, missing: null }, recorded: false,
+    expect(overview.restarts).toEqual([{ at: seconds(-4).toISOString(), sessionsEnded: { value: 3, missing: null }, cameBack: 0, recorded: false,
       reason: { value: null, missing: 'not_allowed' }, downSeconds: { value: null, missing: 'not_allowed' } }]);
   });
 

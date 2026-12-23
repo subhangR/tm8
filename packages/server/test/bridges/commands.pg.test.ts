@@ -190,8 +190,10 @@ function makeExecutor(): BridgeCommandExecutor {
       spawned.set(request.clientMutationId, sessionId);
       return { sessionId };
     },
-    async stopWorker(_claims, sessionId, input) {
+    // As the server does it (endSession): the word about its work first, and then the end of its process, if it has one.
+    async stopWorker(claims, sessionId, input) {
       stops.push(sessionId);
+      await db.rpc(claims, 'stop_work_session', [sessionId, input.reason]);
       await endWorkers(sessionId, input.reason);
     },
     async resumeWorker(_claims, sessionId, input) {
@@ -510,6 +512,58 @@ describe('§4.6 confirms: YES quoting the notice, same sender, once', () => {
     expect(done!.text).toMatch(/^stopped /);
     expect(done!.text).not.toContain(handle);
     expect(await notes()).toBe(1);
+  });
+
+  describe('a worker that a restart ended, and that comes back by itself (480)', () => {
+    /** A worker of Rahul's on a task of its own, whose server was restarted a moment ago. */
+    async function waitingWorker(title: string): Promise<{ handle: string; session: string }> {
+      await endWorkers();
+      await command('rahul', `/work ${title}`);
+      const { reply: list } = await command('rahul', '/workers');
+      const handle = /\(([a-z]+-[a-z]+(?:-\d+)?)\)/.exec(list!.text)![1]!;
+      const session = (await asOwner(c => c.query(
+        'select entity_id from public.bridge_handles where handle = $1', [handle]))).rows[0].entity_id as string;
+      await asOwner(async c => {
+        await c.query("select set_config('tm8.work_session_transition', 'on', true)");
+        await c.query(`update public.work_sessions set status = 'failed', ended_kind = 'server_restart', node_id = $1::text,
+          exited_at = now() - interval '1 minute' where entity_id = $1::uuid`, [session]);
+      });
+      // The new server writes down that it began, and with it who comes back.
+      await db.rpc({ backgroundJob: 'telemetry', requestId: 'telemetry' }, 'record_telemetry_start',
+        [session, new Date().toISOString(), 'aaaaaaa', '2026-01-01T00:00:00Z', 0]);
+      return { handle, session };
+    }
+    const outcome = async (session: string) => (await asOwner(c => c.query(
+      'select outcome from public.work_sessions where entity_id = $1', [session]))).rows[0].outcome as string;
+    const blocked = (session: string) => count(`select count(*) n from public.edges ed join public.tasks t on t.entity_id = ed.dst_id
+      where ed.src_id = $1 and ed.type = 'working_on' and t.work_status = 'blocked'`, [session]);
+
+    it.each([['its handle', (w: { handle: string }) => w.handle], ['the start of its title', () => 'Waits by']])('/stop by %s stops it for good', async (_by, ref) => {
+      const worker = await waitingWorker('waits by itself');
+      const { reply } = await command('rahul', `/stop ${ref(worker)}`);
+      expect(reply!.text).toBe(`stopped ${worker.handle}`);
+      expect([await outcome(worker.session), await blocked(worker.session)]).toEqual(['stopped', 1]);
+      // It has ended now like any other, and is not stopped a second time.
+      expect((await command('rahul', `/stop ${worker.handle}`)).reply!.text).toMatch(/ already failed$/);
+    });
+
+    it('/stop mine counts it, and stops it', async () => {
+      const worker = await waitingWorker('waits with others');
+      const { reply: ask } = await command('rahul', '/stop mine');
+      expect(ask!.text).toBe('stop 1 worker? reply YES within 2 min');
+      expect((await command('rahul', 'YES', ask!.externalId)).reply!.text).toBe(`stopped ${worker.handle}`);
+      expect(await outcome(worker.session)).toBe('stopped');
+      expect((await command('rahul', '/stop mine')).reply!.text).toBe('no workers to stop');
+    });
+
+    it('a /stop whose run died after the stop re-runs to a blocked task', async () => {
+      const { handle, session } = await waitingWorker('waits and crashes');
+      const messageId = await inbound(people.rahul.phone, people.rahul.member, `/stop ${handle}`);
+      await db.rpc(memberClaims(people.rahul.identity), 'stop_work_session', [session, 'stopped from WhatsApp by a member']);
+      await executor.run(messageId);
+      expect(notices.find(n => n.replyToMessageId === messageId)!.text).toBe(`stopped ${handle}`);
+      expect(await blocked(session)).toBe(1);
+    });
   });
 
   it('a fault settles back to pending; the retry succeeds with one effect', async () => {

@@ -179,6 +179,8 @@ import type {
   NodeCredentialPolicyEntry,
   NodeCredentialsStatusView,
   NodeAccountListView,
+  ComeBackSwitch,
+  ComeBackView,
   PathGrantListView,
   PathGrantView,
   NodeMetricsView,
@@ -1714,6 +1716,12 @@ export interface Seam {
     accounts(): Promise<NodeAccountListView>;
     /** Anyone: the caller's own live grants. */
     mine(): Promise<PathGrantListView>;
+  };
+
+  /** Server admin: whether the sessions a restart ended come back by themselves, and what became of each (480). */
+  comeBack?: {
+    read(): Promise<ComeBackView>;
+    set(on: boolean): Promise<ComeBackSwitch>;
   };
 
   /**

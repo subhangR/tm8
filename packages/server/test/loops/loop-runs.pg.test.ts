@@ -378,6 +378,27 @@ describePg('loops PR2: runs on a real node', () => {
     expect(row!.outcome).toBe('stopped');
   });
 
+  it('a run whose session waits to come back after a restart (480) goes on, and whoever stops it has stopped it for good', async () => {
+    const loop = await createLoop({ title: 'Ended by a restart' });
+    const run = LoopRunSchema.parse(ok(await runNow(loop.id)).run);
+    node.production.execution!.pty.kill(run.sessionId!);
+    // As the server that went down leaves it, and what the next one writes down when it begins.
+    await node.database.transaction(async (c) => {
+      await c.query('set local role tm8_graph_owner');
+      await c.query("select set_config('tm8.work_session_transition', 'on', true)");
+      await c.query(`update public.work_sessions set status = 'failed', ended_kind = 'server_restart', node_id = 'restarted',
+        exited_at = now() where entity_id = $1`, [run.sessionId]);
+    });
+    await node.production.db!.rpc({ backgroundJob: 'telemetry', requestId: 'telemetry' }, 'record_telemetry_start',
+      ['restarted', new Date().toISOString(), 'aaaaaaa', '2026-01-01T00:00:00Z', 0]);
+
+    expect((await getRun(run.id)).status).toBe('running');
+    const stopped = LoopRunSchema.parse(ok(await request<{ run: LoopRun }>('POST', `/v2/loop-runs/${run.id}/stop`, {})).run);
+    expect(stopped.status).toBe('stopped');
+    const [session] = await node.database.query<{ outcome: string }>('select outcome from public.work_sessions where entity_id = $1', [run.sessionId]);
+    expect(session!.outcome).toBe('stopped');
+  });
+
   it('an overlap with a launch still in flight says how to get its result, not to force (review 1398 nit 25)', async () => {
     const loop = await createLoop({ title: 'Still launching' });
     // A firing claimed but with no session yet: what a Run now that timed out on

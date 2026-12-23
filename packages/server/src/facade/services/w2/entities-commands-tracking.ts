@@ -83,6 +83,7 @@ import {
 import type { RpcCommandResult } from '../../handlers/entities.js';
 import { buildReceipt, receiptSnapshot, wantsReceipt, type ServerReceipt } from '../../receipt.js';
 import { parentKindRefusal } from '../../placement-guidance.js';
+import { assertChangeMeetable, assertMeetable, type UnmetSettingOf } from '../../../loops/settings.js';
 import { assertToolPersona, requireSpawnConfig, requireValidSchedule, scheduleWrite } from '../../../loops/write.js';
 import { RUNS_ON, RUNS_ON_USAGE_OPERATION, runsOnListedFrom } from './runs-on-visibility.js';
 import { projectForgeFacts, projectTrackingFreshness } from '../../../tracking/pr-projection.js';
@@ -1415,7 +1416,7 @@ function parseProviderUrl(urlValue: string, kind: 'pull_request' | 'commit'): Pa
 }
 
 export class W2EntitiesCommandsTrackingService {
-  constructor(private readonly deps: FacadeDeps) {}
+  constructor(private readonly deps: FacadeDeps, private readonly loops: { readonly unmetSetting?: UnmetSettingOf } = {}) {}
 
   readonly getEntity = async (ctx: RequestContext): Promise<EntityDetail> => {
     const owner = await this.deps.owner();
@@ -1459,7 +1460,13 @@ export class W2EntitiesCommandsTrackingService {
     const input = ctx.body as CreateEntityInput;
     const envelope = commandEnvelope(ctx);
     const content = (input.content ?? {}) as Record<string, unknown>;
-    return this.deps.db.tx(claimsFor(owner, ctx, envelope), async (q) => {
+    const claims = claimsFor(owner, ctx, envelope);
+    if (input.kind === 'loop') {
+      const teamMemberId = typeof content.teamMemberId === 'string' ? content.teamMemberId : null;
+      const action = typeof content.action === 'string' ? content.action : teamMemberId ? 'spawn' : 'dispatch';
+      await assertMeetable(this.loops.unmetSetting, claims, { spaceId: input.spaceId, action, teamMemberId, config: requireSpawnConfig(content.config) });
+    }
+    return this.deps.db.tx(claims, async (q) => {
       let raw: RpcCommandResult;
       switch (input.kind) {
         case 'task':
@@ -1671,8 +1678,11 @@ export class W2EntitiesCommandsTrackingService {
     const input = ctx.body as PatchEntityInput;
     const envelope = commandEnvelope(ctx);
     const content = (input.content ?? {}) as Record<string, unknown>;
+    const claims = claimsFor(owner, ctx, envelope);
     try {
-      return await this.deps.db.tx(claimsFor(owner, ctx, envelope), async (q) => {
+      // Judged for a loop only, and only where its start is touched.
+      await assertChangeMeetable(this.deps.db, this.loops.unmetSetting, claims, id, content);
+      return await this.deps.db.tx(claims, async (q) => {
         const kind = await kindFor(q, id);
         // 410: a labels-only patch is not a body edit, so no kind's content
         // arm (and no lifecycle refusal) applies: any live entity the caller

@@ -1295,9 +1295,11 @@ function renderCodexCommand(args: readonly string[]): string {
  *     conversation HISTORY, not the invocation's own configuration — an agent
  *     resumed without it comes back with its memory and no identity.
  *   - The TASK prompt is NOT re-sent. It is already the first user turn of the
- *     restored conversation; sending it again duplicates the assignment. No
- *     positional argument also happens to be what keeps both CLIs in the
- *     interactive session the PTY needs.
+ *     restored conversation; sending it again duplicates the assignment.
+ *     Without a positional argument both CLIs restore it and wait, which is
+ *     right when a person resumes. `turn` is for a session that the server
+ *     brought back in the middle of its work (480): what to say to it, last,
+ *     after the id, where both CLIs take it as the next user turn.
  * Exact-id only: no `--continue`, no `--last` — both mean "most recent", which
  * resumes the WRONG conversation the moment two sessions share a cwd.
  *
@@ -1312,6 +1314,7 @@ export function withAgentResume(
   launch: ResolvedLaunchConfig,
   nativeSessionId: string,
   env: NodeJS.ProcessEnv = process.env,
+  turn = '',
 ): string {
   const override = env.TM8_AGENT_CMD?.trim();
   if (override) {
@@ -1328,6 +1331,7 @@ export function withAgentResume(
     const parts = [command];
     if (system !== '') parts.push(`--append-system-prompt ${shellQuote(system)}`);
     parts.push(`--resume ${shellQuote(nativeSessionId)}`);
+    if (turn !== '') parts.push(shellQuote(turn));
     return parts.join(' ');
   }
   if (raw === 'codex') {
@@ -1338,6 +1342,7 @@ export function withAgentResume(
       parts.push(`-c ${shellQuote(`developer_instructions=${JSON.stringify(system)}`)}`);
     }
     parts.push(shellQuote(nativeSessionId));
+    if (turn !== '') parts.push(shellQuote(turn));
     return parts.join(' ');
   }
   throw new SpawnError(

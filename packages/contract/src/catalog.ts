@@ -879,6 +879,9 @@ export const OPERATIONS = [
   { name: 'telemetry.delivery.get',                      method: 'GET',    path: '/v2/telemetry/delivery',                                             kind: 'read',    status: 'v1' },
   { name: 'telemetry.security.get',                      method: 'GET',    path: '/v2/telemetry/security',                                             kind: 'read',    status: 'v1', humanOnly: true },
   { name: 'telemetry.alerts.list',                       method: 'GET',    path: '/v2/telemetry/alerts',                                               kind: 'read',    status: 'v1' },
+  // Sessions a restart ended come back by themselves (480; come-back.ts): the switch and the record, for a server admin.
+  { name: 'node.comeBack.get',                           method: 'GET',    path: '/v2/node/come-back',                                                 kind: 'read',    status: 'v1', humanOnly: true },
+  { name: 'node.comeBack.set',                           method: 'PUT',    path: '/v2/node/come-back',                                                 kind: 'command', status: 'v1', humanOnly: true },
 
   // What the agent SAID — the third face of a session, after `execution.launch`
   // (told) and `execution.journal` (did). The bytes are the agent's OWN native

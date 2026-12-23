@@ -61,7 +61,7 @@ const RESTARTS: readonly (readonly [minute: number, ended: number])[] = [
 ];
 const REASONS = ['deploy', 'deploy', 'out_of_memory', 'deploy', 'deploy', 'requested', 'deploy', 'machine', 'deploy', 'crashed'] as const;
 export const restarts = (allowed = true): TelemetryRestart[] => RESTARTS.map(([minute, sessionsEnded], i) => ({
-  at: at(minute), sessionsEnded: known(sessionsEnded), recorded: i > 2,
+  at: at(minute), sessionsEnded: known(sessionsEnded), cameBack: 0, recorded: i > 2,
   reason: !allowed ? { value: null, missing: 'not_allowed' } : i > 2 ? { value: REASONS[i]!, missing: null } : { value: null, missing: 'not_recorded' },
   downSeconds: !allowed ? missing('not_allowed') : i > 2 ? known(20 + i * 7) : missing(),
 }));

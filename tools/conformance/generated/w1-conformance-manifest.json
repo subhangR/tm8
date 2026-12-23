@@ -1,28 +1,28 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:ce16fe58a7d605e721f160684cbf927ed5ef198d23abb04a83cf6d8493209f7f",
+  "catalogDigest": "sha256:c5028d690d3307c37d0d8a1cbd2ef3e115040529dc2890d852e3cce18ba00e88",
   "catalog": {
-    "total": 449,
-    "v1": 447,
+    "total": 451,
+    "v1": 449,
     "reserved": 2,
-    "http": 447,
+    "http": 449,
     "ws": 1,
-    "registerableV1Http": 445,
+    "registerableV1Http": 447,
     "methods": {
-      "GET": 156,
+      "GET": 157,
       "POST": 221,
       "PATCH": 25,
       "DELETE": 23,
-      "PUT": 22,
+      "PUT": 23,
       "WS": 2
     },
     "kinds": {
-      "read": 163,
-      "command": 284,
+      "read": 164,
+      "command": 285,
       "stream": 2
     },
-    "uniqueNames": 449,
-    "uniqueBindings": 448
+    "uniqueNames": 451,
+    "uniqueBindings": 450
   },
   "reservedOperations": [
     "search.query",
@@ -3148,6 +3148,20 @@
         "source": "server-router"
       },
       {
+        "operation": "node.comeBack.get",
+        "method": "GET",
+        "path": "/v2/node/come-back",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "node.comeBack.set",
+        "method": "PUT",
+        "path": "/v2/node/come-back",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "execution.transcript",
         "method": "GET",
         "path": "/v2/work-sessions/:workSessionId/transcript",
@@ -3547,7 +3561,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 417
+    "unimplementedV1Http": 419
   },
   "schemas": {
     "additive": {
@@ -10805,6 +10819,42 @@
           "telemetry",
           "alerts",
           "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "node.comeBack.get",
+        "noun": "credential",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/node.comeBack.get",
+        "intentTags": [
+          "node",
+          "come",
+          "back",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "node.comeBack.set",
+        "noun": "credential",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/node.comeBack.set",
+        "intentTags": [
+          "node",
+          "come",
+          "back",
+          "set"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,
