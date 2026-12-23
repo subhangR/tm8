@@ -116,11 +116,12 @@ describe('the board', () => {
     const sessions = [session(1, { project: map }), session(2, { project: shop }), session(3, { project: shop, ...finished })];
     const first = showBoard(sessions, { ended: 9 });
     expect((await column('Running')).querySelectorAll('.ab-card')).toHaveLength(2);
+    expect(document.body.textContent).toContain('Ended since');
     fireEvent.change(screen.getByRole('combobox', { name: 'Show the work of one project' }), { target: { value: map.id } });
     expect(texts(await column('Running'), '.ab-card__title')).toEqual(['Work 1']);
     // How many of one project ended is not counted anywhere, so no number is given for it.
     expect(screen.getByRole('region', { name: 'Nothing left to do' }).querySelector('.ab-count')!.textContent).toBe('0');
-    expect(document.body.textContent).not.toContain('9');
+    expect(document.body.textContent).not.toContain('Ended since');
     first.unmount();
     showBoard(sessions);
     expect(texts(await column('Running'), '.ab-card__title')).toEqual(['Work 1']);
