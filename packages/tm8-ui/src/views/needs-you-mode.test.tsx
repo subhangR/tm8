@@ -79,6 +79,30 @@ describe('Needs you on a desktop', () => {
   });
 });
 
+/** An agent asks in its session, about the task. The answer is given on Needs you, and not in the session. */
+describe('a question in the bell\'s list opens at its item here, wherever it was asked from', () => {
+  const asked = { sourceWorkSessionId: 'ws-asks' as EntityId };
+  const openSecond = (list: HTMLElement) => fireEvent.click(within(list).getAllByTestId('attention-open')[1]!);
+
+  it('from the rail', async () => {
+    const target = mount('/work', asked);
+    fireEvent.click(await screen.findByTestId('tws-rail-attention'));
+    await waitFor(() => expect(screen.getAllByTestId('attention-open')).toHaveLength(2));
+    openSecond(screen.getByTestId('tws-rail-attention-popover'));
+    await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${B}`));
+    expect((await page().findByRole('heading', { level: 3 })).textContent).toBe('Which font?');
+  });
+
+  it('from the sheet of a phone, which closes', async () => {
+    window.localStorage.setItem(SHELL_OVERRIDE_KEY, 'mobile');
+    const target = mount('/k/tasks', asked);
+    fireEvent.click(await screen.findByTestId('attention-phone-button'));
+    openSecond(await screen.findByTestId('attention-phone-sheet'));
+    await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${B}`));
+    await waitFor(() => expect(screen.queryByTestId('attention-phone-sheet')).toBeNull());
+  });
+});
+
 describe('Needs you on a phone', () => {
   beforeEach(() => window.localStorage.setItem(SHELL_OVERRIDE_KEY, 'mobile'));
   const title = () => document.querySelector('.mobile-header__title')?.textContent;
