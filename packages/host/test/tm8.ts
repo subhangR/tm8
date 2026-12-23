@@ -69,9 +69,9 @@ export class Tm8 {
     });
   }
 
-  static async connect(path: string, boot?: string, protocol = PROTOCOL, drain = false): Promise<Tm8> {
+  static async connect(path: string, boot?: string, protocol = PROTOCOL, drain = false, server = 'prod'): Promise<Tm8> {
     const tm8 = new Tm8(connect(path));
-    tm8.say({ t: 'hello', protocol, drain, ...(boot === undefined ? {} : { boot }) });
+    tm8.say({ t: 'hello', protocol, ...(boot === undefined ? {} : { boot, server, drain }) });
     await soon(() => { if (tm8.heard.length === 0) throw new Error('No answer'); });
     return tm8;
   }

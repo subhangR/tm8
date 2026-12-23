@@ -38,6 +38,8 @@ export class Host {
   /** By id: what its ended programs have left running, and since when none of them lives. */
   private readonly left = new Map<string, { groups: Group[]; since: number; forMs: number; look?: NodeJS.Timeout }>();
   private tm8: Socket | null = null;
+  /** Whose agents these are. */
+  private server = '';
   /** Runs while no tm8 is here, and ends the programs that end with it. */
   private alone: NodeJS.Timeout | undefined;
   private draining = false;
@@ -86,12 +88,15 @@ export class Host {
     await Promise.race([Promise.all(living.map((program) => program.gone)), delay(GONE_MS)]);
   }
 
-  private greet(socket: Socket, { protocol, boot, drain = false }: Extract<ToHost, { t: 'hello' }>): void {
-    if (protocol !== PROTOCOL) {
-      socket.end(encodeMessage({ t: 'error', rid: null, code: 'protocol', message: `This host speaks protocol ${String(PROTOCOL)}.` }));
-      return;
-    }
+  private greet(socket: Socket, { protocol, boot, server = '', drain = false }: Extract<ToHost, { t: 'hello' }>): void {
+    const no = (code: string, message: string) => { socket.end(encodeMessage({ t: 'error', rid: null, code, message })); };
+    if (protocol !== PROTOCOL) return no('protocol', `This host speaks protocol ${String(PROTOCOL)}.`);
     if (boot !== undefined && !this.stopping) {
+      if (server !== this.server && this.programs.size + this.left.size > 0) {
+        this.log(`another tm8 (${server}) was refused`);
+        return no('server', `This host holds agents of another tm8 (${this.server}).`);
+      }
+      this.server = server;
       if (this.tm8) {
         this.say({ t: 'taken', boot });
         this.tm8.end();
