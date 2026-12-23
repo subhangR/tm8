@@ -33,8 +33,11 @@
 --    Of every request tm8 raised itself (signal_key), a loop's approval as much
 --    as this one: it reads and ranks as tm8 raised it, where any session could
 --    reword it before its person read it. A person may still change the points.
---    Of every request: an answer is in the words of whoever gave it. Any session
---    could put others in their place in the seconds before it is sent.
+--    Of every request: an answer is in the words of whoever gave it, to the
+--    question they read. Any session could put another note in its place, or
+--    another question above it, in the seconds before it is sent. And a note
+--    left on an open request went out as the answer of whoever settled it by its
+--    id without one.
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -241,11 +244,20 @@ $new$),
     raise exception 'tm8 raised this attention request: nobody else words it, and only a person changes its points'
       using errcode = '42501';
   end if;
-  if current.status not in ('open', 'acknowledged') and (p_resolution_note is not null or p_status in ('resolved', 'dismissed'))
+  -- Reopened it can be asked anew, which takes the answer back.
+  if current.status not in ('open', 'acknowledged')
+     and (p_resolution_note is not null or p_status in ('resolved', 'dismissed') or (p_reason is not null and p_status is distinct from 'open'))
      and not internal.settled_by_caller(current, actor) then
-    raise exception 'only the one who settled an attention request can change its answer' using errcode = '42501';
+    raise exception 'only the one who settled an attention request can change its answer, or the question it was given to' using errcode = '42501';
   end if;
   if p_points is not null and p_points not between 1 and 100 then$new$),
+    ('public.update_attention_request(uuid,integer,text,integer,text,text,uuid,text)'::regprocedure,
+     $old$case when p_resolution_note is null then resolution_note else p_resolution_note end$old$,
+     $new$case
+             -- 474: the call that settles a request gives the answer, also when it gives none.
+             when p_resolution_note is null and coalesce(p_status, '') not in ('resolved', 'dismissed') then resolution_note
+             else p_resolution_note
+           end$new$),
     ('public.update_attention_request(uuid,integer,text,integer,text,text,uuid,text)'::regprocedure,
      $old$  result := jsonb_build_object(
     'attentionRequestId', p_request_id,$old$,

@@ -521,9 +521,10 @@ describe('an agent that would merge asks its person', () => {
   describe('and hears the answer', () => {
     const resolve = (id: string, note: string | null, claims = byPerson()) =>
       db.rpc(claims, 'public.resolve_attention_root', [id, note, null, null, null]);
-    const update = async (requestId: string, over: { status?: string; note?: string }, claims: DbClaims) => {
+    const update = async (requestId: string, over: { reason?: string; status?: string; note?: string }, claims: DbClaims) => {
       const [{ version }] = await asOwner<{ version: number }>('select version from public.attention_requests where id = $1', [requestId]) as [{ version: number }];
-      return db.rpc(claims, 'public.update_attention_request', [requestId, version, null, null, over.status ?? null, over.note ?? null, null, null]);
+      return db.rpc(claims, 'public.update_attention_request',
+        [requestId, version, over.reason ?? null, null, over.status ?? null, over.note ?? null, null, null]);
     };
     /** What the job that delivers answers sent about this request once it could no longer be undone, and to whom. */
     async function sent(requestId: string) {
@@ -599,6 +600,42 @@ describe('an agent that would merge asks its person', () => {
         expect(await codeOf(update(requestId, { status: 'dismissed' }, claims)), who).toBe('forbidden');
       }
       expect(await sent(requestId)).toMatchObject({ body: expect.stringMatching(new RegExp(`\n\n${NO}$`)), author_id: person });
+    });
+
+    it('under the question it was given to', async () => {
+      const { id } = await opened();
+      const requestId = await asked[1]![1](id);
+      await resolve(id, 'Yes, go ahead.');
+      const another = { reason: 'May I merge octo/widgets#7 with gh pr merge?' };
+      for (const claims of [byAgent(), byAgent({ workSessionId: otherSession }), { ...byPerson(), authKind: 'link', sessionSpaceId: space }]) {
+        expect(await codeOf(update(requestId, another, claims))).toBe('forbidden');
+      }
+      expect((await sent(requestId))!.body).toBe('Attention resolved by Person: "Ship before the holidays?"\n\nYes, go ahead.');
+
+      // It can be asked anew, which takes the answer back: nothing goes out under the other question.
+      const again = await opened();
+      const reopened = await asked[1]![1](again.id);
+      await resolve(again.id, 'Yes, go ahead.');
+      await update(reopened, { ...another, status: 'open' }, byAgent());
+      expect(await sent(reopened)).toBeNull();
+    });
+
+    it.each(['resolved', 'dismissed'])('and never a note that somebody else had left on it: %s by its id without a word', async (status) => {
+      const { id, number, sha } = await opened();
+      const { requestId } = await ask(id, sha);
+      await update(requestId, { note: YES }, byAgent());
+      await update(requestId, { status }, byPerson());
+      expect(await sent(requestId)).toEqual({
+        body: `Attention resolved by Person: "${wordsFor(number, sha)}"\n\n${NOT_A_YES}`, anchor_id: session, author_id: person,
+      });
+
+      // Nor the answer of a person whose request was opened again.
+      const again = await opened();
+      const { requestId: reopened } = await ask(again.id, again.sha);
+      await resolve(again.id, 'Yes, but tomorrow.');
+      await update(reopened, { status: 'open' }, byAgent());
+      await update(reopened, { status }, { ...byPerson(), identityId: colleagueIdentity });
+      expect(await sent(reopened)).toMatchObject({ body: expect.not.stringContaining('tomorrow'), author_id: colleague });
     });
 
     it('also over the operation an agent calls', async () => {
