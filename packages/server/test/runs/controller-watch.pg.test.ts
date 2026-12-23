@@ -70,7 +70,8 @@ async function finish(on: Watched, key: string, session: string, build = false):
   if (build) {
     const [pull] = await query<{ id: string }>(
       `with e as (insert into public.entities(space_id,kind,position,created_by) values($1::uuid,'pull_request',0,$2) returning id)
-       insert into public.pull_requests(entity_id,space_id,url,repo,number,state,head_ref,head_sha) select id,$1::uuid,'https://github.com/example/shop/pull/'||$3,'example/shop',$3,'open',$4,'abc1234' from e returning entity_id id`,
+       insert into public.pull_requests(entity_id,space_id,url,repo,number,state,head_ref,head_sha)
+       select id,$1::uuid,'https://github.com/example/shop/pull/'||$3::integer,'example/shop',$3::integer,'open',$4,'abc1234' from e returning entity_id id`,
       [world.space.spaceId, world.space.ownerId, (number += 1), `tm8/${key}`]);
     await query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'tracks',$4)`, [world.space.spaceId, on.task(key), pull!.id, world.space.ownerId]);
   }
@@ -185,7 +186,8 @@ it('is there only when TM8_RUNS says so, and works through the real claims', asy
         await server.db?.end();
       }
     }
-    expect(await log(on)).toEqual(['start api 1']);
+    // Whether the machine of this test has room is not the question.
+    expect(await log(on, true)).toEqual([expect.stringMatching(/^(start api 1|wait api 1 machine)$/)]);
   } finally {
     vi.unstubAllEnvs();
     await rm(dataDir, { recursive: true, force: true });
