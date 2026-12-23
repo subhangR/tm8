@@ -549,7 +549,9 @@ describe('without a host', () => {
       ids[name] = await of.session('A', { node, startedAt: after(-3000), exitedAt: after(seconds), endedKind, ...facts });
       await of.token(ids[name]!, 'mia');
     }
+    // At work when tm8 was asked to stop. That it fell silent after that says nothing.
     await of.did(ids.cut!, 'A', 'running', after(-300));
+    await of.did(ids.cut!, 'A', 'idle', after(0.5));
     const name = (id: string) => Object.keys(ids).find((key) => ids[key] === id) ?? id;
     const seconds = (when: Date | string | null) => (when === null ? null : (new Date(when).getTime() - stoppedAt.getTime()) / 1000);
     const second = await start(after(20));
