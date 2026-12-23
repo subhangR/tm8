@@ -188,7 +188,10 @@ describe('search.query', () => {
 
     const within = await search('zebra', { within: ids['billing']! });
     expect(within.items.every((item) => item.anchorId === ids['billing'] || item.id === ids['billing'])).toBe(true);
-    expect(within.items.length).toBeGreaterThan(0);
+    // Inside one entity its messages are listed one by one, not folded.
+    const inside = within.items.filter((item) => item.kind === 'message');
+    expect(inside).toHaveLength(4);
+    expect(inside.every((item) => item.duplicates === undefined || item.duplicates === 0)).toBe(true);
   });
 
   it('folds entities with one title into one hit unless asked not to', async () => {
