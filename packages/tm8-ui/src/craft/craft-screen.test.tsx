@@ -775,7 +775,9 @@ describe('the pinned rail', () => {
       await waitFor(() => expect(view.queryByTestId('crf-side')).toBeNull());
       fireEvent.click(view.getByRole('button', { name: 'Ask the chat for it' }));
       await waitFor(() => expect(text()).toContain('This craft has no Prototype page.'));
-      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 100); }); });
+      /* The panel reads the Space's chats after it is on the screen, and may not go to the latest of them then. */
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 1000); }); });
+      expect(text()).toContain('This craft has no Prototype page.');
       expect(view.getByTestId('crf-side-chat').hidden).toBe(false);
       expect(view.queryByTestId('crf-side-session')).toBeNull();
     }

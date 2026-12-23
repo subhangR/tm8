@@ -168,6 +168,16 @@ describe('what a person is told', () => {
     press();
     await waitFor(() => expect(view.getByRole('alert').textContent).toBe('Your answer was not recorded.'));
   });
+  it('a refusal does not come back once the person has looked at the page that changed', async () => {
+    const { source, view, box } = await waiting();
+    source.answer = async () => { throw Object.assign(new Error('a page changed after it was read: look at it again'), { code: 'conflict' }); };
+    fireEvent.click(box().getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(view.getByRole('alert').textContent).toBe('A page changed after it was read: look at it again'));
+    await agentSaves(source, 'prototype', 9);
+    fireEvent.click(await waitFor(() => box().getByRole('button', { name: 'I looked at it' })));
+    await waitFor(() => box().getByRole('button', { name: 'Approve' }));
+    expect(view.queryByRole('alert')).toBeNull();
+  });
   it('why a page could not have a role, also in a product that is a page of another craft', async () => {
     const seam = createFixtureSeam();
     await seam.openSpace(SPACE);

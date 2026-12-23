@@ -83,6 +83,10 @@ export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, 
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const boxRef = useRef<HTMLElement | null>(null);
+  const looked = () => {
+    setShown(covered);
+    setProblem(null);
+  };
 
   const put = (what: 'note' | 'changes' | null) => {
     setWriting(what);
@@ -147,7 +151,7 @@ export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, 
     actions = (
       <>
         {moved.length > 0
-          ? button(moved.length === 1 ? 'I looked at it' : 'I looked at them', () => setShown(covered), 'primary')
+          ? button(moved.length === 1 ? 'I looked at it' : 'I looked at them', looked, 'primary')
           : button('Approve', () => void answer('approved'), 'primary')}
         {button('Ask for changes', () => put('changes'))}
         {writing === 'note' ? button('Remove the note', () => put(null), 'quiet') : button('Add a note', () => put('note'), 'quiet')}
