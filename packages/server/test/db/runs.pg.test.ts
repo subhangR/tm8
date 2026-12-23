@@ -3,6 +3,7 @@
  * together or not at all, and everybody in the space reads the same facts of it.
  */
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { RunFacts, RunStartSource } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -243,7 +244,7 @@ describe('482: reading', () => {
     const started = await world.start(await world.product('Sessions', [world.task('api')]));
     const task = taskOf(started, 'api');
     const session = await world.spawn(task.taskId);
-    await query(`insert into public.run_tries(run_task_id,run_id,n,node_id,hours,session_id,why) values($1,$2,1,$3,3,$4,'It was its turn')`, [task.id, started.run.id, NODE, session]);
+    await world.tried(started.run.id, task.id, session);
     const now = async () => (await world.read(started.run.id)).tries[0]!.session!;
     expect(await now()).toMatchObject({ process: 'starting', began: false, quietSince: null, writesSince: null });
     await world.session(session, 'running');
@@ -273,7 +274,7 @@ describe('482: reading', () => {
     const started = await world.start(await world.product('Others', [world.task('api')]));
     const task = taskOf(started, 'api');
     const [mine, theirs] = [await world.spawn(task.taskId), await world.spawn(task.taskId)];
-    await query(`insert into public.run_tries(run_task_id,run_id,n,node_id,hours,session_id,why) values($1,$2,1,$3,3,$4,'It was its turn')`, [task.id, started.run.id, NODE, mine]);
+    await world.tried(started.run.id, task.id, mine);
     const others = async () => taskOf(await world.read(started.run.id), 'api').others;
     expect(await others()).toBe(1);
     // The session of a try that is over counts as somebody else's, once somebody works in it again.
@@ -302,7 +303,7 @@ describe('482: reading', () => {
     const started = await world.start(await world.product('Watched', [world.task('api')]), { mode: 'watch' });
     const task = taskOf(started, 'api');
     const [first, second] = [await world.spawn(task.taskId), await world.spawn(task.taskId)];
-    await query(`insert into public.run_log(run_id,what,key,why,run_task_id,n,acted) values($1,'tell','tell:'||$2::text||':2:time:x','15 minutes left',$2,2,false)`, [started.run.id, task.id]);
+    await world.noted(started.run.id, 'tell', `tell:${task.id}:2:time:x`, { task: task.id, n: 2, acted: false });
     const { tries, tasks } = await world.read(started.run.id);
     expect(tasks[0]!.others).toBe(0);
     expect(tries.map(({ session, ...t }) => ({ ...t, session: session!.id }))).toEqual([
@@ -383,10 +384,10 @@ describe('482: reading', () => {
     const asked = async <T>(sql: string, ...params: unknown[]) => (await world.space.as(world.space.other, (q) => q(`select ${sql} r`, params)))[0]!.r as T;
     expect(await asked('public.list_runs($1)', product.craft)).toEqual([{ id: run.id, name: 'Run 1', number: 1, mode: 'act', state: 'running', stateAt: ISO, tasks: 2, done: 1 }]);
 
-    await query(`insert into public.run_log(run_id,what,key,why,run_task_id,n,acted) values($1,'start','start:x:1','It was its turn',$2,1,true)`, [run.id, tasks[0]!.id]);
+    await world.noted(run.id, 'start', 'start:x:1', { task: tasks[0]!.id, n: 1 });
     const [last, first, ...more] = await asked<Row[]>('public.read_run_log($1)', run.id);
     expect([last, first, more]).toEqual([
-      { id: expect.any(Number), at: ISO, what: 'start', runTaskId: tasks[0]!.id, task: 'api', title: 'Task api', n: 1, sessionId: null, by: null, acted: true, why: 'It was its turn' },
+      { id: expect.any(Number), at: ISO, what: 'start', runTaskId: tasks[0]!.id, task: 'api', title: 'Task api', n: 1, sessionId: null, by: null, acted: true, why: 'Its reason' },
       { id: expect.any(Number), at: ISO, what: 'started', runTaskId: null, task: null, title: null, n: null, sessionId: null, by: { id: world.space.ownerId, name: 'Olive' }, acted: true,
         why: 'Started with 2 tasks: up to 4 agents at once, 3 tries and 3 hours for each.' }, []]);
     expect(await asked('public.read_run_log($1,null,1)', run.id)).toEqual([last]);
@@ -403,7 +404,7 @@ describe('482: who reads and writes the record', () => {
       const of = (by: Caller, target: string) => world.space.as(by, (q) => q(`select public.${read}($1)`, [target]));
       const said = await refusal(of(stranger, id!));
       expect(said).toMatchObject({ code: 'P0002' });
-      expect(await refusal(of(world.space.owner, world.space.agentId)), read).toEqual(said);
+      for (const other of [randomUUID(), world.space.agentId]) expect(await refusal(of(world.space.owner, other)), read).toEqual(said);
     }
     for (const table of ['runs', 'run_tasks', 'run_tries', 'run_log']) {
       const rows = (by: Caller) => world.space.as(by, (q) => q(`select 1 from public.${table}`));
@@ -421,11 +422,16 @@ describe('482: who reads and writes the record', () => {
     ]) expect((await asApp(sql)).code, sql).toBe('42501');
     // Not even the tables' owner edits a line. A session that is deleted leaves the lines about it.
     const session = await world.spawn(tasks[0]!.taskId);
-    await query(`insert into public.run_log(run_id,what,key,why,session_id,acted) values($1,'seen','seen:x','Somebody started it',$2,false)`, [run.id, session]);
+    await world.noted(run.id, 'seen', 'seen:x', { session });
     expect((await refusal(query(`update public.run_log set why = 'Edited' where run_id = $1`, [run.id]))).code).toBe('42501');
     expect((await refusal(query('delete from public.run_log where run_id = $1', [run.id]))).code).toBe('42501');
-    await query('delete from public.work_sessions where entity_id = $1', [session]);
-    expect(await query(`select session_id, why from public.run_log where run_id = $1 and what = 'seen'`, [run.id])).toEqual([{ session_id: null, why: 'Somebody started it' }]);
+    await world.session(session, 'failed');
+    await world.db.transaction(async (client) => {
+      await client.query(`select set_config('tm8.w1_writer','forward_compensation',true)`);
+      await client.query('delete from public.work_session_interaction_pins where work_session_id = $1', [session]);
+      await client.query('delete from public.entities where id = $1', [session]);
+    });
+    expect(await query(`select session_id, why from public.run_log where run_id = $1 and what = 'seen'`, [run.id])).toEqual([{ session_id: null, why: 'Its reason' }]);
     // The run goes with its story, and takes its lines along.
     await query('delete from public.entities where id = $1', [run.id]);
     expect(await query('select 1 from public.run_log where run_id = $1 union all select 1 from public.run_tasks where run_id = $1', [run.id])).toEqual([]);
@@ -451,17 +457,22 @@ describe('482: a start, and everybody else who writes in the space at that momen
     return { waited, ended };
   }
 
-  it('never ends the other one with an error: a new page, a session that starts in the project, a teammate who is renamed', async () => {
-    const others: Record<string, () => Promise<unknown>> = {
-      'a new page': () => world.space.doc('Made meanwhile'),
-      'a session starts in the project': () => world.space.doc('Its task').then(async () => world.spawn((await world.start(await world.product('Beside', [world.task('x')]), { project: world.project.id })).tasks[0]!.taskId, undefined, { project: world.project.id })),
-      'a teammate is edited': async () => world.space.as(world.space.owner, (q) => q(`update public.team_members set role = 'Edited' where false`)),
+  it('neither ends with an error: a new page, a session that starts in the project, a teammate or the craft that is edited', async () => {
+    const { space, team, project } = world;
+    const task = ((await space.door('create_task', space.spaceId, 'Its own task', null, '', '{}', null, null, 'medium', '[]', null, null, null, null, 'attached_to')).entity as { id: string }).id;
+    const others: Record<string, (craft: string) => Promise<unknown>> = {
+      'a new page': () => space.doc('Made meanwhile'),
+      'a session that starts in the project': () => world.spawn(task, undefined, { project: project.id }),
+      'an owner of its tasks is edited': async () => space.door('update_team_member', team.builder, await space.version(team.builder), null, null, 'Builds', ...Array(9).fill(null)),
+      'a chat about the craft': (craft) => space.chat(craft),
+      'the craft is renamed': async (craft) => space.door('update_craft_entity', craft, await space.version(craft), null, 'Another name', null),
     };
     for (const [name, other] of Object.entries(others)) {
-      for (const first of ['start', 'other']) {
-        const product = await world.product(`${name}, ${first} first`, [...world.part('api'), ...world.part('web')]);
-        const both = [() => world.start(product), other];
-        expect(await world.space.together(...(first === 'start' ? both : both.reverse())), `${name}, ${first} first`).toEqual(['done', 'done']);
+      for (const first of ['the start', 'the other']) {
+        const product = await world.product(`${name}, ${first} first`, [...world.part('api'), ...world.part('web')], 2);
+        const pages = await space.covered(product.craft, 3);
+        const both = [() => world.start(product, { pages }), () => other(product.craft)];
+        expect(await space.together(...(first === 'the start' ? both : both.reverse())), `${name}, ${first} first`).toEqual(['done', 'done']);
       }
     }
   });
