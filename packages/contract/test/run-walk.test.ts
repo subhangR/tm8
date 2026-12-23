@@ -47,19 +47,23 @@ class World {
   readonly facts = (): RunFacts => structuredClone({ run: this.run, approvals: this.approvals, newPlan: false, elsewhere: this.elsewhere, tasks: this.tasks, tries: this.tries });
   readonly moment = (): RunMoment => ({ now: now(this.minutes), room: 6, noRoom: this.noRoom });
 
+  /** Minutes. */
+  private readonly ago = (then: string): number => (Date.parse(at(this.minutes)) - Date.parse(then)) / 60_000;
   private readonly open = (): RunTryFacts[] => this.tries.filter((t) => t.outcome === null);
   private readonly task = (id: string): RunTaskFacts => this.tasks.find((t) => t.id === id)!;
   private readonly triesOn = (id: string): RunTryFacts[] => this.tries.filter((t) => t.runTaskId === id);
   private readonly lastDone = (id: string): RunTryFacts | undefined => this.triesOn(id).reverse().find((t) => t.outcome === 'done' || t.outcome === 'handed_over');
   /** What the plan has now under this key: the task itself, its test and its review. */
   private readonly part = (key: string): RunTaskFacts[] => this.tasks.filter((t) => !t.dropped && (t.plan.key === key || t.plan.of === key));
+  /** The keys of all that this build, its test or its review waits for, however far back. */
+  private readonly behind = (key: string): string[] => this.part(key).flatMap((t) => t.plan.needs).flatMap((need) => [need, ...this.behind(need)]);
   private readonly move = (t: RunTaskFacts, status: RunTaskFacts['status'], byHand = false): void => { Object.assign(t, { status, statusAt: at(this.minutes), takenAt: byHand ? at(this.minutes) : null }); };
   private readonly gone = (t: RunTryFacts, kind = 'crashed'): void => {
     if (t.session?.process === 'alive') Object.assign(t.session, { process: 'ended', endedAt: at(this.minutes), endedKind: kind, endedReason: `It ended: ${kind}.`, quietSince: null, writesSince: null, comeBack: null });
   };
   private readonly closed = (t: RunTryFacts, outcome: 'completed' | 'stopped'): void => { if (t.session!.outcome === 'open') Object.assign(t.session!, { outcome, outcomeAt: at(this.minutes) }); };
-  /** One more commit. tm8 reads of it at once, or some time later. */
-  private readonly push = (p: RunPullFacts, readAt = at(this.minutes)): void => { Object.assign(p, { head: `c0mm1t${(this.commits += 1)}`, readAt }); };
+  /** One more commit. */
+  private readonly push = (p: RunPullFacts, readAt: string | null = at(this.minutes)): void => { Object.assign(p, { head: `c0mm1t${(this.commits += 1)}`, readAt }); };
 
   /** One tick of the controller. What it decided, after it was done. */
   tick(): RunDecision {
@@ -73,11 +77,18 @@ class World {
     }
     for (const e of d.end) {
       const t = tryOf(e.tryId);
+      const { answeredAt, resumedAt, outcome } = t.session!;
+      // Nobody is ended for their time or their task right after a person gave an answer, or resumed them.
+      if (t.ending === null && outcome === 'open' && (e.ending === 'time' || e.ending === 'done')) expect([answeredAt, resumedAt].filter((x) => x !== null && this.ago(x) < 1)).toEqual([]);
       Object.assign(t, { ending: e.ending, endingAt: at(this.minutes) });
       if (e.ending !== 'stop') this.closed(t, 'stopped');
       this.gone(t, 'stopped_by_operator');
     }
-    for (const w of d.tell) if (w.about === 'time') tryOf(w.tryId).warnedAt = at(this.minutes);
+    for (const w of d.tell) {
+      const t = tryOf(w.tryId);
+      expect(this.ago(t.session!.writesSince!)).not.toBeLessThan(1); // never into a terminal that may be asking
+      if (w.about === 'time') t.warnedAt = at(this.minutes);
+    }
     for (const b of d.bringBack) {
       const t = tryOf(b.tryId);
       Object.assign(t, { broughtBack: t.broughtBack + (t.ending === 'stop' ? 0 : 1), ending: null });
@@ -100,23 +111,24 @@ class World {
     expect(this.open().length).toBeLessThan(this.run.limits.agents);
     expect(this.open().length + this.elsewhere).toBeLessThan(6);
     expect([on.takenAt, on.others]).toEqual([null, 0]);
-    // "Try again" is good for one more, also when somebody lowers the limit after it.
+    // "Try again" is good for one more, also when somebody lowers the limit after it. What is done is done once more only when a
+    // commit followed, whatever it took to get there, and as often as a task may be tried.
     const again = on.again !== null && on.again.at > own.at(-1)!.endedAt!;
-    if (!again) expect(count('gave_back', 'lost')).toBeLessThan(allowed);
+    if (!again) expect(on.status === 'done' ? count('done') : count('gave_back', 'lost')).toBeLessThan(allowed);
 
     const { files: [folder], needs, of } = on.plan;
-    // Two that change the same files never run together, and what is behind it has landed.
-    if (folder) expect(this.open().map((t) => this.task(t.runTaskId).plan.files[0])).not.toContain(folder);
-    expect(needs.filter((key) => !this.landed(key))).toEqual([]);
+    // Two that change the same files never run together, whoever is on the other one, and what is behind it has landed.
+    const agents = new Set(this.open().map((t) => t.runTaskId));
+    const people = (t: RunTaskFacts): boolean => (t.others > 0 || t.takenAt !== null) && (t.dropped || t.plan.of !== null || !this.landed(t.plan.key));
+    if (folder) expect(this.tasks.filter((t) => t !== on && (agents.has(t.id) || people(t))).map((t) => t.plan.files[0])).not.toContain(folder);
+    const before = of ? [...needs, ...this.part(of)[0]!.plan.needs] : needs;
+    expect(before.flatMap((key) => [key, ...this.behind(key)]).filter((key) => !this.landed(key))).toEqual([]);
     if (of) {
       const [build] = this.part(of) as [RunTaskFacts];
       expect([build.status, build.others, this.triesOn(build.id).some((t) => t.outcome === null)]).toEqual(['done', 0, false]);
       expect(commit).toBe(this.pullOf(build)!.head);
     }
-    if (on.status === 'done') { // tested once more, because a commit followed
-      expect(this.lastDone(runTaskId)!.commit).not.toBe(commit);
-      if (!again) expect(count('done')).toBeLessThan(allowed);
-    }
+    if (on.status === 'done') expect(this.lastDone(runTaskId)!.commit).not.toBe(commit);
     this.move(on, 'working');
     this.tries.push(oneTry(runTaskId, { n, commit, hours: this.run.limits.hours, startedAt: at(this.minutes), session: session({ id: `${runTaskId}-session-${n}`, writesSince: at(this.minutes) }) }));
   }
@@ -161,12 +173,12 @@ class World {
     this.gone(t, 'exited_clean');
   }
 
-  /** Done, with its last commit in a pull request. */
+  /** Done, with its last commit in a pull request. tm8 has read that already, or only what was there before it, or nothing. */
   private done(on: RunTaskFacts, raised = true): void {
     this.move(on, 'done');
     if (on.plan.files.length === 0) return;
     if (raised && !on.pulls.some((p) => p.state === 'open')) on.pulls.push(pull('open', 100 + on.pulls.length, { stateAt: at(this.minutes) }));
-    for (const p of on.pulls) if (p.state === 'open') this.push(p, at(this.minutes + 0.1));
+    for (const p of on.pulls) if (p.state === 'open') this.push(p, this.d.one([at(this.minutes + 0.1), at(this.minutes - 1), null]));
   }
 
   /** People do what they are asked for, all of it or a part. */
@@ -227,7 +239,7 @@ class World {
         case 1: this.gone(t, dice.one(['crashed', 'out_of_memory', 'credential_revoked', 'exited_clean'])); break;
         case 2: this.move(on, 'blocked'); on.said = 'I need a key. 🔑'.repeat(20); this.closed(t, 'completed'); break;
         case 3: this.closed(t, 'completed'); break;
-        case 4: this.move(on, 'in_review'); this.closed(t, 'completed'); break;
+        case 4: this.move(on, 'in_review'); if (dice.chance(0.5)) this.closed(t, 'completed'); break;
         case 5: this.closed(t, 'stopped'); this.gone(t, 'stopped_by_operator'); break;
         case 6: Object.assign(s, { quietSince: at(this.minutes), writesSince: null, askedAt: dice.chance(0.5) ? at(this.minutes) : null }); break;
         case 7: Object.assign(s, { quietSince: null, writesSince: at(this.minutes) }); break;
@@ -235,7 +247,7 @@ class World {
         case 9: this.gone(t); s.began = dice.chance(0.5); break;
         case 10: s.process = 'unknown'; break;
         case 11: this.done(on, dice.chance(0.5)); this.closed(t, 'completed'); break;
-        case 12: this.move(on, 'blocked'); on.said = 'I need a key.'; Object.assign(s, { quietSince: at(this.minutes), writesSince: null }); break;
+        case 12: this.move(on, 'blocked'); on.said = 'I need a key.'; Object.assign(s, { quietSince: at(this.minutes), writesSince: null, askedAt: dice.chance(0.5) ? at(this.minutes) : s.askedAt }); break;
         default: break;
       }
     }
@@ -270,8 +282,17 @@ it('never breaks a promise, and comes to its end when things go well', { timeout
       const { asks, settle, end, waiting, hold, start } = decision;
       const words = [...asks.map((a) => a.says), ...settle.map((s) => s.said), ...end.map((e) => e.says), ...waiting.map((x) => x.says), hold?.says, start?.why];
       expect(words.filter((x) => x === '' || (x && x.length > 500))).toEqual([]); // what a request takes
+      // One question for each task. And nobody waits in silence: whoever has no reason yet starts now or in the next ticks.
+      const about = asks.flatMap((a) => a.runTaskId ?? []);
+      expect(new Set(about).size).toBe(about.length);
+      const working = new Set(f.tries.filter((t) => t.outcome === null).map((t) => t.runTaskId));
+      const silent = f.tasks.filter((t) => !t.dropped && t.status !== 'done' && t.status !== 'cancelled' && !working.has(t.id) && !waiting.some((x) => x.runTaskId === t.id));
+      if (silent.length > 0) expect(start).not.toBeNull();
       // The same facts in another order are the same facts.
       expect(decideRun({ ...f, approvals: d.shuffled(f.approvals), tasks: d.shuffled(f.tasks), tries: d.shuffled(f.tries) }, moment)).toEqual(decision);
+      // Nobody is asked about what passes by itself. A silent agent is the exception: its time runs out.
+      const later = decideRun(f, { ...moment, now: now(w.minutes + 10) });
+      expect(asks.filter((a) => a.about !== 'quiet' && !later.asks.some((b) => b.about === a.about && b.runTaskId === a.runTaskId))).toEqual([]);
       w.badDay(decision);
     }
     let last = w.tick();
