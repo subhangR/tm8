@@ -115,8 +115,9 @@ export interface RunTaskFacts {
   plan: RunPlanTask;
   /** What `plan.owner` is. No agent starts on a member's task: that person is asked when it is their turn. */
   ownerKind: 'team_member' | 'member';
-  /** The plan no longer has it, or somebody deleted the task. */
+  /** The plan no longer has it. */
   dropped: boolean;
+  /** `cancelled` also when somebody deleted the task: the plan still has it, so a build never lands without its test. */
   status: 'open' | 'pulled' | 'working' | 'in_review' | 'blocked' | 'done' | 'cancelled';
   /** tasks.updated_at */
   statusAt: string;
@@ -126,7 +127,7 @@ export interface RunTaskFacts {
   extraTries: number;
   /** A person said: try again. */
   again: { at: string; note: string | null } | null;
-  /** Live sessions on it that are none of its tries. */
+  /** Live sessions at work on it that are not its open try's. One of an earlier try counts, once somebody resumed it. */
   others: number;
 }
 
@@ -139,6 +140,8 @@ export interface RunTryFacts {
   hours: number;
   startedAt: string;
   ending: RunEnding | null; endingAt: string | null;
+  /** When it was last told that its time is nearly over: the newest `tell:<run task id>:<n>:time:…` in the log. */
+  warnedAt: string | null;
   /** How often it was put on the come-back list after its process ended by itself. */
   broughtBack: number;
   outcome: RunTryOutcome | null; said: string | null; endedAt: string | null;
@@ -154,6 +157,11 @@ export interface RunSessionFacts {
   endedKind: string | null; endedReason: string | null; endedAt: string | null;
   /** Its terminal has been silent since: status_changed_at while the status is idle. */
   quietSince: string | null;
+  /**
+   * It has written since, without a pause of 10 seconds: status_changed_at while the status is running. Not yet a sign
+   * of work: whoever opens the terminal makes it redraw, and the status says running for that long.
+   */
+  writesSince: string | null;
   /** What the list of 480 says about this ending (ended_at = exited_at). */
   comeBack: 'waiting' | 'coming' | 'not_back' | null; comeBackSays: string | null;
   /** When the list last brought it back. */
@@ -173,8 +181,8 @@ export interface RunMoment {
   now: Date;
   /** TM8_RUN_SLOTS. */
   room: number;
-  /** Why the machine takes no further agent. `lasting`: it will not pass by itself (the disk). */
-  noRoom: { says: string; lasting: boolean } | null;
+  /** Why the machine takes no further agent, and since when. `lasting`: it will not pass by itself (the disk). */
+  noRoom: { says: string; lasting: boolean; since: string } | null;
 }
 
 export type RunHold = 'paused' | 'stopped' | 'finished' | 'person' | 'approval' | 'plan' | 'login' | 'starts';
@@ -209,7 +217,8 @@ export interface RunDecision {
   /** `close`: its work is still open, so mark it and close it first. */
   settle: (RunOnTry & { outcome: RunTryOutcome; said: string; close: RunEnding | null })[];
   end: (RunOnTry & { ending: RunEnding; says: string })[];
-  tell: (RunOnTry & { about: 'stop' | 'time'; words: string })[];
+  /** Once for each `since`: the Stop, or the moment its clock began. */
+  tell: (RunOnTry & { about: 'stop' | 'time'; since: string; words: string })[];
   bringBack: (RunOnTry & { says: string })[];
   /** All that hold now, not only the new ones. */
   asks: RunAsk[];
@@ -222,5 +231,5 @@ export type RunTryStep =
   | { do: 'wait'; says: string }
   | { do: 'settle'; outcome: RunTryOutcome; said: string; close: RunEnding | null }
   | { do: 'end'; ending: RunEnding; says: string }
-  | { do: 'tell'; about: 'stop' | 'time'; words: string }
+  | { do: 'tell'; about: 'stop' | 'time'; since: string; words: string }
   | { do: 'bring_back'; says: string };
