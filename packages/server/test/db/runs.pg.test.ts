@@ -86,6 +86,10 @@ describe('482: what a start needs', () => {
     await world.space.askForChanges(product.craft, 1, 'Bigger');
     expect(await refusal(world.start(product))).toMatchObject({ code: 'TCC01', detail: { reason: 'approval' } });
     expect(await refusal(world.start({ ...product, craft: await world.space.blank('Blank') }))).toMatchObject({ code: 'TCC01', detail: { reason: 'approval' } });
+    // Given again it is the newest answer, and the run is still made from the one to approval 3.
+    await world.space.approve(product.craft, 1);
+    const { run } = await world.start(product);
+    expect(await query('select a.approval from public.runs r join public.craft_approvals a on a.id = r.approval_id where r.story_id = $1', [run.id])).toEqual([{ approval: 3 }]);
   });
 
   it('a trusted project of this space, limits in their range, and 1 to 100 tasks with a name each', async () => {
@@ -253,15 +257,13 @@ describe('482: the tasks', () => {
   });
 
   it('of a newer plan: one that changed is dropped and made new, the others keep their tries, also when what they need has changed', async () => {
-    const [api, web, docs, old] = [world.task('api'), world.task('web', { needs: ['api'] }), world.task('docs', { needs: ['web'] }), world.task('old')];
-    const product = await world.product('Newer plan', [api, web, docs, old]);
+    const [api, web, docs] = [world.task('api'), world.task('web', { needs: ['api'] }), world.task('docs', { needs: ['web'] })];
+    const product = await world.product('Newer plan', [api, web, docs, world.task('gone'), world.task('old', { needs: ['web'] })]);
     const { run, ...before } = await world.start(product);
     const was = { run, ...before };
     await world.tried(run.id, taskOf(was, 'web').id);
     await world.work(taskOf(was, 'old').taskId, 'done');
-    // A person drew this one, and it is theirs.
-    const drawn = { src: taskOf(was, 'docs').taskId, dst: taskOf(was, 'api').taskId };
-    await query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'depends_on',$4)`, [world.space.spaceId, drawn.src, drawn.dst, world.space.ownerId]);
+    await world.space.remove(taskOf(was, 'gone').taskId);
 
     await approveAnother(product);
     await replan(run.id, [{ ...api, title: 'Another api' }, { ...web, chain: 4 }, { ...docs, needs: ['api'] }]);
@@ -271,11 +273,26 @@ describe('482: the tasks', () => {
     expect([taskOf(now, 'web').plan.chain, taskOf(now, 'docs').plan.needs]).toEqual([4, ['api']]);
     expect(now.tries.map((t) => [t.runTaskId, t.n, t.outcome])).toEqual([[taskOf(was, 'web').id, 1, null]]);
     expect(taskOf(now, 'api').taskId).not.toBe(taskOf(was, 'api').taskId);
-    // What went is cancelled, unless it was done.
-    expect(now.tasks.filter((t) => t.dropped).map((t) => [t.plan.title, t.status])).toEqual([['Task api', 'cancelled'], ['Task old', 'done']]);
+    // What went is cancelled, unless it was done or somebody had deleted it.
+    expect(now.tasks.filter((t) => t.dropped).map((t) => [t.plan.title, t.status])).toEqual([['Task api', 'cancelled'], ['Task gone', 'cancelled'], ['Task old', 'done']]);
     const waits = await query(`select src_id src, dst_id dst from public.edges where type = 'depends_on' and src_id = any($1)`, [now.tasks.map((t) => t.taskId)]);
-    expect(waits).toHaveLength(3);
-    expect(waits).toEqual(expect.arrayContaining([drawn, ...['web', 'docs'].map((key) => ({ src: taskOf(now, key).taskId, dst: taskOf(now, 'api').taskId }))]));
+    expect(waits).toHaveLength(2);
+    expect(waits).toEqual(expect.arrayContaining(['web', 'docs'].map((key) => ({ src: taskOf(now, key).taskId, dst: taskOf(now, 'api').taskId }))));
+  });
+
+  it('keep the edges that a person drew, also where the new plan says the same, and lose only what the old one said', async () => {
+    const [api, web, docs] = [world.task('api'), world.task('web', { needs: ['api'] }), world.task('docs')];
+    const product = await world.product('Drawn by hand', [api, web, docs]);
+    const facts = await world.start(product);
+    const outside = (await world.start(await world.product('Something else', [world.task('x')]))).tasks[0]!.taskId;
+    const id = (key: string) => taskOf(facts, key).taskId;
+    const drawn = [{ src: id('docs'), dst: id('api'), props: {} }, { src: id('docs'), dst: id('web'), props: {} }, { src: id('docs'), dst: outside, props: { hard: false } }];
+    for (const { src, dst, props } of drawn) await query(`insert into public.edges(space_id,src_id,dst_id,type,props,created_by) values($1,$2,$3,'depends_on',$4,$5)`, [world.space.spaceId, src, dst, props, world.space.ownerId]);
+    await approveAnother(product);
+    await replan(facts.run.id, [api, { ...web, needs: [] }, { ...docs, needs: ['api'] }]);
+    const now = await query(`select src_id src, dst_id dst, props from public.edges where type = 'depends_on' and src_id = any($1)`, [facts.tasks.map((t) => t.taskId)]);
+    expect(now).toHaveLength(3);
+    expect(now).toEqual(expect.arrayContaining(drawn));
   });
 
   it('of a build that changed: its test and its review are made anew with it, also one that is done, so nobody lands on the judgement of the old one', async () => {
@@ -301,9 +318,13 @@ describe('482: the tasks', () => {
     // What a story sums up of its tasks is told at the end of any command (307), with nobody's id.
     expect([...new Set(events.filter((e) => e.derived !== 'progress').map((e) => e.id))]).toEqual([id]);
     expect(events.filter((e) => e.derived === 'run').map((e) => e.about)).toEqual([run.id]);
-    // Once in each transaction, however many doors change it there.
+    // Once in each transaction, however many doors change it there, and not when its story is gone.
+    const told = async () => (await query(`select 1 from public.workspace_events where payload ->> 'id' = $1 and payload ->> 'derived' = 'run'`, [run.id])).length;
     await query('select internal.run_changed($1), internal.run_changed($1)', [run.id]);
-    expect(await query(`select 1 from public.workspace_events where payload ->> 'id' = $1 and payload ->> 'derived' = 'run'`, [run.id])).toHaveLength(2);
+    expect(await told()).toBe(2);
+    await world.space.remove(run.id);
+    await query('select internal.run_changed($1)', [run.id]);
+    expect(await told()).toBe(2);
   });
 });
 
@@ -463,11 +484,13 @@ describe('482: reading', () => {
     await space.as(space.owner, async (q) => q('select public.update_task_content(p_task_id => $1, p_expected_version => $2, p_title => $3)', [api!.taskId, await space.version(api!.taskId), 'Another title']));
     await space.door('release_task_claim', api!.taskId, 'Over to you', null);
     expect(await taken()).toBe(at);
-    await world.work(api!.taskId, 'in_review');
-    expect(await taken()).toBeNull();
-    await world.work(api!.taskId, 'working');
-    expect(await taken()).toEqual(ISO);
     await world.session(session, 'exited');
+    for (const to of ['in_review', 'done'] as const) {
+      await world.work(api!.taskId, to);
+      expect(await taken(), to).toBeNull();
+      for (const back of ['open', 'working'] as const) await world.work(api!.taskId, back);
+      expect(await taken()).toEqual(ISO);
+    }
     await space.remove(api!.taskId);
     expect(await taken()).toBeNull();
   });
