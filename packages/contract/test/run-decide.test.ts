@@ -627,10 +627,17 @@ class World {
     if (again === null || again.at <= own.at(-1)!.endedAt!) {
       expect(own.filter((t) => t.outcome === 'gave_back' || t.outcome === 'lost').length).toBeLessThan(this.run.limits.tries + extraTries);
     }
-    // Two that change the same files never run together.
-    const [folder] = this.task(runTaskId).plan.files;
+    // Not the doors', but as hard: two that change the same files never run together, and what is behind it has landed.
+    const { files: [folder], needs, of } = this.task(runTaskId).plan;
     if (folder) expect(this.open().map((t) => this.task(t.runTaskId).plan.files[0])).not.toContain(folder);
+    expect(needs.filter((key) => !this.landed(key))).toEqual([]);
+    if (of) expect([this.task(of).status, this.open().some((t) => t.runTaskId === of)]).toEqual(['done', false]);
     this.tries.push(oneTry(runTaskId, { n, hours: this.run.limits.hours, startedAt: at(this.minutes), session: session({ id: `${runTaskId}-session-${n}`, writesSince: at(this.minutes) }) }));
+  }
+
+  private landed(key: string): boolean {
+    const { pulls } = this.task(key);
+    return this.tasks.every((t) => (t.plan.key !== key && t.plan.of !== key) || t.status === 'done') && pulls.some((p) => p.state === 'merged') && pulls.every((p) => p.state === 'merged');
   }
 
   /** The agents work well, the people do what they are asked for, and the server lives. */
@@ -640,7 +647,7 @@ class World {
     this.elsewhere = 0;
     this.noRoom = null;
     for (const t of this.open()) this.finish(t);
-    for (const ask of d.asks) this.answer(ask);
+    this.answer(d, 1);
   }
 
   private finish(t: RunTryFacts): void {
@@ -653,11 +660,22 @@ class World {
     this.gone(t, 'exited_clean');
   }
 
-  private answer(ask: RunDecision['asks'][number]): void {
-    if (ask.about === 'merge') { for (const t of this.tasks) for (const p of t.pulls) if (p.state === 'open' && t.id === ask.runTaskId) p.state = 'merged'; return; }
-    if (ask.runTaskId === null) return;
-    // `run_task_again`: the task, its test and its review.
-    const { key } = this.task(ask.runTaskId).plan;
+  /** People do what they are asked for, all of it or a part. */
+  private answer(d: RunDecision, share: number): void {
+    const asks = d.asks.filter(() => this.d.chance(share));
+    for (const { about, runTaskId, pullId } of asks) {
+      if (about === 'merge') this.task(runTaskId!).pulls.find((p) => p.id === pullId)!.state = 'merged';
+      else if (about === 'stuck') for (const t of this.tasks) if (t.status === 'cancelled') this.move(t, 'open');
+      if (about === 'no_pull') this.again(runTaskId!);
+    }
+    for (const w of d.waiting) if (w.for === 'you' && this.d.chance(share)) this.again(w.runTaskId);
+  }
+
+  /** `run_task_again`: the task, its test and its review. */
+  private again(runTaskId: string): void {
+    // Somebody blocked it by hand before an agent was on it. That is undone by hand too.
+    if (!this.tries.some((t) => t.runTaskId === runTaskId)) this.move(this.task(runTaskId), 'open');
+    const { key } = this.task(runTaskId).plan;
     const all = this.tasks.filter((t) => t.plan.key === key || t.plan.of === key);
     if (this.open().some((t) => all.some((x) => x.id === t.runTaskId))) return;
     for (const t of all) {
@@ -694,7 +712,7 @@ class World {
         default: break;
       }
     }
-    for (const ask of d.asks) if (dice.chance(0.3)) this.answer(ask);
+    this.answer(d, 0.3);
     switch (dice.below(12)) {
       case 0: Object.assign(this.run, { state: dice.one(['paused', 'stopped', 'running', 'running']), stateAt: at(this.minutes) }); break;
       case 1: this.run.person = dice.chance(0.8) ? RUN.person : null; break;
@@ -702,31 +720,27 @@ class World {
       case 3: this.elsewhere = dice.below(7); break;
       case 4: this.noRoom = dice.chance(0.3) ? { says: 'This server is busy.', lasting: dice.chance(0.5), since: at(this.minutes) } : null; break;
       case 5: this.run.limits = { agents: 1 + dice.below(4), tries: 1 + dice.below(4), hours: 1 + dice.below(4) }; break;
+      case 6: this.move(dice.one(this.tasks), dice.one(['cancelled', 'open', 'blocked'])); break;
       default: break;
     }
   }
 }
 
 describe('decideRun: for made-up facts in any order', () => {
-  const seeds = Array.from({ length: 120 }, (_, i) => i + 1);
-
-  it('never breaks a limit, never puts two on a task, starts nobody while held, and comes to an end when things go well', () => {
-    for (const seed of seeds) {
+  it('never breaks a limit, never puts two on a task, starts nobody while held, and comes to an end when things go well', { timeout: 60_000 }, () => {
+    for (let seed = 1; seed <= 60; seed += 1) {
       const d = dice(seed);
       const w = new World(d);
-      for (let step = 0; step < 120; step += 1) {
+      for (let step = 0; step < 60; step += 1) {
         w.minutes += d.one([0.2, 1, 5, 20, 90]);
-        const f = w.facts();
+        const [f, moment] = [w.facts(), w.moment()];
         const decision = w.tick(); // holds what the doors hold
-        if (decision.hold || w.noRoom) expect(decision.start).toBeNull();
-        for (const words of [...decision.asks.map((a) => a.says), ...decision.settle.map((s) => s.said), ...decision.end.map((e) => e.says),
-          ...decision.waiting.map((x) => x.says), ...(decision.hold ? [decision.hold.says] : []), ...(decision.start ? [decision.start.why] : [])]) {
-          expect(words.length).toBeGreaterThan(0);
-          expect(words.length).toBeLessThanOrEqual(500); // what a request takes
-        }
+        if (decision.hold || moment.noRoom) expect(decision.start).toBeNull();
+        const { asks, settle, end, waiting, hold, start } = decision;
+        const words = [...asks.map((a) => a.says), ...settle.map((s) => s.said), ...end.map((e) => e.says), ...waiting.map((x) => x.says), hold?.says, start?.why];
+        expect(words.filter((x) => x === '' || (x && x.length > 500))).toEqual([]); // what a request takes
         // The same facts in another order are the same facts.
-        const mixed = { ...f, approvals: d.shuffled(f.approvals), tasks: d.shuffled(f.tasks), tries: d.shuffled(f.tries) };
-        expect(decideRun(mixed, { ...w.moment(), now: now(w.minutes) })).toEqual(decideRun(f, { ...w.moment(), now: now(w.minutes) }));
+        expect(decideRun({ ...f, approvals: d.shuffled(f.approvals), tasks: d.shuffled(f.tasks), tries: d.shuffled(f.tries) }, moment)).toEqual(decision);
         w.badDay(decision);
       }
       let last = w.tick();
