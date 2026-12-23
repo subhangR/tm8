@@ -92,5 +92,6 @@ it('records its start, itself every tick, the requests it answered, and what the
   await boot();
   const [before, after] = await starts();
   expect(before!.stopped_at).not.toBeNull();
-  expect(after).toMatchObject({ reason: 'requested', away_since: before!.stopped_at, ended_sessions: [agent] });
+  // No host is configured, so nobody can have gone on.
+  expect(after).toMatchObject({ reason: 'requested', away_since: before!.stopped_at, ended_sessions: [agent], kept_sessions: null });
 });
