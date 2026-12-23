@@ -276,9 +276,10 @@ grant execute on function public.list_run_comeback(uuid, text, text) to tm8_app;
 -- -----------------------------------------------------------------------------
 
 -- What the asks change: a request that is new, one in other words or for another person, and one that no longer holds.
+-- `at` is the place in the list.
 create function internal.run_ask_changes(p_run_id uuid, p_asks jsonb) returns table (
   change text, request_id uuid, entity_id uuid, signal_key text, words text, level text, action_type text, requested_by uuid, assignee_id uuid,
-  run_task_id uuid, log_key text
+  run_task_id uuid, log_key text, at bigint
 ) language sql stable set search_path = public, internal, pg_temp as $$
   with run as (
     select r.*, story.space_id, story.created_by,
@@ -287,31 +288,33 @@ create function internal.run_ask_changes(p_run_id uuid, p_asks jsonb) returns ta
              where m.entity_id in (r.person_id, craft.owner_id) and m.status = 'active' order by m.entity_id <> r.person_id limit 1) as asks
       from public.runs r join public.entities story on story.id = r.story_id where r.story_id = p_run_id
   ), wanted as (
-    select coalesce(a."pullId", rt.task_id, run.story_id) as entity_id, a.level, a.action, coalesce(rt.owner_id, run.created_by) as requested_by, who.id as assignee_id, rt.id as run_task_id, a.since,
+    select list.at, coalesce(a."pullId", rt.task_id, run.story_id) as entity_id, a.level, a.action, coalesce(rt.owner_id, run.created_by) as requested_by, who.id as assignee_id, rt.id as run_task_id, a.since,
            case when a.about = 'merge' then 'merge:' || who.id else format('run:%s:%s', coalesce(rt.id, run.story_id), a.about) end as signal_key,
            left(btrim(case when a.about = 'merge' then (select internal.merge_request_words(pr) from public.pull_requests pr where pr.entity_id = a."pullId") else a.says end), 500) as words,
            format('ask:%s:%s:%s', coalesce(rt.id, run.story_id), a.about, internal.w2_iso(a.since)) as log_key
-      from run cross join jsonb_to_recordset(p_asks) as a(about text, "runTaskId" uuid, "pullId" uuid, says text, level text, action text, since timestamptz, "memberId" uuid)
-      cross join lateral (select coalesce(a."memberId", run.asks) as id) who
+      from run cross join jsonb_array_elements(p_asks) with ordinality as list(ask, at)
+      cross join lateral jsonb_to_record(ask) as a(about text, "runTaskId" uuid, "pullId" uuid, says text, level text, action text, since timestamptz, "memberId" uuid)
+      -- One who is named and has left the space would never see it.
+      cross join lateral (select coalesce((select m.entity_id from public.members m where m.entity_id = a."memberId" and m.status = 'active'), run.asks) as id) who
       left join public.run_tasks rt on rt.id = a."runTaskId" and rt.run_id = run.story_id
   ), asked as (
     select ar.* from run join public.attention_requests ar on ar.space_id = run.space_id and ar.signal_key is not null and ar.status in ('open', 'acknowledged')
-     where starts_with(ar.signal_key, format('run:%s:', run.story_id))
-        or exists (select 1 from public.run_tasks rt where rt.run_id = run.story_id and starts_with(ar.signal_key, format('run:%s:', rt.id)))
+     where starts_with(ar.signal_key, 'run:') and split_part(ar.signal_key, ':', 2) in (
+             select p_run_id::text union all select rt.id::text from public.run_tasks rt where rt.run_id = p_run_id)
         or starts_with(ar.signal_key, 'merge:') and ar.source_session_id is null and exists (
              select 1 from public.run_tasks rt join public.edges k on k.src_id = rt.task_id and k.type = 'tracks' and k.dst_id = ar.entity_id where rt.run_id = run.story_id)
   )
-  select 'new', null::uuid, w.entity_id, w.signal_key, w.words, w.level, w.action, w.requested_by, w.assignee_id, w.run_task_id, w.log_key
+  select 'new', null::uuid, w.entity_id, w.signal_key, w.words, w.level, w.action, w.requested_by, w.assignee_id, w.run_task_id, w.log_key, w.at
     from wanted w
    where w.signal_key is not null and not exists (
      select 1 from public.attention_requests ar where ar.entity_id = w.entity_id and ar.signal_key = w.signal_key
         and (ar.status in ('open', 'acknowledged') or ar.status in ('resolved', 'dismissed') and ar.resolved_at > w.since))
   union all
-  select 'words', ar.id, ar.entity_id, ar.signal_key, w.words, null, null, null, w.assignee_id, w.run_task_id, null
+  select 'words', ar.id, ar.entity_id, ar.signal_key, w.words, null, null, null, w.assignee_id, w.run_task_id, null, w.at
     from asked ar join wanted w on w.entity_id = ar.entity_id and w.signal_key = ar.signal_key
    where (ar.reason, ar.assignee_id) is distinct from (w.words, w.assignee_id)
   union all
-  select 'over', ar.id, ar.entity_id, ar.signal_key, null, null, null, null, null, null, null
+  select 'over', ar.id, ar.entity_id, ar.signal_key, null, null, null, null, null, null, null, null
     from asked ar where not exists (select 1 from wanted w where w.entity_id = ar.entity_id and w.signal_key = ar.signal_key)
 $$;
 revoke all on function internal.run_ask_changes(uuid, jsonb) from public;
@@ -335,7 +338,7 @@ begin
   -- to the next tick, which finds the same change again.
   perform 1 from public.runs where story_id = p_run_id for no key update;
   perform 1 from public.space_event_seq where space_id = v_space for update;
-  for c in select * from internal.run_ask_changes(p_run_id, p_asks) loop
+  for c in select * from internal.run_ask_changes(p_run_id, p_asks) x order by x.at nulls first loop
     if c.change = 'new' then
       perform 1 from public.entities where id = c.entity_id for key share skip locked;
       continue when not found;
@@ -375,8 +378,8 @@ revoke all on function public.sync_run_asks(uuid, jsonb) from public;
 grant execute on function public.sync_run_asks(uuid, jsonb) to tm8_app;
 
 -- -----------------------------------------------------------------------------
--- 6. The log: [{"what", "key", "why", "runTaskId", "n", "sessionId", "acted"}].
---    Gives how many of the lines were new.
+-- 6. The log: [{"what", "key", "why", "runTaskId", "n", "sessionId", "acted"}],
+--    in the order in which it is to be read. Gives how many lines were new.
 -- -----------------------------------------------------------------------------
 create function public.write_run_log(p_run_id uuid, p_lines jsonb) returns integer
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
@@ -386,8 +389,10 @@ declare
 begin
   perform internal.require_run_controller();
   for l in
-    select * from jsonb_to_recordset(p_lines) as x(what text, key text, why text, "runTaskId" uuid, n integer, "sessionId" uuid, acted boolean)
+    select x.* from jsonb_array_elements(p_lines) with ordinality as list(line, at)
+      cross join lateral jsonb_to_record(line) as x(what text, key text, why text, "runTaskId" uuid, n integer, "sessionId" uuid, acted boolean)
      where not exists (select 1 from public.run_log o where o.run_id = p_run_id and o.key = x.key and o.acted = x.acted)
+     order by list.at
   loop
     if v_new = 0 then perform 1 from public.runs where story_id = p_run_id for no key update; end if;
     v_new := v_new + internal.log_run(p_run_id, l.what, l.key, l.why, null, l."runTaskId", l.n, l."sessionId", l.acted)::integer;
