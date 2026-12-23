@@ -159,13 +159,46 @@ describe('473: an approval that waits asks the craft\'s owner', () => {
   });
 });
 
+describe('473: its requests are like any other of tm8\'s own', () => {
+  /** What one write did to a craft: its request, its events, and whether it rose in the list of crafts. */
+  const did = async (craft: string, work: () => Promise<unknown>) => {
+    const activity = async () => (await database.query('select activity_at::text at from public.entities where id = $1', [craft]))[0]!.at as string;
+    const before = await activity();
+    const events = await told(craft, work);
+    const rows = await database.query('select * from public.attention_requests where entity_id = $1', [craft]);
+    expect(rows).toHaveLength(1);
+    const { id: _id, entity_id: _craft, signal_key: _key, created_at: _made, updated_at: _changed, resolved_at, ...row } = rows[0]!;
+    return { row: { ...row, resolved: resolved_at !== null }, events, rose: (await activity()) > before };
+  };
+  const asTm8 = (sql: string, ...params: unknown[]) => database.transaction(async (client) => {
+    await client.query('set local role tm8_graph_owner');
+    await client.query(`select set_config('tm8.identity_id',$1,true), set_config('tm8.actor_id',$2,true)`, [space.agent.identityId, space.agentId]);
+    await client.query(`select internal.${sql}`, params);
+  });
+
+  it('raised and cleared as 266 does it, which the sync cannot call: the row, the event, the craft\'s activity', async () => {
+    const twin = await space.product('As 266 does it');
+    const raised = await did(twin, () => asTm8(`raise_attention_signal($1,$2,'test:twin','Approve the prototype','normal','approve',$3)`, space.spaceId, twin, space.agentId));
+    const cleared = await did(twin, () => asTm8(`clear_attention_signal($1,'test:twin',$2)`, space.spaceId, twin));
+    expect(raised).toMatchObject({ events: [{ event_type: 'entity.upsert', derived: null }], rose: true });
+
+    const craft = await space.product('As the sync does it', [{ role: 'brief', kind: 'doc', title: 'Brief' }]);
+    const [brief] = await space.pages(craft);
+    await space.role(craft, await space.doc('Screens'), 'prototype');
+    // It asks the owner. 266 asks nobody in particular.
+    const owned = ({ row, ...rest }: typeof raised) => ({ ...rest, row: { ...row, assignee_id: space.ownerId } });
+    expect(await did(craft, () => space.write(brief!.id, 'What we build', space.agent))).toEqual(owned(raised));
+    expect(await did(craft, () => space.approve(craft, 1))).toEqual(owned(cleared));
+  });
+});
+
 describe('473: open screens hear of it', () => {
   it('of an answer, whether or not a request was still open', async () => {
     const { craft } = await space.readyProduct('Heard');
     await space.putAway(craft);
-    for (const answer of [() => space.askForChanges(craft, 1, 'Bigger'), () => space.approve(craft, 1)]) {
-      expect(await told(craft, answer)).toEqual([{ event_type: 'entity.upsert', derived: 'approvals' }]);
-    }
+    expect(await told(craft, () => space.askForChanges(craft, 1, 'Bigger'))).toEqual([{ event_type: 'entity.upsert', derived: 'approvals' }]);
+    // This one also asks for the next approval, which is a change of its own.
+    expect(await told(craft, () => space.approve(craft, 1))).toEqual([{ event_type: 'entity.upsert', derived: null }]);
   });
 
   it('of a new version of a page with a role, and of no other page', async () => {
