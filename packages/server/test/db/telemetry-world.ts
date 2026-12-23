@@ -147,6 +147,17 @@ export class TelemetryWorld {
     });
   }
 
+  /** A tool that Mia runs in Space A, live. */
+  toolRun(node: string | null = null): Promise<string> {
+    return this.raw(async (c) => {
+      const id = await this.entity(c, 'A', 'work_session');
+      await c.query(`insert into public.work_sessions(entity_id, title, node_id, session_kind, status, credential_binding, workdir_mode, tool_id, tool_version, tool_tm8_access,
+          tool_inputs, tool_keep_open, tool_state, tool_timeout_seconds, tool_source_sha256, tool_output_tail)
+        values ($1, 'A tool', $2, 'tool', 'running', 'legacy', 'scratch', $1, 1, 'write', '{}', false, 'running', 60, repeat('a', 64), '')`, [id, node]);
+      return id;
+    });
+  }
+
   /**
    * The access an agent has: one token at a time, for the account of the person it works for. `link`: it came through a
    * space link, and goes with the session of that link (256).

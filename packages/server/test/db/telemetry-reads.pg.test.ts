@@ -142,13 +142,7 @@ const addUp = async () => {
   await world.worker((q) => q.rpc('add_up_telemetry_usage', [newest!.id]));
 };
 /** A tool somebody runs: it holds that person's token, and anyone in the Space may have written it. */
-const toolRun = () => world.raw(async (c) => {
-  const id = await world.entity(c, 'A', 'work_session');
-  await c.query(`insert into public.work_sessions(entity_id, title, session_kind, status, credential_binding, workdir_mode, tool_id, tool_version, tool_tm8_access,
-      tool_inputs, tool_keep_open, tool_state, tool_timeout_seconds, tool_source_sha256, tool_output_tail)
-    values ($1, 'A tool', 'tool', 'running', 'legacy', 'scratch', $1, 1, 'write', '{}', false, 'running', 60, repeat('a', 64), '')`, [id]);
-  return id;
-});
+const toolRun = () => world.toolRun();
 const recordStart = async (at: Date, over: { ended?: string[]; doubtful?: string[]; kept?: string[]; reason?: string; away?: Date | null; jobs?: object; node?: string } = {}) =>
   Number((await world.raw((c) => c.query(
     `insert into public.telemetry_starts(node_id, started_at, reason, away_since, ended_sessions, doubtful_sessions, jobs, kept_sessions) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,

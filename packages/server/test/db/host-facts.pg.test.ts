@@ -124,7 +124,9 @@ async function up(node: string): Promise<Machine> {
 const sorted = (...ids: string[]) => ids.sort();
 /** The job of 480 takes it off the list and starts it, as far as the login it runs on. */
 async function comesBack(session: string, node: string): Promise<void> {
-  await world.db.rpc({ ...JOB, identityId: world.identity('mia') }, 'come_back_session', [session, (await row(session)).exited_at!.toISOString(), randomUUID(), 1000, node]);
+  // As the database wrote it, to the microsecond.
+  const [{ ended }] = await world.scratch.query<{ ended: string }>('select exited_at::text as ended from public.work_sessions where entity_id = $1', [session]) as [{ ended: string }];
+  await world.db.rpc({ ...JOB, identityId: world.identity('mia') }, 'come_back_session', [session, ended, randomUUID(), 1000, node]);
   await world.raw((c) => c.query(`update public.work_sessions set credential_binding = 'bound' where entity_id = $1`, [session]));
 }
 
@@ -182,9 +184,9 @@ describe('in whose name tm8 writes about an agent that it takes over', () => {
   it('for a terminal or a tool, whoever opened it, and for the tool of an agent that agent’s person', async () => {
     const machine = await up('others');
     const shell = await world.session('A', { node: 'others', kind: 'shell' });
-    const byHand = await world.session('A', { node: 'others', kind: 'tool' });
+    const byHand = await world.toolRun('others');
     const agent = await machine.agent({ who: 'olu' });
-    const byAgent = await world.session('A', { node: 'others', kind: 'tool' });
+    const byAgent = await world.toolRun('others');
     // An agent runs a tool as its teammate, from its own session.
     await world.raw((c) => c.query('update public.entities set created_by = $2, parent_id = $3 where id = $1', [byAgent, world.teammates.A, agent]));
     const people = Object.fromEntries((await readLiveSessions(world.db, 'others')).map((s) => [s.sessionId, [s.kind, s.claims?.identityId]]));
@@ -219,7 +221,12 @@ describe('the token of an agent that lives', () => {
     };
     const lastDay = { expiresAt: at(DAY) };
     const lives = await withToken({}, lastDay), waits = await withToken({ status: 'idle' }, { expiresAt: at(5.9 * DAY) });
+    // It has the time that its tool has, and no more.
+    const tool = await world.toolRun(node);
+    await world.token(tool, 'mia', lastDay);
+    machine.lives.add(tool);
     const others = {
+      tool,
       fresh: await withToken({}, { expiresAt: at(6.5 * DAY) }),
       ended: await withToken({ exitedAt: at(-60), endedKind: 'crashed' }, lastDay),
       gone: await withToken({}, lastDay),
@@ -227,8 +234,6 @@ describe('the token of an agent that lives', () => {
       ranOut: await withToken({}, { expiresAt: at(-60) }),
       lostItsPerson: await withToken({ who: 'sam' }, lastDay),
       elsewhere: await withToken({ node: 'tokens-elsewhere' }, lastDay),
-      // It has the time that its tool has, and no more.
-      tool: await withToken({ kind: 'tool' }, lastDay),
     };
     const were = await Promise.all(Object.values(others).map(tokenOf));
     // What the server sees alive. It does not see `gone`, whatever the record says, and it is wrong about `ended`.
@@ -495,8 +500,8 @@ describe('without a host', () => {
       'select entity_id as id, status, outcome, ended_kind, ended_reason, exited_at from public.work_sessions where node_id = $1', [node]);
     const list = await of.scratch.query<Entry & { session_id: string }>(
       'select c.* from public.session_comebacks c join public.work_sessions ws on ws.entity_id = c.session_id where ws.node_id = $1', [node]);
-    const period = [of.spaces.A, after(-10).toISOString(), after(60).toISOString()];
-    const { restarts } = await of.as('ada', 'A', (q) => q.rpc<{ restarts: Record<string, unknown>[] }>('read_telemetry_overview', period));
+    const [{ restarts }] = await of.scratch.query<{ restarts: Record<string, unknown>[] }>(
+      'select internal.telemetry_restarts($1, $2, $3, true, $4) as restarts', [of.spaces.A, after(-10), after(60), node]) as [{ restarts: Record<string, unknown>[] }];
     return {
       offered,
       starts: starts.map((s) => [s.reason, seconds(s.away_since), s.ended_sessions.map(name), s.doubtful_sessions.map(name)]),
