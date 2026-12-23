@@ -56,6 +56,9 @@
 # The migration delta is printed IN FULL and prod requires typed confirmation
 # before anything is stopped. That gate is not optional: a migration that reached
 # prod unread once killed every messages.post on the box.
+#
+# The delta is for the PERSON. What is really pending, the box asks its database: the
+# checkout cannot tell, because a run that failed may already have moved it.
 # =============================================================================
 set -euo pipefail
 
@@ -117,6 +120,13 @@ remote() { ssh -o ConnectTimeout=15 "$SSH_HOST" "$@"; }
 # unit name here. Multi-word values are passed comma-joined and split remotely;
 # multi-line values (the migration diff) are not passed as arguments at all.
 remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@"; }
+# The deploy on the box ends with 0 or 1. Anything else is ssh: 255 for Ctrl-C and the network.
+connection_ended() {
+  [[ "$1" != 1 ]] || exit 1
+  die "the connection to $SSH_HOST ended. A deploy that had not stopped tm8 yet gives up and leaves it as it
+      is; from the stop on, the box finishes it by itself. To see how it went, type:
+          $0 $TARGET --status"
+}
 
 # =============================================================================
 # status
@@ -130,13 +140,31 @@ sha="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse --short HEAD 2>/dev/null
 desc="$(git -c safe.directory="$DIR" -C "$DIR" log -1 --format='%s' 2>/dev/null || true)"
 echo "      checkout $DIR @ $sha"
 echo "      subject  $desc"
+down=0
 for u in $UNITS; do
-  printf '      %-18s %s\n' "$u" "$(systemctl is-active "$u" 2>/dev/null || echo inactive)"
+  s="$(systemctl is-active "$u" 2>/dev/null)" || down=1
+  printf '      %-18s %s\n' "$u" "${s:-inactive}"
 done
 # Health on the SERVER port directly. nginx :8888 redirects http→https and the
 # server enforces a host allowlist, so a curl through the proxy returns 301 or
 # "is not this node" and neither means the deploy is broken.
 echo "      health   $(curl -s --max-time 5 "http://127.0.0.1:$PORT/health" || echo UNREACHABLE)"
+# How the last deploy ended, for whoever was cut off before reading it: see "however this ends".
+RUN="/run/tm8-deploy-${DIR##*/}"; ran="$(cat "/var/backups/tm8/RAN_BEFORE_${DIR##*/}" 2>/dev/null)"
+flock -n "$RUN.lock" true; busy=$?   # 1: a deploy holds it
+if [[ "$busy" == 1 ]]; then
+  echo "      ! a deploy is going on right now. Look again in a minute."
+  if [[ -e "$RUN.log" ]]; then cat "$RUN.log"   # it has stopped tm8 and finishes by itself: never end it here
+  else echo "      It has not stopped tm8. If it hangs, end it on the box: kill $(cat "$RUN.lock")"; fi
+elif [[ -n "$ran" ]]; then
+  echo "      ! the last deploy did not get through. Before it, ${ran:0:12} ran."
+  if [[ -e "$RUN.log" ]]; then cat "$RUN.log"   # it got as far as the stop, and this is how it went on
+  elif [[ "$down" == 1 ]]; then
+    printf '      To have it back, type:\n          ./deploy/utho/deploy.sh %s %s\n' "${DIR##*/}" "${ran:0:12}"
+  else
+    echo "      Do not restart it before a deploy got through: the files it starts from are the new ones already."
+  fi
+fi
 REMOTE
   exit 0
 fi
@@ -172,9 +200,11 @@ ok "$REF → $SHA"
 # 2. plan: what changes, and above all WHICH MIGRATIONS
 # =============================================================================
 step "plan against the deployed checkout"
+# What RAN last. A failed deploy has moved the checkout, and noted the commit from before.
 CURRENT="$(remote_script "$DIR" <<'REMOTE'
 set -u
-git -c safe.directory="$1" -C "$1" rev-parse HEAD 2>/dev/null || echo unknown
+cat "/var/backups/tm8/RAN_BEFORE_${1##*/}" 2>/dev/null \
+  || git -c safe.directory="$1" -C "$1" rev-parse HEAD 2>/dev/null || echo unknown
 REMOTE
 )"
 CURRENT="${CURRENT//[$'\r\n ']/}"
@@ -182,7 +212,7 @@ info "deployed: ${CURRENT:0:12}"
 info "target:   ${SHA:0:12}"
 
 if [[ "$CURRENT" == "$SHA" ]]; then
-  warn "the box is ALREADY on this commit — a deploy would rebuild and restart identically"
+  warn "this commit is what ran last ALREADY — a deploy would rebuild it and restart"
 fi
 
 # The delta is computed LOCALLY, so it works even when the box has not fetched the
@@ -200,7 +230,8 @@ fi
 
 printf '\n      %smigrations in this deploy%s\n' "$BOLD" "$OFF"
 if [[ -z "$MIGRATION_DELTA" ]]; then
-  ok "none — no file under db/migrations/ changed. No dump and no \`migrate up\` needed."
+  ok "none — no file under db/migrations/ changed since the commit that ran last."
+  info "The box still asks its database, and backs up and migrates if anything is pending there."
 elif [[ "$MIGRATION_DELTA" == UNKNOWN ]]; then
   warn "UNKNOWN — cannot enumerate. Treat as risky."
 else
@@ -221,8 +252,8 @@ fi
 # =============================================================================
 if [[ "$TARGET" == prod && "$ASSUME_YES" == 0 ]]; then
   step "confirm"
-  info "This will STOP tm8-prod, apply the migrations printed above to tm8_prod,"
-  info "and restart on the new build. Read them before answering."
+  info "This will STOP tm8-prod, apply the migrations printed above to tm8_prod (and any a"
+  info "failed run left pending), and restart on the new build. Read them before answering."
   printf '\n      type %sdeploy prod%s to proceed: ' "$BOLD" "$OFF"
   read -r reply
   [[ "$reply" == "deploy prod" ]] || die "aborted — nothing was changed."
@@ -233,23 +264,62 @@ fi
 # 4. do it, on the box
 # =============================================================================
 step "deploy $TARGET → ${SHA:0:12}"
-# The remote side only ever branches on WHETHER migrations are pending, so it gets a
-# single-word flag. Passing the diff itself would shatter it into one positional
-# parameter per word the moment it crossed ssh.
-HAS_MIGRATIONS=0
-[[ -n "$MIGRATION_DELTA" ]] && HAS_MIGRATIONS=1
-
 remote_script "$DIR" "$SHA" "$PORT" "$ENVFILE" "$UNITS" "$BUILD_UI" "$DO_BACKUP" "$FROM_SCRATCH" \
-              "$HAS_MIGRATIONS" <<'REMOTE'
+  <<'REMOTE' || connection_ended "$?"
 set -euo pipefail
 DIR="$1"; SHA="$2"; PORT="$3"; ENVFILE="$4"; UNITS="$(echo "$5" | tr ',' ' ')"; BUILD_UI="$6"
-DO_BACKUP="$7"; FROM_SCRATCH="$8"; HAS_MIGRATIONS="${9:-0}"
+DO_BACKUP="$7"; FROM_SCRATCH="$8"
 
 say()  { printf '      %s\n' "$*"; }
 rok()  { printf '      \033[32m✓\033[0m %s\n' "$*"; }
 rdie() { printf '\n\033[31mremote error:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [[ $(id -u) -eq 0 ]] || rdie "must run as root on the box (root fetches; tm8 builds)."
+
+# ONE AT A TIME. When ssh ended, the box may still be finishing that deploy, and the dump of
+# a second one would hold the very locks the first one's migrations wait for.
+# The lock is this shell's alone (9>&- on every step that could leave a process behind).
+RUN="/run/tm8-deploy-${DIR##*/}"; exec 9>>"$RUN.lock"
+flock -n 9 || rdie "a deploy is still going on here. To see how it goes, and how to end one that hangs, type:
+          ./deploy/utho/deploy.sh ${DIR##*/} --status"
+echo "$$" >"$RUN.lock"
+
+# --- however this ends -------------------------------------------------------
+# A person reads whether tm8 is up and, if it is not, the ONE thing to type: the commit
+# that ran before. A deploy that fails has moved the checkout, so that commit is noted
+# before the move, and the note goes when a deploy got through.
+NOTE="/var/backups/tm8/RAN_BEFORE_${DIR##*/}"; LOG="$RUN.log"
+rm -f "$LOG"   # from here on a log means that this deploy got as far as the stop
+RAN="$(cat "$NOTE" 2>/dev/null || true)"; [[ -n "$RAN" ]] || RAN="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" \
+  || rdie "$DIR is not a checkout"
+ASIDE=""; STOPPING=0; THROUGH=0
+at_exit() {
+  local rc=$? u s units="" up=1
+  rm -rf "$ASIDE"
+  # Not by the exit status alone: it is 0 when this shell is killed, and when a step ate
+  # the rest of the script, which comes in on stdin.
+  if [[ $THROUGH == 0 ]]; then
+    [[ $rc != 0 ]] || say "the script on the box did not reach its end"
+    for u in $UNITS; do
+      s="$(systemctl is-active "$u")" || up=0
+      units+="${units:+, }$u is $s"
+    done
+    [[ $STOPPING == 1 ]] || units+=". This run has stopped nothing"
+    if [[ $up == 1 ]]; then printf '\n      %s.\n' "$units"
+    else printf '\n      \033[31mtm8 is DOWN.\033[0m %s.\n' "$units"; fi
+    if [[ $up == 0 || $STOPPING == 1 ]]; then
+      say "To have back what ran before, type:"
+      say "    ./deploy/utho/deploy.sh ${DIR##*/} ${RAN:0:12}"
+      say "Then fix the cause and run this deploy again. It applies what is still pending."
+    elif [[ -s "$NOTE" ]]; then
+      say "Do not restart it before a deploy got through: the files it starts from are the new ones already."
+    fi
+  fi >&2
+  [[ $STOPPING == 0 ]] || cat "$LOG" >&3
+  [[ $THROUGH == 0 ]] || rm -f "$LOG"
+  exit $((1 - THROUGH))
+}
+trap at_exit EXIT
 
 # --- env, read as ROOT -------------------------------------------------------
 # tm8 cannot read this file (0600 root:root), so the values must be lifted here.
@@ -264,14 +334,71 @@ MIGRATE_URL="postgres://tm8@127.0.0.1:$PG_PORT/$DB_NAME"
 say "database $DB_NAME @ $PG_PORT (migrating as superuser tm8, not the service role)"
 
 # --- fetch, as root ----------------------------------------------------------
-git -c safe.directory="$DIR" -C "$DIR" fetch --quiet origin || rdie "git fetch failed as root"
+# 9>&-: git may leave a gc behind in the background, which must not keep the lock.
+git -c safe.directory="$DIR" -C "$DIR" fetch --quiet origin 9>&- || rdie "git fetch failed as root"
 git -c safe.directory="$DIR" -C "$DIR" cat-file -e "${SHA}^{commit}" 2>/dev/null \
   || rdie "$SHA is not on the box after fetch — is it pushed to origin?"
 rok "fetched; $SHA present"
 
+# --- what is pending, asked of the DATABASE ----------------------------------
+# Never read off the checkout's commit. A run that failed after moving the checkout
+# left it on the new commit, so the next run saw no change, took no dump, skipped the
+# migrations, started the new server on the old database and said "deployed".
+#
+# It is asked with the new commit's db/, laid out aside: until the backup is on the
+# disk the checkout does not move, so everything that stops here changes nothing.
+#
+# migrate.mjs refuses port 5442 (prod) unless told --i-mean-prod; this deploy
+# migrates whichever database the env file names, so it says so only for 5442.
+MIGRATE_FLAGS=""; [[ "$PG_PORT" == 5442 ]] && MIGRATE_FLAGS="--i-mean-prod"
+migrate() { # <directory that holds db/> <status|up>
+  runuser -u tm8 -- bash -lc "cd '$1' && TM8_DATABASE_URL='$MIGRATE_URL' node db/migrate.mjs $2 $MIGRATE_FLAGS" 9>&-
+}
+ASIDE="$(mktemp -d)"; chmod 755 "$ASIDE"   # tm8 reads it; at_exit removes it
+git -c safe.directory="$DIR" -C "$DIR" archive "$SHA" db | tar -x -C "$ASIDE" || rdie "cannot read db/ out of $SHA"
+DB_STATE="$(migrate "$ASIDE" status || true)"
+case "$DB_STATE" in
+  *" 0 pending, 0 drifted") HAS_MIGRATIONS=0 ;;
+  *" pending, 0 drifted")   HAS_MIGRATIONS=1 ;;
+  *) sed '/^  applied /d; s/^/      /' <<<"$DB_STATE"
+     rdie "$DB_NAME cannot be migrated as it is — nothing was changed" ;;
+esac
+rok "$DB_NAME has ${DB_STATE##*$'\n'}"
+sed -n 's/^  pending /        pending/p' <<<"$DB_STATE"
+
+# --- backup, before anything is changed --------------------------------------
+# Only when migrations are actually pending: a dump of an unchanged schema is
+# noise, and this box's dumps are large.
+if [[ "$DO_BACKUP" == 1 && "$HAS_MIGRATIONS" == 1 ]]; then
+  mkdir -p /var/backups/tm8
+  # ROOM FIRST: the dump goes to the disk the live database writes to, and a full
+  # disk stops that database. A dump is compressed and holds no indexes, so the size
+  # of the database is room enough. Nothing here deletes an old dump to make some.
+  size="$(psql -XAtc 'select pg_database_size(current_database())' "$MIGRATE_URL")" \
+    || rdie "cannot read the size of $DB_NAME — nothing was changed"
+  free="$(df -B1 --output=avail /var/backups/tm8 | tail -n 1)"
+  (( size > 0 && free >= size )) || rdie "no room for the backup: $DB_NAME is $((size / 1048576)) MB, and /var/backups/tm8
+      has $((free / 1048576)) MB free. Nothing was changed. Make room (old dumps there can move
+      off the box), then run this deploy again."
+  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+  dump="/var/backups/tm8/${DB_NAME}_before_${SHA:0:12}_${stamp}.dump"
+  # The restrictive umask is SCOPED TO THIS SUBSHELL. Leaving the deploy shell at
+  # umask 077 once produced root-owned 0600 source and dist files that the tm8
+  # services could not read — a working build that would not boot.
+  ( umask 077; pg_dump --format=custom --dbname="$MIGRATE_URL" --file="$dump" 9>&- ) \
+    || { rm -f "$dump"; rdie "pg_dump failed — refusing to migrate without a backup"; }
+  echo "$dump" > /var/backups/tm8/LAST_BACKUP
+  rok "backup $dump ($(stat -c %s "$dump") bytes, mode $(stat -c %a "$dump"))"
+elif [[ "$HAS_MIGRATIONS" == 1 ]]; then
+  say "! --no-backup with pending migrations — you own that"
+else
+  say "no migrations pending; skipping the dump"
+fi
+
 # --- checkout ----------------------------------------------------------------
 # Both checkouts are detached HEAD, so --detach is the move for either. It also
 # cannot fast-forward the wrong branch by accident.
+mkdir -p /var/backups/tm8; echo "$RAN" > "$NOTE"
 if [[ "$FROM_SCRATCH" == 1 ]]; then
   say "--from-scratch: discarding the checkout's build state"
   git -c safe.directory="$DIR" -C "$DIR" checkout --detach --force "$SHA" >/dev/null 2>&1 \
@@ -289,31 +416,11 @@ fi
 # Root just wrote into the tree; hand it back before tm8 tries to build.
 chown -R tm8:tm8 "$DIR"
 
-# --- backup, before the schema is touched -----------------------------------
-# Only when migrations are actually pending: a dump of an unchanged schema is
-# noise, and this box's dumps are large.
-if [[ "$DO_BACKUP" == 1 && "$HAS_MIGRATIONS" == 1 ]]; then
-  mkdir -p /var/backups/tm8
-  stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  dump="/var/backups/tm8/${DB_NAME}_before_${SHA:0:12}_${stamp}.dump"
-  # The restrictive umask is SCOPED TO THIS SUBSHELL. Leaving the deploy shell at
-  # umask 077 once produced root-owned 0600 source and dist files that the tm8
-  # services could not read — a working build that would not boot.
-  ( umask 077; pg_dump --format=custom --dbname="$MIGRATE_URL" --file="$dump" ) \
-    || rdie "pg_dump failed — refusing to migrate without a backup"
-  echo "$dump" > /var/backups/tm8/LAST_BACKUP
-  rok "backup $dump ($(stat -c %s "$dump") bytes, mode $(stat -c %a "$dump"))"
-elif [[ "$HAS_MIGRATIONS" == 1 ]]; then
-  say "! --no-backup with pending migrations — you own that"
-else
-  say "no migrations pending; skipping the dump"
-fi
-
 # --- build, as tm8 -----------------------------------------------------------
 # umask 022 explicitly: the services must be able to read what we produce.
 say "building as tm8 (bun install --frozen-lockfile, tsc -b)"
-runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && bun install --frozen-lockfile >/dev/null && bun run build" \
-  || rdie "build failed — nothing has been stopped, the old build is still serving"
+runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && bun install --frozen-lockfile >/dev/null && bun run build" 9>&- \
+  || rdie "build failed"
 rok "server + CLI built"
 
 if [[ "$BUILD_UI" == 1 ]]; then
@@ -333,8 +440,8 @@ if [[ "$BUILD_UI" == 1 ]]; then
   fi
 
   say "building the UI bundle (separate vite build — prod serves dist)"
-  runuser -u tm8 -- bash -lc "cd '$DIR/packages/tm8-ui' && umask 022 && bun run build >/dev/null" \
-    || rdie "vite build failed — nothing has been stopped"
+  runuser -u tm8 -- bash -lc "cd '$DIR/packages/tm8-ui' && umask 022 && bun run build >/dev/null" 9>&- \
+    || rdie "vite build failed"
   [[ -f "$DIR/packages/tm8-ui/dist/index.html" ]] || rdie "vite build reported success but dist/index.html is missing"
   rok "UI bundle built"
 
@@ -376,19 +483,28 @@ fi
 # --- stop, migrate, start ----------------------------------------------------
 # systemctl only. A clean node exit is status 0, so Restart=on-failure will NOT
 # bring back something killed with a signal — that leaves the unit dead.
+#
+# FROM HERE ON NOTHING IS WRITTEN TO THE CONNECTION. When ssh ends (Ctrl-C, the network),
+# the next printed line kills this script, and that left tm8 stopped with the migrations
+# half done. It all goes to a file, which at_exit prints, and --status too if the deploy
+# did not get through. On /run, because a full disk must not stop it here either.
+say "now stopping, migrating, starting and checking $UNITS; this is printed when it is done"
+trap '' HUP INT TERM   # a `kill` typed too late does not leave tm8 down either
+exec 3>&1 >"$LOG" 2>&1; STOPPING=1
+say "$(date -u +%FT%TZ) $DB_NAME → ${SHA:0:12}"
 if [[ "$HAS_MIGRATIONS" == 1 ]]; then
   say "stopping $UNITS (the old build must not run against a changing schema)"
-  systemctl stop $UNITS || rdie "systemctl stop failed"
+  systemctl stop $UNITS || rdie "systemctl stop failed — nothing was migrated"
   say "migrating $DB_NAME"
-  # migrate.mjs refuses port 5442 (prod) unless told --i-mean-prod; this deploy
-  # migrates whichever database the env file names, so it says so only for 5442.
-  MIGRATE_FLAGS=""; [[ "$PG_PORT" == 5442 ]] && MIGRATE_FLAGS="--i-mean-prod"
-  if ! runuser -u tm8 -- bash -lc "cd '$DIR' && TM8_DATABASE_URL='$MIGRATE_URL' node db/migrate.mjs up $MIGRATE_FLAGS"; then
-    printf '\n      \033[31mmigration FAILED and the services are STOPPED.\033[0m\n'
-    say "the pre-migration dump is at $(cat /var/backups/tm8/LAST_BACKUP 2>/dev/null || echo '(none)')"
-    say "restarting the old code against the partially-migrated schema is NOT safe."
-    rdie "migration failed — fix forward or restore the dump, then: systemctl start $UNITS"
-  fi
+  # Three tries: the likeliest failure is a lock in the way, and that is gone seconds later.
+  for try in 1 2 3; do
+    if migrate "$DIR" up; then break; fi
+    [[ "$try" != 3 ]] || rdie "migration FAILED, three times. Each one is one transaction: the failed one left
+      nothing behind, those before it stay. Do NOT restore the dump over $DB_NAME: that loses what
+      was written since, and leaves a broken database. A dump goes into a new, empty database.
+      The dump this run took: ${dump:-none (--no-backup)}"
+    say "try $try of 3 failed; the next one is in 10 seconds"; sleep 10
+  done
   rok "migrations applied"
   systemctl start $UNITS || rdie "systemctl start failed"
 else
@@ -410,7 +526,7 @@ case "$health" in
       journalctl -u ${UNITS%% *} -n 50 --no-pager" ;;
 esac
 for u in $UNITS; do
-  a="$(systemctl is-active "$u")"
+  a="$(systemctl is-active "$u" || true)"
   [[ "$a" == active ]] || rdie "$u is $a after deploy"
 done
 rok "units active: $UNITS"
@@ -418,6 +534,13 @@ rok "units active: $UNITS"
 got="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)"
 [[ "$got" == "$SHA" ]] || rdie "checkout is $got, expected $SHA"
 rok "checkout verified at ${SHA:0:12}"
+# And the database: /health answers ok on a schema this build cannot work with.
+DB_STATE="$(migrate "$DIR" status || true)"; DB_STATE="${DB_STATE##*$'\n'}"
+[[ "$DB_STATE" == *" 0 pending, 0 drifted" ]] \
+  || rdie "deploy FAILED — the new server runs on a database it does not fit.
+      $DB_NAME: ${DB_STATE:-no answer}"
+rok "database verified: $DB_STATE"
+rm -f "$NOTE"; THROUGH=1   # from now on this is the commit to go back to
 REMOTE
 
 printf '\n      %s%s deployed%s  ref %s → %s\n' "$GRN" "$TARGET" "$OFF" "$REF" "${SHA:0:12}"

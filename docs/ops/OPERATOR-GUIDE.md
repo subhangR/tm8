@@ -309,18 +309,30 @@ key) somewhere other than the dumps, with different access, or point
 copy. If a backup that held both may have leaked, use the node-wide **Revoke
 all connections** (`tm8 mcp credential revoke-all`) and have people reconnect.
 
-**Restore:**
+**Restore** into a new, empty database, never over the live one. Over a live
+database, the tables `pg_restore` can replace lose everything written since the
+dump, the others and whatever newer migrations created stay, and the next upgrade
+fails on that mix.
 
 ```bash
-systemctl stop tm8-prod
-pg_restore --clean --if-exists -d postgres://tm8@127.0.0.1:5442/tm8_prod /var/backups/tm8/tm8_prod-2026-10-13.dump
-tar -C /var/lib/tm8/prod -xzf /var/backups/tm8/data-2026-10-13.tgz
+systemctl stop tm8-prod &&
+psql postgres://tm8@127.0.0.1:5442/postgres -c 'alter database tm8_prod rename to tm8_prod_old' &&
+pg_restore --create --exit-on-error -d postgres://tm8@127.0.0.1:5442/postgres /var/backups/tm8/tm8_prod-2026-10-13.dump &&
+tar -C /var/lib/tm8/prod -xzf /var/backups/tm8/data-2026-10-13.tgz &&
 systemctl start tm8-prod
 ```
 
-Restore a dump onto the same tm8 version that took it, or an older version
-plus the migrations that version needs. Migrations only go forward, so a dump
-from a newer schema will not run on older code.
+Keep the `&&` and `--exit-on-error`. The rename fails while anyone is still connected
+to `tm8_prod`, and without them the dump then goes into the live database after all.
+If the restore itself stops half-way, drop the new `tm8_prod`, rename `tm8_prod_old`
+back and start tm8 again.
+
+`--create` makes the new `tm8_prod` and fills it; the disk needs room for both.
+Drop `tm8_prod_old` only after you have checked the restored node: what was
+written since the dump is nowhere else.
+
+Restore a dump onto the tm8 version that took it, or onto a newer one: re-running
+the installer then applies the migrations the dump lacks.
 
 **A copy that runs beside the original**, on the same address and port of another
 machine, takes the sessions that were live in the dump for its own and starts them
@@ -371,9 +383,14 @@ Each says why on its own page, and can be resumed by hand. **Settings → Server
 After a restart** lists them all for a server admin, and has the switch that
 turns this off.
 
-**To roll back:** check out the previous commit and re-run the installer. If
-the upgrade ran migrations, also restore the dump it took first (§7), because the
-older code does not know the newer schema.
+**If a migration fails:** fix the cause and re-run the installer. Each migration is
+one transaction, so the failed one left nothing behind; repeating is safe and
+applies the rest.
+
+**To roll back:** check out the previous commit and re-run the installer. The
+migrations that were applied stay; do not restore the dump over the database (§7).
+Only if the older code cannot run on the newer schema, restore the dump into a new
+database, and accept that nothing written since the upgrade is in it.
 
 ---
 
