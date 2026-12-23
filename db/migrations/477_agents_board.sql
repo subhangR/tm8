@@ -35,24 +35,6 @@ create index commits_sha_idx on public.commits (sha);
 --    these checks who is asking, so none may be called from outside.
 -- -----------------------------------------------------------------------------
 
-/*
- * What was merged or closed since `p_since`, and when, as the event log has it (082). The
- * row itself does not say: each look at GitHub moves its `updated_at`. As in 469, the
- * events of the period are read once, by their time.
- */
-create function internal.work_settled(p_space_id uuid, p_since timestamptz) returns table (id uuid, at timestamptz)
-language plpgsql stable set search_path = public, internal, pg_temp rows 100 as $$
-begin
-  return query
-    select pr.entity_id, max(v.occurred_at)
-      from public.workspace_events v cross join lateral unnest(v.subject_ids) s(id)
-      join public.pull_requests pr on pr.entity_id = s.id and pr.space_id = p_space_id and pr.state = v.payload->>'state'
-     where v.occurred_at >= p_since and v.space_id = p_space_id and v.event_type = 'git.pr_state_changed' and pr.state in ('merged', 'closed')
-     group by pr.entity_id;
-end
-$$;
-revoke all on function internal.work_settled(uuid, timestamptz) from public;
-
 -- A pull request as every page shows it. A check counts as the verdict counts it (474).
 create function internal.work_pull_request(pr public.pull_requests) returns jsonb
 language sql stable set search_path = public, internal, pg_temp as $$
@@ -123,22 +105,13 @@ begin
   perform internal.require_space_member(p_space_id);
   v_me := internal.current_member_id(p_space_id);
   return (
-    with pulls as materialized (
-      select o.session_id, pr.entity_id as id, pr.state in ('open', 'draft') as is_open, pr.created_at as at
+    with opened as materialized (
+      select o.session_id, pr.entity_id as id, pr.created_at as at
         from public.pull_requests pr
         join public.entities e on e.id = pr.entity_id and e.deleted_at is null and e.visibility = 'space'
         -- `offset 0`: otherwise the question is asked again for each place that names its answer.
         cross join lateral (select internal.pr_owning_session(pr.entity_id) as session_id offset 0) o
-       where pr.space_id = p_space_id and o.session_id is not null
-         and (pr.state in ('open', 'draft') and pr.fetched_at is not null or pr.entity_id in (select s.id from internal.work_settled(p_space_id, p_since) s))
-      union all
-      -- Linked, and never read: tm8 does not know whether it is open, so it keeps no session on the board. Its branch and its
-      -- commit are not known either, and so it belongs to the session that linked it.
-      select a.dst_id, pr.entity_id, false, pr.created_at
-        from public.pull_requests pr
-        join public.entities e on e.id = pr.entity_id and e.deleted_at is null and e.visibility = 'space'
-        join public.edges a on a.src_id = pr.entity_id and a.type = 'authored_from'
-       where pr.space_id = p_space_id and pr.state in ('open', 'draft') and pr.fetched_at is null
+       where pr.space_id = p_space_id and pr.state in ('open', 'draft') and pr.fetched_at is not null and o.session_id is not null
     ), asks as materialized (
       select a.* from internal.work_asks(p_space_id) a
     ), ended as materialized (
@@ -153,12 +126,33 @@ begin
        where ws.status in ('spawning', 'running', 'idle') and ws.session_kind = 'agent'
          and e.space_id = p_space_id and e.deleted_at is null and e.visibility = 'space'
       union
-      select p.session_id from pulls p where p.is_open
+      select p.session_id from opened p
       union
       (select n.id from ended n order by n.at desc, n.id limit p_ended_max)
     ), shown as materialized (
       select ws.entity_id as id, coalesce(ws.started_at, ws.created_at) as started_at
         from belong b join public.work_sessions ws on ws.entity_id = b.id order by 2 desc, 1 limit p_max
+    ), others as materialized (
+      -- What closed lately, and what tm8 never read and so cannot call open. These keep no session on the board.
+      select pr.entity_id as id, pr.created_at as at, pr.head_ref, lower(pr.head_sha) as head_sha
+        from public.pull_requests pr
+        join public.entities e on e.id = pr.entity_id and e.deleted_at is null and e.visibility = 'space'
+       where pr.space_id = p_space_id and case when pr.state in ('open', 'draft') then pr.fetched_at is null else pr.updated_at >= p_since end
+    ), led as materialized (
+      -- To ask whose each of them is would take longest. So it is asked of those that lead to a session that is shown: by the
+      -- edge, the commit or the branch that `pr_owning_session` goes by.
+      select x.id from others x join public.edges a on a.src_id = x.id and a.type = 'authored_from' join shown s on s.id = a.dst_id
+      union
+      select x.id from others x join public.commits k on k.sha = x.head_sha and k.space_id = p_space_id
+        join public.edges a on a.src_id = k.entity_id and a.type = 'authored_from' join shown s on s.id = a.dst_id
+      union
+      select x.id from others x join public.worktrees w on w.branch = x.head_ref
+        join public.edges i on i.dst_id = w.entity_id and i.type = 'in_worktree' join shown s on s.id = i.src_id
+    ), pulls as materialized (
+      select p.session_id, p.id, true as is_open, p.at from opened p
+      union all
+      select o.session_id, x.id, false, x.at
+        from others x join led l on l.id = x.id cross join lateral (select internal.pr_owning_session(x.id) as session_id offset 0) o
     )
     select jsonb_build_object(
       'ended', (select count(*) from ended), 'total', (select count(*) from belong),
@@ -169,7 +163,7 @@ begin
                      where d.entity_id = ws.project_entity_id and internal.entity_readable(d.entity_id)),
         'status', ws.status, 'statusSince', ws.status_changed_at, 'outcome', ws.outcome, 'endedKind', ws.ended_kind,
         'startedAt', c.started_at,
-        'endedAt',case when ws.status in ('exited', 'failed') then coalesce(ws.exited_at, ws.status_changed_at) end,
+        'endedAt', case when ws.status in ('exited', 'failed') then coalesce(ws.exited_at, ws.status_changed_at) end,
         'task', t.task, 'tasks', t.tasks,
         'ask', a.ask, 'asks', a.asks,
         'pullRequests', p.list, 'pulls', p.pulls) order by c.started_at desc, c.id), '[]'))

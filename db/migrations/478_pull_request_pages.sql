@@ -27,12 +27,7 @@ language sql stable set search_path = public, internal, pg_temp as $$
              -- By its process, whatever became of its work: that is who gets the failures (103's claim_pending_nudges).
              'running', ws.status in ('spawning', 'running', 'idle'),
              'endedAt', case when ws.status in ('exited', 'failed') then coalesce(ws.exited_at, ws.status_changed_at) end) end,
-           'task', t.list->0, 'tasks', jsonb_array_length(t.list),
-           -- As the event log has it (082): the pull request itself does not say. The log is asked by its subject alone. With
-           -- the Space beside it the planner would read the Space's whole log instead.
-           'settledAt', case when pr.state in ('merged', 'closed') then (
-             select max(v.occurred_at) from public.workspace_events v
-              where v.subject_ids @> array[pr.entity_id] and v.event_type = 'git.pr_state_changed' and v.payload->>'state' = pr.state) end),
+           'task', t.list->0, 'tasks', jsonb_array_length(t.list)),
          t.list
     from public.pull_requests pr
     -- `offset 0`: otherwise the question is asked again for each place that names its answer.
@@ -55,17 +50,27 @@ language plpgsql stable security definer set search_path = public, internal, pg_
 begin
   perform internal.require_space_member(p_space_id);
   return (
-    with mine as materialized (
-      select m.id, m.part, row_number() over (partition by m.part order by m.at desc, m.id) as place
+    with settled as materialized (
+      -- When each was merged or closed the event log has (082). The row itself does not say: every look at GitHub moves its
+      -- `updated_at`. As in 469, the events of the period are read once, by their time.
+      select pr.entity_id as id, max(v.occurred_at) as at
+        from public.workspace_events v cross join lateral unnest(v.subject_ids) s(id)
+        join public.pull_requests pr on pr.entity_id = s.id and pr.space_id = p_space_id and pr.state = v.payload->>'state'
+       where v.occurred_at >= p_since and v.space_id = p_space_id and v.event_type = 'git.pr_state_changed' and pr.state in ('merged', 'closed')
+       group by pr.entity_id
+    ), mine as materialized (
+      select m.id, m.part, m.at, row_number() over (partition by m.part order by m.at desc, m.id) as place
         from (-- A pull request is linked as open. Until tm8 has read it, nobody knows whether it is.
               select pr.entity_id as id, case when pr.fetched_at is null then 'unread' else 'open' end as part, pr.created_at as at
                 from public.pull_requests pr where pr.space_id = p_space_id and pr.state in ('open', 'draft')
               union all
-              select s.id, 'settled', s.at from internal.work_settled(p_space_id, p_since) s) m
+              select t.id, 'settled', t.at from settled t) m
         join public.entities e on e.id = m.id and e.deleted_at is null and e.visibility = 'space'
     ), shown as materialized (
-      select r.id, r.item from internal.work_pull_request_rows(array(
-        select m.id from mine m where m.place <= case m.part when 'open' then p_open_max when 'unread' then p_unread_max else p_settled_max end)) r
+      select r.id, r.item || jsonb_build_object('settledAt', case m.part when 'settled' then m.at end) as item
+        from internal.work_pull_request_rows(array(
+          select x.id from mine x where x.place <= case x.part when 'open' then p_open_max when 'unread' then p_unread_max else p_settled_max end)) r
+        join mine m on m.id = r.id
     )
     select jsonb_build_object(
       'open', coalesce(jsonb_agg(s.item order by m.place) filter (where m.part = 'open' and s.id is not null), '[]'), 'openTotal', count(*) filter (where m.part = 'open'),
@@ -88,7 +93,12 @@ begin
   if pr.entity_id is null or not internal.is_space_member(pr.space_id) then
     raise exception 'no such pull request' using errcode = 'P0002';
   end if;
-  return (select jsonb_build_object('pullRequest', r.item, 'tasks', r.all_tasks) from internal.work_pull_request_rows(array[pr.entity_id]) r) || jsonb_build_object(
+  return (select jsonb_build_object('tasks', r.all_tasks, 'pullRequest', r.item || jsonb_build_object(
+            -- The log is asked by its subject alone. With the Space beside it the planner would read the Space's whole log instead.
+            'settledAt', case when pr.state in ('merged', 'closed') then (
+              select max(v.occurred_at) from public.workspace_events v
+               where v.subject_ids @> array[pr.entity_id] and v.event_type = 'git.pr_state_changed' and v.payload->>'state' = pr.state) end))
+            from internal.work_pull_request_rows(array[pr.entity_id]) r) || jsonb_build_object(
     'commit', (select jsonb_build_object('id', c.entity_id, 'message', c.message, 'author', c.author, 'committedAt', c.committed_at)
                  from public.commits c join public.entities ce on ce.id = c.entity_id and ce.deleted_at is null
                 where c.space_id = pr.space_id and c.provider = pr.provider and c.repo = pr.repo and c.sha = lower(pr.head_sha)),
