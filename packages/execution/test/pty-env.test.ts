@@ -15,6 +15,7 @@ describe('PtyHostService child environment boundary', () => {
       kill: vi.fn(),
       write: vi.fn(),
       resize: vi.fn(),
+      _socket: {},
     };
     ptyMock.spawn.mockReturnValue(proc);
     const host = new PtyHostService({ defaultShell: '/bin/sh' });
