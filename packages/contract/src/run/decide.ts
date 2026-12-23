@@ -409,11 +409,13 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
   if (hold?.by === 'person' || hold?.by === 'plan' || hold?.by === 'login' || hold?.by === 'starts') asks.push(askFor(hold.by, hold.since, hold.says));
   if (hold?.by === 'paused' && facts.newPlan) asks.push(askFor('plan', newPlanSince(facts), NEW_PLAN));
   if (!hold && ready.length > 0 && noRoom?.lasting) asks.push(askFor('room', noRoom.since, `No new agent starts. ${reason(noRoom.says)}`));
-  if (!hold && ready.length === 0 && busy === 0 && live.length > 0) {
+  if (ready.length === 0 && busy === 0 && live.length > 0) {
     const since = latest(run.stateAt, ...live.map((p) => p.task.statusAt), ...ended.map((t) => t.endedAt));
     const open = live.find((p) => notLanded(p) !== null);
-    if (open === undefined) asks.push(askFor('accept', since, `Every part is built, tested and merged. ${linesOf(run.yours)}`));
-    else if (asks.length === 0) {
+    if (open === undefined) {
+      const only = hold === null || (hold.by === 'paused' && !facts.newPlan); // nothing else waits for a word
+      if (only) asks.push(askFor('accept', since, `Every part is built, tested and merged. ${linesOf(run.yours)}`));
+    } else if (!hold && asks.length === 0) {
       const [first] = decision.waiting;
       const who = live.find((p) => p.task.id === first?.runTaskId);
       asks.push(askFor('stuck', since, `Nothing can go on: ${first && who ? `${who.name} waits. ${first.says}` : notLanded(open)}`));
