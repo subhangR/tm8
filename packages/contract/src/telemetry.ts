@@ -184,7 +184,10 @@ export const TELEMETRY_START_REASONS = ['first_start', 'deploy', 'requested', 'm
 export const TelemetryStartReasonSchema = fact(z.enum(TELEMETRY_START_REASONS));
 export type TelemetryStartReason = z.infer<typeof TelemetryStartReasonSchema>;
 
-/** One server restart. The reason and the time away are about the machine: `not_allowed` unless a server admin asks. */
+/**
+ * One server restart. The reason and the time away are about the machine: `not_allowed` unless a server admin asks. The end
+ * of the program beside tm8 that holds its agents is one too: `crashed`, with no time away, because tm8 ran on.
+ */
 export const TelemetryRestartSchema = z.object({
   /** When tm8 was up again. When `recorded` is false, when the first of these sessions ended. */
   at: IsoTimestamp,
@@ -196,6 +199,8 @@ export const TelemetryRestartSchema = z.object({
   sessionsEnded: TelemetryNumberSchema,
   /** How many of them tm8 has brought back by itself since (come-back.ts). */
   cameBack: Count,
+  /** How many went on through it, in a program beside tm8. Null: agents end with tm8 on this server. */
+  wentOn: Count.nullable(),
   downSeconds: TelemetryNumberSchema,
   /** False: from before tm8 recorded its starts, worked out from sessions that ended together. */
   recorded: z.boolean(),

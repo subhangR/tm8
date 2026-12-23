@@ -71,7 +71,7 @@ function RestartCost({ week }: { week: Live<TelemetryServer> }) {
     const n = r.sessionsEnded.value;
     return {
       label: when(r.at), value: n, hue: n === null ? 'slate' as const : cost(n).hue, note: restartWhy(r), also: restartWhy(r),
-      ...(n === null ? { text: '', missing: missingWords(r.sessionsEnded) } : { text: String(n), exact: `${count(n, 'session')} ended${r.cameBack ? `, ${cameBack(r.cameBack)}` : ''}` }),
+      ...(n === null ? { text: '', missing: missingWords(r.sessionsEnded) } : { text: String(n), exact: `${count(n, 'session')} ended${r.cameBack ? `, ${cameBack(r.cameBack)}` : ''}${r.wentOn ? `, ${num(r.wentOn)} went on` : ''}` }),
     };
   });
   return (

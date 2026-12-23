@@ -192,6 +192,13 @@ describe('a number is live, or the panel says what is missing', () => {
     await within(await panel('Sessions ended by each restart')).findByText('10 restarts in the last 7 days, 33 sessions in every Space together. 6 came back by themselves.');
   });
 
+  it('a restart that agents went on through says how many did', async () => {
+    const list = restarts().map((r, i) => (i === 9 ? { ...r, sessionsEnded: known(0), wentOn: 12 } : i === 8 ? { ...r, sessionsEnded: known(1), cameBack: 1, wentOn: 11 } : r));
+    show('server', { answers: { server: server({ restarts: list }) } });
+    const rows = rowsOf(await panel('Sessions ended by each restart')).map((r) => r.split(' | ')[1]);
+    expect(rows.slice(-3)).toEqual(['2 sessions ended', '1 session ended, 1 came back by itself, 11 went on', '0 sessions ended, 12 went on']);
+  });
+
   it('a week whose restarts nobody counted is not called a clean one', async () => {
     show('overview', { answers: { overview: overview({ restarts: restarts().slice(0, 1).map((r) => ({ ...r, sessionsEnded: missing() })), machine: null, tasks: { working: 0, withLiveAgent: 0 } }) } });
     expect((await screen.findByText('1 server restart')).parentElement!.textContent).toBe(`1 server restart ${since(overview().period)}. How many sessions it ended is not recorded.`);
