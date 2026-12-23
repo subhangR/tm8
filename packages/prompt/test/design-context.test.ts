@@ -51,6 +51,12 @@ describe('the design hand-over', () => {
     expect(text).toContain('never created again');
   });
 
+  it('makes nothing of an architecture map: its nodes have specs too', () => {
+    const mapped = { ...design, pages: [...design.pages!, { id: 'graph-2', kind: 'graph', title: 'Architecture', position: 3, depth: 0, designId: 'design-1', graphType: 'architecture' }] };
+    expect(composePrompt(manifestFor('2', mapped)).task).toContain('- Architecture [graph:architecture #3] graph-2');
+    expect(designRunInstruction(design)).toContain('Other pages are context, and so is a graph of another type (an `architecture` map)');
+  });
+
   it('speaks of the launch as a craft (the kind is still `design` on the wire)', () => {
     const text = designRunInstruction(design);
     expect(text).toContain('You were launched on craft design-1.');

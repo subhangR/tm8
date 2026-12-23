@@ -100,14 +100,16 @@ describe('a product craft elsewhere in the CLI', () => {
       pages: [
         { id: BRIEF, kind: 'doc', title: 'Brief', status: 'to_do', position: 1, role: 'brief', version: 3 },
         { id: PROTOTYPE, kind: 'artifact', title: 'Screens', status: 'to_do', position: 2, role: 'prototype', empty: true },
+        { id: CRAFT, kind: 'graph', title: 'Architecture', status: 'to_do', position: 4, role: 'architecture', empty: true, how: 'One map in four views.' },
       ],
       approvals: [{ approval: 1, title: 'Approve the prototype', state: 'changes-asked', why: 'It is asked again when a page it covers changes.', note: 'Bigger\nnumbers…', noteTruncated: true }],
     });
     expect(text).toContain(`#1 doc Brief ${BRIEF} · brief, version 3`);
     expect(text).toContain(`#2 artifact Screens ${PROTOTYPE} · prototype, empty`);
-    expect(text).toContain('Architecture is a Mermaid graph (write its source). Plan is the blueprint that Run builds.');
+    expect(text).toContain(`#4 graph Architecture ${CRAFT} · architecture, empty\n     how to write it: One map in four views.`);
+    expect(text).toContain('Plan is the blueprint that Run builds. Architecture is a map: Run creates nothing from it.');
     expect(text).toContain('approvals (only a person answers):\n  1 Approve the prototype: changes-asked. It is asked again when a page it covers changes. note: "Bigger\\nnumbers…" [note truncated]');
     const blank = renderContextBrief({ id: CRAFT, kind: 'craft', title: 'Notes', version: 1, status: 'to_do', asOfSeq: 1, pages: [{ id: BRIEF, kind: 'doc', title: 'Brief', status: 'to_do', position: 1 }] });
-    expect(blank).not.toMatch(/Mermaid|approvals/);
+    expect(blank).not.toMatch(/Architecture|approvals|how to write/);
   });
 });

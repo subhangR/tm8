@@ -239,6 +239,8 @@ describe('chat launch composition', () => {
     expect(craft).toContain('`tm8 workspace tabs open|close|move|activate|focus … --craft <craft-id>`');
     expect(craft).not.toContain('workspace --craft');
     expect(craft).toContain('A graph page is a PLAN');
+    // A product's pages (470): how each is written is told where the craft is read (`CRAFT_PAGE_GUIDES`), not here.
+    expect(craft).toContain('In a PRODUCT craft each page has a role, and the craft’s context says how to write an empty one');
     expect(craft).toContain('Nothing is materialized while crafting, approved or not');
     expect(craft).toContain('same type, same direction');
     expect(craft).toContain('`content.link` {nodeId: createdId}');
@@ -254,7 +256,11 @@ describe('chat launch composition', () => {
     // 4900 -> 5000 (2026-10-10, Crafter): one sentence naming the workspace tab
     // CLI, which a non-Crafter teammate in a craft chat cannot learn from its
     // persona. MEASURED 4951.
-    expect(craft.length).toBeLessThanOrEqual(5000);
+    // 5000 -> 5150 (2026-12-23, product design pages): one sentence saying that
+    // a product's architecture page is a map and not a plan, and where the way
+    // to write it is told. The way itself is in the context of the craft, read
+    // by the chats that need it. MEASURED 5117.
+    expect(craft.length).toBeLessThanOrEqual(5150);
   });
 
   /**

@@ -48,11 +48,12 @@ export function craftContextLines(pages: unknown): string[] {
       ? pageLine(p['position'], '?', '(unreadable)', p['id'])
       : pageLine(p['position'], p['kind'], p['title'], p['id'],
         (p['titleTruncated'] === true ? ' [title truncated]' : '') + (p['deleted'] === true ? ' (deleted)' : '') + roleText(p)));
+    if (typeof p['how'] === 'string') out.push(`     how to write it: ${p['how']}`);
   }
   if (list.length === 0) out.push('  (none — add one with `tm8 collection add <craft-id> <entity-id>`)');
   /* A chat about a craft is told that a graph page is a blueprint. In a product only the plan is one. */
   if (list.some((p) => typeof p['role'] === 'string')) {
-    out.push('  A page with a role is written where it is. Architecture is a Mermaid graph (write its source). Plan is the blueprint that Run builds.');
+    out.push('  A page with a role is written where it is. Plan is the blueprint that Run builds. Architecture is a map: Run creates nothing from it.');
   }
   return out;
 }

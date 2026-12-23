@@ -70,6 +70,7 @@ import {
   type EntityContextV2View,
   type EntityHeaderView,
 } from '@tm8/contract';
+import { CRAFT_PAGE_GUIDES } from '@tm8/prompt';
 
 import type { Querier } from '../../../db/types.js';
 import { resolveAuthoredHeaderView, resolveHeaderViews } from '../../../headers/resolve.js';
@@ -1162,8 +1163,9 @@ async function loadV2(q: Querier, id: string, request: V2Request): Promise<{ loa
       // Page order is not the connections order, so no cursor continues one
       // from the other: the expand is the filtered section itself.
       const pagesPage = pageExpand(id, 'connections', 'contains', null);
-      // 472: a product's roles, which pages are still empty, and where its
-      // approvals stand, so an agent knows what was asked and what to change.
+      // 472: a product's roles, which pages are still empty and how those are
+      // written, and where its approvals stand, so an agent knows what was
+      // asked and what to change.
       const { product } = craftSummaryOf(root.craft_summary);
       const roles = new Map(product?.pages.map((page) => [page.entityId, page]));
       loaded.pages = keep(rows, ROW_LIMIT, 'pages', loaded, () => pagesPage).map((row) => {
@@ -1171,7 +1173,7 @@ async function loadV2(q: Querier, id: string, request: V2Request): Promise<{ loa
         return {
           ...(refOf(row) as Extract<EntityContextRef, { kind: string }>),
           position: row.page_position === null ? null : Number(row.page_position),
-          ...(page ? { role: page.role, ...(page.version === null ? { empty: true as const } : { version: page.version }) } : {}),
+          ...(page ? { role: page.role, ...(page.version === null ? { empty: true as const, how: CRAFT_PAGE_GUIDES[page.role] } : { version: page.version }) } : {}),
         };
       });
       if (product) {
