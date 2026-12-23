@@ -146,6 +146,8 @@ describe('483: a try begins', () => {
       expect(await claim(id('b')), outcome).toEqual({ claimed: false, reason: 'tries' });
     }
     expect((await read(run)).tries.filter((t) => t.runTaskId === id('a')).map((t) => t.n)).toEqual([1, 2, 3, 4, 5]);
+    await settle(await claimed(id('c')), 'lost');
+    expect((await claim(id('c'))).claimed, 'lost, and one try is left').toBe(true);
   });
 
   it('once more after a person said "try again", also when somebody lowers the limit after it', async () => {
@@ -211,6 +213,11 @@ describe('483: a try begins', () => {
 
     await judged(on, 'web-test', null);
     await judged(on, 'web-test', commit('a'));
+    // One that was lost finished nothing, so nobody has judged that commit when a person finishes the task.
+    await judged(on, 'web-review', commit('a'));
+    await judged(on, 'web-review', commit('b'), 'lost');
+    await world.work(on.task('web-review'), 'done');
+    await judged(on, 'web-review', commit('b'));
   });
 
   it('not more often than the run allows, whatever it took to finish it, unless a person said "try again"', async () => {
@@ -239,15 +246,24 @@ describe('483: a try begins', () => {
       });
     }
     const { space } = world;
-    const word = () => space.as(space.owner, (q) => q('select public.w2_post_message_batch(array[$1]::uuid[],$2,null,$3,$3,null,null,$4)', [on.task('api-test'), 'A word', [], cmid('word')]));
-    const others: Record<string, () => Promise<unknown>> = { 'opens it': () => world.work(on.task('api-test'), 'open'), 'writes on it': word, 'starts an agent on it': () => world.spawn(on.task('api-test')) };
+    const test = on.task('api-test');
+    const other = await world.loose('Something else');
+    /** What somebody does at that moment, and whether it is still to be judged when they were first. */
+    const others: Record<string, [does: () => Promise<unknown>, judged?: boolean]> = {
+      'opens it': [() => world.work(test, 'open'), false], 'deletes it': [() => space.remove(test), false], 'starts an agent on it': [() => world.spawn(test)],
+      'writes on it': [() => space.as(space.owner, (q) => q('select public.w2_post_message_batch(array[$1]::uuid[],$2,null,$3,$3,null,null,$4)', [test, 'A word', [], cmid('word')])), true],
+      'links it': [() => query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'relates_to',$4) on conflict do nothing`, [space.spaceId, test, other, space.ownerId]), true],
+    };
     let letter = 'b'.charCodeAt(0);
-    for (const [name, other] of Object.entries(others)) {
+    for (const [name, [does, judged]] of Object.entries(others)) {
       for (const first of ['the run', 'they']) {
         const next = commit(String.fromCharCode(letter += 1));
-        const both = [() => judge(on.id('api-test'), next), other];
+        let got: Claim | undefined;
+        const both = [async () => { got = await judge(on.id('api-test'), next); }, does];
         expect(await space.together(...(first === 'the run' ? both : both.reverse())), `${name}, ${first} first`).toEqual(['done', 'done']);
+        if (first === 'they' && judged !== undefined) expect(got, name).toMatchObject(judged ? { claimed: true } : { claimed: false, reason: 'taken' });
         // As it was before the next one.
+        if (name === 'deletes it') await space.restore(test);
         await query(`update public.run_tries set outcome = 'not_started', ended_at = now() where run_id = $1 and outcome is null`, [on.run]);
         for (const { id } of await query(`select ws.entity_id id from public.edges w join public.work_sessions ws on ws.entity_id = w.src_id where w.dst_id = $1 and ws.status not in ('exited','failed')`, [on.task('api-test')])) await world.session(id as string, 'exited');
         await query('update public.tasks set work_status = $2 where entity_id = $1 and work_status <> $2', [on.task('api-test'), 'open']);
@@ -312,8 +328,12 @@ describe('483: the session of a try', () => {
     const { run, id, task } = await going('Two could be it', [world.task('api')]);
     const its = await claimed(id('api'));
     const [mine] = [await world.spawn(task('api')), await world.spawn(task('api'))];
+    // Another run finds its own.
+    const beside = await going('Beside it', [world.task('api')]);
+    const theirs = await claimed(beside.id('api'));
+    await world.spawn(beside.task('api'));
     expect(await job('recover_run_tries', run)).toBe(1);
-    expect(await session(its)).toBe(mine);
+    expect([await session(its), await session(theirs)]).toEqual([mine, null]);
   });
 });
 
@@ -405,8 +425,10 @@ describe('483: a try ends', () => {
       await query(`update public.session_comebacks set state = 'not_back', reason = 'An hour went by.' where session_id = $1`, [on.mine]);
       await query(`insert into public.session_comebacks(session_id,ended_at,start_id,was_working,state,settled_at) select session_id, ended_at - interval '1 hour', start_id, true, 'back', now() from public.session_comebacks where session_id = $1`, [on.mine]);
       expect(await on.bring()).toBe(false);
-      await settle(on.tryId, 'lost');
-      expect(await on.bring()).toBe(false);
+      const over = await ended('over');
+      await settle(over.tryId, 'lost');
+      expect(await over.bring()).toBe(false);
+      expect(await query('select 1 from public.session_comebacks where session_id = $1', [over.mine])).toEqual([]);
       const alive = await going('Alive', [world.task('api')]);
       const tryId = await claimed(alive.id('api'));
       expect(await job('list_run_comeback', tryId, on.node, 'x'), 'no session yet').toBe(false);
@@ -553,15 +575,30 @@ describe('483: what a person is asked', () => {
   });
 
   it('writes nothing and locks nothing when nothing changed, and clears nothing of another run', async () => {
-    const [one, two] = [await going('Quiet', [world.task('api')]), await going('Beside it', [world.task('api')])];
-    const of = (on: Going) => ask({ runTaskId: on.id('api') });
-    await sync(one.run, of(one));
-    await sync(two.run, of(two));
+    const [one, two] = [await going('Quiet', [world.task('api'), world.task('web')]), await going('Beside it', [world.task('api')])];
+    // An agent that is noted, one that is over, a request that is over, and one to merge that the other run made.
+    await job('record_run_try', await claimed(one.id('api')), await world.spawn(one.task('api')));
+    await settle(await claimed(one.id('web')), 'lost');
+    const pull = await world.pull(two.task('api'), HEAD);
+    const mine = ask({ runTaskId: one.id('api') });
+    const theirs = [ask({ runTaskId: two.id('api') }), ask({ about: 'merge', runTaskId: two.id('api'), pullId: pull.id, commit: HEAD, action: 'approve' })];
+    expect([await sync(one.run, mine, ask({ about: 'quiet', runTaskId: one.id('web') })), await sync(one.run, mine), await sync(two.run, ...theirs)]).toEqual([2, 1, 2]);
     // Who wrote a row, and who locked it last.
-    const rows = () => query('select xmin::text w, xmax::text l, story_id id from public.runs union all select xmin::text, xmax::text, id from public.attention_requests order by 3');
+    const rows = () => query(`select xmin::text w, xmax::text l, story_id id from public.runs union all select xmin::text, xmax::text, id from public.attention_requests
+      union all select xmin::text, xmax::text, space_id from public.space_event_seq order by 3`);
     const [seq, before] = [await lastSeq(), await rows()];
-    expect([await sync(one.run, of(one)), await sync(two.run, of(two)), await job('write_run_log', one.run, '[]')]).toEqual([0, 0, 0]);
+    expect([await job('recover_run_tries', one.run), await sync(one.run, mine), await sync(two.run, ...theirs), await job('write_run_log', one.run, '[]')]).toEqual([0, 0, 0, 0]);
     expect([await lastSeq(), await rows()]).toEqual([seq, before]);
+  });
+
+  it('tells open screens about a task that somebody has right now, and does not wait for it', async () => {
+    const { run, id, task } = await going('Somebody has it', [world.task('api')]);
+    const seq = await lastSeq();
+    await world.db.transaction(async (client) => {
+      await client.query('select 1 from public.entities where id = $1 for no key update', [task('api')]);
+      expect(await sync(run, ask({ runTaskId: id('api') }))).toBe(1);
+    });
+    expect(await query(`select payload ->> 'derived' d from public.workspace_events where space_id = $1 and seq > $2 and payload ->> 'id' = $3`, [world.space.spaceId, seq, task('api')])).toEqual([{ d: 'run' }]);
   });
 
   it('never ends in a deadlock beside a person, an agent or the watcher of GitHub, and what was busy is asked at the next tick', async () => {
@@ -664,10 +701,10 @@ describe('483: the order in the log', () => {
     const keys = Array.from({ length: 24 }, (_, i) => `t${i}`);
     const { run, id } = await going('In order', keys.map((key) => world.task(key)));
     const line = (key: string) => ({ what: 'wait', key, why: 'It waits.', acted: true });
-    await job('write_run_log', run, json(Array.from({ length: 400 }, (_, i) => line(`before-${i}`))));
+    await query(`insert into public.run_log(run_id,what,key,why,acted) select $1,'seen','before-'||n,'So many that the new lines are hashed',true from generate_series(1,5000) n`, [run]);
     await query('analyze public.run_log, public.run_tasks, public.attention_requests');
     await shuffled('write_run_log', run, json(keys.map(line)));
-    expect((await lines(run, 'wait')).slice(400).map((l) => l.key)).toEqual(keys);
+    expect((await lines(run, 'wait')).map((l) => l.key)).toEqual(keys);
     const since = new Date().toISOString();
     await shuffled('sync_run_asks', run, json(keys.map((key) => ({ about: 'blocked', runTaskId: id(key), pullId: null, says: key, level: 'normal', action: 'unblock', since, memberId: null }))));
     expect((await lines(run, 'ask')).map((l) => l.why)).toEqual(keys);
@@ -687,10 +724,10 @@ describe('483: who may', () => {
       { backgroundJob: 'execution.come-back' }, { backgroundJob: 'loops.execute-due', identityId: 'craft-owner', nodeAdmin: true }, { ...JOB, sessionSpaceId: spaceId, identityId: 'craft-owner' }, {},
     ];
     for (const claims of callers) await expect(db.rpc(claims, door, args), json(claims)).rejects.toMatchObject({ code: 'forbidden', details: { reason: 'run_controller_only' } });
-    // To the job itself they open. Beside a person it may name one, as when it writes to an agent in their name.
+    // To the job itself they open, also when it names a person, as when it writes to an agent in their name. What is not there is told.
     for (const claims of [JOB, { ...JOB, identityId: 'craft-owner' }]) {
       const said = await db.rpc(claims, door, args).then(() => 'opened', (error: { code: string }) => error.code);
-      expect(['opened', 'not_found'], door).toContain(said);
+      expect(said).toBe(['open_runs', 'recover_run_tries', 'write_run_log'].includes(door) ? 'opened' : 'not_found');
     }
   });
 });
