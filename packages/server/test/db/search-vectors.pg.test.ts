@@ -318,3 +318,63 @@ describe('search with local vectors', () => {
     expect(quiet.reranker).toBeNull();
   });
 });
+
+describe('reranking', () => {
+  /** An engine whose reranker scores a passage by the first rule that matches it. */
+  function engineWith(rules: [RegExp, number][], fallback: number): { engine: SearchEngine; seen: string[][] } {
+    const seen: string[][] = [];
+    const reranker = {
+      score: async (_query: string, passages: readonly string[]) => {
+        seen.push([...passages]);
+        return passages.map((passage) => rules.find(([pattern]) => pattern.test(passage))?.[1] ?? fallback);
+      },
+    };
+    return { engine: new SearchEngine({ db, capabilities: createSearchCapabilities({ reranker, budgetMs: 5_000 }) }), seen };
+  }
+  const ask = async (target: SearchEngine, q: string, extra: Partial<SearchQuery> = {}): Promise<SearchResult> =>
+    target.search(world.a, { spaceId: world.spaceA, q, mode: 'lexical', limit: 20, ...extra });
+
+  it('lifts the hit the reranker judges relevant and leaves the rest in order', async () => {
+    const plain = await ask(new SearchEngine({ db }), 'onboarding theming');
+    expect(plain.reranked).toBe(false);
+    expect(plain.items.length).toBeGreaterThanOrEqual(12);
+    const seventh = plain.items[6]!.id;
+
+    const { engine: lifted, seen } = engineWith([[new RegExp(`Milestone ${plain.items[6]!.title.match(/\d+/)![0]} `), 0.97]], 0.02);
+    const result = await ask(lifted, 'onboarding theming');
+    expect(result.reranked).toBe(true);
+    expect(seen).toHaveLength(1);
+    expect(result.items[0]!.id).toBe(seventh);
+    expect(idsOf(result).slice(1)).toEqual(idsOf(plain).filter((id) => id !== seventh));
+    const scores = result.items.map((item) => item.score);
+    expect([...scores].sort((x, y) => y - x)).toEqual(scores);
+  });
+
+  it('keeps the order it was given when the reranker cannot tell the hits apart', async () => {
+    const plain = await ask(new SearchEngine({ db }), 'onboarding theming');
+    const { engine: flat } = engineWith([], 0.4);
+    const result = await ask(flat, 'onboarding theming');
+    expect(result.reranked).toBe(true);
+    expect(idsOf(result)).toEqual(idsOf(plain));
+  });
+
+  it('never moves a hit whose title is the query, whatever the reranker thinks of its text', async () => {
+    const { engine: hostile } = engineWith([[/Roadmap item 3\b/, 0]], 0.99);
+    const result = await ask(hostile, 'roadmap item 3');
+    expect(result.reranked).toBe(true);
+    expect(result.items[0]!.id).toBe(ids['filler3']);
+  });
+
+  it('answers without the reranker when it fails or is asked not to', async () => {
+    const failing = { score: async () => { throw new Error('reranker down'); } };
+    const engineFailing = new SearchEngine({ db, capabilities: createSearchCapabilities({ reranker: failing, budgetMs: 5_000 }) });
+    const plain = await ask(new SearchEngine({ db }), 'onboarding theming');
+    const result = await ask(engineFailing, 'onboarding theming');
+    expect(result.reranked).toBe(false);
+    expect(idsOf(result)).toEqual(idsOf(plain));
+
+    const { engine: unused, seen } = engineWith([], 0.5);
+    expect((await ask(unused, 'onboarding theming', { rerank: false })).reranked).toBe(false);
+    expect(seen).toHaveLength(0);
+  });
+});
