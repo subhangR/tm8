@@ -154,6 +154,8 @@ RUN="/run/tm8-deploy-${DIR##*/}"; ran="$(cat "/var/backups/tm8/RAN_BEFORE_${DIR#
 flock -n "$RUN.lock" true; busy=$?   # 1: a deploy holds it
 if [[ "$busy" == 1 ]]; then
   echo "      ! a deploy is going on right now. Look again in a minute."
+  if [[ -e "$RUN.log" ]]; then cat "$RUN.log"   # it has stopped tm8 and finishes by itself: never end it here
+  else echo "      It has not stopped tm8. If it hangs, end it on the box: kill $(cat "$RUN.lock")"; fi
 elif [[ -n "$ran" ]]; then
   echo "      ! the last deploy did not get through. Before it, ${ran:0:12} ran."
   if [[ -e "$RUN.log" ]]; then cat "$RUN.log"   # it got as far as the stop, and this is how it went on
@@ -276,16 +278,19 @@ rdie() { printf '\n\033[31mremote error:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # ONE AT A TIME. When ssh ended, the box may still be finishing that deploy, and the dump of
 # a second one would hold the very locks the first one's migrations wait for.
-RUN="/run/tm8-deploy-${DIR##*/}"; exec 9>"$RUN.lock"
-flock -n 9 || rdie "a deploy is still going on here. To see how it goes, type:
+# The lock is this shell's alone (9>&- on every step that could leave a process behind).
+RUN="/run/tm8-deploy-${DIR##*/}"; exec 9>>"$RUN.lock"
+flock -n 9 || rdie "a deploy is still going on here. To see how it goes, and how to end one that hangs, type:
           ./deploy/utho/deploy.sh ${DIR##*/} --status"
+echo "$$" >"$RUN.lock"
 
 # --- however this ends -------------------------------------------------------
 # A person reads whether tm8 is up and, if it is not, the ONE thing to type: the commit
 # that ran before. A deploy that fails has moved the checkout, so that commit is noted
 # before the move, and the note goes when a deploy got through.
 NOTE="/var/backups/tm8/RAN_BEFORE_${DIR##*/}"; LOG="$RUN.log"
-RAN="$(cat "$NOTE" 2>/dev/null || git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" \
+rm -f "$LOG"   # from here on a log means that this deploy got as far as the stop
+RAN="$(cat "$NOTE" 2>/dev/null || true)"; [[ -n "$RAN" ]] || RAN="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" \
   || rdie "$DIR is not a checkout"
 ASIDE=""; STOPPING=0; THROUGH=0
 at_exit() {
@@ -347,7 +352,7 @@ rok "fetched; $SHA present"
 # migrates whichever database the env file names, so it says so only for 5442.
 MIGRATE_FLAGS=""; [[ "$PG_PORT" == 5442 ]] && MIGRATE_FLAGS="--i-mean-prod"
 migrate() { # <directory that holds db/> <status|up>
-  runuser -u tm8 -- bash -lc "cd '$1' && TM8_DATABASE_URL='$MIGRATE_URL' node db/migrate.mjs $2 $MIGRATE_FLAGS"
+  runuser -u tm8 -- bash -lc "cd '$1' && TM8_DATABASE_URL='$MIGRATE_URL' node db/migrate.mjs $2 $MIGRATE_FLAGS" 9>&-
 }
 ASIDE="$(mktemp -d)"; chmod 755 "$ASIDE"   # tm8 reads it; at_exit removes it
 git -c safe.directory="$DIR" -C "$DIR" archive "$SHA" db | tar -x -C "$ASIDE" || rdie "cannot read db/ out of $SHA"
@@ -380,7 +385,7 @@ if [[ "$DO_BACKUP" == 1 && "$HAS_MIGRATIONS" == 1 ]]; then
   # The restrictive umask is SCOPED TO THIS SUBSHELL. Leaving the deploy shell at
   # umask 077 once produced root-owned 0600 source and dist files that the tm8
   # services could not read — a working build that would not boot.
-  ( umask 077; pg_dump --format=custom --dbname="$MIGRATE_URL" --file="$dump" ) \
+  ( umask 077; pg_dump --format=custom --dbname="$MIGRATE_URL" --file="$dump" 9>&- ) \
     || { rm -f "$dump"; rdie "pg_dump failed — refusing to migrate without a backup"; }
   echo "$dump" > /var/backups/tm8/LAST_BACKUP
   rok "backup $dump ($(stat -c %s "$dump") bytes, mode $(stat -c %a "$dump"))"
@@ -414,7 +419,7 @@ chown -R tm8:tm8 "$DIR"
 # --- build, as tm8 -----------------------------------------------------------
 # umask 022 explicitly: the services must be able to read what we produce.
 say "building as tm8 (bun install --frozen-lockfile, tsc -b)"
-runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && bun install --frozen-lockfile >/dev/null && bun run build" \
+runuser -u tm8 -- bash -lc "cd '$DIR' && umask 022 && bun install --frozen-lockfile >/dev/null && bun run build" 9>&- \
   || rdie "build failed"
 rok "server + CLI built"
 
@@ -435,7 +440,7 @@ if [[ "$BUILD_UI" == 1 ]]; then
   fi
 
   say "building the UI bundle (separate vite build — prod serves dist)"
-  runuser -u tm8 -- bash -lc "cd '$DIR/packages/tm8-ui' && umask 022 && bun run build >/dev/null" \
+  runuser -u tm8 -- bash -lc "cd '$DIR/packages/tm8-ui' && umask 022 && bun run build >/dev/null" 9>&- \
     || rdie "vite build failed"
   [[ -f "$DIR/packages/tm8-ui/dist/index.html" ]] || rdie "vite build reported success but dist/index.html is missing"
   rok "UI bundle built"
@@ -484,6 +489,7 @@ fi
 # half done. It all goes to a file, which at_exit prints, and --status too if the deploy
 # did not get through. On /run, because a full disk must not stop it here either.
 say "now stopping, migrating, starting and checking $UNITS; this is printed when it is done"
+trap '' HUP INT TERM   # a `kill` typed too late does not leave tm8 down either
 exec 3>&1 >"$LOG" 2>&1; STOPPING=1
 say "$(date -u +%FT%TZ) $DB_NAME → ${SHA:0:12}"
 if [[ "$HAS_MIGRATIONS" == 1 ]]; then

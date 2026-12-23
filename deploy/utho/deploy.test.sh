@@ -67,6 +67,7 @@ EOF
 stub runuser <<'EOF'
 # Without the -l: a login shell reads /etc/profile, which puts the real PATH back.
 [[ "$1 $2 $3 $4 $5" == "-u tm8 -- bash -lc" ]] || { echo "runuser stub: unexpected: $*" >&2; exit 97; }
+if [[ -e $BOX/steps-leave && $6 == *"bun run build"* ]]; then tail -f /dev/null >/dev/null 2>&1 & echo $! >>"$BOX/left.pids"; fi
 exec bash -c "$6"
 EOF
 stub node <<'EOF'
@@ -289,6 +290,12 @@ exec 8>&-; : >"$BOX/fetch-leaves-gc"; deploy prod next
 ran "... and once it is over, the same command works" deployed "$MIGRATED"
 deploy prod --status; kill "$(<"$BOX/gc.pid")"; rm "$BOX/fetch-leaves-gc"
 is "... a gc that git leaves behind does not keep the lock" "" "$(grep -F 'going on right now' <<<"$OUT")"
+: >"$BOX/steps-leave"; deploy prod next; deploy prod --status; kill $(<"$BOX/left.pids"); rm "$BOX/steps-leave"
+is "... nor does what a build leaves behind" "" "$(grep -F 'going on right now' <<<"$OUT")"
+exec 8>>"$BOX/run/tm8-deploy-prod.lock"; flock 8; echo 4711 >"$BOX/run/tm8-deploy-prod.lock"; deploy prod --status
+says "a deploy that hangs before the stop: --status says how to end it" "It has not stopped tm8" "kill 4711"
+echo "stopping" >"$BOX/run/tm8-deploy-prod.log"; deploy prod --status; exec 8>&-; rm "$BOX/run/tm8-deploy-prod.log"
+is "... and after the stop it does not" "" "$(grep -F 'kill 4711' <<<"$OUT")"
 rm "$BOX/active"; fails build; deploy prod old; deploy prod --status
 is "tm8 is down and the last deploy did not reach the stop: --status still has the one thing to type" \
   "prod $(git -C "$ORIGIN" rev-parse next | cut -c1-12)" "$(typed)"
