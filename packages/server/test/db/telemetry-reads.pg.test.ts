@@ -121,15 +121,10 @@ const pullRequest = (name: SpaceName, repo: string, facts: { ci?: string | null;
     const created = facts.created ?? day(5);
     const id = await world.entity(c, name, 'pull_request', randomUUID(), { createdAt: created });
     await c.query(
-      `insert into public.pull_requests(entity_id, space_id, url, repo, number, title, state, ci_status, created_at, updated_at)
-       values ($1, $2, 'https://example.test', $3, (random() * 1e9)::integer + 1, 'A change', $4, $5, $6, $7)`,
-      [id, world.spaces[name], repo, facts.merged ? 'merged' : facts.state ?? 'open', facts.ci ?? null, created, facts.merged ?? facts.updated ?? created]);
+      `insert into public.pull_requests(entity_id, space_id, url, repo, number, title, state, ci_status, created_at, updated_at, state_changed_at)
+       values ($1, $2, 'https://example.test', $3, (random() * 1e9)::integer + 1, 'A change', $4, $5, $6, $7, $8)`,
+      [id, world.spaces[name], repo, facts.merged ? 'merged' : facts.state ?? 'open', facts.ci ?? null, created, facts.merged ?? facts.updated ?? created, facts.merged ?? null]);
     if (facts.by) await world.edge(c, name, 'authored_from', id, facts.by);
-    if (facts.merged) {
-      await c.query(
-        `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
-         values ($1, (random() * 1e9)::bigint, 'git.pr_state_changed', '{"state":"merged"}', $2, array[$3::uuid])`, [world.spaces[name], facts.merged, id]);
-    }
     return id;
   });
 const connectorCall = (c: PoolClient, name: SpaceName, at: Date, outcome: string, reason: string | null = null) => c.query(
@@ -647,13 +642,13 @@ describe('delivery', () => {
     expect(quiet.leadTime).toMatchObject({ pullRequests: 0, buildHours: { value: null, missing: 'not_recorded' } });
   });
 
-  it('reads the events of the period once, and not the event log of the Space for each pull request', async () => {
+  it('knows when a pull request was merged without the event log, however much happened in the period', async () => {
     for (let i = 0; i < 30; i += 1) await pullRequest('A', 'acme/log', { created: day(20), merged: day(20, 20) });
-    // One busy Space among many quiet ones: Postgres takes it for a quiet one too, and would walk it if the query lets it.
+    // One busy Space among many quiet ones.
     await world.raw((c) => c.query(
       `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
        select case when n <= 25000 then $1::uuid else gen_random_uuid() end, 2e9::bigint + n, 'message.created', '{}', $2::timestamptz,
-              array[gen_random_uuid(), gen_random_uuid()] from generate_series(1, 25040) n`, [world.spaces.A, day(2)]));
+              array[gen_random_uuid(), gen_random_uuid()] from generate_series(1, 25040) n`, [world.spaces.A, day(20, 15)]));
     await world.scratch.query('analyze public.workspace_events, public.pull_requests, public.entities');
     const rowsRead = await world.as('mia', undefined, async (q) => {
       const soFar = async () => Number((await q.query<{ n: string }>(
@@ -664,8 +659,7 @@ describe('delivery', () => {
       expect(leadTime.pullRequests).toBe(30);
       return await soFar() - before;
     });
-    // The 25,000 of the second of the month are not in the period.
-    expect(rowsRead).toBeLessThan(1_000);
+    expect(rowsRead).toBe(0);
   });
 
   it('keeps the name of a repository in a Space the reader is not in to itself', async () => {
@@ -899,23 +893,20 @@ describe('no stored document breaks a read', () => {
       };
       for (const [shape, usage] of Object.entries(shapes)) sessions[`${name} ${shape}`] = await world.session('B', { ...at, usage });
       sessions[`${name} codex`] = await world.session('B', { ...at, tool: 'codex', usageSource: 'codex_rollout', usage: { transcript: { totals: four, models: [odd] }, harness: null } });
-      // What its loop asked for, what it started with, what it answered, what it did, and what happened to its pull request.
+      // What its loop asked for, what it started with, what it answered, and what it did.
       const by = await loop('B', `Odd ${name}`);
       await startedBy('B', sessions[`${name} numbers`]!, by);
       await startedBy('B', sessions[`${name} holders`]!, by);
       const chat = await world.chat('B', `Odd ${name}`);
       await world.answer(chat, day0(10), { usage: { input_tokens: odd, cache_read_input_tokens: odd, cache_creation_input_tokens: odd, output_tokens: odd } as never, cost: Number.NaN });
       await world.answer(chat, day0(11), { failure: { code: odd, message: odd } as never });
-      const pr = await pullRequest('B', 'acme/odd', { created: day0(8), state: 'merged', by: sessions[`${name} whole`]! });
+      await pullRequest('B', 'acme/odd', { created: day0(8), state: 'merged', by: sessions[`${name} whole`]! });
       await task('B', 'done', []).then((id) => world.raw((c) => c.query('update public.tasks set acceptance_criteria = $2 where entity_id = $1', [id, JSON.stringify([odd, { done: odd }])])));
       await world.raw(async (c) => {
         await c.query('insert into public.entity_versions(entity_id, version, snapshot, changed_at) values ($1, 0, $2, $3)', [by,
           JSON.stringify({ content: { action: 'spawn', config: { model: odd, reasoningEffort: odd, projectId: odd, workdir: odd } } }), day(-20)]);
         await c.query('insert into public.session_manifests(work_session_id, manifest) values ($1, $2)', [sessions[`${name} numbers`], JSON.stringify({ launch: { model: odd, reasoningEffort: odd } })]);
         await c.query('insert into public.session_manifests(work_session_id, manifest) values ($1, $2)', [sessions[`${name} holders`], JSON.stringify({ launch: odd })]);
-        await c.query(`insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
-          values ($1, (random() * 1e9)::bigint, 'git.pr_state_changed', $2, $3, array[$4::uuid]), ($1, (random() * 1e9)::bigint, 'git.pr_state_changed', $5, $3, array[$4::uuid])`,
-        [world.spaces.B, JSON.stringify({ state: odd }), day0(12), pr, JSON.stringify(odd)]);
       });
     }
     await addUp();
