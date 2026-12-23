@@ -140,7 +140,7 @@ describe('spaceLinks.invoke classification — every start, grant and session-bo
   });
 
   it('the other session starts stay refused at home (process_start), switch on', () => {
-    for (const op of ['chat.start', 'chat.setModel', 'execution.prompt', 'execution.terminal.start', 'forms.responses.submit', 'crafts.runs.start']) {
+    for (const op of ['chat.start', 'chat.setModel', 'execution.prompt', 'execution.terminal.start', 'forms.responses.submit', 'crafts.runs.start', 'runs.setState', 'runs.setLimits', 'runs.tasks.again']) {
       expect(spaceLinkRefusal(op, 'command', {}, true)).toBe('process_start');
     }
   });

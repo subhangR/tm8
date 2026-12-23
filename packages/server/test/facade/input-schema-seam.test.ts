@@ -305,7 +305,10 @@ const CONTRACT_IDENTITY_ONLY_OPERATIONS: readonly string[] = [
   'labels.update',
   'labels.archive',
   'crafts.approvals.record', // product crafts (472)
-  'crafts.runs.start', // the runs of a product (482)
+  'crafts.runs.start', // the runs of a product (482, 484)
+  'runs.setState',
+  'runs.setLimits',
+  'runs.tasks.again',
   'bridges.work.start', // B1b-6: the contract schema is unannotated, like B0a's bridges rows
   'bridges.memories.proposals.resolve', // Bridges R (416)
   'bridges.links.begin',
@@ -491,6 +494,9 @@ describe('INPUT_SCHEMAS field parity with the contract types', () => {
       'labels.archive': contract.LabelArchiveInputSchema,
       'crafts.approvals.record': contract.RecordCraftApprovalInputSchema,
       'crafts.runs.start': contract.StartRunInputSchema,
+      'runs.setState': contract.SetRunStateInputSchema,
+      'runs.setLimits': contract.SetRunLimitsInputSchema,
+      'runs.tasks.again': contract.RunAgainInputSchema,
       'node.comeBack.set': contract.ComeBackSetInputSchema,
       'bridges.work.start': contract.BridgeWorkStartInputSchema,
       'bridges.asks.open': contract.BridgeAskOpenInputSchema,
