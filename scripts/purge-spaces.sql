@@ -51,8 +51,10 @@ delete from public.attention_requests where space_id        in (:'space_a', :'sp
 -- cascade from entities(artifact_entity_id) is allowed. Dropping the artifact
 -- entities in their own statement clears the revisions before the sweep below,
 -- whose published_by (NO ACTION) would otherwise still be referenced.
+-- Crafts go with them for the same reason: a product names its owner and the
+-- people who answered its approvals (NO ACTION), and the answers are append-only.
 delete from public.entities
- where space_id in (:'space_a', :'space_b') and kind = 'artifact';
+ where space_id in (:'space_a', :'space_b') and kind in ('artifact', 'craft');
 delete from public.session_handoffs   where source_space_id in (:'space_a', :'space_b');
 delete from public.work_session_interaction_pins p using public.entities e
  where e.id = p.work_session_id and e.space_id in (:'space_a', :'space_b');

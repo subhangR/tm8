@@ -96,6 +96,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     'packages/server/src/membership/handlers.ts',
     // Merging a pull request (474): the one human-only door that also asks its person.
     'packages/server/src/facade/handlers/w2/entities-commands-tracking.ts',
+    // 472: only a person approves a product craft's pages.
+    'packages/server/src/crafts/handlers.ts',
   ];
 
   it('matches op by op, not by prefix', () => {

@@ -78,6 +78,8 @@ export const SQLSTATE_TO_ERROR_CODE: Readonly<Record<string, CommandErrorCode>> 
   // Bridges (395): target_has_bridge (D25), already_connected (D20), bridge_ended;
   // details.reason says which.
   TBC01: 'conflict',
+  // Product crafts (470): a page role another page has; details.reason says which.
+  TCC01: 'conflict',
 };
 
 /** Translate a driver error carrying a SQLSTATE into the taxonomy. */

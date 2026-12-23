@@ -10,6 +10,7 @@ import {
   graphNodeKey,
   DrawingContentInputSchema,
   StoryContentInputSchema,
+  CRAFT_PAGE_ROLES,
   CraftContentInputSchema,
   McpServerDefinitionSchema,
   decodeCursor,
@@ -1623,9 +1624,17 @@ export class W2EntitiesCommandsTrackingService {
           // empty; its PAGES are `contains` edges put in through
           // `collections.addItem`, never content and never hierarchy.
           const craft = craftContent(content);
-          raw = await q.rpc('create_craft_entity', [input.spaceId, input.title, envelope.actorId ?? null,
-            craft.description ?? '',
-            input.parentId ?? null, input.position ?? null, envelope.clientMutationId ?? null]);
+          raw = craft.craftType === 'product'
+            // 470: a product starts with its pages in their roles, all empty. An
+            // artifact is never empty, so the prototype comes when it is made.
+            ? await q.rpc('create_product_craft', [input.spaceId, input.title, envelope.actorId ?? null,
+              craft.description ?? '',
+              JSON.stringify(CRAFT_PAGE_ROLES.filter((r) => r.kind !== 'artifact')
+                .map(({ role, kind, name, graphType }) => ({ role, kind, title: name, graphType }))),
+              input.parentId ?? null, input.position ?? null, envelope.clientMutationId ?? null])
+            : await q.rpc('create_craft_entity', [input.spaceId, input.title, envelope.actorId ?? null,
+              craft.description ?? '',
+              input.parentId ?? null, input.position ?? null, envelope.clientMutationId ?? null]);
           break;
         }
         default:
@@ -1888,6 +1897,9 @@ export class W2EntitiesCommandsTrackingService {
             // `null` MERGES: a rename sends only the title. Pages move through
             // `collections.addItem` (re-adding re-positions), not here.
             const craft = craftContent(content);
+            if (craft.craftType !== undefined) {
+              throw new CollabError('invalid_input', 'a craft keeps the type it was made with');
+            }
             raw = await q.rpc('update_craft_entity', [id, input.expectedVersion, envelope.actorId ?? null,
               input.title ?? null, craft.description ?? null,
               envelope.clientMutationId ?? null]);

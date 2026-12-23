@@ -4,7 +4,8 @@
  *
  *   - `tm8 entity context <craft>`: the server's v2 `pages` field (id, kind,
  *     title, status, position), capped at 50 with an `omitted[]` entry past it.
- *     The description is the `assignment` body and prints there.
+ *     The description is the `assignment` body and prints there. A product
+ *     craft (470) adds each page's role and where its three approvals stand.
  *   - `tm8 entity get <craft>`: the detail's `content.pages` (each the page
  *     entity's summary plus `pagePosition`). Human text is the summary line
  *     plus the page list; the bounded json projection keeps one small row per
@@ -26,6 +27,18 @@ function pageLine(position: unknown, kind: unknown, title: unknown, id: unknown,
   return `  ${positionText(position)} ${str(kind)} ${str(title)} ${str(id)}${tail}`;
 }
 
+/** What a product craft's page is for, and at which version: ` · brief, version 3`. */
+function roleText(page: Row): string {
+  if (typeof page['role'] !== 'string') return '';
+  return ` · ${page['role']}${page['empty'] === true ? ', empty' : page['version'] === undefined ? '' : `, version ${str(page['version'])}`}`;
+}
+
+/** A product craft's approvals (v2 `approvals`). The note is a person's own words, quoted so it stays one line. */
+export function craftApprovalLines(approvals: unknown): string[] {
+  return ['approvals (only a person answers):', ...rows(approvals).map((a) =>
+    `  ${str(a['approval'])} ${str(a['title'])}: ${str(a['state'])}. ${str(a['why'])}${a['note'] === undefined ? '' : ` note: ${JSON.stringify(a['note'])}${a['noteTruncated'] === true ? ' [note truncated]' : ''}`}`)];
+}
+
 /** `tm8 entity context <craft>`: the v2 `pages` field. */
 export function craftContextLines(pages: unknown): string[] {
   const list = rows(pages);
@@ -34,9 +47,13 @@ export function craftContextLines(pages: unknown): string[] {
     out.push(p['unreadable'] === true
       ? pageLine(p['position'], '?', '(unreadable)', p['id'])
       : pageLine(p['position'], p['kind'], p['title'], p['id'],
-        (p['titleTruncated'] === true ? ' [title truncated]' : '') + (p['deleted'] === true ? ' (deleted)' : '')));
+        (p['titleTruncated'] === true ? ' [title truncated]' : '') + (p['deleted'] === true ? ' (deleted)' : '') + roleText(p)));
   }
   if (list.length === 0) out.push('  (none — add one with `tm8 collection add <craft-id> <entity-id>`)');
+  /* A chat about a craft is told that a graph page is a blueprint. In a product only the plan is one. */
+  if (list.some((p) => typeof p['role'] === 'string')) {
+    out.push('  A page with a role is written where it is. Architecture is a Mermaid graph (write its source). Plan is the blueprint that Run builds.');
+  }
   return out;
 }
 
@@ -47,6 +64,7 @@ export function craftPageRows(pages: unknown): Row[] {
     kind: p['kind'],
     title: p['title'],
     id: p['id'],
+    ...(p['pageRole'] === undefined ? {} : { role: p['pageRole'] }),
   }));
 }
 

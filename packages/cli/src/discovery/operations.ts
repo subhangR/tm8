@@ -1784,7 +1784,7 @@ const ROWS: Record<OperationName, Row> = {
       'task sugar: --criterion <text> (repeatable) writes acceptanceCriteria with ids ac1, ac2… in flag order; --estimate <n> writes pointsEstimate, a whole number 1-100. Both are optional: add criteria when they help, and tick each one as it is met with `tm8 task tick`. Using a flag and the same field in --content is refused',
       "doc content shape: {kind: 'doc', body, format: 'markdown'}",
       "story content shape: {description} (title rides the envelope; status is the ordinary workflow status, born to_do and set by hand with `tm8 entity update <story-id> --status <status>` — never derived from contents). --parent <story-id> makes a child story whose progress rolls up into the parent. Put things in with `tm8 collection add <story-id> <entity-id>` — those are the story's roots; everything connected to a root follows at read time. Read it with `tm8 entity context <story-id>` (agents) or `tm8 entity get <story-id>` (the page)",
-      "craft content shape: {description} (title rides the envelope). A craft is an ordered set of PAGES — any entity (graph, doc, artifact, drawing, another craft): create the page, then `tm8 collection add <craft-id> <entity-id> [--position <n>]`; re-adding with a new --position moves it, `tm8 collection remove` takes it out without deleting it. A craft never contains itself or a craft above it. Read the pages with `tm8 entity context <craft-id>`. DEPRECATED alias: the old kind name `design` is still accepted as input (never output) until 2027-01-08",
+      "craft content shape: {description} (title rides the envelope). A craft is an ordered set of PAGES — any entity (graph, doc, artifact, drawing, another craft): create the page, then `tm8 collection add <craft-id> <entity-id> [--position <n>]`; re-adding with a new --position moves it, `tm8 collection remove` takes it out without deleting it. A craft never contains itself or a craft above it. Read the pages with `tm8 entity context <craft-id>`. {craftType: \"product\"} makes a PRODUCT craft: it starts with empty pages in their roles (brief, solution, architecture, infrastructure, plan, tests, runbook; add the prototype with `tm8 collection add <craft-id> <artifact-id> --role prototype`), and a person approves them by version (`tm8 help craft approve`). The type never changes. DEPRECATED alias: the old kind name `design` is still accepted as input (never output) until 2027-01-08",
       '--when-to-use (when a later session should open it, in one sentence: "Open when changing how balances are rounded", not "Rounding policy doc"; shown whole to every later agent) / --summary (what it holds) / --keyword write the selection header in the same call; all optional, guideline limits in `tm8 help entity header set`; change it later with `tm8 entity header set`',
       '--label <name|label-id> (repeatable) puts labels on the new entity in the same call; names match an unarchived label of the Space case-insensitively (`tm8 label list`). A bug is a task labelled bug: `tm8 task create "<title>" --label bug`',
       'a header applies to team_member, doc, artifact, drawing, file, task, collection, story, tool and loop (a tool is created with `tm8 tool create` and a loop with `tm8 loop create`, whose --when-to-use/--summary/--keyword write it); on any other kind the entity is still created and the header is skipped with a warning (skills use their description, memories their subject_scope)',
@@ -2374,7 +2374,7 @@ const ROWS: Record<OperationName, Row> = {
   },
   'collections.addItem': {
     cmd: ['collection', 'add'],
-    syn: 'tm8 collection add <collection-id> <entity-id>... [--from-file <path|->] [--position <number>] [--mutation-id <id>]',
+    syn: 'tm8 collection add <collection-id> <entity-id>... [--from-file <path|->] [--position <number>] [--role <role|none>] [--mutation-id <id>]',
     sum: 'Put an entity into a collection, a story or a craft — membership is a `contains` edge, appended after the current maximum position when --position is omitted',
     authz: 'entity',
     input: 'bound',
@@ -2387,11 +2387,28 @@ const ROWS: Record<OperationName, Row> = {
       'the container may also be a story: adding puts the entity in BY HAND as one of the story\'s roots (ordered by --position); everything connected to it then follows at read time — see `tm8 entity context <story-id>`',
       'only roots belong in a story: add the top of a family, never a child (it follows through its parent) and never something whose ancestor is already a root of the story',
       'the container may also be a craft: adding makes the entity a PAGE, in --position order; re-adding an existing page with a new --position moves it; a craft cannot contain itself or a craft it is inside — see `tm8 entity context <craft-id>`',
+      '--role (a product craft only, one entity): what the page is for — brief, prototype, solution, architecture, infrastructure, plan, tests or runbook; none takes it away. One page has each role (role_taken, exit 6). A new page goes to the place of its role, a page already in the craft stays where it is',
     ],
     examples: [
       'tm8 collection add <collection-id> <entity-id>',
       'tm8 collection add <story-id> <task-id>',
     ],
+  },
+  'crafts.approvals.record': {
+    cmd: ['craft', 'approve'],
+    syn: 'tm8 craft approve <craft-id> 1|2|3 --pages <page-id>@<version>,... [--note <text>] [--mutation-id <id>]',
+    sum: 'Approve a product craft\'s prototype (1), full design (2) or the start of the build (3), at the page versions you looked at',
+    authz: 'entity',
+    input: 'bound',
+    tags: ['approve', 'approval', 'sign-off', 'craft', 'product', 'prototype', 'design', 'build'],
+    notes: [
+      'only a person approves: an agent session and a tool run are refused (exit 4). An agent reads what was answered with `tm8 entity context <craft-id>`',
+      '1 covers brief and prototype; 2 covers solution, architecture and infrastructure; 3 covers plan and tests. Each needs the one before it, and something written on every page it covers',
+      '--pages names every page it covers by its id, at the version you read; without it nothing is sent and both are printed. A page that changed since is refused (page_changed, exit 6): read it again',
+      'when the title or the content of an approved page changes, the approval goes back: it reads changed and is asked again. A label, another place in the tree or the ids a Run writes do not change it',
+      'answers are only added, never edited; ask for changes instead with `tm8 craft ask-changes`',
+    ],
+    examples: ['tm8 craft approve <craft-id> 1 --pages <brief-id>@<n>,<prototype-id>@<n>'],
   },
   'collections.removeItem': {
     cmd: ['collection', 'remove'],
@@ -4453,6 +4470,7 @@ const NOUN_BY_FAMILY: Record<string, string> = {
   tools: 'tool',
   loops: 'loop',
   labels: 'label',
+  crafts: 'craft',
   mcp: 'mcp',
   workspace: 'workspace',
   identity: 'identity',
@@ -4682,7 +4700,7 @@ export const CATALOG_DIGEST =
   /* +4 bridges.handover.* (Q7/Q8, 424) over #1443 94bcc78f7: RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.conversations.create (a new WhatsApp group, bridged in one call): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
-  'sha256:7a47faabeda934c6f73af7a187bc0576170d1e87dd3856fca2c7ba6ed262e36e';
+  'sha256:ce16fe58a7d605e721f160684cbf927ed5ef198d23abb04a83cf6d8493209f7f';
 
 export const GRAMMAR_VERSION = '2';
 
@@ -5503,6 +5521,20 @@ COMMAND_ORDER.splice(
 // `messages.post` alone — the same single row `message send` projects.
 // `chat turns` names all three reads it can make, because availability is the
 // weakest stage and `--message` is one of its two branches.
+// The other answer to the same approval: one row, two verbs.
+COMMAND_ALIASES.set('craft ask-changes', {
+  path: ['craft', 'ask-changes'],
+  syntax: 'tm8 craft ask-changes <craft-id> 1|2|3 --pages <page-id>@<version>,... --note <text> [--mutation-id <id>]',
+  summary: 'Send a product craft\'s prototype, design or build plan back with a note of what should change',
+  notes: [
+    'only a person asks for changes (exit 4 for an agent session or a tool run); the note is required, and agents read it with `tm8 entity context <craft-id>`',
+    'the approval is asked again when a page it covers changes. It also takes back an approval already given',
+    'approvals, pages and versions are as in `tm8 help craft approve`',
+  ],
+  examples: ['tm8 craft ask-changes <craft-id> 1 --pages <brief-id>@<n>,<prototype-id>@<n> --note "<what should change>"'],
+});
+COMMAND_OPS.set('craft ask-changes', ['crafts.approvals.record']);
+COMMAND_ORDER.splice(COMMAND_ORDER.indexOf('craft approve') + 1, 0, 'craft ask-changes');
 COMMAND_OPS.set('bridge get', ['bridges.get']);
 COMMAND_ORDER.splice(COMMAND_ORDER.indexOf('bridge show') + 1, 0, 'bridge get');
 COMMAND_OPS.set('bridge import-config', ['bridges.list', 'bridges.create', 'bridges.participants.update']);
@@ -5851,6 +5883,7 @@ const NOUN_SUMMARY: Record<string, string> = {
   story: 'Stories: create, curate roots, read bounded context, and set status',
   routine: 'The worker routine: claim, keep status true, tick, finish, close out, session complete',
   collection: 'Curated-set membership (add/remove), plus the Space-wide entity query (invoked as `entity query`)',
+  craft: 'Product crafts: a person approves the pages by version, or asks for changes',
   chat: 'Chats with a teammate: start one, list them, read one, post a turn, and see its turn state',
   message: 'Durable messages — the only public communication action for text',
   'read-mark': 'Per-anchor read cursors (invoked as `message mark-read`)',

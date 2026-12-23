@@ -2,6 +2,7 @@ import { registerToolHandlers } from '../tools/handlers.js';
 import { registerLoopHandlers, type LoopHandlerDeps } from '../loops/handlers.js';
 import { loopAuthorityGuard } from '../loops/authority.js';
 import { registerBridgeHandlers, type BridgeHandlerOptions } from '../bridges/handlers.js';
+import { registerCraftHandlers } from '../crafts/handlers.js';
 import { registerLabelHandlers } from '../labels/handlers.js';
 import { registerLoopRunHandlers } from '../loops/run-handlers.js';
 import type { ToolRuntime } from '../tools/runtime.js';
@@ -299,6 +300,8 @@ export function registerFacadeHandlers(
   // Bridges B0a (395): the bridges.* catalog doors.
   registerBridgeHandlers(registry, facade, deps.bridges);
   registerLabelHandlers(registry, facade);
+  // Product crafts (472): the one door only a person has.
+  registerCraftHandlers(registry, facade);
   // Loops PR2: runNow and runs.*, sharing the scheduler's executor port. Mounted here, beside
   // registerLoopHandlers, so the W1 source inventory (tools/conformance) counts its registrations.
   registerLoopRunHandlers(registry, facade, deps.loops);
