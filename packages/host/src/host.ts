@@ -165,6 +165,7 @@ export class Host {
       case 'noted':
         if (this.programs.get(message.epoch)?.ended) this.programs.delete(message.epoch);
         return;
+      case 'ping': return this.say({ t: 'pong', rid: message.rid });
       default: throw refuse('unknown', `This host does not know '${message.t}'.`);
     }
   }

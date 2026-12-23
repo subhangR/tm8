@@ -199,6 +199,7 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     expect(await tm8.ask({ ...start, epoch: 'e2', file: 'cat', cwd: '/nowhere' })).toMatchObject({ t: 'error', code: 'ENOENT' });
     expect(await tm8.ask({ ...start, epoch: 'e3', file: 'cat', tag: 'x'.repeat(5_000) })).toMatchObject({ t: 'error', code: 'tag' });
     expect(await tm8.ask({ t: 'output', epoch: 'e1', stream: 'out', from: 0 })).toMatchObject({ t: 'error', code: 'gone' });
+    expect(await tm8.ask({ t: 'ping' })).toMatchObject({ t: 'pong' });
     tm8.socket.write('this is no frame');
     await soon(() => expect(tm8.socket.closed).toBe(true));
     expect((await arrive()).hello.programs.some(({ id }) => id === 'x')).toBe(false);

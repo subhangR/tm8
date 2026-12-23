@@ -98,7 +98,9 @@ export type ToHost =
   | { t: 'mark'; epoch: string; at: number; note: string }
   | { t: 'note'; rid: number; epoch: string }
   /** tm8 has written down how it ended. The host forgets it. */
-  | { t: 'noted'; epoch: string };
+  | { t: 'noted'; epoch: string }
+  /** Is it still there? */
+  | { t: 'ping'; rid: number };
 
 export type FromHost =
   | {
@@ -117,6 +119,7 @@ export type FromHost =
   /** The bytes came just before this. `live`: from here on they come by themselves. If not, ask again from `to`. */
   | { t: 'output'; rid: number; from: number; to: number; live: boolean }
   | { t: 'note'; rid: number; at: number | null; note: string }
+  | { t: 'pong'; rid: number }
   | { t: 'ended'; program: Held }
   /** tm8 does not read fast enough. This stream has stopped: ask again from your offset. */
   | { t: 'behind'; epoch: string; stream: 'out' | 'err' }
