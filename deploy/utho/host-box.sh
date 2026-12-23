@@ -162,7 +162,7 @@ host_status() {
   local n said rest found=0
   for n in $(host_found); do
     found=1; said="$(host_ask "$n")"; rest=""
-    [[ "$said" != *"draining=yes"* ]] || rest+=". Nobody new comes. The first deploy after its last agent switches it off"
+    [[ "$said" != *"draining=yes"* ]] || rest+=". Nobody new comes. Once nothing runs in it any more, the next deploy switches it off"
     ! host_on || [[ "$said" != *"tm8=no"* ]] || rest+=". ! tm8 has no line to it"
     say "host     $SLOT-$n: $(host_who "$said")$rest"
   done
@@ -189,7 +189,7 @@ host_put() { # <number>
     | tar -x --no-same-owner --no-same-permissions -C "$new" \
     && odd="$(find "$new" ! -type f ! -type d)" && [[ -z "$odd" ]] && chmod -R u=rwX,go=rX "$new" \
     || { rm -rf "$new"; say "! cannot copy $DIR/packages/host"; return 1; }
-  [[ "$(runuser -u tm8 -- node "$new/dist/main.js" --version </dev/null 2>&1)" == "tm8-host, protocol $1" ]] \
+  [[ "$(runuser -u tm8 -- node "$new/dist/main.js" --version </dev/null)" == "tm8-host, protocol $1" ]] \
     || { rm -rf "$new"; say "! what was built in $DIR/packages/host is not a working host $1"; return 1; }
   if [[ -e "$home" ]] && ! diff -rq "$new" "$home" >/dev/null; then
     if host_on || ! host_empty "$(host_ask "$1")"; then

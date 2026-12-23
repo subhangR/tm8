@@ -521,9 +521,10 @@ says "... who ends stood there first" "5 agents are at work inside tm8. They END
 says "... also that they do not come back, where that is switched off" "do NOT come back by themselves" "switched off in tm8"
 rm "$BOX/come-back-off"; echo "200000000000 9000000000" >"$BOX/data-disk"; types "no" "$SETUP" prod --on
 says "... nor when the disk is too full for them" "do NOT come back by themselves as things are: only 8 of 186 GB are free" "Make room there FIRST"
-echo "200000000000 50000000000" >"$BOX/data-disk"; printf 'LAST=has no newline' >>"$BOX/etc/tm8/prod.env"; setup prod --on
+echo "200000000000 50000000000" >"$BOX/data-disk"; printf 'LAST=has no newline' >>"$BOX/etc/tm8/prod.env"; chmod 600 "$BOX/etc/tm8/prod.env"; setup prod --on
 did "--on, also without --install" 0 "+prod-1 restart"; is "... it is on" "on: prod-1" "$(hosts)"
 is "... by one line in the settings" "LAST=has no newline TM8_SESSION_HOSTS=$BOX/run/tm8-host/prod-*.sock" "$(tail -n 2 "$BOX/etc/tm8/prod.env" | tr '\n' ' ' | sed 's/ $//')"
+is "... which stay closed to everybody else" 600 "$(stat -c %a "$BOX/etc/tm8/prod.env")"
 setup prod --on; did "... typed twice: no second restart" 0 ""; says "... and says so" "on already"
 lives prod-1 1 0; setup prod --status; says "... --status says who lives there" "prod-1: 1 agent"
 box staging 5443 host1; types "" "$SETUP" staging --on; did "staging asks for no word" 0 "+staging-1 restart"

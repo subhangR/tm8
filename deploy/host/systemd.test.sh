@@ -20,7 +20,12 @@ PASS=0 FAIL=0
 is() { # <name> <want> <got>
   if [[ $2 == "$3" ]]; then PASS=$((PASS + 1)); echo "ok   $1"; else FAIL=$((FAIL + 1)); echo "FAIL $1"; echo "     want [$2], got [$3]"; fi
 }
-soon() { for _ in {1..100}; do "$@" && return 0; sleep 0.2; done; return 1; }   # <command>: true within 20 seconds
+soon() { local end=$((SECONDS + 20)); until "$@"; do ((SECONDS < end)) || return 1; sleep 0.2; done; }   # <command>: true within 20 seconds
+or_stop() { # after a check without which the rest says nothing
+  [[ $FAIL != 0 ]] || return 0
+  systemctl status --no-pager -l tm8-host@prod-1.socket tm8-host@prod-1.service tm8-prod.service; journalctl --no-pager -n 60 -u 'tm8-*'
+  echo "systemd.test.sh: stopped here"; exit 1
+}
 
 # ---- a box: tm8 and its checkout, as stand-ins -----------------------------------------------
 useradd --create-home tm8
@@ -76,11 +81,12 @@ PROGRAM=/opt/tm8-host/prod-1/dist/main.js
 host() { runuser -u "${AS:-tm8}" -- node "$PROGRAM" "$1" "$SOCK" 2>&1; }
 answers() { [[ $(host --ask) == *"$1"* ]]; }
 main() { systemctl show -p MainPID --value tm8-host@prod-1.service; }
+host_dies() { local pid; pid=$(main); if ((pid > 1)); then kill -9 "$pid"; fi; }   # 0: it does not run
 lives() { [[ $(awk '/^State/ {print $2}' "/proc/$1/status" 2>/dev/null) == [!Z] ]] && echo lives || echo gone; }   # <pid>
 by_hand() { systemctl "$1" tm8-host@prod-1.service 2>/dev/null && echo done || echo refused; }
 
 # ---- the units -------------------------------------------------------------------------------
-setup --install; is "--install gets through" 0 $?
+setup --install; is "--install gets through" 0 $?; or_stop
 is "the socket is root's, and open to the group tm8 alone" "srw-rw---- root tm8, drwxr-xr-x root root" \
   "$(stat -c '%A %U %G' "$SOCK"), $(stat -c '%A %U %G' /run/tm8-host)"
 is "somebody else may not connect" "connect EACCES $SOCK" "$(AS=nobody host --ask)"
@@ -93,16 +99,16 @@ is "a stop too" "refused $before" "$(by_hand stop) $(main)"
 
 # ---- agents outlive tm8, and end with their host -----------------------------------------------
 setup --on; is "--on gets through" 0 $?
-is "tm8 has its line to the host" "protocol=1 agents=0 others=0 ended=0 draining=no tm8=yes" "$(host --ask)"
+is "tm8 has its line to the host" "protocol=1 agents=0 others=0 ended=0 draining=no tm8=yes" "$(host --ask)"; or_stop
 agent=$(host --agent)
 is "an agent gets a group of its own, with its own limit" "1 99999744" "$(grep -cx "$agent" "$GROUP/agent-$agent/cgroup.procs") $(cat "$GROUP/agent-$agent/memory.max")"
 systemctl restart tm8-prod; soon answers tm8=yes
 is "tm8 restarts: the agent goes on, and tm8 has its line again" "lives protocol=1 agents=1 others=0 ended=0 draining=no tm8=yes" "$(lives "$agent") $(host --ask)"
 setup --status
 
-inode=$(stat -c %i "$SOCK"); kill -9 "$(main)"; soon answers agents=0
+inode=$(stat -c %i "$SOCK"); host_dies; soon answers agents=0
 is "the host dies: its agents end with it, and it is back on the same socket" "gone $inode" "$(lives "$agent") $(stat -c %i "$SOCK")"
-cp "$PROGRAM" /tmp/main.js; echo 'process.exit(1)' >"$PROGRAM"; kill -9 "$(main)"
+cp "$PROGRAM" /tmp/main.js; echo 'process.exit(1)' >"$PROGRAM"; host_dies
 for _ in {1..50}; do python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])' "$SOCK"; sleep 0.1; done
 cp /tmp/main.js "$PROGRAM"
 soon answers agents=0; is "a host that fails at its start again and again keeps its socket" "0 active" "$? $(systemctl is-active tm8-host@prod-1.socket)"
