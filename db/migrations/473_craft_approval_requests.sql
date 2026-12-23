@@ -14,8 +14,10 @@
 --
 -- PUT AWAY IS PUT AWAY. Once a person resolves or dismisses the request for an
 -- approval, it is not raised again until the next answer on the craft. The craft
--- itself still shows that it waits. Only a person can: an agent may settle any
--- other request (265), and would take this question from them for good.
+-- itself still shows that it waits. Only a person can, by 472's check: an agent
+-- may settle any other request (265), and would take this question from them for
+-- good. Resolving everything on the craft (265) leaves it alone, for anyone: it
+-- is answered, or put away by itself.
 --
 -- TWO PAGES WRITTEN AT ONCE. Every write in a space holds its event row until it
 -- commits (013), and these triggers fire after the one that takes it. So the
@@ -91,7 +93,9 @@ $$;
 create function internal.craft_approval_put_away() returns trigger
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 begin
+  if new.resolution_batch_id is not null then return null; end if;
   perform internal.require_human_auth_kind();
+  if coalesce(internal.claim_text('tm8.work_session_id'), '') <> '' then raise insufficient_privilege; end if;
   return new;
 exception when insufficient_privilege then
   raise exception 'only a person puts away a request to approve' using errcode = '42501',
