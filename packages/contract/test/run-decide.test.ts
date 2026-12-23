@@ -487,6 +487,14 @@ describe('decideRun: what it asks', () => {
     expect(asked(decide(facts([task('a')], [], { run: { state: 'paused' }, newPlan: true })))).toEqual(['plan']);
   });
 
+  it('asks to accept the product also in a paused run, but not while its plan or an approval waits for a word', () => {
+    const f = (made: Made) => asked(decide(facts(landed('a'), [], made)));
+    expect(f({ run: { state: 'paused' } })).toEqual(['accept']);
+    expect(f({ run: { state: 'stopped' } })).toEqual([]);
+    expect(f({ run: { state: 'paused' }, newPlan: true })).toEqual(['plan']);
+    expect(f({ approvals: APPROVED.map((a) => (a.approval === 1 ? { ...a, state: 'changed' } : a)) })).toEqual([]);
+  });
+
   it('does not ask a person about an agent that asked them itself, nor while it may still raise its pull request', () => {
     expect(asked(decide(facts([task('a')], [oneTry('a', { session: session({ ...silent(10), askedAt: at(10) }) })])))).toEqual([]);
     expect(asked(decide(facts([task('a', { files: ['src/'] }, { ...DONE, statusAt: at(58) })], [oneTry('a')])))).toEqual([]);
