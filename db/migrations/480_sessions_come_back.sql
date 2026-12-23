@@ -11,8 +11,12 @@
 -- stopped, finished or resumed meanwhile is left alone, and one that dies right
 -- after it came back has an ending no restart caused, and so no row.
 --
--- ONLY WHAT THE RESTART ENDED. 467 has judged that. Where it could not tell, or
--- memory ran out, the session stays as it is, and its row says why.
+-- ONLY WHAT THE RESTART ENDED. 467 has judged that. Where it could not tell, the
+-- session stays as it is, and its row says why. After memory ran out nobody comes
+-- back: the same agents would fill it again.
+--
+-- ONLY TO WORK THAT IS STILL THERE. One whose task is done, was cancelled, or has
+-- another agent on it by now stays down. One that never had a task comes back.
 --
 -- TWO SERVERS, OR TWO TICKS. `come_back_session` takes the row, sees that the
 -- session is still as the restart left it, and resumes it, in one transaction.
@@ -21,8 +25,9 @@
 -- processes this one calls dead may be alive there.
 --
 -- NOT FOR EVER. Nothing starts in the first minute, so a tm8 that falls over at
--- once starts nobody. A session is tried three times within an hour at most, over
--- all restarts. After an hour without room it is left to a person.
+-- once starts nobody. A session is tried three times within an hour at most, and
+-- six times within a day, over all restarts. After an hour without room it is left
+-- to a person, and so is what ended more than two hours before the start.
 --
 -- NOT ONLY FOR RESTARTS. This is the one road back for an agent that nobody
 -- resumes. A run of a product puts the ones on the list that ended by themselves
@@ -41,7 +46,9 @@
 -- server admin, a person (464). Nobody reads the table.
 --
 -- WHERE A PERSON READS IT. On the session: `ended_reason` is the sentence every
--- screen shows. And, for a server admin, the list.
+-- screen shows. The start says what happened, and only the job that brings
+-- sessions back says that this one comes back: an older tm8 on this database has
+-- no such job. And, for a server admin, the list.
 -- =============================================================================
 
 set local lock_timeout = '5s';
@@ -96,8 +103,38 @@ $$;
 revoke all on function internal.sessions_come_back() from public;
 
 -- -----------------------------------------------------------------------------
--- 2. The end of a wait. Null: it is back.
+-- 2. Why a session that waits has nothing to come back to; null: it has. Asked when it is worked out who is next, and
+-- once more in the moment it comes back. An agent that shared the task before is no reason: they share it again.
 -- -----------------------------------------------------------------------------
+create function internal.why_not_back(p_session_id uuid, p_ended_at timestamptz) returns text
+language sql stable security definer set search_path = public, internal, pg_temp as $$
+  select case
+      when e.deleted_at is not null then 'Somebody deleted it first.'
+      when ws.outcome = 'stopped' then 'Somebody stopped it first.'
+      when ws.outcome = 'completed' then 'Its work was marked as done first.'
+      when ws.exited_at is distinct from p_ended_at then 'Somebody resumed it first.'
+      when work.claims > 0 and work.still_its_own = 0 then work.why
+      when not internal.sessions_come_back() then 'Coming back by itself is switched off on this server.'
+    end
+    from public.work_sessions ws
+    join public.entities e on e.id = ws.entity_id
+    cross join lateral (
+      select count(*) as claims, count(*) filter (where k.ended is null and not k.taken) as still_its_own,
+             (array_agg(case when k.taken then 'Another agent works on its task now.'
+                             when k.reason = 'task_done' then 'Its task is done.'
+                             when k.reason = 'task_cancelled' then 'Its task was cancelled.'
+                             else 'It does not hold its task any more.' end order by k.taken desc, k.ended desc))[1] as why
+        from (select w.props->>'endedAt' as ended, w.props->>'endReason' as reason,
+                     w.props->>'endedAt' is null and exists (
+                       select 1 from public.edges o join public.work_sessions os on os.entity_id = o.src_id
+                        where o.dst_id = w.dst_id and o.type = 'working_on' and o.src_id <> w.src_id and o.props->>'endedAt' is null
+                          and o.created_at > p_ended_at and os.status in ('spawning', 'running', 'idle')) as taken
+                from public.edges w where w.src_id = p_session_id and w.type = 'working_on') k) work
+   where ws.entity_id = p_session_id
+$$;
+revoke all on function internal.why_not_back(uuid, timestamptz) from public;
+
+-- The end of a wait. Null: it is back.
 create function internal.settle_session_comeback(p_session_id uuid, p_ended_at timestamptz, p_why text) returns void
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 begin
@@ -147,7 +184,7 @@ declare
   v_until timestamptz := coalesce((
     select r.stopped_at - interval '1 second' from public.telemetry_starts r
      where r.node_id = new.node_id and r.stopped_at = new.away_since), 'infinity');
-  s record;
+  w record;
   v_why text;
 begin
   -- What the run before had begun and nobody can finish. If the session was live, it is among the new endings.
@@ -156,30 +193,38 @@ begin
     from public.telemetry_starts r
    where r.id = c.start_id and r.node_id = new.node_id and c.state = 'coming';
 
-  for s in
-    insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state)
-    select ws.entity_id, ws.exited_at, new.id, coalesce((
-             select ev.payload->>'to' = 'running' from public.workspace_events ev
-              where ev.subject_ids && array[ws.entity_id] and ev.event_type = 'session.process_changed'
-                and ev.payload->>'to' in ('spawning', 'running', 'idle') and ev.occurred_at < v_until
-              order by ev.occurred_at desc, ev.seq desc limit 1), false), 'waiting'
-      from public.work_sessions ws join public.entities e on e.id = ws.entity_id and e.deleted_at is null
-     where ws.entity_id = any (new.ended_sessions || new.doubtful_sessions) and ws.exited_at is not null
-    on conflict do nothing
-    returning session_id, ended_at
+  insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state)
+  select ws.entity_id, ws.exited_at, new.id, coalesce((
+           select ev.payload->>'to' = 'running' from public.workspace_events ev
+            where ev.subject_ids && array[ws.entity_id] and ev.event_type = 'session.process_changed'
+              and ev.payload->>'to' in ('spawning', 'running', 'idle') and ev.occurred_at < v_until
+            order by ev.occurred_at desc, ev.seq desc limit 1), false), 'waiting'
+    from public.work_sessions ws join public.entities e on e.id = ws.entity_id and e.deleted_at is null
+   where ws.entity_id = any (new.ended_sessions || new.doubtful_sessions) and ws.exited_at is not null
+  on conflict do nothing;
+
+  -- Everybody who waits now: these, and who still waited when tm8 went down again. After a death the end of a session is
+  -- the moment this start found it. It was gone when tm8 was last seen.
+  for w in
+    select c.session_id, c.ended_at, c.listed_by = 'restart' and ws.exited_at = c.ended_at as as_the_restart_left_it,
+           case when c.start_id <> new.id then null
+                when ws.ended_kind = 'out_of_memory' then 'It was ended because memory ran out.'
+                when ws.ended_kind = 'unknown' or c.session_id = any (new.doubtful_sessions) then 'tm8 cannot tell what ended it.' end as no_restart,
+           least(c.ended_at, case when c.listed_by = 'restart' then r.away_since end) as gone_since
+      from public.session_comebacks c
+      join public.telemetry_starts r on r.id = c.start_id and r.node_id = new.node_id
+      join public.work_sessions ws on ws.entity_id = c.session_id
+     where c.state = 'waiting'
   loop
-    v_why := (select case
-        when ws.ended_kind = 'out_of_memory' then 'It was ended because memory ran out.'
-        when ws.ended_kind = 'unknown' or ws.entity_id = any (new.doubtful_sessions) then 'tm8 cannot tell what ended it.' end
-      from public.work_sessions ws where ws.entity_id = s.session_id);
-    if v_why is null then
-      update public.work_sessions
-         set ended_reason = 'Stopped because the server was restarted. It comes back by itself in a few minutes, or when there is room for it.'
-       where entity_id = s.session_id;
-      update public.entities set version = version + 1, updated_at = now() where id = s.session_id;
-      if not internal.sessions_come_back() then v_why := 'Coming back by itself is switched off on this server.'; end if;
+    if w.no_restart is null and w.as_the_restart_left_it then
+      update public.work_sessions set ended_reason = 'Stopped because the server was restarted.' where entity_id = w.session_id;
+      update public.entities set version = version + 1, updated_at = now() where id = w.session_id;
     end if;
-    if v_why is not null then perform internal.settle_session_comeback(s.session_id, s.ended_at, v_why); end if;
+    v_why := coalesce(w.no_restart, case
+      when new.reason = 'out_of_memory' then 'Memory had run out on this server.'
+      when w.gone_since < new.started_at - interval '2 hours' then 'It had ended more than two hours before tm8 started again.'
+      when not internal.sessions_come_back() then 'Coming back by itself is switched off on this server.' end);
+    if v_why is not null then perform internal.settle_session_comeback(w.session_id, w.ended_at, v_why); end if;
   end loop;
   return null;
 end
@@ -194,8 +239,8 @@ for each row execute function internal.list_session_comebacks();
 -- 4. The doors of the job.
 -- -----------------------------------------------------------------------------
 /*
- * Settles what cannot come back any more, and says who is next: at most `p_limit`, those that were at work first. Each
- * with the person its token is for, and the link it came through (256).
+ * Settles what cannot come back any more, tells the others that they do, and says who is next: at most `p_limit`, those
+ * that were at work first. Each with the person its token is for, and the link it came through (256).
  */
 create function public.next_session_comebacks(p_node_id text, p_limit integer) returns jsonb
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
@@ -229,12 +274,13 @@ begin
   end if;
 
   for w in
-    select c.session_id, c.ended_at, c.was_working, c.reason, c.listed_at, e.space_id, e.deleted_at, ws.outcome, ws.exited_at, who.identity_id, who.via_link_id,
-           (select count(*) from public.session_comebacks t where t.session_id = c.session_id and t.tried_at > now() - interval '1 hour') as tried
+    select c.session_id, c.ended_at, c.was_working, c.reason, c.listed_at, e.space_id, who.identity_id, who.via_link_id, tried.in_an_hour, tried.in_a_day
       from public.session_comebacks c
       join public.telemetry_starts r on r.id = c.start_id and r.node_id = p_node_id
-      join public.work_sessions ws on ws.entity_id = c.session_id
       join public.entities e on e.id = c.session_id
+      cross join lateral (
+        select count(*) filter (where t.tried_at > now() - interval '1 hour') as in_an_hour, count(*) as in_a_day
+          from public.session_comebacks t where t.session_id = c.session_id and t.tried_at > now() - interval '1 day') tried
       left join lateral (
         select acc.identity_id, a.via_link_id
           from public.auth_sessions a
@@ -245,18 +291,22 @@ begin
      order by c.was_working desc, c.ended_at, c.session_id
        for update of c skip locked
   loop
-    v_why := case
-      when w.deleted_at is not null then 'Somebody deleted it first.'
-      when w.outcome = 'stopped' then 'Somebody stopped it first.'
-      when w.outcome = 'completed' then 'Its work was marked as done first.'
-      when w.exited_at is distinct from w.ended_at then 'Somebody resumed it first.'
+    v_why := coalesce(internal.why_not_back(w.session_id, w.ended_at), case
       when w.identity_id is null then 'The person it worked for has no access to this Space any more, or took it away from this session.'
-      when w.tried >= 3 then format('It came back %s times within an hour, and ended again each time.', w.tried)
+      when w.in_an_hour >= 3 then format('It came back %s times within an hour, and ended again each time.', w.in_an_hour)
+      when w.in_a_day >= 6 then format('It came back %s times within a day, and ended again each time.', w.in_a_day)
       when now() > greatest(cur.started_at, w.listed_at) + interval '1 hour' then 'An hour went by. ' || coalesce(w.reason, 'Its turn did not come.')
-    end;
+    end);
     if v_why is not null then
       perform internal.settle_session_comeback(w.session_id, w.ended_at, v_why);
-    elsif v_ready and jsonb_array_length(v_next) < p_limit then
+      continue;
+    end if;
+    update public.work_sessions set ended_reason = ended_reason || ' It comes back by itself in a few minutes, or when there is room for it.'
+     where entity_id = w.session_id and ended_reason = 'Stopped because the server was restarted.';
+    if found then
+      update public.entities set version = version + 1, updated_at = now() where id = w.session_id;
+    end if;
+    if v_ready and jsonb_array_length(v_next) < p_limit then
       v_next := v_next || jsonb_build_object('sessionId', w.session_id, 'endedAt', w.ended_at, 'spaceId', w.space_id,
         'identityId', w.identity_id, 'viaLinkId', w.via_link_id, 'wasWorking', w.was_working);
     end if;
@@ -420,12 +470,11 @@ create function public.come_back_session(p_session_id uuid, p_ended_at timestamp
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 declare
   c public.session_comebacks;
-  ws public.work_sessions;
 begin
   perform internal.require_come_back_worker();
   select * into c from public.session_comebacks x where x.session_id = p_session_id and x.ended_at = p_ended_at for update;
-  select * into ws from public.work_sessions x where x.entity_id = p_session_id for update;
-  if c.state is distinct from 'waiting' or ws.outcome <> 'open' or ws.exited_at is distinct from p_ended_at then
+  perform 1 from public.work_sessions x where x.entity_id = p_session_id for update;
+  if c.state is distinct from 'waiting' or internal.why_not_back(p_session_id, p_ended_at) is not null then
     raise exception 'this session does not wait to come back any more' using errcode = '23514',
       detail = jsonb_build_object('reason', 'not_waiting')::text;
   end if;

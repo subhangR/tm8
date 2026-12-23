@@ -28,7 +28,7 @@ const at = (seconds: number) => new Date(Date.now() + seconds * 1000);
 const job = <T = unknown>(fn: string, args: unknown[], over: Partial<DbClaims> = {}) =>
   world.db.rpc<T>({ backgroundJob: 'execution.come-back', requestId: 'come-back', ...over }, fn, args);
 const start = (when: Date, node = NODE) => world.worker((q) => q.rpc<number>('record_telemetry_start', [node, when.toISOString(), 'aaaaaaa', '2026-01-01T00:00:00Z', 0]));
-const stop = (id: number, when: Date) => world.worker((q) => q.rpc('record_telemetry_stop', [id, when.toISOString(), false]));
+const stop = (id: number, when: Date, forMemory = false) => world.worker((q) => q.rpc('record_telemetry_stop', [id, when.toISOString(), forMemory]));
 const sample = (id: number, when: Date) => world.worker((q) => q.rpc('record_telemetry', [id, JSON.stringify({ at: when.toISOString() }), null, null, null]));
 
 interface Entry { state: string; reason: string | null; was_working: boolean; ended_at: Date; tried_at: Date | null; settled_at: Date | null }
@@ -55,8 +55,29 @@ const did = (session: string, space: SpaceName, to: string, when: Date) => world
    values ($2, internal.next_event_seq($2), 'session.process_changed', jsonb_build_object('id', $1::text, 'to', $3::text), $4, array[$1::uuid])`,
   [session, world.spaces[space], to, when]));
 
-/** What everybody reads on a session that is on the list. */
-const WAITS = 'Stopped because the server was restarted. It comes back by itself in a few minutes, or when there is room for it.';
+/** A task, and who works on it since when. */
+const task = (title: string) => world.raw(async (c) => {
+  const id = await world.entity(c, 'A', 'task');
+  await c.query(`insert into public.tasks(entity_id, title, work_status) values ($1, $2, 'working')`, [id, title]);
+  return id;
+});
+const claim = (session: string, taskId: string, since: Date) => world.raw((c) => c.query(
+  `insert into public.edges(space_id, src_id, dst_id, type, props, created_by, created_at) values ($1, $2, $3, 'working_on', $4, $2, $5)`,
+  [world.spaces.A, session, taskId, JSON.stringify({ status: 'working', startedAt: since.toISOString() }), since]));
+/** What Mia does with a task, through the doors she has. */
+const complete = async (taskId: string) => world.db.rpc(world.claims('mia', 'A'), 'complete_task',
+  [taskId, (await world.scratch.query<{ version: number }>('select version from public.entities where id = $1', [taskId]))[0]!.version]);
+const setWork = (taskId: string, status: string) => world.db.rpc(world.claims('mia', 'A'), 'set_work_state', [taskId, status]);
+
+/** What everybody reads on a session that is on the list: first what happened, and then what the job promises. */
+const STOPPED = 'Stopped because the server was restarted.';
+const WAITS = `${STOPPED} It comes back by itself in a few minutes, or when there is room for it.`;
+const DAY = 24 * 60 * MINUTE;
+/** As an operator does it in a copy of the database, before tm8 starts there (OPERATOR-GUIDE). */
+const switchedOff = async (run: () => Promise<void>) => {
+  await world.scratch.query(`insert into internal.node_policy(key, value) values ('sessions_come_back', 'off') on conflict (key) do update set value = 'off'`);
+  try { await run(); } finally { await world.scratch.query(`update internal.node_policy set value = 'on' where key = 'sessions_come_back'`); }
+};
 /** A person stopped it, or its work was marked as done. */
 const OUTCOME = `update public.work_sessions set outcome = $2, outcome_at = now(), outcome_source = 'self' where entity_id = $1`;
 
@@ -103,9 +124,76 @@ describe('what a restart ended is on the list', () => {
     expect(await entry(ids.memory!)).toMatchObject({ state: 'not_back', reason: 'It was ended because memory ran out.' });
     for (const other of ['stopped', 'done', 'finished', 'failed', 'loginGone', 'elsewhere']) expect(await entries(ids[other]!), other).toEqual([]);
     // Everybody who opens the session reads the same. What the restart did not end keeps the words it has.
-    expect((await row(ids.cut!)).ended_reason).toBe(WAITS);
-    expect((await row(ids.alongWithIt!)).ended_reason).toBe(WAITS);
+    expect((await row(ids.cut!)).ended_reason).toBe(STOPPED);
+    expect((await row(ids.alongWithIt!)).ended_reason).toBe(STOPPED);
     expect((await row(ids.memory!)).ended_reason).toBeNull();
+    // That it comes back is said by the job that brings it back. A tm8 without one, after a step back to an older version, promises nothing.
+    await next('list');
+    expect((await row(ids.cut!)).ended_reason).toBe(WAITS);
+    expect((await row(ids.memory!)).ended_reason).toBeNull();
+  });
+
+  it('brings nobody back after memory ran out, and none of those that still waited', async () => {
+    const node = 'memory';
+    const first = await start(at(-4000), node);
+    const waited = await cutOff(node, at(-899));
+    await stop(first, at(-900));
+    const second = await start(at(-880), node);
+    expect(await entry(waited)).toMatchObject({ state: 'waiting' });
+    // The system asks tm8 to stop because it had just ended one of its processes for memory. The sessions read "restarted".
+    await stop(second, at(-120), true);
+    const cut = await cutOff(node, at(-119));
+    await start(at(-100), node);
+    expect(await next(node)).toEqual([]);
+    for (const session of [waited, cut]) {
+      expect(await entry(session)).toMatchObject({ state: 'not_back', reason: 'Memory had run out on this server.' });
+      expect((await row(session)).ended_reason).toBe(`Stopped because the server was restarted, and did not come back by itself. Memory had run out on this server.`);
+    }
+  });
+
+  it('brings back what ended less than two hours before this start, and says so of nothing older', async () => {
+    const tooOld = { state: 'not_back', reason: 'It had ended more than two hours before tm8 started again.' };
+    // tm8 was switched off for three days.
+    let off = '';
+    const before = await start(at(-3 * DAY - 4000), 'weekend');
+    await stop(before, at(-3 * DAY));
+    off = await cutOff('weekend', at(-3 * DAY + 1), { startedAt: at(-3 * DAY - 3000) });
+    await start(at(-100), 'weekend');
+    expect(await entry(off)).toMatchObject(tooOld);
+
+    // The machine died three days ago. The start found the session half alive just now, and that is the end it wrote.
+    const died = await start(at(-3 * DAY - 4000), 'died');
+    await sample(died, at(-3 * DAY));
+    const ghost = await cutOff('died', at(-99), { startedAt: at(-3 * DAY - 3000) });
+    await start(at(-100), 'died');
+    expect(await entry(ghost)).toMatchObject(tooOld);
+
+    // Nobody worked the list off: tm8 went back to a version without the job, and the database did not.
+    const old = await start(at(-3 * DAY - 4000), 'rolled-back');
+    await stop(old, at(-3 * DAY - 30));
+    const left = await cutOff('rolled-back', at(-3 * DAY - 29), { startedAt: at(-3 * DAY - 3000) });
+    const alone = await start(at(-3 * DAY), 'rolled-back');
+    expect((await row(left)).ended_reason, 'for three days it promises nothing').toBe(STOPPED);
+    await stop(alone, at(-120));
+    await start(at(-100), 'rolled-back');
+    expect(await entry(left)).toMatchObject(tooOld);
+    for (const node of ['weekend', 'died', 'rolled-back']) expect(await next(node), node).toEqual([]);
+  });
+
+  it('keeps who still waits when tm8 starts again minutes later, and lets the new one say so', async () => {
+    const node = 'twice';
+    const first = await start(at(-4000), node);
+    await stop(first, at(-900));
+    const session = await cutOff(node, at(-899));
+    const second = await start(at(-880), node);
+    await next(node);
+    expect((await row(session)).ended_reason).toBe(WAITS);
+    await stop(second, at(-120));
+    await start(at(-100), node);
+    expect(await entries(session)).toHaveLength(1);
+    expect((await row(session)).ended_reason).toBe(STOPPED);
+    expect((await next(node)).map((n) => n.sessionId)).toEqual([session]);
+    expect((await row(session)).ended_reason).toBe(WAITS);
   });
 
   it('says which were at work, and does not take the signal to stop for work', async () => {
@@ -231,6 +319,62 @@ describe('who is next', () => {
       state: 'not_back', reason: 'It came back 3 times within an hour, and ended again each time.' });
   });
 
+  it('stops trying after six times within a day, however far apart', async () => {
+    const node = 'every-while';
+    const session = await cutOff(node, at(-119));
+    const ran = await start(at(-DAY), node);
+    const tried = (hours: number) => world.raw((c) => c.query(
+      `insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, tried_at, settled_at) values ($1, $2, $3, true, 'back', $4, $4)`,
+      [session, at(-hours * 60 * MINUTE - 60), ran, at(-hours * 60 * MINUTE)]));
+    for (const hours of [3, 6, 9, 12, 15, 25]) await tried(hours);
+    await stop(ran, at(-120));
+    await start(at(-100), node);
+    expect((await next(node)).map((n) => n.sessionId), 'five times today, and once yesterday').toEqual([session]);
+    await tried(18);
+    expect(await next(node)).toEqual([]);
+    expect(await entry(session)).toMatchObject({
+      state: 'not_back', reason: 'It came back 6 times within a day, and ended again each time.' });
+  });
+
+  it('leaves out who has no task any more, and who never had one comes back', async () => {
+    const node = 'tasks';
+    const ids: Record<string, string> = {}, tasks: Record<string, string> = {};
+    await restarted(node, 100, async (stoppedAt) => {
+      const names = ['done', 'cancelled', 'taken', 'shared', 'oneLeft', 'noTask'];
+      for (const name of names) ids[name] = await cutOff(node, stoppedAt);
+      for (const name of names.slice(0, -1)) {
+        tasks[name] = await task(name);
+        await claim(ids[name]!, tasks[name]!, at(-2000));
+      }
+      tasks.alsoDone = await task('alsoDone');
+      await claim(ids.oneLeft!, tasks.alsoDone, at(-2000));
+    });
+    await complete(tasks.done!);
+    await complete(tasks.alsoDone!);
+    await setWork(tasks.cancelled!, 'cancelled');
+    // Somebody put another agent on the one task since. On the other two worked together all along, and the second is back already.
+    await claim(await world.session('A', { node: 'elsewhere', startedAt: at(-30) }), tasks.taken!, at(-30));
+    await claim(await world.session('A', { node: 'elsewhere', startedAt: at(-3000) }), tasks.shared!, at(-1900));
+
+    expect((await next(node)).map((n) => n.sessionId).sort()).toEqual([ids.shared!, ids.oneLeft!, ids.noTask!].sort());
+    const why = async (name: string) => (await entry(ids[name]!))!.reason;
+    expect(await why('done')).toBe('Its task is done.');
+    expect(await why('cancelled')).toBe('Its task was cancelled.');
+    expect(await why('taken')).toBe('Another agent works on its task now.');
+    expect((await row(ids.taken!)).ended_reason).toBe(
+      'Stopped because the server was restarted, and did not come back by itself. Another agent works on its task now.');
+  });
+
+  it('takes nobody out of a copy of the database that was switched off, whoever waited when it was taken', async () => {
+    const node = 'copy';
+    let session = '';
+    await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
+    await switchedOff(async () => {
+      expect(await next(node)).toEqual([]);
+      expect(await entry(session)).toMatchObject({ state: 'not_back', reason: 'Coming back by itself is switched off on this server.' });
+    });
+  });
+
   it('starts nothing while another server runs under the same name', async () => {
     const node = 'twin';
     let session = '';
@@ -300,6 +444,26 @@ describe('coming back', () => {
       await expect(comeBack(ids[n]!, (await entry(ids[n]!))!.ended_at, 'mia', node)).rejects.toMatchObject({ code: 'invariant_violation' });
       expect(await row(ids[n]!)).toMatchObject({ status: 'failed', outcome });
     }
+  });
+
+  it('asks once more in the moment it comes back: the task, and the switch', async () => {
+    const node = 'moment';
+    const ids: string[] = [];
+    await restarted(node, 100, async (stoppedAt) => { for (let n = 0; n < 2; n += 1) ids.push(await cutOff(node, stoppedAt)); });
+    const mine = await task('Send the invoice');
+    await claim(ids[0]!, mine, at(-2000));
+    const offered = await next(node);
+    expect(offered).toHaveLength(2);
+    const endedAt = async (id: string) => (await entry(id))!.ended_at;
+    const refused = { code: 'invariant_violation', details: { reason: 'not_waiting' } };
+    await complete(mine);
+    await expect(comeBack(ids[0]!, await endedAt(ids[0]!), 'mia', node)).rejects.toMatchObject(refused);
+    await switchedOff(async () => {
+      await expect(comeBack(ids[1]!, await endedAt(ids[1]!), 'mia', node)).rejects.toMatchObject(refused);
+    });
+    expect(await row(ids[1]!)).toMatchObject({ status: 'failed' });
+    await comeBack(ids[1]!, await endedAt(ids[1]!), 'mia', node);
+    expect(await row(ids[1]!)).toMatchObject({ status: 'spawning' });
   });
 
   it('waits on when there is no place, and when something passing went wrong', async () => {
