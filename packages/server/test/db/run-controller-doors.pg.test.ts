@@ -2,7 +2,7 @@
  * 483 against a real Postgres, through the real claim binding: the doors of the job that runs a build plan. What it may
  * do at most is held here, and every step can be repeated.
  */
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { RunAsk, RunFacts, RunLimits, RunPlanTask } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -78,7 +78,6 @@ describe('483: a try begins', () => {
     expect((await claim(c.id('x'), 1, 'another-server')).claimed).toBe(true);
   });
 
-  const world1 = { person: () => world.space.otherId };
   const NOT: Record<string, (on: Going) => Promise<unknown>> = {
     held: ({ run }) => state(run, 'paused'),
     watching: ({ run }) => query(`update public.runs set mode = 'watch' where story_id = $1`, [run]),
@@ -94,11 +93,9 @@ describe('483: a try begins', () => {
   };
   it.each(Object.keys(NOT))('looks again at everything, and answers "%s"', async (reason) => {
     const on = await going(`Not now: ${reason}`, [world.task('api'), world.task('web')]);
-    const before = await read(on.run);
     await NOT[reason]!(on);
     expect(await claim(on.id('api'))).toEqual({ claimed: false, reason });
-    expect((await query('select 1 from public.run_tries where run_task_id = $1', [on.id('api')])).length).toBe(before.tries.length);
-    void world1;
+    expect(await query('select 1 from public.run_tries where run_task_id = $1', [on.id('api')])).toEqual([]);
   });
 
   it('not when the run was stopped, finished or deleted meanwhile', async () => {
@@ -192,11 +189,11 @@ describe('483: the session of a try', () => {
     expect(await job('recover_run_tries', run)).toBe(0);
     const first = await claimed(id('api'));
     const mine = await world.spawn(task('api'));
-    await world.spawn(task('api'), undefined, { parent: mine });
+    const helper = await world.spawn(task('api'), undefined, { parent: mine });
     expect(await job('recover_run_tries', run)).toBe(1);
     expect(await job('recover_run_tries', run)).toBe(0);
     expect(await session(first)).toBe(mine);
-    await world.session(mine, 'failed');
+    for (const over of [mine, helper]) await world.session(over, 'failed');
     await settle(first, 'lost');
     // The first agent is still in the graph, at work on the same task. The next try does not get it.
     await query('update public.entities set created_at = clock_timestamp() + interval \'1 hour\' where id = $1', [mine]);
@@ -246,7 +243,7 @@ describe('483: a try ends', () => {
       await job('record_run_try', tryId, mine);
       await query(
         `insert into public.auth_sessions(account_id,kind,acting_as_team_member_id,work_session_id,token_hash,expires_at,space_id)
-         select id, 'agent', $2, $1, md5($1::text) || md5($1::text || 'x'), now() + interval '1 day', $3 from public.accounts where identity_id = 'craft-owner'`, [mine, world.team.builder, world.space.spaceId]);
+         select id, 'agent', $2, $1, $4, now() + interval '1 day', $3 from public.accounts where identity_id = 'craft-owner'`, [mine, world.team.builder, world.space.spaceId, randomBytes(32).toString('hex')]);
       await world.session(mine, 'running');
       if (over.ending) await job('mark_run_try_ending', tryId, over.ending, 'The run ended it.');
       await world.session(mine, 'failed', { kind: over.kind ?? 'crashed', reason: 'It hit an error.' });
@@ -389,36 +386,45 @@ describe('483: what a person is asked', () => {
     expect(await asked(theirs)).toMatchObject([{ source_session_id: session }]);
   });
 
-  it('writes nothing when nothing changed, and clears nothing of another run', async () => {
+  it('writes nothing and locks nothing when nothing changed, and clears nothing of another run', async () => {
     const [one, two] = [await going('Quiet', [world.task('api')]), await going('Beside it', [world.task('api')])];
     const of = (on: Going) => ask({ runTaskId: on.id('api') });
     await sync(one.run, of(one));
     await sync(two.run, of(two));
-    const [seq, rows] = [await lastSeq(), () => query('select xmin::text x, id from public.runs union all select xmin::text, id from public.attention_requests order by 2')];
-    const before = await rows();
+    // Who wrote a row, and who locked it last.
+    const rows = () => query('select xmin::text w, xmax::text l, story_id id from public.runs union all select xmin::text, xmax::text, id from public.attention_requests order by 3');
+    const [seq, before] = [await lastSeq(), await rows()];
     expect([await sync(one.run, of(one)), await sync(two.run, of(two)), await job('write_run_log', one.run, '[]')]).toEqual([0, 0, 0]);
     expect([await lastSeq(), await rows()]).toEqual([seq, before]);
   });
 
-  it('never ends in a deadlock beside a person or an agent on the same task', async () => {
-    const others: Record<string, (on: Going, pr: string) => Promise<unknown>> = {
-      'finishes the task': ({ task }) => world.work(task('api'), 'done'),
-      'puts the request away': ({ task }) => put(task('api'), 'dismissed'),
-      'writes on the task': ({ task }) => world.space.as(world.space.owner, (q) => q('select public.w2_post_message_batch(array[$1]::uuid[],$2,null,$3,$3,null,null,$4)', [task('api'), 'A word', [], cmid('word')])),
-      'links a pull request': ({ task }, pr) => query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'tracks',$4)`, [world.space.spaceId, task('api'), pr, world.space.ownerId]),
-      'starts an agent on it': ({ task }) => world.spawn(task('api')),
+  it('never ends in a deadlock beside a person, an agent or the watcher of GitHub, and what was busy is asked at the next tick', async () => {
+    const { space, team } = world;
+    const others: Record<string, (task: string, pr: string, extra: string) => Promise<unknown>> = {
+      'finishes the task': (task) => world.work(task, 'done'),
+      'puts the request away': (task) => put(task, 'dismissed'),
+      'writes on the task': (task) => space.as(space.owner, (q) => q('select public.w2_post_message_batch(array[$1]::uuid[],$2,null,$3,$3,null,null,$4)', [task, 'A word', [], cmid('word')])),
+      'links another pull request': (task, _, extra) => query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'tracks',$4)`, [space.spaceId, task, extra, space.ownerId]),
+      'starts an agent on it': (task) => world.spawn(task),
+      'asks to merge the same pull request': (_, pr) => space.as({ ...space.agent, actorId: team.builder }, (q) => q('select public.request_pull_request_merge($1,$2,null)', [pr, 'a1'.repeat(20)])),
+      'reads a new commit on GitHub': (_, pr) => db.rpc({ identityId: 'craft-owner', nodeAdmin: false, backgroundJob: 'tracking.forge-watcher' }, 'apply_pull_request_facts', [pr, null, 'open', 'c3'.repeat(20), null, null, null, 'clean']),
     };
-    const spare = await going('Spare', [world.task('x')]);
+    const spare = (await going('Spare', [world.task('x')])).task('x');
     let number = 800;
     for (const [name, other] of Object.entries(others)) {
       for (const first of ['the run', 'they']) {
-        const on = await going(`${name}, ${first} first`, [world.task('api')]);
-        const pr = await pull(spare.task('x'), number += 1);
-        await sync(on.run, ask({ runTaskId: on.id('api') }));
-        const both = [() => sync(on.run, ask({ runTaskId: on.id('api'), says: 'In other words.' }), ask({ about: 'quiet', runTaskId: on.id('api') })), () => other(on, pr)];
-        const ended = await world.space.together(...(first === 'the run' ? both : both.reverse()));
+        const { run, id, task } = await going(`${name}, ${first} first`, [world.task('api')]);
+        const [pr, extra] = [await pull(task('api'), number += 1), await pull(spare, number += 1)];
+        const on = { runTaskId: id('api') };
+        const asks = [ask({ ...on, says: 'In other words.' }), ask({ ...on, about: 'quiet' }), ask({ ...on, about: 'merge', pullId: pr, action: 'approve', level: 'high' })];
+        await sync(run, ask(on));
+        const both = [() => sync(run, ...asks), () => other(task('api'), pr, extra)];
+        const ended = await space.together(...(first === 'the run' ? both : both.reverse()));
         // 40001: the request they put away has just been reworded.
         expect(ended.filter((e) => !['done', '40001'].includes(e)), `${name}, ${first} first`).toEqual([]);
+        await sync(run, ...asks);
+        expect((await asked(task('api'))).map((r) => r.signal_key), name).toContain(`run:${id('api')}:quiet`);
+        expect((await asked(pr)).map((r) => r.signal_key), name).toEqual([`merge:${space.ownerId}`]);
       }
     }
   });
