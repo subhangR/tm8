@@ -720,6 +720,11 @@ describe('decideRun: a run that only watches', () => {
       [byHand('a', { session: session({ outcome, outcomeAt: at(40) }) })], { run: { mode: 'watch', limits: { agents: 1, tries: 3, hours: 3 } } }));
     expect(lives('completed')).toMatchObject({ settle: [], end: [{ tryId: null, runTaskId: 'a', ending: 'done' }], start: { runTaskId: 'b' } });
     expect(starts(lives('stopped'))).toBe('b');
+    // Its task has been done for a while, and nobody said that of the session.
+    const watch = { run: { mode: 'watch', limits: { agents: 1, tries: 3, hours: 3 } } } as const;
+    expect(decide(facts([task('a', {}, DONE), task('b')], [byHand('a', {})], watch))).toMatchObject({ end: [{ ending: 'done' }], start: { runTaskId: 'b' } });
+    // One that this run would take off its task still works, and has its place.
+    expect(decide(facts([task('a', {}, { status: 'cancelled' }), task('b')], [byHand('a', {})], watch))).toMatchObject({ end: [{ ending: 'plan' }], start: null });
   });
 
   it('does not count the sessions a person had on their own part as tries of an agent', () => {
