@@ -34,6 +34,8 @@ export TM8_PROJECT_DIR="$HOME/.tm8-staging/workspace"
 
 export TM8_LAUNCH_BOOTSTRAP=1
 export TM8_SESSION_CAP=unlimited
+# Runs of approved build plans: tm8 writes down what it would do, and starts nobody.
+export TM8_RUNS=watch
 export TM8_LOG_LEVEL=debug
 
 # Same two switches the stable build documents, for the same reasons:
