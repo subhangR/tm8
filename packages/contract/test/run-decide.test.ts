@@ -582,10 +582,10 @@ const dice = (seed: number) => {
 };
 type Dice = ReturnType<typeof dice>;
 
-/** Some builds with their tests and reviews. Each needs some of those before it, and some share files. */
+/** Some builds with their tests and reviews. Each needs some of those before it, some share files, and some are a person's. */
 const anyPlan = (d: Dice): RunTaskFacts[] => Array.from({ length: 1 + d.below(5) }, (_, i) => i).flatMap((i) => build(`p${i}`, {
-  needs: Array.from({ length: i }, (_, j) => `p${j}`).filter(() => d.chance(0.4)), files: [`src/${d.below(3)}/`], chain: 6 - i,
-}));
+  needs: Array.from({ length: i }, (_, j) => `p${j}`).filter(() => d.chance(0.4)), files: [`src/${d.below(3)}/`], chain: 6 - i, title: 'A very long title 🚀'.repeat(20),
+}, { ownerKind: d.chance(0.2) ? 'member' : 'team_member' }));
 
 /**
  * A made-up run that does what is decided, the way the doors of the database would, and in which everything that can happen
@@ -609,6 +609,8 @@ class World {
   readonly moment = (): RunMoment => ({ now: now(this.minutes), room: 6, noRoom: this.noRoom });
   readonly open = (): RunTryFacts[] => this.tries.filter((t) => t.outcome === null);
   readonly task = (id: string): RunTaskFacts => this.tasks.find((t) => t.id === id)!;
+  /** What the plan has now under this key: the task itself, its test and its review. */
+  private readonly part = (key: string): RunTaskFacts[] => this.tasks.filter((t) => !t.dropped && (t.plan.key === key || t.plan.of === key));
   private readonly move = (t: RunTaskFacts, status: RunTaskFacts['status']): void => { t.status = status; t.statusAt = at(this.minutes); };
   private readonly gone = (t: RunTryFacts, kind = 'crashed'): void => {
     if (t.session?.process === 'alive') Object.assign(t.session, { process: 'ended', endedAt: at(this.minutes), endedKind: kind, endedReason: `It ended: ${kind}.`, quietSince: null, writesSince: null, comeBack: null });
@@ -655,13 +657,13 @@ class World {
     const { files: [folder], needs, of } = this.task(runTaskId).plan;
     if (folder) expect(this.open().map((t) => this.task(t.runTaskId).plan.files[0])).not.toContain(folder);
     expect(needs.filter((key) => !this.landed(key))).toEqual([]);
-    if (of) expect([this.task(of).status, this.open().some((t) => t.runTaskId === of)]).toEqual(['done', false]);
+    if (of) expect([this.part(of)[0]!.status, this.open().some((t) => t.runTaskId === this.part(of)[0]!.id)]).toEqual(['done', false]);
     this.tries.push(oneTry(runTaskId, { n, hours: this.run.limits.hours, startedAt: at(this.minutes), session: session({ id: `${runTaskId}-session-${n}`, writesSince: at(this.minutes) }) }));
   }
 
   private landed(key: string): boolean {
-    const { pulls } = this.task(key);
-    return this.tasks.every((t) => (t.plan.key !== key && t.plan.of !== key) || t.status === 'done') && pulls.some((p) => p.state === 'merged') && pulls.every((p) => p.state === 'merged');
+    const [{ pulls }] = this.part(key) as [RunTaskFacts];
+    return this.part(key).every((t) => t.status === 'done') && pulls.some((p) => p.state === 'merged') && pulls.every((p) => p.state === 'merged');
   }
 
   /** The agents work well, the people do what they are asked for, and the server lives. */
@@ -670,37 +672,43 @@ class World {
     this.approvals = APPROVED;
     this.elsewhere = 0;
     this.noRoom = null;
+    for (const t of this.tasks) t.others = 0;
     for (const t of this.open()) this.finish(t);
     this.answer(d, 1);
   }
 
   private finish(t: RunTryFacts): void {
     if (t.session?.comeBack === 'waiting') Object.assign(t.session, { process: 'alive', comeBack: null, backAt: at(this.minutes), writesSince: at(this.minutes) });
+    if (t.session?.process === 'unknown') t.session.process = 'alive';
     if (t.session?.process !== 'alive') return;
-    const on = this.task(t.runTaskId);
-    if (on.plan.files.length > 0 && !on.pulls.some((p) => p.state === 'open')) on.pulls.push(pull('open', 100 + on.pulls.length));
-    this.move(on, 'done');
+    this.done(this.task(t.runTaskId));
     t.session.outcome = 'completed';
     this.gone(t, 'exited_clean');
   }
 
+  private done(on: RunTaskFacts): void {
+    if (on.plan.files.length > 0 && !on.pulls.some((p) => p.state === 'open')) on.pulls.push(pull('open', 100 + on.pulls.length));
+    this.move(on, 'done');
+  }
+
   /** People do what they are asked for, all of it or a part. */
   private answer(d: RunDecision, share: number): void {
-    const asks = d.asks.filter(() => this.d.chance(share));
-    for (const { about, runTaskId, pullId } of asks) {
+    for (const { about, runTaskId, pullId } of d.asks.filter(() => this.d.chance(share))) {
       if (about === 'merge') this.task(runTaskId!).pulls.find((p) => p.id === pullId)!.state = 'merged';
-      else if (about === 'stuck') for (const t of this.tasks) if (t.status === 'cancelled') this.move(t, 'open');
       if (about === 'no_pull') this.again(runTaskId!);
+      if (about === 'stuck') for (const t of this.tasks) if (t.status === 'cancelled') this.move(t, 'open');
     }
-    for (const w of d.waiting) if (w.for === 'you' && this.d.chance(share)) this.again(w.runTaskId);
+    for (const w of d.waiting.filter((x) => x.for === 'you' && this.d.chance(share))) {
+      if (this.task(w.runTaskId).ownerKind === 'member') this.done(this.task(w.runTaskId));
+      else this.again(w.runTaskId);
+    }
   }
 
   /** `run_task_again`: the task, its test and its review. */
   private again(runTaskId: string): void {
     // Somebody blocked it by hand before an agent was on it. That is undone by hand too.
     if (!this.tries.some((t) => t.runTaskId === runTaskId)) this.move(this.task(runTaskId), 'open');
-    const { key } = this.task(runTaskId).plan;
-    const all = this.tasks.filter((t) => t.plan.key === key || t.plan.of === key);
+    const all = this.part(this.task(runTaskId).plan.key);
     if (this.open().some((t) => all.some((x) => x.id === t.runTaskId))) return;
     for (const t of all) {
       const own = this.tries.filter((x) => x.runTaskId === t.id);
@@ -708,6 +716,15 @@ class World {
       this.move(t, 'open');
       t.again = { at: at(this.minutes + 0.1), note: 'Again.' };
       if (own.filter((x) => x.outcome === 'gave_back' || x.outcome === 'lost').length >= this.run.limits.tries + t.extraTries) t.extraTries += 1;
+    }
+  }
+
+  /** The plan was approved in other words: one build is dropped with its test and its review, and made anew. */
+  private inOtherWords(): void {
+    for (const old of this.part(this.d.one(this.tasks.filter((t) => !t.dropped && t.plan.of === null)).plan.key)) {
+      old.dropped = true;
+      if (old.status !== 'done') this.move(old, 'cancelled');
+      this.tasks.push(task(old.plan.key, old.plan, { id: `${old.id}'`, ownerKind: old.ownerKind, statusAt: at(this.minutes) }));
     }
   }
 
@@ -721,11 +738,12 @@ class World {
         if (dice.chance(0.7)) Object.assign(s, { process: 'alive', comeBack: null, backAt: at(this.minutes), writesSince: at(this.minutes) });
         else Object.assign(s, { comeBack: 'not_back', comeBackSays: 'Its folder is gone.' });
       }
+      if (s.process === 'unknown') s.process = 'alive';
       if (s.process !== 'alive') continue;
-      switch (dice.below(12)) {
+      switch (dice.below(13)) {
         case 0: this.finish(t); break;
         case 1: this.gone(t, dice.one(['crashed', 'out_of_memory', 'credential_revoked', 'exited_clean'])); break;
-        case 2: this.move(on, 'blocked'); on.said = 'I need a key.'; s.outcome = 'completed'; break;
+        case 2: this.move(on, 'blocked'); on.said = 'I need a key. 🔑'.repeat(20); s.outcome = 'completed'; break;
         case 3: s.outcome = 'completed'; break;
         case 4: this.move(on, 'in_review'); s.outcome = 'completed'; break;
         case 5: s.outcome = 'stopped'; this.gone(t, 'stopped_by_operator'); break;
@@ -733,6 +751,7 @@ class World {
         case 7: Object.assign(s, { quietSince: null, writesSince: at(this.minutes) }); break;
         case 8: s.answeredAt = s.askedAt && at(this.minutes); s.askedAt = null; break;
         case 9: this.gone(t); s.began = dice.chance(0.5); break;
+        case 10: s.process = 'unknown'; break;
         default: break;
       }
     }
@@ -745,6 +764,8 @@ class World {
       case 4: this.noRoom = dice.chance(0.3) ? { says: 'This server is busy.', lasting: dice.chance(0.5), since: at(this.minutes) } : null; break;
       case 5: this.run.limits = { agents: 1 + dice.below(4), tries: 1 + dice.below(4), hours: 1 + dice.below(4) }; break;
       case 6: this.move(dice.one(this.tasks), dice.one(['cancelled', 'open', 'blocked'])); break;
+      case 7: dice.one(this.tasks).others = dice.below(2); break;
+      case 8: this.inOtherWords(); break;
       default: break;
     }
   }
