@@ -215,7 +215,11 @@ export function blueprintView(
   const cardNodes = nodes.filter((n) => !attachedKeys.has(n.key));
 
   // ── Findings ─────────────────────────────────────────────────────────────────
-  const findings = checkGraphCoherence(c, { refKind: (ref) => refTitles?.get(ref)?.kind });
+  /* By the kinds that are drawn: a step's own, or that of the thing a bare reference names, once it was read. */
+  const specified = new Set(rawNodes.filter((node) => str(node.spec?.kind)).map((node) => graphNodeRef(node)));
+  const findings = checkGraphCoherence(c, {
+    refKind: (ref) => (specified.has(ref) || refTitles?.get(ref)?.unreadable ? undefined : refTitles?.get(ref)?.kind),
+  });
   const nodeFindings = new Map<string, CoherenceFinding[]>();
   const edgeFindings = new Map<string, CoherenceFinding[]>();
   findings.forEach((f) => {

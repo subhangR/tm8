@@ -321,11 +321,15 @@ describe('blueprintView — the orchestration view model', () => {
     const read = (refs?: Parameters<typeof blueprintView>[1]) => {
       const view = blueprintView(row, refs);
       expect(view.lists.rows.map((r) => r.existence)).toEqual(view.cards.map((c) => c.existence));
+      /* What could not be read is no kind that the plan names wrongly, and a step is checked as what it says it is. */
+      expect(view.findings).toEqual([]);
       return view.cards.map((c) => [c.existence, c.title, c.linkedTitle, c.status]);
     };
     expect(read()).toEqual([['linked', 'Build the API', null, null], ['exists', `${REF.slice(0, 8)}…`, null, null]]);
     expect(read(new Map([[REF, { kind: 'task', title: 'Build the API, for real', status: 'done' }]]))).toEqual([
       ['built', 'Build the API', 'Build the API, for real', 'done'], ['exists', 'Build the API, for real', null, 'done']]);
+    const odd = blueprintView({ ...row, nodes: row.nodes.slice(0, 1) }, new Map([[REF, { kind: 'moodboard', title: 'Build the API' }]]));
+    expect([odd.cards[0]!.kind, odd.findings]).toEqual(['task', []]);
     expect(read(new Map([[REF, { kind: 'entity', title: 'unavailable entity', unreadable: true }]]))).toEqual([
       ['unreadable', 'Build the API', null, null], ['unreadable', 'unavailable entity', null, null]]);
   });
