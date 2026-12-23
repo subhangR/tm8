@@ -481,8 +481,8 @@ fi
 #
 # FROM HERE ON NOTHING IS WRITTEN TO THE CONNECTION. When ssh ends (Ctrl-C, the network),
 # the next printed line kills this script, and that left tm8 stopped with the migrations
-# half done. It all goes to a file, which at_exit prints, and --status too while tm8 is
-# down. On /run, because a full disk must not stop it here either.
+# half done. It all goes to a file, which at_exit prints, and --status too if the deploy
+# did not get through. On /run, because a full disk must not stop it here either.
 say "now stopping, migrating, starting and checking $UNITS; this is printed when it is done"
 exec 3>&1 >"$LOG" 2>&1; STOPPING=1
 say "$(date -u +%FT%TZ) $DB_NAME → ${SHA:0:12}"

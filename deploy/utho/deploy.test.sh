@@ -25,7 +25,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 # ---- stubs ---------------------------------------------------------------------------------
 mkdir -p "$BIN" "$TMP/tmp"
 for tool in awk bash cat chmod cp cut date df env flock grep mkdir mkfifo mktemp rm sed seq sha256sum stat tail tar tr true; do
-  ln -s "$(command -v "$tool")" "$BIN/$tool"
+  ln -s "$(type -P "$tool")" "$BIN/$tool"   # the file: `command -v` answers "true" for a builtin
 done
 stub() { { echo '#!/usr/bin/env bash'; cat; } >"$BIN/$1"; chmod +x "$BIN/$1"; }   # <name>, body on stdin
 
@@ -261,7 +261,7 @@ ends_during stop  "$MIGRATED"                  "$NEXT_RUNS"
 ends_during up    "$MIGRATED"                  "$NEXT_RUNS"
 ends_during start "$MIGRATED"                  "$NEXT_RUNS"
 deploy prod --status
-is "... --status has nothing to add" "" "$(grep -F 'did not get through' <<<"$OUT")"
+is "... --status has nothing to add" '      health   {"db":"ok"}' "$(tail -n 1 <<<"$OUT")"
 cut_at restart; deploy prod next
 is "cut at 'restart'" "[$RESTARTED] $NEXT_RUNS" "[$DID] $(now)"
 
