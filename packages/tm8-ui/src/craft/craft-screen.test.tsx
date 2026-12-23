@@ -635,7 +635,7 @@ describe('a product craft', () => {
     /* From here on the address follows the tabs, as always. */
     fireEvent.click(tabAt(view, 0));
     await waitFor(() => view.getByTestId('product-overview'));
-    expect(targets.at(-1)).toEqual({ craftId: CRAFT });
+    await waitFor(() => expect(targets.at(-1)).toEqual({ craftId: CRAFT }));
   });
 
   it('finds an older page by its words, in any order: without words the list is only the newest pages', async () => {

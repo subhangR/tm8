@@ -90,7 +90,7 @@ describe('a question in the bell\'s list opens at its item here, wherever it was
     await waitFor(() => expect(screen.getAllByTestId('attention-open')).toHaveLength(2));
     openSecond(screen.getByTestId('tws-rail-attention-popover'));
     await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${B}`));
-    expect((await page().findByRole('heading', { level: 3 })).textContent).toBe('Which font?');
+    await waitFor(() => expect(page().getByRole('heading', { level: 3 }).textContent).toBe('Which font?'));
   });
 
   it('from the sheet of a phone, which closes', async () => {
