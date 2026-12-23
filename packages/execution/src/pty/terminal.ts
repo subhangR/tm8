@@ -3,7 +3,7 @@
  * A session host gives one that outlives it. Whoever holds the handle sees no difference.
  */
 import * as nodePty from 'node-pty';
-import { execClean, HostError, isStarting, type HostConnection } from '@tm8/host';
+import { execClean, hear, HostError, isStarting, type HostConnection } from '@tm8/host';
 
 export interface TerminalStart {
   /** The session: a host never holds two programs of one. */
@@ -66,7 +66,7 @@ export function openHere({ file, args, cwd, env, cols, rows }: TerminalStart): T
   return {
     get pid() { return term.pid; },
     get starting() { return isStarting(term.pid); },
-    onData: (listener) => { term.onData((data: string | Buffer) => { listener(Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8')); }); },
+    onData: (listener) => { hear(term, listener); },
     // node-pty spells "no signal" as `0` on Linux and leaves it out elsewhere. MEASURED 2026-08-02
     // against 1.1.0: `exit 0` is { exitCode: 0, signal: 0 }, `exit 7` is { exitCode: 7, signal: 0 },
     // and SIGKILL is { exitCode: 0, signal: 9 }. A `0` would read as a signal to every test for one.
