@@ -41,6 +41,8 @@ export class Host {
   private tm8: Socket | null = null;
   /** Does files and commands for this tm8. */
   private helper: Helper | null = null;
+  /** Runs while no tm8 is here, and ends the programs that end with it. */
+  private alone: NodeJS.Timeout | undefined;
   private draining = false;
   private stopping = false;
 
@@ -98,6 +100,7 @@ export class Host {
         this.tm8.end();
         this.quiet();
       }
+      clearTimeout(this.alone);
       this.tm8 = socket;
       this.helper = new Helper(socket, this.log);
       this.draining = drain;
@@ -117,8 +120,8 @@ export class Host {
     this.tm8 = null;
     this.quiet();
     this.log('tm8 is gone');
-    setTimeout(() => {
-      if (this.tm8 === null) for (const program of this.living()) if (program.start.bound) program.end();
+    this.alone = setTimeout(() => {
+      for (const program of this.living()) if (program.start.bound) program.end();
     }, BOUND_MS).unref();
   }
 

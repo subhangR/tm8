@@ -128,8 +128,14 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     const asked = Date.now();
     tm8.say({ t: 'end', epoch: stubborn.epoch });
     tm8.socket.destroy();
-    await soon(() => expect(alive(stubborn.pid) || alive(bound.pid)).toBe(false), 30_000);
+    // Whenever a tm8 comes, the ten seconds begin anew when it goes.
+    await new Promise((resolve) => { setTimeout(resolve, 6_000); });
+    (await arrive()).socket.destroy();
+    const left = Date.now();
+    await soon(() => expect(alive(stubborn.pid)).toBe(false), 30_000);
     expect(Date.now() - asked).toBeGreaterThan(9_000);
+    await soon(() => expect(alive(bound.pid)).toBe(false), 30_000);
+    expect(Date.now() - left).toBeGreaterThan(9_000);
     expect(alive(free.pid)).toBe(true);
   });
 
