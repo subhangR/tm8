@@ -9,7 +9,7 @@
  * prompt teaches the agent.
  */
 import { ORCHESTRATION_EDGE_TYPES, type OrchestrationEdgeRole } from '@tm8/contract';
-import type { BlueprintView } from './blueprint-types';
+import type { BlueprintExistence, BlueprintView } from './blueprint-types';
 
 export type CraftViewId = 'flow' | 'lanes' | 'outline' | 'table';
 
@@ -64,6 +64,15 @@ export function statusTone(status: string | null, live = false): StatusTone {
   if (['done', 'complete', 'completed', 'merged', 'closed', 'resolved', 'published'].includes(s)) return 'done';
   return 'idle';
 }
+
+/** A node's standing in words: a tag for the lists, and what its card and the inspector say. */
+export const EXISTENCE: Readonly<Record<BlueprintExistence, { tag: string; says: string }>> = {
+  spec: { tag: 'spec', says: 'spec — not created yet' },
+  built: { tag: 'built', says: 'built from spec' },
+  linked: { tag: 'linked', says: 'linked, and the link was not read' },
+  unreadable: { tag: 'cannot be read', says: 'linked to something that cannot be read' },
+  exists: { tag: 'exists', says: 'existing entity' },
+};
 
 export function humanStatus(status: string | null): string {
   return status ? status.replace(/[_-]+/g, ' ') : '';

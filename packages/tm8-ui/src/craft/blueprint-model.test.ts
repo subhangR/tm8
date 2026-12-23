@@ -312,8 +312,22 @@ describe('blueprintView — the orchestration view model', () => {
   it('marks a spec that now carries a ref as materialized, with the host\'s live status', () => {
     const view = blueprintView(plan(), new Map([[REF, { kind: 'task', title: 'Build API (real)', status: 'working', live: true }]]));
     const api = view.cards.find((c) => c.key === 't-api')!;
-    expect(api).toMatchObject({ isSpec: false, materialized: true, status: 'working', live: true });
-    expect(view.cards.find((c) => c.key === 't-research')).toMatchObject({ isSpec: true, materialized: false, status: null });
+    expect(api).toMatchObject({ isSpec: false, existence: 'built', status: 'working', live: true });
+    expect(view.cards.find((c) => c.key === 't-research')).toMatchObject({ isSpec: true, existence: 'spec', status: null });
+  });
+
+  it('says built only of a link that was read; one that cannot be read is no finished step', () => {
+    const row = { graphType: 'entity', nodes: [{ id: 't-api', ref: REF, spec: { kind: 'task', title: 'Build the API' } }, { id: 'd-notes', ref: REF }], edges: [] };
+    const read = (refs?: Parameters<typeof blueprintView>[1]) => {
+      const view = blueprintView(row, refs);
+      expect(view.lists.rows.map((r) => r.existence)).toEqual(view.cards.map((c) => c.existence));
+      return view.cards.map((c) => [c.existence, c.title, c.linkedTitle, c.status]);
+    };
+    expect(read()).toEqual([['linked', 'Build the API', null, null], ['exists', `${REF.slice(0, 8)}…`, null, null]]);
+    expect(read(new Map([[REF, { kind: 'task', title: 'Build the API, for real', status: 'done' }]]))).toEqual([
+      ['built', 'Build the API', 'Build the API, for real', 'done'], ['exists', 'Build the API, for real', null, 'done']]);
+    expect(read(new Map([[REF, { kind: 'entity', title: 'unavailable entity', unreadable: true }]]))).toEqual([
+      ['unreadable', 'Build the API', null, null], ['unreadable', 'unavailable entity', null, null]]);
   });
 
   it('shows the words of the spec, whatever the node is linked to: the link is only a link', () => {

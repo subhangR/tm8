@@ -24,7 +24,6 @@ import {
   checkGraphCoherence,
   graphEdgeKeys,
   graphNodeKey,
-  graphNodeMaterialized,
   graphNodeRef,
   orchestrationNodeKind,
   resolveEdgeType,
@@ -42,6 +41,7 @@ import {
   type BlueprintAssigneeGroup,
   type BlueprintAttachedNode,
   type BlueprintCard,
+  type BlueprintExistence,
   type BlueprintLane,
   type BlueprintLaneBy,
   type BlueprintLine,
@@ -91,7 +91,8 @@ interface NodeInfo {
   hint: string | null;
   phase: string | null;
   isSpec: boolean;
-  materialized: boolean;
+  existence: BlueprintExistence;
+  linkedTitle: string | null;
   status: string | null;
   live: boolean;
 }
@@ -153,7 +154,8 @@ export function blueprintView(
       hint: str(spec?.hint),
       phase: str(spec?.phase),
       isSpec: refId === null,
-      materialized: graphNodeMaterialized(node),
+      existence: refId === null ? 'spec' : resolved?.unreadable ? 'unreadable' : !spec ? 'exists' : resolved ? 'built' : 'linked',
+      linkedTitle: spec && resolved && !resolved.unreadable ? resolved.title : null,
       status: refId ? resolved?.status ?? null : null,
       live: refId ? resolved?.live === true : false,
     };
@@ -337,7 +339,8 @@ export function blueprintView(
       hint: n.hint,
       phase: n.phase,
       isSpec: n.isSpec,
-      materialized: n.materialized,
+      existence: n.existence,
+      linkedTitle: n.linkedTitle,
       status: n.status,
       live: n.live,
       x: p.x,
@@ -362,7 +365,8 @@ export function blueprintView(
       kind: n.kind,
       title: n.title,
       isSpec: n.isSpec,
-      materialized: n.materialized,
+      existence: n.existence,
+      linkedTitle: n.linkedTitle,
       tasks: assignments.filter((e) => e.cdst === n.key).map((e) => e.csrc)
         .filter((k, i, all) => all.indexOf(k) === i),
       findings: nodeFindings.get(n.key) ?? [],
@@ -434,8 +438,7 @@ export function blueprintView(
     kind: card.kind,
     kindLabel: card.kindLabel,
     title: card.title,
-    isSpec: card.isSpec,
-    materialized: card.materialized,
+    existence: card.existence,
     refId: card.refId,
     status: card.status,
     rank: card.rank,

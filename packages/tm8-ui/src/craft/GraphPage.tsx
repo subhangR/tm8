@@ -110,7 +110,7 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
         settled.forEach((result, index) => {
           const id = wanted[index];
           if (!id) return;
-          next.set(id, result.status === 'fulfilled' ? refInfoOf(result.value) : { kind: 'entity', title: 'unavailable entity' });
+          next.set(id, result.status === 'fulfilled' ? refInfoOf(result.value) : UNREADABLE);
         });
         return next;
       });
@@ -121,19 +121,19 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   }, [content, refTitles, seam]);
 
   /* The live map: a durable upsert for an entity the blueprint references
-     re-reads just that one, so the card's stripe and pulse follow it. */
+     re-reads just that one, so the card's stripe and pulse follow it. A
+     deleted one is gone from its card at once. */
   const refIdsRef = useRef(refTitles);
   refIdsRef.current = refTitles;
   useEffect(
     () =>
       seam.onEvent((event) => {
-        if (event.type !== 'entity.upsert') return;
+        if (event.type !== 'entity.upsert' && event.type !== 'entity.deleted') return;
         const id = event.entity.id as EntityId;
         if (!refIdsRef.current.has(id)) return;
-        void seam.entity(id).then(
-          (entity) => setRefTitles((current) => new Map(current).set(id, refInfoOf(entity))),
-          () => undefined,
-        );
+        const put = (info: RefInfo) => setRefTitles((current) => new Map(current).set(id, info));
+        if (event.type === 'entity.deleted') put(UNREADABLE);
+        else void seam.entity(id).then((entity) => put(refInfoOf(entity)), () => undefined);
       }),
     [seam],
   );
@@ -339,7 +339,11 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
 }
 
 /** The live overlay a reference node carries: its status, and whether a session is on it now. */
+/** What a reference reads as when what it names was deleted, or is not for this viewer. */
+const UNREADABLE: RefInfo = { kind: 'entity', title: 'unavailable entity', unreadable: true };
+
 function refInfoOf(entity: EntityDetail): RefInfo {
+  if (entity.deletedAt) return UNREADABLE;
   const state = entity.state as { kind?: string; status?: string } | undefined;
   return {
     kind: entity.kind,
