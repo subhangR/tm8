@@ -7,8 +7,9 @@
 # IT CANNOT REACH A REAL HOST, SERVICE OR DATABASE. The script runs under `env -i` with ONE
 # directory on its PATH: the stubs below, and links to the plain tools it needs. A command that is
 # neither does not exist there. The `ssh` stub runs the remote half right here, with /opt/tm8,
-# /etc/tm8 and /var/backups moved into the sandbox. The database is a text file, and the `node`
-# stub answers for db/migrate.mjs from it; the sandbox's own migrate.mjs is a placeholder.
+# /etc/tm8 and /var/backups moved into the sandbox, and refuses it if it names another such path.
+# The database is a text file, and the `node` stub answers for db/migrate.mjs from it; the
+# sandbox's own migrate.mjs is a placeholder.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,7 +35,11 @@ stub ssh <<'EOF'
 # ssh -o ConnectTimeout=15 <host> <words>: joins the words, and a shell parses them again, as ssh does.
 shift 3
 reroot() { sed "s#/opt/tm8#$BOX&#g; s#/etc/tm8#$BOX&#g; s#/var/backups#$BOX&#g"; }
-exec bash -c "$(reroot <<<"$*")" < <(reroot)
+script=$(reroot)
+if grep -nE '/(opt|etc|var|srv|home|root|run|usr)/' <<<"${script//"$BOX/"/}" >&2; then
+  echo "ssh stub: not run, it names a path outside the sandbox: move it in reroot()" >&2; exit 97
+fi
+exec bash -c "$(reroot <<<"$*")" < <(printf '%s\n' "$script")
 EOF
 stub git <<EOF
 [[ " \$* " != *" checkout "* ]] || echo checkout >>"\$BOX/log"
