@@ -62,6 +62,7 @@ function fakeProc(): Record<string, unknown> {
     kill: vi.fn(),
     write: vi.fn(),
     resize: vi.fn(),
+    _socket: {},
   };
 }
 
