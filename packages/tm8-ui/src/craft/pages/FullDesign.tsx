@@ -15,7 +15,7 @@
  *  · A page of a kind that has no reading view here (a drawing, an artifact, a file) is said, and opened.
  */
 import { useMemo, useRef, type ReactNode } from 'react';
-import type { CraftProductState, EntityDetail, EntityId } from '@tm8/contract';
+import type { CraftProductState, EntityId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
 import { getKind } from '../../domain';
 import { Markdown, type MarkdownFileHref } from '../../kit';
