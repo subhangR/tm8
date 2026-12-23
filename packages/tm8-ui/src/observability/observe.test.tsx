@@ -10,12 +10,13 @@ import type { SpaceId } from '@tm8/contract';
 import { clockTime } from '../kit/time';
 import { OBSERVE_PAGES, type ObservePage } from '../routes/types';
 import { useChartLayout } from './charts/chart.testkit';
+import { ObserveNav } from './ObserveNav';
 import { ObserveScreen } from './ObserveScreen';
 import { PagesList } from './PagesList';
 import { layersOf } from './pages/tokens';
 import type { ObserveAccess } from './page-list';
 import type { TelemetryPort } from './port';
-import { FIVE_MINUTES, observeReads } from './reads';
+import { FIVE_MINUTES, observeReads, type ObserveReads } from './reads';
 import { readAt, since, when } from './words';
 import {
   NOW, SPACE, alerts, counts, delivery, known, machine, missing, overview, restarts, security, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort,
@@ -60,6 +61,13 @@ describe('who sees which page', () => {
   });
   it('while it is not known yet who is looking, no page is offered that may turn out to be closed', () => {
     expect(list({ spaceAdmin: null, serverAdmin: null })).not.toContain('Server');
+  });
+  it('a list that breaks says so in its own place, and what stands beside it stays', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const broken = { ...observeReads(telemetryPort(), SPACE as SpaceId), alerts: null } as unknown as ObserveReads;
+    render(<><ObserveNav reads={broken} access={ADMIN} current="overview" onOpen={doors.onOpen} /><p>All the rest</p></>);
+    expect(await screen.findByText(/^The list of pages crashed/)).toBeTruthy();
+    expect(screen.getByText('All the rest')).toBeTruthy();
   });
 
   it.each([
@@ -546,6 +554,45 @@ describe('a page that stays open', () => {
     await pass(FIVE_MINUTES + 10);
     const pick = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Session' });
     expect([pick.value, pick.options[0]!.textContent]).toEqual([first, expect.stringContaining('Started just now')]);
+    expect(doors.onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('One agent: opened hours after the sessions were last read, it waits for the new answer', async () => {
+    Object.values(doors).forEach((d) => d.mockClear());
+    const list = sessionList();
+    const answers = telemetry({ sessions: list });
+    const reads = observeReads(telemetryPort(answers), SPACE as SpaceId);
+    const page = (name: ObservePage) => <ObserveScreen reads={reads} page={name} access={ADMIN} {...doors} />;
+    const view = render(page('overview'));
+    await pass(10);
+    view.rerender(page('server'));
+    const newer = session({ title: 'Started an hour ago', startedAt: new Date(NOW + 2 * 3_600_000).toISOString(), endedAt: null, result: 'live' });
+    answers.sessions = { ...list, items: [newer, ...list.items] };
+    await pass(3 * 3_600_000);
+    view.rerender(page('agent'));
+    // What Overview read three hours before says nothing about the newest now.
+    expect(doors.onOpen).not.toHaveBeenCalled();
+    expect(screen.getByText('Reading…')).toBeTruthy();
+    await pass(10);
+    expect(doors.onOpen.mock.calls).toEqual([['agent', newer.id, { replace: true }]]);
+  });
+
+  it('One agent: opens no old session when the new answer does not come, and the newest once it does', async () => {
+    Object.values(doors).forEach((d) => d.mockClear());
+    const { state, reads } = falling((read) => read === 'sessions');
+    const page = (name: ObservePage) => <ObserveScreen reads={reads} page={name} access={ADMIN} {...doors} />;
+    const view = render(page('overview'));
+    await pass(10);
+    view.rerender(page('server'));
+    await pass(3 * 3_600_000);
+    state.down = true;
+    view.rerender(page('agent'));
+    await pass(10);
+    expect(screen.getByText('These numbers could not be read.')).toBeTruthy();
+    expect(doors.onOpen).not.toHaveBeenCalled();
+    state.down = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await pass(10);
     expect(doors.onOpen).toHaveBeenCalledTimes(1);
   });
 

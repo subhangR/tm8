@@ -3,8 +3,8 @@
  * OBSERVE IN THE SHELL (2026-12-22): the mode opens on Overview, its pages are listed beside each of them, and the graph
  * is one of them, at the address it always had. Driven through the real GateApp and router, as a press or a link would.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { MenuConfig } from '@tm8/contract';
 import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { SHIPPED_DEFAULT_MENU } from '../domain/menu';
@@ -22,9 +22,9 @@ import { GateApp } from './GateApp';
 
 const SPACE = FIXTURE_SPACE_ID;
 beforeEach(() => { window.localStorage.clear(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll(); });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-type Fixture = ReturnType<typeof createFixtureSeam>;
+type Fixture =ReturnType<typeof createFixtureSeam>;
 /** A Space whose own menu says something else about the Graph group. */
 const withMenu = (change: (groups: MenuConfig['groups']) => MenuConfig['groups']) => (seam: Fixture) => {
   const settings = seam.spaceSettings.bind(seam);
@@ -44,6 +44,7 @@ function mount(path: string, { admin = true, telemetry = true, change }: { admin
   render(<GateApp seam={seam} routerTarget={target} />);
   return target;
 }
+const ROW = { name: 'Graph, open the pages of Observe' };
 const nav = () => screen.findByRole('navigation', { name: 'Pages of Observe' });
 const current = async () => within(await nav()).getAllByRole('button').find((b) => b.getAttribute('aria-current') === 'page')?.querySelector('.frame-nav__label')?.textContent;
 
@@ -82,8 +83,10 @@ describe('the mode Observe on a desktop', () => {
     fireEvent.click(row);
     expect(await current()).toBe('Graph');
     expect(row.getAttribute('aria-expanded')).toBe('true');
-    // It closes with Escape, and with a press elsewhere, and the row has the focus again.
-    fireEvent.keyDown(await nav(), { key: 'Escape' });
+    // It closes with Escape, and the row has the focus that was in it. It closes with a press elsewhere.
+    const first = within(await nav()).getByRole('button', { name: /^Overview/ });
+    act(() => first.focus());
+    fireEvent.keyDown(first, { key: 'Escape' });
     expect(screen.queryByRole('navigation', { name: 'Pages of Observe' })).toBeNull();
     expect(document.activeElement).toBe(row);
     fireEvent.click(row);
@@ -100,6 +103,57 @@ describe('the mode Observe on a desktop', () => {
     fireEvent.click(within(await nav()).getByRole('button', { name: 'Graph' }));
     expect(await screen.findByTestId('graph-view')).toBeTruthy();
     expect(screen.queryByRole('navigation', { name: 'Pages of Observe' })).toBeNull();
+  });
+
+  it('Escape closes the open list and nothing else: the entity beside the graph stays', async () => {
+    // The graph watches its own size as soon as it has something to draw.
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    mount('/graph');
+    fireEvent.click(await screen.findByRole('button', { name: 'All time' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Everything' }));
+    await waitFor(() => expect(document.querySelector('.gv-node')).toBeTruthy());
+    fireEvent.click(document.querySelector('.gv-node')!);
+    expect(await screen.findByTestId('graph-screen-aside')).toBeTruthy();
+    const row = screen.getByRole('button', ROW);
+    act(() => row.focus());
+    fireEvent.click(row);
+    await nav();
+    fireEvent.keyDown(row, { key: 'Escape' });
+    expect(screen.queryByRole('navigation', { name: 'Pages of Observe' })).toBeNull();
+    expect(screen.getByTestId('graph-screen-aside')).toBeTruthy();
+    // The next one is the graph's.
+    fireEvent.keyDown(row, { key: 'Escape' });
+    expect(screen.queryByTestId('graph-screen-aside')).toBeNull();
+  });
+
+  it('keeps the focus when Graph is chosen in the list: the row that stands for the list has it', async () => {
+    mount('/observe/overview');
+    const choose = async () => {
+      const graph = within(await nav()).getByRole('button', { name: 'Graph' });
+      act(() => graph.focus());
+      fireEvent.click(graph);
+    };
+    await choose();
+    const row = await screen.findByRole('button', ROW);
+    expect(document.activeElement).toBe(row);
+    // The same in the open list, where Graph is the page on screen.
+    fireEvent.click(row);
+    await choose();
+    expect(screen.queryByRole('navigation', { name: 'Pages of Observe' })).toBeNull();
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('closes the open list when the focus goes past its end, because it would cover what has the focus then', async () => {
+    mount('/graph');
+    const row = await screen.findByRole('button', ROW);
+    act(() => row.focus());
+    fireEvent.click(row);
+    for (const inside of within(await nav()).getAllByRole('button')) act(() => inside.focus());
+    expect(await current()).toBe('Graph');
+    const next = within(screen.getByRole('group', { name: 'Graph lens' })).getAllByRole('button')[0]!;
+    act(() => next.focus());
+    expect(screen.queryByRole('navigation', { name: 'Pages of Observe' })).toBeNull();
+    expect(document.activeElement).toBe(next);
   });
 
   it('asks for no numbers while the graph is open and its list is not', async () => {

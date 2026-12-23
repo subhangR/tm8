@@ -56,13 +56,15 @@ function failureOf(error: unknown): ReadFailure {
 export interface Live<T> {
   /** The newest answer. Null until the first one, and after a refusal. */
   data: T | null;
+  /** An answer has come since this was opened. Before that, `data` is the last one anybody got, and may be hours old. */
+  answered: boolean;
   /** Set when the newest read failed. `data` is then the answer before it. */
   failure: ReadFailure | null;
   retry(): void;
 }
 
 export function useLive<I, T>(read: SharedRead<I, T>, input: I, everyMs = EVERY_MINUTE): Live<T> {
-  const [held, setHeld] = useState<{ read: SharedRead<I, T>; input: I; data: T | null; failure: ReadFailure | null } | null>(null);
+  const [held, setHeld] = useState<{ read: SharedRead<I, T>; input: I; data: T | null; answered: boolean; failure: ReadFailure | null } | null>(null);
   const [asked, setAsked] = useState(0);
   // An answer to another question is never shown for this one, not even for the frame before the effect runs.
   const mine = held && held.read === read && held.input === input ? held : null;
@@ -73,16 +75,16 @@ export function useLive<I, T>(read: SharedRead<I, T>, input: I, everyMs = EVERY_
     const stop = () => { if (timer) clearInterval(timer); timer = null; };
     const once = () => {
       read(input).then(
-        (data) => { if (!over) setHeld({ read, input, data, failure: null }); },
+        (data) => { if (!over) setHeld({ read, input, data, answered: true, failure: null }); },
         (error: unknown) => {
           if (over) return;
           const failure = failureOf(error);
           // A refusal is about the person, not the moment. Asking again every minute would not change it.
           if (failure.kind !== 'failed') stop();
-          setHeld((was) => ({
-            read, input, failure,
-            data: failure.kind === 'refused' ? null : was?.read === read && was.input === input ? was.data : read.peek(input),
-          }));
+          setHeld((was) => {
+            const same = was?.read === read && was.input === input ? was : null;
+            return { read, input, failure, answered: same?.answered ?? false, data: failure.kind === 'refused' ? null : same ? same.data : read.peek(input) };
+          });
         },
       );
     };
@@ -95,6 +97,7 @@ export function useLive<I, T>(read: SharedRead<I, T>, input: I, everyMs = EVERY_
 
   return {
     data: mine ? mine.data : read.peek(input),
+    answered: mine?.answered ?? false,
     failure: mine?.failure ?? null,
     retry: useCallback(() => setAsked((n) => n + 1), []),
   };

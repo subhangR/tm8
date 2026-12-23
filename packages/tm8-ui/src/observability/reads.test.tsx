@@ -62,6 +62,25 @@ describe('a live read', () => {
     expect(seen).toMatchObject({ data: 'three', failure: null });
   });
 
+  it('tells an answer of this visit from one that is kept from the last', async () => {
+    const read = reader();
+    answers = [async () => 'one', async () => { throw new Error('the node did not answer'); }, async () => 'two'];
+    const last = render(<Probe read={read} />);
+    expect(seen).toMatchObject({ data: null, answered: false });
+    await pass(0);
+    expect(seen).toMatchObject({ data: 'one', answered: true });
+    last.unmount();
+    await pass(10 * EVERY_MINUTE);
+    render(<Probe read={read} />);
+    expect(seen).toMatchObject({ data: 'one', answered: false });
+    // A read that failed is no answer: what is shown is still what was kept.
+    await pass(0);
+    expect(seen).toMatchObject({ data: 'one', answered: false, failure: { kind: 'failed' } });
+    act(() => seen.retry());
+    await pass(0);
+    expect(seen).toMatchObject({ data: 'two', answered: true });
+  });
+
   it('does not ask again after a refusal, and shows nothing of what it had', async () => {
     const read = reader();
     answers = [async () => 'one', async () => { throw new CollabError('forbidden', 'server admins only'); }];

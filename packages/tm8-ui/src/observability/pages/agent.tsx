@@ -149,7 +149,9 @@ export function AgentPage({ reads, sessionId }: { reads: ObserveReads; sessionId
   const { keepSession } = useDoors();
   const sessions = useLive(reads.sessions, null, FIVE_MINUTES);
   const list = sessions.data;
-  const newest = list?.items[0]?.id ?? list?.live[0]?.id;
+  // The newest that this visit was told. What another page read hours ago names a session of hours ago.
+  const now = sessions.answered ? list : null;
+  const newest = now?.items[0]?.id ?? now?.live[0]?.id;
   const id = sessionId ?? newest;
   // It stays the one that was opened. Without this a newer session would take its place under the reader's eyes, and a
   // link to this page would show somebody else another session.
@@ -158,9 +160,9 @@ export function AgentPage({ reads, sessionId }: { reads: ObserveReads; sessionId
   return (
     <>
       <Head />
-      {list
-        ? <NothingHere first="There is no session to show." then={`No agent session started in this Space ${since(list.period)}.`} />
-        : waiting(sessions)}
+      {now
+        ? <NothingHere first="There is no session to show." then={`No agent session started in this Space ${since(now.period)}.`} />
+        : waiting({ ...sessions, data: null })}
     </>
   );
 }
