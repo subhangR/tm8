@@ -72,6 +72,13 @@ describe('chat configuration and public runtime boundaries', () => {
     expect(chatCredentialProviderForModel('openai/gpt-oss-120b')).toBe('groq');
   });
 
+  it('offers what Claude Code takes for every Claude model', () => {
+    // Asked of Claude Code 2.1.322 for each of them: it lists xhigh and sends it on. It does not know ultra.
+    for (const entry of LAUNCH_MODEL_CATALOG.filter(entry => entry.provider === 'anthropic')) {
+      expect(entry.efforts, entry.model).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+    }
+  });
+
   it('derives credential providers from catalog models and never accepts a client provider override', () => {
     expect(chatCredentialProviderForModel('gpt-6.1-sol')).toBe('openai');
     expect(chatCredentialProviderForModel('unknown-model')).toBeNull();

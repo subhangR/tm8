@@ -9,15 +9,16 @@
 /**
  * Reasoning-effort stops a model accepts, in ascending order.
  *
- * Claude Code takes `--effort low|medium|high|max`; Codex takes
- * `-c model_reasoning_effort=` with `xhigh` in between and, for GPT-6 Astra,
- * `ultra` on top. The composer's model popover renders its effort dial over
- * THIS list and disables the control with a reason for a model whose list is
- * empty — so a stop the tool would reject is never offered at compose time.
+ * Claude Code takes `--effort low|medium|high|xhigh|max` (asked of 2.1.322 for
+ * every Claude model below); Codex takes the same as
+ * `-c model_reasoning_effort=` and, for GPT-6 Astra, `ultra` on top. The
+ * composer's model popover renders its effort dial over THIS list and disables
+ * the control with a reason for a model whose list is empty — so a stop the
+ * tool would reject is never offered at compose time.
  */
 export type LaunchModelEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
 
-export const CLAUDE_CODE_EFFORTS = ['low', 'medium', 'high', 'max'] as const satisfies readonly LaunchModelEffort[];
+export const CLAUDE_CODE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly LaunchModelEffort[];
 export const CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly LaunchModelEffort[];
 export const CODEX_ULTRA_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const satisfies readonly LaunchModelEffort[];
 const GROK_EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const satisfies readonly LaunchModelEffort[];

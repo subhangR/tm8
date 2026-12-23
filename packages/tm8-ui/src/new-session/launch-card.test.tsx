@@ -540,7 +540,7 @@ describe('the bottom band', () => {
     const view = renderPopup();
     fireEvent.click(view.getByTestId('nsx-effort'));
     const stops = within(view.getByTestId('lcd-effort-menu')).getAllByRole('menuitemradio').map((b) => b.textContent?.replace('✓', ''));
-    expect(stops).toEqual(['Low', 'Medium', 'High', 'Max']);
+    expect(stops).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
   });
 });
 

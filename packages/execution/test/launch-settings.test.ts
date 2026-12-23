@@ -34,12 +34,12 @@ afterEach(async () => {
 
 describe('a start whose settings cannot be met', () => {
   it.each<[string, Partial<SpawnRequest>, string]>([
-    ['an effort the model does not have', { model: 'claude-opus-5-5', reasoningEffort: 'ultra' },
-      'claude-opus-5-5 does not take reasoning effort ultra. It takes low, medium, high or max.'],
+    ['an effort the model does not have', { model: 'gpt-5.6-sol', agentTool: 'codex', reasoningEffort: 'ultra' },
+      'gpt-5.6-sol does not take reasoning effort ultra. It takes low, medium, high, xhigh or max.'],
     ['an effort nobody knows', { model: 'claude-opus-5-5', reasoningEffort: 'turbo' as never },
-      'claude-opus-5-5 does not take reasoning effort turbo. It takes low, medium, high or max.'],
-    ['the effort of a teammate’s own model', { reasoningEffort: 'xhigh' },
-      'claude-opus-5-5 does not take reasoning effort xhigh. It takes low, medium, high or max.'],
+      'claude-opus-5-5 does not take reasoning effort turbo. It takes low, medium, high, xhigh or max.'],
+    ['the effort of a teammate’s own model', { reasoningEffort: 'ultra' },
+      'claude-opus-5-5 does not take reasoning effort ultra. It takes low, medium, high, xhigh or max.'],
     ['a model of another tool', { model: 'gpt-5.6-sol', agentTool: 'claude-code' }, 'gpt-5.6-sol runs on codex, not on claude-code.'],
     ['a base for a folder that is no copy', { workdir: { mode: 'project', baseRef: 'origin/main' } },
       'A base ref (origin/main) is for a working copy of its own, and this start asks for the project folder.'],
@@ -50,9 +50,9 @@ describe('a start whose settings cannot be met', () => {
     expect(graph.created).toEqual([]);
   });
 
-  it('starts what can be met, and records it', async () => {
-    const { manifest } = await service({ TM8_AGENT_CMD: 'echo-agent' }).spawn(AUTH, { ...ASK, model: 'claude-opus-5-5', reasoningEffort: 'max' });
-    expect(manifest.launch).toMatchObject({ model: 'claude-opus-5-5', reasoningEffort: 'max' });
+  it.each(['xhigh', 'max'] as const)('starts what can be met, and records it: %s', async (reasoningEffort) => {
+    const { manifest } = await service({ TM8_AGENT_CMD: 'echo-agent' }).spawn(AUTH, { ...ASK, model: 'claude-opus-5-5', reasoningEffort });
+    expect(manifest.launch).toMatchObject({ model: 'claude-opus-5-5', reasoningEffort });
   });
 
   it('does not judge a model it has no entry for', async () => {
