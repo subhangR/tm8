@@ -51,6 +51,7 @@ export class Program {
   readonly gone = new Promise<void>((resolve) => { this.go = resolve; });
   private typed = 0;
   private sizes: Held['sizes'] = [];
+  private memoryKills: number | null = null;
   private killedHere = false;
 
   constructor(readonly start: Start, readonly group: Group | null, private readonly hears: Hears) {
@@ -146,8 +147,15 @@ export class Program {
     const kept = (buffer: OutputBuffer) => ({ from: buffer.startOffset, to: buffer.totalBytes });
     return {
       id, epoch, tag, how, pid: this.pid ?? 0, startedAt: this.startedAt, typed: this.typed,
-      out: kept(this.out), err: this.err && kept(this.err), sizes: this.sizes, mark: this.mark?.at ?? null, ended: this.ended,
+      out: kept(this.out), err: this.err && kept(this.err), sizes: this.sizes, mark: this.mark?.at ?? null,
+      memoryKills: this.countKills(), ended: this.ended,
     };
+  }
+
+  /** Counted while it lives. Its group goes with it, and the last count stays. */
+  private countKills(): number | null {
+    if (this.group && !this.ended) this.memoryKills = this.group.memoryKills();
+    return this.memoryKills;
   }
 
   private unread(): number {
@@ -167,11 +175,8 @@ export class Program {
   private finish(code: number | null, signal: number | null): void {
     if (this.ended || this.pid === undefined) return;
     // The kernel ends a program with SIGKILL when memory runs out. So does whoever says `kill -9`.
-    const killed = signal === constants.signals.SIGKILL && !this.killedHere;
-    this.ended = {
-      code, signal, at: new Date().toISOString(),
-      outOfMemory: killed ? this.group && this.group.memoryKills() > 0 : false,
-    };
+    const killed = signal === constants.signals.SIGKILL && !this.killedHere, kills = this.countKills();
+    this.ended = { code, signal, at: new Date().toISOString(), outOfMemory: !killed ? false : kills === null ? null : kills > 0 };
     this.hears.ended(this);
     this.go();
   }

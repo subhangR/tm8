@@ -172,7 +172,7 @@ export class Host {
         if (this.programs.get(message.epoch)?.ended) this.programs.delete(message.epoch);
         return;
       case 'ping': return this.say({ t: 'pong', rid: message.rid });
-      case 'file': case 'read': case 'write': case 'shut': case 'run': return this.helper!.ask(message);
+      case 'file': case 'read': case 'write': case 'shut': case 'run': case 'cancel': return this.helper!.ask(message);
       default: throw refuse('unknown', `This host does not know '${message.t}'.`);
     }
   }

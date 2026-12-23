@@ -19,6 +19,8 @@ export class Helper {
   constructor(private readonly tm8: Socket, private readonly log: (line: string) => void) {}
 
   ask(message: ToHands): void {
+    // It has no answer of its own, and without a helper there is nothing to call off.
+    if (message.t === 'cancel') return void this.child?.stdin!.write(encodeMessage(message));
     this.asked.add(message.rid);
     this.process().stdin!.write(encodeMessage(message));
   }
