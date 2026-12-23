@@ -52,6 +52,10 @@ function reasonOf(error: unknown, fallback: string): string {
   return code === 'conflict' && typeof message === 'string' && message ? message.charAt(0).toUpperCase() + message.slice(1) : fallback;
 }
 
+function lastAnswer(craft: CraftRead | null, approval: CraftAnswer['approval']) {
+  return craft?.product?.approvals.find((last) => last.approval === approval) ?? null;
+}
+
 /** How long a read waits for the other events of what happened. */
 const READ_AFTER_MS = 150;
 
@@ -235,7 +239,6 @@ export function useCraft(
     [source, craftId, read, onNotice],
   );
 
-  const lastAnswer = (of: CraftRead | null, approval: CraftAnswer['approval']) => of?.product?.approvals.find((last) => last.approval === approval) ?? null;
   const answer = useCallback(
     async (given: CraftAnswer) => {
       const before = lastAnswer(craft, given.approval);

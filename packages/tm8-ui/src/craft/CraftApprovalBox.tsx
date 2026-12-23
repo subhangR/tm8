@@ -67,10 +67,13 @@ export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, 
   const who = last?.by.id === viewerId ? 'You' : last?.by.displayName || 'Someone';
 
   const draft = drafts?.get(n);
-  /* The versions this box showed when it began to wait, or null while it does not. */
-  const [shown, setShown] = useState<readonly CraftPageVersion[] | null>(state.needsYou ? draft?.shown ?? covered : null);
-  if (state.needsYou !== (shown !== null)) setShown(state.needsYou ? covered : null);
-  const moved = shown ? covered.filter((page) => !shown.some((was) => was.entityId === page.entityId && was.version === page.version)) : [];
+  /* The versions this box first showed when it waited. Only an answer ends that, because what comes after it the
+     approval tells by itself. A page that is emptied and written again does not: the box remembers what was there. */
+  const [shown, setShown] = useState<readonly CraftPageVersion[] | null>(draft?.shown ?? null);
+  const answered = state.key === 'approved' || state.key === 'changes-asked';
+  if (answered ? shown !== null : state.needsYou && shown === null) setShown(answered ? null : covered);
+  const was = (page: CraftPageVersion) => shown?.find((one) => one.role === page.role);
+  const moved = state.needsYou && shown ? covered.filter((page) => was(page)?.entityId !== page.entityId || was(page)?.version !== page.version) : [];
 
   const [writing, setWriting] = useState<'note' | 'changes' | null>(draft?.writing ?? null);
   const [note, setNote] = useState(draft?.note ?? '');
@@ -219,7 +222,8 @@ export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, 
       {moved.length > 0 ? (
         <p className="cpo-ask__problem" role="alert">
           {moved.length === 1 ? 'A page changed while you were reading.' : 'Pages changed while you were reading.'}{' '}
-          {moved.map((page) => `${craftPageRoleName(page.role)} is now version ${page.version}`).join(', ')}. Look at {moved.length === 1 ? 'it' : 'them'} again, then answer.
+          {moved.map((page) => `${craftPageRoleName(page.role)} is now ${was(page)?.entityId === page.entityId ? `version ${page.version}` : 'another page'}`).join(', ')}.{' '}
+          Look at {moved.length === 1 ? 'it' : 'them'} again, then answer.
         </p>
       ) : null}
       {problem && moved.length === 0 ? <p className="cpo-ask__problem" role="alert">{problem}</p> : null}

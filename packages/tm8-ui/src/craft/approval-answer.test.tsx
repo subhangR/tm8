@@ -39,10 +39,10 @@ async function waiting(prepare?: (seam: Seam) => void) {
   const view = render(<Harness seam={seam} source={source} />);
   const box = () => within(view.getByTestId('cpo-approval-1'));
   await waitFor(() => box().getByRole('button', { name: 'Approve' }));
-  return { source, view, box };
+  return { seam, source, view, box };
 }
-/** What an agent's save does on a live connection: the version moves and the open craft is told. */
-async function agentSaves(source: Source, role: CraftPageRole, version: number) {
+/** What an agent's save does on a live connection: the version moves and the open craft is told. Null: the page is emptied. */
+async function agentSaves(source: Source, role: CraftPageRole, version: number | null) {
   const craft = source.crafts.get(CRAFT)!;
   craft.product = { ...craft.product!, pages: craft.product!.pages.map((p) => (p.role === role ? { ...p, version } : p)) };
   await act(async () => { await source.rename(CRAFT, craft.title, craft.version); });
@@ -79,6 +79,37 @@ describe('an answer is about what the person saw', () => {
     await waitFor(() => expect(view.queryByTestId('product-overview')).toBeNull());
     fireEvent.click(tabs(view)[0]!);
     await waitFor(() => box().getByRole('button', { name: 'Approve' }));
+    expect(view.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a page cannot slip past the person', () => {
+  it('by being emptied and written again: the approval could not be answered in between, and the box remembers', async () => {
+    const { source, view, box } = await waiting();
+    await agentSaves(source, 'prototype', null);
+    await waitFor(() => expect(view.getByTestId('cpo-approval-1').textContent).toContain('Not ready'));
+    await agentSaves(source, 'prototype', 9);
+    await waitFor(() => expect(view.getByRole('alert').textContent).toContain('Prototype is now version 9.'));
+    expect(box().queryByRole('button', { name: 'Approve' })).toBeNull();
+  });
+  it('by another page taking its role', async () => {
+    const { seam, source, view, box } = await waiting();
+    const other = await doc(seam, 'Other screens');
+    const craft = source.crafts.get(CRAFT)!;
+    craft.product = { ...craft.product!, pages: craft.product!.pages.map((page) => (page.role === 'prototype' ? { ...page, entityId: other, version: 1 } : page)) };
+    await act(async () => { await source.rename(CRAFT, craft.title, craft.version); });
+    await waitFor(() => expect(view.getByRole('alert').textContent).toBe('A page changed while you were reading. Prototype is now another page. Look at it again, then answer.'));
+    expect(box().queryByRole('button', { name: 'Approve' })).toBeNull();
+  });
+  it('but what they answered themselves is what they know: the next change is told by the approval', async () => {
+    const { source, view, box } = await waiting();
+    fireEvent.click(box().getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(view.getByTestId('cpo-approval-1').textContent).toContain('You approved the prototype.'));
+    const craft = source.crafts.get(CRAFT)!;
+    craft.product = { ...craft.product!, approvals: craft.product!.approvals.map((last) => ({ ...last, moved: ['prototype'] as CraftPageRole[] })) };
+    await agentSaves(source, 'prototype', 2);
+    await waitFor(() => box().getByRole('button', { name: 'Approve' }));
+    expect(view.getByTestId('cpo-approval-1').textContent).toContain('Prototype went from version 1 to version 2 after it was approved.');
     expect(view.queryByRole('alert')).toBeNull();
   });
 });
