@@ -364,6 +364,9 @@ describe('483: what a person is asked', () => {
     try {
       expect(await sync(facts.run.id, ...asks)).toBe(2);
       expect((await asked(facts.run.id)).map((r) => r.assignee_id)).toEqual([world.space.ownerId]);
+      // One who is named and has left is not asked either: nobody would see it.
+      await sync(facts.run.id, ask({ about: 'yours', runTaskId: api.id, memberId: world.space.otherId }));
+      expect((await asked(api.taskId)).map((r) => r.assignee_id)).toEqual([world.space.ownerId]);
     } finally {
       await query(`update public.members set status = 'active', left_at = null where entity_id = $1`, [world.space.otherId]);
     }

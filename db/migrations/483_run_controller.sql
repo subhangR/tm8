@@ -292,7 +292,8 @@ create function internal.run_ask_changes(p_run_id uuid, p_asks jsonb) returns ta
            left(btrim(case when a.about = 'merge' then (select internal.merge_request_words(pr) from public.pull_requests pr where pr.entity_id = a."pullId") else a.says end), 500) as words,
            format('ask:%s:%s:%s', coalesce(rt.id, run.story_id), a.about, internal.w2_iso(a.since)) as log_key
       from run cross join jsonb_to_recordset(p_asks) as a(about text, "runTaskId" uuid, "pullId" uuid, says text, level text, action text, since timestamptz, "memberId" uuid)
-      cross join lateral (select coalesce(a."memberId", run.asks) as id) who
+      -- One who is named and has left the space would never see it.
+      cross join lateral (select coalesce((select m.entity_id from public.members m where m.entity_id = a."memberId" and m.status = 'active'), run.asks) as id) who
       left join public.run_tasks rt on rt.id = a."runTaskId" and rt.run_id = run.story_id
   ), asked as (
     select ar.* from run join public.attention_requests ar on ar.space_id = run.space_id and ar.signal_key is not null and ar.status in ('open', 'acknowledged')
