@@ -12,7 +12,7 @@ import type { IdentityView, Seam } from '../data/seam';
 import { NodeAdminPage, type NodeAdminSection } from './NodeAdminPage';
 import { filesystemAccessPortFromSeam } from '../settings-credentials/filesystem-access-port';
 import { spaceCredentialsPortFromSeam } from '../settings-credentials/space-port';
-import type { SpaceId } from '@tm8/contract';
+import type { ComeBackEntry, ComeBackView, SpaceId } from '@tm8/contract';
 
 afterEach(cleanup);
 function fixture(admin = false, owner = false) {
@@ -41,6 +41,7 @@ function fixture(admin = false, owner = false) {
       create: vi.fn(),
       revoke: vi.fn(),
     },
+    comeBack: { read: vi.fn(async (): Promise<ComeBackView> => ({ on: true, entries: [] })), set: vi.fn(async (on: boolean) => ({ on })) },
     spaceConfigs: vi.fn(async () => ({
       node: {
         visible: true,
@@ -88,6 +89,7 @@ describe('NodeAdminPage', () => {
     'credentials',
     'filesystem',
     'accounts',
+    'restarts',
     'configuration',
   ] as NodeAdminSection[])(
     'denies ordinary accounts without loading %s',
@@ -101,8 +103,48 @@ describe('NodeAdminPage', () => {
       expect(mocks.spaceConfigs).not.toHaveBeenCalled();
       expect(mocks.pathGrants.accounts).not.toHaveBeenCalled();
       expect(mocks.pathGrants.list).not.toHaveBeenCalled();
+      expect(mocks.comeBack.read).not.toHaveBeenCalled();
     },
   );
+  it('After a restart: says what became of each session and why, and switches it off for those that wait too', async () => {
+    const { seam, mocks } = fixture(true);
+    const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+    const entry = (n: number, over: Partial<ComeBackEntry>): ComeBackEntry => ({
+      sessionId: `0000000${n}-0000-4000-8000-000000000000`, title: `Session ${n}`, endedAt: minutesAgo(10), state: 'waiting', reason: null, settledAt: null, endedAgainAt: null, ...over });
+    const entries = [
+      entry(1, { reason: 'This server is busy: the load is 12.0 on 8 cores.' }),
+      entry(2, { state: 'back', settledAt: minutesAgo(8) }),
+      entry(3, { state: 'back', settledAt: minutesAgo(8), endedAgainAt: minutesAgo(7) }),
+      entry(4, { state: 'not_back', settledAt: minutesAgo(8), reason: 'Its folder is gone.', title: null }),
+    ];
+    mocks.comeBack.read.mockResolvedValueOnce({ on: true, entries });
+    render(<NodeAdminPage seam={seam} spaceId="space" initialSection="restarts" />);
+    const list = await screen.findByRole('list', { name: 'Sessions the last restarts ended' });
+    expect([...list.children].map((li) => [...li.querySelectorAll('span, p')].map((part) => part.textContent))).toEqual([
+      ['Session 1', 'Waits', 'Ended 10m ago', 'This server is busy: the load is 12.0 on 8 cores.'],
+      ['Session 2', 'Back', 'Ended 10m ago, back 8m ago'],
+      ['Session 3', 'Ended again', 'Ended 10m ago, back 8m ago, ended again 7m ago'],
+      ['A session in a Space you are not in', 'Not back', 'Ended 10m ago', 'Its folder is gone.'],
+    ]);
+    const off = entry(1, { state: 'not_back', settledAt: minutesAgo(0), reason: 'Coming back by itself is switched off on this server.' });
+    mocks.comeBack.read.mockResolvedValueOnce({ on: false, entries: [off] });
+    const box = screen.getByRole('checkbox', { name: 'Bring sessions back after a restart' }) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await screen.findByText('Coming back by itself is switched off on this server.');
+    expect(mocks.comeBack.set).toHaveBeenCalledWith(false);
+    expect(box.checked).toBe(false);
+  });
+  it('After a restart: a change the server refuses is said, and the switch stays as it was', async () => {
+    const { seam, mocks } = fixture(true);
+    mocks.comeBack.set.mockRejectedValueOnce(new Error('for a server admin'));
+    render(<NodeAdminPage seam={seam} spaceId="space" initialSection="restarts" />);
+    expect(await screen.findByText('No restart has ended a session yet.')).toBeTruthy();
+    const box = screen.getByRole('checkbox', { name: 'Bring sessions back after a restart' }) as HTMLInputElement;
+    fireEvent.click(box);
+    expect((await screen.findByRole('alert')).textContent).toBe('for a server admin');
+    expect(box.checked).toBe(true);
+  });
   it('waits for identity before any privileged read', async () => {
     const { seam, mocks, identity } = fixture(true);
     let resolve!: (identity: IdentityView) => void;

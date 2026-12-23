@@ -656,6 +656,8 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
       mine: () => ops.myPathGrants(),
     },
 
+    comeBack: { read: () => ops.nodeComeBackGet(), set: (on) => ops.nodeComeBackSet(on) },
+
     // -- space links (W6) ----------------------------------------------------
 
     spaceLinks: {
