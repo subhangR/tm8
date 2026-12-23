@@ -9,12 +9,16 @@ import { claimsFor, commandEnvelope, requireUuidParam, limitOf } from '../facade
 import type { Querier } from '../db/types.js';
 import type { RequestContext } from '../http/types.js';
 import { previewSchedule } from '../scheduler/schedule.js';
+import { assertChangeMeetable, assertMeetable, type UnmetSettingOf } from './settings.js';
 import { listLoopViews, loadLoopView } from './views.js';
 import { assertToolPersona, requireSpawnConfig, requireValidSchedule, scheduleWrite, type ScheduleState } from './write.js';
 import type { LoopRunHandlerDeps } from './run-handlers.js';
 
 /** What the composition root hands the loops family beyond FacadeDeps (PR2: the executor port). */
-export type LoopHandlerDeps = LoopRunHandlerDeps;
+export interface LoopHandlerDeps extends LoopRunHandlerDeps {
+  /** Asked before a loop is saved (loops/settings.ts). */
+  readonly unmetSetting?: UnmetSettingOf;
+}
 
 /** The route names the target; a repeated body ID must agree with it. */
 function loopRouteId(ctx: RequestContext, field: 'spaceId' | 'loopId'): string {
@@ -89,9 +93,9 @@ function deadlinePatch(before: ScheduleState, after: ScheduleState): LoopPatch {
   };
 }
 
-export function registerLoopHandlers(registry: HandlerRegistry, deps: FacadeDeps): void {
-  const command = async <T>(ctx: RequestContext, work: (q: Querier) => Promise<T>) =>
-    deps.db.tx(claimsFor(await deps.owner(), ctx, commandEnvelope(ctx)), work);
+export function registerLoopHandlers(registry: HandlerRegistry, deps: FacadeDeps, { unmetSetting }: LoopHandlerDeps = {}): void {
+  const commandClaims = async (ctx: RequestContext) => claimsFor(await deps.owner(), ctx, commandEnvelope(ctx));
+  const command = async <T>(ctx: RequestContext, work: (q: Querier) => Promise<T>) => deps.db.tx(await commandClaims(ctx), work);
   const read = async <T>(ctx: RequestContext, work: (q: Querier) => Promise<T>) =>
     deps.db.tx(claimsFor(await deps.owner(), ctx), work);
 
@@ -116,6 +120,7 @@ export function registerLoopHandlers(registry: HandlerRegistry, deps: FacadeDeps
       const enabled = input.enabled ?? true;
       requireValidSchedule(d.schedule, timezone);
       const config = requireSpawnConfig(d.config ?? {});
+      await assertMeetable(unmetSetting, await commandClaims(ctx), { spaceId, action: d.action, teamMemberId: d.teamMemberId ?? null, config });
       const write = scheduleWrite(null, { schedule: d.schedule, timezone, enabled });
       return command(ctx, async q => {
         const result = await q.rpc<{ entity: { id: string } }>('create_loop', [
@@ -136,6 +141,7 @@ export function registerLoopHandlers(registry: HandlerRegistry, deps: FacadeDeps
       const loopId = loopRouteId(ctx, 'loopId');
       const d = input.definition;
       const config = d.config === undefined ? undefined : requireSpawnConfig(d.config);
+      await assertChangeMeetable(deps.db, unmetSetting, await commandClaims(ctx), loopId, d);
       return command(ctx, async q => {
         const current = await currentSchedule(q, loopId);
         const after = { schedule: d.schedule ?? current.schedule, timezone: d.timezone ?? current.timezone, enabled: current.enabled };

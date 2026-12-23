@@ -1,30 +1,51 @@
 /**
  * A loop starts its session with every setting its form offers. Effort, project, folder, mode, memories, login and
- * profile were stored, shown, and then left out of the start (PLAN 1.3).
+ * profile were stored, shown, and then left out of the start (PLAN 1.3). One that cannot be met is still left out, and
+ * the run says so: nobody sits there to choose another, and the loop ran before.
  */
 import { describe, expect, it } from 'vitest';
-import type { SpawnRequest } from '@tm8/execution';
-import type { LoopSpawnConfig } from '@tm8/contract';
+import type { SpawnRequest, UnmetSetting } from '@tm8/execution';
+import { CollabError, type LoopSpawnConfig } from '@tm8/contract';
 
 import { createLoopExecutorPort } from '../../src/facade/execution-handlers.js';
 import type { DueLoop } from '../../src/scheduler/jobs/loops.js';
 
 const ID = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
 
-/** Fires a loop with this stored config, and gives what the spawner was asked for. */
-async function fired(config: unknown): Promise<SpawnRequest> {
-  let asked: SpawnRequest | undefined;
-  const q = { query: async () => [], rpc: async () => [] };
+interface Server {
+  /** What this start could not have, as `SpawnService.unmetSetting` says it. */
+  unmet?: (request: SpawnRequest) => UnmetSetting | null;
+  /** Refuses a start that all of it could be had for. */
+  refuses?: (request: SpawnRequest) => Error | null;
+  /** The memories that are there. */
+  memories?: string[];
+}
+
+/** Fires a loop with this stored config, and gives what the spawner was asked for and what the run says. */
+async function fire(config: unknown, { unmet = () => null, refuses = () => null, memories = [ID(5), ID(6)] }: Server = {}) {
+  const asked: SpawnRequest[] = [];
+  const judged: SpawnRequest[] = [];
+  const query = async (_claims: unknown, sql: string, args: unknown[] = []) =>
+    (sql.includes('public.memories') ? memories.filter((id) => (args.flat() as string[]).includes(id)).map((id) => ({ id })) : []);
   const port = createLoopExecutorPort({
-    db: { ...q, rpc: async () => ({ taskId: ID(9) }), tx: async (_claims: unknown, run: (tx: typeof q) => unknown) => run(q) } as never,
+    db: { query, rpc: async () => ({ taskId: ID(9) }), tx: async (_claims: unknown, run: (tx: unknown) => unknown) => run({ query: async () => [], rpc: async () => [] }) } as never,
     pty: { liveSessionIds: () => [] } as never,
-    spawnService: { spawn: async (_claims: unknown, request: SpawnRequest) => { asked = request; return { sessionId: ID(8) }; } } as never,
+    spawnService: {
+      unmetSetting: async (_claims: unknown, request: SpawnRequest) => { judged.push(request); return unmet(request); },
+      spawn: async (_claims: unknown, request: SpawnRequest) => {
+        asked.push(request);
+        const refusal = refuses(request);
+        if (refusal) throw refusal;
+        return { sessionId: ID(8) };
+      },
+    } as never,
     resolveOwner: async () => { throw new Error('the port resolved the owner'); },
   });
-  await port.fire({
+  const launched = await port.fire({
     entityId: ID(1), spaceId: ID(2), title: 'Nightly', action: 'spawn', teamMemberId: ID(3), subjectId: null, prompt: '', config,
-  } as unknown as DueLoop, { identityId: 'armer', nodeAdmin: false, requestId: 'test' }, new Date('2026-12-23T10:00:00Z'), 'run-1');
-  return asked!;
+  } as unknown as DueLoop, { identityId: 'armer', nodeAdmin: false, requestId: 'test' }, new Date('2026-12-23T10:00:00Z'), 'run-1')
+    .catch((error: unknown) => error as Error);
+  return { asked, judged, launched, started: asked.at(-1)!, says: launched instanceof Error ? undefined : launched.leftOut };
 }
 
 describe('what a loop asks for is what its session is started with', () => {
@@ -34,18 +55,80 @@ describe('what a loop asks for is what its session is started with', () => {
       projectId: ID(4) as never, workdir: { mode: 'worktree', baseRef: 'origin/main' }, memoryIds: [ID(5) as never],
       credentialSource: 'space', interactionProfileId: ID(6) as never,
     };
-    expect(await fired(config)).toMatchObject(config);
+    const { started, says } = await fire(config);
+    expect(started).toMatchObject(config);
+    expect(says).toBeNull();
   });
 
-  it('asks for nothing that the loop left open', async () => {
-    const asked = await fired({});
-    expect(asked).toMatchObject({ model: null, agentTool: null, reasoningEffort: null, accessMode: null, mode: null, projectId: null });
-    for (const key of ['workdir', 'memoryIds', 'credentialSource', 'interactionProfileId']) expect(asked).not.toHaveProperty(key);
+  it('asks for nothing that the loop left open, and for no judgement', async () => {
+    const { started, judged, says } = await fire({});
+    expect(started).toMatchObject({ model: null, agentTool: null, reasoningEffort: null, accessMode: null, mode: null, projectId: null });
+    for (const key of ['workdir', 'memoryIds', 'credentialSource', 'interactionProfileId']) expect(started).not.toHaveProperty(key);
+    expect([judged, says]).toEqual([[], null]);
+  });
+});
+
+describe('a loop that ran before runs on, without what it cannot have, and says so', () => {
+  it('a setting that cannot be met, and keeps the others', async () => {
+    const { asked, started, says } = await fire({ reasoningEffort: 'ultra', accessMode: 'plan', credentialSource: 'space' }, {
+      unmet: ({ reasoningEffort, credentialSource }) => (reasoningEffort ? { setting: 'reasoningEffort', why: 'claude-opus-5-5 does not take reasoning effort ultra.' }
+        : credentialSource ? { setting: 'credentialSource', why: 'This Space has no GitHub login that can be used.' } : null) });
+    expect(started).toMatchObject({ reasoningEffort: null, accessMode: 'plan' });
+    expect(started).not.toHaveProperty('credentialSource');
+    expect(says).toBe('It ran with the usual reasoning effort. claude-opus-5-5 does not take reasoning effort ultra. '
+      + 'It ran on the login that tm8 chooses. This Space has no GitHub login that can be used.');
+    expect(asked, 'it was judged beforehand, so no start failed for it').toHaveLength(1);
   });
 
-  it('starts nothing on settings it does not understand, and names them', async () => {
-    await expect(fired({ reasoningEffort: 'turbo' })).rejects.toMatchObject({
-      code: 'invalid_input', message: expect.stringContaining('config.reasoningEffort'),
-    });
+  it.each(['projectId', 'workdir'] as const)('a folder it cannot have: it works in an empty one, as before, and never in a folder it did not ask for (%s)', async (setting) => {
+    const { started, says } = await fire({ projectId: ID(4), workdir: { mode: 'worktree' }, reasoningEffort: 'max' }, {
+      unmet: ({ projectId, workdir }) => (projectId || workdir ? { setting, why: 'The folder of the project is not on this server.' } : null) });
+    expect(started).toMatchObject({ projectId: null, reasoningEffort: 'max' });
+    expect(started).not.toHaveProperty('workdir');
+    expect(says).toBe('It ran in an empty folder. The folder of the project is not on this server.');
+  });
+
+  it('a model of another tool: neither the one nor the other', async () => {
+    const { started } = await fire({ model: 'gpt-5.6-sol', agentTool: 'claude-code' }, {
+      unmet: ({ model }) => (model ? { setting: 'model', why: 'gpt-5.6-sol runs on codex, not on claude-code.' } : null) });
+    expect(started).toMatchObject({ model: null, agentTool: null });
+  });
+
+  it('settings from before they were checked, which tm8 does not know', async () => {
+    const { started, says } = await fire({ maxTurns: 20, accessMode: 'bypassPermissions', reasoningEffort: 'max' });
+    expect(started).toMatchObject({ accessMode: null, reasoningEffort: 'max' });
+    expect(started).not.toHaveProperty('maxTurns');
+    expect(says).toBe('It has a setting that tm8 does not know: maxTurns. It has a setting that tm8 does not know: accessMode bypassPermissions.');
+  });
+
+  it.each([['coordinated-worker', 'worker'], ['coordinated-coordinator', 'coordinator']])('the mode %s: nobody coordinates a loop', async (mode, runsAs) => {
+    const { started, says } = await fire({ mode });
+    expect(started.mode).toBe(runsAs);
+    expect(says).toBe(`It ran as a ${runsAs}. No session coordinates a loop.`);
+  });
+
+  it('a memory that is gone', async () => {
+    const { started, says } = await fire({ memoryIds: [ID(5), ID(7), ID(6)] });
+    expect(started.memoryIds).toEqual([ID(5), ID(6)]);
+    expect(says).toBe('It ran without a memory that is not there any more.');
+    expect((await fire({ memoryIds: [ID(5)] }, { memories: [] })).started).not.toHaveProperty('memoryIds');
+  });
+
+  it('and one that is refused although nothing was found wrong is started once more as it was before', async () => {
+    const config = { model: 'claude-opus-5-5', accessMode: 'plan', projectId: ID(4), reasoningEffort: 'max' };
+    const { asked, started, says } = await fire(config, { refuses: ({ projectId }) => (projectId ? new Error('git worktree add failed') : null) });
+    expect(asked).toHaveLength(2);
+    expect(started).toMatchObject({ model: 'claude-opus-5-5', accessMode: 'plan', projectId: null, reasoningEffort: null });
+    expect(started.clientMutationId, 'another start, not a replay of the first').not.toBe(asked[0]!.clientMutationId);
+    expect(says).toBe('It ran without its own settings, because the start with them failed: git worktree add failed.');
+  });
+
+  it('but not where the settings are not the reason', async () => {
+    const full = new CollabError('limit_exceeded', 'session concurrency cap reached');
+    const noRoom = await fire({ reasoningEffort: 'max' }, { refuses: () => full });
+    expect([noRoom.asked.length, noRoom.launched]).toEqual([1, full]);
+    const broken = new Error('no such teammate');
+    const nothingOfItsOwn = await fire({ model: 'claude-opus-5-5' }, { refuses: () => broken });
+    expect([nothingOfItsOwn.asked.length, nothingOfItsOwn.launched]).toEqual([1, broken]);
   });
 });

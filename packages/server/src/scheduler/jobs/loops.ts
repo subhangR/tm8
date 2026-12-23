@@ -60,6 +60,7 @@ import {
   recordLoopLaunchFailure,
   retryOnce,
   settleLoopRun,
+  type LoopLaunch,
   type LoopRunOutcome,
 } from '../../loops/bookkeeping.js';
 import { nextRunAt, ScheduleError } from '../schedule.js';
@@ -199,8 +200,6 @@ export interface LoopExecutorPort {
   readonly nodeId?: string | null;
   /**
    * Fire a claimed run per `loop.action` (§3.4): spawn, dispatch or tool.
-   * Returns the derived task (null for a tool firing) and the session (null
-   * for a post firing, which starts none).
    *
    * `firedAt` is the firing instant and `runId` the claimed run: together they
    * key every mutation id the firing mints (loops/firing.ts), so two firings of
@@ -211,7 +210,7 @@ export interface LoopExecutorPort {
     claims: DbClaims,
     firedAt: Date,
     runId?: string,
-  ): Promise<{ taskId: string | null; sessionId: string | null }>;
+  ): Promise<LoopLaunch>;
   /**
    * Stop a run's session through the server's own stop path — the one
    * `execution.terminate` takes (`stop_work_session`, then
@@ -437,7 +436,7 @@ export function createLoopsJob(opts: LoopsJobOptions): ScheduledJob {
           continue;
         }
         const loopClaims = port.claimsForLoop(loop, loop.actAsIdentity);
-        let launched: { taskId: string | null; sessionId: string | null };
+        let launched: LoopLaunch;
         try {
           launched = await port.fire(loop, loopClaims, now, runId);
         } catch (error) {

@@ -29,7 +29,9 @@ A firing acts as the loop's **armer**: the human who last created, enabled or ed
 
 **If the previous run is still going**, a loop set to *skip* (the default) records the firing as a skipped run, and one set to *queue* waits and fires as soon as the previous run settles. Missed firings are **never backfilled**. A node that was down for six hours fires a due loop once when it is back, and the next deadline is counted from that firing. A **pause** holds firings until an instant; a deadline that fell inside it fires once when the pause ends. A **launch** that fails (the session or dispatch could not start) is recorded on the run and as the loop's last error, and with **retries** set it is tried again after the retry delay. A run that starts and then fails, or that outlives its **max runtime** (stopped and recorded as timed out), shows on its own row in RUNS only: it is not retried, it leaves no last error, and the next good launch clears an old one. Failures never disable a loop.
 
-> Until loops PR3 (#1408) merges, a tool loop is accepted but refused at every firing, with a last error that says so, and a teammate loop carries only its model, agent tool and access mode.
+**A setting the session cannot have** (an effort its model does not take, a project that is gone, a login the Space does not have) is refused when you save the loop, at its field. When it only turns out at a firing, the loop does not stop for it: the run goes without that setting, and its row in RUNS and the top of the loop's page say which one and why. *Worktree* makes a new checkout with each run, and nothing clears them away.
+
+> Until loops PR3 (#1408) merges, a tool loop is accepted but refused at every firing, with a last error that says so.
 
 ## Create a loop
 
@@ -232,6 +234,7 @@ $ tm8 loop list
 | You see | It means |
 |---|---|
 | Last error, and the loop still enabled | A launch was refused; failures never disable. Fix the cause; the launch is retried if retries are set, and the next firing tries again. |
+| *The last run went without a setting* | The loop asks for something its session could not have, so the run went without it, as the sentence says. Edit the loop. |
 | A run in RUNS failed or timed out, but no last error | The run started and then failed, or outlived its max runtime. Open its session (*Open session*) to see why; such runs are not retried. |
 | Parked: *schedule never matches within a year* | The schedule can't fire (for example the 30th of February). Edit the schedule. |
 | Parked: *needs arming* | No armer and no active owner to run as. Its clock keeps running: once a human edits it (which arms it), it fires on its kept deadline. Disabling and re-enabling also arms it, but recounts the next run from now. `loop enable` alone changes nothing; it is still enabled. |

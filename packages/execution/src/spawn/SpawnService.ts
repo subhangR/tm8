@@ -93,7 +93,7 @@ import {
   type ResolvedLaunchConfig,
 } from './manifest.js';
 import { assertAsItWas, assertItsSandbox, heldToItsLogin } from './as-it-was.js';
-import { assertSettingsCanBeMet } from './launch-settings.js';
+import { assertSettingsCanBeMet, unmetSetting, type UnmetSetting } from './launch-settings.js';
 import { detectCheckoutBranch } from './checkout-branch.js';
 import { SpawnPhaseTimer, type SpawnTimings } from './spawn-timings.js';
 import {
@@ -1887,6 +1887,31 @@ export class SpawnService {
       };
     }
     return { admission, boot: this.boot(auth, request, admitted, timer, options.bootAfter) };
+  }
+
+  /**
+   * The first setting of this start that it could not have, and why, or null. It asks what an admission and the first
+   * steps of a boot ask, in their words, and starts nothing. For a loop: whoever saves it is told, and when it runs
+   * nobody is there to choose again.
+   */
+  unmetSetting(auth: GraphAuth, request: SpawnRequest): Promise<UnmetSetting | null> {
+    const { spaceId, teamMemberId } = request;
+    return unmetSetting(request, {
+      context: () => this.graph.loadSpawnContext(auth, { spaceId, teamMemberId, projectId: request.projectId ?? null, taskIds: [], parentSessionId: null }),
+      profile: () => this.graph.resolveInteractionProfile(auth, { spaceId, teamMemberId, interactionProfileId: request.interactionProfileId ?? null }),
+      base: async (workingDir, baseRef) => {
+        if (!this.worktrees) throw new SpawnError('this node cannot provision worktrees — no worktree area is configured', 'invalid_input');
+        return this.worktrees.resolveRepositoryBase(workingDir, baseRef ?? undefined);
+      },
+      launch: (context) => resolveLaunchConfig(request, context, this.env),
+      login: (launch) => resolveSessionCredentials({ auth, spaceId, launch }, {
+        ...(this.spaceCredentials ? { spaceCredentials: this.spaceCredentials } : {}),
+        resolveMemberHome: (source) => this.resolveCredentialHome(auth, launch.agentTool, launch.model, source),
+        resolveMemberGitHub: () => this.resolveGitHubCredential(auth),
+        // There is no session whose home the key could be written to.
+        materializeApiKeyHome: async ({ provider }) => ({ provider, homeDir: '', configDir: '' }),
+      }),
+    });
   }
 
   /**

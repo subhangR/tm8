@@ -65,7 +65,7 @@ function run(over: Partial<LoopRun> = {}): LoopRun {
   return {
     id: 'run-1', loopId: LOOP_ID, spaceId: 'space-1',
     firedAt: '2026-10-28T11:00:00.000Z', trigger: 'schedule', requestedBy: null,
-    action: 'spawn', attempt: 1, status: 'completed', skipReason: null, error: null,
+    action: 'spawn', attempt: 1, status: 'completed', skipReason: null, error: null, leftOut: null,
     taskId: TASK_ID, sessionId: SESSION_ID,
     startedAt: '2026-10-28T11:00:01.000Z', endedAt: '2026-10-28T11:05:00.000Z', durationMs: 299_000,
     exitCode: null, outputTail: null, actedAs: ada, endedKind: null, usage: null,
@@ -148,6 +148,18 @@ describe('loop page header: status pill and facts', () => {
     const banner = screen.getByTestId('loop-last-error');
     expect(banner.textContent).toContain('spawn refused: session cap reached');
     expect(screen.getByText('Enabled')).toBeTruthy();
+  });
+
+  it('says what the last run went without, and nothing when it had everything', () => {
+    const v = view();
+    v.runs = { ...v.runs, total: 1, last: run({ leftOut: 'It ran with the usual reasoning effort. claude-opus-5-5 does not take ultra.' }) };
+    header(v);
+    expect(screen.getByTestId('loop-left-out').textContent).toBe(
+      'The last run went without a setting. It ran with the usual reasoning effort. claude-opus-5-5 does not take ultra.');
+    cleanup();
+    v.runs = { ...v.runs, last: run() };
+    header(v);
+    expect(screen.queryByTestId('loop-left-out')).toBeNull();
   });
 
   it('armed by, and the fallback identity when it differs', () => {
@@ -419,6 +431,15 @@ describe('runs table', () => {
     // Stop only on the running row.
     expect(within(rows[0]!).getByRole('button', { name: 'Stop' })).toBeTruthy();
     expect(within(rows[1]!).queryByRole('button', { name: 'Stop' })).toBeNull();
+  });
+
+  it('a run that went without a setting says so, also beside its error', async () => {
+    const leftOut = 'It ran in an empty folder. The project is not in this Space.';
+    const items = [run({ id: 'r1', leftOut }), run({ id: 'r2', leftOut, status: 'failed', error: 'the session failed' })];
+    runs(port({ runsList: vi.fn(async () => ({ items, nextCursor: null })) }));
+    const rows = await screen.findAllByTestId('loop-run-row');
+    expect(rows[0]!.textContent).toContain(leftOut);
+    expect(rows[1]!.textContent).toContain(`the session failed · ${leftOut}`);
   });
 
   it('the session link opens the session tab; the task link the task', async () => {

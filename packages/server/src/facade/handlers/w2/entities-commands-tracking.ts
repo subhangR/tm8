@@ -1,6 +1,7 @@
 import { MERGE_HUMAN_ONLY } from '@tm8/contract';
 
 import { json } from '../../../http/types.js';
+import type { LoopHandlerDeps } from '../../../loops/handlers.js';
 import type { FacadeDeps } from '../../deps.js';
 import {
   commandsComplete,
@@ -17,8 +18,10 @@ import { requireHumanSession } from './credentials.js';
 export function registerW2EntitiesCommandsTrackingHandlers(
   registry: HandlerRegistry,
   deps: FacadeDeps,
+  /** A loop can be saved through `entities.create` and `entities.patch` too. */
+  loops: LoopHandlerDeps = {},
 ): void {
-  const service = new W2EntitiesCommandsTrackingService(deps);
+  const service = new W2EntitiesCommandsTrackingService(deps, loops);
   const forge = new W2TrackingWriteService(deps);
   registry.registerAll({
     'entities.get': service.getEntity,

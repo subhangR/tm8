@@ -68,6 +68,7 @@ export interface LoopRunRow {
   launch: 'fired' | 'skipped' | 'failed';
   skip_reason: LoopRun['skipReason'];
   error: string | null;
+  left_out: string | null;
   task_id: string | null;
   session_id: string | null;
   outcome: string | null;
@@ -99,7 +100,7 @@ export function loopRunRowsSql(withOutputTail: boolean): string {
   return `
   select r.id, r.loop_id, r.space_id, r.fired_at, ${FIRED_AT_CURSOR_SQL} as fired_at_cursor,
          r.trigger, r.requested_by, r.action, r.attempt, r.acted_as_identity_id,
-         r.launch, r.skip_reason, r.error, r.task_id, r.session_id, r.outcome, r.ended_at,
+         r.launch, r.skip_reason, r.error, r.left_out, r.task_id, r.session_id, r.outcome, r.ended_at,
          ${LOOP_RUN_STATUS_SQL} as status,
          ws.session_kind, ws.ended_kind, ws.started_at, ws.exited_at,
          ws.tool_exit_code, ws.tool_started_at, ws.tool_exited_at,
@@ -157,6 +158,7 @@ export function projectLoopRun(row: LoopRunRow, actors: Map<string, ActorSummary
     status: row.status,
     skipReason: row.skip_reason ?? null,
     error: row.error ?? null,
+    leftOut: row.left_out ?? null,
     taskId: row.task_id ?? null,
     sessionId: row.session_id ?? null,
     startedAt,

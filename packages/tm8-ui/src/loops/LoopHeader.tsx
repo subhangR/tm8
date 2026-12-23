@@ -209,6 +209,12 @@ export function LoopHeader({
         </p>
       ) : null}
 
+      {view.runs.last?.leftOut ? (
+        <p className="loop-page__banner" role="note" data-testid="loop-left-out">
+          <strong>The last run went without a setting.</strong> {view.runs.last.leftOut}
+        </p>
+      ) : null}
+
       <Armer view={view} now={now} onOpenEntity={onOpenEntity} />
       <RunsSummary view={view} />
 

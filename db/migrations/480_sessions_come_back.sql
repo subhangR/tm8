@@ -462,6 +462,49 @@ begin
 end
 $$;
 
+-- -----------------------------------------------------------------------------
+-- 8. What a run of a loop went without (384, 385). From here on a loop's session gets all the settings of the loop. One
+-- that cannot be met stops no loop that ran before: the run goes without it, and says so here. Changed in 385's door: the
+-- last argument, which it can do without.
+-- -----------------------------------------------------------------------------
+alter table public.loop_runs add column left_out text check (char_length(left_out) <= 4000);
+
+drop function public.loop_run_launched(uuid, uuid, uuid);
+create function public.loop_run_launched(
+  p_run_id uuid, p_task_id uuid default null, p_session_id uuid default null, p_left_out text default null
+) returns jsonb language plpgsql volatile security definer
+set search_path = public, internal, pg_temp as $$
+declare r public.loop_runs;
+begin
+  select * into r from public.loop_runs where id = p_run_id for update;
+  if r.id is null then
+    raise exception 'loop run % not found', p_run_id using errcode = 'P0002';
+  end if;
+  if not internal.is_loops_worker() then
+    perform internal.require_space_member(r.space_id);
+  end if;
+  if r.launch <> 'fired' then
+    raise exception 'loop run % was not fired (launch=%)', p_run_id, r.launch using errcode = '22023';
+  end if;
+  update public.loop_runs
+     set task_id = coalesce(p_task_id, task_id), session_id = coalesce(p_session_id, session_id),
+         left_out = coalesce(left(p_left_out, 4000), left_out)
+   where id = p_run_id
+   returning * into r;
+  -- A parked loop (no deadline) keeps the reason it is parked: a Run now that
+  -- launched does not make its schedule evaluable (§3.3, never silently never-due).
+  update public.loops
+     set retry_attempt = 0,
+         last_error = case when next_run_at is null then last_error end,
+         updated_at = now()
+   where entity_id = r.loop_id
+     and (retry_attempt <> 0 or (last_error is not null and next_run_at is not null));
+  return jsonb_build_object('runId', r.id, 'taskId', r.task_id, 'sessionId', r.session_id, 'attempt', r.attempt);
+end
+$$;
+revoke all on function public.loop_run_launched(uuid, uuid, uuid, text) from public;
+grant execute on function public.loop_run_launched(uuid, uuid, uuid, text) to tm8_app;
+
 reset role; -- execution_resume (302) belongs to the migration's own role, and so does what calls it
 
 /*

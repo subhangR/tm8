@@ -686,7 +686,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       // The same instance as the `bridgeCommands` slot below.
       ...(bridgeCommandExecutor ? { bridgeCommands: bridgeCommandExecutor } : {}),
       ...(bridgeAsks ? { bridgeAsks } : {}),
-      ...(loopExecutor ? { loops: { executor: loopExecutor } } : {}),
+      ...(loopExecutor && execution ? { loops: {
+        executor: loopExecutor,
+        unmetSetting: (claims, request) => execution.spawnService.unmetSetting(claims, request),
+      } } : {}),
       mcp: {
         dataDir,
         callbackUrl: `${config.publicOrigin ?? `http://${config.host}:${config.port}`}/mcp/oauth/callback`,

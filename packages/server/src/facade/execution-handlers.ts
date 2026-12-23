@@ -84,12 +84,13 @@ import {
   spawnLaunchFacts,
   type ComeBack,
 } from '@tm8/execution';
-import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTION_REFERENCE_KINDS } from '@tm8/contract';
+import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTION_REFERENCE_KINDS, type LoopSpawnConfig } from '@tm8/contract';
 import { BudgetExceededError } from '@tm8/prompt';
 import { dispatchRequestInjection } from '@tm8/prompt';
 import { TOOL_LOOP_NOT_RUNNABLE, type LoopExecutorPort } from '../scheduler/jobs/loops.js';
+import { errorText } from '../loops/bookkeeping.js';
 import { firingKeyFor } from '../loops/firing.js';
-import { requireSpawnConfig } from '../loops/write.js';
+import { asBefore, settingsForRun, startSettings } from '../loops/settings.js';
 import type { ToolRuntime } from '../tools/runtime.js';
 import type { BridgeCommandPorts } from '../bridges/commands/ports.js';
 import type { W2MessagesHandoffsServiceOptions } from './services/w2/messages-handoffs.js';
@@ -3326,31 +3327,30 @@ export function createLoopExecutorPort(deps: {
       await writeTriggeredBy(db, claims, taskId, loop.entityId, `loop-task:${loop.entityId}:${taskId}`);
 
       let sessionId: string;
+      let leftOut: string[] = [];
       if (runner) {
-        // Every setting the loop's form offers. One that is not understood, or
-        // that cannot be met, refuses the start, and the run says which.
-        const asked = requireSpawnConfig(loop.config);
-        sessionId = (await spawnService.spawn(claims, {
+        // Every setting the loop's form offers. One that cannot be met stops no
+        // run: it is left out, and the run says so (loops/settings.ts).
+        const settings = await settingsForRun(loop.config, {
+          unmet: (config) => spawnService.unmetSetting(claims, { spaceId: loop.spaceId, teamMemberId: runner, ...startSettings(config) }),
+          memories: async (ids) => (await db.query<{ id: string }>(claims,
+            `select m.entity_id::text as id from public.memories m join public.entities e on e.id = m.entity_id
+              where e.space_id = $1 and e.deleted_at is null and m.entity_id = any($2::uuid[])`, [loop.spaceId, ids])).map((row) => row.id),
+        });
+        leftOut = settings.leftOut;
+        // The loop's instruction is launch-manifest context, not a runtime
+        // prompt — the same channel `--context` uses. A bridge loop's targets
+        // (D26) ride with it: each group's instruction, state and recent log.
+        const promptExtra = loopLaunchContext(loop.prompt, await loadLoopTargets(db, claims, loop.entityId, runId ?? null));
+        const start = async (config: LoopSpawnConfig, key: string): Promise<string> => (await spawnService.spawn(claims, {
           spaceId: loop.spaceId,
           teamMemberId: runner,
           parentSessionId: null,
           taskIds: [taskId],
-          projectId: asked.projectId ?? null,
-          ...(asked.workdir ? { workdir: asked.workdir } : {}),
-          mode: asked.mode ?? null,
-          model: asked.model ?? null,
-          agentTool: asked.agentTool ?? null,
-          reasoningEffort: asked.reasoningEffort ?? null,
-          accessMode: asked.accessMode ?? null,
-          ...(asked.memoryIds?.length ? { memoryIds: asked.memoryIds } : {}),
-          ...(asked.credentialSource ? { credentialSource: asked.credentialSource } : {}),
-          ...(asked.interactionProfileId ? { interactionProfileId: asked.interactionProfileId } : {}),
+          ...startSettings(config),
           title: loop.title,
-          // The loop's instruction is launch-manifest context, not a runtime
-          // prompt — the same channel `--context` uses. A bridge loop's targets
-          // (D26) ride with it: each group's instruction, state and recent log.
-          promptExtra: loopLaunchContext(loop.prompt, await loadLoopTargets(db, claims, loop.entityId, runId ?? null)),
-          clientMutationId: `loop-fire:${firingKey}`,
+          promptExtra,
+          clientMutationId: `loop-fire:${key}`,
         }, {
           /*
            * 348, ac1/ac2. THE FIRING'S PROVENANCE ROOT, handed over as a SERVER
@@ -3375,6 +3375,18 @@ export function createLoopExecutorPort(deps: {
            */
           triggeredByLoopId: loop.entityId,
         })).sessionId;
+        try {
+          sessionId = await start(settings.config, firingKey);
+        } catch (error) {
+          // Nothing was wrong with them, and still it did not start. Once more
+          // as it ran before 480, unless it asks for no more than that, or
+          // something else was the reason.
+          const before = asBefore(settings.config);
+          const { code } = Object(error) as { code?: unknown };
+          if (before === null || code === 'limit_exceeded' || code === 'upstream_unavailable') throw error;
+          leftOut.push(`It ran without its own settings, because the start with them failed: ${errorText(error).replace(/\.?$/, '.')}`);
+          sessionId = await start(before, `${firingKey}:as-before`);
+        }
       } else {
         // A null runner means "route through the dispatcher" (§4.4). Resolving
         // one is only half of it: a dispatcher that is never TOLD anything sits
@@ -3419,7 +3431,7 @@ export function createLoopExecutorPort(deps: {
         await writeTriggeredBy(db, claims, sessionId, loop.entityId, `loop-session:${firingKey}:${sessionId}`);
       }
 
-      return { taskId, sessionId };
+      return { taskId, sessionId, leftOut: leftOut.length === 0 ? null : leftOut.join(' ') };
     },
     /** PR2 (§3.3): the max-runtime sweep and `loops.runs.stop` share one path, and it is the one a person takes. */
     async stopSession(claims, sessionId, { reason, endedReason, clientMutationId }) {

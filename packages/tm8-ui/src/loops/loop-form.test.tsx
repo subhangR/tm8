@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CollabError, type EntitySummary, type SpaceId, type ToolView } from '@tm8/contract';
 import { MobileSurfaceProvider } from '../mobile/surface';
 import { fieldPathOf, type LoopsClient } from './api';
@@ -20,7 +20,7 @@ const ADA = '019fe999-0000-7000-8000-00000000a001';
 const TOOL = '019fe999-0000-7000-8000-00000000a002';
 const DOC = '019fe999-0000-7000-8000-00000000a003';
 
-const summary = (id: string, kind: string, title: string) => ({ id, kind, title } as unknown as EntitySummary);
+const summary = (id: string, kind: string, title: string) => ({ id, kind, title, state: { kind } } as unknown as EntitySummary);
 
 const TOOL_VIEW = {
   id: TOOL, spaceId: SPACE, version: 3, sourceSha256: '0'.repeat(64),
@@ -594,6 +594,60 @@ describe('the pickers', () => {
     expect(draft.getAttribute('aria-disabled')).toBe('true');
     expect(draft.getAttribute('title')).toMatch(/draft/);
     expect(screen.getByTestId('loop-profile-p-active').getAttribute('aria-disabled')).toBeNull();
+  });
+});
+
+describe('the advanced settings offer what a run could have', () => {
+  const PROJECT = '019fe999-0000-7000-8000-00000000a004';
+  const mountWith = (runsOn: object, config: object | null = null) => {
+    const own = sources();
+    const ada = { id: ADA, kind: 'team_member', title: 'Ada', state: { kind: 'team_member', ...runsOn } } as unknown as EntitySummary;
+    own.query.mockImplementation(async (input: { kinds?: string[] }) => ({ page: { items: input.kinds?.[0] === 'team_member' ? [ada] : [], nextCursor: null } }));
+    own.projects = (async () => [{ id: PROJECT, name: 'Shop', trust: 'trusted' }]) as never;
+    const view = config && fixtureLoopView('019fe999-0000-7000-8000-00000000b009', SPACE, { action: 'spawn', teamMemberId: ADA, config } as never);
+    const props = { spaceId: SPACE, client: createFixtureLoopsClient(view ? [view] : []), sources: own, onSaved: vi.fn(), onClose: vi.fn() };
+    render(<div className="cv2-root">{view ? <LoopForm mode="edit" view={view} {...props} /> : <LoopForm mode="create" {...props} />}</div>);
+    fireEvent.click(screen.getByText('Advanced'));
+  };
+  /** Opens a list and gives the ids in it; '' is the default. */
+  const offered = (testId: string) => {
+    fireEvent.click(screen.getByTestId(testId));
+    return within(screen.getByTestId(`${testId}-menu`)).getAllByRole('option').map((option) => option.getAttribute('data-testid')!.slice(testId.length + 1));
+  };
+  const pick = async (testId: string, id: string) => {
+    fireEvent.click(screen.getByTestId(testId));
+    fireEvent.click(await screen.findByTestId(`${testId}-${id}`));
+  };
+
+  it.each<[string, object, string[]]>([
+    ['a Claude model', { model: 'claude-opus-5-5' }, ['', 'low', 'medium', 'high', 'xhigh', 'max']],
+    ['the one Codex model that has more', { model: 'gpt-6-astra', agentTool: 'codex' }, ['', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']],
+    ['no model of its own', { model: null }, ['', 'low', 'medium', 'high', 'xhigh', 'max']],
+  ])('the efforts of its teammate’s own model: %s', async (_name, runsOn, efforts) => {
+    mountWith(runsOn);
+    await pick('loop-teammate', ADA);
+    expect(offered('loop-effort')).toEqual(efforts);
+  });
+
+  it('no mode that needs a session to report to, and says so of a loop that has one', async () => {
+    mountWith({ model: 'claude-opus-5-5' }, { mode: 'coordinated-worker' });
+    expect(screen.getByTestId('loop-mode').textContent).toContain('Coordinated worker (no session coordinates a loop)');
+    expect(offered('loop-mode')).toEqual(['', 'worker', 'coordinator', 'coordinated-worker']);
+    cleanup();
+    mountWith({ model: 'claude-opus-5-5' });
+    expect(offered('loop-mode')).toEqual(['', 'worker', 'coordinator']);
+  });
+
+  it('a folder of the project only with one, and an empty one only without', async () => {
+    mountWith({ model: 'claude-opus-5-5' });
+    expect(offered('loop-workdir')).toEqual(['', 'scratch']);
+    fireEvent.click(screen.getByTestId('loop-workdir-scratch'));
+    await pick('loop-project', PROJECT);
+    expect(screen.getByTestId('loop-workdir').textContent).toContain('Scratch (not with a project)');
+    expect(offered('loop-workdir')).toEqual(['', 'worktree', 'project', 'scratch']);
+    cleanup();
+    mountWith({ model: 'claude-opus-5-5' }, { workdir: { mode: 'worktree' } });
+    expect(screen.getByTestId('loop-workdir').textContent).toContain('Worktree (needs a project)');
   });
 });
 
