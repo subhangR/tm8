@@ -12,7 +12,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP="$(realpath "${BACKUP:-$HERE/nightly-backup.sh}")"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 BIN="$TMP/bin"; mkdir -p "$BIN"
-for tool in basename bash cat chmod date find flock head mkdir mv realpath rm sed sleep sort stat sync tail tr true wc; do
+for tool in basename bash cat chmod cmp date find flock head mkdir mv realpath rm sed setpriv sleep sort stat sync tail tr true wc; do
   ln -s "$(type -P "$tool")" "$BIN/$tool"
 done
 stub() { { echo '#!/usr/bin/env bash'; cat; } >"$BIN/$1"; chmod +x "$BIN/$1"; }   # <name>, body on stdin
@@ -32,7 +32,7 @@ flock -n "$BOX/run/tm8-deploy-prod.lock" true && echo "the deploy lock was free 
 [[ ! -e $BOX/dump-fails ]] || { echo "pg_dump: error: sandbox" >&2; exit 1; }
 if [[ -e $BOX/dump-hangs ]]; then echo $$ >"$BOX/dump.pid"; sleep 30 & s=$!; trap 'kill $s; exit 143' TERM; wait $s; fi
 [[ ! -e $BOX/disk-fills ]] || { echo 2000 >"$BOX/free-mb"; sleep 5 & s=$!; trap 'kill $s; exit 143' TERM; wait $s; }
-echo "copy of night $(<"$BOX/night")" >"$file"
+echo "copy of night $(<"$BOX/night")" >"$file"; [[ ! -e $BOX/pad ]] || cat "$BOX/pad" >>"$file"
 EOF
 stub pg_restore <<'EOF'
 echo "pg_restore $*" >>"$BOX/calls"
@@ -70,6 +70,7 @@ is "the third night takes the oldest away" "2 3 " "$(held)"
 touch "$DIR/mine.dump" "$BOX/dump-fails"; before="$(held)"; night 4
 is "a dump that fails: this night has none, the others stay" "1 $before" "$CODE $(held)"
 has "... STATUS says why, and which one is the last good" "FAILED" "$(STATUS)"
+run --status; is "... --status shows it, and does not call it fine" "1 $(STATUS)" "$CODE $(<"$BOX/out")"
 has "... by its name" "$(find "$DIR" -name 'tm8_prod-*' -printf '%f\n' | sort | tail -1)" "$(STATUS)"
 is "... and no half copy stays" 0 "$(rest)"
 rm "$BOX/dump-fails"; touch "$BOX/unreadable"; night 5
@@ -118,6 +119,39 @@ is "... and never beside the copies" 0 "$(grep -rl secret "$DIR" | wc -l)"
 has "... a key that is not there is said aloud" "! .file-upload-grant.key was not found" "$(<"$BOX/out")"
 cp "$BOX/usr/local/sbin/tm8-nightly-backup" "$BOX/elsewhere"; env -i PATH="$BIN" BOX="$BOX" "$BOX/elsewhere" --install >"$BOX/out" 2>&1
 is "... and not from a place that others can write to" 1 $?
+
+echo other >"$BOX/tm8data/.git-credential.key"; sleep 1.1; run --install
+is "--install again, and the server has another key by now: the one that opens the old logins stays too" "other secret" \
+  "$(<"$BOX/root/tm8-keys/.git-credential.key") $(cat "$BOX"/root/tm8-keys/.git-credential.key.until-*)"
+
+# Root writes there, and agents are on the machine: whoever can swap a folder above the copies decides where to.
+box; chmod 777 "$BOX/data/backups"; run
+is "others can write to a folder above the copies: nothing is written" "1 " "$CODE $(ls -A "$DIR")"
+has "... and it says what to type" "chown root $BOX/data/backups && chmod 1775 $BOX/data/backups" "$(<"$BOX/out")"
+run --status; has "... --status does not vouch for what is there" "do not trust" "$(<"$BOX/out")"
+chmod 1777 "$BOX/data/backups"; run
+is "... with the sticky bit nobody else moves root's folder: it goes on" "0 1 " "$CODE $(held)"
+box; rmdir "$DIR"; mkdir "$BOX/elsewhere"; ln -s "$BOX/elsewhere" "$DIR"; run
+is "a link in the place of the folder: nothing goes through it" "1 " "$CODE $(ls -A "$BOX/elsewhere")"
+box; run
+is "only root can open the lock, so only root can hold it" 600 "$(stat -c %a "$BOX/run/tm8-deploy-prod.lock")"
+
+head -c 4000 /dev/zero | tr '\0' x >"$BOX/pad"; night 2; night 3; rm "$BOX/pad"; night 4; night 5; night 6
+is "the database is emptied: its small copies take no real one away" "2 3 4 5 6 " "$(held | tr -d x)"
+has "... and STATUS says so" "LESS THAN HALF" "$(STATUS)"
+touch -d '2 days ago' "$DIR/STATUS"; run --status
+has "--status says that the last one is too old" "more than 26 hours old" "$(<"$BOX/out")"
+box; run; sleep 1.1; echo 2 >"$BOX/night"
+env -i PATH="$BIN" HOME="$TMP" BOX="$BOX" TM8_BACKUP_LOOK=0.1 "$BOX/usr/local/sbin/tm8-nightly-backup" >/dev/full 2>&1
+is "the disk under the log is full: the copy counts all the same" "0 1 2  OK" "$? $(held) $(STATUS | cut -c1-2)"
+touch "$BOX/dump-hangs"; sleep 1.1
+env -i PATH="$BIN" HOME="$TMP" BOX="$BOX" TM8_BACKUP_LOOK=0.1 TM8_BACKUP_LIMIT=1 "$BOX/usr/local/sbin/tm8-nightly-backup" >"$BOX/out" 2>&1
+is "a dump that hangs is ended" "1 1 2  0" "$? $(held) $(rest)"
+has "... and STATUS says so" "was not done after 1 s" "$(STATUS)"
+rm -f "$BOX/dump.pid"; env -i PATH="$BIN" HOME="$TMP" BOX="$BOX" TM8_BACKUP_LOOK=0.1 "$BOX/usr/local/sbin/tm8-nightly-backup" >"$BOX/out" 2>&1 & P=$!
+for _ in $(seq 1 50); do [[ -e "$BOX/dump.pid" ]] && break; sleep 0.1; done
+kill -9 "$P"; wait "$P" 2>/dev/null; sleep 0.5
+is "killed outright: the dump does not stay behind and hold the tables" gone "$(kill -0 "$(<"$BOX/dump.pid")" 2>/dev/null && echo alive || echo gone)"
 
 echo; echo "nightly-backup.test.sh: $PASS passed, $FAILED failed"
 [[ $FAILED == 0 ]]

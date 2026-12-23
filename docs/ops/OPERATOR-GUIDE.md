@@ -298,9 +298,16 @@ ssh utho 'chmod 700 /usr/local/sbin/tm8-nightly-backup && /usr/local/sbin/tm8-ni
 It makes the first copy at once and another one every night at 22:15 UTC, in
 `/data/backups/tm8-nightly`: a disk the database is not on. A copy counts only after
 `pg_restore` has read it from end to end; the newest two stay. With less than 3 GB
-left on that disk it makes none, and a deploy that meets it is refused before it
-changes anything. `ssh utho tm8-nightly-backup --status` says when the last good one
-was made. Another place or number: `TM8_BACKUP_DIR`, `TM8_BACKUP_KEEP` in its cron line.
+left on that disk it makes none. A deploy that meets it ends it and goes first.
+`ssh utho tm8-nightly-backup --status` says when the last good one was made. Another
+place or number: `TM8_BACKUP_DIR`, `TM8_BACKUP_KEEP` in its cron line.
+
+It writes only where root alone decides what a folder is. If `--install` says that
+`/data` belongs to tm8, type this once and install again; tm8 can still make folders
+of its own there: `ssh utho 'chown root:tm8 /data && chmod 1775 /data'`.
+
+tm8 brings no agent back after a restart while less than 5 % of its data disk is free,
+and the copies lie on that disk: look at `--status`, which says how much is left.
 
 It does **not** copy the uploaded files (`blobs/` in the data directory), and it is
 the same machine: copy both to another one. It keeps the key in `/root/tm8-keys`,
