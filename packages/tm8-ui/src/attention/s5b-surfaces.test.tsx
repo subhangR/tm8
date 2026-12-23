@@ -411,16 +411,33 @@ describe('SessionWaitingBanner (tab 4)', () => {
     let api = fakeApi([asked]);
     const banner = () => <AttentionApiProvider api={api}><SessionWaitingBanner sessionId={SESSION} /></AttentionApiProvider>;
     const view = render(banner());
+    const reason = () => screen.getByTestId('session-waiting-reason').textContent;
+    const send = () => act(async () => { fireEvent.submit(screen.getByTestId('session-waiting-input').closest('form')!); });
     fireEvent.click(screen.getByTestId('session-waiting-resolve'));
     fireEvent.change(screen.getByTestId('session-waiting-input'), { target: { value: 'fixed' } });
     const next = request({ id: 'r2', reason: 'Drop the old table?', createdAt: new Date().toISOString() });
+    api = { ...fakeApi([next, asked]), resolve: api.resolve };
+    view.rerender(banner());
+    expect(reason()).toBe(asked.reason);
+    // It fails: the note is back for the request it was for, not for the newest.
+    vi.mocked(api.resolve).mockResolvedValueOnce(false);
+    await send();
+    expect(api.resolve).toHaveBeenLastCalledWith(TASK, 'fixed', [asked], [next]);
+    expect(reason()).toBe(asked.reason);
+    expect((screen.getByTestId('session-waiting-input') as HTMLInputElement).value).toBe('fixed');
+    // Its words change: it goes once they were read, for the words that were.
     const changed = { ...asked, reason: 'Retry for ever?', version: 2 };
     api = { ...fakeApi([next, changed]), resolve: api.resolve };
     view.rerender(banner());
-    expect(screen.getByTestId('session-waiting-reason').textContent).toBe(asked.reason);
-    await act(async () => { fireEvent.submit(screen.getByTestId('session-waiting-input').closest('form')!); });
-    expect(api.resolve).toHaveBeenCalledWith(TASK, 'fixed', [asked], [next]);
-    expect(screen.getByTestId('session-waiting-reason').textContent).toBe('Drop the old table?');
+    expect(reason()).toBe('Retry for ever?');
+    expect(screen.getByTestId('session-waiting-changed').textContent).toBe(`This changed while you were answering. It said: “${asked.reason}”`);
+    await send();
+    expect(api.resolve).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'I read it' }));
+    await send();
+    expect(api.resolve).toHaveBeenLastCalledWith(TASK, 'fixed', [changed], [next]);
+    // Then the next one is there.
+    expect(reason()).toBe('Drop the old table?');
   });
 
   it('shows only what THIS session raised, not a sibling session\'s newer request on the same task', () => {

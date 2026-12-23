@@ -5,8 +5,10 @@
  * It shows the REAL reason a session or chat raised: PTY silence alone no
  * longer produces a banner (G1), only an open request this session raised
  * does — wherever that request is pinned (F1). Two verbs:
- *   · Resolve, with an optional note, settles the request the banner shows, as
- *     it stood when Resolve was pressed (475). Another one follows it here.
+ *   · Resolve, with an optional note, settles the request the banner shows, and
+ *     that one stays on it while the note is written. When its words change
+ *     meanwhile, it is sent once the person says that they read them (475).
+ *     Another request follows it here.
  *   · Reply messages the session and leaves the request open.
  * Jump to prompt is deferred with permission prompts (F2).
  *
@@ -15,6 +17,7 @@
 import { useRef, useState } from 'react';
 import type { AttentionRequest, EntityId } from '@tm8/contract';
 import { AttentionChipView, useAttentionOptional, type AttentionQueueRow } from './index';
+import { readsTheSame } from './attention-selectors';
 import { attentionAge, noteTarget } from './attention-subtitles';
 import './attention-surfaces.css';
 
@@ -25,12 +28,17 @@ export interface SessionWaitingBannerProps {
   tone?: 'dark' | 'light';
 }
 
+interface Raised {
+  row: AttentionQueueRow;
+  request: AttentionRequest;
+}
+
 /** The open requests THIS session raised, with the root row each counts on. */
 export function raisedBy(
   queue: readonly AttentionQueueRow[],
   sessionId: string,
-): { row: AttentionQueueRow; request: AttentionRequest }[] {
-  const out: { row: AttentionQueueRow; request: AttentionRequest }[] = [];
+): Raised[] {
+  const out: Raised[] = [];
   for (const row of queue) {
     for (const request of row.requests) {
       if (request.sourceWorkSessionId === sessionId) out.push({ row, request });
@@ -44,27 +52,26 @@ export function SessionWaitingBanner({ sessionId, tone = 'light' }: SessionWaiti
   const [mode, setMode] = useState<'idle' | 'resolve' | 'reply'>('idle');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  /** What is being answered: it stays on the banner while the note is written, whatever comes in. */
-  const [answering, setAnswering] = useState<{ row: AttentionQueueRow; request: AttentionRequest } | null>(null);
+  /** What Resolve was pressed on, as it was read. */
+  const [read, setRead] = useState<Raised | null>(null);
   // What is open NOW, read after the command settles (the closure's is stale).
   const modeNow = useRef(mode);
   modeNow.current = mode;
-  const raised = api ? raisedBy(api.queue('all', 'all'), String(sessionId)) : [];
-  const newest = useRef(raised[0] ?? null);
-  newest.current = raised[0] ?? null;
   if (!api) return null;
 
+  const raised = raisedBy(api.queue('all', 'all'), String(sessionId));
   const chip = api.raisedChipFor(sessionId as EntityId);
   if (raised.length === 0 || !chip) return null;
 
-  const shown = mode === 'resolve' && answering ? answering : raised[0]!;
+  const shown = (mode === 'resolve' && read && (raised.find((one) => one.request.id === read.request.id) ?? read)) || raised[0]!;
+  const changed = mode === 'resolve' && read !== null && !readsTheSame(read.request, shown.request);
   const root = shown.row.rootId;
   const onOther = root !== sessionId;
   const siblings = api.requestsFor(root).filter((r) => r.id !== shown.request.id);
   const elsewhere = new Set(raised.map((r) => r.row.rootId)).size - 1;
   const where = onOther && shown.row.title ? `${shown.row.kind ?? 'entity'} ${shown.row.title}` : 'this session';
-  const put = (next: typeof mode) => {
-    setAnswering(next === 'resolve' ? newest.current : null);
+  const put = (next: typeof mode, on: Raised | null = null) => {
+    setRead(on);
     setMode(next);
   };
 
@@ -78,12 +85,13 @@ export function SessionWaitingBanner({ sessionId, tone = 'light' }: SessionWaiti
       const landed = submitted === 'reply'
         ? await api.reply(sessionId as EntityId, typed.trim())
         : await api.resolve(root, typed.trim() || undefined, [shown.request], siblings);
-      // A command that did not land gives the text back IN ITS MODE: a failed
-      // Reply must come back as a Reply, never as a Resolve note one Enter away
-      // from settling the task. Not over anything opened meanwhile.
+      // A command that did not land gives the text back IN ITS MODE and for the
+      // same request: a failed Reply must come back as a Reply, never as a
+      // Resolve note one Enter away from settling the task. Not over anything
+      // opened meanwhile.
       if (!landed && modeNow.current === 'idle') {
         setText(typed);
-        put(submitted);
+        put(submitted, submitted === 'resolve' ? shown : null);
       }
     } finally {
       setBusy(false);
@@ -115,7 +123,7 @@ export function SessionWaitingBanner({ sessionId, tone = 'light' }: SessionWaiti
             type="button"
             className="att-btn att-btn--primary"
             aria-pressed={mode === 'resolve'}
-            onClick={() => put(mode === 'resolve' ? 'idle' : 'resolve')}
+            onClick={() => (mode === 'resolve' ? put('idle') : put('resolve', shown))}
             data-testid="session-waiting-resolve"
           >
             Resolve
@@ -136,12 +144,17 @@ export function SessionWaitingBanner({ sessionId, tone = 'light' }: SessionWaiti
           Resolves this one. {siblings.length} {siblings.length === 1 ? 'other' : 'others'} on {where} {siblings.length === 1 ? 'stays' : 'stay'} open.
         </p>
       ) : null}
+      {changed ? (
+        <p className="att-banner__scope" data-testid="session-waiting-changed">
+          This changed while you were answering. It said: “{read.request.reason}”
+        </p>
+      ) : null}
       {mode === 'idle' ? null : (
         <form
           className="att-banner__form"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!busy) void submit();
+            if (!busy && !changed) void submit();
           }}
         >
           <input
@@ -152,9 +165,13 @@ export function SessionWaitingBanner({ sessionId, tone = 'light' }: SessionWaiti
             onChange={(event) => setText(event.target.value)}
             data-testid="session-waiting-input"
           />
-          <button type="submit" className="att-btn att-btn--primary" disabled={busy || (mode === 'reply' && !text.trim())}>
-            {mode === 'reply' ? 'Send' : 'Resolve'}
-          </button>
+          {changed ? (
+            <button type="button" className="att-btn att-btn--primary" onClick={() => setRead(shown)}>I read it</button>
+          ) : (
+            <button type="submit" className="att-btn att-btn--primary" disabled={busy || (mode === 'reply' && !text.trim())}>
+              {mode === 'reply' ? 'Send' : 'Resolve'}
+            </button>
+          )}
         </form>
       )}
     </div>

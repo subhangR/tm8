@@ -82,6 +82,8 @@
 .cv2-root[data-shell='mobile'] .ny-page { height: 100%; overscroll-behavior: contain; }
 .cv2-root[data-shell='mobile'] .ny-page__in { padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-8); }
 .cv2-root[data-shell='mobile'] .ny-ask { padding: var(--pn-space-4); }
+/* An iPhone zooms the page into a field whose letters are smaller than this. */
+.cv2-root[data-shell='mobile'] .ny-ask__note textarea { font-size: 16px; }
 .cv2-root[data-shell='mobile'] .ny-btn { min-height: 44px; }
 .cv2-root[data-shell='mobile'] .ny-ask__actions > .ny-btn { flex: 1 1 auto; }
 .cv2-root[data-shell='mobile'] .ny-door { min-height: 44px; }

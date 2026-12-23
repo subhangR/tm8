@@ -98,9 +98,11 @@ export interface AttentionCommands {
   resolve(root: EntityId, note: string | undefined, read: readonly AttentionRequest[], aside?: readonly AttentionRequest[]): Promise<boolean>;
   /**
    * Answers one request by itself; what is open beside it waits on. Resolves
-   * why that was not recorded, or null when it was. Never throws.
+   * why that was not recorded, or null when it was. Never throws. The surface
+   * says it beside the question. When that is gone by then (`isThere`), the
+   * person has gone on, and the toast says it.
    */
-  answer(request: AttentionRequest, note?: string): Promise<string | null>;
+  answer(request: AttentionRequest, note?: string, isThere?: () => boolean): Promise<string | null>;
   unresolve(batchId: string): Promise<void>;
   withdraw(requestId: string): Promise<void>;
   /** True when the message was posted. Never throws. */
@@ -236,17 +238,19 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
       return landed;
     },
 
-    async answer(request, note) {
+    async answer(request, note, isThere = () => true) {
       const batchId = ctx.newId();
       const root = rootOf(request);
       const expiresAt = ctx.now() + UNDO_WINDOW_MS;
       ctx.setError(null);
+      const notRecorded = (why: string) => {
+        ctx.refresh();
+        if (!isThere()) ctx.setError(`“${request.reason.length > 80 ? `${request.reason.slice(0, 80)}…` : request.reason}”: ${why}`);
+        return why;
+      };
       try {
         const result = await send(root, `attention-answer:${batchId}`, answerOf(batchId, note, [request]), forAll(root, [request.id]));
-        if (result.affectedCount === 0) {
-          ctx.refresh();
-          return NOT_AS_READ;
-        }
+        if (result.affectedCount === 0) return notRecorded(NOT_AS_READ);
         ctx.hideRows([request.id]);
         ctx.applyResult(result);
         ctx.setUndo({ rootId: root, batchId, expiresAt, rows: [request] });
@@ -254,11 +258,10 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
         ctx.refresh();
         return null;
       } catch (error) {
-        ctx.refresh();
-        if (messageOf(error) === OLDER_NODE) return OLDER_NODE;
-        return codeOf(error) === 'upstream_unavailable'
+        if (messageOf(error) === OLDER_NODE) return notRecorded(OLDER_NODE);
+        return notRecorded(codeOf(error) === 'upstream_unavailable'
           ? 'tm8 did not reply, so your answer may have been sent. If this still waits in a moment, send it again.'
-          : 'Your answer was not recorded. Try again.';
+          : 'Your answer was not recorded. Try again.');
       }
     },
 

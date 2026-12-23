@@ -169,6 +169,7 @@ const ROUTES = [
   { name: 'sessions', path: 'k/sessions', phone: 'screen', note: 'Sessions tab — EntityView' },
   { name: 'channels', path: 'channels', phone: 'screen', note: 'Channels tab — channel EntityView' },
   { name: 'inbox', path: 'inbox', phone: 'screen', note: 'Inbox tab — InboxView' },
+  { name: 'needs-you', path: 'needs-you', phone: 'screen', note: 'behind the bell — NeedsYouPage' },
   { name: 'workspace', path: 'workspace', phone: 'refusal', note: 'Work tab — no phone port (owner ruling)' },
   { name: 'feed', path: 'feed', phone: 'refusal', note: '' },
   { name: 'graph', path: 'graph', phone: 'refusal', note: '' },

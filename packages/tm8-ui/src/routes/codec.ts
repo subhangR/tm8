@@ -493,16 +493,16 @@ function parseTarget(
       const session = page === 'agent' ? rest[2] : undefined;
       return { view: 'observe', page, ...(session && ID_LIKE.test(session) ? { sessionId: session as EntityId } : {}) };
     }
-    case 'needs-you': {
-      const root = rest[1];
-      return { view: 'needsYou', ...(root && ID_LIKE.test(root) ? { rootId: root as EntityId } : {}) };
-    }
     case 'files':
       return { view: 'files' };
     case 'git':
       return { view: 'git' };
     case 'messages':
       return { view: 'messages' };
+    case 'needs-you': {
+      const root = rest[1];
+      return { view: 'needsYou', ...(root && ID_LIKE.test(root) ? { rootId: root as EntityId } : {}) };
+    }
     case 'board':
       /* The task Board (2026-08-16) — same flat whole-centre posture. */
       return { view: 'board' };
@@ -643,14 +643,14 @@ function pathOf(route: Route): string {
     case 'observe':
       if (!t.page) return `${base}/observe`;
       return `${base}/observe/${t.page}${t.page === 'agent' && t.sessionId ? `/${enc(t.sessionId)}` : ''}`;
-    case 'needsYou':
-      return t.rootId ? `${base}/needs-you/${enc(t.rootId)}` : `${base}/needs-you`;
     case 'files':
       return `${base}/files`;
     case 'git':
       return `${base}/git`;
     case 'messages':
       return `${base}/messages`;
+    case 'needsYou':
+      return t.rootId ? `${base}/needs-you/${enc(t.rootId)}` : `${base}/needs-you`;
     case 'board':
       return `${base}/board`;
     case 'craft':

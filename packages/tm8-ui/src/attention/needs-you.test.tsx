@@ -151,6 +151,34 @@ describe('an answer', () => {
     expect(onPick).toHaveBeenCalledTimes(1);
   });
 
+  it('that arrives after the person went on to something else does not take them away', async () => {
+    let arrive!: () => void;
+    const gate = new Promise<void>((resolve) => { arrive = resolve; });
+    const { fake, onPick } = await mount(
+      [mine({ entityId: 'a', reason: 'Which colour?', level: 'urgent' }), mine({ entityId: 'b', reason: 'Which font?', level: 'high' }), mine({ entityId: 'c', reason: 'Which size?' })], { panel: true });
+    const settle = fake.resolveAttention.getMockImplementation()!;
+    fake.resolveAttention.mockImplementation(async (id, input) => { await gate; return settle(id, input); });
+    readIt();
+    await press(card('Which colour?'), 'Resolve without a note');
+    fireEvent.click(screen.getByRole('button', { name: /Title c/ }));
+    await act(async () => { arrive(); await gate; });
+    await waitFor(() => expect(listed()).toEqual(['b', 'c']));
+    expect(asked()).toEqual(['Which size?']);
+    expect(onPick).toHaveBeenLastCalledWith('c', undefined);
+  });
+
+  it('that fails after the person went on says so where they are', async () => {
+    let fail!: (error: Error) => void;
+    const { fake } = await mount([mine({ entityId: 'a', reason: 'Which colour?', level: 'urgent' }), mine({ entityId: 'b', reason: 'Which font?' })], { panel: true });
+    fake.resolveAttention.mockImplementationOnce(() => new Promise((_done, no) => { fail = no; }));
+    readIt();
+    await press(card('Which colour?'), 'Resolve without a note');
+    fireEvent.click(screen.getByRole('button', { name: /Title b/ }));
+    await act(async () => { fail(new Error('refused')); });
+    expect(screen.getByTestId('attention-toast').textContent).toBe('“Which colour?”: Your answer was not recorded. Try again.');
+    expect(listed()).toEqual(['a', 'b']);
+  });
+
   it('a second press meant for the one that was answered does not answer the next', async () => {
     const { fake } = await mount([mine({ entityId: 'a', reason: 'Which colour?', level: 'high' }), mine({ entityId: 'b', reason: 'Drop the table?' })]);
     readIt();
@@ -240,7 +268,7 @@ describe('the page and the bell', () => {
     expect(beside.getByRole('button', { current: true }).textContent).toContain('Title urgent');
     // The team's, as in the bell: and what is open says whom it waits for.
     fireEvent.click(beside.getByTestId('attention-filter-all'));
-    expect(listed()).toEqual(['urgent', 'high', 'team', 'normal']);
+    expect(listed()).toEqual(['urgent', 'team', 'high', 'normal']);
     fireEvent.click(beside.getByRole('button', { name: /Title team/ }));
     expect(card('For Mira').getByText('Waiting for Mira')).toBeTruthy();
   });
@@ -283,6 +311,24 @@ describe('the page and the bell', () => {
     expect(screen.getByTestId('needs-you-calm').textContent).toContain('1 thing waits for others, or for anyone here.');
     fireEvent.click(screen.getByRole('button', { name: 'Show the team’s' }));
     expect(card('For anyone').getByText('Waiting for anyone here')).toBeTruthy();
+  });
+
+  it('does not say that nothing waits before it knows who is looking', async () => {
+    const fake = fakeSeam([mine({ entityId: 'a' })]);
+    const onPick = vi.fn();
+    const seenBy = (viewer: string | null) => (
+      <AttentionProvider seam={fake.seam} spaceId={SPACE} viewerId={viewer} delayMs={0}>
+        <NeedsYouPage rootId={null} onPick={onPick} doors={{ openEntity: vi.fn(), openView: vi.fn(), memberName: () => null }} /><AttentionTopSegment onOpenEntity={() => {}} />
+      </AttentionProvider>
+    );
+    const view = render(seenBy(null));
+    await waitFor(() => expect(screen.getByTestId('attention-top-all-count').textContent).toBe('1'));
+    expect(headline()).toBe('Needs you');
+    expect(screen.getByText('Loading what waits for you…')).toBeTruthy();
+    expect(onPick).not.toHaveBeenCalled();
+    view.rerender(seenBy(ME));
+    expect(headline()).toBe('1 thing waits for you');
+    expect(onPick).toHaveBeenCalledWith('a', { replace: true });
   });
 
   it('a list that could not be read is not an empty one', async () => {

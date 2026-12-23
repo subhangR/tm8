@@ -90,12 +90,12 @@ export function destKeyOf(view: NavView): string {
       return `k:${view.slug}`;
     case 'channel':
       return `c:${view.channelId}`;
+    case 'needsYou':
+      return `n:${view.rootId ?? ''}`;
     case 'voice':
       return `r:${view.voiceChannelId}`;
     case 'observe':
       return `o:${view.page ?? ''}:${view.sessionId ?? ''}`;
-    case 'needsYou':
-      return `n:${view.rootId ?? ''}`;
     default:
       return `v:${view.view}`;
   }

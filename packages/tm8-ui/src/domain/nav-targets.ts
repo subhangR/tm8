@@ -260,14 +260,14 @@ export function landingOfRoute(view: NavView): Landing | null {
          rewrite every page of the mode to it. */
       return { target: null, openEntity: null };
 
-    case 'needsYou':
-      /* A screen of Work, whose door is the bell: no menu row owns it. */
-      return { target: null, openEntity: null };
-
     case 'boardV2':
       /* Board v2 — route-only for the same no-migration reason as newSession.
          `target: null`: no menu group owns it; the shell appends its tab
          client-side and highlights it off the route directly. */
+      return { target: null, openEntity: null };
+
+    case 'needsYou':
+      /* A screen of Work, whose door is the bell: no menu row owns it. */
       return { target: null, openEntity: null };
 
     case 'channels':

@@ -50,7 +50,7 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
   const row = rootId ? picked : rows[0];
   const open = row?.rootId ?? null;
 
-  const first = rootId ? null : open;
+  const first = rootId || !api.viewerId ? null : open;
   useEffect(() => {
     if (first) onPick(first, { replace: true });
   }, [first, onPick]);
@@ -73,7 +73,11 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
   useEffect(() => {
     if (answers > 0) place.current?.querySelector<HTMLElement>('[tabindex="-1"]')?.focus();
   }, [answers]);
-  const answered = (last: boolean) => {
+  const address = useRef(rootId);
+  address.current = rootId;
+  const answered = (item: EntityId, last: boolean) => {
+    /* Whoever went on to something else while it was sent stays there. */
+    if (address.current !== item) return;
     setAnswers((n) => n + 1);
     if (last) onPick(null, { replace: true });
   };
@@ -81,10 +85,12 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
   const { mine, all } = api.counts();
   const others = rows.filter((item) => item.rootId !== open).length;
   const team = view.filter === 'mine' && view.scope === 'actionable' ? all : 0;
+  /* What waits can be here before it is known who is looking. Not known is not nothing. */
+  const status = api.status === 'ready' && !api.viewerId ? 'loading' : api.status;
 
   let body: ReactNode;
-  if (api.status === 'loading') body = <p className="ny-calm" role="status">Loading what waits for you…</p>;
-  else if (api.status === 'error') {
+  if (status === 'loading') body = <p className="ny-calm" role="status">Loading what waits for you…</p>;
+  else if (status === 'error') {
     body = <Calm title="This could not be loaded" action={{ text: 'Try again', run: api.refresh }}>tm8 does not know whether something waits for you.</Calm>;
   } else if (row) {
     const requests = toAnswer(row, api.viewerId);
@@ -97,7 +103,7 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
           {noun ? <span>{noun}</span> : null}
         </header>
         {requests.map((request) => (
-          <RequestCard key={request.id} request={request} noun={noun?.toLowerCase() ?? 'work item'} doors={doors} onAnswered={() => answered(requests.length === 1)} />
+          <RequestCard key={request.id} request={request} noun={noun?.toLowerCase() ?? 'work item'} doors={doors} onAnswered={() => answered(row.rootId, requests.length === 1)} />
         ))}
       </>
     );
@@ -134,9 +140,8 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
       {band ? createPortal(<span className="ny-band">Needs you</span>, band) : null}
       {panel ? createPortal(list, panel) : null}
       <div className="ny-page__in">
-        {/* Not known is not nothing. */}
-        <h1 className="ny-title">{api.status !== 'ready' ? 'Needs you' : mine === 0 ? 'Nothing is waiting for you' : `${things(mine)} for you`}</h1>
-        {row?.mine && mine > 1 ? <p className="ny-sub">What is most urgent comes first. After your answer the next one is here.</p> : null}
+        <h1 className="ny-title">{status !== 'ready' ? 'Needs you' : mine === 0 ? 'Nothing is waiting for you' : `${things(mine)} for you`}</h1>
+        {row?.mine && mine > 1 ? <p className="ny-sub">The most urgent comes first. When you have answered it, the next one is here.</p> : null}
         <div ref={place}>{body}</div>
         {panel ? null : list}
       </div>
@@ -160,7 +165,8 @@ function WaitingRow({ row, current, onPick }: { row: AttentionQueueRow; current:
   return (
     <li className={row.seen ? 'att-list__row att-list__row--seen' : 'att-list__row'} data-testid="needs-you-row" data-root={row.rootId}>
       <button type="button" className="ny-row" aria-current={current || undefined} onClick={onPick}>
-        <AttentionChipView chip={row.chip} now={now} />
+        {/* The question stands beside it, so its label does not say it a second time. */}
+        <AttentionChipView chip={{ ...row.chip, latestReason: '' }} now={now} />
         <span className="att-list__body">
           <span className="att-list__name">{row.title ?? shortHandle(row.rootId)}</span>
           <span className="att-list__reason">{row.primary.reason}</span>

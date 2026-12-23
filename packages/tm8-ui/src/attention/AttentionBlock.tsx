@@ -134,14 +134,11 @@ export function AttentionBlock(props: AttentionBlockProps) {
     setBusy(true);
     try {
       // Cleared on submit; a resolve that did not land gives the note back,
-      // unless something new was typed meanwhile.
+      // unless something new was typed meanwhile. It is still for the same rows.
       const typed = note;
-      const answered = read();
       setNote('');
-      end();
-      if (!(await api.resolve(root, typed.trim() || undefined, answered, aside))) {
-        setNote((current) => (current === '' ? typed : current));
-      }
+      if (await api.resolve(root, typed.trim() || undefined, read(), aside)) end();
+      else setNote((current) => (current === '' ? typed : current));
     } finally {
       setBusy(false);
     }
@@ -212,7 +209,10 @@ export function AttentionBlock(props: AttentionBlockProps) {
                   type="text"
                   value={note}
                   placeholder="Optional"
-                  onChange={(event) => setNote(event.target.value)}
+                  onChange={(event) => {
+                    begin();
+                    setNote(event.target.value);
+                  }}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter' && !busy) void resolveAll();
                   }}

@@ -15,7 +15,7 @@ import { tm8Asks } from '../domain/attention-kinds';
 import { Timestamp } from '../kit';
 import { useMobileSurface } from '../mobile';
 import type { NavView } from '../routes';
-import { isActionable, levelOf, screenOf, shortHandle } from './attention-selectors';
+import { isActionable, levelOf, readsTheSame, screenOf, shortHandle } from './attention-selectors';
 import { useAttention } from './attention-store';
 import { noteGoesTo } from './attention-subtitles';
 import { useRead } from './use-read';
@@ -37,9 +37,6 @@ export interface RequestCardProps {
 
 const LEVEL = { urgent: 'Urgent', high: 'High priority', normal: null, fyi: null } as const;
 
-/** The words an answer is for. What else moves a version, as its points, is not on the screen. */
-const words = (r: AttentionRequest) => JSON.stringify([r.reason, levelOf(r), r.assigneeId, r.requestedBy.id, r.sourceWorkSessionId]);
-
 export function RequestCard({ request, noun, doors, onAnswered }: RequestCardProps) {
   const api = useAttention();
   const { oneSurface } = useMobileSurface();
@@ -58,7 +55,7 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
   const title = useId();
 
   const was = late > 0 ? read()[0] : undefined;
-  const changed = was && words(was) !== words(request) ? was : null;
+  const changed = was && !readsTheSame(was, request) ? was : null;
 
   const write = (text: string) => {
     begin();
@@ -84,12 +81,12 @@ export function RequestCard({ request, noun, doors, onAnswered }: RequestCardPro
   }, [writing]);
 
   const settle = async (said?: string) => {
-    /* The version moved and none of its words did: what stands here is what was read. */
+    /* The version moved and nothing that is read did: what stands here is what was read. */
     const answered = was && !changed ? request : read()[0];
     if (busy || !answered) return;
     setBusy(true);
     setProblem(null);
-    const refused = await api.answer(answered, said);
+    const refused = await api.answer(answered, said, () => box.current !== null);
     setBusy(false);
     if (!refused) return onAnswered();
     setProblem(refused);

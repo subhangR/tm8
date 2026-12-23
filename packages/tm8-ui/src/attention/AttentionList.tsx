@@ -22,8 +22,7 @@
  *   answered in its craft.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { AttentionRequest, EntityId } from '@tm8/contract';
-import { getKind } from '../domain';
+import type { EntityId } from '@tm8/contract';
 import { useMobileSurface } from '../mobile';
 import { useAttention } from './attention-store';
 import type { AttentionFilter, AttentionQueueRow, AttentionScope } from './attention-selectors';
@@ -31,6 +30,7 @@ import { formatAge, isActionable, isCraftApproval, openTargetOf, shortHandle, AP
 import { noteTarget } from './attention-subtitles';
 import { AttentionChipView } from './AttentionChipView';
 import { useRead } from './use-read';
+import { getKind } from '../domain';
 import './attention-v2.css';
 
 /** Which part of the queue is shown: whose, and whether it asks for something or only informs. */
@@ -166,7 +166,7 @@ function AttentionListRow(props: {
   now: number;
   onOpen(): void;
   onSeen(): void;
-  onResolve(note: string, read: readonly AttentionRequest[]): void;
+  onResolve(note: string, read: AttentionQueueRow['requests']): void;
 }) {
   const { row, title, now } = props;
   const { oneSurface } = useMobileSurface();
@@ -263,7 +263,10 @@ function AttentionListRow(props: {
                 placeholder={`Optional note, ${noteTarget(answers, row.kind ? getKind(row.kind).label.toLowerCase() : 'work item')}`}
                 aria-label="Resolution note (optional)"
                 data-testid="attention-resolve-note"
-                onChange={(event) => setNote(event.target.value)}
+                onChange={(event) => {
+                  begin();
+                  setNote(event.target.value);
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Escape') {
                     event.stopPropagation();

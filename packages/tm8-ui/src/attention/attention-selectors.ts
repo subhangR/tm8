@@ -296,6 +296,12 @@ export function screenOf(row: Pick<AttentionRequest, 'signal' | 'entityId'>): Na
   return door === 'space-links' ? { view: 'settings', section: 'space-links' } : null;
 }
 
+/** Whether an answer to `a` fits `b`: all that is read of a request is the same. What else moves a version, as its points, nobody answers. */
+export function readsTheSame(a: AttentionRequest, b: AttentionRequest): boolean {
+  const read = (r: AttentionRequest) => JSON.stringify([r.reason, levelOf(r), r.assigneeId, r.requestedBy.id, r.sourceWorkSessionId]);
+  return read(a) === read(b);
+}
+
 /** What waits on one item, as this person answers it: what is asked of them first, then by priority. */
 export function toAnswer(row: Pick<AttentionQueueRow, 'requests'>, viewerId: string | null): AttentionRequest[] {
   const theirs = (request: AttentionRequest) => Number(isMine([request], viewerId));
