@@ -18,12 +18,13 @@
  *    page that is already there, except on a phone.
  *  · Pages without a role are the craft's too, and are listed apart.
  */
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { CRAFT_PAGE_ROLES, type CraftPageRole, type CraftPageRoleInfo, type CraftProductState, type EntityId, type EntitySummary } from '@tm8/contract';
 import { KindIcon } from '../domain';
 import { MembershipPicker } from '../panels/bodies/MembershipBlock';
 import { CraftApprovalBox, StateWord } from './CraftApprovalBox';
-import type { CraftAnswer, CraftDrafts, CraftPageRow } from './craft-source';
+import type { CraftDrafts } from './approval-drafts';
+import type { CraftAnswer, CraftPageRow } from './craft-source';
 import { productPath, type PathPage } from './product-path';
 import './product-overview.css';
 
@@ -43,6 +44,8 @@ export interface ProductOverviewProps {
   candidates?: ((text: string) => Promise<EntitySummary[]>) | undefined;
   onOpenPage(id: EntityId): void;
   onAsk(text: string): void;
+  /** What the host adds under the path. */
+  foot?: ReactNode;
 }
 
 /** What the chat's composer opens on for a page that is not written. */
@@ -172,6 +175,7 @@ export function ProductOverview(props: ProductOverviewProps) {
             </ul>
           </section>
         ) : null}
+        {props.foot}
       </div>
     </div>
   );

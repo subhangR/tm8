@@ -355,13 +355,23 @@
 .cpo-ask__problem {
   color: color-mix(in srgb, var(--pn-block) 88%, var(--pn-ink));
 }
+/* Two lines in one place: the one that was there gives the height, the other is read. */
+.cpo-ask__looked {
+  display: grid;
+}
+.cpo-ask__looked > * {
+  grid-area: 1 / 1;
+}
+.cpo-ask__looked > [aria-hidden] {
+  visibility: hidden;
+}
 .cpo-ask__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--pn-space-2);
   margin-top: var(--pn-space-1);
 }
-.cpo .dsn-btn:disabled {
+.cpo .dsn-btn:is(:disabled, [aria-disabled='true']) {
   opacity: 0.5;
   cursor: default;
 }
