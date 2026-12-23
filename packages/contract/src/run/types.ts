@@ -1,0 +1,226 @@
+/**
+ * RUN: ordinary code, not an AI, that starts agents for an approved build plan, inside limits.
+ *
+ * All its shapes are here, because three sides use them: `plan.ts` and `checks.ts` read a plan before it starts, the
+ * database writes `RunFacts` (482), and `decide.ts` says from them what to do next, on the server and on the screen.
+ *
+ * TASK, a task node of the build plan and the tm8 task made of it. BUILD, a task that changes files. TEST and REVIEW, a
+ * task that judges one build and changes nothing: it names that build with `of`. TRY, one agent on one task. LANDED, a
+ * task is done, its test and its review are done, and its pull request is merged.
+ */
+import type { ApprovalStateKey, CraftPageVersion, CraftProductState, CraftStepId } from '../craft-product.js';
+import type { LaunchModelEffort } from '../launch-models.js';
+
+/* -------------------------------------------------------------- the plan */
+
+export interface RunPlanTask {
+  key: string; title: string; hint: string | null;
+  step: CraftStepId;
+  /** A teammate, or a person of the Space. */
+  owner: string;
+  /** Folders and files it may change. Empty: it only reads. */
+  files: string[];
+  /** What done means. A line without a command is a person's to check. */
+  done: { says: string; run: string | null }[];
+  /** On a test or a review: the key of the build it judges. */
+  of: string | null;
+  /** Keys: what it depends on, and who produces what it consumes. */
+  needs: string[];
+  /** The other edges, as sentences: "Makes the doc “API spec”." */
+  notes: string[];
+  /** The longest chain of tasks that waits for this one, itself included. */
+  chain: number;
+  model: string | null; effort: LaunchModelEffort | null;
+}
+export interface RunPlanProblem { check: 'owners' | 'proof'; says: string; keys: string[] }
+export interface RunPlan { tasks: RunPlanTask[]; problems: RunPlanProblem[] }
+
+/* ------------------------------------------------- the checks before Run */
+
+export interface RunLimits { agents: number; tries: number; hours: number }
+
+export type RunCheckId = 'approvals' | 'owners' | 'files' | 'proof' | 'limits';
+export interface RunCheck { id: RunCheckId; state: 'pass' | 'you' | 'fail' | 'not-yet'; says: string; detail: string; keys: string[] }
+export interface RunChecks {
+  /** The five, always in this order. */
+  checks: RunCheck[];
+  /** The first that fails. */
+  refused: { check: RunCheckId; says: string } | null;
+  /** Lines without a command. `key` is "<task key>#<index>". */
+  yours: { key: string; task: string; says: string }[];
+}
+
+/** What the server reads of a craft before a run of it starts (`read_run_start`, 482). */
+export interface RunStartSource {
+  spaceId: string; craftId: string; title: string;
+  /** Null: a blank craft. */
+  product: CraftProductState | null;
+  plan: { entityId: string; version: number; kind: string; graphType: string | null; nodes: unknown[]; edges: unknown[] } | null;
+  openRun: { id: string; name: string } | null;
+  projects: { id: string; name: string; trusted: boolean; repository: boolean }[];
+  /** Teammates that are not deactivated, and active members. Only they can own a task. */
+  people: { id: string; name: string; kind: 'team_member' | 'member'; model: string | null }[];
+}
+export interface RunCheckFacts {
+  source: RunStartSource;
+  plan: RunPlan | null;
+  projectId: string | null;
+  limits: RunLimits;
+  /** TM8_RUN_SLOTS. */
+  room: number;
+  /** TM8_RUNS, and what the person asks for. */
+  server: 'off' | 'watch' | 'act'; mode: 'watch' | 'act';
+  /** By provider. */
+  logins: Readonly<Record<string, 'plan' | 'api_key' | 'unknown'>>;
+  /** Keys of `yours`. */
+  confirmed: readonly string[];
+}
+
+/* -------------------------------------------------------- a run as it is */
+
+export type RunTryOutcome = 'done' | 'handed_over' | 'blocked' | 'gave_back' | 'lost' | 'timed_out'
+  | 'ended_by_hand' | 'no_login' | 'replaced' | 'not_started';
+/** Why the run itself ended or closed a session. */
+export type RunEnding = 'stop' | 'time' | 'plan' | 'done' | 'lost' | 'login';
+
+/** What the database knows of a run (`read_run`, 482): the controller decides on it, and the screen shows it. */
+export interface RunFacts {
+  run: {
+    id: string; craftId: string; spaceId: string; name: string; number: number;
+    mode: 'watch' | 'act';
+    state: 'running' | 'paused' | 'stopped' | 'finished';
+    stateAt: string; stateBy: string | null;
+    limits: RunLimits;
+    projectId: string; baseRef: string | null;
+    /** Whom its agents work for. Null when that person is no longer an active member of the Space. */
+    person: { id: string; name: string } | null;
+    /** The "done means" lines a person took on. */
+    yours: { task: string; says: string }[];
+  };
+  /** internal.craft_approval_states, and when each was last answered. */
+  approvals: { approval: 1 | 2 | 3; state: ApprovalStateKey; answeredAt: string | null; pages: CraftPageVersion[] }[];
+  /** The build plan was approved again, in other words than this run was made from. */
+  newPlan: boolean;
+  /** Places on this server that other runs take. */
+  elsewhere: number;
+  tasks: RunTaskFacts[];
+  tries: RunTryFacts[];
+}
+
+export interface RunTaskFacts {
+  /** run_tasks.id */
+  id: string;
+  /** The tm8 task. */
+  taskId: string;
+  plan: RunPlanTask;
+  /** What `plan.owner` is. No agent starts on a member's task: that person is asked when it is their turn. */
+  ownerKind: 'team_member' | 'member';
+  /** The plan no longer has it, or somebody deleted the task. */
+  dropped: boolean;
+  status: 'open' | 'pulled' | 'working' | 'in_review' | 'blocked' | 'done' | 'cancelled';
+  /** tasks.updated_at */
+  statusAt: string;
+  /** The last words its owner wrote on the task, 300 characters at most. */
+  said: string | null;
+  pulls: { id: string; number: number; state: 'open' | 'draft' | 'merged' | 'closed'; branch: string | null; head: string | null }[];
+  extraTries: number;
+  /** A person said: try again. */
+  again: { at: string; note: string | null } | null;
+  /** Live sessions on it that are none of its tries. */
+  others: number;
+}
+
+export interface RunTryFacts {
+  /** Null: a session somebody started by hand, in a run that only watches. It is judged, and never settled. */
+  id: string | null;
+  runTaskId: string;
+  n: number;
+  /** The run's limit when it began. */
+  hours: number;
+  startedAt: string;
+  ending: RunEnding | null; endingAt: string | null;
+  /** How often it was put on the come-back list after its process ended by itself. */
+  broughtBack: number;
+  outcome: RunTryOutcome | null; said: string | null; endedAt: string | null;
+  session: RunSessionFacts | null;
+}
+
+export interface RunSessionFacts {
+  id: string;
+  process: 'starting' | 'alive' | 'ended' | 'unknown';
+  /** It got as far as running once: work_sessions.started_at. */
+  began: boolean;
+  outcome: 'open' | 'completed' | 'stopped';
+  endedKind: string | null; endedReason: string | null; endedAt: string | null;
+  /** Its terminal has been silent since: status_changed_at while the status is idle. */
+  quietSince: string | null;
+  /** What the list of 480 says about this ending (ended_at = exited_at). */
+  comeBack: 'waiting' | 'coming' | 'not_back' | null; comeBackSays: string | null;
+  /** When the list last brought it back. */
+  backAt: string | null;
+  /** The oldest open question it asked a person itself (source_session_id, no signal_key, not fyi). */
+  askedAt: string | null;
+  /** When a person last answered one. */
+  answeredAt: string | null;
+  /** Its folder on the server. Null for anyone but the controller. */
+  folder: string | null;
+}
+
+/* ------------------------------------------------------ what to do next */
+
+/** The time and the machine: what the facts of a run do not hold. */
+export interface RunMoment {
+  now: Date;
+  /** TM8_RUN_SLOTS. */
+  room: number;
+  /** Why the machine takes no further agent. `lasting`: it will not pass by itself (the disk). */
+  noRoom: { says: string; lasting: boolean } | null;
+}
+
+export type RunHold = 'paused' | 'stopped' | 'finished' | 'person' | 'approval' | 'plan' | 'login' | 'starts';
+export type RunAskAbout = 'tries' | 'time' | 'blocked' | 'look' | 'by_hand' | 'yours' | 'quiet' | 'no_pull' | 'draft' | 'merge'
+  | 'room' | 'login' | 'starts' | 'person' | 'plan' | 'stuck' | 'accept';
+
+/** `tryId` is null for a session that somebody started by hand. */
+export interface RunOnTry { tryId: string | null; runTaskId: string; n: number; sessionId: string | null }
+export interface RunStart {
+  runTaskId: string; n: number;
+  why: string;
+  /** What ended the try before it, or what the person wrote. */
+  because: string | null;
+  /**
+   * Where its copy of the code begins: the folder of that session, or else that commit. For a test or a review its
+   * build's last session and the head of its pull request. For a later try the same of its own task. Null: the main branch.
+   */
+  from: { sessionId: string | null; commit: string | null } | null;
+}
+export interface RunAsk {
+  about: RunAskAbout;
+  /** Both null: on the story. */
+  runTaskId: string | null; pullId: string | null;
+  says: string; level: 'normal' | 'high'; action: 'decide' | 'review' | 'approve' | 'unblock';
+  /** Since when it is so. What a person put away after that is not asked again. */
+  since: string;
+  /** Null: the run's person, or the craft's owner when they are gone. */
+  memberId: string | null;
+}
+export interface RunDecision {
+  hold: { by: RunHold; since: string; says: string } | null;
+  /** `close`: its work is still open, so mark it and close it first. */
+  settle: (RunOnTry & { outcome: RunTryOutcome; said: string; close: RunEnding | null })[];
+  end: (RunOnTry & { ending: RunEnding; says: string })[];
+  tell: (RunOnTry & { about: 'stop' | 'time'; words: string })[];
+  bringBack: (RunOnTry & { says: string })[];
+  /** All that hold now, not only the new ones. */
+  asks: RunAsk[];
+  start: RunStart | null;
+  waiting: { runTaskId: string; for: 'you' | 'work' | 'files' | 'slot' | 'machine' | 'hold'; says: string }[];
+}
+
+/** What to do about one open try. */
+export type RunTryStep =
+  | { do: 'wait'; says: string }
+  | { do: 'settle'; outcome: RunTryOutcome; said: string; close: RunEnding | null }
+  | { do: 'end'; ending: RunEnding; says: string }
+  | { do: 'tell'; about: 'stop' | 'time'; words: string }
+  | { do: 'bring_back'; says: string };
