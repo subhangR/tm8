@@ -168,7 +168,7 @@
 .cv2-root .cr-map-tick { color: var(--m-mute); }
 .cv2-root .cr-map-state { color: var(--pn-ink-2); font-weight: 500; }
 .cv2-root .cr-map-state[data-problem] { color: var(--m-wrong); }
-.cv2-root .cr-map-num { display: inline-grid; place-items: center; flex: none; min-width: 22px; height: 22px; padding: 0 2px; border: 1.25px solid var(--m-line); border-radius: 11px; white-space: nowrap; background: var(--m-part); color: var(--pn-ink); font-size: var(--pn-fs-label); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.cv2-root .cr-map-num { display: inline-grid; place-items: center; flex: none; justify-self: start; box-sizing: border-box; min-width: 24px; height: 24px; padding: 0 2px; border: 1.25px solid var(--m-line); border-radius: 12px; white-space: nowrap; background: var(--m-part); color: var(--pn-ink); font-size: var(--pn-fs-label); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
 .cv2-root .cr-map-num[data-on] { border-color: var(--pn-ink); background: var(--pn-ink); color: var(--pn-paper); }
 .cv2-root .cr-map-nums { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .cv2-root .cr-map [data-missing] { color: var(--m-mute); font-style: italic; }

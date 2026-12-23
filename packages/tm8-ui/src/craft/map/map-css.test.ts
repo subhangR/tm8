@@ -45,8 +45,10 @@ describe('the styles of the map', () => {
   });
 
   it('give a number of three digits its room: in the lists it makes its mark wider, on the drawing it is set smaller', () => {
-    expect(rule('.cv2-root .cr-map-num')).toMatch(/[; {]min-width: 22px;/);
-    expect(rule('.cv2-root .cr-map-num')).not.toMatch(/[; {]width:/);
+    const mark = rule('.cv2-root .cr-map-num');
+    expect(mark).not.toMatch(/[; {]width:/);
+    /* One or two digits stay in a circle: as wide as it is high, border and all, and not stretched to its column. */
+    for (const says of ['box-sizing: border-box;', 'min-width: 24px;', ' height: 24px;', 'justify-self: start;']) expect(mark).toContain(says);
     expect(rule('.cv2-root .cr-map-n[data-long]')).toMatch(/font-size: var\(--pn-fs-micro\)/);
   });
 });
