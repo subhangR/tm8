@@ -1,5 +1,7 @@
 // Files and commands through the host, compared with what Node itself does with the same folder.
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -10,6 +12,7 @@ import { alive, HostProcess, soon, type Tm8 } from './tm8.js';
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const MB = 1024 * 1024;
+const { O_WRONLY, O_CREAT, O_EXCL, O_APPEND } = constants;
 type Answer<T extends FromHost['t']> = Extract<FromHost, { t: T }>;
 
 describe.runIf(process.platform === 'linux')('files and commands through the host', () => {
@@ -50,8 +53,8 @@ describe.runIf(process.platform === 'linux')('files and commands through the hos
     expect(await call('mkdir', at('a/b'), { recursive: true })).toBe(at('a'));
     expect(await call('mkdir', at('a'))).toBe('EEXIST');
     expect((await ask({ t: 'write', file: at('a/one'), bytes: 4, mode: 0o600 }, Buffer.from('eins'))).answer).toMatchObject({ t: 'wrote', file: null });
-    expect((await ask({ t: 'write', file: at('a/one'), bytes: 4, flags: 'wx' }, Buffer.from('zwei'))).answer).toMatchObject({ t: 'error', code: 'EEXIST' });
-    expect((await ask({ t: 'write', file: at('a/one'), bytes: 4, flags: 'a' }, Buffer.from('zwei'))).answer).toMatchObject({ t: 'wrote' });
+    expect((await ask({ t: 'write', file: at('a/one'), bytes: 4, flags: O_WRONLY | O_CREAT | O_EXCL }, Buffer.from('zwei'))).answer).toMatchObject({ t: 'error', code: 'EEXIST' });
+    expect((await ask({ t: 'write', file: at('a/one'), bytes: 4, flags: O_WRONLY | O_APPEND }, Buffer.from('zwei'))).answer).toMatchObject({ t: 'wrote' });
     expect(await fs.readFile(at('a/one'), 'utf8')).toBe('einszwei');
 
     expect(await call('symlink', at('a/one'), at('link'))).toBe(null);
@@ -97,6 +100,14 @@ describe.runIf(process.platform === 'linux')('files and commands through the hos
     expect((await ask({ t: 'read', file: '/proc/self/status' })).out.toString()).toContain('Name:');
     expect((await ask({ t: 'read', file: folder })).answer).toMatchObject({ t: 'error', code: 'EISDIR' });
     expect((await ask({ t: 'read', file: 4711 })).answer).toMatchObject({ t: 'error', code: 'EBADF' });
+  });
+
+  it('is not held up by a pipe that somebody has put in place of a file', async () => {
+    const pipe = join(folder, 'pipe');
+    expect(await run('mkfifo', [pipe])).toMatchObject({ code: 0 });
+    // Node has four threads for files.
+    for (let i = 0; i < 5; i += 1) expect((await ask({ t: 'read', file: pipe })).answer).toMatchObject({ t: 'error', code: 'ESPIPE' });
+    expect((await ask({ t: 'write', file: pipe, bytes: 1 }, Buffer.from('x'))).answer).toMatchObject({ t: 'error', code: 'ENXIO' });
   });
 
   it('writes a large file in pieces', async () => {
@@ -150,14 +161,38 @@ describe.runIf(process.platform === 'linux')('files and commands through the hos
     process.kill(helper!, 'SIGKILL');
     expect(await open).toMatchObject({ t: 'error', code: 'helper' });
     expect((await run('echo', ['again'])).out).toBe('again\n');
+
+    // Also when it cannot start at all, because there are too many processes.
+    const limit = (soft: string) => execFileSync('prlimit', ['--pid', String(host.process.pid), `--nproc=${soft}:`]);
+    const most = execFileSync('prlimit', ['--pid', String(host.process.pid), '--nproc', '--noheadings', '--output=SOFT'], { encoding: 'utf8' }).trim();
+    const [next] = (await run('sh', ['-c', 'echo $PPID'])).out.split('\n').map(Number);
+    limit('1');
+    process.kill(next!, 'SIGKILL');
+    await soon(() => expect(alive(next!)).toBe(false));
+    expect(await run('echo', ['too many'])).toMatchObject({ t: 'error', code: 'EAGAIN' });
+    limit(most);
+    expect((await run('echo', ['once more'])).out).toBe('once more\n');
     expect(alive(agent.pid)).toBe(true);
   });
 
-  it('ends what still runs for a tm8 that has gone', async () => {
-    const pid = join(folder, 'pid');
-    void run('sh', ['-c', `echo $$ > ${pid}; exec sleep 60`]).catch(() => undefined);
-    const command = await soon(async () => Number(/^\d+\n$/.exec(await fs.readFile(pid, 'utf8'))![0]));
+  // git takes its locks away when it is told to stop. A lock that stays would stop everybody after it.
+  it('gives a command time to stop, when its tm8 has gone and when the host is stopped', async () => {
+    const begin = async (name: string) => {
+      const at = join(folder, name);
+      void run('sh', ['-c', `trap 'sleep 0.3; echo bye > ${at}.bye; exit' TERM; echo $$ > ${at}; while :; do sleep 0.05; done`]).catch(() => undefined);
+      return { pid: await soon(async () => Number(/^\d+\n$/.exec(await fs.readFile(at, 'utf8'))![0])), bye: () => fs.readFile(`${at}.bye`, 'utf8') };
+    };
+    const first = await begin('first');
     tm8.socket.destroy();
-    await soon(() => expect(alive(command)).toBe(false));
+    await soon(() => expect(alive(first.pid)).toBe(false));
+    expect(await first.bye()).toBe('bye\n');
+
+    tm8 = await host.tm8();
+    const second = await begin('second');
+    const gone = new Promise((resolve) => { host.process.once('exit', resolve); });
+    host.process.kill('SIGTERM');
+    await gone;
+    expect(await second.bye()).toBe('bye\n');
+    expect(alive(second.pid)).toBe(false);
   });
 });

@@ -84,7 +84,7 @@ export class Host {
     const living = this.living();
     this.log(`stopping, with ${String(living.length)} programs`);
     for (const program of living) program.end();
-    await Promise.race([Promise.all(living.map((program) => program.gone)), delay(GONE_MS)]);
+    await Promise.race([Promise.all([this.helper?.end(), ...living.map((program) => program.gone)]), delay(GONE_MS)]);
   }
 
   private greet(socket: Socket, { protocol, boot, drain = false }: Extract<ToHost, { t: 'hello' }>): void {
@@ -124,7 +124,7 @@ export class Host {
 
   /** Nothing goes to the tm8 that was here. The next one asks for what it wants. */
   private quiet(): void {
-    this.helper?.end();
+    void this.helper?.end();
     this.helper = null;
     for (const program of this.programs.values()) {
       program.live.clear();

@@ -12,9 +12,11 @@ import type { Dirent, Stats } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import { constants } from 'node:os';
 import type { Readable, Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { encodeBytes, encodeMessage, FILE_CALLS, FrameReader, type FileKind, type FileStat, type FromHost, type ToHands } from './protocol.js';
 
+const { O_RDONLY, O_WRONLY, O_CREAT, O_TRUNC, O_NONBLOCK } = fs.constants;
 const MB = 1024 * 1024;
 /** One answer to `read`. The rest of a larger file is asked for piece by piece, from the same open file. */
 const MOST_READ = 4 * MB;
@@ -58,9 +60,10 @@ class Hands {
     this.arriving.get(key)?.(data);
   }
 
-  /** Whoever asked is gone. What still runs for him ends. */
-  end(): void {
-    for (const command of this.commands) this.signal(command, 'SIGKILL');
+  /** Whoever asked is gone. What still runs for him is called off. It settles when all of that has ended. */
+  async end(): Promise<void> {
+    for (const cancel of this.cancels.values()) cancel();
+    while (this.commands.size > 0) await delay(20);
   }
 
   private work(ask: Exclude<ToHands, { t: 'cancel' }>): Promise<FromHost> {
@@ -85,7 +88,7 @@ class Hands {
     return { t: 'file', rid, result: result ?? null };
   }
 
-  private async read({ rid, file, from = 0, length = Infinity, flags = 'r' }: Ask<'read'>, key: string): Promise<FromHost> {
+  private async read({ rid, file, from = 0, length = Infinity, flags = O_RDONLY }: Ask<'read'>, key: string): Promise<FromHost> {
     const { number, handle } = await this.open(file, flags);
     let more = false;
     try {
@@ -102,7 +105,7 @@ class Hands {
     }
   }
 
-  private async write({ rid, file, bytes, flags = 'w', mode, more = false }: Ask<'write'>, key: string): Promise<FromHost> {
+  private async write({ rid, file, bytes, flags = O_WRONLY | O_CREAT | O_TRUNC, mode, more = false }: Ask<'write'>, key: string): Promise<FromHost> {
     const data = await this.take(key, bytes);
     const { number, handle } = await this.open(file, flags, mode);
     let keep = false;
@@ -159,13 +162,14 @@ class Hands {
     try { process.kill(-command.pid, signal); } catch { /* It has ended. */ }
   }
 
-  private async open(file: string | number, flags: string | number, mode?: number): Promise<{ number: number; handle: fs.FileHandle }> {
+  private async open(file: string | number, flags: number, mode?: number): Promise<{ number: number; handle: fs.FileHandle }> {
     if (typeof file === 'number') {
       const handle = this.files.get(file);
       if (!handle) throw wrong('EBADF', 'This file is not open');
       return { number: file, handle };
     }
-    const handle = await fs.open(file, flags, mode);
+    // Without waiting: a pipe in place of a file would hold one of the few threads until somebody writes to it.
+    const handle = await fs.open(file, flags | O_NONBLOCK, mode);
     this.files.set(this.numbers += 1, handle);
     return { number: this.numbers, handle };
   }
@@ -212,8 +216,5 @@ export function serveHands(input: Readable, output: Writable): void {
       else void hands.answer(message);
     }
   });
-  input.once('end', () => {
-    hands.end();
-    process.exit(0);
-  });
+  input.once('end', () => void hands.end().then(() => process.exit(0)));
 }
