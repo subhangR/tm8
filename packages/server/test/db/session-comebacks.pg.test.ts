@@ -61,13 +61,24 @@ const task = (title: string) => world.raw(async (c) => {
   await c.query(`insert into public.tasks(entity_id, title, work_status) values ($1, $2, 'working')`, [id, title]);
   return id;
 });
-const claim = (session: string, taskId: string, since: Date) => world.raw((c) => c.query(
+const claim = (session: string, taskId: string, since: Date, end: { endedAt?: Date | string; endReason?: string } = {}) => world.raw((c) => c.query(
   `insert into public.edges(space_id, src_id, dst_id, type, props, created_by, created_at) values ($1, $2, $3, 'working_on', $4, $2, $5)`,
-  [world.spaces.A, session, taskId, JSON.stringify({ status: 'working', startedAt: since.toISOString() }), since]));
+  [world.spaces.A, session, taskId, JSON.stringify({ status: 'working', startedAt: since.toISOString(), ...end }), since]));
 /** What Mia does with a task, through the doors she has. */
 const complete = async (taskId: string) => world.db.rpc(world.claims('mia', 'A'), 'complete_task',
   [taskId, (await world.scratch.query<{ version: number }>('select version from public.entities where id = $1', [taskId]))[0]!.version]);
 const setWork = (taskId: string, status: string) => world.db.rpc(world.claims('mia', 'A'), 'set_work_state', [taskId, status]);
+
+/** A loop of Olu's, due in so many seconds; a run of it, the session it has, and when it was over; and that it fires now (385). */
+const loop = async (dueIn: number | null) => (await world.db.rpc<{ entity: { id: string } }>(world.claims('olu', 'A'), 'create_loop',
+  [world.spaces.A, 'Report', null, 'every 10m', world.teammates.A, null, '', '{}', true, dueIn === null ? null : at(dueIn).toISOString(), null, null, randomUUID()])).entity.id;
+const run = (loopId: string, session: string | null, firedAt: Date, over: Date | null) => world.raw((c) => c.query(
+  `insert into public.loop_runs(loop_id, space_id, fired_at, trigger, action, launch, session_id, outcome, ended_at)
+   values ($1, $2, $3, 'schedule', 'spawn', 'fired', $4, case when $5::timestamptz is not null then 'failed' end, $5)`,
+  [loopId, world.spaces.A, firedAt, session, over]));
+const fires = async (loopId: string) => expect(await world.db.rpc(
+  { identityId: world.identity('ada'), nodeAdmin: true, requestId: 'loops', backgroundJob: 'loops.execute-due' },
+  'loop_run_claim', [loopId, new Date().toISOString(), 'manual', []])).toMatchObject({ launch: 'fired' });
 
 /** What everybody reads on a session that is on the list: first what happened, and then what the job promises. */
 const STOPPED = 'Stopped because the server was restarted.';
@@ -340,7 +351,7 @@ describe('who is next', () => {
     const node = 'tasks';
     const ids: Record<string, string> = {}, tasks: Record<string, string> = {};
     await restarted(node, 100, async (stoppedAt) => {
-      const names = ['done', 'cancelled', 'taken', 'shared', 'oneLeft', 'noTask'];
+      const names = ['done', 'cancelled', 'taken', 'finished', 'dropped', 'shared', 'oneLeft', 'noTask'];
       for (const name of names) ids[name] = await cutOff(node, stoppedAt);
       for (const name of names.slice(0, -1)) {
         tasks[name] = await task(name);
@@ -352,17 +363,70 @@ describe('who is next', () => {
     await complete(tasks.done!);
     await complete(tasks.alsoDone!);
     await setWork(tasks.cancelled!, 'cancelled');
-    // Somebody put another agent on the one task since. On the other two worked together all along, and the second is back already.
-    await claim(await world.session('A', { node: 'elsewhere', startedAt: at(-30) }), tasks.taken!, at(-30));
-    await claim(await world.session('A', { node: 'elsewhere', startedAt: at(-3000) }), tasks.shared!, at(-1900));
+    // Somebody put another agent on it since: it is at work, it has finished and was closed, or it failed.
+    const other = (facts: SessionFacts) => world.session('A', { node: 'elsewhere', startedAt: at(-60), ...facts });
+    await claim(await other({}), tasks.taken!, at(-60));
+    await claim(await other({ exitedAt: at(-5), endedKind: 'exited_clean', status: 'exited', outcome: 'completed' }), tasks.finished!, at(-60),
+      { endedAt: at(-5), endReason: 'session_completed' });
+    await claim(await other({ exitedAt: at(-5), endedKind: 'crashed' }), tasks.dropped!, at(-60));
+    // On this one two worked together all along, and the second is back already.
+    await claim(await other({ startedAt: at(-3000) }), tasks.shared!, at(-1900));
 
-    expect((await next(node)).map((n) => n.sessionId).sort()).toEqual([ids.shared!, ids.oneLeft!, ids.noTask!].sort());
+    expect((await next(node)).map((n) => n.sessionId).sort()).toEqual([ids.dropped!, ids.shared!, ids.oneLeft!, ids.noTask!].sort());
     const why = async (name: string) => (await entry(ids[name]!))!.reason;
     expect(await why('done')).toBe('Its task is done.');
     expect(await why('cancelled')).toBe('Its task was cancelled.');
-    expect(await why('taken')).toBe('Another agent works on its task now.');
+    expect(await why('taken')).toBe('Another agent has taken over its task.');
+    expect(await why('finished')).toBe('Another agent has taken over its task.');
     expect((await row(ids.taken!)).ended_reason).toBe(
-      'Stopped because the server was restarted, and did not come back by itself. Another agent works on its task now.');
+      'Stopped because the server was restarted, and did not come back by itself. Another agent has taken over its task.');
+  });
+
+  it('brings back who had done its task before, and was at work on what its person asked next', async () => {
+    const node = 'next-request';
+    const ids: Record<string, string> = {};
+    await restarted(node, 100, async (stoppedAt) => {
+      for (const name of ['doneBefore', 'unreadable']) ids[name] = await cutOff(node, stoppedAt);
+      await claim(ids.doneBefore!, await task('Send the invoice'), at(-2000), { endedAt: at(-900), endReason: 'task_done' });
+      // What an edge says can be any text (129), and it must not stop all the others from coming back.
+      await claim(ids.unreadable!, await task('Send the reminder'), at(-2000), { endedAt: 'last night' });
+    });
+    expect((await next(node)).map((n) => n.sessionId)).toEqual([ids.doneBefore]);
+    expect(await entry(ids.unreadable!)).toMatchObject({ state: 'not_back', reason: 'It does not hold its task any more.' });
+  });
+
+  it('brings the session of a loop back to its run, and never beside the next one', async () => {
+    const node = 'runs';
+    const ids: Record<string, string> = {}, loops: Record<string, string> = {};
+    await restarted(node, 100, async (stoppedAt) => {
+      const after = (seconds: number) => new Date(stoppedAt.getTime() + seconds * 1000);
+      const begins = async (name: string, dueIn: number | null, over: Date | null, knows = true) => {
+        ids[name] = await cutOff(node, after(1));
+        loops[name] = await loop(dueIn);
+        await world.raw((c) => world.edge(c, 'A', 'triggered_by', ids[name]!, loops[name]!, { provenance: true }));
+        await run(loops[name]!, knows ? ids[name]! : null, after(-1200), over);
+      };
+      await begins('goesOn', 600, null);
+      await begins('hasNoNextRun', null, null);
+      await begins('firedAgain', 600, null);
+      await begins('dueSoon', 30, null);
+      // On its way down tm8 saw a session that had failed, and closed the run.
+      await begins('writtenOff', 600, after(2));
+      // tm8 went down before the loop had heard which session its run has.
+      await begins('neverHeard', 600, null, false);
+      // The run was over, and a person went on with the session.
+      await begins('aPersons', 600, after(-600));
+    });
+    await fires(loops.firedAgain!);
+    await fires(loops.aPersons!);
+
+    expect((await next(node)).map((n) => n.sessionId).sort()).toEqual([ids.goesOn!, ids.hasNoNextRun!, ids.aPersons!].sort());
+    for (const name of ['firedAgain', 'dueSoon', 'writtenOff', 'neverHeard']) {
+      expect(await entry(ids[name]!), name).toMatchObject({ state: 'not_back', reason: 'Its loop goes on without it.' });
+    }
+    // It is asked once more in the moment it comes back.
+    await fires(loops.goesOn!);
+    await expect(comeBack(ids.goesOn!, (await entry(ids.goesOn!))!.ended_at, 'mia', node)).rejects.toMatchObject({ details: { reason: 'not_waiting' } });
   });
 
   it('takes nobody out of a copy of the database that was switched off, whoever waited when it was taken', async () => {

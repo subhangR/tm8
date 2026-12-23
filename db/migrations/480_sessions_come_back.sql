@@ -15,8 +15,10 @@
 -- session stays as it is, and its row says why. After memory ran out nobody comes
 -- back: the same agents would fill it again.
 --
--- ONLY TO WORK THAT IS STILL THERE. One whose task is done, was cancelled, or has
--- another agent on it by now stays down. One that never had a task comes back.
+-- ONLY TO WORK THAT IS STILL THERE. One whose task is done, was cancelled, or was
+-- taken over by another agent stays down. One that had none when tm8 went down
+-- comes back. No run of a loop is done twice: its session comes back to that run,
+-- or stays down when the loop goes on without it.
 --
 -- TWO SERVERS, OR TWO TICKS. `come_back_session` takes the row, sees that the
 -- session is still as the restart left it, and resumes it, in one transaction.
@@ -104,8 +106,31 @@ revoke all on function internal.sessions_come_back() from public;
 
 -- -----------------------------------------------------------------------------
 -- 2. Why a session that waits has nothing to come back to; null: it has. Asked when it is worked out who is next, and
--- once more in the moment it comes back. An agent that shared the task before is no reason: they share it again.
+-- once more in the moment it comes back. An agent that shared the task before is no reason: they share it again. Nor is
+-- a task it had done before tm8 went down: it was at work on something else.
 -- -----------------------------------------------------------------------------
+create index loop_runs_session_idx on public.loop_runs(session_id);
+
+/*
+ * The loop that started this session (384) goes on without it: it fired again since, or closed the run, which tm8 does
+ * on its way down when it finds the session ended. Or it never heard of the session, because tm8 went down in the middle
+ * of the launch: 348 marks the session when it is made, and the run gets it afterwards. A loop that is due within a
+ * minute counts as one that fired. Its job asks who is on the way back before it claims a run, so nobody may set out in
+ * between. A run that was over before says nothing: a person went on with its session, as with any other.
+ */
+create function internal.loop_goes_on(p_session_id uuid, p_ended_at timestamptz) returns boolean
+language sql stable security definer set search_path = public, internal, pg_temp as $$
+  select coalesce((
+      select (run.ended_at is null or run.ended_at >= p_ended_at) and (run.outcome is not null
+             or l.enabled and l.next_run_at is not null and greatest(l.next_run_at, l.paused_until) < now() + interval '1 minute'
+             or exists (select 1 from public.loop_runs later where later.loop_id = run.loop_id and later.launch = 'fired' and later.fired_at > p_ended_at))
+        from public.loop_runs run join public.loops l on l.entity_id = run.loop_id
+       where run.session_id = p_session_id
+       order by run.fired_at desc limit 1),
+    exists (select 1 from public.edges e where e.src_id = p_session_id and e.type = 'triggered_by' and e.props->>'provenance' = 'true'))
+$$;
+revoke all on function internal.loop_goes_on(uuid, timestamptz) from public;
+
 create function internal.why_not_back(p_session_id uuid, p_ended_at timestamptz) returns text
 language sql stable security definer set search_path = public, internal, pg_temp as $$
   select case
@@ -113,6 +138,7 @@ language sql stable security definer set search_path = public, internal, pg_temp
       when ws.outcome = 'stopped' then 'Somebody stopped it first.'
       when ws.outcome = 'completed' then 'Its work was marked as done first.'
       when ws.exited_at is distinct from p_ended_at then 'Somebody resumed it first.'
+      when internal.loop_goes_on(p_session_id, p_ended_at) then 'Its loop goes on without it.'
       when work.claims > 0 and work.still_its_own = 0 then work.why
       when not internal.sessions_come_back() then 'Coming back by itself is switched off on this server.'
     end
@@ -120,16 +146,20 @@ language sql stable security definer set search_path = public, internal, pg_temp
     join public.entities e on e.id = ws.entity_id
     cross join lateral (
       select count(*) as claims, count(*) filter (where k.ended is null and not k.taken) as still_its_own,
-             (array_agg(case when k.taken then 'Another agent works on its task now.'
+             (array_agg(case when k.taken then 'Another agent has taken over its task.'
                              when k.reason = 'task_done' then 'Its task is done.'
                              when k.reason = 'task_cancelled' then 'Its task was cancelled.'
                              else 'It does not hold its task any more.' end order by k.taken desc, k.ended desc))[1] as why
         from (select w.props->>'endedAt' as ended, w.props->>'endReason' as reason,
+                     -- By one that is at work on it, or has finished. One that failed has left it.
                      w.props->>'endedAt' is null and exists (
                        select 1 from public.edges o join public.work_sessions os on os.entity_id = o.src_id
-                        where o.dst_id = w.dst_id and o.type = 'working_on' and o.src_id <> w.src_id and o.props->>'endedAt' is null
-                          and o.created_at > p_ended_at and os.status in ('spawning', 'running', 'idle')) as taken
-                from public.edges w where w.src_id = p_session_id and w.type = 'working_on') k) work
+                        where o.dst_id = w.dst_id and o.type = 'working_on' and o.src_id <> w.src_id and o.created_at > p_ended_at
+                          and (o.props->>'endedAt' is null and os.status <> 'failed' or o.props->>'endReason' = 'session_completed')) as taken
+                from public.edges w
+               where w.src_id = p_session_id and w.type = 'working_on'
+                 -- Any member can write any text there (129).
+                 and case when pg_input_is_valid(w.props->>'endedAt', 'timestamptz') then (w.props->>'endedAt')::timestamptz > p_ended_at else true end) k) work
    where ws.entity_id = p_session_id
 $$;
 revoke all on function internal.why_not_back(uuid, timestamptz) from public;

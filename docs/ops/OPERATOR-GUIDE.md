@@ -371,7 +371,8 @@ What stays ended:
 
 - a session that somebody stopped, that had finished or failed, or whose login is
   gone. Only a GitHub login may be gone: it comes back without, and is told;
-- one whose task is done, was cancelled, or has another agent on it by now;
+- one whose task is done, was cancelled, or was taken over by another agent since;
+- the session of a loop whose next run has begun, or is due: that one does the work;
 - one that would come back with other rights, on another login, in another folder
   or without the sandbox it had;
 - one that ended more than two hours before tm8 was up again;
