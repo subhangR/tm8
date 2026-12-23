@@ -486,6 +486,28 @@ describe('483: the log', () => {
   });
 });
 
+describe('483: the order in the log', () => {
+  /** As the job, on a plan of the database that hashes and so keeps no order by itself. */
+  const shuffled = (door: string, ...args: unknown[]) => world.job(async (q) => {
+    await q('set local enable_nestloop = off');
+    await q('set local enable_mergejoin = off');
+    await q(`select public.${door}(${args.map((_, i) => `$${i + 1}`).join(',')})`, args);
+  });
+
+  it('is the one the job gave: its lines, and what it asked', async () => {
+    const keys = Array.from({ length: 24 }, (_, i) => `t${i}`);
+    const { run, id } = await going('In order', keys.map((key) => world.task(key)));
+    const line = (key: string) => ({ what: 'wait', key, why: 'It waits.', acted: true });
+    await job('write_run_log', run, json(Array.from({ length: 400 }, (_, i) => line(`before-${i}`))));
+    await query('analyze public.run_log, public.run_tasks, public.attention_requests');
+    await shuffled('write_run_log', run, json(keys.map(line)));
+    expect((await lines(run, 'wait')).slice(400).map((l) => l.key)).toEqual(keys);
+    const since = new Date().toISOString();
+    await shuffled('sync_run_asks', run, json(keys.map((key) => ({ about: 'blocked', runTaskId: id(key), pullId: null, says: key, level: 'normal', action: 'unblock', since, memberId: null }))));
+    expect((await lines(run, 'ask')).map((l) => l.why)).toEqual(keys);
+  });
+});
+
 describe('483: who may', () => {
   const none = randomUUID();
   const doors: Record<string, unknown[]> = {
