@@ -90,14 +90,15 @@ export interface FileStat {
 
 /**
  * Files and commands. The bytes of an answer come just before it, and those of a question just after it,
- * under the key `#<rid>`. A file is named by its path, or by the number of one that is open.
+ * under the key `#<rid>`. A file is named by its path, or by the number of one that is open. `flags` are
+ * those of `open` on Linux (`fs.constants`).
  */
 export type ToHands =
   | { t: 'file'; rid: number; name: (typeof FILE_CALLS)[number]; args: unknown[] }
   /** Up to 4 MB from `from` on. If there is more, the file stays open and the answer gives its number. */
-  | { t: 'read'; rid: number; file: string | number; from?: number; length?: number; flags?: string | number }
+  | { t: 'read'; rid: number; file: string | number; from?: number; length?: number; flags?: number }
   /** `bytes` say how many follow. With `more` the file stays open, and the next ones go behind these. */
-  | { t: 'write'; rid: number; file: string | number; bytes: number; flags?: string | number; mode?: number; more?: boolean }
+  | { t: 'write'; rid: number; file: string | number; bytes: number; flags?: number; mode?: number; more?: boolean }
   | { t: 'shut'; rid: number; file: number }
   /** Runs a command to its end, without a shell. `input` says how many bytes follow for it. */
   | { t: 'run'; rid: number; file: string; args: string[]; cwd?: string; env: Record<string, string>; input?: number; timeoutMs: number; maxBytes: number }

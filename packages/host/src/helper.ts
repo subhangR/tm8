@@ -29,10 +29,14 @@ export class Helper {
     this.child?.stdin!.write(encodeBytes(key, stream, offset, data));
   }
 
-  end(): void {
+  /** Ends it, and with it what still runs there. It settles when all of that has ended. */
+  async end(): Promise<void> {
     const { child } = this;
-    child?.stdin!.end();
-    setTimeout(() => child?.kill('SIGKILL'), END_MS).unref();
+    if (!child) return;
+    child.stdin!.end();
+    const late = setTimeout(() => child.kill('SIGKILL'), END_MS);
+    await new Promise((resolve) => { child.once('close', resolve); });
+    clearTimeout(late);
   }
 
   private process(): ChildProcess {
@@ -52,12 +56,15 @@ export class Helper {
       child.stdout!.pause();
       this.tm8.once('drain', () => { child.stdout!.resume(); });
     });
-    child.once('close', () => {
+    const gone = ({ code = 'helper', message }: NodeJS.ErrnoException) => {
+      if (this.child !== child) return; // The questions are another one's by now.
       this.child = null;
-      if (this.asked.size > 0) this.log(`the helper for files and commands has ended, with ${String(this.asked.size)} questions open`);
-      for (const rid of this.asked) this.tm8.write(encodeMessage({ t: 'error', rid, code: 'helper', message: 'The helper of the host has ended' }));
+      if (this.asked.size > 0) this.log(`the helper for files and commands is gone, with ${String(this.asked.size)} questions open: ${message}`);
+      for (const rid of this.asked) this.tm8.write(encodeMessage({ t: 'error', rid, code, message }));
       this.asked.clear();
-    });
+    };
+    child.on('error', gone); // It could not start.
+    child.on('close', () => gone(new Error('The helper of the host has ended')));
     return this.child = child;
   }
 }
