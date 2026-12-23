@@ -121,6 +121,8 @@ export interface RunTaskFacts {
   status: 'open' | 'pulled' | 'working' | 'in_review' | 'blocked' | 'done' | 'cancelled';
   /** tasks.updated_at */
   statusAt: string;
+  /** When a person moved it to `working` by hand, while it is still that: it is theirs, and no agent starts on it. */
+  takenAt: string | null;
   /** The last words its owner wrote on the task, 300 characters at most. */
   said: string | null;
   pulls: RunPullFacts[];
