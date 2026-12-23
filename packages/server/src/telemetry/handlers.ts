@@ -11,7 +11,7 @@ import {
   TelemetryServerQuerySchema, TelemetryServerSchema, TelemetrySessionDetailSchema, TelemetrySessionListSchema, TelemetrySessionsQuerySchema,
   TelemetryUsageSchema, type TelemetryPeriod, type TelemetryPeriodQuery,
 } from '@tm8/contract';
-import type { ZodTypeAny } from 'zod';
+import { z, type ZodTypeAny } from 'zod';
 
 import type { Querier } from '../db/types.js';
 import { claimsFor, requireUuidParam } from '../facade/context.js';
@@ -38,6 +38,9 @@ const STEPS_MAX = 200;
 /** What is older than this is kept in steps of five minutes (468). */
 const FOLDED_AFTER_S = 14 * DAY_S;
 
+/** A loop may name a project by anything at all. What is no id has no name to look up. */
+const isId = (id: unknown): id is string => z.string().uuid().safeParse(id).success;
+
 export interface TelemetryHandlerOptions {
   /** `work_sessions.node_id` of this server. */
   readonly nodeId: string;
@@ -57,7 +60,7 @@ export function registerTelemetryHandlers(registry: HandlerRegistry, deps: Facad
     ctx: RequestContext, fn: string, args: readonly unknown[], ids: (raw: Raw) => readonly (string | null | undefined)[],
   ): Promise<{ raw: Raw; names: Names }> => deps.db.tx(claimsFor(await deps.owner(), ctx), async (q: Querier) => {
     const raw = await q.rpc<Raw>(fn, args);
-    const wanted = [...new Set(ids(raw).filter((id): id is string => typeof id === 'string'))];
+    const wanted = [...new Set(ids(raw).filter(isId))];
     return { raw, names: wanted.length === 0 ? {} : await q.rpc<Names>('read_telemetry_names', [wanted]) };
   });
   /** A read of one Space, or of every Space together, over a period. */

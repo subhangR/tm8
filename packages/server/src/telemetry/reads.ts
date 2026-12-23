@@ -9,6 +9,7 @@ import type {
   TelemetryWork,
 } from '@tm8/contract';
 import { TELEMETRY_ALERTS } from '@tm8/contract';
+import { z } from 'zod';
 
 import type { JobStatus } from '../scheduler/types.js';
 import type { MachineReading } from './machine.js';
@@ -184,13 +185,18 @@ const SAMPLE_SERIES = ['cpuPercent', 'memoryPercent', 'swapPercent', 'waitingPer
 const INSIDE_SERIES = ['databaseInUse', 'databaseWaiting', 'readsWaiting', 'connections', 'eventDelayMs'] as const;
 type SampleKey = (typeof SAMPLE_SERIES)[number] | (typeof INSIDE_SERIES)[number];
 
-interface RawJob { runs: number; failures: number; lastRunAt: string | null; lastRunFailed: boolean }
+/** What a run of tm8 writes about each of its jobs (467). */
+const StoredJobSchema = z.object({
+  runs: z.number().int().nonnegative(), failures: z.number().int().nonnegative(),
+  lastRunAt: z.string().datetime({ offset: true }).nullable(), lastRunFailed: z.boolean(),
+});
+type StoredJob = z.infer<typeof StoredJobSchema>;
 export interface RawServer {
   start: { at: string; reason: NonNullable<TelemetryStartReason['value']> } | null;
   restarts: RawRestart[];
   samples: ({ at: string } & Record<SampleKey, number | null>)[];
   requests: { at: string; answered: number; refused: number; timedOut: number; database: number; other: number; took: number[] }[];
-  jobs: { since: string; jobs: Record<string, RawJob> }[];
+  jobs: { since: string; jobs: Record<string, unknown> }[];
 }
 
 export function serverOf(input: {
@@ -234,15 +240,24 @@ export function serverOf(input: {
   };
 }
 
+/** Another build may write its jobs in another way. What is not understood is left out: it must not break the page. */
+function storedJobs(jobs: Record<string, unknown>): Record<string, StoredJob> {
+  return Object.fromEntries(Object.entries(jobs).flatMap(([name, job]) => {
+    const read = StoredJobSchema.safeParse(job);
+    return read.success ? [[name, read.data]] : [];
+  }));
+}
+
 /**
  * What this process counts about its jobs is newer than the last minute that was written, and what earlier runs of tm8
  * wrote is all there is of them. So: this run from memory, the ones before it from their rows.
  */
 function jobsOf(runs: RawServer['jobs'], live: readonly JobStatus[] | undefined, processStartedAt: Date): Pick<TelemetryServer, 'jobs' | 'jobsSince'> {
-  const now: Record<string, RawJob & { running: boolean }> = Object.fromEntries((live ?? []).map((job) => [job.name, {
+  const now: Record<string, StoredJob & { running: boolean }> = Object.fromEntries((live ?? []).map((job) => [job.name, {
     runs: job.runs, failures: job.failures, lastRunAt: job.lastRunAt, lastRunFailed: job.lastError !== null, running: job.state === 'running',
   }]));
-  const before = live === undefined ? runs : runs.filter((run) => Date.parse(run.since) < processStartedAt.getTime());
+  const before = runs.filter((run) => live === undefined || Date.parse(run.since) < processStartedAt.getTime())
+    .map((run) => ({ since: run.since, jobs: storedJobs(run.jobs) }));
   const names = live === undefined ? [...new Set(before.flatMap((run) => Object.keys(run.jobs)))] : Object.keys(now);
   const jobs = names.sort().map((name): TelemetryJob => {
     const parts = [...before.flatMap((run) => run.jobs[name] ?? []), ...(now[name] ? [now[name]] : [])];

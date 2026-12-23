@@ -699,6 +699,26 @@ describe('security', () => {
     expect(security.findings).toBeNull();
   });
 
+  it('says how a request to approve was answered, and calls none dismissed that nobody dismissed', async () => {
+    // Only the five can be stored today. The next status somebody adds must not read as an answer it is not.
+    await world.scratch.query('alter table public.attention_requests drop constraint attention_requests_status_check');
+    const statuses = ['open', 'acknowledged', 'resolved', 'dismissed', 'cleared', 'parked'];
+    await world.raw(async (c) => {
+      const task = await world.entity(c, 'A', 'task');
+      await c.query(`insert into public.tasks(entity_id, title) values ($1, 'Ship it')`, [task]);
+      for (const [i, status] of statuses.entries()) {
+        await c.query(
+          `insert into public.attention_requests(space_id, entity_id, reason, points, status, requested_by, resolved_at, origin, action_type, created_at)
+           values ($1, $2, $3, 5, $3, $4, $5, 'agent', 'approve', $6)`, [world.spaces.A, task, status, world.teammates.A, i < 2 ? null : day(19, 10), day(19, 9, i)]);
+      }
+    });
+    const { approvals } = await get<TelemetrySecurity>('olu', SECURITY, { ...space('A'), ...inDays(19, 20) });
+    expect(approvals.reverse().map((a) => [a.ask, a.answer, a.answeredAt !== null])).toEqual([
+      ['open', 'waiting', false], ['acknowledged', 'waiting', false], ['resolved', 'resolved', true], ['dismissed', 'dismissed', true],
+      // tm8 closed it: it was approved, merged, or no longer needed.
+      ['cleared', 'done', true], ['parked', 'unknown', true]]);
+  });
+
   it('knows a limit and a lost login by the words the tools print, and nothing else by them', async () => {
     const said = {
       provider_limit: [
@@ -835,6 +855,96 @@ describe('the server', () => {
       // It has not run since the start. Before this it looked as if it never had.
       { name: 'sidecar.daily-backup', runs: 10, failures: 2, lastRunAt: '2026-11-08T10:00:00.000Z', lastRunFailed: true, running: false }]);
     expect(server.jobsSince).toBe(day(8, 9).toISOString());
+  });
+});
+
+describe('no stored document breaks a read', () => {
+  const ODD = { fraction: 1.5, text: '12 tokens', negative: -3, huge: 1e30, nothing: null, list: [1, 2], object: { n: 1 }, truth: true };
+  /** October: nothing else is there. */
+  const day0 = (hour: number) => day(-10, hour);
+  const sessions: Record<string, string> = {};
+
+  beforeAll(async () => {
+    await world.raw(async (c) => {
+      for (const table of ['telemetry_requests', 'telemetry_samples', 'telemetry_starts']) await c.query(`delete from public.${table}`);
+    });
+    const good = { runs: 3, failures: 1, lastRunAt: day0(6).toISOString(), lastRunFailed: false };
+    // Neither in the period nor going on: what it counted does not belong to these days.
+    await recordStart(day(-5), { jobs: { 'later.job': good } });
+    await recordStart(day(-4));
+    await recordStart(day0(7), { jobs: { 'sidecar.daily-backup': good, ...Object.fromEntries(Object.entries(ODD).flatMap(([name, odd]) => [
+      [`${name}.facts`, { runs: odd, failures: odd, lastRunAt: odd, lastRunFailed: odd }], [`${name}.last-run`, { ...good, lastRunAt: odd === null ? 7 : odd }], [`${name}.all`, odd]])) } });
+    const at = { startedAt: day0(8), exitedAt: day0(9), endedKind: 'exited_clean', status: 'exited' };
+    for (const [name, odd] of Object.entries(ODD)) {
+      const four = { inputTokens: odd, cacheReadTokens: odd, cacheCreationTokens: odd, outputTokens: odd };
+      const shapes: Record<string, unknown> = {
+        // Every number and every name is odd. Then what holds them. Then all of it.
+        numbers: { transcript: { lastTurnContextTokens: odd, contextWindow: odd, byModel: { 'claude-opus-5-5': four }, models: [odd], lastApiError: odd,
+          tools: [{ name: 'Read', count: odd }, { name: odd, count: 2 }, odd] }, harness: { costUsd: odd } },
+        holders: { transcript: { byModel: odd, tools: odd, totals: odd, models: odd }, harness: odd },
+        whole: { transcript: odd },
+      };
+      for (const [shape, usage] of Object.entries(shapes)) sessions[`${name} ${shape}`] = await world.session('B', { ...at, usage });
+      sessions[`${name} codex`] = await world.session('B', { ...at, tool: 'codex', usageSource: 'codex_rollout', usage: { transcript: { totals: four, models: [odd] }, harness: null } });
+      // What its loop asked for, what it started with, what it answered, what it did, and what happened to its pull request.
+      const by = await loop('B', `Odd ${name}`);
+      await startedBy('B', sessions[`${name} numbers`]!, by);
+      await startedBy('B', sessions[`${name} holders`]!, by);
+      const chat = await world.chat('B', `Odd ${name}`);
+      await world.answer(chat, day0(10), { usage: { input_tokens: odd, cache_read_input_tokens: odd, cache_creation_input_tokens: odd, output_tokens: odd } as never, cost: Number.NaN });
+      await world.answer(chat, day0(11), { failure: { code: odd, message: odd } as never });
+      const pr = await pullRequest('B', 'acme/odd', { created: day0(8), state: 'merged', by: sessions[`${name} whole`]! });
+      await task('B', 'done', []).then((id) => world.raw((c) => c.query('update public.tasks set acceptance_criteria = $2 where entity_id = $1', [id, JSON.stringify([odd, { done: odd }])])));
+      await world.raw(async (c) => {
+        await c.query('insert into public.entity_versions(entity_id, version, snapshot, changed_at) values ($1, 0, $2, $3)', [by,
+          JSON.stringify({ content: { action: 'spawn', config: { model: odd, reasoningEffort: odd, projectId: odd, workdir: odd } } }), day(-20)]);
+        await c.query('insert into public.session_manifests(work_session_id, manifest) values ($1, $2)', [sessions[`${name} numbers`], JSON.stringify({ launch: { model: odd, reasoningEffort: odd } })]);
+        await c.query('insert into public.session_manifests(work_session_id, manifest) values ($1, $2)', [sessions[`${name} holders`], JSON.stringify({ launch: odd })]);
+        await c.query(`insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
+          values ($1, (random() * 1e9)::bigint, 'git.pr_state_changed', $2, $3, array[$4::uuid]), ($1, (random() * 1e9)::bigint, 'git.pr_state_changed', $5, $3, array[$4::uuid])`,
+        [world.spaces.B, JSON.stringify({ state: odd }), day0(12), pr, JSON.stringify(odd)]);
+      });
+    }
+    await addUp();
+  });
+
+  it.each([...OF_A_SPACE, SECURITY])('%s, of a Space and of every Space', async (path) => {
+    for (const [as, query] of [['bo', space('B')], ['ada', {}]] as const) {
+      const answer = await call(as, path, { ...query, ...inDays(-10, -9) });
+      expect([answer.status, answer.error], as).toEqual([200, undefined]);
+    }
+  });
+
+  it('the server, whatever an earlier run wrote about its jobs', async () => {
+    const server = await get<TelemetryServer>('ada', SERVER, inDays(-10, -9));
+    expect(server.jobs).toEqual([{ name: 'sidecar.daily-backup', runs: 3, failures: 1, lastRunAt: day0(6).toISOString(), lastRunFailed: false, running: false }]);
+  });
+
+  it('one agent, whatever its transcript says', async () => {
+    for (const [what, id] of Object.entries(sessions)) {
+      const answer = await call('bo', `/v2/telemetry/sessions/${id}`);
+      expect([answer.status, answer.error], what).toEqual([200, undefined]);
+    }
+  });
+
+  it('rounds a fraction down, and says "not reported" for what is no number', async () => {
+    const { items } = await get<TelemetrySessionList>('bo', '/v2/telemetry/sessions', { ...space('B'), ...inDays(-10, -9) });
+    const told = Object.fromEntries(items.map((s) => [s.id, [s.contextTokens, s.contextWindow, s.costUsd]]));
+    const silent = { value: null, missing: 'not_reported' };
+    for (const name of Object.keys(ODD)) {
+      expect(told[sessions[`${name} numbers`]!], name).toEqual(name === 'fraction'
+        ? [{ value: 1, missing: null }, { value: 1, missing: null }, { value: 1.5, missing: null }] : [silent, silent, silent]);
+    }
+    const tools = async (name: string) => (await get<TelemetrySessionDetail>('bo', `/v2/telemetry/sessions/${sessions[name]}`)).tools;
+    expect(await tools('fraction numbers')).toEqual([{ name: '1.5', calls: 2 }, { name: 'Read', calls: 1 }]);
+    expect(await tools('nothing numbers'), 'a tool without a name or a number is left out').toEqual([]);
+    expect(await tools('text holders'), 'no list, so nobody knows').toBeNull();
+    // The one that says 1.5 four times over is added up as four, in each way of counting.
+    const usage = await get<TelemetryUsage>('bo', '/v2/telemetry/usage', { ...space('B'), ...inDays(-10, -9) });
+    const one = { input: 1, cacheRead: 1, cacheWrite: 1, output: 1 };
+    expect(usage.totals.find((t) => t.counting === 'claude')!.tokens).toEqual({ value: { input: 2, cacheRead: 2, cacheWrite: 2, output: 2 }, missing: null });
+    expect(usage.totals.find((t) => t.counting === 'codex')!.tokens).toEqual({ value: { ...one, input: 0 }, missing: null });
+    expect(usage.chat!.costUsd, 'a cost that is no number').toEqual(silent);
   });
 });
 
