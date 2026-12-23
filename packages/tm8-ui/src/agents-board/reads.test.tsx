@@ -36,6 +36,8 @@ describe('the port', () => {
     const edge = (type: string) => movesWork({ type: 'edge.upsert', edge: { type } } as DurableWorkspaceEvent);
     expect(['work_session', 'pull_request', 'form', 'message', 'doc'].map(upsert)).toEqual([true, true, true, false, false]);
     expect(['working_on', 'tracks', 'attached_to'].map(edge)).toEqual([true, true, false]);
+    const activity = (change?: string) => movesWork({ type: 'activity.created', activity: { summary: change ? { change } : {} } } as unknown as DurableWorkspaceEvent);
+    expect(['attention_requested', 'attention_resolved', 'renamed', undefined].map(activity)).toEqual([true, true, false, false]);
     expect(movesWork({ type: 'git.pr_state_changed' } as DurableWorkspaceEvent)).toBe(true);
     expect(movesWork({ type: 'message.created' } as unknown as DurableWorkspaceEvent)).toBe(false);
   });
@@ -115,5 +117,5 @@ it('what the shell loads from here holds no screen and none of their words', () 
     }
   };
   follow(join(here, 'index.ts'));
-  expect([...seen].map((f) => relative(here, f)).sort()).toEqual(['Lazy.tsx', 'index.ts', 'page-names.ts', 'port.ts', 'reads.ts']);
+  expect([...seen].map((f) => relative(here, f)).sort()).toEqual(['Lazy.tsx', 'index.ts', 'page-names.ts', 'reads.ts']);
 });

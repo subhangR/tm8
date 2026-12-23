@@ -30,7 +30,7 @@ export function standingFor(s: BoardSession, viewerId: string | null): Standing 
 }
 
 /** Since when an agent is what it is: "3 h 12 min" while it runs, "2 h ago" once its process ended. */
-export function agentTime(s: BoardSession, now: number): string {
+function agentTime(s: BoardSession, now: number): string {
   const { key } = agentState(s);
   if (s.endedAt !== null) return agoOf(s.endedAt, now);
   // Its work is done or was stopped, and its process has not closed.
@@ -91,11 +91,10 @@ export function waitLine(sessions: readonly BoardSession[], viewerId: string | n
 
 /* --------------------------------------------------------------- a pull request */
 
-export const totalChecks = ({ checks: c }: WorkPullRequest): number => c.passed + c.failed + c.running;
 /** "1 of 14 checks failed". Null: tm8 has none for the newest commit. */
 export function checksLine(pr: WorkPullRequest): string | null {
   const { passed, failed, running } = pr.checks;
-  const total = totalChecks(pr);
+  const total = passed + failed + running;
   if (total === 0) return null;
   const all = total === 1 ? '1 check' : `${total} checks`;
   return failed > 0 ? `${failed} of ${all} failed` : running > 0 ? `${running} of ${all} still ${running === 1 ? 'runs' : 'run'}` : `${passed} of ${all} passed`;
@@ -110,7 +109,7 @@ export function lastAsked(pr: WorkPullRequest, now: number): { text: string; old
   return { text: `${agoOf(pr.lastPolledAt, now)}${why ? `. ${why}` : ''}`, old: why !== null || now - instant(pr.lastPolledAt) > OLD_READ_MS };
 }
 
-export interface Need { id: 'checks' | 'conflicts' | 'comments' | 'github' | 'old'; head: string; text: string; tone: WorkTone }
+interface Need { id: 'checks' | 'conflicts' | 'comments' | 'github' | 'old'; head: string; text: string; tone: WorkTone }
 /** What a merge asks for, one line each, on the newest commit. */
 export function needsOf(pr: WorkPullRequest, now: number): Need[] {
   const at = pr.headSha ? ` on ${shortCommit(pr.headSha)}` : '';
@@ -167,7 +166,7 @@ export const checkTook = (check: PullRequestCheck): string | null =>
 
 /* ----------------------------------------------------------------- its story */
 
-export interface StoryLine { id: string; at: string; title: string; detail?: string; tone?: WorkTone }
+interface StoryLine { id: string; at: string; title: string; detail?: string; tone?: WorkTone }
 
 const FOUND: Readonly<Record<PullRequestSentBack['what'], (name: string | null) => string>> = {
   check: (name) => (name ? `The check “${name}” failed` : 'A check failed'),

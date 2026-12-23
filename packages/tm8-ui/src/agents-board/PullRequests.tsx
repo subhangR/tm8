@@ -76,7 +76,7 @@ function Group({ id, name, means, all, now }: { id: PullRequestGroupId; name: st
                   <>
                     <td data-label="On the newest commit">
                       {/* Why nobody knows its checks says more than three lines that say "not known". */}
-                      {state.key === 'unknown' ? <span className="ab-why">{state.why}</span> : <Marks label={`What pull request ${pr.number} needs`} items={needsOf(pr, now)} />}
+                      {state.key === 'unknown' ? state.why : <Marks label={`What pull request ${pr.number} needs`} items={needsOf(pr, now)} />}
                     </td>
                     <td data-label="Who acts now"><span className="ab-move" data-person={move.person || undefined}>{move.text}</span></td>
                   </>

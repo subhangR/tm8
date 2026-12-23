@@ -84,9 +84,9 @@ function Column({ lane, now, viewerId }: { lane: Lane; now: number; viewerId: st
         <h2><State word={lane.name} tone={TONE[lane.id]} strong /><span className="ab-count">{lane.sessions.length}</span></h2>
         <p>{lane.means}.</p>
       </header>
-      <div className="ab-col__body">
+      <div>
         {lane.sessions.length === 0 ? <p className="ab-col__none">{lane.empty}</p>
-          : <ul className="ab-cards">{shown.map((item) => <Card key={item.session.id} item={item} now={now} viewerId={viewerId} />)}</ul>}
+          : <ul>{shown.map((item) => <Card key={item.session.id} item={item} now={now} viewerId={viewerId} />)}</ul>}
         {more}
       </div>
     </section>

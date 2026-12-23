@@ -6,7 +6,7 @@ import { createContext, useContext } from 'react';
 import { createStore, useStore } from 'zustand';
 import type { AgentsPage } from '../routes/types';
 
-export interface View { as: 'board' | 'list'; /** The id of a project, or '' for all work. */ project: string }
+interface View { as: 'board' | 'list'; /** The id of a project, or '' for all work. */ project: string }
 const view = createStore<View>()(() => ({ as: 'board', project: '' }));
 export const useView = (): View => useStore(view);
 export const setView = (change: Partial<View>): void => view.setState(change);

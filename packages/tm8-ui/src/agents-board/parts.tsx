@@ -15,7 +15,7 @@ const ART = {
   idle: ['M4.6 8h6.8'],
 } as const;
 /** The mark of a line. The word beside it says the same, so it is never the only one to say it. */
-export const MARK: Readonly<Record<WorkTone, readonly string[]>> = { done: ART.done, run: ART.done, merged: ART.done, block: ART.block, info: ART.info, wait: ART.wait, idle: ART.idle };
+const MARK: Readonly<Record<WorkTone, readonly string[]>> = { done: ART.done, run: ART.done, merged: ART.done, block: ART.block, info: ART.info, wait: ART.wait, idle: ART.idle };
 
 /** A state: a dot in its colour and its word. What is done is quiet, so it has a tick and no colour. */
 export function State({ word, tone, strong, children }: { word: string; tone: WorkTone; strong?: boolean; children?: ReactNode }) {
@@ -52,7 +52,7 @@ export function PullLine({ pr, open, bare }: { pr: WorkPullRequest; open(): void
   );
 }
 
-export interface MarkLine { id: string; tone: WorkTone; head?: ReactNode; text: ReactNode }
+interface MarkLine { id: string; tone: WorkTone; head?: ReactNode; text: ReactNode }
 export function Marks({ label, items }: { label: string; items: readonly MarkLine[] }) {
   return (
     <ul className="ab-marks" aria-label={label}>
@@ -68,7 +68,7 @@ export function Marks({ label, items }: { label: string; items: readonly MarkLin
 
 export const Commit = ({ sha }: { sha: string }) => <code className="ab-code" title={sha}>{shortCommit(sha)}</code>;
 
-export interface Fact { label: string; value: ReactNode }
+interface Fact { label: string; value: ReactNode }
 /** A few facts in one line, or one under the other where there is no room. */
 export function Facts({ label, items }: { label: string; items: readonly (Fact | null)[] }) {
   return (

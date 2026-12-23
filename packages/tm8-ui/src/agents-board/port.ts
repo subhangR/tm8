@@ -14,13 +14,15 @@ export interface WorkBoardPort {
   onMoved(moved: () => void): () => void;
 }
 
-/** A session starts or ends, a pull request is read, and a question is asked on a session, a pull request or a form. */
+/** A session starts, goes quiet or ends, a pull request is read, and a question is asked or answered on any of them. */
 const MOVING_KINDS: ReadonlySet<string> = new Set(['work_session', 'pull_request', 'form']);
 const MOVING_EDGES: ReadonlySet<string> = new Set(['working_on', 'tracks']);
 
 export function movesWork(event: DurableWorkspaceEvent): boolean {
   switch (event.type) {
     case 'git.pr_state_changed': return true;
+    // A question can stand on anything, on a task for one. What was asked and what was answered is told as an activity.
+    case 'activity.created': return String(event.activity.summary.change).startsWith('attention_');
     case 'entity.upsert':
     case 'entity.deleted': return MOVING_KINDS.has(event.entity.kind);
     case 'edge.upsert':
