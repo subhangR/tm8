@@ -43,15 +43,17 @@ export interface ProductOverviewProps {
   /** What can have a role (`CRAFT_ROLE_KINDS`): the newest, or what has these words (`CraftSource.candidates`). */
   candidates?: ((text: string) => Promise<EntitySummary[]>) | undefined;
   onOpenPage(id: EntityId): void;
+  /** Present ⇒ the full design can be read on one page (`FullDesign`). */
+  onOpenDesign?: (() => void) | undefined;
   onAsk(text: string): void;
   /** What the host adds under the path. */
   foot?: ReactNode;
 }
 
 /** What the chat's composer opens on for a page that is not written. */
-function askFor({ role, name, holds, graphType }: CraftPageRoleInfo, missing: boolean): string {
+export function askFor({ role, name, holds, graphType }: CraftPageRoleInfo, missing: boolean): string {
   const what = missing ? `This craft has no ${name} page. Make it, and add it with the role ${role}.` : `Write this craft’s ${name} page.`;
-  return `${what} It holds ${holds.charAt(0).toLowerCase()}${holds.slice(1)}.${graphType === 'mermaid' ? ' It is a Mermaid graph.' : ''} `;
+  return `${what} It holds ${holds.charAt(0).toLowerCase()}${holds.slice(1)}.${graphType === 'architecture' ? ' It is a graph of the type architecture, not a plan of tasks: the craft’s context says how to write it.' : ''} `;
 }
 
 export function ProductOverview(props: ProductOverviewProps) {
@@ -141,6 +143,9 @@ export function ProductOverview(props: ProductOverviewProps) {
                     pageLine(page),
                     page.approval ? (
                       <li key={`approval-${page.approval.n}`}>
+                        {page.approval.n === 2 && props.onOpenDesign && page.approval.covers.some((role) => product.pages.some((one) => one.role === role && one.version !== null)) ? (
+                          <p className="cpo-ask__read"><button type="button" className="cpo-link" onClick={props.onOpenDesign}>Read the full design on one page</button></p>
+                        ) : null}
                         <CraftApprovalBox
                           drafts={props.drafts}
                           approval={page.approval}

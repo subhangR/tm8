@@ -36,6 +36,7 @@ export * from './progress.js';
 export * from './edges.js';
 export * from './kind-info.js';
 export * from './orchestration.js';
+export * from './architecture.js';
 export * from './selection-header.js';
 export * from './context-budgets.js';
 export * from './human-auth.js';

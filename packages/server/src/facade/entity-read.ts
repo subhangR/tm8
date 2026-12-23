@@ -66,7 +66,7 @@ import type {
   Visibility,
   WorkStatus,
 } from '@tm8/contract';
-import { checkGraphCoherence, DEFAULT_FORM_SETTINGS, plainExcerpt, type FormQuestionRow, type FormSectionRow, type FormSettings, type FormStatus } from '@tm8/contract';
+import { architectureFindings, checkGraphCoherence, DEFAULT_FORM_SETTINGS, plainExcerpt, type FormQuestionRow, type FormSectionRow, type FormSettings, type FormStatus } from '@tm8/contract';
 import { SessionTranscriptContextSchema, StoryStateSchema, TaskProgressSchema, type SessionTranscriptContext, type TaskProgress } from '@tm8/contract';
 import { CraftStateSchema, type CraftPage, type CraftPageRole } from '@tm8/contract';
 import type { Querier } from '../db/types.js';
@@ -2948,7 +2948,8 @@ export function contentOf(row: EntityRow): EntityContent {
         // each patch. Version history is the DB's own snapshot of the row, so a
         // finding can never be stored, snapshotted or hashed. Pure, ~100 nodes
         // well under a millisecond-scale budget (pinned in the server test).
-        ...(graphType === 'entity' ? { findings: checkGraphCoherence({ nodes, edges }) } : {}),
+        ...(graphType === 'entity' ? { findings: checkGraphCoherence({ nodes, edges }) }
+          : graphType === 'architecture' ? { findings: architectureFindings({ nodes, edges, source: row.graph_source }) } : {}),
       };
     }
     case 'drawing':

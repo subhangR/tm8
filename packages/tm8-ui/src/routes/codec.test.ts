@@ -839,6 +839,7 @@ describe('craft routes (Craft → Designs)', () => {
     [`#/s/${SPACE}/craft`, { view: 'craft' }],
     [`#/s/${SPACE}/craft/${D}`, { view: 'craft', craftId: D }],
     [`#/s/${SPACE}/craft/${D}/${P}`, { view: 'craft', craftId: D, pageId: P }],
+    [`#/s/${SPACE}/craft/${D}/design`, { view: 'craft', craftId: D, design: true }],
   ];
 
   it.each(cases)('round-trips %s', (hash, target) => {
@@ -855,6 +856,8 @@ describe('craft routes (Craft → Designs)', () => {
   it('cuts the path at the first segment that is not an id', () => {
     expect(parse(`#/s/${SPACE}/craft/${D}/not!an!id/${N}`).route?.target).toEqual({ view: 'craft', craftId: D });
     expect(parse(`#/s/${SPACE}/craft/x`).route?.target).toEqual({ view: 'craft' });
+    /* The full design is a craft's. */
+    expect(parse(`#/s/${SPACE}/craft/design`).route?.target).toEqual({ view: 'craft' });
   });
 
   it('builds no page without its design', () => {

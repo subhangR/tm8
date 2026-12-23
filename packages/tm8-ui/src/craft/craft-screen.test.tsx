@@ -757,6 +757,28 @@ describe('the pinned rail', () => {
     expect(document.activeElement).toBe(overview);
   });
 
+  it('the full design of a product stands in the overview’s place while the address asks for it, with a tab of its own', async () => {
+    const { view } = await mountGate(`${FIXTURE_CRAFT}/design`, withBrief(true));
+    await waitFor(() => view.getByTestId('full-design'));
+    expect(selectedTab(view)).toEqual(['The full design']);
+    /* Its link is the one that is copied. */
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+    fireEvent.click(await waitFor(() => view.getByTestId('tws-more')));
+    fireEvent.click(await waitFor(() => view.getByRole('menuitem', { name: 'Copy link' })));
+    vi.unstubAllGlobals();
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`/craft/${FIXTURE_CRAFT}/design$`)));
+    fireEvent.click(within(view.getByTestId('craft-page-tabs')).getByRole('tab', { name: 'Overview' }));
+    await waitFor(() => view.getByTestId('product-overview'));
+    expect(selectedTab(view)).toEqual(['Overview']);
+    expect(view.queryByTestId('craft-tab-design')).toBeNull();
+    cleanup();
+    /* A blank craft has no such page: the address opens the craft. */
+    const { view: blank } = await mountGate(`${FIXTURE_CRAFT}/design`, withBrief(false));
+    await waitFor(() => expect(selectedTab(blank)).toEqual(['Brief']));
+    expect(blank.queryByTestId('full-design')).toBeNull();
+  });
+
   it('what is put in the chat is on the screen: the panel was closed, or hidden by the full width, or shows a session', async () => {
     const { view } = await mountGate(FIXTURE_CRAFT, async (seam) => {
       await withBrief(true)(seam);
@@ -847,6 +869,9 @@ describe('the right strip in a Workspace host', () => {
     await waitFor(() => expect(within(strip).getByTestId('tws-astrip-common').querySelector('button')).not.toBeNull());
     /* The canvas is the visible body; the panel only lends the strip its verbs. */
     expect(view.getByTestId('dsn-graph-chrome').hidden).toBe(true);
+    /* So the graph is laid out once: nobody sees a second drawing, and a large one takes seconds. */
+    expect(view.getByTestId('crf-canvas')).toBeTruthy();
+    expect(view.queryByTestId('panel-blueprint')).toBeNull();
     fireEvent.click(within(strip).getByTestId('tws-section-connections'));
     await waitFor(() => expect(within(strip).getByTestId('tws-section-connections').getAttribute('aria-pressed')).toBe('true'));
     expect(view.getByTestId('dsn-graph-chrome').previousElementSibling).not.toBeNull();

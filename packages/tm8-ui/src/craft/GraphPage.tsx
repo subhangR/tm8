@@ -4,7 +4,8 @@
  * are unchanged: the canvas dispatches on `graphType` (R3), a node selected
  * in any view is selected everywhere and opens its INSPECTOR, each agent
  * patch is DIFFED against the previous fold of the same row and the strip
- * over the canvas says what changed.
+ * over the canvas says what changed. An `architecture` graph is no plan: `map/`
+ * draws it, with its own views, facts and checks on the page itself.
  *
  * LIVE BY EVENTS: the agent's guarded patches arrive as durable
  * `entity.upsert` events and the page re-reads the row on each one (R1).
@@ -39,6 +40,7 @@ import { diffBlueprintViews, isEmptyDiff, summarizeDiff, type BlueprintDiff } fr
 import { availableViews, resolveView, type CraftViewId } from './presentation';
 import { nodeByKey, titleOf } from './canvas-nav';
 import { BlueprintTurnNote, graphWriteOf, type ToolNoteCall } from './turn-notes';
+import { ArchitectureMap, type ArchitectureMapProps } from './map';
 
 export type ToolNote = (call: ToolNoteCall) => ReactNode;
 
@@ -61,9 +63,11 @@ export interface GraphPageProps {
   onOpen?: (() => void) | undefined;
   /** The version the craft names. While this page holds an older one, it says so. */
   version?: number | undefined;
+  /** An architecture map: which of its views is on the screen, and where its infrastructure page is. */
+  map?: Pick<ArchitectureMapProps, 'view' | 'onView' | 'onOpenInfrastructure'> | undefined;
 }
 
-export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen, version }: GraphPageProps) {
+export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen, version, map }: GraphPageProps) {
   const [detail, setDetail] = useState<EntityDetail | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [refTitles, setRefTitles] = useState<RefTitles>(new Map());
@@ -160,7 +164,10 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
     [content, refTitles, viewChoice, edgeDetail],
   );
   const viewId: CraftViewId = view ? resolveView(viewChoice, view) : 'flow';
-  const selectedNode = view && pickedNode && nodeByKey(view, pickedNode) ? pickedNode : null;
+  /* An architecture map has no inspector here. It takes a node that was pressed in the chat, and shows it itself. */
+  const isMap = view?.graphType === 'architecture';
+  const letGo = useCallback(() => setNodeKey(null), []);
+  const selectedNode = view && !isMap && pickedNode && nodeByKey(view, pickedNode) ? pickedNode : null;
 
   /* What the patch changed, keyed on the ROW VERSION: resolving a
      reference's title re-folds the view too, and that is not the agent. */
@@ -289,7 +296,7 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   ) : null;
 
   return (
-    <section className="crf-canvas dsn-graph" aria-label="Blueprint" data-testid="crf-canvas-pane" ref={pageRef}>
+    <section className="crf-canvas dsn-graph" aria-label={isMap ? 'Architecture map' : 'Blueprint'} data-testid="crf-canvas-pane" ref={pageRef}>
       {controls}
       <PageAge id={graphId} older={detail && version !== undefined ? detail.version < version : null} read={() => void readRow()} />
       {lastDiff && isEntityGraph ? (
@@ -347,6 +354,10 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
               )}
             </>
           )
+        ) : isMap ? (
+          <div className="crf-scroll">
+            <ArchitectureMap content={content} onAsk={onAsk} {...map} wanted={pickedNode} onWanted={letGo} />
+          </div>
         ) : (
           <p className="crf-empty" data-testid="crf-unknown-type">
             {`Graph type “${view.graphType}” has no renderer in this build — the row is intact; a future type renders here.`}

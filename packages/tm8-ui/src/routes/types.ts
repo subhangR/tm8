@@ -302,8 +302,9 @@ export type NavView =
    * a page of a craft that is itself a page (at most two page rows, so no deeper
    * segment). Each key is present only when the one before it is: the codec
    * drops a page without a craft, and a nested page without a page.
+   * `/craft/{craft}/design` is a product's full design on one page.
    */
-  | { view: 'craft'; craftId?: EntityId; pageId?: EntityId }
+  | { view: 'craft'; craftId?: EntityId; pageId?: EntityId; design?: true }
   /*
    * The Help shelf (2026-08-19): whole-centre contents + reader. Addressable
    * even though Help is not in the default tab spine — its door is a bar

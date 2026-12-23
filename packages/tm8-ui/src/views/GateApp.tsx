@@ -2546,6 +2546,11 @@ export function GateApp(props: GateAppProps = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [notices.push],
   );
+  /* A product's full design on one page. */
+  const openDesign = useCallback(
+    (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId, design: true }),
+    [],
+  );
   /* D31: the tm8 mark goes to the desktop's landing, Work (legacy desktop
      too, now that Home is gone); the phone's is its chat screen. */
   const goHomeTarget = useCallback(
@@ -3608,7 +3613,9 @@ export function GateApp(props: GateAppProps = {}) {
               crafts={craftsSource}
               craftId={navView.craftId}
               pageId={navView.pageId}
+              design={navView.design}
               onNavigate={navigateCraft}
+              onOpenDesign={openDesign}
               framed={craftFramed}
               gate={workspaceGate}
               bridge={chatBridge}

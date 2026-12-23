@@ -75,7 +75,7 @@ describe('the path', () => {
     /* The chat takes a graph page for a plan of tasks. The architecture is not one, so it is told. */
     const { view: later, props: next } = mount({ ...ASKED, solution: 2 }, [answer(1, ASKED)]);
     press(step(later, 2), 'Ask the chat for it');
-    expect(next.onAsk).toHaveBeenCalledWith(expect.stringMatching(/^Write this craft’s Architecture page\. .* It is a Mermaid graph\. $/));
+    expect(next.onAsk).toHaveBeenCalledWith(expect.stringMatching(/^Write this craft’s Architecture page\. .* It is a graph of the type architecture, not a plan of tasks: .*\. $/));
     cleanup();
     /* While a person is asked, nothing is next. */
     expect(mount(ASKED).view.queryByRole('button', { name: 'Ask the chat for it' })).toBeNull();
@@ -107,6 +107,18 @@ describe('the path', () => {
     expect(within(others).queryByText('Brief')).toBeNull();
     press(others, 'Interview notes');
     expect(props.onOpenPage).toHaveBeenCalledWith('notes');
+  });
+
+  it('leads to the full design on one page, once some of it is written', () => {
+    const onOpenDesign = vi.fn();
+    const read = { name: 'Read the full design on one page' };
+    expect(mount(ASKED, [], { onOpenDesign }).view.queryByRole('button', read)).toBeNull();
+    cleanup();
+    const { view } = mount({ ...ASKED, solution: 2 }, [answer(1, ASKED)], { onOpenDesign });
+    press(step(view, 4), read.name);
+    expect(onOpenDesign).toHaveBeenCalled();
+    cleanup();
+    expect(mount({ ...ASKED, solution: 2 }).view.queryByRole('button', read)).toBeNull();
   });
 });
 
