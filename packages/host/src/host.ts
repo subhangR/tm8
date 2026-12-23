@@ -38,6 +38,8 @@ export class Host {
   /** By id: what its ended programs have left running, and since when none of them lives. */
   private readonly left = new Map<string, { groups: Group[]; since: number; forMs: number; look?: NodeJS.Timeout }>();
   private tm8: Socket | null = null;
+  /** Runs while no tm8 is here, and ends the programs that end with it. */
+  private alone: NodeJS.Timeout | undefined;
   private draining = false;
   private stopping = false;
 
@@ -95,6 +97,7 @@ export class Host {
         this.tm8.end();
         this.quiet();
       }
+      clearTimeout(this.alone);
       this.tm8 = socket;
       this.draining = drain;
       this.log(`tm8 is here (${boot})${drain ? ', and nobody new comes to this host' : ''}`);
@@ -113,8 +116,8 @@ export class Host {
     this.tm8 = null;
     this.quiet();
     this.log('tm8 is gone');
-    setTimeout(() => {
-      if (this.tm8 === null) for (const program of this.living()) if (program.start.bound) program.end();
+    this.alone = setTimeout(() => {
+      for (const program of this.living()) if (program.start.bound) program.end();
     }, BOUND_MS).unref();
   }
 
