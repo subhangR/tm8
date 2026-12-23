@@ -46,7 +46,25 @@ export const MAX_QUERY_TERMS = 24;
 const EDGE_PUNCTUATION = /^[\s"'`“”‘’([{<,;:!?]+|[\s"'`“”‘’)\]}>,;:!?.]+$/g;
 const WORD = /[\p{L}\p{N}]+(?:['’][\p{L}]+)?/gu;
 /** Handles that are exact-match questions on their own. A lone CamelCase word is still a word. */
-const EXACT_KINDS: ReadonlySet<IdentifierKind> = new Set(['uuid', 'hex', 'number', 'path', 'file', 'dotted', 'snake']);
+const EXACT_KINDS: ReadonlySet<IdentifierKind> = new Set(['uuid', 'hex', 'number', 'key', 'path', 'file', 'dotted', 'snake']);
+
+/**
+ * The words Postgres's English dictionary drops. A question typed in full
+ * ("how many runners do we have") is mostly these; when not every word can be
+ * matched they must not outvote the two words that carry the question.
+ */
+const STOP_WORDS: ReadonlySet<string> = new Set((
+  'i me my myself we our ours ourselves you your yours yourself yourselves he him his himself she her hers herself '
+  + 'it its itself they them their theirs themselves what which who whom this that these those am is are was were be '
+  + 'been being have has had having do does did doing a an the and but if or because as until while of at by for with '
+  + 'about against between into through during before after above below to from up down in out on off over under again '
+  + 'further then once here there when where why how all any both each few more most other some such no nor not only '
+  + 'own same so than too very s t can will just don should now'
+).split(' '));
+
+export function isStopWord(word: string): boolean {
+  return STOP_WORDS.has(word.toLowerCase());
+}
 
 function wholeIdentifier(token: string): QueryIdentifier | null {
   const found = extractIdentifiers(token, 8).filter((id) => id.index === 0 && id.raw.length === token.length);

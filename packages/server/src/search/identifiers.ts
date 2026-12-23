@@ -11,7 +11,7 @@
  * Pure and deterministic: no I/O, no model.
  */
 
-export type IdentifierKind = 'uuid' | 'hex' | 'number' | 'path' | 'file' | 'dotted' | 'snake' | 'camel';
+export type IdentifierKind = 'uuid' | 'hex' | 'number' | 'key' | 'path' | 'file' | 'dotted' | 'snake' | 'camel';
 
 export interface Identifier {
   /** The exact lexeme, lowercased. */
@@ -38,6 +38,9 @@ const PATTERNS: ReadonlyArray<readonly [IdentifierKind, RegExp]> = [
   // and one letter, so plain words ("defaced") and plain numbers stay words.
   ['hex', /\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/gi],
   ['number', /(?<![\w&#])#\d{1,9}\b/g],
+  // A tracker key or error code as written in capitals: `SUP-2291`, `E2E-14`.
+  // Postgres reads the `-2291` as a negative number, so the pair is kept whole here.
+  ['key', /\b[A-Z][A-Z0-9]{1,9}-\d{1,9}\b/g],
   ['path', /(?<![\w@:])(?:[\w.@~-]+\/)+[\w.@-]*\w/g],
   ['dotted', /\b[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\b/g],
   // What `dotted` does not cover: names with a hyphen or a leading digit.
@@ -64,6 +67,8 @@ function partsOf(kind: IdentifierKind, raw: string): string[] {
       return [];
     case 'number':
       return [raw.slice(1)];
+    case 'key':
+      return raw.toLowerCase().split('-').filter((part) => part.length > 1);
     case 'path': {
       const segments = raw.split('/').filter((segment) => segment.length > 0);
       const base = segments[segments.length - 1];

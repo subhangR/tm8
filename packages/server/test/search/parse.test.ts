@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { needlesOf, parseQuery, strictText } from '../../src/search/parse.js';
+import { isStopWord, needlesOf, parseQuery, strictText } from '../../src/search/parse.js';
 
 describe('parseQuery', () => {
   it('splits words, phrases and exclusions', () => {
@@ -71,6 +71,17 @@ describe('parseQuery', () => {
   it('folds a one-word phrase into a word and keeps non-Latin words', () => {
     expect(parseQuery('"rating"').terms).toEqual(['rating']);
     expect(parseQuery('Zürich café 東京').terms).toEqual(['zürich', 'café', '東京']);
+  });
+
+  it('knows the words that carry no meaning in a question', () => {
+    expect(['how', 'Do', 'we', 'the'].every(isStopWord)).toBe(true);
+    expect(['runners', 'many', 'ci'].some(isStopWord)).toBe(false);
+  });
+
+  it('reads a tracker key as an exact handle', () => {
+    const parsed = parseQuery('SUP-2291');
+    expect(parsed.identifiers.map((id) => id.lexeme)).toEqual(['sup-2291']);
+    expect(parsed.identifierOnly).toBe(true);
   });
 
   it('lists snippet needles', () => {

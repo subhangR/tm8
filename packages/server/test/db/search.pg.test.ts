@@ -49,7 +49,7 @@ beforeAll(async () => {
   ].join('\n\n'));
   ids['runbook'] = await createDoc(db, a, spaceA, 'Ingest runbook', [
     'When the ingest queue stalls, run restart_ingest_worker and watch the lag graph.',
-    'The fix shipped in commit 3f9a2b7c1d and is tracked as #1618.',
+    'The fix shipped in commit 3f9a2b7c1d and is tracked as #1618. Support filed it as SUP-2291.',
   ].join('\n\n'));
   ids['login'] = await createTask(db, a, spaceA, 'Fix flaky login test', 'The login test fails when the session cookie expires mid-run.');
   ids['billing'] = await createTask(db, a, spaceA, 'Billing export', 'Export invoices to CSV every month for the finance team.');
@@ -124,6 +124,8 @@ describe('search.query', () => {
     expect((await search('restart_ingest_worker')).items[0]!.id).toBe(ids['runbook']);
     expect((await search('3f9a2b7')).items[0]!.id).toBe(ids['runbook']);
     expect((await search('#1618')).items[0]!.id).toBe(ids['runbook']);
+    // A tracker key: whole, in lower case, and by its number alone.
+    for (const q of ['SUP-2291', 'sup-2291', '2291']) expect(idsOf(await search(q)), q).toEqual([ids['runbook']]);
     expect((await search('match/bands.ts')).items[0]!.id).toBe(ids['design']);
     expect((await search('parseRatingBand')).items[0]!.id).toBe(ids['design']);
     expect((await search('restart_ingest_worker')).items[0]!.matched).toContain('id');

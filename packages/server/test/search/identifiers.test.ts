@@ -46,6 +46,13 @@ describe('identifiers', () => {
     expect(lexemes('the TM8_SEARCH_BUDGET_MS knob')).toEqual(expect.arrayContaining(['tm8_search_budget_ms', 'budget']));
   });
 
+  it('keeps a tracker key whole, with its two halves', () => {
+    expect(lexemes('reported as SUP-2291 by support')).toEqual(expect.arrayContaining(['sup-2291', 'sup', '2291']));
+    expect(extractIdentifiers('see E2E-14')[0]?.kind).toBe('key');
+    // Lowercase hyphenated words are prose.
+    expect(lexemes('a follow-up on covid-19')).toEqual([]);
+  });
+
   it('leaves prose alone', () => {
     expect(lexemes('The quick brown fox jumps over the lazy dog. It was e.g. tired, i.e. asleep.')).toEqual([]);
     expect(lexemes('Sentence one.Sentence two')).not.toContain('one.sentence');
