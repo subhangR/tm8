@@ -229,6 +229,9 @@ describe('decideRun: which task starts', () => {
       expect(built(1)).toMatchObject({ start: null, waiting: [{ says: 'Somebody is at work on “a”.' }, { says: 'Somebody is at work on “a”.' }] });
       expect(asked(built(0, DONE))).toEqual(['merge']);
       expect(asked(built(1, DONE))).toEqual([]);
+      // They may still raise its pull request.
+      const bare = (others: number) => asked(decide(facts([task('a', { files: ['src/'] }, { ...DONE, others })], [over('a', 'done', 40)])));
+      expect([bare(0), bare(1)]).toEqual([['no_pull'], []]);
     });
 
     it('the files it changes count, also when the plan has dropped the task', () => {
@@ -268,7 +271,7 @@ describe('decideRun: which task starts', () => {
     const first = (more: Partial<RunTaskFacts>, judged: Partial<RunTaskFacts> = DONE) => build('first', { chain: 3 }, more, judged);
 
     it.each<[string, RunTaskFacts[], string]>([
-      ['it is not done', first({ status: 'working' }), '“first” is not done yet.'],
+      ['it is not done, whatever its test says', first({ status: 'working' }, {}), '“first” is not done yet.'],
       ['its test is not done', first({ ...DONE, pulls: [pull('merged')] }, { status: 'working' }), '“first-review” is not done yet. “first-test” is not done yet.'],
       ['its pull request is not merged', first({ ...DONE, pulls: [pull('open')] }), '“first” is not merged yet.'],
       ['a second pull request of it is open', first({ ...DONE, pulls: [pull('merged', 1), pull('open', 2)] }), '“first” is not merged yet.'],
@@ -403,6 +406,9 @@ describe('decideRun: which task starts', () => {
       expect(d.waiting).toEqual([{ runTaskId: 'b', for: 'files', says: '“a” changes the same files, so this comes after it.' }]);
       expect(waitsFor(decide(facts(pair({ ...DONE, pulls: [pull('open')] }), [over('a', 'done', 40)])), 'b')).toBe('files');
       expect(starts(decide(facts(pair({ ...DONE, pulls: [pull('merged')] }), [over('a', 'done', 40)])))).toBe('b');
+      // Somebody merged it before its test, which may still send it back.
+      const early = [...build('a', { files, chain: 5 }, { ...DONE, pulls: [pull('merged')] }), task('b', { files })];
+      expect(waitsFor(decide(facts(early, [over('a', 'done', 40)])), 'b')).toBe('files');
     });
 
     it('waits as well for one that a person does, and for an agent of a dropped task until it has ended', () => {
@@ -566,6 +572,11 @@ describe('decideRun: what it asks', () => {
     const d = decide(given, 60, moment);
     expect(d.asks).toMatchObject([{ about, memberId: null, ...ask }]);
     expect(d.start).toBeNull();
+  });
+
+  it('says since when a person’s own part can begin: since the last test before it', () => {
+    const before = landed('first').map((t) => (t.id === 'first-review' ? { ...t, statusAt: at(52) } : t));
+    expect(decide(facts([...before, task('a', { needs: ['first'] }, person)])).asks).toMatchObject([{ about: 'yours', since: at(52) }]);
   });
 
   it('says for a test or a review that the build can be sent back', () => {
