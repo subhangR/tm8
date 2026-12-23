@@ -101,9 +101,12 @@ describe('the agents board on a desktop', () => {
     // The fixture has no workspaces of its own, so the list says by hand that it can be opened.
     const workspaces = getWorkspaceListStore(ada.id, SPACE);
     act(() => workspaces.setState({ capable: true, online: true }));
-    fireEvent.keyDown(window, { key: 'g' });
-    fireEvent.keyDown(window, { key: 'w' });
-    await waitFor(() => expect(target.getHash()).not.toContain('/agents'));
+    // Whose workspaces they are the app learns a moment after the board is there. Until then the keys find none.
+    await waitFor(() => {
+      fireEvent.keyDown(window, { key: 'g' });
+      fireEvent.keyDown(window, { key: 'w' });
+      expect(target.getHash()).not.toContain('/agents');
+    });
     expect(workspaces.getState().open).toBe(true);
     expect(screen.getByTestId('tws-rail-agents').getAttribute('aria-current')).toBeNull();
   });

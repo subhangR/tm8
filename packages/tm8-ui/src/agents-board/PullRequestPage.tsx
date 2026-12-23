@@ -30,7 +30,7 @@ export interface PullRequestPageProps {
   /** Absent: this surface has no confirmation, and the page no button. */
   merge?: MergeDoor | undefined;
   /** The state of the row around it. That hears of a merge at once, and this page asks only every fifteen seconds. */
-  rowState?: string | undefined;
+  rowState?: Page['pullRequest']['state'] | undefined;
   /** What is stored on the pull request itself. It stands here when this page cannot be read, or the server is older and has none. */
   stored: ReactNode;
   /** What is around it shows no title: a phone. */

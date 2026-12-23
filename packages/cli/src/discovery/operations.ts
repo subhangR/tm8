@@ -2140,7 +2140,7 @@ const ROWS: Record<OperationName, Row> = {
   },
   'tracking.pr.list': {
     cmd: null,
-    sum: 'Read the pull requests of a Space: the open ones, and those merged or closed lately, each with its session and its task',
+    sum: 'Read the pull requests of a Space: the open ones, those tm8 never read, and those merged or closed lately, each with its session and its task',
     authz: 'space',
     input: 'none',
     tags: ['github', 'prs', 'checks', 'merge', 'review'],
@@ -3579,7 +3579,7 @@ const ROWS: Record<OperationName, Row> = {
   },
   'execution.board.get': {
     cmd: null,
-    sum: 'Read every agent session of a Space that runs, ended lately or has an open pull request, with its task and what it asks of a person',
+    sum: 'Read the agent sessions of a Space that run, ended lately or have an open pull request, each with its task and what it asks of a person',
     authz: 'space',
     input: 'none',
     tags: ['agents', 'board', 'running', 'waiting', 'overview'],

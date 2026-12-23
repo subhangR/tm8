@@ -4,7 +4,8 @@
  *
  *   execution.board.get   GET /v2/spaces/:spaceId/execution/board   the agent sessions of a Space that run, ended lately,
  *                                                                  or have an open pull request
- *   tracking.pr.list      GET /v2/spaces/:spaceId/tracking/pr       its pull requests: the open ones, and what closed lately
+ *   tracking.pr.list      GET /v2/spaces/:spaceId/tracking/pr       its pull requests: the open ones, those tm8 never read,
+ *                                                                  and what closed lately
  *   tracking.pr.get       GET /v2/tracking/pr/:id                   one pull request, with its checks one by one
  *
  * Each answers members of that Space, and the agents that act for them.

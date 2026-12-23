@@ -121,8 +121,8 @@ describe('the board', () => {
   it('the same as a list: a table for each column that has something', async () => {
     showBoard([session(1, { task: { id: ask(1).id, title: 'Draw the map', status: 'in_progress' }, tasks: 1 }), session(2, { ask: ask(2, { words: 'Which colour?' }) })]);
     fireEvent.click(await screen.findByRole('button', { name: 'List' }));
+    const [head, only] = within(await screen.findByRole('table', { name: 'Running' })).getAllByRole('row');
     expect(screen.queryByRole('region', { name: /^In review/ })).toBeNull();
-    const [head, only] = within(screen.getByRole('table', { name: 'Running' })).getAllByRole('row');
     expect(texts(head!, 'th')).toEqual(['Agent', 'Task', 'Model', 'State', 'Pull request']);
     expect(texts(only!, 'td')).toEqual(['Work 1Helper 1', 'Draw the map', 'Opus 5.5', 'Running3 h 12 min', 'None']);
     expect(screen.getByRole('table', { name: 'Needs a person' }).textContent).toContain('Which colour?');
@@ -135,7 +135,8 @@ describe('the board', () => {
     expect((await column('Running')).querySelectorAll('.ab-card')).toHaveLength(2);
     expect(document.body.textContent).toContain('Ended since');
     fireEvent.change(screen.getByRole('combobox', { name: 'Show the work of one project' }), { target: { value: map.id } });
-    expect(texts(await column('Running'), '.ab-card__title')).toEqual(['Work 1']);
+    const running = await screen.findByRole('region', { name: 'Running, 1' });
+    expect(texts(running, '.ab-card__title')).toEqual(['Work 1']);
     // How many of one project ended is not counted anywhere, so no number is given for it.
     expect(screen.getByRole('region', { name: 'Finished or ended' }).querySelector('.ab-count')!.textContent).toBe('0');
     expect(document.body.textContent).not.toContain('Ended since');
