@@ -155,11 +155,11 @@ export class RunWorld {
   }
 
   /** A session that somebody starts on a task by hand, through the doors every start takes. */
-  async spawn(taskId: string, teammate: string = this.team.builder, over: { by?: Caller; parent?: string; project?: string } = {}): Promise<string> {
+  async spawn(taskId: string, teammate: string = this.team.builder, over: { by?: Caller; parent?: string; project?: string; loop?: string } = {}): Promise<string> {
     const by = over.by ?? this.space.owner;
     const id = await this.space.as(by, async (q) => ((await q(
-      `select public.execution_spawn($1,$2,array[$3]::uuid[],$4,$5,null,null,'worker','claude-opus-5-6','claude-code','By hand',$6,false,500,null,$7,$8) r`,
-      [this.space.spaceId, teammate, taskId, over.project ?? null, over.project ? 'project' : 'scratch', NODE, cmid('spawn'), over.parent ?? null]))[0]!.r as { entity: { id: string } }).entity.id);
+      `select public.execution_spawn($1,$2,array[$3]::uuid[],$4,$5,null,null,'worker','claude-opus-5-6','claude-code','By hand',$6,false,500,null,$7,$8,p_triggered_by_loop_id => $9) r`,
+      [this.space.spaceId, teammate, taskId, over.project ?? null, over.project ? 'project' : 'scratch', NODE, cmid('spawn'), over.parent ?? null, over.loop ?? null]))[0]!.r as { entity: { id: string } }).entity.id);
     await this.space.as(by, (q) => q('select public.record_session_credential_binding($1,$2)', [id, JSON.stringify({ effectiveCredentialSources: { anthropic: 'node' } })]));
     return id;
   }

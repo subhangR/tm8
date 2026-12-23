@@ -134,6 +134,10 @@ export const BACKGROUND_JOB_CLAIMS = [
   // 480: the job that brings back the sessions a restart ended. It opens the
   // doors of that list; each session is resumed as the person it worked for.
   'execution.come-back',
+  // 483: the job that runs an approved build plan. It opens the doors that keep
+  // the record of a run, and hold its limits. Each agent is started as the
+  // person who pressed Start, and what only a person may do it cannot.
+  'runs.controller',
 ] as const;
 export type BackgroundJobClaim = (typeof BACKGROUND_JOB_CLAIMS)[number];
 
