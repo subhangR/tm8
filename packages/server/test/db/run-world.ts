@@ -3,9 +3,9 @@
  * (482 and later). On top of `CraftSpace`: every door is called as tm8-server calls it, as `tm8_app` and with the
  * caller's claims.
  */
-import type { CraftPageVersion, RunFacts, RunLimits, RunPlanTask } from '@tm8/contract';
+import type { RunFacts, RunLimits, RunPlanTask } from '@tm8/contract';
 
-import { CraftSpace, cmid, type Caller, type Row, type Sql } from './craft-space.js';
+import { CraftSpace, cmid, type Caller, type PageVersion, type Row, type Sql } from './craft-space.js';
 import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
 
 export const NODE = '127.0.0.1:18000';
@@ -24,7 +24,7 @@ export interface Start {
   /** The version of the plan its tasks were read from. */
   version?: number;
   /** The pages this press approves. */
-  pages?: CraftPageVersion[] | null;
+  pages?: PageVersion[] | null;
   yours?: { task: string; says: string }[]; baseRef?: string | null; id?: string;
 }
 
