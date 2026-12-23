@@ -414,7 +414,7 @@ describe('482: reading', () => {
     expect([last, first, more]).toEqual([
       { id: expect.any(Number), at: ISO, what: 'start', runTaskId: tasks[0]!.id, task: 'api', title: 'Task api', n: 1, sessionId: null, by: null, acted: true, why: 'Its reason' },
       { id: expect.any(Number), at: ISO, what: 'started', runTaskId: null, task: null, title: null, n: null, sessionId: null, by: { id: world.space.ownerId, name: 'Olive' }, acted: true,
-        why: 'Started with 2 tasks: up to 4 agents at once, 3 tries and 3 hours for each.' }, []]);
+        why: 'Tasks: 2. Agents at once: 4. Tries for each task: 3. Hours for each try: 3.' }, []]);
     expect(await asked('public.read_run_log($1,null,1)', run.id)).toEqual([last]);
     expect(await asked('public.read_run_log($1,$2,10)', run.id, last!.id)).toEqual([first]);
   });
