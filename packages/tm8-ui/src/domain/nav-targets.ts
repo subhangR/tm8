@@ -260,6 +260,10 @@ export function landingOfRoute(view: NavView): Landing | null {
          rewrite every page of the mode to it. */
       return { target: null, openEntity: null };
 
+    case 'agents':
+      /* The agents board and the pull requests beside it: route-only screens of Work. */
+      return { target: null, openEntity: null };
+
     case 'boardV2':
       /* Board v2 — route-only for the same no-migration reason as newSession.
          `target: null`: no menu group owns it; the shell appends its tab
