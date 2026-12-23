@@ -473,7 +473,10 @@ hosted() { # <release> <host>: a box that runs it, with 7 agents and 2 other pro
   [[ -e $TMP/$1 ]] || { box prod 5442 "$1"; setup prod --on; cp -a "$BOX" "$TMP/$1"; }
   rm -rf "$BOX"; cp -a "$TMP/$1" "$BOX"; rm "$BOX/units-read"; lives "$2" 7 2
 }
+ends_with() { is "$1" "$(printf '%s\n' "${@:2}")" "$(tail -n $(($# - 1)) <<<"$OUT" | sed 's/^ *//')"; }   # <name> <line>...: the last ones, word for word
 ALL="on 001 002 003 480 " BACKWARD="status checkout build ui stop -prod-1 start status"
+MISSING="Missing: who lived in host prod-1 (7 agents and 2 other programs)."
+THEY_COME="The agents come back by themselves, a minute or two after the start. Terminals and tools do not."
 
 # ---- putting it there ----
 box prod 5442 back; setup prod --install
@@ -503,8 +506,11 @@ box prod 5442 host1; : >"$BOX/prod-1-silent"; setup prod --on
 did "the host does not answer: tm8 is not touched" 1 "+prod-1"; says "... and how to take it back" "tm8 was not touched" "host-setup.sh prod --undo"
 is "... it is not on" "off: prod-1" "$(hosts)"
 setup prod --install; did "... and it is not taken for good the second time" 1 ""
+box prod 5442 host1; before=$(all_files); fails +prod-1; setup prod --install
+did "systemd does not take the host: --install says so" 1 "+prod-1"; says "... and what to type" "systemd does not take" "host-setup.sh prod --undo"
+setup prod --undo; is "... which leaves nothing of that try behind" "$before" "$(all_files)"
 # Agents can write in the checkout, and root copies out of it.
-box prod 5442 host1; before=$(all_files); mkfifo "$BOX/opt/tm8/prod/packages/host/dist/pipe"; setup prod --install
+box prod 5442 host1; mkfifo "$BOX/opt/tm8/prod/packages/host/dist/pipe"; setup prod --install
 did "in the checkout lies something that is no plain file: root makes no copy of it" 1 ""; is "... and leaves nothing behind" "$before" "$(all_files)"
 rm "$BOX/opt/tm8/prod/packages/host/dist/pipe"; chmod 4777 "$BOX/opt/tm8/prod/packages/host/dist/main.js"; setup prod --install
 is "... no file brings a right of its own along, and the host can read all of it" "755 755" "$(stat -c %a "$BOX/opt/tm8-host/prod-1/dist/main.js" "$BOX/opt/tm8-host/prod-1" | xargs)"
@@ -623,7 +629,9 @@ ran "back, and somebody in the host does not end when asked: the kernel ends the
 hosted host1 prod-1; : >"$BOX/ignores-the-end"; : >"$BOX/cannot-die"; deploy prod back
 ran "back, and nothing ends them: the older tm8 does not start, what ran before does" failed "status checkout build ui stop -prod-1 checkout build ui +prod-1 start status"
 is "... with its host" "host1 runs, $ALL on: prod-1" "$(now) $(hosts)"; is "... what to type" "prod $(commit back)" "$(typed)"
-says "... what runs, and why" "cannot be ended" "there twice" "What runs now is $(commit host1)" "7 agents and 2 other programs" "come back by themselves"
+says "... and why" "cannot be ended" "there twice"
+ends_with "... what runs, who is missing, what to type" "tm8-prod is active." "What runs now is $(commit host1)." "$MISSING" "$THEY_COME" \
+  "That is what ran before. To try this deploy again later, type:" "./deploy/utho/deploy.sh prod $(commit back)"
 is "... and a restart is safe" "" "$(cat "$BOX/var/backups/tm8/RAN_BEFORE_prod" 2>/dev/null)"
 hosted host1 prod-1; sed -i '/^TM8_SESSION_HOSTS=/d' "$BOX/etc/tm8/prod.env"; deploy prod host1
 ran "somebody took the line out by hand, and agents live in the host: it ends first" deployed "$BACKWARD"
@@ -652,13 +660,18 @@ deploy prod "$(commit host1)"; ran "... and tm8 finds them again when it is back
 is "... all of them" "agents=7 others=2 on: prod-1" "$(who prod-1) $(hosts)"
 hosted host1 prod-1; fails start; deploy prod back
 stopped "the start fails, and the host has ended" "status checkout build ui stop -prod-1 start" "nothing runs, $ALL" "prod $(commit host1)" \
-  "systemctl start failed" "tm8 is DOWN" "7 agents and 2 other programs" "come back by themselves"
+  "systemctl start failed" "tm8 is DOWN"
+ends_with "... what runs, who is missing, what to type" "tm8 is DOWN. tm8-prod is inactive." "$MISSING" "$THEY_COME It has to be up within two hours for that." \
+  "To have back what ran before, type:" "./deploy/utho/deploy.sh prod $(commit host1)" "Then fix the cause and run this deploy again. It applies what is still pending."
 rm "$BOX/start-fails"; read -r -a command < <(typed); deploy "${command[@]:-none}"
 ran "... what it says to type brings tm8 and its host back" deployed "status checkout build ui +prod-1 restart status"
 says "... and its plan knows that nobody is at work" "tm8 is not running, so nobody is at work inside it"
 hosted host1 prod-1; fails health; deploy prod next
 stopped "the older tm8 does not answer, and the host has ended" "status checkout build ui stop -prod-1 start" "next runs, $ALL" "prod $(commit host1)" \
-  "unhealthy after 60s" "What runs now is $(commit next)" "7 agents and 2 other programs" "do NOT come back by themselves"
+  "unhealthy after 60s"
+ends_with "... what runs, who is missing, what to type" "tm8-prod is active." "What runs now is $(commit next)." "$MISSING" \
+  "The agents do NOT come back by themselves: the tm8 that starts is too old for that. A person resumes them." \
+  "To have back what ran before, type:" "./deploy/utho/deploy.sh prod $(commit host1)" "Then fix the cause and run this deploy again. It applies what is still pending."
 hosted host1 prod-1; : >"$BOX/no-line"; deploy prod host1b
 stopped "the new tm8 does not find its host, though that answers: back to the one before" "$RESTARTED" "host1b runs, $ALL" "prod $(commit host1)" "host prod-1 does not take agents from it"
 hosted host1 prod-1; : >"$BOX/prod-1-silent"; deploy prod host1b

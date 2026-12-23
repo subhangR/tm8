@@ -134,9 +134,5 @@ sh -c 'trap "" TERM HUP; while :; do sleep 1; done' & left=$!; echo "$left" >"$s
 is "somebody lives on without a unit, and is seen" 9 "$(host_found)"
 host_end 9; is "... and the kernel ends him" "0 gone " "$? $(lives "$left") $(host_found)"
 
-# Once, and gone with the next push: what shellcheck says of the halves that run on the box.
-for s in deploy host-setup; do awk -v to="/tmp/$s" "/<<'REMOTE'/ { n++; on = 1; next } /^REMOTE\$/ { on = 0 } on { print > (to \".\" n) }" "$REPO/deploy/utho/$s.sh"; done
-for half in /tmp/deploy.? /tmp/host-setup.?; do { echo '#!/usr/bin/env bash'; cat "$REPO/deploy/utho/host-box.sh" "$half"; } >"$half.sh"; echo "== $half"; shellcheck -S warning "$half.sh"; done
-
 echo; echo "systemd.test.sh: $PASS passed, $FAIL failed"
 [[ $FAIL == 0 ]]
