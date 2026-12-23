@@ -280,7 +280,8 @@ rdie() { printf '\n\033[31mremote error:\033[0m %s\n' "$*" >&2; exit 1; }
 # a second one would hold the very locks the first one's migrations wait for.
 # The lock is this shell's alone (9>&- on every step that could leave a process behind).
 RUN="/run/tm8-deploy-${DIR##*/}"; exec 9>>"$RUN.lock"
-flock -n 9 || rdie "a deploy is still going on here. To see how it goes, and how to end one that hangs, type:
+flock -n 9 || rdie "a deploy is still going on here, or the nightly copy of the database (some minutes).
+      To see how a deploy goes, and how to end one that hangs, type:
           ./deploy/utho/deploy.sh ${DIR##*/} --status"
 echo "$$" >"$RUN.lock"
 
