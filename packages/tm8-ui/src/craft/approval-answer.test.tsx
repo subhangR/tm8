@@ -95,7 +95,9 @@ describe('an answer is about what the person saw', () => {
     fireEvent.click(tabs(view)[0]!);
     await waitFor(() => expect(view.getByRole('alert').textContent).toContain('Prototype is now version 2.'));
     expect(box().queryByRole('button', { name: 'Approve' })).toBeNull();
-    /* Once this screen has shown the newer one, the question is gone. */
+    fireEvent.click(box().getByRole('button', { name: 'I looked at it' }));
+    await waitFor(() => box().getByRole('button', { name: 'Approve' }));
+    /* The newer one comes with Retry, and is not asked about again. */
     await openPage();
     seam.entity = (async (id: EntityId) => ({ ...(await read(id)), ...(id === map ? { version: 2 } : {}) })) as typeof read;
     fireEvent.click(await waitFor(() => view.getByRole('button', { name: 'Retry' })));

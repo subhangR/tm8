@@ -1225,7 +1225,7 @@ export function EntityView(props: EntityViewProps) {
           {...(props.sortBy !== undefined ? { sortBy: props.sortBy } : {})}
           {...(props.onListPick ? { onPick: props.onListPick } : {})}
           onOpen={opensInCraft(kind) ? (id) => openEntity(id as EntityId, (opened) => props.onOpenEntityPage?.(opened, kind)) : selectFromList}
-          {...(config.list.quickCreate && !opensInCraft(kind) ? { onCreate: () => void createFlow.create() } : {})}
+          {...(!opensInCraft(kind) && config.list.quickCreate ? { onCreate: () => void createFlow.create() } : {})}
           capabilitiesOf={data.capabilitiesOf}
           onTerminate={primaries.terminate}
           onComplete={rowLifecycle.complete}

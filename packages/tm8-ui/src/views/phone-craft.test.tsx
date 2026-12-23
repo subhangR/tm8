@@ -99,6 +99,13 @@ async function world() {
 }
 type World = Awaited<ReturnType<typeof world>>;
 
+/** This phone cannot read the entity, until the function it returns is called. */
+function outOfReach(w: World, entity: EntityId) {
+  const read = w.seam.entity;
+  let down = true;
+  w.seam.entity = (async (id: EntityId) => { if (down && id === entity) throw new Error('no connection'); return read(id); }) as typeof read;
+  return () => { down = false; };
+}
 function open(w: World, path: string) {
   const target = createMemoryTarget(`#/s/${SPACE}${path}`);
   render(<GateApp seam={w.seam} routerTarget={target} />);
@@ -283,13 +290,11 @@ describe('a page of a craft', () => {
     await w.save(w.screens, { body: 'First text.' });
     const target = open(w, `/craft/${w.product}/${w.screens}`);
     expect(await screen.findByText('First text.')).toBeTruthy();
-    const read = w.seam.entity;
-    let down = true;
-    w.seam.entity = (async (id: EntityId) => { if (down && id === w.screens) throw new Error('no connection'); return read(id); }) as typeof read;
+    const connect = outOfReach(w, w.screens);
     await w.save(w.screens, { body: 'Second text.' });
-    expect(await screen.findByText('This is an older version.', undefined, { timeout: 4000 })).toBeTruthy();
+    expect(await screen.findByText('This is an older version.')).toBeTruthy();
     expect(screen.getByText('First text.')).toBeTruthy();
-    return { w, target, connect: () => { down = false; } };
+    return { w, target, connect };
   }
   const asks = async () => {
     await waitFor(() => expect(button('I looked at it')).toBeTruthy());
@@ -330,18 +335,23 @@ describe('a page of a craft', () => {
     expect(screen.queryByTestId('mobile-header-back')).toBeNull();
   });
 
-  it('is there to be read: what equips it for work stays on its own page', async () => {
+  /** The connectors that stand over the brief, where it is opened. */
+  async function connectorsOver(shell: 'mobile' | 'desktop', path: (w: World) => string) {
+    window.localStorage.setItem(SHELL_OVERRIDE_KEY, shell);
     const w = await world();
-    const catalog = vi.fn(async (_target?: string) => ({ servers: [], defaults: [], canRegister: false, canAttach: true }));
-    Object.assign(w.seam, { mcp: () => ({ catalog }) });
+    Object.assign(w.seam, { mcp: () => ({ catalog: async () => ({ servers: [], defaults: [], canRegister: false, canAttach: true }) }) });
     await w.save(w.brief, { body: 'See what every agent does.' });
-    open(w, `/craft/${w.product}/${w.brief}`);
+    open(w, path(w));
     expect(await screen.findByText('See what every agent does.')).toBeTruthy();
-    expect(catalog.mock.calls.flat()).not.toContain(w.brief);
-    cleanup();
-    resetNav();
-    open(w, `/e/${w.brief}`);
-    expect(await screen.findByRole('region', { name: 'Entity connectors' })).toBeTruthy();
+    await act(async () => { await new Promise((done) => setTimeout(done, 100)); });
+    return screen.queryByRole('region', { name: 'Entity connectors' });
+  }
+  /* On a computer the strip beside it has them. A Work tab shows a page with the same body. */
+  it.each(['mobile', 'desktop'] as const)('is there to be read (%s): no connectors stand over it', async (shell) => {
+    expect(await connectorsOver(shell, ({ product, brief }) => `/craft/${product}/${brief}`)).toBeNull();
+  });
+  it('has its connectors on its own page', async () => {
+    expect(await connectorsOver('mobile', ({ brief }) => `/e/${brief}`)).toBeTruthy();
   });
 
   it('that is older than the craft says says so, and its approval asks for a look before a yes', async () => {
@@ -358,8 +368,9 @@ describe('a page of a craft', () => {
     await asks();
     fireEvent.click(button('Prototype'));
     await reading('First screens');
+    const retry = await screen.findByRole('button', { name: 'Retry' });
     connect();
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }, { timeout: 4000 }));
+    fireEvent.click(retry);
     expect(await screen.findByText('Second text.')).toBeTruthy();
     expect(screen.queryByText('This is an older version.')).toBeNull();
     back();
@@ -373,8 +384,14 @@ describe('a page of a craft', () => {
     const overview = screen.getAllByRole('tab', { name: 'Overview' })[0]!;
     fireEvent.click(overview);
     await asks();
+    fireEvent.click(button('I looked at it'));
+    await waiting();
     fireEvent.click(button('Prototype'));
     await screen.findByText('First text.');
+    fireEvent.click(overview);
+    await asks();
+    fireEvent.click(button('Prototype'));
+    await screen.findByText('This is an older version.');
     connect();
     act(() => { window.dispatchEvent(new Event('online')); });
     expect(await screen.findByText('Second text.')).toBeTruthy();
@@ -408,23 +425,21 @@ describe('a page of a craft', () => {
   it('that cannot be read says so, and comes with Retry or when the network is back', async () => {
     const w = await world();
     await w.save(w.brief, { body: 'See what every agent does.' });
-    const read = w.seam.entity;
-    let down = true;
-    w.seam.entity = (async (id: EntityId) => { if (down && (id === w.brief || id === w.plan)) throw new Error('no connection'); return read(id); }) as typeof read;
+    const connectBrief = outOfReach(w, w.brief);
     const target = open(w, `/craft/${w.product}/${w.brief}`);
-    expect(await screen.findByText('This page could not be read.', undefined, { timeout: 6000 })).toBeTruthy();
-    down = false;
+    expect(await screen.findByText('This page could not be read.')).toBeTruthy();
+    connectBrief();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('See what every agent does.')).toBeTruthy();
     /* A graph is read by its own page. It comes by itself. */
-    down = true;
+    const connectPlan = outOfReach(w, w.plan);
     act(() => target.setHash(`#/s/${SPACE}/craft/${w.blank}/${w.plan}`));
     expect(await screen.findByText('This graph could not be read.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
-    down = false;
+    connectPlan();
     act(() => { window.dispatchEvent(new Event('online')); });
     expect(await screen.findByTestId('crf-outline')).toBeTruthy();
-  }, 20_000);
+  });
 
   it('that is a craft shows that craft, and a page of it leads back there', async () => {
     const w = await world();
@@ -579,6 +594,16 @@ describe('an approval on a phone', () => {
     expect(target.getHash()).toBe(`#/s/${SPACE}/craft/${w.product}`);
     expect(box().getByText('You asked for changes to the prototype.')).toBeTruthy();
   });
+});
+
+it('a craft that cannot be read says so, and comes with Retry', async () => {
+  const w = await world();
+  const connect = outOfReach(w, w.blank);
+  open(w, `/craft/${w.blank}`);
+  expect(await screen.findByText('This craft could not be read.')).toBeTruthy();
+  connect();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByRole('list', { name: 'Pages of Pricing launch' })).toBeTruthy();
 });
 
 it('a blank craft opens on its pages, in their order', async () => {

@@ -24,6 +24,7 @@ import type { CraftType, EntityId } from '@tm8/contract';
 import { KindIcon } from '../domain';
 import { relTime } from '../kit/time';
 import { useMobileSurface } from '../mobile';
+import { createCoalescedTrigger, EVENT_REFRESH_MAX_WAIT_MS, EVENT_REFRESH_QUIET_MS } from '../views/event-refresh';
 import { CraftNameField } from './CraftNameField';
 import type { CraftCard, CraftsSource } from './crafts-source';
 import './crafts-home.css';
@@ -32,8 +33,6 @@ import './crafts-home.css';
 export const CARD_PAGE_MARKS = 6;
 /** The name a new craft's field opens on. */
 export const NEW_CRAFT_NAME = 'Untitled craft';
-/** How long a read of the crafts waits for the other changes of what happened. */
-const READ_AFTER_MS = 500;
 
 const KINDS: readonly { type: CraftType; name: string; note: string }[] = [
   { type: 'product', name: 'Product', note: 'Ten steps, from a plan to production. You approve the prototype, the full design and the start of the build.' },
@@ -70,30 +69,13 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
     }
   }, [source]);
 
-  /* One read at a time, and one more for whatever changed meanwhile: an agent that fills a craft tells of many changes
-     in a second. */
+  /* An agent that fills a craft tells of many changes in a second: they lead to one read, and never to two at a time. */
   useEffect(() => {
-    let here = true;
-    let reading = false;
-    let changed = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = async () => {
-      timer = undefined;
-      changed = false;
-      reading = true;
-      await refresh();
-      reading = false;
-      if (changed) readSoon();
-    };
-    const readSoon = () => {
-      changed = true;
-      if (here && !reading) timer ??= setTimeout(() => void read(), READ_AFTER_MS);
-    };
-    void read();
-    const unsubscribe = source.subscribe(readSoon);
+    const first = refresh();
+    const changes = createCoalescedTrigger({ quietMs: EVENT_REFRESH_QUIET_MS, maxWaitMs: EVENT_REFRESH_MAX_WAIT_MS, run: () => first.then(refresh) });
+    const unsubscribe = source.subscribe(() => changes.note());
     return () => {
-      here = false;
-      clearTimeout(timer);
+      changes.dispose();
       unsubscribe();
     };
   }, [source, refresh]);
