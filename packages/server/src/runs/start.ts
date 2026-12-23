@@ -6,8 +6,8 @@
  * the project, and whether another run is open.
  */
 import {
-  CollabError, checkRun, craftApprovals, readRunPlan,
-  type AcceptanceCriterion, type CraftPageVersion, type CraftProductState, type RunCheckFacts, type RunChecks, type RunPlan, type RunPlanTask, type RunStartSource,
+  CollabError, checkRun, craftApprovals, linesToConfirm, readRunPlan,
+  type AcceptanceCriterion, type CraftPageVersion, type CraftProductState, type RunCheckFacts, type RunChecks, type RunFacts, type RunPlan, type RunPlanTask, type RunStartSource,
 } from '@tm8/contract';
 import { DEFAULT_MODEL, agentCredentialProviderFor, agentToolForModel, apiKeyBackendForModel } from '@tm8/execution';
 
@@ -28,11 +28,15 @@ export interface PreparedRun {
   approves: boolean;
 }
 
-export async function prepareRun(db: Db, claims: DbClaims, craftId: string, asked: RunAsked, server: RunSettings): Promise<PreparedRun> {
-  const source = await db.rpc<RunStartSource>(claims, 'read_run_start', [craftId]);
+/** `going`: the run that goes on with this. It is not in its own way, and what was confirmed for it stays confirmed. */
+export async function prepareRun(db: Db, claims: DbClaims, craftId: string, asked: RunAsked, server: RunSettings, going?: RunFacts['run']): Promise<PreparedRun> {
+  const read = await db.rpc<RunStartSource>(claims, 'read_run_start', [craftId]);
+  const source = going && read.openRun?.id === going.id ? { ...read, openRun: null } : read;
   const plan = source.plan && readRunPlan(source.plan);
+  const kept = going ? linesToConfirm(plan).filter((line) => going.yours.some((one) => one.task === line.task && one.says === line.says)).map((line) => line.key) : [];
   const logins = await loginsOf(db, claims, source, plan);
-  return { source, plan, checks: checkRun({ ...asked, source, plan, room: server.slots, server: server.mode, logins }), ...pagesOf(source.product) };
+  const checks = checkRun({ ...asked, confirmed: [...asked.confirmed, ...kept], source, plan, room: server.slots, server: server.mode, logins });
+  return { source, plan, checks, ...pagesOf(source.product) };
 }
 
 function pagesOf(product: CraftProductState | null): Pick<PreparedRun, 'pages' | 'approves'> {

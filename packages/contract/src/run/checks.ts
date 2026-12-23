@@ -28,10 +28,14 @@ const fail = (...problems: Problem[]): Finding =>
 const notYet = (detail: string): Finding => ({ state: 'not-yet', detail, keys: [] });
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
+/** The "done means" lines that no command proves, so a person confirms that they check them. */
+export const linesToConfirm = (plan: RunPlan | null): RunChecks['yours'] =>
+  (plan?.tasks ?? []).flatMap((task) => task.done.flatMap((line, at) => (line.run === null ? [{ key: `${task.key}#${at}`, task: task.key, says: line.says }] : [])));
+
 export function checkRun(facts: RunCheckFacts): RunChecks {
   const { source, confirmed } = facts;
   const plan = source.product?.pages.some((page) => page.role === 'plan' && page.version !== null) ? facts.plan : null;
-  const yours = (plan?.tasks ?? []).flatMap((task) => task.done.flatMap((line, at) => (line.run === null ? [{ key: `${task.key}#${at}`, task: task.key, says: line.says }] : [])));
+  const yours = linesToConfirm(plan);
   const ofPlan = (check: (read: RunPlan) => Finding): Finding => (plan ? check(plan) : notYet('The build plan is not written yet.'));
   const ofTasks = (check: (read: RunPlan) => Finding): Finding => ofPlan((read) => (read.tasks.length === 0 ? notYet('The build plan has no tasks yet.') : check(read)));
 
@@ -118,13 +122,15 @@ function proof({ tasks, problems }: RunPlan, yours: RunChecks['yours'], confirme
   return pass(yours.length === 0 ? says : `${says} You check ${one ? 'it' : 'them'} yourself.`, keys);
 }
 
+/** What is wrong with these limits on a server that takes `room` agents of all runs together. */
+export const limitProblems = (limits: RunLimits, room: number): string[] => (['agents', 'tries', 'hours'] as const).flatMap((id) => {
+  const { name, min, max } = RUN_LIMITS[id];
+  if (!Number.isInteger(limits[id]) || limits[id] < min || limits[id] > max) return [`${name} can be ${min} to ${max}, not ${limits[id]}.`];
+  return id === 'agents' && limits.agents > room ? [`This server has room for ${count(room, 'agent')}, not ${limits.agents}.`] : [];
+});
+
 function limits({ source, projectId, limits: set, room, server, mode, logins }: RunCheckFacts): Finding {
-  const says: string[] = [];
-  for (const id of ['agents', 'tries', 'hours'] as const) {
-    const { name, min, max } = RUN_LIMITS[id];
-    if (!Number.isInteger(set[id]) || set[id] < min || set[id] > max) says.push(`${name} can be ${min} to ${max}, not ${set[id]}.`);
-    else if (id === 'agents' && set.agents > room) says.push(`This server has room for ${count(room, 'agent')}, not ${set.agents}.`);
-  }
+  const says = limitProblems(set, room);
   const project = source.projects.find((one) => one.id === projectId);
   if (!project?.trusted || !project.repository) {
     const why = !project ? '' : `${quoted(project.name)} ${project.trusted ? 'has no repository' : 'is not trusted on this server'}. `;

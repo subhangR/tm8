@@ -429,6 +429,10 @@ export const OPERATIONS = [
   { name: 'crafts.runs.list',        method: 'GET',    path: '/v2/crafts/:craftId/runs',                    kind: 'read',    status: 'v1' },
   { name: 'runs.get',                method: 'GET',    path: '/v2/runs/:runId',                             kind: 'read',    status: 'v1' },
   { name: 'runs.log.list',           method: 'GET',    path: '/v2/runs/:runId/log',                         kind: 'read',    status: 'v1' },
+  // What a person does to a run (484): pause, stop, resume, accept; its limits; one more try for a task.
+  { name: 'runs.setState',           method: 'POST',   path: '/v2/runs/:runId/state',                       kind: 'command', status: 'v1', humanOnly: true },
+  { name: 'runs.setLimits',          method: 'PATCH',  path: '/v2/runs/:runId/limits',                      kind: 'command', status: 'v1', humanOnly: true },
+  { name: 'runs.tasks.again',        method: 'POST',   path: '/v2/runs/:runId/tasks/:key/again',            kind: 'command', status: 'v1', humanOnly: true },
   { name: 'graph.query',             method: 'POST',   path: '/v2/graph/query',                             kind: 'read',    status: 'v1' },
   { name: 'placements.apply',        method: 'POST',   path: '/v2/placements',                              kind: 'command', status: 'v1' },
   { name: 'commands.undo',           method: 'POST',   path: '/v2/undo',                                    kind: 'command', status: 'v1' },

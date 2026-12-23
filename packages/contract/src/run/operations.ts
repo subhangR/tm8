@@ -1,5 +1,5 @@
 /**
- * THE OPERATIONS OF A RUN (482): check, start, list, read, and read its log.
+ * THE OPERATIONS OF A RUN: check, start, list, read, and read its log (482); pause, stop, resume, accept, limits and "try again" (484).
  *
  * Whoever reads the craft may ask for the check, and it changes nothing: the agent that writes the build plan asks after each
  * change. Only a person starts a run. Start names the pages as that person saw them, so a page that moved since is refused.
@@ -18,6 +18,8 @@ const Mode = z.enum(['watch', 'act']);
 const State = z.enum(['running', 'paused', 'stopped', 'finished']);
 /** Pages at the versions a person looked at. */
 const Pages = RecordCraftApprovalInputSchema.innerType().shape.pages;
+/** Keys of `yours` in the check. */
+const Confirmed = z.array(z.string()).max(1000);
 /** Any number: `checkRun` says in words what a limit can be. */
 const Limits = z.object({ agents: z.number(), tries: z.number(), hours: z.number() }).strict();
 
@@ -54,9 +56,28 @@ export type RunCheckView = z.infer<typeof RunCheckViewSchema>;
  */
 export const StartRunInputSchema = z.object({
   clientMutationId: z.string().min(1), mode: Mode, limits: Limits, projectId: Id, baseRef: z.string().trim().min(1).max(200).optional(),
-  confirmed: z.array(z.string()).max(1000), pages: Pages,
+  confirmed: Confirmed, pages: Pages,
 }).strict();
 export type StartRunInput = z.infer<typeof StartRunInputSchema>;
+
+/**
+ * `runs.setState`. `running` is Resume, Start again, going on with a newly approved plan, and going from watching to acting: the
+ * five checks once more, and whoever presses is the one the agents work for from then on. A line that was confirmed for this run
+ * stays confirmed. `pages` are needed when the plan is not the one of this run any more. `finished` accepts the product.
+ */
+export const SetRunStateInputSchema = z.discriminatedUnion('state', [
+  z.object({ clientMutationId: z.string().min(1), state: z.literal('running'), mode: Mode.optional(), confirmed: Confirmed.optional(), pages: Pages.optional() }).strict(),
+  z.object({ clientMutationId: z.string().min(1), state: z.enum(['paused', 'stopped', 'finished']) }).strict(),
+]);
+export type SetRunStateInput = z.infer<typeof SetRunStateInputSchema>;
+
+/** `runs.setLimits`. More hours count at once, everything else from the next start of an agent on. */
+export const SetRunLimitsInputSchema = z.object({ clientMutationId: z.string().min(1), limits: Limits }).strict();
+export type SetRunLimitsInput = z.infer<typeof SetRunLimitsInputSchema>;
+
+/** `runs.tasks.again`: one more try for a task, with its test and its review. The note goes on the task, for the next agent. */
+export const RunAgainInputSchema = z.object({ clientMutationId: z.string().min(1), note: z.string().trim().min(1).max(2000).optional() }).strict();
+export type RunAgainInput = z.infer<typeof RunAgainInputSchema>;
 
 /** `crafts.runs.list`: the runs of a craft, the newest first. */
 export const RunListSchema = z.array(z.object({
