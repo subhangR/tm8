@@ -63,7 +63,10 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
     expect([alive(agent.pid), alive(neighbour.pid)]).toEqual([true, true]);
 
     const { epoch } = await tm8.start(place, `exec ${HOG}`, { memory: MEMORY });
-    expect((await tm8.end(epoch, 60_000)).ended).toMatchObject({ signal: 9, outOfMemory: true });
+    expect(await tm8.end(epoch, 60_000)).toMatchObject({ memoryKills: 1, ended: { signal: 9, outOfMemory: true } });
+    const guest = await Tm8.connect(SOCKET);
+    expect(guest.hello.programs.map(({ memoryKills }) => memoryKills)).toEqual([0, 1, 1]);
+    guest.socket.destroy();
     expect([alive(agent.pid), alive(neighbour.pid)]).toEqual([true, true]);
 
     // SIGKILL from elsewhere looks the same to everybody but the kernel.

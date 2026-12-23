@@ -37,12 +37,15 @@ class Hands {
   private readonly files = new Map<number, fs.FileHandle>();
   private numbers = 0;
   private readonly commands = new Set<ChildProcess>();
+  /** By the `rid` that asked for it: how to stop a command that nobody needs any more. */
+  private readonly cancels = new Map<number, () => void>();
   /** Who gets the bytes that follow a question. */
   private readonly arriving = new Map<string, (data: Buffer) => void>();
 
   constructor(private readonly output: Writable) {}
 
   async answer(ask: ToHands): Promise<void> {
+    if (ask.t === 'cancel') return this.cancels.get(ask.rid)?.();
     try {
       this.output.write(encodeMessage(await this.work(ask)));
     } catch (error) {
@@ -60,7 +63,7 @@ class Hands {
     for (const command of this.commands) this.signal(command, 'SIGKILL');
   }
 
-  private work(ask: ToHands): Promise<FromHost> {
+  private work(ask: Exclude<ToHands, { t: 'cancel' }>): Promise<FromHost> {
     const key = `#${String(ask.rid)}`;
     switch (ask.t) {
       case 'file': return this.file(ask);
@@ -117,13 +120,14 @@ class Hands {
     const command = spawn(file, args, { cwd, env, stdio: 'pipe', detached: true });
     this.commands.add(command);
     const said = { out: [] as Buffer[], err: [] as Buffer[] };
-    let room = Math.min(maxBytes, MOST_BYTES), stopped: 'time' | 'size' | null = null;
-    const stop = (why: 'time' | 'size') => {
+    let room = Math.min(maxBytes, MOST_BYTES), stopped: 'time' | 'size' | 'cancel' | null = null;
+    const stop = (why: 'time' | 'size' | 'cancel') => {
       if (stopped) return;
       stopped = why;
       this.signal(command, 'SIGTERM');
       setTimeout(() => this.signal(command, 'SIGKILL'), KILL_AFTER_MS).unref();
     };
+    this.cancels.set(rid, () => { stop('cancel'); });
     const time = setTimeout(stop, Math.min(timeoutMs, MOST_MS), 'time');
     for (const [stream, name] of [[command.stdout, 'out'], [command.stderr, 'err']] as const) {
       stream.on('data', (data: Buffer) => {
@@ -144,6 +148,7 @@ class Hands {
       return { t: 'ran', rid, code, signal: signal && constants.signals[signal], stopped };
     } finally {
       clearTimeout(time);
+      this.cancels.delete(rid);
       this.arriving.delete(key);
       this.commands.delete(command);
     }

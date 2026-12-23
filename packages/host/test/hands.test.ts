@@ -128,6 +128,10 @@ describe.runIf(process.platform === 'linux')('files and commands through the hos
     expect(slow).toMatchObject({ code: null, signal: 9, stopped: 'time', out: 'begun\n' });
     expect(Date.now() - begun).toBeLessThan(20_000);
     expect(alive(Number(await fs.readFile(join(folder, 'child'), 'utf8')))).toBe(false);
+    // tm8 can call a command off. The question was the last one, so it carries the last number.
+    const needless = run('sleep', ['60']);
+    tm8.say({ t: 'cancel', rid });
+    expect(await needless).toMatchObject({ signal: 15, stopped: 'cancel' });
     const loud = await run('yes', [], { maxBytes: 1000 });
     expect(loud).toMatchObject({ signal: 15, stopped: 'size' });
     expect(loud.out).toBe('y\n'.repeat(500));

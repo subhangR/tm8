@@ -54,6 +54,8 @@ export interface Held {
   sizes: Array<{ at: number; cols: number; rows: number }>;
   /** The offset of the newest `mark`. */
   mark: number | null;
+  /** How often the kernel has ended something of it for memory, itself or what it started. Null: this host cannot tell. */
+  memoryKills: number | null;
   ended: End | null;
 }
 
@@ -98,7 +100,9 @@ export type ToHands =
   | { t: 'write'; rid: number; file: string | number; bytes: number; flags?: string | number; mode?: number; more?: boolean }
   | { t: 'shut'; rid: number; file: number }
   /** Runs a command to its end, without a shell. `input` says how many bytes follow for it. */
-  | { t: 'run'; rid: number; file: string; args: string[]; cwd?: string; env: Record<string, string>; input?: number; timeoutMs: number; maxBytes: number };
+  | { t: 'run'; rid: number; file: string; args: string[]; cwd?: string; env: Record<string, string>; input?: number; timeoutMs: number; maxBytes: number }
+  /** tm8 does not need the command of this `rid` any more. It is ended, and its own answer says so. */
+  | { t: 'cancel'; rid: number };
 
 /** `rid` marks a question: the answer carries the same number. */
 export type ToHost =
@@ -148,8 +152,8 @@ export type FromHost =
   | { t: 'file'; rid: number; result: unknown }
   | { t: 'read'; rid: number; file: number | null; stat: FileStat; from: number; to: number }
   | { t: 'wrote'; rid: number; file: number | null }
-  /** `stopped`: it took too long, or said too much. */
-  | { t: 'ran'; rid: number; code: number | null; signal: number | null; stopped: 'time' | 'size' | null }
+  /** `stopped`: it took too long, it said too much, or nobody needs it any more. */
+  | { t: 'ran'; rid: number; code: number | null; signal: number | null; stopped: 'time' | 'size' | 'cancel' | null }
   | { t: 'ended'; program: Held }
   /** tm8 does not read fast enough. This stream has stopped: ask again from your offset. */
   | { t: 'behind'; epoch: string; stream: 'out' | 'err' }
