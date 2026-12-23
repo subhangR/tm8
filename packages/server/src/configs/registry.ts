@@ -101,6 +101,7 @@ const NODE_KEYS = 'packages/server/src/facade/services/w2/space-credential-catal
 const DOCTOR = 'packages/cli/src/commands/doctor.ts';
 const VAULT = 'packages/server/src/vault/config.ts';
 const VAULT_GATE = 'packages/server/src/vault/agent-isolation.ts';
+const SEARCH = 'packages/server/src/search/config.ts';
 
 export const NODE_ENV: readonly EnvKnob[] = [
   // ── Network & access ──────────────────────────────────────────────────
@@ -260,6 +261,13 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_MCP_CLIENT_SECRET_FIGMA_API', group: 'Keys', summary: 'Deployment-owned Figma API OAuth client secret. Never sent to a session.', default: null, definedIn: MAIN, secret: true },
   { name: 'TM8_MCP_CLIENT_SECRET_GOOGLE', group: 'Keys', summary: 'Client secret of the Google OAuth client named by TM8_GOOGLE_OAUTH_CLIENT_ID. Never stored in a connection.', default: null, definedIn: MAIN, secret: true },
   { name: 'TM8_GITHUB_TOKEN', group: 'Keys', summary: 'GitHub token PR tracking prefers over GITHUB_TOKEN / GH_TOKEN.', default: null, definedIn: 'packages/server/src/tracking/github.ts', secret: true },
+  // ── Search ────────────────────────────────────────────────────────────
+  { name: 'TM8_SEARCH_INDEXER', group: 'Search', summary: 'off stops the search indexer. Queries still answer from the index that exists, which then goes stale.', default: 'on', definedIn: SEARCH },
+  { name: 'TM8_EMBED_BIN', group: 'Search', summary: 'The local model program search uses for vectors and reranking. Unset uses the bundled tm8-embed when it is present; empty turns local models off and search stays keyword-only.', default: null, definedIn: SEARCH },
+  { name: 'TM8_SEARCH_MODELS_DIR', group: 'Search', summary: 'Directory holding the verified model files. Models are never downloaded while answering a search.', default: '<TM8_DATA_DIR>/models', definedIn: SEARCH },
+  { name: 'TM8_SEARCH_EMBED_THREADS', group: 'Search', summary: 'CPU threads the local model program may use, so indexing cannot starve agent sessions.', default: '2', definedIn: SEARCH },
+  { name: 'TM8_SEARCH_BUDGET_MS', group: 'Search', summary: 'Milliseconds one search request may spend. Keyword search always runs; vectors and reranking are skipped when they would not fit.', default: '800', definedIn: SEARCH },
+  { name: 'TM8_SEARCH_RERANK', group: 'Search', summary: 'off skips the local reranking model.', default: 'on', definedIn: SEARCH },
 ];
 
 export const CLI_ENV: readonly EnvKnob[] = [

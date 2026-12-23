@@ -426,8 +426,8 @@ export const OPERATIONS = [
   { name: 'placements.apply',        method: 'POST',   path: '/v2/placements',                              kind: 'command', status: 'v1' },
   { name: 'commands.undo',           method: 'POST',   path: '/v2/undo',                                    kind: 'command', status: 'v1' },
 
-  // search — DEFERRED v1 (DEV-13): reserved slot, honest 501 forever until built
-  { name: 'search.query',            method: 'GET',    path: '/v2/search',                                  kind: 'read',    status: 'reserved' },
+  // search — ranked full-text and semantic search across one Space (docs/features/search/DESIGN.md)
+  { name: 'search.query',            method: 'GET',    path: '/v2/search',                                  kind: 'read',    status: 'v1' },
 
   // projects — linked resources, space↔project M2M (AM-2 §1, T-D17)
   { name: 'projects.list',           method: 'GET',    path: '/v2/projects',                                kind: 'read',    status: 'v1' },

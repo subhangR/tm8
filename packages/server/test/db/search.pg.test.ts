@@ -1,0 +1,308 @@
+/**
+ * `search.query` end to end against a real database: the write doors fill the
+ * queue, the indexer fills the index, the engine answers under the caller's
+ * claims. Vectors are not involved here; see search-vectors.pg.test.ts.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { SearchResultSchema, type SearchQuery, type SearchResult } from '@tm8/contract';
+
+import { createDb } from '../../src/db/client.js';
+import type { Db, DbClaims } from '../../src/db/types.js';
+import { parseSearchQuery } from '../../src/facade/handlers/w2/search.js';
+import { createSearchCapabilities, SearchEngine, type Reranker } from '../../src/search/query.js';
+import {
+  buildSearchWorld, createDoc, createMemory, createTask, drain, postMessage, supersede, type SearchWorld,
+} from '../search/world.js';
+import { createW1ScratchDatabase, migrationFiles, type W1ScratchDatabase } from './w1-pg.js';
+
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 300_000 });
+
+let database: W1ScratchDatabase;
+let db: Db;
+let world: SearchWorld;
+let engine: SearchEngine;
+const ids: Record<string, string> = {};
+
+const para = (seed: string, words: number): string => Array.from({ length: words }, (_, i) => `${seed}${i}`).join(' ');
+
+async function search(q: string, extra: Partial<SearchQuery> = {}, claims: DbClaims = world.a): Promise<SearchResult> {
+  const result = await engine.search(claims, { spaceId: world.spaceA, q, ...extra });
+  // Every response is a valid contract DTO.
+  expect(SearchResultSchema.safeParse(result).success, JSON.stringify(SearchResultSchema.safeParse(result))).toBe(true);
+  return result;
+}
+
+const idsOf = (result: SearchResult): string[] => result.items.map((item) => item.id);
+
+beforeAll(async () => {
+  database = await createW1ScratchDatabase('search_engine');
+  database.apply(migrationFiles());
+  db = createDb(database.url, { max: 4 });
+  world = await buildSearchWorld(db, 'srch');
+  engine = new SearchEngine({ db });
+
+  const { a, spaceA } = world;
+  ids['design'] = await createDoc(db, a, spaceA, 'Matchmaking design', [
+    '# Rating bands', 'Players are matched within a rating band that widens every ten seconds of waiting.',
+    '# Lobbies', 'A lobby holds eight players. See parseRatingBand in match/bands.ts for the widening rule.',
+  ].join('\n\n'));
+  ids['runbook'] = await createDoc(db, a, spaceA, 'Ingest runbook', [
+    'When the ingest queue stalls, run restart_ingest_worker and watch the lag graph.',
+    'The fix shipped in commit 3f9a2b7c1d and is tracked as #1618.',
+  ].join('\n\n'));
+  ids['login'] = await createTask(db, a, spaceA, 'Fix flaky login test', 'The login test fails when the session cookie expires mid-run.');
+  ids['billing'] = await createTask(db, a, spaceA, 'Billing export', 'Export invoices to CSV every month for the finance team.');
+  ids['dupA'] = await createTask(db, a, spaceA, 'Weekly sync notes', 'Notes about the kangaroo project from week one.');
+  ids['dupB'] = await createTask(db, a, spaceA, 'Weekly sync notes', 'Notes about the kangaroo project from week two, with more kangaroo detail.');
+  ids['memOld'] = await createMemory(db, a, spaceA, 'The deploy pipeline takes forty minutes on the staging cluster.');
+  ids['memNew'] = await createMemory(db, a, spaceA, 'The deploy pipeline takes twelve minutes on the staging cluster after caching.');
+  await supersede(db, a, ids['memNew']!, ids['memOld']!);
+  for (let i = 0; i < 4; i += 1) {
+    ids[`msg${i}`] = await postMessage(db, a, ids['billing']!, `Reminder ${i}: the quarterly zebra audit needs the billing export.`, world.memberA);
+  }
+  ids['long'] = await createDoc(db, a, spaceA, 'Platform handbook', [
+    '# Intro', para('intro', 250), '# Caching', `${para('cache', 120)} The warm cache halves cold start latency for the gateway. ${para('more', 120)}`,
+    '# Appendix', para('appendix', 250),
+  ].join('\n\n'));
+  for (let i = 0; i < 14; i += 1) {
+    ids[`filler${i}`] = await createDoc(db, a, spaceA, `Gateway note ${i}`, `Gateway latency observation number ${i}. ${para(`g${i}x`, 40)}`);
+  }
+  ids['other'] = await createDoc(db, world.b, world.spaceB, 'Matchmaking secrets', 'Rating band internals of the other space.');
+  await drain(db, world.worker);
+}, 300_000);
+
+afterAll(async () => {
+  await db?.end();
+  await database?.destroy();
+}, 180_000);
+
+describe('search.query', () => {
+  it('finds a document by a word in its body, with a snippet and where it matched', async () => {
+    const result = await search('widens waiting');
+    expect(result.schemaVersion).toBe('tm8.search.v1');
+    expect(result.mode).toBe('lexical');
+    expect(result.reranked).toBe(false);
+    const hit = result.items[0]!;
+    expect(hit.id).toBe(ids['design']);
+    expect(hit.kind).toBe('doc');
+    expect(hit.title).toBe('Matchmaking design');
+    expect(hit.at).toBe('Rating bands');
+    expect(hit.snippet).toContain('widens every ten seconds');
+    expect(hit.matched).toContain('body');
+    expect(hit.score).toBe(1);
+    expect(result.index.pending).toBe(0);
+    expect(result.budget.used).toBe(Buffer.byteLength(JSON.stringify(result)));
+    expect(result.warnings).toBeUndefined();
+  });
+
+  it('never returns another space, and refuses a non-member', async () => {
+    const result = await search('matchmaking rating band');
+    expect(idsOf(result)).toContain(ids['design']);
+    expect(idsOf(result)).not.toContain(ids['other']);
+    await expect(engine.search(world.b, { spaceId: world.spaceA, q: 'matchmaking' })).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(engine.search({ nodeAdmin: false }, { spaceId: world.spaceA, q: 'matchmaking' })).rejects.toBeTruthy();
+  });
+
+  it('answers a full entity id with that entity, and finds one by its tail', async () => {
+    const full = await search(ids['login']!);
+    expect(idsOf(full)).toEqual([ids['login']]);
+    expect(full.items[0]!.matched).toEqual(['id']);
+
+    // The id inside a longer question, and the tail that tells ids apart.
+    const inside = await search(`what is the status of ${ids['login']!}`);
+    expect(inside.items[0]!.id).toBe(ids['login']);
+    const tail = await search(ids['login']!.slice(-12));
+    expect(idsOf(tail)).toEqual([ids['login']]);
+    expect(tail.items[0]!.matched).toContain('id');
+
+    // Another space's id is not an oracle: it falls through to an ordinary, empty search.
+    expect((await search(ids['other']!)).items).toEqual([]);
+  });
+
+  it('matches exact handles: a symbol, a commit prefix, an issue number, a path', async () => {
+    expect((await search('restart_ingest_worker')).items[0]!.id).toBe(ids['runbook']);
+    expect((await search('3f9a2b7')).items[0]!.id).toBe(ids['runbook']);
+    expect((await search('#1618')).items[0]!.id).toBe(ids['runbook']);
+    expect((await search('match/bands.ts')).items[0]!.id).toBe(ids['design']);
+    expect((await search('parseRatingBand')).items[0]!.id).toBe(ids['design']);
+    expect((await search('restart_ingest_worker')).items[0]!.matched).toContain('id');
+  });
+
+  it('puts an exact title first and finds a partial or misspelled title', async () => {
+    expect((await search('Fix flaky login test')).items[0]!.id).toBe(ids['login']);
+    expect((await search('flaky login')).items[0]!.id).toBe(ids['login']);
+    expect((await search('ingest runbok')).items[0]!.id).toBe(ids['runbook']);
+    expect((await search('login test flaky')).items[0]!.id).toBe(ids['login']);
+  });
+
+  it('corrects a misspelled word and says what it searched', async () => {
+    const result = await search('matchmakng lobby');
+    expect(result.items[0]!.id).toBe(ids['design']);
+    expect(result.warnings?.map((w) => w.code)).toContain('corrected_terms');
+    expect(result.warnings?.find((w) => w.code === 'corrected_terms')?.message).toContain('"matchmaking" for "matchmakng"');
+  });
+
+  it('relaxes to some of the words when nothing holds them all, and says so', async () => {
+    const result = await search('ingest queue stalls zebra audit');
+    expect(idsOf(result)).toContain(ids['runbook']);
+    expect(result.warnings?.map((w) => w.code)).toContain('relaxed_to_any');
+
+    // A word that is nowhere is reported, and the rest still answers.
+    const unknown = await search('ingest runbook qqqzzzxxx');
+    expect(unknown.items[0]!.id).toBe(ids['runbook']);
+    expect(unknown.warnings?.map((w) => w.code)).toEqual(expect.arrayContaining(['unmatched_terms']));
+  });
+
+  it('ranks a hit that holds every word above one that holds some', async () => {
+    const result = await search('gateway latency cache', { limit: 20 });
+    expect(result.items[0]!.id).toBe(ids['long']);
+    expect(result.items[0]!.at).toBe('Caching');
+    expect(result.items[0]!.snippet).toContain('warm cache halves cold start latency');
+  });
+
+  it('honours excluded words and phrases', async () => {
+    expect(idsOf(await search('rating -matchmaking'))).not.toContain(ids['design']);
+    expect(idsOf(await search('"rating band"'))).toContain(ids['design']);
+    expect(idsOf(await search('"band rating"'))).not.toContain(ids['design']);
+    expect((await search('-matchmaking')).items).toEqual([]);
+  });
+
+  it('filters by kind, and searches messages with their anchor', async () => {
+    const tasks = await search('login', { kinds: ['task'] });
+    expect(idsOf(tasks)).toEqual([ids['login']]);
+    expect(tasks.items[0]!.status).toBe('to_do');
+    expect((await search('login', { kinds: ['doc'] })).items).toEqual([]);
+
+    const messages = await search('zebra audit', { kinds: ['message'] });
+    expect(messages.items).toHaveLength(1);
+    const hit = messages.items[0]!;
+    expect(hit.kind).toBe('message');
+    expect(hit.anchorId).toBe(ids['billing']);
+    expect(hit.at).toBe('Billing export');
+    // Four messages on one task fold into one hit.
+    expect(hit.duplicates).toBe(3);
+    expect(hit.snippet).toContain('zebra audit');
+
+    const within = await search('zebra', { within: ids['billing']! });
+    expect(within.items.every((item) => item.anchorId === ids['billing'] || item.id === ids['billing'])).toBe(true);
+    expect(within.items.length).toBeGreaterThan(0);
+  });
+
+  it('folds entities with one title into one hit unless asked not to', async () => {
+    const folded = await search('kangaroo');
+    expect(folded.items).toHaveLength(1);
+    expect(folded.items[0]!.duplicates).toBe(1);
+    expect(folded.items[0]!.id).toBe(ids['dupB']);
+    const all = await search('kangaroo', { include: ['duplicates'] });
+    expect(idsOf(all).sort()).toEqual([ids['dupA'], ids['dupB']].sort());
+  });
+
+  it('hides a superseded memory unless asked for it', async () => {
+    const current = await search('deploy pipeline staging', { kinds: ['memory'] });
+    expect(idsOf(current)).toEqual([ids['memNew']]);
+    const all = await search('deploy pipeline staging', { kinds: ['memory'], include: ['superseded'] });
+    expect(idsOf(all).sort()).toEqual([ids['memNew'], ids['memOld']].sort());
+  });
+
+  it('pages with a cursor that only continues its own search', async () => {
+    const first = await search('gateway latency observation', { limit: 5 });
+    expect(first.items).toHaveLength(5);
+    expect(first.nextCursor).not.toBeNull();
+    const second = await search('gateway latency observation', { limit: 5, cursor: first.nextCursor! });
+    expect(second.items).toHaveLength(5);
+    expect(idsOf(second).some((id) => idsOf(first).includes(id))).toBe(false);
+    expect(second.items[0]!.score).toBeLessThanOrEqual(first.items[4]!.score);
+
+    await expect(search('another query', { cursor: first.nextCursor! })).rejects.toMatchObject({ code: 'invalid_cursor' });
+    await expect(search('gateway latency observation', { cursor: 'not-a-cursor' })).rejects.toMatchObject({ code: 'invalid_cursor' });
+    await expect(search('gateway latency observation', { kinds: ['doc'], cursor: first.nextCursor! })).rejects.toMatchObject({ code: 'invalid_cursor' });
+  });
+
+  it('stops at the byte budget, counts what it cut, and continues from there', async () => {
+    const tight = await search('gateway latency observation', { limit: 20, totalBytes: 1024 });
+    expect(tight.budget.requested).toBe(1024);
+    expect(tight.budget.used).toBeLessThanOrEqual(1024);
+    expect(tight.budget.used).toBe(Buffer.byteLength(JSON.stringify(tight)));
+    expect(tight.items.length).toBeGreaterThan(0);
+    expect(tight.omitted).toBeGreaterThan(0);
+    expect(tight.nextCursor).not.toBeNull();
+    const next = await search('gateway latency observation', { limit: 20, totalBytes: 1024, cursor: tight.nextCursor! });
+    expect(idsOf(next).some((id) => idsOf(tight).includes(id))).toBe(false);
+
+    const bare = await search('gateway latency observation', { limit: 20, totalBytes: 1024, snippetChars: 0 });
+    expect(bare.items.every((item) => item.snippet === undefined)).toBe(true);
+    expect(bare.items.length).toBeGreaterThan(tight.items.length);
+
+    // A long snippet that would not fit alone is shortened, not refused.
+    const one = await search('warm cache halves cold start', { limit: 1, totalBytes: 1024, snippetChars: 600 });
+    expect(one.items).toHaveLength(1);
+    expect(one.budget.used).toBeLessThanOrEqual(1024);
+  });
+
+  it('reports index health, so "nothing" can be told from "not indexed yet"', async () => {
+    const id = await createDoc(db, world.a, world.spaceA, 'Freshly written wombat page', 'Nothing has indexed this wombat yet.');
+    const before = await search('wombat');
+    expect(before.items).toEqual([]);
+    expect(before.index.pending).toBeGreaterThan(0);
+    await drain(db, world.worker);
+    const after = await search('wombat');
+    expect(after.items[0]!.id).toBe(id);
+    expect(after.index.pending).toBe(0);
+    expect(after.index.vectorCoverage).toBe(0);
+  });
+
+  it('reorders the head with a reranker when the node has one, and can be told not to', async () => {
+    // Prefers the passage with the most digits: an order no keyword ranking would produce.
+    const reranker: Reranker = {
+      score: async (_query, passages) => passages.map((passage) => (passage.includes('observation number 7.') ? 10 : 0)),
+    };
+    const ranked = new SearchEngine({ db, capabilities: createSearchCapabilities({ reranker }) });
+    const result = await ranked.search(world.a, { spaceId: world.spaceA, q: 'gateway latency observation', limit: 5 });
+    expect(result.reranked).toBe(true);
+    expect(result.items[0]!.id).toBe(ids['filler7']);
+    expect(result.items[0]!.score).toBe(1);
+    const scores = result.items.map((item) => item.score);
+    expect([...scores].sort((x, y) => y - x)).toEqual(scores);
+
+    const plain = await ranked.search(world.a, { spaceId: world.spaceA, q: 'gateway latency observation', limit: 5, rerank: false });
+    expect(plain.reranked).toBe(false);
+    // An exact-handle question is never reranked.
+    expect((await ranked.search(world.a, { spaceId: world.spaceA, q: '#1618' })).reranked).toBe(false);
+    // A reranker that fails or gives up leaves the keyword order in place.
+    const broken = new SearchEngine({ db, capabilities: createSearchCapabilities({ reranker: { score: async () => { throw new Error('down'); } } }) });
+    expect((await broken.search(world.a, { spaceId: world.spaceA, q: 'gateway latency observation' })).reranked).toBe(false);
+  });
+
+  it('refuses malformed input before it reaches the database', async () => {
+    await expect(engine.search(world.a, { spaceId: 'nope', q: 'x' })).rejects.toMatchObject({ code: 'invalid_input' });
+    await expect(search('x', { within: 'nope' })).rejects.toMatchObject({ code: 'invalid_input' });
+    for (const q of ["'; drop table public.search_docs; --", 'a & b | !c', '((', ':*', '\\', '%_%']) {
+      await search(q);
+    }
+  });
+});
+
+describe('parseSearchQuery', () => {
+  const parse = (text: string): SearchQuery => parseSearchQuery(new URLSearchParams(text));
+  const space = '01a2b3c4-5d6e-7f80-9a1b-2c3d4e5f6071';
+
+  it('reads comma-separated lists, integers and booleans', () => {
+    expect(parse(`spaceId=${space}&q=rating+band&kinds=task,doc&status=to_do,done&include=superseded&limit=5&snippetChars=0&totalBytes=2048&rerank=false&mode=lexical`)).toEqual({
+      spaceId: space, q: 'rating band', kinds: ['task', 'doc'], status: ['to_do', 'done'], include: ['superseded'],
+      limit: 5, snippetChars: 0, totalBytes: 2048, rerank: false, mode: 'lexical',
+    });
+  });
+
+  it('refuses repeated keys, unknown keys and out-of-range values', () => {
+    for (const bad of [
+      `spaceId=${space}&q=a&kinds=task&kinds=doc`, `spaceId=${space}&q=a&nope=1`, `spaceId=${space}`, `q=a`,
+      `spaceId=${space}&q=`, `spaceId=${space}&q=+++`, `spaceId=${space}&q=a&limit=0`, `spaceId=${space}&q=a&limit=51`,
+      `spaceId=${space}&q=a&limit=abc`, `spaceId=${space}&q=a&totalBytes=100`, `spaceId=${space}&q=a&status=open`,
+      `spaceId=${space}&q=a&rerank=maybe`, `spaceId=${space}&q=a&updatedAfter=yesterday`, `spaceId=${space}&q=${'x'.repeat(513)}`,
+      `spaceId=${space}&q=a&include=superseded,superseded`,
+    ]) {
+      expect(() => parse(bad), bad).toThrowError(expect.objectContaining({ code: 'invalid_input' }));
+    }
+  });
+});
