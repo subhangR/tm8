@@ -38,7 +38,7 @@ set role tm8_graph_owner;
 --    in the space: a new entity names the space, and then waits for the event row,
 --    which the writer of the edge has. One of the two ended with an error. A start
 --    of a run writes such an edge for each of its tasks. This lock still keeps out
---    a link, an unlink and a deletion, and nobody else.
+--    a link, an unlink, a change of the space and its deletion, and nobody else.
 -- -----------------------------------------------------------------------------
 do $patch$
 declare
@@ -451,7 +451,7 @@ begin
           (p_limits ->> 'agents')::smallint, (p_limits ->> 'tries')::smallint, (p_limits ->> 'hours')::smallint, coalesce(p_yours, '[]'));
   perform internal.put_run_plan(run, p_tasks);
   perform internal.log_run(run, 'started', 'started:' || internal.w2_iso(clock_timestamp()),
-    format('Started with %s tasks: up to %s agents at once, %s tries and %s hours for each.',
+    format('Tasks: %s. Agents at once: %s. Tries for each task: %s. Hours for each try: %s.',
            jsonb_array_length(p_tasks), p_limits ->> 'agents', p_limits ->> 'tries', p_limits ->> 'hours'), person);
   perform internal.run_changed(run);
 
