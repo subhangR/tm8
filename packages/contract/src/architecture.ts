@@ -19,6 +19,7 @@
  * What nobody wrote is null and reads "Not written". Nothing is guessed, and nothing is refused: a graph is lean by law
  * (orchestration.ts), so what is wrong is a finding.
  */
+import { compare, join, listOf, nothing, quoted, rowOf, textOf, type Row } from './graph-rows.js';
 import { graphEdgeKeys, graphNodeKey, type CoherenceFinding, type CoherenceSeverity } from './orchestration.js';
 
 export const ARCHITECTURE_VIEWS = [
@@ -113,20 +114,6 @@ export interface ArchitectureMap {
 }
 
 /* --------------------------------------------------------------- reading */
-
-type Row = Record<string, unknown>;
-const rowOf = (value: unknown): Row => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Row) : {});
-const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const textOf = (value: unknown): string | null => {
-  const text = typeof value === 'number' && Number.isFinite(value) ? String(value) : typeof value === 'string' ? value.trim() : '';
-  return text === '' ? null : text;
-};
-const nothing = (value: unknown): boolean => value === null || value === undefined || value === '';
-/** By code units, so every reader puts them in the same order. */
-const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-const quoted = (name: string): string => `“${name}”`;
-const join = (words: readonly string[], last = 'and'): string =>
-  (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${last} ${words[words.length - 1]}`);
 
 /** Takes what the map knows out of a row. What is left is what it does not know. */
 class Taker {
