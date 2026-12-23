@@ -590,6 +590,15 @@ describe('who may', () => {
     await expect(call({ backgroundJob: 'telemetry' })).rejects.toMatchObject(refused);
   });
 
+  it('that a session comes back is known to whoever may read it, until somebody stops it', async () => {
+    let session = '';
+    await restarted('known', 100, async (stoppedAt) => { session = await cutOff('known', stoppedAt); });
+    const known = (who: Person, space: SpaceName) => world.db.rpc<boolean>(world.claims(who, space), 'session_comes_back', [session]);
+    expect([await known('olu', 'A'), await known('bo', 'B')]).toEqual([true, false]);
+    await world.raw((c) => c.query(OUTCOME, [session, 'stopped']));
+    expect(await known('olu', 'A')).toBe(false);
+  });
+
   it('nobody reads or writes the table itself', async () => {
     for (const sql of ['select 1 from public.session_comebacks', 'delete from public.session_comebacks']) {
       await expect(world.as('ada', undefined, (q) => q.query(sql)), sql).rejects.toMatchObject({ code: 'forbidden' });

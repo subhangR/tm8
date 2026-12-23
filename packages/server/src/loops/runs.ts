@@ -36,7 +36,9 @@ import { actorOf, loadActors } from '../facade/entity-read.js';
  * Aliases: `r` = public.loop_runs, `ws` = the (left-joined) work_sessions row.
  * An unsettled run with a terminal session reads what the sweep will settle
  * it as (`outcomeOfExitedSession`, in the same order): stopped first, so a
- * stopped tool run's non-zero exit is not read as a failure.
+ * stopped tool run's non-zero exit is not read as a failure. The sweep leaves
+ * one open whose session comes back after a restart (480), so it goes on, and
+ * can be stopped.
  */
 export const LOOP_RUN_STATUS_SQL = `case
   when r.launch = 'skipped' then 'skipped'
@@ -45,6 +47,7 @@ export const LOOP_RUN_STATUS_SQL = `case
   when r.session_id is null then 'running'
   when ws.status in ('spawning', 'running', 'idle') then 'running'
   when ws.outcome = 'stopped' then 'stopped'
+  when public.session_comes_back(r.session_id) then 'running'
   when ws.status = 'failed' then 'failed'
   when ws.session_kind = 'tool' and ws.tool_exit_code is not null and ws.tool_exit_code <> 0 then 'failed'
   else 'completed'

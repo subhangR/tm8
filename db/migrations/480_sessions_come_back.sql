@@ -396,6 +396,18 @@ $$;
 revoke all on function public.sessions_coming_back(text) from public;
 grant execute on function public.sessions_coming_back(text) to tm8_app;
 
+-- For who stops it elsewhere than on its page, in a chat group (401) or from the runs of its loop (384): it has ended, and
+-- will be at work again unless somebody stops it.
+create function public.session_comes_back(p_session_id uuid) returns boolean
+language sql stable security definer set search_path = public, internal, pg_temp as $$
+  select exists (
+    select 1 from public.session_comebacks c
+     where c.session_id = p_session_id and c.state = 'waiting' and internal.why_not_back(c.session_id, c.ended_at) is null)
+     and internal.entity_readable(p_session_id)
+$$;
+revoke all on function public.session_comes_back(uuid) from public;
+grant execute on function public.session_comes_back(uuid) to tm8_app;
+
 -- -----------------------------------------------------------------------------
 -- 5. The list, for a server admin. A session that came back and ended again says so.
 -- -----------------------------------------------------------------------------
