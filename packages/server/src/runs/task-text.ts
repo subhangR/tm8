@@ -2,8 +2,8 @@
  * What stands on a task of a run (482): its text and its criteria, made of the approved plan when the task is made. Only a
  * person can change them later (485), so an agent cannot reword what it has to do.
  *
- * What it waits for is not in the text, because that can change while an agent is at work. What changes from one try to the
- * next is in the brief of that try.
+ * What it waits for is not in the text, because that can change while an agent is at work. Only what somebody wrote beside such
+ * an arrow is. What changes from one try to the next is in the brief of that try.
  */
 import { craftPageRoleName, type AcceptanceCriterion, type CraftPageRole, type RunPlanTask } from '@tm8/contract';
 

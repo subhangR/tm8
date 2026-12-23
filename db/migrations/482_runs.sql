@@ -336,12 +336,15 @@ revoke all on function internal.run_task_taken_at(uuid) from public;
 
 -- Who can own a task: teammates that are not deactivated, and active members.
 create function internal.run_people(p_space_id uuid) returns table (id uuid, name text, kind text, model text)
-language sql stable set search_path = public, internal, pg_temp as $$
-  select tm.entity_id, tm.name, 'team_member', tm.model from public.team_members tm
-    join public.entities e on e.id = tm.entity_id where e.space_id = p_space_id and e.deleted_at is null and tm.deactivated_at is null
-  union all
-  select m.entity_id, internal.w2_actor_summary(m.entity_id) ->> 'displayName', 'member', null from public.members m
-   where m.space_id = p_space_id and m.status = 'active'
+language plpgsql stable set search_path = public, internal, pg_temp as $$
+begin
+  return query
+    select tm.entity_id, tm.name, 'team_member', tm.model from public.team_members tm
+      join public.entities e on e.id = tm.entity_id where e.space_id = p_space_id and e.deleted_at is null and tm.deactivated_at is null
+    union all
+    select m.entity_id, internal.w2_actor_summary(m.entity_id) ->> 'displayName', 'member', null from public.members m
+     where m.space_id = p_space_id and m.status = 'active';
+end
 $$;
 revoke all on function internal.run_people(uuid) from public;
 
@@ -440,7 +443,7 @@ begin
                select 1 from jsonb_array_elements(p_tasks) n
                 where n #>> '{plan,key}' = rt.key and internal.run_task_words(n -> 'plan') = internal.run_task_words(rt.plan)) as stays
         from public.run_tasks rt where rt.run_id = p_run_id and rt.dropped_at is null)
-    select h.id, h.task_id, e.deleted_at is null and e.status_category not in ('done', 'cancelled') as unfinished
+    select h.id, h.task_id, e.deleted_at is null and e.status_category <> 'done' as unfinished
       from here h join public.entities e on e.id = h.task_id
      where not h.stays or exists (select 1 from here build where build.key = h.judges and not build.stays)
      order by h.task_id
@@ -451,7 +454,7 @@ begin
 
   update public.run_tasks rt set plan = n -> 'plan'
     from jsonb_array_elements(p_tasks) n
-   where rt.run_id = p_run_id and rt.dropped_at is null and rt.key = n #>> '{plan,key}' and rt.plan <> n -> 'plan';
+   where rt.run_id = p_run_id and rt.dropped_at is null and rt.key = n #>> '{plan,key}';
 
   for t in
     select n -> 'plan' as plan, n ->> 'text' as words, n -> 'criteria' as criteria, at, who.id as owner
@@ -472,8 +475,8 @@ begin
 
   -- A hard edge between two of its tasks is one that a person drew.
   delete from public.edges e using public.run_tasks mine, public.run_tasks other
-   where mine.run_id = p_run_id and mine.dropped_at is null and other.run_id = p_run_id
-     and e.src_id = mine.task_id and e.dst_id = other.task_id and e.type = 'depends_on' and e.props ->> 'hard' = 'false'
+   where mine.run_id = p_run_id and other.run_id = p_run_id and e.src_id = mine.task_id and e.dst_id = other.task_id
+     and e.type = 'depends_on' and e.props ->> 'hard' = 'false'
      and not exists (select 1 from internal.run_order(p_run_id) o where o.src_id = e.src_id and o.dst_id = e.dst_id);
   insert into public.edges(space_id, src_id, dst_id, type, props, created_by)
   select space, o.src_id, o.dst_id, 'depends_on', '{"hard": false}', person from internal.run_order(p_run_id) o
