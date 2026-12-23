@@ -78,7 +78,15 @@ export interface SearchTuning {
   vectorMargin: number;
   /** Passages fetched per leg. */
   candidates: number;
+  /** How many of the best hits the reranker reads. */
   rerankTop: number;
+  /**
+   * The reranker's share of a reranked hit's place; the rest is the place the
+   * hit already had. Below 1 so that hits the reranker cannot tell apart keep
+   * their order, and one it likes a little does not leap over one that
+   * matched far better.
+   */
+  rerankWeight: number;
   /** Messages on one anchor fold into one hit from this many. */
   messageRollup: number;
 }
@@ -104,6 +112,7 @@ export const DEFAULT_TUNING: SearchTuning = Object.freeze({
   vectorMargin: 0.18,
   candidates: 100,
   rerankTop: 30,
+  rerankWeight: 0.7,
   messageRollup: 3,
 });
 
@@ -395,11 +404,10 @@ export class SearchEngine {
       const passages = head.map((item) => this.rerankText(item));
       const relevance = await reranker!.score(parsed.plain, passages, left() - 20).catch(() => null);
       if (relevance !== null && relevance.length === head.length) {
-        const order = head.map((item, i) => ({ item, relevance: relevance[i] ?? 0 }))
-          .sort((a, b) => b.relevance - a.relevance);
+        const order = this.rerankOrder(head, relevance);
         const tail = ranked.slice(head.length);
         ranked = [...order.map((entry) => entry.item), ...tail];
-        scores = this.rerankedScores(order.map((entry) => entry.relevance), tail);
+        scores = this.rerankedScores(order.map((entry) => entry.value), tail);
         reranked = true;
       }
     }
@@ -762,11 +770,34 @@ export class SearchEngine {
     return ranked.map((item) => (max > 0 ? item.score / max : 0));
   }
 
-  /** After a rerank: the reranked head spans 0.5..1 by relevance, the tail keeps its order below it. */
-  private rerankedScores(relevance: readonly number[], tail: readonly Ranked[]): number[] {
-    const max = Math.max(...relevance);
-    const min = Math.min(...relevance);
-    const head = relevance.map((value) => (max > min ? 0.5 + 0.5 * (value - min) / (max - min) : 1));
+  /**
+   * The order after a rerank. A cross-encoder judges how well a passage
+   * answers a question; it knows nothing of titles, identifiers or recency.
+   * So its relevance (0..1) is blended with the place the hit already had,
+   * and a hit whose title is the query, or that holds the pasted identifier,
+   * keeps its place at the top whatever the reranker thinks of its text.
+   */
+  private rerankOrder(head: readonly Ranked[], relevance: readonly number[]): { item: Ranked; value: number }[] {
+    const max = head.reduce((m, item) => Math.max(m, item.score), 0);
+    const weight = this.tuning.rerankWeight;
+    return head
+      .map((item, index) => {
+        const prior = max > 0 ? item.score / max : 0;
+        const pinned = item.title?.is_exact === true || (item.matched.has('id') && item.solid);
+        const judged = Math.min(1, Math.max(0, relevance[index] ?? 0));
+        return { item, index, pinned, prior, value: pinned ? 1 : weight * judged + (1 - weight) * prior };
+      })
+      // Pinned hits first, in the order they had; then by blended value; ties keep their order.
+      .sort((a, b) => (Number(b.pinned) - Number(a.pinned))
+        || (a.pinned ? b.prior - a.prior : b.value - a.value)
+        || (a.index - b.index))
+      .map(({ item, value }) => ({ item, value }));
+  }
+
+  /** After a rerank: the reranked head spans 0.5..1 by its blended value, the best at 1; the tail keeps its order below it. */
+  private rerankedScores(values: readonly number[], tail: readonly Ranked[]): number[] {
+    const max = values.reduce((m, value) => Math.max(m, value), 0);
+    const head = values.map((value) => (max > 0 ? 0.5 + 0.5 * value / max : 1));
     const tailMax = tail.reduce((m, item) => Math.max(m, item.score), 0);
     return [...head, ...tail.map((item) => (tailMax > 0 ? 0.49 * item.score / tailMax : 0))];
   }
