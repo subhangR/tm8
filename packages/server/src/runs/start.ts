@@ -28,8 +28,10 @@ export interface PreparedRun {
   approves: boolean;
 }
 
-export async function prepareRun(db: Db, claims: DbClaims, craftId: string, asked: RunAsked, server: RunSettings): Promise<PreparedRun> {
-  const source = await db.rpc<RunStartSource>(claims, 'read_run_start', [craftId]);
+/** `pressed`: the door comes next. Whether a run is open is its to say, so a press that arrives twice gets the run that the first one made. */
+export async function prepareRun(db: Db, claims: DbClaims, craftId: string, asked: RunAsked, server: RunSettings, pressed = false): Promise<PreparedRun> {
+  const read = await db.rpc<RunStartSource>(claims, 'read_run_start', [craftId]);
+  const source = pressed ? { ...read, openRun: null } : read;
   const plan = source.plan && readRunPlan(source.plan);
   const logins = await loginsOf(db, claims, source, plan);
   return { source, plan, checks: checkRun({ ...asked, source, plan, room: server.slots, server: server.mode, logins }), ...pagesOf(source.product) };

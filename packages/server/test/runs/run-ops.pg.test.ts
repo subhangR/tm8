@@ -2,6 +2,7 @@
  * A run over authenticated HTTP, through the whole facade: from an approved build plan to its story, its tasks and its log.
  * Every refusal is in words that a person can act on.
  */
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -140,6 +141,14 @@ describe('a start', () => {
     expect(RunLogSchema.parse(ok(await http.call('GET', `/v2/runs/${run.run.id}/log?before=${log[0]!.id}`)))).toEqual([]);
   });
 
+  it('that arrives twice, because its answer was lost, makes one run and is answered with it', async () => {
+    const { craft } = await product('Pressed twice');
+    const clientMutationId = randomUUID();
+    const run = ok(await press(craft, { clientMutationId }));
+    expect(ok(await press(craft, { clientMutationId }))).toEqual(run);
+    expect(ok(await http.call('GET', `/v2/crafts/${craft}/runs`))).toHaveLength(1);
+  });
+
   it('is a person’s: no agent, and no tool that a person runs', async () => {
     const { craft } = await product('Not by an agent');
     expect(refused(await press(craft, {}, 'agent'), 403, 'forbidden').message).toBe('only a person starts a run, not an agent');
@@ -198,8 +207,11 @@ describe('a start is refused in words', () => {
     expect(await says(fine.craft, { projectId: other.id })).toEqual(['“Notes” has no repository. Choose the project whose code it changes.', 'check', 'limits']);
     expect(ok(await http.call('GET', `/v2/crafts/${fine.craft}/runs`))).toEqual([]);
 
-    ok(await press(fine.craft));
-    expect(await says(fine.craft)).toEqual(['Run 1 is still going. Resume it or stop it first.', 'check', 'limits']);
+    /* The check tells of an open run beforehand. On a press the database looks, and names the run. */
+    const { id } = ok(await press(fine.craft)).run;
+    expect((await checkOf(fine.craft)).checks.refused).toEqual({ check: 'limits', says: 'Run 1 is still going. Resume it or stop it first.' });
+    expect(refused(await press(fine.craft), 409, 'conflict')).toMatchObject({
+      message: 'run 1 of this craft is still going: resume it or stop it first', details: { reason: 'already_running', runId: id } });
   });
 
   it('when it would run on an API key', async () => {

@@ -27,7 +27,7 @@ export function registerRunHandlers(registry: HandlerRegistry, deps: FacadeDeps)
       const craftId = requireUuidParam(ctx, 'craftId');
       const input = ctx.body as StartRunInput;
       const claims = claimsFor(await deps.owner(), ctx, commandEnvelope(ctx));
-      const run = await prepareRun(deps.db, claims, craftId, input, server);
+      const run = await prepareRun(deps.db, claims, craftId, input, server, true);
       assertReady(run, input.pages);
       return deps.db.rpc<RunFacts>(claims, 'start_run', [
         craftId, run.source.plan!.version, run.approves ? JSON.stringify(run.pages) : null, JSON.stringify(tasksOf(run)), input.mode, JSON.stringify(input.limits),
