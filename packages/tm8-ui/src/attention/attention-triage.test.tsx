@@ -321,6 +321,23 @@ it('Resolve shows every request it settles as it stood, and leaves what changes 
   expect(screen.getByTestId('attention-toast').textContent).toContain('2 requests stayed open');
 });
 
+it('an answer that landed is not there again for the next question on the same item', async () => {
+  const { fake } = mount([req({ id: 'r1', entityId: 'task', reason: 'Which colour?' })]);
+  const note = () => screen.getByTestId('attention-resolve-note') as HTMLInputElement;
+  fireEvent.click(await screen.findByTestId('attention-resolve'));
+  fireEvent.change(note(), { target: { value: 'Yes, go ahead' } });
+  fake.table.rows.push(req({ id: 'r2', entityId: 'task', reason: 'Drop the table?' }));
+  fake.upsert('task', badge(2));
+  await screen.findByTestId('attention-resolve-late');
+  readIt();
+  await act(async () => { fireEvent.click(screen.getByTestId('attention-resolve-confirm')); });
+  expect(fake.table.rows.map(r => r.status)).toEqual(['resolved', 'open']);
+  readIt();
+  await act(async () => { fireEvent.click(await screen.findByTestId('attention-resolve')); });
+  expect(screen.getByTestId('attention-resolve-read').textContent).toBe('Drop the table?');
+  expect(note().value).toBe('');
+});
+
 it('Resolve settles nothing before what it settles was read: pressed twice it only opens', async () => {
   const { fake } = mount([req({ entityId: 'task', reason: 'Which colour?' })]);
   await screen.findByTestId('attention-list-row');

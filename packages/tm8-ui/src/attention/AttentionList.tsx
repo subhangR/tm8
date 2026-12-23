@@ -180,8 +180,11 @@ function AttentionListRow(props: {
   const { drafts } = useAttention();
   const start = () => {
     begin();
-    /* What was written before is there again: it did not land, or it was taken back. */
-    setNote((was) => was || (row.requests.map((request) => drafts.get(request.id)?.note).find(Boolean) ?? ''));
+    /* What was written before is there again: it did not land, or it was taken back. Only when it was written for all of
+       them: an answer to one question is no answer to the next. */
+    const [first, ...rest] = row.requests.map((request) => drafts.get(request.id));
+    const kept = first && !first.sent && rest.every((draft) => draft && !draft.sent && draft.note === first.note) ? first.note : '';
+    setNote((was) => was || kept);
     setNoting(true);
   };
   const stop = () => {
@@ -254,6 +257,7 @@ function AttentionListRow(props: {
                 const answered = send();
                 if (answered.length === 0) return;
                 stop();
+                setNote('');
                 props.onResolve(note, answered);
               }}
             >
