@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import type { TelemetrySession, TelemetrySessionDetail, TelemetrySessionList } from '@tm8/contract';
 import { clockTime, shortDate, useNow } from '../../kit/time';
 import { HBars, num, type Hue } from '../charts';
-import { Blocks, DataTable, NothingHere, PageHead, Panel, PanelGrid, Stale, ViewProvider, ViewSwitches, useDoors, waiting, type Cell } from '../panels/parts';
+import { Blocks, DataTable, NothingHere, PageHead, Panel, PanelGrid, Stale, ViewSwitches, useDoors, waiting, type Cell } from '../panels/parts';
 import { pageOf } from '../page-list';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import { STEPS, count, instant, lasted, missingWords, modelName, readAt, resultOf, since, when } from '../words';
@@ -154,7 +154,7 @@ export function AgentPage({ reads, sessionId }: { reads: ObserveReads; sessionId
   // It stays the one that was opened. Without this a newer session would take its place under the reader's eyes, and a
   // link to this page would show somebody else another session.
   useEffect(() => { if (!sessionId && newest) keepSession(newest); }, [sessionId, newest, keepSession]);
-  if (id && sessions.failure?.kind !== 'unserved') return <ViewProvider><Chosen key={id} reads={reads} id={id} list={list} /></ViewProvider>;
+  if (id && sessions.failure?.kind !== 'unserved') return <Chosen key={id} reads={reads} id={id} list={list} />;
   return (
     <>
       <Head />

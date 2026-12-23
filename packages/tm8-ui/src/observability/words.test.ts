@@ -101,7 +101,8 @@ describe('numbers and times', () => {
     expect([percent(721, 723), percent(723, 723), percent(1, 3), percent(0, 0)]).toEqual([99, 100, 33, 0]);
   });
   it('round a big number and never up to a thousand k', () => {
-    expect([0, 842, 1499, 614_629, 999_499, 999_500, 117_600_000].map(compact)).toEqual(['0', '842', '1k', '615k', '999k', '1M', '117.6M']);
+    // Four figures are read as fast as "1k", which is as good as half of them missing.
+    expect([0, 842, 1499, 9_999, 10_000, 614_629, 999_499, 999_500, 117_600_000].map(compact)).toEqual(['0', '842', '1,499', '9,999', '10k', '615k', '999k', '1M', '117.6M']);
     expect([0.32, 20.891, 1240.4].map(money)).toEqual(['$0.32', '$20.89', '$1,240']);
   });
   it('say how long in minutes, hours or days', () => {

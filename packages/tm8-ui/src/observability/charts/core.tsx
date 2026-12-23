@@ -10,7 +10,7 @@
  * A chart knows nothing of where its numbers come from or where a mark leads: it is handed values, and a verb.
  */
 import {
-  createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
+  createContext, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type KeyboardEvent, type PointerEvent, type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -187,10 +187,7 @@ export interface Drawn {
   hit?: (x: number, y: number) => string | null;
 }
 
-/* ---------------------------------------------------- what the page decided */
-
-/** Set once by a page: show every source, show every table. A panel can still open its own table. */
-export const ObserveView = createContext<{ sources: boolean; numbers: boolean }>({ sources: false, numbers: false });
+/* --------------------------------------------------- what the panel decided */
 
 /**
  * Lets a chart tell its panel that it has numbers to show, and learn whether to show them.
@@ -200,10 +197,9 @@ export const PanelNumbers = createContext<{ shown: boolean; announce: () => () =
 
 function useNumbers(has: boolean): { shown: boolean; place: HTMLElement | null } {
   const panel = useContext(PanelNumbers);
-  const view = useContext(ObserveView);
   const announce = panel?.announce;
   useEffect(() => (has && announce ? announce() : undefined), [has, announce]);
-  return { shown: panel ? panel.shown : view.numbers, place: panel?.place ?? null };
+  return { shown: panel?.shown ?? false, place: panel?.place ?? null };
 }
 
 /* -------------------------------------------------------------------- chart */
@@ -286,6 +282,11 @@ export function Chart({ label, draw, deps, tables, reserve = 120 }: ChartProps) 
 
   const marks = drawn?.marks ?? [];
   const mark = active ? marks.find((m) => m.key === active.key) : undefined;
+  const reading = mark?.key ?? null;
+  const how = mark && active ? active.how : null;
+  // A timeline can hold five hundred bars. They are built again for another mark, and not for every move of the pointer
+  // or because something else on the page changed.
+  const picture = useMemo(() => drawn?.paint(reading, how), [drawn, reading, how]);
   const clear = useCallback(() => setActive(null), []);
 
   // A tooltip is tied to a place on the screen. When the page moves, or a finger lands elsewhere, it goes.
@@ -349,7 +350,7 @@ export function Chart({ label, draw, deps, tables, reserve = 120 }: ChartProps) 
 
   const hasKeys = marks.some((m) => !m.pointerOnly);
   const height = drawn ? Math.ceil(drawn.height) : reserve;
-  const verb = active?.how === 'keys' ? 'Press Enter' : touched.current ? 'Touch again' : 'Click';
+  const verb = how === 'keys' ? 'Press Enter' : touched.current ? 'Touch again' : 'Click';
   const tablesEl = tables.map((t) => <NumbersTable key={t.caption} table={t} shown={numbers.shown} />);
   return (
     <div className="ob-chart">
@@ -372,8 +373,8 @@ export function Chart({ label, draw, deps, tables, reserve = 120 }: ChartProps) 
       >
         {drawn && (
           <svg ref={svg} className="ob-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" focusable="false">
-            {drawn.paint(mark ? mark.key : null, mark && active ? active.how : null)}
-            {mark && active?.how === 'keys' && !mark.ownRing && (
+            {picture}
+            {mark && how === 'keys' && !mark.ownRing && (
               <rect className="ob-ring" x={mark.x - 3} y={mark.y - 3} width={Math.max(mark.w, 1) + 6} height={Math.max(mark.h, 1) + 6} rx={5} />
             )}
           </svg>
@@ -382,7 +383,7 @@ export function Chart({ label, draw, deps, tables, reserve = 120 }: ChartProps) 
           {TEXT_KINDS.map((kind) => <text key={kind} className={TEXT_CLASS[kind]} data-kind={kind} />)}
         </svg>
         {hasKeys && <span id={hintId} className="ob-sr">Use the arrow keys to read each value. A table with the same numbers follows.</span>}
-        {hasKeys && <span className="ob-sr" aria-live="polite">{mark && active?.how === 'keys' ? say(mark.tip, mark.go) : ''}</span>}
+        {hasKeys && <span className="ob-sr" aria-live="polite">{mark && how === 'keys' ? say(mark.tip, mark.go) : ''}</span>}
         {hasKeys && !mark && <span className="ob-plot__hint" aria-hidden="true">Arrow keys read the values</span>}
       </div>
       {mark && active && box && svg.current && (
@@ -451,9 +452,9 @@ function Tooltip({ tip, mark, px, box, svg, width, open }: TooltipProps) {
 /**
  * The numbers behind a chart, as a real table. Hidden, it is still there for a screen reader. Shown, it never scrolls
  * sideways: when its columns do not fit the box, each row becomes a small block with its headings beside the values.
- * It is still one table to copy.
+ * It is still one table to copy. It is the longest thing on a page, so it is drawn again only for other numbers.
  */
-export function NumbersTable({ table, shown }: { table: NumberTable; shown: boolean }) {
+export const NumbersTable = memo(function NumbersTable({ table, shown }: { table: NumberTable; shown: boolean }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
   const [stacked, setStacked] = useState(false);
   // The width the table needs as a table. Known once it has been seen not to fit, and asked again for new numbers.
@@ -498,7 +499,7 @@ export function NumbersTable({ table, shown }: { table: NumberTable; shown: bool
       </table>
     </div>
   );
-}
+});
 
 /* ------------------------------------------------------------------- legend */
 

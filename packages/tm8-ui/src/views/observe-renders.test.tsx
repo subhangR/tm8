@@ -7,6 +7,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { FIXTURE_SPACE_ID } from '../fixtures';
+// The shell loads these two when Observe is opened. They are here already, so the test does not wait for them.
+import '../observability/ObserveScreen';
+import '../observability/PagesList';
 import { telemetryPort } from '../observability/telemetry.testkit';
 import { createMemoryTarget } from '../routes';
 import { resetNav } from '../stores/navStore';

@@ -25,11 +25,13 @@ import {
   SpaceSwitcher,
   SpaceTabBar,
   SpaceTabBarLegacy,
+  VIEW_PRESENTATION,
   topBarVersion,
   setTopBarVersion,
   groupIdOfTarget,
   isRaillessGroup,
   primaryTargetOfGroup,
+  rowsOfGroup,
   useNotices,
   type KindPresenter,
   type MenuDynamicGroup,
@@ -42,7 +44,7 @@ import { registerPasteWarningHost } from '../vault/paste-warning';
 import { screenKeyOf, screenStackStore, topOf, useScreenStackStore } from '../stores/screenStackStore';
 import type { ScreenKey } from '../stores/screenStackStore';
 import { isDirectlyBelow } from '../stores/phoneHistory';
-import type { NavigateOptions } from './openEntityOnPhone';
+import { openEntityOnPhone, withEntityKind, type NavigateOptions } from './openEntityOnPhone';
 import { attachRouter, navStore, routeOf, selectAutoOpenSession, useNavStore } from '../stores/navStore';
 import { chatAboutTarget } from './useChatAbout';
 import { EntityChatDock, EntityChatSlot, openEntityChat, type EntityChatSlotProps } from '../entity-chat';
@@ -131,7 +133,7 @@ import { WorkspaceView } from './WorkspaceView';
 import { EntityView } from './EntityView';
 import { kindBySlug, slugOfKind } from '../domain';
 import { GraphScreen } from '../graph';
-import { ObserveNav, ObserveScreen, ObserveUnserved, observeReads, pageOf, type ObserveAccess, type ObservePlace } from '../observability';
+import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
 import { AddServerDialog, LOCAL_SERVER, type AddServerInput, type UiServer } from '../servers';
 import { ChannelView } from './ChannelView';
 import { channelFeedPortFromGateData } from './channel-feed-port';
@@ -243,7 +245,8 @@ const WORKSPACE_TABS_TAB_ID = 'workspace-tabs';
  * 2, R2-D2): Home · Craft · Observe · Settings, in that order, and nothing
  * else in the selector. Keyed by GROUP id, not view ref: Work is the
  * client-added tabs seat, Craft is the `craft` group, Observe is the `graph`
- * group, Settings the `settings` group (client-added when a menu lacks it).
+ * group, Settings the `settings` group (the last two client-added when a menu
+ * lacks them).
  * The labels are the modes' own, whatever the menu calls the groups. Glyphs:
  * Design Advisor R39 (existing art, 14px).
  */
@@ -288,8 +291,8 @@ function FramedGraphScreen(props: ComponentProps<typeof GraphScreen>) {
 }
 
 /** A page of Observe inside the app frame: the frame's band names it. */
-function FramedObserveScreen(props: ComponentProps<typeof ObserveScreen>) {
-  return <ObserveScreen {...props} band={useFrameSlots().top} />;
+function FramedObserveScreen(props: ComponentProps<typeof LazyObserveScreen>) {
+  return <LazyObserveScreen {...props} band={useFrameSlots().top} />;
 }
 
 /** The shell body inside the app frame on the three-mode desktop; bare otherwise. */
@@ -339,6 +342,9 @@ function legacyViewTabs(groups: readonly { id: string; label: string }[]): { vie
   });
   return { viewTabs, shellTabs: tabs.filter((tab) => !LEGACY_VIEW_GROUP_ORDER.includes(tab.id)) };
 }
+
+/** A row of a menu group in Observe's list. Never the name of one of its pages. */
+const rowKeyOf = (target: MenuTarget | null | undefined): string => `${target?.type}:${target?.ref}`;
 
 /** Work, the desktop's default landing (D31). */
 const WORK_VIEW: NavView = { view: 'tabs' };
@@ -2226,7 +2232,9 @@ export function GateApp(props: GateAppProps = {}) {
      The partition is CLIENT-SIDE by group id and deliberately so: no
      MenuConfig change, no migration. A customized menu is never rewritten —
      a group id outside `VIEW_GROUP_ORDER` (renamed, custom, or the legacy
-     `board`) simply stays a tab, and a view group a space removed is absent. */
+     `board`) simply stays a tab, and a view group a space removed is absent
+     (but Observe and Settings, below). */
+  const telemetry = data.seam.telemetry;
   const { viewTabs, shellTabs } = useMemo<{ viewTabs: ShellTab[]; shellTabs: ShellTab[] }>(
     () => {
       if (!threeModes) return legacyViewTabs(data.menu.config.groups);
@@ -2238,9 +2246,12 @@ export function GateApp(props: GateAppProps = {}) {
         .map((group) => ({ id: group.id, label: group.label }));
       /* WORK (tabs view, Spec A §2) — the route-only seat, client-added. */
       tabs.unshift({ id: WORKSPACE_TABS_TAB_ID, label: VIEW_GROUP_LABEL[WORKSPACE_TABS_TAB_ID]! });
-      /* SETTINGS is a mode (R2-D2), so a menu that dropped its group still
-         has it: the seat is client-added, like Work's. */
-      if (!tabs.some((tab) => tab.id === SETTINGS_GROUP_ID)) tabs.push({ id: SETTINGS_GROUP_ID, label: VIEW_GROUP_LABEL[SETTINGS_GROUP_ID]! });
+      /* OBSERVE and SETTINGS are modes (R2-D2), so a menu that dropped their
+         groups still has them: the seats are client-added, like Work's. Observe
+         without its pages is only the graph, which a menu may leave out. */
+      for (const id of telemetry ? [OBSERVE_GROUP_ID, SETTINGS_GROUP_ID] : [SETTINGS_GROUP_ID]) {
+        if (!tabs.some((tab) => tab.id === id)) tabs.push({ id, label: VIEW_GROUP_LABEL[id]! });
+      }
       const views = VIEW_GROUP_ORDER.flatMap((id) => {
         const tab = tabs.find((t) => t.id === id);
         return tab
@@ -2255,7 +2266,7 @@ export function GateApp(props: GateAppProps = {}) {
         .map((tab) => (tab.id === 'craft' ? { ...tab, label: VIEW_GROUP_LABEL.craft! } : tab));
       return { viewTabs: views, shellTabs: tools };
     },
-    [data.menu.config, threeModes],
+    [data.menu.config, threeModes, telemetry],
   );
   /* Voice rooms are DYNAMIC rows with no menu item to match, so the group
      that hosts them (channels; `chats` in pre-125 menus) claims their entity
@@ -2277,6 +2288,7 @@ export function GateApp(props: GateAppProps = {}) {
     const direct = groupIdOfTarget(data.menu.config, activeTarget ?? null);
     if (direct) return direct;
     if (threeModes && activeTarget?.type === 'view' && activeTarget.ref === 'settings') return SETTINGS_GROUP_ID;
+    if (threeModes && activeTarget?.type === 'view' && activeTarget.ref === 'graph') return OBSERVE_GROUP_ID;
     if (activeTarget?.type === 'entity' && voiceEntities.some((e) => e.id === activeTarget.ref)) {
       return conversationGroupId;
     }
@@ -2359,11 +2371,11 @@ export function GateApp(props: GateAppProps = {}) {
   const openPaletteOverlay = useCallback(() => setPaletteOpen(true), []);
   const navigateRouteView = useCallback((view: NavView) => navStore.getState().navigate(view), []);
   /* OBSERVE: one set of readers for this Space, so the list of pages and the page beside it share every answer. */
-  const telemetry = data.seam.telemetry;
   const observe = useMemo(() => (telemetry && data.spaceId ? observeReads(telemetry, data.spaceId as SpaceId) : null), [telemetry, data.spaceId]);
+  const standingKnown = viewerIdentity !== null;
   const observeAccess = useMemo<ObserveAccess>(
-    () => ({ spaceAdmin: viewerIdentity ? adminAccess.space : null, serverAdmin: viewerIdentity ? adminAccess.node : null }),
-    [viewerIdentity, adminAccess.space, adminAccess.node],
+    () => ({ spaceAdmin: standingKnown ? adminAccess.space : null, serverAdmin: standingKnown ? adminAccess.node : null }),
+    [standingKnown, adminAccess.space, adminAccess.node],
   );
   const openObserve = useCallback((place: ObservePlace, sessionId?: string, how?: { replace: boolean }) => {
     /* The graph is a place of the menu, so it is remembered as one: coming back lands on it, as on the pages. */
@@ -2372,12 +2384,40 @@ export function GateApp(props: GateAppProps = {}) {
     if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
     else navigateRouteView(view);
   }, [navigateTo, navigateRouteView]);
-  /* Named by its id alone: the address resolves the kind and opens it where this shell opens that kind. */
-  const openByAddress = useCallback((id: string) => navigateRouteView({ view: 'entity', entityId: id as EntityId, origin: null }), [navigateRouteView]);
+  /* What a page of Observe names opens where this shell opens that kind. A page that does not know the kind has it read
+     once, and stays on screen until it is known: the address of an entity alone would show a card for "not built". */
+  const openFromObserve = useCallback((id: string, kind?: string) => {
+    const from = navStore.getState().view;
+    withEntityKind(
+      id as EntityId,
+      (ref) => kind ?? detailOfRef.current(ref)?.kind,
+      (ref) => data.seam.entity(ref).catch((error: unknown) => {
+        noticeSink.current({
+          id: 'observe-open', tone: 'warn', title: 'That could not be opened', body: `The server said: ${error instanceof Error ? error.message : String(error)}`, ttlMs: NOTICE_TTL_MS,
+        });
+        throw error;
+      }),
+      (ref, known) => {
+        /* A click elsewhere while the read was out wins. */
+        if (navStore.getState().view !== from) return;
+        if (threeModes && isWorkspaceKind(known)) navigateRouteView({ view: 'tabs', tab: ref });
+        else if (threeModes && known === CRAFT_KIND) navigateRouteView({ view: 'craft', craftId: ref });
+        else openEntityOnPhone(navigateTo, ref, known);
+      },
+    );
+  }, [data.seam, threeModes, navigateRouteView, navigateTo]);
   const openTaskList = useCallback(() => navigateTo({ type: 'kind', ref: DEFAULT_LEFT_KIND }), [navigateTo]);
+  /* What else this Space has in the group of its menu that holds the graph: it stands under the graph in Observe's list. */
+  const besideGraph = useMemo(
+    () => (activeGroup ? rowsOfGroup(activeGroup) : []).flatMap(({ target, depth }): MenuRow[] => {
+      const label = target.type === 'view' ? VIEW_PRESENTATION[target.ref]?.label : getKind(target.ref).labelPlural;
+      return label && target.ref !== 'graph' ? [{ key: rowKeyOf(target), label, depth, open: () => navigateTo(target) }] : [];
+    }),
+    [activeGroup, navigateTo],
+  );
   const observeScreen = (how: { phone?: boolean; withNav?: boolean }) => {
     if (navView.view !== 'observe') return null;
-    if (!observe) return <ObserveUnserved onOpen={openObserve} />;
+    if (!observe) return <LazyObserveUnserved onOpen={openObserve} />;
     return (
       <FramedObserveScreen
         key={data.spaceId}
@@ -2387,7 +2427,7 @@ export function GateApp(props: GateAppProps = {}) {
         sessionId={navView.sessionId}
         access={observeAccess}
         onOpen={openObserve}
-        onOpenEntity={openByAddress}
+        onOpenEntity={openFromObserve}
         onOpenTasks={openTaskList}
       />
     );
@@ -2996,13 +3036,15 @@ export function GateApp(props: GateAppProps = {}) {
      (the rollback) and a boot that never became ready keep the top bar. */
   const framed = threeModes && !LEGACY_BAR && data.ready && !!data.spaceId;
   const onGraph = activeTarget?.type === 'view' && activeTarget.ref === 'graph' && navView.view !== 'newSession' && navView.view !== 'boardV2';
-  const observing = onGraph || navView.view === 'observe';
+  /* A Space may have put more than the graph into that group of its menu. Those screens are Observe's too. */
+  const observing = onGraph || (activeGroupId === OBSERVE_GROUP_ID && navView.view !== 'newSession');
   /* The pages of Observe, beside each of them. The graph's own controls need the column, so there they are one row. */
   const observeNavEl = framed && observing && observe ? (
     <ObserveNav
       reads={observe}
       access={observeAccess}
-      current={navView.view === 'observe' ? navView.page ?? 'overview' : 'graph'}
+      current={navView.view === 'observe' ? navView.page ?? 'overview' : onGraph ? 'graph' : rowKeyOf(activeTarget)}
+      more={besideGraph}
       onOpen={openObserve}
       folded={onGraph}
     />
@@ -3197,7 +3239,8 @@ export function GateApp(props: GateAppProps = {}) {
           spaceId={data.spaceId}
           viewerId={viewerMemberId}
           title={frameTitle}
-          panel={railConfig ? menuRailEl : settingsNavEl ?? craftPanel ?? (onGraph ? 'host' : observeNavEl)}
+          /* Observe's list has the rows of its menu group too, so it comes before a group's rail. */
+          panel={(onGraph ? observeNavEl && 'host' : observeNavEl) ?? (railConfig ? menuRailEl : settingsNavEl ?? craftPanel ?? (onGraph ? 'host' : null))}
           panelHead={onGraph ? observeNavEl : null}
           strip={onGraph}
           goToWork={goToWork}

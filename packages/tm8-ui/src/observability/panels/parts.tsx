@@ -11,7 +11,7 @@ import { TroubleMark } from '../../kit';
 import { VectorIcon } from '../../kit/VectorIcon';
 import type { TelemetryPeriod } from '@tm8/contract';
 import type { ObservePage } from '../../routes/types';
-import { Gauge, Legend, NumbersTable, ObserveView, PanelNumbers, cx, hue, type GaugeProps, type Go, type Hue, type LegendItem, type NumberTable } from '../charts';
+import { Gauge, Legend, NumbersTable, PanelNumbers, cx, hue, type GaugeProps, type Go, type Hue, type LegendItem, type NumberTable } from '../charts';
 import { REFUSAL, pageOf } from '../page-list';
 import type { Live } from '../reads';
 import { setView, useView } from '../view';
@@ -130,11 +130,6 @@ export function Stale({ live, at }: { live: Live<unknown>; at: string | number }
   );
 }
 
-/** Hands the page's two switches to its panels. Only this listens to them, so a press redraws the panels and not the page. */
-export function ViewProvider({ children }: { children: ReactNode }) {
-  return <ObserveView.Provider value={useView()}>{children}</ObserveView.Provider>;
-}
-
 export interface LivePageProps<T> {
   page: ObservePage;
   live: Live<T>;
@@ -150,7 +145,7 @@ export function LivePage<T extends { period: TelemetryPeriod }>({ page, live, tr
   const { data, failure } = live;
   const wrong = typeof trouble === 'function' ? (data ? trouble(data) : undefined) : trouble;
   return (
-    <ViewProvider>
+    <>
       <PageHead title={title} asks={asks} trouble={wrong} covers={data ? coverWords(data.period) : undefined}>
         {data ? <ViewSwitches charts={charts} /> : null}
       </PageHead>
@@ -161,7 +156,7 @@ export function LivePage<T extends { period: TelemetryPeriod }>({ page, live, tr
           {children(data)}
         </div>
       )}
-    </ViewProvider>
+    </>
   );
 }
 
@@ -190,7 +185,8 @@ export interface PanelProps {
 }
 
 export function Panel({ title, sub, source, span, md, legend, note, numbers, missing, none, live, children }: PanelProps) {
-  const view = useContext(ObserveView);
+  // Every panel listens to the page's two switches itself, so a press redraws the panels and neither page nor charts.
+  const view = useView();
   const [open, setOpen] = useState(view.numbers);
   useEffect(() => setOpen(view.numbers), [view.numbers]);
   // A chart inside says "I have numbers", so the button is only drawn where it does something.

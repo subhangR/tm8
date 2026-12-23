@@ -1,4 +1,5 @@
 /** OVERVIEW. Is anything wrong, and what should I look at first? */
+import { useMemo } from 'react';
 import type { TelemetryAlertList, TelemetryOverview, TelemetryRestart, TelemetrySession, TelemetrySessionList } from '@tm8/contract';
 import { shortDate } from '../../kit/time';
 import { DotGrid, Donut, StackedBars, Timeline, num, squareIs, type NumberTable, type TimelineSpan } from '../charts';
@@ -108,25 +109,36 @@ function midnights(from: number, to: number): number[] {
   return out;
 }
 
-function Fleet({ live, data }: { live: Live<TelemetrySessionList>; data: TelemetryOverview }) {
-  const { toPage, toSession } = useDoors();
-  const list = live.data;
-  const frame = { source: 'The start and the end tm8 records for every session, and its record of each start of the server.', span: 12 as const };
-  if (!list) return <Panel {...frame} title={`Every agent ${since(data.period)}`} live={live} />;
+/** How long a session ran, up to `now` when it still does. Null for one that never began. */
+const ranFor = (s: TelemetrySession, now: number): number | null => (s.result === 'never_launched' ? null : (s.endedAt ? instant(s.endedAt) : now) - instant(s.startedAt));
 
+/** The table of the sessions behind the timeline. */
+function tableOf({ items, period }: TelemetrySessionList): NumberTable {
+  const now = instant(period.to);
+  return {
+    caption: 'Sessions',
+    columns: [{ label: 'Session' }, { label: 'Kind of work' }, { label: 'Model' }, { label: 'Started' }, { label: 'Ran', align: 'right' }, { label: 'How it ended' }],
+    rows: items.map((s) => {
+      const time = ranFor(s, now);
+      return [s.title ?? 'A session without a name', workName(s.work), modelName(s.model), when(s.startedAt), time === null ? '' : lasted(time), resultOf(s.result).name];
+    }),
+  };
+}
+
+/** The timeline: its bars, its lanes and the restarts that cross them. */
+function fleetOf(list: TelemetrySessionList, restarts: readonly TelemetryRestart[], { toPage, toSession }: ReturnType<typeof useDoors>) {
   // The read gives the newest ones. With more than it gives, the axis begins at the oldest of them: a week that looks
   // empty until Saturday would say that nothing ran.
   const oldest = list.items[list.items.length - 1];
   const all = !oldest || list.started <= list.items.length;
   const from = instant(all ? list.period.from : oldest.startedAt);
   // One with no number may have ended some, so it is marked too.
-  const cuts = data.restarts.filter((r) => r.sessionsEnded.value !== 0 && instant(r.at) >= from);
+  const cuts = restarts.filter((r) => r.sessionsEnded.value !== 0 && instant(r.at) >= from);
   const { lanes, laneOf } = lanesOf(list.items);
   const now = instant(list.period.to);
-  const ran = (s: TelemetrySession) => (s.result === 'never_launched' ? null : (s.endedAt ? instant(s.endedAt) : now) - instant(s.startedAt));
   const spans = list.items.map((s): TimelineSpan => {
     const result = resultOf(s.result);
-    const time = ran(s);
+    const time = ranFor(s, now);
     const cutAt = cutBy(s, cuts);
     return {
       key: s.id, lane: laneOf(s), start: instant(s.startedAt), end: s.endedAt ? instant(s.endedAt) : null, hue: result.hue, ...toSession(s.id),
@@ -141,24 +153,33 @@ function Fleet({ live, data }: { live: Live<TelemetrySessionList>; data: Telemet
     at: instant(r.at), count: r.sessionsEnded.value, ...toPage('server'),
     tip: { title: 'Server restart', rows: [{ hue: 'red' as const, label: r.sessionsEnded.value === null ? 'What it ended is not recorded' : `${count(r.sessionsEnded.value, 'session')} ended` }], note: [when(r.at), restartWhy(r)].filter(Boolean).join('. ') },
   }));
-  const tables: NumberTable[] = [
-    { caption: 'Server restarts', columns: [{ label: 'Server restart' }, { label: 'Why' }, { label: 'Sessions ended', align: 'right' }], rows: cuts.map((r) => [when(r.at), restartWhy(r) || 'Server admins only', r.sessionsEnded.value ?? missingWords(r.sessionsEnded)]) },
-    {
-      caption: 'Sessions',
-      columns: [{ label: 'Session' }, { label: 'Kind of work' }, { label: 'Model' }, { label: 'Started' }, { label: 'Ran', align: 'right' }, { label: 'How it ended' }],
-      rows: list.items.map((s) => [s.title ?? 'A session without a name', workName(s.work), modelName(s.model), when(s.startedAt), ran(s) === null ? '' : lasted(ran(s)!), resultOf(s.result).name]),
-    },
-  ];
+  const table: NumberTable = {
+    caption: 'Server restarts', columns: [{ label: 'Server restart' }, { label: 'Why' }, { label: 'Sessions ended', align: 'right' }],
+    rows: cuts.map((r) => [when(r.at), restartWhy(r) || 'Server admins only', r.sessionsEnded.value ?? missingWords(r.sessionsEnded)]),
+  };
+  const ticks = [from, ...midnights(from, now)].map((t) => ({ at: t, label: shortDate(t), short: String(new Date(t).getDate()) }));
+  return { all, cuts, table, axis: { lanes, spans, markers, ticks, domain: [from, now] as const } };
+}
+
+function Fleet({ live, data: { period, restarts } }: { live: Live<TelemetrySessionList>; data: TelemetryOverview }) {
+  const doors = useDoors();
+  const list = live.data;
+  // Up to five hundred bars and as many rows. They are made for a new answer, and not because the page is drawn again.
+  const fleet = useMemo(() => list && fleetOf(list, restarts, doors), [list, restarts, doors]);
+  const table = useMemo(() => list && tableOf(list), [list]);
+  const frame = { source: 'The start and the end tm8 records for every session, and its record of each start of the server.', span: 12 as const };
+  if (!list || !fleet || !table) return <Panel {...frame} title={`Every agent ${since(period)}`} live={live} />;
+
+  const { all, cuts } = fleet;
   return (
     <Panel
-      {...frame} title={all ? `Every agent ${since(data.period)}` : `The newest ${num(list.items.length)} agents`} live={live} legend={RESULTS.filter((r) => list.items.some((s) => s.result === r.id)).map((r) => ({ label: r.name, hue: r.hue }))}
+      {...frame} title={all ? `Every agent ${since(period)}` : `The newest ${num(list.items.length)} agents`} live={live} legend={RESULTS.filter((r) => list.items.some((s) => s.result === r.id)).map((r) => ({ label: r.name, hue: r.hue }))}
       sub={`${all ? '' : `The newest ${num(list.items.length)} of ${count(list.started, 'session')} ${since(list.period)}. `}Each bar is one session. A red line is a server restart, and its number is how many sessions it ended.${cuts.some((r) => r.sessionsEnded.value === null) ? ' With a question mark that is not recorded.' : ''}`}
       none={list.items.length === 0 && `No agent session started ${since(list.period)}.`}
     >
       <Timeline
         label={`Timeline of ${count(list.items.length, 'agent session')}, with ${count(cuts.length, 'server restart')} marked`}
-        lanes={lanes} spans={spans} markers={markers} tables={tables} laneHead="Kind of work" countHead="Sessions" domain={[from, now]}
-        ticks={[from, ...midnights(from, now)].map((t) => ({ at: t, label: shortDate(t), short: String(new Date(t).getDate()) }))}
+        {...fleet.axis} tables={[fleet.table, table]} laneHead="Kind of work" countHead="Sessions"
       />
     </Panel>
   );

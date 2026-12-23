@@ -14,7 +14,7 @@
  * names no kinds: this resolver, and the view-ref presentation table. The split
  * is data vs. rail behavior.
  */
-import type { MenuConfig, MenuGroup, MenuViewRef } from '@tm8/contract';
+import type { MenuConfig, MenuGroup, MenuItem, MenuLeaf, MenuViewRef } from '@tm8/contract';
 import { SHIPPED_DEFAULT_MENU, VIEW_ART, unrenderableKindRefs, type KindArt } from '../domain';
 import type { MenuTarget } from './MenuRail';
 
@@ -200,6 +200,15 @@ export function groupIdOfTarget(config: MenuConfig, target: MenuTarget | null | 
 export function primaryTargetOfGroup(group: MenuGroup): MenuTarget | null {
   const first = group.items[0];
   return first ? ({ type: first.type, ref: first.ref } as MenuTarget) : null;
+}
+
+/** Every row of a group in one flat list: each item, and the leaves under it at depth 1. */
+export function rowsOfGroup(group: MenuGroup): { target: MenuTarget; depth: 0 | 1 }[] {
+  const row = ({ type, ref }: MenuItem | MenuLeaf, depth: 0 | 1) => ({ target: { type, ref } as MenuTarget, depth });
+  return group.items.flatMap((item) => [
+    row(item, 0),
+    ...(item.type === 'view' ? (item.children ?? []) : []).map((leaf) => row(leaf, 1)),
+  ]);
 }
 
 /**

@@ -21,6 +21,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, waitFor, within } from '@testing-library/react';
 import { GateApp } from './GateApp';
+// The shell loads it when Observe is opened. It is here already, so no test waits for it.
+import '../observability/ObserveScreen';
 import { resetNav } from '../stores/navStore';
 import { screenStackStore } from '../stores/screenStackStore';
 

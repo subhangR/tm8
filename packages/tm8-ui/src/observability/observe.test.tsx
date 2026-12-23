@@ -178,14 +178,14 @@ describe('a number is live, or the panel says what is missing', () => {
     const part = { counting: 'codex' as const, tokens: { value: { input: 250, cacheRead: 750, cacheWrite: null, output: null }, missing: null }, costUsd: missing('not_reported') };
     show('tokens', { answers: { usage: usage({ chat: { ...base.chat!, ...part }, loops: [{ ...base.loops[0]!, ...part }], byTeammate: [{ teammate: { id: session().id, title: 'Ada' }, ...part, sessionsNotRead: 0 }] }) } });
     const split = await panel('Where those tokens went');
-    expect(split.textContent).toContain('6 answers used at least 1k tokens.');
+    expect(split.textContent).toContain('6 answers used at least 1,000 tokens.');
     expect(rowsOf(split)).toEqual(['Re-read from cache | 750 tokens | 75.0%', 'Written to cache | Not reported | ', 'Answers written | Not reported | ', 'New input | 250 tokens | 25.0%']);
     expect(split.textContent).toContain('The shares are of the parts that were reported.');
     const tile = (label: string) => screen.getByText(label).parentElement!.textContent;
-    expect(tile('re-read from cache')).toBe('75%re-read from cache750 of at least 1k tokens in that chat');
+    expect(tile('re-read from cache')).toBe('75%re-read from cache750 of at least 1,000 tokens in that chat');
     expect(tile('tokens written')).toContain('Not reported');
-    expect(tile('tokens in, or more')).toContain('1k');
-    expect(rowsOf(await panel('Cost by teammate'))).toEqual(['Ada | Not reported | at least 1k']);
+    expect(tile('tokens in, or more')).toContain('1,000');
+    expect(rowsOf(await panel('Cost by teammate'))).toEqual(['Ada | Not reported | at least 1,000']);
   });
 
   it('a chat on a tool that reports no cost says so once, and a failed answer stays a failed one', async () => {

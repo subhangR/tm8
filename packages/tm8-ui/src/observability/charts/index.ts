@@ -4,7 +4,7 @@
  */
 import './charts.css';
 
-export { Legend, NumbersTable, ObserveView, PanelNumbers, cx, hue, num } from './core';
+export { Legend, NumbersTable, PanelNumbers, cx, hue, num } from './core';
 export type { Go, Hue, LegendItem, NumberTable } from './core';
 export { Timeline, type TimelineSpan } from './Timeline';
 export { Donut } from './Donut';

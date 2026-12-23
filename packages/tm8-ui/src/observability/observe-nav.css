@@ -1,3 +1,6 @@
+/* Said while the dashboard is loaded, before any of its own styles are here. */
+.ob-opening { margin: 0; padding: var(--pn-space-5); font-size: var(--pn-fs-sm); color: var(--pn-ink-3); }
+
 /* THE PAGES OF OBSERVE BESIDE A PAGE: the frame's list, filling its panel. */
 .ob-nav { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ob-nav__list { flex: 1; min-height: 0; }

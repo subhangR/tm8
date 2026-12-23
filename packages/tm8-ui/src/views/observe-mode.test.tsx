@@ -10,6 +10,9 @@ import { createFixtureSeam } from '../data/fixtures/seam-fixture';
 import { SHIPPED_DEFAULT_MENU } from '../domain/menu';
 import { FIXTURE_SPACE_ID } from '../fixtures';
 import { SHELL_OVERRIDE_KEY } from '../mobile';
+// The shell loads these two when Observe is opened. They are here already, so no test waits for them.
+import '../observability/ObserveScreen';
+import '../observability/PagesList';
 import { security, telemetry as answersOf, telemetryPort } from '../observability/telemetry.testkit';
 import { createMemoryTarget } from '../routes';
 import { resetNav } from '../stores/navStore';
@@ -141,7 +144,7 @@ describe('the mode Observe on a desktop', () => {
     const target = mount('/work', { change: withMenu((groups) => groups.filter((g) => g.id !== 'graph')) });
     fireEvent.click(await screen.findByTestId('tws-view-select'));
     const modes = within(screen.getByRole('menu', { name: 'Views' })).getAllByRole('menuitemradio');
-    expect(modes.map((m) => m.textContent)).toEqual(['Work', 'Craft', 'Observe', 'Settings']);
+    expect(modes.map((m) => m.textContent)).toEqual(['Work', 'Craft', 'Observe']);
     fireEvent.click(modes[2]!);
     await waitFor(() => expect(target.getHash()).toBe(`#/s/${SPACE}/observe/overview`));
     fireEvent.click(within(await nav()).getByRole('button', { name: 'Graph' }));
@@ -233,6 +236,14 @@ describe('Observe on a phone', () => {
     await waitFor(() => expect(target.getHash()).toMatch(/\/e\/.+[?&]origin=sessions/));
     expect(document.querySelector('.mobile-header__title')!.textContent).not.toBe('Not found');
     expect(screen.queryByTestId('mobile-unrouted')).toBeNull();
+  });
+
+  it('One agent keeps the session it opens with in its address, and Back still leads to the list', async () => {
+    const target = mount('/observe');
+    fireEvent.click(within(await nav()).getByRole('button', { name: /^One agent/ }));
+    await waitFor(() => expect(target.getHash()).toMatch(new RegExp(`^#/s/${SPACE}/observe/agent/[0-9a-f-]{36}$`)));
+    fireEvent.click(await screen.findByTestId('mobile-header-back'));
+    await waitFor(() => expect(target.getHash()).toBe(`#/s/${SPACE}/observe`));
   });
 
   it('has a way up to the list from a page that was opened by a link', async () => {

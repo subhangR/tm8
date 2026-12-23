@@ -10,8 +10,11 @@ import '../src/shell/palette.css';
 import '../src/graph/graph.css';
 import '../src/servers/server.css';
 import '../src/styles/native.css';
+import type { TelemetryResultCounts } from '@tm8/contract';
 import { createFixtureSeam, FIXTURE_SPACE_ID } from '../src/data/fixtures/seam-fixture';
-import { alerts, counts, machine, missing, overview, restarts, series, server, sessionDetail, sessionList, telemetry, telemetryPort, usage, type Answers } from '../src/observability/telemetry.testkit';
+import {
+  NOW, alerts, counts, iso, machine, missing, overview, restarts, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort, usage, type Answers,
+} from '../src/observability/telemetry.testkit';
 import { installActiveStyle } from '../src/theme/style-store';
 import { GateApp } from '../src/views/GateApp';
 
@@ -24,7 +27,9 @@ import { GateApp } from '../src/views/GateApp';
  *   ?role=   member | space-admin | server-admin (default)   who is looking
  *   ?state=  live (default)
  *            first-day   the day this ships: no curve is older than two hours, no early restart has a reason
- *            gaps        what the server could not count: two restarts, two parts of a tool's tokens, the last two days
+ *            gaps        what the server could not count: two restarts, two parts of a tool's tokens, the last two days,
+ *                        and two days of one model
+ *            busy        more sessions than one read gives: the newest 500 of 1,300
  *            empty       a new Space: nothing ran, nothing is switched on
  *            failing     the server answers nothing
  *   ?telemetry=off         a build without the dashboard: the graph has its panel to itself, as before there was one
@@ -49,6 +54,21 @@ const firstDay: Answers = telemetry({
   session: sessionDetail({ tools: null, launch: null }),
   server: server({ machine: machine({ swapUsedBytes: missing(), swapTotalBytes: missing(), waitingPercent: missing() }) }, 88),
 });
+const BUSY = 13;
+const often = (c: TelemetryResultCounts) => Object.fromEntries(Object.entries(c).map(([result, n]) => [result, n * BUSY])) as unknown as TelemetryResultCounts;
+const usual = overview().sessions;
+const some = sessions().filter((s) => s.result !== 'live');
+const busy: Answers = telemetry({
+  overview: overview({ sessions: { started: usual.started * BUSY, results: often(usual.results), byDay: usual.byDay.map((d) => ({ ...d, results: often(d.results) })) } }),
+  sessions: {
+    ...sessionList(Array.from({ length: 500 }, (_, i) => {
+      const s = some[i % some.length]!;
+      const start = NOW - (i + 1) * 11 * 60_000;
+      return session({ title: s.title, work: s.work, model: s.model, result: s.result, startedAt: iso(start), endedAt: iso(Math.min(NOW, start + (12 + ((i * 31) % 190)) * 60_000)) });
+    })),
+    started: usual.started * BUSY,
+  },
+});
 const uncounted = restarts().map((r, i) => (i === 1 || i === 9 ? { ...r, sessionsEnded: missing() } : r));
 const all = usage();
 const partial = { counting: 'codex' as const, tokens: { value: { input: 402_000, cacheRead: 7_610_000, cacheWrite: null, output: null }, missing: null }, costUsd: missing('not_reported') };
@@ -56,11 +76,12 @@ const gaps: Answers = telemetry({
   overview: overview({ restarts: uncounted }),
   server: server({ restarts: uncounted }),
   usage: usage({
-    byModel: all.byModel.map((m) => ({ ...m, tokens: series(m.tokens.values.map((v, i) => (i > 12 ? null : v))) })),
+    byModel: all.byModel.map((m, k) => ({ ...m, tokens: series(m.tokens.values.map((v, i) => (i > 12 || (k === 1 && (i === 8 || i === 9)) ? null : v))) })),
     chat: { ...all.chat!, ...partial, answers: all.chat!.answers.map((a) => ({ ...a, failed: false, costUsd: missing('not_reported') })) }, byTeammate: all.byTeammate.map((t, i) => (i === 3 ? { ...t, ...partial } : t)),
   }),
 });
-const answers = state === 'empty' ? none : state === 'first-day' ? firstDay : state === 'gaps' ? gaps : telemetry();
+const STATES: Readonly<Record<string, Answers>> = { empty: none, 'first-day': firstDay, gaps, busy };
+const answers = STATES[state] ?? telemetry();
 const forRole: Answers = serverAdmin ? answers : { ...answers, overview: { ...answers.overview, machine: null, restarts: state === 'empty' ? [] : restarts(false) }, alerts: alerts({}, false) };
 
 const seam = createFixtureSeam();
@@ -73,6 +94,8 @@ if (params.get('telemetry') !== 'off') seam.telemetry = state === 'failing'
   ? Object.fromEntries(Object.keys(telemetryPort()).map((k) => [k, async () => { throw new Error('the node did not answer within 30000ms'); }])) as unknown as ReturnType<typeof telemetryPort>
   : telemetryPort(forRole, [...(serverAdmin ? [] : ['server' as const]), ...(role === 'member' ? ['security' as const] : [])]);
 
+// A script that watches the page can make something happen in the Space: `seam.commands.createEntity(…)`.
+Object.assign(window, { seam });
 if (!location.hash) location.hash = `#/s/${FIXTURE_SPACE_ID}/observe/overview`;
 installActiveStyle();
 createRoot(document.getElementById('root')!).render(<GateApp seam={seam} />);

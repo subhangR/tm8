@@ -34,10 +34,10 @@ export const resultsIn = (all: readonly TelemetryResultCounts[]) => RESULTS.filt
 export const count = (n: number, one: string): string => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
 /** For what the server counts together: "1 session or chat", "3 sessions or chats". */
 export const sessionsOrChats = (n: number): string => `${num(n)} ${n === 1 ? 'session or chat' : 'sessions or chats'}`;
-/** "117.6M", "365k", "842". For a big number that has to be read at a glance: the exact one is in the table. */
+/** "117.6M", "365k", "1,312". For a big number that has to be read at a glance: the exact one is in the table. */
 export function compact(n: number): string {
   if (n >= 999_500) return `${Math.round(n / 100_000) / 10}M`;
-  return n >= 1000 ? `${Math.round(n / 1000)}k` : num(n);
+  return n >= 10_000 ? `${Math.round(n / 1000)}k` : num(n);
 }
 /** "$20.89", "$1,240" where the cents say nothing, and "under $0.01" for what is little and not nothing. */
 export const money = (usd: number): string => (usd >= 1000 ? `$${num(Math.round(usd))}` : usd > 0 && usd < 0.01 ? 'under $0.01' : `$${usd.toFixed(2)}`);

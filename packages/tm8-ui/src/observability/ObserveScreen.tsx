@@ -87,8 +87,9 @@ function Page({ page, reads, sessionId }: { page: ObservePage; reads: ObserveRea
   return <Screen key={page} reads={reads} trouble={troubles[page]} sessionId={sessionId} />;
 }
 
+export interface ObserveUnservedProps { onOpen(place: ObservePlace): void }
 /** The mode where there is nothing to read its pages from. The graph needs none of it. */
-export function ObserveUnserved({ onOpen }: { onOpen(place: ObservePlace): void }) {
+export function ObserveUnserved({ onOpen }: ObserveUnservedProps) {
   return (
     <div className="ob-page" data-testid="observe-unserved">
       <div className="ob-page__in">
