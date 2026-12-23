@@ -29,7 +29,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 # ---- stubs ---------------------------------------------------------------------------------
 mkdir -p "$BIN" "$TMP/tmp"
-for tool in awk bash cat chmod cp cut date df diff dirname env find flock grep mkdir mkfifo mktemp mv rm rmdir sed seq sha256sum sort stat tail tar tr true; do
+for tool in awk bash cat chmod cp cut date diff dirname env find flock grep ln mkdir mkfifo mktemp mv realpath rm rmdir sed seq sha256sum sort stat tail tr true; do
   ln -s "$(type -P "$tool")" "$BIN/$tool"   # the file: `command -v` answers "true" for a builtin
 done
 stub() { { echo '#!/usr/bin/env bash'; cat; } >"$BIN/$1"; chmod +x "$BIN/$1"; }   # <name>, body on stdin
@@ -83,6 +83,10 @@ EOF
 stub node <<'EOF'
 # node db/migrate.mjs <status|up> [--i-mean-prod], in the runner's words, from a ledger of "<file> <sum>".
 [[ $1 != */dist/main.js ]] || exec host-program "$@"
+if [[ $* == "-p require.resolve('node-pty/package.json')" ]]; then
+  for up in . ../..; do [[ ! -e $up/node_modules/node-pty/package.json ]] || { realpath "$up/node_modules/node-pty/package.json"; exit; }; done
+  echo "Cannot find module 'node-pty/package.json'" >&2; exit 1
+fi
 [[ $1 == db/migrate.mjs && -f $1 ]] || { echo "node stub: unexpected: $* (in $PWD)" >&2; exit 97; }
 if [[ $TM8_DATABASE_URL == *:5442/* && $* != *--i-mean-prod* ]]; then
   echo "db/migrate.mjs: refusing to run: port 5442" >&2; exit 1
@@ -107,6 +111,11 @@ for p in "${pending[@]}"; do
   echo "$p" >>"$BOX/ledger"; echo "  apply  ${p% *} ... ok"
 done
 EOF
+stub df <<EOF
+# The real one, but for the disk of tm8's data.
+[[ \$* != *"\$BOX/data"* ]] || { echo "size avail"; cat "\$BOX/data-disk"; exit; }
+exec "$(type -P df)" "\$@"
+EOF
 stub psql <<'EOF'
 case $* in
   *pg_database_size*) cat "$BOX/db-bytes" ;;
@@ -125,8 +134,11 @@ if [[ $PWD == */packages/tm8-ui ]]; then step ui && mkdir -p dist && : >dist/ind
 [[ ! -e $BOX/build-reads ]] || cat >/dev/null   # its stdin, which is the rest of the script
 step build && mkdir -p packages/server/dist && : >packages/server/dist/index.js || exit 1
 [[ -e packages/host/package.json ]] || exit 0
-mkdir -p packages/host/dist packages/host/node_modules/node-pty/{lib,build/Release}; cp packages/host/main.ts packages/host/dist/main.js
-for f in package.json lib/index.js build/Release/pty.node src; do echo "$f" >packages/host/node_modules/node-pty/$f; done
+mkdir -p packages/host/dist; cp packages/host/main.ts packages/host/dist/main.js
+# bun has two layouts: a link beside the package, or the root of the checkout ($BOX/bun-hoists).
+pty=node_modules/.bun/node-pty@1/node_modules/node-pty; [[ ! -e $BOX/bun-hoists ]] || pty=node_modules/node-pty
+mkdir -p $pty/{lib,build/Release}; for f in package.json lib/index.js build/Release/pty.node src; do echo "$f" >$pty/$f; done
+[[ -e $BOX/bun-hoists ]] || { mkdir -p packages/host/node_modules; ln -sfn "$PWD/$pty" packages/host/node_modules/node-pty; }
 EOF
 
 # A session host is its socket and its group, where the real ones are, and $BOX/host/<prod-1>: what it says of itself.
@@ -138,7 +150,7 @@ hangs_up() { for host in "$BOX"/host/*; do [[ ! -e $host ]] || sed -i 's/tm8=yes
 case $1 in
   is-active) if [[ -e $BOX/$2-dead ]]; then echo failed; exit 3; fi
              if [[ -e $BOX/active ]]; then echo active; else echo inactive; exit 3; fi ;;
-  daemon-reload) ;;
+  daemon-reload) echo again >>"$BOX/units-read" ;;
   enable) for f in service socket; do [[ -s $BOX/etc/systemd/system/tm8-host@.$f ]] || { echo "Unit file tm8-host@.$f does not exist." >&2; exit 1; }; done
           [[ -e $sock ]] || { step "+$name" && mkdir -p "${sock%/*}" && : >"$sock"; } ;;
   disable) [[ -e $sock ]] || exit 0
@@ -147,6 +159,11 @@ case $1 in
   stop) step stop && rm -f "$BOX/active" && hangs_up ;;
   *) step "$1" && hangs_up && tm8-starts ;;
 esac
+EOF
+stub tar <<EOF
+# The real one. What lies in the checkout, agents can change: root may not read it for them.
+[[ \$1 != -ch || \${AS-} == tm8 ]] || echo "root read out of the checkout" >>"\$BOX/wrong"
+exec "$(type -P tar)" "\$@"
 EOF
 stub tm8-starts <<'EOF'
 # tm8 takes an agent that it does not see for lost and brings it back. If that one lives on, it is there twice.
@@ -167,7 +184,7 @@ for sock in "$BOX"/run/tm8-host/*.sock; do
   name=${sock##*/}; name=${name%.sock}; n=${name##*-}
   [[ -e $sock && ,$speaks, == *",$n,"* ]] || { wrong "found $name, which it cannot speak to"; continue; }
   wake "$name"; [[ -e $BOX/no-line ]] || sed -i 's/tm8=no/tm8=yes/' "$BOX/host/$name"
-  drain=no; (( n >= $(number protocol) )) || drain=yes   # said to each of them, at each connect
+  drain=no; [[ ! -e $BOX/stays-drained ]] && (( n >= $(number protocol) )) || drain=yes   # said to each of them, at each connect
   sed -i "s/draining=[a-z]*/draining=$drain/" "$BOX/host/$name"
   (( n <= top )) || top=$n
 done
@@ -237,8 +254,8 @@ sandbox() { env -i PATH="$BIN" HOME="$TMP" TMPDIR="$TMP/tmp" BOX="$BOX" "$@"; }
 box() { # <prod|staging> <port> [release]: it runs that release (`old`), its database has what it needs, and one older dump is there
   rm -rf "$BOX"; mkdir -p "$BOX/opt/tm8" "$BOX/etc/tm8" "$BOX/etc/systemd/system" "$BOX/var/backups/tm8" "$BOX/run"
   git clone -q --branch "${3:-old}" "$ORIGIN" "$BOX/opt/tm8/$1"; git -C "$BOX/opt/tm8/$1" checkout -q --detach
-  printf 'TM8_DATABASE_URL=postgres://tm8_app@127.0.0.1:%s/tm8_%s\nTM8_PG_PORT=%s\n' "$2" "$1" "$2" >"$BOX/etc/tm8/$1.env"
-  : >"$BOX/ledger"; echo "${3:-old}" >"$BOX/active"; echo 1000 >"$BOX/db-bytes"; echo older >"$BOX/var/backups/tm8/older.dump"; echo 5 >"$BOX/at-work"
+  printf 'TM8_DATABASE_URL=postgres://tm8_app@127.0.0.1:%s/tm8_%s\nTM8_PG_PORT=%s\nTM8_DATA_DIR=%s/data\n' "$2" "$1" "$2" "$BOX" >"$BOX/etc/tm8/$1.env"
+  echo "200000000000 50000000000" >"$BOX/data-disk"; : >"$BOX/ledger"; echo "${3:-old}" >"$BOX/active"; echo 1000 >"$BOX/db-bytes"; echo older >"$BOX/var/backups/tm8/older.dump"; echo 5 >"$BOX/at-work"
   (cd "$BOX/opt/tm8/$1" && sandbox TM8_DATABASE_URL=sandbox node db/migrate.mjs up >/dev/null && sandbox bun run build)
 }
 fails() { echo "${2:-99}" >"$BOX/$1-fails"; }   # <step> [times]
@@ -452,7 +469,7 @@ who() { sed 's/ ended=.*//' "$BOX/host/$1" 2>/dev/null || echo gone; }   # <prod
 all_files() { (cd "$BOX" && find etc run opt/tm8-host sys host ! -name '*.lock' -type f -exec sha256sum {} + 2>/dev/null | sort); }
 hosted() { # <release> <host>: a box that runs it, with 7 agents and 2 other programs in its host
   [[ -e $TMP/$1 ]] || { box prod 5442 "$1"; setup prod --on; cp -a "$BOX" "$TMP/$1"; }
-  rm -rf "$BOX"; cp -a "$TMP/$1" "$BOX"; lives "$2" 7 2
+  rm -rf "$BOX"; cp -a "$TMP/$1" "$BOX"; rm "$BOX/units-read"; lives "$2" 7 2
 }
 ALL="on 001 002 003 480 " BACKWARD="status checkout build ui stop -prod-1 start status"
 
@@ -488,7 +505,13 @@ setup prod --install; did "... and it is not taken for good the second time" 1 "
 box prod 5442 host1; before=$(all_files); mkfifo "$BOX/opt/tm8/prod/packages/host/dist/pipe"; setup prod --install
 did "in the checkout lies something that is no plain file: root makes no copy of it" 1 ""; is "... and leaves nothing behind" "$before" "$(all_files)"
 rm "$BOX/opt/tm8/prod/packages/host/dist/pipe"; chmod 4777 "$BOX/opt/tm8/prod/packages/host/dist/main.js"; setup prod --install
-is "... and no file brings a right of its own along" 755 "$(stat -c %a "$BOX/opt/tm8-host/prod-1/dist/main.js")"
+is "... no file brings a right of its own along, and the host can read all of it" "755 755" "$(stat -c %a "$BOX/opt/tm8-host/prod-1/dist/main.js" "$BOX/opt/tm8-host/prod-1" | xargs)"
+box prod 5442 host1; rm "$BOX/opt/tm8/prod/packages/host/node_modules/node-pty/build/Release/pty.node"; setup prod --install
+did "the build is not whole: it does not get there" 1 ""; is "... and nothing is left of the try" "$before" "$(all_files)"
+rm -r "$BOX/opt/tm8/prod/node_modules" "$BOX/opt/tm8/prod/packages/host/node_modules"; setup prod --install
+did "... nor without the package it needs" 1 ""; says "... and it says which" "there is no node-pty"
+: >"$BOX/bun-hoists"; (cd "$BOX/opt/tm8/prod" && sandbox bun run build); setup prod --install
+did "bun has put that package at the root of the checkout: it is found" 0 "+prod-1"
 
 # ---- switching it on ----
 box prod 5442 host1; types "no" "$SETUP" prod --on
@@ -496,7 +519,9 @@ did "--on, and the person does not type the word" 1 ""; is "... nothing was chan
 says "... who ends stood there first" "5 agents are at work inside tm8. They END" "come back by themselves, a minute or two after the start"
 : >"$BOX/come-back-off"; types "no" "$SETUP" prod --on
 says "... also that they do not come back, where that is switched off" "do NOT come back by themselves" "switched off in tm8"
-rm "$BOX/come-back-off"; printf 'LAST=has no newline' >>"$BOX/etc/tm8/prod.env"; setup prod --on
+rm "$BOX/come-back-off"; echo "200000000000 9000000000" >"$BOX/data-disk"; types "no" "$SETUP" prod --on
+says "... nor when the disk is too full for them" "do NOT come back by themselves as things are: only 8 of 186 GB are free" "Make room there FIRST"
+echo "200000000000 50000000000" >"$BOX/data-disk"; printf 'LAST=has no newline' >>"$BOX/etc/tm8/prod.env"; setup prod --on
 did "--on, also without --install" 0 "+prod-1 restart"; is "... it is on" "on: prod-1" "$(hosts)"
 is "... by one line in the settings" "LAST=has no newline TM8_SESSION_HOSTS=$BOX/run/tm8-host/prod-*.sock" "$(tail -n 2 "$BOX/etc/tm8/prod.env" | tr '\n' ' ' | sed 's/ $//')"
 setup prod --on; did "... typed twice: no second restart" 0 ""; says "... and says so" "on already"
@@ -546,6 +571,7 @@ did "--on after a deploy that did not get through: it would start the wrong file
 hosted host1 prod-1; deploy prod host1
 ran "a deploy, and 7 agents live in the host" deployed "$RESTARTED"
 is "... all of them go on" "agents=7 others=2 on: prod-1" "$(who prod-1) $(hosts)"
+is "... and systemd is not asked to read its units again" "" "$(cat "$BOX/units-read" 2>/dev/null)"
 says "... the plan had said so" "host prod-1: 7 agents and 2 other programs. Nobody there ends."
 deploy prod --status; says "... --status says who lives where" "host     prod-1: 7 agents and 2 other programs"
 deploy prod host1b; ran "another program under the same number" deployed "$RESTARTED"
@@ -605,6 +631,8 @@ hosted host1 prod-1; sed -i 's/agents=7/agents=seven/' "$BOX/host/prod-1"; deplo
 says "... the same when its answer makes no sense" "it does not answer, so nobody can say who lives in it"
 hosted host1 prod-1; rm -r "$BOX/run/tm8-host" "$BOX/sys" "$BOX/host"; deploy prod --status
 says "the host is gone, and tm8 is told to use it: --status says what to type" "there is none: ./deploy/utho/host-setup.sh prod --on"
+rm -r "$BOX/opt/tm8-host"; setup prod --on
+did "... and that brings it back" 0 "+prod-1 restart"; is "... with the one line that was there" 1 "$(grep -c '^TM8_SESSION_HOSTS=' "$BOX/etc/tm8/prod.env")"
 
 # ---- a deploy with hosts fails ----
 hosted host1 prod-1; fails start; deploy prod back
@@ -621,6 +649,8 @@ stopped "the new tm8 does not find its host, though that answers: back to the on
 hosted host1 prod-1; : >"$BOX/prod-1-silent"; deploy prod host1b
 stopped "the host hangs: going back would not help" "$RESTARTED" "host1b runs, $ALL" "host-setup.sh prod --undo" "host prod-1 does not answer" "host prod-1 does not take agents from it"
 setup prod --undo; did "... and what it says to type gets through" 0 "stop -prod-1 start"
+hosted host1 prod-1; : >"$BOX/stays-drained"; deploy prod host1b
+stopped "tm8 has its line, but its host takes nobody new" "$RESTARTED" "host1b runs, $ALL" "prod $(commit host1)" "host prod-1 does not take agents from it"
 hosted host1 prod-1; : >"$BOX/prod-2-silent"; deploy prod host2
 stopped "the new host does not answer: it goes again, before tm8 is stopped" "status checkout build ui +prod-2 -prod-2" "host1 runs, $ALL" "" "host prod-2 does not answer"
 is "... and the old one was not touched" "agents=7 others=2 on: prod-1" "$(who prod-1) $(hosts)"
@@ -639,6 +669,8 @@ grep -qF '${pending} pending, ${drifted} drifted`' "$REPO/db/migrate.mjs"
 report "the real db/migrate.mjs ends 'status' with the line the node stub copies" $? "not found in db/migrate.mjs"
 grep -q '^Slice=system.slice$' "$HERE/../host/tm8-host@.service" && grep -q '^HOST_GROUPS=/sys/fs/cgroup/system.slice ' "$HERE/host-box.sh"
 report "the unit puts a host into the group where the script looks for what lives on" $? "Slice= and HOST_GROUPS differ"
+grep -qF 'free < 3 * GB || free < 0.05 * m.diskTotal' "$REPO/packages/server/src/come-back/job.ts"
+report "tm8 calls a disk full where disk_full does" $? "not found in packages/server/src/come-back/job.ts"
 if [[ -e $REPO/packages/host/package.json ]]; then   # comes with the program itself
   (. "$HERE/host-box.sh"; host_facts "$(<"$REPO/packages/host/package.json")")
   report "the numbers of the real host can be read" $? "host_facts does not understand packages/host/package.json"

@@ -27,7 +27,7 @@ useradd --create-home tm8
 [[ -x /usr/bin/node ]] || ln -s "$(command -v node)" /usr/bin/node   # where the unit looks
 DIR=/opt/tm8/prod SOCK=/run/tm8-host/prod-1.sock GROUP=/sys/fs/cgroup/system.slice/tm8-host@prod-1.service
 mkdir -p "$DIR/packages/host/dist" "$DIR/packages/host/node_modules" "$DIR/db/migrations" /etc/tm8
-cp -rL "$REPO/packages/execution/node_modules/node-pty" "$DIR/packages/host/node_modules/"
+cp -rL "$(dirname "$(cd "$REPO/packages/execution" && node -p "require.resolve('node-pty/package.json')")")" "$DIR/packages/host/node_modules/"
 echo '{ "type": "module", "tm8Host": { "protocol": 1, "tm8Speaks": [1] } }' >"$DIR/packages/host/package.json"
 : >"$DIR/db/migrations/480_sessions_come_back.sql"
 printf 'TM8_DATABASE_URL=postgres://nobody@127.0.0.1/none\nTM8_PG_PORT=1\n' >/etc/tm8/prod.env; chmod 600 /etc/tm8/prod.env

@@ -161,18 +161,25 @@ signal that matters, and it should be wired before it is needed, not after.
    measured to satisfy "everything except resource exhaustion must leave running
    agents alive", and re-adoption has to land with it, not after it.
 
-Stating the uncomfortable half plainly: **until the split lands, a deploy still
-kills every running agent.** Nothing in step 1 changes that. It changes only
-whether the graph tells the truth about it afterwards.
+Stating the uncomfortable half plainly: **without the split, a deploy kills every
+running agent.** Nothing in step 1 changes that. It changes only whether the graph
+tells the truth about it afterwards.
+
+## The split: a session host
+
+It is a service of its own beside tm8, one setting, and off until it is switched on:
+[SESSION-HOST.md](SESSION-HOST.md). Where it is on, agents, terminals and tool runs go
+on through a deploy, and the rule above holds: before a host has answered, tm8 calls
+nobody lost. The rest of this page is for a node without one.
 
 ## Since migration 480: they come back
 
-The split has not landed. What has: the sessions a restart ended are resumed by
+Without a session host, the sessions a restart ended are resumed by
 the server itself (`packages/server/src/come-back/job.ts`, `db/migrations/480_…`,
 OPERATOR-GUIDE §8). Nobody has to press "Resume all", and an agent that was at
 work goes on with its conversation.
 
-That is not survival, and this is what the split would still add:
+That is not survival, and this is what a session host adds:
 
 - **Nothing is interrupted.** Today the turn an agent was in is cut off, and what
   it had not written to its transcript is gone. It is asked to look at what it

@@ -357,7 +357,9 @@ rebuilds the server **and** the UI, migrates, restarts the unit and checks
 `/health`. It leaves the env file alone.
 
 **A restart ends every running agent session, and tm8 starts them again by
-itself.** Each one is a process under the server. A minute after tm8 is up, the
+itself.** Each one is a process under the server, unless tm8 uses a
+[session host](SESSION-HOST.md): then they live beside it and go on. A minute
+after tm8 is up, the
 sessions this restart ended come back, a few at a time: for the same person, on
 the same login, model, effort and folder. Those that were at work are told to go
 on; the others wait at their prompt as before. While the machine has more work
@@ -401,4 +403,5 @@ database, and accept that nothing written since the upgrade is in it.
 |---|---|
 | `install.sh` | Sets up and upgrades a machine — this guide |
 | `deploy/utho/deploy.sh` | Moves a pushed git ref onto the tm8.sh boxes (Utho) over ssh. Specific to those hosts |
+| `deploy/utho/host-setup.sh` | Once for each of those boxes: the [session host](SESSION-HOST.md), so that a deploy ends no agent |
 | `deploy/prod/deploy.sh` | **Not a server recipe.** The maintainer's laptop "stable" node (7777/7778, `tm8_stable`), run from a checkout. Do not use it to deploy a server |

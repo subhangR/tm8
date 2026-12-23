@@ -98,11 +98,23 @@ ask_db() { # <sql>: of tm8's own database. Nothing when it does not answer
   psql -XAtc "$1" "postgres://tm8@127.0.0.1:$(sed -n 's/^TM8_PG_PORT=//p' "$ENVFILE" | tail -n 1)/${url%%\?*}" </dev/null 2>/dev/null || true
 }
 
+# tm8 starts nobody by itself while less than 3 GB or 5% is free on the disk of its data (`noRoomOn` in
+# packages/server/src/come-back/job.ts), and after an hour it gives up. Memory and load come and go, a disk stays full.
+disk_full() { # says how much is free, when that is too little
+  local dir size free gb=1073741824
+  dir="$(sed -n 's/^TM8_DATA_DIR=//p' "$ENVFILE" | tail -n 1)"
+  read -r size free <<<"$(df -B1 --output=size,avail "$dir" 2>/dev/null | tail -n 1)"
+  [[ -n "$free" ]] && (( free < 3 * gb || free * 20 < size )) && echo "$((free / gb)) of $((size / gb)) GB"
+}
+
 come_back() { # <yes|no: does the tm8 that starts bring sessions back (480)>
+  local room
   if [[ "$1" != yes ]]; then
     echo "The agents do NOT come back by themselves: the tm8 that starts is too old for that. A person resumes them."
   elif [[ "$(ask_db "select value from internal.node_policy where key = 'sessions_come_back'")" == off ]]; then
     echo "The agents do NOT come back by themselves: that is switched off in tm8 (Settings, Server). A person resumes them."
+  elif room="$(disk_full)"; then
+    echo "The agents do NOT come back by themselves as things are: only $room are free on the disk of tm8's data. Make room there FIRST."
   else
     echo "The agents come back by themselves, a minute or two after the start. Terminals and tools do not."
   fi
@@ -165,11 +177,15 @@ host_status() {
 # Puts the host that lies in the checkout at its place and lets its socket wait. One that is there
 # already stays as it is, unless no tm8 uses hosts and nobody lives in it.
 host_put() { # <number>
-  local home="$HOSTS/$SLOT-$1" new="$HOSTS/.new-$SLOT" odd
+  local home="$HOSTS/$SLOT-$1" new="$HOSTS/.new-$SLOT" units=/etc/systemd/system/tm8-host@ pty odd
   rm -rf "$new"; mkdir -p "$HOSTS" && chmod 755 "$HOSTS" && mkdir -m 700 "$new" || return 1
+  # bun puts node-pty beside the package or at the root of the checkout. Node knows.
+  pty="$(cd "$DIR/packages/host" && runuser -u tm8 -- node -p "require.resolve('node-pty/package.json')" </dev/null)" \
+    || { rm -rf "$new"; say "! there is no node-pty for $DIR/packages/host"; return 1; }
   # Agents can write in that checkout. So tm8 reads it, or a link could make root copy a secret, and only plain
   # files without a right of their own come across. root writes, so that no agent changes a host.
-  runuser -u tm8 -- tar -ch -C "$DIR/packages/host" dist package.json node_modules/node-pty/{package.json,lib,build/Release} </dev/null \
+  runuser -u tm8 -- tar -ch --transform 's,^node-pty/,node_modules/node-pty/,' -C "$DIR/packages/host" dist package.json \
+      -C "${pty%/node-pty/package.json}" node-pty/{package.json,lib,build/Release} </dev/null \
     | tar -x --no-same-owner --no-same-permissions -C "$new" \
     && odd="$(find "$new" ! -type f ! -type d)" && [[ -z "$odd" ]] && chmod -R u=rwX,go=rX "$new" \
     || { rm -rf "$new"; say "! cannot copy $DIR/packages/host"; return 1; }
@@ -182,8 +198,10 @@ host_put() { # <number>
   fi
   if [[ -e "$home" ]]; then rm -rf "$new"; else mv "$new" "$home" || return 1; fi
 
+  # Where nothing is new, as in most deploys, systemd is not asked to read its units again.
   [[ -n "$UNIT_SERVICE" && -n "$UNIT_SOCKET" ]] || return 1
-  printf '%s\n' "$UNIT_SERVICE" >/etc/systemd/system/tm8-host@.service && printf '%s\n' "$UNIT_SOCKET" >/etc/systemd/system/tm8-host@.socket \
+  [[ ! -e "/run/tm8-host/$SLOT-$1.sock" || "$(cat "$units.service" "$units.socket" 2>/dev/null)" != "$UNIT_SERVICE"$'\n'"$UNIT_SOCKET" ]] || return 0
+  printf '%s\n' "$UNIT_SERVICE" >"$units.service" && printf '%s\n' "$UNIT_SOCKET" >"$units.socket" \
     && systemctl daemon-reload && systemctl enable --now --quiet "tm8-host@$SLOT-$1.socket" </dev/null \
     || { say "! systemd does not take tm8-host@$SLOT-$1.socket"; return 1; }
 }
