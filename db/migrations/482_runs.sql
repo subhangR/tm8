@@ -188,4 +188,473 @@ comment on table public.run_tries is
 comment on table public.run_log is
   '482: what the job and people did with a run, or would have done. Only added to, one line for each key.';
 
+-- -----------------------------------------------------------------------------
+-- 3. What the doors of a run share. None of these checks who is asking, but for the two that say so.
+-- -----------------------------------------------------------------------------
+
+-- Who may start or change a run: a person of the space, for themselves. 472's check. Gives their member.
+create function internal.run_person(p_space_id uuid) returns uuid
+language plpgsql stable set search_path = public, internal, pg_temp as $$
+begin
+  if not internal.caller_is_person() then
+    raise exception 'only a person starts or changes a run, not an agent and not a tool run' using errcode = '42501',
+      detail = jsonb_build_object('reason', 'human_session_required')::text;
+  end if;
+  perform internal.require_space_member(p_space_id);
+  return internal.current_member_id(p_space_id);
+end
+$$;
+revoke all on function internal.run_person(uuid) from public;
+
+-- The server's own job (483): a claim no request can carry (306), and never beside a pinned space.
+create function internal.is_run_controller() returns boolean
+language sql stable set search_path = public, internal, pg_temp as $$
+  select coalesce(internal.claim_text('tm8.background_job') = 'runs.controller', false) and internal.claim_text('tm8.session_space_id') is null
+$$;
+revoke all on function internal.is_run_controller() from public;
+
+-- The state of a run, since when, and by whom. One whose story or craft was deleted while it was open is stopped since
+-- then, so that its agents are ended and not left alone. Restored, it goes on.
+create function internal.run_state(r public.runs, out state text, out at timestamptz, out by_id uuid)
+language sql stable set search_path = public, internal, pg_temp as $$
+  select case when gone.at is null then r.state else 'stopped' end, coalesce(gone.at, r.state_at), case when gone.at is null then r.state_by end
+    from (select min(e.deleted_at) as at from public.entities e where e.id in (r.story_id, r.craft_id) and r.state in ('running', 'paused')) gone
+$$;
+revoke all on function internal.run_state(public.runs) from public;
+
+-- The last answer to an approval of a craft, and the build plan in an answer: {role, entityId, version, print} (472).
+create function internal.craft_last_answer(p_craft_id uuid, p_approval integer) returns public.craft_approvals
+language sql stable set search_path = public, internal, pg_temp as $$
+  select a from public.craft_approvals a where a.craft_id = p_craft_id and a.approval = p_approval order by a.decided_at desc, a.id desc limit 1
+$$;
+revoke all on function internal.craft_last_answer(uuid, integer) from public;
+create function internal.answered_plan(a public.craft_approvals) returns jsonb
+language sql immutable set search_path = public, internal, pg_temp as $$
+  select p from jsonb_array_elements(a.pages) p where p ->> 'role' = 'plan'
+$$;
+revoke all on function internal.answered_plan(public.craft_approvals) from public;
+
+-- The build plan was approved again, and is another page or says something else than the one this run was made from.
+create function internal.run_has_new_plan(r public.runs) returns boolean
+language sql stable set search_path = public, internal, pg_temp as $$
+  select last.decision = 'approved' and internal.answered_plan(last) - 'version' is distinct from internal.answered_plan(was) - 'version'
+    from internal.craft_last_answer(r.craft_id, 3) last, public.craft_approvals was where was.id = r.approval_id
+$$;
+revoke all on function internal.run_has_new_plan(public.runs) from public;
+
+-- The answer to approval 3 that a run is made from: all three approvals stand, and the plan was approved at this version.
+create function internal.require_run_approvals(p_craft_id uuid, p_plan_version integer) returns uuid
+language plpgsql stable set search_path = public, internal, pg_temp as $$
+declare
+  answer public.craft_approvals;
+begin
+  if exists (select 1 from internal.craft_approval_states(p_craft_id) s where s.state <> 'approved') then
+    raise exception 'a run needs all three approvals, and they do not all stand'
+      using errcode = 'TCC01', detail = jsonb_build_object('reason', 'approval')::text;
+  end if;
+  answer := internal.craft_last_answer(p_craft_id, 3);
+  if (internal.answered_plan(answer) ->> 'version')::integer is distinct from p_plan_version then
+    raise exception 'the build plan was approved again after you read it: look at it, then start'
+      using errcode = 'TCC01', detail = jsonb_build_object('reason', 'page_changed')::text;
+  end if;
+  return answer.id;
+end
+$$;
+revoke all on function internal.require_run_approvals(uuid, integer) from public;
+
+-- The places that runs take on a server: open tries, but in a stopped run only until their session has ended. Without a
+-- server, on all of them. `p_but`: a run that is not counted.
+create function internal.run_places(p_node_id text, p_but uuid) returns integer
+language sql stable set search_path = public, internal, pg_temp as $$
+  select count(*)::integer
+    from public.run_tries t join public.runs r on r.story_id = t.run_id left join public.work_sessions ws on ws.entity_id = t.session_id
+   where t.outcome is null and t.run_id is distinct from p_but and (p_node_id is null or t.node_id = p_node_id)
+     and (coalesce(ws.status, '') not in ('exited', 'failed') or (internal.run_state(r)).state <> 'stopped')
+$$;
+revoke all on function internal.run_places(text, uuid) from public;
+
+-- Live sessions at work on a task that are not its open try's: somebody started or resumed them by hand.
+create function internal.run_task_others(p_task_id uuid) returns integer
+language sql stable set search_path = public, internal, pg_temp as $$
+  select count(*)::integer from public.edges w join public.work_sessions ws on ws.entity_id = w.src_id
+   where w.dst_id = p_task_id and w.type = 'working_on' and (w.props ->> 'endedAt') is null and ws.status in ('spawning', 'running', 'idle')
+     and not exists (select 1 from public.run_tries t where t.session_id = w.src_id and t.outcome is null)
+$$;
+revoke all on function internal.run_task_others(uuid) from public;
+
+-- A line in the log, if there is none with this key. Gives whether it is new.
+create function internal.log_run(
+  p_run_id uuid, p_what text, p_key text, p_why text, p_by_id uuid default null,
+  p_run_task_id uuid default null, p_n integer default null, p_session_id uuid default null, p_acted boolean default true
+) returns boolean language plpgsql set search_path = public, internal, pg_temp as $$
+begin
+  insert into public.run_log(run_id, what, key, why, by_id, run_task_id, n, session_id, acted)
+  values (p_run_id, p_what, p_key, left(btrim(p_why), 1000), p_by_id, p_run_task_id, p_n, p_session_id, p_acted)
+  on conflict (run_id, key, acted) do nothing;
+  return found;
+end
+$$;
+revoke all on function internal.log_run(uuid, text, text, text, uuid, uuid, integer, uuid, boolean) from public;
+
+-- Open screens read the run again: one full event of its story in each transaction, which the change feed does not take
+-- for an edit (307, as 473 does for a craft).
+create function internal.run_changed(p_run_id uuid) returns void
+language plpgsql set search_path = public, internal, pg_temp as $$
+declare
+  told text := coalesce(current_setting('tm8.runs_told', true), '');
+begin
+  if position(p_run_id::text in told) > 0 then return; end if;
+  insert into public.workspace_events(space_id, seq, event_type, payload)
+  select e.space_id, internal.next_event_seq(e.space_id), 'entity.upsert', to_jsonb(e) || jsonb_build_object('derived', 'run')
+    from public.entities e where e.id = p_run_id and e.deleted_at is null;
+  perform set_config('tm8.runs_told', told || p_run_id || ',', true);
+end
+$$;
+revoke all on function internal.run_changed(uuid) from public;
+
+-- -----------------------------------------------------------------------------
+-- 4. The plan as tasks. `p_tasks` is what the server made of the approved plan:
+--    [{"plan": RunPlanTask, "text": string, "criteria": [{id, text, done}]}].
+--    Called again with a newer plan (484) it changes what differs: a task that the
+--    plan no longer has, or has in other words, is dropped, and its tm8 task
+--    cancelled unless it is done. What a task waits for is no such difference.
+--    The caller has bound the person, and holds the locks.
+-- -----------------------------------------------------------------------------
+
+-- What waits for what among the tasks of a run: what a task needs, and for a test or a review the build it judges.
+create function internal.run_order(p_run_id uuid) returns table (src_id uuid, dst_id uuid)
+language sql stable set search_path = public, internal, pg_temp as $$
+  select mine.task_id, other.task_id
+    from public.run_tasks mine
+    cross join lateral (select jsonb_array_elements_text(mine.plan -> 'needs') as key union select mine.plan ->> 'of') needs
+    join public.run_tasks other on other.run_id = p_run_id and other.dropped_at is null and other.key = needs.key
+   where mine.run_id = p_run_id and mine.dropped_at is null
+$$;
+revoke all on function internal.run_order(uuid) from public;
+
+create function internal.put_run_plan(p_run_id uuid, p_tasks jsonb) returns void
+language plpgsql set search_path = public, internal, pg_temp as $$
+declare
+  person uuid := internal.actor_id();
+  space uuid := (select space_id from public.entities where id = p_run_id);
+  project uuid := (select l.project_entity_id from public.runs r join public.project_links l on l.project_id = r.project_id where r.story_id = p_run_id and l.space_id = space);
+  t record;
+  made uuid;
+begin
+  for t in
+    select rt.id, rt.task_id, e.deleted_at is null and coalesce(e.status_category, '') not in ('done', 'cancelled') as unfinished
+      from public.run_tasks rt join public.entities e on e.id = rt.task_id
+     where rt.run_id = p_run_id and rt.dropped_at is null and not exists (
+       select 1 from jsonb_array_elements(p_tasks) n where n #>> '{plan,key}' = rt.key and (n -> 'plan') - 'needs' - 'chain' = rt.plan - 'needs' - 'chain')
+     order by rt.task_id
+  loop
+    update public.run_tasks set dropped_at = clock_timestamp() where id = t.id;
+    if t.unfinished then perform public.set_work_state(t.task_id, 'cancelled', person); end if;
+  end loop;
+
+  update public.run_tasks rt set plan = n -> 'plan'
+    from jsonb_array_elements(p_tasks) n
+   where rt.run_id = p_run_id and rt.dropped_at is null and rt.key = n #>> '{plan,key}' and rt.plan <> n -> 'plan';
+
+  for t in
+    select n -> 'plan' as plan, n ->> 'text' as words, n -> 'criteria' as criteria, at
+      from jsonb_array_elements(p_tasks) with ordinality as list(n, at)
+     where not exists (select 1 from public.run_tasks rt where rt.run_id = p_run_id and rt.dropped_at is null and rt.key = n #>> '{plan,key}')
+     order by at
+  loop
+    made := (public.create_task(space, t.plan ->> 'title', person, t.words, p_acceptance_criteria => t.criteria) #>> '{entity,id}')::uuid;
+    insert into public.edges(space_id, src_id, dst_id, type, props, created_by) values
+      (space, p_run_id, made, 'contains', jsonb_build_object('position', t.at), person),
+      (space, made, project, 'in_project', '{}', person);
+    insert into public.run_tasks(run_id, key, plan, task_id, owner_id)
+    select p_run_id, t.plan ->> 'key', t.plan, made, o.id from public.entities o
+     where o.id = (t.plan ->> 'owner')::uuid and o.space_id = space and o.kind in ('team_member', 'member');
+    if not found then
+      raise exception 'the owner of "%" is not a teammate or a person of this space', t.plan ->> 'title' using errcode = '22023';
+    end if;
+  end loop;
+
+  -- A hard edge between two of its tasks is one that a person drew.
+  delete from public.edges e using public.run_tasks mine, public.run_tasks other
+   where mine.run_id = p_run_id and mine.dropped_at is null and other.run_id = p_run_id
+     and e.src_id = mine.task_id and e.dst_id = other.task_id and e.type = 'depends_on' and e.props ->> 'hard' = 'false'
+     and not exists (select 1 from internal.run_order(p_run_id) o where o.src_id = e.src_id and o.dst_id = e.dst_id);
+  insert into public.edges(space_id, src_id, dst_id, type, props, created_by)
+  select space, o.src_id, o.dst_id, 'depends_on', '{"hard": false}', person from internal.run_order(p_run_id) o
+   where not exists (select 1 from public.edges e where e.src_id = o.src_id and e.dst_id = o.dst_id and e.type = 'depends_on');
+end
+$$;
+revoke all on function internal.put_run_plan(uuid, jsonb) from public;
+
+-- -----------------------------------------------------------------------------
+-- 5. Start. `p_pages`: the pages of approval 3 as the person saw them, when this
+--    press is also their answer to it; null when it stands already.
+-- -----------------------------------------------------------------------------
+create function public.start_run(
+  p_craft_id uuid, p_plan_version integer, p_pages jsonb, p_tasks jsonb, p_mode text, p_limits jsonb,
+  p_project_id uuid, p_base_ref text, p_yours jsonb, p_client_mutation_id text
+) returns jsonb language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  craft public.entities := internal.live_entity(p_craft_id, 'craft');
+  person uuid := internal.run_person(craft.space_id);
+  replay jsonb;
+  before bigint;
+  going public.runs;
+  approval uuid;
+  nth integer;
+  run uuid;
+begin
+  perform internal.require_replay_principal(p_client_mutation_id);
+  replay := internal.ledger_replay(p_client_mutation_id, 'crafts.runs.start');
+  if replay is not null then
+    perform internal.require_replay_subject(replay ->> 'craftId', p_craft_id::text, 'entity');
+    return public.read_run((replay ->> 'runId')::uuid);
+  end if;
+  perform internal.bind_actor(person);
+
+  -- One start at a time on a craft. The owners first too: whoever edits a teammate has it, and then wants the event row.
+  perform internal.craft_lock(p_craft_id);
+  perform 1 from public.product_crafts where craft_id = p_craft_id for no key update;
+  perform 1 from public.entities where id in (select (n #>> '{plan,owner}')::uuid from jsonb_array_elements(p_tasks) n) order by id for key share;
+  select last_seq into before from public.space_event_seq where space_id = craft.space_id for update;
+
+  -- A run whose story was deleted ended then, and is not in the way.
+  update public.runs r set state = 'stopped', state_at = gone.deleted_at, state_by = null
+    from public.entities gone
+   where r.craft_id = p_craft_id and r.state in ('running', 'paused') and gone.id = r.story_id and gone.deleted_at is not null;
+  select * into going from public.runs where craft_id = p_craft_id and state in ('running', 'paused');
+  if going.story_id is not null then
+    raise exception 'run % of this craft is still going: resume it or stop it first', going.number
+      using errcode = 'TCC01', detail = jsonb_build_object('reason', 'already_running', 'runId', going.story_id)::text;
+  end if;
+
+  if p_pages is not null then
+    perform public.record_craft_approval(p_craft_id, 3, 'approved', p_pages);
+  end if;
+  approval := internal.require_run_approvals(p_craft_id, p_plan_version);
+  if not exists (select 1 from public.space_projects_for_caller(craft.space_id) p where p.folder_id = p_project_id and p.trust = 'trusted') then
+    raise exception 'a run changes the code of a trusted project of this space: choose one'
+      using errcode = 'TCC01', detail = jsonb_build_object('reason', 'project')::text;
+  end if;
+
+  select coalesce(max(number), 0) + 1 into nth from public.runs where craft_id = p_craft_id;
+  run := (public.create_story_entity(craft.space_id,
+            left(format('Run %s: %s', nth, (select title from public.crafts where entity_id = p_craft_id)), 200), person) #>> '{entity,id}')::uuid;
+  insert into public.runs(story_id, craft_id, number, mode, state_by, person_id, approval_id, project_id, base_ref, agents, tries, hours, yours)
+  values (run, p_craft_id, nth, p_mode, person, person, approval, p_project_id, nullif(btrim(p_base_ref), ''),
+          (p_limits ->> 'agents')::smallint, (p_limits ->> 'tries')::smallint, (p_limits ->> 'hours')::smallint, coalesce(p_yours, '[]'));
+  perform internal.put_run_plan(run, p_tasks);
+  perform internal.log_run(run, 'started', 'started:' || internal.w2_iso(clock_timestamp()),
+    format('Started with %s tasks: up to %s agents at once, %s tries and %s hours for each.',
+           jsonb_array_length(p_tasks), p_limits ->> 'agents', p_limits ->> 'tries', p_limits ->> 'hours'), person);
+  perform internal.run_changed(run);
+
+  -- Each door above put its own (absent) mutation id on its events. They are one command's (470).
+  update public.workspace_events set client_mutation_id = p_client_mutation_id where space_id = craft.space_id and seq > before;
+  perform internal.ledger_record(p_client_mutation_id, 'crafts.runs.start', jsonb_build_object('runId', run, 'craftId', p_craft_id));
+  return public.read_run(run);
+end
+$$;
+revoke all on function public.start_run(uuid, integer, jsonb, jsonb, text, jsonb, uuid, text, jsonb, text) from public;
+grant execute on function public.start_run(uuid, integer, jsonb, jsonb, text, jsonb, uuid, text, jsonb, text) to tm8_app;
+
+-- -----------------------------------------------------------------------------
+-- 6. The reads. Who cannot read the story or the craft is told the same as when
+--    there is none.
+-- -----------------------------------------------------------------------------
+
+-- `RunStartSource`: what the server reads of a craft before a run of it starts. The plan is in the words that were
+-- approved while approval 3 stands, and as it is now until then.
+create function public.read_run_start(p_craft_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+declare
+  space uuid := (select e.space_id from public.entities e where e.id = p_craft_id and e.kind = 'craft' and internal.entity_readable(e.id));
+  plan public.entities;
+  version integer;
+  content jsonb;
+begin
+  if space is null then
+    raise exception 'no such craft' using errcode = 'P0002';
+  end if;
+  select page.* into plan from public.edges c join public.entities page on page.id = c.dst_id and page.deleted_at is null
+   where c.src_id = p_craft_id and c.type = 'contains' and c.props ->> 'pageRole' = 'plan';
+  version := plan.version;
+  content := internal.entity_content(plan.id);
+  if exists (select 1 from internal.craft_approval_states(p_craft_id) s where s.approval = 3 and s.state = 'approved') then
+    version := (internal.answered_plan(internal.craft_last_answer(p_craft_id, 3)) ->> 'version')::integer;
+    select v.snapshot -> 'content' into content from public.entity_versions v
+     where v.entity_id = plan.id and v.version <= read_run_start.version order by v.version desc limit 1;
+  end if;
+  return jsonb_build_object(
+    'spaceId', space, 'craftId', p_craft_id, 'title', (select title from public.crafts where entity_id = p_craft_id),
+    'product', (select internal.craft_product(craft_id) from public.product_crafts where craft_id = p_craft_id),
+    'plan', case when plan.id is not null then jsonb_build_object('entityId', plan.id, 'version', version, 'kind', plan.kind,
+      'graphType', content ->> 'graph_type', 'nodes', coalesce(content -> 'nodes', '[]'), 'edges', coalesce(content -> 'edges', '[]')) end,
+    'openRun', (select jsonb_build_object('id', r.story_id, 'name', 'Run ' || r.number) from public.runs r
+                 where r.craft_id = p_craft_id and (internal.run_state(r)).state in ('running', 'paused')),
+    'projects', (select coalesce(jsonb_agg(jsonb_build_object('id', p.folder_id, 'name', p.name, 'trusted', p.trust = 'trusted',
+                   'repository', coalesce(p.repo_url, '') <> '') order by p.name, p.folder_id), '[]') from public.space_projects_for_caller(space) p),
+    'people', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'kind', p.kind, 'model', p.model) order by p.kind desc, p.name, p.id), '[]') from (
+        select tm.entity_id as id, tm.name, 'team_member' as kind, tm.model from public.team_members tm
+          join public.entities e on e.id = tm.entity_id and e.space_id = space and e.deleted_at is null where tm.deactivated_at is null
+        union all
+        select m.entity_id, coalesce(m.display_name, who.display_name, ''), 'member', null from public.members m
+          left join public.user_profiles who on who.identity_id = m.identity_id where m.space_id = space and m.status = 'active') p));
+end
+$$;
+revoke all on function public.read_run_start(uuid) from public;
+grant execute on function public.read_run_start(uuid) to tm8_app;
+
+-- `RunTaskFacts`, for each task there is or was.
+create function internal.run_task_facts(r public.runs) returns jsonb
+language sql stable set search_path = public, internal, pg_temp as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', rt.id, 'taskId', rt.task_id, 'plan', rt.plan, 'ownerKind', owner.kind, 'dropped', rt.dropped_at is not null,
+      'status', case when e.deleted_at is not null then 'cancelled' when e.status_category in ('done', 'cancelled') then e.status_category else t.work_status end,
+      'statusAt', internal.w2_iso(coalesce(e.deleted_at, t.updated_at)),
+      'said', (select left(m.body, 300) from public.messages m join public.entities me on me.id = m.entity_id and me.deleted_at is null
+                where m.anchor_id = rt.task_id and m.author_id = rt.owner_id and m.redacted_at is null order by m.created_at desc, m.entity_id desc limit 1),
+      'pulls', (select coalesce(jsonb_agg(jsonb_build_object('id', pr.entity_id, 'number', pr.number, 'state', pr.state,
+                         'branch', pr.head_ref, 'head', pr.head_sha) order by pr.number, pr.entity_id), '[]')
+                  from public.edges k join public.pull_requests pr on pr.entity_id = k.dst_id join public.entities pe on pe.id = pr.entity_id and pe.deleted_at is null
+                 where k.src_id = rt.task_id and k.type = 'tracks'),
+      'extraTries', rt.extra_tries,
+      'again', case when rt.again_at is not null then jsonb_build_object('at', internal.w2_iso(rt.again_at), 'note', rt.again_note) end,
+      'others', case when r.mode = 'act' then internal.run_task_others(rt.task_id) else 0 end) order by rt.key, rt.created_at, rt.id), '[]')
+    from public.run_tasks rt
+    join public.entities e on e.id = rt.task_id
+    join public.tasks t on t.entity_id = rt.task_id
+    join public.entities owner on owner.id = rt.owner_id
+   where rt.run_id = r.story_id
+$$;
+revoke all on function internal.run_task_facts(public.runs) from public;
+
+-- `RunTryFacts`. In a run that only watches these are the sessions that people started on its tasks: the newest is
+-- judged, and each before it was replaced by the next. `p_folders`: also where each works on the server.
+create function internal.run_try_facts(r public.runs, p_folders boolean) returns jsonb
+language sql stable set search_path = public, internal, pg_temp as $$
+  with tries as materialized (
+    select t.id, t.run_task_id, t.n::integer as n, t.hours, t.started_at, t.ending, t.ending_at, t.brought_back, t.outcome, t.said, t.ended_at, t.session_id
+      from public.run_tries t where t.run_id = r.story_id and r.mode = 'act'
+    union all
+    select null, rt.id, (row_number() over of_task)::integer, r.hours, w.created_at, null, null, 0,
+           case when lead(w.id) over of_task is not null then 'replaced' end, null, lead(w.created_at) over of_task, w.src_id
+      from public.run_tasks rt join public.edges w on w.dst_id = rt.task_id and w.type = 'working_on'
+      join public.work_sessions ws on ws.entity_id = w.src_id and ws.session_kind = 'agent'
+     where rt.run_id = r.story_id and r.mode = 'watch'
+    window of_task as (partition by rt.id order by w.created_at, w.id)
+  ), warned as (
+    -- By what this run does: one that acts now may have watched before.
+    select l.run_task_id, l.n, max(l.at) as at from public.run_log l
+     where l.run_id = r.story_id and l.what = 'tell' and l.acted = (r.mode = 'act') and starts_with(l.key, format('tell:%s:%s:time:', l.run_task_id, l.n))
+     group by 1, 2
+  ), asked as (
+    -- What an agent asked a person itself. What tm8 asks in its place, and a note that wants no answer, are left out.
+    select ar.source_session_id as id, min(ar.created_at) filter (where ar.status in ('open', 'acknowledged')) as open_since,
+           max(ar.resolved_at) filter (where ar.status in ('resolved', 'dismissed') and exists (select 1 from public.members m where m.entity_id = ar.resolved_by)) as answered_at
+      from public.attention_requests ar
+     where ar.source_session_id in (select t.session_id from tries t) and ar.signal_key is null and ar.level <> 'fyi' and ar.action_type <> 'fyi'
+     group by 1
+  )
+  select coalesce(jsonb_agg(jsonb_build_object(
+      'id', t.id, 'runTaskId', t.run_task_id, 'n', t.n, 'hours', t.hours, 'startedAt', internal.w2_iso(t.started_at),
+      'ending', t.ending, 'endingAt', internal.w2_iso(t.ending_at), 'warnedAt', internal.w2_iso(warned.at), 'broughtBack', t.brought_back,
+      'outcome', t.outcome, 'said', t.said, 'endedAt', internal.w2_iso(t.ended_at),
+      'session', case when ws.entity_id is not null then jsonb_build_object(
+        'id', ws.entity_id,
+        -- Whether a process lives only its server knows.
+        'process', case when ws.status in ('exited', 'failed') then 'ended' when ws.status = 'spawning' then 'starting' else 'unknown' end,
+        'began', ws.started_at is not null, 'outcome', ws.outcome,
+        'endedKind', ws.ended_kind, 'endedReason', ws.ended_reason, 'endedAt', internal.w2_iso(ws.exited_at),
+        'quietSince', case when ws.status = 'idle' then internal.w2_iso(ws.status_changed_at) end,
+        'writesSince', case when ws.status = 'running' then internal.w2_iso(ws.status_changed_at) end,
+        'comeBack', list.state, 'comeBackSays', list.reason,
+        'backAt', (select internal.w2_iso(max(c.settled_at)) from public.session_comebacks c where c.session_id = ws.entity_id and c.state = 'back'),
+        'askedAt', internal.w2_iso(asked.open_since), 'answeredAt', internal.w2_iso(asked.answered_at),
+        'folder', case when p_folders then ws.workdir_path end) end) order by t.started_at, t.run_task_id, t.n), '[]')
+    from tries t
+    left join public.work_sessions ws on ws.entity_id = t.session_id
+    left join public.session_comebacks list on list.session_id = ws.entity_id and list.ended_at = ws.exited_at and list.state <> 'back'
+    left join warned on warned.run_task_id = t.run_task_id and warned.n = t.n
+    left join asked on asked.id = t.session_id
+$$;
+revoke all on function internal.run_try_facts(public.runs, boolean) from public;
+
+-- `RunFacts`. `p_node_id`: the server whose places are counted; without it, all of them.
+create function public.read_run(p_run_id uuid, p_node_id text default null) returns jsonb
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+declare
+  r public.runs;
+  controller boolean := internal.is_run_controller();
+begin
+  select * into r from public.runs where story_id = p_run_id;
+  if r.story_id is null or not (controller or internal.entity_readable(p_run_id)) then
+    raise exception 'no such run' using errcode = 'P0002';
+  end if;
+  return jsonb_build_object(
+    'run', (select jsonb_build_object(
+        'id', r.story_id, 'craftId', r.craft_id, 'spaceId', story.space_id, 'name', 'Run ' || r.number, 'number', r.number, 'mode', r.mode,
+        'state', here.state, 'stateAt', internal.w2_iso(here.at), 'stateBy', here.by_id,
+        'limits', jsonb_build_object('agents', r.agents, 'tries', r.tries, 'hours', r.hours), 'projectId', r.project_id, 'baseRef', r.base_ref,
+        'person', (select jsonb_build_object('id', m.entity_id, 'name', coalesce(m.display_name, who.display_name, '')) from public.members m
+                     left join public.user_profiles who on who.identity_id = m.identity_id where m.entity_id = r.person_id and m.status = 'active'),
+        'yours', r.yours)
+      from public.entities story, internal.run_state(r) here where story.id = r.story_id),
+    'approvals', (select jsonb_agg(jsonb_build_object('approval', s.approval, 'state', s.state,
+        'answeredAt', internal.w2_iso((internal.craft_last_answer(r.craft_id, s.approval)).decided_at), 'pages', s.pages) order by s.approval)
+      from internal.craft_approval_states(r.craft_id) s),
+    'newPlan', internal.run_has_new_plan(r),
+    'elsewhere', internal.run_places(p_node_id, r.story_id),
+    'tasks', internal.run_task_facts(r),
+    'tries', internal.run_try_facts(r, controller));
+end
+$$;
+revoke all on function public.read_run(uuid, text) from public;
+grant execute on function public.read_run(uuid, text) to tm8_app;
+
+-- The runs of a craft, newest first.
+create function public.list_runs(p_craft_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+begin
+  if not internal.entity_readable(p_craft_id) then
+    raise exception 'no such craft' using errcode = 'P0002';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', r.story_id, 'name', 'Run ' || r.number, 'number', r.number, 'mode', r.mode,
+             'state', here.state, 'stateAt', internal.w2_iso(here.at), 'tasks', n.tasks, 'done', n.done) order by r.number desc), '[]')
+      from public.runs r
+      join public.entities story on story.id = r.story_id and story.deleted_at is null
+      cross join lateral internal.run_state(r) here
+      cross join lateral (
+        select count(*) as tasks, count(*) filter (where e.status_category = 'done' and e.deleted_at is null) as done
+          from public.run_tasks rt join public.entities e on e.id = rt.task_id where rt.run_id = r.story_id and rt.dropped_at is null) n
+     where r.craft_id = p_craft_id);
+end
+$$;
+revoke all on function public.list_runs(uuid) from public;
+grant execute on function public.list_runs(uuid) to tm8_app;
+
+-- The log, newest first. `p_before`: the `id` of the last line the reader has.
+create function public.read_run_log(p_run_id uuid, p_before bigint default null, p_limit integer default 100) returns jsonb
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+begin
+  if not internal.entity_readable(p_run_id) or not exists (select 1 from public.runs where story_id = p_run_id) then
+    raise exception 'no such run' using errcode = 'P0002';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'at', internal.w2_iso(l.at), 'what', l.what, 'runTaskId', l.run_task_id,
+             'task', rt.key, 'title', rt.plan ->> 'title', 'n', l.n, 'sessionId', l.session_id,
+             'by', case when m.entity_id is not null then jsonb_build_object('id', m.entity_id, 'name', coalesce(m.display_name, who.display_name, '')) end,
+             'acted', l.acted, 'why', l.why) order by l.id desc), '[]')
+      from (select * from public.run_log x where x.run_id = p_run_id and (p_before is null or x.id < p_before)
+             order by x.id desc limit least(greatest(p_limit, 1), 500)) l
+      left join public.run_tasks rt on rt.id = l.run_task_id
+      left join public.members m on m.entity_id = l.by_id
+      left join public.user_profiles who on who.identity_id = m.identity_id);
+end
+$$;
+revoke all on function public.read_run_log(uuid, bigint, integer) from public;
+grant execute on function public.read_run_log(uuid, bigint, integer) to tm8_app;
+
+analyze public.runs, public.run_tasks, public.run_tries, public.run_log; -- a table that was never counted is planned for as a big one
 reset role;
