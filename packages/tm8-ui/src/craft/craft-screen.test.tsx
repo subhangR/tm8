@@ -622,6 +622,22 @@ describe('a product craft', () => {
     await waitFor(() => expect(tabTitles(view)).toEqual(['Overview', 'Brief']));
   });
 
+  it('stays on the page that was pressed before this person’s tabs were read', async () => {
+    const port = memoryCraftWorkspacesPort();
+    let read = () => undefined as void;
+    const late: CraftWorkspacesPort = { ...port, get: (...of) => new Promise((done) => { read = () => done(port.get(...of)); }) };
+    const { view, targets } = await mountCraft(asProduct, { craftId: CRAFT }, late);
+    fireEvent.click(await waitFor(() => within(view.getAllByTestId('cpo-step')[0]!).getByRole('button', { name: 'Brief' })));
+    await waitFor(() => expect(view.queryByTestId('product-overview')).toBeNull());
+    await act(async () => read());
+    expect(view.queryByTestId('product-overview')).toBeNull();
+    expect(targets.at(-1)?.pageId).toBeTruthy();
+    /* From here on the address follows the tabs, as always. */
+    fireEvent.click(tabAt(view, 0));
+    await waitFor(() => view.getByTestId('product-overview'));
+    expect(targets.at(-1)).toEqual({ craftId: CRAFT });
+  });
+
   it('finds an older page by its words, in any order: without words the list is only the newest pages', async () => {
     const { view } = await mountCraft(async (seam, source) => {
       await asProduct(seam, source);
