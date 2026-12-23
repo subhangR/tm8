@@ -422,6 +422,13 @@ export const OPERATIONS = [
   // Product crafts (472): a person's answer to one of a craft's three approvals. The rest of a
   // product rides doors that exist: `craftType` on entities.create, `role` on collections.addItem.
   { name: 'crafts.approvals.record', method: 'POST',   path: '/v2/crafts/:craftId/approvals',               kind: 'command', status: 'v1', humanOnly: true },
+  // A run of a product (482; run/operations.ts): tm8 starts agents for its approved build plan. Whoever
+  // reads the craft may ask what is in the way of one. Only a person starts it.
+  { name: 'crafts.runs.check',       method: 'GET',    path: '/v2/crafts/:craftId/run-check',               kind: 'read',    status: 'v1' },
+  { name: 'crafts.runs.start',       method: 'POST',   path: '/v2/crafts/:craftId/runs',                    kind: 'command', status: 'v1', humanOnly: true },
+  { name: 'crafts.runs.list',        method: 'GET',    path: '/v2/crafts/:craftId/runs',                    kind: 'read',    status: 'v1' },
+  { name: 'runs.get',                method: 'GET',    path: '/v2/runs/:runId',                             kind: 'read',    status: 'v1' },
+  { name: 'runs.log.list',           method: 'GET',    path: '/v2/runs/:runId/log',                         kind: 'read',    status: 'v1' },
   { name: 'graph.query',             method: 'POST',   path: '/v2/graph/query',                             kind: 'read',    status: 'v1' },
   { name: 'placements.apply',        method: 'POST',   path: '/v2/placements',                              kind: 'command', status: 'v1' },
   { name: 'commands.undo',           method: 'POST',   path: '/v2/undo',                                    kind: 'command', status: 'v1' },

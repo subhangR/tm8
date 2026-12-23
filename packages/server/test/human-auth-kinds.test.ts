@@ -100,6 +100,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     'packages/server/src/facade/handlers/w2/entities-commands-tracking.ts',
     // 472: only a person approves a product craft's pages.
     'packages/server/src/crafts/handlers.ts',
+    // 482: only a person starts a run of an approved build plan.
+    'packages/server/src/runs/handlers.ts',
   ];
 
   it('matches op by op, not by prefix', () => {

@@ -11,10 +11,10 @@ import {
   TelemetryServerQuerySchema, TelemetryServerSchema, TelemetrySessionDetailSchema, TelemetrySessionListSchema, TelemetrySessionsQuerySchema,
   TelemetryUsageSchema, type TelemetryPeriod, type TelemetryPeriodQuery,
 } from '@tm8/contract';
-import { z, type ZodTypeAny } from 'zod';
+import { z } from 'zod';
 
 import type { Querier } from '../db/types.js';
-import { claimsFor, requireUuidParam } from '../facade/context.js';
+import { claimsFor, queryOf, requireUuidParam } from '../facade/context.js';
 import type { FacadeDeps } from '../facade/deps.js';
 import { requireHumanSession } from '../facade/handlers/w2/credentials.js';
 import type { HandlerRegistry } from '../facade/registry.js';
@@ -108,12 +108,6 @@ export function registerTelemetryHandlers(registry: HandlerRegistry, deps: Facad
       }));
     }, 'the numbers of the server are available to human sessions only'),
   });
-}
-
-function queryOf<Schema extends ZodTypeAny>(schema: Schema, ctx: RequestContext): ReturnType<Schema['parse']> {
-  const parsed = schema.safeParse(Object.fromEntries(ctx.query));
-  if (parsed.success) return parsed.data as ReturnType<Schema['parse']>;
-  throw new CollabError('invalid_input', 'the query is not one this read understands', { details: { issues: parsed.error.issues } });
 }
 
 function periodOf(query: TelemetryPeriodQuery, days: number): TelemetryPeriod {

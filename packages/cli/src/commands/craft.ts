@@ -23,7 +23,8 @@ import { assertKnownOptions, requireArg } from './entity.js';
 const productOf = (entity: { state?: unknown } | undefined): CraftProductState | undefined =>
   (entity?.state as { product?: CraftProductState } | undefined)?.product;
 
-function namedPages(raw: string): { entityId: string; version: number }[] {
+/** `--pages <page-id>@<version>,...`: what a person read. */
+export function namedPages(raw: string): { entityId: string; version: number }[] {
   return raw.split(',').map((part) => {
     const [, entityId, version] = /^\s*([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})@(\d+)\s*$/i.exec(part) ?? [];
     if (!entityId) {

@@ -24,6 +24,7 @@
  * acting-as case, which `can_act_as` then authorizes properly).
  */
 import { CollabError, ISO_TIMESTAMP_RE } from '@tm8/contract';
+import type { ZodTypeAny } from 'zod';
 import type { ResolvedMcpToken } from '../identity/mcp-token.js';
 import type { DbClaims } from '../db/types.js';
 import type { LoopbackOwner } from '../identity/loopback.js';
@@ -186,6 +187,13 @@ export function optionalUuid(value: unknown, field: string): string | null {
     throw new CollabError('invalid_input', `${field} must be a uuid`);
   }
   return value;
+}
+
+/** The query of a read, by its schema. */
+export function queryOf<Schema extends ZodTypeAny>(schema: Schema, ctx: RequestContext): ReturnType<Schema['parse']> {
+  const parsed = schema.safeParse(Object.fromEntries(ctx.query));
+  if (parsed.success) return parsed.data as ReturnType<Schema['parse']>;
+  throw new CollabError('invalid_input', 'the query is not one this read understands', { details: { issues: parsed.error.issues } });
 }
 
 /** `?limit=` with a sane ceiling — an unbounded page is a denial-of-service. */
