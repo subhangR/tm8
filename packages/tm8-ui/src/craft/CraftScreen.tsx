@@ -42,6 +42,7 @@ import {
   useEntityChromeValue,
   type WorkspaceRuntime,
 } from '../tab-workspace/embed';
+import { GraphShownElsewhere } from '../panels/bodies/BlueprintBlock';
 import { HostedEntityColumn } from '../views/hostedEntityColumn';
 import { useFrameSlots } from '../shell/AppFrame';
 import { isPinnedRailEnabled } from '../tab-workspace/view/navigatorFlag';
@@ -663,14 +664,17 @@ function WorkspacePage({
  * built), but the strip must be the graph's own, exactly as in Home: Run,
  * Edit, Links · Messages, Rename and Delete. Those are drawn by the entity
  * panel into the strip's slots, so its body is mounted HIDDEN: only its
- * portals show, and it loads the detail the strip's Links/Messages read.
+ * portals show, and it loads the detail the strip's Links/Messages read. The
+ * graph itself is not drawn there a second time.
  */
 function GraphChrome({ page, runtime, onOpenEntity }: { page: CraftPageRow; runtime: WorkspaceRuntime; onOpenEntity(id: EntityId): void }) {
   const tab = useEmbeddedTab(runtime, page.id, page.kind);
   if (!tab) return null;
   return (
     <div hidden className="dsn-graph-chrome" data-testid="dsn-graph-chrome">
-      <EntityTabBody tab={tab} adapter={getKindAdapter(page.kind)} onOpenEntity={(id) => onOpenEntity(id as EntityId)} onClose={noop} />
+      <GraphShownElsewhere.Provider value>
+        <EntityTabBody tab={tab} adapter={getKindAdapter(page.kind)} onOpenEntity={(id) => onOpenEntity(id as EntityId)} onClose={noop} />
+      </GraphShownElsewhere.Provider>
     </div>
   );
 }

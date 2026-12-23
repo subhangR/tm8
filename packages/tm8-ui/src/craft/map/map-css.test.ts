@@ -33,7 +33,7 @@ describe('the styles of the map', () => {
   it('draw each line at 3 to 1 or more against everything it runs over, in every palette', () => {
     const [warm, warmDark, plain, plainDark] = [".cv2-root", '[data-theme="dark"] .cv2-root', ".cv2-root[data-style='chatgpt']", "[data-theme='dark'] .cv2-root[data-style='chatgpt']"].map((one) => block(tokens, one));
     const [own, dark] = [block(map, '.cv2-root .cr-map'), block(map, "[data-theme='dark'] .cv2-root .cr-map")];
-    const palettes: [string, Vars][] = [['warm', { ...warm, ...own }], ['warm, dark', { ...warm, ...warmDark, ...own, ...dark }], ['plain', { ...warm, ...plain, ...own }], ['plain, dark', { ...warm, ...plain, ...plainDark, ...own, ...dark }]];
+    const palettes: [string, Vars][] = [['warm', { ...warm, ...own }], ['warm, dark', { ...warm, ...warmDark, ...own, ...dark }], ['plain', { ...warm, ...plain, ...own }], ['plain, dark', { ...warm, ...warmDark, ...plain, ...plainDark, ...own, ...dark }]];
     for (const [palette, vars] of palettes) {
       for (const line of ['--m-line', '--m-quiet']) {
         for (const plane of ['--m-ground', '--m-machine', '--m-room']) {

@@ -298,8 +298,9 @@ function rowsOf(root: Region, links: readonly Link[]): void {
     keepIfBetter();
   }
   restore();
-  /* Then swap two neighbours at a time, as long as that helps. A map larger than anybody should draw gets one round. */
-  for (let round = 0, better = true; better && round < (steps.length > 80 ? 1 : 6); round += 1) {
+  /* Then swap two neighbours at a time, as long as that helps. On a map larger than anybody should draw it finds little, and
+     stops the tab for seconds. */
+  for (let round = 0, better = steps.length <= 80; better && round < 6; round += 1) {
     better = false;
     for (const strip of strips) {
       for (let i = 0; i + 1 < strip.length; i += 1) {

@@ -11,7 +11,8 @@
   --m-edge: color-mix(in srgb, var(--pn-ink) 34%, var(--m-part));
   --m-edge-soft: color-mix(in srgb, var(--pn-ink) 17%, var(--m-part));
   --m-line: var(--pn-ink-2);
-  --m-quiet: color-mix(in srgb, var(--pn-ink) 40%, var(--m-machine));
+  /* A line of less weight. It still has to be seen: 3 to 1 or more on every plane, in every palette (map-css.test.ts). */
+  --m-quiet: color-mix(in srgb, var(--pn-ink) 55%, var(--m-machine));
   --m-mute: color-mix(in srgb, var(--pn-ink-3) 78%, var(--pn-ink));
   --m-wrong: color-mix(in srgb, var(--pn-block) 78%, var(--pn-ink));
   --m-fade: 0.3;
@@ -41,9 +42,12 @@
 .cv2-root .cr-map-asks { margin: var(--pn-space-5) 0 var(--pn-space-3); font-size: var(--pn-fs-title); font-weight: 600; text-wrap: balance; }
 .cv2-root .cr-map-empty { display: grid; justify-items: start; gap: var(--pn-space-3); max-width: 68ch; padding: var(--pn-space-4) 0; color: var(--pn-ink-2); font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); }
 /* -- the layout ------------------------------------------------------------ */
-.cv2-root .cr-map-body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(264px, 25%, 304px); gap: var(--pn-space-6); align-items: start; }
+/* The drawing, and the lists under it. The side column stands beside both, and comes between them for the keyboard. */
+.cv2-root .cr-map-body { display: grid; grid-template: auto 1fr / minmax(0, 1fr) clamp(264px, 25%, 304px); column-gap: var(--pn-space-6); align-items: start; }
 .cv2-root .cr-map-main,
 .cv2-root .cr-map-side { min-width: 0; }
+.cv2-root .cr-map-body > .cr-map-main { grid-column: 1; }
+.cv2-root .cr-map-body > .cr-map-side { grid-area: 1 / 2 / 3 / 3; }
 .cv2-root .cr-map-section { margin-top: var(--pn-space-10); }
 .cv2-root .cr-map-side > .cr-map-section:first-child { margin-top: 0; }
 .cv2-root .cr-map-section > h3 { margin-bottom: var(--pn-space-2); font-size: var(--pn-fs-title); font-weight: 600; }
@@ -97,6 +101,7 @@
 .cv2-root .cr-map-head { fill: currentcolor; }
 .cv2-root .cr-map-badge { fill: var(--m-part); stroke: currentcolor; stroke-width: 1.25; }
 .cv2-root .cr-map-n { fill: var(--pn-ink); font-size: var(--pn-fs-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cv2-root .cr-map-n[data-long] { font-size: var(--pn-fs-micro); }
 .cv2-root .cr-map-slot { fill: var(--m-mute); font-size: var(--pn-fs-label); font-variant-numeric: tabular-nums; }
 .cv2-root .cr-map-slot-mark { color: var(--pn-ink-2); }
 
@@ -163,7 +168,7 @@
 .cv2-root .cr-map-tick { color: var(--m-mute); }
 .cv2-root .cr-map-state { color: var(--pn-ink-2); font-weight: 500; }
 .cv2-root .cr-map-state[data-problem] { color: var(--m-wrong); }
-.cv2-root .cr-map-num { display: inline-grid; place-items: center; flex: none; width: 22px; height: 22px; border: 1.25px solid var(--m-line); border-radius: 50%; background: var(--m-part); color: var(--pn-ink); font-size: var(--pn-fs-label); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.cv2-root .cr-map-num { display: inline-grid; place-items: center; flex: none; min-width: 22px; height: 22px; padding: 0 2px; border: 1.25px solid var(--m-line); border-radius: 11px; white-space: nowrap; background: var(--m-part); color: var(--pn-ink); font-size: var(--pn-fs-label); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
 .cv2-root .cr-map-num[data-on] { border-color: var(--pn-ink); background: var(--pn-ink); color: var(--pn-paper); }
 .cv2-root .cr-map-nums { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .cv2-root .cr-map [data-missing] { color: var(--m-mute); font-style: italic; }

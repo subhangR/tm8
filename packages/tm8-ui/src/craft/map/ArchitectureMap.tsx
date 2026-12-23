@@ -122,9 +122,10 @@ export function ArchitectureMap({ content, view: opened = 'system', onView, onAs
   const facts = picked && (picked.kind === 'part' || picked.kind === 'link')
     ? <FactsOf key={key} pick={picked} view={view} map={map} onView={show} onClose={closeFacts} {...picking} /> : null;
   /* Said once to a screen reader when the pick changes. */
-  const said = !picked ? '' : picked.kind === 'part' ? `${nameIn(map, picked.id)} is picked. What is written about it follows the lists.`
-    : picked.kind === 'link' ? `Connection ${picked.n}, ${linkTitle(map, linkIn(map, picked.n)!)}, is picked. What is written about it follows the lists.` : '';
-  const undrawn = map.troubles.filter((one) => one.check === 'drawn');
+  const follows = `is picked. What is written about it follows the ${wide ? 'drawing' : 'lists'}.`;
+  const said = !picked ? '' : picked.kind === 'part' ? `${nameIn(map, picked.id)} ${follows}`
+    : picked.kind === 'link' ? `Connection ${picked.n}, ${linkTitle(map, linkIn(map, picked.n)!)}, ${follows}` : '';
+  const undrawn = map.checks.find((one) => one.id === 'drawn')!.problems;
 
   const drawing = (
     <>
@@ -172,10 +173,12 @@ export function ArchitectureMap({ content, view: opened = 'system', onView, onAs
               {map.parts.length} parts and {map.connections.length} numbered connections. In the drawing the arrow keys move from a part along a connection to the next part, and Enter picks it. The same things are listed under the drawing.
             </p>
             <p className="cr-map-sr" role="status">{said}</p>
+            {/* The checks come before the lists, which are a stop for the keyboard for each part and each connection. */}
             {wide ? (
               <div className="cr-map-body">
-                <div className="cr-map-main">{drawing}{lists}</div>
+                <div className="cr-map-main">{drawing}</div>
                 <aside className="cr-map-side" aria-label={facts ? 'What is picked' : 'Checks and notes'}>{facts ?? <>{checks}{notes}</>}</aside>
+                <div className="cr-map-main">{lists}</div>
               </div>
               /* The threats are what the Security view is about: they come before the lists. */
             ) : <div className="cr-map-main">{drawing}{checks}{view === 'security' ? <>{notes}{lists}</> : <>{lists}{notes}</>}</div>}

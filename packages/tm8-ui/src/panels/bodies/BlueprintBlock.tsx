@@ -28,7 +28,7 @@
  * CONTENT what it is — a `graphType` the fold reports — which is data about
  * the row, not a branch on the kind.
  */
-import { useMemo, type CSSProperties } from 'react';
+import { createContext, useContext, useMemo, type CSSProperties } from 'react';
 import type { EntityDetail } from '@tm8/contract';
 import { Mermaid } from '../../kit/Mermaid';
 import { BlueprintCanvas } from '../../craft/BlueprintCanvas';
@@ -43,13 +43,23 @@ import { ArchitectureMap } from '../../craft/map';
  */
 const LEGIBLE_SCALE = 0.6;
 
-export function BlueprintBlock({
-  detail,
-  onOpenEntity,
-}: {
+/**
+ * True in a panel that is mounted hidden, for the verbs it lends a strip, while
+ * the same graph is on the screen beside it (Craft's `GraphChrome`). The block
+ * then draws nothing: nobody sees it, and a large graph takes long to lay out.
+ */
+export const GraphShownElsewhere = createContext(false);
+
+interface BlueprintBlockProps {
   detail: EntityDetail;
   onOpenEntity?: ((id: string) => void) | undefined;
-}) {
+}
+
+export function BlueprintBlock(props: BlueprintBlockProps) {
+  return useContext(GraphShownElsewhere) ? null : <Blueprint {...props} />;
+}
+
+function Blueprint({ detail, onOpenEntity }: BlueprintBlockProps) {
   const view = useMemo(() => blueprintView(detail.content, undefined, { edgeDetail: DEFAULT_EDGE_DETAIL }), [detail.content]);
 
   /*

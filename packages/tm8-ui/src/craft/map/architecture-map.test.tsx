@@ -85,6 +85,9 @@ describe('the four views', () => {
     expect(empty.getByTestId('map-empty').textContent).toContain('Nothing is on this map yet.');
     expect(empty.getByTestId('map-empty').textContent).toContain('“Build it” is written as “task”');
     expect(empty.queryByRole('button', { name: 'Ask the chat for it' })).toBeNull();
+    cleanup();
+    const beside = mount({ content: { nodes: [{ id: 'internet', spec: { kind: 'place', title: 'Internet', owner: 'Nobody' } }], edges: [] } });
+    expect(beside.getByTestId('map-empty').textContent).toContain('“Internet” also says owner: Nobody.');
   });
 
   it('sets a number of three digits smaller, so that it stays in its mark', () => {
@@ -98,7 +101,8 @@ describe('the four views', () => {
     const map = mount({ content: changed((nodes, edges) => { delete nodes[8]!.spec.network; edges[0]!.network = {}; }) });
     map.open('Network');
     expect(map.part('Read API').getAttribute('aria-label')).toContain('Not written');
-    expect(within(map.section('Parts')).getByRole('button', { name: /^Read API/ }).textContent).toContain('Not writtenNot written');
+    /* A part that does not say what it is open to may be open to everybody: that is a problem, not a blank. */
+    expect(within(map.section('Parts')).getByRole('button', { name: /^Problem: ?Read API/ }).textContent).toContain('Not writtenNot written');
     expect(within(map.section('Connections')).getAllByRole('button')[0]!.textContent).toContain('Not written');
     expect(map.section('What listens').textContent).toContain('1 of 10 parts do not say what they are open to.');
   });
@@ -205,6 +209,10 @@ describe('what tm8 checks', () => {
     vi.restoreAllMocks();
     expect(wide.getByTestId('architecture-map').hasAttribute('data-wide')).toBe(true);
     expect(before(wide)).toBe(true);
+    /* What is picked takes the place of the checks, and a screen reader is told where that is. */
+    fireEvent.click(wide.part('Read API'));
+    expect(wide.facts().compareDocumentPosition(wide.section('Connections')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(wide.getByRole('status').textContent).toBe('Read API is picked. What is written about it follows the drawing.');
   });
 
   it('does not judge a view that nobody wrote', () => {

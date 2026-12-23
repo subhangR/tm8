@@ -208,7 +208,8 @@ export function Drawing({ view, map, layout, lit, picked, onPick, labelId, howId
             <path className="cr-map-head" d={`M${tip.x} ${tip.y}${HEAD[directionOf(points.at(-2)!, tip)]}`} />
             <circle className="cr-map-ring" cx={badge.x} cy={badge.y} r={BADGE + 4} />
             <circle className="cr-map-badge" cx={badge.x} cy={badge.y} r={BADGE} />
-            <text className="cr-map-n" x={badge.x} y={badge.y + 4.3} textAnchor="middle">{one.n}</text>
+            {/* From 100 on a number is set smaller and pressed together: it stays inside its mark, however long it is. */}
+            <text className="cr-map-n" x={badge.x} y={badge.y + 4.3} textAnchor="middle" {...(one.n > 99 ? { 'data-long': '', textLength: 2 * BADGE - 5, lengthAdjust: 'spacingAndGlyphs' } : {})}>{one.n}</text>
             {slot && view === 'network' && one.network.port !== null ? <text className="cr-map-slot" x={slot.x} y={slot.y + 4} textAnchor="middle">{linesOf(one.network.port, 60, factFont, 1)[0]}</text> : null}
             {slot && guard ? <g className="cr-map-slot-mark" transform={`translate(${slot.x - 7} ${slot.y - 7})`} aria-hidden><Icon name={GUARD_ICON[guard]} /></g> : null}
           </g>
