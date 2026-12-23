@@ -143,10 +143,13 @@ export function blueprintView(
     const info: NodeInfo = {
       key,
       refId,
-      kind: resolved?.kind ?? str(spec?.kind) ?? 'entity',
+      /* A node with a spec shows the words of its spec, which is what a person
+         approves. What it is linked to (`refId`) is a link and never its name:
+         anyone who may edit the row can point it at something else. */
+      kind: str(spec?.kind) ?? resolved?.kind ?? 'entity',
       /* An unresolved reference shows its truncated id, honestly — the host
          resolves titles asynchronously and re-folds. */
-      title: resolved?.title ?? str(spec?.title) ?? (refId ? `${refId.slice(0, 8)}…` : 'Untitled'),
+      title: str(spec?.title) ?? resolved?.title ?? (refId ? `${refId.slice(0, 8)}…` : 'Untitled'),
       hint: str(spec?.hint),
       phase: str(spec?.phase),
       isSpec: refId === null,

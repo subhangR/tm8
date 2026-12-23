@@ -312,8 +312,16 @@ describe('blueprintView — the orchestration view model', () => {
   it('marks a spec that now carries a ref as materialized, with the host\'s live status', () => {
     const view = blueprintView(plan(), new Map([[REF, { kind: 'task', title: 'Build API (real)', status: 'working', live: true }]]));
     const api = view.cards.find((c) => c.key === 't-api')!;
-    expect(api).toMatchObject({ isSpec: false, materialized: true, title: 'Build API (real)', status: 'working', live: true });
+    expect(api).toMatchObject({ isSpec: false, materialized: true, status: 'working', live: true });
     expect(view.cards.find((c) => c.key === 't-research')).toMatchObject({ isSpec: true, materialized: false, status: null });
+  });
+
+  it('shows the words of the spec, whatever the node is linked to: the link is only a link', () => {
+    const row = { graphType: 'entity', nodes: [{ id: 't-api', ref: REF, spec: { kind: 'task', title: 'Build the API' } }, { id: 't-bare', ref: REF, spec: {} }], edges: [] };
+    const [api, bare] = blueprintView(row, new Map([[REF, { kind: 'doc', title: 'Delete the backups' }]])).cards;
+    expect(api).toMatchObject({ kind: 'task', title: 'Build the API', refId: REF });
+    /* A spec that says nothing leaves the linked item's own words. */
+    expect(bare).toMatchObject({ kind: 'doc', title: 'Delete the backups' });
   });
 
   it('lanes by assignee: outputs follow their producer, lanes in node order, bands clear of each other', () => {
