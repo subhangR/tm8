@@ -135,7 +135,7 @@ describe('per-operation availability, observed three-state and never over-claime
     // Positive control on the negative: a row that is genuinely uncomposed on
     // this node must observe `unavailable`. Without this, the assertion above
     // would pass even if `observe` could never return `unavailable` at all.
-    const reserved = await server.observe('search.query');
+    const reserved = await server.observe('bridge.fetchBlob');
     expect(reserved).toBe('unavailable');
   }, 30_000);
 });

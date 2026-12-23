@@ -159,6 +159,11 @@ export const BOOLEAN_OPTIONS: ReadonlySet<string> = new Set([
   'dry-run',             // mcp import — plan only, no writes
   'trust-stdio',         // mcp import — register connectors that run a local command
   'with-credentials',    // mcp import — also seal each literal token as the member's own private credential
+  // `search query`. All three are bare; unlisted, each would take the next
+  // token as its value, and that token is usually the search text.
+  'no-snippets',         // search query — hits without the matched passage (snippetChars 0)
+  'lexical',             // search query — keyword ranking only
+  'no-rerank',           // search query — skip the reranking pass
 ]);
 
 /**

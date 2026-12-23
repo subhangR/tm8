@@ -1,5 +1,6 @@
 /** Coordinator smoke test for the integration harness itself. */
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { assertBuilt, cli, startRealServer, type RealServer } from './harness.js';
 
 let server: RealServer;
@@ -30,15 +31,41 @@ it('the built CLI reaches it and honours the frozen exit table', async () => {
   expect(ok.code).toBe(0);
   const retired = await cli(['progress', 'ent_1', 'hi'], server);
   expect(retired.code).toBe(2);
-  const reserved = await cli(['search', 'query', 'x'], server);
-  expect(reserved.code).toBe(8);
+  // This step ran `search query x` and expected 8 while `search.query` was
+  // reserved and its command refused locally. Search is a live read now, and
+  // `bridge.fetchBlob`, the row that is still reserved, has no command, so no
+  // command reaches a 501 on this node through the reserved door any more.
+  // The 501 -> 8 mapping keeps its unit coverage (errors.test.ts,
+  // exit-codes.test.ts, client.test.ts).
+  const commandless = await cli(['bridge', 'fetch-blob', 'x'], server);
+  expect(commandless.code).toBe(2);
 });
+
+it('search query, once the reserved exit 8, reaches the Server and prints the contract DTO', async () => {
+  // Raw HTTP for the Space only: creating one is setup, not this test's subject.
+  const created = await fetch(new URL('/v2/spaces', server.baseUrl), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: `smoke search ${randomUUID().slice(0, 8)}`, clientMutationId: randomUUID() }),
+  });
+  const body = (await created.json()) as { data?: { space?: { id?: string }; id?: string } };
+  const spaceId = body.data?.space?.id ?? body.data?.id ?? '';
+  expect(spaceId).toMatch(/^[0-9a-f-]{36}$/);
+
+  // A Space with nothing in it: no match is a result, and exits 0.
+  const searched = await cli(['search', 'query', 'x', '--space', spaceId, '--format', 'json'], server);
+  expect(searched.code, searched.stderr).toBe(0);
+  const dto = JSON.parse(searched.stdout) as { schemaVersion?: string; items?: unknown[]; nextCursor?: unknown };
+  expect(dto.schemaVersion).toBe('tm8.search.v1');
+  expect(dto.items).toEqual([]);
+  expect(dto.nextCursor).toBeNull();
+}, 60_000);
 
 it('observes availability THREE-STATE and never over-claims', async () => {
   // A GET with no body reaches the handler, so this is a real observation.
   expect(await server.observe('identity.get')).toBe('available');
   // Reserved forever — 501 at the router, definitive.
-  expect(await server.observe('search.query')).toBe('unavailable');
+  expect(await server.observe('bridge.fetchBlob')).toBe('unavailable');
   // Uncomposed — 501 at the router, definitive. This assertion previously named
   // `entityKinds.create`, and it went RED the moment tranche-v3 composed G12:
   // the row moved 'unavailable' -> 'unknown'. That red was CORRECT — the probe
@@ -56,10 +83,11 @@ it('observes availability THREE-STATE and never over-claims', async () => {
   // because its subject was FIXED.
   //
   // WHAT IS PERMANENTLY LOST: no v1 operation can exercise the observed branch of
-  // the DERIVATION any more. The only rows still answering 501 are the two
-  // permanently reserved ones, and `resolveAvailability` short-circuits on the
-  // CONTRACT source before observation is ever consulted for those. Nothing will
-  // ever go red about this again.
+  // the DERIVATION any more. The only row still answering 501 is the
+  // permanently reserved one (two when this was written; `search.query` has since
+  // shipped), and `resolveAvailability` short-circuits on the CONTRACT source
+  // before observation is ever consulted for it. Nothing will ever go red about
+  // this again.
   //
   // THE CLAIM IS THEREFORE SPLIT, because neither half can carry it alone:
   //   1. WIRING, still provable end-to-end and asserted below: a real 501 from a
