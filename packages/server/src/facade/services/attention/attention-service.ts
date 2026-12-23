@@ -73,6 +73,7 @@ interface AttentionMutationRpcResult {
   entityId: string;
   affectedCount: number;
   resolutionBatchId?: string | null;
+  leftOpen?: number;
 }
 
 /**
@@ -169,6 +170,7 @@ async function attentionMutationResult(
     entity,
     affectedCount: Number(raw.affectedCount),
     ...(raw.resolutionBatchId !== undefined ? { resolutionBatchId: raw.resolutionBatchId } : {}),
+    ...(raw.leftOpen !== undefined ? { leftOpen: raw.leftOpen } : {}),
   };
 }
 
@@ -293,7 +295,7 @@ export class AttentionService {
     });
   };
 
-  /** Resolve every open request on the entity's roll-up root, as one batch. */
+  /** Resolve the open requests on the entity's roll-up root as one batch: those the caller names, or all of them (475). */
   readonly resolveEntity = async (ctx: RequestContext): Promise<AttentionRequestMutationResult> => {
     const owner = await this.deps.owner();
     const entityId = requireUuidParam(ctx, 'entityId');
@@ -306,6 +308,7 @@ export class AttentionService {
         envelope.actorId ?? null,
         envelope.clientMutationId ?? null,
         input.resolutionBatchId ?? null,
+        input.requests ? JSON.stringify(input.requests) : null,
       ]);
       return attentionMutationResult(q, raw, owner.identityId);
     });

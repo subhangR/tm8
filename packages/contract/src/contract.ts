@@ -984,6 +984,12 @@ export interface AttentionRequestMutationResult {
    * share, which is what Undo sends back. Optional until S4.
    */
   resolutionBatchId?: string | null;
+  /**
+   * Of a Resolve that named its `requests`: how many are still open on the
+   * roll-up root. A craft's request to approve is not among them: nothing but
+   * its answer in the craft settles it.
+   */
+  leftOpen?: number;
 }
 
 export interface PullState {
@@ -4053,10 +4059,22 @@ export interface UpdateAttentionRequestInput extends CommandContext {
   resolutionNote?: string;
 }
 
+/** A request as a person read it: these words and no others. */
+export interface AttentionRequestRead {
+  id: string;
+  version: number;
+}
+
 /** POST /v2/entities/:entityId/attention-requests/resolve. */
 export interface ResolveEntityAttentionInput extends CommandContext {
   clientMutationId: string;
   resolutionNote?: string;
+  /**
+   * The requests this answers, as the person read them (475). One that changed
+   * since stays open, and so does every other one; `leftOpen` on the result says
+   * how many. Without it: every open request on the roll-up root.
+   */
+  requests?: AttentionRequestRead[];
   /**
    * Attention v2: a CLIENT-generated uuid naming this Resolve, so the UI can
    * settle rows in place and offer Undo before the server replies. The server

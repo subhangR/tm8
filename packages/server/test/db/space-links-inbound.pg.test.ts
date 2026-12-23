@@ -305,9 +305,10 @@ describe('278 spaceLinks.inbound.revoke / restore — B admin, human-only, D7', 
 
     const home = (await store.list(await h(), f.spaceA)).find((l) => l.id === linkAB.id);
     expect(home?.targetRevokedAt).not.toBeNull();
-    const [attention] = await database.query<{ n: number }>(
-      `select count(*)::int as n from public.attention_requests where entity_id = $1 and status = 'open'`, [linkAB.id]);
-    expect(attention?.n).toBe(1);
+    // Each member who used it is asked, for their own login (475).
+    const asked = await database.query<{ assignee: string }>(
+      `select assignee_id::text as assignee from public.attention_requests where entity_id = $1 and status = 'open'`, [linkAB.id]);
+    expect(asked.map((row) => row.assignee).sort()).toEqual([f.memberHA, f.memberH3A].sort());
     // The other link is untouched.
     expect((await store.listInbound(await h3(), f.spaceC))[0]?.revokedAt).toBeNull();
   });

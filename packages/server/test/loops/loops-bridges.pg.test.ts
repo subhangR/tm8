@@ -26,6 +26,7 @@ import { createDb } from '../../src/db/client.js';
 import type { Db, DbClaims, Querier } from '../../src/db/types.js';
 import { replacePreviousRuns, type LoopExecutorPort } from '../../src/scheduler/jobs/loops.js';
 import { loopLaunchContext } from '../../src/facade/execution-handlers.js';
+import { runAttentionDeliveryTick } from '../../src/facade/services/attention/delivery-sweep.js';
 import { registerW2EntitiesCommandsTrackingHandlers } from '../../src/facade/handlers/w2/entities-commands-tracking.js';
 import { HandlerRegistry } from '../../src/facade/registry.js';
 import { loopAuthorityGuard } from '../../src/loops/authority.js';
@@ -569,6 +570,43 @@ describe('L7b. the approval a loop asks for reads as tm8 raised it (474)', () =>
 
     expect(await edit(as(ownerIdentity), null, 20)).toBe('accepted');
     expect(await read()).toMatchObject({ reason: raised.reason, points: 20 });
+  });
+});
+
+describe('L7c. what the owner answers a loop (475)', () => {
+  /** The owner puts the open requests on `entity` away with `note`; what the delivery job then sent, once Undo is over. */
+  async function answer(entity: string, note: string | null) {
+    const { resolutionBatchId: batch } = await db.rpc<{ resolutionBatchId: string }>(as(ownerIdentity), 'resolve_attention_root', [entity, note, null, randomUUID(), null]);
+    await owner(`update public.attention_requests set note_deliver_after = note_deliver_after - interval '10 seconds' where resolution_batch_id = $1`, [batch]);
+    await runAttentionDeliveryTick({ db, ownerClaims: async () => as(ownerIdentity) });
+    return owner<{ id: string; body: string; anchor_id: string; author_id: string }>(
+      `select distinct m.entity_id::text id, m.body, m.anchor_id::text, m.author_id::text from public.attention_requests ar
+         join public.messages m on m.entity_id = ar.note_message_id where ar.resolution_batch_id = $1`, [batch]);
+  }
+
+  it.each([['with a note', 'No. Keep the document.'], ['without a word', null]])(
+    'reaches the session that asked, %s, and says that it allows nothing', async (_how, note) => {
+      const loopId = await createLoop({ title: 'Tidy up', targets: [{ bridgeId: infra, text: null }] });
+      const sid = await fireSession(loopId, await claimRun(loopId), 'Tidy up');
+      const agent: DbClaims = { identityId: ownerIdentity, actorId: teammate, authKind: 'agent', workSessionId: sid, requestId: randomUUID() };
+      await db.rpc(agent, 'loop_request_approval', [sid, 'entities.delete', 'entities.delete 01a1-doc']);
+      expect(await answer(loopId, note)).toEqual([{
+        id: expect.any(String), anchor_id: sid, author_id: ownerMember,
+        body: ['Attention resolved by Owner: "The loop "Tidy up" asks to run entities.delete: entities.delete 01a1-doc"', note,
+          'tm8 still refuses entities.delete to every session of this loop, also after a yes. A person can do it in tm8.'].filter(Boolean).join('\n\n'),
+      }]);
+      // What was refused stays refused: the next try asks again.
+      expect(await db.rpc(agent, 'loop_request_approval', [sid, 'entities.delete', 'entities.delete 01a1-doc'])).toMatchObject({ created: true });
+    });
+
+  it('an answer about something on a bridge stays in tm8: the group never gets it', async () => {
+    // Asked by nobody's live session, so the answer stands on the bridge's own page. What a member writes there goes to the group.
+    await db.rpc({ identityId: ownerIdentity, actorId: teammate, authKind: 'agent', requestId: randomUUID() }, 'create_attention_request',
+      [infra, 'Offer Rahul the lower price?', null, null, randomUUID(), null, null, 'decide', null]);
+    const [note, ...more] = await answer(infra, 'No, he still owes us for March.');
+    expect(more).toEqual([]);
+    expect(note).toMatchObject({ anchor_id: infra, author_id: ownerMember, body: expect.stringContaining('he still owes us') });
+    expect(await outboxOf(note!.id)).toEqual([]);
   });
 });
 
