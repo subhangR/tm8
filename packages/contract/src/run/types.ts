@@ -121,9 +121,11 @@ export interface RunTaskFacts {
   status: 'open' | 'pulled' | 'working' | 'in_review' | 'blocked' | 'done' | 'cancelled';
   /** tasks.updated_at */
   statusAt: string;
+  /** When a person moved it to `working` by hand, while it is still that: it is theirs, and no agent starts on it. */
+  takenAt: string | null;
   /** The last words its owner wrote on the task, 300 characters at most. */
   said: string | null;
-  pulls: { id: string; number: number; state: 'open' | 'draft' | 'merged' | 'closed'; branch: string | null; head: string | null }[];
+  pulls: RunPullFacts[];
   extraTries: number;
   /** A person said: try again. */
   again: { at: string; note: string | null } | null;
@@ -131,11 +133,26 @@ export interface RunTaskFacts {
   others: number;
 }
 
+/** A pull request that a task tracks. */
+export interface RunPullFacts {
+  id: string; number: number;
+  state: 'open' | 'draft' | 'merged' | 'closed';
+  /** When its state became that, so for a merged one when it was merged. Null: nobody knows. */
+  stateAt: string | null;
+  branch: string | null;
+  /** Its newest commit, as far as tm8 has read it. */
+  head: string | null;
+  /** When GitHub last answered about it, so how fresh `head` is. Null: tm8 has never read it. */
+  readAt: string | null;
+}
+
 export interface RunTryFacts {
   /** Null: a session somebody started by hand, in a run that only watches. The newest on a task is judged and never settled; those before it read `replaced`. */
   id: string | null;
   runTaskId: string;
   n: number;
+  /** For a test or a review: the commit it judges. Null for any other, and when tm8 did not know the head of the pull request. */
+  commit: string | null;
   /** The run's limit when it began. */
   hours: number;
   startedAt: string;
@@ -153,7 +170,8 @@ export interface RunSessionFacts {
   process: 'starting' | 'alive' | 'ended' | 'unknown';
   /** It got as far as running once: work_sessions.started_at. */
   began: boolean;
-  outcome: 'open' | 'completed' | 'stopped';
+  /** Whether its WORK is finished, and since when. Its process may live on. */
+  outcome: 'open' | 'completed' | 'stopped'; outcomeAt: string | null;
   endedKind: string | null; endedReason: string | null; endedAt: string | null;
   /** Its terminal has been silent since: status_changed_at while the status is idle. */
   quietSince: string | null;
@@ -166,6 +184,8 @@ export interface RunSessionFacts {
   comeBack: 'waiting' | 'coming' | 'not_back' | null; comeBackSays: string | null;
   /** When the list last brought it back. */
   backAt: string | null;
+  /** When somebody last resumed it by hand. */
+  resumedAt: string | null;
   /** The oldest open question it asked a person itself (source_session_id, no signal_key, not fyi). */
   askedAt: string | null;
   /** When a person last answered one. */
@@ -185,7 +205,7 @@ export interface RunMoment {
   noRoom: { says: string; lasting: boolean; since: string } | null;
 }
 
-export type RunHold = 'paused' | 'stopped' | 'finished' | 'person' | 'approval' | 'plan' | 'login' | 'starts';
+export type RunHold = 'paused' | 'stopped' | 'finished' | 'person' | 'approval' | 'plan' | 'login';
 export type RunAskAbout = 'tries' | 'time' | 'blocked' | 'look' | 'by_hand' | 'yours' | 'quiet' | 'no_pull' | 'draft' | 'merge'
   | 'room' | 'login' | 'starts' | 'person' | 'plan' | 'stuck' | 'accept';
 
@@ -196,9 +216,12 @@ export interface RunStart {
   why: string;
   /** What ended the try before it, or what the person wrote. */
   because: string | null;
+  /** For a test or a review: the commit it judges, the head of its build's pull request. Written to the try. Null for any other, and when tm8 does not know the head. */
+  commit: string | null;
   /**
-   * Where its copy of the code begins: the folder of that session, or else that commit. For a test or a review its
-   * build's last session and the head of its pull request. For a later try the same of its own task. Null: the main branch.
+   * Where its copy of the code begins: the folder of that session, or else that commit. A test or a review begins at the
+   * commit it judges, and where its build's last session worked only without one. A later try begins where its own task
+   * was left. Null: the main branch.
    */
   from: { sessionId: string | null; commit: string | null } | null;
 }
@@ -206,6 +229,8 @@ export interface RunAsk {
   about: RunAskAbout;
   /** Both null: on the story. */
   runTaskId: string | null; pullId: string | null;
+  /** To merge: the commit that was tested and reviewed. It is asked for only while that is the head. */
+  commit: string | null;
   says: string; level: 'normal' | 'high'; action: 'decide' | 'review' | 'approve' | 'unblock';
   /** Since when it is so. What a person put away after that is not asked again. */
   since: string;
@@ -217,7 +242,7 @@ export interface RunDecision {
   /** `close`: its work is still open, so mark it and close it first. */
   settle: (RunOnTry & { outcome: RunTryOutcome; said: string; close: RunEnding | null })[];
   end: (RunOnTry & { ending: RunEnding; says: string })[];
-  /** Once for each `since`: the Stop, or the moment its clock began. */
+  /** Once for each `since`: the Stop, or the moment at which its time is over. */
   tell: (RunOnTry & { about: 'stop' | 'time'; since: string; words: string })[];
   bringBack: (RunOnTry & { says: string })[];
   /** All that hold now, not only the new ones. */
