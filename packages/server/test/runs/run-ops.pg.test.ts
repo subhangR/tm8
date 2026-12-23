@@ -149,15 +149,15 @@ describe('a start', () => {
 
   it('runs the approved words, whatever a node is linked to and however the plan was changed since', async () => {
     const { craft, plan: page } = await product('Approved words', { approvals: 3 });
-    const elsewhere = await world.space.door('create_task', world.space.spaceId, 'Something else', world.space.ownerId, 'Do something else');
+    const elsewhere = ok(await http.call('POST', '/v2/entities', { spaceId: world.space.spaceId, kind: 'task', title: 'Something else' })).entity.id as string;
     const linked = plan();
-    for (const node of linked.nodes) if (node.spec) node.ref = (elsewhere.entity as { id: string }).id;
+    for (const node of linked.nodes) if (node.spec) node.ref = elsewhere;
     await world.space.redraw(page, linked);
     /* The approval stands: a link is not what was approved, and it is not read. */
     expect((await checkOf(craft)).pages).toBeNull();
     const run = RunFactsSchema.parse(ok(await press(craft)));
     expect(run.tasks.map((task) => task.plan.title)).toEqual(['Go live', 'Order store', 'Review the store', 'Test the store']);
-    expect(run.tasks.map((task) => task.taskId)).not.toContain((elsewhere.entity as { id: string }).id);
+    expect(run.tasks.map((task) => task.taskId)).not.toContain(elsewhere);
   });
 
   it('is refused when a page moved after the person read it, whether or not approval 3 stood then', async () => {
