@@ -28,13 +28,16 @@ function setUp(waiting: object[], resume: (request: ResumeRequest) => Promise<un
     wrote.push([fn, ...args]);
     return args[3] === true ? 'waiting' : 'not_back';
   });
+  /** Null: it answers, or there is none. */
+  const host = { away: null as string | null };
   const job = createComeBackJob({
     db: { rpc } as never, nodeId: 'node', machine: { read: async () => (readings.length > 1 ? readings.shift()! : readings[0]!) },
     resume: async (claims, request) => { resumed.push({ claims: claims as DbClaims, request }); return resume(request); },
+    away: () => host.away,
   });
   const stopping = new AbortController();
   const tick = () => job.run({ name: job.name, firedAt: new Date(), logger: { info() {}, warn() {}, error() {}, debug() {} } as never, signal: stopping.signal });
-  return { job, tick, wrote, resumed, rpc, stopping };
+  return { job, tick, wrote, resumed, rpc, stopping, host };
 }
 const said = (wrote: unknown[][]) => wrote.map(([fn, id, , why, passing]) => ({ fn, id, why, passing }));
 
@@ -111,10 +114,30 @@ describe('holding back', () => {
     expect([resumed.length, atOnce]).toEqual([3, 1]);
   });
 
+  const AWAY = 'tm8 cannot reach the program that runs the agents.';
+  it('starts nobody while a host does not answer, and does not even ask for the list: that would give up who has waited for long', async () => {
+    const { tick, host, resumed, wrote, rpc } = setUp([next(1)]);
+    host.away = AWAY;
+    expect(await tick()).toEqual({ skipped: true, reason: AWAY });
+    expect(resumed).toEqual([]);
+    expect(rpc.mock.calls.map(([, fn]) => fn)).toEqual(['hold_session_comebacks']);
+    expect(wrote).toEqual([['hold_session_comebacks', 'node', AWAY]]);
+    host.away = null;
+    expect(await tick()).toMatchObject({ affected: 1 });
+  });
+
+  it('stops where it is when the host goes away in the middle', async () => {
+    const { tick, host, resumed, wrote } = setUp([next(1), next(2)], async () => { host.away = AWAY; });
+    expect(await tick()).toMatchObject({ affected: 1, detail: { back: 1, notBack: 0 } });
+    expect(resumed.map((r) => r.request.sessionId)).toEqual([ID(1)]);
+    expect(wrote.at(-1)).toEqual(['hold_session_comebacks', 'node', AWAY]);
+  });
+
   it.each<[string, Error, string]>([
     ['a place', new CollabError('limit_exceeded', 'session concurrency cap reached'), 'All places for sessions on this server are taken.'],
     ['the sandbox it had', new SpawnError('It ran in a sandbox, and this server cannot give it one now', 'conflict', { reason: 'no_sandbox' }),
       'It ran in a sandbox, and this server cannot give it one now.'],
+    ['the host', new SpawnError(AWAY, 'conflict', { reason: 'host_away' }), AWAY],
   ])('waits for %s however long it takes', async (_name, refusal, why) => {
     const { tick, wrote } = setUp([next(1)], async () => { throw refusal; });
     for (let n = 0; n < 8; n += 1) await tick();

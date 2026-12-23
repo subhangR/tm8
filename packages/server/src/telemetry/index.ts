@@ -15,7 +15,7 @@ import { createDb } from '../db/index.js';
 import { HostMetricsSampler } from '../node-metrics/host-metrics.js';
 import type { ScheduledJob } from '../scheduler/types.js';
 import { MachineReader } from './machine.js';
-import { TelemetryRecorder, telemetryJobs, type MemoryKills, type TelemetryRecorderOptions } from './recorder.js';
+import { TelemetryRecorder, telemetryJobs, type HeldSessions, type MemoryKills, type TelemetryRecorderOptions } from './recorder.js';
 import { RequestTotals, outcomeOf } from './requests.js';
 
 export interface Telemetry {
@@ -24,8 +24,8 @@ export interface Telemetry {
   /** One round of sending events is over: none of them waited longer than this. */
   onEventRound(longestWaitMs: number): void;
   readonly jobs: readonly ScheduledJob[];
-  /** The boot is over. Never rejects. */
-  begin(at: Date): Promise<void>;
+  /** The boot is over. `held`: what the session hosts said, where there are any (490). Never rejects. */
+  begin(at: Date, held?: HeldSessions): Promise<void>;
   /** Asked to stop. Bounded, and never rejects. */
   stop(at: Date): Promise<void>;
   close(): Promise<void>;
@@ -51,10 +51,10 @@ export function createTelemetry(options: {
     onAnswered: (tookMs, error) => requests.record(tookMs, outcomeOf(error)),
     onEventRound: (longestWaitMs) => recorder.noteEventWait(longestWaitMs),
     jobs: telemetryJobs(recorder),
-    async begin(at) {
+    async begin(at, held) {
       const [build, memoryKills] = await Promise.all([readBuild(REPO_ROOT), readMemoryKills()]);
       await recorder.begin({
-        at, build, memoryKills, machineBootedAt: new Date(Date.now() - os.uptime() * 1000),
+        at, build, memoryKills, machineBootedAt: new Date(Date.now() - os.uptime() * 1000), held,
       });
     },
     async stop(at) {

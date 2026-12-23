@@ -264,7 +264,9 @@ describe('the backgroundJob claim', () => {
      *
      *   - `come-back/job.ts` (480): the constant `execution.come-back` claim of
      *     the scheduler job that brings sessions back after a restart, naming
-     *     nobody. `facade/execution-handlers.ts` binds it a second time, beside
+     *     nobody. `come-back/held.ts` (490) uses the same constant, at a start,
+     *     when a session host ended, and in its own scheduler job.
+     *     `facade/execution-handlers.ts` binds it a second time, beside
      *     the session's person, in `DbGraphPort.resumeWorkSession` and only for a
      *     resume that carries `comeBack`, which no request can.
      *

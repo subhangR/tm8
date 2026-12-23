@@ -142,17 +142,11 @@ const addUp = async () => {
   await world.worker((q) => q.rpc('add_up_telemetry_usage', [newest!.id]));
 };
 /** A tool somebody runs: it holds that person's token, and anyone in the Space may have written it. */
-const toolRun = () => world.raw(async (c) => {
-  const id = await world.entity(c, 'A', 'work_session');
-  await c.query(`insert into public.work_sessions(entity_id, title, session_kind, status, credential_binding, workdir_mode, tool_id, tool_version, tool_tm8_access,
-      tool_inputs, tool_keep_open, tool_state, tool_timeout_seconds, tool_source_sha256, tool_output_tail)
-    values ($1, 'A tool', 'tool', 'running', 'legacy', 'scratch', $1, 1, 'write', '{}', false, 'running', 60, repeat('a', 64), '')`, [id]);
-  return id;
-});
-const recordStart = async (at: Date, over: { ended?: string[]; doubtful?: string[]; reason?: string; away?: Date | null; jobs?: object; node?: string } = {}) =>
+const toolRun = () => world.toolRun();
+const recordStart = async (at: Date, over: { ended?: string[]; doubtful?: string[]; kept?: string[]; reason?: string; away?: Date | null; jobs?: object; node?: string } = {}) =>
   Number((await world.raw((c) => c.query(
-    `insert into public.telemetry_starts(node_id, started_at, reason, away_since, ended_sessions, doubtful_sessions, jobs) values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-    [over.node ?? NODE, at, over.reason ?? 'deploy', over.away ?? null, over.ended ?? [], over.doubtful ?? [], JSON.stringify(over.jobs ?? {})]))).rows[0].id);
+    `insert into public.telemetry_starts(node_id, started_at, reason, away_since, ended_sessions, doubtful_sessions, jobs, kept_sessions) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+    [over.node ?? NODE, at, over.reason ?? 'deploy', over.away ?? null, over.ended ?? [], over.doubtful ?? [], JSON.stringify(over.jobs ?? {}), over.kept ?? null]))).rows[0].id);
 
 /* --------------------------------------------------------------- who may read */
 
@@ -243,7 +237,7 @@ describe('what is about the machine, or about every Space together, is for serve
        select $1, r.started_at + interval '30 minutes', r.id, true, 'back', now(), 'run' from public.telemetry_starts r where r.reason = 'out_of_memory' and r.started_at = $2`,
       [later, day(2, 10, 1)]));
     expect(await restarts('mia', space('A'))).toEqual([[day(2, 10, 1), 1, 1], [day(2, 11), 0, 0], [day(2, 12, 1), 1, 0]].map(([at, n, cameBack]) => (
-      { at: (at as Date).toISOString(), sessionsEnded: counted(n as number), cameBack, recorded: true, reason: hidden, downSeconds: hidden })));
+      { at: (at as Date).toISOString(), sessionsEnded: counted(n as number), cameBack, wentOn: null, recorded: true, reason: hidden, downSeconds: hidden })));
     expect((await restarts('bo', space('B'))).map((r) => r.cameBack)).toEqual([0, 1, 0, 0]);
     expect((await restarts('ada', {})).map((r) => r.cameBack)).toEqual([0, 2, 0, 0]);
     expect((await restarts('bo', space('B'))).map((r) => r.sessionsEnded)).toEqual([counted(1), counted(2), counted(0), unknown]);
@@ -260,6 +254,26 @@ describe('what is about the machine, or about every Space together, is for serve
     expect([await alert('mia', space('A')), await alert('bo', space('B')), await alert('ada', {})]).toEqual([[2, 2], [2, 3], [3, 5]]);
     expect((await get<TelemetryOverview>('mia', '/v2/telemetry/overview', space('A'))).machine).toBeNull();
     expect((await get<TelemetryOverview>('ada/A', '/v2/telemetry/overview', space('A'))).machine).toMatchObject({ cores: 8, load: { value: 8.9, missing: null } });
+  });
+
+  it('says how many went on through a restart, to each Space its own, and counts the end of a host as a restart too', async () => {
+    const node = 'with-a-host';
+    const [a, a2, b] = await Promise.all((['A', 'A', 'B'] as const).map((name) => world.session(name, { node, startedAt: day(11, 8), exitedAt: day(11, 11), endedKind: 'server_restart' })));
+    const start = await recordStart(day(11, 9), { node, away: day(11, 8, 59), kept: [a!, a2!, b!] });
+    // Two hours later the host ended, and one of the three did not come back.
+    await world.raw((c) => c.query(
+      `insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, reason, settled_at, listed_by)
+       select x.id, $4, $3, true, x.state, case when x.state = 'not_back' then 'Its task is done.' end, now(), 'host' from unnest($1::uuid[], $2::text[]) x(id, state)`,
+      [[a, a2, b], ['back', 'not_back', 'back'], start, day(11, 11)]));
+    const seen = async (as: string, query: object) => (await get<TelemetryOverview>(as, '/v2/telemetry/overview', { ...query, ...inDays(11, 12) })).restarts;
+    const facts = async (as: string, query: object) => (await seen(as, query)).map((r) => [r.at, r.sessionsEnded.value, r.cameBack, r.wentOn]);
+    const [deploy, end] = [day(11, 9).toISOString(), day(11, 11).toISOString()];
+    expect(await facts('mia', space('A'))).toEqual([[deploy, 0, 0, 2], [end, 2, 1, null]]);
+    expect(await facts('bo', space('B'))).toEqual([[deploy, 0, 0, 1], [end, 1, 1, null]]);
+    expect(await facts('ada', {})).toEqual([[deploy, 0, 0, 3], [end, 3, 2, null]]);
+    // tm8 ran on, so there is no time it was away.
+    expect((await seen('ada', {}))[1]).toMatchObject({ recorded: true, reason: { value: 'crashed', missing: null }, downSeconds: { value: null, missing: 'not_recorded' } });
+    expect((await get<TelemetryAlertList>('ada', '/v2/telemetry/alerts', inDays(11, 12))).items[0]).toMatchObject({ id: 'restart_ended_sessions', times: { value: 1 }, affected: { value: 3 } });
   });
 
   it('counts every Space for a server admin, and names only what they could open', async () => {
@@ -394,7 +408,7 @@ describe('how a session ended', () => {
     for (const facts of Object.values(made).flat()) await world.session('B', { ...facts, node: 'another-server' });
     const overview = await get<TelemetryOverview>('bo', '/v2/telemetry/overview', { ...space('B'), ...inDays(24, 25) });
     expect(overview.sessions.results).toEqual(Object.fromEntries(Object.entries(made).map(([result, list]) => [result, list.length])));
-    expect(overview.restarts).toEqual([{ at: seconds(-4).toISOString(), sessionsEnded: { value: 3, missing: null }, cameBack: 0, recorded: false,
+    expect(overview.restarts).toEqual([{ at: seconds(-4).toISOString(), sessionsEnded: { value: 3, missing: null }, cameBack: 0, wentOn: null, recorded: false,
       reason: { value: null, missing: 'not_allowed' }, downSeconds: { value: null, missing: 'not_allowed' } }]);
   });
 

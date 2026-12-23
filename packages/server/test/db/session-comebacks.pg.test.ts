@@ -40,20 +40,8 @@ const row = async (session: string) => (await world.scratch.query<{ status: stri
 interface Next { sessionId: string; endedAt: string; spaceId: string; identityId: string; viaLinkId: string | null; wasWorking: boolean }
 const next = (node: string, limit = 50) => job<Next[]>('next_session_comebacks', [node, limit]);
 
-/** The access an agent has: one token at a time, for the account of the person it works for. */
-const token = (session: string, who: Person, over: { createdAt?: Date; revoked?: boolean } = {}) => world.raw(async (c) => {
-  await c.query('update public.auth_sessions set revoked_at = now() where work_session_id = $1 and revoked_at is null', [session]);
-  await c.query(
-    `insert into public.auth_sessions(account_id, kind, acting_as_team_member_id, work_session_id, token_hash, expires_at, space_id, created_at, revoked_at)
-     select a.id, 'agent', $2, $1, md5($5) || md5($5 || 'x'), now() + interval '7 days', e.space_id, $3, case when $4 then now() end
-       from public.accounts a, public.entities e where a.identity_id = $6 and e.id = $1`,
-    [session, world.teammates.A, over.createdAt ?? at(-3600), over.revoked ?? false, randomUUID(), world.identity(who)]);
-});
-/** What it was doing, as the server wrote it down at the time. */
-const did = (session: string, space: SpaceName, to: string, when: Date) => world.raw((c) => c.query(
-  `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
-   values ($2, internal.next_event_seq($2), 'session.process_changed', jsonb_build_object('id', $1::text, 'to', $3::text), $4, array[$1::uuid])`,
-  [session, world.spaces[space], to, when]));
+const token = (...args: Parameters<TelemetryWorld['token']>) => world.token(...args);
+const did = (...args: Parameters<TelemetryWorld['did']>) => world.did(...args);
 
 /** A task, and who works on it since when. */
 const task = (title: string) => world.raw(async (c) => {
