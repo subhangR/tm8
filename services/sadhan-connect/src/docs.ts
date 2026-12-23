@@ -22,6 +22,7 @@ has its own password, you need that too. Your space administrator manages accoun
 <h2>What it can do</h2>
 <p>You choose what to allow when you connect. Claude always works as you, in the one space you picked.</p>
 <h3>Read</h3><ul><li>Find and read tasks, documents, channels, memories, skills, teammates, chats, agent sessions, files' details and more</li>
+<li>Search by words across titles, the text inside items, messages and memories: the best matches come first, each with the passage that matched. Claude searches first and lists second</li>
 <li>Read comments, chat messages and what an agent did in a session</li><li>Show people, projects, sub-items, links and history</li></ul>
 <h3>Create and edit</h3><ul><li>Tasks: create, edit, change status, finish</li><li>Documents, memories, channels, collections and labels</li>
 <li>Stories, crafts, diagrams, drawings, forms, text files and web pages</li>
@@ -37,7 +38,7 @@ merge and deploy wherever your account can, tick "Let agents work without asking
 This limits agents Claude starts. A message to a session that someone started with full access in Sadhan still reaches it.
 In a chat connected to WhatsApp, an agent's reply may be sent there. Untick it if you do not need it.</p>
 <h2>Limits</h2><p>The connector cannot reach passwords, keys, credentials, account settings, invites, WhatsApp
-settings or server terminals. It can see the roles of people in the space but cannot change them. Search matches titles, not body text.</p>
+settings or server terminals. It can see the roles of people in the space but cannot change them.</p>
 <h2>If something goes wrong</h2><ul>
 <li><strong>Asked to reconnect for write access:</strong> connect again and allow editing.</li>
 <li><strong>May not run agents:</strong> connect again and leave "Let it run agents and chats" ticked.</li>

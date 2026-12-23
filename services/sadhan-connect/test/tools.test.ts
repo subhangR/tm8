@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
 import { Api } from '../src/api.js';
 import { createTools } from '../src/tools.js';
-import { fixture, ENTITY, SPACE, IDENTITY } from './fixture.js';
+import { fixture, ENTITY, SPACE, IDENTITY, MESSAGE } from './fixture.js';
 
 async function connected(f: Awaited<ReturnType<typeof fixture>>, scopes: string[], fullAccess?: boolean) {
   const server = await createTools(f.api, { token: 'tm8s_fixture_pin', spaceId: SPACE, identityId: IDENTITY,
@@ -17,7 +17,7 @@ async function connected(f: Awaited<ReturnType<typeof fixture>>, scopes: string[
 test('read tools page results and never return another space or expose a raw API operation', async t => {
   const f = await fixture(); t.after(f.close);
   const c = await connected(f, ['sadhan:read']); t.after(c.close);
-  const tools = await c.client.listTools(); assert.equal(tools.tools.length, 65);
+  const tools = await c.client.listTools(); assert.equal(tools.tools.length, 66);
   assert.equal(tools.tools.some(tool => /exec|credential|invoke|spawn/.test(tool.name)), false);
   const listed = await c.client.callTool({ name: 'sadhan_list_items', arguments: {} });
   assert.equal(listed.isError, undefined); assert.equal((listed.structuredContent as any).nextCursor, 'next-fixture-page');
@@ -25,6 +25,28 @@ test('read tools page results and never return another space or expose a raw API
   assert.equal((read.structuredContent as any).text, 'Fixture'); assert.equal((read.structuredContent as any).nextOffset, 7);
   f.state.foreign = true;
   assert.equal((await c.client.callTool({ name: 'sadhan_read_item', arguments: { id: ENTITY } })).isError, true);
+});
+
+test('search returns ranked hits from the connected space, and a message only when its item may be read', async t => {
+  const f = await fixture(); t.after(f.close);
+  const c = await connected(f, ['sadhan:read']); t.after(c.close);
+  const found = await c.client.callTool({ name: 'sadhan_search', arguments: { query: 'fixture notes', kinds: ['doc', 'message'], limit: 5 } });
+  assert.equal(found.isError, undefined);
+  assert.deepEqual(f.state.lastSearch, { spaceId: SPACE, q: 'fixture notes', kinds: 'doc,message', limit: '5' });
+  const result = found.structuredContent as any;
+  // The third hit is a comment on an item outside what a connection may read, so it is left out.
+  assert.deepEqual(result.items, [
+    { id: ENTITY, kind: 'doc', title: 'Fixture notes', snippet: 'Fixture content', at: 'Notes', status: 'in_progress', updatedAt: '2026-01-01T00:00:00.000Z', score: 0.91 },
+    { id: MESSAGE, kind: 'message', title: '', snippet: 'A comment about the fixture', at: 'Fixture notes', anchorId: ENTITY, updatedAt: '2026-01-01T00:00:00.000Z', score: 0.6 },
+  ]);
+  assert.equal(result.nextCursor, 'next-search-page');
+  assert.deepEqual(result.warnings, [{ code: 'corrected_terms', message: 'Searched for fixture.' }]);
+  // With no kinds asked for, the readable kinds are named one by one; nothing that holds access settings is searched.
+  assert.equal((await c.client.callTool({ name: 'sadhan_search', arguments: { query: 'fixture', cursor: 'next-search-page' } })).isError, undefined);
+  const kinds = f.state.lastSearch!.kinds!.split(',');
+  for (const kind of ['task', 'doc', 'memory', 'message']) assert.ok(kinds.includes(kind), kind);
+  assert.equal(kinds.some(kind => /credential|server|bridge|space_link|tool|container/.test(kind)), false);
+  assert.equal(f.state.lastSearch!.limit, '8'); assert.equal(f.state.lastSearch!.cursor, 'next-search-page');
 });
 
 test('read-only consent blocks writes; granted writes preserve mutation IDs and reject stale versions', async t => {
