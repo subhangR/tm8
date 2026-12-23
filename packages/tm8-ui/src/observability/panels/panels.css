@@ -3,7 +3,8 @@
 
 .ob-page { flex: 1; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; background: var(--pn-x-page-bg); color: var(--pn-ink); }
 .ob-page__in { container: ob / inline-size; max-width: 1320px; margin: 0 auto; padding: var(--pn-space-6) var(--pn-space-8) var(--pn-space-10); }
-.ob-stack { display: grid; gap: var(--pn-space-4); min-width: 0; }
+/* One column that is never wider than the page: a long title in the list of sessions made the whole page as wide as itself. */
+.ob-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-4); min-width: 0; }
 .ob-grid12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--pn-space-4); }
 
 /* The name of the page in the frame's band. */
