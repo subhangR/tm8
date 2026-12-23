@@ -284,18 +284,20 @@ function standing(parts: readonly Part[], now: Date) {
     keys.delete(own);
     return keys;
   });
+  /** tm8 has not read its pull request since the work on it ended, so the last commit may be missing. That passes by itself. */
+  const unread = (p: Part): boolean => {
+    const pull = pullOf(p);
+    const worked = finishedTry(p)?.endedAt ?? p.task.statusAt;
+    return pull !== null && (pull.readAt === null || ms(pull.readAt) < ms(worked)) && minutesSince(worked, now) < RUN_TIMES.newHead;
+  };
   /** Why the build of a test or a review is not ready to be judged: that begins at its last commit. */
   const notFinal = (build: Part): string[] => {
     const own = notDone(build);
     if (own) return [own];
     if (build.open) return [`The agent on ${build.name} has not ended yet.`];
     if (build.task.others > 0) return [`Somebody is at work on ${build.name}.`];
-    if (build.task.plan.files.length === 0) return [];
-    const pull = pullOf(build);
-    if (pull === null) return [`${build.name} has no pull request yet.`];
-    const worked = finishedTry(build)?.endedAt ?? build.task.statusAt;
-    const unread = pull.readAt !== null && ms(pull.readAt) < ms(worked) && minutesSince(worked, now) < RUN_TIMES.newHead;
-    return unread ? [`tm8 has not read the newest commit of ${build.name} yet.`] : [];
+    if (build.task.plan.files.length > 0 && pullOf(build) === null) return [`${build.name} has no pull request yet.`];
+    return unread(build) ? [`tm8 has not read the newest commit of ${build.name} yet.`] : [];
   };
   /** What it still waits for, or null. */
   const inTheWay = (p: Part): string | null => two([...before(p)].flatMap((key) => {
@@ -333,7 +335,7 @@ function standing(parts: readonly Part[], now: Date) {
   const filesTakenBy = (p: Part, earlier: readonly Part[]): Part | undefined => holders(p).find((q) =>
     atWork(q) || !waitsFor(q).has(p) || earlier.some((x) => waitsFor(q).has(x) && waitsFor(x).has(p)));
 
-  return { live, byKey, buildOf, judgesOf, outdated, notDone, notLanded, landed, before, inTheWay, filesTakenBy };
+  return { live, byKey, buildOf, judgesOf, outdated, notDone, notLanded, landed, before, unread, inTheWay, filesTakenBy };
 }
 
 /* ------------------------------------------------------------- questions */
@@ -471,7 +473,7 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
       });
       return { task, name: quote(task.plan.title), tries, last: tries.at(-1) ?? null, open };
     });
-  const { live, byKey, buildOf, judgesOf, outdated, notDone, notLanded, landed, before, inTheWay, filesTakenBy } = standing(parts, now);
+  const { live, byKey, buildOf, judgesOf, outdated, notDone, notLanded, landed, before, unread, inTheWay, filesTakenBy } = standing(parts, now);
 
   const ended = parts.flatMap((p) => p.tries).filter((t) => t.endedAt !== null && ms(t.endedAt) > ms(run.stateAt))
     .sort((a, b) => ms(a.endedAt!) - ms(b.endedAt!) || compare(a.runTaskId, b.runTaskId) || a.n - b.n);
@@ -553,7 +555,7 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
     if (open === undefined) {
       const only = hold === null || (hold.by === 'paused' && !facts.newPlan); // nothing else waits for a word
       if (only) asks.push(askFor('accept', since, `Every part is built, tested and merged, as the agents report. ${linesOf(run.yours)}${leftOpen(live)}`));
-    } else if (!hold && asks.length === 0 && !live.some((p) => p.task.takenAt !== null)) {
+    } else if (!hold && asks.length === 0 && !live.some((p) => p.task.takenAt !== null || unread(p))) { // one of these two goes on
       const [first] = decision.waiting;
       const who = live.find((p) => p.task.id === first?.runTaskId);
       asks.push(askFor('stuck', since, `Nothing can go on: ${first && who ? `${who.name} waits. ${first.says}` : two(notLanded(open))}`));

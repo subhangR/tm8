@@ -325,12 +325,15 @@ describe('decideRun: which task starts', () => {
     it('starts them at the head of the pull request, and only once tm8 has read it after the work', () => {
       const built = (more: Partial<RunPullFacts>, minutes = 41) => decide(facts(first({ ...DONE, pulls: [pull('open', 7, { readAt: at(40.5), ...more })] }, {}), [over('first', 'done', 40)]), minutes);
       expect(built({}).start).toMatchObject({ commit: 'head-7', from: { sessionId: null, commit: 'head-7' } });
-      // The last push came just before the end, and tm8 reads GitHub about once a minute. For five minutes it waits for that.
-      expect(built({ readAt: at(39) })).toMatchObject({ start: null });
-      expect(built({ readAt: at(39) }).waiting[0]).toMatchObject({ for: 'work', says: 'tm8 has not read the newest commit of “first” yet.' });
-      expect(built({ readAt: at(39) }, 45).start).toMatchObject({ commit: 'head-7' });
+      // The last push came just before the end, and tm8 reads GitHub about once a minute. For five minutes it waits for that, and
+      // nobody is told that nothing can go on.
+      for (const readAt of [at(39), null]) { // null: the pull request was only just linked
+        expect(built({ readAt })).toMatchObject({ start: null, asks: [] });
+        expect(built({ readAt }).waiting[0]).toMatchObject({ for: 'work', says: 'tm8 has not read the newest commit of “first” yet.' });
+        expect(built({ readAt }, 45).start).toMatchObject({ commit: 'head-7' });
+      }
       // A repository that tm8 cannot read: they begin where the work was done.
-      expect(built({ readAt: null, head: null }).start).toMatchObject({ commit: null, from: { sessionId: 'first-session-1', commit: null } });
+      expect(built({ readAt: null, head: null }, 45).start).toMatchObject({ commit: null, from: { sessionId: 'first-session-1', commit: null } });
       const none = decide(facts(first(DONE, {}), [over('first', 'done', 40)]));
       expect([none.start, none.waiting[0]!.says, asked(none)]).toEqual([null, '“first” has no pull request yet.', ['no_pull']]);
     });
@@ -395,6 +398,8 @@ describe('decideRun: which task starts', () => {
       const again = f([pull('merged', 1, { stateAt: at(30) })], [first, second]);
       expect([starts(again), waitsFor(again, 'b')]).toEqual([null, 'work']);
       expect(again.asks).toMatchObject([{ about: 'no_pull', says: '“a” was done again and has no pull request since, so its new code is only in its own branch. Raise one and link it, or try it again.' }]);
+      // The same when the agent handed its task over, and a person found it good.
+      expect(starts(f([pull('merged', 1, { stateAt: at(30) })], [first, { ...second, outcome: 'handed_over' }]))).toBeNull();
       expect(starts(f([pull('merged', 1, { stateAt: at(30) }), pull('merged', 2, { stateAt: at(59) })], [first, second]))).toBe('b');
       // Nobody knows when it was merged: as before 486.
       expect(starts(f([pull('merged', 1, { stateAt: null })], [first, second]))).toBe('b');

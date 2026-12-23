@@ -58,8 +58,8 @@ class World {
     if (t.session?.process === 'alive') Object.assign(t.session, { process: 'ended', endedAt: at(this.minutes), endedKind: kind, endedReason: `It ended: ${kind}.`, quietSince: null, writesSince: null, comeBack: null });
   };
   private readonly closed = (t: RunTryFacts, outcome: 'completed' | 'stopped'): void => { if (t.session!.outcome === 'open') Object.assign(t.session!, { outcome, outcomeAt: at(this.minutes) }); };
-  /** One more commit. tm8 reads of it at once, or some time later. */
-  private readonly push = (p: RunPullFacts, readAt = at(this.minutes)): void => { Object.assign(p, { head: `c0mm1t${(this.commits += 1)}`, readAt }); };
+  /** One more commit. */
+  private readonly push = (p: RunPullFacts, readAt: string | null = at(this.minutes)): void => { Object.assign(p, { head: `c0mm1t${(this.commits += 1)}`, readAt }); };
 
   /** One tick of the controller. What it decided, after it was done. */
   tick(): RunDecision {
@@ -162,12 +162,12 @@ class World {
     this.gone(t, 'exited_clean');
   }
 
-  /** Done, with its last commit in a pull request. */
+  /** Done, with its last commit in a pull request. tm8 has read that already, or only what was there before it, or nothing. */
   private done(on: RunTaskFacts, raised = true): void {
     this.move(on, 'done');
     if (on.plan.files.length === 0) return;
     if (raised && !on.pulls.some((p) => p.state === 'open')) on.pulls.push(pull('open', 100 + on.pulls.length, { stateAt: at(this.minutes) }));
-    for (const p of on.pulls) if (p.state === 'open') this.push(p, at(this.minutes + 0.1));
+    for (const p of on.pulls) if (p.state === 'open') this.push(p, this.d.one([at(this.minutes + 0.1), at(this.minutes - 1), null]));
   }
 
   /** People do what they are asked for, all of it or a part. */
@@ -273,6 +273,9 @@ it('never breaks a promise, and comes to its end when things go well', { timeout
       expect(words.filter((x) => x === '' || (x && x.length > 500))).toEqual([]); // what a request takes
       // The same facts in another order are the same facts.
       expect(decideRun({ ...f, approvals: d.shuffled(f.approvals), tasks: d.shuffled(f.tasks), tries: d.shuffled(f.tries) }, moment)).toEqual(decision);
+      // Nobody is asked about what passes by itself. A silent agent is the exception: its time runs out.
+      const later = decideRun(f, { ...moment, now: now(w.minutes + 10) });
+      expect(asks.filter((a) => a.about !== 'quiet' && !later.asks.some((b) => b.about === a.about && b.runTaskId === a.runTaskId))).toEqual([]);
       w.badDay(decision);
     }
     let last = w.tick();
