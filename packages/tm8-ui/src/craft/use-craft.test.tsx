@@ -26,7 +26,7 @@ const later = () => act(() => new Promise((resolve) => { setTimeout(resolve, 400
 it('a page of a product is saved: the page and the craft both say so, and the craft is read once', async () => {
   const { read, hook, tell } = mount();
   await waitFor(() => expect(hook.result.current.state).toBe('ready'));
-  tell({ type: 'page', id: BRIEF }, { type: 'craft' });
+  tell({ type: 'page', id: BRIEF, version: 2 }, { type: 'craft' });
   await waitFor(() => expect(hook.result.current.pages[0]!.version).toBe(2));
   await later();
   expect(read).toHaveBeenCalledTimes(2);

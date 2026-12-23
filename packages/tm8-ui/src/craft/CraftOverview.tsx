@@ -37,6 +37,7 @@ export function CraftOverview({ tab, handle, viewerId, panel, onOpenEntity, onCl
         product={craft.product}
         pages={pages}
         viewerId={viewerId}
+        drafts={handle.drafts}
         onAnswer={handle.answer}
         onGiveRole={handle.giveRole}
         candidates={(text) => panel.source.candidates(text, CRAFT_ROLE_KINDS)}

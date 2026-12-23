@@ -13,7 +13,7 @@
  * A PRODUCT CRAFT adds two writes: a role rides the same `collections.addItem`,
  * and a person's answer to an approval is `crafts.approvals.record`.
  */
-import type { CraftPageRole, CraftProductState, EntityId, EntityKind, EntitySummary, RecordCraftApprovalInput, SpaceId } from '@tm8/contract';
+import type { CraftPageRole, CraftPageVersion, CraftProductState, EntityId, EntityKind, EntitySummary, RecordCraftApprovalInput, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { designContentOf, designStateOf } from '../domain';
 
@@ -39,6 +39,12 @@ export interface CraftRead {
   product?: CraftProductState | undefined;
 }
 
+/**
+ * What a person has under way on a craft's approvals, by approval: the page versions its box first showed them, and
+ * the note they are writing. Kept as long as the craft is open, because the box goes when a page is opened from it.
+ */
+export type CraftDrafts = Map<number, { shown: readonly CraftPageVersion[] | null; writing: 'note' | 'changes' | null; note: string }>;
+
 /** A person's answer to an approval, about the page versions on their screen. */
 export type CraftAnswer = Omit<RecordCraftApprovalInput, 'clientMutationId'>;
 
@@ -49,7 +55,7 @@ export type NewPageKind = (typeof NEW_PAGE_KINDS)[number];
 /** A change the screen may need to react to. */
 export type CraftChange =
   | { type: 'craft' }
-  | { type: 'page'; id: EntityId }
+  | { type: 'page'; id: EntityId; /** The page's version by then. */ version: number }
   | { type: 'deleted'; id: EntityId };
 
 export interface CraftSource {
@@ -175,7 +181,7 @@ export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
         if (event.type !== 'entity.upsert' && event.type !== 'entity.deleted') return;
         const id = event.entity.id as EntityId;
         if (id === craftId) onChange(event.type === 'entity.deleted' ? { type: 'deleted', id } : { type: 'craft' });
-        else if (pageIds().has(id)) onChange(event.type === 'entity.deleted' ? { type: 'deleted', id } : { type: 'page', id });
+        else if (pageIds().has(id)) onChange(event.type === 'entity.deleted' ? { type: 'deleted', id } : { type: 'page', id, version: event.entity.version });
       });
     },
   };
@@ -286,13 +292,13 @@ export function fixtureCraftSource(
     subscribe(craftId, pageIds, onChange) {
       const onCraft = (id: EntityId) => {
         if (id === craftId) onChange({ type: 'craft' });
-        else if (pageIds().has(id)) onChange({ type: 'page', id });
+        else if (pageIds().has(id)) onChange({ type: 'page', id, version: Number.MAX_SAFE_INTEGER });
       };
       listeners.add(onCraft);
       const off = seam.onEvent((event) => {
         if (event.type !== 'entity.upsert') return;
         const id = event.entity.id as EntityId;
-        if (pageIds().has(id)) onChange({ type: 'page', id });
+        if (pageIds().has(id)) onChange({ type: 'page', id, version: event.entity.version });
       });
       return () => {
         listeners.delete(onCraft);

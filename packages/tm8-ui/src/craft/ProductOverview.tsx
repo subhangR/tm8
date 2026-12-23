@@ -23,7 +23,7 @@ import { CRAFT_PAGE_ROLES, type CraftPageRole, type CraftPageRoleInfo, type Craf
 import { KindIcon } from '../domain';
 import { MembershipPicker } from '../panels/bodies/MembershipBlock';
 import { CraftApprovalBox, StateWord } from './CraftApprovalBox';
-import type { CraftAnswer, CraftPageRow } from './craft-source';
+import type { CraftAnswer, CraftDrafts, CraftPageRow } from './craft-source';
 import { productPath, type PathPage } from './product-path';
 import './product-overview.css';
 
@@ -33,6 +33,8 @@ export interface ProductOverviewProps {
   /** The craft's pages, in page order. */
   pages: readonly CraftPageRow[];
   viewerId?: string | undefined;
+  /** What the person has under way on the approvals (`useCraft`). */
+  drafts?: CraftDrafts | undefined;
   /** Resolves why the answer was not recorded, or null when it was. */
   onAnswer(answer: CraftAnswer): Promise<string | null>;
   onGiveRole(id: EntityId, role: CraftPageRole): Promise<boolean>;
@@ -135,6 +137,7 @@ export function ProductOverview(props: ProductOverviewProps) {
                     page.approval ? (
                       <li key={`approval-${page.approval.n}`}>
                         <CraftApprovalBox
+                          drafts={props.drafts}
                           approval={page.approval}
                           pages={product.pages}
                           viewerId={props.viewerId}

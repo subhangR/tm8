@@ -136,11 +136,11 @@ describe('an approval, in place', () => {
   it('needs a note to ask for changes', async () => {
     const { view, props } = mount(ASKED);
     press(box(view, 1), 'Ask for changes');
-    press(box(view, 1), 'Send back with this note');
+    press(box(view, 1), 'Ask for changes');
     expect(within(box(view, 1)).getByRole('alert').textContent).toBe('Say what should change.');
     expect(props.onAnswer).not.toHaveBeenCalled();
     fireEvent.change(within(box(view, 1)).getByRole('textbox', { name: 'What should change?' }), { target: { value: 'Bigger numbers' } });
-    press(box(view, 1), 'Send back with this note');
+    press(box(view, 1), 'Ask for changes');
     expect(props.onAnswer).toHaveBeenCalledWith({ approval: 1, decision: 'changes_asked', pages: covered(1, ASKED), note: 'Bigger numbers' });
     await waitFor(() => expect(within(box(view, 1)).queryByRole('textbox')).toBeNull());
   });
@@ -157,7 +157,7 @@ describe('an approval, in place', () => {
     const { view } = mount(ASKED, [], { onAnswer: async () => 'A page changed while you were reading.' });
     press(box(view, 1), 'Ask for changes');
     fireEvent.change(within(box(view, 1)).getByRole('textbox'), { target: { value: 'Bigger numbers' } });
-    press(box(view, 1), 'Send back with this note');
+    press(box(view, 1), 'Ask for changes');
     await waitFor(() => expect(within(box(view, 1)).getByRole('alert').textContent).toBe('A page changed while you were reading.'));
     expect(within(box(view, 1)).getByRole('textbox')).toHaveProperty('value', 'Bigger numbers');
   });
@@ -184,7 +184,7 @@ describe('an approval, in place', () => {
     const { view, props } = mount(ASKED, [answer(1, ASKED)]);
     press(box(view, 1), 'Ask for changes');
     fireEvent.change(within(box(view, 1)).getByRole('textbox'), { target: { value: 'I missed the phone' } });
-    press(box(view, 1), 'Send back with this note');
+    press(box(view, 1), 'Ask for changes');
     expect(props.onAnswer).toHaveBeenCalledWith({ approval: 1, decision: 'changes_asked', pages: covered(1, ASKED), note: 'I missed the phone' });
   });
 

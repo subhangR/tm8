@@ -4,16 +4,20 @@
  * one quiet line while it cannot be answered yet.
  *
  * The answer is about the versions on this screen: they go with it, and the
- * node refuses it if a page moved in between. Asking for changes needs a note,
- * written here and not in a dialog.
+ * node refuses it if a page moved in between. The box keeps the versions it
+ * first showed. When a page moves on from them it names the page, and Approve
+ * is back once the person says that they looked at it. Asking for changes needs
+ * a note, written here and not in a dialog.
  */
-import { useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type Ref } from 'react';
 import { craftPageRoleName, type CraftApproval, type CraftApprovalNumber, type CraftPageVersion, type CraftRolePage, type EntityId } from '@tm8/contract';
 import { Timestamp } from '../kit';
-import type { CraftAnswer } from './craft-source';
+import type { CraftAnswer, CraftDrafts } from './craft-source';
 import type { PathTone } from './product-path';
 
 export interface CraftApprovalBoxProps {
+  /** What this box showed and what is being written in it, kept while the person looks at a page elsewhere. */
+  drafts?: CraftDrafts | undefined;
   approval: CraftApproval;
   /** The craft's pages with a role, as they are now. */
   pages: readonly CraftRolePage[];
@@ -55,15 +59,24 @@ export function StateWord({ tone, word }: { tone: PathTone; word: string }) {
   );
 }
 
-export function CraftApprovalBox({ approval, pages, viewerId, onAnswer, onOpenPage, onAsk, ref }: CraftApprovalBoxProps) {
+export function CraftApprovalBox({ drafts, approval, pages, viewerId, onAnswer, onOpenPage, onAsk, ref }: CraftApprovalBoxProps) {
   const { n, title, state, last } = approval;
   const says = SAYS[n];
   const canAnswer = approval.waitsFor === null;
   const covered = pages.filter((page): page is CraftPageVersion => approval.covers.includes(page.role) && page.version !== null);
   const who = last?.by.id === viewerId ? 'You' : last?.by.displayName || 'Someone';
 
-  const [writing, setWriting] = useState<'note' | 'changes' | null>(null);
-  const [note, setNote] = useState('');
+  const draft = drafts?.get(n);
+  /* The versions this box showed when it began to wait, or null while it does not. */
+  const [shown, setShown] = useState<readonly CraftPageVersion[] | null>(state.needsYou ? draft?.shown ?? covered : null);
+  if (state.needsYou !== (shown !== null)) setShown(state.needsYou ? covered : null);
+  const moved = shown ? covered.filter((page) => !shown.some((was) => was.entityId === page.entityId && was.version === page.version)) : [];
+
+  const [writing, setWriting] = useState<'note' | 'changes' | null>(draft?.writing ?? null);
+  const [note, setNote] = useState(draft?.note ?? '');
+  useEffect(() => {
+    drafts?.set(n, { shown, writing, note });
+  }, [drafts, n, shown, writing, note]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const boxRef = useRef<HTMLElement | null>(null);
@@ -83,8 +96,11 @@ export function CraftApprovalBox({ approval, pages, viewerId, onAnswer, onOpenPa
     setProblem(null);
     const refused = await onAnswer({ approval: n, decision, pages: covered, ...(said ? { note: said } : {}) });
     setBusy(false);
-    if (refused) setProblem(refused);
-    else {
+    if (refused) {
+      setProblem(refused);
+      /* A button that was off has lost the keyboard. */
+      boxRef.current?.focus();
+    } else {
       put(null);
       /* The button pressed is gone: whoever used the keyboard lands on the result. */
       boxRef.current?.focus();
@@ -127,7 +143,9 @@ export function CraftApprovalBox({ approval, pages, viewerId, onAnswer, onOpenPa
     );
     actions = (
       <>
-        {button('Approve', () => void answer('approved'), 'primary')}
+        {moved.length > 0
+          ? button(moved.length === 1 ? 'I looked at it' : 'I looked at them', () => setShown(covered), 'primary')
+          : button('Approve', () => void answer('approved'), 'primary')}
         {button('Ask for changes', () => put('changes'))}
         {writing === 'note' ? button('Remove the note', () => put(null), 'quiet') : button('Add a note', () => put('note'), 'quiet')}
       </>
@@ -198,10 +216,16 @@ export function CraftApprovalBox({ approval, pages, viewerId, onAnswer, onOpenPa
           />
         </label>
       ) : null}
-      {problem ? <p className="cpo-ask__problem" role="alert">{problem}</p> : null}
+      {moved.length > 0 ? (
+        <p className="cpo-ask__problem" role="alert">
+          {moved.length === 1 ? 'A page changed while you were reading.' : 'Pages changed while you were reading.'}{' '}
+          {moved.map((page) => `${craftPageRoleName(page.role)} is now version ${page.version}`).join(', ')}. Look at {moved.length === 1 ? 'it' : 'them'} again, then answer.
+        </p>
+      ) : null}
+      {problem && moved.length === 0 ? <p className="cpo-ask__problem" role="alert">{problem}</p> : null}
       {writing === 'changes' ? (
         <div className="cpo-ask__actions">
-          {button('Send back with this note', () => void answer('changes_asked'), 'primary')}
+          {button('Ask for changes', () => void answer('changes_asked'), 'primary')}
           {button('Cancel', () => put(null), 'quiet')}
         </div>
       ) : actions ? <div className="cpo-ask__actions">{actions}</div> : null}
