@@ -484,6 +484,12 @@ if selected "test:packages/integrations"; then
   run_stage "test WhatsApp bridge" npm --prefix integrations/whatsapp-bridge test
   # The Electron shell is outside the workspace too; its suite needs nothing but Node.
   run_stage "test desktop shell env" node --test apps/desktop/test/server-env.test.cjs
+  # So is the deploy script: it runs in a sandbox, with the GNU tools of the box it is for.
+  if [ "$(uname -s)" = Linux ]; then
+    run_stage "test deploy/utho/deploy.sh" bash deploy/utho/deploy.test.sh
+  else
+    skip "test deploy/utho/deploy.sh" "needs GNU tools, so Linux only"
+  fi
 fi
 
 # --- 4. migrations ----------------------------------------------------------
