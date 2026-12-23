@@ -19,4 +19,6 @@
 .ob-nav[data-folded] > .ob-nav__list {
   position: absolute; z-index: 31; top: 100%; left: var(--pn-space-2); right: var(--pn-space-2); max-height: min(70vh, 460px); overflow-y: auto;
   border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); box-shadow: var(--pn-sh-md);
+  /* The list has this background itself. The line that says it could not be loaded has none, over the graph's controls. */
+  background: var(--pn-surface);
 }
