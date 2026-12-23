@@ -46,7 +46,7 @@ import {
 // line and this is that string, copied.
 // Re-measured 2026-09-23: the catalog with the nine skills.* rows (#647 + #649).
 // Re-measured 2026-09-23 (Jev lane F): + launch.suggest; the live Received value, copied.
-/* TM8 Mobile server batch 1, fourth build: S2 meta.get on main a991cf6ca (+12 bridges.*, B0a): the regenerated manifest digest. MEASURED on the batch head (merge of S2 47d56d78c into 9e6352403, server batch 1 fourth build). */ /* +12 bridges.* (Bridges B0a, 395): the regenerated manifest digest. MEASURED. */ /* +1 mcp.audit.list (§5.6, 346): the regenerated manifest digest. MEASURED. */ /* +1 chat.interrupt (#1289): the live Received digest, copied. MEASURED. */ /* Craft L3 (+3 workspace.crafts.list|get|command): the regenerated manifest digest. MEASURED. */ /* +2 execution.gitCheckouts|gitCheckoutDiff (Changes for every session): the regenerated manifest digest. MEASURED. */ /* Credentials r1 S7 (+1 credentials.space.readiness, humanOnly; base-relative on tm8/credentials-r1 fac714db8), the regenerated manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* Task 01a0e24d (+humanOnly flag on 33 rows; no row added), the regenerated manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* W5 #917 (268, merges of main dd1c8215 and 2fa4999f): +3 spaces.spacePassword.*, the regenerated manifest digest. MEASURED. */ /* Attention v2 S4 (+3 attentionRequests.markSeen|unresolve|withdraw, stacked on tm8/attention-v2-integration): digest re-read from the regenerated manifest. MEASURED. */ /* Attention v2 S6 (+2 attentionSignals.raise|clear, stacked on tm8/attention-v2-integration): digest re-read from the regenerated manifest. MEASURED. */ /* W8 (261, rebuilt on main f01b1566): +6 servers.*, the regenerated manifest digest. MEASURED. */ /* W10d: digest re-measured with credentials.space.addMine (composed onto 257 after #869/#898/#904); matches the CLI digest test. MEASURED. */ /* W10b: +6 credentials.space.* on main d8343503 (after #864), the regenerated manifest digest. MEASURED. */ /* -1 containers.attention (Attention v2 S7a): the regenerated manifest digest. MEASURED. */ /* +7 spaceLinks.* (W6, 250/251, re-stacked on f54f9ffd): the regenerated manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* +2 auth.sessions.list/revoke (W4, on main 96f6b61e): the regenerated manifest digest. MEASURED. */ /* W11: +4 ops (projects.link stays, decision 29), rebased onto main d11e0be5 (#848); same digest as packages/cli CATALOG_DIGEST, re-measured on the rebased tree. */ /* +1 auth.space.enter (W3-server, on main bd1841bf): the conformance generator's digest, copied. MEASURED. */ /* +2 forms.responses.redeliver, forms.pendingForSessions (Forms W3), merged with headers I4. MEASURED. */ /* +13 forms.* (Forms W1). MEASURED. */ /* Re-measured (G6, 232): +3 spaces.leave, spaces.members.remove, accounts.disable. MEASURED. */ /* MW W2.1: +5 workspace.create|update|reorder|delete|switch, RECOMPUTED from JSON.stringify(OPERATIONS), equal to the CLI CATALOG_DIGEST. */ /* MW W3.1: +1 workspace.prompts.resolve, RECOMPUTED, equal to the CLI CATALOG_DIGEST. */ const CATALOG_DIGEST = /* +2 chat.getMcpSelections, mcp.sessions.provenance (§10.4/§10.6, S6): the REGENERATED manifest digest on this rebased head, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* +3 mcp.tokens.create|list|revoke (external MCP tokens, §5.5/D9, 357): the regenerated manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* +3 mcp.catalog.list, mcp.servers.request, chat.setMcpSelections (MCP connectors P0, 345): the REGENERATED manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* +2 spaces.projects.clone|cloneJobs.get (Projects add, 01a13574): the regenerated manifest digest. MEASURED. */ /* +4 bridges.handover.* (Q7/Q8, 424): the regenerated manifest digest. MEASURED. */ /* +1 bridges.conversations.create (new WhatsApp group). MEASURED. */ /* +1 bridges.groups.fork (D83, 432). MEASURED. */ 'sha256:47b40a50ed971fc2b3a43c766fe37c08adb3f1be0c3634e4832164ba85a6a0b3' /* +2 mcp.registry.search|resolve: the regenerated manifest digest. MEASURED. */ /* +1 execution.bootState (404): the regenerated manifest digest. MEASURED. */ /* +13 loops.* (loops PR1, 01a182d5): the regenerated manifest digest. MEASURED. */ /* +3 credentials.space.share|unshare|shares (992, task 01a10201): the regenerated manifest digest; matches the Received value in CI 37130964284. MEASURED. */ /* +15 styles (284): equal to packages/cli CATALOG_DIGEST and the regenerated manifest. */ /* 276 chat.setModel: adding ONE operation re-digests the whole generated catalog, so this is not a count but a hash — taken verbatim from the Received value in CI 36765138271 test-server (g15-agentic digestChecked), never recomputed by hand. */ /* I9b: + launch.defaults */ /* headers I4: + entities.header.set/clear; matched to the regenerated manifest. */; /* +1 entities.commands.tick (bug 01a0d2f1). MEASURED. */ // SC-3: +10 space/node credential rows; /* +1 events.changes (change feed step 3). MEASURED. */ Jev lane K: +3 service-key rows
+/* TM8 Mobile server batch 1, fourth build: S2 meta.get on main a991cf6ca (+12 bridges.*, B0a): the regenerated manifest digest. MEASURED on the batch head (merge of S2 47d56d78c into 9e6352403, server batch 1 fourth build). */ /* +12 bridges.* (Bridges B0a, 395): the regenerated manifest digest. MEASURED. */ /* +1 mcp.audit.list (§5.6, 346): the regenerated manifest digest. MEASURED. */ /* +1 chat.interrupt (#1289): the live Received digest, copied. MEASURED. */ /* Craft L3 (+3 workspace.crafts.list|get|command): the regenerated manifest digest. MEASURED. */ /* +2 execution.gitCheckouts|gitCheckoutDiff (Changes for every session): the regenerated manifest digest. MEASURED. */ /* Credentials r1 S7 (+1 credentials.space.readiness, humanOnly; base-relative on tm8/credentials-r1 fac714db8), the regenerated manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* Task 01a0e24d (+humanOnly flag on 33 rows; no row added), the regenerated manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* W5 #917 (268, merges of main dd1c8215 and 2fa4999f): +3 spaces.spacePassword.*, the regenerated manifest digest. MEASURED. */ /* Attention v2 S4 (+3 attentionRequests.markSeen|unresolve|withdraw, stacked on tm8/attention-v2-integration): digest re-read from the regenerated manifest. MEASURED. */ /* Attention v2 S6 (+2 attentionSignals.raise|clear, stacked on tm8/attention-v2-integration): digest re-read from the regenerated manifest. MEASURED. */ /* W8 (261, rebuilt on main f01b1566): +6 servers.*, the regenerated manifest digest. MEASURED. */ /* W10d: digest re-measured with credentials.space.addMine (composed onto 257 after #869/#898/#904); matches the CLI digest test. MEASURED. */ /* W10b: +6 credentials.space.* on main d8343503 (after #864), the regenerated manifest digest. MEASURED. */ /* -1 containers.attention (Attention v2 S7a): the regenerated manifest digest. MEASURED. */ /* +7 spaceLinks.* (W6, 250/251, re-stacked on f54f9ffd): the regenerated manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* +2 auth.sessions.list/revoke (W4, on main 96f6b61e): the regenerated manifest digest. MEASURED. */ /* W11: +4 ops (projects.link stays, decision 29), rebased onto main d11e0be5 (#848); same digest as packages/cli CATALOG_DIGEST, re-measured on the rebased tree. */ /* +1 auth.space.enter (W3-server, on main bd1841bf): the conformance generator's digest, copied. MEASURED. */ /* +2 forms.responses.redeliver, forms.pendingForSessions (Forms W3), merged with headers I4. MEASURED. */ /* +13 forms.* (Forms W1). MEASURED. */ /* Re-measured (G6, 232): +3 spaces.leave, spaces.members.remove, accounts.disable. MEASURED. */ /* MW W2.1: +5 workspace.create|update|reorder|delete|switch, RECOMPUTED from JSON.stringify(OPERATIONS), equal to the CLI CATALOG_DIGEST. */ /* MW W3.1: +1 workspace.prompts.resolve, RECOMPUTED, equal to the CLI CATALOG_DIGEST. */ const CATALOG_DIGEST = /* +2 chat.getMcpSelections, mcp.sessions.provenance (§10.4/§10.6, S6): the REGENERATED manifest digest on this rebased head, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* +3 mcp.tokens.create|list|revoke (external MCP tokens, §5.5/D9, 357): the regenerated manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* +3 mcp.catalog.list, mcp.servers.request, chat.setMcpSelections (MCP connectors P0, 345): the REGENERATED manifest digest, equal to the CLI CATALOG_DIGEST. MEASURED. */ /* +2 spaces.projects.clone|cloneJobs.get (Projects add, 01a13574): the regenerated manifest digest. MEASURED. */ /* +4 bridges.handover.* (Q7/Q8, 424): the regenerated manifest digest. MEASURED. */ /* +1 bridges.conversations.create (new WhatsApp group). MEASURED. */ /* +1 bridges.groups.fork (D83, 432). MEASURED. */ 'sha256:22489a085cd73c80b23362fe7c2fcf7513fc3e1c7cb723aa040076b0969e8959' /* search.query reserved -> v1: one status changed, no row added; the regenerated manifest digest. MEASURED. */ /* +2 mcp.registry.search|resolve: the regenerated manifest digest. MEASURED. */ /* +1 execution.bootState (404): the regenerated manifest digest. MEASURED. */ /* +13 loops.* (loops PR1, 01a182d5): the regenerated manifest digest. MEASURED. */ /* +3 credentials.space.share|unshare|shares (992, task 01a10201): the regenerated manifest digest; matches the Received value in CI 37130964284. MEASURED. */ /* +15 styles (284): equal to packages/cli CATALOG_DIGEST and the regenerated manifest. */ /* 276 chat.setModel: adding ONE operation re-digests the whole generated catalog, so this is not a count but a hash — taken verbatim from the Received value in CI 36765138271 test-server (g15-agentic digestChecked), never recomputed by hand. */ /* I9b: + launch.defaults */ /* headers I4: + entities.header.set/clear; matched to the regenerated manifest. */; /* +1 entities.commands.tick (bug 01a0d2f1). MEASURED. */ // SC-3: +10 space/node credential rows; /* +1 events.changes (change feed step 3). MEASURED. */ Jev lane K: +3 service-key rows
 const FILLER_ID = '00000000-0000-4000-8000-000000000001';
 
 interface DiscoveredOperation {
@@ -107,7 +107,7 @@ afterAll(async () => {
 });
 
 describe('G15 reserved and residual honesty, via generated discovery only', () => {
-  it('navigates root -> noun -> operation and finds exactly two reserved operations', async () => {
+  it('navigates root -> noun -> operation and finds exactly one reserved operation', async () => {
     const root = digestChecked(await queryW3Discovery({ kind: 'root' }));
     // 101 -> 117 on 2026-07-31: the consolidation wave (voice, artifacts,
     // attention, memories, worktrees) grew the catalog.
@@ -123,7 +123,8 @@ describe('G15 reserved and residual honesty, via generated discovery only', () =
     // 198 -> 199 (2026-09-19, Changes screen Phase 1): execution.gitStage.
     // MEASURED on the merged tree.
     expect(root.catalog.total).toBe(440 /* +2 mcp.registry.search|resolve (MCP Registry import). MEASURED. */ /* +1 github.repos.list. MEASURED. */  /* +3 bridges.asks.open|get|consume (L4, 448). MEASURED. */ /* +1 bridges.groups.fork (D83, 432). MEASURED. */ /* +1 bridges.conversations.create (new WhatsApp group). MEASURED. */ /* +4 bridges.handover.offer|accept|decline|withdraw (Q7/Q8, 424). MEASURED. */  /* +2 bridges.connections.remove, bridges.conversations.list (B1b-7, 423). MEASURED. */ /* +4 bridges.connections.* (B1b-5, 421). MEASURED. */ /* +2 bridges.participants.list|update (Bridges P, 420). MEASURED. */ /* +3 bridges.links.* (B3, 417). MEASURED. */ /* +2 bridges.memories.proposals.* (Bridges R, 416). MEASURED. */ /* +1 bridges.work.start (B1b-6). MEASURED. */ /* +4 labels.* (417, Bridges B0b). MEASURED. */ /* +1 execution.bootState (420). MEASURED. */  /* +12 bridges.* (Bridges B0a, 395). MEASURED. */ /* +13 loops.* (loops PR1, 01a182d5). MEASURED. */ /* +1 mcp.credentials.revokeAll (377). MEASURED on the merge with main e2b3af249. */ /* +2 chat.getMcpSelections, mcp.sessions.provenance (§10.4/§10.6, S6). MEASURED on this rebased head. */ /* +3 mcp.tokens.create|list|revoke (external MCP tokens, §5.5/D9, 357). MEASURED from this assertion's own failing run. */ /* +3 mcp.catalog.list, mcp.servers.request, chat.setMcpSelections (MCP connectors P0, 345). MEASURED from this assertion's own failing run. */ /* +1 mcp.audit.list (§5.6, 346). MEASURED. */ /* +1 chat.interrupt (#1289). MEASURED. */ /* +2 spaces.projects.clone|cloneJobs.get (Projects add, 01a13574). MEASURED. */ /* request noun removed (325). MEASURED. */ /* +3 workspace.crafts (Craft L3). MEASURED. */  /* +1 entities.markSeen. */ /* +2 execution.gitCheckouts|gitCheckoutDiff (Changes for every session). MEASURED. */ /* +1 workspace.prompts.resolve (MW W3.1). MEASURED. */ /* +5 workspace.create|update|reorder|delete|switch (MW W2.1). MEASURED. */ /* +1 workspace.list (MW W1.2). MEASURED. */ /* +2 execution.complete, entities.commands.release (Spec D1, 302). MEASURED. */ /* +2 workspace.get|drafts.patch (Spec D). MEASURED. */ /* +3 workspace.instances.list|inspect|command (Spec C bridge). MEASURED. */ /* +1 spaceLinks.inbound.grant (W9c, 301). MEASURED. */ /* +3 credentials.space.share|unshare|shares (992). MEASURED. */ /* +15 styles (284). MEASURED. */ /* +3 entities.refs.list|add|remove (L3 cross-space refs, 279). MEASURED. */ /* +5 path grants (282). MEASURED. */ /* +4 spaceLinks.inbound.* (278, D2). MEASURED. */ /* +1 chat.setModel (276). MEASURED: CI 36765138271 test-server. */ /* +1 credentials.space.readiness (credentials r1 S7; base-relative). MEASURED. */ /* +1 execution.dispatchers (launch v3 C). MEASURED. */); /* +3 spaces.spacePassword.setRequired, spaces.members.spacePassword.reset|lock (W5). MEASURED. */ /* +2 attentionSignals.raise|clear (Attention v2 S6; stacked on tm8/attention-v2-integration). MEASURED. */ /* +6 servers.* (W8, 261). MEASURED. */ /* +2 spaceLinks.invoke/audit (W7, 260). MEASURED. */ /* +1 credentials.space.addMine (W10d). MEASURED. */ /* +7 spaceLinks.* (W6, 250/251). MEASURED. */ /* +1 node.metrics.get (status strip). MEASURED. */ /* W11: +4 (projects.link stays, decision 29) spaces.projects.list|create and gate.folders.list|create. MEASURED. */ /* +1 auth.space.enter (W3-server). MEASURED. */ /* +6 credentials.space.* (W10b). MEASURED. */ /* +3 spaces.leave, spaces.members.remove, accounts.disable (G6, 232). MEASURED. */ /* +2 spaces.chatDefaults.get/set (entity chat G). MEASURED. */ /* +1 launch.defaults (I9b). MEASURED. */ /* Forms W3 + headers I4, on the merged tree. MEASURED. */ /* +2 entities.header.set/clear (headers I4). MEASURED. */ /* +13 forms.* (Forms W1). MEASURED. */ /* +1 spaces.configs (task 01a0d350). MEASURED. */ /* +1 events.changes (change feed step 3). MEASURED. */ // SC-3: +10 credentials.space.* / node.credentials.* rows. MEASURED.  +3 credentials.serviceKeys.* (Jev lane K). MEASURED. // +1 launch.suggest (Jev lane F) // +3 141, +3 148, +25 177 containers, +1 187, +1 gitStage, +9 skills (2026-9-23) /* +1 entities.commands.tick (bug 01a0d2f1). MEASURED. */ /* +2 auth.sessions.list/revoke (W4). MEASURED. */ /* -1 containers.attention (Attention v2 S7a). MEASURED. */ /* +3 attentionRequests.markSeen|unresolve|withdraw (Attention v2 S4; stacked on tm8/attention-v2-integration). MEASURED. */ /* TM8 Mobile server batch 1, fourth build: S2 meta.get (GET /v2/meta) on main a991cf6ca, whose catalog already carries Bridges B0a and the #1404/#1389 execution rows: S2 delta +1 applied to main's value. MEASURED on the batch head (merge of S2 47d56d78c into 9e6352403, server batch 1 fourth build). */
-    expect(root.catalog.reserved).toBe(2);
+    // 2 -> 1: `search.query` was built; `bridge.fetchBlob` is the one left.
+    expect(root.catalog.reserved).toBe(1);
     expect(root.nouns.length).toBeGreaterThan(0);
 
     const summaries: Array<{ noun: string; operation: string; exposure: string }> = [];
@@ -165,7 +166,15 @@ describe('G15 reserved and residual honesty, via generated discovery only', () =
     }
 
     reserved = catalog.filter((entry) => entry.exposure === 'reserved');
-    expect(reserved.map((entry) => entry.operation).sort()).toEqual(['bridge.fetchBlob', 'search.query']);
+    expect(reserved.map((entry) => entry.operation).sort()).toEqual(['bridge.fetchBlob']);
+    // `search.query` left that list: discovery now offers it as a built operation.
+    expect(catalog.find((entry) => entry.operation === 'search.query')).toMatchObject({
+      exposure: 'public',
+      reason: null,
+      method: 'GET',
+      path: '/v2/search',
+      catalogStatus: 'registered',
+    });
     for (const entry of reserved) {
       // Discovery is itself honest: it advertises the reason rather than hiding it.
       expect(entry.reason, `${entry.operation} reason`).toBe('not_implemented');
@@ -173,8 +182,8 @@ describe('G15 reserved and residual honesty, via generated discovery only', () =
     }
   }, 120_000);
 
-  it('A: both reserved operations answer with a standard closed 501 not_implemented envelope', async () => {
-    expect(reserved.length).toBe(2);
+  it('A: the reserved operation answers with a standard closed 501 not_implemented envelope', async () => {
+    expect(reserved.length).toBe(1);
     for (const entry of reserved) {
       const response = await harness.request(entry.method, concretePath(entry.path));
       expectHonest501(response, entry.operation);
@@ -224,7 +233,8 @@ describe('G15 reserved and residual honesty, via generated discovery only', () =
     ).toEqual([]);
     expect(residualNames.length, residualNames.join(', ')).toBeGreaterThan(0);
 
-    // Pre-validation honesty now has only the reserved pair as subjects; the
+    // Pre-validation honesty now has the reserved row and the unbuilt container
+    // commands as subjects; the
     // loop above already asserted every refused response is an honest 501, so
     // no operation that received the invalid body leaked a validation error.
     for (const { response, entry } of refused.filter(
@@ -250,9 +260,9 @@ describe('G15 reserved and residual honesty, via generated discovery only', () =
     // The container family registers all 25 rows and implements ten; the other
     // fifteen are registered and refuse by name, because unregistered means
     // 404 and 404 says the operation does not exist when it is in the contract
-    // (DEV-13). So the health gap is now the UNREGISTERED rows only — the two
-    // permanently reserved — and the registered-but-unbuilt rows are the
-    // difference between the two counts.
+    // (DEV-13). So the health gap is now the UNREGISTERED rows only — the one
+    // reserved row, `bridge.fetchBlob` — and the registered-but-unbuilt rows are
+    // the difference between the two counts.
     const unregistered = refused.filter((entry) => entry.entry.exposure === 'reserved');
     expect(liveness.operations - liveness.implemented).toBe(unregistered.length);
     const registeredButUnbuilt = refused.length - unregistered.length;
@@ -296,7 +306,7 @@ describe('G15 reserved and residual honesty, via generated discovery only', () =
 
   it('C: a 501 produces zero database effect - no ledger reservation, no rows', async () => {
     // The residual set is the container family again (see B). The zero-effect
-    // claim now covers BOTH the reserved pair and every registered-but-unbuilt
+    // claim now covers BOTH the reserved row and every registered-but-unbuilt
     // container row — which is the stronger version of the same claim: a 501
     // must touch no database, whatever the reason it refuses.
     expect(residual501.every((entry) => entry.operation.startsWith('containers.'))).toBe(true);
@@ -320,7 +330,7 @@ describe('G15 reserved and residual honesty, via generated discovery only', () =
       const clientMutationId = attempts[index]!.clientMutationId;
       const path = concretePath(entry.path);
       const response = viaQuery
-        // The reserved operations are GET-bound, so the mutation ID rides the query string.
+        // The reserved operation is GET-bound, so the mutation ID rides the query string.
         ? await harness.request(entry.method, `${path}?clientMutationId=${clientMutationId}`)
         : await harness.request(entry.method, path, {
           clientMutationId,
@@ -366,9 +376,14 @@ describe('G15 reserved and residual honesty, via generated discovery only', () =
       expect(errorCode(response)).toBe('not_found');
     }
     // Honest unavailability and honest nonexistence must not be conflated.
-    const reservedResponse = await harness.request('GET', '/v2/search');
+    const reservedResponse = await harness.request('GET', `/v2/bridge/blobs/${FILLER_ID}`);
     expect(reservedResponse.status).toBe(501);
     expect(errorCode(reservedResponse)).toBe('not_implemented');
+    // Nor either of them with a built operation refusing its input: the
+    // search route answered 501 here while it was reserved.
+    const builtResponse = await harness.request('GET', '/v2/search');
+    expect(builtResponse.status).toBe(400);
+    expect(errorCode(builtResponse)).toBe('invalid_input');
   }, 120_000);
 
   it('F: no workaround makes a reserved operation actually work', async () => {
@@ -376,13 +391,13 @@ describe('G15 reserved and residual honesty, via generated discovery only', () =
     const before = await observeG15DatabaseOutcome(harness, clientMutationIds);
 
     const workarounds: Array<{ label: string; method: string; path: string; body?: unknown }> = [
-      { label: 'alternate method on the reserved search path', method: 'POST', path: '/v2/search', body: { q: 'task', clientMutationId: clientMutationIds[0] } },
-      { label: 'another alternate method', method: 'PUT', path: '/v2/search', body: { q: 'task', clientMutationId: clientMutationIds[1] } },
-      { label: 'trailing-slash near miss', method: 'GET', path: '/v2/search/' },
-      { label: 'alternate casing', method: 'GET', path: '/v2/Search' },
-      { label: 'query parameters on the reserved route', method: 'GET', path: '/v2/search?q=task&limit=5' },
-      { label: 'alternate method on the reserved bridge path', method: 'POST', path: `/v2/bridge/blobs/${FILLER_ID}`, body: { clientMutationId: clientMutationIds[2] } },
-      { label: 'bridge trailing-slash near miss', method: 'GET', path: `/v2/bridge/blobs/${FILLER_ID}/` },
+      { label: 'alternate method on the reserved bridge path', method: 'POST', path: `/v2/bridge/blobs/${FILLER_ID}`, body: { clientMutationId: clientMutationIds[0] } },
+      { label: 'another alternate method', method: 'PUT', path: `/v2/bridge/blobs/${FILLER_ID}`, body: { clientMutationId: clientMutationIds[1] } },
+      { label: 'a third alternate method', method: 'PATCH', path: `/v2/bridge/blobs/${FILLER_ID}`, body: { clientMutationId: clientMutationIds[2] } },
+      { label: 'trailing-slash near miss', method: 'GET', path: `/v2/bridge/blobs/${FILLER_ID}/` },
+      { label: 'alternate casing', method: 'GET', path: `/v2/Bridge/blobs/${FILLER_ID}` },
+      { label: 'query parameters on the reserved route', method: 'GET', path: `/v2/bridge/blobs/${FILLER_ID}?download=true&limit=5` },
+      { label: 'a second id segment', method: 'GET', path: `/v2/bridge/blobs/${FILLER_ID}/${FILLER_ID}` },
       { label: 'bridge without the id segment', method: 'GET', path: '/v2/bridge/blobs' },
     ];
 

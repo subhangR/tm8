@@ -30,8 +30,10 @@ import { browseRoute, isBrowsePath } from '../browse/routes.js';
  *   comparable.
  * - **501 before validate** (7 before 8). An operation nobody implemented
  *   must say *that*, not complain about its input. Validating first would
- *   make `GET /v2/search` (reserved, DEV-13) answer 400 for a missing `q`
- *   instead of the 501 the contract demands.
+ *   make an unbuilt operation answer 400 for a missing field instead of the
+ *   501 the contract demands (DEV-13). `GET /v2/search` was the case in point
+ *   while it was reserved; it is built now, so a missing `q` there is an
+ *   honest 400 from its own handler.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
