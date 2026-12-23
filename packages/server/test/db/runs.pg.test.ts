@@ -217,6 +217,9 @@ describe('482: the tasks', () => {
     // What a story sums up of its tasks is told at the end of any command (307), with nobody's id.
     expect([...new Set(events.filter((e) => e.derived !== 'progress').map((e) => e.id))]).toEqual([id]);
     expect(events.filter((e) => e.derived === 'run').map((e) => e.about)).toEqual([run.id]);
+    // Once in each transaction, however many doors change it there.
+    await query('select internal.run_changed($1), internal.run_changed($1)', [run.id]);
+    expect(await query(`select 1 from public.workspace_events where payload ->> 'id' = $1 and payload ->> 'derived' = 'run'`, [run.id])).toHaveLength(2);
   });
 });
 
@@ -414,7 +417,7 @@ describe('482: reading', () => {
     expect([last, first, more]).toEqual([
       { id: expect.any(Number), at: ISO, what: 'start', runTaskId: tasks[0]!.id, task: 'api', title: 'Task api', n: 1, sessionId: null, by: null, acted: true, why: 'Its reason' },
       { id: expect.any(Number), at: ISO, what: 'started', runTaskId: null, task: null, title: null, n: null, sessionId: null, by: { id: world.space.ownerId, name: 'Olive' }, acted: true,
-        why: 'Started with 2 tasks: up to 4 agents at once, 3 tries and 3 hours for each.' }, []]);
+        why: 'Tasks: 2. Agents at once: 4. Tries for each task: 3. Hours for each try: 3.' }, []]);
     expect(await asked('public.read_run_log($1,null,1)', run.id)).toEqual([last]);
     expect(await asked('public.read_run_log($1,$2,10)', run.id, last!.id)).toEqual([first]);
   });
@@ -423,18 +426,26 @@ describe('482: reading', () => {
 describe('482: who reads and writes the record', () => {
   it('nobody from another space reads anything, and is told the same as when there is none', async () => {
     const product = await world.product('Ours', [world.task('api')]);
-    const { run } = await world.start(product);
-    const stranger: Caller = { identityId: 'nobody', authKind: 'browser' };
+    const { run, tasks } = await world.start(product);
+    await world.tried(run.id, tasks[0]!.id);
+    await query(`insert into public.user_profiles(identity_id,display_name) values('craft-far','Fay')`);
+    const [{ id: elsewhere }] = (await query(`insert into public.spaces(name,created_by_identity) values('Elsewhere','craft-far') returning id`)) as [{ id: string }];
+    await query(
+      `with e as (insert into public.entities(id,space_id,kind,position,created_by) select id,$1::uuid,'member',0,id from (select internal.new_id() id) made returning id)
+       insert into public.members(entity_id,space_id,identity_id,role,display_name) select id,$1::uuid,'craft-far','owner','Fay' from e`, [elsewhere]);
+    // Somebody at home in another space, somebody in none, and nobody.
+    const strangers: Caller[] = ['craft-far', 'craft-none', ''].map((identityId) => ({ identityId, authKind: 'browser' }));
     for (const [read, id] of [['read_run', run.id], ['read_run_log', run.id], ['list_runs', product.craft], ['read_run_start', product.craft]]) {
       const of = (by: Caller, target: string) => world.space.as(by, (q) => q(`select public.${read}($1)`, [target]));
-      const said = await refusal(of(stranger, id!));
-      expect(said).toMatchObject({ code: 'P0002' });
-      for (const other of [randomUUID(), world.space.agentId]) expect(await refusal(of(world.space.owner, other)), read).toEqual(said);
+      const none = await refusal(of(world.space.owner, randomUUID()));
+      expect(none).toMatchObject({ code: 'P0002' });
+      expect(await refusal(of(world.space.owner, world.space.agentId)), read).toEqual(none);
+      for (const by of strangers) expect(await refusal(of(by, id!)), `${read}, ${by.identityId}`).toEqual(none);
     }
     for (const table of ['runs', 'run_tasks', 'run_tries', 'run_log']) {
       const rows = (by: Caller) => world.space.as(by, (q) => q(`select 1 from public.${table}`));
-      if (table !== 'run_tries') expect((await rows(world.space.other)).length, table).toBeGreaterThan(0);
-      expect(await rows(stranger), table).toEqual([]);
+      expect((await rows(world.space.other)).length, table).toBeGreaterThan(0);
+      for (const by of strangers) expect(await rows(by), `${table}, ${by.identityId}`).toEqual([]);
     }
   });
 
@@ -502,10 +513,14 @@ describe('482: a start, and everybody else who writes in the space at that momen
     }
   });
 
-  it('two sessions that start in one project at once both start', async () => {
-    const [a, b] = (await world.start(await world.product('Two sessions', [world.task('a'), world.task('b')]))).tasks;
-    const spawn = (task: string) => () => world.spawn(task, undefined, { project: world.project.id });
-    expect(await world.space.together(spawn(a!.taskId), spawn(b!.taskId))).toEqual(['done', 'done']);
+  it('sessions that start in one project at once all start, also while another one makes its checkout', async () => {
+    const { space, project } = world;
+    const [a, b, c, d] = (await world.start(await world.product('Several sessions', ['a', 'b', 'c', 'd'].map((key) => world.task(key))))).tasks;
+    const spawn = (on: { taskId: string }) => () => world.spawn(on.taskId, undefined, { project: project.id });
+    const checkout = (name: string) => () => space.as(space.owner, (q) => q('select public.create_worktree($1,$2,$3,$4,$5,$6)', [space.spaceId, project.id, `/srv/lanes/${name}`, `tm8/${name}`, 'main', 'a1'.repeat(20)]));
+    expect(await space.together(spawn(a!), spawn(b!))).toEqual(['done', 'done']);
+    expect(await space.together(spawn(c!), checkout('one'))).toEqual(['done', 'done']);
+    expect(await space.together(checkout('two'), spawn(d!))).toEqual(['done', 'done']);
   });
 
   it('a project that is linked or unlinked, and the space itself when it is deleted, still wait for such an edge', async () => {
@@ -532,6 +547,7 @@ describe('the last of it', () => {
     const purge = spawnSync(psqlPath(), ['--no-psqlrc', '-q', '-v', `space_a=${world.space.spaceId}`, '-v', `space_b=${world.space.spaceId}`, '-v', 'identity=craft-owner',
       world.db.url, '-f', join(REPO_ROOT, 'scripts/purge-spaces.sql'), '-c', 'commit'], { encoding: 'utf8' });
     expect([purge.status, purge.stderr.split('\n').filter((line) => line.includes('ERROR'))]).toEqual([0, []]);
-    expect([await count('runs'), await count('run_tasks'), await count('run_tries'), await count('run_log'), await count('spaces')]).toEqual([0, 0, 0, 0, 0]);
+    expect([await count('runs'), await count('run_tasks'), await count('run_tries'), await count('run_log')]).toEqual([0, 0, 0, 0]);
+    expect(await query('select 1 from public.spaces where id = $1', [world.space.spaceId])).toEqual([]);
   });
 });
