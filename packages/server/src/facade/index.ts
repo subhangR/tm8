@@ -81,6 +81,8 @@ import { registerW2ArtifactHandlers } from './handlers/w2/artifacts.js';
 import { registerW2FormHandlers } from './handlers/w2/forms.js';
 import type { W2FormsServiceOptions } from './services/w2/forms.js';
 import { registerW2CollectionsGraphUndoHandlers } from './handlers/w2/graph-undo.js';
+import { registerSearchHandlers } from './handlers/w2/search.js';
+import type { SearchCapabilities } from '../search/query.js';
 import { registerW2IdentitySpacesHandlers } from './handlers/w2/identity-spaces.js';
 import { registerW2InboxReadMarksHandlers } from './handlers/w2/inbox-read-marks.js';
 import { registerW2MenuDefaultChannelHandlers } from './handlers/w2/menu-default-channel.js';
@@ -128,6 +130,8 @@ export interface RegisterFacadeHandlersDeps {
   readonly bridgeCommands?: BridgeCommandHook;
   /** L4 bridge asks; becomes `FacadeDeps.bridgeAsks`. */
   readonly bridgeAsks?: BridgeAsks;
+  /** What `search.query` may use beyond keyword search; becomes `FacadeDeps.search`. */
+  readonly search?: SearchCapabilities;
   /**
    * Loops PR2: the executor port `loops.runNow` fires through and
    * `loops.runs.stop` stops through — the SAME instance the scheduler job
@@ -264,6 +268,7 @@ export function registerFacadeHandlers(
     remoteInvokeForwarder: deps.remoteInvokeForwarder ?? new DisabledRemoteInvokeForwarder(),
     ...(deps.bridgeCommands ? { bridgeCommands: deps.bridgeCommands } : {}),
     ...(deps.bridgeAsks ? { bridgeAsks: deps.bridgeAsks } : {}),
+    ...(deps.search ? { search: deps.search } : {}),
   };
 
   /**
@@ -308,6 +313,9 @@ export function registerFacadeHandlers(
   registerW2ServerConnectionHandlers(registry, facade);
   registerW2EdgesPlacementsHandlers(registry, facade);
   registerW2CollectionsGraphUndoHandlers(registry, facade);
+  // search.query (467/468): the reserved slot, built. Keyword search needs only
+  // the database; vectors and reranking arrive through `facade.search`.
+  registerSearchHandlers(registry, facade);
   registerW2ProjectsAssociationsHandlers(registry, facade);
   registerPathGrantHandlers(registry, facade);
   // skills.preview also lists the Claude plugins a launch could load (the
