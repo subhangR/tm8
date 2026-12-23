@@ -4544,14 +4544,17 @@ function registerHandlers(
     const outcome = await sessionOutcome(claims, sessionId);
     let ending: { endedKind: WorkSessionEndedKind; endedReason: string } | undefined;
     if (outcome === 'open') {
-      if (input.outcome === 'complete') {
-        await db.rpc(claims, 'complete_work_session', [
-          sessionId, input.receiptMessageId ?? null, envelope.actorId ?? null, null,
-        ]);
-        ending = CLOSED_AFTER_COMPLETION;
-      } else {
-        await db.rpc(claims, 'stop_work_session', [sessionId, input.note ?? null, envelope.actorId ?? null, null]);
+      const completes = input.outcome === 'complete';
+      const written = completes
+        ? await db.rpc<RpcCommandResult>(claims, 'complete_work_session', [
+            sessionId, input.receiptMessageId ?? null, envelope.actorId ?? null, null,
+          ])
+        : await db.rpc<RpcCommandResult>(claims, 'stop_work_session', [sessionId, input.note ?? null, envelope.actorId ?? null, null]);
+      // Its process has ended already, by itself or with the server: there is no ending left to write.
+      if (!pty.hasSession(sessionId) && !(await sessionProcessLive(claims, sessionId))) {
+        return json(await assembleCommandResult(db, claims, written, owner.identityId));
       }
+      if (completes) ending = CLOSED_AFTER_COMPLETION;
     } else if (outcome === 'completed') {
       ending = CLOSED_AFTER_COMPLETION;
     }

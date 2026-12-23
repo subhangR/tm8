@@ -175,6 +175,18 @@ describe('execution.terminate — the work is the caller’s choice while it is 
     expect(transitionOf(h)).toBeUndefined();
   });
 
+  it('an open session whose process has ended, by itself or with the server, only gets the word about its work', async () => {
+    // Writing an ending over the one it has was refused (`failed -> exited`), so the person read an error for a stop that was made.
+    for (const status of ['failed', 'exited']) {
+      const stopped = harness({ outcome: 'open', status }, false);
+      await call(stopped, 'execution.terminate', { outcome: 'stop' });
+      expect(fns(stopped), status).toEqual(['stop_work_session']);
+      const done = harness({ outcome: 'open', status }, false);
+      await call(done, 'execution.terminate', { outcome: 'complete', receiptMessageId: '33333333-3333-4333-8333-333333333333' });
+      expect(fns(done), status).toEqual(['complete_work_session']);
+    }
+  });
+
   it('S2: on a completed session it only closes the process (exited_clean), no outcome write', async () => {
     const h = harness({ outcome: 'completed', status: 'running' });
     await call(h, 'execution.terminate', {});
