@@ -54,6 +54,8 @@ export interface HostedEntityColumnProps extends HostedColumnBundle {
   /** Drilling from inside the panel REPLACES the subject (the auxPanel law). */
   onOpenEntity(id: EntityId): void;
   onClose(): void;
+  /** The host shows the page only to be read (`EntityDetailPanel`). */
+  omitConnectors?: boolean | undefined;
 }
 
 export function HostedEntityColumn({
@@ -65,6 +67,7 @@ export function HostedEntityColumn({
   entityId,
   onOpenEntity,
   onClose,
+  omitConnectors,
 }: HostedEntityColumnProps) {
   const notify = (text: string) => onNotice?.(text);
 
@@ -138,7 +141,7 @@ export function HostedEntityColumn({
     <>
       {/* Spec D1 §5.4/§5.5 — the session outcome dialogs (fixed-position). */}
       {primaries.dialog}
-      <AuxEntityPanel host={host} entityId={entityId} onOpenEntity={onOpenEntity} onClose={onClose} />
+      <AuxEntityPanel host={host} entityId={entityId} onOpenEntity={onOpenEntity} onClose={onClose} panelProps={{ omitConnectors }} />
     </>
   );
 }

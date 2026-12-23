@@ -613,6 +613,9 @@ export interface EntityDetailPanelProps {
    * Absent ⇒ every existing host, unchanged.
    */
   embeddedChrome?: EmbeddedChrome | null;
+  /** No Connectors over the body: the host draws the control itself (Workspace's
+      plug button), or shows the page only to be read (a craft on a phone). */
+  omitConnectors?: boolean;
 }
 
 export interface EmbeddedChrome {
@@ -640,8 +643,6 @@ export interface EmbeddedChrome {
   dangerSlot: HTMLElement | null;
   /** Primaries the host draws itself (Workspace's own Chat toggle). */
   omitActions?: readonly ActionRef[];
-  /** The host draws the Connectors control itself (Workspace's plug button). */
-  omitConnectors?: boolean;
   /** Called after a Rename commits, so the host can close its menu. */
   onMenuDone?: () => void;
 }
@@ -1720,7 +1721,7 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
               at all while the save is clean, so this costs the body no height
               in the ordinary case. */}
           <AuthoringHost save={save}>
-            {tab === "content" && !isTombstone && config.mcpEquipment && !props.embeddedChrome?.omitConnectors && <McpEquipment key={detail.id} targetId={detail.id} />}
+            {tab === "content" && !isTombstone && config.mcpEquipment && !props.omitConnectors && <McpEquipment key={detail.id} targetId={detail.id} />}
             {/*
               ATTACHMENTS RIDE IN THE CONTENT BODY — not in a fifth tab. D3
               fixes the panel at four tabs for every kind (user ruling

@@ -653,7 +653,6 @@ export function EntityTabBody({ tab, adapter, onHandle, onOpenEntity: hostOpen, 
     menuSlot: chrome?.menuSlot ?? null,
     dangerSlot: chrome?.dangerSlot ?? null,
     omitActions: WORKSPACE_OWN_ACTIONS,
-    omitConnectors: true,
     omitFooter: true,
     onMenuDone: () => chrome?.setMenuOpen(false),
   };
@@ -683,6 +682,7 @@ export function EntityTabBody({ tab, adapter, onHandle, onOpenEntity: hostOpen, 
             activeTab: panelTabOf(tab.ui.subview),
             onTabChange,
             embeddedChrome,
+            omitConnectors: true,
           }}
         />
       </ToolLaunchProvider>
