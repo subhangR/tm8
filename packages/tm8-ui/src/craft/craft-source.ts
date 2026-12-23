@@ -64,7 +64,7 @@ export interface CraftSource {
   giveRole(craftId: EntityId, entityId: EntityId, role: CraftPageRole): Promise<void>;
   answer(craftId: EntityId, answer: CraftAnswer): Promise<void>;
   rename(craftId: EntityId, title: string, expectedVersion: number): Promise<void>;
-  /** One bounded recent page of candidates for "Add existing entity…", of these kinds or of any. */
+  /** What can be a page, of these kinds or of any, newest first: the newest 50, or those that have every word of `text` in their title. */
   candidates(text: string, kinds?: readonly string[]): Promise<EntitySummary[]>;
   /** Call back on any change to the craft or to one of `pageIds()`. Returns the unsubscribe. */
   subscribe(craftId: EntityId, pageIds: () => ReadonlySet<string>, onChange: (change: CraftChange) => void): () => void;
@@ -113,6 +113,17 @@ export function positionAt(pages: readonly Pick<CraftPageRow, 'position'>[], ind
   return index + 1;
 }
 
+/** The words go to the node's own search, so an older page is found too. */
+async function candidatesOf(seam: Seam, spaceId: SpaceId, text: string, kinds?: readonly string[]): Promise<EntitySummary[]> {
+  const words = text.trim().slice(0, 200);
+  const result = await seam.query({
+    spaceId, sort: 'activityAt_desc', limit: 50,
+    ...(kinds ? { kinds: [...kinds] as EntityKind[] } : {}),
+    ...(words ? { filters: { words } } : {}),
+  });
+  return result.page.items;
+}
+
 export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
   return {
     async read(craftId) {
@@ -154,10 +165,7 @@ export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
     async rename(craftId, title, expectedVersion) {
       await seam.commands.patchEntity(craftId, { clientMutationId: cmid('rename'), expectedVersion, title });
     },
-    async candidates(_text, kinds) {
-      const result = await seam.query({ spaceId, sort: 'activityAt_desc', limit: 50, ...(kinds ? { kinds: [...kinds] as EntityKind[] } : {}) });
-      return result.page.items;
-    },
+    candidates: (text, kinds) => candidatesOf(seam, spaceId, text, kinds),
     subscribe(craftId, pageIds, onChange) {
       return seam.onEvent((event) => {
         if (event.type === 'edge.upsert' || event.type === 'edge.deleted') {
@@ -274,10 +282,7 @@ export function fixtureCraftSource(
       craft.title = title;
       changed(craft);
     },
-    async candidates(_text, kinds) {
-      const result = await seam.query({ spaceId, sort: 'activityAt_desc', limit: 50, ...(kinds ? { kinds: [...kinds] as EntityKind[] } : {}) });
-      return result.page.items;
-    },
+    candidates: (text, kinds) => candidatesOf(seam, spaceId, text, kinds),
     subscribe(craftId, pageIds, onChange) {
       const onCraft = (id: EntityId) => {
         if (id === craftId) onChange({ type: 'craft' });

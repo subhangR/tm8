@@ -36,7 +36,7 @@ export interface ProductOverviewProps {
   /** Resolves why the answer was not recorded, or null when it was. */
   onAnswer(answer: CraftAnswer): Promise<string | null>;
   onGiveRole(id: EntityId, role: CraftPageRole): Promise<boolean>;
-  /** One bounded recent page of what can have a role (`CRAFT_ROLE_KINDS`). */
+  /** What can have a role (`CRAFT_ROLE_KINDS`): the newest, or what has these words (`CraftSource.candidates`). */
   candidates(text: string): Promise<EntitySummary[]>;
   onOpenPage(id: EntityId): void;
   onAsk(text: string): void;
@@ -74,6 +74,7 @@ export function ProductOverview(props: ProductOverviewProps) {
               {id ? null : (
                 <MembershipPicker
                   search={props.candidates}
+                  searchesAll
                   excludeIds={new Set([craftId, ...inRole])}
                   addLabel="Choose a page"
                   onPick={(picked) => void props.onGiveRole(picked as EntityId, info.role)}

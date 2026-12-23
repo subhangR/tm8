@@ -216,6 +216,7 @@ export function MembershipBlock({
  */
 export function MembershipPicker({
   search,
+  searchesAll = false,
   onPick,
   excludeIds,
   addLabel,
@@ -223,6 +224,8 @@ export function MembershipPicker({
 }: {
   /** One bounded page of candidates; filtered here by title. */
   search?: (text: string) => Promise<EntitySummary[]>;
+  /** `search` finds the words itself, in everything there is: what it gives is the list, and nothing is filtered here. */
+  searchesAll?: boolean;
   onPick: (id: string, title: string) => void;
   /** Never offered: the container itself and what is already in it. */
   excludeIds: ReadonlySet<string>;
@@ -246,7 +249,7 @@ export function MembershipPicker({
       setOptions(
         page
           .filter((option) => !excludeIds.has(option.id))
-          .filter((option) => needle === '' || option.title.toLowerCase().includes(needle))
+          .filter((option) => searchesAll || needle === '' || option.title.toLowerCase().includes(needle))
           .slice(0, 8),
       );
       setOptionsFor(text);
@@ -301,14 +304,18 @@ export function MembershipPicker({
           <input
             type="text"
             className="pn-membership__input"
-            placeholder="Filter recent by title…"
-            aria-label="Filter candidates by title"
+            placeholder={searchesAll ? 'Find by title…' : 'Filter recent by title…'}
+            aria-label={searchesAll ? 'Find by title' : 'Filter candidates by title'}
             value={query}
             onChange={(event) => runSearch(event.target.value)}
             onKeyDown={onFilterKey}
           />
           {options.length === 0 ? (
-            <p className="pn-section__empty">No recent match. The list is one recent page, not a full search.</p>
+            <p className="pn-section__empty">
+              {!searchesAll ? 'No recent match. The list is one recent page, not a full search.'
+                : optionsFor !== query ? 'Searching…'
+                  : query.trim() ? 'Nothing has these words in its title.' : 'There is nothing to choose yet.'}
+            </p>
           ) : (
             options.map((option) => (
               <button

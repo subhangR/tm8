@@ -34,7 +34,7 @@ export interface CraftPageTabsProps {
   onNew(kind: NewPageKind): void;
   onAddExisting(id: EntityId): void;
   onRemovePage(id: EntityId): void;
-  /** Candidates for "Add existing…" (one bounded recent page). */
+  /** Candidates for "Add existing…" (`CraftSource.candidates`). */
   candidates(text: string): Promise<EntitySummary[]>;
   /** The craft's own id, never offered as its own page. */
   craftId: string;
@@ -79,6 +79,7 @@ export function NewPageItems({
       <div className="cts-menu__sep" role="separator" />
       <MembershipPicker
         search={candidates}
+        searchesAll
         excludeIds={excluded}
         addLabel="Add existing…"
         onPick={(id) => {

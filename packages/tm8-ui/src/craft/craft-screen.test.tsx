@@ -604,6 +604,22 @@ describe('a product craft', () => {
     await waitFor(() => expect(tabTitles(view)).toEqual(['Overview', 'Brief']));
   });
 
+  it('finds an older page by its words, in any order: without words the list is only the newest pages', async () => {
+    const { view } = await mountCraft(async (seam, source) => {
+      await asProduct(seam, source);
+      await createDoc(seam, 'First screens');
+      for (let i = 0; i < 55; i += 1) await createDoc(seam, `Notes ${i}`);
+    });
+    fireEvent.click((await waitFor(() => view.getAllByRole('button', { name: 'Choose a page' })))[0]!);
+    const options = () => view.queryAllByTestId('membership-option').map((option) => option.textContent!.trim());
+    await waitFor(() => expect(options()).toHaveLength(8));
+    const find = view.getByRole('textbox', { name: 'Find by title' });
+    fireEvent.change(find, { target: { value: 'screens first' } });
+    await waitFor(() => expect(options()).toEqual(['First screens']));
+    fireEvent.change(find, { target: { value: 'no such page' } });
+    await waitFor(() => expect(view.getByTestId('membership-picker').textContent).toContain('Nothing has these words in its title.'));
+  });
+
   it('says why an answer was refused, and shows the craft as it is now', async () => {
     const { view, source } = await mountCraft(async (seam, held) => {
       await asProduct(seam, held);
