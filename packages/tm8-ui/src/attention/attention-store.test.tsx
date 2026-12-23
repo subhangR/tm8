@@ -324,6 +324,24 @@ describe('an answer is for what the person read (475)', () => {
     await waitFor(() => expect(ref.api!.requestsFor(TASK).map((r) => r.id)).toEqual(['r2', 'r3']));
   });
 
+  it('that landed for some of them says so: the others were settled before it came', async () => {
+    const fake = fakeSeam([req({ id: 'r1', entityId: TASK }), req({ id: 'r2', entityId: TASK }), req({ id: 'r3', entityId: TASK })], { v2: true });
+    const ref = await ready(mount(fake));
+    const read = ref.api!.requestsFor(TASK);
+    Object.assign(fake.table.rows[0]!, { status: 'resolved', version: 2 });
+    await act(() => ref.api!.resolve(TASK, 'yes to all', read));
+    expect(toast()).toBe('Resolved. Your answer is not on 1 request: it was settled before.Undo');
+    // One that changed is counted once: it stayed open.
+    fake.table.rows.push(req({ id: 'r4', entityId: TASK }), req({ id: 'r5', entityId: TASK }), req({ id: 'r6', entityId: TASK }));
+    act(() => ref.api!.refresh());
+    await waitFor(() => expect(ref.api!.requestsFor(TASK)).toHaveLength(3));
+    const again = ref.api!.requestsFor(TASK);
+    Object.assign(fake.table.rows[3]!, { status: 'resolved', version: 2 });
+    fake.table.rows[4]!.version = 2;
+    await act(() => ref.api!.resolve(TASK, 'yes to all', again));
+    expect(toast()).toBe('Resolved. 1 request stayed open: it changed or came in after you started. Your answer is not on 1 request: it was settled before.Undo');
+  });
+
   it('what the surface shows as open beside it is no news', async () => {
     const fake = fakeSeam([req({ id: 'r1', entityId: TASK }), req({ id: 'r2', entityId: TASK })], { v2: true });
     const ref = await ready(mount(fake));

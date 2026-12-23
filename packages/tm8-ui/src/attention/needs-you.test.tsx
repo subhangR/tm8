@@ -110,6 +110,29 @@ describe('each kind of request leads to where it is answered', () => {
     expect(buttons(card('Build finished'))).toEqual(['Resolve', 'Answer with a note']);
   });
 
+  it('a proposed memory: whoever may not decide it is told so, and puts it away for themselves', async () => {
+    const proposal = (over: Partial<AttentionRequest>) => mine({ entityId: 'x', origin: 'system', signal: 'bridge_memory_proposal', ...over });
+    const { fake } = await mount([proposal({ id: 'a', reason: 'Remember this?', staysOpen: true }), proposal({ id: 'b', reason: 'And this?', staysOpen: false })], { kinds: { x: 'bridge' } });
+    expect(buttons(card('Remember this?'))).toEqual(['Open the bridge']);
+    expect(card('Remember this?').getByText('You accept or drop it there.')).toBeTruthy();
+    const other = card('And this?');
+    expect(other.getByText('A member of the group decides it there. Resolve puts it away for you alone.')).toBeTruthy();
+    expect(buttons(other)).toEqual(['Open the bridge', 'Resolve without a note']);
+    readIt();
+    await press(other, 'Resolve without a note');
+    expect(fake.resolveAttention).toHaveBeenCalledWith('x', expect.objectContaining({ requests: [{ id: 'b', version: 1 }] }));
+  });
+
+  it('a member who asks for a connector is answered where it is approved, and a note approves nothing', async () => {
+    const { doors } = await mount([mine({ entityId: 'x', origin: 'human', actionType: 'approve', reason: 'Connector requested: Figma' })], { kinds: { x: 'mcp_server' } });
+    const it = card('Connector requested: Figma');
+    expect(it.getByText('An admin of this space approves it there. A note is posted on this connector. It does nothing else.')).toBeTruthy();
+    expect(buttons(it)).toEqual(['Open the connector', 'Answer with a note', 'Resolve without a note']);
+    expect(it.queryByRole('textbox')).toBeNull();
+    await press(it, 'Open the connector');
+    expect(doors.openEntity).toHaveBeenCalledWith('x', 'mcp_server');
+  });
+
   it('what a loop wants to change is named by id in the request, and by name here, with the way there', async () => {
     const task = '01a2a04a-621b-72bd-85ec-cfa43c398f67';
     const reason = (id: string) => `The loop "Morning" asks to run entities.delete: entities.delete ${id}`;
@@ -212,15 +235,111 @@ describe('an answer', () => {
     expect(listed()).toEqual(['a', 'b']);
   });
 
-  it('a second press meant for the one that was answered does not answer the next', async () => {
-    const { fake } = await mount([mine({ entityId: 'a', reason: 'Which colour?', level: 'high' }), mine({ entityId: 'b', reason: 'Drop the table?' })]);
+  describe.each([['a computer', { panel: true }], ['a phone', { phone: true }]])('a second press meant for the one that is gone does not answer the next, on %s', (_where, shell) => {
+    const colour = (over = {}) => mine({ id: 'r1', entityId: 'a', reason: 'Which colour?', points: 50, ...over });
+    const table = (over = {}) => mine({ id: 'r2', entityId: 'a', reason: 'Drop the table?', ...over });
+    const open = (fake: ReturnType<typeof fakeSeam>) => fake.table.rows.filter((row) => row.status === 'open').map((row) => row.id);
+    /** The next one stands where the button was. It has a moment, and then it can be answered. */
+    const thenOnPurpose = async (fake: ReturnType<typeof fakeSeam>, button = 'Resolve without a note') => {
+      expect(asked()).toEqual(['Drop the table?']);
+      await press(card('Drop the table?'), button);
+      expect(open(fake)).toEqual(['r2']);
+      readIt();
+      await press(card('Drop the table?'), button);
+      expect(open(fake)).toEqual([]);
+    };
+
+    it.each([['another item', 'b'], ['the same item', 'a']])('the next question on %s', async (_which, entityId) => {
+      const { fake } = await mount([colour({ level: 'high' }), table({ entityId })], shell);
+      readIt();
+      await press(card('Which colour?'), 'Resolve without a note');
+      await thenOnPurpose(fake);
+    });
+
+    it.each([['another item', 'b'], ['the same item', 'a']])('also when an answer is half written for it, on %s', async (_which, entityId) => {
+      const { fake } = await mount([colour({ level: 'high' }), table({ entityId })], shell);
+      const rows = () => screen.getAllByTestId('needs-you-row').map((row) => within(row).getByRole('button'));
+      const go = (words: string) => fireEvent.click(rows().find((row) => row.textContent!.includes(words))!);
+      if (entityId === 'b') go('Drop the table?');
+      write('Drop the table?', 'Yes, but');
+      if (entityId === 'b') go('Which colour?');
+      readIt();
+      write('Which colour?', 'Blue');
+      await press(card('Which colour?'), 'Send the answer');
+      await thenOnPurpose(fake, 'Send the answer');
+      expect(fake.resolveAttention).toHaveBeenLastCalledWith(entityId, expect.objectContaining({ resolutionNote: 'Yes, but', requests: [{ id: 'r2', version: 1 }] }));
+    });
+
+    it('when tm8 took its time to reply', async () => {
+      let arrive!: () => void;
+      const gate = new Promise<void>((resolve) => { arrive = resolve; });
+      const { fake } = await mount([colour(), table()], shell);
+      const settle = fake.resolveAttention.getMockImplementation()!;
+      fake.resolveAttention.mockImplementationOnce(async (id, input) => { await gate; return settle(id, input); });
+      readIt();
+      await press(card('Which colour?'), 'Resolve without a note');
+      expect(asked()).toEqual(['Which colour?', 'Drop the table?']);
+      readIt();
+      await act(async () => { arrive(); await gate; });
+      await thenOnPurpose(fake);
+    });
+
+    it('when it was answered on another device', async () => {
+      const { fake } = await mount([colour(), table()], shell);
+      readIt();
+      fake.table.rows[0]!.status = 'resolved';
+      fake.upsert('a', badge(1));
+      await waitFor(() => expect(asked()).toEqual(['Drop the table?']));
+      await thenOnPurpose(fake);
+    });
+
+    it('nor does it send the old answer for words that were just read', async () => {
+      const { fake } = await mount([mine({ id: 'r2', entityId: 'a', reason: 'Keep the table?' })], shell);
+      readIt();
+      write('Keep the table?', 'Yes');
+      await changeWords(fake, 'r2', 'Drop the table?');
+      readIt();
+      await press(card('Drop the table?'), 'I read it');
+      await thenOnPurpose(fake, 'Send the answer');
+    });
+  });
+
+  it('Undo brings the question back with what was written, and it can be sent again', async () => {
+    const { fake } = await mount([mine({ id: 'r1', entityId: 'a', reason: 'Which colour?', level: 'high' }), mine({ entityId: 'b', reason: 'Which font?' })]);
     readIt();
-    await press(card('Which colour?'), 'Resolve without a note');
-    await press(card('Drop the table?'), 'Resolve without a note');
-    expect(fake.resolveAttention).toHaveBeenCalledTimes(1);
+    write('Which colour?', 'blue');
+    await press(card('Which colour?'), 'Send the answer');
+    fake.table.rows[0]!.version += 1; // The node counts the Undo as well.
+    await act(async () => { fireEvent.click(screen.getByTestId('attention-toast-undo')); });
+    await waitFor(() => expect(listed()).toEqual(['a']));
+    fireEvent.click(within(screen.getByTestId('needs-you-row')).getByRole('button'));
+    expect((card('Which colour?').getByRole('textbox') as HTMLTextAreaElement).value).toBe('blue');
+    expect(card('Which colour?').queryByRole('alert')).toBeNull();
     readIt();
-    await press(card('Drop the table?'), 'Resolve without a note');
-    expect(fake.resolveAttention).toHaveBeenCalledTimes(2);
+    await press(card('Which colour?'), 'Send the answer');
+    expect(fake.resolveAttention).toHaveBeenLastCalledWith('a', expect.objectContaining({ resolutionNote: 'blue', requests: [{ id: 'r1', version: 3 }] }));
+  });
+
+  it.each([['the only one', false], ['one of two', true]])('that is being written stays when its question is settled elsewhere: %s on the item', async (_which, beside) => {
+    const { fake } = await mount([mine({ id: 'r1', entityId: 'a', reason: 'Which colour?', points: 90 }), ...(beside ? [mine({ entityId: 'a', reason: 'Which font?' })] : [])]);
+    readIt();
+    const field = card('Which colour?').getByRole('textbox') as HTMLTextAreaElement;
+    field.focus();
+    write('Which colour?', 'a long and careful answer');
+    fake.table.rows[0]!.status = 'resolved';
+    fake.upsert('a', beside ? badge(1) : null);
+    await waitFor(() => expect(card('Which colour?').getByRole('alert')).toBeTruthy());
+    const it = card('Which colour?');
+    expect(it.getByRole('alert').textContent).toBe('This was settled while you were writing. What you wrote was not sent.');
+    // The same field, with the keyboard in it.
+    expect(it.getByRole('textbox')).toBe(field);
+    expect([document.activeElement, field.value, field.readOnly]).toEqual([field, 'a long and careful answer', true]);
+    expect(asked()).toEqual(beside ? ['Which colour?', 'Which font?'] : ['Which colour?']);
+    expect(headline()).toBe(beside ? '1 thing waits for you' : 'Nothing is waiting for you');
+    expect(buttons(it)).toEqual(['Put it away']);
+    await press(it, 'Put it away');
+    expect(asked()).toEqual(beside ? ['Which font?'] : []);
+    expect(fake.resolveAttention).not.toHaveBeenCalled();
   });
 
   it('words that change while it is written are shown beside the old ones; it goes once they were read, and keeps what was written', async () => {

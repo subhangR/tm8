@@ -85,11 +85,14 @@ const codeOf = (p: Promise<unknown>) => p.then(() => null, (e: { code?: string }
 const service = () => new AttentionService({
   db, config: { dataDir: '/nonexistent' } as never, owner: async () => ({ identityId: personIdentity }) as never,
 } as never);
-/** The operation as the app calls it. */
-const resolveEntity = (about: string, body: Record<string, unknown>): Promise<AttentionRequestMutationResult> => service().resolveEntity({
-  params: { entityId: about }, query: new URLSearchParams(), headers: {}, requestId: randomUUID(), body: { clientMutationId: randomUUID(), ...body },
-  identity: { kind: 'bearer', identityId: personIdentity, authKind: 'browser' },
-} as unknown as RequestContext);
+/** The operations as the app calls them. */
+const asked = (over: Record<string, unknown>) => ({
+  params: {}, query: new URLSearchParams({ spaceId: space }), headers: {}, requestId: randomUUID(),
+  identity: { kind: 'bearer', identityId: personIdentity, authKind: 'browser' }, ...over,
+}) as unknown as RequestContext;
+const resolveEntity = (about: string, body: Record<string, unknown>): Promise<AttentionRequestMutationResult> =>
+  service().resolveEntity(asked({ params: { entityId: about }, body: { clientMutationId: randomUUID(), ...body } }));
+const listed = async (id: string) => (await service().list(asked({}))).items.find((row) => row.id === id);
 
 // ---------------------------------------------------------------------------
 // Space links: a link of `space` to another space, and one member's login to it.
@@ -266,6 +269,46 @@ describe('an answer settles what the person had in front of them', () => {
   });
 });
 
+describe('a question on an agent\'s own session', () => {
+  it('counts on the task while the session works on it and on the session after that, and is answered there', async () => {
+    const worker = randomUUID();
+    await asOwner(`insert into public.entities(id,space_id,kind,position,created_by) values($1,$2,'work_session',3,$3)`, [worker, space, person]);
+    await asOwner(`insert into public.work_sessions(entity_id,title,status) values($1,'Paint','running')`, [worker]);
+    await asOwner(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'working_on',$4)`, [space, worker, task, person]);
+    const id = await ask(worker, 'Which colour?', worker);
+    expect((await listed(id))?.rootId).toBe(task);
+    // The person marks the task done: 302 ends the work and keeps its edge.
+    await database.query(`select internal.end_claims(array(select id from public.edges where src_id = $1), 'task_done')`, [worker]);
+    const root = (await listed(id))!.rootId!;
+    expect(root).toBe(worker);
+    expect(await answer(root, 'Blue.', await saw(id))).toMatchObject({ affectedCount: 1, leftOpen: [] });
+    expect(await statusOf(id)).toEqual(['resolved']);
+  });
+});
+
+describe('what one place alone answers', () => {
+  it('stays when everything on the item is resolved, whoever does it: an offered bridge', async () => {
+    const offer = await raise(task, `bridge.handover:${randomUUID()}`, 'Olive offers you the bridge');
+    await asOwner('update public.attention_requests set assignee_id = $2 where id = $1', [offer, person]);
+    for (const claims of [byPerson(), byPerson({ authKind: 'cli' }), byAgent(otherSession)]) {
+      const wording = await ask(task, 'Is the wording right?');
+      expect(await answer(task, null, undefined, claims)).toMatchObject({ affectedCount: 1 });
+      expect(await statusOf(offer, wording)).toEqual(['open', 'resolved']);
+    }
+    // Named it stays too, and the app is told beforehand.
+    expect(await answer(task, null, await saw(offer))).toMatchObject({ affectedCount: 0, leftOpen: [] });
+    expect(await listed(offer)).toMatchObject({ signal: 'bridge.handover', staysOpen: true });
+    expect(await listed(await ask(task, 'Is the wording right?'))).toMatchObject({ staysOpen: false });
+    // By its id, as an approval of a craft (473): the one it was offered to, and nobody else.
+    const [{ version }] = await saw(offer) as [Saw];
+    const putAway = (claims: DbClaims) => codeOf(db.rpc(claims, 'public.update_attention_request', [offer, version, null, null, 'dismissed', null, null, null]));
+    for (const claims of [byAgent(), byPerson({ identityId: colleagueIdentity })]) expect(await putAway(claims)).toBe('forbidden');
+    expect(await statusOf(offer)).toEqual(['open']);
+    expect(await putAway(byPerson())).toBeNull();
+    expect(await statusOf(offer)).toEqual(['dismissed']);
+  });
+});
+
 describe('a note reaches whoever asked', () => {
   it('the session that ran into it, though tm8 raised it; without a note nothing is sent', async () => {
     const conflict = (flow: string) => raise(session, `conflict:${task}:${flow}`, 'Merge conflict in refund.ts', session);
@@ -310,6 +353,10 @@ describe('an answer in a person\'s name is that person\'s', () => {
       expect(await codeOf(db.rpc(byPerson(over), 'public.update_attention_request', [id, screen.version, null, null, status, 'Yes.', null, null]))).toBe('forbidden');
     }
     expect(await statusOf(id)).toEqual(['open']);
+    // And it takes none back.
+    const { resolutionBatchId } = await answer(task, 'No.', [screen]);
+    expect(await codeOf(db.rpc(byPerson(over), 'public.unresolve_attention_batch', [resolutionBatchId, null, null]))).toBe('forbidden');
+    expect(await statusOf(id)).toEqual(['resolved']);
   });
 
   it('a teammate still answers in its own name, and says so', async () => {

@@ -24,13 +24,13 @@ const PAGE = `#/s/${FIXTURE_SPACE_ID}/needs-you`;
 beforeEach(() => { window.localStorage.clear(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll(); });
 afterEach(cleanup);
 
-function mount(path: string) {
+function mount(path: string, over: Partial<AttentionRequest> = {}) {
   const seam = createFixtureSeam();
   seam.attentionRequests = async ({ status }) => {
     const me = (await seam.identity()).memberships[0]!.memberId as EntityId;
     const rows = [
-      req({ id: 'a', entityId: A, reason: 'Which colour?', level: 'high', assigneeId: me, spaceId: FIXTURE_SPACE_ID }),
-      req({ id: 'b', entityId: B, reason: 'Which font?', assigneeId: me, spaceId: FIXTURE_SPACE_ID }),
+      req({ id: 'a', entityId: A, reason: 'Which colour?', level: 'high', assigneeId: me, spaceId: FIXTURE_SPACE_ID, ...over }),
+      req({ id: 'b', entityId: B, reason: 'Which font?', assigneeId: me, spaceId: FIXTURE_SPACE_ID, ...over }),
     ] as AttentionRequest[];
     return { items: status === 'open' ? rows : [], nextCursor: null };
   };
@@ -90,6 +90,27 @@ describe('Needs you on a phone', () => {
     await waitFor(() => expect(target.getHash()).toBe(`${PAGE}/${A}`));
     expect(title()).toBe('Needs you');
     expect(listed(screen.getByTestId('needs-you'))).toEqual([B]);
+  });
+
+  it('is counted alike in the drawer and on the page: what waits for others is in neither', async () => {
+    const target = mount('/k/tasks', { assigneeId: null });
+    expect((await screen.findByTestId('attention-phone-button')).getAttribute('aria-label')).toBe('Needs you: 0 mine, 2 all');
+    fireEvent.click(screen.getByTestId('mobile-drawer-menu'));
+    await screen.findByTestId('mobile-drawer-trees');
+    expect(screen.queryByTestId('mobile-drawer-needs-you')).toBeNull();
+    cleanup();
+    resetNav();
+    mount('/needs-you', { assigneeId: null });
+    expect((await screen.findByRole('heading', { level: 1, name: /waiting for you/ })).textContent).toBe('Nothing is waiting for you');
+    expect(target.getHash()).toBe(`#/s/${FIXTURE_SPACE_ID}/k/tasks`);
+  });
+
+  it('an expired space link leads from the bell\'s sheet to where one signs in, which closes it', async () => {
+    const target = mount('/k/tasks', { origin: 'system', signal: 'space_link' });
+    fireEvent.click(await screen.findByTestId('attention-phone-button'));
+    fireEvent.click(within(await screen.findByTestId('attention-phone-sheet')).getAllByTestId('attention-open')[0]!);
+    await waitFor(() => expect(target.getHash()).toBe(`#/s/${FIXTURE_SPACE_ID}/settings/space-links`));
+    await waitFor(() => expect(screen.queryByTestId('attention-phone-sheet')).toBeNull());
   });
 
   it('opens from the bell\'s sheet, which closes, and Back leads to where the bell was pressed', async () => {
