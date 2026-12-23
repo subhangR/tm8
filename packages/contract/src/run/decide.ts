@@ -213,13 +213,22 @@ const sameCommit = (a: string | null, b: string | null): boolean => a?.toLowerCa
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** How the tasks stand to each other. `parts` come in the order in which they start, and so what waits comes after what it waits for. */
+/** Worked out once for each task. */
+function once<T>(work: (p: Part) => T): (p: Part) => T {
+  const known = new Map<Part, T>();
+  return (p) => {
+    if (!known.has(p)) known.set(p, work(p));
+    return known.get(p)!;
+  };
+}
+
+/** How the tasks stand to each other. */
 function standing(parts: readonly Part[], now: Date) {
   const live = parts.filter((p) => !p.task.dropped);
   /** A key can have a row that was dropped and one that the plan has now. */
   const byKey = new Map([...parts.filter((p) => p.task.dropped), ...live].map((p) => [p.task.plan.key, p]));
   const buildOf = (p: Part): Part | undefined => (p.task.plan.of === null ? undefined : byKey.get(p.task.plan.of));
-  const judgesOf = (p: Part): Part[] => live.filter((q) => q.task.plan.of === p.task.plan.key);
+  const judgesOf = once((p) => live.filter((q) => q.task.plan.of === p.task.plan.key));
 
   /** A test or a review that is done, and its build has another commit since. What a person judged, or did by hand, has none. */
   const outdated = (p: Part): boolean => {
@@ -243,13 +252,13 @@ function standing(parts: readonly Part[], now: Date) {
     if (judges.length > 0) return judges;
     return p.task.plan.files.length === 0 || (mergedPulls(p).length > 0 && !p.task.pulls.some(isOpen)) ? [] : [`${p.name} is not merged yet.`];
   };
-  const landed = (p: Part): boolean => notLanded(p).length === 0;
+  const landed = once((p) => notLanded(p).length === 0);
 
   /**
    * The keys of all that comes before it, the nearest first. What it needs has to land, and so the tests and reviews of that
    * come before it too, with what they wait for. The build that a test or a review judges only has to be done.
    */
-  const before = (p: Part): ReadonlySet<string> => {
+  const before = once((p): ReadonlySet<string> => {
     const { key: own, of } = p.task.plan;
     const keys = new Set([own]);
     for (const key of keys) { // it also visits what is added on the way
@@ -261,7 +270,7 @@ function standing(parts: readonly Part[], now: Date) {
     }
     keys.delete(own);
     return keys;
-  };
+  });
   /** Why the build of a test or a review is not ready to be judged: that begins at its last commit. */
   const notFinal = (build: Part): string[] => {
     const own = notDone(build);
@@ -284,17 +293,32 @@ function standing(parts: readonly Part[], now: Date) {
     return build && notDone(build) ? [] : notLanded(q); // before its build is done, a test has nothing to say
   }));
 
+  const atWork = (p: Part): boolean => p.open !== null || p.task.others > 0;
   const begun = (p: Part): boolean => p.last !== null || !['open', 'pulled'].includes(p.task.status);
-  /** The task that changes the same files and goes before it. */
-  const filesTakenBy = (p: Part): Part | undefined => parts.find((q, at) => {
-    if (q === p || !filesMeet(p.task.plan.files, q.task.plan.files)) return false;
-    if (q.open || q.task.others > 0) return true;
-    if (q.task.dropped || q.task.status === 'cancelled' || !begun(q) || landed(q)) return false;
-    // One that itself waits for this one, or whose test does, lets it go first. And of two that have begun, one that is done,
-    // or the first in line: otherwise each would wait for the other for good.
-    if ([q, ...judgesOf(q)].some((x) => before(x).has(p.task.plan.key))) return false;
-    return !begun(p) || q.task.status === 'done' || at < parts.indexOf(p);
+  /** Those who have its files: they change the same ones, have begun and have not landed. Of dropped and cancelled ones only who still works. */
+  const holders = once((p) => parts.filter((q) => q !== p && filesMeet(p.task.plan.files, q.task.plan.files)
+    && (q.open !== null || (!landed(q) && (q.task.others > 0 || (!q.task.dropped && q.task.status !== 'cancelled' && begun(q)))))));
+  /** All that has to happen elsewhere before it has landed: what comes before it and before its tests and reviews, and whoever has its files. */
+  const waitsFor = once((p): ReadonlySet<Part> => {
+    const found = new Set<Part>();
+    const open = [p];
+    for (const q of open) { // it also visits what is added on the way
+      const keys = [q, ...judgesOf(q)].flatMap((x) => [...before(x)]);
+      const next = [...keys.map((key) => byKey.get(key)), ...(q.task.status === 'done' ? [] : holders(q))];
+      for (const x of next) {
+        if (x === undefined || found.has(x) || landed(x)) continue;
+        found.add(x);
+        open.push(x);
+      }
+    }
+    return found;
   });
+  /**
+   * The task that has its files and goes before it. `earlier`: those before it in line that wait for nothing but files. When
+   * tasks wait for each other in a ring, the first of those opens it, or they would stand still for good.
+   */
+  const filesTakenBy = (p: Part, earlier: readonly Part[]): Part | undefined => holders(p).find((q) =>
+    atWork(q) || !waitsFor(q).has(p) || earlier.some((x) => waitsFor(q).has(x) && waitsFor(x).has(p)));
 
   return { live, byKey, buildOf, judgesOf, outdated, notDone, notLanded, landed, before, inTheWay, filesTakenBy };
 }
@@ -450,9 +474,12 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
       if (takenAt !== null) return { for: 'work', says: 'A person has taken it on, so no agent starts on it.' };
       if (!again && !mayTry(p, run.limits)) return { for: 'you', says: 'Its last agent is through with it. Press Try again, and a new one goes on.' };
     }
-    const other = filesTakenBy(p);
+    const other = filesTakenBy(p, inLine);
+    inLine.push(p);
     return other ? { for: 'files', says: `${other.name} changes the same files, so this comes after it.` } : null;
   };
+  /** Those, up to now, that wait for nothing but files. */
+  const inLine: Part[] = [];
 
   const asks: RunAsk[] = [];
   const ready: { readonly p: Part; readonly again: boolean }[] = [];

@@ -50,7 +50,7 @@ class World {
   private readonly open = (): RunTryFacts[] => this.tries.filter((t) => t.outcome === null);
   private readonly task = (id: string): RunTaskFacts => this.tasks.find((t) => t.id === id)!;
   private readonly triesOn = (id: string): RunTryFacts[] => this.tries.filter((t) => t.runTaskId === id);
-  private readonly lastDone = (id: string): RunTryFacts | undefined => this.triesOn(id).reverse().find((t) => t.outcome === 'done');
+  private readonly lastDone = (id: string): RunTryFacts | undefined => this.triesOn(id).reverse().find((t) => t.outcome === 'done' || t.outcome === 'handed_over');
   /** What the plan has now under this key: the task itself, its test and its review. */
   private readonly part = (key: string): RunTaskFacts[] => this.tasks.filter((t) => !t.dropped && (t.plan.key === key || t.plan.of === key));
   private readonly move = (t: RunTaskFacts, status: RunTaskFacts['status'], byHand = false): void => { Object.assign(t, { status, statusAt: at(this.minutes), takenAt: byHand ? at(this.minutes) : null }); };

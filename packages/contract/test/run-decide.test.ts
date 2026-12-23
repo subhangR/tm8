@@ -240,7 +240,7 @@ describe('decideRun: which task starts', () => {
 
     it('one that is left open on a landed task takes no place, and the last question names it', () => {
       const idle = landed('a', { title: 'Tables' }).map((t) => ({ ...t, others: Number(t.id === 'a') }));
-      expect(starts(decide(facts([...idle, task('b')], [], alone)))).toBe('b');
+      expect(starts(decide(facts([...idle, task('b', { files: idle[0]!.plan.files })], [], alone)))).toBe('b');
       expect(starts(decide(facts([task('a', {}, { others: 1 }), task('b')], [], alone)))).toBeNull();
       expect(decide(facts(idle)).asks).toMatchObject([{ about: 'accept', says: expect.stringMatching(/A session that somebody opened on “Tables” is still open\.$/) as unknown as string }]);
     });
@@ -277,7 +277,8 @@ describe('decideRun: which task starts', () => {
       ['the plan no longer has it', [task('first', {}, { ...DONE, dropped: true })], '“first” is no longer in the plan.'],
       ['nobody knows it', [], '“first” is not in the plan.'],
     ])('waits while %s', (_name, before, says) => {
-      const d = decide(facts([...before, second], before.map((t) => over(t.id, 'done', 40))));
+      const commit = before[0]?.pulls.at(-1)?.head ?? null; // what was judged is what there is now
+      const d = decide(facts([...before, second], before.map((t) => over(t.id, 'done', 40, { commit }))));
       expect(starts(d)).not.toBe('second');
       expect(d.waiting.find((w) => w.runTaskId === 'second')).toMatchObject({ for: 'work', says });
     });
@@ -430,8 +431,21 @@ describe('decideRun: which task starts', () => {
       expect(waitsFor(both({}), 'b')).toBe('files');
       // What is done only needs its test and its merge. Its files are free after that.
       expect(waitsFor(both({}, { ...DONE, pulls: [pull('open')] }), 'a')).toBe('files');
-      // Somebody has to act on the first one, so the second one waits as well.
-      expect(waitsFor(both({ status: 'blocked' }), 'b')).toBe('files');
+      // Somebody has to act on the first one. Both have begun, so the second one goes on meanwhile.
+      expect(starts(both({ status: 'blocked' }))).toBe('b');
+      // One that has not begun waits for it.
+      expect(waitsFor(decide(facts([task('a', { files }, { status: 'blocked' }), task('b', { files })])), 'b')).toBe('files');
+    });
+
+    it('opens a ring of more than two at its first member that waits for nothing but files', () => {
+      // `one` waits for the files of `done`, whose test waits for `new`, and that waits for the files of `one`.
+      const ring = [
+        task('one', { files, chain: 3 }), task('new', { files, chain: 3 }), task('done', { files, chain: 2, needs: ['new'] }, { ...DONE, pulls: [pull('open')] }),
+        task('done-test', { step: 'test', of: 'done', chain: 2 }),
+      ];
+      const d = decide(facts(ring, [over('one', 'gave_back', 30), over('done', 'done', 40)]));
+      expect(starts(d)).toBe('new');
+      expect(waitsFor(d, 'one')).toBe('files');
     });
   });
 
