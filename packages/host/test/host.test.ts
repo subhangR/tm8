@@ -185,7 +185,8 @@ describe.runIf(process.platform === 'linux')('the host', () => {
 
   it('gives a program nothing of its own: no socket, no other terminal, no name', async () => {
     await arrive();
-    const own = [await tm8.start(host, 'env > names; exec cat'), await tm8.start(host, 'exec cat', { how: 'pipes' })];
+    const own = [await tm8.start(host, 'env > names; exec sleep 60'), await tm8.start(host, 'exec sleep 60', { how: 'pipes' })];
+    await soon(() => expect(file(host, 'names')).toContain('TERM='));
     for (const { pid } of own) expect(holds(pid)).toEqual([]);
     expect(file(host, 'names').split('\n').map((line) => line.split('=')[0]).filter((name) => name && !(name in host.env)).sort()).toEqual(['PWD', 'TERM']);
     // And the same look at the host itself does find something.
