@@ -1,6 +1,7 @@
 # tm8 session host %i: it holds the agents' terminals, so that a restart of tm8 ends none of them.
 # %i is its slot and its number, as in prod-1. deploy/utho/host-setup.sh puts it on the box, and
-# deploy/utho/deploy.sh puts a newer one beside it (docs/ops/SESSION-HOST.md).
+# deploy/utho/deploy.sh puts a newer one beside it (docs/ops/SESSION-HOST.md). Each host gets a copy
+# of this file under its own name, so what changes here reaches only a host with a new number.
 [Unit]
 Description=tm8 session host %i
 Requires=tm8-host@%i.socket

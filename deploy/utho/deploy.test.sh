@@ -151,7 +151,7 @@ case $1 in
   is-active) if [[ -e $BOX/$2-dead ]]; then echo failed; exit 3; fi
              if [[ -e $BOX/active ]]; then echo active; else echo inactive; exit 3; fi ;;
   daemon-reload) echo again >>"$BOX/units-read" ;;
-  enable) for f in service socket; do [[ -s $BOX/etc/systemd/system/tm8-host@.$f ]] || { echo "Unit file tm8-host@.$f does not exist." >&2; exit 1; }; done
+  enable) for f in service socket; do [[ -s $BOX/etc/systemd/system/tm8-host@$name.$f ]] || { echo "Unit file tm8-host@$name.$f does not exist." >&2; exit 1; }; done
           rm -f "$BOX/not-after-a-reboot"; [[ -e $sock ]] || { step "+$name" && mkdir -p "${sock%/*}" && : >"$sock"; } ;;
   is-enabled) [[ -e $sock && ! -e $BOX/not-after-a-reboot ]] ;;
   disable) [[ -e $sock ]] || exit 0
@@ -484,10 +484,10 @@ did "--install" 0 "+prod-1"
 is "... tm8 goes on as before" "host1 runs, $ALL off: prod-1" "$(now) $(hosts)"
 says "... and what to type next" "host-setup.sh prod --status" "host-setup.sh prod --on" "host-setup.sh prod --undo"
 is "... of what was built, only what a host needs is there" \
-  "dist/main.js node_modules/node-pty/build/Release/pty.node node_modules/node-pty/lib/index.js node_modules/node-pty/package.json package.json" \
+  "dist/main.js node_modules/node-pty/build/Release/pty.node node_modules/node-pty/lib/index.js node_modules/node-pty/package.json package.json service socket" \
   "$(cd "$BOX/opt/tm8-host/prod-1" && find . -type f | sed 's#^\./##' | sort | xargs)"
 for f in service socket; do
-  is "... tm8-host@.$f is the one of this checkout" "$(<"$(dirname "$DEPLOY")/../host/tm8-host@.$f")" "$(sed "s#$BOX##g" "$BOX/etc/systemd/system/tm8-host@.$f")"
+  is "... its unit file, the $f, is the one of this checkout" "$(<"$(dirname "$DEPLOY")/../host/tm8-host@.$f")" "$(sed "s#$BOX##g" "$BOX/etc/systemd/system/tm8-host@prod-1.$f")"
 done
 setup prod --install; did "... typed twice: nothing is done" 0 ""
 setup prod --status; says "... --status" "prod-1: nobody lives in it" "live inside tm8, and end when it restarts. The host is not switched on"
@@ -581,6 +581,11 @@ is "its socket would not be there after a reboot: a deploy sees to that, and nob
 deploy prod host1b; ran "another program under the same number" deployed "$RESTARTED"
 is "... the host that runs is not touched" "a, agents=7 others=2" "$(<"$BOX/opt/tm8-host/prod-1/dist/main.js"), $(who prod-1)"
 says "... and it says so" "only a new number goes live"
+# systemd gives new limits to a service that runs as soon as it reads its files (deploy/host/systemd.test.sh).
+mkdir "$TMP/tighter"; cp -r "$(dirname "$DEPLOY")" "$(dirname "$DEPLOY")/../host" "$TMP/tighter"; sed -i 's/^MemoryMax=.*/MemoryMax=1G/' "$TMP/tighter/host/tm8-host@.service"
+units=$(cat "$BOX"/etc/systemd/system/*); rm -f "$BOX/units-read"; types "deploy prod" "$TMP/tighter/utho/deploy.sh" prod host1
+ran "the person's checkout has tighter limits for the same number" deployed "$RESTARTED"; says "... and it says that they do not go live" "or its limits under the same number"
+is "... they do not reach the agents that live there" "$units" "$(cat "$BOX"/etc/systemd/system/*)$(cat "$BOX/units-read" 2>/dev/null)"
 deploy prod host2; ran "a new host starts beside the old one" deployed "status checkout build ui +prod-2 restart status"
 is "... nobody in the old one ends" "agents=7 others=2 on: prod-1 prod-2" "$(who prod-1) $(hosts)"; says "... the plan had said so" "host prod-2 is new. New agents start there"
 deploy prod --status; says "... --status says that nobody new comes to the old one" "prod-1: 7 agents and 2 other programs. Nobody new comes"

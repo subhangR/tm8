@@ -70,14 +70,15 @@ that is being written there ends when tm8 restarts.
 | | |
 |---|---|
 | program | `/opt/tm8-host/prod-1`, written by root. The number is the host's own, `protocol` in `packages/host/package.json` |
-| service | `tm8-host@prod-1.service`, started by its socket `/run/tm8-host/prod-1.sock`. The files are in [`deploy/host/`](../../deploy/host/) |
+| service | `tm8-host@prod-1.service`, started by its socket `/run/tm8-host/prod-1.sock`. Each host has a copy of the files in [`deploy/host/`](../../deploy/host/) |
 | setting | `TM8_SESSION_HOSTS=/run/tm8-host/prod-*.sock` in `/etc/tm8/prod.env` |
 | log | `ssh utho journalctl -u tm8-host@prod-1 -n 50` |
 | limits | 20 GB for all agents together. When memory runs out, one of them ends and the others go on, and so does tm8 |
 
-A running host is never changed. A fix in it gets a new number, or it does not go live.
-And it ends only together with its socket. A stop or restart by its own name is refused,
-because after a library update Ubuntu restarts by itself whatever does not refuse.
+A running host is never changed, and neither are its limits. A fix gets a new number, or it
+does not go live. And a host ends only together with its socket. A stop or restart by its own
+name is refused, because after a library update Ubuntu restarts by itself whatever does not
+refuse.
 
 ## When something is wrong
 

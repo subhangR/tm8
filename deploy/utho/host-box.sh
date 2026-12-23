@@ -176,8 +176,12 @@ host_status() {
 # --- changing it -------------------------------------------------------------
 # Puts the host that lies in the checkout at its place and lets its socket wait. One that is there
 # already stays as it is, unless no tm8 uses hosts and nobody lives in it.
+#
+# Its two unit files are part of it, written once. systemd gives new limits to a running service as soon
+# as it reads its files again, so a file for all hosts would let a release, or a try on staging, end agents.
 host_put() { # <number>
-  local home="$HOSTS/$SLOT-$1" new="$HOSTS/.new-$SLOT" units=/etc/systemd/system/tm8-host@ pty odd
+  local name="tm8-host@$SLOT-$1" home="$HOSTS/$SLOT-$1" new="$HOSTS/.new-$SLOT" pty odd
+  [[ -n "$UNIT_SERVICE" && -n "$UNIT_SOCKET" ]] || return 1
   rm -rf "$new"; mkdir -p "$HOSTS" && chmod 755 "$HOSTS" && mkdir -m 700 "$new" || return 1
   # bun puts node-pty beside the package or at the root of the checkout. Node knows.
   pty="$(cd "$DIR/packages/host" && runuser -u tm8 -- node -p "require.resolve('node-pty/package.json')" </dev/null)" \
@@ -187,24 +191,23 @@ host_put() { # <number>
   runuser -u tm8 -- tar -ch --transform 's,^node-pty/,node_modules/node-pty/,' -C "$DIR/packages/host" dist package.json \
       -C "${pty%/node-pty/package.json}" node-pty/{package.json,lib,build/Release} </dev/null \
     | tar -x --no-same-owner --no-same-permissions -C "$new" \
-    && odd="$(find "$new" ! -type f ! -type d)" && [[ -z "$odd" ]] && chmod -R u=rwX,go=rX "$new" \
+    && odd="$(find "$new" ! -type f ! -type d)" && [[ -z "$odd" ]] \
+    && printf '%s\n' "$UNIT_SERVICE" >"$new/service" && printf '%s\n' "$UNIT_SOCKET" >"$new/socket" && chmod -R u=rwX,go=rX "$new" \
     || { rm -rf "$new"; say "! cannot copy $DIR/packages/host"; return 1; }
   [[ "$(runuser -u tm8 -- node "$new/dist/main.js" --version </dev/null)" == "tm8-host, protocol $1" ]] \
     || { rm -rf "$new"; say "! what was built in $DIR/packages/host is not a working host $1"; return 1; }
   if [[ -e "$home" ]] && ! diff -rq "$new" "$home" >/dev/null; then
     if host_on || ! host_empty "$(host_ask "$1")"; then
-      say "! host $SLOT-$1 stays as it is. This release brings another program under the same number, and only a new number goes live."
+      say "! host $SLOT-$1 stays as it is. This release changes the host or its limits under the same number, and only a new number goes live."
     else host_end "$1" || return 1; fi
   fi
   if [[ -e "$home" ]]; then rm -rf "$new"; else mv "$new" "$home" || return 1; fi
 
-  # Where nothing is new, as in most deploys, systemd is not asked to read its units again.
-  [[ -n "$UNIT_SERVICE" && -n "$UNIT_SOCKET" ]] || return 1
-  if [[ -e "/run/tm8-host/$SLOT-$1.sock" && "$(cat "$units.service" "$units.socket" 2>/dev/null)" == "$UNIT_SERVICE"$'\n'"$UNIT_SOCKET" ]] \
-    && systemctl is-enabled --quiet "tm8-host@$SLOT-$1.socket"; then return 0; fi   # enabled: there again after a reboot
-  printf '%s\n' "$UNIT_SERVICE" >"$units.service" && printf '%s\n' "$UNIT_SOCKET" >"$units.socket" \
-    && systemctl daemon-reload && systemctl enable --now --quiet "tm8-host@$SLOT-$1.socket" </dev/null \
-    || { say "! systemd does not take tm8-host@$SLOT-$1.socket"; return 1; }
+  # Its socket waits, and will after a reboot: nothing to do, as in most deploys.
+  if [[ -e "/run/tm8-host/$SLOT-$1.sock" ]] && systemctl is-enabled --quiet "$name.socket"; then return 0; fi
+  cp "$home/service" "/etc/systemd/system/$name.service" && cp "$home/socket" "/etc/systemd/system/$name.socket" \
+    && systemctl daemon-reload && systemctl enable --now --quiet "$name.socket" </dev/null \
+    || { say "! systemd does not take $name.socket"; return 1; }
 }
 
 host_answers() { # <number>: or says where to look
@@ -215,13 +218,14 @@ host_answers() { # <number>: or says where to look
 # Ends a host with everybody in it, while tm8 is stopped or does not use it. True only when it is gone:
 # no socket that would start it again, and nothing alive in its group.
 host_end() { # <number>
-  local i
+  local name="tm8-host@$SLOT-$1"
   # Through its socket: the service refuses a stop by hand (see there). They get 20 seconds to end by themselves.
-  systemctl disable --now --quiet "tm8-host@$SLOT-$1.socket" </dev/null || true
+  systemctl disable --now --quiet "$name.socket" </dev/null || true
   [[ ! -e "/run/tm8-host/$SLOT-$1.sock" ]] || return 1
   if host_alive "$1"; then
-    echo 1 >"$HOST_GROUPS/tm8-host@$SLOT-$1.service/cgroup.kill" || true   # now the kernel ends them
-    for i in 1 2 3 4 5 6 7 8 9 10; do host_alive "$1" || break; sleep 1; done
+    echo 1 >"$HOST_GROUPS/$name.service/cgroup.kill" || true   # now the kernel ends them
+    for _ in 1 2 3 4 5 6 7 8 9 10; do host_alive "$1" || break; sleep 1; done
   fi
-  ! host_alive "$1" && rm -rf "$HOSTS/$SLOT-$1"
+  ! host_alive "$1" || return 1
+  rm -rf "$HOSTS/$SLOT-$1" "/etc/systemd/system/$name.service" "/etc/systemd/system/$name.socket"; systemctl daemon-reload || true
 }

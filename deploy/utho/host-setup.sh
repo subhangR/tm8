@@ -145,11 +145,9 @@ undo() {
     local n; for n in $(host_found); do host_end "$n" || rdie "host $SLOT-$n cannot be ended. Type the same again."; done
     sed -i '/^TM8_SESSION_HOSTS=/d' "$ENVFILE"
   fi
-  rm -rf "$HOSTS/$SLOT"-* "$HOSTS/.new-$SLOT"
-  # The unit files are there for staging and prod together.
-  if rmdir "$HOSTS" 2>/dev/null; then
-    rm -f /etc/systemd/system/tm8-host@.service /etc/systemd/system/tm8-host@.socket; systemctl daemon-reload
-  fi
+  # What a try that failed has left behind. The folder stays while the other slot has a host in it.
+  rm -rf "$HOSTS/$SLOT"-* "$HOSTS/.new-$SLOT" "/etc/systemd/system/tm8-host@$SLOT"-*.{service,socket}
+  systemctl daemon-reload; rmdir "$HOSTS" 2>/dev/null || true
   rok "nothing of the session host is left"
 }
 

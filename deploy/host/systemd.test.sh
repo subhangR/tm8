@@ -76,7 +76,7 @@ chown -R tm8:tm8 /opt/tm8
 systemctl daemon-reload; systemctl start tm8-prod
 
 BIN="$(mktemp -d)"; printf '#!/bin/sh\nshift 3; exec "$@"\n' >"$BIN/ssh"; chmod +x "$BIN/ssh"   # the box is this machine
-setup() { PATH="$BIN:$PATH" bash "$REPO/deploy/utho/host-setup.sh" prod "$@" --yes; }
+setup() { PATH="$BIN:$PATH" bash "${FROM:-$REPO}/deploy/utho/host-setup.sh" prod "$@" --yes; }
 PROGRAM=/opt/tm8-host/prod-1/dist/main.js
 host() { runuser -u "${AS:-tm8}" -- node "$PROGRAM" "$1" "$SOCK" 2>&1; }
 answers() { [[ $(host --ask) == *"$1"* ]]; }
@@ -106,9 +106,11 @@ systemctl restart tm8-prod; soon answers tm8=yes
 is "tm8 restarts: the agent goes on, and tm8 has its line again" "lives protocol=1 agents=1 others=0 ended=0 draining=no tm8=yes" "$(lives "$agent") $(host --ask)"
 setup --status
 
-# A later release brings other limits, and deploy.sh lets systemd read them while this host runs.
-sed -i 's/^MemoryMax=.*/MemoryMax=10G/; s/^MemoryHigh=.*/MemoryHigh=9G/' /etc/systemd/system/tm8-host@.service; systemctl daemon-reload; sleep 2
-is "new limits in the unit file wait for the next start" "21474836480 lives" "$(cat "$GROUP/memory.max") $(lives "$agent")"
+# systemd gives new limits to a service that runs as soon as it reads its files again. So a release with
+# other limits under the same number may not get that far.
+later="$(mktemp -d)"; cp -r "$REPO/deploy" "$later"; sed -i 's/^MemoryMax=.*/MemoryMax=10G/' "$later/deploy/host/tm8-host@.service"
+FROM="$later" setup --install; through=$?; systemctl daemon-reload; sleep 1
+is "a later release has tighter limits: they do not reach a host that runs" "0 21474836480 lives" "$through $(cat "$GROUP/memory.max") $(lives "$agent")"
 
 inode=$(stat -c %i "$SOCK"); host_dies; soon answers agents=0
 is "the host dies: its agents end with it, and it is back on the same socket" "gone $inode" "$(lives "$agent") $(stat -c %i "$SOCK")"
@@ -132,8 +134,9 @@ sh -c 'trap "" TERM HUP; while :; do sleep 1; done' & left=$!; echo "$left" >"$s
 is "somebody lives on without a unit, and is seen" 9 "$(host_found)"
 host_end 9; is "... and the kernel ends him" "0 gone " "$? $(lives "$left") $(host_found)"
 
-# Once, and gone with the next push: what shellcheck says, which the build machine does not have.
-(cd "$REPO/deploy/utho" && shellcheck -x -S info -e SC1091 host-box.sh host-setup.sh deploy.sh deploy.test.sh ../host/systemd.test.sh)
+# Once, and gone with the next push: what shellcheck says of the halves that run on the box.
+for s in deploy host-setup; do awk -v to="/tmp/$s" "/<<'REMOTE'/ { n++; on = 1; next } /^REMOTE\$/ { on = 0 } on { print > (to \".\" n) }" "$REPO/deploy/utho/$s.sh"; done
+for half in /tmp/deploy.? /tmp/host-setup.?; do { echo '#!/usr/bin/env bash'; cat "$REPO/deploy/utho/host-box.sh" "$half"; } >"$half.sh"; echo "== $half"; shellcheck -S warning "$half.sh"; done
 
 echo; echo "systemd.test.sh: $PASS passed, $FAIL failed"
 [[ $FAIL == 0 ]]
