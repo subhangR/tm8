@@ -44,7 +44,6 @@ export interface LinesProps {
   unit?: string;
   /** The top of the scale. Default: a round number above the largest value. */
   max?: number;
-  height?: number;
   /** Heading of the first column of the table behind the chart. */
   what?: string;
 }
@@ -162,8 +161,10 @@ function markAt(p: LinesProps, f: Frame, i: number, highest: number | null, rows
 
 /* -------------------------------------------------------------------- lines */
 
+const LINES_HEIGHT = 232;
+
 function drawLines(p: LinesProps, width: number, m: Measure, hatch: string): Drawn {
-  const height = p.height ?? 232;
+  const height = LINES_HEIGHT;
   const all = p.series.flatMap((s) => s.values.filter(known));
   const f = frame(p, p.max ?? Math.max(1, ...all), width, height, m);
   const marks = p.at.map((_, i) => {
@@ -205,10 +206,12 @@ export function Lines(p: LinesProps) {
     columns: [{ label: p.what ?? 'When' }, ...p.series.map((s) => ({ label: s.name, align: 'right' as const }))],
     rows: p.at.map((at, i) => [p.when(at), ...p.series.map((s) => words(p, s, i))]),
   };
-  return <Chart label={p.label} tables={[table]} reserve={p.height ?? 232} deps={[p.series, p.at, p.ticks, p.height]} draw={(w, m) => drawLines(p, w, m, hatch)} />;
+  return <Chart label={p.label} tables={[table]} reserve={LINES_HEIGHT} deps={[p.series, p.at, p.ticks]} draw={(w, m) => drawLines(p, w, m, hatch)} />;
 }
 
 /* -------------------------------------------------------------------- areas */
+
+const AREAS_HEIGHT = 244;
 
 /**
  * How high a layer stands at a moment within a stretch that has values: its value, and for a hole the room it had beside
@@ -228,7 +231,7 @@ function heightAt(p: AreasProps, s: LineSeries, i: number, [a, b]: readonly [num
 }
 
 function drawAreas(p: AreasProps, width: number, m: Measure, hatch: string): Drawn {
-  const height = p.height ?? 244;
+  const height = AREAS_HEIGHT;
   const runs = stretches(p.at.length, (i) => p.series.some((s) => known(s.values[i])));
   // The height of each layer at each moment, and the edge it stands on.
   const tall = p.series.map((s) => {
@@ -292,5 +295,5 @@ export function Areas(p: AreasProps) {
     columns: [{ label: p.what ?? 'When' }, ...p.series.map((s) => ({ label: s.name, align: 'right' as const }))],
     rows: p.at.map((at, i) => [p.when(at), ...p.series.map((s) => words(p, s, i))]),
   };
-  return <Chart label={p.label} tables={[table]} reserve={p.height ?? 244} deps={[p.series, p.at, p.ticks, p.height]} draw={(w, m) => drawAreas(p, w, m, hatch)} />;
+  return <Chart label={p.label} tables={[table]} reserve={AREAS_HEIGHT} deps={[p.series, p.at, p.ticks]} draw={(w, m) => drawAreas(p, w, m, hatch)} />;
 }
