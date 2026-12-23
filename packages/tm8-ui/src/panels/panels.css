@@ -4615,8 +4615,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   font-family: var(--pn-mono);
-  font-size: 9px;
-  color: var(--pn-ink-4);
+  font-size: var(--pn-fs-micro);
+  color: var(--pn-ink-3);
 }
 .cv2-root .pm__close {
   appearance: none;
@@ -4637,17 +4637,23 @@
 .cv2-root .pm__close:hover { color: var(--pn-ink); background: var(--pn-active); }
 .cv2-root .pm__confirm-text {
   margin: 0;
-  font-family: var(--pn-mono);
-  font-size: 10.5px;
+  font-size: var(--pn-fs-sm);
   line-height: 1.5;
-  color: var(--pn-ink-1);
+  color: var(--pn-ink);
+  overflow-wrap: anywhere;
 }
 .cv2-root .pm__actions { display: flex; align-items: flex-start; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 /* A button that is off keeps its place beside Cancel. Its reason takes the
    whole line under them rather than crushing the pair into one word per line
    at the 200px floor. */
 .cv2-root .pm__actions .hon-disabled-group { display: contents; }
-.cv2-root .pm__actions .hon-caption { flex: 1 1 100%; }
+.cv2-root .pm__actions .hon-caption {
+  flex: 1 1 100%;
+  font-family: inherit;
+  font-size: var(--pn-fs-label);
+  line-height: 1.45;
+  color: var(--pn-ink-2);
+}
 .cv2-root .pm__verb {
   appearance: none;
   font-family: var(--pn-ui);

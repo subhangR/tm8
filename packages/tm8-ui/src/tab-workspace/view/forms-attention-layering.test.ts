@@ -43,9 +43,17 @@ describe('forms and attention overlays in Work', () => {
 
   it('the strip rises over the content while a popover of its own is open', () => {
     expect(z(rule(content, '.tws-astrip'))).toBeLessThan(titlebar);
-    const raised = rule(content, '.tws-astrip:has(.tws-astrip-popover, .tws-astrip-menu, .tws-astrip-outline[data-open])');
+    const raised = rule(content, '.tws-astrip:has(.pn-actions__flow, .tws-astrip-popover, .tws-astrip-menu, .tws-astrip-outline[data-open])');
     expect(z(raised)).toBeGreaterThan(titlebar);
     expect(z(raised)).toBeGreaterThan(dock);
+  });
+
+  it('a verb\'s own card has its own width there, and a button that is off in it is a word with its reason', () => {
+    // The bar it hangs from is the 40px strip: a share of that is no width for a question.
+    expect(rule(read('../../panels/panels.css'), '.cv2-root .pn-actions__flow')['max-width']).toContain('100%');
+    expect(rule(content, '.cv2-root .tws-astrip .pn-actions__flow')['max-width']).toBe('none');
+    // The strip draws its own controls as icons and hides their reasons; the card's are left out of both.
+    expect(content).not.toMatch(/\.tws-astrip \.hon-(disabled|caption)\s*[,{]/);
   });
 
   it('a waiting banner sits below the overlaying title bar, which stays while it is up', () => {
