@@ -322,6 +322,14 @@ Restore a dump onto the same tm8 version that took it, or an older version
 plus the migrations that version needs. Migrations only go forward, so a dump
 from a newer schema will not run on older code.
 
+**A copy that runs beside the original**, on the same address and port of another
+machine, takes the sessions that were live in the dump for its own and starts them
+again (§8). Switch that off in the copy before its first start:
+
+```bash
+psql <the copy's database> -c "insert into internal.node_policy(key, value) values ('sessions_come_back', 'off') on conflict (key) do update set value = 'off'"
+```
+
 ---
 
 ## 8. Upgrading
