@@ -13,7 +13,6 @@ import { createComeBackJob } from '../../src/come-back/job.js';
 import type { Db, DbClaims } from '../../src/db/types.js';
 import { DbGraphPort } from '../../src/facade/execution-handlers.js';
 import type { JobContext } from '../../src/scheduler/types.js';
-import type { MachineReading } from '../../src/telemetry/machine.js';
 import { TelemetryRecorder } from '../../src/telemetry/recorder.js';
 import { RequestTotals } from '../../src/telemetry/requests.js';
 import { TelemetryWorld, type Person, type SessionFacts, type SpaceName } from './telemetry-world.js';
@@ -39,14 +38,19 @@ const entries = (session: string) => world.scratch.query<Entry>(
   'select state, reason, was_working, listed_by, ended_at from public.session_comebacks where session_id = $1 order by ended_at', [session]);
 const next = async (node: string) => (await world.db.rpc<{ sessionId: string }[]>(JOB, 'next_session_comebacks', [node, 50])).map((n) => n.sessionId);
 /** What the server writes about a session in the name of its person. `end`: how it ended, and when. */
-type End = { at: Date; kind: 'crashed' | 'exited_clean' | 'out_of_memory' };
+type End = { at: Date; kind: 'crashed' | 'exited_clean' | 'out_of_memory' | 'server_restart' };
 const transition = (claims: DbClaims, session: string, status: string, end?: End) => world.db.rpc(claims, 'work_session_transition',
   [session, status, null, null, null, null, end?.kind ?? null, end ? `It ended by itself: ${end.kind}.` : null, null, end?.at.toISOString() ?? null]);
+
+/** A machine with room for everybody. */
+const CALM = { cores: 8, cpuPercent: 10, load: 1, memoryUsed: 1, memoryTotal: 10, swapUsed: null, swapTotal: null, waitingPercent: null, diskUsed: null, diskTotal: null };
 
 interface Start { reason: string; away_since: Date | null; ended_sessions: string[]; doubtful_sessions: string[]; kept_sessions: string[] | null }
 
 /** A server with a host beside it. It does at its start what such a server does, in that order. */
 class Machine {
+  /** False: tm8 holds its agents itself. */
+  hasHost = true;
   /** Who lives in the host. */
   readonly lives = new Set<string>();
   /** Who ended in it by themselves, until the server has written that down. */
@@ -89,21 +93,25 @@ class Machine {
     }
     return kept;
   }
-  async start(startedAt: Date): Promise<Start> {
+  /** `meanwhile`: what happens between the taking over and the record. */
+  async start(startedAt: Date, meanwhile: () => Promise<unknown> = async () => {}): Promise<Start> {
     const kept = await this.takeOver();
+    await meanwhile();
     const kills = { own: 0, above: 0 };
     this.recorder = new TelemetryRecorder({
       db: world.db, claims: { backgroundJob: 'telemetry', requestId: 'telemetry' }, nodeId: this.node, requests: new RequestTotals(),
-      machine: { read: async () => { throw new Error('not read here'); } }, memoryKills: async () => kills, jobs: () => [],
+      machine: { read: async () => ({ ...CALM, at: new Date() }) }, memoryKills: async () => kills, jobs: () => [],
       queues: () => ({ dbInUse: 0, dbWaiting: 0, readsWaiting: 0, connections: 0 }),
     });
     await this.recorder.begin({ at: startedAt, build: 'aaaaaaa', machineBootedAt: new Date('2026-01-01T00:00:00Z'), memoryKills: kills,
-      held: { kept, ended: [...this.ended.keys()] } });
+      ...(this.hasHost ? { held: { kept, ended: [...this.ended.keys()] } } : {}) });
     this.ended.clear();
     const [recorded] = await world.scratch.query<Start>('select * from public.telemetry_starts where node_id = $1 and started_at = $2', [this.node, startedAt]);
     return recorded!;
   }
   async stop(stoppedAt: Date): Promise<void> { await this.recorder!.stop(stoppedAt); }
+  /** The last that is seen of a tm8 that dies: a sample. */
+  async lastSeen(): Promise<void> { await this.recorder!.tick(); }
 }
 
 /** One that has been up for an hour, was asked to stop two minutes ago, and is about to come up again. */
@@ -163,35 +171,51 @@ describe('in whose name tm8 writes about an agent that it takes over', () => {
     await expect(transition(of(mias), bos, 'idle')).rejects.toMatchObject({ code: 'forbidden' });
   });
 
+  /** While Olu's account is switched off and Ada has been removed from Space A. */
+  const withoutOluAndAda = async <T>(run: () => Promise<T>): Promise<T> => {
+    const set = (disabled: boolean) => world.raw(async (c) => {
+      await c.query(`update public.accounts set status = case when $2 then 'disabled' else 'active' end, disabled_at = case when $2 then now() end where identity_id = $1`, [world.identity('olu'), disabled]);
+      await c.query(`update public.members set status = case when $2 then 'removed' else 'active' end, left_at = case when $2 then now() end where entity_id = $1`, [world.members.adaA, disabled]);
+    });
+    await set(true);
+    try { return await run(); } finally { await set(false); }
+  };
+  const peopleOf = async (node: string) => Object.fromEntries((await readLiveSessions(world.db, node)).map((s) => [s.sessionId, [s.kind, s.claims?.identityId ?? null]]));
+
   it('nobody’s, when the access was taken away or its person lost their place', async () => {
     const machine = await up('nobody');
     const taken = await machine.agent();
     await world.token(taken, 'mia', { revoked: true });
-    const left = await machine.agent({ who: 'sam' });
-    const disabled = await machine.agent({ who: 'olu' });
+    const [disabled, removed, neverIn] = [await machine.agent({ who: 'olu' }), await machine.agent({ who: 'ada' }), await machine.agent({ who: 'sam' })];
+    // Somebody's own login is no agent's.
+    const login = await machine.agent();
+    await world.raw((c) => c.query(`update public.auth_sessions set kind = 'cli' where work_session_id = $1`, [login]));
     // Its week was over. The person is as good as before.
     const old = await machine.agent();
     await world.token(old, 'mia', { expiresAt: at(-DAY) });
-    const switchTo = (status: string) => world.raw((c) => c.query(
-      `update public.accounts set status = $2, disabled_at = case when $2 = 'disabled' then now() end where identity_id = $1`, [world.identity('olu'), status]));
-    await switchTo('disabled');
-    try {
-      const claims = Object.fromEntries((await readLiveSessions(world.db, 'nobody')).map((s) => [s.sessionId, s.claims?.identityId ?? null]));
-      expect(claims).toEqual({ [taken]: null, [left]: null, [disabled]: null, [old]: world.identity('mia') });
-    } finally { await switchTo('active'); }
+    expect(await withoutOluAndAda(() => peopleOf('nobody'))).toEqual({
+      ...Object.fromEntries([taken, disabled, removed, neverIn, login].map((id) => [id, ['agent', null]])), [old]: ['agent', world.identity('mia')] });
   });
 
   it('for a terminal or a tool, whoever opened it, and for the tool of an agent that agent’s person', async () => {
     const machine = await up('others');
-    const shell = await world.session('A', { node: 'others', kind: 'shell' });
-    const byHand = await world.toolRun('others');
-    const agent = await machine.agent({ who: 'olu' });
-    const byAgent = await world.toolRun('others');
-    // An agent runs a tool as its teammate, from its own session.
-    await world.raw((c) => c.query('update public.entities set created_by = $2, parent_id = $3 where id = $1', [byAgent, world.teammates.A, agent]));
-    const people = Object.fromEntries((await readLiveSessions(world.db, 'others')).map((s) => [s.sessionId, [s.kind, s.claims?.identityId]]));
-    expect(people).toEqual({ [shell]: ['shell', world.identity('mia')], [byHand]: ['tool', world.identity('mia')],
-      [agent]: ['agent', world.identity('olu')], [byAgent]: ['tool', world.identity('olu')] });
+    const openedBy = async (who: string, id: string, parent: string | null = null) => {
+      await world.raw((c) => c.query('update public.entities set created_by = $2, parent_id = $3 where id = $1', [id, who, parent]));
+      return id;
+    };
+    const terminal = (who: string) => world.session('A', { node: 'others', kind: 'shell' }).then((id) => openedBy(world.members[who]!, id));
+    const [mias, olus, adas, tool] = [await terminal('miaA'), await terminal('oluA'), await terminal('adaA'), await world.toolRun('others')];
+    // An agent runs a tool as its teammate, from its own session, and stays bound to the link it came by.
+    const agent = await machine.agent();
+    await world.token(agent, 'mia', { link: { id: randomUUID(), session: randomUUID() } });
+    const byAgent = await openedBy(world.teammates.A, await world.toolRun('others'), agent);
+    const [mia, olu, ada] = (['mia', 'olu', 'ada'] as const).map((who) => world.identity(who));
+    const people = { [mias]: ['shell', mia], [tool]: ['tool', mia], [agent]: ['agent', mia], [byAgent]: ['tool', mia] };
+    expect(await peopleOf('others')).toEqual({ ...people, [olus]: ['shell', olu], [adas]: ['shell', ada] });
+    expect(await withoutOluAndAda(() => peopleOf('others'))).toEqual({ ...people, [olus]: ['shell', null], [adas]: ['shell', null] });
+    const links = Object.fromEntries((await readLiveSessions(world.db, 'others')).map((s) => [s.sessionId, s.claims?.viaLinkId]));
+    expect(links[byAgent]).toBe(links[agent]);
+    expect(links[agent]).toBeTypeOf('string');
   });
 
   it('and nothing at all about what has ended, was deleted, or runs on another server', async () => {
@@ -270,6 +294,9 @@ describe('an ending that tm8 hears of later', () => {
     expect(told).toMatchObject({ status: 'failed', ended_kind: 'crashed', ended_reason: 'It ended by itself: crashed.', exited_at: end.at });
     await transition(claims, id, 'failed', end);
     expect(await row(id)).toEqual(told);
+    // And once more by somebody who does not know when it was.
+    await transition(claims, id, 'failed');
+    expect(await row(id)).toEqual(told);
   });
 
   it('is never in the future, and is now when nobody says when it was', async () => {
@@ -299,7 +326,7 @@ describe('a restart of tm8 while a host goes on', () => {
     const node = 'by-themselves';
     const ends: Record<string, string> = {};
     const { machine, stoppedAt } = await stopped(node, async (m) => {
-      for (const name of ['lastSecond', 'crashed', 'finished', 'memory', 'nobodys', 'goesOn']) ends[name] = await m.agent();
+      for (const name of ['lastSecond', 'crashed', 'finished', 'memory', 'nobodys', 'goesOn', 'justAfter']) ends[name] = await m.agent();
       // tm8 was still up, and wrote this one down as it happened. No agent in a host gets the signal that tm8 gets.
       m.lives.delete(ends.lastSecond!);
       const claims = (await readLiveSessions(world.db, node)).find((s) => s.sessionId === ends.lastSecond)!.claims!;
@@ -313,7 +340,9 @@ describe('a restart of tm8 while a host goes on', () => {
     machine.endsByItself(ends.nobodys!, { at: after(8), kind: 'crashed' });
     await world.token(ends.nobodys!, 'mia', { revoked: true });
 
-    expect(await machine.start(at(-100))).toMatchObject({ ended_sessions: [], doubtful_sessions: [], kept_sessions: [ends.goesOn] });
+    // This one went on, and ends for memory before the start is recorded.
+    const start = await machine.start(at(-100), () => transition({ identityId: world.identity('mia') }, ends.justAfter!, 'failed', { at: at(0), kind: 'out_of_memory' }));
+    expect(start).toMatchObject({ ended_sessions: [], doubtful_sessions: [], kept_sessions: sorted(ends.goesOn!, ends.justAfter!) });
     for (const [name, id] of Object.entries(ends)) expect(await entries(id), name).toEqual([]);
     expect(await row(ends.crashed!)).toMatchObject({ ended_kind: 'crashed', ended_reason: 'It ended by itself: crashed.', exited_at: after(5) });
     expect(await next(node)).toEqual([]);
@@ -408,9 +437,10 @@ describe('a host that ends while tm8 is up', () => {
 
     await comesBack(atWork, node);
     await transition({ identityId: world.identity('mia') }, atWork, 'running');
-    // It is lost once more, before the job could say that it was back.
-    expect(await endWithHost(world.db, node, [atWork], at(1))).toEqual([atWork]);
+    // It is lost once more, before the job could say that it was back. Whatever clock says when: not in the future.
+    expect(await endWithHost(world.db, node, [atWork], at(MINUTE))).toEqual([atWork]);
     expect((await entries(atWork)).map((e) => e.state)).toEqual(['back', 'waiting']);
+    expect((await row(atWork)).exited_at!.getTime()).toBeLessThan(Date.now() + 5_000);
   });
 
   it('ends a terminal and one whose work is done too, and brings neither back', async () => {
@@ -419,7 +449,10 @@ describe('a host that ends while tm8 is up', () => {
     const done = await machine.agent({ outcome: 'completed' });
     const shell = await world.session('A', { node, kind: 'shell', startedAt: at(-HOUR) });
     expect(await endWithHost(world.db, node, [done, shell], at(-20))).toEqual([done, shell]);
-    for (const id of [done, shell]) {
+    // A server that has never recorded a start has no list.
+    const unrecorded = await new Machine('host-no-record').agent();
+    expect(await endWithHost(world.db, 'host-no-record', [unrecorded], at(-20))).toEqual([unrecorded]);
+    for (const id of [done, shell, unrecorded]) {
       expect((await row(id)).status).toBe('failed');
       expect(await entries(id)).toEqual([]);
     }
@@ -474,15 +507,20 @@ describe('a host that ends while tm8 is up', () => {
 });
 
 describe('without a host', () => {
-  /** One restart of a server that holds its agents itself, and what came of it, in names and in seconds after it was asked to stop. */
+  /**
+   * A server that holds its agents itself is restarted, and once more within seconds. What came of it, in names and in
+   * seconds after it was asked to stop.
+   */
   async function aRestart(of: TelemetryWorld, node: string): Promise<Record<string, unknown>> {
     const ids: Record<string, string> = {};
     const start = (when: Date) => of.worker((q) => q.rpc<number>('record_telemetry_start', [node, when.toISOString(), 'aaaaaaa', '2026-01-01T00:00:00Z', 0]));
+    const stop = (id: number, when: Date) => of.worker((q) => q.rpc('record_telemetry_stop', [id, when.toISOString(), false]));
     const stoppedAt = at(-122);
     const after = (seconds: number) => new Date(stoppedAt.getTime() + seconds * 1000);
-    await of.worker(async (q) => q.rpc('record_telemetry_stop', [await start(after(-4000)), stoppedAt.toISOString(), false]));
+    await stop(await start(after(-4000)), stoppedAt);
     for (const [name, seconds, endedKind, facts] of [
-      ['cut', 1, 'server_restart', {}], ['alongWithIt', -2, 'crashed', {}], ['cleanly', 4, 'exited_clean', { status: 'exited' }], ['inDoubt', 21, 'unknown', {}],
+      ['cut', 1, 'server_restart', {}], ['alongWithIt', -2, 'crashed', {}], ['cleanly', 4, 'exited_clean', { status: 'exited' }],
+      ['foundDead', 20.5, 'server_restart', {}], ['inDoubt', 21, 'unknown', {}],
       ['memory', 22, 'out_of_memory', {}], ['stopped', 1.5, 'server_restart', { outcome: 'stopped' }], ['done', 1.6, 'server_restart', { outcome: 'completed' }],
       ['crashedBefore', -60, 'crashed', {}], ['loginGone', 2, 'credential_revoked', {}],
     ] as [string, number, string, SessionFacts][]) {
@@ -492,9 +530,11 @@ describe('without a host', () => {
     await of.did(ids.cut!, 'A', 'running', after(-300));
     const name = (id: string) => Object.keys(ids).find((key) => ids[key] === id) ?? id;
     const seconds = (when: Date | string | null) => (when === null ? null : (new Date(when).getTime() - stoppedAt.getTime()) / 1000);
-    await start(after(20));
+    const second = await start(after(20));
     const offered = (await of.db.rpc<{ sessionId: string; wasWorking: boolean }[]>(JOB, 'next_session_comebacks', [node, 50])).map((n) => [name(n.sessionId), n.wasWorking]);
     await of.db.rpc(JOB, 'settle_session_comeback', [ids.alongWithIt, after(-2).toISOString(), 'Its folder is gone.', false, randomUUID()]);
+    await stop(second, after(23));
+    await start(after(24));
     const starts = await of.scratch.query<Start>('select * from public.telemetry_starts where node_id = $1 order by id', [node]);
     const sessions = await of.scratch.query<Row & { id: string }>(
       'select entity_id as id, status, outcome, ended_kind, ended_reason, exited_at from public.work_sessions where node_id = $1', [node]);
@@ -516,8 +556,9 @@ describe('without a host', () => {
     const old = await TelemetryWorld.create('host_facts_before', files.filter((file) => file < '490'));
     try {
       const before = await aRestart(old, 'before');
-      expect(before.offered).toEqual([['cut', true], ['alongWithIt', false], ['cleanly', false]]);
-      expect((before.starts as unknown[])[1]).toEqual(['requested', 0, ['alongWithIt', 'cut', 'cleanly', 'inDoubt', 'memory'], []]);
+      expect(before.offered).toEqual([['cut', true], ['alongWithIt', false], ['cleanly', false], ['foundDead', false]]);
+      expect((before.starts as unknown[]).slice(1)).toEqual([
+        ['requested', 0, ['alongWithIt', 'cut', 'cleanly', 'foundDead', 'inDoubt', 'memory'], []], ['requested', 23, ['foundDead'], []]]);
       old.scratch.apply(files.filter((file) => file.startsWith('490_')));
       expect(await aRestart(old, 'after')).toEqual(before);
     } finally { await old.destroy(); }
@@ -566,22 +607,23 @@ describe('whatever dies, and whenever', () => {
     await c.query(`update public.workspace_events set ${back(['occurred_at'])} where subject_ids && array${its}`, [node, seconds]);
     await c.query(`update public.auth_sessions set ${back(['created_at', 'expires_at'])} where work_session_id in ${its}`, [node, seconds]);
     await c.query(`update public.work_sessions set ${back(['created_at', 'started_at', 'boot_phase_at', 'exited_at'])} where node_id = $1`, [node, seconds]);
+    await c.query(`update public.telemetry_samples set ${back(['at'])} where start_id in (select id from public.telemetry_starts where node_id = $1)`, [node, seconds]);
     await c.query(`update public.telemetry_starts set ${back(['started_at', 'stopped_at', 'away_since'])} where node_id = $1`, [node, seconds]);
   });
 
   /**
    * Six agents, and one thing after another happens: agents end, the host ends, tm8 is stopped, dies or comes up in vain,
-   * a person resumes one, the job of 480 brings others back, and tm8 dies in the middle of that. In any order. After each
-   * step the record says what is so, nobody is started who still lives, and an ending is on the list when a host or a
-   * restart caused it, once, and otherwise not at all.
+   * a person resumes one, the job of 480 brings others back, tm8 dies in the middle of that, and the host is taken away or
+   * put there while tm8 is down. In any order. After each step the record says what is so, nobody is started who still
+   * lives, and an ending is on the list when a host or a restart caused it, once, and otherwise not at all.
    */
-  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])('there are never two of one agent, and nobody is forgotten (%i)', async (seed) => {
+  it.each(Array.from({ length: 16 }, (_, n) => n + 1))('there are never two of one agent, and nobody is forgotten (%i)', async (seed) => {
     const node = `any-order-${seed}`;
     const machine = await up(node);
     const agents: string[] = [];
     for (let n = 0; n < 6; n += 1) agents.push(await machine.agent());
-    /** Why it is dead, for each that is. */
-    const by = new Map<string, 'itself' | 'the host'>();
+    /** What ended it, for each that is dead. A restart is the end of a tm8 that held it itself, or of a host while tm8 was away. */
+    const by = new Map<string, 'itself' | 'a host or a restart'>();
     /** Who ended while tm8 was away, and nobody but the host knows it yet. */
     const untold = new Set<string>();
     /** Who was started while it lived. */
@@ -589,11 +631,22 @@ describe('whatever dies, and whenever', () => {
     const story: string[] = [];
     let isUp = true, luckless = false, state = seed * 7919;
     const dice = (n: number) => { state = (state * 48271) % 2147483647; return state % n; };
-    const one = (of: Iterable<string>) => { const all = [...of]; return all[dice(all.length)]; };
+    const one = <T>(of: Iterable<T>): T | undefined => { const all = [...of]; return all[dice(all.length)]; };
     const kinds = ['crashed', 'exited_clean', 'out_of_memory'] as const;
     const mia: DbClaims = { identityId: world.identity('mia'), sessionSpaceId: world.spaces.A, requestId: 'any-order' };
-    const tm8Died = (error: Error) => { if (error.message !== 'tm8 died') throw error; };
+    const unlessTm8Died = (error: Error) => { if (error.message !== 'tm8 died') throw error; };
 
+    /** What holds the agents ends, and they with it. */
+    const holderEnds = () => {
+      for (const id of [...machine.lives, ...untold]) by.set(id, 'a host or a restart');
+      untold.clear();
+      machine.hostEnds();
+    };
+    const tm8Dies = async () => {
+      await machine.lastSeen();
+      if (!machine.hasHost) holderEnds();
+      isUp = false;
+    };
     /** What `SpawnService.resume` comes to, for the database and the host. */
     const starts = async (id: string, take: () => Promise<unknown>) => {
       await take();
@@ -601,98 +654,113 @@ describe('whatever dies, and whenever', () => {
       await world.raw((c) => c.query(`update public.work_sessions set credential_binding = 'bound' where entity_id = $1`, [id]));
       // tm8 can die before its process is there, before the record says that it runs, or not at all.
       const luck = luckless ? 7 : dice(8);
-      if (luck === 0) { isUp = false; by.set(id, 'the host'); throw new Error('tm8 died'); }
-      machine.lives.add(id);
-      by.delete(id);
-      if (luck === 1) { isUp = false; throw new Error('tm8 died'); }
+      if (luck > 0) { machine.lives.add(id); by.delete(id); } else by.set(id, 'a host or a restart');
+      if (luck < 2) { await tm8Dies(); throw new Error('tm8 died'); }
       await transition(mia, id, 'running');
     };
     const db = { rpc: (...args: Parameters<typeof world.db.rpc>) => (isUp ? world.db.rpc(...args) : Promise.reject(new Error('tm8 died'))) } as Pick<Db, 'rpc'>;
     const port = new DbGraphPort(world.db, 1000);
     const newJob = () => createComeBackJob({
-      db, nodeId: node, away: () => null, machine: { read: async () => ({ memoryUsed: 1, memoryTotal: 10, load: 1, cores: 8, diskUsed: null, diskTotal: null }) as MachineReading },
+      db, nodeId: node, away: () => null, machine: { read: async () => ({ ...CALM, at: new Date() }) },
       resume: (auth, { sessionId, comeBack }) => starts(sessionId, () => port.resumeWorkSession(auth, { sessionId, clientMutationId: null, nodeId: node, comeBack })),
     });
     let job = newJob();
     const context = { signal: new AbortController().signal, logger: { info() {}, warn() {}, error() {}, debug() {} } } as unknown as JobContext;
-    const hostEnds = () => { for (const id of [...machine.lives, ...untold]) by.set(id, 'the host'); untold.clear(); machine.hostEnds(); };
 
-    const whileUp: Record<string, () => Promise<unknown>> = {
-      'an agent ends': async () => {
-        const id = one(machine.lives);
-        if (!id) return;
+    const comesUp = async () => {
+      const lived = [...machine.lives].sort(), told = [...machine.ended];
+      const before = (await world.scratch.query<{ held: boolean }>('select kept_sessions is not null as held from public.telemetry_starts where node_id = $1 order by started_at desc limit 1', [node]))[0]!;
+      const unlisted: string[] = [];
+      for (const [id, why] of by) if (why !== 'itself' && (await atItsEnd(id)).length === 0) unlisted.push(id);
+      const start = await machine.start(at(0));
+      expect([start.kept_sessions, start.doubtful_sessions]).toEqual([machine.hasHost ? lived : null, []]);
+      // What this restart cost, no more and no less. (Without a host, two restarts within seconds count the same endings.)
+      if (before.held) expect(start.ended_sessions.sort()).toEqual(unlisted.sort());
+      // Now and then it goes down again before the host has heard that these are written down.
+      if (dice(3) === 0) for (const [id, end] of told) machine.ended.set(id, end);
+      untold.clear();
+      isUp = true;
+      job = newJob();
+    };
+    /** Its places on the list for the ending that the record has of it now. */
+    const atItsEnd = async (id: string) => {
+      const { exited_at: endedAt } = await row(id);
+      return (await entries(id)).filter((e) => endedAt !== null && e.ended_at.getTime() === endedAt.getTime());
+    };
+
+    type Thing = readonly [what: string, can: () => boolean, now: () => Promise<unknown>];
+    const whileUp: Thing[] = [
+      ['an agent ends', () => machine.lives.size > 0, async () => {
+        const id = one(machine.lives)!, kind = one(kinds)!;
         machine.lives.delete(id);
         by.set(id, 'itself');
-        const kind = kinds[dice(3)]!;
         await transition(mia, id, kind === 'exited_clean' ? 'exited' : 'failed', { at: at(0), kind });
-      },
-      'the host ends': async () => {
-        const lost = [...machine.lives], lostAt = at(0.01);
-        hostEnds();
-        expect((await endWithHost(world.db, node, lost, lostAt)).sort()).toEqual(lost.sort());
+      }],
+      ['the host ends', () => machine.hasHost, async () => {
+        const lost = [...machine.lives].sort(), lostAt = at(0.01);
+        holderEnds();
+        expect((await endWithHost(world.db, node, lost, lostAt)).sort()).toEqual(lost);
         if (dice(2)) expect(await endWithHost(world.db, node, lost, lostAt)).toEqual([]);
-      },
-      'the host ends, and tm8 before it could say so': async () => { hostEnds(); isUp = false; },
-      'tm8 is asked to stop': async () => { await machine.stop(at(0)); isUp = false; },
-      'tm8 dies': async () => { isUp = false; },
-      'a person resumes one': async () => {
-        const id = one(agents.filter((a) => by.has(a)));
-        if (id) await starts(id, () => world.db.rpc(mia, 'execution_resume', [id, 1000, null, null, node])).catch(tm8Died);
-      },
-      'the job looks': async () => { await job.run(context).catch(tm8Died); },
-      'some minutes go by': () => passes(node, 61 + dice(5 * MINUTE)),
-      'an hour goes by': () => passes(node, HOUR),
-    };
-    const whileAway: Record<string, () => Promise<unknown>> = {
-      'an agent ends': async () => {
-        const id = one(machine.lives);
-        if (!id) return;
-        machine.endsByItself(id, { at: at(0), kind: kinds[dice(3)]! });
+      }],
+      ['the host ends, and tm8 before it could say so', () => machine.hasHost, async () => { holderEnds(); await tm8Dies(); }],
+      ['tm8 is asked to stop', () => true, async () => {
+        // One that crashed in the last five seconds of a tm8 without a host counts as taken along (467).
+        if (!machine.hasHost) await passes(node, 6);
+        await machine.stop(at(0));
+        if (!machine.hasHost) {
+          // It writes that down for each. Some were gone before it could.
+          for (const id of machine.lives) await transition(mia, id, 'failed', { at: at(0), kind: one(['server_restart', 'server_restart', 'crashed'] as const)! });
+          holderEnds();
+        }
+        isUp = false;
+      }],
+      ['tm8 dies', () => true, tm8Dies],
+      ['a person resumes one', () => by.size > 0, async () => {
+        const id = one(by.keys())!;
+        await starts(id, () => world.db.rpc(mia, 'execution_resume', [id, 1000, null, null, node])).catch(unlessTm8Died);
+      }],
+      ['the job looks', () => true, () => job.run(context).then(() => undefined, unlessTm8Died)],
+      ['some minutes go by', () => true, () => passes(node, 61 + dice(5 * MINUTE))],
+      ['an hour goes by', () => true, () => passes(node, HOUR)],
+    ];
+    const whileAway: Thing[] = [
+      ['an agent ends', () => machine.lives.size > 0, async () => {
+        const id = one(machine.lives)!;
+        machine.endsByItself(id, { at: at(0), kind: one(kinds)! });
         by.set(id, 'itself');
         untold.add(id);
-      },
-      'the host ends': async () => hostEnds(),
-      'tm8 comes up in vain': async () => { await machine.takeOver(); untold.clear(); },
-      'tm8 comes up': async () => {
-        const lived = [...machine.lives], told = [...machine.ended];
-        const { kept_sessions: kept, doubtful_sessions: doubtful } = await machine.start(at(0));
-        expect([kept, doubtful]).toEqual([lived.sort(), []]);
-        // Now and then it goes down again before the host has heard that these are written down.
-        if (dice(3) === 0) for (const [id, end] of told) machine.ended.set(id, end);
-        untold.clear();
-        isUp = true;
-        job = newJob();
-      },
-      'some time goes by': () => passes(node, 5 + dice(10 * MINUTE)),
-    };
+      }],
+      ['the host ends', () => machine.hasHost, async () => holderEnds()],
+      ['the host is taken away', () => machine.hasHost, async () => { holderEnds(); machine.hasHost = false; }],
+      ['a host is put there', () => !machine.hasHost, async () => { machine.hasHost = true; }],
+      ['tm8 comes up in vain', () => true, async () => { await machine.takeOver(); untold.clear(); }],
+      ['tm8 comes up', () => true, comesUp],
+      ['and up', () => true, comesUp],
+      ['some time goes by', () => true, () => passes(node, 5 + dice(10 * MINUTE))],
+    ];
     const check = async () => {
       expect(twice).toEqual([]);
       const live = (await readLiveSessions(world.db, node)).map((s) => s.sessionId);
       expect(live.sort(), 'live in the record').toEqual([...machine.lives].sort());
-      for (const id of agents.filter((a) => by.has(a))) {
-        const { exited_at: endedAt } = await row(id);
-        const listed = (await entries(id)).filter((e) => e.ended_at.getTime() === endedAt!.getTime());
-        expect(listed.map((e) => e.listed_by !== 'run'), `${id} ended by ${by.get(id)}`).toEqual(by.get(id) === 'itself' ? [] : [true]);
-      }
+      for (const [id, why] of by) expect((await atItsEnd(id)).map((e) => e.listed_by !== 'run'), `${id} was ended by ${why}`).toEqual(why === 'itself' ? [] : [true]);
     };
     try {
       for (let step = 0; step < 40; step += 1) {
-        const now = isUp ? whileUp : whileAway;
-        const what = one(Object.keys(now))!;
+        const [what, , now] = one((isUp ? whileUp : whileAway).filter(([, can]) => can()))!;
         story.push(what);
-        await now[what]!();
+        await now();
         if (isUp) await check();
       }
       // In the end everybody whom a host or a restart ended is back, or the list says why not.
       story.push('the end');
       luckless = true;
-      if (!isUp) await whileAway['tm8 comes up']!();
+      if (!isUp) await comesUp();
       for (let looks = 0; looks < 4; looks += 1) {
         await passes(node, 61);
         await job.run(context);
       }
       await check();
-      for (const [id, why] of by) if (why === 'the host') expect((await entries(id)).at(-1), id).toMatchObject({ state: 'not_back', reason: expect.any(String) });
+      for (const [id, why] of by) if (why !== 'itself') expect(await atItsEnd(id), id).toMatchObject([{ state: 'not_back', reason: expect.any(String) }]);
     } catch (error) {
       throw new Error(`after: ${story.join(', ')}\n${(error as Error).message}`, { cause: error });
     }

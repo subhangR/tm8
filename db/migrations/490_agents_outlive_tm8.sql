@@ -59,8 +59,7 @@ begin
   perform internal.require_come_back_worker();
   return (
     select coalesce(jsonb_agg(jsonb_build_object('sessionId', ws.entity_id, 'kind', ws.session_kind, 'status', ws.status, 'spaceId', e.space_id,
-             'identityId', coalesce(opened.identity_id, agent.identity_id),
-             'viaLinkId', case when opened.identity_id is null then agent.via_link_id end) order by ws.entity_id), '[]')
+             'identityId', coalesce(opened.identity_id, agent.identity_id), 'viaLinkId', agent.via_link_id) order by ws.entity_id), '[]')
       from public.work_sessions ws
       join public.entities e on e.id = ws.entity_id
       left join lateral (
