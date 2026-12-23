@@ -60,11 +60,12 @@ rdie() { printf '\n\033[31mremote error:\033[0m %s\n' "$*" >&2 || true; exit 1; 
 inhabited() { local n; for n in $(host_found); do host_empty "$(host_ask "$n")" || return 0; done; return 1; }
 
 up() { # tm8 answers, and with the line in its settings it has found its host. A minute at most
-  local i
+  local i end=$((SECONDS + 60))
   for i in $(seq 1 60); do
     case "$(curl -s --max-time 3 "http://127.0.0.1:$PORT/health" 2>/dev/null || true)" in
       *'"db"'*ok*) if ! host_on || host_used; then return 0; fi ;;
     esac
+    (( SECONDS < end )) || break   # a host that hangs takes 5 seconds for each question
     sleep 1
   done
   return 1
