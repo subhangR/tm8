@@ -356,9 +356,9 @@ describe('the list of pull requests', () => {
   });
 
   it('says why tm8 could not read one, in words of its own and not in those of GitHub', async () => {
-    for (const [i, said] of ['not_found: 404', 'unauthorized: 403', 'unavailable: http 502', 'provider gitlab is not implemented'].entries()) await pull('A', { number: 21 + i, pollError: said });
+    for (const [i, said] of ['not_found: 404', 'unauthorized: 403', 'unavailable: Bad Gateway', 'provider gitlab is not implemented'].entries()) await pull('A', { number: 21 + i, pollError: said });
     expect(Object.fromEntries((await pulls()).open.map((p) => [p.number, p.problem]))).toEqual({ 21: 'not_found', 22: 'no_access', 23: 'no_answer', 24: 'no_answer' });
-    expect(JSON.stringify(await pulls())).not.toContain('502');
+    expect(JSON.stringify(await pulls())).not.toMatch(/Gateway|gitlab/);
   });
 });
 
