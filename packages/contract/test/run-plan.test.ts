@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { filesMeet, readRunPlan, runGroups, type RunPlan, type RunPlanTask } from '../src/index.js';
+import { filesMeet, readRunPlan, runGroups, tasksBehind, type RunPlan, type RunPlanTask } from '../src/index.js';
 import { ADA, BO, CY, OLIVE, edge, ownedBy, part, planOf, reworded, task, type Graph, type Json } from './fixtures/build-plan.js';
+import { dice, type Dice } from './fixtures/dice.js';
 
 const read = (plan: Graph): RunPlan => readRunPlan(plan);
 const byKey = (plan: RunPlan): Record<string, RunPlanTask> => Object.fromEntries(plan.tasks.map((one) => [one.key, one]));
@@ -91,15 +92,51 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
         edge('t-app', 'relates_to', 't-api', { note: 'The same words for an order' }), edge('t-api', 'relates_to', 't-api'),
       ],
     })));
+    /* Who owns it and what it waits for have members of their own. They are told only where somebody wrote more beside the arrow. */
     expect(notes['t-api']!.notes).toEqual([
+      `Assigned to “tm-ada” (${ADA}). She knows it.`,
+      'Blocks the task t-app. For the numbers.',
       `Implements “d-brief” (${brief}).`,
       'Makes the doc “Calls”. Every call with its errors. Draft it first.',
       'Relates to the task t-app. The same words for an order.',
       'Remembers the memory “Dates are UTC”.',
       'Uses the skill “SQL”.',
     ]);
-    /* What it waits for and who owns it have members of their own: another need leaves the task as it was approved. */
-    expect(notes['t-app']!.notes).toEqual(['Relates to the task t-api. The same words for an order.', 'Uses the doc “Calls”. Every call with its errors.', `“d-brief” (${brief}) attached to it.`]);
+    expect(notes['t-app']!.notes).toEqual([
+      'Depends on the task t-api. For the numbers.', 'Relates to the task t-api. The same words for an order.', 'Uses the doc “Calls”. Every call with its errors.', `“d-brief” (${brief}) attached to it.`,
+    ]);
+  });
+
+  it('names what stands in the plan and no agent gets to read', () => {
+    const plan = planOf(part('t-api', 'API'), {
+      nodes: [
+        { id: 't-app', note: 'After the summer', spec: { kind: 'task', title: 'App', step: 'build', files: [], phase: 'Discover', estimate: 3, tags: [], risks: ['Late', 'Dear'], rules: { beta: true }, done: [{ says: 'It works', run: 'pnpm test', expect: 200 }, 'It is quick'] } },
+        { id: 'd-calls', spec: { kind: 'doc', title: 'Calls', hint: 'Every call', outline: 'Orders first' } }, { id: 'd-loose', spec: { kind: 'doc', title: 'Loose ends', hint: 'For later' } },
+        { id: 'm-utc', spec: { kind: 'memory', title: 'Dates are UTC', hint: 'Also in reports' } }, { id: 's-sql', spec: { kind: 'skill', title: 'SQL' } }, { id: 'tm-dan', ref: CY, role: 'Lead' },
+      ],
+      edges: [
+        edge('t-app', 'assigned_to', 'p-olive'), edge('t-app', 'depends_on', 't-api', { label: 'numbers' }), edge('t-app', 'consumes', 'd-calls'), edge('t-app', 'relates_to', 't-app'),
+        edge('tm-ada', 'remembers', 'm-utc', { note: 'Since May' }), edge('tm-ada', 'equips', 's-sql'),
+      ],
+    });
+    expect(read(plan).problems).toEqual([]);
+    expect(read(plan).unused).toEqual([
+      '“Calls” also says: outline “Orders first”.',
+      'The doc “Loose ends” is on no task. For later.',
+      '“App” also says: note “After the summer”, estimate “3”, phase “Discover”, risks “Late, Dear”, rules “{"beta":true}”, expect “200” in “It works”.',
+      '“tm-dan” also says: role “Lead”.',
+      'The arrow between “App” and “API” also says: label “numbers”.',
+      '“tm-ada” uses the skill “SQL”.',
+      'An arrow goes from “App” to itself.',
+      '“tm-ada” remembers the memory “Dates are UTC”. Also in reports. Since May.',
+    ]);
+    /* What is read is not named: all that a task can say, a phase that is its step, ids, and people who only stand there. */
+    const { unused } = read(planOf({
+      nodes: [{ id: 't-a', key: 't-a', ref: BO, entityId: BO, spec: { kind: 'task', title: 'A', hint: 'B', phase: 'Build', files: ['src/'], done: [{ says: 'C', run: 'pnpm c' }], model: 'm', effort: 'max' } }, task('t-b', 'B', { step: 'plan', phase: 'Plan' })],
+      edges: [{ id: 'e-1', key: 'e-1', ...edge('t-a', 'assigned_to', 'tm-ada') }],
+    }));
+    expect(unused).toEqual([]);
+    expect(read(planOf({ nodes: [{ id: 'd-loose', spec: { kind: 'doc', title: 'Loose ends' } }], edges: [] })).unused).toEqual([]); // no tasks: no run
   });
 
   it('is the same plan whatever order the lists are in: an approval does not keep it', () => {
@@ -107,7 +144,8 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
       nodes: [{ id: 'd-1', spec: { kind: 'doc', title: 'Words' } }, task('t-loose', 'Loose')],
       edges: [edge('t-a', 'produces', 'd-1'), edge('t-a', 'relates_to', 't-b'), edge('t-b', 'depends_on', 't-gone'), edge('t-b', 'depends_on', 't-away')],
     });
-    expect(read(plan).problems.map((one) => one.says)).toEqual(['“B” waits for “t-away”, which is not in the plan.', '“B” waits for “t-gone”, which is not in the plan.', '“Loose” has no owner.']);
+    expect(read(plan).problems.map((one) => one.says)).toEqual([
+      'The arrow between “B” and “t-away” leads nowhere: “t-away” is not in the plan.', 'The arrow between “B” and “t-gone” leads nowhere: “t-gone” is not in the plan.', '“Loose” has no owner.']);
     expect(read({ ...plan, nodes: [...plan.nodes].reverse(), edges: [...plan.edges].reverse() })).toEqual(read(plan));
   });
 
@@ -117,7 +155,7 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
     expect(read({ ...plan, nodes: linked })).toEqual(read(plan));
     /* Nor as the name of a node that has no id. */
     const nameless = (ref: string) => read({ graphType: 'entity', nodes: [{ ref, spec: task('', 'A')['spec'] }], edges: [edge(ref, 'assigned_to', 'tm-ada')] });
-    expect(nameless(ADA)).toEqual(nameless(BO));
+    expect(nameless(ADA).tasks).toEqual(nameless(BO).tasks);
     /* Nor as an owner: a teammate that is only proposed stays one. */
     const proposed = (ref?: string) => read(ownedBy({ ...plan, nodes: [...plan.nodes, { id: 'tm-new', ...(ref ? { ref } : {}), spec: { kind: 'team_member', title: 'New' } }] }, 't-a', 'tm-new'));
     expect(proposed(ADA)).toEqual(proposed());
@@ -140,7 +178,7 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
     const many = (count: number) => read(planOf({ nodes: Array.from({ length: count }, (_, at) => task(`t-${at}`, `Task ${at}`)), edges: Array.from({ length: count }, (_, at) => edge(`t-${at}`, 'assigned_to', 'tm-ada')) }));
     expect(many(100).tasks).toHaveLength(100);
     expect(many(100).problems).toEqual([]);
-    expect(many(101)).toEqual({ tasks: [], problems: [{ check: 'owners', says: 'A run takes 100 tasks at most, and this plan has 101.', keys: [] }] });
+    expect(many(101)).toEqual({ tasks: [], problems: [{ check: 'owners', says: 'A run takes 100 tasks at most, and this plan has 101.', keys: [] }], unused: [] });
   });
 
   it('never throws, whatever the row holds, and ends where tasks wait for each other', () => {
@@ -150,7 +188,7 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
     const ring = planOf(part('a', 'A', ['c']), part('b', 'B', ['a']), part('c', 'C', ['b']));
     expect(read(ring).tasks).toHaveLength(9);
     expect(read(ring).problems).toEqual([{ check: 'owners', says: '“A”, “B” and “C” wait for each other, so none can start.', keys: ['a', 'b', 'c'] }]);
-    expect(runGroups(read(ring), 4)).toEqual([]);
+    expect(runGroups(read(ring), 4)).toEqual({ groups: [], never: ['a', 'a-review', 'a-test', 'b', 'b-review', 'b-test', 'c', 'c-review', 'c-test'] });
   });
 });
 
@@ -167,7 +205,7 @@ describe('runGroups: which tasks could start together', () => {
     nodes: PARTS.map(([id, files]) => task(keyOf(id), id, { step: 'build', files })),
     edges: PARTS.flatMap(([id, , needs]) => [edge(keyOf(id), 'assigned_to', 'tm-ada'), ...needs.map((need) => edge(keyOf(id), 'depends_on', keyOf(need)))]),
   }));
-  const groups = (plan: RunPlan, agents: number) => runGroups(plan, agents).map(({ starts, waits }) => [starts, waits].map((keys) => keys.map((key) => key.split(' ').at(-1)!)));
+  const groups = (plan: RunPlan, agents: number) => runGroups(plan, agents).groups.map(({ starts, waits }) => [starts, waits].map((keys) => keys.map((key) => key.split(' ').at(-1)!)));
 
   it('gives the groups of the design for its 11 parts', () => {
     const planned = [[['O2', 'O1', 'O6'], []], [['O4', 'O7a', 'O3'], []], [['O5', 'O7b', 'O8'], []], [['O9'], []], [['O10'], []]];
@@ -175,8 +213,9 @@ describe('runGroups: which tasks could start together', () => {
     expect(groups(design, 2)).toEqual([
       [['O2', 'O1'], ['O6']], [['O4', 'O7a'], ['O3', 'O6']], [['O3', 'O5'], ['O7b', 'O6']], [['O7b', 'O8'], ['O9', 'O6']], [['O9', 'O6'], []], [['O10'], []],
     ]);
-    expect(runGroups(design, 1).map((group) => group.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(runGroups(design, 1).groups.map((group) => group.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(runGroups(design, 0)).toEqual(runGroups(design, 1));
+    expect(runGroups(design, 2).never).toEqual([]);
   });
 
   it('a build has landed when its test and its review are done, and only then the next one starts', () => {
@@ -193,6 +232,87 @@ describe('runGroups: which tasks could start together', () => {
     expect(groups(read(plan), 4)).toEqual([[['a', 'b'], []], [['a-review', 'a-test', 'b-review', 'b-test'], []]]);
     const shared = reworded(reworded(plan, 'a', { files: ['src/shop/'] }), 'b', { files: ['src/shop/list.ts'] });
     expect(groups(read(shared), 4)).toEqual([[['a'], []], [['a-review', 'a-test'], []], [['b'], []], [['b-review', 'b-test'], []]]);
+  });
+
+  it('a build lets go first what its own test or review waits for, where they need the same files', () => {
+    const also = (plan: Graph, ...edges: Json[]): Graph => ({ ...plan, edges: [...plan.edges, ...edges] });
+    const needs = (plan: Graph) => Object.fromEntries(read(plan).tasks.flatMap((one) => (one.needs.length > 0 ? [[one.key, one.needs]] : [])));
+    /* The API keeps src/ until it is tested, its test needs the app, and the app needs src/. */
+    const shop = (app: string) => also(planOf(part('api', 'API', [], { files: ['src/'] }), part('app', 'App', [], { files: [app] })), edge('api-test', 'depends_on', 'app'));
+    expect(needs(shop('src/app/'))).toEqual({ api: ['app'], 'api-test': ['app'] });
+    expect(groups(read(shop('src/app/')), 4)).toEqual([[['app'], []], [['app-review', 'app-test'], []], [['api'], []], [['api-review', 'api-test'], []]]);
+    /* With files of their own they are built together, as it is drawn. */
+    expect(needs(shop('app/'))).toEqual({ 'api-test': ['app'] });
+    expect(groups(read(shop('app/')), 4)[0]).toEqual([['app', 'api'], []]);
+    /* Drawn as well, it is one need and not two. */
+    expect(needs(also(shop('src/app/'), edge('api', 'depends_on', 'app')))).toEqual({ api: ['app'], 'api-test': ['app'] });
+
+    /* Across: the test of each waits for a part that needs the files of the other one. And a long tail wants both to go first. */
+    const across = also(
+      planOf(...['b', 'c', 'x', 'y'].map((id) => part(id, id, [], { files: [{ b: 'b/', c: 'c/', x: 'c/x/', y: 'b/y/' }[id]!] })), { nodes: ['1', '2', '3', '4'].map((id) => task(id, id)), edges: [] }),
+      edge('b-test', 'depends_on', 'x'), edge('c-review', 'depends_on', 'y'), edge('1', 'depends_on', 'b'), edge('1', 'depends_on', 'c'), edge('2', 'depends_on', '1'), edge('3', 'depends_on', '2'), edge('4', 'depends_on', '3'),
+    );
+    expect(needs(across)).toMatchObject({ b: ['x'], c: ['y'] });
+    for (const agents of [1, 2, 9]) expect(runGroups(read(across), agents).never).toEqual([]);
+  });
+
+  /** Up to seven parts in a few folders. Their tests and reviews wait for other parts too, and for the tests of those. */
+  const anyPlan = (d: Dice): Graph => {
+    const ids = Array.from({ length: 2 + d.below(6) }, (_, at) => `p${at}`);
+    return planOf(...ids.map((id, at) => {
+      const made = part(id, id, ids.slice(0, at).filter(() => d.chance(0.2)), { files: [d.one(['src/', 'src/a/', 'src/b/', 'docs/', `own/${id}/`])] });
+      const more = ids.filter((other) => other !== id && d.chance(0.15)).map((other) => edge(d.one([`${id}-test`, `${id}-review`]), 'depends_on', d.one([other, `${other}-test`])));
+      return { nodes: made.nodes, edges: [...made.edges, ...more] };
+    }));
+  };
+
+  it('any plan without a loop is done in the end, in whatever order its agents begin and end', () => {
+    let ran = 0;
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const d = dice(seed);
+      const { tasks, problems } = read(anyPlan(d));
+      if (problems.length > 0) continue;
+      ran += 1;
+      const behind = tasksBehind(tasks);
+      const [done, busy] = [new Set<string>(), new Set<string>()];
+      for (;;) {
+        /* It has begun, and it, its test or its review is not done: nobody else changes its files. */
+        const open = tasks.filter((one) => busy.has(one.key) || (done.has(one.key) && tasks.some((other) => other.of === one.key && !done.has(other.key))));
+        const can = tasks.filter((one) => !done.has(one.key) && !busy.has(one.key) && [...behind.get(one.key)!].every((key) => done.has(key)) && !open.some((other) => filesMeet(other.files, one.files)));
+        if (can.length === 0 && busy.size === 0) break;
+        if (can.length > 0 && (busy.size === 0 || d.chance(0.6))) busy.add(d.one(can).key);
+        else { const key = d.one([...busy]); busy.delete(key); done.add(key); }
+      }
+      expect(tasks.filter((one) => !done.has(one.key)).map((one) => one.key), `seed ${seed}`).toEqual([]);
+    }
+    expect(ran).toBeGreaterThan(60);
+  });
+
+  it('every task of any plan has its turn, unless some wait for each other. Order and files are kept', () => {
+    let loops = 0;
+    for (let seed = 1; seed <= 150; seed += 1) {
+      const graph = anyPlan(dice(seed));
+      const plan = read(graph);
+      const loop = plan.problems.length > 0;
+      if (loop) loops += 1;
+      for (const agents of [1, 2, 12]) {
+        const say = `seed ${seed}, ${agents} agents`;
+        const { groups: turns, never } = runGroups(plan, agents);
+        expect([...turns.flatMap((one) => one.starts), ...never].sort(), say).toEqual(plan.tasks.map((one) => one.key));
+        expect(never.length > 0, say).toBe(loop);
+        if (loop) continue;
+        const starts = new Map(turns.flatMap(({ n, starts: keys }) => keys.map((key) => [key, n])));
+        const lands = (key: string): number => Math.max(...plan.tasks.filter((one) => one.key === key || one.of === key).map((one) => starts.get(one.key)!));
+        const judged = new Map(plan.tasks.map((one) => [one.key, one.of ?? one.key]));
+        for (const { src, dst } of graph.edges.filter((one) => one['type'] === 'depends_on') as { src: string; dst: string }[]) expect(starts.get(src)!, `${say}: ${src} after ${dst}`).toBeGreaterThan(lands(judged.get(dst)!));
+        for (const one of plan.tasks) for (const other of plan.tasks) {
+          if (one.key < other.key && filesMeet(one.files, other.files)) expect(starts.get(one.key)! > lands(other.key) || starts.get(other.key)! > lands(one.key), `${say}: ${one.key} beside ${other.key}`).toBe(true);
+        }
+      }
+    }
+    /* Both kinds were among them. */
+    expect(loops).toBeGreaterThan(30);
+    expect(150 - loops).toBeGreaterThan(60);
   });
 });
 
@@ -223,8 +343,23 @@ describe('filesMeet: whether two tasks can change the same file', () => {
     expect(filesMeet(['db/*.sql'], ['db/schema.sql'])).toBe(true);
     expect(filesMeet(['db/*.sql'], ['docs/schema.md'])).toBe(false);
     for (const all of ['.', './', '/', '*', '**']) expect(filesMeet([all], ['docs/schema.md']), all).toBe(true);
-    expect(filesMeet(['packages/server/../cli'], ['packages/cli/src/run.ts'])).toBe(true);
-    expect(filesMeet(['packages/server/../cli'], ['packages/server/src/main.ts'])).toBe(false);
+    /* Whatever can be a pattern is one, in every way of writing them. */
+    for (const one of ['src/?pi/', 'src/[a-z]pi/', 'src/{api,ui}/', 'src/@(api|ui)/', 'src/...', 'src/…', 'src/$name/', 'src/!(ui)/', 'src/a~1', 'src/%/', 'src\\api']) {
+      expect(filesMeet([one], ['src/api/list.ts']), one).toBe(true);
+    }
+    expect(filesMeet(['src/[id]/'], ['docs/schema.md'])).toBe(false);
+    /* A name is not: letters of any language, and what stands in names. */
+    for (const one of ['src/ändern/', 'src/@tm8/ui-kit/', 'src/a_b.c+d/', 'src/日本/']) {
+      expect(filesMeet([one], [`${one}x.ts`]), one).toBe(true);
+      expect(filesMeet([one], ['src/api/']), one).toBe(false);
+    }
+  });
+
+  it('takes two tasks for meeting where nobody can be sure', () => {
+    /* One path with a blank in it, or two. And a way out of a folder. */
+    for (const one of ['src/api docs/list.md', 'My Files/list.md', 'src/../docs/', '../docs/', 'src/*/../../docs/']) expect(filesMeet([one], ['docs/schema.md']), one).toBe(true);
+    /* On some disks these are the same folder. */
+    expect(filesMeet(['Src/API/'], ['src/api/list.ts'])).toBe(true);
   });
 
   it('looks at every path of both, and a task that changes nothing meets nobody', () => {
