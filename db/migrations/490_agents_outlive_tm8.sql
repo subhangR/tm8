@@ -385,15 +385,21 @@ language sql immutable set search_path = public, internal, pg_temp as $$
 $$;
 revoke all on function internal.restart_words() from public;
 
--- Whether a session was at work at that moment: its last change before it. By the session, and not back through the log (486).
+/*
+ * Whether a session was at work at that moment: its last change before it. By the session, and not back through the log
+ * (486). Postgres plans it each time for the session that is asked for. A plan for any session reads the whole log while
+ * that is short.
+ */
 create function internal.was_at_work(p_session_id uuid, p_until timestamptz) returns boolean
-language sql stable set search_path = public, internal, pg_temp as $$
-  select coalesce((
+language plpgsql stable set search_path = public, internal, pg_temp set plan_cache_mode = force_custom_plan as $$
+begin
+  return coalesce((
     select ev.at_work from (
       select v.payload->>'to' = 'running' as at_work, v.occurred_at, v.seq from public.workspace_events v
        where v.subject_ids && array[p_session_id] and v.event_type = 'session.process_changed'
          and v.payload->>'to' in ('spawning', 'running', 'idle') and v.occurred_at < p_until offset 0) ev
-     order by ev.occurred_at desc, ev.seq desc limit 1), false)
+     order by ev.occurred_at desc, ev.seq desc limit 1), false);
+end
 $$;
 revoke all on function internal.was_at_work(uuid, timestamptz) from public;
 

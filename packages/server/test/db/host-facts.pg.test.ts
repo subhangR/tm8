@@ -443,6 +443,28 @@ describe('a host that ends while tm8 is up', () => {
     expect((await row(atWork)).exited_at!.getTime()).toBeLessThan(Date.now() + 5_000);
   });
 
+  it('reads what the event log has of these agents to know who was at work, and not what happened to everybody', async () => {
+    const node = 'host-long-log';
+    const machine = await up(node);
+    // More than five: from the sixth on Postgres would rather use one plan for all of them.
+    const agents = await Promise.all(Array.from({ length: 8 }, () => machine.agent({ startedAt: at(-3 * DAY) })));
+    for (const id of agents) await world.did(id, 'A', 'running', at(-2 * DAY));
+    await world.raw((c) => c.query(
+      `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
+       select $1, 4e9::bigint + n, 'session.process_changed', '{"to":"idle"}', now() - make_interval(secs => 200 + n), array[md5('other ' || n % 40)::uuid] from generate_series(1, 20000) n`,
+      [world.spaces.A]));
+    await world.scratch.query('analyze public.workspace_events');
+    const rowsRead = await world.db.tx(JOB, async (q) => {
+      const soFar = async () => Number((await q.query<{ n: string }>(
+        `select coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0) as n from pg_stat_xact_user_tables where relname = 'workspace_events'`))[0]?.n ?? 0);
+      const before = await soFar();
+      for (const id of agents) await q.rpc('list_host_comeback', [node, id, at(-20).toISOString()]);
+      return await soFar() - before;
+    });
+    for (const id of agents) expect(await entries(id)).toMatchObject([{ was_working: true }]);
+    expect(rowsRead).toBeLessThan(1000);
+  });
+
   it('ends a terminal and one whose work is done too, and brings neither back', async () => {
     const node = 'host-others';
     const machine = await up(node);
