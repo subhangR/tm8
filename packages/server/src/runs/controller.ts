@@ -44,8 +44,8 @@ function startsOf(facts: RunFacts, first: RunStart | null, at: RunMoment): RunSt
   for (let next = first; next !== null; next = decideRun({ ...facts, tries }, at).start) {
     starts.push(next);
     tries.push({
-      id: `assumed:${next.runTaskId}`, runTaskId: next.runTaskId, n: next.n, hours: facts.run.limits.hours, startedAt: at.now.toISOString(), ending: null, endingAt: null,
-      warnedAt: null, broughtBack: 0, outcome: null, said: null, endedAt: null, session: null,
+      id: `assumed:${next.runTaskId}`, runTaskId: next.runTaskId, n: next.n, commit: next.commit, hours: facts.run.limits.hours, startedAt: at.now.toISOString(),
+      ending: null, endingAt: null, warnedAt: null, broughtBack: 0, outcome: null, said: null, endedAt: null, session: null,
     });
   }
   return starts;
