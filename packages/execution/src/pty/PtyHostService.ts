@@ -8,6 +8,7 @@ import {
   type AgentIsolation,
 } from '../spawn/agent-isolation.js';
 import { execClean, isStarting } from './exec-clean.js';
+import { hear } from './hear.js';
 import { OutputBuffer, type ReplaySlice } from './OutputBuffer.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
 import type {
@@ -606,14 +607,13 @@ export class PtyHostService {
     };
     this.sessions.set(sessionId, entry);
 
-    proc.onData((data: string | Buffer) => {
+    hear(proc, (chunk) => {
       // A killed or replaced process can still flush output between the signal
       // and its exit (a HUP trap, a TUI restoring the screen). Nobody reads the
       // old entry's ring any more, and markBusy below would report a
       // stopped session as `busy` again — the same late-event identity rule
       // onExit applies.
       if (this.sessions.get(sessionId) !== entry) return;
-      const chunk = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf8');
       // The lazy mirror is built from the ring, which is only the whole stream
       // until its first eviction — so build it before an append that could
       // evict, while the ring still starts at byte 0.
