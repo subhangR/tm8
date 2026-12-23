@@ -1,7 +1,7 @@
 -- Hard-purge two Spaces from a tm8 database.
 --
 -- tm8 has no `spaces.delete` operation, so this is raw SQL. It works around
--- three substrate obstacles, in this order:
+-- four substrate obstacles, in this order:
 --   1. guard_w1_edge refuses cascade DELETE of recorder-owned edge types
 --      (selected_profile, authored_from, ...) unless the transaction claims
 --      the `forward_compensation` writer token.
@@ -13,6 +13,9 @@
 --      Every event-capturing and NO-ACTION-referencing child is therefore
 --      deleted explicitly while the space row still exists; the space row
 --      goes last, when nothing left cascading captures an event.
+--   4. guard_work_session_outcome lets one writer change how a session's work
+--      ended, and who ended it and its last message are part of that: both are
+--      set to null when they are deleted, before the session itself goes.
 \set ON_ERROR_STOP on
 
 begin;
@@ -40,6 +43,8 @@ update public.spaces
 
 -- (1) claim the writer token that exempts recorder-owned edge deletes
 select internal.w1_set_writer('forward_compensation');
+-- (4) and the one for the outcome of a session
+select set_config('tm8.work_session_outcome', 'on', true);
 
 -- (3) children first, space row last
 
