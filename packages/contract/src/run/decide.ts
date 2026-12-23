@@ -467,7 +467,8 @@ export function decideRun(facts: RunFacts, at: RunMoment): RunDecision {
         note(decision, { tryId: one.id, runTaskId: task.id, n: one.n, sessionId: one.session?.id ?? null }, step);
         if (one.id === null) {
           const s = one.session;
-          const last = step.do === 'end' && s && s.outcome !== 'open' ? judgeTry({ ...one, session: { ...s, process: 'ended' } }, task, run, now) : step;
+          const isOver = step.do === 'end' && (step.ending === 'done' || s?.outcome !== 'open');
+          const last = isOver && s ? judgeTry({ ...one, session: { ...s, process: 'ended' } }, task, run, now) : step;
           if (last.do === 'settle') return { ...one, outcome: last.outcome, said: last.said, endedAt: s?.endedAt ?? s?.outcomeAt ?? latest(one.startedAt, task.statusAt) };
         }
         open = { facts: one, step };
