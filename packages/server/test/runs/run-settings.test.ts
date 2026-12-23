@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+
+import { ConfigError } from '../../src/http/config.js';
+import { runSettingsFromEnv } from '../../src/runs/settings.js';
+
+describe('the settings of runs', () => {
+  it('are off with four places, until somebody says otherwise', () => {
+    expect(runSettingsFromEnv({})).toEqual({ mode: 'off', slots: 4 });
+    expect(runSettingsFromEnv({ TM8_RUNS: ' ', TM8_RUN_SLOTS: '' })).toEqual({ mode: 'off', slots: 4 });
+  });
+
+  it('take a mode and a number of places', () => {
+    expect(runSettingsFromEnv({ TM8_RUNS: 'watch', TM8_RUN_SLOTS: '6' })).toEqual({ mode: 'watch', slots: 6 });
+    expect(runSettingsFromEnv({ TM8_RUNS: ' Act ', TM8_RUN_SLOTS: ' 1 ' })).toEqual({ mode: 'act', slots: 1 });
+    expect(runSettingsFromEnv({ TM8_RUNS: 'off' }).mode).toBe('off');
+  });
+
+  it('refuse anything else: a slip must not start agents, nor more of them', () => {
+    for (const mode of ['on', '1', 'true', 'watching']) expect(() => runSettingsFromEnv({ TM8_RUNS: mode }), mode).toThrow(ConfigError);
+    for (const slots of ['0', '-1', '2.5', '4x', 'unlimited']) expect(() => runSettingsFromEnv({ TM8_RUN_SLOTS: slots }), slots).toThrow(ConfigError);
+  });
+});
