@@ -315,12 +315,17 @@ dump, the others and whatever newer migrations created stay, and the next upgrad
 fails on that mix.
 
 ```bash
-systemctl stop tm8-prod
-psql postgres://tm8@127.0.0.1:5442/postgres -c 'alter database tm8_prod rename to tm8_prod_old'
-pg_restore --create -d postgres://tm8@127.0.0.1:5442/postgres /var/backups/tm8/tm8_prod-2026-10-13.dump
-tar -C /var/lib/tm8/prod -xzf /var/backups/tm8/data-2026-10-13.tgz
+systemctl stop tm8-prod &&
+psql postgres://tm8@127.0.0.1:5442/postgres -c 'alter database tm8_prod rename to tm8_prod_old' &&
+pg_restore --create --exit-on-error -d postgres://tm8@127.0.0.1:5442/postgres /var/backups/tm8/tm8_prod-2026-10-13.dump &&
+tar -C /var/lib/tm8/prod -xzf /var/backups/tm8/data-2026-10-13.tgz &&
 systemctl start tm8-prod
 ```
+
+Keep the `&&` and `--exit-on-error`. The rename fails while anyone is still connected
+to `tm8_prod`, and without them the dump then goes into the live database after all.
+If the restore itself stops half-way, drop the new `tm8_prod`, rename `tm8_prod_old`
+back and start tm8 again.
 
 `--create` makes the new `tm8_prod` and fills it; the disk needs room for both.
 Drop `tm8_prod_old` only after you have checked the restored node: what was
