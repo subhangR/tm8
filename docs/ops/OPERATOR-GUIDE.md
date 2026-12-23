@@ -309,18 +309,24 @@ key) somewhere other than the dumps, with different access, or point
 copy. If a backup that held both may have leaked, use the node-wide **Revoke
 all connections** (`tm8 mcp credential revoke-all`) and have people reconnect.
 
-**Restore:**
+**Restore** into a new, empty database, never over the live one. Over a live
+database a dump loses everything written since it was taken, and what newer
+migrations created stays behind, so the next upgrade fails on it.
 
 ```bash
 systemctl stop tm8-prod
-pg_restore --clean --if-exists -d postgres://tm8@127.0.0.1:5442/tm8_prod /var/backups/tm8/tm8_prod-2026-10-13.dump
+psql postgres://tm8@127.0.0.1:5442/postgres -c 'alter database tm8_prod rename to tm8_prod_old'
+pg_restore --create -d postgres://tm8@127.0.0.1:5442/postgres /var/backups/tm8/tm8_prod-2026-10-13.dump
 tar -C /var/lib/tm8/prod -xzf /var/backups/tm8/data-2026-10-13.tgz
 systemctl start tm8-prod
 ```
 
-Restore a dump onto the same tm8 version that took it, or an older version
-plus the migrations that version needs. Migrations only go forward, so a dump
-from a newer schema will not run on older code.
+`--create` makes the new `tm8_prod` and fills it; the disk needs room for both.
+Drop `tm8_prod_old` only after you have checked the restored node: what was
+written since the dump is nowhere else.
+
+Restore a dump onto the tm8 version that took it, or onto a newer one: re-running
+the installer then applies the migrations the dump lacks.
 
 ---
 
@@ -340,9 +346,14 @@ rebuilds the server **and** the UI, migrates, restarts the unit and checks
 server. Pick a quiet moment. Sessions can be resumed afterwards, but whatever a
 session was doing at that instant is interrupted.
 
-**To roll back:** check out the previous commit and re-run the installer. If
-the upgrade ran migrations, also restore the dump it took first (§7), because the
-older code does not know the newer schema.
+**If a migration fails:** fix the cause and re-run the installer. Each migration is
+one transaction, so the failed one left nothing behind; repeating is safe and
+applies the rest.
+
+**To roll back:** check out the previous commit and re-run the installer. The
+migrations that were applied stay. Do not restore the dump over the database: that
+loses everything written since the upgrade. Only if the older code cannot run on
+the newer schema, restore the dump into a new database (§7) and accept that loss.
 
 ---
 
