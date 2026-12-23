@@ -29,7 +29,9 @@ export const taskCriteria = (task: RunPlanTask): AcceptanceCriterion[] => task.d
 
 export function taskText(task: RunPlanTask, craft: RunTaskCraft): string {
   const files = task.files.length > 0 ? `It may change these files and folders, and no others:\n${bullets(task.files.map((path) => `\`${path}\``))}` : null;
-  const judges = task.of === null ? null : `It judges ${quoted(craft.titles.get(task.of) ?? task.of)}, the task \`${task.of}\` of the build plan, and changes no files.`;
+  /* The run draws an edge to that task (482), so its agent finds it, also when nobody gave it a brief. */
+  const judges = task.of === null ? null
+    : `It judges ${quoted(craft.titles.get(task.of) ?? task.of)} (\`${task.of}\` in the build plan), a task that this one depends on, and the pull request linked there. It changes no files.`;
   const pages = craft.pages.length > 0 ? ` Its pages:\n${bullets(craft.pages.map((page) => `${craftPageRoleName(page.role)}: \`${page.entityId}\``))}` : '';
   return [
     task.hint,

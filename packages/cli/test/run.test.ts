@@ -29,7 +29,7 @@ beforeEach(() => {
       refused: { check: 'owners', says: '“Store” has no owner.' }, yours: [{ key: 't-store#1', task: 't-store', says: 'It reads well' }],
     },
     tasks: [planned('t-store', 'Store'), planned('t-test', 'Test the store')], groups: [{ n: 1, starts: ['t-store'], waits: ['t-test'] }],
-    room: 4, server: 'watch', pages: [{ role: 'plan', entityId: PLAN, version: 2 }, { role: 'tests', entityId: TESTS, version: 7 }],
+    room: 4, server: 'watch', pages: [{ role: 'plan', entityId: PLAN, version: 2 }, { role: 'tests', entityId: TESTS, version: 7 }], approves: true,
   };
   const task = (key: string, title: string, status: 'done' | 'working') => ({
     id: `run-task ${key}`, taskId: id(8), plan: planned(key, title), ownerKind: 'team_member' as const, dropped: false, status, statusAt: '2026-12-23T10:00:00.000Z', said: null, pulls: [], extraTries: 0, again: null, others: 0 });
@@ -93,17 +93,23 @@ describe('tm8 run start', () => {
     expect(stdout).toContain(`tm8 run show ${RUN}`);
   });
 
-  it('sends nothing until the pages are named that it approves, and none when approval 3 stands', async () => {
-    await expect(run('start', CRAFT, '--project', PROJECT)).rejects.toMatchObject({ message: 'Start approves these pages: name them, at the versions you read, with --pages', hint: `they are now --pages ${SEEN} (Build plan, Test and release plan)` });
-    /* One of the two is not enough either. */
-    await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${PLAN}@2`)).rejects.toThrow('Start approves these pages');
-    await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${CRAFT}@2`)).rejects.toThrow(`${CRAFT} is not a page that Start approves`);
+  it('sends nothing until the pages are named that it approves', async () => {
+    const both = { message: 'name the build plan and the test plan, at the versions you read, with --pages', hint: `Start approves them. They are now --pages ${SEEN} (Build plan, Test and release plan)` };
+    await expect(run('start', CRAFT, '--project', PROJECT)).rejects.toMatchObject(both);
+    await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${PLAN}@2`)).rejects.toMatchObject(both);
+    await expect(run('start', CRAFT, '--project', PROJECT, '--pages', `${CRAFT}@2`)).rejects.toThrow(`${CRAFT} is neither the build plan nor the test plan of this craft`);
     await expect(run('start', CRAFT)).rejects.toThrow('--project');
-    expect(sent('crafts.runs.start')).toEqual([]);
     view.pages = null;
-    await expect(run('start', CRAFT, '--project', PROJECT, '--pages', SEEN)).rejects.toThrow('approval 3 stands already');
+    await expect(run('start', CRAFT, '--project', PROJECT)).rejects.toThrow('“Store” has no owner.');
+    expect(sent('crafts.runs.start')).toEqual([]);
+  });
+
+  it('names the approved pages by itself when approval 3 stands, or those the person read', async () => {
+    view.approves = false;
     await run('start', CRAFT, '--project', PROJECT);
-    expect(sent('crafts.runs.start')[0].body).toMatchObject({ mode: 'watch', confirmed: [], pages: null });
+    await run('start', CRAFT, '--project', PROJECT, '--pages', `${PLAN}@1,${TESTS}@7`);
+    expect(sent('crafts.runs.start').map((one) => one.body)).toMatchObject([{ mode: 'watch', confirmed: [], pages: view.pages }, { pages: [{ role: 'plan', version: 1 }, { role: 'tests', version: 7 }] }]);
+    expect((await run('check', CRAFT)).stdout).not.toContain('Start approves Build plan');
   });
 });
 

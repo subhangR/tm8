@@ -43,15 +43,18 @@ export const RunCheckViewSchema = z.object({
   groups: z.array(z.object({ n: Count, starts: z.array(z.string()), waits: z.array(z.string()) }).strict()),
   /** How many agents of all runs together this server takes, and what it does with a run. */
   room: Count, server: z.enum(['off', 'watch', 'act']),
-  /** What Start approves with the same press. Null when approval 3 stands. */
-  pages: Pages.nullable(),
+  /** The build plan and the test plan at the versions read here, and whether Start approves them with the same press. Null while neither is written. */
+  pages: Pages.nullable(), approves: z.boolean(),
 }).strict();
 export type RunCheckView = z.infer<typeof RunCheckViewSchema>;
 
-/** `crafts.runs.start`. `confirmed`: the keys of `yours` in the check, for the lines that this person checks. */
+/**
+ * `crafts.runs.start`. `pages`: those of the check that this person read, also when approval 3 stands, because somebody can have
+ * approved other words since. `confirmed`: the keys of `yours` in that check, for the lines that this person checks.
+ */
 export const StartRunInputSchema = z.object({
   clientMutationId: z.string().min(1), mode: Mode, limits: Limits, projectId: Id, baseRef: z.string().trim().min(1).max(200).optional(),
-  confirmed: z.array(z.string()).max(1000), pages: Pages.nullable(),
+  confirmed: z.array(z.string()).max(1000), pages: Pages,
 }).strict();
 export type StartRunInput = z.infer<typeof StartRunInputSchema>;
 

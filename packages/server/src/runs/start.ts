@@ -22,27 +22,29 @@ export interface PreparedRun {
   source: RunStartSource;
   plan: RunPlan | null;
   checks: RunChecks;
-  /** What the press on Start approves. Null when approval 3 stands, and while none of its pages is written. */
+  /** The build plan and the test plan as they were read here: as approved while approval 3 stands, and else as they are now. */
   pages: CraftPageVersion[] | null;
+  /** Approval 3 does not stand, so the press on Start gives it. */
+  approves: boolean;
 }
 
 export async function prepareRun(db: Db, claims: DbClaims, craftId: string, asked: RunAsked, server: RunSettings): Promise<PreparedRun> {
   const source = await db.rpc<RunStartSource>(claims, 'read_run_start', [craftId]);
   const plan = source.plan && readRunPlan(source.plan);
   const logins = await loginsOf(db, claims, source, plan);
-  return { source, plan, checks: checkRun({ ...asked, source, plan, room: server.slots, server: server.mode, logins }), pages: pagesToApprove(source.product) };
+  return { source, plan, checks: checkRun({ ...asked, source, plan, room: server.slots, server: server.mode, logins }), ...pagesOf(source.product) };
 }
 
-const startOf = (product: CraftProductState) => craftApprovals(product).find((one) => one.n === 3)!;
-
-function pagesToApprove(product: CraftProductState | null): CraftPageVersion[] | null {
-  if (!product || startOf(product).state.key === 'approved') return null;
-  const pages = product.pages.flatMap(({ role, entityId, version }) => (startOf(product).covers.includes(role) && version !== null ? [{ role, entityId, version }] : []));
-  return pages.length > 0 ? pages : null;
+function pagesOf(product: CraftProductState | null): Pick<PreparedRun, 'pages' | 'approves'> {
+  const start = product && craftApprovals(product).find((one) => one.n === 3);
+  if (!start) return { pages: null, approves: false };
+  if (start.state.key === 'approved') return { pages: start.last!.pages, approves: false };
+  const pages = product.pages.flatMap(({ role, entityId, version }) => (start.covers.includes(role) && version !== null ? [{ role, entityId, version }] : []));
+  return { pages: pages.length > 0 ? pages : null, approves: true };
 }
 
 /** The run may start, and what the person saw is what there is. Otherwise it is refused, in words for a person. */
-export function assertReady({ source, checks, pages }: PreparedRun, seen: readonly CraftPageVersion[] | null): void {
+export function assertReady({ checks, pages }: PreparedRun, seen: readonly CraftPageVersion[]): void {
   const refuse = (says: string, details: Record<string, unknown>): never => { throw new CollabError('conflict', says, { details }); };
   if (checks.refused) refuse(checks.refused.says, { reason: 'check', check: checks.refused.check });
   const open = checks.checks.find((check) => check.state !== 'pass');
@@ -50,12 +52,10 @@ export function assertReady({ source, checks, pages }: PreparedRun, seen: readon
     const lines = listed(checks.yours.map((line) => quoted(line.says)));
     refuse(open.state === 'you' ? `Confirm first that you check ${checks.yours.length === 1 ? 'this' : 'these'} yourself: ${lines}.` : open.detail, { reason: 'check', check: open.id });
   }
-  /* Approval 3 stands and this person saw it before that: then what was approved has to be what they saw. */
-  const there = pages ?? (seen && startOf(source.product!).last!.pages);
-  if (pageKey(seen) !== pageKey(there)) refuse('A page changed after you read it. Look at it again, then start.', { reason: 'page_changed' });
+  /* Also when approval 3 stands: somebody can have approved what this person never read. */
+  if (pageKey(seen) !== pageKey(pages ?? [])) refuse('A page changed after you read it. Look at it again, then start.', { reason: 'page_changed' });
 }
-const pageKey = (pages: readonly CraftPageVersion[] | null): string =>
-  JSON.stringify(pages?.map(({ role, entityId, version }) => [role, entityId, version]).sort() ?? null);
+const pageKey = (pages: readonly CraftPageVersion[]): string => JSON.stringify(pages.map(({ role, entityId, version }) => [role, entityId, version]).sort());
 
 /** `p_tasks` of `start_run`: each task as it was approved, with its text and its criteria. */
 export function tasksOf({ source, plan }: PreparedRun): { plan: RunPlanTask; text: string; criteria: AcceptanceCriterion[] }[] {

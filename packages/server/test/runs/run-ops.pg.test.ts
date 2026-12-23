@@ -91,7 +91,7 @@ describe('the check before a run', () => {
       ['t-store-review', world.team.reviewer, [], 't-store'], ['t-store-test', world.team.tester, [], 't-store'],
     ]);
     expect(check.groups).toEqual([{ n: 1, starts: ['t-store'], waits: [] }, { n: 2, starts: ['t-store-review', 't-store-test'], waits: [] }, { n: 3, starts: ['t-live'], waits: [] }]);
-    expect(check).toMatchObject({ room: 4, server: 'act', pages: await world.space.covered(craft, 3) });
+    expect(check).toMatchObject({ room: 4, server: 'act', pages: await world.space.covered(craft, 3), approves: true });
   });
 
   it('is there for the agent that writes the plan, before anybody chose a project', async () => {
@@ -152,28 +152,27 @@ describe('a start', () => {
     const elsewhere = ok(await http.call('POST', '/v2/entities', { spaceId: world.space.spaceId, kind: 'task', title: 'Something else' })).entity.id as string;
     const linked = plan();
     for (const node of linked.nodes) if (node.spec) node.ref = elsewhere;
+    const approved = await world.space.covered(craft, 3);
     await world.space.redraw(page, linked);
     /* The approval stands: a link is not what was approved, and it is not read. */
-    expect((await checkOf(craft)).pages).toBeNull();
+    expect(await checkOf(craft)).toMatchObject({ pages: approved, approves: false });
     const run = RunFactsSchema.parse(ok(await press(craft)));
     expect(run.tasks.map((task) => task.plan.title)).toEqual(['Go live', 'Order store', 'Review the store', 'Test the store']);
     expect(run.tasks.map((task) => task.taskId)).not.toContain(elsewhere);
   });
 
-  it('is refused when a page moved after the person read it, whether or not approval 3 stood then', async () => {
+  it('is refused when a page moved after the person read it, also when somebody approved it since', async () => {
     const words = { message: 'A page changed after you read it. Look at it again, then start.', details: { reason: 'page_changed' } };
-    const [open, stood] = [await product('Read before'), await product('Stood before', { approvals: 3 })];
     const changed = plan();
     spec(changed, 't-store').hint = 'Only the orders';
-    const seen = (await checkOf(open.craft)).pages as CraftPageVersion[];
-    for (const one of [open, stood]) await world.space.redraw(one.plan, changed);
-    expect(refused(await press(open.craft, { pages: seen }), 409, 'conflict')).toMatchObject(words);
-    /* It stood when they looked, so they answered nothing. */
-    expect(refused(await press(stood.craft, { pages: null }), 409, 'conflict')).toMatchObject(words);
-    /* Somebody approved it as this person saw it, and then what this person did not see. */
-    await world.space.approve(open.craft, 3);
-    expect(refused(await press(open.craft, { pages: seen }), 409, 'conflict')).toMatchObject(words);
-    ok(await press(open.craft, { pages: await world.space.covered(open.craft, 3) }));
+    for (const { craft, plan: page } of [await product('Read before'), await product('Stood before', { approvals: 3 })]) {
+      const seen = (await checkOf(craft)).pages as CraftPageVersion[];
+      await world.space.redraw(page, changed);
+      expect(refused(await press(craft, { pages: seen }), 409, 'conflict')).toMatchObject(words);
+      await world.space.approve(craft, 3, { by: world.space.other });
+      expect(refused(await press(craft, { pages: seen }), 409, 'conflict')).toMatchObject(words);
+      expect(RunFactsSchema.parse(ok(await press(craft))).tasks.find((task) => task.plan.key === 't-store')!.plan.hint).toBe('Only the orders');
+    }
   });
 });
 

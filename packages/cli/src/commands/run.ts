@@ -45,7 +45,7 @@ async function check(cmd: CommandContext): Promise<ExitCode> {
     ...view.checks.checks.flatMap(({ state, says, detail, keys }) => [`${word[state].padEnd(9)}${says}`, `${' '.repeat(9)}${detail}${keys.length > 0 ? ` [${keys.join(', ')}]` : ''}`]),
     ...(view.checks.yours.length > 0 ? ['Only you can check these. Confirm them with Start:', ...view.checks.yours.map((line) => `  --confirm ${line.key}  ${line.says}`)] : []),
     ...(view.groups.length > 0 ? ['What could start together:', ...view.groups.map(({ n, starts, waits }) => `  ${n}  ${names(starts)}${waits.length > 0 ? `. Waits for a place: ${names(waits)}` : ''}`)] : []),
-    ...(view.pages ? [`Start approves ${view.pages.map((page) => craftPageRoleName(page.role)).join(' and ')}, so it names what you read: ${pagesOption(view.pages)}`] : []),
+    ...(view.pages && view.approves ? [`Start approves ${view.pages.map((page) => craftPageRoleName(page.role)).join(' and ')}, so it names what you read: ${pagesOption(view.pages)}`] : []),
   ].join('\n'));
   return EXIT_OK;
 }
@@ -59,16 +59,17 @@ async function start(cmd: CommandContext): Promise<ExitCode> {
   const seen = named === undefined ? null : namedPages(named);
 
   const client = clientFor(cmd.ctx);
-  const { pages: asked } = await askCheck(cmd, client, craftId);
-  if (seen && !asked) throw new CliError('approval 3 stands already, so Start approves nothing: leave --pages out', EXIT_USAGE);
-  const pages = asked && (seen ?? []).map(({ entityId, version }) => {
-    const page = asked.find((one) => one.entityId === entityId);
-    if (!page) throw new CliError(`${entityId} is not a page that Start approves`, EXIT_USAGE);
+  const { pages: now, approves, checks } = await askCheck(cmd, client, craftId);
+  if (!now) throw new CliError(checks.refused?.says ?? 'The build plan is not written yet.', EXIT_USAGE);
+  /* What was approved needs no second reading. */
+  const pages = (seen ?? (approves ? [] : now)).map(({ entityId, version }) => {
+    const page = now.find((one) => one.entityId === entityId);
+    if (!page) throw new CliError(`${entityId} is neither the build plan nor the test plan of this craft`, EXIT_USAGE);
     return { role: page.role, entityId, version };
   });
-  if (asked && pages!.length < asked.length) {
-    throw new CliError('Start approves these pages: name them, at the versions you read, with --pages', EXIT_USAGE, {
-      hint: `they are now ${pagesOption(asked)} (${asked.map((page) => craftPageRoleName(page.role)).join(', ')})` });
+  if (pages.length < now.length) {
+    throw new CliError('name the build plan and the test plan, at the versions you read, with --pages', EXIT_USAGE, {
+      hint: `${approves ? 'Start approves them. ' : ''}They are now ${pagesOption(now)} (${now.map((page) => craftPageRoleName(page.role)).join(', ')})` });
   }
   const base = cmd.options.value('base');
   const run = await observedInvoke<RunFacts>(client, 'crafts.runs.start', { params: { craftId }, body: {

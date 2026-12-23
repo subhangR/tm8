@@ -32,10 +32,10 @@ describe('the text of a task of a run', () => {
 
   it('a tester or a reviewer completes its task only when all is well: a build lands on that', () => {
     const text = taskText(test, craft);
-    expect(text).toContain('It judges “Recorders”, the task `t-recorders` of the build plan, and changes no files.');
+    expect(text).toContain('It judges “Recorders” (`t-recorders` in the build plan), a task that this one depends on, and the pull request linked there. It changes no files.');
     expect(text).toContain('When all of it holds: tick the criteria, complete the task, and complete your session.');
     expect(text).toContain('If something is wrong, do not complete the task: move it to blocked and write on it what has to change. A person sends the build back.');
-    expect(text).not.toContain('pull request');
+    expect(text).not.toContain('raise a pull request');
     expect(text).not.toContain('Push');
     expect(text).toContain('You start no other agents, and you do not merge or deploy.');
   });

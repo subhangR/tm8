@@ -20,8 +20,8 @@ export function registerRunHandlers(registry: HandlerRegistry, deps: FacadeDeps)
     'crafts.runs.check': async (ctx): Promise<RunCheckView> => {
       const craftId = requireUuidParam(ctx, 'craftId');
       const { agents = RUN_LIMITS.agents.start, tries = RUN_LIMITS.tries.start, hours = RUN_LIMITS.hours.start, projectId = null, mode = 'watch' } = queryOf(RunCheckQuerySchema, ctx);
-      const { plan, checks, pages } = await prepareRun(deps.db, claimsFor(await deps.owner(), ctx), craftId, { mode, limits: { agents, tries, hours }, projectId, confirmed: [] }, server);
-      return { checks, tasks: plan?.tasks ?? [], groups: plan ? runGroups(plan, agents) : [], room: server.slots, server: server.mode, pages };
+      const { plan, checks, pages, approves } = await prepareRun(deps.db, claimsFor(await deps.owner(), ctx), craftId, { mode, limits: { agents, tries, hours }, projectId, confirmed: [] }, server);
+      return { checks, tasks: plan?.tasks ?? [], groups: plan ? runGroups(plan, agents) : [], room: server.slots, server: server.mode, pages, approves };
     },
     'crafts.runs.start': requireHumanSession(async (ctx): Promise<RunFacts> => {
       const craftId = requireUuidParam(ctx, 'craftId');
@@ -30,7 +30,7 @@ export function registerRunHandlers(registry: HandlerRegistry, deps: FacadeDeps)
       const run = await prepareRun(deps.db, claims, craftId, input, server);
       assertReady(run, input.pages);
       return deps.db.rpc<RunFacts>(claims, 'start_run', [
-        craftId, run.source.plan!.version, run.pages && JSON.stringify(run.pages), JSON.stringify(tasksOf(run)), input.mode, JSON.stringify(input.limits),
+        craftId, run.source.plan!.version, run.approves ? JSON.stringify(run.pages) : null, JSON.stringify(tasksOf(run)), input.mode, JSON.stringify(input.limits),
         input.projectId, input.baseRef ?? null, JSON.stringify(run.checks.yours.map(({ task, says }) => ({ task, says }))), input.clientMutationId,
       ]);
     }, 'only a person starts a run, not an agent'),
