@@ -152,7 +152,8 @@ case $1 in
              if [[ -e $BOX/active ]]; then echo active; else echo inactive; exit 3; fi ;;
   daemon-reload) echo again >>"$BOX/units-read" ;;
   enable) for f in service socket; do [[ -s $BOX/etc/systemd/system/tm8-host@.$f ]] || { echo "Unit file tm8-host@.$f does not exist." >&2; exit 1; }; done
-          [[ -e $sock ]] || { step "+$name" && mkdir -p "${sock%/*}" && : >"$sock"; } ;;
+          rm -f "$BOX/not-after-a-reboot"; [[ -e $sock ]] || { step "+$name" && mkdir -p "${sock%/*}" && : >"$sock"; } ;;
+  is-enabled) [[ -e $sock && ! -e $BOX/not-after-a-reboot ]] ;;
   disable) [[ -e $sock ]] || exit 0
            step "-$name" && rm -f "$sock" "$BOX/host/$name" || exit 1
            [[ -e $BOX/ignores-the-end ]] || rm -rf "$group" ;;
@@ -575,6 +576,8 @@ is "... all of them go on" "agents=7 others=2 on: prod-1" "$(who prod-1) $(hosts
 is "... and systemd is not asked to read its units again" "" "$(cat "$BOX/units-read" 2>/dev/null)"
 says "... the plan had said so" "host prod-1: 7 agents and 2 other programs. Nobody there ends."
 deploy prod --status; says "... --status says who lives where" "host     prod-1: 7 agents and 2 other programs"
+: >"$BOX/not-after-a-reboot"; deploy prod host1
+is "its socket would not be there after a reboot: a deploy sees to that, and nobody ends" "yes agents=7 others=2" "$([[ -e $BOX/not-after-a-reboot ]] || echo yes) $(who prod-1)"
 deploy prod host1b; ran "another program under the same number" deployed "$RESTARTED"
 is "... the host that runs is not touched" "a, agents=7 others=2" "$(<"$BOX/opt/tm8-host/prod-1/dist/main.js"), $(who prod-1)"
 says "... and it says so" "only a new number goes live"

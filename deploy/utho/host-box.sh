@@ -200,7 +200,8 @@ host_put() { # <number>
 
   # Where nothing is new, as in most deploys, systemd is not asked to read its units again.
   [[ -n "$UNIT_SERVICE" && -n "$UNIT_SOCKET" ]] || return 1
-  [[ ! -e "/run/tm8-host/$SLOT-$1.sock" || "$(cat "$units.service" "$units.socket" 2>/dev/null)" != "$UNIT_SERVICE"$'\n'"$UNIT_SOCKET" ]] || return 0
+  if [[ -e "/run/tm8-host/$SLOT-$1.sock" && "$(cat "$units.service" "$units.socket" 2>/dev/null)" == "$UNIT_SERVICE"$'\n'"$UNIT_SOCKET" ]] \
+    && systemctl is-enabled --quiet "tm8-host@$SLOT-$1.socket"; then return 0; fi   # enabled: there again after a reboot
   printf '%s\n' "$UNIT_SERVICE" >"$units.service" && printf '%s\n' "$UNIT_SOCKET" >"$units.socket" \
     && systemctl daemon-reload && systemctl enable --now --quiet "tm8-host@$SLOT-$1.socket" </dev/null \
     || { say "! systemd does not take tm8-host@$SLOT-$1.socket"; return 1; }
