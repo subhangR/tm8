@@ -636,6 +636,11 @@ rm -r "$BOX/opt/tm8-host"; setup prod --on
 did "... and that brings it back" 0 "+prod-1 restart"; is "... with the one line that was there" 1 "$(grep -c '^TM8_SESSION_HOSTS=' "$BOX/etc/tm8/prod.env")"
 
 # ---- a deploy with hosts fails ----
+hosted host1 prod-1; sed -i '/^480_/d' "$BOX/ledger"; fails up 3; deploy prod back
+stopped "a migration fails before the host had to end" "$BUILT stop up up up" "nothing runs, on 001 002 003 " "prod $(commit host1)" "tm8 is DOWN" "lock timeout"
+is "... nobody in it has ended" "agents=7 others=2 on: prod-1" "$(who prod-1) $(hosts)"
+deploy prod "$(commit host1)"; ran "... and tm8 finds them again when it is back" deployed "$MIGRATED"
+is "... all of them" "agents=7 others=2 on: prod-1" "$(who prod-1) $(hosts)"
 hosted host1 prod-1; fails start; deploy prod back
 stopped "the start fails, and the host has ended" "status checkout build ui stop -prod-1 start" "nothing runs, $ALL" "prod $(commit host1)" \
   "systemctl start failed" "tm8 is DOWN" "7 agents and 2 other programs" "come back by themselves"
