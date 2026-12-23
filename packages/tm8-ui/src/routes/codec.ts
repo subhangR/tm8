@@ -499,6 +499,10 @@ function parseTarget(
       return { view: 'git' };
     case 'messages':
       return { view: 'messages' };
+    case 'needs-you': {
+      const root = rest[1];
+      return { view: 'needsYou', ...(root && ID_LIKE.test(root) ? { rootId: root as EntityId } : {}) };
+    }
     case 'board':
       /* The task Board (2026-08-16) — same flat whole-centre posture. */
       return { view: 'board' };
@@ -645,6 +649,8 @@ function pathOf(route: Route): string {
       return `${base}/git`;
     case 'messages':
       return `${base}/messages`;
+    case 'needsYou':
+      return t.rootId ? `${base}/needs-you/${enc(t.rootId)}` : `${base}/needs-you`;
     case 'board':
       return `${base}/board`;
     case 'craft':

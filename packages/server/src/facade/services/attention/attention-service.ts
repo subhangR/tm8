@@ -62,6 +62,7 @@ interface AttentionRequestRow {
   signal: string | null;
   resolution_batch_id: string | null;
   root_id: string;
+  stays_open: boolean;
   seen_by_me: boolean;
   source_session_live: boolean;
   /** Microsecond cursor key, selected only on queue reads. */
@@ -73,6 +74,7 @@ interface AttentionMutationRpcResult {
   entityId: string;
   affectedCount: number;
   resolutionBatchId?: string | null;
+  leftOpen?: string[];
 }
 
 /**
@@ -86,6 +88,7 @@ const ATTENTION_COLUMNS = `
   ar.level, ar.action_type, ar.assignee_id, ar.source_session_id, ar.origin,
   split_part(ar.signal_key, ':', 1) as signal, ar.resolution_batch_id,
   internal.attention_root_id(ar.entity_id) as root_id,
+  internal.attention_stays_open(ar.signal_key, ar.space_id, ar.assignee_id) as stays_open,
   exists (select 1 from public.attention_seen s where s.request_id = ar.id) as seen_by_me,
   internal.attention_source_live(ar.source_session_id) as source_session_live
 `;
@@ -142,6 +145,7 @@ async function attentionRequestsOf(q: Querier, rows: readonly AttentionRequestRo
     sourceSessionLive: row.source_session_live === true,
     origin: row.origin,
     signal: row.signal,
+    staysOpen: row.stays_open,
     resolutionBatchId: row.resolution_batch_id,
   }));
 }
@@ -169,6 +173,7 @@ async function attentionMutationResult(
     entity,
     affectedCount: Number(raw.affectedCount),
     ...(raw.resolutionBatchId !== undefined ? { resolutionBatchId: raw.resolutionBatchId } : {}),
+    ...(raw.leftOpen !== undefined ? { leftOpen: raw.leftOpen } : {}),
   };
 }
 
@@ -293,7 +298,7 @@ export class AttentionService {
     });
   };
 
-  /** Resolve every open request on the entity's roll-up root, as one batch. */
+  /** Resolve the open requests on the entity's roll-up root as one batch: those the caller names, or all of them (475). */
   readonly resolveEntity = async (ctx: RequestContext): Promise<AttentionRequestMutationResult> => {
     const owner = await this.deps.owner();
     const entityId = requireUuidParam(ctx, 'entityId');
@@ -306,6 +311,7 @@ export class AttentionService {
         envelope.actorId ?? null,
         envelope.clientMutationId ?? null,
         input.resolutionBatchId ?? null,
+        input.requests ? JSON.stringify(input.requests) : null,
       ]);
       return attentionMutationResult(q, raw, owner.identityId);
     });

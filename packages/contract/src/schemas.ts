@@ -3275,6 +3275,7 @@ export const AttentionRequestSchema: z.ZodType<AttentionRequest> = z.object({
   sourceSessionLive: z.boolean().optional(),
   origin: AttentionOriginSchema.optional(),
   signal: z.string().min(1).max(500).nullable().optional(),
+  staysOpen: z.boolean().optional(),
   resolutionBatchId: z.string().uuid().nullable().optional(),
 }).strict();
 
@@ -3316,6 +3317,7 @@ export const ResolveEntityAttentionInputSchema: z.ZodType<ResolveEntityAttention
   ...commandContextShape,
   clientMutationId: z.string().min(1),
   resolutionNote: z.string().trim().max(1000).optional(),
+  requests: z.array(z.object({ id: z.string().uuid(), version: z.number().int().positive() }).strict()).min(1).max(1000).optional(),
   resolutionBatchId: z.string().uuid().optional(),
 }).strict();
 
@@ -3360,6 +3362,7 @@ export const AttentionRequestMutationResultSchema: z.ZodType<AttentionRequestMut
   entity: EntitySummarySchema,
   affectedCount: z.number().int().nonnegative(),
   resolutionBatchId: z.string().uuid().nullable().optional(),
+  leftOpen: z.array(z.string().uuid()).optional(),
 }).strict());
 
 export const MoveEntityInputSchema: z.ZodType<MoveEntityInput> = z.object({

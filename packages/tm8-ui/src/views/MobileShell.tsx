@@ -75,9 +75,9 @@ import { MobileThreadsSheet } from '../mobile/MobileThreadsSheet';
 import type { GateData } from './useGateData';
 
 /**
- * A screen built by `GateApp`, as Settings is, at a place that only the address knows: a page of Observe, or a craft and
- * its pages. No `activeTarget` says which, so the title, the address to copy and the way up travel with it. `up` is null
- * where nothing is above it.
+ * A screen built by `GateApp`, as Settings is, at a place that only the address knows: a page of Observe, Needs you, or a
+ * craft and its pages. No `activeTarget` says which, so the title, the address to copy and the way up travel with it.
+ * `up` is null where nothing is above it.
  */
 export interface PlacedScreen {
   route: NavView;
@@ -122,10 +122,14 @@ export interface MobileShellProps {
    */
   settingsScreen?: ((openAccount: (() => void) | undefined) => ReactNode) | null;
 
-  /** Observe or Craft, when the address names a place of theirs. */
+  /** Observe, Needs you or Craft, when the address names a place of theirs. */
   placed?: PlacedScreen | null;
   /** The drawer's door to Observe. */
   onOpenObserve?: () => void;
+  /** The page Needs you, for the drawer and the bell's sheet. */
+  onOpenNeedsYou?: () => void;
+  /** Any other screen by its address, for what the bell's sheet leads to. */
+  onOpenView?: (view: NavView) => void;
   /**
    * Opens what a request leads to, and says when that fails. `go` is given what opens it, once its kind is known.
    * Absent in a harness without the gate, where the bell opens nothing.
@@ -669,15 +673,11 @@ export function MobileShell(props: MobileShellProps) {
    * Browser history still gets its ordinary push (ruling 1: Back is real
    * history and is never fought); what resets is the in-app stack Up walks.
    */
-  /* THE DRAWER'S "NEEDS YOU" COUNT — the number `AttentionHeaderButton` and
-     the sheet title draw: mine when any are mine, else all. */
+  /* THE DRAWER'S "NEEDS YOU" COUNT — what waits for this person, as the page it
+     leads to counts it. What waits for others is behind the bell. */
   const attention = useAttentionOptional();
   const attentionCounts = attention ? attention.counts() : null;
-  const needsYouCount = attentionCounts
-    ? attentionCounts.mine > 0
-      ? attentionCounts.mine
-      : attentionCounts.all
-    : 0;
+  const needsYouCount = attentionCounts?.mine ?? 0;
   const resetScreenStacks = useCallback(() => {
     screenStackStore.getState().clearAll();
     /* The ‹ stack too: what follows lands as the only entry above Chat. */
@@ -942,7 +942,7 @@ export function MobileShell(props: MobileShellProps) {
               observing={props.placed?.route.view === 'observe'}
               {...(props.onOpenObserve ? { onOpenObserve: () => { resetScreenStacks(); props.onOpenObserve?.(); } } : {})}
               needsYouCount={needsYouCount}
-              onOpenAttention={() => setAttentionOpen(true)}
+              {...(props.onOpenNeedsYou ? { onOpenAttention: () => { resetScreenStacks(); props.onOpenNeedsYou?.(); } } : {})}
               onNewThread={() => {
                 resetScreenStacks();
                 setThreadId(null);
@@ -981,6 +981,8 @@ export function MobileShell(props: MobileShellProps) {
             <BellSheet
               onDismiss={() => setAttentionOpen(false)}
               openByKind={props.openByKind}
+              openView={props.onOpenView}
+              openPage={props.placed?.route.view === 'needsYou' ? undefined : props.onOpenNeedsYou}
               openAfter={(open) => {
                 openAfterBell(open);
                 setAttentionOpen(false);
@@ -1107,13 +1109,15 @@ function PhoneChatSheet({ shell, sheetHost }: { shell: MobileShellProps; sheetHo
 }
 
 /**
- * THE BELL'S SHEET. What a request leads to opens once the sheet is gone. A
- * sheet that the person closed opens nothing any more, however late its answer
- * comes.
+ * THE BELL'S SHEET. What a request leads to opens once the sheet is gone, and so
+ * does the page with the same list. A sheet that the person closed opens nothing
+ * any more, however late its answer comes.
  */
-function BellSheet({ onDismiss, openByKind, openAfter }: {
+function BellSheet({ onDismiss, openByKind, openView, openPage, openAfter }: {
   onDismiss(): void;
   openByKind: OpenByKind | undefined;
+  openView: ((view: NavView) => void) | undefined;
+  openPage: (() => void) | undefined;
   openAfter(open: () => void): void;
 }) {
   const there = useRef(false);
@@ -1126,6 +1130,8 @@ function BellSheet({ onDismiss, openByKind, openAfter }: {
   return (
     <AttentionSheet
       onDismiss={onDismiss}
+      {...(openView ? { onOpenView: (view: NavView) => openAfter(() => openView(view)) } : {})}
+      {...(openPage ? { onOpenPage: () => openAfter(openPage) } : {})}
       onOpenEntity={(id, kind) =>
         openByKind?.(id, kind, (open) => {
           if (there.current) openAfter(open);

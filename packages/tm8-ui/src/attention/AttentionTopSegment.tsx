@@ -24,9 +24,11 @@ import './attention-v2.css';
 export interface AttentionTopSegmentProps {
   onOpenEntity(id: EntityId): void;
   nameOf?(id: EntityId): { title: string } | undefined;
+  /** The address of the page with the same list. */
+  pageHref?: string;
 }
 
-export function AttentionTopSegment({ onOpenEntity, nameOf }: AttentionTopSegmentProps) {
+export function AttentionTopSegment({ onOpenEntity, nameOf, pageHref }: AttentionTopSegmentProps) {
   const api = useAttentionOptional();
   const [open, setOpen] = useState<AttentionFilter | null>(null);
   const box = useRef<HTMLSpanElement>(null);
@@ -104,6 +106,7 @@ export function AttentionTopSegment({ onOpenEntity, nameOf }: AttentionTopSegmen
               setOpen(null);
               onOpenEntity(id);
             }}
+            foot={pageHref ? <a className="att-list__more" href={pageHref} onClick={close}>Open Needs you</a> : null}
           />
         </div>
       ) : null}

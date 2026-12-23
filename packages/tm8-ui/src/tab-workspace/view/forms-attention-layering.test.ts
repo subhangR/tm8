@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
  * contract is pinned on the stylesheets themselves:
  *  - the forms popover is fixed and stacks over the tab's title bar and the
  *    attention dock;
- *  - the action strip rises over the content while one of its popovers is open;
+ *  - the action strip and the rail rise over the content while one of their
+ *    popovers is open;
  *  - a session's "Waiting on you" banner starts below the overlaying title bar,
  *    and the bar does not slide away over it.
  */
@@ -46,6 +47,13 @@ describe('forms and attention overlays in Work', () => {
     const raised = rule(content, '.tws-astrip:has(.pn-actions__flow, .tws-astrip-popover, .tws-astrip-menu, .tws-astrip-outline[data-open])');
     expect(z(raised)).toBeGreaterThan(titlebar);
     expect(z(raised)).toBeGreaterThan(dock);
+  });
+
+  it('the rail rises over everything Work lays on the content while a card of its own is open, as the bell\'s list', () => {
+    const workspace = read('./workspace.css');
+    expect(z(rule(workspace, '.tws-rail'))).toBeLessThan(titlebar);
+    const raised = z(rule(workspace, '.tws-rail:has(.tws-rail-pop)'));
+    for (const over of [titlebar, dock, z(rule(content, '.tws-astrip'))]) expect(raised).toBeGreaterThan(over);
   });
 
   it('a verb\'s own card has its own width there, and a button that is off in it is a word with its reason', () => {

@@ -9,8 +9,9 @@ import { AttentionUndoToast } from './AttentionUndoToast';
 import { AttentionChipView, EntityAttentionChip, chipText } from './AttentionChipView';
 import { chipFromRows } from './attention-selectors';
 import { ME, SPACE, badge, fakeSeam, nextId, req, summary } from './fake-attention-seam.test-support';
+import { READ_MS } from './use-read';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 function mount(fake: ReturnType<typeof fakeSeam>, onOpen = vi.fn()) {
   const ref: { api: AttentionApi | null } = { api: null };
@@ -105,6 +106,8 @@ describe('the top bar (chapter 4, mock tab 2)', () => {
     const pop = screen.getByTestId('attention-top-popover');
     fireEvent.click(within(pop).getByTestId('attention-resolve'));
     fireEvent.change(within(pop).getByTestId('attention-resolve-note'), { target: { value: 'exponential' } });
+    // What it settles is read first.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + READ_MS });
     await act(async () => { fireEvent.click(within(pop).getByTestId('attention-resolve-confirm')); });
 
     expect(topCounts()).toBe('0/0');

@@ -276,6 +276,12 @@ export type NavView =
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }
+  /*
+   * NEEDS YOU (2026-12-23): everything that waits for a person. Route-only like
+   * Observe's pages: a screen of Work whose doors are the bell and the palette.
+   * `rootId` is the open item, by the entity its requests count on.
+   */
+  | { view: 'needsYou'; rootId?: EntityId }
   /* The task Board (2026-08-16): a whole-centre kanban screen, flat segment,
      no parameters of its own — same posture as the four above. */
   | { view: 'board' }

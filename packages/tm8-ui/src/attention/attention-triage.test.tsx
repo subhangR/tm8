@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { AttentionRequest, EntityId } from '@tm8/contract';
 import { MobileSurfaceProvider } from '../mobile';
 import { AttentionProvider } from './attention-store';
@@ -13,8 +13,12 @@ import { AttentionHeaderButton } from './AttentionSheet';
 import { EntityAttentionControl } from './EntityAttentionControl';
 import { AttentionUndoToast } from './AttentionUndoToast';
 import { badge, fakeSeam, ME, req, SPACE } from './fake-attention-seam.test-support';
+import { READ_MS } from './use-read';
 
-afterEach(cleanup);
+/* Only the clock stands still: what Resolve settles needs a moment to be read. */
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-09-26T12:00:00Z') }); });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+const readIt = () => vi.setSystemTime(Date.now() + READ_MS);
 
 /** What tm8 raises while a product craft waits for a person (473). */
 const approval = req({ id: 'approval', entityId: 'craft-1', origin: 'system', signal: 'craft_approval', actionType: 'approve', reason: 'Approve the prototype' });
@@ -85,6 +89,7 @@ it('no other request of tm8 is a craft\'s, whatever its type: a merge and a loop
     fireEvent.click(row(id).getByTestId('attention-resolve'));
     expect(row(id).getByTestId('attention-resolve-scope').textContent).toBe('Resolves all 1 pending request on this work item, including FYI and other assignees.');
     fireEvent.change(row(id).getByTestId('attention-resolve-note'), { target: { value: 'Not today' } });
+    readIt();
     fireEvent.click(row(id).getByTestId('attention-resolve-confirm'));
     await waitFor(() => expect(fake.resolveAttention).toHaveBeenLastCalledWith(id, expect.objectContaining({ resolutionNote: 'Not today' })));
   }
@@ -117,6 +122,7 @@ it('Resolve on a craft that also waits for an approval settles the rest: the app
   fireEvent.click(row.getByTestId('attention-resolve'));
   expect(row.getByTestId('attention-resolve-scope').textContent).toBe(
     'Resolves 1 pending request on this work item, including FYI and other assignees. The request to approve stays: it is answered in the craft.');
+  readIt();
   fireEvent.click(row.getByTestId('attention-resolve-confirm'));
   /* At once, before the node replies, and after it. */
   const left = () => within(screen.getByTestId('attention-list-row'));
@@ -124,6 +130,28 @@ it('Resolve on a craft that also waits for an approval settles the rest: the app
   expect(left().queryByTestId('attention-resolve')).toBeNull();
   await waitFor(() => expect(fake.resolveAttention).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(left().getByText('Approve the prototype')).toBeTruthy());
+});
+
+it.each([
+  ['bridge.handover', 'The offer stays: it is accepted or declined on the bridge’s page.'],
+  ['bridge_memory_proposal', 'The proposed memory stays: it is accepted or dropped on the bridge’s page.'],
+])('what only the bridge\'s page can answer is not put away without an answer: %s', async (signal, stays) => {
+  const only = req({ id: 'only', entityId: 'bridge-1', origin: 'system', signal, reason: 'Accept it?' });
+  const alone = mount([only]);
+  const row = () => within(screen.getByTestId('attention-list-row'));
+  await screen.findByTestId('attention-list-row');
+  expect(row().queryByTestId('attention-resolve')).toBeNull();
+  alone.view.unmount();
+  /* Beside a question there is something to resolve, and it says what stays. */
+  const { fake } = mount([{ ...only }, req({ id: 'question', entityId: 'bridge-1', reason: 'Shall it answer at night?' })]);
+  fireEvent.click(await screen.findByTestId('attention-resolve'));
+  expect(row().getByTestId('attention-resolve-scope').textContent).toBe(`Resolves 1 pending request on this work item, including FYI and other assignees. ${stays}`);
+  readIt();
+  await act(async () => { fireEvent.click(row().getByTestId('attention-resolve-confirm')); });
+  expect(fake.resolveAttention).toHaveBeenCalledWith('bridge-1', expect.objectContaining({ requests: [{ id: 'question', version: 1 }] }));
+  /* It was said before: no news after. */
+  expect(screen.getByTestId('attention-toast').textContent).toBe('Resolved.Undo');
+  expect(row().getByText('Accept it?')).toBeTruthy();
 });
 
 it('finds urgent actions after a FYI-only first page and counts the full pending inventory', async () => {
@@ -262,6 +290,7 @@ it('states and resolves the complete root scope, including FYI, and Undo restore
   expect(within(row).getByTestId('attention-row-priority').textContent).toBe('High priority · 1 actionable · 1 FYI');
   fireEvent.click(within(row).getByTestId('attention-resolve'));
   expect(within(row).getByTestId('attention-resolve-scope').textContent).toContain('Resolves all 2 pending requests');
+  readIt();
   await act(async () => { fireEvent.click(within(row).getByTestId('attention-resolve-confirm')); });
   expect(fake.table.rows.map(r => r.status)).toEqual(['resolved', 'resolved']);
   expect(screen.queryByTestId('attention-list-row')).toBeNull();
@@ -269,6 +298,77 @@ it('states and resolves the complete root scope, including FYI, and Undo restore
   await waitFor(() => expect(screen.getByTestId('attention-top-all-count').textContent).toBe('1'));
   fireEvent.click(screen.getByTestId('attention-scope-fyi'));
   expect(screen.getByTestId('attention-list-row').querySelector('.att-list__reason')!.textContent).toBe('Build report');
+});
+
+it('Resolve shows every request it settles as it stood, and leaves what changes or comes in meanwhile', async () => {
+  const { fake } = mount([
+    req({ id: 'r1', entityId: 'task', reason: 'Which colour?', level: 'high' }),
+    req({ id: 'r2', entityId: 'task', reason: 'Keep the old data?' }),
+  ]);
+  const row = within(await screen.findByTestId('attention-list-row'));
+  fireEvent.click(row.getByTestId('attention-resolve'));
+  const read = () => [...row.getByTestId('attention-resolve-read').children].map(item => item.textContent);
+  expect(read()).toEqual(['Which colour?', 'Keep the old data?']);
+  expect(row.queryByTestId('attention-resolve-late')).toBeNull();
+  Object.assign(fake.table.rows[1]!, { reason: 'Delete the old data?', version: 2 });
+  fake.table.rows.push(req({ id: 'r3', entityId: 'task', reason: 'Which font?' }));
+  fake.upsert('task', badge(3));
+  await waitFor(() => expect(row.getByTestId('attention-resolve-late').textContent).toBe('2 changed or came in since, and stay open.'));
+  expect(read()).toEqual(['Which colour?', 'Keep the old data?']);
+  readIt();
+  await act(async () => { fireEvent.click(row.getByTestId('attention-resolve-confirm')); });
+  expect(fake.table.rows.map(r => r.status)).toEqual(['resolved', 'open', 'open']);
+  expect(screen.getByTestId('attention-toast').textContent).toContain('2 requests stayed open');
+});
+
+it('an answer that landed is not there again for the next question on the same item', async () => {
+  const { fake } = mount([req({ id: 'r1', entityId: 'task', reason: 'Which colour?' })]);
+  const note = () => screen.getByTestId('attention-resolve-note') as HTMLInputElement;
+  fireEvent.click(await screen.findByTestId('attention-resolve'));
+  fireEvent.change(note(), { target: { value: 'Yes, go ahead' } });
+  fake.table.rows.push(req({ id: 'r2', entityId: 'task', reason: 'Drop the table?' }));
+  fake.upsert('task', badge(2));
+  await screen.findByTestId('attention-resolve-late');
+  readIt();
+  await act(async () => { fireEvent.click(screen.getByTestId('attention-resolve-confirm')); });
+  expect(fake.table.rows.map(r => r.status)).toEqual(['resolved', 'open']);
+  readIt();
+  await act(async () => { fireEvent.click(await screen.findByTestId('attention-resolve')); });
+  expect(screen.getByTestId('attention-resolve-read').textContent).toBe('Drop the table?');
+  expect(note().value).toBe('');
+});
+
+it('Resolve settles nothing before what it settles was read: pressed twice it only opens', async () => {
+  const { fake } = mount([req({ entityId: 'task', reason: 'Which colour?' })]);
+  await screen.findByTestId('attention-list-row');
+  readIt();
+  fireEvent.click(screen.getByTestId('attention-resolve'));
+  const send = () => act(async () => { fireEvent.submit(screen.getByTestId('attention-resolve-note').closest('form')!); });
+  await send();
+  expect(fake.resolveAttention).not.toHaveBeenCalled();
+  expect(screen.getByTestId('attention-resolve-read').textContent).toBe('Which colour?');
+  readIt();
+  await send();
+  expect(fake.table.rows.map(r => r.status)).toEqual(['resolved']);
+});
+
+it.each<[string, (fake: ReturnType<typeof fakeSeam>) => void, string]>([
+  ['refused', (fake) => fake.resolveAttention.mockRejectedValueOnce(Object.assign(new Error('not allowed'), { code: 'forbidden' })), 'Which colour?'],
+  ['lost on the way', (fake) => fake.resolveAttention.mockRejectedValueOnce(Object.assign(new Error('offline'), { code: 'upstream_unavailable' })), 'Which colour?'],
+  ['too late, the question says something else', (fake) => { Object.assign(fake.table.rows[0]!, { reason: 'Which font?', version: 2 }); }, 'Which font?'],
+])('what was written in the bell is there again when it was %s', async (_how, goesWrong, asks) => {
+  const { fake } = mount([req({ entityId: 'task', reason: 'Which colour?' })]);
+  fireEvent.click(await screen.findByTestId('attention-resolve'));
+  const note = () => screen.getByTestId('attention-resolve-note') as HTMLInputElement;
+  fireEvent.change(note(), { target: { value: 'a long and careful answer' } });
+  readIt();
+  goesWrong(fake);
+  await act(async () => { fireEvent.click(screen.getByTestId('attention-resolve-confirm')); });
+  await waitFor(() => expect(screen.getByTestId('attention-list-row').textContent).toContain(asks));
+  readIt();
+  fireEvent.click(screen.getByTestId('attention-resolve'));
+  expect(note().value).toBe('a long and careful answer');
+  expect(screen.getByTestId('attention-resolve-read').textContent).toBe(asks);
 });
 
 it('a row that was seen is quieter and stays readable: only its title, priority and reason are dimmed, never the row', () => {

@@ -17,6 +17,8 @@ import type {
   BridgeHandleAppearance,
   BridgeHandoverResult,
   BridgeLogResult,
+  BridgeMemoryProposal,
+  BridgeMemoryProposalListResult,
   BridgeProvider,
   BridgeUpdateInput,
   BridgeView,
@@ -110,6 +112,11 @@ export interface BridgesClient {
     decline(handoverId: string): Promise<BridgeHandoverResult>;
     withdraw(handoverId: string): Promise<BridgeHandoverResult>;
   };
+  /** What a group asked to be remembered with `/remember` (D29) and waits for a person, who decides in tm8. Absent where not wired. */
+  proposals?: {
+    pending(bridgeId: string): Promise<BridgeMemoryProposal[]>;
+    decide(proposal: BridgeMemoryProposal, decision: 'accept' | 'drop'): Promise<BridgeMemoryProposal>;
+  };
 }
 
 /**
@@ -135,14 +142,16 @@ export interface PendingHandover {
  * of the string, with the id repeated: the group's own title comes earlier in
  * the same reason and any member can rename the group, so a title carrying
  * the phrase must never be what matches. A reason without the tail is some
- * other item on the bridge. Interim until the item exposes the signal key or
- * the id as a field.
+ * other item on the bridge, and so is one that tm8 did not raise for a
+ * hand-over, whatever it says: its `signal` tells (a node from before 473
+ * sends none). Interim until the item exposes the id as a field.
  */
 const UUID_RE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const HANDOVER_HINT = new RegExp(`\\s*Accept in tm8: tm8 bridge handover accept (${UUID_RE}) \\(or decline \\1\\)$`);
 
 export function pendingHandoverOf(item: AttentionRequest): PendingHandover | null {
   if (item.status !== 'open' && item.status !== 'acknowledged') return null;
+  if (item.signal !== undefined && item.signal !== 'bridge.handover') return null;
   const hit = HANDOVER_HINT.exec(item.reason);
   if (!hit) return null;
   return {
@@ -255,6 +264,15 @@ export function createBridgesClient(http: HttpClient): BridgesClient {
       accept: (handoverId) => settle('bridges.handover.accept', handoverId),
       decline: (handoverId) => settle('bridges.handover.decline', handoverId),
       withdraw: (handoverId) => settle('bridges.handover.withdraw', handoverId),
+    },
+    proposals: {
+      pending: async (bridgeId) => (await http.call<BridgeMemoryProposalListResult>('bridges.memories.proposals.list', {
+        params: { bridgeId }, query: { status: 'pending' },
+      })).items,
+      /* The decision is the whole body: a second press answers what was decided. */
+      decide: ({ bridgeId, id }, decision) => http.call<BridgeMemoryProposal>('bridges.memories.proposals.resolve', {
+        params: { bridgeId, proposalId: id }, body: { decision },
+      }),
     },
   };
 }

@@ -4030,12 +4030,17 @@ export function createFixtureSeam(): FixtureSeam {
        * the rows are RETAINED with their reason, points and requester intact.
        * It is a status flip, not a delete — which is the whole reason a
        * history surface has anything to show after you open an entity.
+       * Named requests (475) are settled only as they were read; the rest stays.
        */
       async resolveAttention(id, input) {
         const s = requireSummary(id);
-        const pending = attentionRows.filter(
+        const open = attentionRows.filter(
           (r) => r.entityId === id && (r.status === 'open' || r.status === 'acknowledged'),
         );
+        const { requests } = input;
+        const pending = requests
+          ? open.filter((r) => requests.some((one) => one.id === r.id && one.version === r.version))
+          : open;
         const at = tick();
         for (const row of pending) {
           row.status = 'resolved';
@@ -4054,7 +4059,12 @@ export function createFixtureSeam(): FixtureSeam {
           touch(s);
           emit(s.spaceId, { type: 'entity.upsert', entity: clone(s) }, input);
         }
-        return { request: null, entity: clone(s), affectedCount };
+        return {
+          request: null,
+          entity: clone(s),
+          affectedCount,
+          ...(requests ? { leftOpen: open.filter((r) => !pending.includes(r)).map((r) => r.id) } : {}),
+        };
       },
       /**
        * The per-request verb, mirroring `update_attention_request` (050:97-179)

@@ -23,23 +23,20 @@
 
 .att-toast__text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-.att-toast__text--error {
-  color: var(--pn-block-soft);
-}
-
+/* The words say what it is. A colour of the page would not be readable on the inverted ground. */
 .att-toast__act {
   flex: none;
   border: 0;
   background: none;
   padding: 0;
-  color: var(--pn-wait);
+  color: inherit;
   font: inherit;
   font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
 }
 
@@ -233,6 +230,20 @@
   font-size: var(--pn-fs-micro);
 }
 
+/* What an answer is for: every request it settles, in full. */
+.att-list__read {
+  margin: var(--pn-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--pn-fs-label);
+  overflow-wrap: anywhere;
+}
+.att-list__read li + li {
+  margin-top: var(--pn-space-1);
+  padding-top: var(--pn-space-1);
+  border-top: 1px solid var(--pn-line);
+}
+
 .att-list__acts {
   display: flex;
   flex: none;
@@ -285,6 +296,32 @@
   color: var(--pn-ink-3);
   font-size: var(--pn-fs-sm);
   text-align: center;
+}
+
+/* From the list to the page with the same list. It stays in sight under a long one, and nothing of that shows below it. */
+.att-list__more {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 var(--pn-space-5) 0 var(--pn-card);
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--pn-space-3);
+  border: 0;
+  border-top: 1px solid var(--pn-line);
+  background: var(--pn-card);
+  color: var(--pn-ink);
+  font: inherit;
+  font-size: var(--pn-fs-sm);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.att-list__more:hover {
+  background: var(--pn-hover);
 }
 
 /* The top-bar segment (chapter 4, mock tab 2). */

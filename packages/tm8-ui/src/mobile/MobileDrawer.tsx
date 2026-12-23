@@ -272,12 +272,12 @@ export interface MobileDrawerProps {
   readonly onOpenChat: (id: EntityId) => void;
 
   /**
-   * How many attention requests are waiting — the SAME number the attention
-   * button and sheet title use (mine when any are mine, else all). The
-   * "Needs you" row draws only when this is above zero; absent ⇒ no row.
+   * How many things wait for this person — the SAME number the page it leads to
+   * says. The "Needs you" row draws only when this is above zero; absent ⇒ no
+   * row.
    */
   readonly needsYouCount?: number | undefined;
-  /** Opens the `AttentionSheet`. The chat screen has no header to carry it. */
+  /** Opens the page Needs you. The chat screen has no header to carry the bell. */
   readonly onOpenAttention?: (() => void) | undefined;
 
   /** Opens the conversation list — the Chats section's See all. */
@@ -485,7 +485,6 @@ export function MobileDrawer(props: MobileDrawerProps) {
               type="button"
               className="mdrawer__row mdrawer__needs"
               data-testid="mobile-drawer-needs-you"
-              aria-haspopup="dialog"
               aria-label={`Needs you: ${props.needsYouCount} waiting`}
               onClick={() => {
                 props.onOpenAttention?.();

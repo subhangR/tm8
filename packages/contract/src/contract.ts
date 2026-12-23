@@ -956,6 +956,13 @@ export interface AttentionRequest {
    * says what is asked, and many ask to approve; only this says of what.
    */
   signal?: string | null;
+  /**
+   * Whether Resolve leaves it open for the VIEWER, because one place alone
+   * answers it: an approval in its craft (473), an offered bridge and a proposed
+   * memory on the bridge's page (475). Who may not decide a proposed memory puts
+   * their own request away. Absent on a node from before 475.
+   */
+  staysOpen?: boolean;
   /** The Resolve that settled it, so Undo can reopen exactly that set. */
   resolutionBatchId?: string | null;
 }
@@ -984,6 +991,12 @@ export interface AttentionRequestMutationResult {
    * share, which is what Undo sends back. Optional until S4.
    */
   resolutionBatchId?: string | null;
+  /**
+   * Of a Resolve that named its `requests`: the ids of those that are still
+   * open on the roll-up root. What one place alone answers is not among them
+   * (`AttentionRequest.staysOpen`).
+   */
+  leftOpen?: string[];
 }
 
 export interface PullState {
@@ -4053,10 +4066,22 @@ export interface UpdateAttentionRequestInput extends CommandContext {
   resolutionNote?: string;
 }
 
+/** A request as a person read it: these words and no others. */
+export interface AttentionRequestRead {
+  id: string;
+  version: number;
+}
+
 /** POST /v2/entities/:entityId/attention-requests/resolve. */
 export interface ResolveEntityAttentionInput extends CommandContext {
   clientMutationId: string;
   resolutionNote?: string;
+  /**
+   * The requests this answers, as the person read them (475). One that changed
+   * since stays open, and so does every other one; `leftOpen` on the result says
+   * which. Without it: every open request on the roll-up root.
+   */
+  requests?: AttentionRequestRead[];
   /**
    * Attention v2: a CLIENT-generated uuid naming this Resolve, so the UI can
    * settle rows in place and offer Undo before the server replies. The server

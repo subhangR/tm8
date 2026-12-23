@@ -266,6 +266,10 @@ export function landingOfRoute(view: NavView): Landing | null {
          client-side and highlights it off the route directly. */
       return { target: null, openEntity: null };
 
+    case 'needsYou':
+      /* A screen of Work, whose door is the bell: no menu row owns it. */
+      return { target: null, openEntity: null };
+
     case 'channels':
       /* The alias resolving to the real screen. */
       return { target: { type: 'kind', ref: CHANNEL_KIND }, openEntity: null };

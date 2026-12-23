@@ -1,12 +1,18 @@
 /**
  * THE ATTENTION COMMANDS (Attention v2, chapter 5): `markSeen`, `resolve(root,
- * note)` with the 8s Undo, `unresolve`, `withdraw`, `reply`. The only writes a
- * surface can make on attention, and the only file besides the port that calls
- * the attention verbs.
+ * note)` and `answer(request, note)` with the 8s Undo, `unresolve`, `withdraw`,
+ * `reply`. The only writes a surface can make on attention, and the only file
+ * besides the port that calls the attention verbs.
  *
- * Every command settles the store IN PLACE first and reconciles from the
- * command's response (`result.entity` carries the root's recomputed badge), so
- * the chip, the counts and the row change on click rather than on the echo.
+ * Every command but `answer` settles the store IN PLACE first and reconciles
+ * from the command's response (`result.entity` carries the root's recomputed
+ * badge), so the chip, the counts and the row change on click rather than on
+ * the echo. `answer` waits for the node: the person looks at that one question,
+ * and what goes wrong is said beside it, with their words still there.
+ *
+ * AN ANSWER IS FOR WHAT THE PERSON READ (475). It names the requests, each in
+ * the version that was on the screen. The node settles those that are still so
+ * and says which stayed open; the toast says what of that is news (`news`).
  *
  * DEGRADING BEFORE S4. `markSeen`, `unresolve` and `withdraw` have server ops
  * only once S4 lands; until then `commands.attentionV2` has no such method and:
@@ -25,10 +31,22 @@ import type {
   EntityId,
 } from '@tm8/contract';
 import type { Seam } from '../data/seam';
-import { isCraftApproval } from './attention-selectors';
+import { answeredThere, isCraftApproval, rootOf } from './attention-selectors';
 
 /** The Undo window (chapter 3): the server refuses an unresolve after it. */
 export const UNDO_WINDOW_MS = 8_000;
+
+/** An answer that settled nothing: the node found none of the requests as they were read. */
+const NOT_AS_READ = 'Nothing was sent: it changed, or somebody answered it first.';
+const OLDER_NODE = 'This tm8 server is older than the app. It can only answer everything on this item at once: resolve it from the bell.';
+
+/** What a Resolve has to say beyond that it landed: what stayed open, and what somebody settled before it came. */
+function news(stayed: number, missed: number): string {
+  return [
+    stayed === 0 ? '' : stayed === 1 ? '1 request stayed open: it changed or came in after you started.' : `${stayed} requests stayed open: they changed or came in after you started.`,
+    missed === 0 ? '' : `Your answer is not on ${missed === 1 ? '1 request: it was' : `${missed} requests: they were`} settled before.`,
+  ].filter(Boolean).join(' ');
+}
 
 /** What the store needs from the seam: the reads, the events and five writes. */
 export interface AttentionSeam extends Pick<Seam, 'attentionRequests' | 'onEvent' | 'onResync' | 'entity'> {
@@ -43,6 +61,8 @@ export interface AttentionUndo {
   expiresAt: number;
   /** The rows this Resolve settled, as they were, for the v1 fallback. */
   rows: readonly AttentionRequest[];
+  /** What the person may think is settled by it and is not. Known once the node has replied. */
+  news?: string;
 }
 
 /** The store operations the commands drive. Implemented by the provider. */
@@ -61,6 +81,12 @@ export interface AttentionCommandContext {
    * another surface).
    */
   settleRows(ids: readonly string[]): void;
+  /**
+   * Keeps what was written with each request it was for: it is there again when
+   * the answer does not land, and after Undo. Without a note, what is kept
+   * already is `sent` by now, or is not.
+   */
+  keepNote(rows: readonly AttentionRequest[], note: string | undefined, sent: boolean): void;
   markSeenLocally(ids: readonly string[]): void;
   /** Reconcile from a command response. */
   applyResult(result: AttentionRequestMutationResult): void;
@@ -74,8 +100,20 @@ export interface AttentionCommandContext {
 
 export interface AttentionCommands {
   markSeen(entityId: EntityId): Promise<void>;
-  /** True when the server recorded the resolve. Never throws. */
-  resolve(root: EntityId, note?: string): Promise<boolean>;
+  /**
+   * Settles on `root` what the person had in front of them: `read`, the rows as
+   * they stood when the answer was begun (`useRead`). `aside` is what the surface
+   * knows to be open there too and does not answer; only what stays open beyond
+   * that is news. True when the server settled something. Never throws.
+   */
+  resolve(root: EntityId, note: string | undefined, read: readonly AttentionRequest[], aside?: readonly AttentionRequest[]): Promise<boolean>;
+  /**
+   * Answers one request by itself; what is open beside it waits on. Resolves
+   * why that was not recorded, or null when it was. Never throws. The surface
+   * says it beside the question. When that is gone by then (`isThere`), the
+   * person has gone on, and the toast says it.
+   */
+  answer(request: AttentionRequest, note?: string, isThere?: () => boolean): Promise<string | null>;
   unresolve(batchId: string): Promise<void>;
   withdraw(requestId: string): Promise<void>;
   /** True when the message was posted. Never throws. */
@@ -90,8 +128,42 @@ function codeOf(error: unknown): string | undefined {
   return (error as { code?: string })?.code;
 }
 
+/** What an answer sends: its batch, the note, and the requests it is for as they were read. */
+function answerOf(batchId: string, note: string | undefined, read: readonly AttentionRequest[]) {
+  const trimmed = note?.trim();
+  return {
+    resolutionBatchId: batchId,
+    ...(trimmed ? { resolutionNote: trimmed } : {}),
+    requests: read.map(({ id, version }) => ({ id, version })),
+  };
+}
+
+/** A node from before 475 refuses the list of what was read, as a field it does not know. */
+function knowsNoList(error: unknown): boolean {
+  const issues = (error as { details?: { issues?: unknown } } | null)?.details?.issues;
+  return codeOf(error) === 'invalid_input' && Array.isArray(issues)
+    && issues.some((issue: { keys?: readonly string[] } | null) => issue?.keys?.includes('requests'));
+}
+
 export function createAttentionCommands(ctx: AttentionCommandContext): AttentionCommands {
   const v2 = () => ctx.seam.commands.attentionV2;
+  /** The answer is for all that is open on the item. A craft's approval is not its to settle. */
+  const forAll = (root: EntityId, ids: readonly string[]) => ctx.rowsOn(root).every((row) => ids.includes(row.id) || isCraftApproval(row));
+  /**
+   * Sends an answer. A node from before 475 settles everything on the item with
+   * any answer. It gets one as before, without the list, only when the person
+   * had all of that in front of them.
+   */
+  const send = async (entityId: EntityId, clientMutationId: string, answer: ReturnType<typeof answerOf>, all: boolean) => {
+    try {
+      return await ctx.seam.commands.resolveAttention(entityId, { clientMutationId, ...answer });
+    } catch (error) {
+      if (!knowsNoList(error)) throw error;
+      if (!all) throw new Error(OLDER_NODE);
+      const { requests: _list, ...everything } = answer;
+      return ctx.seam.commands.resolveAttention(entityId, { clientMutationId, ...everything });
+    }
+  };
   /**
    * Resolves still in flight, by batch: true when the server recorded it.
    * Undo is offered BEFORE the reply (chapter 3), so an Undo pressed early must
@@ -116,20 +188,20 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
       }
     },
 
-    async resolve(root, note) {
-      const onRoot = ctx.rowsOn(root);
-      /* The node leaves a craft's request to approve where it is (473). */
-      const rows = onRoot.filter((row) => !isCraftApproval(row));
+    async resolve(root, note, read, aside = []) {
+      const rows = read.filter((row) => !answeredThere(row));
+      if (rows.length === 0) return false;
+      /* The surface has said what Resolve leaves. */
+      const known = [...aside, ...read.filter(answeredThere)];
       const batchId = ctx.newId();
-      const trimmed = note?.trim() || undefined;
       const ids = rows.map((row) => row.id);
-      ctx.hideRows(ids, rows.length === onRoot.length ? root : undefined);
+      const all = forAll(root, ids);
+      ctx.keepNote(rows, note, true);
+      ctx.hideRows(ids, ctx.rowsOn(root).every((row) => ids.includes(row.id)) ? root : undefined);
       ctx.setError(null);
-      ctx.setUndo({ rootId: root, batchId, expiresAt: ctx.now() + UNDO_WINDOW_MS, rows });
-      const input = {
-        resolutionBatchId: batchId,
-        ...(trimmed ? { resolutionNote: trimmed } : {}),
-      };
+      const undo: AttentionUndo = { rootId: root, batchId, expiresAt: ctx.now() + UNDO_WINDOW_MS, rows };
+      ctx.setUndo(undo);
+      const input = answerOf(batchId, note, rows);
       const run = (async () => {
         let settledChildren = 0;
         try {
@@ -141,17 +213,30 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
           if (!v2()?.unresolve) {
             const children = [...new Set(rows.map((row) => row.entityId))].filter((id) => id !== root);
             for (const child of children) {
-              ctx.applyResult(await ctx.seam.commands.resolveAttention(child, {
-                clientMutationId: `attention-resolve:${batchId}:${child}`,
-                ...input,
-              }));
+              ctx.applyResult(await send(child, `attention-resolve:${batchId}:${child}`, input, all));
               settledChildren += 1;
             }
           }
-          ctx.applyResult(await ctx.seam.commands.resolveAttention(root, {
-            clientMutationId: `attention-resolve:${batchId}`,
-            ...input,
-          }));
+          const result = await send(root, `attention-resolve:${batchId}`, input, all);
+          ctx.applyResult(result);
+          const offered = ctx.currentUndo()?.batchId === batchId;
+          if (result.affectedCount === 0 && settledChildren === 0) {
+            ctx.showRows(ids, root);
+            if (offered) ctx.setUndo(null);
+            ctx.setError(NOT_AS_READ);
+            return false;
+          }
+          if (result.leftOpen) {
+            const left = result.leftOpen;
+            const changed = rows.filter((row) => left.includes(row.id));
+            ctx.keepNote(changed, undefined, false);
+            const said = news(
+              left.filter((id) => !known.some((row) => row.id === id)).length,
+              settledChildren > 0 ? 0 : rows.length - changed.length - result.affectedCount,
+            );
+            if (said && offered) ctx.setUndo({ ...undo, news: said });
+            else if (said) ctx.setError(said);
+          }
           return true;
         } catch (error) {
           // Show everything again; the read after `settleRows` hides whatever
@@ -167,9 +252,38 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
       inflight.set(batchId, run);
       const landed = await run;
       inflight.delete(batchId);
+      if (!landed) ctx.keepNote(rows, undefined, false);
       ctx.settleRows(ids);
       ctx.refresh();
       return landed;
+    },
+
+    async answer(request, note, isThere = () => true) {
+      const batchId = ctx.newId();
+      const root = rootOf(request);
+      const expiresAt = ctx.now() + UNDO_WINDOW_MS;
+      ctx.setError(null);
+      const notRecorded = (why: string) => {
+        ctx.refresh();
+        if (!isThere()) ctx.setError(`“${request.reason.length > 80 ? `${request.reason.slice(0, 80)}…` : request.reason}”: ${why}`);
+        return why;
+      };
+      try {
+        const result = await send(root, `attention-answer:${batchId}`, answerOf(batchId, note, [request]), forAll(root, [request.id]));
+        if (result.affectedCount === 0) return notRecorded(NOT_AS_READ);
+        ctx.keepNote([request], note, true);
+        ctx.hideRows([request.id]);
+        ctx.applyResult(result);
+        ctx.setUndo({ rootId: root, batchId, expiresAt, rows: [request] });
+        ctx.settleRows([request.id]);
+        ctx.refresh();
+        return null;
+      } catch (error) {
+        if (messageOf(error) === OLDER_NODE) return notRecorded(OLDER_NODE);
+        return notRecorded(codeOf(error) === 'upstream_unavailable'
+          ? 'tm8 did not reply, so your answer may have been sent. If this still waits in a moment, send it again.'
+          : 'Your answer was not recorded. Try again.');
+      }
     },
 
     async unresolve(batchId) {
@@ -221,6 +335,8 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
         ctx.settleRows(failed);
         ctx.setError(`Couldn't undo: ${messageOf(error)}`);
       }
+      /* It is not sent any more, and the person's again. */
+      ctx.keepNote(undo.rows.filter((row) => reopened.has(row.id)), undefined, false);
       ctx.refresh();
     },
 

@@ -1,9 +1,10 @@
 /**
  * A hand-written attention seam for the module's tests: rows live in `table`,
  * the list op filters them by status like the server, updates enforce
- * `expectedVersion` (050:126), a resolve stamps its batch and `unresolve`
- * reopens only that batch, and `upsert` fires an `entity.upsert` to every
- * subscriber (the store subscribes twice).
+ * `expectedVersion` (050:126), a resolve stamps its batch, settles only the
+ * requests it names as they were read (475) and says which stayed open,
+ * `unresolve` reopens only that batch, and `upsert` fires an `entity.upsert` to
+ * every subscriber (the store subscribes twice).
  */
 import { act } from '@testing-library/react';
 import { vi } from 'vitest';
@@ -67,17 +68,22 @@ export function fakeSeam(
   }));
   /** The batch each resolved row was settled by, like `resolution_batch_id`. */
   const batchOf = new Map<string, string>();
-  const resolveAttention = vi.fn(async (entityId: EntityId, input: { resolutionBatchId?: string }) => {
+  const resolveAttention = vi.fn(async (entityId: EntityId, input: { resolutionBatchId?: string; requests?: readonly { id: string; version: number }[] }) => {
     if (options.gate) await options.gate;
     if (options.failResolve) throw new Error('node unreachable');
-    for (const r of table.rows) {
-      if (r.entityId === entityId && r.status === 'open') {
-        r.status = 'resolved';
-        r.version += 1;
-        if (input.resolutionBatchId) batchOf.set(r.id, input.resolutionBatchId);
-      }
+    // S4 resolves what counts on the root; before it, what is pinned there.
+    const pending = table.rows.filter((r) => (r.entityId === entityId || (options.v2 && r.rootId === entityId)) && (r.status === 'open' || r.status === 'acknowledged'));
+    const answered = pending.filter((r) => !input.requests || input.requests.some((one) => one.id === r.id && one.version === r.version));
+    for (const r of answered) {
+      r.status = 'resolved';
+      r.version += 1;
+      if (input.resolutionBatchId) batchOf.set(r.id, input.resolutionBatchId);
     }
-    return result(entityId);
+    return {
+      ...result(entityId),
+      affectedCount: answered.length,
+      ...(input.requests ? { leftOpen: pending.filter((r) => !answered.includes(r)).map((r) => r.id) } : {}),
+    };
   });
   const updateAttentionRequest = vi.fn(async (id: string, input: { status?: string; expectedVersion?: number }) => {
     const row = table.rows.find((r) => r.id === id)!;
