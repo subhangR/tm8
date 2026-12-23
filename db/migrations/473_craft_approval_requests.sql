@@ -7,10 +7,10 @@
 -- the rule and then:
 --   * raises a system signal (264) for each approval a person can answer now,
 --     once, assigned to the craft's owner, and clears it for each one they cannot;
---   * tells open screens. A craft's summary names its pages' versions, the
---     answers and what waits, so each of them is a change of the craft. As in 307,
---     that is one `entity.upsert` a transaction, marked `derived` so the change
---     feed does not read it as an edit.
+--   * tells open screens. A craft's summary names its pages' versions and the
+--     answers, so a page that moves is a change of the craft. As in 307, that is
+--     one `entity.upsert` a transaction, marked `derived` so the change feed does
+--     not read it as an edit. A raised or cleared request already sends one.
 --
 -- PUT AWAY IS PUT AWAY. Once a person resolves or dismisses the request for an
 -- approval, it is not raised again until the next answer on the craft. The craft
@@ -25,10 +25,12 @@
 -- are locked before the event row (470's `craft_lock`), by the triggers that
 -- fire before.
 --
--- THE SYNC DOES NOT TOUCH THE CRAFT'S ROW, so it writes its requests itself: 266's
--- raise and clear also move the craft's activity. That lock would come after the
--- event row. Whoever deletes the craft, or asks a question on it, has the row
--- first and then wants the event row, and the two would wait for each other.
+-- THE SYNC NEVER WAITS FOR THE CRAFT'S ROW, so it writes its requests itself: 266's
+-- raise and clear also move the craft's activity, and wait for the row to do it.
+-- The sync has the event row by then. Whoever deletes the craft, or asks a
+-- question on it, has the row first and then wants the event row, and the two
+-- would wait for each other. So the sync moves the activity only when the row is
+-- free. Everything else is as 266 does it; a test compares the two.
 --
 -- WHAT IT COSTS THE REST. A page that could have a role and has none: one lookup
 -- by index (edges_dst_type_idx) when its version moves, no lock. A task, a
@@ -58,6 +60,7 @@ declare
   waits record;
   signal text;
   told text := coalesce(current_setting('tm8.crafts_told', true), '');
+  asked boolean := false;
 begin
   select e.* into craft from public.product_crafts p join public.entities e on e.id = p.craft_id where p.craft_id = p_craft_id;
   -- Nobody sees a deleted craft's requests (the access rule), and it syncs when it is restored.
@@ -71,6 +74,7 @@ begin
     if not waits.ready or waits.state not in ('waiting', 'changed') then
       update public.attention_requests set status = 'cleared', resolved_at = now(), version = version + 1
        where entity_id = p_craft_id and signal_key = signal and status in ('open', 'acknowledged');
+      asked := asked or found;
     -- Not while it is open, and not after a person put it away.
     elsif not exists (select 1 from public.attention_requests r
         where r.entity_id = p_craft_id and r.signal_key = signal and (r.status in ('open', 'acknowledged')
@@ -79,9 +83,15 @@ begin
       values (craft.space_id, p_craft_id,
               internal.craft_approval_title(waits.approval) || case when waits.state = 'changed' then ' again: a page it covers changed' else '' end,
               40, coalesce(internal.actor_id(), craft.created_by), 'system', signal, 'normal', 'approve', owner);
+      asked := true;
     end if;
   end loop;
 
+  if asked then
+    update public.entities set activity_at = now(), updated_at = clock_timestamp()
+     where id in (select id from public.entities where id = p_craft_id for no key update skip locked);
+    if found then return; end if;
+  end if;
   if position(p_craft_id::text in told) > 0 then return; end if;
   insert into public.workspace_events(space_id, seq, event_type, payload)
   values (craft.space_id, internal.next_event_seq(craft.space_id), 'entity.upsert',
