@@ -4615,8 +4615,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   font-family: var(--pn-mono);
-  font-size: 9px;
-  color: var(--pn-ink-4);
+  font-size: var(--pn-fs-micro);
+  color: var(--pn-ink-3);
 }
 .cv2-root .pm__close {
   appearance: none;
@@ -4637,21 +4637,22 @@
 .cv2-root .pm__close:hover { color: var(--pn-ink); background: var(--pn-active); }
 .cv2-root .pm__confirm-text {
   margin: 0;
-  font-family: var(--pn-mono);
-  font-size: 10.5px;
+  font-size: var(--pn-fs-sm);
   line-height: 1.5;
-  color: var(--pn-ink-1);
+  color: var(--pn-ink);
+  overflow-wrap: anywhere;
 }
-.cv2-root .pm__actions { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 8px; }
-.cv2-root .pm__spacer { flex: 1 1 auto; }
-/* A refusal caption takes its own full-width line rather than crushing the
-   verb pair into one word per line at the 200px floor — the lq rule. */
-.cv2-root .pm__actions .hon-disabled-group {
+.cv2-root .pm__actions { display: flex; align-items: flex-start; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+/* A button that is off keeps its place beside Cancel. Its reason takes the
+   whole line under them rather than crushing the pair into one word per line
+   at the 200px floor. */
+.cv2-root .pm__actions .hon-disabled-group { display: contents; }
+.cv2-root .pm__actions .hon-caption {
   flex: 1 1 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
+  font-family: inherit;
+  font-size: var(--pn-fs-label);
+  line-height: 1.45;
+  color: var(--pn-ink-2);
 }
 .cv2-root .pm__verb {
   appearance: none;
@@ -4665,6 +4666,8 @@
   cursor: pointer;
 }
 .cv2-root .pm__verb:hover { color: var(--pn-ink); background: var(--pn-active); }
+/* `Look at <commit> on GitHub` is a link that stands where a verb stands. */
+.cv2-root a.pm__verb { text-decoration: none; }
 .cv2-root .pm__go {
   appearance: none;
   font-family: var(--pn-ui);
@@ -4691,9 +4694,28 @@
   color: var(--pn-ink-1);
 }
 .cv2-root .pm__refusal-label { font-weight: 600; color: var(--pn-block); }
-/* The receipt is NOT success-green all through: the merge succeeded, but the
-   note under it reports a state that has NOT changed yet, and a uniformly
-   affirmative block would read as though the chip had already flipped. */
+/* The explicit way past unknown checks: the tick, and the commit when tm8 knows none. */
+.cv2-root .pm__check,
+.cv2-root .pm__commit {
+  display: flex;
+  gap: var(--pn-space-2);
+  font-size: var(--pn-fs-label);
+  line-height: var(--pn-lh-snug);
+  color: var(--pn-ink-2);
+}
+.cv2-root .pm__check { align-items: flex-start; }
+.cv2-root .pm__check input { flex: none; margin: 1px 0 0; }
+.cv2-root .pm__commit { flex-direction: column; gap: var(--pn-space-1); }
+.cv2-root .pm__commit input {
+  min-width: 0;
+  padding: var(--pn-space-1) var(--pn-space-2);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  background: var(--pn-paper);
+  color: var(--pn-ink);
+  font-family: var(--pn-mono);
+  font-size: var(--pn-fs-micro);
+}
 .cv2-root .pm__receipt {
   margin: 0;
   padding: 5px 7px;
@@ -4704,7 +4726,6 @@
   line-height: 1.45;
   color: var(--pn-ink-1);
 }
-.cv2-root .pm__receipt-note { display: block; margin-top: 3px; color: var(--pn-ink-4); }
 
 /* ==========================================================================
    READER SURFACE — the reader archetype's two stances (T5-3 mount).

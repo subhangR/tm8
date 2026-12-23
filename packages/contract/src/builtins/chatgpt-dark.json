@@ -1,7 +1,7 @@
 {
   "id": "builtin:chatgpt-dark",
   "title": "ChatGPT Dark",
-  "builtinRevision": 4,
+  "builtinRevision": 5,
   "darkSibling": "builtin:chatgpt-dark",
   "tokens": {
     "--pn-active": "#272727",
@@ -91,6 +91,15 @@
     "--pn-wait-soft": "rgba(196, 175, 233, 0.18)",
     "--pn-x-block-hover": "#E89A89",
     "--pn-x-btn-ink-hover": "color-mix(in srgb, var(--pn-ink) 86%, var(--pn-paper))",
+    "--pn-x-chart-amber": "#F3C14B",
+    "--pn-x-chart-blue": "#6EA0FF",
+    "--pn-x-chart-green": "#5AC885",
+    "--pn-x-chart-magenta": "#E97ABF",
+    "--pn-x-chart-orange": "#FF9850",
+    "--pn-x-chart-red": "#FF7A74",
+    "--pn-x-chart-slate": "#95A0AD",
+    "--pn-x-chart-teal": "#3CC2B9",
+    "--pn-x-chart-violet": "#AB92FF",
     "--pn-x-claude": "#D97757",
     "--pn-x-dia-1": "#7FAAD8",
     "--pn-x-dia-2": "#57B6A0",
@@ -130,6 +139,17 @@
     "--pn-x-term-live-bg": "#121212",
     "--pn-x-term-sel-bg": "rgba(209, 165, 76, 0.22)",
     "--pn-x-term-sel-fg": "#F2F2F2",
+    "--pn-x-tile-amber": "#F2B632",
+    "--pn-x-tile-blue": "#2459B8",
+    "--pn-x-tile-green": "#1F7A45",
+    "--pn-x-tile-ink": "#FFFFFF",
+    "--pn-x-tile-ink-on-amber": "#2B1D00",
+    "--pn-x-tile-magenta": "#9C2D72",
+    "--pn-x-tile-orange": "#B5540B",
+    "--pn-x-tile-red": "#B83232",
+    "--pn-x-tile-slate": "#46505C",
+    "--pn-x-tile-teal": "#0B716B",
+    "--pn-x-tile-violet": "#5F43B8",
     "--pn-x-warn-fill": "color-mix(in srgb, var(--pn-wait) 14%, var(--pn-card))"
   }
 }

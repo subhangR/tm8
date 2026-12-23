@@ -358,8 +358,9 @@ export const OPERATIONS = [
   { name: 'entities.commands.tick',       method: 'POST', path: '/v2/entities/:id/commands/tick',           kind: 'command', status: 'v1' },
   { name: 'tracking.refresh',        method: 'POST',   path: '/v2/tracking/refresh',                        kind: 'command', status: 'v1' },
   // The forge WRITE door — one verb, guarded server-side (open + mergeable per
-  // observed facts, CI not red, head unchanged), acting-member credential only.
-  { name: 'tracking.pr.merge',       method: 'POST',   path: '/v2/tracking/pr/:id/merge',                   kind: 'command', status: 'v1' },
+  // observed facts, checks passed, head unchanged), acting-member credential only.
+  // Only a person merges: an agent session is refused and its person is asked.
+  { name: 'tracking.pr.merge',       method: 'POST',   path: '/v2/tracking/pr/:id/merge',                   kind: 'command', status: 'v1', humanOnly: true },
 
   // edges
   { name: 'edges.list',              method: 'GET',    path: '/v2/edges',                                   kind: 'read',    status: 'v1' },
@@ -415,6 +416,9 @@ export const OPERATIONS = [
   { name: 'collections.query',       method: 'POST',   path: '/v2/collections/query',                       kind: 'read',    status: 'v1' },
   { name: 'collections.addItem',     method: 'POST',   path: '/v2/collections/:id/items',                   kind: 'command', status: 'v1' },
   { name: 'collections.removeItem',  method: 'DELETE', path: '/v2/collections/:id/items/:entityId',         kind: 'command', status: 'v1' },
+  // Product crafts (472): a person's answer to one of a craft's three approvals. The rest of a
+  // product rides doors that exist: `craftType` on entities.create, `role` on collections.addItem.
+  { name: 'crafts.approvals.record', method: 'POST',   path: '/v2/crafts/:craftId/approvals',               kind: 'command', status: 'v1', humanOnly: true },
   { name: 'graph.query',             method: 'POST',   path: '/v2/graph/query',                             kind: 'read',    status: 'v1' },
   { name: 'placements.apply',        method: 'POST',   path: '/v2/placements',                              kind: 'command', status: 'v1' },
   { name: 'commands.undo',           method: 'POST',   path: '/v2/undo',                                    kind: 'command', status: 'v1' },
@@ -864,6 +868,17 @@ export const OPERATIONS = [
   { name: 'identity.pathGrants.list',                    method: 'GET',    path: '/v2/identity/path-grants',                                           kind: 'read',    status: 'v1' },
   // Host metrics for the desktop status strip: node admin, human sessions only.
   { name: 'node.metrics.get',                            method: 'GET',    path: '/v2/node/metrics',                                                   kind: 'read',    status: 'v1' },
+  // Observe (467 to 469; telemetry.ts): one read for each screen. The machine's
+  // numbers are for a server admin; the Space's are for its members, by the
+  // `spaceId` query, and without one they are every Space together.
+  { name: 'node.telemetry.get',                          method: 'GET',    path: '/v2/node/telemetry',                                                 kind: 'read',    status: 'v1', humanOnly: true },
+  { name: 'telemetry.overview.get',                      method: 'GET',    path: '/v2/telemetry/overview',                                             kind: 'read',    status: 'v1' },
+  { name: 'telemetry.sessions.query',                    method: 'GET',    path: '/v2/telemetry/sessions',                                             kind: 'read',    status: 'v1' },
+  { name: 'telemetry.sessions.get',                      method: 'GET',    path: '/v2/telemetry/sessions/:workSessionId',                              kind: 'read',    status: 'v1' },
+  { name: 'telemetry.usage.get',                         method: 'GET',    path: '/v2/telemetry/usage',                                                kind: 'read',    status: 'v1' },
+  { name: 'telemetry.delivery.get',                      method: 'GET',    path: '/v2/telemetry/delivery',                                             kind: 'read',    status: 'v1' },
+  { name: 'telemetry.security.get',                      method: 'GET',    path: '/v2/telemetry/security',                                             kind: 'read',    status: 'v1', humanOnly: true },
+  { name: 'telemetry.alerts.list',                       method: 'GET',    path: '/v2/telemetry/alerts',                                               kind: 'read',    status: 'v1' },
 
   // What the agent SAID — the third face of a session, after `execution.launch`
   // (told) and `execution.journal` (did). The bytes are the agent's OWN native

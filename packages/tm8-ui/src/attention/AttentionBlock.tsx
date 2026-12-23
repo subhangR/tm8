@@ -3,7 +3,8 @@
  * detail", mock tab 3 variant A).
  *
  * Every open request that counts on this entity, its own and rolled up, with
- * one optional note and one Resolve all. The entity stays usable underneath
+ * one optional note and one Resolve all (not for an approval alone: that row
+ * leads to its craft). The entity stays usable underneath
  * (Q1): the detail panel mounts it in a zero-height dock, so it floats over
  * the body (a pill collapsed, a card open) and never pushes the entity down. Hidden when nothing is
  * pending. Settled history has no UI surface yet: R9 sends it to an Activity
@@ -28,6 +29,8 @@ import {
   viaLabel,
 } from './attention-subtitles';
 import { isAnswerableForm } from '../domain/attention-kinds';
+import { build, defaultRoute } from '../routes/codec';
+import { APPROVAL_STAYS, isCraftApproval } from './attention-selectors';
 import './attention-surfaces.css';
 
 const COLLAPSE_KEY = 'tm8.attention.block.collapsed.';
@@ -114,6 +117,7 @@ export function AttentionBlock(props: AttentionBlockProps) {
     : api.chipFor({ id: root, badges: props.badges ?? null }) ?? chipOf(requests);
   const oldest = requests.reduce((min, r) => (r.createdAt < min ? r.createdAt : min), requests[0]!.createdAt);
   const count = requests.length;
+  const settles = requests.filter((r) => !isCraftApproval(r)).length;
 
   const toggle = () => {
     setCollapsed((was) => {
@@ -172,6 +176,9 @@ export function AttentionBlock(props: AttentionBlockProps) {
               />
             ))}
           </ul>
+          {settles > 0 && settles < count ? (
+            <p className="att-block__scope" data-testid="attention-block-approval">{APPROVAL_STAYS}</p>
+          ) : null}
           {hidden > 0 ? (
             /* Resolve is root-scoped: it also settles what this session raised
                here, which the banner shows rather than the block. Say so. */
@@ -179,30 +186,32 @@ export function AttentionBlock(props: AttentionBlockProps) {
               Resolve all also settles {hidden} raised by this {props.noun ?? 'session'} (shown in its banner).
             </p>
           ) : null}
-          <div className="att-block__foot">
-            <label className="att-block__note">
-              <span className="att-block__note-label">Note — {noteTarget(requests, props.noun ?? 'entity')}</span>
-              <input
-                type="text"
-                value={note}
-                placeholder="Optional"
-                onChange={(event) => setNote(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !busy) void resolveAll();
-                }}
-                data-testid="attention-block-note"
-              />
-            </label>
-            <button
-              type="button"
-              className="att-btn att-btn--primary"
-              disabled={busy}
-              onClick={() => void resolveAll()}
-              data-testid="attention-block-resolve"
-            >
-              Resolve all
-            </button>
-          </div>
+          {settles === 0 ? null : (
+            <div className="att-block__foot">
+              <label className="att-block__note">
+                <span className="att-block__note-label">Note — {noteTarget(requests, props.noun ?? 'entity')}</span>
+                <input
+                  type="text"
+                  value={note}
+                  placeholder="Optional"
+                  onChange={(event) => setNote(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && !busy) void resolveAll();
+                  }}
+                  data-testid="attention-block-note"
+                />
+              </label>
+              <button
+                type="button"
+                className="att-btn att-btn--primary"
+                disabled={busy}
+                onClick={() => void resolveAll()}
+                data-testid="attention-block-resolve"
+              >
+                {settles < count ? 'Resolve the rest' : 'Resolve all'}
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>
@@ -229,6 +238,9 @@ function RequestRow({
     request.origin === 'agent' &&
     request.sourceWorkSessionId === props.viewerSessionId;
   const level = request.level ?? 'normal';
+  const approval = isCraftApproval(request)
+    ? build(defaultRoute(request.spaceId, { view: 'craft', craftId: request.entityId })).hash
+    : null;
   return (
     <li className="att-block__row" data-testid="attention-block-row" data-level={level}>
       <div className="att-block__tags">
@@ -255,8 +267,9 @@ function RequestRow({
         <span>{attentionAge(request.createdAt)}</span>
         {rolled ? <span className="att-block__via">via {viaLabel(request, props.titleOf)}</span> : null}
       </div>
-      {isForm || canWithdraw ? (
+      {isForm || canWithdraw || approval ? (
         <div className="att-block__actions">
+          {approval ? <a className="att-btn" href={approval}>Go to the approval</a> : null}
           {isForm && props.onOpenEntity ? (
             <button type="button" className="att-btn" onClick={() => props.onOpenEntity?.(request.entityId)}>
               Answer form

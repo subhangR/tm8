@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { AttentionRequest, EntityId } from '@tm8/contract';
+import { MobileSurfaceProvider } from '../mobile';
 import { AttentionProvider } from './attention-store';
 import { AttentionList, shortHandle } from './AttentionList';
 import { AttentionTopSegment } from './AttentionTopSegment';
@@ -11,6 +15,13 @@ import { AttentionUndoToast } from './AttentionUndoToast';
 import { badge, fakeSeam, ME, req, SPACE } from './fake-attention-seam.test-support';
 
 afterEach(cleanup);
+
+/** What tm8 raises while a product craft waits for a person (473). */
+const approval = req({ id: 'approval', entityId: 'craft-1', origin: 'system', signal: 'craft_approval', actionType: 'approve', reason: 'Approve the prototype' });
+/** Other requests of tm8 that ask a person to approve something (474, 406). They are settled where they always were. */
+const merge = req({ id: 'merge', entityId: 'pr-1', origin: 'system', signal: 'merge', actionType: 'approve', level: 'high', reason: 'Merge acme/shop#12 at commit 3c1e9d9? Only a person can.' });
+const loop = req({ id: 'loop', entityId: 'loop-1', origin: 'system', signal: 'loop.approval', actionType: 'approve', level: 'high', reason: 'The loop "Nightly" asks to run bridges.send' });
+const ELSEWHERE = 'Answer it on a computer: Craft has no phone layout yet.';
 
 function mount(rows: AttentionRequest[], configure?: (fake: ReturnType<typeof fakeSeam>) => void) {
   const fake = fakeSeam(rows);
@@ -48,6 +59,68 @@ it('explains seen urgent priority and opens the same older request that supplies
   expect(screen.getByTestId('attention-priority-explanation').textContent).toContain('Urgent, high, then normal');
   fireEvent.click(within(first!).getByTestId('attention-open-title'));
   expect(onOpen).toHaveBeenCalledWith('session-older', expect.objectContaining({ primary: expect.objectContaining({ id: 'urgent' }) }));
+});
+
+it('an approval that tm8 asks for is answered in its craft: the row opens it and has no Resolve', async () => {
+  const { onOpen } = mount([
+    approval,
+    /* An agent's own request to approve something is settled here, as before. */
+    req({ entityId: 'task-1', origin: 'agent', actionType: 'approve', reason: 'Approve the wording' }),
+  ]);
+  await waitFor(() => expect(screen.getAllByTestId('attention-list-row')).toHaveLength(2));
+  const row = (root: string) => within(screen.getAllByTestId('attention-list-row').find(el => el.dataset.root === root)!);
+  expect(row('craft-1').queryByTestId('attention-resolve')).toBeNull();
+  expect(row('craft-1').queryByText(ELSEWHERE)).toBeNull();
+  expect(row('task-1').getByTestId('attention-resolve')).toBeTruthy();
+  fireEvent.click(row('craft-1').getByTestId('attention-open'));
+  expect(onOpen).toHaveBeenCalledWith('craft-1', expect.objectContaining({ primary: expect.objectContaining({ id: 'approval' }) }));
+});
+
+it('no other request of tm8 is a craft\'s, whatever its type: a merge and a loop open their own thing and keep Resolve with its note', async () => {
+  const { fake, onOpen } = mount([approval, merge, loop].map(row => ({ ...row })));
+  await waitFor(() => expect(screen.getAllByTestId('attention-list-row')).toHaveLength(3));
+  const row = (root: string) => within(screen.getAllByTestId('attention-list-row').find(el => el.dataset.root === root)!);
+  expect(row('craft-1').queryByTestId('attention-resolve')).toBeNull();
+  for (const id of ['pr-1', 'loop-1']) {
+    fireEvent.click(row(id).getByTestId('attention-open'));
+    expect(onOpen).toHaveBeenLastCalledWith(id, expect.objectContaining({ rootId: id }));
+    fireEvent.click(row(id).getByTestId('attention-resolve'));
+    expect(row(id).getByTestId('attention-resolve-scope').textContent).toBe('Resolves all 1 pending request on this work item, including FYI and other assignees.');
+    fireEvent.change(row(id).getByTestId('attention-resolve-note'), { target: { value: 'Not today' } });
+    fireEvent.click(row(id).getByTestId('attention-resolve-confirm'));
+    await waitFor(() => expect(fake.resolveAttention).toHaveBeenLastCalledWith(id, expect.objectContaining({ resolutionNote: 'Not today' })));
+  }
+  await waitFor(() => expect(screen.getAllByTestId('attention-list-row').map(el => el.dataset.root)).toEqual(['craft-1']));
+});
+
+it('on a phone, which has no Craft, an approval says where it is answered', async () => {
+  const fake = fakeSeam([approval, req({ entityId: 'task-1' }), merge]);
+  render(<MobileSurfaceProvider sheetHost={document.body}><AttentionProvider seam={fake.seam} spaceId={SPACE} viewerId={ME} delayMs={0}>
+    <AttentionList filter="all" onOpen={() => {}} />
+  </AttentionProvider></MobileSurfaceProvider>);
+  await waitFor(() => expect(screen.getAllByTestId('attention-list-row')).toHaveLength(3));
+  expect(screen.getAllByTestId('attention-list-row').filter(el => within(el).queryByText(ELSEWHERE)).map(el => el.dataset.root)).toEqual(['craft-1']);
+});
+
+it('Resolve on a craft that also waits for an approval settles the rest: the approval stays in the row', async () => {
+  /* As the node does it: resolving everything on a craft leaves its request to approve (473). */
+  const { fake } = mount([approval, req({ id: 'wording', entityId: 'craft-1', reason: 'Look at the wording' })], fake => {
+    fake.resolveAttention.mockImplementation(async (id) => {
+      fake.table.rows.find(row => row.id === 'wording')!.status = 'resolved';
+      return { request: null, entity: { id, badges: { attention: badge(1) } } as never, affectedCount: 1 };
+    });
+  });
+  const row = within(await screen.findByTestId('attention-list-row'));
+  fireEvent.click(row.getByTestId('attention-resolve'));
+  expect(row.getByTestId('attention-resolve-scope').textContent).toBe(
+    'Resolves 1 pending request on this work item, including FYI and other assignees. The request to approve stays: it is answered in the craft.');
+  fireEvent.click(row.getByTestId('attention-resolve-confirm'));
+  /* At once, before the node replies, and after it. */
+  const left = () => within(screen.getByTestId('attention-list-row'));
+  expect(left().getByTestId('attention-row-priority').textContent).toContain('1 actionable');
+  expect(left().queryByTestId('attention-resolve')).toBeNull();
+  await waitFor(() => expect(fake.resolveAttention).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(left().getByText('Approve the prototype')).toBeTruthy());
 });
 
 it('finds urgent actions after a FYI-only first page and counts the full pending inventory', async () => {
@@ -193,4 +266,10 @@ it('states and resolves the complete root scope, including FYI, and Undo restore
   await waitFor(() => expect(screen.getByTestId('attention-top-all-count').textContent).toBe('1'));
   fireEvent.click(screen.getByTestId('attention-scope-fyi'));
   expect(screen.getByTestId('attention-list-row').querySelector('.att-list__reason')!.textContent).toBe('Build report');
+});
+
+it('a row that was seen is quieter and stays readable: only its title, priority and reason are dimmed, never the row', () => {
+  const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'attention-v2.css'), 'utf8');
+  const seen = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, selector]) => selector!.includes('.att-list__row--seen')).map(([, selector, body]) => [selector!.split('\n').at(-1)!.trim(), body!.trim()]);
+  expect(seen).toEqual([['.att-list__row--seen :is(.att-list__name, .att-list__priority, .att-list__reason)', 'opacity: 0.7;']]);
 });

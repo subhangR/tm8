@@ -208,3 +208,28 @@
 .frame-nav__scopes button:focus-visible { outline: 2px solid var(--pn-info); }
 .frame-nav[data-variant='settings'] .frame-nav__group[data-described] { padding-top: 8px; }
 .frame-nav[data-variant='settings'] .frame-nav__subheading { color: var(--pn-ink-3); }
+
+/* THE PAGES OF ONE MODE (Observe): a handful of rows, all in sight. Rows are Settings' height and corners; the page
+   that is open is a quiet fill, so what is wrong on another page is the only colour in the list. */
+.frame-nav[data-variant='pages'] .frame-nav__list { padding: var(--pn-space-3) var(--pn-space-2) var(--pn-space-4); }
+.frame-nav[data-variant='pages'] .frame-nav__heading {
+  padding: var(--pn-space-2) var(--pn-space-2) var(--pn-space-1);
+  font-family: var(--pn-ui);
+  font-size: var(--pn-fs-label);
+  color: var(--pn-ink-2);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.frame-nav[data-variant='pages'] .frame-nav__group + .frame-nav__group {
+  margin-top: var(--pn-space-3);
+  padding-top: var(--pn-space-2);
+  border-top: 1px solid var(--pn-line);
+}
+.frame-nav[data-variant='pages'] .frame-nav__row {
+  min-height: 32px;
+  padding: var(--pn-space-1) var(--pn-space-2);
+  border: 0;
+  border-radius: var(--pn-r-sm);
+  font-size: var(--pn-fs-sm);
+  color: var(--pn-ink);
+}

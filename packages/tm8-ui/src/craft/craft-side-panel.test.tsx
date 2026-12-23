@@ -49,6 +49,7 @@ function mount() {
   };
   const view = render(
     <CraftSidePanel
+      seedTaken={{ current: 0 }}
       seam={seam as never}
       spaceId={'space-1' as SpaceId}
       nodeKey="fixture"

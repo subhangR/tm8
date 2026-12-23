@@ -498,12 +498,17 @@ export class PgDb implements Db {
     return this.tx(claims, (q) => q.query<R>(sql, params));
   }
 
+  /** How busy the pool is at this moment: connections in use, and callers waiting for one. */
+  load(): { inUse: number; waiting: number } {
+    return { inUse: this.pool.totalCount - this.pool.idleCount, waiting: this.pool.waitingCount };
+  }
+
   async end(): Promise<void> {
     await this.pool.end();
   }
 }
 
 /** The composition root's entry point. One pool per process, created once. */
-export function createDb(databaseUrl: string, options: Omit<PgDbOptions, 'databaseUrl'> = {}): Db {
+export function createDb(databaseUrl: string, options: Omit<PgDbOptions, 'databaseUrl'> = {}): PgDb {
   return new PgDb({ databaseUrl, ...options });
 }

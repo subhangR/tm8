@@ -23,7 +23,7 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { BLUEPRINT_ASSIGNEE_DOCK, type BlueprintAssignee, type BlueprintCard } from './blueprint-types';
 import { getKind } from '../domain';
-import { humanStatus, initials, statusTone, truncate, wrapText } from './presentation';
+import { EXISTENCE, humanStatus, initials, statusTone, truncate, wrapText } from './presentation';
 
 export type NodeEmphasis = 'none' | 'selected' | 'neighbour' | 'dim' | 'hidden';
 
@@ -55,15 +55,12 @@ export function BlueprintNode({
   const { width: w, height: h } = card;
   const config = getKind(card.kind);
   const tone = statusTone(card.status, card.live);
-  const existence = card.isSpec ? 'spec' : card.materialized ? 'built' : 'ref';
+  const existence = card.existence === 'spec' || card.existence === 'built' ? card.existence : 'ref';
   const compact = h < 46;
-  const state = card.isSpec
-    ? 'spec — not created yet'
-    : card.materialized ? 'built from spec' : 'existing entity';
   const statusWords = card.live ? 'running' : humanStatus(card.status);
   const label = [
     `${card.kindLabel}: ${card.title}`,
-    state,
+    EXISTENCE[card.existence].says,
     card.hint ?? '',
     statusWords,
     card.assignees.length ? `assigned to ${card.assignees.map((a) => a.title).join(', ')}` : '',

@@ -1,28 +1,28 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:47b40a50ed971fc2b3a43c766fe37c08adb3f1be0c3634e4832164ba85a6a0b3",
+  "catalogDigest": "sha256:ce16fe58a7d605e721f160684cbf927ed5ef198d23abb04a83cf6d8493209f7f",
   "catalog": {
-    "total": 440,
-    "v1": 438,
+    "total": 449,
+    "v1": 447,
     "reserved": 2,
-    "http": 438,
+    "http": 447,
     "ws": 1,
-    "registerableV1Http": 436,
+    "registerableV1Http": 445,
     "methods": {
-      "GET": 148,
-      "POST": 220,
+      "GET": 156,
+      "POST": 221,
       "PATCH": 25,
       "DELETE": 23,
       "PUT": 22,
       "WS": 2
     },
     "kinds": {
-      "read": 155,
-      "command": 283,
+      "read": 163,
+      "command": 284,
       "stream": 2
     },
-    "uniqueNames": 440,
-    "uniqueBindings": 439
+    "uniqueNames": 449,
+    "uniqueBindings": 448
   },
   "reservedOperations": [
     "search.query",
@@ -1734,6 +1734,13 @@
         "source": "server-router"
       },
       {
+        "operation": "crafts.approvals.record",
+        "method": "POST",
+        "path": "/v2/crafts/:craftId/approvals",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "graph.query",
         "method": "POST",
         "path": "/v2/graph/query",
@@ -3085,6 +3092,62 @@
         "source": "server-router"
       },
       {
+        "operation": "node.telemetry.get",
+        "method": "GET",
+        "path": "/v2/node/telemetry",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.overview.get",
+        "method": "GET",
+        "path": "/v2/telemetry/overview",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.sessions.query",
+        "method": "GET",
+        "path": "/v2/telemetry/sessions",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.sessions.get",
+        "method": "GET",
+        "path": "/v2/telemetry/sessions/:workSessionId",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.usage.get",
+        "method": "GET",
+        "path": "/v2/telemetry/usage",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.delivery.get",
+        "method": "GET",
+        "path": "/v2/telemetry/delivery",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.security.get",
+        "method": "GET",
+        "path": "/v2/telemetry/security",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.alerts.list",
+        "method": "GET",
+        "path": "/v2/telemetry/alerts",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "execution.transcript",
         "method": "GET",
         "path": "/v2/work-sessions/:workSessionId/transcript",
@@ -3484,7 +3547,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 408
+    "unimplementedV1Http": 417
   },
   "schemas": {
     "additive": {
@@ -7322,6 +7385,23 @@
         "publicComposite": null
       },
       {
+        "operation": "crafts.approvals.record",
+        "noun": "craft",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/crafts.approvals.record",
+        "intentTags": [
+          "crafts",
+          "approvals",
+          "record"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
         "operation": "graph.query",
         "noun": "graph",
         "exposure": "public",
@@ -10589,6 +10669,142 @@
           "node",
           "metrics",
           "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "node.telemetry.get",
+        "noun": "credential",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/node.telemetry.get",
+        "intentTags": [
+          "node",
+          "telemetry",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.overview.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.overview.get",
+        "intentTags": [
+          "telemetry",
+          "overview",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.sessions.query",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.sessions.query",
+        "intentTags": [
+          "telemetry",
+          "sessions",
+          "query"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.sessions.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.sessions.get",
+        "intentTags": [
+          "telemetry",
+          "sessions",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.usage.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.usage.get",
+        "intentTags": [
+          "telemetry",
+          "usage",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.delivery.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.delivery.get",
+        "intentTags": [
+          "telemetry",
+          "delivery",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.security.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.security.get",
+        "intentTags": [
+          "telemetry",
+          "security",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.alerts.list",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.alerts.list",
+        "intentTags": [
+          "telemetry",
+          "alerts",
+          "list"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,

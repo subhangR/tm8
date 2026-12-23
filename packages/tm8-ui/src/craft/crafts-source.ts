@@ -4,9 +4,10 @@
  * (`fixtureCraftsSource`, for tests and until the craft kind lands on a
  * node). The card is a view-model: everything a tile shows, already counted.
  */
-import type { EntityId, EntitySummary, SpaceId } from '@tm8/contract';
+import type { CraftProductState, CraftType, EntityId, EntitySummary, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { DESIGN_KIND, designContentOf, designStateOf } from '../domain';
+import { productPath } from './product-path';
 
 export interface CraftCard {
   id: EntityId;
@@ -22,12 +23,14 @@ export interface CraftCard {
   activityAt: string;
   /** A session is live on the craft right now. */
   running: boolean;
+  /** A product craft: the step it is at, and the approval that waits for a person. */
+  product?: { step: string; waiting: string | null } | undefined;
 }
 
 export interface CraftsSource {
   list(): Promise<CraftCard[]>;
-  /** Create an empty craft and resolve its id. */
-  create(title: string): Promise<EntityId>;
+  /** Create a craft and resolve its id: blank, or a product with its pages in their roles. */
+  create(title: string, type: CraftType): Promise<EntityId>;
   /** Rename a craft (the entity's title), at the version the card was read at. */
   rename(id: EntityId, title: string, expectedVersion: number): Promise<void>;
   /** Call back when the list may have changed. Returns the unsubscribe. */
@@ -42,6 +45,12 @@ function cmid(tag: string): string {
   return `crafts:${tag}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function cardProduct(product: CraftProductState | undefined): Pick<CraftCard, 'product'> {
+  if (!product) return {};
+  const { current, steps, waiting } = productPath(product);
+  return { product: { step: `Step ${current.n} of ${steps.length}, ${current.name}`, waiting: waiting ? `${waiting.state.word}: ${waiting.title}` : null } };
+}
+
 /** A craft row → its card, before page kinds and chats are known. */
 export function cardOfSummary(summary: EntitySummary, chatCount = 0): CraftCard {
   return {
@@ -53,6 +62,7 @@ export function cardOfSummary(summary: EntitySummary, chatCount = 0): CraftCard 
     chatCount,
     activityAt: summary.activityAt,
     running: (summary.badges?.workingActors?.length ?? 0) > 0,
+    ...cardProduct(designStateOf(summary)?.product),
   };
 }
 
@@ -102,13 +112,13 @@ export function craftsSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftsSource
       );
       return cards.filter((card) => !nested.has(card.id));
     },
-    async create(title) {
+    async create(title, type) {
       const result = await seam.commands.createEntity({
         clientMutationId: cmid('new'),
         spaceId,
         kind: DESIGN_KIND,
         title,
-        content: { description: '' },
+        content: { description: '', ...(type === 'product' ? { craftType: type } : {}) },
       });
       const id = result.entity?.id as EntityId | undefined;
       if (!id) throw new Error('The craft was not created.');
@@ -141,6 +151,7 @@ export interface FixtureCraft {
   activityAt?: string;
   running?: boolean;
   version?: number;
+  product?: CraftProductState;
 }
 
 export function fixtureCraftsSource(seed: readonly FixtureCraft[] = []): CraftsSource & {
@@ -162,11 +173,12 @@ export function fixtureCraftsSource(seed: readonly FixtureCraft[] = []): CraftsS
         chatCount: craft.chatCount ?? 0,
         activityAt: craft.activityAt ?? new Date(0).toISOString(),
         running: craft.running ?? false,
+        ...cardProduct(craft.product),
       }));
     },
-    async create(title) {
+    async create(title, type) {
       const id = `fixture-craft-${next++}` as EntityId;
-      crafts.unshift({ id, title, pages: [], activityAt: new Date().toISOString() });
+      crafts.unshift({ id, title, pages: [], activityAt: new Date().toISOString(), ...(type === 'product' ? { product: { pages: [], approvals: [] } } : {}) });
       for (const listener of listeners) listener();
       return id;
     },

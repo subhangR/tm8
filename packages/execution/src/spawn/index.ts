@@ -9,6 +9,8 @@ export {
   SECRET_TOKEN_SOURCE,
   TOKEN_CHAR_CLASS,
 } from './secret-redaction.js';
+// Whether the kernel ended something for memory: the server records it as a reason it started again (467).
+export { oomKillObserved, readOomKillCount, readOomKillCountAbove } from './oom-witness.js';
 export {
   SpawnService,
   type AdmitOptions,

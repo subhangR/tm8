@@ -31,6 +31,7 @@ export * from './servers.js';
 export * from './forms.js';
 export * from './story.js';
 export * from './craft.js';
+export * from './craft-product.js';
 export * from './progress.js';
 export * from './edges.js';
 export * from './kind-info.js';
@@ -38,6 +39,7 @@ export * from './orchestration.js';
 export * from './selection-header.js';
 export * from './context-budgets.js';
 export * from './human-auth.js';
+export * from './pr-merge.js';
 export * from './style.js';
 export * from './style-registry.js';
 export * from './style-css.js';
@@ -62,6 +64,7 @@ export * from './bridge-asks.js';
 export * from './vault.js';
 export * from './upload-recovery.js';
 export * from './saved-login.js';
+export * from './telemetry.js';
 
 export * from "./seat-change.js";
 

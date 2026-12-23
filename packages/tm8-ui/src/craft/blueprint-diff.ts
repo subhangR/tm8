@@ -33,14 +33,14 @@ function nodeSigs(view: BlueprintView): Map<string, NodeSig> {
   for (const card of view.cards) {
     out.set(card.key, {
       title: card.title,
-      sig: [card.kind, card.title, card.hint ?? '', card.isSpec, card.materialized, card.status ?? '',
+      sig: [card.kind, card.title, card.hint ?? '', card.existence, card.status ?? '',
         card.assignees.map((a) => a.key).join(',')].join('\u0001'),
     });
   }
   for (const node of view.attached) {
     out.set(node.key, {
       title: node.title,
-      sig: [node.kind, node.title, node.isSpec, node.materialized].join('\u0001'),
+      sig: [node.kind, node.title, node.existence].join('\u0001'),
     });
   }
   return out;

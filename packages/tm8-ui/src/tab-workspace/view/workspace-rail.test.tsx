@@ -5,10 +5,14 @@
  * the bottom three and the account card, the persisted expanded flag, and the
  * separation from Home's pins.
  */
+import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { EntityId, SpaceId } from '@tm8/contract';
 import { homeRailGroups, homeRootKinds } from '../../domain';
 import { DESIGN_KIND } from '../../domain/design';
+import { AttentionProvider } from '../../attention';
+import { fakeSeam, ME, req } from '../../attention/fake-attention-seam.test-support';
 import { loadRailPins } from '../../stores/homeRailStore';
 import { getRailStore, RAIL_EXPANDED_KEY, railPinsKey, resetRailStores } from '../runtime/railStore';
 import { createWorkspaceStore } from '../runtime/store';
@@ -19,7 +23,7 @@ import { HOLD_MS, WorkspaceRail } from './WorkspaceRail';
 
 const SPACE = 'space-rail-test';
 
-function mount(gateOverrides: Partial<WorkspaceGateHandles> = {}) {
+function mount(gateOverrides: Partial<WorkspaceGateHandles> = {}, around: (rail: ReactNode) => ReactNode = (rail) => rail) {
   const store = createWorkspaceStore('viewer-1', SPACE);
   const dispatch = vi.fn(() => ({ ok: true }) as never);
   const gate = {
@@ -38,7 +42,7 @@ function mount(gateOverrides: Partial<WorkspaceGateHandles> = {}) {
   const value = { runtime: {} as never, store, dispatch, viewerId: 'viewer-1', spaceId: SPACE, gate } as WorkspaceContextValue;
   const view = render(
     <WorkspaceProvider value={value}>
-      <WorkspaceRail />
+      {around(<WorkspaceRail />)}
     </WorkspaceProvider>,
   );
   return { view, store, dispatch, gate };
@@ -249,6 +253,24 @@ describe('the bottom three and the account card', () => {
     );
     /* No attention provider in this mount, so the bell draws nothing. */
     expect(names).toEqual(['Settings', 'Account: You', 'Expand sidebar']);
+  });
+
+  it('a request opens the thing it is about: a craft in Craft, where an approval is answered, the rest in Work', async () => {
+    const navigateView = vi.fn();
+    const fake = fakeSeam([
+      req({ entityId: 'craft-1', assigneeId: ME as EntityId, origin: 'system', signal: 'craft_approval', actionType: 'approve', reason: 'Approve the prototype' }),
+      req({ entityId: 'pr-1', assigneeId: ME as EntityId, origin: 'system', signal: 'merge', actionType: 'approve', reason: 'Merge acme/shop#12?' }),
+      req({ entityId: 'task-1', assigneeId: ME as EntityId }),
+    ]);
+    fake.seam.entity = vi.fn(async (id) => ({ title: `Title ${id}`, state: { kind: ({ 'craft-1': DESIGN_KIND, 'pr-1': 'pull_request' } as Record<string, string>)[id] ?? 'task' } })) as never;
+    mount({ navigateView }, (rail) => <AttentionProvider seam={fake.seam} spaceId={SPACE as SpaceId} viewerId={ME} delayMs={0}>{rail}</AttentionProvider>);
+    for (const [root, opens] of [
+      ['craft-1', { view: 'craft', craftId: 'craft-1' }], ['pr-1', { view: 'tabs', tab: 'pr-1' }], ['task-1', { view: 'tabs', tab: 'task-1' }],
+    ] as const) {
+      fireEvent.click(screen.getByTestId('tws-rail-attention'));
+      fireEvent.click(await screen.findByText(`Title ${root}`));
+      expect(navigateView).toHaveBeenLastCalledWith(opens);
+    }
   });
 
   it('the avatar opens the account menu inline in a card beside the rail, and a row closes it', () => {

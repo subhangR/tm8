@@ -12,8 +12,8 @@ const refused = (identity: RequestIdentity, name: Parameters<typeof getOperation
 };
 
 describe('what a tool run may not do as the person who ran it', () => {
-  it('refuses changes to keys, members and invites, and leaves the person alone', () => {
-    for (const name of ['mcp.tokens.create', 'spaces.invites.create', 'spaces.members.updateRole', 'credentials.space.create', 'tools.secrets.bind'] as const) {
+  it('refuses changes to keys, members and invites, and merging, and leaves the person alone', () => {
+    for (const name of ['mcp.tokens.create', 'spaces.invites.create', 'spaces.members.updateRole', 'credentials.space.create', 'tools.secrets.bind', 'tracking.pr.merge'] as const) {
       expect(refused(toolRun, name), name).toBe(true);
       expect(refused(person, name), name).toBe(false);
     }

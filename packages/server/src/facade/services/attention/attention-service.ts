@@ -59,6 +59,7 @@ interface AttentionRequestRow {
   assignee_id: string | null;
   source_session_id: string | null;
   origin: NonNullable<AttentionRequest['origin']>;
+  signal: string | null;
   resolution_batch_id: string | null;
   root_id: string;
   seen_by_me: boolean;
@@ -83,7 +84,7 @@ const ATTENTION_COLUMNS = `
   ar.requested_by, ar.acknowledged_by, ar.resolved_by, ar.resolution_note,
   ar.created_at, ar.updated_at, ar.acknowledged_at, ar.resolved_at,
   ar.level, ar.action_type, ar.assignee_id, ar.source_session_id, ar.origin,
-  ar.resolution_batch_id,
+  split_part(ar.signal_key, ':', 1) as signal, ar.resolution_batch_id,
   internal.attention_root_id(ar.entity_id) as root_id,
   exists (select 1 from public.attention_seen s where s.request_id = ar.id) as seen_by_me,
   internal.attention_source_live(ar.source_session_id) as source_session_live
@@ -140,6 +141,7 @@ async function attentionRequestsOf(q: Querier, rows: readonly AttentionRequestRo
     sourceWorkSessionId: row.source_session_id,
     sourceSessionLive: row.source_session_live === true,
     origin: row.origin,
+    signal: row.signal,
     resolutionBatchId: row.resolution_batch_id,
   }));
 }

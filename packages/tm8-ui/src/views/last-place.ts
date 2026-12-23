@@ -35,8 +35,17 @@ export interface WorkPlace {
 }
 export const WORK_PLACE: WorkPlace = { type: 'work' };
 
-/** A remembered place: a menu target, or Work. */
-export type LastTarget = MenuTarget | WorkPlace;
+/**
+ * OBSERVE as a remembered place, for Work's reason: its pages are route-only, so no `MenuTarget` names them. The mode is
+ * remembered and not the page: it opens on Overview, which says what to look at first.
+ */
+export interface ObserveModePlace {
+  type: 'observe';
+}
+export const OBSERVE_PLACE: ObserveModePlace = { type: 'observe' };
+
+/** A remembered place: a menu target, Work, or Observe. */
+export type LastTarget = MenuTarget | WorkPlace | ObserveModePlace;
 
 interface LastPlace {
   spaceId: string | null;
@@ -48,7 +57,7 @@ const EMPTY: LastPlace = { spaceId: null, targets: {} };
 function isTarget(value: unknown): value is LastTarget {
   if (typeof value !== 'object' || value === null) return false;
   const { type, ref, kind } = value as Record<string, unknown>;
-  if (type === 'work') return true;
+  if (type === 'work' || type === 'observe') return true;
   if (typeof ref !== 'string') return false;
   if (type === 'view' || type === 'kind') return true;
   return type === 'entity' && typeof kind === 'string';

@@ -2,6 +2,7 @@ import { registerToolHandlers } from '../tools/handlers.js';
 import { registerLoopHandlers, type LoopHandlerDeps } from '../loops/handlers.js';
 import { loopAuthorityGuard } from '../loops/authority.js';
 import { registerBridgeHandlers, type BridgeHandlerOptions } from '../bridges/handlers.js';
+import { registerCraftHandlers } from '../crafts/handlers.js';
 import { registerLabelHandlers } from '../labels/handlers.js';
 import { registerLoopRunHandlers } from '../loops/run-handlers.js';
 import type { ToolRuntime } from '../tools/runtime.js';
@@ -18,6 +19,7 @@ import { registerLaunchDefaultsHandler } from '../launch/defaults.js';
 import { registerChatDefaultsHandlers } from '../chat/defaults.js';
 import { registerMembershipHandlers, type MembershipHandlerDeps } from '../membership/handlers.js';
 import { registerNodeMetricsHandlers } from '../node-metrics/handlers.js';
+import { registerTelemetryHandlers, type TelemetryHandlerOptions } from '../telemetry/handlers.js';
 import type { JevAdvisorResolver } from '../jev/port.js';
 import type { SessionSocketPort } from '../identity/session-sockets.js';
 /**
@@ -118,6 +120,11 @@ import type { BridgeAsks } from '../bridges/asks/service.js';
 
 export interface RegisterFacadeHandlersDeps {
   readonly tools?: ToolRuntime;
+  /**
+   * What the Observe reads need from this process: its node id and its scheduler.
+   * Absent: they answer for `<host>:<port>`, and count no job of this run.
+   */
+  readonly telemetry?: TelemetryHandlerOptions;
   /**
    * The MCP Registry reader behind `mcp.registry.*`. Absent means the live
    * registry. A harness passes one with a fixture fetch so a test run never
@@ -293,6 +300,8 @@ export function registerFacadeHandlers(
   // Bridges B0a (395): the bridges.* catalog doors.
   registerBridgeHandlers(registry, facade, deps.bridges);
   registerLabelHandlers(registry, facade);
+  // Product crafts (472): the one door only a person has.
+  registerCraftHandlers(registry, facade);
   // Loops PR2: runNow and runs.*, sharing the scheduler's executor port. Mounted here, beside
   // registerLoopHandlers, so the W1 source inventory (tools/conformance) counts its registrations.
   registerLoopRunHandlers(registry, facade, deps.loops);
@@ -328,6 +337,8 @@ export function registerFacadeHandlers(
   registerMembershipHandlers(registry, facade, deps.membership ?? {});
   // node.metrics.get: host CPU/memory/load/disk for the desktop status strip (node admin).
   registerNodeMetricsHandlers(registry, facade);
+  // Observe (469): telemetry.* and node.telemetry.get, one read for each screen.
+  registerTelemetryHandlers(registry, facade, deps.telemetry ?? { nodeId: `${deps.config.host}:${deps.config.port}` });
   // Tier 4 git×graph: the read-only file-contention map over active worktrees.
   registerContentionHandlers(registry, facade);
   // Git UI wave: the session git rail — status/diff reads and the #76 verbs

@@ -1,6 +1,7 @@
 import { createMcpPort } from '../../mcp/adapter';
 import { createMcpTokensPort } from '../../settings-mcp-tokens/port';
 import { createSavedLoginsPort } from '../../saved-logins/port';
+import { createTelemetryPort } from '../../observability/port';
 import { createToolPort } from '../../tools/adapter';
 import { createLoopsClient } from '../../loops/api';
 import { bridgesPortFromSeam, catalogServes, createBridgesClient } from '../../bridges/api';
@@ -247,6 +248,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
     mcp: (spaceId) => createMcpPort(http, seam, spaceId),
     mcpTokens: () => createMcpTokensPort(http, seam),
     savedLogins: (spaceId) => createSavedLoginsPort(http, spaceId),
+    telemetry: createTelemetryPort(http),
     // -- lifecycle -----------------------------------------------------------
 
     /**
@@ -530,6 +532,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
       addToCollection: (collectionId, input) => ops.addToCollection(collectionId, input),
       removeFromCollection: (collectionId, entityId, ctx) =>
         ops.removeFromCollection(collectionId, entityId, ctx),
+      recordCraftApproval: (craftId, input) => ops.recordCraftApproval(craftId, input),
       /* Secure Vault's paste guard may answer a warning that it removed secret-shaped text before
          storing the message; the sender has to see it (vault/paste-warning.ts). */
       postMessage: (input) => ops.postMessage(input).then(surfacePasteWarning),

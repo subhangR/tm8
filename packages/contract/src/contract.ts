@@ -28,7 +28,8 @@ import type { RelevanceLevel } from './launch-suggest.js';
 import type { CoherenceFinding } from './orchestration.js';
 import type { EntityHeaderView, HeaderTextInput } from './selection-header.js';
 import type { EntityContextStory, StoryContent, StoryState } from './story.js';
-import type { CraftContent, CraftState, EntityContextCraftPage } from './craft.js';
+import type { CraftContent, CraftState, EntityContextCraftApproval, EntityContextCraftPage } from './craft.js';
+import type { CraftPageRole } from './craft-product.js';
 import type { LaunchModelEffort } from './launch-models.js';
 import type { WorkspacePrompt, WorkspaceSummary, WorkspaceSummaryCauseKind, WorkspaceWindowCap } from './workspace-bridge.js';
 import type { TaskProgress } from './progress.js';
@@ -409,7 +410,12 @@ export type CoreEntityState =
        * `checkoutBranch` is that session's PR without anyone remembering to
        * link it (107), at LOWER confidence than authored_from/in_worktree.
        */
-      headRef?: string | null }
+      headRef?: string | null;
+      /**
+       * The commit the branch was at when tm8 last read it. `ciStatus` is
+       * about this commit and no other (474), and it is the one a merge names.
+       */
+      headSha?: string | null }
   /*
    * A commit mirror. `url`/`fetchedAt`/`stale` are here for the same reason the
    * pull request arm above carries them, and they were missing: the panel's
@@ -944,6 +950,12 @@ export interface AttentionRequest {
   /** Whether that raising session or chat is still live; false when there is none. */
   sourceSessionLive?: boolean;
   origin?: AttentionOrigin;
+  /**
+   * What tm8 raised it for: the first word of its signal key, as `craft_approval`,
+   * `merge` or `form`. Null for a request of a person or an agent. `actionType`
+   * says what is asked, and many ask to approve; only this says of what.
+   */
+  signal?: string | null;
   /** The Resolve that settled it, so Undo can reopen exactly that set. */
   resolutionBatchId?: string | null;
 }
@@ -4153,6 +4165,13 @@ export interface PatchEdgeInput extends CommandContext { props: Record<string, u
 export interface CollectionAddItemInput extends CommandContext {
   entityId: EntityId;
   position?: number;
+  /**
+   * Product crafts only (470): what this page is for. One page has each role,
+   * so a role another page has is refused (`role_taken`). A new page goes to
+   * the place of its role; a page already in the craft stays where it is.
+   * `null` takes the role away.
+   */
+  role?: CraftPageRole | null;
 }
 
 export type PlacementIntent = 'attach'|'assign'|'depend'|'subtask'|'embed'|'reparent';
@@ -4325,16 +4344,25 @@ export interface TrackingRefreshInput extends CommandContext { entityIds?: Entit
 
 /**
  * POST /v2/tracking/pr/:id/merge — merge the PR a `pull_request` entity
- * mirrors, ON THE FORGE, as the acting member. The server refuses before any
- * network unless the OBSERVED facts allow it: state `open`, mergeable not
- * `dirty`, `ci_status` not `failing`, and a stored member GitHub credential
- * for the actor. `expectedHeadSha` defaults to the stored head so a branch
- * that moved after review answers `head_moved` instead of merging blind.
+ * mirrors, ON THE FORGE, as the acting member. ONLY A PERSON MERGES: an agent
+ * session is refused, and the member it acts for is asked on the pull request.
+ *
+ * The server refuses before any network unless the OBSERVED facts allow it
+ * (`mergeBlockOf`): open, no conflict, a whole commit, and a stored member
+ * GitHub credential for the actor. With that credential it then asks GitHub for
+ * the checks of that commit, and merges only what passed. Every merge names a
+ * commit, so a branch that moved after review answers `head_moved`. A merge is
+ * recorded from GitHub's answer: the pull request reads `merged` right away.
  */
 export interface TrackingPrMergeInput extends CommandContext {
   clientMutationId: string;
-  /** Not a version guard: the OBSERVED head to merge, GitHub-refused if the branch moved past it. */
+  /** The commit to merge: the one the person looked at, whole, or short for the head tm8 last read. Default: that head. */
   headSha?: string;
+  /**
+   * The person merges although GitHub gives no check results for this commit.
+   * It never lets a merge past checks that failed or are still running.
+   */
+  allowUnknownChecks?: boolean;
   commitTitle?: string;
 }
 export interface TrackingPrMergeResult {
@@ -8799,6 +8827,8 @@ export interface EntityContextV2View {
   story?: EntityContextStory;
   // craft (304/322): its pages in page order (kind, title, id, position).
   pages?: EntityContextCraftPage[];
+  // product craft (472): its three approvals as they stand. Loaded with `pages`.
+  approvals?: EntityContextCraftApproval[];
   // message
   anchor?: EntityContextRef;
   parentMessage?: EntityContextRef | null;

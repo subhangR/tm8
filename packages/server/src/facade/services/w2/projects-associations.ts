@@ -224,6 +224,7 @@ interface CorrectionEdgeRow {
   pr_ci_status: string | null;
   pr_mergeable_state: string | null;
   pr_head_ref: string | null;
+  pr_head_sha: string | null;
   pr_url: string | null;
   pr_fetched_at: Date | string | null;
   pr_last_polled_at: Date | string | null;
@@ -338,7 +339,7 @@ function artifactSummary(row: CorrectionEdgeRow, createdBy: ActorSummary): Entit
         state: row.pr_state ?? 'open',
         ...(row.pr_url ? { url: row.pr_url } : {}),
         ...projectTrackingFreshness(row.pr_state, row.pr_fetched_at, row.pr_last_polled_at),
-        ...projectForgeFacts(row.pr_ci_status, row.pr_mergeable_state, row.pr_head_ref),
+        ...projectForgeFacts(row.pr_ci_status, row.pr_mergeable_state, row.pr_head_ref, row.pr_head_sha),
       },
     };
   }
@@ -398,7 +399,7 @@ async function loadCorrectionEdge(
             pr.title pr_title, pr.repo pr_repo, pr.number pr_number, pr.state pr_state,
             pr.url pr_url, pr.fetched_at pr_fetched_at, (to_jsonb(pr) ->> 'last_polled_at') pr_last_polled_at,
             pr.ci_status pr_ci_status, pr.mergeable_state pr_mergeable_state,
-            pr.head_ref pr_head_ref,
+            pr.head_ref pr_head_ref, pr.head_sha pr_head_sha,
             commit_row.repo commit_repo, commit_row.sha commit_sha,
             commit_row.message commit_message, commit_row.committed_at commit_committed_at,
             commit_row.author commit_author, commit_row.url commit_url,

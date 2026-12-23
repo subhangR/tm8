@@ -1,3 +1,5 @@
+import { MERGE_HUMAN_ONLY } from '@tm8/contract';
+
 import { json } from '../../../http/types.js';
 import type { FacadeDeps } from '../../deps.js';
 import {
@@ -9,6 +11,7 @@ import {
 import type { HandlerRegistry } from '../../registry.js';
 import { W2EntitiesCommandsTrackingService } from '../../services/w2/entities-commands-tracking.js';
 import { W2TrackingWriteService } from '../../services/w2/tracking-write.js';
+import { requireHumanSession } from './credentials.js';
 
 /** The integration worker's single registration seam for W2.G02. */
 export function registerW2EntitiesCommandsTrackingHandlers(
@@ -16,6 +19,7 @@ export function registerW2EntitiesCommandsTrackingHandlers(
   deps: FacadeDeps,
 ): void {
   const service = new W2EntitiesCommandsTrackingService(deps);
+  const forge = new W2TrackingWriteService(deps);
   registry.registerAll({
     'entities.get': service.getEntity,
     'entities.create': async (ctx) => json(await service.createEntity(ctx), { status: 201 }),
@@ -42,6 +46,6 @@ export function registerW2EntitiesCommandsTrackingHandlers(
     'entities.commands.linkCommit': service.linkCommit,
     'tracking.refresh': async (ctx) => json(await service.refreshTracking(ctx), { status: 202 }),
     // The forge write door — guards + member credential live in the service.
-    'tracking.pr.merge': new W2TrackingWriteService(deps).mergePr,
+    'tracking.pr.merge': requireHumanSession(forge.mergePr, MERGE_HUMAN_ONLY, forge.askAPerson),
   });
 }

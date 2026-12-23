@@ -1,4 +1,5 @@
 export { Pill, type PillTone } from './Pill';
+export { TroubleMark } from './TroubleMark';
 export { Eyebrow } from './Eyebrow';
 export { Chip } from './Chip';
 export { IconBtn } from './IconBtn';

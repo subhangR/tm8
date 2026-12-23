@@ -6,7 +6,7 @@ import {
   BridgeInviteParticipantSchema, BridgeLinkBeginInputSchema, BridgeLinkRevokeInputSchema,
   BridgeMemoryProposalResolveInputSchema, BridgeParticipantUpdateInputSchema, BridgeWorkStartInputSchema,
   BridgeAskOpenInputSchema, BridgeAskConsumeInputSchema,
-  LabelArchiveInputSchema, LabelCreateInputSchema, LabelUpdateInputSchema,
+  LabelArchiveInputSchema, LabelCreateInputSchema, LabelUpdateInputSchema, RecordCraftApprovalInputSchema,
   LoopCreateInputSchema, LoopUpdateInputSchema, LoopEnableInputSchema, LoopDisableInputSchema, LoopPauseInputSchema,
   LoopResumeInputSchema, LoopRunNowInputSchema, LoopRunStopInputSchema, LoopSchedulePreviewInputSchema,
 } from '@tm8/contract';
@@ -273,6 +273,7 @@ export const INPUT_SCHEMAS: Partial<Record<OperationName, ZodTypeAny>> = {
   'labels.create': LabelCreateInputSchema,
   'labels.update': LabelUpdateInputSchema,
   'labels.archive': LabelArchiveInputSchema,
+  'crafts.approvals.record': RecordCraftApprovalInputSchema,
   'loops.create': LoopCreateInputSchema,
   'loops.update': LoopUpdateInputSchema,
   'loops.enable': LoopEnableInputSchema,

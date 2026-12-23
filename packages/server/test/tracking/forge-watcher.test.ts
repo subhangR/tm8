@@ -217,6 +217,29 @@ describe('conditional requests are what make a watcher affordable', () => {
     expect(calls(list, 'public.post_session_nudge')).toEqual([]);
   });
 
+  it('the validator of the checks is the pull request\'s: it vouches for what is stored of it, not for a commit', async () => {
+    // Kept by commit, it answered 304 for a commit whose stored checks were
+    // gone (the branch went away and came back) or never stored for THIS pull
+    // request (two at one commit), and the verdict stayed unknown for good.
+    const seen: Seen[] = [];
+    const { db, calls: list } = fakeDb({
+      'public.observer_watch_targets': { targets: [watchTarget()] },
+      'public.provider_etag_lookup': { 'gh:checks:acme/forge#7': 'W/"checks"' },
+      'public.apply_pull_request_facts': { previousMergeableState: 'clean', mergeableState: 'clean' },
+      'public.apply_pr_check_facts': { newlyFailing: [], ciStatus: null },
+      'public.apply_pr_review_thread_facts': { newlyUnresolved: [] },
+    });
+    await runForgeWatchTick(options({
+      db,
+      client: client(route({
+        pr: () => json(prBody({ head: { sha: 'b'.repeat(40), ref: 'feat/child' } })),
+        checks: () => json(JSON.stringify({ check_runs: [] }), 200, { etag: 'W/"next"' }),
+      }), seen),
+    }));
+    expect(seen.find((s) => s.url.includes('/check-runs'))?.headers['if-none-match']).toBe('W/"checks"');
+    expect(calls(list, 'public.provider_etag_record').map((c) => c.args)).toContainEqual([SPACE, 'gh:checks:acme/forge#7', 'W/"next"', false]);
+  });
+
   it('stores the fresh validator on a 200', async () => {
     const { db, calls: list } = fakeDb({
       'public.observer_watch_targets': { targets: [watchTarget()] },
@@ -279,17 +302,16 @@ describe('the CI loop', () => {
     expect(outcome.affected).toBe(1);
   });
 
-  it('writes the rollup ci_status back through the door that computed it', async () => {
+  it('leaves the verdict to the door that stores the check runs, and names the commit they are about', async () => {
     const { db, calls: list } = fakeDb(ciWorld());
     await runForgeWatchTick(options({
       db,
       client: client(route({ checks: () => json(JSON.stringify({ check_runs: [redRun] })) })),
     }));
-    // Second apply call, carrying only the rollup — the first one deliberately
-    // passes null for ci_status so the column never holds a guess.
-    const applies = calls(list, 'public.apply_pull_request_facts');
-    expect(applies[0]?.args[4]).toBeNull();
-    expect(applies[1]?.args[4]).toBe('failing');
+    // A verdict written by a second call says nothing about its commit, and
+    // lands on whatever commit is the head by then (474).
+    expect(calls(list, 'public.apply_pull_request_facts').map((c) => c.args[4])).toEqual([null]);
+    expect(calls(list, 'public.apply_pr_check_facts').map((c) => c.args[1])).toEqual(['a'.repeat(40)]);
   });
 
   it('does NOT fetch a job log when nothing is queued for delivery', async () => {

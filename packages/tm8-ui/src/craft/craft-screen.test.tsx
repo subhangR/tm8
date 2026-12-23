@@ -19,20 +19,24 @@
  *  · a page that is a craft opens inline as a tab with that craft's overview;
  *  · the chat pane: hosted SOLO, a thread picker over the craft's chats, and
  *    ＋ New chat back to the composer after a send;
- *  · Orchestrate, the graph picker and the old chat picker are gone (D4).
+ *  · Orchestrate, the graph picker and the old chat picker are gone (D4);
+ *  · a product craft's overview is its path, answered in place, and in the
+ *    pinned rail it opens on it (product-overview.test.tsx has the path itself).
  *
  * jsdom loads no stylesheets (the recurring law): structure and text only.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
-import type { EntityId } from '@tm8/contract';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { CRAFT_ROLE_KINDS, type EntityId } from '@tm8/contract';
 import { GateApp } from '../views/GateApp';
 import { resetNav } from '../stores/navStore';
 import { screenStackStore } from '../stores/screenStackStore';
 import { createMemoryTarget } from '../routes';
 import { FIXTURE_SPACE_ID } from '../fixtures';
 import { createFixtureSeam } from '../data';
+import { getRailStore } from '../tab-workspace/runtime/railStore';
+import { NAVIGATOR_STORAGE_KEY } from '../tab-workspace/view/navigatorFlag';
 import { CraftScreen, type CraftTarget } from './CraftScreen';
 import { fixtureCraftSource, positionAt } from './craft-source';
 import { memoryCraftWorkspacesPort } from '../data/craft-workspace';
@@ -553,6 +557,23 @@ describe('the craft detail panel (the overview, L4.2)', () => {
   });
 });
 
+describe('a graph page', () => {
+  it('a step whose linked item is deleted is not BUILT any more, and keeps its own words', async () => {
+    let task = '' as EntityId;
+    let plan = '' as EntityId;
+    const { seam, view } = await mountCraft(async (held, source) => {
+      task = await createDoc(held, 'Build the API');
+      plan = await createGraph(held, 'Plan', { graphType: 'entity', nodes: [{ id: 'a', ref: task, spec: { kind: 'doc', title: 'Build the API' } }], edges: [] });
+      await source.placePage(CRAFT, plan, 1);
+    }, () => ({ craftId: CRAFT, pageId: plan }));
+    const says = () => view.getByTestId('crf-node').getAttribute('aria-label');
+    await waitFor(() => expect(says()).toContain('built from spec'));
+    await act(async () => { await seam.commands.deleteEntity(task, { clientMutationId: 't-gone' }); });
+    await waitFor(() => expect(says()).toContain('linked to something that cannot be read'));
+    expect(says()).toContain('Build the API');
+  });
+});
+
 describe('a craft page', () => {
   it('opens inline as that craft, with no nested page row', async () => {
     const { view, targets } = await mountCraft(async (seam, source) => {
@@ -570,6 +591,68 @@ describe('a craft page', () => {
     expect(tabTitles(view)).toEqual(['Overview', 'Backend']);
     expect(view.getAllByRole('tablist')).toHaveLength(1);
     expect(targets.at(-1)).toEqual({ craftId: CRAFT, pageId: nested.getAttribute('data-craft') });
+  });
+});
+
+describe('a product craft', () => {
+  const asProduct = async (seam: Seam, source: Source) => {
+    source.crafts.get(CRAFT)!.product = { pages: [], approvals: [] };
+    await source.giveRole(CRAFT, await createDoc(seam, 'Brief'), 'brief');
+  };
+
+  it('has its path as its overview; a page takes a role, an answer shows in place, a page opens in its tab', async () => {
+    const { seam, view } = await mountCraft(async (held, source) => {
+      await asProduct(held, source);
+      await createDoc(held, 'First screens');
+    });
+    const query = vi.spyOn(seam, 'query');
+    await waitFor(() => view.getByTestId('product-overview'));
+    expect(view.queryByTestId('craft-detail-panel')).toBeNull();
+    expect(tabTitles(view)).toEqual(['Overview']);
+
+    fireEvent.click(view.getAllByRole('button', { name: 'Choose a page' })[0]!);
+    fireEvent.click(await waitFor(() => view.getAllByTestId('membership-option').find((option) => option.textContent!.includes('First screens'))!));
+    /* Only pages that can have a role are asked for: the most recent things of a Space are mostly others. */
+    expect(query).toHaveBeenCalledWith(expect.objectContaining({ kinds: CRAFT_ROLE_KINDS }));
+    const ask = await waitFor(() => within(view.getByTestId('cpo-approval-1')).getByRole('button', { name: 'Approve' }));
+    fireEvent.click(ask);
+    await waitFor(() => expect(view.getByTestId('cpo-approval-1').textContent).toContain('approved the prototype.'));
+
+    fireEvent.click(within(view.getAllByTestId('cpo-step')[0]!).getByRole('button', { name: 'Brief' }));
+    await waitFor(() => expect(tabTitles(view)).toEqual(['Overview', 'Brief']));
+  });
+
+  it('finds an older page by its words, in any order: without words the list is only the newest pages', async () => {
+    const { view } = await mountCraft(async (seam, source) => {
+      await asProduct(seam, source);
+      await createDoc(seam, 'First screens');
+      for (let i = 0; i < 55; i += 1) await createDoc(seam, `Notes ${i}`);
+    });
+    fireEvent.click((await waitFor(() => view.getAllByRole('button', { name: 'Choose a page' })))[0]!);
+    const options = () => view.queryAllByTestId('membership-option').map((option) => option.textContent!.trim());
+    await waitFor(() => expect(options()).toHaveLength(8));
+    const find = view.getByRole('textbox', { name: 'Find by title' });
+    fireEvent.change(find, { target: { value: 'screens first' } });
+    await waitFor(() => expect(options()).toEqual(['First screens']));
+    fireEvent.change(find, { target: { value: 'no such page' } });
+    await waitFor(() => expect(view.getByTestId('membership-picker').textContent).toContain('Nothing has these words in its title.'));
+  });
+
+  it('says why an answer was refused, and shows the craft as it is now', async () => {
+    const { view, source } = await mountCraft(async (seam, held) => {
+      await asProduct(seam, held);
+      await held.giveRole(CRAFT, await createDoc(seam, 'First screens'), 'prototype');
+      held.answer = async () => {
+        const craft = held.crafts.get(CRAFT)!;
+        craft.product = { ...craft.product!, pages: craft.product!.pages.map((page) => ({ ...page, version: 7 })) };
+        throw Object.assign(new Error('a page changed after you read it'), { code: 'conflict', details: { reason: 'page_changed' } });
+      };
+    });
+    fireEvent.click(await waitFor(() => within(view.getByTestId('cpo-approval-1')).getByRole('button', { name: 'Approve' })));
+    await waitFor(() => expect(view.getByRole('alert').textContent).toBe(
+      'Pages changed while you were reading. Brief is now version 7, Prototype is now version 7. Look at them again, then answer.'));
+    expect(view.getAllByTestId('cpo-decides-on').map((line) => line.textContent)).toEqual(['BriefVersion 7', 'PrototypeVersion 7']);
+    expect((await source.read(CRAFT)).product!.approvals).toEqual([]);
   });
 });
 
@@ -630,20 +713,97 @@ describe('positionAt', () => {
   });
 });
 
-/* THE REAL GATE: a Workspace host, so the right strip is the selected tab's
-   own entity strip (spec §3) — QA defects 01a125c7 (overview Delete) and
-   01a125cb (graph page strip). */
-describe('the right strip in a Workspace host', () => {
-  const FIXTURE_CRAFT = 'design-checkout' as EntityId;
+/* THE REAL GATE: a Workspace host. */
+const FIXTURE_CRAFT = 'design-checkout' as EntityId;
 
-  async function mountGate(path: string, setup?: (seam: Seam) => Promise<void>) {
-    const seam = createFixtureSeam();
-    await seam.openSpace(SPACE);
-    await setup?.(seam);
-    const view = render(<GateApp seam={seam} routerTarget={createMemoryTarget(`#/s/${SPACE}/craft/${path}`)} />);
-    await waitFor(() => view.getByTestId('craft-screen'));
-    return { seam, view };
-  }
+async function mountGate(path: string, setup?: (seam: Seam) => Promise<void>) {
+  const seam = createFixtureSeam();
+  await seam.openSpace(SPACE);
+  await setup?.(seam);
+  const view = render(<GateApp seam={seam} routerTarget={createMemoryTarget(`#/s/${SPACE}/craft/${path}`)} />);
+  await waitFor(() => view.getByTestId('craft-screen'));
+  return { seam, view };
+}
+
+describe('the pinned rail', () => {
+  /** The fixture craft with one page, as a blank craft or with that page as a product's brief. */
+  const withBrief = (product: boolean) => async (seam: Seam) => {
+    const brief = await seam.entity(await createDoc(seam, 'Brief'));
+    const read = seam.entity.bind(seam);
+    seam.entity = (async (id: EntityId) => {
+      const detail = await read(id);
+      if (id !== FIXTURE_CRAFT) return detail;
+      return {
+        ...detail,
+        content: { ...(detail.content as object), pages: [{ ...brief, pagePosition: 1 }] },
+        ...(product ? { state: { ...detail.state, product: { pages: [{ role: 'brief', entityId: brief.id, version: 1 }], approvals: [] } } } : {}),
+      };
+    }) as typeof seam.entity;
+  };
+  const selectedTab = (view: ReturnType<typeof render>) =>
+    within(view.getByTestId('craft-page-tabs')).getAllByRole('tab').filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.textContent);
+
+  beforeEach(() => window.localStorage.setItem(NAVIGATOR_STORAGE_KEY, 'rail'));
+
+  it('a product opens on its overview, which keeps its tab beside the pages', async () => {
+    const { view } = await mountGate(FIXTURE_CRAFT, withBrief(true));
+    await waitFor(() => view.getByTestId('product-overview'));
+    expect(selectedTab(view)).toEqual(['Overview']);
+    fireEvent.click(within(view.getByTestId('craft-page-tabs')).getByRole('tab', { name: 'Brief' }));
+    await waitFor(() => expect(selectedTab(view)).toEqual(['Brief']));
+    const overview = within(view.getByTestId('craft-page-tabs')).getByRole('tab', { name: 'Overview' });
+    fireEvent.keyDown(within(view.getByTestId('craft-page-tabs')).getByRole('tab', { name: 'Brief' }), { key: 'ArrowLeft' });
+    await waitFor(() => expect(selectedTab(view)).toEqual(['Overview']));
+    expect(document.activeElement).toBe(overview);
+  });
+
+  it('what is put in the chat is on the screen: the panel was closed, or hidden by the full width, or shows a session', async () => {
+    const { view } = await mountGate(FIXTURE_CRAFT, async (seam) => {
+      await withBrief(true)(seam);
+      const connections = seam.connections.bind(seam);
+      const session = { id: 's1', kind: 'work_session', title: 'Birch', createdAt: '2099-12-22T12:00:00Z', deletedAt: null, state: {} };
+      seam.connections = (async (id: EntityId, query: { types?: string[] }) => (id !== FIXTURE_CRAFT ? connections(id, query as never)
+        : { items: query.types?.includes('about') ? [{ id: 'e1', type: 'about', createdAt: session.createdAt, source: session, target: { id } }] : [], nextCursor: null })) as never;
+    });
+    await waitFor(() => view.getByTestId('crf-side-session'));
+    const text = () => (view.queryByLabelText('Message the chat agent', { selector: 'textarea' }) as HTMLTextAreaElement | null)?.value;
+    for (const hide of [
+      () => act(() => getRailStore(SPACE).getState().setCollapsed(true)),
+      () => fireEvent.click(view.getByTestId('tws-expand')),
+    ]) {
+      hide();
+      await waitFor(() => expect(view.queryByTestId('crf-side')).toBeNull());
+      fireEvent.click(view.getByRole('button', { name: 'Ask the chat for it' }));
+      await waitFor(() => expect(text()).toContain('This craft has no Prototype page.'));
+      /* The panel reads the Space's chats after it is on the screen, and may not go to the latest of them then. */
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 1000); }); });
+      expect(text()).toContain('This craft has no Prototype page.');
+      expect(view.getByTestId('crf-side-chat').hidden).toBe(false);
+      expect(view.queryByTestId('crf-side-session')).toBeNull();
+    }
+    /* Closed and opened again without a new request, the panel opens what is newest and puts nothing down. */
+    const before = text();
+    act(() => getRailStore(SPACE).getState().setCollapsed(true));
+    await waitFor(() => expect(view.queryByTestId('crf-side')).toBeNull());
+    act(() => getRailStore(SPACE).getState().setCollapsed(false));
+    await waitFor(() => view.getByTestId('crf-side-session'));
+    fireEvent.click(view.getByTestId('crf-side-new'));
+    fireEvent.click(await waitFor(() => view.getByTestId('crf-new-chat')));
+    await waitFor(() => expect(view.getByTestId('crf-side-chat').hidden).toBe(false));
+    expect([before, '']).toContain(text());
+  });
+
+  it('a blank craft opens on its first page and has no Overview tab, as before', async () => {
+    const { view } = await mountGate(FIXTURE_CRAFT, withBrief(false));
+    await waitFor(() => expect(selectedTab(view)).toEqual(['Brief']));
+    expect(view.queryByTestId('craft-tab-overview')).toBeNull();
+    expect(view.queryByTestId('product-overview')).toBeNull();
+  });
+});
+
+/* The right strip is the selected tab's own entity strip (spec §3) — QA
+   defects 01a125c7 (overview Delete) and 01a125cb (graph page strip). */
+describe('the right strip in a Workspace host', () => {
 
   it('the overview strip offers Delete, and deleting the craft goes to the Crafts home', async () => {
     const { view } = await mountGate(FIXTURE_CRAFT);

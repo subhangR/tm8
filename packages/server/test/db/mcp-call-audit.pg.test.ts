@@ -290,6 +290,15 @@ describe('review fixes (#1321)', () => {
     expect((await rowsFor(s.sessionId)).map(r => [r.outcome, r.deny_reason])).toEqual([['started', null], ['denied', 'credential_required']]);
   });
 
+  it('a merge through the GitHub connector is DENIED person_only: only a person merges', async () => {
+    const s = await boundSession('bob');
+    const via = compose(new HandlerRegistry(), { definition: () => upstreamDefinition({ catalogId: 'github' }) });
+    const merge = { name: 'merge_pull_request', arguments: { owner: 'octo', repo: 'widgets', pullNumber: 7 } };
+    expect(await failure(() => call(s, 'bob', server, 'tools/call', merge, via))).toMatch(/^Only a person merges a pull request\./);
+    expect((await rowsFor(s.sessionId)).map(r => [r.outcome, r.deny_reason, r.tool])).toEqual([
+      ['started', null, 'merge_pull_request'], ['denied', 'person_only', 'merge_pull_request']]);
+  });
+
   it('a connector whose definition changes mid-call is DENIED definition_changed', async () => {
     const s = await boundSession('bob');
     let reads = 0;
