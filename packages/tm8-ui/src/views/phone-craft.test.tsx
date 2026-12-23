@@ -213,7 +213,8 @@ describe('the bell', () => {
     const { session, target, press } = await asked();
     const answer = await press();
     await answer('fails');
-    expect(await screen.findByText('That could not be opened')).toBeTruthy();
+    /* The sheet is still there, and the notice is not behind it: it is heard, and can be put away. */
+    expect((await screen.findByText('That could not be opened')).closest('[inert]')).toBeNull();
     expect(target.getHash()).toBe(`#/s/${SPACE}/inbox`);
     const again = await press();
     await again('now');
