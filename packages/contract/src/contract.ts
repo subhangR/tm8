@@ -409,7 +409,12 @@ export type CoreEntityState =
        * `checkoutBranch` is that session's PR without anyone remembering to
        * link it (107), at LOWER confidence than authored_from/in_worktree.
        */
-      headRef?: string | null }
+      headRef?: string | null;
+      /**
+       * The commit the branch was at when tm8 last read it. `ciStatus` is
+       * about this commit and no other (474), and it is the one a merge names.
+       */
+      headSha?: string | null }
   /*
    * A commit mirror. `url`/`fetchedAt`/`stale` are here for the same reason the
    * pull request arm above carries them, and they were missing: the panel's
@@ -4325,16 +4330,25 @@ export interface TrackingRefreshInput extends CommandContext { entityIds?: Entit
 
 /**
  * POST /v2/tracking/pr/:id/merge — merge the PR a `pull_request` entity
- * mirrors, ON THE FORGE, as the acting member. The server refuses before any
- * network unless the OBSERVED facts allow it: state `open`, mergeable not
- * `dirty`, `ci_status` not `failing`, and a stored member GitHub credential
- * for the actor. `expectedHeadSha` defaults to the stored head so a branch
- * that moved after review answers `head_moved` instead of merging blind.
+ * mirrors, ON THE FORGE, as the acting member. ONLY A PERSON MERGES: an agent
+ * session is refused, and the member it acts for is asked on the pull request.
+ *
+ * The server refuses before any network unless the OBSERVED facts allow it
+ * (`mergeBlockOf`): open, no conflict, a whole commit, and a stored member
+ * GitHub credential for the actor. With that credential it then asks GitHub for
+ * the checks of that commit, and merges only what passed. Every merge names a
+ * commit, so a branch that moved after review answers `head_moved`. A merge is
+ * recorded from GitHub's answer: the pull request reads `merged` right away.
  */
 export interface TrackingPrMergeInput extends CommandContext {
   clientMutationId: string;
-  /** Not a version guard: the OBSERVED head to merge, GitHub-refused if the branch moved past it. */
+  /** The commit to merge: the one the person looked at, whole, or short for the head tm8 last read. Default: that head. */
   headSha?: string;
+  /**
+   * The person merges although GitHub gives no check results for this commit.
+   * It never lets a merge past checks that failed or are still running.
+   */
+  allowUnknownChecks?: boolean;
   commitTitle?: string;
 }
 export interface TrackingPrMergeResult {

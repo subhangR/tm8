@@ -1,3 +1,4 @@
+import { CollabError, MERGE_HUMAN_ONLY, isHumanAuthKind } from '@tm8/contract';
 import { mcpResult, providerRequestHeaders, upstreamStatus } from '@tm8/integrations';
 import type { DbClaims } from '../db/types.js';
 import type { McpCredentialBinding, McpCredentialStore, McpOAuthSecret, McpRefreshFailure } from './credential-store.js';
@@ -33,6 +34,10 @@ interface Connection { upstreamSession?:string; initialized:boolean; protocolVer
 export interface McpProxyEvents { refreshed?():Promise<void> }
 /** What a caller sees when a refresh leaves the connection needing its owner (§7.2). */
 export const MCP_RECONNECT_REQUIRED='MCP OAuth account requires reconnect';
+/** The tools of GitHub's server that merge a pull request, at once or when its checks pass. */
+const GITHUB_MERGES=['merge_pull_request','enable_pull_request_auto_merge'];
+/** From the catalog, or added by its address: a custom connector carries no catalogId. */
+const isGithub=(definition:McpProxyDefinition)=>definition.catalogId==='github' || (definition.url!==undefined && new URL(definition.url).hostname==='api.githubcopilot.com');
 /** No vendor credential leaves this service. A runtime bearer cannot pick another account. */
 export class McpProxy {
   private readonly connections=new Map<string,Connection>();
@@ -48,6 +53,9 @@ export class McpProxy {
     const credentialClaims:DbClaims={...claims,identityId:grant.rootIdentityId??grant.launcherIdentityId??grant.identityId,actorId:undefined,nodeAdmin:false};
     const definition=await this.ports.definition(credentialClaims,serverId);
     if(!definition.approved || definition.enabled===false || definition.spaceId!==grant.spaceId)throw new Error('MCP connector unavailable');
+    // The other road to a merge, with the person's own GitHub login: what the merge door refuses (`tracking.pr.merge`) is refused here.
+    if(method==='tools/call' && !isHumanAuthKind(claims.authKind) && GITHUB_MERGES.includes(String(params['name'])) && isGithub(definition))
+     throw new CollabError('forbidden',`${MERGE_HUMAN_ONLY} Ask yours with tm8 pr merge, on the pull request in tm8.`,{details:{reason:'person_only'}});
     if(definition.transport==='stdio') {
       if(!definition.stdioTrusted || !definition.command || definition.auth.type==='oauth2')throw new Error('MCP executable is not trusted');
       const env:Record<string,string>={};let secretValue='';

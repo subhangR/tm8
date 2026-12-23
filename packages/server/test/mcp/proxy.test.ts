@@ -40,6 +40,36 @@ describe('MCP guarded proxy fixtures',()=>{
   await expect(oauth.callback({identityId:'h'},{state,code:'code'})).rejects.toThrow('state');expect(tokenCalls).toBe(1);
  });
 });
+describe('only a person merges, also through the GitHub connector',()=>{
+ const connector=async(definition:Record<string,unknown>)=>{
+  const sent:string[]=[];
+  const url=await fixture(async(req,res)=>{const chunks:Buffer[]=[];for await(const chunk of req)chunks.push(chunk as Buffer);const message=JSON.parse(Buffer.concat(chunks).toString());sent.push(message.params?.name??message.method);res.setHeader('content-type','application/json');if(message.id===undefined){res.writeHead(202);res.end();return;}res.end(JSON.stringify({jsonrpc:'2.0',id:1,result:message.method==='initialize'?{protocolVersion:'2025-03-26'}:{content:[]}}));});
+  let reads=0;
+  const proxy=new McpProxy({authorize:async()=>({sessionId:'s',identityId:'person',spaceId:'p',serverId:'gh',credentialId:'c'}),
+   definition:async()=>({id:'gh',spaceId:'p',approved:true,transport:'http',url,allowPrivateNetwork:true,auth:{type:'api_key'},...definition}),
+   credentials:{read:async()=>{reads++;return {secret:{kind:'api_key',value:'x'},nonce:'n'};},replace:async()=>{}}});
+  const call=(name:string,authKind='agent')=>proxy.request({identityId:'person',authKind,actorId:'mate',workSessionId:'s'},'s','gh','tools/call',{name,arguments:{owner:'octo',repo:'widgets',pullNumber:7}});
+  return {call,sent,reads:()=>reads};
+ };
+ it.each(['merge_pull_request','enable_pull_request_auto_merge'])('%s is refused with the merge door\'s words, before anything is opened or sent',async tool=>{
+  const {call,sent,reads}=await connector({catalogId:'github'});
+  for(const authKind of ['agent','agent_runtime','mcp'])
+   await expect(call(tool,authKind)).rejects.toMatchObject({code:'forbidden',message:expect.stringContaining('Only a person merges a pull request.')});
+  expect([sent,reads()]).toEqual([[],0]);
+ });
+ it('the rest of the connector works as before, and so does a tool of that name anywhere else',async()=>{
+  const github=await connector({catalogId:'github'});
+  await github.call('update_pull_request');
+  expect(github.sent).toContain('update_pull_request');
+  const other=await connector({catalogId:'linear'});
+  await other.call('merge_pull_request');
+  expect(other.sent).toContain('merge_pull_request');
+ });
+ it('GitHub\'s server added by its address is the same connector',async()=>{
+  const {call}=await connector({url:'https://api.githubcopilot.com/mcp/x/pull_requests'});
+  await expect(call('merge_pull_request')).rejects.toMatchObject({code:'forbidden'});
+ });
+});
 it('serializes rotating OAuth refresh across two sessions and refuses resource mismatch',async()=>{
  let refreshes=0;let origin='';
  origin=await fixture(async(req,res)=>{

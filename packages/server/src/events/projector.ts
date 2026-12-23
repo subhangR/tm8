@@ -301,6 +301,7 @@ interface SummaryRow {
   pr_ci_status: string | null;
   pr_mergeable_state: string | null;
   pr_head_ref: string | null;
+  pr_head_sha: string | null;
   pr_url: string | null;
   pr_fetched_at: Date | string | null;
   pr_last_polled_at: Date | string | null;
@@ -533,6 +534,7 @@ select
   pr.ci_status       as pr_ci_status,
   pr.mergeable_state as pr_mergeable_state,
   pr.head_ref        as pr_head_ref,
+  pr.head_sha        as pr_head_sha,
   pr.url             as pr_url,
   pr.fetched_at      as pr_fetched_at,
   -- 306's column, read through the row so position-pinned suites that stop
@@ -1532,7 +1534,7 @@ export class PgEntityProjector implements EntityProjector {
           state: r.pr_state ?? 'open',
           // 306: never polled, or open and unpolled past the threshold.
           ...projectTrackingFreshness(r.pr_state, r.pr_fetched_at, r.pr_last_polled_at),
-          ...projectForgeFacts(r.pr_ci_status, r.pr_mergeable_state, r.pr_head_ref),
+          ...projectForgeFacts(r.pr_ci_status, r.pr_mergeable_state, r.pr_head_ref, r.pr_head_sha),
         };
         return r.pr_url === null ? base : { ...base, url: r.pr_url };
       }

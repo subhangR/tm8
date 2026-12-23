@@ -197,12 +197,13 @@
   max-width: none;
 }
 
-/* Every control in the strip: 28x28, centred, 14px icons. */
+/* Every control in the strip: 28x28, centred, 14px icons. A control that is off
+   inside a popover is not one of them: there it is a word, and its reason is read. */
 .tws-astrip-btn,
 .cv2-root .tws-astrip .pn-btn,
 .cv2-root .tws-astrip .kit-iconbtn,
 .cv2-root .tws-astrip .pn-surface-switch__tab,
-.cv2-root .tws-astrip .hon-disabled,
+.cv2-root .tws-astrip .hon-disabled:not(:where(.pn-actions__flow *)),
 .cv2-root .tws-astrip .de-btn,
 .cv2-root .tws-astrip .lp__rowaction {
   position: relative;
@@ -248,11 +249,11 @@
   background: var(--pn-active);
   color: var(--pn-ink);
 }
-.cv2-root .tws-astrip .hon-disabled {
+.cv2-root .tws-astrip .hon-disabled:not(:where(.pn-actions__flow *)) {
   color: var(--pn-ink-4);
   cursor: default;
 }
-.cv2-root .tws-astrip .hon-caption {
+.cv2-root .tws-astrip .hon-caption:not(:where(.pn-actions__flow *)) {
   display: none;
 }
 /* Run: the lead verb, a ▶ icon in the brand colour. */
@@ -412,6 +413,11 @@
   bottom: auto;
   z-index: 40;
 }
+/* `panels.css` holds this card to the width of the bar it hangs from. Here that
+   bar is the 40px strip, which left 26px for a question about a merge. */
+.cv2-root .tws-astrip .pn-actions__flow {
+  max-width: none;
+}
 .cv2-root .tws-astrip-section--common .pn-actions__flow,
 .cv2-root .tws-astrip-section--common .tws-astrip-menu {
   top: auto;
@@ -420,7 +426,7 @@
 /* While one of its popovers is open the strip rises above the tab's content:
    at its default 2 a popover beside the strip's top controls drew under the
    title bar (5) and the attention dock (30). */
-.tws-astrip:has(.tws-astrip-popover, .tws-astrip-menu, .tws-astrip-outline[data-open]) {
+.tws-astrip:has(.pn-actions__flow, .tws-astrip-popover, .tws-astrip-menu, .tws-astrip-outline[data-open]) {
   z-index: 40;
 }
 /* The forms popover places itself (fixed, clamped to the viewport, beside the

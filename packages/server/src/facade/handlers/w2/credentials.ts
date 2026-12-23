@@ -130,11 +130,19 @@ export const CREDENTIALS_HUMAN_ONLY = 'credentials_human_only';
  * Exported so a registration-shape test can prove that every `credentials.*`
  * handler on the registry is this function's return value, rather than proving
  * it four times by behaviour and missing the fifth operation somebody adds.
+ *
+ * `ask` is for a door whose answer a person can give in the session's place: it
+ * puts the question to them and refuses in its own words. It never admits.
  */
-export function requireHumanSession(handler: OperationHandler, message = 'credential operations are available to human sessions only'): OperationHandler {
+export function requireHumanSession(
+  handler: OperationHandler,
+  message = 'credential operations are available to human sessions only',
+  ask?: (ctx: RequestContext) => Promise<never>,
+): OperationHandler {
   return async (ctx) => {
     const kind = ctx.identity.authKind;
     if (!isHumanAuthKind(kind)) {
+      await ask?.(ctx);
       throw new CollabError(
         'forbidden',
         message,

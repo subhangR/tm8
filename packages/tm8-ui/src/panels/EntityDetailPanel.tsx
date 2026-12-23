@@ -13,6 +13,7 @@ import type {
   EntityDetail,
   HandoffView,
   MessageView,
+  PullRequestState,
   TrackingPrMergeResult,
   WorkSessionInteractionProfileProjection,
 } from '@tm8/contract';
@@ -98,7 +99,8 @@ import { paletteLinks, stripLinks } from '../files/palette';
 import type { TriggerOption } from '../rich-input';
 import { LinkedPullRequestChips, pullRequestFactsOf, type LinkedPullRequestFacts } from '../pull-requests';
 import { TransferControl } from '../transfer';
-import { MergePullRequestFlow } from './pull-requests/MergePullRequestFlow';
+import { MergePullRequestFlow, type MergeInput } from './pull-requests/MergePullRequestFlow';
+import { useSeenCommit } from './pull-requests/useSeenCommit';
 import { useAlwaysDarkTheme } from '../theme/useAlwaysDarkTheme';
 
 /**
@@ -272,20 +274,12 @@ export interface DetailReasons {
 }
 
 /**
- * What the merge confirm needs from its host. Three fields, and two of them
- * are optional BECAUSE THEY ARE OFTEN GENUINELY UNKNOWN — the flow's copy
- * changes to say so rather than printing a placeholder.
+ * What the merge confirm needs from its host. The commit is not among it: that
+ * is a fact of the pull request the panel already holds.
  */
 export interface MergePrSources {
   /** Commits the merge through the seam. */
-  onMerge: (entityId: string, input: { headSha?: string }) => Promise<TrackingPrMergeResult>;
-  /**
-   * The head the viewer was shown, if this host has one. NO CLIENT READ
-   * PROJECTS A PR'S HEAD SHA TODAY (the column is stored but never surfaced),
-   * so absent is the honest normal case: the flow then omits `headSha` and the
-   * server pins the head it stored — the row the human reviewed.
-   */
-  headShaFor?: (entityId: string) => string | null;
+  onMerge: (entityId: string, input: MergeInput) => Promise<TrackingPrMergeResult>;
   /** The viewer's GitHub login, for attribution. Null ⇒ not known here. */
   githubLogin?: string | null;
 }
@@ -850,6 +844,18 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
     setFlowSubjectId(detail?.id);
     if (flowRef !== null) setFlowRef(null);
   }
+
+  /**
+   * WHAT THE MERGE CONFIRM IS ABOUT — the pull request's own state, or null
+   * when this row does not read as a pull request at all.
+   *
+   * Asked of `pullRequestFactsOf`, which decides from the row's own SHAPE and
+   * answers null for everything else. That is what keeps the merge flow out of
+   * this file's knowledge of kinds (§15.2): the panel never asks what the
+   * entity is, only whether a PR reader could make sense of it.
+   */
+  const mergeSubject = detail && pullRequestFactsOf(detail) ? (detail.state as PullRequestState) : null;
+  const [seenCommit, lookAtCommit] = useSeenCommit(detail?.id ?? null, mergeSubject?.headSha ?? null);
   const selectTab = (t: PanelTab) => {
     setUncontrolledTab(t);
     onTabChange?.(t);
@@ -1028,16 +1034,6 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
    */
   const controlsRideBar = isTerminal || config.panel.composition === 'frame';
 
-  /**
-   * WHAT THE MERGE CONFIRM WOULD NAME — `repo#n`, or null when this row does
-   * not read as a pull request at all.
-   *
-   * Read through `pullRequestFactsOf`, which decides from the row's own SHAPE
-   * and answers null for everything else. That is what keeps the merge flow
-   * out of this file's knowledge of kinds (§15.2): the panel never asks what
-   * the entity is, only whether a PR reader could make sense of it.
-   */
-  const mergeSubject = pullRequestFactsOf(detail);
   /** A const, so the guard below narrows inside the commit callback too. */
   const mergePr = props.mergePr;
 
@@ -1213,7 +1209,8 @@ export function EntityDetailPanel(props: EntityDetailPanelProps) {
             <MergePullRequestFlow
               key={flowRef}
               pr={mergeSubject}
-              headSha={mergePr.headShaFor?.(detail.id) ?? null}
+              seen={seenCommit}
+              onLook={lookAtCommit}
               githubLogin={mergePr.githubLogin ?? null}
               onMerge={(input) => mergePr.onMerge(detail.id, input)}
               onDismiss={() => setFlowRef(null)}

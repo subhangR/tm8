@@ -407,6 +407,7 @@ describe('W2.G05 collection, graph, and undo handlers', () => {
       pr_state: 'open',
       pr_ci_status: 'failing',
       pr_mergeable_state: 'dirty',
+      pr_head_sha: '5e0b3aa1c2d3',
       pr_url: 'https://github.com/subhangR/tm8/pull/89',
       pr_fetched_at: '2026-08-09T12:00:00.000Z',
     };
@@ -433,9 +434,9 @@ describe('W2.G05 collection, graph, and undo handlers', () => {
       stale: true,
       // The shared mapper the connections read spreads — asserting THROUGH it
       // binds the two doors to one vocabulary ('failing' / 'conflicted').
-      ...projectForgeFacts('failing', 'dirty'),
+      ...projectForgeFacts('failing', 'dirty', null, '5e0b3aa1c2d3'),
     });
-    expect(node.state).toMatchObject({ ciStatus: 'failing', mergeState: 'conflicted' });
+    expect(node.state).toMatchObject({ ciStatus: 'failing', mergeState: 'conflicted', headSha: '5e0b3aa1c2d3' });
   });
 
   it('validates and forwards undo token, actor, and mutation identity through one RPC transaction', async () => {

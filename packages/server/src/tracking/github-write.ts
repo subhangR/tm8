@@ -68,11 +68,10 @@ export interface MergeRequest {
   /** The acting member's token — never a node-level fallback. */
   token: string;
   /**
-   * When present, GitHub refuses the merge (409) if the branch head moved
-   * past this sha — the "merge exactly what was reviewed" guard. Callers
-   * should pass the head sha the observer last recorded.
+   * GitHub refuses the merge (409) if the branch head is not this commit — the
+   * "merge exactly what was reviewed" guard. Required: no merge goes unnamed.
    */
-  expectedHeadSha?: string | undefined;
+  expectedHeadSha: string;
   /** The commit title GitHub uses; optional, GitHub composes one otherwise. */
   commitTitle?: string | undefined;
   signal?: AbortSignal | undefined;
@@ -126,7 +125,7 @@ export class GithubWriteClient {
           },
           body: JSON.stringify({
             merge_method: 'merge',
-            ...(request.expectedHeadSha === undefined ? {} : { sha: request.expectedHeadSha }),
+            sha: request.expectedHeadSha,
             ...(request.commitTitle === undefined ? {} : { commit_title: request.commitTitle }),
           }),
           signal,

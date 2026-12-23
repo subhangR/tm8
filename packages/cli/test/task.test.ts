@@ -35,7 +35,7 @@ import { errorLines, exitCodeFor } from '../src/errors.js';
 import { CliError, EXIT_USAGE } from '../src/exit.js';
 import { createOutput } from '../src/output.js';
 import { UUID_PATTERN } from '../src/mutation.js';
-import { isCommandPath } from '../src/discovery/operations.js';
+import { discoveryFor, isCommandPath } from '../src/discovery/operations.js';
 import { ledger } from '../src/discovery/availability.js';
 import type { CommandModule } from '../src/run.js';
 
@@ -747,4 +747,54 @@ describe('`task link-pr` sends one request, inside a session or not (308)', () =
       expect(r.stderr).toBe('');
     });
   }
+});
+
+// ── pr merge ────────────────────────────────────────────────────────────────
+
+describe('pr merge', () => {
+  const COMMIT = '5e0b3aa1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7';
+  const refusal = (code: string, status: number, reason: string, message: string) => ({
+    status, body: { error: { code, message, requestId: 'req_t', retryable: false, details: { reason } } },
+  });
+
+  it('sends the commit, and that its checks are unknown only when the person says so', async () => {
+    await drive(['pr', 'merge', TASK, '--head', COMMIT]);
+    expect(seen[0]).toMatchObject({ method: 'POST', pathname: `/v2/tracking/pr/${TASK}/merge`, body: { headSha: COMMIT } });
+    expect(seen[0]?.body).not.toHaveProperty('allowUnknownChecks');
+    seen = [];
+    await drive(['pr', 'merge', TASK, '--allow-unknown-checks', '--head', COMMIT]);
+    expect(seen[0]?.body).toMatchObject({ headSha: COMMIT, allowUnknownChecks: true });
+  });
+
+  it('an agent reads that a person was asked, and is told nothing else to try', async () => {
+    reply = refusal('forbidden', 403, 'approval_required',
+      'Only a person merges a pull request. The request to merge octo/widgets#7 at commit 5e0b3aa waits for them in tm8 (attention a-1); do not ask for it anywhere else.');
+    const r = await drive(['pr', 'merge', TASK]);
+    expect(r.code).toBe(4);
+    expect(r.stderr).toContain('Only a person merges a pull request.');
+    expect(r.stderr).toContain('reason: approval_required');
+    expect(r.stderr).not.toContain('--allow-unknown-checks');
+  });
+
+  it.each([
+    ['ci_unknown', '--allow-unknown-checks'],
+    ['head_unknown', 'all 40 characters: add --head <sha>'],
+  ])('%s: says how a person merges anyway', async (reason, flags) => {
+    reply = refusal('invariant_violation', 409, reason, 'octo/widgets#7 cannot be merged.');
+    const r = await drive(['pr', 'merge', TASK]);
+    expect(r.code).toBe(6);
+    expect(r.stderr).toContain(flags);
+  });
+
+  it.each(['ci_red', 'ci_running', 'head_moved', 'conflicted'])('%s: offers no way around it', async (reason) => {
+    reply = refusal('invariant_violation', 409, reason, 'octo/widgets#7 cannot be merged.');
+    expect((await drive(['pr', 'merge', TASK])).stderr).not.toContain('--allow-unknown-checks');
+  });
+
+  it('its help says who may run it', () => {
+    const { notes, syntax } = discoveryFor('tracking.pr.merge');
+    expect(syntax).toContain('[--allow-unknown-checks]');
+    expect(notes[0]).toMatch(/^human-only: an agent session is refused/);
+    expect(notes[0]).toContain('is asked');
+  });
 });

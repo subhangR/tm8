@@ -22,6 +22,10 @@
  *     path.
  */
 
+import { WHOLE_COMMIT } from '@tm8/contract';
+
+import type { CiStatus } from './pr-projection.js';
+
 const GITHUB_API = 'https://api.github.com';
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 
@@ -40,7 +44,14 @@ const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
  * leave the stored row exactly as it is.
  */
 export type GithubOutcome<T> =
-  | { ok: true; value: T; etag: string | null; notModified?: false }
+  | {
+      ok: true;
+      value: T;
+      etag: string | null;
+      notModified?: false;
+      /** `value` is the first page, and there is another. */
+      more?: boolean;
+    }
   | { ok: true; value: null; etag: string | null; notModified: true }
   | {
       ok: false;
@@ -83,6 +94,27 @@ export interface CheckRunFacts {
   startedAt: string | null;
   completedAt: string | null;
 }
+
+/** `internal.check_conclusion_is_failure` (103), for a verdict that is not stored. */
+const FAILED: readonly (string | null)[] = ['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure'];
+const PASSED: readonly (string | null)[] = ['success', 'neutral', 'skipped'];
+
+/** One check run in one word. Null: it ended in a way that is neither, such as `stale`. */
+function verdictOf(run: CheckRunFacts): CiStatus | null {
+  if (FAILED.includes(run.conclusion)) return 'failing';
+  if (run.status !== 'completed') return 'pending';
+  return PASSED.includes(run.conclusion) ? 'passing' : null;
+}
+
+/** Worst first. What is not known is worse than what passed. */
+const WORST_FIRST: readonly (CiStatus | null)[] = ['failing', 'pending', null, 'passing'];
+
+const COMBINED_STATUS: Readonly<Record<string, CiStatus>> = {
+  success: 'passing', pending: 'pending', failure: 'failing', error: 'failing',
+};
+
+/** GitHub Actions, among the apps that report checks. */
+const GITHUB_ACTIONS = '15368';
 
 export interface ReviewThreadComment {
   id: string;
@@ -284,6 +316,10 @@ export class GithubClient {
    * One page. A PR with more than a hundred check runs has a CI problem this
    * loop is not going to solve, and paginating would let one pathological repo
    * spend the whole tick's budget.
+   *
+   * One run for each NAME, the worst of them. A workflow that runs on push and
+   * on pull_request reports its job twice on one commit, and a check is known
+   * by its name from here on.
    */
   async checkRuns(
     repo: string,
@@ -298,6 +334,7 @@ export class GithubClient {
       return { ok: false, reason: 'not_found', detail: `unroutable sha: ${sha}` };
     }
     const res = await this.get<{
+      total_count?: number;
       check_runs?: {
         id?: number;
         name?: string;
@@ -310,21 +347,71 @@ export class GithubClient {
     }>(`/repos/${repo}/commits/${sha}/check-runs?per_page=100`, signal, etag);
     if (!res.ok || res.notModified === true) return res;
 
-    const runs: CheckRunFacts[] = [];
-    for (const run of res.value.check_runs ?? []) {
-      const name = typeof run.name === 'string' ? run.name.trim() : '';
+    const page = res.value.check_runs ?? [];
+    const runs = new Map<string, CheckRunFacts>();
+    for (const raw of page) {
+      const name = typeof raw.name === 'string' ? raw.name.trim() : '';
       if (name === '') continue;
-      runs.push({
+      const run: CheckRunFacts = {
         name,
-        status: typeof run.status === 'string' ? run.status : 'completed',
-        conclusion: typeof run.conclusion === 'string' ? run.conclusion : null,
-        externalId: typeof run.id === 'number' ? String(run.id) : null,
-        detailsUrl: run.details_url ?? null,
-        startedAt: run.started_at ?? null,
-        completedAt: run.completed_at ?? null,
-      });
+        status: typeof raw.status === 'string' ? raw.status : 'completed',
+        conclusion: typeof raw.conclusion === 'string' ? raw.conclusion : null,
+        externalId: typeof raw.id === 'number' ? String(raw.id) : null,
+        detailsUrl: raw.details_url ?? null,
+        startedAt: raw.started_at ?? null,
+        completedAt: raw.completed_at ?? null,
+      };
+      const other = runs.get(name);
+      if (other === undefined || WORST_FIRST.indexOf(verdictOf(run)) < WORST_FIRST.indexOf(verdictOf(other))) {
+        runs.set(name, run);
+      }
     }
-    return { ok: true, value: runs, etag: res.etag };
+    return { ok: true, value: [...runs.values()], etag: res.etag, more: (res.value.total_count ?? 0) > page.length };
+  }
+
+  /**
+   * What GitHub says of one commit, for a merge: its check runs, the workflows
+   * behind them and its older commit statuses in one word, the worst that any
+   * of them says. The three are read side by side, so `signal` limits them all.
+   *
+   * Null is "not known", and never "passed": the commit has none of them, one
+   * of the three could not be read, a check or a workflow ended in a way that
+   * is neither, or the first page passed and there is a second.
+   */
+  async commitVerdict(repo: string, sha: string, signal?: AbortSignal): Promise<CiStatus | null> {
+    if (!REPO_RE.test(repo) || !WHOLE_COMMIT.test(sha)) return null;
+    const [runs, workflows, statuses] = await Promise.all([
+      this.checkRuns(repo, sha, signal), this.workflowVerdicts(repo, sha, signal), this.statusVerdict(repo, sha, signal),
+    ]);
+    const page = runs.ok && runs.notModified !== true ? runs : null;
+    const verdicts = [...(page?.value.map(verdictOf) ?? []), ...workflows, ...statuses];
+    if (page === null || page.more === true) verdicts.push(null);
+    return WORST_FIRST.find((verdict) => verdicts.includes(verdict)) ?? null;
+  }
+
+  /**
+   * The workflows of GitHub Actions on a commit, one check suite each. A
+   * workflow that waits for a person's approval, or ended before its first job,
+   * has no check run: only its suite says that the tests never started. What
+   * did not pass is therefore not known here; a job that failed says so itself.
+   */
+  private async workflowVerdicts(repo: string, sha: string, signal?: AbortSignal): Promise<(CiStatus | null)[]> {
+    const res = await this.get<{ total_count?: number; check_suites?: { status?: string; conclusion?: string | null }[] }>(
+      `/repos/${repo}/commits/${sha}/check-suites?app_id=${GITHUB_ACTIONS}&per_page=100`, signal);
+    if (!res.ok || res.notModified === true) return [null];
+    const page = res.value.check_suites ?? [];
+    const verdicts = page.map(({ status, conclusion }) =>
+      status !== 'completed' ? 'pending' : PASSED.includes(conclusion ?? null) ? 'passing' : null);
+    return (res.value.total_count ?? 0) > page.length ? [...verdicts, null] : verdicts;
+  }
+
+  /** GitHub sums a commit's statuses up itself, whatever page is asked for. Empty when it has none. */
+  private async statusVerdict(repo: string, sha: string, signal?: AbortSignal): Promise<(CiStatus | null)[]> {
+    const res = await this.get<{ state?: string; total_count?: number }>(
+      `/repos/${repo}/commits/${sha}/status?per_page=1`, signal);
+    if (!res.ok || res.notModified === true) return [null];
+    // A commit without any status is called `pending` too, as if one were still to come.
+    return res.value.total_count === 0 ? [] : [COMBINED_STATUS[res.value.state ?? ''] ?? null];
   }
 
   /**

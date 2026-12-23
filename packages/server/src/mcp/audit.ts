@@ -1,4 +1,4 @@
-import { CollabError, McpCallAuditOutcomeSchema, decodeCursor, encodeCursor, type McpAuditListResult } from '@tm8/contract';
+import { CollabError, MERGE_HUMAN_ONLY, McpCallAuditOutcomeSchema, decodeCursor, encodeCursor, type McpAuditListResult } from '@tm8/contract';
 import type { Db, DbClaims } from '../db/types.js';
 import type { FacadeDeps } from '../facade/deps.js';
 import type { HandlerRegistry } from '../facade/registry.js';
@@ -42,6 +42,7 @@ const DENY_REASONS: ReadonlyArray<readonly [string, string]> = [
  ['MCP token access is unavailable','token_not_admitted'],
  ['MCP connector is not available to external clients','external_clients_off'],
  ['this MCP token is read-only','token_read_only'],
+ [MERGE_HUMAN_ONLY,'person_only'],
 ];
 export function mcpDenyReason(error:unknown):string|null {
  const message=error instanceof Error?error.message:'';

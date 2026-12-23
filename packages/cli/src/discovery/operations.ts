@@ -2040,11 +2040,17 @@ const ROWS: Record<OperationName, Row> = {
 
   'tracking.pr.merge': {
     cmd: ['pr', 'merge'],
-    syn: 'tm8 pr merge <pull-request-entity-id> [--head <sha>] [--title <text>] [--mutation-id <id>]',
-    sum: 'Merge the PR this entity mirrors, on the forge, as the acting member',
+    syn: 'tm8 pr merge <pull-request-entity-id> [--head <sha>] [--allow-unknown-checks] [--title <text>] [--mutation-id <id>]',
+    sum: 'Merge the PR this entity mirrors, on the forge, as the person running it',
     authz: 'space',
     input: 'bound',
     tags: ['github', 'merge', 'forge', 'write'],
+    notes: [
+      'human-only: an agent session is refused (approval_required) and the member it acts for is asked, on the pull request; asking again is the same request',
+      'refused while the checks of that commit fail, run or are unknown: tm8 asks GitHub at that moment, with your own login',
+      '--head names the commit, all 40 characters or short for the head tm8 last read; without it, that head',
+      '--allow-unknown-checks merges a commit whose checks are not known; checks that failed or still run are never overridden',
+    ],
   },
 
   // ── edges ────────────────────────────────────────────────────────────────
@@ -4586,7 +4592,7 @@ export const CATALOG_DIGEST =
   /* +4 bridges.handover.* (Q7/Q8, 424) over #1443 94bcc78f7: RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.conversations.create (a new WhatsApp group, bridged in one call): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
-  'sha256:47b40a50ed971fc2b3a43c766fe37c08adb3f1be0c3634e4832164ba85a6a0b3';
+  'sha256:030c34b010b2652966e1cb3c8fb10ec8552640b436f3ecd60083859b894784a8';
 
 export const GRAMMAR_VERSION = '2';
 
@@ -5789,7 +5795,7 @@ const NOUN_SUMMARY: Record<string, string> = {
   label: 'Labels on a Space: list, create, update, archive',
   mcp: 'MCP servers a Space offers its agents: list, create, update, import, and credentials',
   node: 'This tm8 node: its mode, metadata, accounts and path grants',
-  pr: 'Pull requests: merge one that a task tracks',
+  pr: 'Pull requests: a person merges one that a task tracks; an agent asks its person to',
   skill: 'Skills: create, edit, list, and equip a teammate with one',
   worktree: 'Git worktrees of a session: status, stage, commit, merge, branch, stash',
 };

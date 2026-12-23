@@ -4,7 +4,7 @@
  * in loops-bridges.pg.test.ts; here the database is a fake at the rpc boundary.
  */
 import { describe, expect, it } from 'vitest';
-import { CollabError } from '@tm8/contract';
+import { CollabError, getOperation } from '@tm8/contract';
 import type { Db } from '../../src/db/types.js';
 import { HandlerRegistry } from '../../src/facade/registry.js';
 import type { RequestContext } from '../../src/http/types.js';
@@ -26,8 +26,8 @@ function fakeDb(answer: unknown): { db: Db; calls: Array<{ fn: string; args: rea
 }
 
 describe('the gated list (D26)', () => {
-  it('covers delete, PR merge, members, bridges and permissions, and none of the granted creates and edits', () => {
-    for (const op of ['entities.delete', 'tracking.pr.merge', 'spaces.members.remove', 'bridges.update', 'bridges.remove',
+  it('covers delete, members, bridges and permissions, and none of the granted creates and edits', () => {
+    for (const op of ['entities.delete', 'spaces.members.remove', 'bridges.update', 'bridges.remove',
       'spaceLinks.inbound.grant', 'node.pathGrants.create', 'messages.attachments.remove',
       'spaces.members.spacePassword.reset'] as const) {
       expect(LOOP_APPROVAL_GATED_OPERATIONS.has(op)).toBe(true);
@@ -37,24 +37,30 @@ describe('the gated list (D26)', () => {
       expect(LOOP_APPROVAL_GATED_OPERATIONS.has(op as never)).toBe(false);
     }
   });
+
+  it('leaves merging a PR to its own door, which refuses every session and asks on the pull request', () => {
+    // Raised here, the request would be on the loop and name an id; the door's own names the repository, number and commit.
+    expect(LOOP_APPROVAL_GATED_OPERATIONS.has('tracking.pr.merge')).toBe(false);
+    expect(getOperation('tracking.pr.merge').humanOnly).toBe(true);
+  });
 });
 
 describe('loopAuthorityGuard', () => {
   it('applies only to a gated operation called by a work session', () => {
     const { db } = fakeDb(null);
     const guard = loopAuthorityGuard({ db, owner: async () => OWNER });
-    expect(guard.applies('tracking.pr.merge', ctxFor('s-1'))).toBe(true);
-    expect(guard.applies('tracking.pr.merge', ctxFor())).toBe(false);
+    expect(guard.applies('bridges.update', ctxFor('s-1'))).toBe(true);
+    expect(guard.applies('bridges.update', ctxFor())).toBe(false);
     expect(guard.applies('entities.create', ctxFor('s-1'))).toBe(false);
   });
 
   it('refuses approval_required and raises the request when the session runs under a bridge loop', async () => {
     const { db, calls } = fakeDb({ requestId: 'att-1', created: true, loopId: 'loop-1', ownerMemberId: 'm-1' });
     const guard = loopAuthorityGuard({ db, owner: async () => OWNER });
-    const err = await guard.check('tracking.pr.merge', ctxFor('s-1', { id: 'pr-9' })).then(() => null, (e: unknown) => e);
+    const err = await guard.check('entities.delete', ctxFor('s-1', { id: 'doc-9' })).then(() => null, (e: unknown) => e);
     expect(err).toBeInstanceOf(CollabError);
     expect(err).toMatchObject({ code: 'forbidden', details: { reason: 'approval_required', loopId: 'loop-1', requestId: 'att-1' } });
-    expect(calls).toEqual([{ fn: 'loop_request_approval', args: ['s-1', 'tracking.pr.merge', 'tracking.pr.merge pr-9'] }]);
+    expect(calls).toEqual([{ fn: 'loop_request_approval', args: ['s-1', 'entities.delete', 'entities.delete doc-9'] }]);
   });
 
   it('lets every other session through', async () => {

@@ -1560,22 +1560,24 @@ export interface Seam {
      * tracker". That precondition is now false; this is what retires it.
      *
      * IT REFUSES FROM OBSERVED FACTS, BEFORE ANY NETWORK — state `open`,
-     * mergeable not `dirty`, CI not `failing`, and a stored member credential.
+     * mergeable not `dirty`, a whole commit, and a stored member credential.
      * The server guards on the STORED row rather than a fresh read on purpose:
-     * the stored row is what the human REVIEWED. That makes the refusal
-     * vocabulary (`details.reason`: not_open | conflicted | ci_red |
-     * no_github_credential | forge_blocked | head_moved) part of THIS seam's
-     * contract, not an implementation detail — callers render it verbatim.
+     * the stored row is what the human REVIEWED. The checks it asks GitHub for
+     * at that moment, so what a page shows of them can be older. That makes
+     * the refusal vocabulary (`details.reason`: not_open | conflicted |
+     * head_unknown | head_moved | ci_red | ci_running | ci_unknown |
+     * no_github_credential | forge_blocked) part of THIS seam's contract, not
+     * an implementation detail — callers render it verbatim.
      *
-     * `headSha` is NOT a version guard: it is the observed head to merge, and
-     * omitting it lets the server pin the head it stored. Either way a branch
-     * that moved after review answers `head_moved` instead of merging commits
-     * nobody looked at — so callers should pin what the user was SHOWN.
+     * `headSha` is the commit to merge: the one the user was SHOWN. A branch
+     * that moved after that answers `head_moved` instead of merging commits
+     * nobody looked at. `allowUnknownChecks` is the user saying they merge a
+     * commit whose checks are not known; it gets nothing past checks that
+     * failed or still run.
      *
-     * Success returns the forge's own `mergeSha`. It does NOT flip the PR's
-     * lifecycle here: `merged` arrives through the observer loop as a
-     * `git.pr_state_changed` fact. A caller that repaints the chip optimistically
-     * is asserting an outcome the forge has not confirmed.
+     * Success returns the forge's own `mergeSha`. The server has written the
+     * merge down by then, so `merged` arrives as a `git.pr_state_changed` fact
+     * like one made on the forge, and no caller repaints a chip for it.
      */
     mergePullRequest(id: EntityId, input: TrackingPrMergeInput): Promise<TrackingPrMergeResult>;
   };
@@ -1815,7 +1817,7 @@ export interface Seam {
  */
 export type FixturePrMergeGuard =
   | 'available'
-  | 'not_open' | 'conflicted' | 'ci_red' | 'no_github_credential'
+  | 'not_open' | 'conflicted' | 'head_unknown' | 'ci_red' | 'ci_running' | 'ci_unknown' | 'no_github_credential'
   | 'forge_blocked' | 'head_moved'
   | 'not_found' | 'unauthorized' | 'rate_limited' | 'upstream_unavailable'
   | 'not_implemented';

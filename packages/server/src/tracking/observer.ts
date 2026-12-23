@@ -30,7 +30,7 @@ import type { Db, DbClaims } from '../db/types.js';
 import type { JobContext, JobOutcome, ScheduledJob } from '../scheduler/types.js';
 import { TrackingClients, type TrackingTokenResolver } from './clients.js';
 import type { GithubClient } from './github.js';
-import { trackingClientsFor } from './loops.js';
+import { checksKey, trackingClientsFor } from './loops.js';
 
 export const TRACKING_OBSERVER_JOB_NAME = 'tracking.observer';
 
@@ -159,7 +159,7 @@ export async function runTrackingObserverTick(
       let outcome: string;
       let retryAtMs: number | undefined;
       try {
-        const result = await refreshOne(options.db, claims, client, target, signal);
+        const result = await refreshOne(options.db, claims, client, request.spaceId, target, signal);
         outcome = result.outcome;
         retryAtMs = result.retryAtMs;
       } catch (error) {
@@ -246,6 +246,7 @@ async function refreshOne(
   db: Db,
   claims: DbClaims,
   client: GithubClient,
+  spaceId: string,
   target: ClaimedTarget,
   signal: AbortSignal | undefined,
 ): Promise<{ outcome: 'refreshed' | 'rate_limited' | string; retryAtMs?: number | undefined }> {
@@ -274,9 +275,9 @@ async function refreshOne(
       res.value.baseRef,
       res.value.mergeableState,
     ]);
-    // 306: a refresh reads CI too. The rollup comes back from the door that
-    // stores the check rows, exactly as the watcher does it, so the column and
-    // the facts behind it agree. A checks failure does not undo the PR facts.
+    // 306: a refresh reads CI too. The door that stores the check rows writes
+    // their verdict, for this commit (474), so the column and the facts behind
+    // it agree. A checks failure does not undo the PR facts.
     if (res.value.headSha !== null) {
       const runs = await client.checkRuns(target.repo, res.value.headSha, signal);
       if (!runs.ok) {
@@ -284,14 +285,12 @@ async function refreshOne(
         return { outcome: `checks ${runs.reason}: ${runs.detail}` };
       }
       if (runs.notModified !== true) {
-        const applied = await db.rpc<{ ciStatus?: string | null }>(claims, 'public.apply_pr_check_facts', [
+        await db.rpc(claims, 'public.apply_pr_check_facts', [
           target.entityId, res.value.headSha, JSON.stringify(runs.value),
         ]);
-        if (applied?.ciStatus !== null && applied?.ciStatus !== undefined) {
-          await db.rpc(claims, 'public.apply_pull_request_facts', [
-            target.entityId, null, null, null, applied.ciStatus, null, null, null,
-          ]);
-        }
+        await db.rpc(claims, 'public.provider_etag_record', [
+          spaceId, checksKey(target.repo, target.number), runs.etag, false,
+        ]);
       }
     }
     return { outcome: 'refreshed' };

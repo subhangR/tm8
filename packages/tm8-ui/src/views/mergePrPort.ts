@@ -15,23 +15,10 @@
  * A HOST WITHOUT A SEAM STILL GETS AN HONEST ANSWER: `null` here makes the
  * confirm render its not-wired refusal (R5 #9) rather than a live button.
  *
- * WHAT THIS PORT DELIBERATELY DOES NOT SUPPLY, and why that is a measurement
- * and not an omission.
- *
- *   `headShaFor` — NO CLIENT READ PROJECTS A PR'S HEAD SHA. The server stores
- *   `head_sha` and `tracking.pr.merge` pins it, but neither `EntityDetail`'s
- *   `pull_request` state arm nor `LinkedPullRequestBadge` carries it over the
- *   wire. Supplying one here would mean showing a sha nobody observed, so this
- *   omits the resolver, the flow omits `headSha` from the input, and the
- *   server pins the head IT stored — the row the human reviewed. The merge is
- *   still pinned; it is pinned server-side, and the confirm sentence says so.
- *
- *   `githubLogin` — the same shape of absence: no read tells this client which
- *   GitHub identity the node's stored credential belongs to, so the flow says
- *   "as your GitHub account" rather than naming a login it does not have.
- *
- * Both become one line each the day a read projects them. That is what the
- * resolver shape on `MergePrSources` is for.
+ * WHAT THIS PORT DELIBERATELY DOES NOT SUPPLY: `githubLogin`. No read tells
+ * this client which GitHub identity the node's stored credential belongs to, so
+ * the flow says "as your GitHub account" rather than naming a login it does not
+ * have. It becomes one line the day a read projects it.
  */
 import { nextMutationId } from '../authoring';
 import type { MergePrSources } from '../panels';
