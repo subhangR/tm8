@@ -17,6 +17,8 @@ import type {
   BridgeHandleAppearance,
   BridgeHandoverResult,
   BridgeLogResult,
+  BridgeMemoryProposal,
+  BridgeMemoryProposalListResult,
   BridgeProvider,
   BridgeUpdateInput,
   BridgeView,
@@ -109,6 +111,11 @@ export interface BridgesClient {
     accept(handoverId: string): Promise<BridgeHandoverResult>;
     decline(handoverId: string): Promise<BridgeHandoverResult>;
     withdraw(handoverId: string): Promise<BridgeHandoverResult>;
+  };
+  /** What a group asked to be remembered with `/remember` (D29) and waits for a person, who decides in tm8. Absent where not wired. */
+  proposals?: {
+    pending(bridgeId: string): Promise<BridgeMemoryProposal[]>;
+    decide(proposal: BridgeMemoryProposal, decision: 'accept' | 'drop'): Promise<BridgeMemoryProposal>;
   };
 }
 
@@ -255,6 +262,15 @@ export function createBridgesClient(http: HttpClient): BridgesClient {
       accept: (handoverId) => settle('bridges.handover.accept', handoverId),
       decline: (handoverId) => settle('bridges.handover.decline', handoverId),
       withdraw: (handoverId) => settle('bridges.handover.withdraw', handoverId),
+    },
+    proposals: {
+      pending: async (bridgeId) => (await http.call<BridgeMemoryProposalListResult>('bridges.memories.proposals.list', {
+        params: { bridgeId }, query: { status: 'pending' },
+      })).items,
+      /* The decision is the whole body: a second press answers what was decided. */
+      decide: ({ bridgeId, id }, decision) => http.call<BridgeMemoryProposal>('bridges.memories.proposals.resolve', {
+        params: { bridgeId, proposalId: id }, body: { decision },
+      }),
     },
   };
 }
