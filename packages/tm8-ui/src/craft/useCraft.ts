@@ -5,7 +5,9 @@
  *
  * LIVE BY EVENTS: a change to the craft (a page added, moved, removed, a
  * rename) re-reads it; a change to one of its pages marks that page updated
- * unless it is the active one. Agents never switch the page (D5).
+ * unless it is the active one. Agents never switch the page (D5). One thing
+ * that happened can come as several events (a saved page, and the product that
+ * names its version): they lead to one read.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CraftPageRole, EntityId } from '@tm8/contract';
@@ -41,6 +43,9 @@ function refusalText(error: unknown, fallback: string): string {
   return message || fallback;
 }
 
+/** How long a read waits for the other events of what happened. */
+const READ_AFTER_MS = 150;
+
 export function useCraft(
   source: CraftSource,
   craftId: EntityId,
@@ -73,23 +78,32 @@ export function useCraft(
     void read();
   }, [read, attempt]);
 
-  useEffect(
-    () =>
-      source.subscribe(craftId, () => pageIdsRef.current, (change) => {
-        if (change.type === 'craft') void read();
-        else if (change.type === 'deleted') {
-          if (change.id === craftId) setState('deleted');
-          else void read();
-        } else {
-          /* The page re-renders itself; the craft's row learns its new title. */
-          void read();
-          if (change.id !== activeRef.current) {
-            setUpdated((current) => (current.has(change.id) ? current : new Set(current).add(change.id)));
-          }
-        }
-      }),
-    [source, craftId, read],
-  );
+  useEffect(() => {
+    let waiting: ReturnType<typeof setTimeout> | null = null;
+    const forget = () => {
+      if (waiting) clearTimeout(waiting);
+      waiting = null;
+    };
+    const unsubscribe = source.subscribe(craftId, () => pageIdsRef.current, (change) => {
+      if (change.type === 'deleted' && change.id === craftId) {
+        forget();
+        setState('deleted');
+        return;
+      }
+      /* A page re-renders itself; the craft's row learns its new title and version. */
+      waiting ??= setTimeout(() => {
+        waiting = null;
+        void read();
+      }, READ_AFTER_MS);
+      if (change.type === 'page' && change.id !== activeRef.current) {
+        setUpdated((current) => (current.has(change.id) ? current : new Set(current).add(change.id)));
+      }
+    });
+    return () => {
+      forget();
+      unsubscribe();
+    };
+  }, [source, craftId, read]);
 
   const seen = useCallback((id: EntityId) => {
     setUpdated((current) => {
