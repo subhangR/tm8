@@ -6003,6 +6003,7 @@ const NOUN_SUMMARY: Record<string, string> = {
   routine: 'The worker routine: claim, keep status true, tick, finish, close out, session complete',
   collection: 'Curated-set membership (add/remove), plus the Space-wide entity query (invoked as `entity query`)',
   craft: 'Product crafts: a person approves the pages by version, or asks for changes',
+  run: 'Runs of a product craft: what is in the way of one, a start by a person, and what tm8 did in it and why',
   chat: 'Chats with a teammate: start one, list them, read one, post a turn, and see its turn state',
   message: 'Durable messages — the only public communication action for text',
   'read-mark': 'Per-anchor read cursors (invoked as `message mark-read`)',

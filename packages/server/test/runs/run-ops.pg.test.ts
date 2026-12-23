@@ -192,6 +192,8 @@ describe('a start is refused in words', () => {
     const fine = await product('Fine');
     expect(await says(fine.craft, { confirmed: [] })).toEqual([`Confirm first that you check this yourself: “${PHONE}”.`, 'check', 'proof']);
     expect(await says(fine.craft, { limits: { agents: 9, tries: 3, hours: 3 } })).toEqual(['This server has room for 4 agents, not 9.', 'check', 'limits']);
+    /* What stands in the way comes before what is left to confirm. */
+    expect(await says(fine.craft, { limits: { agents: 9, tries: 3, hours: 3 }, confirmed: [] })).toEqual(['This server has room for 4 agents, not 9.', 'check', 'limits']);
     const other = await linkProject(world.db, world.space.spaceId, 'Notes', { repo: null });
     expect(await says(fine.craft, { projectId: other.id })).toEqual(['“Notes” has no repository. Choose the project whose code it changes.', 'check', 'limits']);
     expect(ok(await http.call('GET', `/v2/crafts/${fine.craft}/runs`))).toEqual([]);
