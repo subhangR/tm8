@@ -187,4 +187,4 @@
 .cv2-root[data-shell='mobile'] a.ab-door { display: inline-block; }
 /* One line of text becomes as high as a finger needs, and the word beside it goes along. A card opens by its whole area,
    so its name stays as it is. */
-.cv2-root[data-shell='mobile'] :is(.ab-door:not(.ab-card__title), .ab-ask-why, .ab-task > :first-child) { padding-block: calc((var(--mobile-touch-min) - 1lh) / 2); }
+.cv2-root[data-shell='mobile'] :is(.ab-door:not(.ab-card__title), .ab-ask-why, .ab-task > :first-child, .ab-pr .pn-linkrow__open) { padding-block: calc((var(--mobile-touch-min) - 1lh) / 2); }

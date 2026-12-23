@@ -148,7 +148,7 @@ describe('the board', () => {
   it('says so when more sessions ended than the board has, or more belong here', async () => {
     showBoard([session(1, finished)], { ended: BOARD_ENDED_MAX + 40, total: 231 });
     expect((await screen.findByRole('region', { name: 'Finished or ended' })).textContent).toContain(`Of the ${BOARD_ENDED_MAX + 40} sessions that ended, the board takes the last ${BOARD_ENDED_MAX}.`);
-    expect(screen.getByText('231 sessions belong on this board. It shows the last 1 to start, and its numbers count only those.')).toBeTruthy();
+    expect(screen.getByText('231 sessions belong on this board. It shows and counts the 1 that started last.')).toBeTruthy();
     cleanup();
     showBoard([session(1, finished)]);
     await screen.findByRole('region', { name: 'Finished or ended' });

@@ -176,7 +176,7 @@ export function BoardView({ data, viewerId, phone }: { data: AgentsBoard; viewer
         project ? null : { label: `Ended ${from}`, value: data.ended },
       ]} />
       {data.total > data.sessions.length ? (
-        <p className="ab-note">{`${data.total} sessions belong on this board. It shows the last ${data.sessions.length} to start, and its numbers count only those.`}</p>
+        <p className="ab-note">{`${data.total} sessions belong on this board. It shows and counts the ${data.sessions.length} that started last.`}</p>
       ) : null}
       {view.as === 'board' ? (
         <div className="ab-cols">{inOrder.map((lane) => <Column key={lane.id} lane={lane} now={now} viewerId={viewerId} />)}</div>
