@@ -118,9 +118,15 @@ describe('482: what a start needs', () => {
     const seen = await world.job(async (q) => (await q('select public.read_run($1) r', [run.id]))[0]!.r as RunFacts);
     const [{ at }] = (await query('select internal.w2_iso(deleted_at) at from public.entities where id = $1', [run.id])) as [{ at: string }];
     expect(seen.run).toMatchObject({ state: 'stopped', stateAt: at, stateBy: null });
-    expect((await world.start(product)).run).toMatchObject({ name: 'Run 2', state: 'running' });
+    const next = (await world.start(product)).run;
+    expect(next).toMatchObject({ name: 'Run 2', state: 'running' });
     await world.space.restore(run.id);
     expect((await world.read(run.id)).run).toMatchObject({ state: 'stopped', stateAt: at });
+    // The craft takes its runs along, and brings back what was open.
+    await world.space.remove(product.craft);
+    expect((await world.read(next.id)).run).toMatchObject({ state: 'stopped', stateBy: null });
+    await world.space.restore(product.craft);
+    expect((await world.read(next.id)).run).toEqual(next);
   });
 });
 
@@ -170,6 +176,9 @@ describe('482: the tasks', () => {
     const was = { run, ...before };
     await world.tried(run.id, taskOf(was, 'web').id);
     await world.work(taskOf(was, 'old').taskId, 'done');
+    // A person drew this one, and it is theirs.
+    const drawn = { src: taskOf(was, 'docs').taskId, dst: taskOf(was, 'api').taskId };
+    await query(`insert into public.edges(space_id,src_id,dst_id,type,created_by) values($1,$2,$3,'depends_on',$4)`, [world.space.spaceId, drawn.src, drawn.dst, world.space.ownerId]);
 
     await replan(run.id, [{ ...api, title: 'Another api' }, { ...web, chain: 4 }, { ...docs, needs: ['api'] }]);
     const now = await world.read(run.id);
@@ -181,8 +190,8 @@ describe('482: the tasks', () => {
     // What went is cancelled, unless it was done.
     expect(now.tasks.filter((t) => t.dropped).map((t) => [t.plan.title, t.status])).toEqual([['Task api', 'cancelled'], ['Task old', 'done']]);
     const waits = await query(`select src_id src, dst_id dst from public.edges where type = 'depends_on' and src_id = any($1)`, [now.tasks.map((t) => t.taskId)]);
-    expect(waits).toHaveLength(2);
-    expect(waits).toEqual(expect.arrayContaining(['web', 'docs'].map((key) => ({ src: taskOf(now, key).taskId, dst: taskOf(now, 'api').taskId }))));
+    expect(waits).toHaveLength(3);
+    expect(waits).toEqual(expect.arrayContaining([drawn, ...['web', 'docs'].map((key) => ({ src: taskOf(now, key).taskId, dst: taskOf(now, 'api').taskId }))]));
   });
 
   it('belong to one command: their events carry its mutation id, and the run is told once more as a whole', async () => {
@@ -247,6 +256,9 @@ describe('482: reading', () => {
     await world.tried(started.run.id, task.id, session);
     const now = async () => (await world.read(started.run.id)).tries[0]!.session!;
     expect(await now()).toMatchObject({ process: 'starting', began: false, quietSince: null, writesSince: null });
+    // A warning that was only noted while the run watched did not reach anybody.
+    await world.noted(started.run.id, 'tell', `tell:${task.id}:1:time:x`, { task: task.id, n: 1, acted: false });
+    expect((await world.read(started.run.id)).tries[0]!.warnedAt).toBeNull();
     await world.session(session, 'running');
     await world.session(session, 'idle');
     expect(await now()).toMatchObject({ process: 'unknown', began: true, quietSince: ISO, writesSince: null });
