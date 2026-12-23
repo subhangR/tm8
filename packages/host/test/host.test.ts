@@ -124,7 +124,8 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     await soon(() => expect(tm8.text(epoch)).toContain('raw'));
     const part = Buffer.alloc(200_000, 'x');
     for (let i = 0; i < 12; i += 1) tm8.type(epoch, part, i * part.length);
-    await soon(() => expect(tm8.said('refused').length).toBeGreaterThan(0));
+    // The host works in the order in which it hears. When it answers this, it has refused what it will.
+    await tm8.ask({ t: 'ping' });
     const refused = tm8.said('refused');
     expect(refused.every((one) => one.epoch === epoch && one.bytes === part.length && one.at % part.length === 0)).toBe(true);
     // About one MB waits in line, not more. The rest was named, piece by piece.
