@@ -93,14 +93,16 @@ describe('482: what a start needs', () => {
     expect(await made()).toEqual(before);
   });
 
-  it('two at once leave one run, and the second names it', async () => {
-    const product = await world.product('Twice', world.part('api'), 2);
-    const pages = await world.space.covered(product.craft, 3);
-    const ended = await world.space.together(() => world.start(product, { pages }), () => world.start(product, { pages, by: world.space.other }));
-    expect(ended).toEqual(['done', 'TCC01 already_running']);
-    const [run, ...more] = await query('select story_id, number from public.runs where craft_id = $1', [product.craft]);
-    expect([run!.number, more]).toEqual([1, []]);
-    expect((await refusal(world.start(product))).detail).toEqual({ reason: 'already_running', runId: run!.story_id });
+  it('two at once leave one run, and the second names it, whether they also give approval 3 or it stands already', async () => {
+    for (const approvals of [2, 3]) {
+      const product = await world.product(`Twice, with ${approvals}`, world.part('api'), approvals);
+      const pages = approvals === 2 ? await world.space.covered(product.craft, 3) : null;
+      const ended = await world.space.together(() => world.start(product, { pages }), () => world.start(product, { pages, by: world.space.other }));
+      expect(ended).toEqual(['done', 'TCC01 already_running']);
+      const [run, ...more] = await query('select story_id, number from public.runs where craft_id = $1', [product.craft]);
+      expect([run!.number, more]).toEqual([1, []]);
+      expect((await refusal(world.start(product))).detail).toEqual({ reason: 'already_running', runId: run!.story_id });
+    }
   });
 
   it('sent twice with one mutation id it is one start, and another craft cannot use that id', async () => {

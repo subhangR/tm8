@@ -157,6 +157,7 @@ begin
   raise exception 'a line in the log of a run is never edited or removed' using errcode = '42501';
 end
 $$;
+revoke all on function internal.run_log_append_only() from public;
 create trigger run_log_no_update before update on public.run_log
 for each row when (pg_trigger_depth() = 0) execute function internal.run_log_append_only();
 create trigger run_log_no_delete before delete on public.run_log
@@ -282,14 +283,14 @@ language sql stable set search_path = public, internal, pg_temp as $$
 $$;
 revoke all on function internal.run_task_others(uuid) from public;
 
--- A line in the log, if there is none with this key. Gives whether it is new.
+-- A line in the log, if there is none with this key. Gives whether it is new. A step without a reason is still a step.
 create function internal.log_run(
   p_run_id uuid, p_what text, p_key text, p_why text, p_by_id uuid default null,
   p_run_task_id uuid default null, p_n integer default null, p_session_id uuid default null, p_acted boolean default true
 ) returns boolean language plpgsql set search_path = public, internal, pg_temp as $$
 begin
   insert into public.run_log(run_id, what, key, why, by_id, run_task_id, n, session_id, acted)
-  values (p_run_id, p_what, p_key, left(btrim(p_why), 1000), p_by_id, p_run_task_id, p_n, p_session_id, p_acted)
+  values (p_run_id, p_what, p_key, coalesce(nullif(left(btrim(p_why), 1000), ''), 'No reason was given.'), p_by_id, p_run_task_id, p_n, p_session_id, p_acted)
   on conflict (run_id, key, acted) do nothing;
   return found;
 end
