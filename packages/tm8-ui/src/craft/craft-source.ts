@@ -13,7 +13,7 @@
  * A PRODUCT CRAFT adds two writes: a role rides the same `collections.addItem`,
  * and a person's answer to an approval is `crafts.approvals.record`.
  */
-import type { CraftPageRole, CraftPageVersion, CraftProductState, EntityId, EntityKind, EntitySummary, RecordCraftApprovalInput, SpaceId } from '@tm8/contract';
+import type { CraftPageRole, CraftProductState, EntityDetail, EntityId, EntityKind, EntitySummary, RecordCraftApprovalInput, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
 import { designContentOf, designStateOf } from '../domain';
 
@@ -38,12 +38,6 @@ export interface CraftRead {
   /** A product craft's roles, versions and answers. A blank craft has none. */
   product?: CraftProductState | undefined;
 }
-
-/**
- * What a person has under way on a craft's approvals, by approval: the page versions its box first showed them, and
- * the note they are writing. Kept as long as the craft is open, because the box goes when a page is opened from it.
- */
-export type CraftDrafts = Map<number, { shown: readonly CraftPageVersion[] | null; writing: 'note' | 'changes' | null; note: string }>;
 
 /** A person's answer to an approval, about the page versions on their screen. */
 export type CraftAnswer = Omit<RecordCraftApprovalInput, 'clientMutationId'>;
@@ -130,18 +124,18 @@ async function candidatesOf(seam: Seam, spaceId: SpaceId, text: string, kinds?: 
   return result.page.items;
 }
 
-export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
+/**
+ * `learn` hands what a craft says about its pages to the rest of the app: a page that is held there in an older
+ * version is known to be behind, and read again, also when no word of the save came.
+ */
+export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId, learn?: (pages: EntitySummary[]) => void): CraftSource {
+  const readOf = (detail: EntityDetail): CraftRead => {
+    const { pages } = designContentOf(detail.content);
+    learn?.([...pages]);
+    return { id: detail.id, title: detail.title, version: detail.version, pages: pages.map(pageRowOf), product: designStateOf(detail)?.product };
+  };
   return {
-    async read(craftId) {
-      const detail = await seam.entity(craftId);
-      return {
-        id: detail.id,
-        title: detail.title,
-        version: detail.version,
-        pages: designContentOf(detail.content).pages.map(pageRowOf),
-        product: designStateOf(detail)?.product,
-      };
-    },
+    read: async (craftId) => readOf(await seam.entity(craftId)),
     async createPage(craftId, kind, position) {
       const content = contentFor(kind);
       const result = await seam.commands.createEntity({

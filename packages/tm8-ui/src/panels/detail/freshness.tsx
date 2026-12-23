@@ -74,6 +74,11 @@ export function DetailFreshnessProvider({
   return <FreshnessContext.Provider value={value}>{children}</FreshnessContext.Provider>;
 }
 
+/** Is the content held for `id` older than a version the node has announced? For a host that has to say so. */
+export function useContentBehind(id: string): boolean {
+  return useContext(FreshnessContext).staleDetails?.[id] !== undefined;
+}
+
 /**
  * Keep the content behind `id` fresh while this component is mounted.
  *

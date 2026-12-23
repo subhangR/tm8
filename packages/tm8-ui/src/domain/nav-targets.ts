@@ -349,6 +349,8 @@ export function landingOfRoute(view: NavView): Landing | null {
 export function routeViewOf(target: MenuTarget, openEntity: EntityId | null = null): NavView | null {
   switch (target.type) {
     case 'view': {
+      /* An open craft has an address of its own, under the one of its home. */
+      if (openEntity && target.ref === 'craft') return { view: 'craft', craftId: openEntity };
       /* AN OPEN ENTITY PROMOTES A VIEW SCREEN TO THE `e/{id}` FORM, exactly as
          it does for a kind screen below — which is what makes an entity opened
          on a view screen shareable at all. `channels` is excluded because it is

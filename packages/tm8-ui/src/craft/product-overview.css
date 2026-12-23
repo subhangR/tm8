@@ -326,6 +326,7 @@
 .cpo-ask__facts li {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
   gap: 0 var(--pn-space-3);
   padding: 2px 0;
@@ -354,13 +355,23 @@
 .cpo-ask__problem {
   color: color-mix(in srgb, var(--pn-block) 88%, var(--pn-ink));
 }
+/* Two lines in one place: the one that was there gives the height, the other is read. */
+.cpo-ask__looked {
+  display: grid;
+}
+.cpo-ask__looked > * {
+  grid-area: 1 / 1;
+}
+.cpo-ask__looked > [aria-hidden] {
+  visibility: hidden;
+}
 .cpo-ask__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--pn-space-2);
   margin-top: var(--pn-space-1);
 }
-.cpo .dsn-btn:disabled {
+.cpo .dsn-btn:is(:disabled, [aria-disabled='true']) {
   opacity: 0.5;
   cursor: default;
 }
@@ -434,10 +445,18 @@
   .cv2-root .cpo :is(.pn-memory__add, .pn-membership__option, .pn-membership__input) {
     min-height: 44px;
   }
+  .cpo-link {
+    min-width: 44px;
+  }
+  /* A name among words takes no more room than its line: what its 44px cover above and below is nothing to press. */
+  :is(.cpo-page, .cpo-step__part) .cpo-link {
+    position: relative;
+    margin-block: calc(-1 * var(--pn-space-3));
+  }
   .cpo-ask__actions {
     align-self: stretch;
   }
-  .cpo-ask__actions .dsn-btn {
+  .cpo-ask__actions .dsn-btn:not(:only-child) {
     flex: 1 1 auto;
     justify-content: center;
   }

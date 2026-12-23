@@ -196,13 +196,16 @@
  * notice sitting ON the FAB on the screens with one — which is the failure this
  * whole token arrangement exists to prevent: §7.3's own docblock says a notice
  * must compose against the same numbers rather than re-deriving them.
+ *
+ * THEY STAND OVER A SHEET (30) and under the drawer (40): a notice may tell what
+ * came of a press in the sheet, and under it nobody sees that.
  */
 .mobile-frame__notices {
   position: absolute;
   left: var(--mobile-safe-left);
   right: var(--mobile-safe-right);
   bottom: calc(var(--mobile-safe-bottom) + var(--mobile-fab-reserve));
-  z-index: 20;
+  z-index: 35;
   pointer-events: none;
 }
 

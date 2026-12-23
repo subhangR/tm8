@@ -94,6 +94,8 @@ export function destKeyOf(view: NavView): string {
       return `r:${view.voiceChannelId}`;
     case 'observe':
       return `o:${view.page ?? ''}:${view.sessionId ?? ''}`;
+    case 'craft':
+      return `craft:${view.craftId ?? ''}:${view.pageId ?? ''}`;
     default:
       return `v:${view.view}`;
   }

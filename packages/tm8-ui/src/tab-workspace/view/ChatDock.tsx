@@ -21,15 +21,14 @@
  * PER-TAB STATE survives the unmount that every tab switch is (D15):
  *   · thread and open/closed live on the tab record;
  *   · the composer's unsent text lives in the chat store's persisted drafts
- *     (`chat-store.ts` `readDraft`/`writeDraft`), keyed by viewer and thread —
+ *     (`storedComposerDrafts`), keyed by viewer and thread —
  *     and, for a chat not yet started, by the entity it will be about — so
  *     no draft can surface under another entity;
  *   · the transcript's scroll is kept per tab for the page's life.
  */
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { EntityId } from '@tm8/contract';
-import { readDraft, writeDraft, type ChatStateKeyParts } from '../../channel-screen/chat-store';
-import type { ComposerDraftStore } from '../../chat-home/ChatHomeScreen';
+import { storedComposerDrafts } from '../../chat-home/stored-drafts';
 import type { NewChatSeed } from '../../chat-home/types';
 import { nodeKeyOf } from '../../data/launch-cache';
 import { getKind, KindIcon } from '../../domain';
@@ -352,23 +351,8 @@ function ChatSection({
     [setChat, tabId],
   );
 
-  /* Composer drafts in the chat store, keyed per viewer and thread; a chat
-     not yet created is keyed by its subject, so it cannot follow the viewer
-     to another entity's new chat. */
   const viewerMemberId = gate.viewerMemberId ?? viewerId;
-  const composerDrafts = useMemo<ComposerDraftStore>(() => {
-    const storage = typeof window === 'undefined' ? null : window.localStorage;
-    const partsOf = (threadKey: string): ChatStateKeyParts => ({
-      viewerMemberId,
-      sessionId: threadKey === 'new-thread' ? `about:${about}` : threadKey,
-      filter: 'workspace-chat-composer',
-    });
-    return {
-      read: (threadKey) => readDraft(storage, partsOf(threadKey)).newMessage || undefined,
-      write: (threadKey, value) =>
-        writeDraft(storage, partsOf(threadKey), { newMessage: value, replies: {}, updatedAt: new Date().toISOString() }),
-    };
-  }, [viewerMemberId, about]);
+  const composerDrafts = useMemo(() => storedComposerDrafts(viewerMemberId, about), [viewerMemberId, about]);
 
   const title = data.detailOf(tab.entityId)?.title ?? null;
 

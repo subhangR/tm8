@@ -148,6 +148,11 @@ describe('the frame is a frame — honest and empty', () => {
     }
   });
 
+  it('shows a notice over a sheet: it may tell what came of a press in there', () => {
+    const layer = (region: string) => Number(new RegExp(`\\.mobile-frame__${region}\\s*\\{[^}]*z-index:\\s*(\\d+)`).exec(css)?.[1]);
+    expect(layer('notices')).toBeGreaterThan(layer('sheet'));
+  });
+
   it('takes its content as children and asks nothing about what a route draws', () => {
     // The origin-bearing vs origin-less `e/{id}` ruling is still open. The
     // frame cannot be invalidated by it because the frame never asks — it

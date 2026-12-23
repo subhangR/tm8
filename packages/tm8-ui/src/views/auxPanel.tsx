@@ -105,10 +105,10 @@ export interface AuxEntityPanelProps {
    */
   extraActions?: { onAction: ((ref: ActionRef) => void) | undefined; wiredActions: readonly ActionRef[] };
   /**
-   * The Workspace tab host's opt-ins (controlled section, embedded chrome).
+   * A host's opt-ins (controlled section, embedded chrome, no Connectors).
    * Absent ⇒ every existing mount, unchanged.
    */
-  panelProps?: Pick<DetailPanelProps, 'activeTab' | 'onTabChange' | 'embeddedChrome'>;
+  panelProps?: Pick<DetailPanelProps, 'activeTab' | 'onTabChange' | 'embeddedChrome' | 'omitConnectors'>;
 }
 
 export function AuxEntityPanel({ host, entityId, onOpenEntity, onClose, panelHost = 'stack', onPromote, story, extraActions, panelProps }: AuxEntityPanelProps) {

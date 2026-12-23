@@ -14,11 +14,17 @@
  * ONE empty state: a space with no crafts says what a craft is and offers
  * the one button. A search that matches nothing is not a second empty state;
  * it is one quiet line under the search box.
+ *
+ * ON A PHONE it is for reading and answering: the crafts an approval waits in
+ * come first, and making or renaming one is left to a computer. The shell's
+ * header names the screen, so nothing here repeats it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CraftType, EntityId } from '@tm8/contract';
 import { KindIcon } from '../domain';
 import { relTime } from '../kit/time';
+import { useMobileSurface } from '../mobile';
+import { createCoalescedTrigger, EVENT_REFRESH_MAX_WAIT_MS, EVENT_REFRESH_QUIET_MS } from '../views/event-refresh';
 import { CraftNameField } from './CraftNameField';
 import type { CraftCard, CraftsSource } from './crafts-source';
 import './crafts-home.css';
@@ -46,6 +52,7 @@ function plural(count: number, one: string, many: string): string {
 }
 
 export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomeProps) {
+  const { oneSurface: phone } = useMobileSurface();
   const [cards, setCards] = useState<readonly CraftCard[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [query, setQuery] = useState('');
@@ -62,9 +69,15 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
     }
   }, [source]);
 
+  /* An agent that fills a craft tells of many changes in a second: they lead to one read, and never to two at a time. */
   useEffect(() => {
-    void refresh();
-    return source.subscribe(() => void refresh());
+    const first = refresh();
+    const changes = createCoalescedTrigger({ quietMs: EVENT_REFRESH_QUIET_MS, maxWaitMs: EVENT_REFRESH_MAX_WAIT_MS, run: () => first.then(refresh) });
+    const unsubscribe = source.subscribe(() => changes.note());
+    return () => {
+      changes.dispose();
+      unsubscribe();
+    };
   }, [source, refresh]);
 
   const create = useCallback(async (name: string, type: CraftType) => {
@@ -97,16 +110,16 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
   );
 
   const needle = query.trim().toLowerCase();
-  const shown = useMemo(
-    () => (needle ? cards.filter((card) => card.title.toLowerCase().includes(needle)) : cards),
-    [cards, needle],
-  );
+  const shown = useMemo(() => {
+    const found = needle ? cards.filter((card) => card.title.toLowerCase().includes(needle)) : cards;
+    return phone ? [...found].sort((a, b) => Number(Boolean(b.product?.waiting)) - Number(Boolean(a.product?.waiting))) : found;
+  }, [cards, needle, phone]);
   const empty = state === 'ready' && cards.length === 0;
 
   return (
-    <div className="dsh-root" data-testid="crafts-home">
+    <div className="dsh-root" data-testid="crafts-home" data-phone={phone || undefined}>
       <header className="dsh-header">
-        <h1 className="dsh-title">Craft</h1>
+        {phone ? null : <h1 className="dsh-title">Craft</h1>}
         {empty ? null : (
           <input
             className="dsh-find"
@@ -118,7 +131,7 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
             data-testid="dsh-find"
           />
         )}
-        {naming === 'header' ? null : (
+        {phone || naming === 'header' ? null : (
           <button
             type="button"
             className="dsh-btn dsh-btn--primary"
@@ -146,7 +159,9 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
             A craft is a set of pages you build with the craft agent — a blueprint of the tasks and who owns them,
             and the docs, artifacts and drawings around it. Nothing is created until you press <strong>Run</strong>.
           </p>
-          {naming === 'empty' ? (
+          {phone ? (
+            <p className="dsh-empty__lead">You make one on a computer. Here you read its pages and answer its approvals.</p>
+          ) : naming === 'empty' ? (
             newCraft('empty')
           ) : (
             <button
@@ -160,6 +175,8 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
             </button>
           )}
         </div>
+      ) : phone && state === 'loading' ? (
+        <p className="dsh-note" role="status">Loading the crafts…</p>
       ) : state === 'ready' && shown.length === 0 ? (
         <p className="dsh-note" data-testid="dsh-no-match">
           No crafts match “{query.trim()}”.
@@ -172,7 +189,7 @@ export function CraftsHome({ source, onOpenCraft, onNotice, now }: CraftsHomePro
                 card={card}
                 now={now}
                 onOpen={() => onOpenCraft(card.id)}
-                onRename={(name) => void rename(card, name)}
+                onRename={phone ? undefined : (name) => void rename(card, name)}
               />
             </li>
           ))}
@@ -212,7 +229,8 @@ function CraftCardTile({
   card: CraftCard;
   now?: number | undefined;
   onOpen(): void;
-  onRename(name: string): void;
+  /** Absent ⇒ the card has no ⋯. */
+  onRename: ((name: string) => void) | undefined;
 }) {
   const [renaming, setRenaming] = useState(false);
   const marks = card.pageKinds.slice(0, CARD_PAGE_MARKS);
@@ -231,7 +249,7 @@ function CraftCardTile({
       </span>
       <span className="dsh-card__title">
         {card.running ? <span className="dsh-card__live" title="A session is running" data-testid="dsh-card-live" /> : null}
-        {renaming ? (
+        {renaming && onRename ? (
           <CraftNameField
             initial={title}
             label={`Rename ${title}`}
@@ -254,7 +272,7 @@ function CraftCardTile({
         </span>
       ) : null}
       <span className="dsh-card__meta" data-testid="dsh-card-meta">
-        {plural(card.pageCount, 'page', 'pages')} · {plural(card.chatCount, 'chat', 'chats')}
+        {plural(card.pageCount, 'page', 'pages')}{card.chatCount === undefined ? null : ` · ${plural(card.chatCount, 'chat', 'chats')}`}
       </span>
       {edited ? <span className="dsh-card__when">edited {edited}</span> : null}
     </>
@@ -271,7 +289,7 @@ function CraftCardTile({
           {inner}
         </button>
       )}
-      {renaming ? null : <CardMenu title={title} onRename={() => setRenaming(true)} />}
+      {renaming || !onRename ? null : <CardMenu title={title} onRename={() => setRenaming(true)} />}
     </div>
   );
 }

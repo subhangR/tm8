@@ -14,6 +14,10 @@
  * shared verbs sit in its BOTTOM. With `stripFind`, "Find a node" is a strip
  * button too (the canvas's box shows only once summoned), and `onOpen` adds
  * the page's Open.
+ *
+ * ON A PHONE a plan opens as its outline, which reads in one column; the
+ * drawing is one press away. The table's eight columns have no room there.
+ * The controls are words in a row, and a node is inspected in a sheet.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -21,6 +25,9 @@ import { blueprintNodeRef, type EntityDetail, type EntityId } from '@tm8/contrac
 import type { Seam } from '../data/seam';
 import { Mermaid } from '../kit/Mermaid';
 import { useElementWidth } from '../kit';
+import { MobileSheet, useMobileSurface } from '../mobile';
+import { PageAge } from '../views/PageAge';
+import { useReadAgain } from '../views/useReadAgain';
 import { blueprintView, nodeRefId } from './blueprint-model';
 import { DEFAULT_EDGE_DETAIL, type BlueprintEdgeDetail, type BlueprintView, type RefInfo, type RefTitles } from './blueprint-types';
 import { BlueprintCanvas } from './BlueprintCanvas';
@@ -52,9 +59,11 @@ export interface GraphPageProps {
   stripFind?: boolean | undefined;
   /** Present ⇒ the strip carries Open (the page on its own). */
   onOpen?: (() => void) | undefined;
+  /** The version the craft names. While this page holds an older one, it says so. */
+  version?: number | undefined;
 }
 
-export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen }: GraphPageProps) {
+export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen, version }: GraphPageProps) {
   const [detail, setDetail] = useState<EntityDetail | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [refTitles, setRefTitles] = useState<RefTitles>(new Map());
@@ -64,7 +73,8 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   const [diffByVersion, setDiffByVersion] = useState<ReadonlyMap<number, BlueprintDiff>>(new Map());
   const prevViewRef = useRef<{ version: number; view: BlueprintView } | null>(null);
   const [pickedNode, setNodeKey] = useState<string | null>(null);
-  const [viewChoice, setViewChoice] = useState<CraftViewId>('flow');
+  const { oneSurface: phone } = useMobileSurface();
+  const [viewChoice, setViewChoice] = useState<CraftViewId>(phone ? 'outline' : 'flow');
   /* Which edges the canvas draws — view-only, the row keeps them all. */
   const [edgeDetail, setEdgeDetail] = useState<BlueprintEdgeDetail>(DEFAULT_EDGE_DETAIL);
   /* Each strip Find press summons the canvas's find box (a new value). */
@@ -75,9 +85,11 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
       setDetail(await seam.entity(graphId));
       setLoadState('ready');
     } catch {
-      setLoadState('error');
+      /* What was read before stays. */
+      setLoadState((was) => (was === 'ready' ? was : 'error'));
     }
   }, [seam, graphId]);
+  useReadAgain(loadState === 'error', () => void readRow());
 
   useEffect(() => {
     setLoadState('loading');
@@ -206,7 +218,9 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   useEffect(() => () => onToolNote?.(null), [onToolNote]);
 
   const isEntityGraph = view?.graphType === 'entity';
-  const viewOptions = view && isEntityGraph && view.cards.length > 0 ? availableViews(view) : [];
+  const viewOptions = view && isEntityGraph && view.cards.length > 0
+    ? availableViews(view).filter((option) => !phone || option.id !== 'table')
+    : [];
   const findings = isEntityGraph && view ? view.findings : [];
   const marked = lastDiff ? { cards: lastDiff.marked, lines: lastDiff.markedLines } : undefined;
   const describedBy = `crf-canvas-help-${graphId}`;
@@ -231,7 +245,7 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
               </svg>
             </button>
           ) : null}
-          <ViewSwitcher options={viewOptions} value={viewId} onChange={setViewChoice} orientation="vertical" />
+          <ViewSwitcher options={viewOptions} value={viewId} onChange={setViewChoice} orientation={phone ? 'horizontal' : 'vertical'} />
           <FindingsChip
             findings={findings}
             onClick={() => {
@@ -258,16 +272,36 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
       )
     : null;
 
+  const inspector = view && selectedNode ? (
+    <NodeInspector
+      view={view}
+      selectedKey={selectedNode}
+      onSelect={setNodeKey}
+      onOpenEntity={(id) => onOpenEntity(id as EntityId)}
+      onAsk={(key) => {
+        /* The chat comes as a sheet too: it takes the place of this one, so one Back leads to the plan. */
+        if (phone) setNodeKey(null);
+        askAbout(key);
+      }}
+      /* The sheet closes itself, and names what it is. */
+      onClose={phone ? undefined : () => setNodeKey(null)}
+    />
+  ) : null;
+
   return (
     <section className="crf-canvas dsn-graph" aria-label="Blueprint" data-testid="crf-canvas-pane" ref={pageRef}>
       {controls}
+      <PageAge id={graphId} older={detail && version !== undefined ? detail.version < version : null} read={() => void readRow()} />
       {lastDiff && isEntityGraph ? (
         <DiffStrip diff={lastDiff} view={view!} onSelect={setNodeKey} onDismiss={() => setLastDiff(null)} />
       ) : null}
       <div className="dsn-graph__row">
       <div className="crf-canvas__body">
         {loadState === 'error' ? (
-          <p className="crf-empty">This graph could not be read.</p>
+          <div className="crf-empty" role="alert">
+            <p>This graph could not be read.</p>
+            <button type="button" className="dsn-btn" onClick={() => void readRow()}>Retry</button>
+          </div>
         ) : !view ? (
           <p className="crf-empty" role="status">Loading the graph…</p>
         ) : view.graphType === 'mermaid' ? (
@@ -321,18 +355,11 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
       </div>
         {/* The inspector DOCKS beside the canvas, so it never covers the canvas's
             own controls; a narrow page overlays the canvas's right edge. */}
-        {view && selectedNode ? (
-          <aside className="crf-detail" data-overlay={overlay || undefined} aria-label="Node inspector" data-testid="crf-detail">
-            <NodeInspector
-              view={view}
-              selectedKey={selectedNode}
-              onSelect={setNodeKey}
-              onOpenEntity={(id) => onOpenEntity(id as EntityId)}
-              onAsk={askAbout}
-              onClose={() => setNodeKey(null)}
-            />
-          </aside>
-        ) : null}
+        {!inspector ? null : phone ? (
+          <MobileSheet title="Details" onDismiss={() => setNodeKey(null)} testId="crf-detail">{inspector}</MobileSheet>
+        ) : (
+          <aside className="crf-detail" data-overlay={overlay || undefined} aria-label="Node inspector" data-testid="crf-detail">{inspector}</aside>
+        )}
       </div>
     </section>
   );

@@ -95,6 +95,12 @@ describe('the path', () => {
     expect(props.onGiveRole).toHaveBeenCalledWith('sketch', 'prototype');
   });
 
+  it('on a phone leaves the choice of a page to a computer, and still puts the next one in the chat', () => {
+    const { view } = mount({ ...EMPTY, brief: 3 }, [], { onGiveRole: undefined, candidates: undefined });
+    expect(within(step(view, 2)).getByRole('button', { name: 'Ask the chat for it' })).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'Choose a page' })).toBeNull();
+  });
+
   it('lists the pages without a role apart', () => {
     const { view, props } = mount(ASKED, [], { pages: [row('brief-page', 'doc', 'Brief'), row('notes', 'doc', 'Interview notes')] });
     const others = view.getByRole('region', { name: 'Other pages' });

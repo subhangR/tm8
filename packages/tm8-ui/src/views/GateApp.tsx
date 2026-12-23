@@ -54,7 +54,7 @@ import { fetchNodeClaim, readCachedNodeClaim } from '../auth/session';
 import { CommandPalette, type PaletteView } from '../shell/CommandPalette';
 import { CopyLinkControl } from '../share';
 import { useShellKind } from '../mobile';
-import { MobileShell } from './MobileShell';
+import { MobileShell, type OpenByKind, type PlacedScreen } from './MobileShell';
 import { isUnbuiltViewRef } from './view-ref-screens';
 import { PromptsOverlay } from '../prompts';
 import { ProjectGitScreen } from '../git/ProjectGitScreen';
@@ -92,6 +92,7 @@ import {
   writeLastCraft,
   localOpenCraftsPort,
   serverOpenCraftsPort,
+  PhoneCraft,
   type CraftTarget,
 } from '../craft';
 import { CraftLaunchScope } from '../new-session/launch-scope';
@@ -839,6 +840,12 @@ export function GateApp(props: GateAppProps = {}) {
    * the rendered screen from diverging.
    */
   const nodeKey = nodeKeyOf(activeServer.routeBaseUrl);
+  /** CONTRACT §5 ruling 6: on the phone a link to the entry directly below acts as Back. True when it did. */
+  const backTo = useCallback((view: NavView): boolean => {
+    if (!isDirectlyBelow(view) || !routerRef.current?.back) return false;
+    routerRef.current.back();
+    return true;
+  }, []);
   const navigateTo = useCallback((target: MenuTarget, opts?: NavigateOptions) => {
     const open = opts?.open ?? null;
     /* `open` names the entity to show ON the target, as ONE address: a kind
@@ -854,15 +861,11 @@ export function GateApp(props: GateAppProps = {}) {
       return;
     }
     setUnroutableTarget(null);
-    /* CONTRACT §5 ruling 6: a link to the entry directly below acts as Back.
-       Asked only for an `open` (the phone's push); nothing else changes. */
-    if (open && isDirectlyBelow(view) && routerRef.current?.back) {
-      routerRef.current.back();
-      return;
-    }
+    /* Asked only for an `open` (the phone's push); nothing else changes. */
+    if (open && backTo(view)) return;
     navStore.getState().navigate(view);
     if (data.spaceId) writeLastTarget(nodeKey, data.spaceId, target);
-  }, [nodeKey, data.spaceId]);
+  }, [nodeKey, data.spaceId, backTo]);
 
   /**
    * BACK — `history.back()` through the transport, for the phone's ‹ when the
@@ -2384,9 +2387,10 @@ export function GateApp(props: GateAppProps = {}) {
     if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
     else navigateRouteView(view);
   }, [navigateTo, navigateRouteView]);
-  /* What a page of Observe names opens where this shell opens that kind. A page that does not know the kind has it read
-     once, and stays on screen until it is known: the address of an entity alone would show a card for "not built". */
-  const openFromObserve = useCallback((id: string, kind?: string) => {
+  /* What a page of Observe names, a craft on the phone or a request in its bell, opens where this shell opens that kind.
+     Who does not know the kind has it read once, and nothing changes until it is known: the address of an entity alone
+     would show a card for "not built". */
+  const openByKind = useCallback<OpenByKind>((id, kind, go = (open) => open()) => {
     const from = navStore.getState().view;
     withEntityKind(
       id as EntityId,
@@ -2400,9 +2404,11 @@ export function GateApp(props: GateAppProps = {}) {
       (ref, known) => {
         /* A click elsewhere while the read was out wins. */
         if (navStore.getState().view !== from) return;
-        if (threeModes && isWorkspaceKind(known)) navigateRouteView({ view: 'tabs', tab: ref });
-        else if (threeModes && known === CRAFT_KIND) navigateRouteView({ view: 'craft', craftId: ref });
-        else openEntityOnPhone(navigateTo, ref, known);
+        go(() => {
+          if (threeModes && isWorkspaceKind(known)) navigateRouteView({ view: 'tabs', tab: ref });
+          else if (threeModes && known === CRAFT_KIND) navigateRouteView({ view: 'craft', craftId: ref });
+          else openEntityOnPhone(navigateTo, ref, known);
+        });
       },
     );
   }, [data.seam, threeModes, navigateRouteView, navigateTo]);
@@ -2427,7 +2433,7 @@ export function GateApp(props: GateAppProps = {}) {
         sessionId={navView.sessionId}
         access={observeAccess}
         onOpen={openObserve}
-        onOpenEntity={openFromObserve}
+        onOpenEntity={openByKind}
         onOpenTasks={openTaskList}
       />
     );
@@ -2440,10 +2446,10 @@ export function GateApp(props: GateAppProps = {}) {
       ? { openVault: () => navigateRouteView({ view: 'settings', section: 'vault' }) }
       : {}),
   }), [notices.push, navigateRouteView, data.spaceId, activeServer.id]);
-  /* Craft → Designs: the home's source, and its door into one design. */
+  /* Craft → Designs: the home's source, and its door into one design. A phone does not read every chat to count them. */
   const craftsSource = useMemo(
-    () => craftsSourceFromSeam(data.seam, data.spaceId as SpaceId),
-    [data.seam, data.spaceId],
+    () => craftsSourceFromSeam(data.seam, data.spaceId as SpaceId, { chats: shell !== 'mobile' }),
+    [data.seam, data.spaceId, shell],
   );
   const openCraft = useCallback(
     (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId }),
@@ -2459,20 +2465,21 @@ export function GateApp(props: GateAppProps = {}) {
           : localOpenCraftsPort(craftTabsKey(nodeKey, workspaceSpaceId, viewerMemberId)),
     [data.seam.craftWorkspaces, nodeKey, workspaceSpaceId, viewerMemberId],
   );
+  const { reconcileCommand } = data;
   const craftSource = useMemo(
-    () => craftSourceFromSeam(data.seam, data.spaceId as SpaceId),
-    [data.seam, data.spaceId],
+    () => craftSourceFromSeam(data.seam, data.spaceId as SpaceId, (patches) => reconcileCommand({ patches })),
+    [data.seam, data.spaceId, reconcileCommand],
   );
   /* No craft ⇒ the Crafts home; otherwise exactly the craft and page asked for. */
   const navigateCraft = useCallback(
-    ({ craftId, pageId }: CraftTarget) =>
-      navStore.getState().navigate({
-        view: 'craft',
-        ...(craftId ? { craftId } : {}),
-        ...(craftId && pageId ? { pageId } : {}),
-      }),
-    [],
+    ({ craftId, pageId }: CraftTarget) => {
+      const view: NavView = { view: 'craft', ...(craftId ? { craftId } : {}), ...(craftId && pageId ? { pageId } : {}) };
+      if (shell !== 'mobile' || !backTo(view)) navStore.getState().navigate(view);
+    },
+    [shell, backTo],
   );
+  /** What the phone's header calls the craft, or the page of it, on the screen. The screen reads it, and tells. */
+  const [phoneCraftTitle, setPhoneCraftTitle] = useState<string | null>(null);
   const craftNotice = useCallback(
     (text: string) =>
       notices.push({ id: `crf:${Date.now()}`, tone: 'info', title: 'Craft', body: text, ttlMs: 6000 }),
@@ -2559,9 +2566,11 @@ export function GateApp(props: GateAppProps = {}) {
      Work tab, and the one kind Work leaves out has its own screen, so an
      `e/{id}` naming a craft — a link, a pasted URL, a Work tab's drill — lands
      there rather than on the legacy entity shell. A replace, like the Work
-     redirect above, so Back does not bounce. */
+     redirect above, so Back does not bounce. The phone has no strip beside a
+     craft, so what the strip holds is on the craft's own page there: the one
+     under its list, `e/{id}?origin=crafts`, one press from the craft. */
   const craftEntityId =
-    threeModes && navView.view === 'entity' && data.detailOf(navView.entityId)?.kind === CRAFT_KIND
+    navView.view === 'entity' && data.detailOf(navView.entityId)?.kind === CRAFT_KIND && (threeModes || (shell === 'mobile' && !navView.origin))
       ? navView.entityId
       : null;
   useEffect(() => {
@@ -2718,6 +2727,54 @@ export function GateApp(props: GateAppProps = {}) {
     );
   }
 
+  /** What the app shows an entity with inside Craft: beside a page on the desktop, as the page on the phone. */
+  const craftPanelHost = { data, reasons, serverBaseUrl: activeServer.routeBaseUrl, viewerMemberId, onNotice: craftNotice };
+
+  /**
+   * THE MODES ON THE PHONE: Observe, the desktop's own pages one at a time with the list of them as the first, and
+   * Craft, its home, a craft, or one of its pages. Up swaps the page for the one above it, so the system Back still
+   * leaves honestly (CONTRACT §5 ruling 4).
+   */
+  function placedOnPhone(): PlacedScreen | null {
+    const upTo = (label: string, view: NavView) =>
+      ({ label, run: () => navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 })) });
+    if (navView.view === 'observe') {
+      const title = navView.page ? pageOf(navView.page).title : 'Observe';
+      return { route: navView, title, screen: observeScreen({ phone: true }), up: navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null };
+    }
+    if (navView.view !== 'craft') return null;
+    const { craftId, pageId } = navView;
+    if (!craftId) {
+      const home = <CraftsHome source={craftsSource} onOpenCraft={openCraft} onNotice={craftNotice} />;
+      return { route: navView, title: VIEW_PRESENTATION.craft.label, screen: home, up: null };
+    }
+    return {
+      route: navView,
+      title: phoneCraftTitle ?? VIEW_PRESENTATION.craft.label,
+      screen: (
+        <PhoneCraft
+          key={craftId}
+          seam={data.seam}
+          source={craftSource}
+          craftId={craftId}
+          pageId={pageId}
+          viewerId={data.viewerActor?.id}
+          panelHost={craftPanelHost}
+          chatHost={{
+            spaceId: data.spaceId as SpaceId, nodeKey, bridge: chatBridge, skillOptions: data.skillOptions,
+            viewerName: data.viewerActor?.displayName, viewerId: data.viewerActor?.id,
+          }}
+          onNavigate={navigateCraft}
+          onOpenEntity={openByKind}
+          onOpenOwnPage={(id) => navigateTo({ type: 'kind', ref: CRAFT_KIND }, { open: id })}
+          onTitle={setPhoneCraftTitle}
+          onNotice={craftNotice}
+        />
+      ),
+      up: pageId ? upTo('Up to the craft', { view: 'craft', craftId }) : upTo('Up to Crafts', { view: 'craft' }),
+    };
+  }
+
   if (shell === 'mobile' && data.spaceId) {
     /* `data-shell` MARKS THE ROOT SO THE PHONE CAN DECLINE THE ZOOM LEVER.
        `app.css` puts `zoom: 1.1` on every `.cv2-root` — a user-ruled taste
@@ -2757,18 +2814,9 @@ export function GateApp(props: GateAppProps = {}) {
               ? (openAccount) => settingsPageFor({ framed: false, stacked: true, onOpenAppearance: openAccount })
               : null
           }
-          /* Observe on the phone: the desktop's own pages, one at a time, with the list of pages as the first. */
           onOpenObserve={() => navigateRouteView(OBSERVE_LIST)}
-          observe={
-            navView.view === 'observe'
-              ? {
-                  route: navView,
-                  title: navView.page ? pageOf(navView.page).title : 'Observe',
-                  screen: observeScreen({ phone: true }),
-                  up: navView.page ? () => navStore.setState((s) => ({ view: OBSERVE_LIST, history: 'replace', revision: s.revision + 1 })) : null,
-                }
-              : null
-          }
+          placed={placedOnPhone()}
+          openByKind={openByKind}
           {...(viewerMemberId ? { viewerMemberId } : {})}
           {...(data.spaces.find((sp) => sp.id === data.spaceId)?.name
             ? { spaceLabel: data.spaces.find((sp) => sp.id === data.spaceId)?.name }
@@ -3493,13 +3541,7 @@ export function GateApp(props: GateAppProps = {}) {
               viewerId={data.viewerActor?.id}
               /* An entity opened from the chat lands in a column over the page,
                  so the design survives the press. */
-              panelHost={{
-                data,
-                reasons,
-                serverBaseUrl: activeServer.routeBaseUrl,
-                viewerMemberId,
-                onNotice: craftNotice,
-              }}
+              panelHost={craftPanelHost}
               onNotice={craftNotice}
             />
             </CraftLaunchScope>

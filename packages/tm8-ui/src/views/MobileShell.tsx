@@ -67,12 +67,26 @@ import type { ChatThreadSummary } from '../chat-home/types';
 import type { ChatHomeL2Bridge } from '../chat-home/real-port';
 import { MobileDrawer, anyUnseen } from '../mobile/MobileDrawer';
 import { usePresence } from '../mobile/layerMotion';
-import { useOverlayEntry } from '../stores/overlayHistory';
+import { useOpenAfterClose, useOverlayEntry } from '../stores/overlayHistory';
 import { EntityChatSlot, useChatSlot } from '../entity-chat';
 import { navStore } from '../stores/navStore';
 import type { NavView } from '../routes';
 import { MobileThreadsSheet } from '../mobile/MobileThreadsSheet';
 import type { GateData } from './useGateData';
+
+/**
+ * A screen built by `GateApp`, as Settings is, at a place that only the address knows: a page of Observe, or a craft and
+ * its pages. No `activeTarget` says which, so the title, the address to copy and the way up travel with it. `up` is null
+ * where nothing is above it.
+ */
+export interface PlacedScreen {
+  route: NavView;
+  title: string;
+  screen: ReactNode;
+  up: { label: string; run: () => void } | null;
+}
+
+export type OpenByKind = (id: string, kind?: string | null, go?: (open: () => void) => void) => void;
 
 export interface MobileShellProps {
   data: GateData & { pull?: (id: string) => void };
@@ -108,13 +122,15 @@ export interface MobileShellProps {
    */
   settingsScreen?: ((openAccount: (() => void) | undefined) => ReactNode) | null;
 
-  /**
-   * A page of Observe, or its list of pages, built by `GateApp` as Settings is. Route-only, so no `activeTarget` names
-   * it: the title, the address to copy and the way up travel with the screen. `up` is null on the list itself.
-   */
-  observe?: { route: NavView; title: string; screen: ReactNode; up: (() => void) | null } | null;
+  /** Observe or Craft, when the address names a place of theirs. */
+  placed?: PlacedScreen | null;
   /** The drawer's door to Observe. */
   onOpenObserve?: () => void;
+  /**
+   * Opens what a request leads to, and says when that fails. `go` is given what opens it, once its kind is known.
+   * Absent in a harness without the gate, where the bell opens nothing.
+   */
+  openByKind?: OpenByKind;
 
   /*
    * THE ACCOUNT AFFORDANCE'S INPUTS — DEF-003.
@@ -473,9 +489,7 @@ export function MobileShell(props: MobileShellProps) {
         ? { label: 'Back to Chat', run: () => props.onReplace?.({ type: 'view', ref: 'dashboard' }) }
         : upList && props.onReplace
           ? { label: `Up to ${getKind(upList.ref).labelPlural}`, run: () => props.onReplace?.(upList) }
-          : props.observe?.up
-            ? { label: 'Up to Observe', run: props.observe.up }
-            : null;
+          : (props.placed?.up ?? null);
   const showUp = chevron !== null || Boolean(screenStack.selected) || Boolean(upTarget && props.onStepUp);
   const goBack = chevron?.run ?? null;
   /*
@@ -497,9 +511,10 @@ export function MobileShell(props: MobileShellProps) {
     activeTarget?.type === 'kind' && screenStack.selected && getKind(activeTarget.ref).panel.archetype === 'reader'
       ? nameOfEntity({ ref: screenStack.selected, kind: activeTarget.ref })
       : null;
-  const title = props.observe?.title ?? openReader ?? titleOf(activeTarget, nameOfEntity);
+  const title = props.placed?.title ?? openReader ?? titleOf(activeTarget, nameOfEntity);
   const [accountOpen, setAccountOpen] = useState(false);
   const [attentionOpen, setAttentionOpen] = useState(false);
+  const openAfterBell = useOpenAfterClose(attentionOpen);
 
   /*
    * THE SHEET HOST — always mounted, so a screen has somewhere to portal to.
@@ -902,7 +917,7 @@ export function MobileShell(props: MobileShellProps) {
                     spaceId={spaceId}
                     target={activeTarget ?? { type: 'view', ref: 'workspace' }}
                     openEntity={props.openEntity}
-                    {...(props.observe ? { routeView: props.observe.route } : {})}
+                    {...(props.placed ? { routeView: props.placed.route } : {})}
                   />
                 )
               }
@@ -924,7 +939,7 @@ export function MobileShell(props: MobileShellProps) {
                 if (!onChatScreen) navigateTo({ type: 'view', ref: 'dashboard' });
               }}
               onOpenChats={() => setChatsOpen(true)}
-              observing={Boolean(props.observe)}
+              observing={props.placed?.route.view === 'observe'}
               {...(props.onOpenObserve ? { onOpenObserve: () => { resetScreenStacks(); props.onOpenObserve?.(); } } : {})}
               needsYouCount={needsYouCount}
               onOpenAttention={() => setAttentionOpen(true)}
@@ -963,12 +978,12 @@ export function MobileShell(props: MobileShellProps) {
               entity again. */}
           <PhoneChatSheet shell={props} sheetHost={sheetHost} />
           {attentionOpen ? (
-            <AttentionSheet
+            <BellSheet
               onDismiss={() => setAttentionOpen(false)}
-              onOpenEntity={(id, kind) => {
+              openByKind={props.openByKind}
+              openAfter={(open) => {
+                openAfterBell(open);
                 setAttentionOpen(false);
-                const resolved = kind ?? data.detailOf(id)?.kind ?? null;
-                if (resolved) openEntityOnPhone(navigateTo, id, resolved);
               }}
             />
           ) : null}
@@ -1091,6 +1106,35 @@ function PhoneChatSheet({ shell, sheetHost }: { shell: MobileShellProps; sheetHo
   );
 }
 
+/**
+ * THE BELL'S SHEET. What a request leads to opens once the sheet is gone. A
+ * sheet that the person closed opens nothing any more, however late its answer
+ * comes.
+ */
+function BellSheet({ onDismiss, openByKind, openAfter }: {
+  onDismiss(): void;
+  openByKind: OpenByKind | undefined;
+  openAfter(open: () => void): void;
+}) {
+  const there = useRef(false);
+  useEffect(() => {
+    there.current = true;
+    return () => {
+      there.current = false;
+    };
+  }, []);
+  return (
+    <AttentionSheet
+      onDismiss={onDismiss}
+      onOpenEntity={(id, kind) =>
+        openByKind?.(id, kind, (open) => {
+          if (there.current) openAfter(open);
+        })
+      }
+    />
+  );
+}
+
 interface ChatHosting {
   readonly soloConversation: true;
   readonly routeThreadId: EntityId | null;
@@ -1159,7 +1203,7 @@ function screenFor(props: MobileShellProps, chat: ChatHosting): ReactNode {
         />
       </div>
     );
-  if (props.observe) return props.observe.screen;
+  if (props.placed) return props.placed.screen;
   if (!activeTarget) {
     return (
       <div className="mobile-empty" data-testid="mobile-unrouted">

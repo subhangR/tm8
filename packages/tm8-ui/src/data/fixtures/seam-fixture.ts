@@ -2569,6 +2569,8 @@ export function createFixtureSeam(): FixtureSeam {
           liveSessionCount: 0, pendingAttentionCount: 0, lastActivityAt: null, childStoryCount: 0,
         };
       }
+      case 'craft':
+        return { kind: 'craft', pageCount: 0, pageKinds: [] };
       default:
         throw new CollabError('invalid_input', `kind ${kind} is not client-creatable`);
     }
