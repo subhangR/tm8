@@ -297,8 +297,8 @@ create function internal.run_ask_changes(p_run_id uuid, p_asks jsonb) returns ta
       left join public.run_tasks rt on rt.id = a."runTaskId" and rt.run_id = run.story_id
   ), asked as (
     select ar.* from run join public.attention_requests ar on ar.space_id = run.space_id and ar.signal_key is not null and ar.status in ('open', 'acknowledged')
-     where starts_with(ar.signal_key, format('run:%s:', run.story_id))
-        or exists (select 1 from public.run_tasks rt where rt.run_id = run.story_id and starts_with(ar.signal_key, format('run:%s:', rt.id)))
+     where starts_with(ar.signal_key, 'run:') and split_part(ar.signal_key, ':', 2) in (
+             select p_run_id::text union all select rt.id::text from public.run_tasks rt where rt.run_id = p_run_id)
         or starts_with(ar.signal_key, 'merge:') and ar.source_session_id is null and exists (
              select 1 from public.run_tasks rt join public.edges k on k.src_id = rt.task_id and k.type = 'tracks' and k.dst_id = ar.entity_id where rt.run_id = run.story_id)
   )
