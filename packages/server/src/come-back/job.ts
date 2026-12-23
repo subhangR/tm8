@@ -2,7 +2,7 @@
  * AFTER A RESTART, THE SESSIONS IT ENDED COME BACK (480). Every quarter of a minute: who is next, is there room, and
  * then the resume a person uses, for a few at a time.
  *
- * WHO comes back is the database's answer (480): what the restart ended, once, for the person it worked for, and not for
+ * WHO comes back is the database's answer (480): what is on its list, once, for the person it worked for, and not for
  * ever. WHAT comes back is the resume's (`ResumeRequest.comeBack`): the same login, model, effort, rights and folder, or
  * nothing. Here is WHEN: a machine that is short of memory or has more work than cores gets nobody.
  */
@@ -18,7 +18,7 @@ import type { MachineReader, MachineReading } from '../telemetry/machine.js';
 export const COME_BACK_JOB_NAME = 'execution.come-back';
 const EVERY_MS = 15_000;
 /** An agent that starts takes a core for some seconds. The load of a minute says so in time to hold back the next ones. */
-const AT_ONCE = 3;
+const IN_ONE_TICK = 3;
 /** Passing trouble, a database that is away: that many times. */
 const TRIES = 5;
 
@@ -108,14 +108,16 @@ export function createComeBackJob({ db, nodeId, machine, resume }: ComeBackJobOp
     quietSkips: true,
     async run(ctx): Promise<JobOutcome> {
       if (ctx.signal.aborted) return { skipped: true, reason: 'tm8 is going down' };
-      const next = await db.rpc<Next[]>(WORKER, 'next_session_comebacks', [nodeId, AT_ONCE]);
+      const next = await db.rpc<Next[]>(WORKER, 'next_session_comebacks', [nodeId, IN_ONE_TICK]);
       if (next.length === 0) return { skipped: true, reason: 'nobody waits to come back' };
       const why = noRoomOn(await machine.read());
       if (why !== null) {
         await db.rpc(WORKER, 'hold_session_comebacks', [nodeId, why]);
         return { skipped: true, reason: why };
       }
-      const went = await Promise.all(next.map((one) => bringBack(one, ctx)));
+      // One after the other: the count of live sessions is read before each, and two at once would both see the last place.
+      const went: (boolean | null)[] = [];
+      for (const one of next) went.push(await bringBack(one, ctx));
       const back = went.filter((w) => w === true).length;
       return { affected: back, detail: { back, notBack: went.filter((w) => w === false).length } };
     },

@@ -88,6 +88,17 @@ describe('holding back', () => {
     expect(wrote).toEqual([['hold_session_comebacks', 'node', 'This server is busy: the load is 12.0 on 8 cores.']]);
   });
 
+  it('begins them one after the other, so that two never take the last place', async () => {
+    let begun = 0, atOnce = 0;
+    const { tick, resumed } = setUp([next(1), next(2), next(3)], async () => {
+      atOnce = Math.max(atOnce, begun += 1);
+      await new Promise((done) => { setTimeout(done, 5); });
+      begun -= 1;
+    });
+    await tick();
+    expect([resumed.length, atOnce]).toEqual([3, 1]);
+  });
+
   it('waits for a place however long it takes', async () => {
     const { tick, wrote } = setUp([next(1)], async () => { throw new CollabError('limit_exceeded', 'session concurrency cap reached'); });
     for (let n = 0; n < 8; n += 1) await tick();
@@ -109,9 +120,8 @@ describe('holding back', () => {
     });
     await tick();
     expect(wrote).toEqual([]);
-    expect(resumed.length).toBeGreaterThan(0);
-    const before = resumed.length;
+    expect(resumed).toHaveLength(1);
     await tick();
-    expect(resumed).toHaveLength(before);
+    expect(resumed).toHaveLength(1);
   });
 });
