@@ -64,6 +64,8 @@ export interface AppFrameProps {
   title: string;
   /** A node for the panel column, `'host'` for an empty portal host, or null for none. */
   panel: ReactNode | 'host' | null;
+  /** Drawn above a `'host'` panel: the list of pages of a mode one page of which fills the host (Observe's graph). */
+  panelHead?: ReactNode;
   /** Draw the right action strip (a portal host plus Expand). */
   strip?: boolean;
   /** Navigate to Work (the rail's kind presses land there). */
@@ -116,6 +118,7 @@ export function AppFrame({
   viewerId,
   title,
   panel,
+  panelHead,
   strip = false,
   goToWork,
   panelPlacement = 'slot',
@@ -178,7 +181,8 @@ export function AppFrame({
       {pinnedRail ? <PanelTop searchable /> : null}
       {/* A portal host under PanelTop gets its own box (Observe's controls):
           portalled children would otherwise land beside the row, not below it. */}
-      {panel !== 'host' ? panel : pinnedRail ? <div className="app-frame-panel-host" ref={setPanelHost} /> : null}
+      {panel !== 'host' ? panel : panelHead ?? null}
+      {panel === 'host' && pinnedRail ? <div className="app-frame-panel-host" ref={setPanelHost} /> : null}
     </div>
   ) : null;
   const frame = useMemo<ShellFrameValue>(

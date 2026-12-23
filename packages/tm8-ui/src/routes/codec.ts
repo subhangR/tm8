@@ -43,6 +43,7 @@ import {
   PANEL_TABS,
   SETTINGS_ROUTE_SECTIONS,
   NODE_ADMIN_ROUTE_SECTIONS,
+  OBSERVE_PAGES,
   emptyPanels,
 } from './types';
 
@@ -485,6 +486,13 @@ function parseTarget(
        params every route already carries. */
     case 'graph':
       return { view: 'graph' };
+    case 'observe': {
+      /* A page this build does not have opens the mode itself, as an unknown
+         settings section does. Only One agent names a session. */
+      const page = OBSERVE_PAGES.find((p) => p === rest[1]) ?? null;
+      const session = page === 'agent' ? rest[2] : undefined;
+      return { view: 'observe', page, ...(session && ID_LIKE.test(session) ? { sessionId: session as EntityId } : {}) };
+    }
     case 'files':
       return { view: 'files' };
     case 'git':
@@ -628,6 +636,9 @@ function pathOf(route: Route): string {
       return `${base}/channels`;
     case 'graph':
       return `${base}/graph`;
+    case 'observe':
+      if (!t.page) return `${base}/observe`;
+      return `${base}/observe/${t.page}${t.page === 'agent' && t.sessionId ? `/${enc(t.sessionId)}` : ''}`;
     case 'files':
       return `${base}/files`;
     case 'git':

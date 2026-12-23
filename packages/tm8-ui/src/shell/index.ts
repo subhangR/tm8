@@ -87,6 +87,7 @@ export {
   isRaillessGroup,
   primaryTargetOfGroup,
   resolveMenu,
+  rowsOfGroup,
   type MenuFallbackReason,
   type MenuSource,
   type ResolvedMenu,

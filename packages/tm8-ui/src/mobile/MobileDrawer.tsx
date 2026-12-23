@@ -131,6 +131,8 @@ export function anyUnseen(countsFor: CountsFor): boolean | null {
  * top-tab row, so moving it in keeps the only Help door a phone has.
  */
 const DESTINATION_REFS: readonly MenuViewRef[] = ['board', 'graph', 'files', 'help'];
+/** The seat Observe has in the menu, on a phone as on a desktop. */
+const OBSERVE_REF: MenuViewRef = 'graph';
 
 /** The foot's destinations, beside the account (ruling 3). */
 const SETTINGS_REF: MenuViewRef = 'settings';
@@ -280,6 +282,13 @@ export interface MobileDrawerProps {
 
   /** Opens the conversation list — the Chats section's See all. */
   readonly onOpenChats: () => void;
+  /**
+   * Opens Observe: its list of pages, one of which is the graph. The mode is route-only, so it is a verb and not a
+   * `MenuTarget`. Absent ⇒ the row opens the graph, as it did before the mode had other pages.
+   */
+  readonly onOpenObserve?: (() => void) | undefined;
+  /** A page of Observe is on screen, which no `activeTarget` says. */
+  readonly observing?: boolean | undefined;
   readonly onNewThread: () => void;
 
   /**
@@ -546,9 +555,17 @@ export function MobileDrawer(props: MobileDrawerProps) {
                 <div className="mdrawer__group">
                   <h2 className="mdrawer__label">Views</h2>
                   <ul className="mdrawer__rows">
-                    {DESTINATION_REFS.map((ref) => (
-                      <ViewRow key={ref} viewRef={ref} activeTarget={activeTarget} onGo={go} />
-                    ))}
+                    {DESTINATION_REFS.map((ref) => (ref === OBSERVE_REF && props.onOpenObserve ? (
+                      <DestinationRow
+                        key={ref} art={VIEW_PRESENTATION[ref].art} label="Observe" current={props.observing === true || sameTarget(activeTarget, { type: 'view', ref })}
+                        onPress={() => { props.onOpenObserve?.(); onDismiss(); }}
+                      />
+                    ) : (
+                      <DestinationRow
+                        key={ref} art={VIEW_PRESENTATION[ref].art} label={VIEW_PRESENTATION[ref].label} current={sameTarget(activeTarget, { type: 'view', ref })}
+                        onPress={() => go({ type: 'view', ref })}
+                      />
+                    )))}
                   </ul>
                 </div>
               </>
@@ -635,31 +652,17 @@ export function MobileDrawer(props: MobileDrawerProps) {
 /**
  * One view destination, named and marked by `VIEW_PRESENTATION` — the desktop
  * rail's own table, so "File browser" reads "File browser" on both shells and
- * neither can be renamed without the other following.
+ * neither can be renamed without the other following. Observe is the one that
+ * table cannot name: its seat is the graph's, and its word is the mode's.
  */
-function ViewRow({
-  viewRef,
-  activeTarget,
-  onGo,
-}: {
-  viewRef: MenuViewRef;
-  activeTarget: MenuTarget | null;
-  onGo: (target: MenuTarget) => void;
-}) {
-  const presentation = VIEW_PRESENTATION[viewRef];
-  const target: MenuTarget = { type: 'view', ref: viewRef };
+function DestinationRow({ art, label, current, onPress }: { art: KindArt; label: string; current: boolean; onPress: () => void }) {
   return (
     <li>
-      <button
-        type="button"
-        className="mdrawer__row"
-        aria-current={sameTarget(activeTarget, target) ? 'page' : undefined}
-        onClick={() => onGo(target)}
-      >
+      <button type="button" className="mdrawer__row" aria-current={current ? 'page' : undefined} onClick={onPress}>
         <span className="mdrawer__mark" aria-hidden>
-          <VectorIcon paths={presentation.art} size={16} />
+          <VectorIcon paths={art} size={16} />
         </span>
-        <span className="mdrawer__name">{presentation.label}</span>
+        <span className="mdrawer__name">{label}</span>
       </button>
     </li>
   );

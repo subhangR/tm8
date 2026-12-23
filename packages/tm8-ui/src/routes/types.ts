@@ -27,6 +27,13 @@ export const NODE_ADMIN_ROUTE_SECTIONS = ['credentials', 'filesystem', 'accounts
 export type NodeAdminRouteSection = (typeof NODE_ADMIN_ROUTE_SECTIONS)[number];
 
 /**
+ * The pages of the Observe mode that have an address of their own (`/observe/{page}`). The graph is a page of it too,
+ * and keeps the address it always had, `/graph`.
+ */
+export const OBSERVE_PAGES = ['overview', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'] as const;
+export type ObservePage = (typeof OBSERVE_PAGES)[number];
+
+/**
  * The three outer panel tabs, fixed order — the vocabulary of `t=`.
  *
  * `activity` was a member until 2026-08-19 and is deliberately NOT given a
@@ -255,6 +262,17 @@ export type NavView =
    * already carried ten. The spec was the stale artefact here, not the code.
    */
   | { view: 'graph' }
+  /*
+   * OBSERVE'S PAGES (2026-12-22): what agents and the server are doing. `page`
+   * null is the mode itself: its list of pages on a phone, Overview on a
+   * desktop. `sessionId` is the session One agent shows (`/observe/agent/{id}`);
+   * without one it shows the newest.
+   *
+   * ROUTE-ONLY like `boardV2`, and for its reason: the stored menu already has
+   * the seat of this mode (the `graph` group), and a second `MenuViewRef` would
+   * cost a menu revision and a migration to say what the client can say.
+   */
+  | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }

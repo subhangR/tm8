@@ -253,6 +253,13 @@ export function landingOfRoute(view: NavView): Landing | null {
       /* Workspace tabs — route-only and client-added like boardV2. */
       return { target: null, openEntity: null };
 
+    case 'observe':
+      /* Observe's pages — route-only. They share the `graph` group's seat in
+         the menu, which the shell claims off the route. NOT `{ref:'graph'}`:
+         that target's own address is `/graph`, and the screen-to-URL sync would
+         rewrite every page of the mode to it. */
+      return { target: null, openEntity: null };
+
     case 'boardV2':
       /* Board v2 — route-only for the same no-migration reason as newSession.
          `target: null`: no menu group owns it; the shell appends its tab

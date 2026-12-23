@@ -59,6 +59,26 @@
   }
 }
 
+/* --- TroubleMark — a red dot and a few words beside the name they are about - */
+.cv2-root .kit-trouble {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: color-mix(in srgb, var(--pn-block) 78%, var(--pn-ink));
+  font-size: var(--pn-fs-label);
+  font-weight: 500;
+  line-height: var(--pn-lh-snug);
+  white-space: nowrap;
+}
+.cv2-root .kit-trouble__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pn-block);
+}
+
 /* --- Eyebrow — uppercase mono micro-label heading a small section --------- */
 /* Canvas section eyebrows are 10px (SERVER URL, SUBTREE · 2, RUNS · 1 LIVE);
    the 11px tokens.css .t-eyebrow stays available for larger editorial use. */
