@@ -658,13 +658,17 @@ describe('an ending that no restart caused, put on the list by the run the sessi
   });
 });
 
-it('a loop takes a session that is on its way back for one that is live', async () => {
+it('tells the loops who waits to come back, and whose return has begun', async () => {
   const node = 'loops';
   let session = '';
   await restarted(node, 100, async (stoppedAt) => { session = await cutOff(node, stoppedAt); });
-  const comingBack = (over: Partial<DbClaims>) => world.db.rpc<string[]>({ identityId: world.identity('ada'), ...over }, 'sessions_coming_back', [node]);
-  expect(await comingBack({ backgroundJob: 'loops.execute-due' })).toEqual([session]);
-  await settle(session, (await entry(session))!.ended_at, 'Its worktree is gone.');
-  expect(await comingBack({ backgroundJob: 'loops.execute-due' })).toEqual([]);
+  const comingBack = (over: Partial<DbClaims>) => world.db.rpc({ identityId: world.identity('ada'), ...over }, 'sessions_coming_back', [node]);
+  const loops = { backgroundJob: 'loops.execute-due' } as const;
+  expect(await comingBack(loops)).toEqual({ waiting: [session], begun: [] });
+  const { ended_at: endedAt } = (await entry(session))!;
+  await comeBack(session, endedAt, 'mia', node);
+  expect(await comingBack(loops)).toEqual({ waiting: [], begun: [session] });
+  await settle(session, endedAt, 'Its worktree is gone.');
+  expect(await comingBack(loops)).toEqual({ waiting: [], begun: [] });
   await expect(comingBack({})).rejects.toMatchObject({ code: 'forbidden' });
 });

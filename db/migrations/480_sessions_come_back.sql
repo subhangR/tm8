@@ -350,15 +350,17 @@ $$;
 revoke all on function public.settle_session_comeback(uuid, timestamptz, text, boolean, uuid) from public;
 grant execute on function public.settle_session_comeback(uuid, timestamptz, text, boolean, uuid) to tm8_app;
 
--- For the loops (385): a session on its way back is not the end of a run, and is in the way of the next one.
-create function public.sessions_coming_back(p_node_id text) returns uuid[]
+-- For the loops (385): neither is the end of a run, and only one whose return has begun is in the way of the next.
+create function public.sessions_coming_back(p_node_id text) returns jsonb
 language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
 begin
   if not internal.is_loops_worker() then
     raise exception 'the loop executor asks this' using errcode = '42501';
   end if;
-  return coalesce((select array_agg(c.session_id) from public.session_comebacks c join public.telemetry_starts r on r.id = c.start_id
-                    where r.node_id = p_node_id and c.state in ('waiting', 'coming')), '{}');
+  return (select jsonb_build_object('waiting', coalesce(jsonb_agg(c.session_id) filter (where c.state = 'waiting'), '[]'),
+                                    'begun', coalesce(jsonb_agg(c.session_id) filter (where c.state = 'coming'), '[]'))
+            from public.session_comebacks c join public.telemetry_starts r on r.id = c.start_id
+           where r.node_id = p_node_id and c.state in ('waiting', 'coming'));
 end
 $$;
 revoke all on function public.sessions_coming_back(text) from public;

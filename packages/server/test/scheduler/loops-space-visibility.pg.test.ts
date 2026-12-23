@@ -112,7 +112,7 @@ function jobFor(db: Db, readAs: DbClaims): {
       requestId: `loop-executor:${loop.entityId}`,
     }),
     liveSessionIds: () => [],
-    comingBack: async () => [],
+    comingBack: async () => ({ waiting: [], begun: [] }),
     fire: async (loop, firingClaims) => {
       fired.push(loop.entityId);
       firedAs.push(String(firingClaims.identityId));

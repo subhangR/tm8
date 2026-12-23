@@ -96,7 +96,7 @@ function harness(opts: {
   parked?: Array<{ entityId: string; spaceId: string; title: string }>;
   open?: OpenLoopRun[];
   live?: string[];
-  comingBack?: string[];
+  comingBack?: Awaited<ReturnType<LoopExecutorPort['comingBack']>>;
   claims?: LoopRunClaim[];
   fire?: LoopExecutorPort['fire'];
   stop?: LoopExecutorPort['stopSession'];
@@ -138,7 +138,7 @@ function harness(opts: {
     dueReadClaims: async () => WORKER,
     claimsForLoop: (loop, actAsIdentity) => ({ identityId: actAsIdentity, nodeAdmin: false, requestId: `loop-executor:${loop.entityId}` }),
     liveSessionIds: () => opts.live ?? [],
-    comingBack: async () => opts.comingBack ?? [],
+    comingBack: async () => opts.comingBack ?? { waiting: [], begun: [] },
     fire: opts.fire
       ?? (async (loop, claims, firedAt, runId) => {
         rec.fired.push({ loopId: loop.entityId, firedAt: firedAt.toISOString(), runId, identity: claims.identityId });
@@ -471,12 +471,15 @@ describe('the max-runtime and settle sweep (§3.3)', () => {
 
   it('a run whose session a restart ended goes on while that session may still come back (480), and is over when it does not', async () => {
     const run = openRun({ sessionStatus: 'failed', firedAt: new Date(AT.getTime() - 60 * 60_000).toISOString(), maxRuntimeSeconds: 60 });
-    const waiting = harness({ due: [dueLoop()], open: [run], live: ['s-other'], comingBack: ['session-open'] });
-    await createLoopsJob(waiting).run(ctx());
-    expect(rpcsNamed(waiting.rec, 'loop_run_settle')).toHaveLength(0);
-    expect(waiting.rec.stopped).toHaveLength(0);
-    // And it is in the way of the next run, as a live one is.
-    expect(rpcsNamed(waiting.rec, 'loop_run_claim')[0]!.args).toContainEqual(['s-other', 'session-open']);
+    for (const [state, inTheWay] of [['waiting', ['s-other']], ['begun', ['s-other', 'session-open']]] as const) {
+      const { db, port, rec } = harness({ due: [dueLoop()], open: [run], live: ['s-other'],
+        comingBack: { waiting: [], begun: [], [state]: ['session-open'] } });
+      await createLoopsJob({ db, port }).run(ctx());
+      expect(rpcsNamed(rec, 'loop_run_settle'), state).toHaveLength(0);
+      expect(rec.stopped, state).toHaveLength(0);
+      // One whose return has begun is in the way of the next run, as a live one is. For one that only waits, no run is left out.
+      expect(rpcsNamed(rec, 'loop_run_claim')[0]!.args, state).toContainEqual(inTheWay);
+    }
 
     const leftBehind = harness({ open: [run] });
     await createLoopsJob(leftBehind).run(ctx());

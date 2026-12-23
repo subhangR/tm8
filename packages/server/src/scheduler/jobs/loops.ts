@@ -186,10 +186,11 @@ export interface LoopExecutorPort {
   /** Session ids with a genuinely live PTY right now (the liveness probe). */
   liveSessionIds(): readonly string[];
   /**
-   * Sessions of this node that a restart ended and that the server is bringing back by itself (480). For a loop they are
-   * live: its run is not over, and the next one waits for it.
+   * Sessions of this node that a restart ended and that the server brings back by itself (480). The run of neither is
+   * over. One whose return has begun counts as live. One that only waits does not: it may never come back, and a due
+   * loop would have lost its run to it.
    */
-  comingBack(): Promise<readonly string[]>;
+  comingBack(): Promise<{ readonly waiting: readonly string[]; readonly begun: readonly string[] }>;
   /**
    * The node whose sessions `liveSessionIds` speaks for (the execution
    * runtime's `nodeId`, the `work_sessions.node_id` its spawns record). Absent
@@ -372,7 +373,7 @@ export function createLoopsJob(opts: LoopsJobOptions): ScheduledJob {
       }
 
       const comingBack = await port.comingBack();
-      const due = await db.query<DueLoop>(worker, CLAIMABLE_SQL, [maxPerTick, nowIso, [...port.liveSessionIds(), ...comingBack]]);
+      const due = await db.query<DueLoop>(worker, CLAIMABLE_SQL, [maxPerTick, nowIso, [...port.liveSessionIds(), ...comingBack.begun]]);
       let fired = 0;
       let skipped = 0;
       let failed = 0;
@@ -399,7 +400,7 @@ export function createLoopsJob(opts: LoopsJobOptions): ScheduledJob {
             trigger: 'schedule',
             // Read per claim, not per tick: a session launched while this tick
             // was spawning the loops ahead (Run now, say) is an overlap here.
-            liveSessionIds: [...port.liveSessionIds(), ...comingBack],
+            liveSessionIds: [...port.liveSessionIds(), ...comingBack.begun],
             nextRunAt: advance,
             scheduleError,
             actedAsIdentityId: loop.actAsIdentity,
@@ -472,7 +473,8 @@ export function createLoopsJob(opts: LoopsJobOptions): ScheduledJob {
         }
       }
 
-      const sweep = await sweepOpenRuns({ db, port, worker, now, live: port.liveSessionIds(), comingBack, launchGraceMs, missingSince, ctx });
+      const sweep = await sweepOpenRuns({ db, port, worker, now, live: port.liveSessionIds(),
+        comingBack: [...comingBack.waiting, ...comingBack.begun], launchGraceMs, missingSince, ctx });
       const idleClosed = await closeIdleInteractiveRuns({ db, port, worker, now, ctx });
       let released = 0;
       try {

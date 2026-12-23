@@ -3260,7 +3260,7 @@ export function createLoopExecutorPort(deps: {
       requestId: `loop-executor:${loop.entityId}`,
     }),
     liveSessionIds: () => pty.liveSessionIds(),
-    comingBack: async () => db.rpc<string[]>(await dueReadClaims(), 'sessions_coming_back', [deps.nodeId ?? null]),
+    comingBack: async () => db.rpc(await dueReadClaims(), 'sessions_coming_back', [deps.nodeId ?? null]),
     nodeId: deps.nodeId ?? null,
     async fire(loop, claims, firedAt, runId) {
       // Until the tool action exists (loops PR3) a tool loop is refused here, the
@@ -3419,60 +3419,82 @@ export function createLoopExecutorPort(deps: {
 
       return { taskId, sessionId };
     },
-    /**
-     * PR2 (§3.3): stop a run's session the way `execution.terminate` does —
-     * `stop_work_session` while the outcome is open (claims released, outcome
-     * 'stopped'), then `SpawnService.terminate` with 171's ending facts — so a
-     * loop-stopped session is indistinguishable in the graph from an
-     * operator-stopped one, and the max-runtime sweep and `loops.runs.stop`
-     * share one path. A completed session that is merely still open closes as
-     * `exited_clean`, exactly as the HTTP op records it.
-     */
-    stopSession: (claims, sessionId, request) => stopSessionAsOperator(db, spawnService, claims, sessionId, request),
+    /** PR2 (§3.3): the max-runtime sweep and `loops.runs.stop` share one path, and it is the one a person takes. */
+    async stopSession(claims, sessionId, { reason, endedReason, clientMutationId }) {
+      await endSession(db, spawnService, claims, sessionId, { because: { reason, endedReason }, clientMutationId });
+    },
   };
 }
 
+async function sessionOutcome(db: Db, claims: DbClaims, sessionId: string): Promise<'open' | 'completed' | 'stopped'> {
+  const rows = await db.query<{ outcome: string }>(
+    claims,
+    `select ws.outcome from public.work_sessions ws where ws.entity_id = $1`,
+    [sessionId],
+  );
+  const value = rows[0]?.outcome;
+  if (value === undefined) throw new CollabError('not_found', 'work session not found', { details: { sessionId } });
+  return value === 'completed' || value === 'stopped' ? value : 'open';
+}
+
+async function sessionProcessLive(db: Db, claims: DbClaims, sessionId: string): Promise<boolean> {
+  const rows = await db.query<{ status: string }>(
+    claims,
+    `select ws.status from public.work_sessions ws where ws.entity_id = $1`,
+    [sessionId],
+  );
+  const status = rows[0]?.status;
+  return status === 'spawning' || status === 'running' || status === 'idle';
+}
+
 /**
- * Stop a session the way `execution.terminate` does — `stop_work_session`
- * while the outcome is open (claims released, outcome 'stopped'), then
- * `SpawnService.terminate` with 171's ending facts — so a session stopped by
- * a loop or from a bridge (`/stop`) is indistinguishable in the graph from an
- * operator-stopped one. A completed session that is merely still open closes
- * as `exited_clean`, exactly as the HTTP op records it.
+ * Ends a session: its work, where that is still open (claims released, outcome
+ * written), and then its process, with 171's ending facts. THE ONE WAY a person
+ * (`execution.terminate`), a loop and a bridge (`/stop`) do it, so the graph
+ * cannot tell them apart. A completed session that is merely still open closes
+ * as `exited_clean`.
+ *
+ * One without a process has its ending already, by itself or with the server, and
+ * may be waiting to come back (480). A second ending over it is refused, so the
+ * word about its work is all that is written. The answer is the last write's.
  */
-export async function stopSessionAsOperator(
+async function endSession(
   db: Db,
   spawnService: SpawnService,
   claims: DbClaims,
   sessionId: string,
-  request: { reason: string; endedReason: string; clientMutationId: string | null },
-): Promise<void> {
-  const rows = await db.query<{ outcome: string | null }>(
-    claims,
-    'select ws.outcome from public.work_sessions ws where ws.entity_id = $1',
-    [sessionId],
-  );
-  if (rows.length === 0) {
-    throw new CollabError('not_found', 'work session not found', { details: { sessionId } });
+  input: {
+    /** The work is done: complete it rather than stop it. */
+    completes?: { receiptMessageId: string | null };
+    note?: string | null;
+    actorId?: string | null;
+    force?: boolean;
+    /** Who stops it when no person does: the technical text, and the sentence a person reads. */
+    because?: { reason: string; endedReason: string };
+    clientMutationId: string | null;
+  },
+): Promise<unknown> {
+  const { completes, because } = input;
+  const outcome = await sessionOutcome(db, claims, sessionId);
+  let written: unknown = { entity: { id: sessionId } };
+  if (outcome === 'open') {
+    written = completes
+      ? await db.rpc(claims, 'complete_work_session', [sessionId, completes.receiptMessageId, input.actorId ?? null, null])
+      : await db.rpc(claims, 'stop_work_session', [sessionId, because?.endedReason ?? input.note ?? null, input.actorId ?? null, null]);
   }
-  const outcome = rows[0]!.outcome;
-  let ending: { endedKind: WorkSessionEndedKind; endedReason: string };
-  if (outcome === 'completed') {
-    ending = CLOSED_AFTER_COMPLETION;
-  } else {
-    if (outcome !== 'stopped') {
-      await db.rpc(claims, 'stop_work_session', [sessionId, request.endedReason, null, null]);
-    }
-    ending = { endedKind: 'stopped_by_operator', endedReason: request.endedReason };
-  }
-  await rethrowing(() =>
+  if (!(await sessionProcessLive(db, claims, sessionId)) && !(await spawnService.awaitTerminal(sessionId)).live) return written;
+  const finished = outcome === 'completed' || (outcome === 'open' && completes !== undefined);
+  const { commandResult } = await rethrowing(() =>
     spawnService.terminate(claims, sessionId, {
-      force: false,
-      clientMutationId: request.clientMutationId,
-      reason: request.reason,
-      ...ending,
+      force: input.force ?? false,
+      clientMutationId: input.clientMutationId,
+      ...(because ? { reason: because.reason } : {}),
+      ...(finished
+        ? CLOSED_AFTER_COMPLETION
+        : because ? { endedKind: 'stopped_by_operator' as const, endedReason: because.endedReason } : {}),
     }),
   );
+  return commandResult;
 }
 
 /**
@@ -3517,9 +3539,9 @@ export function createBridgeWorkerPort(deps: { db: Db; spawnService: SpawnServic
       const resumed = await rethrowing(() => spawnService.resume(claims, { sessionId, clientMutationId: input.clientMutationId }));
       return { sessionId: resumed.sessionId };
     },
-    stopWorker: (claims, sessionId, input) => stopSessionAsOperator(db, spawnService, claims, sessionId, {
-      reason: input.reason, endedReason: input.reason, clientMutationId: input.clientMutationId,
-    }),
+    async stopWorker(claims, sessionId, { reason, clientMutationId }) {
+      await endSession(db, spawnService, claims, sessionId, { because: { reason, endedReason: reason }, clientMutationId });
+    },
   };
 }
 
@@ -4541,31 +4563,14 @@ function registerHandlers(
       const lost = await rethrowing(() => spawnService.markLost(claims, sessionId));
       return json(await assembleCommandResult(db, claims, lost.commandResult, owner.identityId));
     }
-    const outcome = await sessionOutcome(claims, sessionId);
-    let ending: { endedKind: WorkSessionEndedKind; endedReason: string } | undefined;
-    if (outcome === 'open') {
-      const completes = input.outcome === 'complete';
-      const written = completes
-        ? await db.rpc<RpcCommandResult>(claims, 'complete_work_session', [
-            sessionId, input.receiptMessageId ?? null, envelope.actorId ?? null, null,
-          ])
-        : await db.rpc<RpcCommandResult>(claims, 'stop_work_session', [sessionId, input.note ?? null, envelope.actorId ?? null, null]);
-      // Its process has ended already, by itself or with the server: there is no ending left to write.
-      if (!pty.hasSession(sessionId) && !(await sessionProcessLive(claims, sessionId))) {
-        return json(await assembleCommandResult(db, claims, written, owner.identityId));
-      }
-      if (completes) ending = CLOSED_AFTER_COMPLETION;
-    } else if (outcome === 'completed') {
-      ending = CLOSED_AFTER_COMPLETION;
-    }
-    const result = await rethrowing(() =>
-      spawnService.terminate(claims, sessionId, {
-        force: input.force ?? false,
-        clientMutationId: envelope.clientMutationId ?? null,
-        ...(ending ?? {}),
-      }),
-    );
-    return json(await assembleCommandResult(db, claims, result.commandResult, owner.identityId));
+    const written = await endSession(db, spawnService, claims, sessionId, {
+      ...(input.outcome === 'complete' ? { completes: { receiptMessageId: input.receiptMessageId ?? null } } : {}),
+      note: input.note ?? null,
+      actorId: envelope.actorId ?? null,
+      force: input.force ?? false,
+      clientMutationId: envelope.clientMutationId ?? null,
+    });
+    return json(await assembleCommandResult(db, claims, written, owner.identityId));
   });
 
   /**
@@ -4637,8 +4642,8 @@ function registerHandlers(
   function scheduleSelfClose(claims: DbClaims, sessionId: string): void {
     const timer = setTimeout(() => {
       void (async () => {
-        if ((await sessionOutcome(claims, sessionId)) !== 'completed') return;
-        if (!(await sessionProcessLive(claims, sessionId))) return;
+        if ((await sessionOutcome(db, claims, sessionId)) !== 'completed') return;
+        if (!(await sessionProcessLive(db, claims, sessionId))) return;
         await spawnService.terminate(claims, sessionId, { clientMutationId: null, ...CLOSED_AFTER_COMPLETION });
       })().catch((error: unknown) => {
         console.warn(`[tm8:complete] closing session ${sessionId} after its completion failed: ${
@@ -4646,27 +4651,6 @@ function registerHandlers(
       });
     }, SELF_CLOSE_DELAY_MS);
     timer.unref?.();
-  }
-
-  async function sessionOutcome(claims: DbClaims, sessionId: string): Promise<'open' | 'completed' | 'stopped'> {
-    const rows = await db.query<{ outcome: string }>(
-      claims,
-      `select ws.outcome from public.work_sessions ws where ws.entity_id = $1`,
-      [sessionId],
-    );
-    const value = rows[0]?.outcome;
-    if (value === undefined) throw new CollabError('not_found', 'work session not found', { details: { sessionId } });
-    return value === 'completed' || value === 'stopped' ? value : 'open';
-  }
-
-  async function sessionProcessLive(claims: DbClaims, sessionId: string): Promise<boolean> {
-    const rows = await db.query<{ status: string }>(
-      claims,
-      `select ws.status from public.work_sessions ws where ws.entity_id = $1`,
-      [sessionId],
-    );
-    const status = rows[0]?.status;
-    return status === 'spawning' || status === 'running' || status === 'idle';
   }
 
   /**
