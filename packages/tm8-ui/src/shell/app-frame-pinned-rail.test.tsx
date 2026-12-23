@@ -79,6 +79,14 @@ describe('Observe with the pinned-only rail on', () => {
     expect(screen.queryByTestId('tws-show-panel')).toBeNull();
   });
 
+  it('has a handle to resize the panel, and none on a screen that has no panel', () => {
+    mount('graph');
+    expect(screen.getByTestId('panel-resizer-left')).toBeTruthy();
+    cleanup();
+    mount('agents', null);
+    expect(screen.queryByTestId('panel-resizer-left')).toBeNull();
+  });
+
   it('leaves a mode not yet in the pinned shell as it was', () => {
     mount(undefined);
     expect(screen.getByTestId('app-frame').dataset.pinnedRail).toBeUndefined();

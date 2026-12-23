@@ -5,15 +5,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 // The shell loads these two when they are opened. They are here already, so no test waits for them.
 import '../agents-board/AgentsScreen';
 import '../agents-board/PullRequestPage';
-import { HEAD, board, list, page, row, session, workPort } from '../agents-board/work-board.testkit';
+import { HEAD, NOW, board, list, page, row, session, workPort } from '../agents-board/work-board.testkit';
 import { createFixtureSeam } from '../data/fixtures/seam-fixture';
-import { FIXTURE_SPACE_ID, prTransplant, sessionLive } from '../fixtures';
+import { FIXTURE_SPACE_ID, ada, prTransplant, sessionLive } from '../fixtures';
 import { SHELL_OVERRIDE_KEY } from '../mobile';
 import { telemetryPort } from '../observability/telemetry.testkit';
 import { createMemoryTarget } from '../routes';
 import { resetNav } from '../stores/navStore';
 import { resetPhoneHistory } from '../stores/phoneHistory';
 import { screenStackStore } from '../stores/screenStackStore';
+import { getWorkspaceListStore } from '../tab-workspace/bridge/workspaceList';
 import { GateApp } from './GateApp';
 
 const drawn = vi.hoisted(() => ({ board: 0 }));
@@ -24,8 +25,12 @@ vi.mock('../agents-board/Board', async (original) => {
 
 const SPACE = FIXTURE_SPACE_ID;
 const AT = `#/s/${SPACE}`;
-beforeEach(() => { window.localStorage.clear(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll(); });
-afterEach(cleanup);
+beforeEach(() => {
+  // The answers are of one moment, and what is a day old is not called ready.
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+  window.localStorage.clear(); resetNav(); resetPhoneHistory(); screenStackStore.getState().clearAll();
+});
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 /** A session and a pull request that the fixture Space has, so what they lead to opens. */
 const WORK = session(1, { id: sessionLive.id as never, title: 'Draw the map' });
@@ -88,6 +93,19 @@ describe('the agents board on a desktop', () => {
     fireEvent.change((await screen.findByTestId('command-palette')).querySelector('input')!, { target: { value: 'agents board' } });
     fireEvent.click(await screen.findByRole('option', { name: /Agents board/ }));
     await waitFor(() => expect(target.getHash()).toBe(`${AT}/agents`));
+  });
+
+  it('g w leads to Work and opens the workspaces there: the board has none to switch', async () => {
+    const { target } = mount('/agents');
+    await heading('Agents');
+    // The fixture has no workspaces of its own, so the list says by hand that it can be opened.
+    const workspaces = getWorkspaceListStore(ada.id, SPACE);
+    act(() => workspaces.setState({ capable: true, online: true }));
+    fireEvent.keyDown(window, { key: 'g' });
+    fireEvent.keyDown(window, { key: 'w' });
+    await waitFor(() => expect(target.getHash()).not.toContain('/agents'));
+    expect(workspaces.getState().open).toBe(true);
+    expect(screen.getByTestId('tws-rail-agents').getAttribute('aria-current')).toBeNull();
   });
 
   it('live events of the Space do not draw it again', async () => {

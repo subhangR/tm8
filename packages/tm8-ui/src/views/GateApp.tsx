@@ -1780,9 +1780,9 @@ export function GateApp(props: GateAppProps = {}) {
     if (command === 'workspace.switcher') {
       const opened = openWorkspaceSwitcher(workspaceList, (title) =>
         noticeSink.current({ id: 'kbd-workspace', tone: 'info', title, body: '', ttlMs: 4_000 }));
-      /* The workspace switcher is Home's (Craft redesign §2): from another
-         mode, `g w` goes to Home and opens it there. */
-      if (opened && threeModes && activeGroupId !== WORKSPACE_TABS_TAB_ID) navStore.getState().navigate(WORK_VIEW);
+      /* The workspace switcher is Home's (Craft redesign §2): from where it is
+         not shown, `g w` goes to Home and opens it there. */
+      if (opened && !workspaceSwitcherShown) navStore.getState().navigate(WORK_VIEW);
     }
     /* Esc in a text field LEAVES it. The controller has always emitted this and
        consumed the key, but nothing acted on it, so Esc did nothing at all and
