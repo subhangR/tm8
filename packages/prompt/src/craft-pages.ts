@@ -10,7 +10,7 @@ export const CRAFT_PAGE_GUIDES: Readonly<Record<string, string>> = {
   solution: 'Markdown without a title line, the page shows its own. A ## for each section, the numbers first: '
     + 'The numbers (a table: what, the number, what it means), What each screen answers (a table), Operations (a table), Decisions (a ### for each, with why and what it gives up). '
     + 'Call an assumption an assumption.',
-  architecture: 'One map in four views, not a plan of tasks. Patch the graph with graphType "architecture", nodes and edges. '
+  architecture: 'One map in four views, not a plan of tasks. Patch the graph with graphType "architecture" and all its nodes and edges: a patch replaces each list whole. '
     + 'A node is `{id, spec}`, and spec is a place `{kind: "place", title, hint, in}` (a machine, a network, a service; `in` is the place around it), '
     + 'a part `{kind: "part", title, hint: what it does, in: a place id or "internet", is: "part|person|door|store|outside", '
     + 'network: {listens, open: "internet|inside|nothing"}, security: {letsIn, holds}, infrastructure: {runs, ships, back, change: "new|changed|there"}}`, '
