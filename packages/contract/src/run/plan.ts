@@ -265,7 +265,7 @@ export function readRunPlan(content: { graphType: string | null; nodes: unknown;
     });
     return {
       key, title: name, hint: wordOf(spec['hint']), step: step ?? 'build', owner: owners.size === 1 ? [...owners.values()][0]!.ref ?? '' : '',
-      files: files ?? [], done, of: judges ? of : null, needs: [...before].filter((one) => one !== key && isTask(nodes.get(one))).sort(compare),
+      files: files ?? [], done, of: judges ? of : null, needs: [...before].filter((one) => one !== key && isTask(nodes.get(one))),
       /* Who owns it and what it waits for have members of their own. Words beside those arrows have not. */
       notes: mine.filter((link) => link.note !== null || (link.type !== 'assigned_to' && link.type !== 'depends_on')).map((link) => noteOf(link, key, nodes)).sort(compare),
       chain: 1, model: wordOf(spec['model']), effort: known,

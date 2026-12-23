@@ -87,7 +87,7 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
       ],
       edges: [
         edge('t-api', 'assigned_to', 'tm-ada', { note: 'She knows it' }), edge('t-app', 'depends_on', 't-api', { note: 'For the numbers' }),
-        edge('t-api', 'produces', 'd-calls', { note: 'Draft it first.' }), edge('t-app', 'consumes', 'd-calls'),
+        edge('t-api', 'produces', 'd-calls', { note: 'Draft it first.' }), edge('t-app', 'consumes', 'd-calls', { note: { screens: 2 } }), { src: 't-app', dst: 'd-brief' },
         edge('t-api', 'equips', 's-sql'), edge('t-api', 'remembers', 'm-utc'), edge('t-api', 'implements', 'd-brief'), edge('d-brief', 'attached_to', 't-app'),
         edge('t-app', 'relates_to', 't-api', { note: 'The same words for an order' }), edge('t-api', 'relates_to', 't-api'),
       ],
@@ -103,7 +103,8 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
       'Uses the skill “SQL”.',
     ]);
     expect(notes['t-app']!.notes).toEqual([
-      'Depends on the task t-api. For the numbers.', 'Relates to the task t-api. The same words for an order.', 'Uses the doc “Calls”. Every call with its errors.', `“d-brief” (${brief}) attached to it.`,
+      'Depends on the task t-api. For the numbers.', 'Relates to the task t-api. The same words for an order.', `Relates to “d-brief” (${brief}).`,
+      'Uses the doc “Calls”. Every call with its errors. {"screens":2}.', `“d-brief” (${brief}) attached to it.`,
     ]);
   });
 
@@ -137,6 +138,9 @@ describe('readRunPlan: the approved text of a build plan as tasks', () => {
     }));
     expect(unused).toEqual([]);
     expect(read(planOf({ nodes: [{ id: 'd-loose', spec: { kind: 'doc', title: 'Loose ends' } }], edges: [] })).unused).toEqual([]); // no tasks: no run
+    /* An arrow tells of the thing it leads to, not of the one it comes from. And nobody has to read a whole essay. */
+    const loose = planOf(part('t-a', 'A', [], { essay: 'x'.repeat(300) }), { nodes: ['One', 'Two'].map((title) => ({ id: title, spec: { kind: 'doc', title, hint: `About ${title}` } })), edges: [edge('One', 'relates_to', 'Two')] });
+    expect(read(loose).unused).toEqual(['The doc “One” is on no task. About One.', `“A” also says: essay “${'x'.repeat(200)}…”.`, '“One” relates to the doc “Two”. About Two.']);
   });
 
   it('is the same plan whatever order the lists are in: an approval does not keep it', () => {
@@ -254,6 +258,9 @@ describe('runGroups: which tasks could start together', () => {
     );
     expect(needs(across)).toMatchObject({ b: ['x'], c: ['y'] });
     for (const agents of [1, 2, 9]) expect(runGroups(read(across), agents).never).toEqual([]);
+    /* A build whose review only waits for its own test lands by itself, so nobody has to be there before it. */
+    const alone = also(planOf(...['b', 'c', 'x'].map((id) => part(id, id, [], { files: [{ b: 'b/', c: 'c/', x: 'b/x/' }[id]!] }))), edge('b-review', 'depends_on', 'b-test'), edge('c-test', 'depends_on', 'x'));
+    expect(needs(alone)).toEqual({ 'b-review': ['b-test'], 'c-test': ['x'] });
   });
 
   /** Up to seven parts in a few folders. Their tests and reviews wait for other parts too, and for the tests of those. */
