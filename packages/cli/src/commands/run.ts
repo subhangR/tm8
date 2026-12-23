@@ -78,7 +78,7 @@ async function check(cmd: CommandContext): Promise<ExitCode> {
     ...(groups.length + never.length > 0 ? ['What could start together:', ...groups.map(({ n, starts, waits }) => `  ${n}  ${names(starts)}${waits.length > 0 ? `. Waits for a place: ${names(waits)}` : ''}`)] : []),
     ...(never.length > 0 ? [`  never  ${names(never)}`] : []),
     ...(yours.length > 0 ? ['Only you can check these. Confirm them with Start:', ...yours.map((line) => `  --confirm ${line.key}  ${line.says}`)] : []),
-    ...(unused.length > 0 ? ['No agent gets to read a part of the plan, see above. Take it out, or confirm with Start that you know it:', '  --confirm unused'] : []),
+    ...(unused.length > 0 ? ['No agent gets to read this. Take it out of the plan, or confirm with Start that you know it:', '  --confirm unused', ...unused.map((one) => `  ${one}`)] : []),
     ...(pages && approves ? [`Start approves ${pages.map((page) => craftPageRoleName(page.role)).join(' and ')}, so it names what you read: ${pagesOption(pages)}`] : []),
   ].join('\n'));
   return EXIT_OK;
