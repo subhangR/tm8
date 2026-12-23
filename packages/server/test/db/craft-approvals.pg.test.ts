@@ -278,6 +278,9 @@ describe('472: a yes is about what the person read, not about a version number',
       { nodes: [...nodes.slice(0, 2), { id: 'tm-lead', ref: space.ownerId }] },
       { nodes: [...nodes, { id: 't-more', spec: { kind: 'task', title: 'One more' } }] },
       { edges: [{ ...edges[0]!, note: 'Only at night' }] },
+      // What nobody thought of here counts too: an agent reads a node and an edge whole.
+      { nodes: [{ ...nodes[0]!, instructions: 'Also drop the old tables' }, ...nodes.slice(1)] },
+      { edges: [{ ...edges[0]!, when: 'always' }] },
       { title: 'Another plan' },
     ]) {
       await space.redraw(plan, change);
@@ -285,6 +288,13 @@ describe('472: a yes is about what the person read, not about a version number',
       await space.redraw(plan, { title: 'Build plan', nodes, edges });
       expect(await said(craft, 3)).toEqual(['approved', []]);
     }
+
+    // Of two nodes with one id the canvas shows the first as that id, so their order says something.
+    const twins = ['Open the firewall', 'Close the firewall'].map((title) => ({ id: 't-twin', spec: { kind: 'task', title } }));
+    await space.redraw(plan, { nodes: twins });
+    await space.approve(craft, 3);
+    await space.redraw(plan, { nodes: [...twins].reverse() });
+    expect(await said(craft, 3)).toEqual(['changed', ['plan']]);
   });
 
   it('is about the files of an artifact and of a file, and about what is drawn', async () => {
@@ -298,8 +308,10 @@ describe('472: a yes is about what the person read, not about a version number',
     await space.publish('Screens', '<p>Two</p>', screens);
     expect(await said(craft)).toEqual(['changed', ['prototype']]);
     await space.approve(craft, 1);
-    for (const [name, moved] of [['another.txt', ['changed', ['brief']]], ['brief.txt', ['approved', []]]] as const) {
-      await space.door('update_file_entity', brief, await space.version(brief), null, name, null);
+    for (const [name, type, moved] of [
+      ['another.txt', 'text/plain', ['changed', ['brief']]], ['brief.txt', 'text/html', ['changed', ['brief']]], ['brief.txt', 'text/plain', ['approved', []]],
+    ] as const) {
+      await space.door('update_file_entity', brief, await space.version(brief), null, name, type);
       expect(await said(craft)).toEqual(moved);
     }
 
