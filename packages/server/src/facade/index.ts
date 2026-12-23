@@ -20,6 +20,7 @@ import { registerChatDefaultsHandlers } from '../chat/defaults.js';
 import { registerMembershipHandlers, type MembershipHandlerDeps } from '../membership/handlers.js';
 import { registerNodeMetricsHandlers } from '../node-metrics/handlers.js';
 import { registerTelemetryHandlers, type TelemetryHandlerOptions } from '../telemetry/handlers.js';
+import { registerWorkBoardHandlers } from '../work-board/handlers.js';
 import type { JevAdvisorResolver } from '../jev/port.js';
 import type { SessionSocketPort } from '../identity/session-sockets.js';
 /**
@@ -339,6 +340,8 @@ export function registerFacadeHandlers(
   registerNodeMetricsHandlers(registry, facade);
   // Observe (469): telemetry.* and node.telemetry.get, one read for each screen.
   registerTelemetryHandlers(registry, facade, deps.telemetry ?? { nodeId: `${deps.config.host}:${deps.config.port}` });
+  // The agents board and the pull request pages (477, 478).
+  registerWorkBoardHandlers(registry, facade);
   // Tier 4 git×graph: the read-only file-contention map over active worktrees.
   registerContentionHandlers(registry, facade);
   // Git UI wave: the session git rail — status/diff reads and the #76 verbs
