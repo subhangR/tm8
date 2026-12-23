@@ -101,7 +101,7 @@ async function show(cmd: CommandContext): Promise<ExitCode> {
   cmd.out.data(facts, () => [
     stands(facts),
     `${person ? `Its agents work for ${person.name}.` : 'Nobody has it: who started it is no longer in this Space.'} ${count(limits.agents, 'agent')} at once, ${count(limits.tries, 'try', 'tries')} for each task, ${count(limits.hours, 'hour')} for each try.`,
-    ...(facts.newPlan ? ['The build plan was approved again in other words. The run goes on with the old one until somebody resumes it.'] : []),
+    ...(facts.newPlan ? ['The build plan was approved again in other words, so nothing new starts until somebody resumes the run.'] : []),
     ...columns(facts.tasks.map((task) => [task.plan.key, task.dropped ? 'dropped' : task.status, task.plan.title,
       facts.tries.filter((one) => one.runTaskId === task.id).map((one) => `try ${one.n} ${one.outcome?.replace(/_/g, ' ') ?? 'open'}`).join(', ')])),
     ...(yours.length > 0 ? ['Yours to check at the end:', ...columns(yours.map((line) => [line.task, line.says]))] : []),
@@ -126,11 +126,11 @@ async function log(cmd: CommandContext): Promise<ExitCode> {
   }
   if (cmd.options.has('limit') || cmd.options.has('before')) throw new CliError('--by-task reads the whole log, so it takes no --limit and no --before', EXIT_USAGE);
   const all: RunLog = [];
-  for (let page: RunLog = []; ;) {
+  let page: RunLog;
+  do {
     page = await read({ limit: String(LOG_PAGE), ...(all.length > 0 ? { before: String(all.at(-1)!.id) } : {}) });
     all.push(...page);
-    if (page.length < LOG_PAGE) break;
-  }
+  } while (page.length === LOG_PAGE);
   cmd.out.data(all, () => {
     const tasks = new Map<string, string[]>();
     for (const line of [...all].reverse()) {
