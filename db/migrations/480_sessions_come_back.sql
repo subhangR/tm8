@@ -73,6 +73,7 @@ create table public.session_comebacks (
 create index session_comebacks_start_idx on public.session_comebacks(start_id);
 create index session_comebacks_open_idx on public.session_comebacks(start_id) where state in ('waiting', 'coming');
 alter table public.session_comebacks enable row level security;
+analyze public.session_comebacks; -- a table that was never counted is planned for as a big one
 
 create function internal.require_come_back_worker() returns void
 language plpgsql stable set search_path = public, internal, pg_temp as $$
