@@ -110,7 +110,7 @@ const phrase = (
 /** D15: the read-class categories, plus shell commands. Nothing that writes. */
 const MERGING: ReadonlySet<string> = new Set([
   'graph-read', 'file-read', 'code-search', 'command', 'web-fetch', 'web-search',
-  'memory-search', 'session-read', 'message-read', 'overview', 'guide', 'git',
+  'memory-search', 'space-search', 'session-read', 'message-read', 'overview', 'guide', 'git',
 ]);
 
 const FILE_READ = phrase('file-read', 'Reading a file', 'Read a file', (n) => `Read ${n} files`);
@@ -138,6 +138,7 @@ const PLAN = phrase('plan', 'Updating the to-do list', 'Updated the to-do list',
 const SKILL = phrase('skill', 'Loading a skill', 'Loaded a skill', (n) => `Loaded ${n} skills`);
 const MEMORY_WRITE = phrase('memory-write', 'Saving a memory', 'Saved a memory', (n) => `Saved ${n} memories`);
 const MEMORY_SEARCH = phrase('memory-search', 'Searching memories', 'Searched memories', (n) => `Searched memories ${n} times`);
+const SPACE_SEARCH = phrase('space-search', 'Searching the Space', 'Searched the Space', (n) => `Searched the Space ${n} times`);
 const SESSION_READ = phrase('session-read', 'Reading a session', 'Read a session', (n) => `Read ${n} sessions`);
 const SESSION_MESSAGE = phrase('session-message', 'Messaging a session', 'Messaged a session', (n) => `Messaged ${n} sessions`);
 const SESSION_STOP = phrase('session-stop', 'Stopping a session', 'Stopped a session', (n) => `Stopped ${n} sessions`);
@@ -229,6 +230,7 @@ const TOOL_PHRASES: Readonly<Record<string, Phrase>> = {
   Skill: SKILL,
   memory_write: MEMORY_WRITE,
   memory_search: MEMORY_SEARCH,
+  search: SPACE_SEARCH,
   session_transcript: SESSION_READ,
   session_tail: SESSION_READ,
   session_followup: SESSION_MESSAGE,
@@ -594,6 +596,7 @@ function directDetail(known: Phrase, args: unknown): string | null {
     case WEB_FETCH:
       return host(str(a.url));
     case WEB_SEARCH:
+    case SPACE_SEARCH:
       return quoted(clipOrNull(str(a.query), 60));
     case SKILL:
       return clipOrNull(str(a.skill) ?? str(a.name), 48);

@@ -99,7 +99,7 @@ describe('chat mode policy', () => {
       const denied = MCP_TOOL_NAMES.filter((tool) => toolPermission('plan', tool) === 'deny');
       expect([...denied].sort()).toEqual([...PLAN_DENIED_DIRECT_TOOLS, 'tm8_act', 'tm8_delegate'].sort());
       for (const reads of ['tm8_overview', 'tm8_read', 'tm8_messages', 'repo_read_file', 'repo_glob', 'repo_grep',
-        'git_status', 'git_diff', 'web_fetch', 'web_search', 'memory_search', 'session_transcript', 'session_tail',
+        'git_status', 'git_diff', 'web_fetch', 'web_search', 'search', 'memory_search', 'session_transcript', 'session_tail',
         'skill_catalog', 'doc_create', 'doc_update', 'artifact_create', 'form_create', 'explain_diagram']) {
         expect([reads, toolPermission('plan', reads)]).toEqual([reads, 'allow']);
       }

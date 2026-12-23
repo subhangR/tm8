@@ -5,6 +5,9 @@ export type ToolPermission = 'allow' | 'ask' | 'deny';
 export const CHAT_MODES: readonly ChatMode[] = ['ask', 'explain', 'plan', 'build', 'orchestrate', 'craft'];
 
 export const DIRECT_TOOL_NAMES = [
+  // search (docs/features/search/DESIGN.md §13.2) is listed first because it is
+  // the tool to reach for first: one ranked lookup across the whole Space.
+  'search',
   'repo_read_file', 'repo_glob', 'repo_grep',
   'repo_write', 'repo_edit', 'repo_multi_edit',
   'session_transcript', 'session_tail', 'session_followup', 'session_stop',
