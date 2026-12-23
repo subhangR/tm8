@@ -106,6 +106,10 @@ systemctl restart tm8-prod; soon answers tm8=yes
 is "tm8 restarts: the agent goes on, and tm8 has its line again" "lives protocol=1 agents=1 others=0 ended=0 draining=no tm8=yes" "$(lives "$agent") $(host --ask)"
 setup --status
 
+# A later release brings other limits, and deploy.sh lets systemd read them while this host runs.
+sed -i 's/^MemoryMax=.*/MemoryMax=10G/; s/^MemoryHigh=.*/MemoryHigh=9G/' /etc/systemd/system/tm8-host@.service; systemctl daemon-reload; sleep 2
+is "new limits in the unit file wait for the next start" "21474836480 lives" "$(cat "$GROUP/memory.max") $(lives "$agent")"
+
 inode=$(stat -c %i "$SOCK"); host_dies; soon answers agents=0
 is "the host dies: its agents end with it, and it is back on the same socket" "gone $inode" "$(lives "$agent") $(stat -c %i "$SOCK")"
 cp "$PROGRAM" /tmp/main.js; echo 'process.exit(1)' >"$PROGRAM"; host_dies
@@ -127,6 +131,9 @@ stray="$HOST_GROUPS/tm8-host@prod-9.service"; mkdir "$stray"
 sh -c 'trap "" TERM HUP; while :; do sleep 1; done' & left=$!; echo "$left" >"$stray/cgroup.procs"
 is "somebody lives on without a unit, and is seen" 9 "$(host_found)"
 host_end 9; is "... and the kernel ends him" "0 gone " "$? $(lives "$left") $(host_found)"
+
+# Once, and gone with the next push: what shellcheck says, which the build machine does not have.
+(cd "$REPO/deploy/utho" && shellcheck -x -S info -e SC1091 host-box.sh host-setup.sh deploy.sh deploy.test.sh ../host/systemd.test.sh)
 
 echo; echo "systemd.test.sh: $PASS passed, $FAIL failed"
 [[ $FAIL == 0 ]]

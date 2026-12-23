@@ -640,8 +640,8 @@ if [[ -n "$INSTEAD" ]]; then
 fi
 
 # Last of all: has tm8 found its host? tm8 itself is through, so the note above is gone, and
-# host-setup.sh may be typed. What helps depends on who does not answer. A minute, because a busy
-# machine answers late, and what is typed after a "no" ends agents.
+# host-setup.sh may be typed. What helps depends on who does not answer. A minute or two, because a
+# busy machine answers late, and what is typed after a "no" ends agents.
 if host_on && [[ "$NUMBER" != none ]]; then
   for i in $(seq 1 12); do ! host_used || break; sleep 5; done
   if ! host_used; then
