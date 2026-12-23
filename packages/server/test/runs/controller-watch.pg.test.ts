@@ -78,6 +78,8 @@ async function finish(on: Watched, key: string, session: string, build = false):
   await world.work(on.task(key), 'done');
   await world.session(session, 'exited', { kind: 'exited_clean' });
   live.delete(session);
+  // tm8 reads GitHub after that: only then is the commit known that a test and a review judge.
+  if (build) await query('update public.pull_requests set fetched_at = clock_timestamp() where head_ref = $1', [`tm8/${key}`]);
 }
 let number = 0;
 const merge = (key: string) => query(`update public.pull_requests set state = 'merged' where head_ref = $1`, [`tm8/${key}`]);
