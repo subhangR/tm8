@@ -13,8 +13,9 @@
  * structure and text only.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import type { EntityDetail } from '@tm8/contract';
+import { DASHBOARD } from '../../craft/map/architecture.fixture';
 import { getKind } from '../../domain';
 import { BlueprintBlock } from './BlueprintBlock';
 
@@ -71,6 +72,15 @@ describe('the blueprint block', () => {
     );
     expect(view.queryByTestId('panel-blueprint')).toBeNull();
     expect(view.getByTestId('panel-blueprint-mermaid')).toBeTruthy();
+  });
+
+  it('draws an architecture row as its map, from the row alone', () => {
+    const view = render(<BlueprintBlock detail={graphDetail({ kind: 'graph', ...DASHBOARD })} />);
+    expect(view.queryByTestId('panel-blueprint')).toBeNull();
+    expect(view.getByTestId('map-drawing')).toBeTruthy();
+    /* On its own there is no chat to ask and no page beside it: no button that does nothing. */
+    fireEvent.click(view.getByRole('tab', { name: 'Infrastructure' }));
+    expect(view.queryByRole('button', { name: /Ask the chat|Open Infrastructure/ })).toBeNull();
   });
 
   it('says an empty blueprint is empty rather than drawing an empty frame', () => {

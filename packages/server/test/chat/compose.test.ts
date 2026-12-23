@@ -259,7 +259,7 @@ describe('chat launch composition', () => {
     // 5000 -> 5150 (2026-12-23, product design pages): one sentence saying that
     // a product's architecture page is a map and not a plan, and where the way
     // to write it is told. The way itself is in the context of the craft, read
-    // by the chats that need it. MEASURED 5117.
+    // by the chats that need it. MEASURED 5120.
     expect(craft.length).toBeLessThanOrEqual(5150);
   });
 

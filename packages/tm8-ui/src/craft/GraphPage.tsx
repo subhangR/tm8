@@ -14,6 +14,9 @@
  * shared verbs sit in its BOTTOM. With `stripFind`, "Find a node" is a strip
  * button too (the canvas's box shows only once summoned), and `onOpen` adds
  * the page's Open.
+ *
+ * AN ARCHITECTURE MAP (`graphType` `architecture`) is drawn by `map/`, with
+ * its four views and its checks on the page itself.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -32,6 +35,7 @@ import { diffBlueprintViews, isEmptyDiff, summarizeDiff, type BlueprintDiff } fr
 import { availableViews, resolveView, type CraftViewId } from './presentation';
 import { nodeByKey, titleOf } from './canvas-nav';
 import { BlueprintTurnNote, graphWriteOf, type ToolNoteCall } from './turn-notes';
+import { ArchitectureMap, type ArchitectureMapProps } from './map';
 
 export type ToolNote = (call: ToolNoteCall) => ReactNode;
 
@@ -52,9 +56,11 @@ export interface GraphPageProps {
   stripFind?: boolean | undefined;
   /** Present ⇒ the strip carries Open (the page on its own). */
   onOpen?: (() => void) | undefined;
+  /** An architecture map: which of its views is on the screen, and where its infrastructure page is. */
+  map?: Pick<ArchitectureMapProps, 'view' | 'onView' | 'onOpenInfrastructure'> | undefined;
 }
 
-export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen }: GraphPageProps) {
+export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen, map }: GraphPageProps) {
   const [detail, setDetail] = useState<EntityDetail | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [refTitles, setRefTitles] = useState<RefTitles>(new Map());
@@ -64,6 +70,7 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   const [diffByVersion, setDiffByVersion] = useState<ReadonlyMap<number, BlueprintDiff>>(new Map());
   const prevViewRef = useRef<{ version: number; view: BlueprintView } | null>(null);
   const [pickedNode, setNodeKey] = useState<string | null>(null);
+  const letGo = useCallback(() => setNodeKey(null), []);
   const [viewChoice, setViewChoice] = useState<CraftViewId>('flow');
   /* Which edges the canvas draws — view-only, the row keeps them all. */
   const [edgeDetail, setEdgeDetail] = useState<BlueprintEdgeDetail>(DEFAULT_EDGE_DETAIL);
@@ -257,6 +264,18 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
         controlsSlot,
       )
     : null;
+
+  /* AN ARCHITECTURE MAP IS NO PLAN OF TASKS: it has its own drawing, views, facts and checks. */
+  if (view?.graphType === 'architecture') {
+    return (
+      <section className="crf-canvas dsn-graph" aria-label="Architecture map" data-testid="crf-canvas-pane" ref={pageRef}>
+        {controls}
+        <div className="crf-scroll">
+          <ArchitectureMap content={content} onAsk={onAsk} {...map} wanted={pickedNode} onWanted={letGo} />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="crf-canvas dsn-graph" aria-label="Blueprint" data-testid="crf-canvas-pane" ref={pageRef}>

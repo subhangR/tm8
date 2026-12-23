@@ -33,6 +33,7 @@ import type { EntityDetail } from '@tm8/contract';
 import { Mermaid } from '../../kit/Mermaid';
 import { BlueprintCanvas } from '../../craft/BlueprintCanvas';
 import { blueprintView, DEFAULT_EDGE_DETAIL } from '../../craft/blueprint-model';
+import { ArchitectureMap } from '../../craft/map';
 
 /**
  * The smallest scale at which a node title still reads. MEASURED, not chosen:
@@ -54,9 +55,10 @@ export function BlueprintBlock({
   /*
    * EVERY TYPE SAYS WHAT IT IS. `graphType` is content-discriminated (R3):
    * `entity` is the orchestratable blueprint and the one with a placement; a
-   * `mermaid` row's body is its SOURCE, drawn as the diagram it describes. An
-   * empty blueprint, or a type this block does not speak, is a sentence — never
-   * an empty canvas claiming the row has no nodes, and never a blank tab.
+   * `mermaid` row's body is its SOURCE, drawn as the diagram it describes; an
+   * `architecture` row is a map in four views. An empty blueprint, or a type
+   * this block does not speak, is a sentence — never an empty canvas claiming
+   * the row has no nodes, and never a blank tab.
    */
   if (view.graphType === 'mermaid') {
     return view.source ? (
@@ -67,6 +69,13 @@ export function BlueprintBlock({
       <p className="pn-blueprint__empty" data-testid="panel-blueprint-empty">
         A mermaid graph with no source yet.
       </p>
+    );
+  }
+  if (view.graphType === 'architecture') {
+    return (
+      <div className="pn-blueprint pn-blueprint--map" data-testid="panel-blueprint-map">
+        <ArchitectureMap content={detail.content} />
+      </div>
     );
   }
   if (view.graphType !== 'entity') {
