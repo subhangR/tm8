@@ -24,7 +24,7 @@ import {
 } from '@tm8/contract';
 
 import type { Db, DbClaims, Querier } from '../db/types.js';
-import { needlesOf, parseQuery, strictText, type ParsedQuery } from './parse.js';
+import { isStopWord, needlesOf, parseQuery, strictText, type ParsedQuery } from './parse.js';
 import { clip, collapseWhitespace, cutSnippet } from './snippet.js';
 
 // ---------------------------------------------------------------------------
@@ -70,6 +70,8 @@ export interface SearchTuning {
   kindWeights: Readonly<Record<string, number>>;
   /** A relaxed hit must hold at least this share of the query's weight. */
   relaxedCoverage: number;
+  /** What a stop word weighs in the relaxed match, as a share of its own rarity. */
+  stopWordWeight: number;
   /** Title trigram similarity below this is not a title match. */
   titleSimilarity: number;
   /** A neighbour further than this below the best neighbour's similarity is dropped. */
@@ -93,8 +95,11 @@ export const DEFAULT_TUNING: SearchTuning = Object.freeze({
   cancelled: 0.75,
   recencyBoost: 0.08,
   recencyHalfLifeDays: 45,
-  kindWeights: Object.freeze({ message: 0.9, comment: 0.9 }),
+  // None by default: ranks are fused reciprocally, where a 10% factor is worth
+  // seven places, and a comment that answers the question is the answer.
+  kindWeights: Object.freeze({}),
   relaxedCoverage: 0.34,
+  stopWordWeight: 0.1,
   titleSimilarity: 0.35,
   vectorMargin: 0.18,
   candidates: 100,
@@ -377,7 +382,7 @@ export class SearchEngine {
       return this.shape({ items: [hit], more: false, offset: 0, print, requested, mode: 'lexical', reranked: false, index, warnings });
     }
 
-    let ranked = this.applyPriors(gathered.ranked, parsed);
+    let ranked = this.applyPriors(gathered.ranked);
     if (!include.has('superseded')) ranked = ranked.filter((item) => !item.entity.superseded);
     ranked = this.rollUpMessages(ranked);
     if (!include.has('duplicates')) ranked = this.foldDuplicateTitles(ranked);
@@ -567,8 +572,10 @@ export class SearchEngine {
       }
       const entry = vocab.get(fold(term));
       const ndoc = entry?.ndoc ?? 0;
-      // A stop word, or a word every document holds, tells the ranking nothing.
-      const weight = ndoc > 0 ? idf(ndoc, total) : top * 0.5;
+      // A word every document holds tells the ranking little, and a stop word
+      // ("how", "do", "we") almost nothing: a question typed in full must be
+      // answered by the words that carry it.
+      const weight = (ndoc > 0 ? idf(ndoc, total) : top * 0.5) * (isStopWord(term) ? this.tuning.stopWordWeight : 1);
       units.push({ text: term, ids: [], prefixes: [], weight, isId: false });
     }
     for (const phrase of parsed.phrases) {
@@ -689,7 +696,7 @@ export class SearchEngine {
     return [...candidates.values()].sort((a, b) => b.score - a.score || (a.entityId < b.entityId ? -1 : 1));
   }
 
-  private applyPriors(ranked: readonly Ranked[], parsed: ParsedQuery): Ranked[] {
+  private applyPriors(ranked: readonly Ranked[]): Ranked[] {
     const t = this.tuning;
     const now = this.now();
     const out = ranked.map((item) => {
@@ -703,7 +710,6 @@ export class SearchEngine {
       // A some-of-the-words hit never outranks a hit that holds them all.
       return { ...item, score: item.score * factor * (item.solid ? 1 : 0.5) };
     });
-    void parsed;
     return out.sort((a, b) => Number(b.solid) - Number(a.solid) || b.score - a.score || (a.entityId < b.entityId ? -1 : 1));
   }
 

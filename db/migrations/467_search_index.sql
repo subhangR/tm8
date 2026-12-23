@@ -59,11 +59,15 @@ language sql
 immutable
 parallel safe
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(p_text, '')))
+  -- A hyphen before a digit becomes a space: the text parser reads the "-2291"
+  -- of "SUP-2291" as a negative number, which the word "2291" never matches.
+  select regexp_replace(
+    lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(p_text, ''))),
+    '([[:alnum:]])-([0-9])', '\1 \2', 'g')
 $$;
 
 comment on function public.search_fold(text) is
-  'Search v1: lower(unaccent(text)). The one normalisation the index and the query share.';
+  'Search v1: lower(unaccent(text)), with a hyphen before a digit read as a space. The one normalisation the index and the query share.';
 
 -- The tsvector of one passage. Weights: A title and title identifiers, B header
 -- text and identifiers found in the passage, C passage (stemmed), D passage
@@ -722,6 +726,7 @@ declare
   v_removed integer := 0;
   v_added integer := 0;
   v_kept integer := 0;
+  v_first boolean;
 begin
   perform internal.search_require_worker();
 
@@ -751,6 +756,8 @@ begin
     (select array_agg(i) from jsonb_array_elements_text(
        case when jsonb_typeof(p_doc -> 'titleIds') = 'array' then p_doc -> 'titleIds' else '[]'::jsonb end) i),
     '{}'::text[]);
+
+  v_first := not exists (select 1 from public.search_docs d where d.entity_id = p_entity_id);
 
   insert into public.search_docs as d
     (entity_id, space_id, kind, title, title_norm, header, anchor_id, content_hash, indexed_version, chunk_count, indexed_at)
@@ -816,10 +823,12 @@ begin
             select unnest(internal.search_words(f.body)) from fresh f) w
   )
   -- Ordered insert: two workers adding the same new words take the row locks in
-  -- the same order and cannot deadlock.
-  insert into public.search_terms (space_id, term)
+  -- the same order and cannot deadlock. An entity indexed for the first time
+  -- counts once toward each of its words, so rarity is roughly right between
+  -- recounts; an edit adds its new words and leaves the counts to the recount.
+  insert into public.search_terms as t (space_id, term)
   select ent.space_id, w.term from words w order by w.term
-  on conflict (space_id, term) do nothing;
+  on conflict (space_id, term) do update set ndoc = t.ndoc + 1 where v_first;
 
   select greatest(count(*) - v_kept, 0) into v_added
     from public.search_chunks c
