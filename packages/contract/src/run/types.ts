@@ -24,7 +24,10 @@ export interface RunPlanTask {
   done: { says: string; run: string | null }[];
   /** On a test or a review: the key of the build it judges. */
   of: string | null;
-  /** Keys: what it depends on, and who produces what it consumes. */
+  /**
+   * Keys of what has to land first: what it depends on, and who produces what it consumes. For a build also what its tests and
+   * reviews wait for, where files are shared.
+   */
   needs: string[];
   /** The other edges, as sentences: "Makes the doc “API spec”." */
   notes: string[];
@@ -32,8 +35,20 @@ export interface RunPlanTask {
   chain: number;
   model: string | null; effort: LaunchModelEffort | null;
 }
-export interface RunPlanProblem { check: 'owners' | 'proof'; says: string; keys: string[] }
-export interface RunPlan { tasks: RunPlanTask[]; problems: RunPlanProblem[] }
+export interface RunPlanProblem { check: 'owners' | 'files' | 'proof'; says: string; keys: string[] }
+export interface RunPlan {
+  tasks: RunPlanTask[];
+  problems: RunPlanProblem[];
+  /** What stands in the plan and no agent gets to read, one sentence for each thing. */
+  unused: string[];
+}
+/** The table on "Before you run": which tasks could start together. */
+export interface RunGroups {
+  /** `waits`: they could start too, and every place is taken. */
+  groups: { n: number; starts: string[]; waits: string[] }[];
+  /** They wait for each other, or for something that is never done. */
+  never: string[];
+}
 
 /* ------------------------------------------------- the checks before Run */
 
@@ -48,6 +63,8 @@ export interface RunChecks {
   refused: { check: RunCheckId; says: string } | null;
   /** Lines without a command. `key` is "<task key>#<index>". */
   yours: { key: string; task: string; says: string }[];
+  /** `RunPlan.unused`. A person confirms all of it with the one key `unused`. */
+  unused: string[];
 }
 
 /** What the server reads of a craft before a run of it starts (`read_run_start`, 482). */
@@ -72,7 +89,7 @@ export interface RunCheckFacts {
   server: 'off' | 'watch' | 'act'; mode: 'watch' | 'act';
   /** By provider. */
   logins: Readonly<Record<string, 'plan' | 'api_key' | 'unknown'>>;
-  /** Keys of `yours`. */
+  /** Keys of `yours`, and `unused`. */
   confirmed: readonly string[];
 }
 
