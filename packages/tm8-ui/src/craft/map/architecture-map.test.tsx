@@ -87,6 +87,13 @@ describe('the four views', () => {
     expect(empty.queryByRole('button', { name: 'Ask the chat for it' })).toBeNull();
   });
 
+  it('sets a number of three digits smaller, so that it stays in its mark', () => {
+    const map = mount({ content: changed((nodes, edges) => { edges[0]!.n = 118; }) });
+    const numbers = [...map.getByTestId('map-drawing').querySelectorAll('.cr-map-n')].map((one) => [one.textContent, one.hasAttribute('data-long')]);
+    expect(numbers.filter(([, long]) => long)).toEqual([['118', true]]);
+    expect(numbers).toHaveLength(10);
+  });
+
   it('what nobody wrote reads "Not written", never 0 and never a guess', () => {
     const map = mount({ content: changed((nodes, edges) => { delete nodes[8]!.spec.network; edges[0]!.network = {}; }) });
     map.open('Network');
@@ -171,6 +178,33 @@ describe('what tm8 checks', () => {
     expect(map.part('Read API').hasAttribute('data-dim')).toBe(true);
     fireEvent.click(map.part('Telemetry tables'));
     expect(map.facts().textContent).toContain('“Telemetry tables” is open to the internet and is not a door.');
+  });
+
+  it('says what is written beside the drawing, and which number it changed, with nothing picked: a person approves that too', () => {
+    const map = mount({ content: changed((nodes, edges) => {
+      nodes.find((node) => node.id === 'p-api')!.spec.warning = 'Everybody on the internet can read this';
+      edges[0]!.password = 'none';
+      edges.at(-1)!.n = 9;
+    }) });
+    const checks = map.section('What tm8 checks on this map').textContent;
+    expect(checks).toContain('“Read API” also says warning: Everybody on the internet can read this.');
+    expect(checks).toContain('Connection 1 also says password: none.');
+    expect(checks).toMatch(/has the number 9, which another connection has: the map numbers it 10\./);
+    expect(map.part('Read API').getAttribute('aria-label')).toContain('Problem');
+  });
+
+  it('stands before the long lists, also in a wide window: they are a stop for each part and each connection', () => {
+    const before = (map: ReturnType<typeof mount>) => {
+      const [checks, connections, parts] = ['What tm8 checks on this map', 'Connections', 'Parts'].map(map.section) as [HTMLElement, HTMLElement, HTMLElement];
+      return [connections, parts].every((list) => (checks.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0);
+    };
+    expect(before(mount())).toBe(true);
+    cleanup();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, right: 1200, width: 1200, top: 0, bottom: 900, height: 900, x: 0, y: 0, toJSON: () => ({}) });
+    const wide = mount();
+    vi.restoreAllMocks();
+    expect(wide.getByTestId('architecture-map').hasAttribute('data-wide')).toBe(true);
+    expect(before(wide)).toBe(true);
   });
 
   it('does not judge a view that nobody wrote', () => {

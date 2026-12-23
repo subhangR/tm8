@@ -8,9 +8,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EntityId } from '@tm8/contract';
+import type { CraftTab, EntityId } from '@tm8/contract';
 import type { CraftPageRow } from './craft-source';
 import { CraftPageTabs, type CraftPageTabsProps } from './CraftPageTabs';
+import { CraftTabStrip } from './CraftTabStrip';
 
 /* jsdom has no layout: each tab is 140 wide, and the bar shows `room` of them. */
 const TAB = 140;
@@ -87,6 +88,23 @@ describe('the page tabs of a craft', () => {
     expect(onOverview).toHaveBeenCalled();
     view.rerender(bar({}));
     expect(names()[1]).toEqual(['Brief', 'false']);
+  });
+
+  it('in the classic strip the arrow keys lead from the full design to the tabs beside it: it is the only stop there', () => {
+    const onSelect = vi.fn();
+    const tab = (id: string, pinned: boolean): CraftTab => ({ id, kind: pinned ? 'craft' : 'doc', entityId: id, pinned }) as CraftTab;
+    const view = render(
+      <CraftTabStrip design tabs={[tab('craft-1', true), tab('p1', false), tab('p2', false)]} activeTabId="craft-1" pages={PAGES} craftTitle="Shop" updated={new Set()}
+        onSelect={onSelect} onClose={vi.fn()} onMove={vi.fn()} onOpenPage={vi.fn()} onNew={vi.fn()} onAddExisting={vi.fn()} onRemovePage={vi.fn()} candidates={async () => []} />,
+    );
+    const design = view.getByRole('tab', { name: 'The full design' });
+    expect(view.getAllByRole('tab').filter((one) => one.tabIndex === 0)).toEqual([design]);
+    fireEvent.keyDown(design, { key: 'ArrowLeft' });
+    expect(onSelect).toHaveBeenLastCalledWith('p2');
+    expect(document.activeElement?.textContent).toContain('Solution design');
+    fireEvent.keyDown(design, { key: 'ArrowRight' });
+    expect(onSelect).toHaveBeenLastCalledWith('craft-1');
+    expect(document.activeElement?.textContent).toContain('Overview');
   });
 
   it('the wheel moves the bar sideways', () => {

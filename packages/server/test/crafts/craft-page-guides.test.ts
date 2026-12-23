@@ -38,6 +38,17 @@ describe('how an agent writes the design pages', () => {
     expect(guide).toContain('`content.findings`');
   });
 
+  it('says what each word for a part means, and shows a person: it is what somebody uses, not somebody', () => {
+    for (const word of ARCHITECTURE_WORDS.is) expect([word, new RegExp(`\\b${word}: [a-z]`).test(guide)]).toEqual([word, true]);
+    const example = /`(\{id: [^`]*is: "person"[^`]*\})`/.exec(guide)?.[1];
+    expect(example).toBeTruthy();
+    /* It is a part that tm8 reads whole and finds nothing wrong with. */
+    const node = JSON.parse(example!.replace(/([{,]\s*)(\w+):/g, '$1"$2":'));
+    const [part] = readArchitecture({ nodes: [node], edges: [] }).parts;
+    expect(part).toMatchObject({ is: 'person', place: 'internet', extra: [] });
+    expect(architectureFindings({ nodes: [node], edges: [] }).filter((finding) => finding.severity !== 'info')).toEqual([]);
+  });
+
   it('says where a price comes from, and what to write where there is none', () => {
     expect(CRAFT_PAGE_GUIDES['infrastructure']).toContain('who quoted it and when');
     expect(CRAFT_PAGE_GUIDES['infrastructure']).toContain('"Not priced yet"');

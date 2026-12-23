@@ -869,6 +869,9 @@ describe('the right strip in a Workspace host', () => {
     await waitFor(() => expect(within(strip).getByTestId('tws-astrip-common').querySelector('button')).not.toBeNull());
     /* The canvas is the visible body; the panel only lends the strip its verbs. */
     expect(view.getByTestId('dsn-graph-chrome').hidden).toBe(true);
+    /* So the graph is laid out once: nobody sees a second drawing, and a large one takes seconds. */
+    expect(view.getByTestId('crf-canvas')).toBeTruthy();
+    expect(view.queryByTestId('panel-blueprint')).toBeNull();
     fireEvent.click(within(strip).getByTestId('tws-section-connections'));
     await waitFor(() => expect(within(strip).getByTestId('tws-section-connections').getAttribute('aria-pressed')).toBe('true'));
     expect(view.getByTestId('dsn-graph-chrome').previousElementSibling).not.toBeNull();

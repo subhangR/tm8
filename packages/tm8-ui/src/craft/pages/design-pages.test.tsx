@@ -76,6 +76,25 @@ describe('the full design on one page', () => {
     });
   });
 
+  it('shows the title of each page, and every first heading that differs from it in anything: an approval covers both', async () => {
+    const title = 'Solution design: card numbers are kept in clear text';
+    const body = (heading: string) => ({ kind: 'doc', body: `${heading}\n\nThree.` }) as never;
+    const at = world({ solution: { title, version: 4, content: body(`# ${title}`) }, architecture: { kind: 'graph', title: 'The map (old, do not use)', version: 6, content: { kind: 'graph', ...DASHBOARD } as never }, infrastructure: { title: 'Infrastructure and cost', version: 3, content: body('# INFRASTRUCTURE and cost') } });
+    const { part, box } = mountDesign(WRITTEN, at);
+    await waitFor(box);
+    /* Once: the first heading says it letter for letter, so it is taken away. */
+    expect(within(part('Solution design')).getAllByText(title)).toHaveLength(1);
+    expect(part('Architecture').textContent).toContain('The map (old, do not use)');
+    expect(within(part('Infrastructure and cost')).getByRole('heading', { name: 'INFRASTRUCTURE and cost' })).toBeTruthy();
+    cleanup();
+    for (const heading of ['# Solution design', '# Solution design: card numbers are kept in **clear** text', '# Solution design: card numbers', `# ${title}!`]) {
+      const one = mountDesign(WRITTEN, world({ solution: { title, version: 4, content: body(heading) } }));
+      await waitFor(one.box);
+      expect([heading, one.part('Solution design').querySelectorAll('h1').length]).toEqual([heading, heading === '# Solution design' ? 0 : 1]);
+      cleanup();
+    }
+  });
+
   it('asks about the version that is on the screen, not the one the craft was read with', async () => {
     const at = world();
     at.put('solution', { version: 5, content: { kind: 'doc', body: 'Kept 30 days' } as never });
@@ -183,8 +202,17 @@ describe('a design page in its tab', () => {
     fireEvent.click(view.getByRole('button', { name: 'Open the infrastructure view' }));
     expect(props.onOpenMap).toHaveBeenCalledWith(idOf('architecture'), 'infrastructure');
     cleanup();
-    const bare = mount(infrastructure, world({ architecture: { kind: 'graph', version: 6, content: { kind: 'graph', ...TOOL } as never } })).view;
+    const mapOf = (content: unknown) => world({ architecture: { kind: 'graph', version: 6, content: { kind: 'graph', ...(content as object) } as never } });
+    const bare = mount(infrastructure, mapOf(TOOL)).view;
     await waitFor(() => expect(bare.container.textContent).toContain('Nobody has written the infrastructure view of the map yet.'));
+    cleanup();
+    /* One part says that it is new, and where only two of ten run. */
+    const only = (runs: string[]) => ({ ...DASHBOARD, nodes: DASHBOARD.nodes.map((node) => ({ ...node, spec: { ...node.spec, infrastructure: { ...(node.id === 'p-api' ? { change: 'new' } : {}), ...(runs.includes(node.id) ? { runs: 'The server' } : {}) } } })) });
+    const some = mount(infrastructure, mapOf(only(['p-api', 'p-alerts']))).view;
+    await waitFor(() => expect(some.container.textContent).toContain('The infrastructure view shows where 2 of 10 parts run: 1 new.'));
+    cleanup();
+    const none = mount(infrastructure, mapOf(only([]))).view;
+    await waitFor(() => expect(none.container.textContent).toContain('Nobody has written where the parts run: 1 new.'));
   });
 
   it('names the version that was approved when the page says something else since, and an agent at work on it', () => {

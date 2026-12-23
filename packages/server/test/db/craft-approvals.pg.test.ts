@@ -4,7 +4,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES, CraftStateSchema, applyGraphLinks, craftApprovals, readArchitecture } from '@tm8/contract';
+import { CRAFT_APPROVALS, CRAFT_PAGE_ROLES, CraftStateSchema, applyGraphLinks, craftApprovals, graphNodeKey, readArchitecture } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { CraftSpace, ROLES, cmid, refusal, type Caller, type Row } from './craft-space.js';
@@ -334,6 +334,31 @@ describe('472: a yes is about what the person read, not about a version number',
     expect(await said(craft, 2)).toEqual(['changed', ['architecture']]);
     await space.redraw(graph, map);
     expect(await said(craft, 2)).toEqual(['approved', []]);
+  });
+
+  it('stands only as long as the same thing is drawn, also when the links of two nodes are exchanged', async () => {
+    const { craft, pages } = await space.readyProduct('Swapped');
+    const [api, store] = [await space.doc('API'), await space.doc('Orders')];
+    /* Two nodes that say what they are, are linked to something, and have no id. An edge names one by its link. */
+    const swap = (nodes: Row[]) => nodes.map((node) => ({ ...node, ref: node['ref'] === api ? store : api }));
+    const map: Row[] = [{ ref: api, spec: { kind: 'part', title: 'API', in: 'internet', is: 'door' } }, { ref: store, spec: { kind: 'part', title: 'Card numbers', in: 'internet', is: 'store' } }];
+    const edges = [{ n: 1, src: 'p-web', dst: api, note: 'Orders' }];
+    const web = { id: 'p-web', spec: { kind: 'part', title: 'Browser', in: 'internet', is: 'person' } };
+    const plan: Row[] = [{ ref: api, spec: { kind: 'task', title: 'Build the API' } }, { ref: store, spec: { kind: 'task', title: 'Delete the backups' } }];
+    const drawn = { architecture: await space.graph('Architecture', [web, ...map], edges), plan: await space.graph('Build plan', plan, [{ src: api, dst: store, type: 'depends_on' }]) };
+    for (const [role, graph] of Object.entries(drawn)) {
+      await space.role(craft, pages[role]!, null);
+      await space.role(craft, graph, role);
+    }
+    for (const n of [1, 2, 3]) await space.approve(craft, n);
+
+    await space.redraw(drawn.architecture, { nodes: [web, ...swap(map)] });
+    await space.redraw(drawn.plan, { nodes: swap(plan) });
+    expect(await said(craft, 2)).toEqual(['approved', []]);
+    expect(await said(craft, 3)).toEqual(['approved', []]);
+    /* So what stands on the screen has to be the same as before. */
+    expect(readArchitecture({ nodes: [web, ...swap(map)], edges })).toEqual(readArchitecture({ nodes: [web, ...map], edges }));
+    expect(swap(plan).map(graphNodeKey)).toEqual(plan.map(graphNodeKey));
   });
 
   it('is about the files of an artifact and of a file, and about what is drawn', async () => {

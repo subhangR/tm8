@@ -99,6 +99,15 @@ describe('readArchitecture: one graph, four views', () => {
     expect(readArchitecture({ nodes: linked, edges, layout: { 'p-api': { x: 9, y: 9 } } })).toEqual(plain);
   });
 
+  it('is the same map when the links of two nodes are exchanged, also where the nodes have no id: an approval would not see it', () => {
+    const [api, store] = ['01a29f47-6171-730d-9c71-dce18a076171', '01a29f47-6171-730d-9c71-dce18a076172'];
+    const drawn = (first: string, second: string) => readArchitecture({
+      nodes: [{ ref: first, ...part('', 'API', 'internet', { is: 'door' }), id: undefined }, { ref: second, ...part('', 'Card numbers', 'internet', { is: 'store' }), id: undefined }, part('p-web', 'Browser', 'internet')],
+      edges: [{ n: 1, src: 'p-web', dst: api, note: 'Orders' }],
+    });
+    expect(drawn(store, api)).toEqual(drawn(api, store));
+  });
+
   it('never throws: whatever the row holds is read as far as it can be', () => {
     for (const odd of [null, 7, 'x', {}, { nodes: 'x', edges: 7 }, { nodes: [null, 3, 'a', { spec: 7 }, { spec: { kind: 'part', network: 'HTTPS', in: 4 } }], edges: [null, 3, { src: 1 }, { src: 'a', dst: 'b', n: 'x' }] }]) {
       expect(() => architectureFindings(odd)).not.toThrow();
@@ -137,6 +146,24 @@ describe('what is written and cannot be drawn is said, not dropped', () => {
     expect(map.parts[0]!.extra).toEqual([{ name: 'cost', value: '{"month":40}' }, { name: 'network.protocol', value: 'HTTP/2' }, { name: 'security', value: 'strict' }]);
     expect(map.connections[0]!.extra).toEqual([{ name: 'type', value: 'calls' }]);
     expect(architectureFindings(content).filter((finding) => finding.code === 'map_extra').map((finding) => [finding.severity, finding.nodes])).toEqual([['info', ['p-api']], ['info', []]]);
+  });
+
+  it('says on the check what is written beside the drawing, and which numbers it had to give: nobody should have to look for it', () => {
+    const content = withNode('p-api', (spec) => { spec.warning = 'No sign-in yet'; spec.network = { ...(spec.network as Json), password: 'none' }; });
+    (content.nodes[1]!.spec as Json).region = 'Bangalore';
+    (content.nodes.at(-1)!.spec as Json).seen = 'Twice';
+    (content.nodes as unknown[]).push(place('internet', 'Internet', { owner: 'Nobody' }));
+    (content.edges as Json[])[1]!.cost = 40;
+    (content.edges as Json[])[2]!.n = 1;
+    expect(says(content, 'drawn')).toEqual([
+      '“Screens” to “nginx” has the number 1, which another connection has: the map numbers it 3.',
+      '“Internet” also says owner: Nobody.',
+      '“Database” also says region: Bangalore.',
+      '“Shop API” also says network.password: none and warning: No sign-in yet.',
+      'Connection 2 also says cost: 40.',
+      '“Someone reads another person’s orders” also says seen: Twice.',
+    ]);
+    expect(check(content, 'drawn').problems.map((problem) => [problem.parts, problem.connections])).toEqual([[[], [3]], [[], []], [[], []], [['p-api'], []], [[], [2]], [[], [2, 3]]]);
   });
 
   it('a word it does not know is not taken for another one', () => {
@@ -205,7 +232,7 @@ describe('architectureChecks: what tm8 can tell from the map alone', () => {
     expect(says(open, 'doors')).toEqual(['“Orders” is open to the internet and is not a door.']);
     expect(says(open, 'stores')).toEqual(['“Orders” is open to the internet.']);
     const shut = withNode('p-nginx', (spec) => { spec.network = { open: 'nothing' }; });
-    expect(check(shut, 'doors').text).toBe('Nothing is open to the internet');
+    expect(check(shut, 'doors').text).toBe('Nothing of ours is open to the internet');
     /* What someone else opens is theirs. */
     expect(says(withNode('p-api', (spec) => { spec.is = 'outside'; spec.network = { open: 'internet' }; }), 'doors')).toEqual([]);
   });
@@ -219,6 +246,39 @@ describe('architectureChecks: what tm8 can tell from the map alone', () => {
     expect(says(silent, 'entry')).toEqual(['Connection 1 comes from the internet to “nginx”, which does not say that it is open to the internet.']);
     /* A map with no store has nothing to say about one. */
     expect(check({ nodes: [part('a', 'A', 'internet', { network: { open: 'nothing' } })], edges: [] }, 'stores')).toBeUndefined();
+  });
+
+  it('what a part does not say is not known: it is never taken for closed', () => {
+    const silent = withNode('p-orders', (spec) => { spec.network = { listens: '0.0.0.0:5432' }; });
+    expect(says(silent, 'doors')).toEqual(['“Orders” does not say what it is open to.']);
+    expect(check(silent, 'doors').text).toBe('Only a door is open to the internet');
+    expect(says(silent, 'stores')).toEqual(['“Orders” does not say what it is open to.']);
+    /* What someone else opens is theirs to say. */
+    expect(says(withNode('p-api', (spec) => { spec.is = 'outside'; delete spec.network; }), 'doors')).toEqual([]);
+
+    /* Nor is it known where a caller comes from that does not say where it stands. */
+    const content = shop();
+    (content.nodes as unknown[]).push(part('p-partner', 'Partner', undefined, { is: 'outside' }));
+    (content.edges as unknown[]).push({ n: 4, src: 'p-partner', dst: 'p-orders' }, { n: 5, src: 'p-partner', dst: 'p-api' }, { n: 6, src: 'p-partner', dst: 'p-nginx' });
+    expect(says(content, 'stores')).toEqual(['Connection 4 goes from “Partner” straight to “Orders”, and nobody said where “Partner” stands.']);
+    expect(says(content, 'entry')).toEqual(['Connection 5 comes from “Partner” to “Shop API”, which is not a door, and nobody said where “Partner” stands.']);
+  });
+
+  it('a caller in a place of its own comes from outside, like anybody on the internet', () => {
+    const content = shop();
+    (content.nodes as unknown[]).push(place('z-laptop', 'The laptop'), place('z-room', 'Its browser', { in: 'z-laptop' }), part('p-admin', 'Back office', 'z-room', { is: 'person', network: { open: 'nothing' } }));
+    (content.edges as unknown[]).push({ n: 4, src: 'p-admin', dst: 'p-orders' }, { n: 5, src: 'p-admin', dst: 'p-api' }, { n: 6, src: 'p-admin', dst: 'p-nginx' }, { n: 7, src: 'p-api', dst: 'p-admin' });
+    expect(says(content, 'stores')).toEqual(['Connection 4 goes from “Back office” straight to “Orders”.']);
+    expect(says(content, 'entry')).toEqual([
+      'Connection 5 comes from “The laptop” to “Shop API”, which is not a door.', 'Connection 7 comes from “The machine” to “Back office”, which is not a door.']);
+  });
+
+  it('a store of ours that stands on the internet is a problem, whatever it says about itself', () => {
+    for (const network of [{ open: 'inside' }, { open: 'nothing' }, {}]) {
+      const content = withNode('p-orders', (spec) => { spec.in = 'internet'; spec.network = network; });
+      expect(says(content, 'stores')).toEqual(['“Orders” stands on the internet.']);
+    }
+    expect(says(withNode('p-orders', (spec) => { spec.in = 'internet'; spec.is = 'outside'; }), 'doors')).toEqual([]);
   });
 
   it('every part and connection says what each written view asks', () => {

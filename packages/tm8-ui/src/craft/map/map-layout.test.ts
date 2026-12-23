@@ -167,4 +167,26 @@ describe('mapLayout', () => {
     check(map, mapLayout(map));
     expect(performance.now() - from).toBeLessThan(4000);
   });
+
+  it('does not stop the tab on two hundred parts: a door, services behind it, and their stores', () => {
+    const roll = dice(3);
+    const nodes: Json[] = [{ id: 'p-web', spec: { kind: 'part', title: 'Web', in: INTERNET } }, { id: 'p-door', spec: { kind: 'part', title: 'Door', in: 'z0', is: 'door' } }];
+    const edges: Json[] = [{ n: 1, src: 'p-web', dst: 'p-door' }];
+    const join = (src: string, dst: string) => { if (src !== dst) edges.push({ n: edges.length + 1, src, dst }); };
+    for (let z = 0; z < 4; z += 1) nodes.push({ id: `z${z}`, spec: { kind: 'place', title: `Cluster ${z}` } }, { id: `d${z}`, spec: { kind: 'place', title: 'Data', in: `z${z}` } });
+    for (let i = 0; nodes.length < 208; i += 1) {
+      nodes.push({ id: `s${i}`, spec: { kind: 'part', title: `Service ${i}`, in: `z${i % 4}` } });
+      join(i % 3 === 2 ? `s${roll(i)}` : 'p-door', `s${i}`);
+      if (i % 2 === 0) { nodes.push({ id: `t${i}`, spec: { kind: 'part', title: `Store ${i}`, in: `d${i % 4}`, is: 'store' } }); join(`s${i}`, `t${i}`); }
+      if (roll(10) < 3) join(`s${i}`, `s${roll(i + 1)}`);
+    }
+    const map = readArchitecture({ nodes, edges });
+    expect([map.parts.length >= 200, map.connections.length > 220]).toEqual([true, true]);
+    /* The time it works, not the time that passes: a busy machine must not fail this. It takes 0.6 s, and took 5.4 s. */
+    const from = process.cpuUsage();
+    const drawn = mapLayout(map);
+    const { user, system } = process.cpuUsage(from);
+    expect((user + system) / 1000).toBeLessThan(3000);
+    check(map, drawn);
+  });
 });
