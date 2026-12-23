@@ -1,9 +1,8 @@
 /** ALERTS. What should interrupt me, and what should not? */
 import type { TelemetryAlert } from '@tm8/contract';
-import { num } from '../charts';
 import { DataTable, LivePage, Panel, PanelGrid, type Chip } from '../panels/parts';
 import { useLive, type ObserveReads } from '../reads';
-import { ALERTS, count, since, when } from '../words';
+import { ALERTS, count, sessionsOrChats, since, when } from '../words';
 
 function stateOf(a: TelemetryAlert): Chip {
   if (a.state.value === 'open') return { hue: 'red', text: 'Open' };
@@ -17,14 +16,14 @@ function often(a: TelemetryAlert): string {
   if (a.times.value === null) return a.times.missing === 'not_allowed' ? 'It is about the machine, not about this Space' : words.never ?? 'Nothing recorded for it yet';
   if (a.times.value === 0) return 'Not once';
   const n = a.affected.value;
-  const touched = !n ? '' : words.chats ? `, ${num(n)} ${n === 1 ? 'session or chat' : 'sessions or chats'}` : `, ${count(n, 'session')}`;
+  const touched = n ? `, ${words.chats ? sessionsOrChats(n) : count(n, 'session')}` : '';
   return `${count(a.times.value, words.one)}${touched}.${a.lastAt ? ` Last on ${when(a.lastAt)}.` : ''}`;
 }
 
 export function AlertsPage({ reads, trouble }: { reads: ObserveReads; trouble?: string | undefined }) {
   const alerts = useLive(reads.alerts, null);
   return (
-    <LivePage page="alerts" live={alerts} trouble={trouble}>
+    <LivePage page="alerts" live={alerts} trouble={trouble} charts={false}>
       {(data) => (
         <PanelGrid>
           <Panel

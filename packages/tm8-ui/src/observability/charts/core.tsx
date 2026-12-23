@@ -279,6 +279,8 @@ export function Chart({ label, draw, deps, tables, reserve = 120 }: ChartProps) 
   const drawn = useMemo(() => (width > 0 && box ? draw(width, measure) : null), [width, measure, box, ...deps]);
   const [active, setActive] = useState<{ key: string; how: How; px?: number } | null>(null);
   const touched = useRef(false);
+  /** The press that is under way may open the mark it is on. */
+  const opens = useRef(true);
   const hintId = useId();
   const numbers = useNumbers(tables.length > 0);
 
@@ -324,16 +326,17 @@ export function Chart({ label, draw, deps, tables, reserve = 120 }: ChartProps) 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     touched.current = e.pointerType !== 'mouse';
     const { key, px } = at(e);
+    // A finger has no hover: the first touch reads the value, and only a second one on the same mark opens it.
+    opens.current = !touched.current || (key !== null && active?.key === key);
     if (key === null) return clear();
-    // A finger has no hover: the first touch reads the value, the second one opens it.
-    const again = touched.current && active?.key === key ? marks.find((m) => m.key === key)?.go : undefined;
-    if (again) return again.open();
     setActive({ key, how: 'pointer', px });
   };
   const onPointerLeave = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse') setActive((old) => (old?.how === 'pointer' ? null : old));
   };
-  const onClick = () => { if (mark?.go && !touched.current) mark.go.open(); };
+  // Opened by the click, which ends a touch, and never when the finger lands. The page would change under it, and the
+  // click that follows would press whatever came in its place. A finger that only scrolls the page sends no click.
+  const onClick = () => { if (mark?.go && opens.current) mark.go.open(); };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape' && active) { e.stopPropagation(); return clear(); }
     if (e.key === 'Enter' && mark?.go) return mark.go.open();

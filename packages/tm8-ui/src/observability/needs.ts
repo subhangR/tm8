@@ -3,11 +3,11 @@
  * that has something wrong. Both are worked out here from the same answers, so the list can never say one thing and the
  * page another. A page with nothing wrong stays quiet.
  */
-import type { TelemetryAlertList, TelemetryMachine, TelemetryOverview, TelemetryRestart } from '@tm8/contract';
+import type { TelemetryAlertId, TelemetryAlertList, TelemetryMachine, TelemetryOverview, TelemetryRestart } from '@tm8/contract';
 import type { ObservePage } from '../routes/types';
-import { num, type Hue } from './charts';
+import { num, type Hue } from './charts/core';
 import { clockTime } from '../kit/time';
-import { count, percent, since } from './words';
+import { ALERTS, count, percent, since } from './words';
 
 /** Above these the machine has no room for another agent. Load: more work than cores. */
 const SWAP_FULL = 80;
@@ -44,10 +44,10 @@ export function roomOf(m: TelemetryMachine): Room | null {
   const fine = [loadWords, memory === null ? null : `memory was ${memory}% full`].filter((w) => w !== null);
   return { ok: true, says: `Yes: ${list(fine)} at ${at}.`, word: '' };
 }
-export const ROOM_ASKS = 'Is there room for more agents on this server?';
+const ROOM_ASKS ='Is there room for more agents on this server?';
 
 export interface Need {
-  id: 'restarts' | 'room' | 'tasks';
+  id: 'restarts' | 'room' | 'tasks' | 'alerts';
   hue: Hue;
   /** The fact, and the rest of its sentence. */
   lead: string;
@@ -65,31 +65,66 @@ export function costOf(restarts: readonly TelemetryRestart[]): { cut: number; en
 export const leavesOut = (unknown: number): string =>
   (unknown === 0 ? '' : ` That leaves out ${count(unknown, 'restart')}: how many sessions ${unknown === 1 ? 'it' : 'they'} ended is not recorded.`);
 
-/** Worst first: what was lost, what will be lost next, what is only untidy. */
-export function needsOf(o: TelemetryOverview): Need[] {
+/** The room on this server in one line, the same on Overview and on Server. `word` is empty when there is room. */
+export function roomLine(m: TelemetryMachine): Need {
+  const room = roomOf(m);
+  // Whoever sees this may see the machine, and there is nothing to see. That is not good news.
+  if (!room) return { id: 'room', hue: 'slate', lead: ROOM_ASKS, rest: ' Nobody can say: there is no reading of its load or its memory.', word: 'No reading' };
+  return { id: 'room', hue: room.ok ? 'green' : 'orange', lead: ROOM_ASKS, rest: ` ${room.says}`, word: room.word };
+}
+
+/** More names than this and the line is a list. The page Alerts has all of them. */
+const NAMED = 3;
+/** Every open alert that no line above it says already. */
+function openLine(alerts: TelemetryAlertList, said: ReadonlySet<TelemetryAlertId>): Need[] {
+  const open = alerts.items.filter((a) => a.state.value === 'open').map((a) => a.id);
+  const more = open.filter((id) => !said.has(id));
+  if (more.length === 0) return [];
+  const names = more.map((id) => ALERTS[id].name).map((name) => name.charAt(0).toLowerCase() + name.slice(1));
+  return [{
+    id: 'alerts', hue: 'red', word: `${more.length} open`,
+    lead: `${more.length}${more.length < open.length ? ' more' : ''} ${more.length === 1 ? 'alert is' : 'alerts are'} open`,
+    rest: `: ${names.length > NAMED ? `${names.slice(0, NAMED).join(', ')} and ${names.length - NAMED} more` : names.join(', ')}.`,
+  }];
+}
+
+/**
+ * Worst first: what was lost, what will be lost next, what is only untidy, and then every other alert that is open.
+ * `alerts` null: they have not been read, and nothing here says that none is open.
+ */
+export function needsOf(o: TelemetryOverview, alerts: TelemetryAlertList | null): Need[] {
   const { cut, ended, unknown } = costOf(o.restarts);
   const room = o.machine ? roomOf(o.machine) : null;
   const alone = o.tasks.working - o.tasks.withLiveAgent;
-  return [
-    ...(ended > 0 ? [{
-      id: 'restarts' as const, hue: 'red' as const, rest: ` ${since(o.period)}.${leavesOut(unknown)}`, word: `${count(ended, 'session')} lost`,
+  const lines: Need[] = [];
+  // The alerts that a line stands for, so that nothing is said twice.
+  const said = new Set<TelemetryAlertId>();
+  const say = (line: Need, ...instead: TelemetryAlertId[]) => { lines.push(line); instead.forEach((id) => said.add(id)); };
+  if (ended > 0) {
+    say({
+      id: 'restarts', hue: 'red', rest: ` ${since(o.period)}.${leavesOut(unknown)}`, word: `${count(ended, 'session')} lost`,
       lead: `${count(cut, 'server restart')} ended ${count(ended, 'agent session')}`,
-    }] : unknown > 0 ? [{
-      // Not a clean week: nobody knows what they cost.
-      id: 'restarts' as const, hue: 'slate' as const, word: 'Restarted',
+    }, 'restart_ended_sessions');
+  } else if (unknown > 0) {
+    // Not a clean week: nobody knows what they cost.
+    say({
+      id: 'restarts', hue: 'slate', word: 'Restarted',
       lead: count(unknown, 'server restart'), rest: ` ${since(o.period)}. How many sessions ${unknown === 1 ? 'it' : 'they'} ended is not recorded.`,
-    }] : []),
-    ...(room && !room.ok ? [{ id: 'room' as const, hue: 'orange' as const, lead: ROOM_ASKS, rest: ` ${room.says}`, word: room.word }] : []),
-    ...(alone > 0 ? [{
-      id: 'tasks' as const, hue: 'violet' as const, rest: '.', word: `${count(alone, 'task')}, no agent`,
+    }, 'restart_ended_sessions');
+  }
+  if (o.machine && !room?.ok) say(roomLine(o.machine), ...(room ? ['swap_high', 'load_high'] as const : []));
+  if (alone > 0) {
+    say({
+      id: 'tasks', hue: 'violet', rest: '.', word: `${count(alone, 'task')}, no agent`,
       lead: `${num(alone)} of ${count(o.tasks.working, 'task')} marked working ${alone === 1 ? 'has' : 'have'} no live agent`,
-    }] : []),
-  ];
+    }, 'working_task_no_agent');
+  }
+  return alerts ? [...lines, ...openLine(alerts, said)] : lines;
 }
 
 /** What is wrong on each page, in a word or three. */
 export function pageStates(overview: TelemetryOverview | null, alerts: TelemetryAlertList | null): Partial<Record<ObservePage, string>> {
-  const needs = overview ? needsOf(overview) : [];
+  const needs = overview ? needsOf(overview, alerts) : [];
   const open = alerts ? alerts.items.filter((a) => a.state.value === 'open').length : 0;
   const word = (id: Need['id']) => needs.find((n) => n.id === id)?.word;
   return {

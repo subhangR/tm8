@@ -1,6 +1,6 @@
 /**
  * HORIZONTAL BARS: one bar for each row, the value written at its end.
- * Use it to compare a handful of named things. With `track` each bar sits on the full scale, so it reads as "of the maximum".
+ * Use it to compare a handful of named things. The longest bar is the largest value.
  * A row with no value draws no bar: it draws the hatch that means "nothing here" and says why in words.
  */
 import {
@@ -29,9 +29,6 @@ interface HBarsRow {
 export interface HBarsProps {
   label: string;
   rows: readonly HBarsRow[];
-  /** The value at the far end. Default: the largest value. */
-  max?: number;
-  track?: boolean;
   /** Headings of the table behind the chart. */
   what?: string;
   value?: string;
@@ -39,7 +36,7 @@ export interface HBarsProps {
 }
 
 function draw(p: HBarsProps, width: number, m: Measure, hatch: string): Drawn {
-  const top = p.max ?? Math.max(1, ...p.rows.map((r) => r.value ?? 0));
+  const top = Math.max(1, ...p.rows.map((r) => r.value ?? 0));
   const labelW = Math.max(0, ...p.rows.map((r) => m(r.label, 'label')));
   const textW = Math.max(0, ...p.rows.map((r) => (r.value === null ? 0 : m(r.text, 'value'))));
   const right = Math.ceil(textW) + 10;
@@ -75,7 +72,6 @@ function draw(p: HBarsProps, width: number, m: Measure, hatch: string): Drawn {
               {wide
                 ? <text className="ob-l" x={left - 12} y={y + barH / 2} dy="0.35em" textAnchor="end">{r.label}</text>
                 : <text className="ob-l is-strong" x={0} y={i * pitch + 15}>{fit(r.label, width, m, 'strong')}</text>}
-              {p.track && r.value !== null && <rect className="ob-track" x={left} y={y} width={full} height={barH} rx={4} />}
               {r.value === null ? (
                 <>
                   <rect x={left} y={y} width={30} height={barH} rx={3} fill={`url(#${hatch})`} />
@@ -84,17 +80,15 @@ function draw(p: HBarsProps, width: number, m: Measure, hatch: string): Drawn {
                 </>
               ) : (
                 <>
-                  {p.track
-                    ? <rect className={cx('ob-f', hue(r.hue))} x={left} y={y} width={Math.min(w, full)} height={barH} rx={4} />
-                    : <path className={cx('ob-f', hue(r.hue))} d={roundedRight(left, y, w, barH, 3)} />}
-                  <text className="ob-v" x={(p.track ? left + full : left + w) + 8} y={y + barH / 2} dy="0.35em">{r.text}</text>
+                  <path className={cx('ob-f', hue(r.hue))} d={roundedRight(left, y, w, barH, 3)} />
+                  <text className="ob-v" x={left + w + 8} y={y + barH / 2} dy="0.35em">{r.text}</text>
                 </>
               )}
               <rect className="ob-hit" data-k={i} x={0} y={i * pitch} width={width} height={pitch} />
             </g>
           );
         })}
-        {!p.track && wide && <line className="ob-axis" x1={crisp(left) - 1} x2={crisp(left) - 1} y1={2} y2={height - 2} />}
+        {wide && <line className="ob-axis" x1={crisp(left) - 1} x2={crisp(left) - 1} y1={2} y2={height - 2} />}
       </>
     ),
   };
@@ -115,5 +109,5 @@ export function HBars(p: HBarsProps) {
       ...(p.also ? [r.also ?? ''] : []),
     ]),
   };
-  return <Chart label={p.label} tables={[table]} reserve={p.rows.length * 30} deps={[p.rows, p.max, p.track]} draw={(w, m) => draw(p, w, m, hatch)} />;
+  return <Chart label={p.label} tables={[table]} reserve={p.rows.length * 30} deps={[p.rows]} draw={(w, m) => draw(p, w, m, hatch)} />;
 }

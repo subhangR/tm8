@@ -2,11 +2,15 @@
  * LINES and STACKED AREAS over time.
  *
  * `Lines`: one or more values that share a scale, each its own line. A series with `fill` gets a light area under it.
- * `Areas`: parts of a whole stacked on each other, so the top edge is the total.
+ * `Areas`: the parts of something stacked on each other. The parts are never added up: they may be counted in different
+ * ways, so neither the tooltip nor the table has a total.
  *
  * Both are read by moving along the time axis: the pointer, a finger or the arrow keys pick one moment, and the
  * tooltip lists every series at that moment. A value that was not recorded breaks the drawing and the hole is hatched.
  * It is never drawn at zero, and never bridged: a line across a hole says the values in it were known.
+ *
+ * In `Areas` one layer can have a hole while the others are known. The hole keeps the room that the layer had beside it,
+ * so the others stay where they are: without it they would drop, and the day would look like a day of little use.
  */
 import type { ReactNode } from 'react';
 import {
@@ -19,6 +23,8 @@ export interface LineSeries {
   hue: Hue;
   /** One for each moment in `at`. `null`: not recorded. */
   values: readonly (number | null)[];
+  /** What is said for a `null`, when it is more than "Not recorded": "Not reported", "at least 1M". One for each moment. */
+  says?: readonly (string | undefined)[];
   /** `Lines` only: a light area between the line and the baseline. */
   fill?: boolean;
 }
@@ -36,24 +42,20 @@ export interface LinesProps {
   when: (at: number) => string;
   /** Written after each value: "%", "M", " ms". */
   unit?: string;
-  /** Writes a value on the scale, when the unit alone is not enough: 1000 as "1M". */
-  tick?: (value: number) => string;
   /** The top of the scale. Default: a round number above the largest value. */
   max?: number;
-  /** A level worth knowing, drawn as a dashed line with its name. */
-  threshold?: { value: number; label: string };
   height?: number;
   /** Heading of the first column of the table behind the chart. */
   what?: string;
 }
 
-export interface AreasProps extends Omit<LinesProps, 'max' | 'threshold'> {
-  /** Add a total to the tooltip and the table. Leave it out when the parts must not be added up. Default: yes. */
-  total?: boolean;
-}
+export type AreasProps = Omit<LinesProps, 'max'>;
 
 const known = (v: number | null | undefined): v is number => v !== null && v !== undefined;
-const words = (p: LinesProps, v: number | null | undefined): string => (known(v) ? num(v) + (p.unit ?? '') : NOT_RECORDED);
+function words(p: AreasProps, s: LineSeries, i: number): string {
+  const v = s.values[i];
+  return known(v) ? num(v) + (p.unit ?? '') : s.says?.[i] ?? NOT_RECORDED;
+}
 
 /** Stretches of samples in a row for which `yes` holds. */
 function stretches(n: number, yes: (i: number) => boolean): [from: number, to: number][] {
@@ -73,7 +75,6 @@ interface Frame { left: number; right: number; top: number; base: number; ticks:
 
 /** A short unit such as "%" is written on the scale. A word such as " ms" is left to the tooltip. */
 function scaleText(p: LinesProps, v: number): string {
-  if (p.tick) return p.tick(v);
   const unit = p.unit ?? '';
   return v === 0 || unit.startsWith(' ') ? num(v) : num(v) + unit;
 }
@@ -164,10 +165,10 @@ function markAt(p: LinesProps, f: Frame, i: number, highest: number | null, rows
 function drawLines(p: LinesProps, width: number, m: Measure, hatch: string): Drawn {
   const height = p.height ?? 232;
   const all = p.series.flatMap((s) => s.values.filter(known));
-  const f = frame(p, p.max ?? Math.max(1, ...all, p.threshold?.value ?? 0), width, height, m);
+  const f = frame(p, p.max ?? Math.max(1, ...all), width, height, m);
   const marks = p.at.map((_, i) => {
     const here = p.series.map((s) => s.values[i]).filter(known);
-    return markAt(p, f, i, here.length ? Math.max(...here) : null, p.series.map((s) => ({ hue: s.hue, label: s.name, value: words(p, s.values[i]) })));
+    return markAt(p, f, i, here.length ? Math.max(...here) : null, p.series.map((s) => ({ hue: s.hue, label: s.name, value: words(p, s, i) })));
   });
   return {
     height, marks,
@@ -190,12 +191,6 @@ function drawLines(p: LinesProps, width: number, m: Measure, hatch: string): Dra
             })}
           </g>
         ))}
-        {p.threshold && (
-          <g>
-            <line className="ob-limit" x1={f.left} x2={f.right} y1={crisp(f.y(p.threshold.value))} y2={crisp(f.y(p.threshold.value))} />
-            <text className="ob-v" x={f.right} y={f.y(p.threshold.value) - 7} textAnchor="end">{p.threshold.label}</text>
-          </g>
-        )}
         {active !== null && cursor(p, f, Number(active), how, p.series.map((s) => s.values[Number(active)] ?? null))}
         {columns(p, f, height)}
       </>
@@ -208,35 +203,55 @@ export function Lines(p: LinesProps) {
   const table: NumberTable = {
     caption: p.label,
     columns: [{ label: p.what ?? 'When' }, ...p.series.map((s) => ({ label: s.name, align: 'right' as const }))],
-    rows: p.at.map((at, i) => [p.when(at), ...p.series.map((s) => words(p, s.values[i]))]),
+    rows: p.at.map((at, i) => [p.when(at), ...p.series.map((s) => words(p, s, i))]),
   };
   return <Chart label={p.label} tables={[table]} reserve={p.height ?? 232} deps={[p.series, p.at, p.ticks, p.height]} draw={(w, m) => drawLines(p, w, m, hatch)} />;
 }
 
 /* -------------------------------------------------------------------- areas */
 
-/** What the known parts add up to at one moment. `null` when none of them is known. */
-const sumAt = (p: AreasProps, i: number): number | null => {
-  const here = p.series.map((s) => s.values[i]).filter(known);
-  return here.length ? here.reduce((sum, v) => sum + v, 0) : null;
-};
-/** A total that leaves an unknown part out says so. */
-const totalWords = (p: AreasProps, i: number): string => words(p, sumAt(p, i)) + (sumAt(p, i) !== null && p.series.some((s) => !known(s.values[i])) ? ' known' : '');
+/**
+ * How high a layer stands at a moment within a stretch that has values: its value, and for a hole the room it had beside
+ * it, on the straight line between the values before and after. A layer without a single value has no room to keep.
+ */
+function heightAt(p: AreasProps, s: LineSeries, i: number, [a, b]: readonly [number, number]): number {
+  const here = s.values[i];
+  if (known(here)) return here;
+  let l = i;
+  let r = i;
+  while (l >= a && !known(s.values[l])) l--;
+  while (r <= b && !known(s.values[r])) r++;
+  const before = l >= a ? s.values[l]! : null;
+  const after = r <= b ? s.values[r]! : null;
+  if (before === null || after === null) return before ?? after ?? 0;
+  return before + ((after - before) * (p.at[i]! - p.at[l]!)) / (p.at[r]! - p.at[l]!);
+}
 
 function drawAreas(p: AreasProps, width: number, m: Measure, hatch: string): Drawn {
   const height = p.height ?? 244;
-  const n = p.at.length;
-  const f = frame(p, Math.max(1, ...p.at.map((_, i) => sumAt(p, i) ?? 0)), width, height, m);
-  // The lower edge of each layer at each sample. An unknown part adds no height.
+  const runs = stretches(p.at.length, (i) => p.series.some((s) => known(s.values[i])));
+  // The height of each layer at each moment, and the edge it stands on.
+  const tall = p.series.map((s) => {
+    const out = p.at.map(() => 0);
+    for (const run of runs) for (let i = run[0]; i <= run[1]; i++) out[i] = heightAt(p, s, i, run);
+    return out;
+  });
   const floors: number[][] = [];
-  let floor = p.at.map(() => 0);
-  for (const s of p.series) { floors.push(floor); floor = floor.map((v, i) => v + (s.values[i] ?? 0)); }
+  let top = p.at.map(() => 0);
+  for (const t of tall) { floors.push(top); top = top.map((v, i) => v + t[i]!); }
+  const f = frame(p, Math.max(1, ...top), width, height, m);
 
+  /** The outline of a layer from one moment to another. One moment by itself has no width: it is a narrow column. */
+  const outline = (j: number, a: number, b: number): string => {
+    const corners = a === b ? [[f.x(a) - 3, a], [f.x(a) + 3, a]] as const : Array.from({ length: b - a + 1 }, (_, k) => [f.x(a + k), a + k] as const);
+    const up = corners.map(([x, i], k) => point(x, f.y(floors[j]![i]! + tall[j]![i]!), k === 0)).join('');
+    const down = [...corners].reverse().map(([x, i]) => point(x, f.y(floors[j]![i]!), false)).join('');
+    return `${up}${down}Z`;
+  };
   const marks = p.at.map((_, i) => {
     // The tooltip lists the layers from the top down, as they are drawn.
-    const rows: TipRow[] = [...p.series].reverse().map((s) => ({ hue: s.hue, label: s.name, value: words(p, s.values[i]) }));
-    if (p.total !== false && sumAt(p, i) !== null) rows.push({ label: 'Total', value: totalWords(p, i), strong: true });
-    return markAt(p, f, i, sumAt(p, i), rows);
+    const rows: TipRow[] = [...p.series].reverse().map((s) => ({ hue: s.hue, label: s.name, value: words(p, s, i) }));
+    return markAt(p, f, i, p.series.some((s) => known(s.values[i])) ? top[i]! : null, rows);
   });
 
   return {
@@ -248,14 +263,19 @@ function drawAreas(p: AreasProps, width: number, m: Measure, hatch: string): Dra
           <HatchDefs id={hatch} />
           {axes(p, f, m)}
           {holes(p, f, m, hatch)}
-          {stretches(n, (i) => sumAt(p, i) !== null).map(([a, b]) => p.series.map((s, j) => {
-            const lo = floors[j]!;
-            // One day by itself has no width. It is drawn as a narrow column.
-            const xs = a === b ? [f.x(a) - 3, f.x(a) + 3] : Array.from({ length: b - a + 1 }, (_, k) => f.x(a + k));
-            const at = (k: number) => (a === b ? a : a + k);
-            const up = xs.map((x, k) => point(x, f.y(lo[at(k)]! + (s.values[at(k)] ?? 0)), k === 0)).join('');
-            const down = xs.map((x, k) => point(x, f.y(lo[at(k)]!), false)).reverse().join('');
-            return <path key={`${a}-${s.name}`} className={cx('ob-layer', hue(s.hue))} d={`${up}${down}Z`} />;
+          {runs.map(([a, b]) => p.series.map((s, j) => {
+            const within = (yes: (i: number) => boolean) => stretches(b + 1, (i) => i >= a && yes(i));
+            const parts = within((i) => known(s.values[i]));
+            if (parts.length === 0) return null;
+            return (
+              <g key={`${a}-${s.name}`}>
+                {parts.map(([c, d]) => <path key={c} className={cx('ob-layer', hue(s.hue))} d={outline(j, c, d)} />)}
+                {/* A hole reaches from the last value before it to the first one after it. */}
+                {within((i) => !known(s.values[i])).map(([c, d]) => (
+                  <path key={c} className="ob-hole" fill={`url(#${hatch})`} d={outline(j, Math.max(a, c - 1), Math.min(b, d + 1))} />
+                ))}
+              </g>
+            );
           }))}
           {on >= 0 && cursor(p, f, on, how, p.series.map((s, j) => ((s.values[on] ?? 0) > 0 ? floors[j]![on]! + s.values[on]! : null)))}
           {columns(p, f, height)}
@@ -267,15 +287,10 @@ function drawAreas(p: AreasProps, width: number, m: Measure, hatch: string): Dra
 
 export function Areas(p: AreasProps) {
   const hatch = useHatchId();
-  const withTotal = p.total !== false;
   const table: NumberTable = {
     caption: p.label,
-    columns: [
-      { label: p.what ?? 'When' },
-      ...p.series.map((s) => ({ label: s.name, align: 'right' as const })),
-      ...(withTotal ? [{ label: 'Total', align: 'right' as const }] : []),
-    ],
-    rows: p.at.map((at, i) => [p.when(at), ...p.series.map((s) => words(p, s.values[i])), ...(withTotal ? [totalWords(p, i)] : [])]),
+    columns: [{ label: p.what ?? 'When' }, ...p.series.map((s) => ({ label: s.name, align: 'right' as const }))],
+    rows: p.at.map((at, i) => [p.when(at), ...p.series.map((s) => words(p, s, i))]),
   };
-  return <Chart label={p.label} tables={[table]} reserve={p.height ?? 244} deps={[p.series, p.at, p.ticks, p.total, p.height]} draw={(w, m) => drawAreas(p, w, m, hatch)} />;
+  return <Chart label={p.label} tables={[table]} reserve={p.height ?? 244} deps={[p.series, p.at, p.ticks, p.height]} draw={(w, m) => drawAreas(p, w, m, hatch)} />;
 }

@@ -2,7 +2,7 @@
 import type { TelemetryMachine, TelemetryNumber, TelemetrySeries, TelemetryServer } from '@tm8/contract';
 import { clockTime, relTime, useNow } from '../../kit/time';
 import { HBars, Lines, StackedBars, num, type GaugeProps, type Hue, type LineSeries } from '../charts';
-import { ROOM_ASKS, costOf, leavesOut, roomOf } from '../needs';
+import { costOf, leavesOut, roomLine } from '../needs';
 import { DataTable, GaugeRow, LivePage, NeedList, Panel, PanelGrid } from '../panels/parts';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import { count, gigabytes, instant, jobName, jobState, missingWords, percent, restartWhy, when } from '../words';
@@ -163,33 +163,31 @@ function Jobs({ data }: { data: TelemetryServer }) {
   );
 }
 
-export function ServerPage({ reads, trouble }: { reads: ObserveReads; trouble?: string | undefined }) {
+export function ServerPage({ reads }: { reads: ObserveReads }) {
   const day = useLive(reads.server, 1, HALF_A_MINUTE);
   const week = useLive(reads.server, 7, FIVE_MINUTES);
   return (
-    <LivePage page="server" live={day} trouble={trouble}>
-      {(data) => {
-        const room = roomOf(data.machine);
-        return (
-          <>
-            {room && <NeedList needs={[{ id: 'room', hue: room.ok ? 'green' : 'orange', lead: ROOM_ASKS, rest: ` ${room.says}` }]} />}
-            <PanelGrid>
-              <RightNow machine={data.machine} />
-              <RestartCost week={week} />
-              <Curves
-                data={data} title="CPU, memory and swap" sub="The last 24 hours." unit="%" max={100} source="A reading of the machine every 15 seconds, averaged for each step."
-                series={[{ name: 'CPU', hue: 'orange', of: data.cpuPercent, fill: true }, { name: 'Memory', hue: 'teal', of: data.memoryPercent }, { name: 'Swap', hue: 'red', of: data.swapPercent }]}
-              />
-              <Curves
-                data={data} title="How fast tm8 answers" sub="Milliseconds. Half of the requests are faster than the lower line, 95% are faster than the upper one." unit=" ms" source="The time tm8 took for each request, counted each minute."
-                series={[{ name: 'Slow requests', hue: 'magenta', of: data.slowMs, fill: true }, { name: 'Typical request', hue: 'blue', of: data.typicalMs }]}
-              />
-              <Errors data={data} />
-              <Jobs data={data} />
-            </PanelGrid>
-          </>
-        );
-      }}
+    // What is wrong is told from this page's own reading, as the line below the head is, and not from Overview's.
+    <LivePage page="server" live={day} trouble={(data) => roomLine(data.machine).word || undefined}>
+      {(data) => (
+        <>
+          <NeedList needs={[roomLine(data.machine)]} />
+          <PanelGrid>
+            <RightNow machine={data.machine} />
+            <RestartCost week={week} />
+            <Curves
+              data={data} title="CPU, memory and swap" sub="The last 24 hours." unit="%" max={100} source="A reading of the machine every 15 seconds, averaged for each step."
+              series={[{ name: 'CPU', hue: 'orange', of: data.cpuPercent, fill: true }, { name: 'Memory', hue: 'teal', of: data.memoryPercent }, { name: 'Swap', hue: 'red', of: data.swapPercent }]}
+            />
+            <Curves
+              data={data} title="How fast tm8 answers" sub="Milliseconds. Half of the requests are faster than the lower line, 95% are faster than the upper one." unit=" ms" source="The time tm8 took for each request, counted each minute."
+              series={[{ name: 'Slow requests', hue: 'magenta', of: data.slowMs, fill: true }, { name: 'Typical request', hue: 'blue', of: data.typicalMs }]}
+            />
+            <Errors data={data} />
+            <Jobs data={data} />
+          </PanelGrid>
+        </>
+      )}
     </LivePage>
   );
 }

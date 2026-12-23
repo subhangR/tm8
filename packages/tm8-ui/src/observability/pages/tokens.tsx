@@ -3,7 +3,7 @@ import type { TelemetryTokens, TelemetryUsage } from '@tm8/contract';
 import { Areas, Bars, HBars, num, type Hue } from '../charts';
 import { LivePage, Panel, PanelGrid, Tiles, useDoors, type Tile } from '../panels/parts';
 import { useLive, type ObserveReads } from '../reads';
-import { compact, count, dayName, missingWords, modelName, money, percent, since, when } from '../words';
+import { compact, count, dayName, missingWords, modelName, money, percent, sessionsOrChats, since, when } from '../words';
 
 type Tokens = TelemetryUsage['totals'][number]['tokens'];
 const PARTS = ['input', 'cacheRead', 'cacheWrite', 'output'] as const;
@@ -101,24 +101,38 @@ function TokenSplit({ data: { period, chat } }: { data: TelemetryUsage }) {
 
 const MODEL_HUES: readonly Hue[] = ['violet', 'blue', 'teal', 'amber', 'magenta', 'orange', 'green', 'slate'];
 
-type PerDay = readonly (number | null)[];
-const plus = (a: PerDay, b: PerDay): PerDay => a.map((v, i) => (v === null || b[i] === null ? v ?? b[i]! : v + b[i]!));
-const heft = (v: PerDay): number => v.reduce<number>((n, x) => n + (x ?? 0), 0);
+interface Layer {
+  name: string;
+  counting: string;
+  /** Tokens for each day. Null when a part of them is missing: what is known of them is in `says`. */
+  values: (number | null)[];
+  /** What a day without a value says, when other models have one that day: "Not reported", "at least 1M". */
+  says: (string | undefined)[];
+  /** Everything that is known, to sort by. */
+  sum: number;
+}
 
 /**
  * One layer for each model, the biggest at the bottom. Two sizes of a model are one layer. A model that was counted both
  * ways is two, and past eight the small ones share a layer for each way: a Claude token and a Codex token are never
  * added up.
  */
-export function layersOf(byModel: TelemetryUsage['byModel']): { name: string; values: PerDay }[] {
+export function layersOf(byModel: TelemetryUsage['byModel']): Layer[] {
+  // A day without a number for any model was not added up. On every other day a model without one did not report it.
+  const added = (byModel[0]?.tokens.values ?? []).map((_, i) => byModel.some((m) => m.tokens.values[i] !== null));
   const merge = (models: TelemetryUsage['byModel'], nameOf: (m: TelemetryUsage['byModel'][number]) => string) => {
-    const layers = new Map<string, { name: string; counting: string; values: PerDay }>();
-    for (const m of models) {
-      const key = `${m.counting} ${nameOf(m)}`;
-      const values = layers.get(key) ? plus(layers.get(key)!.values, m.tokens.values) : m.tokens.values;
-      layers.set(key, { name: nameOf(m), counting: m.counting, values });
-    }
-    return [...layers.values()].sort((a, b) => heft(b.values) - heft(a.values));
+    const groups = new Map<string, TelemetryUsage['byModel'][number][]>();
+    for (const m of models) groups.set(`${m.counting} ${nameOf(m)}`, [...(groups.get(`${m.counting} ${nameOf(m)}`) ?? []), m]);
+    return [...groups.values()].map((group): Layer => {
+      const known = added.map((_, i) => group.flatMap((m) => m.tokens.values[i] ?? []));
+      const sums = known.map((day) => day.reduce((n, v) => n + v, 0));
+      const whole = (i: number) => known[i]!.length === group.length;
+      return {
+        name: nameOf(group[0]!), counting: group[0]!.counting, sum: sums.reduce((n, v) => n + v, 0),
+        values: sums.map((sum, i) => (whole(i) ? sum : null)),
+        says: sums.map((sum, i) => (whole(i) || !added[i] ? undefined : known[i]!.length > 0 ? `at least ${num(sum / 1e6)}M` : 'Not reported')),
+      };
+    }).sort((a, b) => b.sum - a.sum);
   };
   const wayOf = (counting: string) => (counting === 'claude' ? 'Claude' : 'Codex');
   let layers = merge(byModel, (m) => modelName(m.model));
@@ -127,10 +141,9 @@ export function layersOf(byModel: TelemetryUsage['byModel']): { name: string; va
     const isKept = (m: TelemetryUsage['byModel'][number]) => kept.some((k) => k.name === modelName(m.model) && k.counting === m.counting);
     layers = [...kept, ...merge(byModel.filter((m) => !isKept(m)), (m) => `Other models, counted by ${wayOf(m.counting)}`)];
   }
-  return layers.map((l) => ({
-    name: layers.some((o) => o !== l && o.name === l.name) ? `${l.name}, counted by ${wayOf(l.counting)}` : l.name, values: l.values,
-  }));
+  return layers.map((l) => (layers.some((o) => o !== l && o.name === l.name) ? { ...l, name: `${l.name}, counted by ${wayOf(l.counting)}` } : l));
 }
+const list = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 
 /** Days of the period that have no totals. No sum on this page holds them. */
 const gapsIn = ({ days, byModel }: TelemetryUsage): number => (byModel.length === 0 ? 0 : days.filter((_, i) => byModel.every((m) => m.tokens.values[i] === null)).length);
@@ -138,22 +151,28 @@ const gapsIn = ({ days, byModel }: TelemetryUsage): number => (byModel.length ==
 function TokensPerDay({ data }: { data: TelemetryUsage }) {
   const gaps = gapsIn(data);
   const layers = layersOf(data.byModel);
-  const series = layers.map((l, i) => ({ name: l.name, hue: MODEL_HUES[i]!, values: l.values.map((v) => (v === null ? null : v / 1e6)) }));
-  const unknown = layers.length > 0 && layers.every((l) => l.values.every((v) => v === null));
+  const series = layers.map((l, i) => ({ name: l.name, hue: MODEL_HUES[i]!, values: l.values.map((v) => (v === null ? null : v / 1e6)), says: l.says }));
+  // A model that said nothing on any day has no place in the picture. It is in the table, and named below the chart.
+  const isSilent = (l: Layer) => l.sum === 0 && l.values.every((v) => v === null);
+  const silent = layers.filter(isSilent).map((l) => l.name);
+  const partly = layers.filter((l) => !isSilent(l) && l.says.some(Boolean)).map((l) => l.name);
   const last = data.days.length - 1;
   return (
     <Panel
       title="Tokens per day by model" sub={`Millions of tokens, by the day they were used. Days are counted in UTC.`} span={7}
       source="The use of each session, counted on the day it ended, and of each answer in a chat. Claude and Codex count cached tokens differently, so they are never added into one total."
-      legend={series.map(({ name, hue }) => ({ label: name, hue }))} missing={unknown && 'tm8 has no totals for these days.'}
+      legend={series.filter((s) => !silent.includes(s.name)).map(({ name, hue }) => ({ label: name, hue }))}
+      missing={layers.length > 0 && silent.length === layers.length && 'tm8 has no totals for these days.'}
       none={layers.length === 0 && `No use of tokens is recorded ${since(data.period)}.`}
       note={[
         gaps > 0 ? `The hatched ${gaps === 1 ? 'day has' : 'days have'} no totals.` : '',
-        data.sessionsNotRead > 0 ? `${count(data.sessionsNotRead, 'ended session')} ${data.sessionsNotRead === 1 ? 'is' : 'are'} not in these numbers: tm8 does not know what ${data.sessionsNotRead === 1 ? 'it' : 'they'} used.` : '',
+        partly.length > 0 ? `${list(partly)} did not report ${partly.length === 1 ? 'its' : 'their'} tokens on every day. Those places are hatched.` : '',
+        silent.length > 0 ? `${list(silent)} did not report ${silent.length === 1 ? 'its' : 'their'} tokens.` : '',
+        data.sessionsNotRead > 0 ? `${sessionsOrChats(data.sessionsNotRead)} ${data.sessionsNotRead === 1 ? 'is' : 'are'} not in these numbers: tm8 does not know what ${data.sessionsNotRead === 1 ? 'it' : 'they'} used.` : '',
       ].filter(Boolean).join(' ')}
     >
       <Areas
-        label="Tokens per day by model" what="Day" unit="M" total={false} series={series} at={data.days.map((_, i) => i)} domain={[0, Math.max(1, last)]}
+        label="Tokens per day by model" what="Day" unit="M" series={series} at={data.days.map((_, i) => i)} domain={[0, Math.max(1, last)]}
         ticks={[0, Math.round(last / 2), last].map((i) => ({ at: i, label: dayName(data.days[i]!) }))} when={(i) => dayName(data.days[i]!)}
       />
     </Panel>
@@ -175,7 +194,7 @@ function TeamCost({ data }: { data: TelemetryUsage }) {
     text: t.costUsd.value === null ? '' : money(t.costUsd.value), ...(t.costUsd.value === null ? { missing: missingWords(t.costUsd) } : {}), also: used(t.tokens),
     note: [
       sumOf(t.tokens) !== null ? `${used(t.tokens)} tokens, counted the ${wayOf(t)} way` : t.tokens.missing === 'not_recorded' ? 'tm8 does not know what it used' : 'Its tool reports no use',
-      t.sessionsNotRead ? `${count(t.sessionsNotRead, 'ended session')} not among them` : '',
+      t.sessionsNotRead ? `${sessionsOrChats(t.sessionsNotRead)} not among them` : '',
     ].filter(Boolean).join('. '),
   }));
   return (

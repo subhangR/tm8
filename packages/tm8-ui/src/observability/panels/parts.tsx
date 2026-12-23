@@ -9,14 +9,13 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { TroubleMark } from '../../kit';
 import { VectorIcon } from '../../kit/VectorIcon';
-import { clockTime } from '../../kit/time';
 import type { TelemetryPeriod } from '@tm8/contract';
 import type { ObservePage } from '../../routes/types';
 import { Gauge, Legend, NumbersTable, ObserveView, PanelNumbers, cx, hue, type GaugeProps, type Go, type Hue, type LegendItem, type NumberTable } from '../charts';
 import { REFUSAL, pageOf } from '../page-list';
 import type { Live } from '../reads';
 import { setView, useView } from '../view';
-import { since, when } from '../words';
+import { readAt, since, when } from '../words';
 import './panels.css';
 
 /* ---------------------------------------------------------- where things lead */
@@ -26,8 +25,10 @@ export interface ObserveDoors {
   openPage(page: ObservePage): void;
   /** One session, on the page One agent. */
   openSession(id: string): void;
-  /** Anything else, where tm8 opens it. */
-  openEntity(id: string): void;
+  /** Puts the session that is on the page into its address. Not a step: Back still leaves the page. */
+  keepSession(id: string): void;
+  /** Anything else, where tm8 opens it. Give its kind when the answer said it, and it opens without a question. */
+  openEntity(id: string, kind?: string): void;
   /** The list of tasks. */
   openTasks(): void;
   canOpen(page: ObservePage): boolean;
@@ -71,12 +72,12 @@ export function PageHead({ title, asks, trouble, covers, children }: PageHeadPro
 }
 
 /** "Sources" and "Numbers": show where every panel's numbers come from, and the table behind every chart. Kept from page to page. */
-export function ViewSwitches() {
+export function ViewSwitches({ charts = true }: { charts?: boolean }) {
   const view = useView();
   return (
     <>
       <button type="button" className="pn-btn" aria-pressed={view.sources} title="Where the numbers of every panel come from" onClick={() => setView({ sources: !view.sources })}>Sources</button>
-      <button type="button" className="pn-btn" aria-pressed={view.numbers} title="The numbers behind every chart, as tables" onClick={() => setView({ numbers: !view.numbers })}>Numbers</button>
+      {charts && <button type="button" className="pn-btn" aria-pressed={view.numbers} title="The numbers behind every chart, as tables" onClick={() => setView({ numbers: !view.numbers })}>Numbers</button>}
     </>
   );
 }
@@ -85,7 +86,7 @@ export function ViewSwitches() {
 
 /** "This Space only, since 15 Dec. Read at 14:02." */
 const coverWords = (period: TelemetryPeriod): string =>
-  (period.spaceId ? `This Space only, ${since(period)}.` : `Every Space on this server, since ${when(period.from)}.`) + ` Read at ${clockTime(period.to)}.`;
+  (period.spaceId ? `This Space only, ${since(period)}.` : `Every Space on this server, since ${when(period.from)}.`) + ` Read at ${readAt(period.to)}.`;
 
 /** Why there is nothing to see, in words, and what can be done about it. */
 export function NothingHere({ first, then, action }: { first: string; then: string; action?: Door | undefined }) {
@@ -118,32 +119,49 @@ export function waiting(live: Live<unknown>): ReactNode {
   return <NothingHere first="These numbers could not be read." then={`The server said: ${failure.text}`} action={{ text: 'Try again', open: live.retry }} />;
 }
 
-/**
- * One page: its head, and its panels once their numbers are here. A read that fails later leaves the last numbers on
- * screen and says that they are the last.
- */
-export function LivePage<T extends { period: TelemetryPeriod }>({ page, live, trouble, children }: { page: ObservePage; live: Live<T>; trouble?: string | undefined; children: (data: T) => ReactNode }) {
-  const view = useView();
+/** A read that failed leaves the last numbers on screen. This says of when they are, and asks again on request. */
+export function Stale({ live, at }: { live: Live<unknown>; at: string | number }) {
+  if (!live.failure) return null;
+  return (
+    <p className="ob-stale" role="status">
+      The newest read failed, so these are the numbers of {readAt(at)}.
+      <button type="button" className="pn-btn" onClick={live.retry}>Try again</button>
+    </p>
+  );
+}
+
+/** Hands the page's two switches to its panels. Only this listens to them, so a press redraws the panels and not the page. */
+export function ViewProvider({ children }: { children: ReactNode }) {
+  return <ObserveView.Provider value={useView()}>{children}</ObserveView.Provider>;
+}
+
+export interface LivePageProps<T> {
+  page: ObservePage;
+  live: Live<T>;
+  /** What is wrong here, or how to tell it from the page's own numbers. */
+  trouble?: string | undefined | ((data: T) => string | undefined);
+  /** False on a page without a chart: there are no numbers behind anything to switch on. */
+  charts?: boolean;
+  children: (data: T) => ReactNode;
+}
+/** One page: its head, and its panels once their numbers are here. */
+export function LivePage<T extends { period: TelemetryPeriod }>({ page, live, trouble, charts = true, children }: LivePageProps<T>) {
   const { title, asks } = pageOf(page);
   const { data, failure } = live;
+  const wrong = typeof trouble === 'function' ? (data ? trouble(data) : undefined) : trouble;
   return (
-    <ObserveView.Provider value={view}>
-      <PageHead title={title} asks={asks} trouble={trouble} covers={data ? coverWords(data.period) : undefined}>
-        {data ? <ViewSwitches /> : null}
+    <ViewProvider>
+      <PageHead title={title} asks={asks} trouble={wrong} covers={data ? coverWords(data.period) : undefined}>
+        {data ? <ViewSwitches charts={charts} /> : null}
       </PageHead>
       {failure?.kind === 'refused' ? <Refused page={page} /> : waiting(live)}
       {data && (
         <div className="ob-stack">
-          {failure && (
-            <p className="ob-stale" role="status">
-              The newest read failed, so these are the numbers of {clockTime(data.period.to)}.
-              <button type="button" className="pn-btn" onClick={live.retry}>Try again</button>
-            </p>
-          )}
+          <Stale live={live} at={data.period.to} />
           {children(data)}
         </div>
       )}
-    </ObserveView.Provider>
+    </ViewProvider>
   );
 }
 
@@ -166,8 +184,8 @@ export interface PanelProps {
   missing?: string | false | null;
   /** Nothing to show, and that is the answer. */
   none?: string | false | null;
-  /** The panel's own read, when it is not the page's. Until it answers the panel says so. */
-  live?: Live<unknown>;
+  /** The panel's own read, when it is not the page's. Until it answers the panel says so, and when it fails later too. */
+  live?: Live<{ period: TelemetryPeriod }>;
   children?: ReactNode;
 }
 
@@ -191,6 +209,7 @@ export function Panel({ title, sub, source, span, md, legend, note, numbers, mis
         {sub && filled && <p className="ob-panel__sub">{sub}</p>}
       </header>
       {unread}
+      {live?.data && <Stale live={live} at={live.data.period.to} />}
       {!unread && missing && <p className="ob-absent"><strong>Not recorded.</strong> {missing}</p>}
       {!unread && !missing && none && <p className="ob-none">{none}</p>}
       {filled && <PanelNumbers.Provider value={forCharts}>{children}</PanelNumbers.Provider>}

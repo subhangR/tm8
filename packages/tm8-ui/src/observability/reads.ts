@@ -29,7 +29,8 @@ export function observeReads(port: TelemetryPort, spaceId: SpaceId) {
   return {
     overview: one(() => port.overview({ spaceId })),
     sessions: one(() => port.sessions({ spaceId, limit: TELEMETRY_SESSIONS_LIMIT_MAX })),
-    session: sharedRead((id: string) => port.session(id), (id) => id, { freshForMs: FRESH_MS }),
+    /** The one answer that does not say when it was given, so that is noted here: an old one has to say so. */
+    session: sharedRead(async (id: string) => ({ ...(await port.session(id)), readAt: new Date().toISOString() }), (id) => id, { freshForMs: FRESH_MS }),
     usage: one(() => port.usage({ spaceId, ...back(TWO_WEEKS) })),
     /** How many days back: one for the curves, seven for the restarts. */
     server: sharedRead((days: number) => port.server(back(days)), String, { freshForMs: FRESH_MS }),

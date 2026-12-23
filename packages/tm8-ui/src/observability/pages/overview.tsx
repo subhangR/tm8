@@ -1,7 +1,7 @@
 /** OVERVIEW. Is anything wrong, and what should I look at first? */
-import type { TelemetryOverview, TelemetryRestart, TelemetrySession, TelemetrySessionList } from '@tm8/contract';
+import type { TelemetryAlertList, TelemetryOverview, TelemetryRestart, TelemetrySession, TelemetrySessionList } from '@tm8/contract';
 import { shortDate } from '../../kit/time';
-import { DotGrid, Donut, StackedBars, Timeline, squareIs, type NumberTable, type TimelineSpan } from '../charts';
+import { DotGrid, Donut, StackedBars, Timeline, num, squareIs, type NumberTable, type TimelineSpan } from '../charts';
 import { costOf, needsOf, type Need } from '../needs';
 import { LivePage, NeedList, Panel, PanelGrid, Tiles, useDoors, type Door, type Tile } from '../panels/parts';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
@@ -11,18 +11,22 @@ import {
 
 /* ------------------------------------------------------------ what needs a look */
 
-function Needs({ data }: { data: TelemetryOverview }) {
+function Needs({ data, alerts }: { data: TelemetryOverview; alerts: Live<TelemetryAlertList> }) {
   const { openPage, openTasks, canOpen } = useDoors();
   // Each fact leads to the page that shows it. Without the right to see the server, a restart leads to what it ended.
   const door: Record<Need['id'], Door> = {
     restarts: canOpen('server') ? { text: 'See restarts', open: () => openPage('server') } : { text: 'See agents', open: () => openPage('agents') },
     room: { text: 'See server', open: () => openPage('server') },
     tasks: { text: 'See tasks', open: openTasks },
+    alerts: { text: 'See alerts', open: () => openPage('alerts') },
   };
-  const needs = needsOf(data).map((n) => ({ ...n, door: door[n.id] }));
-  return needs.length > 0
-    ? <NeedList needs={needs} />
-    : <NeedList needs={[{ id: 'none', hue: 'green', lead: 'Nothing needs a look.', rest: ' No restart ended a session, and every task marked working has a live agent.' }]} />;
+  const needs = needsOf(data, alerts.data).map((n) => ({ ...n, id: n.id as string, door: door[n.id] }));
+  // "Nothing" also says that no alert is open, so it waits for them.
+  if (!alerts.data && alerts.failure) needs.push({ id: 'unread', hue: 'slate', lead: 'The alerts could not be read.', rest: '', word: '', door: door.alerts });
+  if (needs.length > 0) return <NeedList needs={needs} />;
+  return alerts.data
+    ? <NeedList needs={[{ id: 'none', hue: 'green', lead: 'Nothing needs a look.', rest: ' No restart ended a session, every task marked working has a live agent and no alert is open.' }]} />
+    : <p className="ob-loading" role="status">Reading the alerts…</p>;
 }
 
 /* ------------------------------------------------------------------------ tiles */
@@ -30,8 +34,11 @@ function Needs({ data }: { data: TelemetryOverview }) {
 function tilesOf({ period, sessions: { started, results }, restarts, loops, dearestChat, machine }: TelemetryOverview): Tile[] {
   // Restarts, manual stops and live sessions say nothing about how well an agent did.
   const judged = started - results.restart - results.stopped - results.live;
-  const { cut, unknown } = costOf(restarts);
+  // The sessions that restarts ended in the period, whenever those began: the count of the line above.
+  const { cut, ended, unknown } = costOf(restarts);
+  const uncounted = ended === 0 && unknown > 0;
   const cost = dearestChat?.costUsd;
+  const noSwap = machine?.swapTotalBytes.value === 0;
   const swap = machine && machine.swapUsedBytes.value !== null && machine.swapTotalBytes.value !== null
     ? percent(machine.swapUsedBytes.value, machine.swapTotalBytes.value) : null;
   const memory = machine && machine.memoryUsedBytes.value !== null && machine.memoryTotalBytes.value !== null
@@ -39,7 +46,10 @@ function tilesOf({ period, sessions: { started, results }, restarts, loops, dear
   return [
     { hue: 'blue', big: compact(started), label: started === 1 ? 'session started' : 'sessions started', sub: since(period), to: 'agents' },
     { hue: 'green', big: compact(results.finished), label: 'finished', sub: `Of ${count(judged, 'session')}, leaving out restarts, manual stops and live ones`, to: 'agents' },
-    { hue: 'red', big: compact(results.restart), label: 'lost in restarts', sub: cut ? `In ${count(cut, 'server restart')}${unknown ? `, ${unknown} more not recorded` : ''}` : unknown ? 'What the restarts ended is not recorded' : 'No restart ended a session', to: 'server' },
+    {
+      hue: 'red', big: uncounted ? 'Not recorded' : compact(ended), words: uncounted, label: 'lost in restarts',
+      sub: cut ? `In ${count(cut, 'server restart')}${unknown ? `, ${unknown} more not recorded` : ''}` : unknown ? `In ${count(unknown, 'server restart')}` : 'No restart ended a session', to: 'server',
+    },
     loops.on === 0
       ? { hue: 'amber', big: '0', label: 'loops switched on', sub: 'A loop starts work on a schedule', to: 'delivery' }
       : { hue: 'amber', big: `${loops.neverRan} of ${loops.on}`, label: 'loops never ran', sub: loops.failing ? `${count(loops.failing, 'loop')} failed three times in a row` : 'None keeps failing', to: 'delivery' },
@@ -50,7 +60,8 @@ function tilesOf({ period, sessions: { started, results }, restarts, loops, dear
         sub: `${count(dearestChat.answers, 'answer')}, as the provider reported it`, to: 'tokens',
       },
     ...(machine ? [{
-      hue: 'teal' as const, big: swap === null ? 'Not recorded' : `${swap}%`, words: swap === null, label: 'of swap in use', sub: memory, to: 'server' as const,
+      hue: 'teal' as const, big: noSwap ? 'No swap' : swap === null ? 'Not recorded' : `${swap}%`, words: noSwap || swap === null, label: noSwap ? 'on this machine' : 'of swap in use',
+      sub: memory, to: 'server' as const,
     }] : []),
   ];
 }
@@ -100,11 +111,16 @@ function midnights(from: number, to: number): number[] {
 function Fleet({ live, data }: { live: Live<TelemetrySessionList>; data: TelemetryOverview }) {
   const { toPage, toSession } = useDoors();
   const list = live.data;
-  const frame = { source: 'The start and the end tm8 records for every session, and its record of each start of the server.', span: 12 as const, title: `Every agent ${since(data.period)}` };
-  if (!list) return <Panel {...frame} live={live} />;
+  const frame = { source: 'The start and the end tm8 records for every session, and its record of each start of the server.', span: 12 as const };
+  if (!list) return <Panel {...frame} title={`Every agent ${since(data.period)}`} live={live} />;
 
+  // The read gives the newest ones. With more than it gives, the axis begins at the oldest of them: a week that looks
+  // empty until Saturday would say that nothing ran.
+  const oldest = list.items[list.items.length - 1];
+  const all = !oldest || list.started <= list.items.length;
+  const from = instant(all ? list.period.from : oldest.startedAt);
   // One with no number may have ended some, so it is marked too.
-  const cuts = data.restarts.filter((r) => r.sessionsEnded.value !== 0);
+  const cuts = data.restarts.filter((r) => r.sessionsEnded.value !== 0 && instant(r.at) >= from);
   const { lanes, laneOf } = lanesOf(list.items);
   const now = instant(list.period.to);
   const ran = (s: TelemetrySession) => (s.result === 'never_launched' ? null : (s.endedAt ? instant(s.endedAt) : now) - instant(s.startedAt));
@@ -133,17 +149,16 @@ function Fleet({ live, data }: { live: Live<TelemetrySessionList>; data: Telemet
       rows: list.items.map((s) => [s.title ?? 'A session without a name', workName(s.work), modelName(s.model), when(s.startedAt), ran(s) === null ? '' : lasted(ran(s)!), resultOf(s.result).name]),
     },
   ];
-  const all = list.started === list.items.length;
   return (
     <Panel
-      {...frame} legend={RESULTS.filter((r) => list.items.some((s) => s.result === r.id)).map((r) => ({ label: r.name, hue: r.hue }))}
-      sub={`${all ? '' : `The newest ${list.items.length} of ${count(list.started, 'session')}. `}Each bar is one session. A red line is a server restart, and its number is how many sessions it ended.${cuts.some((r) => r.sessionsEnded.value === null) ? ' With a question mark that is not recorded.' : ''}`}
+      {...frame} title={all ? `Every agent ${since(data.period)}` : `The newest ${num(list.items.length)} agents`} live={live} legend={RESULTS.filter((r) => list.items.some((s) => s.result === r.id)).map((r) => ({ label: r.name, hue: r.hue }))}
+      sub={`${all ? '' : `The newest ${num(list.items.length)} of ${count(list.started, 'session')} ${since(list.period)}. `}Each bar is one session. A red line is a server restart, and its number is how many sessions it ended.${cuts.some((r) => r.sessionsEnded.value === null) ? ' With a question mark that is not recorded.' : ''}`}
       none={list.items.length === 0 && `No agent session started ${since(list.period)}.`}
     >
       <Timeline
         label={`Timeline of ${count(list.items.length, 'agent session')}, with ${count(cuts.length, 'server restart')} marked`}
-        lanes={lanes} spans={spans} markers={markers} tables={tables} laneHead="Kind of work" countHead="Sessions" domain={[instant(list.period.from), now]}
-        ticks={[instant(list.period.from), ...midnights(instant(list.period.from), now)].map((t) => ({ at: t, label: shortDate(t), short: String(new Date(t).getDate()) }))}
+        lanes={lanes} spans={spans} markers={markers} tables={tables} laneHead="Kind of work" countHead="Sessions" domain={[from, now]}
+        ticks={[from, ...midnights(from, now)].map((t) => ({ at: t, label: shortDate(t), short: String(new Date(t).getDate()) }))}
       />
     </Panel>
   );
@@ -157,7 +172,8 @@ function Endings({ data }: { data: TelemetryOverview }) {
   const leads: Partial<Record<(typeof RESULTS)[number]['id'], object>> = { restart: toPage('server'), login_revoked: toPage('security'), live: toPage('agents') };
   return (
     <Panel
-      title="How sessions ended" sub={`${count(started, 'session')} that started ${since(data.period)}`} span={4}
+      title="How sessions ended" span={4}
+      sub={`${started === 1 ? 'The one session' : `The ${num(started)} sessions`} that started ${since(data.period)}. A restart can also end an older one.`}
       source="How each session ended, as tm8 recorded it. A crash in the same moment as a server restart counts as the restart."
       legend={resultsIn([results]).map((r) => ({ label: r.name, hue: r.hue, count: results[r.id] }))} none={started === 0 && `No agent session started ${since(data.period)}.`}
     >
@@ -212,11 +228,12 @@ function WorkingTasks({ data: { tasks } }: { data: TelemetryOverview }) {
 export function OverviewPage({ reads, trouble }: { reads: ObserveReads; trouble?: string | undefined }) {
   const overview = useLive(reads.overview, null);
   const sessions = useLive(reads.sessions, null, FIVE_MINUTES);
+  const alerts = useLive(reads.alerts, null);
   return (
     <LivePage page="overview" live={overview} trouble={trouble}>
       {(data) => (
         <>
-          <Needs data={data} />
+          <Needs data={data} alerts={alerts} />
           <Tiles tiles={tilesOf(data)} />
           <PanelGrid>
             <Fleet live={sessions} data={data} />

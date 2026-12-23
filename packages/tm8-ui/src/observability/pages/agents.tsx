@@ -94,9 +94,12 @@ function Context({ data }: { data: TelemetrySessionList }) {
     label: s.title ?? 'A session without a name', value: tokens, hue: band(tokens).hue, text: compact(tokens), exact: `${num(tokens)} tokens`, ...toSession(s.id),
     ...(s.contextWindow.value === null ? {} : { note: `${percent(tokens, s.contextWindow.value)}% of the ${compact(s.contextWindow.value)} that fit` }),
   }));
+  // Only the newest sessions come one by one. The fullest of them may not be the fullest of all.
+  const all = data.started <= data.items.length;
+  const which = fullest.length === 1 ? 'the one session' : `the ${fullest.length} fullest${all ? ' sessions' : ''}`;
   return (
     <Panel
-      title="How full the agent was at the end" sub={`Tokens in context at the last step: the ${fullest.length === 1 ? 'one session' : `${fullest.length} fullest sessions`} ${since(data.period)}.`} span={6}
+      title="How full the agent was at the end" sub={`Tokens in context at the last step: ${which} ${all ? since(data.period) : `of the newest ${num(data.items.length)} sessions`}.`} span={6}
       source="The last step of each session’s transcript, read when the session ends."
       legend={BANDS.filter((b) => rows.some((r) => r.hue === b.hue)).map((b) => ({ label: b.label, hue: b.hue }))}
       note="Every tool call re-reads the whole context. At 600,000 tokens, one more command costs another 600,000 cached tokens."

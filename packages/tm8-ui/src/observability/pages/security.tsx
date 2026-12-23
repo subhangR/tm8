@@ -24,6 +24,8 @@ function Logins({ data }: { data: TelemetrySecurity }) {
   );
 }
 
+const NOT_KEPT = 'This server does not keep its connector calls that long.';
+
 function ConnectorCalls({ data }: { data: TelemetrySecurity }) {
   const c = data.connectorCalls;
   const series = [
@@ -33,7 +35,7 @@ function ConnectorCalls({ data }: { data: TelemetrySecurity }) {
     <Panel
       title="Connector calls by result" sub="Calls agents made to outside tools. Days are counted in UTC." span={6} source="tm8’s record of every connector call: its result, never what was in it."
       legend={series.map(({ name, hue }) => ({ label: name, hue }))} none={series.every((s) => s.values.every((v) => v === 0)) && `No agent called an outside tool ${since(data.period)}.`}
-      missing={c.days.length > 0 && series.every((s) => s.values.every((v) => v === null)) && 'This server does not keep its connector calls that long.'}
+      missing={c.days.length > 0 && series.every((s) => s.values.every((v) => v === null)) && NOT_KEPT}
     >
       <StackedBars label="Connector calls by result" what="Day" height={232} totals={false} series={series} categories={c.days.map((d) => ({ label: dayNumber(d), long: dayName(d) }))} />
     </Panel>
@@ -49,8 +51,14 @@ function Refusals({ data }: { data: TelemetrySecurity }) {
   const rows = [...calls].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([label, n], i) => ({
     label, value: n, hue: REASON_HUES[Math.min(i, REASON_HUES.length - 1)]!, text: num(n), exact: `${count(n, 'call')} refused`,
   }));
+  const days = data.connectorCalls.refused.values;
+  const recorded = days.filter((n) => n !== null).length;
   return (
-    <Panel title="Why calls were refused" sub={`Connector calls tm8 refused ${since(data.period)}.`} span={5} source="tm8’s record of every connector call, and its reason for each refusal." none={rows.length === 0 && `No connector call was refused ${since(data.period)}.`}>
+    <Panel
+      title="Why calls were refused" sub={`Connector calls tm8 refused ${since(data.period)}.`} span={5} source="tm8’s record of every connector call, and its reason for each refusal."
+      missing={days.length > 0 && recorded === 0 && NOT_KEPT}
+      none={rows.length === 0 && `No connector call was refused ${recorded < days.length ? `on the ${count(recorded, 'day')} that ${recorded === 1 ? 'is' : 'are'} recorded` : since(data.period)}.`}
+    >
       <HBars label="Why connector calls were refused" rows={rows} what="Reason" value="Calls refused" />
     </Panel>
   );

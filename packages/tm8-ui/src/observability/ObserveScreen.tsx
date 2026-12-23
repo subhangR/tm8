@@ -4,7 +4,7 @@
  * WHO MAY SEE A PAGE is asked twice. A person known not to have the right is told so here, in words, and nothing is
  * read. Everybody else's read goes to the server, which decides for itself and is believed.
  */
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { ObservePage } from '../routes/types';
 import { isRefused, mayOpen, pageOf, type ObserveAccess, type ObservePlace } from './page-list';
@@ -32,8 +32,9 @@ export interface ObserveScreenProps {
   page: ObservePage | null;
   sessionId?: string | undefined;
   access: ObserveAccess;
-  onOpen(place: ObservePlace, sessionId?: string): void;
-  onOpenEntity(id: string): void;
+  /** `replace`: the same page under a better address, and no step for Back. */
+  onOpen(place: ObservePlace, sessionId?: string, how?: { replace: boolean }): void;
+  onOpenEntity(id: string, kind?: string): void;
   onOpenTasks(): void;
   /** One surface at a time: the list of pages is a screen, not a column. */
   phone?: boolean;
@@ -43,10 +44,17 @@ export interface ObserveScreenProps {
   band?: HTMLElement | null;
 }
 
-export function ObserveScreen({ reads, page, sessionId, access, onOpen, onOpenEntity, onOpenTasks, phone = false, withNav = false, band }: ObserveScreenProps) {
+/**
+ * The shell draws itself again on every live event of the Space. A page here has its own reads and can hold five hundred
+ * sessions, so it is drawn again only when something it was given has changed (`memo`).
+ */
+export const ObserveScreen = memo(function ObserveScreen({
+  reads, page, sessionId, access, onOpen, onOpenEntity, onOpenTasks, phone = false, withNav = false, band,
+}: ObserveScreenProps) {
   const doors = useMemo<ObserveDoors>(() => ({
     openPage: (to) => onOpen(to),
     openSession: (id) => onOpen('agent', id),
+    keepSession: (id) => onOpen('agent', id, { replace: true }),
     openEntity: onOpenEntity,
     openTasks: onOpenTasks,
     canOpen: (to) => mayOpen(to, access),
@@ -71,7 +79,7 @@ export function ObserveScreen({ reads, page, sessionId, access, onOpen, onOpenEn
       </div>
     </Doors.Provider>
   );
-}
+});
 
 function Page({ page, reads, sessionId }: { page: ObservePage; reads: ObserveReads; sessionId?: string | undefined }) {
   const troubles = useTroubles(reads);

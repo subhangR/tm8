@@ -6,7 +6,7 @@
  */
 import {
   Chart, HatchDefs, NOT_RECORDED, crisp, cx, hue, niceScale, num, roundedTop, useHatchId,
-  type ChartMark, type Drawn, type Go, type Hue, type Measure, type NumberTable, type TipRow,
+  type ChartMark, type Drawn, type Hue, type Measure, type NumberTable, type TipRow,
 } from './core';
 
 export interface StackedBarsProps {
@@ -20,8 +20,6 @@ export interface StackedBarsProps {
   height?: number;
   /** Heading of the first column of the table behind the chart: "Day", "Hour". */
   what?: string;
-  /** Where every column leads, when they all lead to the same place. */
-  go?: Go;
 }
 
 function draw(p: StackedBarsProps, width: number, m: Measure, hatch: string): Drawn {
@@ -57,7 +55,7 @@ function draw(p: StackedBarsProps, width: number, m: Measure, hatch: string): Dr
     if (!empty[i] && p.series.length > 1) rows.push({ label: partial[i] ? 'Known so far' : 'Total', value: num(sums[i]!), strong: true });
     const top = empty[i] ? topPad : y(sums[i]!);
     return {
-      key: String(i), x: x(i), y: Math.min(top, y(0) - 4), w: col, h: Math.max(4, y(0) - top), row: 0, col: i, go: p.go,
+      key: String(i), x: x(i), y: Math.min(top, y(0) - 4), w: col, h: Math.max(4, y(0) - top), row: 0, col: i,
       tip: { title: c.long ?? c.label, rows },
     };
   });

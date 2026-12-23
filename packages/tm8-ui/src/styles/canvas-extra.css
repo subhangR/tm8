@@ -176,12 +176,13 @@
 
      Drawn as fills, 2px lines and small swatches on --pn-card, so each one is
      at least 3 to 1 on the card in its own theme except amber, which is why a
-     chart never leaves a value to colour alone. */
+     chart never leaves a value to colour alone. The text on each of them is
+     4.5 to 1 (observability/charts/palette.test.ts measures both). */
   --pn-x-chart-blue: #2F6FDE;
   --pn-x-chart-teal: #0C827B;
   --pn-x-chart-green: #23834B;
   --pn-x-chart-amber: #E3A50A;
-  --pn-x-chart-orange: #C9590C;
+  --pn-x-chart-orange: #C0550B;
   --pn-x-chart-red: #D43F3F;
   --pn-x-chart-magenta: #BF3F8F;
   --pn-x-chart-violet: #7757D8;

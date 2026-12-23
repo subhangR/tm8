@@ -16,7 +16,7 @@ import { layersOf } from './pages/tokens';
 import type { ObserveAccess } from './page-list';
 import type { TelemetryPort } from './port';
 import { FIVE_MINUTES, observeReads } from './reads';
-import { since, when } from './words';
+import { readAt, since, when } from './words';
 import {
   NOW, SPACE, alerts, counts, delivery, known, machine, missing, overview, restarts, security, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort,
   usage,
@@ -88,9 +88,9 @@ describe('who sees which page', () => {
   });
 
   it('nothing on Overview leads a member to a page that is closed to them', async () => {
-    show('overview', { access: MEMBER, answers: { overview: overview({ machine: null, restarts: restarts(false) }) } });
+    show('overview', { access: MEMBER, answers: { overview: overview({ machine: null, restarts: restarts(false) }), alerts: alerts({}, false) } });
     await panel('How sessions ended');
-    expect(screen.queryByText(/swap/)).toBeNull();
+    expect(screen.queryByText(/swap/i)).toBeNull();
     // The number of lost sessions is theirs to know. The machine's page is not theirs to open.
     expect(screen.getByText('lost in restarts').closest('button')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'See agents' }));
@@ -115,7 +115,7 @@ describe('a number is live, or the panel says what is missing', () => {
 
   it('says on every page what its numbers cover, because an admin might expect every Space', async () => {
     show('overview');
-    expect((await screen.findByText(/^This Space only,/)).textContent).toBe(`This Space only, ${since(overview().period)}. Read at ${clockTime(overview().period.to)}.`);
+    expect((await screen.findByText(/^This Space only,/)).textContent).toBe(`This Space only, ${since(overview().period)}. Read at ${readAt(overview().period.to)}.`);
     cleanup();
     show('server');
     expect(await screen.findByText(/^Every Space on this server,/)).toBeTruthy();
@@ -451,6 +451,22 @@ describe('what the pages say follows from the answers', () => {
     expect((await screen.findByText('Overloaded')).closest('.ob-head')).toBeTruthy();
   });
 
+  it('Delivery: a loop that has not run is new while it was not due, and never ran once it was', async () => {
+    const base = delivery();
+    const loop = (title: string, state: 'fine' | 'never_ran', nextRunAt: string | null) => ({ ...base.loops[0]!, loop: { id: session().id, title }, state, canRun: true, lastRunAt: null, nextRunAt, recent: { runs: 0, finished: 0, failed: 0 } });
+    const next = new Date(NOW + 3_600_000).toISOString();
+    show('delivery', { answers: { delivery: { ...base, loops: [loop('Late one', 'never_ran', next), loop('Young one', 'fine', next), loop('One without a time', 'fine', null)] } } });
+    expect(rowsOf(await panel('Loops'))).toEqual([
+      'Late one | It was due and has not run once. | Never ran', `Young one | Has not run yet. Due ${when(next)}. | New`, 'One without a time | Has not run yet. | New',
+    ]);
+  });
+
+  it('Security: a request that tm8 closed itself is done, and a status nobody thought of is not known', async () => {
+    const [ask] = security().approvals;
+    show('security', { answers: { security: security({ approvals: [{ ...ask!, answer: 'done' }, { ...ask!, id: session().id, answer: 'unknown' }] }) } });
+    expect(rowsOf(await panel('Approvals')).map((r) => r.split(' | ').at(-1))).toEqual(['Done', 'Not known']);
+  });
+
   it('Delivery: says that the done tasks are all there ever were', async () => {
     show('delivery');
     expect((await panel('Done tasks with proof')).textContent).toContain('All 723 tasks ever marked done.');
@@ -490,11 +506,11 @@ describe('tokens of two ways of counting', () => {
   it('are never added up, not even for one model or for the small ones together', () => {
     expect(layersOf([use('grok-4.6', 'claude', 4, 4), use('grok-4.6', 'codex', 1, 1), use('claude-opus-5-5', 'claude', 7, null), use('claude-opus-5-5[1m]', 'claude', 3, null)])).toEqual([
       { name: 'Opus 5.5', values: [10, null] }, { name: 'Grok 4.6, counted by Claude', values: [4, 4] }, { name: 'Grok 4.6, counted by Codex', values: [1, 1] },
-    ].map(expect.objectContaining));
+    ].map((layer) => expect.objectContaining(layer)));
     const many = Array.from({ length: 12 }, (_, i) => use(`model-${i}`, i % 2 ? 'codex' : 'claude', 100 - i));
     const layers = layersOf(many);
     expect(layers).toHaveLength(8);
-    expect(layers.slice(6)).toEqual([{ name: 'Other models, counted by Claude', values: [94 + 92 + 90] }, { name: 'Other models, counted by Codex', values: [93 + 91 + 89] }].map(expect.objectContaining));
+    expect(layers.slice(6)).toEqual([{ name: 'Other models, counted by Claude', values: [94 + 92 + 90] }, { name: 'Other models, counted by Codex', values: [93 + 91 + 89] }].map((layer) => expect.objectContaining(layer)));
   });
 });
 
@@ -537,13 +553,16 @@ describe('a page that stays open', () => {
     const { state, reads } = falling(() => true);
     render(<ObserveScreen reads={reads} page="agent" access={ADMIN} sessionId={sessionList().items[0]!.id} {...doors} />);
     await pass(10);
-    const read = clockTime(NOW + 20_000);
-    expect(document.querySelector('.ob-head__covers')!.textContent).toBe(`Read at ${read}.`);
+    expect(document.querySelector('.ob-head__covers')!.textContent).toBe(`Read at ${clockTime(NOW + 20_000)}.`);
     expect(stale()).toBeNull();
     state.down = true;
     await pass(3 * 3_600_000);
     expect(document.querySelector('.ob-facts')).toBeTruthy();
-    expect(stale()).toBe(`The newest read failed, so these are the numbers of ${read}.Try again`);
+    expect(stale()).toBe(`The newest read failed, so these are the numbers of ${readAt(NOW + 20_000)}.Try again`);
+    // The next day the hour alone would lie.
+    vi.setSystemTime(NOW + 27 * 3_600_000);
+    await pass(60_000);
+    expect(stale()).toContain(`the numbers of ${when(NOW + 20_000)}.`);
   });
 
   it('Overview and Server: a panel with a read of its own says that its numbers are old', async () => {
@@ -558,7 +577,7 @@ describe('a page that stays open', () => {
       expect(stale(own())).toBeNull();
       state.down = true;
       await pass(3_600_000);
-      expect(stale(own()), page).toMatch(/^The newest read failed, so these are the numbers of \d\d:\d\d\./);
+      expect(stale(own()), page).toMatch(/^The newest read failed, so these are the numbers of .*\d\d:\d\d\./);
       // Only that panel: the page's own numbers are new.
       expect(document.querySelectorAll('.ob-stale'), page).toHaveLength(1);
       state.down = false;

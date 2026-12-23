@@ -32,6 +32,8 @@ export const resultsIn = (all: readonly TelemetryResultCounts[]) => RESULTS.filt
 
 /** "1 session", "33 sessions". */
 export const count = (n: number, one: string): string => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
+/** For what the server counts together: "1 session or chat", "3 sessions or chats". */
+export const sessionsOrChats = (n: number): string => `${num(n)} ${n === 1 ? 'session or chat' : 'sessions or chats'}`;
 /** "117.6M", "365k", "842". For a big number that has to be read at a glance: the exact one is in the table. */
 export function compact(n: number): string {
   if (n >= 999_500) return `${Math.round(n / 100_000) / 10}M`;
@@ -62,6 +64,8 @@ export function lasted(ms: number): string {
 }
 /** "15 Dec 18:06", in the reader's own time zone, as everywhere in tm8. */
 export const when = (at: string | number): string => `${shortDate(at)} ${clockTime(at)}`;
+/** When something was read: "14:02", with the day when that is not today. */
+export const readAt = (at: string | number): string => (shortDate(at) === shortDate(Date.now()) ? clockTime(at) : when(at));
 /** Milliseconds, for a chart's axis. The contract's instants always parse. */
 export const instant = (at: string): number => parseInstant(at)!;
 /** A UTC day of the contract, "2026-12-22", as "22 Dec". It names a day, not an instant, so no time zone may move it. */

@@ -5,13 +5,13 @@
  */
 import {
   Chart, HatchDefs, NOT_RECORDED, crisp, cx, fit, hue, num, useHatchId,
-  type ChartMark, type Drawn, type Go, type Hue, type Measure, type NumberTable, type TipRow,
+  type ChartMark, type Drawn, type Hue, type Measure, type NumberTable, type TipRow,
 } from './core';
 
 export interface HStackProps {
   label: string;
   /** `null` in `values`: not recorded for that part. It adds nothing to the bar, and the row says its total is not whole. */
-  rows: readonly { label: string; values: Readonly<Record<string, number | null | undefined>>; go?: Go }[];
+  rows: readonly { label: string; values: Readonly<Record<string, number | null | undefined>> }[];
   keys: readonly { id: string; name: string; hue: Hue }[];
   /** Heading of the first column of the table behind the chart. */
   what?: string;
@@ -44,7 +44,7 @@ function draw(p: HStackProps, width: number, m: Measure, hatch: string): Drawn {
       .filter((k) => r.values[k.id] !== undefined && r.values[k.id] !== 0)
       .map((k) => ({ hue: k.hue, label: k.name, value: r.values[k.id] === null ? NOT_RECORDED : num(r.values[k.id] ?? 0) }));
     if (rows.length !== 1) rows.push({ label: isPartial(p, r) ? 'Known so far' : 'Total', value: num(totalOf(p, r)), strong: rows.length > 0 });
-    return { key: String(i), x: 0, y: i * pitch + 1, w: width, h: pitch - 2, row: i, col: 0, go: r.go, tip: { title: r.label, rows } };
+    return { key: String(i), x: 0, y: i * pitch + 1, w: width, h: pitch - 2, row: i, col: 0, tip: { title: r.label, rows } };
   });
 
   return {

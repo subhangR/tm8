@@ -2365,10 +2365,12 @@ export function GateApp(props: GateAppProps = {}) {
     () => ({ spaceAdmin: viewerIdentity ? adminAccess.space : null, serverAdmin: viewerIdentity ? adminAccess.node : null }),
     [viewerIdentity, adminAccess.space, adminAccess.node],
   );
-  const openObserve = useCallback((place: ObservePlace, sessionId?: string) => {
+  const openObserve = useCallback((place: ObservePlace, sessionId?: string, how?: { replace: boolean }) => {
     /* The graph is a place of the menu, so it is remembered as one: coming back lands on it, as on the pages. */
-    if (place === 'graph') navigateTo({ type: 'view', ref: 'graph' });
-    else navigateRouteView({ view: 'observe', page: place, ...(sessionId ? { sessionId: sessionId as EntityId } : {}) });
+    if (place === 'graph') return navigateTo({ type: 'view', ref: 'graph' });
+    const view: NavView = { view: 'observe', page: place, ...(sessionId ? { sessionId: sessionId as EntityId } : {}) };
+    if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
+    else navigateRouteView(view);
   }, [navigateTo, navigateRouteView]);
   /* Named by its id alone: the address resolves the kind and opens it where this shell opens that kind. */
   const openByAddress = useCallback((id: string) => navigateRouteView({ view: 'entity', entityId: id as EntityId, origin: null }), [navigateRouteView]);

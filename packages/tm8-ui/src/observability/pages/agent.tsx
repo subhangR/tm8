@@ -1,13 +1,12 @@
 /** ONE AGENT. What happened in this session, step by step? */
+import { useEffect } from 'react';
 import type { TelemetrySession, TelemetrySessionDetail, TelemetrySessionList } from '@tm8/contract';
 import { clockTime, shortDate, useNow } from '../../kit/time';
 import { HBars, num, type Hue } from '../charts';
-import { Blocks, DataTable, NothingHere, PageHead, Panel, PanelGrid, ViewSwitches, useDoors, waiting, type Cell } from '../panels/parts';
-import { ObserveView } from '../charts';
+import { Blocks, DataTable, NothingHere, PageHead, Panel, PanelGrid, Stale, ViewProvider, ViewSwitches, useDoors, waiting, type Cell } from '../panels/parts';
 import { pageOf } from '../page-list';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
-import { useView } from '../view';
-import { STEPS, count, instant, lasted, missingWords, modelName, resultOf, since, when } from '../words';
+import { STEPS, count, instant, lasted, missingWords, modelName, readAt, resultOf, since, when } from '../words';
 
 /** How many sessions the list offers. The rest are a click away on Overview's timeline. */
 const OFFERED = 50;
@@ -70,7 +69,7 @@ function Steps({ steps, session }: { steps: TelemetrySessionDetail['steps']; ses
   };
   const what = (s: TelemetrySessionDetail['steps'][number]): Cell => {
     const { entity } = s;
-    return entity ? { text: entity.title ?? 'Something without a name', open: () => openEntity(entity.id) } : said[s.step] ?? 'Something you may not open';
+    return entity ? { text: entity.title ?? 'Something without a name', open: () => openEntity(entity.id, entity.kind) } : said[s.step] ?? 'Something you may not open';
   };
   // A session that ran into another day needs the day beside each time.
   const at = steps.some((s) => shortDate(s.at) !== shortDate(session.startedAt)) ? when : clockTime;
@@ -102,50 +101,66 @@ function Tools({ tools, live }: { tools: TelemetrySessionDetail['tools']; live: 
   );
 }
 
-function OneSession({ detail, list }: { detail: Live<TelemetrySessionDetail>; list: TelemetrySessionList | null }) {
-  const { data, failure } = detail;
-  if (!data) {
-    if (!failure) return <p className="ob-loading" role="status">Reading…</p>;
-    return failure.kind === 'failed'
-      ? <NothingHere first="This session could not be read." then={`The server said: ${failure.text}`} action={{ text: 'Try again', open: detail.retry }} />
-      : <NothingHere first="tm8 has no such session, or you may not see it." then="It may be from another Space. Pick one on Overview’s timeline." />;
-  }
+/** The head of the page, with when the session on it was read. */
+function Head({ id, read }: { id?: string | undefined; read?: string | undefined }) {
+  const { openEntity } = useDoors();
+  const { title, asks } = pageOf('agent');
   return (
-    <div className="ob-stack">
-      {list && <Pick list={list} open={data.session} />}
-      <Facts session={data.session} />
-      <PanelGrid>
-        <Steps steps={data.steps} session={data.session} />
-        <Tools tools={data.tools} live={data.session.endedAt === null} />
-        <Launch launch={data.launch} byLoop={data.session.work.kind === 'loop'} />
-      </PanelGrid>
-    </div>
+    <PageHead title={title} asks={asks} covers={read && `Read at ${readAt(read)}.`}>
+      {id && <button type="button" className="pn-btn" onClick={() => openEntity(id, 'work_session')}>Open the session</button>}
+      {id && <ViewSwitches />}
+    </PageHead>
   );
 }
 
+/** Why the session that was asked for is not there. */
+function NoSuch({ live }: { live: Live<unknown> }) {
+  const { failure } = live;
+  if (!failure) return <p className="ob-loading" role="status">Reading…</p>;
+  return failure.kind === 'failed'
+    ? <NothingHere first="This session could not be read." then={`The server said: ${failure.text}`} action={{ text: 'Try again', open: live.retry }} />
+    : <NothingHere first="tm8 has no such session, or you may not see it." then="It may be from another Space. Pick one on Overview’s timeline." />;
+}
+
 function Chosen({ reads, id, list }: { reads: ObserveReads; id: string; list: TelemetrySessionList | null }) {
-  return <OneSession detail={useLive(reads.session, id)} list={list} />;
+  const detail = useLive(reads.session, id);
+  const { data } = detail;
+  return (
+    <>
+      <Head id={id} read={data?.readAt} />
+      {data ? (
+        <div className="ob-stack">
+          <Stale live={detail} at={data.readAt} />
+          {list && <Pick list={list} open={data.session} />}
+          <Facts session={data.session} />
+          <PanelGrid>
+            <Steps steps={data.steps} session={data.session} />
+            <Tools tools={data.tools} live={data.session.endedAt === null} />
+            <Launch launch={data.launch} byLoop={data.session.work.kind === 'loop'} />
+          </PanelGrid>
+        </div>
+      ) : <NoSuch live={detail} />}
+    </>
+  );
 }
 
 /** Without a session in the address the newest one is shown. */
 export function AgentPage({ reads, sessionId }: { reads: ObserveReads; sessionId?: string | undefined }) {
-  const { openEntity } = useDoors();
+  const { keepSession } = useDoors();
   const sessions = useLive(reads.sessions, null, FIVE_MINUTES);
-  const view = useView();
   const list = sessions.data;
-  const id = sessionId ?? list?.items[0]?.id ?? list?.live[0]?.id;
-  const { title, asks } = pageOf('agent');
+  const newest = list?.items[0]?.id ?? list?.live[0]?.id;
+  const id = sessionId ?? newest;
+  // It stays the one that was opened. Without this a newer session would take its place under the reader's eyes, and a
+  // link to this page would show somebody else another session.
+  useEffect(() => { if (!sessionId && newest) keepSession(newest); }, [sessionId, newest, keepSession]);
+  if (id && sessions.failure?.kind !== 'unserved') return <ViewProvider><Chosen key={id} reads={reads} id={id} list={list} /></ViewProvider>;
   return (
-    <ObserveView.Provider value={view}>
-      <PageHead title={title} asks={asks}>
-        {id && <button type="button" className="pn-btn" onClick={() => openEntity(id)}>Open the session</button>}
-        {id && <ViewSwitches />}
-      </PageHead>
-      {id && sessions.failure?.kind !== 'unserved'
-        ? <Chosen key={id} reads={reads} id={id} list={list} />
-        : list
-          ? <NothingHere first="There is no session to show." then={`No agent session started in this Space ${since(list.period)}.`} />
-          : waiting(sessions)}
-    </ObserveView.Provider>
+    <>
+      <Head />
+      {list
+        ? <NothingHere first="There is no session to show." then={`No agent session started in this Space ${since(list.period)}.`} />
+        : waiting(sessions)}
+    </>
   );
 }

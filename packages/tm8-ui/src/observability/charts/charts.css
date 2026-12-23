@@ -10,7 +10,7 @@
   --ob-wash: color-mix(in srgb, var(--pn-ink) 5%, transparent);
   /* What a chart sits on. Gaps between slices and layers are drawn in it. */
   --ob-bg: var(--pn-card);
-  /* Text on a chart colour: white on the light palette, near-black on the dark one. */
+  /* Text on a chart colour: white on the light palette, near-black on the dark one, and an ink of its own on amber. */
   --ob-on: var(--pn-x-tile-ink);
   /* Text on a filled tile. */
   --ob-t-on: var(--pn-x-tile-ink);
@@ -22,13 +22,11 @@
 .ob-h-teal { --ob-h: var(--pn-x-chart-teal); --ob-t: var(--pn-x-tile-teal); }
 .ob-h-green { --ob-h: var(--pn-x-chart-green); --ob-t: var(--pn-x-tile-green); }
 .ob-h-amber { --ob-h: var(--pn-x-chart-amber); --ob-t: var(--pn-x-tile-amber); --ob-on: var(--pn-x-tile-ink-on-amber); --ob-t-on: var(--pn-x-tile-ink-on-amber); }
-.ob-h-orange { --ob-h: var(--pn-x-chart-orange); --ob-t: var(--pn-x-tile-orange); --ob-on: var(--pn-ink); }
+.ob-h-orange { --ob-h: var(--pn-x-chart-orange); --ob-t: var(--pn-x-tile-orange); }
 .ob-h-red { --ob-h: var(--pn-x-chart-red); --ob-t: var(--pn-x-tile-red); }
 .ob-h-magenta { --ob-h: var(--pn-x-chart-magenta); --ob-t: var(--pn-x-tile-magenta); }
 .ob-h-violet { --ob-h: var(--pn-x-chart-violet); --ob-t: var(--pn-x-tile-violet); }
 .ob-h-slate { --ob-h: var(--pn-x-chart-slate); --ob-t: var(--pn-x-tile-slate); }
-/* White on the light orange is 4.3 to 1, so light orange takes ink. Dark orange takes the paper like the rest. */
-.cv2-root[data-theme='dark'] .ob-h-orange { --ob-on: var(--pn-paper); }
 
 /* ---- the box ---- */
 .ob-chart { position: relative; min-width: 0; }
@@ -83,12 +81,10 @@
 /* ---- scaffolding ---- */
 .ob-grid { fill: none; stroke: var(--ob-grid); stroke-width: 1; shape-rendering: crispEdges; }
 .ob-axis { stroke: var(--ob-axis); stroke-width: 1; shape-rendering: crispEdges; }
-.ob-track { fill: var(--ob-track); }
 .ob-band { fill: transparent; }
 .ob-band.is-on { fill: var(--ob-wash); }
 .ob-hit { fill: transparent; }
 .ob-leader { fill: none; stroke: var(--ob-axis); stroke-width: 1; }
-.ob-limit { stroke: var(--pn-x-chart-red); stroke-width: 1.5; stroke-dasharray: 5 4; }
 .ob-cursor { stroke: var(--ob-axis); stroke-width: 1; shape-rendering: crispEdges; }
 .ob-cursor.is-keys { stroke: var(--pn-ink); stroke-width: 2; }
 .ob-ring { fill: none; stroke: var(--pn-ink); stroke-width: 2; pointer-events: none; }
