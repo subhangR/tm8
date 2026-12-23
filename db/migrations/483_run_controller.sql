@@ -60,7 +60,7 @@ begin
       join public.product_crafts craft on craft.craft_id = r.craft_id
       left join public.members person on person.entity_id = r.person_id and person.status = 'active'
       left join public.members maker on maker.entity_id = craft.owner_id and maker.status = 'active'
-     where (internal.run_state(r)).state in ('running', 'paused') or r.state <> 'finished' and exists (
+     where (internal.run_state(r)).state in ('running', 'paused') or exists (
        -- One that is claimed and has no session yet: its agent may be there, and nobody has noted it.
        select 1 from public.run_tries t left join public.work_sessions ws on ws.entity_id = t.session_id
         where t.run_id = r.story_id and t.outcome is null and coalesce(ws.status, '') not in ('exited', 'failed'))
@@ -176,7 +176,7 @@ create function internal.run_try_fits(t public.run_tries, p_session_id uuid) ret
 language sql stable set search_path = public, internal, pg_temp as $$
   select exists (
     select 1 from public.entities s join public.run_tasks rt on rt.id = t.run_task_id
-     where s.id = p_session_id and s.kind = 'work_session' and s.created_at >= t.started_at and s.created_by = t.person_id
+     where s.id = p_session_id and s.created_at >= t.started_at and s.created_by = t.person_id
        and exists (select 1 from public.edges w where w.src_id = s.id and w.dst_id = rt.task_id and w.type = 'working_on')
        and exists (select 1 from public.edges p where p.src_id = rt.owner_id and p.dst_id = s.id and p.type = 'participates_in')
        and not exists (select 1 from public.edges x where x.src_id = s.id and x.type in ('launched_by', 'triggered_by'))
@@ -361,7 +361,7 @@ create function internal.run_ask_changes(p_run_id uuid, p_asks jsonb) returns ta
       cross join lateral jsonb_to_record(ask) as a(about text, "runTaskId" uuid, "pullId" uuid, commit text, says text, level text, action text, since timestamptz, "memberId" uuid)
       -- One who is named and has left the space would never see it.
       cross join lateral (select coalesce((select m.entity_id from public.members m where m.entity_id = a."memberId" and m.status = 'active'), run.asks) as id) who
-      left join public.run_tasks rt on rt.id = a."runTaskId" and rt.run_id = run.story_id
+      left join public.run_tasks rt on rt.id = a."runTaskId"
      where a.about <> 'merge' or exists (select 1 from public.pull_requests pr where pr.entity_id = a."pullId" and lower(pr.head_sha) is not distinct from lower(a.commit))
   ), asked as (
     select ar.* from run join public.attention_requests ar on ar.space_id = run.space_id and ar.signal_key is not null and ar.status in ('open', 'acknowledged')
@@ -402,7 +402,6 @@ begin
   -- Whoever finishes a task has its row and then wants the event row. Whoever starts an agent on it has the event row and
   -- then wants the task's. So nobody is waited for from here on: an item or a request that somebody has right now is left
   -- to the next tick, which finds the same change again.
-  perform 1 from public.runs where story_id = p_run_id for no key update;
   perform 1 from public.space_event_seq where space_id = v_space for update;
   for c in select * from internal.run_ask_changes(p_run_id, p_asks) x order by x.at nulls first loop
     if c.change = 'new' then
@@ -460,7 +459,6 @@ begin
      where not exists (select 1 from public.run_log o where o.run_id = p_run_id and o.key = x.key and o.acted = x.acted)
      order by list.at
   loop
-    if v_new = 0 then perform 1 from public.runs where story_id = p_run_id for no key update; end if;
     v_new := v_new + internal.log_run(p_run_id, l.what, l.key, l.why, null, l."runTaskId", l.n, l."sessionId", l.acted)::integer;
   end loop;
   if v_new > 0 then perform internal.run_changed(p_run_id); end if;
