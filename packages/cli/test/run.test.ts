@@ -96,8 +96,13 @@ describe('tm8 run check', () => {
       '  t-live  Go live', '    Deploy, by Olive', '    Changes no files',
       '  t-more  More', `    Build, by ${CRAFT}`, '    Changes no files',
       'What could start together:', '  never  Go live, More',
-      'No agent gets to read a part of the plan, see above. Take it out, or confirm with Start that you know it:', '  --confirm unused',
+      'No agent gets to read this. Take it out of the plan, or confirm with Start that you know it:', '  --confirm unused', '  “Store” also says: budget “Small”.',
     ]);
+    /* Whoever writes the plan reads it too, long before anybody can start it. */
+    view.checks.refused = { check: 'approvals', says: 'Approve the prototype.' };
+    const { stdout } = await run('check', CRAFT);
+    expect(stdout).toContain('  “Store” also says: budget “Small”.');
+    expect(stdout).not.toContain('What starts');
   });
 
   it('asks as a run that acts would, and refuses a limit that is no number', async () => {
