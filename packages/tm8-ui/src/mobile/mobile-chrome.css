@@ -331,8 +331,8 @@
    Product ruling over audit B2: the chat screen draws no top bar. The ☰ floats
    over the transcript's top-left corner, the same 44px square it is in the
    header, on a frosted chip so it reads over whatever turn scrolls under it.
-   The dot rides on it exactly as it does in the header — unread, or a request
-   waiting on you (`data-tone='wait'`).
+   The unread dot rides on it exactly as it does in the header. The bell has no
+   place here, so its number stands on the ☰ instead of the dot.
 
    Positioned against `.mobile-frame` (which is `position: relative`), not the
    scroller, so it stays put while the transcript moves. Below the notice host
@@ -357,8 +357,23 @@
   background: var(--pn-active);
 }
 
-.mobile-header__dot[data-tone='wait'] {
+/* On the corner of the button, and not on the ☰ as the dot: a number would hide it. */
+.mobile-header__count {
+  position: absolute;
+  inset-block-start: -6px;
+  inset-inline-end: -6px;
+  box-sizing: border-box;
+  min-inline-size: 18px;
+  padding-inline: var(--pn-space-1);
+  border-radius: var(--pn-r-pill);
   background: var(--pn-wait);
+  color: var(--pn-surface);
+  font-family: var(--pn-mono);
+  font-size: var(--pn-fs-micro);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--pn-surface);
 }
 
 /* THE TRANSCRIPT CLEARS THE ☰. Its first turn would otherwise start under the

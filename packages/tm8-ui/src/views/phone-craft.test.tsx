@@ -184,18 +184,18 @@ describe('the way in', () => {
 });
 
 describe('the bell', () => {
-  /** A session asked about the notes: Open leads to the session, which this phone has not read. */
+  /** A form for the notes waits: it counts on the notes, and Open leads to the form, which this phone has not read. */
   async function asked() {
     const w = await world();
-    const session = w.plan;
+    const form = w.plan;
     const system = w.seam.attentionRequests.bind(w.seam);
     w.seam.attentionRequests = (async (input: Parameters<typeof system>[0]) => {
       const read = await system(input);
-      return { ...read, items: read.items.map((row) => ({ ...row, id: 'ask-2', entityId: w.notes, rootId: w.notes, origin: 'agent', signal: null, actionType: 'decide', reason: 'Which one?', sourceWorkSessionId: session })) };
+      return { ...read, items: read.items.map((row) => ({ ...row, id: 'ask-2', entityId: form, rootId: w.notes, signal: 'form', actionType: 'decide', reason: 'Which one?' })) };
     }) as typeof w.seam.attentionRequests;
     const read = w.seam.entity;
     const answers: ((how: 'now' | 'fails') => void)[] = [];
-    w.seam.entity = ((id: EntityId) => (id !== session ? read(id) : new Promise((done, fail) => {
+    w.seam.entity = ((id: EntityId) => (id !== form ? read(id) : new Promise((done, fail) => {
       answers.push((how) => (how === 'now' ? done(read(id)) : fail(new Error('no connection'))));
     }))) as typeof w.seam.entity;
     const target = open(w, '/inbox');
@@ -206,11 +206,11 @@ describe('the bell', () => {
       await waitFor(() => expect(answers.length).toBeGreaterThan(before));
       return (how: 'now' | 'fails') => act(async () => answers.at(-1)!(how));
     };
-    return { w, session, target, press };
+    return { w, form, target, press };
   }
 
   it('reads what a request leads to when the phone does not know it, and says when that fails', async () => {
-    const { session, target, press } = await asked();
+    const { form, target, press } = await asked();
     const answer = await press();
     await answer('fails');
     /* The sheet is still there, and the notice is not behind it: it is heard, and can be put away. */
@@ -218,7 +218,7 @@ describe('the bell', () => {
     expect(target.getHash()).toBe(`#/s/${SPACE}/inbox`);
     const again = await press();
     await again('now');
-    await at(target, `/e/${session}?origin=graphs`);
+    await at(target, `/e/${form}?origin=graphs`);
     expect(screen.queryByTestId('attention-phone-sheet')).toBeNull();
     back();
     await at(target, '/inbox');

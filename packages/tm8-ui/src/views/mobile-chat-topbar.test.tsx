@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Task t-topbar: the phone chat screen draws NO top bar. The ☰ floats over the
- * transcript and carries a request waiting on you as its dot; every other
+ * transcript and carries the bell's number, what waits on you; every other
  * phone screen keeps the header.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -74,16 +74,17 @@ describe('phone chat screen: no top bar (t-topbar)', () => {
     expect(menu.closest('.mobile-frame__content')).toBeNull();
   }, SLOW_GATE_MS);
 
-  it('a request waiting on you is the ☰’s dot', async () => {
+  it.each([[1, '1', '1 needs you'], [12, '12', '12 need you'], [140, '99+', '140 need you']])('the ☰ says how many requests wait on you, as the bell does: %i', async (mine, shown, said) => {
     const view = render(
-      <AttentionApiProvider api={attentionWith(2)}>
+      <AttentionApiProvider api={attentionWith(mine)}>
         <PhoneHost target={CHAT} />
       </AttentionApiProvider>,
     );
     await view.findByTestId('stub-chat-surface', undefined, { timeout: SLOW_GATE_MS });
     const menu = view.getByTestId('mobile-drawer-menu');
-    expect(menu.querySelector('.mobile-header__dot[data-tone="wait"]')).not.toBeNull();
-    expect(menu.getAttribute('aria-label')).toContain('2 need you');
+    expect(menu.textContent).toBe(shown);
+    expect(menu.querySelector('.mobile-header__dot')).toBeNull();
+    expect(menu.getAttribute('aria-label')).toContain(said);
     expect(view.queryByTestId('attention-phone-button')).toBeNull();
   }, SLOW_GATE_MS);
 
