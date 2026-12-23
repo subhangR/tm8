@@ -81,7 +81,7 @@ import { createSearchIndexerJob, createSearchMaintenanceJob, type EmbedStage } f
 import { readSearchConfig } from './search/config.js';
 import { ModelHost } from './search/model-host.js';
 import { createSearchCapabilities } from './search/query.js';
-import { embedProgramArgs, findEmbedProgram, VectorRuntime } from './search/vectors.js';
+import { embedCommand, embedProgramArgs, findEmbedProgram, VectorRuntime } from './search/vectors.js';
 import { createClipboardStore } from './files/clipboard-store.js';
 import { createLoopbackOwnerResolver } from './identity/loopback.js';
 import { sessionIssuedHere } from './identity/pg-auth.js';
@@ -1541,9 +1541,10 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
           warn: (message: string, detail?: Record<string, unknown>) => console.warn(`[search] ${message}`, detail ?? ''),
         };
         let vectors: VectorRuntime | undefined;
+        const start = embedCommand(embedProgram);
         const modelHost = new ModelHost({
-          command: embedProgram,
-          args: embedProgramArgs(searchConfig),
+          command: start.command,
+          args: [...start.args, ...embedProgramArgs(searchConfig)],
           logger: searchLog,
           // A host with no model files yet fails the same way every time:
           // retry quickly after a crash, rarely after many failures in a row.

@@ -15,6 +15,9 @@
 #   ./install.sh --adopt-cluster        reuse a Postgres on the slot's port that this
 #                                        installer did not create (it refuses otherwise)
 #   ./install.sh --no-backup            skip the pg_dump taken before a re-run migrates
+#   ./install.sh --no-vectors           skip search's local models (pgvector, the model
+#                                        program and its ~60 MB of models); search then
+#                                        answers with keywords alone
 #
 # WHAT THIS FIXES
 #
@@ -119,6 +122,11 @@ CONFIGURE_HBA=""     # "" = only when we created the cluster; 1 = always; 0 = ne
 # a tm8 node, 5442 is that node's live cluster.
 ADOPT_CLUSTER=0
 DO_BACKUP=1
+# Search's local models: pgvector in the database, the model program
+# (services/embed) and its model files. All optional: search answers with
+# keywords alone without any of them, so every step below warns and never
+# stops the install.
+DO_VECTORS=1
 PORT_OVERRIDE=""
 PG_PORT_OVERRIDE=""
 MODE=install
@@ -140,6 +148,7 @@ while [[ $# -gt 0 ]]; do
     --pg-port=*)    PG_PORT_OVERRIDE="${1#*=}" ;;
     --adopt-cluster) ADOPT_CLUSTER=1 ;;
     --no-backup)    DO_BACKUP=0 ;;
+    --no-vectors)   DO_VECTORS=0 ;;
     --configure-pg-hba)    CONFIGURE_HBA=1 ;;
     --no-configure-pg-hba) CONFIGURE_HBA=0 ;;
     --status)       MODE=status ;;
@@ -148,7 +157,7 @@ while [[ $# -gt 0 ]]; do
     --print-env)    MODE=print-env ;;
     --dry-run)      DRY_RUN=1 ;;
     --yes|-y)       ASSUME_YES=1 ;;
-    -h|--help)      sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)      sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)              die "unknown flag $1 (try --help)" ;;
   esac
   shift
@@ -1470,6 +1479,34 @@ if (( ! DRY_RUN )); then
   ok "node-pty spawn-helper executable"
 fi
 
+# Search's model program is a package of its own (services/embed, outside the
+# bun workspace) with two dependencies: ONNX Runtime and a tokenizer. It is
+# installed with npm from its own lockfile. --ignore-scripts skips ONNX
+# Runtime's install script, whose only job is to fetch GPU libraries this
+# program does not use. WARN, never block: without it search uses keywords.
+EMBED_DIR="$TM8_ENV_CHECKOUT/services/embed"
+EMBED_READY=0
+if (( ! DO_VECTORS )); then
+  dim "search model program skipped (--no-vectors)"
+elif [[ ! -f "$EMBED_DIR/package-lock.json" ]]; then
+  dim "no services/embed in this checkout — search answers with keywords alone"
+elif [[ -d "$EMBED_DIR/node_modules/onnxruntime-node" ]] && [[ "$EMBED_DIR/node_modules" -nt "$EMBED_DIR/package-lock.json" ]]; then
+  ok "search model program dependencies present"
+  EMBED_READY=1
+else
+  NPM_BIN="$(dirname "$NODE_BIN")/npm"; [[ -x "$NPM_BIN" ]] || NPM_BIN="$(command -v npm || true)"
+  if [[ -z "$NPM_BIN" ]]; then
+    warn "npm not found — search's model program was not installed (keyword search still works)"
+    info "later:  cd $EMBED_DIR && npm ci --omit=dev --ignore-scripts"
+  elif act_sh "cd '$EMBED_DIR' && PATH=\"$(dirname "$NODE_BIN"):\$PATH\" '$NPM_BIN' ci --omit=dev --ignore-scripts --no-audit --no-fund --workspaces=false >/dev/null"; then
+    did "search model program dependencies installed (services/embed)"
+    EMBED_READY=1
+  else
+    warn "npm ci failed in services/embed — search will answer with keywords alone"
+    info "retry:  cd $EMBED_DIR && npm ci --omit=dev --ignore-scripts"
+  fi
+fi
+
 # --- PHASE 6: build ----------------------------------------------------------
 phase "Build"
 if (( DO_BUILD )); then
@@ -1575,6 +1612,34 @@ for d in "$TM8_ENV_DATA_DIR" "$TM8_ENV_PROJECT_DIR"; do
   fi
 done
 
+# Search's models (about 60 MB, once). Fetched by the model program itself,
+# which verifies every file and records its checksum; the server never
+# downloads anything. As the user the node runs as, because that user loads
+# them. WARN, never block: until they are there, search uses keywords.
+MODELS_DIR="$TM8_ENV_DATA_DIR/models"
+if (( DO_VECTORS && EMBED_READY )); then
+  pull=("$NODE_BIN" "$EMBED_DIR/bin/tm8-embed" pull --models "$MODELS_DIR")
+  if (( DRY_RUN )); then
+    dim "(dry-run) ${pull[*]}"
+  else
+    info "search models → $MODELS_DIR (downloads about 60 MB the first time) …"
+    pulled=0
+    if [[ "$LAYOUT" == system ]]; then
+      as_user "$TM8_ENV_RUN_USER" "${pull[@]}" >/dev/null 2>"${TMPDIR:-/tmp}/tm8-models.$$" && pulled=1
+    else
+      "${pull[@]}" >/dev/null 2>"${TMPDIR:-/tmp}/tm8-models.$$" && pulled=1
+    fi
+    if (( pulled )); then
+      ok "search models downloaded and verified"
+    else
+      warn "search models were not downloaded — search answers with keywords alone until they are"
+      tail -n 2 "${TMPDIR:-/tmp}/tm8-models.$$" 2>/dev/null | while IFS= read -r line; do dim "$line"; done
+      info "retry:  ${pull[*]}"
+    fi
+    rm -f "${TMPDIR:-/tmp}/tm8-models.$$"
+  fi
+fi
+
 if [[ "$LAYOUT" != user ]]; then
   if (( DRY_RUN )) && ! getent passwd "$TM8_ENV_RUN_USER" >/dev/null 2>&1; then
     dim "(dry-run) would check the agent CLI login as $TM8_ENV_RUN_USER"
@@ -1611,6 +1676,40 @@ fi
 
 # --- PHASE 9: migrations -----------------------------------------------------
 phase "Migrations"
+
+# pgvector, for search by meaning. The search migration enables it when the
+# database server has it, so the package goes in BEFORE migrating. A database
+# migrated earlier is covered by the `create extension` after. WARN, never
+# block: without pgvector search still answers, with keywords and the reranker.
+has_pgvector() { [[ "$(su_scalar "select 1 from pg_available_extensions where name = 'vector'")" == 1 ]]; }
+if (( DO_VECTORS )) && ! has_pgvector; then
+  m="$TM8_ENV_PG_MAJOR"
+  case "$PKG" in
+    apt)     pgvector_cmd="apt-get install -y postgresql-$m-pgvector" ;;
+    dnf|yum) pgvector_cmd="$PKG install -y pgvector_$m" ;;
+    brew)    pgvector_cmd="brew install pgvector" ;;
+    *)       pgvector_cmd="" ;;
+  esac
+  if [[ -z "$pgvector_cmd" ]]; then
+    warn "pgvector is not installed and no supported package manager was found — search will not use vectors"
+  elif (( DRY_RUN )); then
+    dim "(dry-run) $pgvector_cmd   (only if the database server has no pgvector)"
+  elif [[ "$PKG" == brew ]]; then
+    act brew install pgvector >/dev/null 2>&1 || true
+  else
+    # shellcheck disable=SC2086
+    as_root $pgvector_cmd >/dev/null 2>&1 || true
+  fi
+  if (( ! DRY_RUN )) && [[ -n "$pgvector_cmd" ]]; then
+    if has_pgvector; then
+      ok "pgvector installed for Postgres $m"
+    else
+      warn "pgvector could not be installed for Postgres $m — search will not use vectors until it is"
+      info "install it (as root where needed), then re-run this installer:  $pgvector_cmd"
+    fi
+  fi
+fi
+
 if (( DO_MIGRATE )); then
   total="$(ls -1 "$TM8_ENV_CHECKOUT"/db/migrations/*.sql 2>/dev/null | wc -l | tr -d ' ')"
   info "$total migration files on disk; forward-only and checksum-locked"
@@ -1643,6 +1742,18 @@ if (( DO_MIGRATE )); then
     || die "migration failed. The database is left as the last successful file
       left it (one transaction per file), so fix forward and re-run."
   did "schema current"
+  # A database migrated before pgvector was installed: enabling an extension
+  # needs a superuser, which the server is not, so it is done here.
+  if (( DO_VECTORS )) && (( ! DRY_RUN )) && has_pgvector; then
+    if [[ "$(pg_scalar "$TM8_ENV_SUPERUSER_URL" "select 1 from pg_extension where extname = 'vector'" 2>/dev/null || true)" == 1 ]]; then
+      ok "pgvector enabled in $TM8_ENV_DATABASE"
+    elif "$PSQL" "$TM8_ENV_SUPERUSER_URL" -v ON_ERROR_STOP=1 -qc "create extension if not exists vector with schema extensions" >/dev/null 2>&1; then
+      ok "pgvector enabled in $TM8_ENV_DATABASE"
+    else
+      warn "pgvector is installed but could not be enabled in $TM8_ENV_DATABASE — search will not use vectors"
+      info "as a database superuser:  create extension vector with schema extensions;"
+    fi
+  fi
 else
   warn "skipped (--no-migrate) — the server does NOT check the schema at boot: an unmigrated"
   info "database boots and fails at the first query that needs a newer table. Migrate before starting."

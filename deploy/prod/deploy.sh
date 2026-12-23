@@ -383,6 +383,30 @@ if tm8_is_on "${TM8_SLACK_RUNTIME:-}" && [[ -f "$SLACK_PKG/package-lock.json" ]]
   ok "slack runtime dependencies present"
 fi
 
+# Search's local model program (services/embed) is a standalone npm package
+# too. It is OPTIONAL: without it, or without its models, search answers with
+# keywords alone, so nothing here stops a deploy. `TM8_EMBED_BIN` set (to
+# another program, or to nothing to turn local models off) skips it.
+# --ignore-scripts: ONNX Runtime's install script only fetches GPU libraries.
+EMBED_PKG="$SRC/services/embed"
+if [[ -f "$EMBED_PKG/package-lock.json" && -z "${TM8_EMBED_BIN+x}" ]]; then
+  if [[ ! -f "$EMBED_PKG/node_modules/.package-lock.json" || "$EMBED_PKG/package-lock.json" -nt "$EMBED_PKG/node_modules/.package-lock.json" ]]; then
+    info "npm ci in services/embed (search's local model program) …"
+    (cd "$EMBED_PKG" && PATH="$(dirname "$TM8_NODE_BIN"):$PATH" npm ci --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null) \
+      || warn "npm ci failed in $EMBED_PKG — search will answer with keywords alone"
+  fi
+  if [[ -d "$EMBED_PKG/node_modules/onnxruntime-node" ]]; then
+    ok "search model program dependencies present"
+    SEARCH_MODELS="${TM8_SEARCH_MODELS_DIR:-$TM8_DATA_DIR/models}"
+    if "$TM8_NODE_BIN" "$EMBED_PKG/bin/tm8-embed" pull --models "$SEARCH_MODELS" >/dev/null 2>&1; then
+      ok "search models present and verified ($SEARCH_MODELS)"
+    else
+      warn "search models are not downloaded — search answers with keywords alone until:"
+      info "$TM8_NODE_BIN $EMBED_PKG/bin/tm8-embed pull --models $SEARCH_MODELS"
+    fi
+  fi
+fi
+
 # node-pty's spawn-helper must be executable or EVERY PTY spawn dies with
 # "posix_spawnp failed", which reaches the user as a bare 503 on
 # /v2/execution/spawn — a symptom that names nothing. bun extracts npm tarballs
@@ -440,8 +464,9 @@ for d in "$SRC"/packages/*/ "$SRC"/tools/*/; do
   cp -al "$d/node_modules" "$NEXT/$rel/node_modules"
   linked=$((linked + 1))
 done
-# The standalone connector packages (npm, not bun): link what is installed.
-for d in "$SRC"/integrations/*/; do
+# The standalone packages (npm, not bun): the connectors and search's model
+# program. Link what is installed.
+for d in "$SRC"/integrations/*/ "$SRC"/services/embed/; do
   [[ -d "$d/node_modules" ]] || continue
   rel="${d#$SRC/}"; rel="${rel%/}"
   cp -al "$d/node_modules" "$NEXT/$rel/node_modules"

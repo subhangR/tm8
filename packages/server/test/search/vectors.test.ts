@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { embedProgramArgs, findEmbedProgram, passageText, VectorCache, type ClaimedChunk } from '../../src/search/vectors.js';
+import { embedProgramArgs, embedCommand, findEmbedProgram, passageText, VectorCache, type ClaimedChunk } from '../../src/search/vectors.js';
 
 const chunk = (over: Partial<ClaimedChunk>): ClaimedChunk => ({
   chunkId: 1, kind: 'doc', title: '', header: '', heading: '', body: '', anchorTitle: null, ...over,
@@ -85,8 +85,22 @@ describe('finding the model program', () => {
     const repo = join(root, 'repo');
     const path = program(join(repo, 'services', 'embed', 'bin'));
     expect(findEmbedProgram({ embedBin: undefined }, { PATH: '/nonexistent' }, repo)).toBeNull();
-    mkdirSync(join(repo, 'services', 'embed', 'node_modules', '@huggingface', 'transformers'), { recursive: true });
+    mkdirSync(join(repo, 'services', 'embed', 'node_modules', 'onnxruntime-node'), { recursive: true });
     expect(findEmbedProgram({ embedBin: undefined }, { PATH: '/nonexistent' }, repo)).toBe(path);
+  });
+
+  it('runs a node script with the server\'s own node, anything else as it is', () => {
+    const dir = join(root, 'scripts');
+    mkdirSync(dir, { recursive: true });
+    const script = join(dir, 'tm8-embed');
+    writeFileSync(script, '#!/usr/bin/env node\nconsole.log(1);\n');
+    const shell = join(dir, 'wrapper');
+    writeFileSync(shell, '#!/bin/sh\nexec node x\n');
+    const node = { execPath: '/opt/node/bin/node', isNode: true };
+    expect(embedCommand(script, node)).toEqual({ command: '/opt/node/bin/node', args: [script] });
+    expect(embedCommand(shell, node)).toEqual({ command: shell, args: [] });
+    expect(embedCommand(join(dir, 'missing'), node)).toEqual({ command: join(dir, 'missing'), args: [] });
+    expect(embedCommand(script, { execPath: '/usr/bin/bun', isNode: false })).toEqual({ command: script, args: [] });
   });
 
   it('starts the program with the models directory and the thread cap', () => {
