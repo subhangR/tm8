@@ -133,7 +133,8 @@ describe('the projection is TOTAL over the catalog', () => {
     expect(new Set(found).size).toBe(EXPECTED_ROWS);
     expect(discoveryFor('execution.prompt').exposure).toBe('internal');
     expect(discoveryFor('bridge.fetchBlob').exposure).toBe('reserved');
-    expect(discoveryFor('search.query').exposure).toBe('reserved');
+    // Reserved when this sweep was written; a live public row since search shipped.
+    expect(discoveryFor('search.query').exposure).toBe('public');
   });
 
   it('the digest is computed from the catalog, not copied from a doc', () => {
@@ -158,7 +159,7 @@ describe('cross-check: the projection agrees with the W1 conformance manifest', 
   });
 
   it('agrees on the reserved set exactly', () => {
-    expect(manifest.reservedOperations.sort()).toEqual(['bridge.fetchBlob', 'search.query']);
+    expect(manifest.reservedOperations.sort()).toEqual(['bridge.fetchBlob']);
     expect(RESERVED_OPERATIONS.map((o) => o.name).sort()).toEqual(manifest.reservedOperations.sort());
     expect(DISCOVERY.filter((d) => d.exposure === 'reserved').map((d) => d.operation).sort()).toEqual(
       manifest.reservedOperations.sort(),
@@ -183,7 +184,7 @@ describe('cross-check: the projection agrees with the W1 conformance manifest', 
 });
 
 describe('the exposure histogram is the one the catalog freeze specifies', () => {
-  it('194 public, 1 composite, 1 internal, 2 reserved', () => {
+  it('public, 1 composite, 1 internal, 1 reserved', () => {
     const histogram = { public: 0, composite: 0, internal: 0, reserved: 0 };
     for (const d of DISCOVERY) histogram[d.exposure]++;
     // +4 public from the `credentials.*` family. They are PUBLIC despite having
@@ -200,7 +201,7 @@ describe('the exposure histogram is the one the catalog freeze specifies', () =>
     // every other row in the session git rail. MEASURED from the failing run.
     // 194 -> 195 (2026-09-19, Changes screen Phase 1 INTEGRATED WITH main): execution.gitStage is public, like every other row in the
     // session git rail. 187's row moved this to 194; gitStage takes it to 195. MEASURED.
-    expect(histogram).toEqual({ public: 455 /* +5 talk.* (489, 492). MEASURED. */ /* +2 node.comeBack.get|set (480). MEASURED. */ /* +8 telemetry reads (Observe, 469). MEASURED. */ /* +2 mcp.registry.search|resolve (MCP Registry import). MEASURED. */ /* +1 github.repos.list. MEASURED. */ /* +3 bridges.asks.open|get|consume (L4, 448). MEASURED. */ /* +1 bridges.groups.fork (D83, 432). MEASURED. */ /* +1 bridges.conversations.create (new WhatsApp group). MEASURED. */ /* +4 bridges.handover.offer|accept|decline|withdraw (Q7/Q8, 424). MEASURED. */  /* +2 bridges.connections.remove, bridges.conversations.list (B1b-7, 423). MEASURED. */ /* +4 bridges.connections.* (B1b-5, 421). MEASURED. */ /* +2 bridges.participants.list|update (Bridges P, 420). MEASURED. */ /* +3 bridges.links.* (B3, 417). MEASURED. */ /* +2 bridges.memories.proposals.* (Bridges R, 416). MEASURED. */ /* +1 bridges.work.start (B1b-6). MEASURED. */ /* +4 labels.* (417). MEASURED. */ /* +1 execution.bootState (420). MEASURED. */ /* +12 bridges.* (Bridges B0a, 395). MEASURED. */ /* +13 loops.* (loops PR1, 01a182d5). MEASURED. */ /* +1 mcp.credentials.revokeAll (377). MEASURED on the merge with main e2b3af249. *//* +2 chat.getMcpSelections, mcp.sessions.provenance (§10.4/§10.6, S6). MEASURED from this assertion's own failing run on the rebased head. */ /* +3 mcp.tokens.create|list|revoke (external MCP tokens, §5.5/D9, 357). MEASURED from this assertion's own failing run. */ /* +3 mcp.catalog.list, mcp.servers.request, chat.setMcpSelections (MCP connectors P0, 345). MEASURED from this assertion's own failing run. */ /* +1 mcp.audit.list (§5.6, 346). MEASURED. */ /* +1 chat.interrupt. MEASURED. */ /* +2 spaces.projects.clone|cloneJobs.get (Projects add, 01a13574). MEASURED. */ /* request noun removed (325). MEASURED. */ /* +3 workspace.crafts.list|get|command (Craft L3). MEASURED. */ /* +1 entities.markSeen. */ /* +2 execution.gitCheckouts|gitCheckoutDiff (Changes for every session). MEASURED. */ /* +1 workspace.prompts.resolve (MW W3.1). MEASURED. */ /* +5 workspace.create|update|reorder|delete|switch (MW W2.1). MEASURED. */ /* +1 workspace.list (MW W1.2). MEASURED. */ /* +2 execution.complete, entities.commands.release (Spec D1, 302). MEASURED. */ /* +2 workspace.get|drafts.patch (Spec D). MEASURED. */ /* +3 workspace.instances.list|inspect|command (Spec C bridge). MEASURED. */ /* +1 spaceLinks.inbound.grant (W9c, 301). MEASURED. */ /* +3 credentials.space.share|unshare|shares (992). MEASURED. */ /* +15 styles.* + identity.stylePrefs.get|set + spaces.styleDefault.get|set (284). MEASURED. */ /* +3 entities.refs.list|add|remove (L3 cross-space refs, 279). MEASURED. */ /* +5 node.pathGrants.list|create|revoke, node.accounts.list, identity.pathGrants.list (282, path grants). MEASURED. */ /* +4 spaceLinks.inbound.* (278, D2). MEASURED. */ /* +1 chat.setModel (276, chat model switch). MEASURED. */ /* +1 credentials.space.readiness (credentials r1 S7; base-relative). MEASURED. */ /* +3 spaces.spacePassword.setRequired, spaces.members.spacePassword.reset|lock (W5). MEASURED. */ /* +1 execution.dispatchers (launch v3 C). MEASURED. */ /* +2 attentionSignals.raise|clear (Attention v2 S6; stacked on tm8/attention-v2-integration). MEASURED. */ /* +6 servers.* (W8, 261). MEASURED. */ /* +2 spaceLinks.invoke/audit (W7, 260). MEASURED. */ /* +1 credentials.space.addMine (W10d). MEASURED. */ /* +6 credentials.space.* (W10b). MEASURED. */ /* +7 spaceLinks.* (W6, 250/251). MEASURED. */ /* +1 node.metrics.get (status strip). MEASURED. */ /* W11: +4 (projects.link stays, decision 29) spaces.projects.list|create and gate.folders.list|create. MEASURED. */ /* +1 auth.space.enter (W3-server). MEASURED. */ /* +3 spaces.leave, spaces.members.remove, accounts.disable (G6, 232). MEASURED. */, /* +2 spaces.chatDefaults.get/set (entity chat G). MEASURED. */ /* +1 launch.defaults (I9b), on the merged tree. MEASURED. */ /* Forms W3 + headers I4, on the merged tree. MEASURED. */ /* +2 entities.header.set/clear (headers I4). MEASURED. */ /* +13 forms.* (Forms W1). MEASURED. */ composite: 1, internal: 1, reserved: 2 }); /* +1 spaces.configs (task 01a0d350). MEASURED. */ /* +1 events.changes (change feed step 3). MEASURED. */ // +3 credentials.serviceKeys.* (Jev lane K). MEASURED. // // +1 launch.suggest (Jev lane F, 2026-9-23). MEASURED. /* +2 auth.sessions.list/revoke (W4). MEASURED. */ /* -1 containers.attention (Attention v2 S7a). MEASURED. */ /* +3 attentionRequests.markSeen|unresolve|withdraw (Attention v2 S4; stacked on tm8/attention-v2-integration). MEASURED. */ /* TM8 Mobile server batch 1, fourth build: S2 meta.get (GET /v2/meta) on main a991cf6ca, whose catalog already carries Bridges B0a and the #1404/#1389 execution rows: S2 delta +1 applied to main's value. MEASURED on the batch head (merge of S2 47d56d78c into 9e6352403, server batch 1 fourth build). */
+    expect(histogram).toEqual({ public: 456 /* +5 talk.* (489, 492). MEASURED. */ /* +2 node.comeBack.get|set (480). MEASURED. */ /* +8 telemetry reads (Observe, 469). MEASURED. */ /* +2 mcp.registry.search|resolve (MCP Registry import). MEASURED. */ /* +1 github.repos.list. MEASURED. */ /* +3 bridges.asks.open|get|consume (L4, 448). MEASURED. */ /* +1 bridges.groups.fork (D83, 432). MEASURED. */ /* +1 bridges.conversations.create (new WhatsApp group). MEASURED. */ /* +4 bridges.handover.offer|accept|decline|withdraw (Q7/Q8, 424). MEASURED. */  /* +2 bridges.connections.remove, bridges.conversations.list (B1b-7, 423). MEASURED. */ /* +4 bridges.connections.* (B1b-5, 421). MEASURED. */ /* +2 bridges.participants.list|update (Bridges P, 420). MEASURED. */ /* +3 bridges.links.* (B3, 417). MEASURED. */ /* +2 bridges.memories.proposals.* (Bridges R, 416). MEASURED. */ /* +1 bridges.work.start (B1b-6). MEASURED. */ /* +4 labels.* (417). MEASURED. */ /* +1 execution.bootState (420). MEASURED. */ /* +12 bridges.* (Bridges B0a, 395). MEASURED. */ /* +13 loops.* (loops PR1, 01a182d5). MEASURED. */ /* +1 mcp.credentials.revokeAll (377). MEASURED on the merge with main e2b3af249. *//* +2 chat.getMcpSelections, mcp.sessions.provenance (§10.4/§10.6, S6). MEASURED from this assertion's own failing run on the rebased head. */ /* +3 mcp.tokens.create|list|revoke (external MCP tokens, §5.5/D9, 357). MEASURED from this assertion's own failing run. */ /* +3 mcp.catalog.list, mcp.servers.request, chat.setMcpSelections (MCP connectors P0, 345). MEASURED from this assertion's own failing run. */ /* +1 mcp.audit.list (§5.6, 346). MEASURED. */ /* +1 chat.interrupt. MEASURED. */ /* +2 spaces.projects.clone|cloneJobs.get (Projects add, 01a13574). MEASURED. */ /* request noun removed (325). MEASURED. */ /* +3 workspace.crafts.list|get|command (Craft L3). MEASURED. */ /* +1 entities.markSeen. */ /* +2 execution.gitCheckouts|gitCheckoutDiff (Changes for every session). MEASURED. */ /* +1 workspace.prompts.resolve (MW W3.1). MEASURED. */ /* +5 workspace.create|update|reorder|delete|switch (MW W2.1). MEASURED. */ /* +1 workspace.list (MW W1.2). MEASURED. */ /* +2 execution.complete, entities.commands.release (Spec D1, 302). MEASURED. */ /* +2 workspace.get|drafts.patch (Spec D). MEASURED. */ /* +3 workspace.instances.list|inspect|command (Spec C bridge). MEASURED. */ /* +1 spaceLinks.inbound.grant (W9c, 301). MEASURED. */ /* +3 credentials.space.share|unshare|shares (992). MEASURED. */ /* +15 styles.* + identity.stylePrefs.get|set + spaces.styleDefault.get|set (284). MEASURED. */ /* +3 entities.refs.list|add|remove (L3 cross-space refs, 279). MEASURED. */ /* +5 node.pathGrants.list|create|revoke, node.accounts.list, identity.pathGrants.list (282, path grants). MEASURED. */ /* +4 spaceLinks.inbound.* (278, D2). MEASURED. */ /* +1 chat.setModel (276, chat model switch). MEASURED. */ /* +1 credentials.space.readiness (credentials r1 S7; base-relative). MEASURED. */ /* +3 spaces.spacePassword.setRequired, spaces.members.spacePassword.reset|lock (W5). MEASURED. */ /* +1 execution.dispatchers (launch v3 C). MEASURED. */ /* +2 attentionSignals.raise|clear (Attention v2 S6; stacked on tm8/attention-v2-integration). MEASURED. */ /* +6 servers.* (W8, 261). MEASURED. */ /* +2 spaceLinks.invoke/audit (W7, 260). MEASURED. */ /* +1 credentials.space.addMine (W10d). MEASURED. */ /* +6 credentials.space.* (W10b). MEASURED. */ /* +7 spaceLinks.* (W6, 250/251). MEASURED. */ /* +1 node.metrics.get (status strip). MEASURED. */ /* W11: +4 (projects.link stays, decision 29) spaces.projects.list|create and gate.folders.list|create. MEASURED. */ /* +1 auth.space.enter (W3-server). MEASURED. */ /* +3 spaces.leave, spaces.members.remove, accounts.disable (G6, 232). MEASURED. */, /* +2 spaces.chatDefaults.get/set (entity chat G). MEASURED. */ /* +1 launch.defaults (I9b), on the merged tree. MEASURED. */ /* Forms W3 + headers I4, on the merged tree. MEASURED. */ /* +2 entities.header.set/clear (headers I4). MEASURED. */ /* +13 forms.* (Forms W1). MEASURED. */ composite: 1, internal: 1, reserved: 2 }); /* +1 spaces.configs (task 01a0d350). MEASURED. */ /* +1 events.changes (change feed step 3). MEASURED. */ // +3 credentials.serviceKeys.* (Jev lane K). MEASURED. // // +1 launch.suggest (Jev lane F, 2026-9-23). MEASURED. /* +2 auth.sessions.list/revoke (W4). MEASURED. */ /* -1 containers.attention (Attention v2 S7a). MEASURED. */ /* +3 attentionRequests.markSeen|unresolve|withdraw (Attention v2 S4; stacked on tm8/attention-v2-integration). MEASURED. */ /* TM8 Mobile server batch 1, fourth build: S2 meta.get (GET /v2/meta) on main a991cf6ca, whose catalog already carries Bridges B0a and the #1404/#1389 execution rows: S2 delta +1 applied to main's value. MEASURED on the batch head (merge of S2 47d56d78c into 9e6352403, server batch 1 fourth build). */
   });
 });
 
@@ -371,10 +372,10 @@ describe('the CLI command projection', () => {
     expect(commandless.sort()).toEqual([...COMMANDLESS_OPERATIONS].sort());
   });
 
-  it('ASYMMETRIC RESERVED HANDLING: search.query has a command, bridge.fetchBlob has none', () => {
+  it('search.query has a command; bridge.fetchBlob, the reserved row, has none', () => {
     expect(discoveryFor('search.query').command).toEqual(['search', 'query']);
     expect(discoveryFor('bridge.fetchBlob').command).toBeNull();
-    // …and both remain discoverable by exact lookup.
+    // …and the commandless row remains discoverable by exact lookup.
     expect(discoveryFor('bridge.fetchBlob').summary).toMatch(/\S/);
   });
 
@@ -446,13 +447,17 @@ describe('honesty rules that are gate items', () => {
     expect(JSON.stringify(d)).not.toMatch(/tm8 session/);
   });
 
-  it('both reserved rows say WHY they are unavailable', () => {
-    for (const name of ['search.query', 'bridge.fetchBlob'] as const) {
-      const d = discoveryFor(name);
-      expect(d.availability, name).toBe('unavailable');
-      expect(d.availabilityReason, name).toBe('reserved');
-      expect(d.availabilitySource, name).toBe('contract');
-    }
+  it('the reserved row says WHY it is unavailable', () => {
+    const d = discoveryFor('bridge.fetchBlob');
+    expect(d.availability).toBe('unavailable');
+    expect(d.availabilityReason).toBe('reserved');
+    expect(d.availabilitySource).toBe('contract');
+    // `search.query` stood beside it here while it was reserved. The contract
+    // no longer answers for it, so that reason must be gone from its row.
+    const search = discoveryFor('search.query');
+    expect(search.availabilityReason).not.toBe('reserved');
+    expect(search.availabilitySource).not.toBe('contract');
+    expect(search.reason).toBeNull();
   });
 
   /**
@@ -515,29 +520,37 @@ describe('honesty rules that are gate items', () => {
   });
 
   /**
-   * SWEEP FINDING B, arbitrated. This note said "UNTIL IT IS BUILT, query
-   * structurally with `entity query` or `graph query`".
+   * `search.query` was a reserved row whose notes named `entity query` and
+   * `graph query` as what exists INSTEAD. It is a live row now, so the notes
+   * describe the command, and two things are held:
    *
-   * `search.query` is one of the TWO PERMANENTLY RESERVED rows — reserved in the
-   * frozen catalog, node-independent, resolved by the `contract` source in the
-   * availability precedence and never by observation. "Until it is built" is a
-   * roadmap for a row whose whole point is that it is RESERVED RATHER THAN
-   * PENDING, so the note contradicted the row it describes.
-   *
-   * The alternatives STAY: naming `entity query` / `graph query` is genuinely
-   * useful and is not a roadmap. They are what exists INSTEAD, not what to use
-   * MEANWHILE. Only the temporal framing goes.
+   *  - no roadmap wording and no trace of the reserved state, which would tell
+   *    a caller the command does not work;
+   *  - the structural reads are still named. Search ranks what entities say;
+   *    listing by kind or walking edges is a different question, and a caller
+   *    who lands here with that question is pointed at the command for it.
    */
-  it('search.query names its structural alternatives as INSTEAD, never as meanwhile', () => {
-    const prose = discoveryFor('search.query').notes.join(' ');
-    expect(prose.length).toBeGreaterThan(0);
+  it('search.query describes a live command and still names the structural reads', () => {
+    const d = discoveryFor('search.query');
+    const prose = `${d.summary} ${d.notes.join(' ')}`;
+    expect(d.notes.length).toBeGreaterThan(0);
     expect(prose).not.toMatch(/until it is built/i);
     expect(prose).not.toMatch(/\byet\b/i);
-    expect(prose).toMatch(/reserved/i);
-    // The useful half survives the fix — a sweep that deleted these would have
-    // traded a roadmap for a worse answer.
+    expect(prose).not.toMatch(/reserved|unavailable|not[_ ]implemented/i);
+    expect(d.publicComposite).toBeNull();
     expect(prose).toMatch(/entity query/);
     expect(prose).toMatch(/graph query/);
+    // Every flag the command accepts is in the published syntax.
+    for (const flag of ['kind', 'status', 'label', 'within', 'author', 'after', 'before',
+      'limit', 'bytes', 'snippet', 'no-snippets', 'lexical', 'no-rerank', 'cursor']) {
+      expect(d.syntax, flag).toContain(`--${flag}`);
+    }
+  });
+
+  it('collections.query points full-text questions at search query', () => {
+    const prose = discoveryFor('collections.query').notes.join(' ');
+    expect(prose).toMatch(/not full-text search/);
+    expect(prose).toMatch(/tm8 search query/);
   });
 
   /**

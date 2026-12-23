@@ -261,13 +261,14 @@ describe('availability on THIS node, measured not predicted', () => {
   }, 180_000);
 
   /**
-   * The probe's own positive control. `search.query` is PERMANENTLY reserved
+   * The probe's own positive control. `bridge.fetchBlob` is PERMANENTLY reserved
    * by the contract, so it must read `unavailable` on any node — if it did
    * not, the probe could not distinguish a 501 at all and every `unavailable`
-   * it reports would be worthless.
+   * it reports would be worthless. (`search.query` was the control here while
+   * it was reserved; it is a live read now.)
    */
   it('the probe can still detect a genuine 501 — the reserved row proves it', async () => {
-    expect(await server.observe('search.query')).toBe('unavailable');
+    expect(await server.observe('bridge.fetchBlob')).toBe('unavailable');
   }, 60_000);
 });
 

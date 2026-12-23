@@ -34,7 +34,7 @@ import { workerInit } from './worker-init.js';
 import { completion } from './completion.js';
 import { doctor } from './doctor.js';
 import { help } from './help.js';
-import { searchQuery } from './search.js';
+import { SEARCH_COMMANDS } from './search.js';
 import { KIND_COMMANDS } from './kind.js';
 // Domain modules. One import + one spread each, added by the coordinator as each
 // group reports its files landed — which is why no two domain slots ever share a
@@ -113,11 +113,6 @@ const DISCOVERY_COMMANDS: CommandModule[] = [
  */
 const HARNESS_COMMANDS: CommandModule[] = [
   { path: ['worker', 'init'], run: (cmd) => workerInit(cmd.options, cmd.out) },
-];
-
-/** The reserved-but-discoverable half of the asymmetric pair (see ./search.ts). */
-const SEARCH_COMMANDS: CommandModule[] = [
-  { path: ['search', 'query'], run: (cmd) => searchQuery(cmd.args, cmd.out) },
 ];
 
 export const COMMANDS: CommandModule[] = [

@@ -16,9 +16,9 @@
  *
  * THREE SOURCES, IN THIS PRECEDENCE:
  *
- *   1. `contract`   — offline and node-independent. The two reserved rows are
+ *   1. `contract`   — offline and node-independent. A reserved row is
  *                     unavailable on EVERY node by contract, so no network is
- *                     needed to answer for them. A contract verdict is final:
+ *                     needed to answer for it. A contract verdict is final:
  *                     no observation can promote a reserved row.
  *   2. `observed`   — an honest 501 IS the per-operation signal, and it is safe
  *                     to trust because a 501 is decided BEFORE validation: it
