@@ -77,7 +77,10 @@ export interface ArchitectureConnection {
   flows: string | null;
   network: { how: string | null; port: string | null };
   security: { who: string | null; guard: Word<'guard'> | null };
-  /** `wall`: it goes into or out of a place that stands on its own. Null when an end has no place. */
+  /**
+   * `wall`: it goes into or out of a place that stands on its own. A call from inside to that place's door does both: a door
+   * is what the outside sees. Null when an end has no place.
+   */
   crosses: 'wall' | 'inside' | 'outside' | null;
   extra: ArchitectureExtra[];
   /** Its key among the graph's edges (`graphEdgeKeys`). */
@@ -276,7 +279,7 @@ export function readArchitecture(content: unknown): ArchitectureMap {
       n, from, to, flows: edge.text('note'),
       network: { how: network.text('how'), port: network.text('port') },
       security: { who: security.text('who'), guard: security.word('guard', ARCHITECTURE_WORDS.guard, odd) },
-      crosses: near === null || far === null ? null : near !== far ? 'wall' : near === INTERNET ? 'outside' : 'inside',
+      crosses: near === null || far === null ? null : near === INTERNET && far === INTERNET ? 'outside' : near !== far || (b.is === 'door' && b.place === far) ? 'wall' : 'inside',
       extra: edge.rest(), key,
     };
   }).sort((a, b) => a.n - b.n);

@@ -63,6 +63,13 @@ describe('readArchitecture: one graph, four views', () => {
     /* A port is often written as a number. */
     expect(map.connections[0]).toMatchObject({ n: 1, from: 'p-screens', to: 'p-nginx', flows: 'A person orders', network: { how: 'HTTPS', port: '443' }, security: { who: 'A signed-in person', guard: 'person' } });
     expect(map.connections.map((one) => one.crosses)).toEqual(['wall', 'inside', 'inside']);
+    /* Whoever calls the door from inside calls the public address: it goes out, and comes in there like anybody else. */
+    const { nodes, edges } = shop();
+    const called = (...more: Json[]) => readArchitecture({ nodes, edges: [...edges, ...more] }).connections.slice(3).map((one) => one.crosses);
+    expect(called({ n: 4, src: 'p-api', dst: 'p-nginx' }, { n: 5, src: 'p-orders', dst: 'p-nginx' })).toEqual(['wall', 'wall']);
+    /* The door of a place that is in another one does not lead outside. */
+    const inner = nodes.map((node) => (node.id === 'p-nginx' ? { ...node, spec: { ...node.spec, in: 'z-data' } } : node));
+    expect(readArchitecture({ nodes: inner, edges: [{ n: 1, src: 'p-api', dst: 'p-nginx' }] }).connections[0]!.crosses).toBe('inside');
     expect(map.threats).toEqual([{ id: 'r-1', name: 'Someone reads another person’s orders', answer: 'The API checks the owner on every read', connections: [2, 3], extra: [] }]);
     expect(ARCHITECTURE_VIEWS.map((view) => map.written[view.id])).toEqual([true, true, true, true]);
   });
