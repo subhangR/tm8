@@ -3232,7 +3232,7 @@ export function GateApp(props: GateAppProps = {}) {
     viewTabs,
     shellTabs,
     agentsBoard,
-    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents')),
+    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents' || (navView.view === 'craft' && navView.craftId !== undefined))),
     activeViewTabId: activeGroupId,
     activeScreenRef: activeTarget?.type === 'view' ? activeTarget.ref : null,
     atNeedsYou: navView.view === 'needsYou',
