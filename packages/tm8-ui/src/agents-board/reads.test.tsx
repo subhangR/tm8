@@ -8,9 +8,9 @@ import { act, cleanup, render } from '@testing-library/react';
 import type { AgentsBoard, DurableWorkspaceEvent } from '@tm8/contract';
 import { isGateOperation } from '../auth/space-sessions';
 import { createHttpClient } from '../data/real/http';
-import { EVERY_MINUTE, type Live } from '../observability/reads';
-import { createWorkBoardPort, movesWork } from './port';
-import { AFTER_MOVE_MS, AT_MOST_EVERY_MS, useWork, workReads } from './reads';
+import { EVERY_MINUTE } from '../observability/reads';
+import { FOUND_MAX, createWorkBoardPort, movesWork } from './port';
+import { AFTER_MOVE_MS, AT_MOST_EVERY_MS, useWork, workReads, type WorkLive } from './reads';
 import { SPACE, board, session, workPort } from './work-board.testkit';
 
 describe('the port', () => {
@@ -19,16 +19,30 @@ describe('the port', () => {
     let op: string | undefined;
     const port = createWorkBoardPort(createHttpClient({
       baseUrl: '',
-      fetch: async (url, init) => { asked.push(`${op} ${init?.method ?? 'GET'} ${String(url)}`); return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); },
+      fetch: async (url, init) => { asked.push(`${op} ${init?.method ?? 'GET'} ${String(url)}`); return new Response('{"data":{"page":{"items":[]}}}', { status: 200, headers: { 'content-type': 'application/json' } }); },
       spaceSession: { credentialFor: (name) => { op = name; return null; }, recover: async () => false },
     }), () => () => undefined);
     await port.board('sp-1');
     await port.pullRequests('sp-1');
     await port.pullRequest('pr 1');
+    await port.find('sp-1', 'map');
     expect(asked).toEqual([
-      'execution.board.get GET /v2/spaces/sp-1/execution/board', 'tracking.pr.list GET /v2/spaces/sp-1/tracking/pr', 'tracking.pr.get GET /v2/tracking/pr/pr%201',
+      'execution.board.get GET /v2/spaces/sp-1/execution/board', 'tracking.pr.list GET /v2/spaces/sp-1/tracking/pr', 'tracking.pr.get GET /v2/tracking/pr/pr%201', 'collections.query POST /v2/collections/query',
     ]);
     expect(asked.map((a) => a.split(' ')[0]).filter((name) => isGateOperation(name as never))).toEqual([]);
+  });
+
+  it('finds agents of any age by their name, and no shell, no sign-in and no tool run', async () => {
+    const row = (id: string, state: object) => ({ id, title: id, createdAt: '2026-11-01T08:00:00.000Z', updatedAt: '2026-11-02T08:00:00.000Z', state: { kind: 'work_session', status: 'exited', ...state } });
+    const call = vi.fn(async () => ({ page: { items: [
+      row('old', { startedAt: null, exitedAt: null }), row('done', { sessionKind: 'agent', outcome: 'completed', endedKind: 'exited_clean', startedAt: '2026-11-01T09:00:00.000Z', exitedAt: '2026-11-01T10:00:00.000Z' }),
+      row('runs', { sessionKind: 'agent', status: 'running' }), row('shell', { sessionKind: 'shell' }), row('sign-in', { sessionKind: 'credential' }),
+    ] } }));
+    const found = await createWorkBoardPort({ call } as never, () => () => undefined).find('sp-1', 'map');
+    expect(call).toHaveBeenCalledWith('collections.query', { body: { spaceId: 'sp-1', kinds: ['work_session'], filters: { words: 'map' }, sort: 'activityAt_desc', limit: FOUND_MAX } });
+    expect(found.map((a) => [a.id, a.outcome, a.endedKind, a.startedAt.slice(0, 13), a.endedAt?.slice(0, 13) ?? null])).toEqual([
+      ['old', 'open', null, '2026-11-01T08', '2026-11-02T08'], ['done', 'completed', 'exited_clean', '2026-11-01T09', '2026-11-01T10'], ['runs', 'open', null, '2026-11-01T08', null],
+    ]);
   });
 
   it('calls back for what can move a card, and for nothing else', () => {
@@ -44,7 +58,7 @@ describe('the port', () => {
 });
 
 describe('asked again when something moved', () => {
-  let seen: Live<AgentsBoard>;
+  let seen: WorkLive<AgentsBoard>;
   function Probe({ reads }: { reads: ReturnType<typeof workReads> }) {
     seen = useWork(reads.board, null, reads.onMoved);
     return null;
@@ -142,6 +156,13 @@ describe('asked again when something moved', () => {
     expect(ask).toHaveBeenCalledTimes(1);
     await look('visible');
     expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('at once, whatever was asked last, when this person has just changed something', async () => {
+    const { ask } = await start();
+    await act(async () => { seen.readAgain(); await vi.advanceTimersByTimeAsync(0); });
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(shown()).toBe('Work 2');
   });
 
   it('and nobody is asked any more once the page is closed', async () => {

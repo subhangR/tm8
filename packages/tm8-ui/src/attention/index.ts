@@ -28,6 +28,7 @@ export { AttentionList, shortHandle } from './AttentionList';
 export type { AttentionListProps } from './AttentionList';
 export { NeedsYouPage } from './NeedsYouPage';
 export type { NeedsYouPageProps } from './NeedsYouPage';
+export { RequestCard } from './RequestCard';
 export type { NeedsYouDoors } from './RequestCard';
 export { AttentionTopSegment } from './AttentionTopSegment';
 export type { AttentionTopSegmentProps } from './AttentionTopSegment';

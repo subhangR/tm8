@@ -297,7 +297,7 @@ function FramedGraphScreen(props: ComponentProps<typeof GraphScreen>) {
 function FramedObserveScreen(props: ComponentProps<typeof LazyObserveScreen>) {
   return <LazyObserveScreen {...props} band={useFrameSlots().top} />;
 }
-/** The agents board and the pull requests, named by the frame's band too. */
+/** The agents and the pull requests, named by the frame's band too. */
 function FramedAgentsScreen(props: ComponentProps<typeof LazyAgentsScreen>) {
   return <LazyAgentsScreen {...props} band={useFrameSlots().top} />;
 }
@@ -365,7 +365,7 @@ const WORK_VIEW: NavView = { view: 'tabs' };
 const OBSERVE_VIEW: NavView = { view: 'observe', page: 'overview' };
 const OBSERVE_LIST: NavView = { view: 'observe', page: null };
 const NEEDS_YOU: NavView = { view: 'needsYou' };
-const AGENTS_VIEW: NavView = { view: 'agents', page: 'board' };
+const AGENTS_VIEW: NavView = { view: 'agents', page: 'list' };
 
 
 /**
@@ -2190,7 +2190,7 @@ export function GateApp(props: GateAppProps = {}) {
       { id: 'route:needs-you', label: 'Needs you', glyph: <VectorIcon paths={RAIL_BELL_ART} /> },
       ...(workBoard
         ? [
-            { id: 'route:agents', label: 'Agents board', glyph: <VectorIcon paths={VIEW_ART.board} /> },
+            { id: 'route:agents', label: AGENTS_TITLE.list, glyph: <VectorIcon paths={VIEW_ART.board} /> },
             /* The kind's own row, "Pull requests", is further down and opens the plain list. */
             { id: 'route:pull-requests', label: 'Pull requests by what they need', glyph: <VectorIcon paths={KIND_ART.pull_request} /> },
           ]
@@ -2487,17 +2487,21 @@ export function GateApp(props: GateAppProps = {}) {
   const needsYouScreen = navView.view === 'needsYou'
     ? <FramedNeedsYou key={data.spaceId} rootId={navView.rootId ?? null} onPick={pickNeedsYou} doors={needsYouDoors} />
     : null;
-  /* THE AGENTS BOARD and the pull requests (2026-12-23): screens of Work, over one set of readers for this Space. */
+  /* THE AGENTS and the pull requests (2026-12-23): screens of Work, over one set of readers for this Space. */
   const agents = useMemo(() => (workBoard && data.spaceId ? workReads(workBoard, data.spaceId) : null), [workBoard, data.spaceId]);
+  const { reconcileCommand } = data;
   const agentsDoors = useMemo<WorkDoors>(() => ({
     openEntity: openByKind,
-    openPage: (page) => navigateRouteView({ view: 'agents', page }),
-    openNeedsYou: (rootId) => navigateRouteView({ view: 'needsYou', rootId }),
+    openPage: (page, sessionId) => navigateRouteView({ view: 'agents', page, ...(sessionId ? { sessionId: sessionId as EntityId } : {}) }),
     openSteps: observe ? (sessionId) => openObserve('agent', sessionId) : undefined,
-  }), [openByKind, navigateRouteView, observe, openObserve]);
-  const agentsScreen = (phone: boolean) => navView.view === 'agents' && agents
-    ? <FramedAgentsScreen key={data.spaceId} reads={agents} page={navView.page} viewerId={viewerMemberId} doors={agentsDoors} phone={phone} />
-    : null;
+    requests: needsYouDoors,
+    bringBack: (id) => data.seam.commands.resume(id as EntityId, { clientMutationId: crypto.randomUUID() }).then(reconcileCommand),
+    letGo: (id) => data.seam.commands.terminate(id as EntityId, { outcome: 'stop', clientMutationId: crypto.randomUUID() }).then(reconcileCommand),
+  }), [openByKind, navigateRouteView, observe, openObserve, needsYouDoors, data.seam, reconcileCommand]);
+  const agentsScreen = navView.view === 'agents' && agents ? (
+    <FramedAgentsScreen key={data.spaceId} reads={agents} page={navView.page} sessionId={navView.sessionId} viewerId={viewerMemberId}
+      who={`${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`} doors={agentsDoors} />
+  ) : null;
   const agentsBoard = agents ? { open: () => navigateRouteView(AGENTS_VIEW), current: navView.view === 'agents' } : undefined;
   /* Secure Vault's paste warning (vault/paste-warning.ts): the seam reports it and this shell shows it.
      It offers to open the vault only where the settings below mount a vault section. */
@@ -2523,7 +2527,6 @@ export function GateApp(props: GateAppProps = {}) {
           : localOpenCraftsPort(craftTabsKey(nodeKey, workspaceSpaceId, viewerMemberId)),
     [data.seam.craftWorkspaces, nodeKey, workspaceSpaceId, viewerMemberId],
   );
-  const { reconcileCommand } = data;
   const craftSource = useMemo(
     () => craftSourceFromSeam(data.seam, data.spaceId as SpaceId, (patches) => reconcileCommand({ patches })),
     [data.seam, data.spaceId, reconcileCommand],
@@ -2803,7 +2806,7 @@ export function GateApp(props: GateAppProps = {}) {
     const upTo = (label: string, view: NavView) =>
       ({ label, run: () => navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 })) });
     if (navView.view === 'needsYou') return { route: navView, title: 'Needs you', screen: needsYouScreen, up: null };
-    if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen(true), up: null };
+    if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen, up: null };
     if (navView.view === 'observe') {
       const title = navView.page ? pageOf(navView.page).title : 'Observe';
       return { route: navView, title, screen: observeScreen({ phone: true }), up: navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null };
@@ -3449,8 +3452,8 @@ export function GateApp(props: GateAppProps = {}) {
             observeScreen({ withNav: !framed })
           ) : data.ready && needsYouScreen ? (
             needsYouScreen
-          ) : data.ready && navView.view === 'agents' && agents ? (
-            agentsScreen(false)
+          ) : data.ready && agentsScreen ? (
+            agentsScreen
           ) : data.ready &&
             activeTarget?.type === 'entity' &&
             activeTarget.kind === voiceKind.kind ? (

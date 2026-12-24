@@ -1,6 +1,6 @@
 /**
- * WHERE THE WORK OF AGENTS STANDS: the reads behind the agents board and the pull request pages, and the rules that turn
- * their facts into words (plan items 1.4, 1.8 and 1.10).
+ * WHERE THE WORK OF AGENTS STANDS: the reads behind the Agents page, its board and the pull request pages, and the rules
+ * that turn their facts into words (plan items 1.4, 1.8 and 1.10).
  *
  *   execution.board.get   GET /v2/spaces/:spaceId/execution/board   the agent sessions of a Space that run, ended lately,
  *                                                                  or have an open pull request
@@ -14,8 +14,8 @@
  * column can never say "running" about an agent that is gone. Every rule gives the word, its tone, and the fact that
  * decided it. In each of them the first match wins, so the order of the lines is the rule.
  *
- * WHAT NOBODY TELLS TM8 IT DOES NOT SAY. No agent tool reports what it is doing at this moment. What is known is that its
- * process runs, and since when its terminal is quiet. So the word is "Running", and never "Working".
+ * WHAT NOBODY TELLS TM8 IT DOES NOT SAY. "Working" means that its process runs and its work is not marked as done. Beside
+ * it a page says for how long, or since when its terminal is quiet, because no more than that is known here.
  */
 import { z } from 'zod';
 
@@ -30,8 +30,8 @@ const Count = z.number().int().nonnegative();
  * those that ended lately are among them, and how many pull requests of one session.
  */
 export const BOARD_DAYS = 7;
-export const BOARD_SESSIONS_MAX = 200;
-export const BOARD_ENDED_MAX = 100;
+export const BOARD_SESSIONS_MAX = 500;
+export const BOARD_ENDED_MAX = 200;
 export const BOARD_PULLS_MAX = 10;
 /** The same for pull requests that were merged or closed, and the most that come in one answer of those that are open, and of those tm8 never read. */
 export const PULL_REQUESTS_SETTLED_DAYS = 14;
@@ -322,34 +322,41 @@ export const groupOf = (pr: WorkPullRequest, now: number): PullRequestGroupId =>
 
 /* ------------------------------------------------------------------ agent */
 
-export type AgentStateKey = 'finished' | 'stopped' | 'starting' | 'running' | 'ended' | 'interrupted';
+/** `cut`: its process ended before its work was done. `unstarted`: it never got to its work. Both stand still until somebody acts. */
+export type AgentStateKey = 'finished' | 'stopped' | 'starting' | 'running' | 'ended' | 'cut' | 'unstarted';
+/** What a state is worked out from. A list of sessions from another read has these too. */
+export type AgentFacts = Pick<BoardSession, 'status' | 'outcome' | 'endedKind' | 'startedAt' | 'endedAt'>;
 
-const ENDED: Readonly<Record<string, string>> = {
-  out_of_memory: 'out of memory', runtime_lost: 'runtime lost', crashed: 'it crashed', lost: 'tm8 lost it',
-  credential_revoked: 'its login was disconnected', unknown: 'the reason is not known',
+const CUT_OFF_BY: Readonly<Record<string, string>> = {
+  server_restart: 'a restart of tm8 ended it', crashed: 'it crashed', out_of_memory: 'the machine ran out of memory', runtime_lost: 'tm8 lost its machine',
+  lost: 'tm8 lost it', credential_revoked: 'its account was disconnected', unknown: 'the reason is not known',
 };
+/** What ended the process of one that was cut off, in a few words. */
+export const cutOffBy = ({ endedKind }: Pick<BoardSession, 'endedKind'>): string =>
+  (endedKind === null ? 'tm8 did not record why' : CUT_OFF_BY[endedKind] ?? endedKind.replace(/_/g, ' '));
 
+const MINUTE_MS = 60_000;
 /** What became of the work comes first, and what became of the process after it. */
-export function agentState(s: Pick<BoardSession, 'status' | 'outcome' | 'endedKind'>): StateWord<AgentStateKey> {
+export function agentState(s: AgentFacts): StateWord<AgentStateKey> {
   if (s.outcome === 'completed') return word('finished', 'Finished', 'done', 'Its work was marked as done.');
   if (s.outcome === 'stopped') return word('stopped', 'Stopped', 'idle', 'It was stopped before its work was done.');
   if (s.status === 'spawning') return word('starting', 'Starting', 'info', 'tm8 has started it, and its process is not up yet.');
-  if (s.status === 'running' || s.status === 'idle') {
-    return word('running', 'Running', 'run', 'Its process runs. No agent tool tells tm8 what it is doing at this moment.');
-  }
+  if (s.status === 'running' || s.status === 'idle') return word('running', 'Working', 'run', 'Its process runs.');
   if (s.endedKind === 'exited_clean') return word('ended', 'Ended', 'idle', 'Its process ended by itself, and nobody marked its work as done.');
   if (s.endedKind === 'stopped_by_operator' || s.endedKind === 'container_stopped') return word('stopped', 'Stopped', 'idle', 'Its process was stopped.');
-  const how = s.endedKind === null ? ', tm8 did not record why,' : ` (${ENDED[s.endedKind] ?? s.endedKind.replace(/_/g, ' ')}),`;
-  return word('interrupted', 'Interrupted', 'block', `Its process ended${how} and its work is still open.`);
+  if (s.endedKind === null && s.endedAt !== null && Date.parse(s.endedAt) - Date.parse(s.startedAt) < MINUTE_MS) {
+    return word('unstarted', 'Did not start', 'block', 'Its process ended within a minute of its start, and tm8 did not record why.');
+  }
+  return word('cut', 'Cut off', 'block', `Its process ended (${cutOffBy(s)}), and its work is still open.`);
 }
 
 /* ----------------------------------------------------------------- column */
 
 export const LANES = [
-  { id: 'running', name: 'Running', means: 'Its process runs. What it does at this moment no agent tool tells tm8', empty: 'No agent is running. One comes here when tm8 starts it.' },
-  { id: 'person', name: 'Needs a person', means: 'It asked for something, or it stands still', empty: 'Nothing waits for a person. An agent comes here when it asks for something, or when its work stands still.' },
-  { id: 'review', name: 'In review', means: 'Its pull request is open and not ready yet', empty: 'No pull request is being checked. Work comes here when its pull request is open.' },
-  { id: 'ready', name: 'Ready to merge', means: 'Nothing stops the merge. Only a person merges', empty: 'Nothing is ready. Work comes here when the checks passed on its newest commit.' },
+  { id: 'person', name: 'Needs a person', empty: 'Nothing waits for a person.' },
+  { id: 'running', name: 'Running', empty: 'No agent is running.' },
+  { id: 'review', name: 'In review', empty: 'No pull request is being checked.' },
+  { id: 'ready', name: 'Ready to merge', empty: 'Nothing is ready.' },
 ] as const;
 /** `ended`: in no column. It finished, was stopped or ended, and nothing says that somebody has to act on it. */
 export type LaneId = (typeof LANES)[number]['id'] | 'ended';
@@ -361,33 +368,27 @@ export function leadPullRequest(pullRequests: readonly WorkPullRequest[], now: n
   return pullRequests.reduce<WorkPullRequest | null>((lead, pr) => (lead === null || rank(pr) < rank(lead) ? pr : lead), null);
 }
 
-export interface Standing { lane: LaneId; word: string; tone: WorkTone; why: string }
+export interface Standing { lane: LaneId; word: string; tone: WorkTone }
 
 /**
- * Which column a session stands in, and why. Nobody moves a card: a card moves when its facts change. It is the same column
- * for whoever reads: only the words beside it name who is waited for.
+ * Which column a session stands in. Nobody moves a card: a card moves when its facts change. It is the same column for
+ * whoever reads: only the words beside it name who is waited for.
  */
 export function standingOf(s: BoardSession, now: number): Standing {
   const agent = agentState(s);
   const working = agent.key === 'running' || agent.key === 'starting';
   const lead = leadPullRequest(s.pullRequests, now);
   const pr = lead && pullRequestState(lead, now);
-  const at = (lane: LaneId, state: StateWord, why = state.why): Standing => ({ lane, word: state.word, tone: state.tone, why });
+  const at = (lane: LaneId, state: StateWord): Standing => ({ lane, word: state.word, tone: state.tone });
 
   // A request to merge what is ready is that merge, and not a second thing that waits. It stands in `ask` only when the
   // session asks for nothing else.
   if (pr?.key === 'ready' && (s.ask === null || s.ask.toMerge)) return at('ready', pr);
-  if (s.ask) {
-    return { lane: 'person', word: 'Waits for a person', tone: 'wait', why: 'It asked a person for something, and has no answer yet. tm8 cannot see whether it goes on meanwhile.' };
-  }
-  if (pr?.key === 'conflict' || pr?.key === 'failed') {
-    // By the process, whatever became of the work: tm8 sends the failure to every agent whose process runs.
-    return s.endedAt === null
-      ? at('running', agent, `${pr.why} The process of its agent runs, so the fix is with the agent.`)
-      : at('person', pr, `${pr.why} Its agent is not running, so nobody is on it.`);
-  }
+  if (s.ask) return { lane: 'person', word: 'Waits for a person', tone: 'wait' };
+  // By the process, whatever became of the work: tm8 sends the failure to every agent whose process runs.
+  if (pr?.key === 'conflict' || pr?.key === 'failed') return s.endedAt === null ? at('running', agent) : at('person', pr);
   if (pr?.key === 'running' || pr?.key === 'unknown' || pr?.key === 'held' || pr?.key === 'old' || (pr?.key === 'draft' && !working)) return at('review', pr);
   if (working) return at('running', agent);
-  if (agent.key === 'interrupted' && pr?.key !== 'merged') return at('person', agent, `${agent.why} tm8 does not bring it back by itself.`);
+  if ((agent.key === 'cut' || agent.key === 'unstarted') && pr?.key !== 'merged') return at('person', agent);
   return at('ended', agent);
 }
