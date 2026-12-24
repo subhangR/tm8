@@ -131,8 +131,8 @@ setup --undo; is "--undo, typed twice" 0 $?
 SLOT=prod ENVFILE=/etc/tm8/prod.env SSH_HOST=box; . "$REPO/deploy/utho/host-box.sh"
 stray="$HOST_GROUPS/tm8-host@prod-9.service"; mkdir "$stray"
 sh -c 'trap "" TERM HUP; while :; do sleep 1; done' & left=$!; echo "$left" >"$stray/cgroup.procs"
-is "somebody lives on without a unit, and is seen" 9 "$(host_found)"
-host_end 9; is "... and the kernel ends him" "0 gone " "$? $(lives "$left") $(host_found)"
+host_found; is "somebody lives on without a unit, and is seen" 9 "$FOUND"
+host_end 9; through=$?; host_found; is "... and the kernel ends him" "0 gone " "$through $(lives "$left") $FOUND"
 
 echo; echo "systemd.test.sh: $PASS passed, $FAIL failed"
 [[ $FAIL == 0 ]]
