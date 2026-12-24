@@ -630,6 +630,16 @@ describe('ClaudeHeadlessAdapter', () => {
     expect(runtime.activeThreadIds()).toEqual([]);
   });
 
+  it('fails the turn of a process that reads nothing more, and nothing else', async () => {
+    const runtime = adapter({ command: '/bin/sh', commandArgs: ['-c', 'exec 0<&-; exec sleep 30'], bootSettlementMs: 300, closeGraceMs: 300 });
+    const thread = input();
+    await runtime.startThread(thread);
+    await expect(collect(runtime.sendTurn(thread.threadId, { text: 'hello' }))).resolves.toEqual([
+      expect.objectContaining({ kind: 'error', code: 'stdin_write_failed' }),
+      { kind: 'done', reason: 'error' },
+    ]);
+  });
+
   it('reports an idle process death through the callback and removes the registry entry', async () => {
     let resolveExit!: (event: AgentThreadExit) => void;
     const exited = new Promise<AgentThreadExit>((resolve) => (resolveExit = resolve));
