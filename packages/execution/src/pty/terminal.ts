@@ -129,9 +129,9 @@ function inHost(id: string, epoch: string, ties: HostTies, begin: (hears: Progra
     },
     refused: (bytes) => { tell(listeners.refused, bytes); },
     ended: ({ code, signal, outOfMemory, at }) => { tell(listeners.exit, { exitCode: code, signal, host: { at, outOfMemory, lost: false } }); },
-    failed: ({ message }) => {
+    failed: ({ code, message }) => {
       tell(listeners.data, Buffer.from(`${message}\r\n`));
-      tell(listeners.exit, { exitCode: 127, signal: null, host: { at: new Date().toISOString(), outOfMemory: false, lost: false, problem: message } });
+      tell(listeners.exit, { exitCode: 127, signal: null, host: { at: new Date().toISOString(), outOfMemory: false, lost: false, problem: { code, message } } });
     },
     lost: (at) => {
       ties.lost(epoch);

@@ -58,7 +58,7 @@ export interface PtyExitInfo {
     /** The host is gone and everybody in it. Nobody saw this one end. */
     lost: boolean;
     /** Why it never ran. */
-    problem?: string;
+    problem?: { code: string; message: string };
   };
 }
 

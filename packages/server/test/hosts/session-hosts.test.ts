@@ -26,7 +26,11 @@ const wait = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms);
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const live = (status: string) => ['spawning', 'running', 'idle'].includes(status);
 
-interface Row { kind: 'agent' | 'shell' | 'tool' | 'credential'; status: string; exitCode?: number | null; exitedAt?: string; endedKind?: string | null }
+interface Row {
+  kind: 'agent' | 'shell' | 'tool' | 'credential'; status: string; exitCode?: number | null; exitedAt?: string; endedKind?: string | null;
+  /** Since when it has its status. */
+  since?: string;
+}
 
 /** What the record knows of sessions, as far as a takeover asks for it. */
 class Record {
@@ -61,7 +65,7 @@ class Record {
       }
       if (fn !== 'list_host_comeback') throw new Error(`nobody asks for ${fn} here`);
       const [, id, lostAt] = args, row = this.rows.get(id!);
-      if (!row || !['running', 'idle'].includes(row.status)) return false;
+      if (!row || !['running', 'idle'].includes(row.status) || (row.since ?? '') > lostAt!) return false;
       this.end(id!, { status: 'failed', endedKind: 'server_restart', exitedAt: lostAt! });
       return true;
     }),
@@ -71,7 +75,7 @@ class Record {
     transition: (_auth: unknown, input: TransitionInput) => this.answer(() => {
       const row = this.rows.get(input.sessionId);
       if (!row || (!live(row.status) && row.status !== input.status)) throw Object.assign(new Error('illegal transition'), { code: 'invariant_violation' });
-      if (live(input.status)) row.status = input.status;
+      if (live(input.status)) Object.assign(row, { status: input.status, since: new Date().toISOString() });
       else this.end(input.sessionId, { status: input.status, exitCode: input.exitCode, exitedAt: input.exitedAt, endedKind: input.endedKind });
     }),
     listNodeLiveSessions: () => this.answer(() => [...this.rows].filter(([, { status }]) => live(status)).map(([sessionId, { status }]) => ({ sessionId, status }))),
@@ -241,7 +245,7 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     await expect(sessions.resume(MIA, { sessionId: 'goes on' })).rejects.toMatchObject(away);
     await expect(sessions.spawn(MIA, { spaceId: 'space', teamMemberId: 'mate' })).rejects.toMatchObject(away);
     await expect(sessions.startShell(MIA, { spaceId: 'space', projectId: null })).rejects.toMatchObject(away);
-    expect(() => { second.pty.spawn({ sessionId: 'goes on', command: 'true', cwd: '/', env: {} }); }).toThrow('cannot reach');
+    expect(() => { second.pty.spawn({ sessionId: 'goes on', command: 'true', cwd: '/', env: {} }); }).toThrow(expect.objectContaining(away));
     // Nobody is ended, and no login is taken from him.
     expect(await sessions.reconcileNodeGhosts(MIA)).toMatchObject({ retired: 0, errors: [{ message: expect.stringContaining('cannot reach') }] });
     expect(await sessions.reapLostSessions(MIA, { staleAfterMs: 0 })).toMatchObject({ retired: 0, candidates: 0 });
@@ -324,6 +328,22 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     expect(record.endings).toEqual(['a']);
     only.start('b', 'echo here; exec cat');
     await soon(() => expect(only.text('b')).toBe('here\r\n'));
+  });
+
+  it('ends one, too, whose row said running only after its host had ended', async () => {
+    const { record, host, tm8, pid } = newWorld();
+    const program = host(), only = await tm8();
+    await only.judge();
+    only.start('shell', 'exec cat', { kind: 'shell', status: 'spawning', tag: { kind: 'shell' } });
+    await pid('shell');
+    program.kill('SIGKILL');
+    await soon(() => expect(only.hosts.away()).toContain('cannot reach'));
+    // Whoever started it did not know yet.
+    await record.graph.transition(MIA, { sessionId: 'shell', status: 'running' });
+    host();
+    await soon(() => expect(only.hosts.away()).toBe(null));
+    expect(record.rows.get('shell')).toMatchObject({ status: 'failed', endedKind: 'crashed' });
+    expect(record.endings).toEqual(['shell']);
   });
 
   it('starts new agents in the newest host, and goes on with those in the one before', async () => {

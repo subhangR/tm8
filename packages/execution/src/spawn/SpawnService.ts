@@ -272,9 +272,10 @@ export interface SessionHostPort {
   away(): string | null;
   /**
    * The host that held this session ended, and the session with it: writes that down, and puts an agent on the
-   * list of who comes back. To ask again changes nothing. Rejects when the database does not answer.
+   * list of who comes back. False: its row had not begun by then, and is left as it is. To ask again changes nothing.
+   * Rejects when the database does not answer.
    */
-  endWithHost(sessionId: string, lostAt: string): Promise<unknown>;
+  endWithHost(sessionId: string, lostAt: string): Promise<boolean>;
 }
 
 export interface SpawnServiceOptions {
@@ -659,7 +660,8 @@ const SHUTDOWN_TYPING_MS = 10_000;
  */
 function describePtyExit(exitInfo: PtyExitInfo): string {
   const { exitCode, signal, host } = exitInfo;
-  if (host?.problem !== undefined) return `the session host could not start it: ${host.problem}`;
+  if (host?.lost) return 'The program that holds the agents of tm8 ended, and this one with it.';
+  if (host?.problem) return host.problem.message;
   if (signal !== null && exitCode !== null) {
     return `agent process exited with code ${String(exitCode)} after signal ${String(signal)}`;
   }
@@ -708,6 +710,7 @@ function endingFromPtyExit(
     // the WORK is finished is the outcome, which only `session complete` sets.
     return { endedKind: 'exited_clean', endedReason: 'The process ended by itself (exit code 0).' };
   }
+  if (exitInfo.host?.lost || exitInfo.host?.problem) return { endedKind: 'crashed', endedReason: describePtyExit(exitInfo) };
   // A signal death that was NOT a memory kill. This is the deploy/restart
   // shape — but from here it is genuinely indistinguishable from an operator
   // running `kill` by hand, so the sentence says what is known and stops.
@@ -726,6 +729,14 @@ function endingFromPtyExit(
         ? 'Stopped unexpectedly, and no reason was reported. It can be resumed to try again.'
         : 'Stopped because it hit an error and could not continue. It can be resumed to try again.',
   };
+}
+
+/** What a launch says whose program ended before it was through. */
+function endedAtBoot(sessionId: string, exit: PtyExitInfo, windowMs: number): SpawnError {
+  const { exitCode, signal, host } = exit, code = host?.problem?.code;
+  // Trouble of the host itself. It passes, and says nothing about this agent.
+  if (host?.lost || code === 'away' || code === 'draining') return new SpawnError(describePtyExit(exit), 'internal', { sessionId, reason: 'host_away' });
+  return new SpawnError(`agent process exited during the ${String(windowMs)}ms boot settlement window`, 'internal', { sessionId, exitCode, signal });
 }
 
 /**
@@ -817,6 +828,8 @@ export class SpawnService {
   private readonly sessionAuth = new Map<string, GraphAuth>();
   /** Tool exit codes describe the command result, rather than an agent crash. */
   private readonly toolSessions = new Set<string>();
+  /** Endings that `handlePtyExit` is writing just now, by session. */
+  private readonly endings = new Map<string, Promise<void>>();
   /**
    * The cgroup OOM-kill counter as it stood when each session's PTY was
    * spawned (171). The exit path compares against it: an ADVANCE across a
@@ -2640,11 +2653,7 @@ export class SpawnService {
       }
       if (earlyExit) {
         bootExit = earlyExit;
-        throw new SpawnError(
-          `agent process exited during the ${String(this.bootSettlementMs)}ms boot settlement window`,
-          'internal',
-          { sessionId, exitCode: earlyExit.exitCode, signal: earlyExit.signal },
-        );
+        throw endedAtBoot(sessionId, earlyExit, this.bootSettlementMs);
       }
       if (promptOutcome.outcome !== 'delivered') {
         throw new SpawnError(
@@ -3667,11 +3676,7 @@ export class SpawnService {
       const earlyExit = await bootSettlement;
       if (earlyExit) {
         bootExit = earlyExit;
-        throw new SpawnError(
-          `agent process exited during the ${String(this.bootSettlementMs)}ms boot settlement window`,
-          'internal',
-          { sessionId, exitCode: earlyExit.exitCode, signal: earlyExit.signal },
-        );
+        throw endedAtBoot(sessionId, earlyExit, this.bootSettlementMs);
       }
 
       this.logger?.info('SpawnService: session resumed', { sessionId, cwd, reused });
@@ -3946,6 +3951,9 @@ export class SpawnService {
     exitInfo?: PtyExitInfo,
     phase: 'spawn' | 'resume' = 'spawn',
   ): Promise<void> {
+    // Its host ended under it. `handlePtyExit` writes that, and perhaps that it comes back by itself: nothing goes over it.
+    const written = exitInfo?.host?.lost ? this.endings.get(sessionId) : undefined;
+    if (written) return written;
     const message = error instanceof Error ? error.message : String(error);
     // A NAMED unknown, never blank: an Error with an empty message would
     // otherwise write error = '' — a value that PASSES a `NOT NULL`-style
@@ -5024,17 +5032,25 @@ export class SpawnService {
    * `createExecutionPtyHost` in the server's execution-handlers does exactly
    * that, and it is the only reason the graph ever learns an agent finished.
    */
-  handlePtyExit = async (
+  handlePtyExit = (
     sessionId: string,
     status: PtySessionStatus,
     exitInfo: PtyExitInfo = { exitCode: null, signal: null },
   ): Promise<void> => {
+    const written = this.recordPtyExit(sessionId, status, exitInfo).finally(() => {
+      if (this.endings.get(sessionId) === written) this.endings.delete(sessionId);
+    });
+    this.endings.set(sessionId, written);
+    return written;
+  };
+
+  private async recordPtyExit(sessionId: string, status: PtySessionStatus, exitInfo: PtyExitInfo): Promise<void> {
     const auth = this.sessionAuth.get(sessionId);
     this.sessionAuth.delete(sessionId);
     // Tools report a nonzero command result in tool_exit_code. A wrapper
     // that exits normally has ended cleanly, including when that result is
     // nonzero; signal deaths still use the shared failure classification.
-    if (this.toolSessions.delete(sessionId) && exitInfo.signal === null && exitInfo.exitCode !== null) {
+    if (this.toolSessions.delete(sessionId) && exitInfo.signal === null && exitInfo.exitCode !== null && !exitInfo.host?.problem) {
       status = 'completed';
     }
     // FIRST, before any graph write can fail, and on the ghost path too: the
@@ -5043,11 +5059,7 @@ export class SpawnService {
     // other exit.
     await this.scrubSessionSecrets(sessionId);
     const { host } = exitInfo;
-    if (host?.lost) {
-      // It ended with its host, whoever it works for. That puts an agent on the list of who comes back (490).
-      await this.untilWritten(sessionId, async () => this.hosts?.endWithHost(sessionId, host.at)).catch((error: unknown) => {
-        this.loud(`session ${sessionId} ended with its host, and that could not be recorded: ${error instanceof Error ? error.message : String(error)}`);
-      });
+    if (host?.lost && await this.endWithHost(sessionId, host.at)) {
       if (auth !== undefined) {
         await this.recordUsageAfterExit(auth, sessionId);
         await this.releaseWorktreeLeaseAfterExit(auth, sessionId);
@@ -5077,7 +5089,8 @@ export class SpawnService {
       const ending: TransitionInput = {
         sessionId,
         status: EXIT_STATUS_MAP[status],
-        ...(host ? { exitedAt: host.at } : {}),
+        // A row that is still live after the end of its host began later than that.
+        ...(host && !host.lost ? { exitedAt: host.at } : {}),
         exitCode: exitInfo.exitCode,
         // A clean 'completed' exit needs no narrative — exit_code alone says
         // it. 'failed' always gets an explicit statement of what the PTY
@@ -5120,10 +5133,20 @@ export class SpawnService {
       // the agent is gone, and the checkout must come back either way.
       await this.releaseWorktreeLeaseAfterExit(auth, sessionId);
     }
-  };
+  }
+
+  /** It ended with its host, whoever it works for. That puts an agent on the list of who comes back (490). */
+  private async endWithHost(sessionId: string, lostAt: string): Promise<boolean> {
+    try {
+      return await this.untilWritten(sessionId, async () => await this.hosts?.endWithHost(sessionId, lostAt) ?? false);
+    } catch (error) {
+      this.loud(`session ${sessionId} ended with its host, and that could not be recorded: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  }
 
   /** Writes an ending that a host keeps for us, also when the database is away for a while. */
-  private untilWritten(sessionId: string, write: () => Promise<unknown>): Promise<unknown> {
+  private untilWritten<T>(sessionId: string, write: () => Promise<T>): Promise<T> {
     return untilAnswered(write, (error) => {
       this.logger?.warn?.('SpawnService: an ending waits for the database', {
         sessionId, error: error instanceof Error ? error.message : String(error),

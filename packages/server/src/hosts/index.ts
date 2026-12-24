@@ -22,7 +22,7 @@ import { readdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { NODE_BOOT_ID, openInHost, takeFromHost, untilAnswered, type HostTies, type PtyHostService, type SessionHostPort, type SpawnService,
+import { NODE_BOOT_ID, openInHost, SpawnError, takeFromHost, untilAnswered, type HostTies, type PtyHostService, type SessionHostPort, type SpawnService,
   type TerminalHandle, type TerminalStart, type TerminalTag } from '@tm8/execution';
 import { HostConnection, HostError, type Held } from '@tm8/host';
 
@@ -85,8 +85,9 @@ export class SessionHosts implements SessionHostPort {
 
   /** Opens a terminal in the newest host. For PtyHostService. */
   readonly open = (start: TerminalStart): TerminalHandle => {
-    const host = this.hosts.at(-1);
-    if (!host) throw new HostError('away', this.away()!);
+    const why = this.away();
+    if (why !== null) throw new SpawnError(why, 'internal', { reason: 'host_away' });
+    const host = this.hosts.at(-1)!;
     return openInHost(host.connection, start, { memory: MEMORY, ...(start.tag?.kind === 'agent' ? { leftoversMs: LEFTOVERS_MS } : {}) }, this.ties(host));
   };
 
@@ -137,8 +138,8 @@ export class SessionHosts implements SessionHostPort {
     }
   }
 
-  async endWithHost(sessionId: string, lostAt: string): Promise<void> {
-    await endWithHost(this.options.db, this.options.nodeId, [sessionId], new Date(lostAt));
+  async endWithHost(sessionId: string, lostAt: string): Promise<boolean> {
+    return (await endWithHost(this.options.db, this.options.nodeId, [sessionId], new Date(lostAt))).length > 0;
   }
 
   /** tm8 stops. The agents go on, and the next tm8 finds them. */
