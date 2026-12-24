@@ -63,11 +63,11 @@ export const page = (pullRequest: PullRequestRow, some: Partial<PullRequestPage>
 });
 
 /** A server that gives these answers. What it is not given it does not have. */
-export function workPort(answers: Partial<Omit<WorkBoardPort, 'onMoved'>>): WorkBoardPort & { move(): void } {
+export function workPort(answers: Partial<Omit<WorkBoardPort, 'onMoved' | 'onStep'>>): WorkBoardPort & { move(): void } {
   const none = () => Promise.reject(Object.assign(new Error('no such operation'), { code: 'not_implemented' }));
   const listening = new Set<() => void>();
   return {
-    board: none, pullRequests: none, pullRequest: none, find: none, ...answers,
+    board: none, pullRequests: none, pullRequest: none, find: none, doing: none, inside: none, onStep: () => () => undefined, ...answers,
     onMoved: (moved) => { listening.add(moved); return () => { listening.delete(moved); }; },
     move: () => listening.forEach((moved) => moved()),
   };

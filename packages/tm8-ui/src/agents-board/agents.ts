@@ -8,6 +8,7 @@ import {
 } from '@tm8/contract';
 import { ageAgo, clockTime, dayLabel, dayStart, weekdayDate } from '../kit/time';
 import { count, instant, lasted, modelName } from '../observability/words';
+import type { Doing } from './port';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -44,13 +45,18 @@ export const isOver = (s: BoardSession): boolean => s.endedAt !== null || s.outc
 /** The process of one that is done can still be open for a while. */
 export const overAt = (s: BoardSession): number => instant(s.endedAt ?? s.statusSince);
 
-/** What one that works does, as far as tm8 knows. Its last step comes here as soon as something records it. */
-export function doing(s: BoardSession, now: number): string {
+/** What one that works does: its last step in its own words. Where nothing records that, for how long it works, or since when it is quiet. */
+export function doing(s: BoardSession, now: number, known?: Doing): string {
   if (s.status === 'spawning') return 'Starting';
+  if (known?.step) return known.step.words;
   const quiet = now - instant(s.statusSince);
   // A pause between two lines says nothing.
   return s.status === 'idle' && quiet >= MINUTE ? `Quiet for ${roughly(quiet)}` : `Working for ${roughly(now - instant(s.startedAt))}`;
 }
+
+/** Beside it: when it took that step, and who helps. "1 min ago, 6 helpers". Nothing where nothing is recorded. */
+export const withHelpers = (known: Doing | undefined, now: number): string =>
+  [known?.step ? past(instant(known.step.at), now) : '', known?.helpers ? count(known.helpers, 'helper') : ''].filter(Boolean).join(', ');
 
 const LEFT: Readonly<Partial<Record<PullRequestGroupId, string>>> = {
   merge: 'Its pull request is ready to merge', fix: 'Its pull request needs a fix', look: 'Its pull request needs a look', wait: 'Its pull request is being checked',

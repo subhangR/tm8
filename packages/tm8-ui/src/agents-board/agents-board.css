@@ -119,6 +119,7 @@
 .ab-part + .ab-part { margin-top: var(--pn-space-10); }
 .ab-part > h2 { display: flex; align-items: baseline; margin-bottom: var(--pn-space-2); font-size: var(--pn-fs-title); font-weight: 600; }
 .ab-part h3 { margin: 0 0 var(--pn-space-1); font-size: var(--pn-fs-label); font-weight: 600; color: var(--pn-ink-2); }
+.ab-part > p + h3 { margin-top: var(--pn-space-3); }
 .ab-part > .ab-note { font-size: var(--pn-fs-label); }
 .ab-page .ab-all { margin-top: var(--pn-space-6); }
 
@@ -126,15 +127,18 @@
 .ab-asks > .ab-more { margin-bottom: var(--pn-space-3); }
 :is(.ab-line, .ab-card, .ab-fold__head) { appearance: none; border: 0; border-radius: var(--pn-r-xs); background: none; font: inherit; text-align: left; color: var(--pn-ink); cursor: pointer; }
 :is(.ab-line, .ab-card) { width: calc(100% + var(--pn-space-4)); margin: 0 calc(var(--pn-space-2) * -1); padding: var(--pn-space-2); }
-:is(.ab-line, .ab-card):hover { background: var(--pn-hover); }
+button:is(.ab-line, .ab-card):hover { background: var(--pn-hover); }
+div.ab-line { cursor: default; }
 :is(.ab-line, .ab-card, .ab-fold__head, .ab-back):focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
-.ab-line { display: flex; align-items: flex-start; gap: var(--pn-space-3); }
+.ab-line { box-sizing: border-box; display: flex; align-items: flex-start; gap: var(--pn-space-3); }
 /* Every line begins its words at the same place, whatever stands before them. */
 .ab-line > .ab-mark { width: 24px; height: calc(var(--pn-fs-sm) * var(--pn-lh-snug)); }
 .ab-line__text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
-.ab-line__title, .ab-line__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ab-line__title, .ab-line__sub, .ab-line__who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ab-line__title { font-weight: 500; }
-.ab-line__sub { font-size: var(--pn-fs-label); color: var(--ab-mute); }
+.ab-line__sub, .ab-line__who { font-size: var(--pn-fs-label); color: var(--ab-mute); }
+/* What somebody does at this moment: up to two lines of it, and before who it is. */
+.ab-part:is([aria-label='Working'], [aria-label='At this moment']) .ab-line__sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; color: var(--pn-ink-2); }
 .ab-line__meta { flex: none; font-size: var(--pn-fs-label); color: var(--ab-mute); font-variant-numeric: tabular-nums; }
 /* What needs somebody stands whole, a question up to four lines of it. */
 .ab-part[aria-label='Needs you'] .ab-line__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
@@ -167,11 +171,12 @@
 .ab-cut > li > div { display: flex; flex: 1 1 260px; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .ab-cut .ab-door { font-weight: 500; }
 .ab-one { display: flex; flex-direction: column; gap: var(--pn-space-6); max-width: 760px; }
-.ab-one > .ab-answer { margin: 0; }
+.ab-one > :is(.ab-answer, .ab-part) { margin: 0; }
 .ab-one__name { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--pn-space-1) var(--pn-space-3); flex: 1; min-width: 0; }
 .ab-one__asks { display: flex; flex-direction: column; gap: var(--pn-space-3); }
 .ab-one__asks > .ny-ask { margin: 0; }
 .ab-one .ab-one__words { max-width: 62ch; font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); }
+.ab-one__words > .ab-quiet { margin-left: var(--pn-space-1); font-size: var(--pn-fs-label); white-space: nowrap; }
 .ab-stop { display: flex; flex-direction: column; gap: var(--pn-space-3); padding: var(--pn-space-4); border: 1px solid color-mix(in srgb, var(--pn-block) 55%, var(--pn-line-2)); border-radius: var(--pn-r-md); background: var(--pn-card); }
 
 /* ---- the head of the pull requests ---- */

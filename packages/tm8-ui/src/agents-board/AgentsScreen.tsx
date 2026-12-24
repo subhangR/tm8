@@ -72,7 +72,7 @@ function Agents({ reads, page, sessionId, viewerId, who }: Omit<AgentsScreenProp
   return (
     <>
       <Stale live={live} at={data.readAt} />
-      {page === 'agent' ? <AgentPage key={sessionId} data={data} sessionId={sessionId} now={now} readAgain={readAgain} />
+      {page === 'agent' ? <AgentPage key={sessionId} data={data} reads={reads} sessionId={sessionId} now={now} readAgain={readAgain} />
         : page === 'cut-off' ? <CutOffView data={data} now={now} readAgain={readAgain} />
         : <All page={page} data={data} reads={reads} viewerId={viewerId} look={look} now={now} />}
     </>

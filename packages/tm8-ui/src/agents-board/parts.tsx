@@ -62,33 +62,34 @@ export function Switch({ label, page, pages }: { label: string; page: AgentsPage
   );
 }
 
-export function Part({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+export function Part({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
     <section className="ab-part" aria-label={title}>
-      <h2>{title}<span className="ab-count">{count}</span></h2>
+      <h2>{title}{count === undefined ? null : <span className="ab-count">{count}</span>}</h2>
       {children}
     </section>
   );
 }
 
-export interface Line { id: string; mark?: ReactNode; title: ReactNode; sub?: ReactNode; /** A second quiet line. */ who?: string; meta?: ReactNode; open(): void }
+export interface Line { id: string; mark?: ReactNode; title: ReactNode; sub?: ReactNode; /** A second quiet line. */ who?: string; meta?: ReactNode; /** Absent: it has no page of its own. */ open?(): void }
 /** One line for each thing, and each opens what it names. */
 export function Lines({ label, items }: { label: string; items: readonly Line[] }) {
   return (
     <ul className="ab-lines" aria-label={label}>
-      {items.map((it) => (
-        <li key={it.id}>
-          <button type="button" className="ab-line" onClick={it.open}>
+      {items.map((it) => {
+        const line = (
+          <>
             {it.mark}
             <span className="ab-line__text">
               <span className="ab-line__title">{it.title}</span>
               {it.sub ? <span className="ab-line__sub">{it.sub}</span> : null}
-              {it.who ? <span className="ab-line__sub">{it.who}</span> : null}
+              {it.who ? <span className="ab-line__who">{it.who}</span> : null}
             </span>
             {it.meta ? <span className="ab-line__meta">{it.meta}</span> : null}
-          </button>
-        </li>
-      ))}
+          </>
+        );
+        return <li key={it.id}>{it.open ? <button type="button" className="ab-line" onClick={it.open}>{line}</button> : <div className="ab-line">{line}</div>}</li>;
+      })}
     </ul>
   );
 }

@@ -29,7 +29,7 @@ function show(sessions: BoardSession[], { page = 'list', sessionId, answers = {}
 const heading = async () => { await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('Reading')); return screen.getByRole('heading', { level: 1 }).textContent!.trim(); };
 const part = (name: string) => screen.findByRole('region', { name });
 /** The lines of a part: each word of a line apart. The marks before them say nothing of their own. */
-const lines = (el: HTMLElement) => [...el.querySelectorAll('.ab-line, .ab-fold__head')].map((line) => [...line.querySelectorAll('.ab-line__title, .ab-line__sub, .ab-line__meta, .ab-fold__title')].map((x) => x.textContent));
+const lines = (el: HTMLElement) => [...el.querySelectorAll('.ab-line, .ab-fold__head')].map((line) => [...line.querySelectorAll('.ab-line__title, .ab-line__sub, .ab-line__who, .ab-line__meta, .ab-fold__title')].map((x) => x.textContent));
 const press = (el: HTMLElement, name: string | RegExp) => fireEvent.click(within(el).getByRole('button', { name }));
 
 describe('the agents', () => {
@@ -48,6 +48,15 @@ describe('the agents', () => {
     expect((await part('Needs you')).querySelector('h2')!.textContent).toBe('Needs you4');
     expect(lines(await part('Working'))).toEqual([['Work 1', 'Working for 3 h', 'Helper 1, Opus 5.5'], ['Work 2', 'Quiet for 11 min', 'Helper 2, Opus 5.5']]);
     expect(lines(await part('Ended'))[0]).toEqual(['Work 3', 'Finished. Its pull request needs a fix', '2 h ago']);
+  });
+
+  it('say what each does at this moment as soon as that is known, and nobody waits for it', async () => {
+    let known: (doing: Awaited<ReturnType<NonNullable<Answers['doing']>>>) => void = () => undefined;
+    show([session(1), session(2, { status: 'idle', statusSince: back(11) })], { answers: { doing: () => new Promise((done) => { known = done; }) } });
+    expect(await heading()).toBe('Nothing needs you. 2 agents are working. None ended in the last day.');
+    expect(lines(await part('Working'))).toEqual([['Work 1', 'Working for 3 h', 'Helper 1, Opus 5.5'], ['Work 2', 'Quiet for 11 min', 'Helper 2, Opus 5.5']]);
+    await act(async () => { known(new Map([[session(1).id, { step: { words: 'Run the tests', at: back(1) }, helpers: 6 }]])); });
+    expect(lines(await part('Working'))).toEqual([['Work 1', 'Run the tests', 'Helper 1, Opus 5.5', '1 min ago, 6 helpers'], ['Work 2', 'Quiet for 11 min', 'Helper 2, Opus 5.5']]);
   });
 
   it('each line leads to what it names', async () => {
@@ -234,6 +243,30 @@ describe('one agent', () => {
     expect(doors.openEntity).toHaveBeenLastCalledWith(session(1).id, 'work_session');
     fireEvent.click(screen.getByRole('button', { name: 'Agents' }));
     expect(doors.openPage).toHaveBeenLastCalledWith('list');
+  });
+
+  it('says what it does at this moment, and what each of its helpers does, on which model', async () => {
+    const helpers = [
+      { key: 'helper.x.1', name: 'Builder: the table', model: 'claude-opus-5-6', step: { words: 'Change table.sql', at: back(2) } }, { key: 'helper.x.2', name: null, model: 'not_known', step: null },
+    ] as const;
+    const inside = vi.fn(async () => ({ step: { words: 'Run the tests', at: back(1) }, helpers: [...helpers] }));
+    one(session(1), { answers: { inside } });
+    const now = await part('At this moment');
+    expect(inside).toHaveBeenCalledWith(SPACE, session(1).id);
+    expect(now.querySelector('.ab-one__words')!.textContent).toBe('Run the tests 1 min ago');
+    expect(now.querySelector('h3')!.textContent).toBe('2 helpers at work');
+    expect(lines(now)).toEqual([['Builder: the table', 'Change table.sql', 'Opus 5.6', '2 min ago'], ['A helper without a name']]);
+    // They have no page of their own.
+    expect(within(now).queryByRole('button')).toBeNull();
+  });
+
+  it.each([
+    ['nothing is recorded', session(1), async () => ({ step: null, helpers: [] })], ['this server records nothing', session(1), undefined], ['it is over', session(1, finished), async () => ({ step: { words: 'Run the tests', at: back(1) }, helpers: [] })],
+  ] as const)('has no place for that when %s', async (_, s, inside) => {
+    one(s, { answers: inside ? { inside } : {} });
+    await heading();
+    await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+    expect(screen.queryByRole('region', { name: 'At this moment' })).toBeNull();
   });
 
   it.each([
