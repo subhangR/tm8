@@ -436,7 +436,7 @@ describe('what the pages say follows from the answers', () => {
     const rows = rowsOf(await panel('Every alert'));
     expect(rows).toHaveLength(14);
     expect(rows[0]).toMatch(/^A restart ended running agents \| Server \| 10 times, 33 sessions\. Last on .+ \| Quiet$/);
-    expect(rows[3]).toMatch(/^A disk with less than 10% free \| Server \| 1 time\. Last on .+ \| Quiet$/);
+    expect(rows[3]).toMatch(/^A disk with little room left \| Server \| 1 time\. Last on .+ \| Quiet$/);
     expect(rows[4]).toBe('The nightly copy of the database failed or is late | Server | No nightly copy says here how it went | Not recorded');
     expect(rows[5]).toMatch(/\| 408 tasks\..*\| Open$/);
     expect(rows[12]).toContain('Agents do not say what they are doing yet | Not recorded');

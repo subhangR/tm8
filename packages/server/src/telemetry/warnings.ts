@@ -28,13 +28,10 @@ export interface ServerState {
 type DiskKind = Exclude<ServerState['kind'], 'nightly_copy'>;
 type Disk = Pick<NonNullable<Awaited<ReturnType<typeof readDisk>>>, 'totalBytes' | 'usedBytes'>;
 
-const STOPS = 'When it is full, what is on it stops: often the database, and tm8 with it.';
-const DISKS: Readonly<Record<DiskKind, { name: string; high: string; urgent: string; fills: string }>> = {
-  data_disk: {
-    name: 'The disk with tm8’s data', high: 'Under 5% or 3 GB, agents do not come back by themselves after a restart.',
-    urgent: 'If tm8 restarts now, its agents do not come back by themselves.', fills: 'Agents’ work folders, stored files and old conversations usually fill it.',
-  },
-  system_disk: { name: 'The system disk', high: STOPS, urgent: STOPS, fills: 'Logs, Docker and the database usually fill it.' },
+/** What stops working, in a sentence that stays true while the words stay, and what usually fills it. */
+const DISKS: Readonly<Record<DiskKind, [name: string, effect: string]>> = {
+  data_disk: ['The disk with tm8’s data', 'Under 5% or 3 GB, agents do not come back by themselves after a restart. Agents’ work folders, stored files and old conversations usually fill it.'],
+  system_disk: ['The system disk', 'When it is full, what is on it stops: often the database, and tm8 with it. Logs, Docker and the database usually fill it.'],
 };
 
 /** The file in which `deploy/utho/nightly-backup.sh` says how the last night went. */
@@ -80,11 +77,11 @@ export class ServerWatch {
     if (level === 'fine') return { kind, level, words: null, free };
 
     const minutes = Math.round((at - past[0]!.at) / 60_000);
-    const more = free - past[0]!.free;
-    const change = minutes < 2 ? '' : `, ${Math.abs(more) < 0.05 * GB ? 'as much as' : `${gigabytes(Math.abs(more))} GB ${more < 0 ? 'less' : 'more'} than`} ${
+    const grown = free - past[0]!.free;
+    const change = minutes < 2 ? '' : `, ${Math.abs(grown) < 0.05 * GB ? 'as much as' : `${gigabytes(Math.abs(grown))} GB ${grown < 0 ? 'less' : 'more'} than`} ${
       minutes > 55 ? 'an hour' : `${minutes} minutes`} ago`;
-    const { name, fills, [level]: stops } = DISKS[kind];
-    const words = `${name} is ${level === 'urgent' ? 'nearly full' : 'filling up'}: ${gigabytes(free)} GB of ${Math.round(total / GB)} GB is free${change}. ${stops} ${fills}`;
+    const [name, effect] = DISKS[kind];
+    const words = `${name} is ${level === 'urgent' ? 'nearly full' : 'filling up'}: ${gigabytes(free)} GB of ${Math.round(total / GB)} GB (${((free / total) * 100).toFixed(1)}%) is free${change}. ${effect}`;
     return { kind, level, words, free };
   }
 }

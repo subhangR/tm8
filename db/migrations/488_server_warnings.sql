@@ -26,16 +26,13 @@ create table public.server_states (
   kind      text not null check (kind in ('data_disk', 'system_disk', 'nightly_copy')),
   level     text not null check (level in ('fine', 'high', 'urgent')),
   words     text check (char_length(words) <= 500),
-  -- Bytes that were free when the words were written.
-  free      bigint,
+  free      bigint, -- in bytes, when the words were written
   -- One more with each change of the words: an answer is for those a person read (475).
   version   integer not null default 1,
   began_at  timestamptz not null default now(),
   said_at   timestamptz not null default now(),
-  -- Null: it is so now.
-  ended_at  timestamptz,
-  -- The identities that put it away since it last got worse.
-  put_away  text[] not null default '{}',
+  ended_at  timestamptz, -- null: it is so now
+  put_away  text[] not null default '{}', -- the identities that did, since it last got worse
   check ((level = 'fine') = (words is null))
 );
 create unique index server_states_now_idx on public.server_states(node_id, kind) where ended_at is null;
@@ -108,10 +105,11 @@ $$;
 revoke all on function public.put_away_server_warnings(text, uuid, jsonb) from public;
 grant execute on function public.put_away_server_warnings(text, uuid, jsonb) to tm8_app;
 
--- Observe (469): two alerts more, for a server admin, and whether agents come back at all (480). Null: nobody could look.
+-- Observe (469): two alerts more, for a server admin and no tool run of theirs, and whether agents come back at all (480).
+-- Null: nobody could look.
 create function internal.server_states_alert(p_node_id text, p_kinds text[], p_from timestamptz, p_to timestamptz) returns jsonb
 language sql stable set search_path = public, internal, pg_temp as $$
-  select case when count(*) > 0 then jsonb_build_object('times', count(*) filter (where s.level <> 'fine'),
+  select case when count(*) > 0 and internal.caller_is_person() then jsonb_build_object('times', count(*) filter (where s.level <> 'fine'),
            'open', bool_or(s.level <> 'fine' and s.ended_at is null), 'lastAt', max(coalesce(s.ended_at, now())) filter (where s.level <> 'fine')) end
     from public.server_states s
    where s.node_id = p_node_id and s.kind = any (p_kinds) and s.began_at < p_to and coalesce(s.ended_at, 'infinity') >= p_from

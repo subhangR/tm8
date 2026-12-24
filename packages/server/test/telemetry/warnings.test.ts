@@ -39,14 +39,14 @@ it('tells of a disk under 10%, is urgent under 5%, and does not come and go at t
 });
 
 it('says how much is left, how much that was an hour ago, what stops working and what fills it', async () => {
-  const { look } = server();
+  const { look } = server({ total: 196 });
   await look(0, 50);
   await look(30, 30);
-  const fills = 'Agents’ work folders, stored files and old conversations usually fill it.';
-  expect((await look(20, 19)).words).toBe('The disk with tm8’s data is filling up: 19.0 GB of 200 GB is free, 31.0 GB less than 50 minutes ago. '
-    + `Under 5% or 3 GB, agents do not come back by themselves after a restart. ${fills}`);
-  expect((await look(40, 9)).words).toBe('The disk with tm8’s data is nearly full: 9.0 GB of 200 GB is free, 21.0 GB less than an hour ago. '
-    + `If tm8 restarts now, its agents do not come back by themselves. ${fills}`);
+  const rest = 'Under 5% or 3 GB, agents do not come back by themselves after a restart. Agents’ work folders, stored files and old conversations usually fill it.';
+  expect((await look(20, 19)).words).toBe(`The disk with tm8’s data is filling up: 19.0 GB of 196 GB (9.7%) is free, 31.0 GB less than 50 minutes ago. ${rest}`);
+  const full = await look(40, 9.3);
+  expect(full.words).toBe(`The disk with tm8’s data is nearly full: 9.3 GB of 196 GB (4.7%) is free, 20.7 GB less than an hour ago. ${rest}`);
+  expect(await look(60, 12), 'a little more room is not good news yet').toEqual(full);
 });
 
 it('keeps its words until half of what they name is gone, and through a restart of tm8', async () => {
@@ -55,13 +55,13 @@ it('keeps its words until half of what they name is gone, and through a restart 
   expect((await look(1, 4.6)).words).toBe(said);
   const after = server({ known: [state('data_disk')!] });
   expect((await after.look(1, 4.6)).words).toBe(said);
-  expect((await after.look(2, 4.4)).words).toContain('nearly full: 4.4 GB of 200 GB is free, 0.2 GB less than 2 minutes ago.');
+  expect((await after.look(2, 4.4)).words).toContain('nearly full: 4.4 GB of 200 GB (2.2%) is free, 0.2 GB less than 2 minutes ago.');
 });
 
 it('tells of the system disk by itself, and not when it is the same disk under another name', async () => {
   const two = server({ system: { total: 300, free: 8 } });
   expect((await two.look(0, 100)).level).toBe('fine');
-  expect(two.state('system_disk')).toMatchObject({ level: 'urgent', words: expect.stringMatching(/^The system disk is nearly full: 8\.0 GB of 300 GB is free\. .*database/) });
+  expect(two.state('system_disk')).toMatchObject({ level: 'urgent', words: expect.stringMatching(/^The system disk is nearly full: 8\.0 GB of 300 GB \(2\.7%\) is free\. .*database/) });
   const one = server({ system: { total: 200, free: 8.1 } });
   expect([(await one.look(0, 8)).level, one.state('system_disk')]).toEqual(['urgent', undefined]);
 });

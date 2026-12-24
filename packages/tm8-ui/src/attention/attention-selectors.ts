@@ -292,9 +292,7 @@ export function openTargetOf(
 }
 
 /** What tm8 says about its own server: about no item, so a note on it reaches nobody, and there is no Undo. */
-export function aboutServer(row: Pick<AttentionRequest, 'signal'>): boolean {
-  return tm8Asks(row.signal)?.about !== undefined;
-}
+export const aboutServer = (row: Pick<AttentionRequest, 'signal'>): boolean => tm8Asks(row.signal)?.about !== undefined;
 
 /**
  * The screen a request of tm8 is answered on, when that is not the page of the

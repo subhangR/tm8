@@ -204,7 +204,7 @@ export const ALERTS: Readonly<Record<TelemetryAlertId, { name: string; area: str
   restart_ended_sessions: { name: 'A restart ended running agents', area: 'Server', one: 'time' },
   swap_high: { name: 'Swap above 80% for 10 minutes', area: 'Server', one: 'time' },
   load_high: { name: 'Load above the number of cores for 10 minutes', area: 'Server', one: 'time' },
-  disk_low: { name: 'A disk with less than 10% free', area: 'Server', one: 'time' },
+  disk_low: { name: 'A disk with little room left', area: 'Server', one: 'time' },
   copy_failed: { name: 'The nightly copy of the database failed or is late', area: 'Server', one: 'time', never: 'No nightly copy says here how it went' },
   working_task_no_agent: { name: 'Task marked working with no live agent for 1 hour', area: 'Work', one: 'task' },
   loop_did_not_run: { name: 'A loop that is switched on did not run', area: 'Loops', one: 'loop' },

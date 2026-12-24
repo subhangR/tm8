@@ -14,8 +14,7 @@ const SWAP_FULL = 80;
 const MEMORY_FULL = 90;
 const DISK_FULL = 95;
 
-/** `disk`: a full disk is one of the reasons it names. */
-export interface Room { ok: boolean; says: string; word: string; disk?: boolean }
+export interface Room { ok: boolean; says: string; word: string; /** A full disk is one of its reasons. */ disk?: boolean }
 
 /**
  * Is there room for more agents on this server? The one answer, from the newest reading, that Overview and Server both

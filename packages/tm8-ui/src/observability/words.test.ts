@@ -62,7 +62,7 @@ describe('what needs a look', () => {
   it('says once that the disk is full, and names the alert as long as there is still room for agents', () => {
     const low = alerts({ items: alerts().items.map((a) => ({ ...a, state: { value: a.id === 'disk_low' ? 'open' as const : 'quiet' as const, missing: null } })) });
     const used = (part: number) => overview({ restarts: [], tasks: { working: 0, withLiveAgent: 0 }, machine: machine({ load: known(1), swapUsedBytes: known(0), diskUsedBytes: known(part), diskTotalBytes: known(100) }) });
-    expect(needsOf(used(92), low).map((n) => n.lead + n.rest)).toEqual(['1 alert is open: a disk with less than 10% free.']);
+    expect(needsOf(used(92), low).map((n) => n.lead + n.rest)).toEqual(['1 alert is open: a disk with little room left.']);
     expect(needsOf(used(97), low).map((n) => n.id)).toEqual(['room']);
   });
   it('does not take a machine nobody could read for good news, and says nothing of one this person may not see', () => {
