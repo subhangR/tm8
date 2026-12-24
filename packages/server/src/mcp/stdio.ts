@@ -20,6 +20,7 @@ export async function mcpStdio(input:{command:string;args:string[];env:Record<st
  // "unavailable" into "command not found" or "wrong CPU architecture".
  const fail=(reason?:string)=>{const message=reason?`MCP subprocess unavailable: ${reason}`:'MCP subprocess unavailable';for(const waiter of waiting.values())waiter.reject(new Error(message));waiting.clear();child.kill('SIGKILL');};
  child.on('error',error=>fail(mcpSpawnErrorReason(input.command,error)));
+ child.stdin.on('error',()=>fail('stdin closed'));
  child.on('exit',(code,signal)=>fail(signal?`exited on ${signal}`:`exited with code ${code}`));
  child.stdout.on('data',(chunk:Buffer)=>{size+=chunk.length;if(size>2*1024*1024)fail('output over 2 MiB');});
  child.stderr.on('data',()=>{}); // Never surface arbitrary subprocess output containing injected secrets.
