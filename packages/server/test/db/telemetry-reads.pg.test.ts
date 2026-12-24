@@ -762,12 +762,14 @@ describe('security', () => {
 });
 
 describe('alerts', () => {
-  it('answers all twelve, and says which it cannot know and which it may not tell', async () => {
+  it('answers all of them, and says which it cannot know and which it may not tell', async () => {
     const quietSpace = async (as: string) => Object.fromEntries((await get<TelemetryAlertList>(as, '/v2/telemetry/alerts', { ...space('A'), ...inDays(27, 28) })).items.map((a) => [a.id, a]));
     await task('A', 'working', [], { since: new Date(Date.now() - 2 * 3_600_000) });
     await task('A', 'working', [], { since: new Date() });
     const items = await quietSpace('mia');
-    expect(items['swap_high']).toMatchObject({ state: { value: null, missing: 'not_allowed' }, times: { value: null, missing: 'not_allowed' } });
+    for (const id of ['swap_high', 'load_high', 'disk_low', 'copy_failed']) {
+      expect(items[id], id).toMatchObject({ state: { value: null, missing: 'not_allowed' }, times: { value: null, missing: 'not_allowed' } });
+    }
     expect(items['agent_silent']!.state).toEqual({ value: null, missing: 'not_recorded' });
     expect(items['spend_limit']!.state).toEqual({ value: null, missing: 'not_recorded' });
     expect(items['provider_limit']).toMatchObject({ state: { value: 'open' }, times: { value: 1 }, affected: { value: 1 } });
@@ -844,6 +846,7 @@ describe('the server', () => {
     expect(server.slowMs.values[step]).toBeCloseTo(400, 5);
     expect(server.restarts.at(-1)).toMatchObject({ at: at(0).toISOString(), reason: { value: 'requested' }, sessionsEnded: { value: 0, missing: null } });
     expect(server).toMatchObject({ startedAt: at(0).toISOString(), startReason: { value: 'requested', missing: null }, uptime: null });
+    expect(server.comeBack).toEqual({ on: true, noRoom: 'This server is short of disk space: 0.0 GB of 0 GB is free.' });
     expect(server.machine).toMatchObject({ load: { value: 8.9, missing: null }, swapUsedBytes: { value: null, missing: 'not_reported' } });
   });
 

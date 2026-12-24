@@ -310,7 +310,7 @@ export function registerFacadeHandlers(
   registerLoopRunHandlers(registry, facade, deps.loops);
   if (deps.mcp) registerMcpRuntimeHandlers(registry, facade, deps.mcp);
   // Attention v2: the one attention module owns every attentionRequests.* op.
-  registerAttentionHandlers(registry, facade);
+  registerAttentionHandlers(registry, facade, deps.telemetry?.nodeId);
   registerW2IdentitySpacesHandlers(registry, facade);
   // auth.* (Identity v2 Stage 1): local accounts over the 007 RPC surface.
   registerW2AuthHandlers(registry, facade, deps.sessionSockets ? { sockets: deps.sessionSockets } : {});
