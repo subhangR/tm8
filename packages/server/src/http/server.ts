@@ -288,7 +288,7 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
 
   if (upgrades || opts.remoteServerProxy) {
     http.on('upgrade', (req, socket, head) => {
-      // From here until a socket server has it, nobody else hears that the connection broke, and an error without a listener ends tm8.
+      // One that breaks before a socket server has it is closed, and that is all.
       socket.on('error', () => undefined);
       if (serving) dispatchUpgrade(req, socket, head);
       else void ready.then(() => { if (!socket.destroyed) dispatchUpgrade(req, socket, head); });

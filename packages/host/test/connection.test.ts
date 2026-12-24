@@ -367,12 +367,13 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     const [program, ear] = run(owner, start(host, 'exec cat'));
     await soon(() => expect(program.pid).not.toBe(null));
     symlinkSync(host.socket, path);
-    await soon(() => expect(connection.problem).toBe('This host holds agents of another tm8 (prod).'));
+    await soon(() => expect(connection.problem).toBe('This host works for another tm8 (prod).'));
     expect([connection.isHere, alive(program.pid!), said.length]).toEqual([false, true, 2]);
-    // Until that one has gone.
+    // Until that one has gone, and its tm8, too.
     program.hangUp();
     await soon(() => expect(ear.over).not.toBe(null));
     owner.noted(program.epoch);
+    await owner.close();
     await soon(() => expect([connection.isHere, connection.problem]).toEqual([true, null]));
   });
 
