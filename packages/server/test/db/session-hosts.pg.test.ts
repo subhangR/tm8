@@ -10,7 +10,7 @@ import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PTY_GRANT_PROTOCOL_PREFIX, PTY_WS_PROTOCOL, type StreamAttachGrant, type ToolRun, type ToolView } from '@tm8/contract';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -26,7 +26,7 @@ const parentOf = (pid: number) => Number(/\) \S (\d+)/.exec(readFileSync(`/proc/
 /** An agent: it counts until it is to be quiet, repeats what it is told, and ends when a file says with what. In a chat it thinks without end. */
 const CLAUDE = (dir: string) => `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
-if (process.argv.includes('--input-format')) return void setInterval(() => {}, 1000);
+if (process.argv.includes('--input-format')) return void process.stdin.resume().on('end', () => process.exit());
 if (!process.env.TM8_SESSION_ID) { console.log('2.1.0 (Claude Code)'); process.exit(0); }
 const me = ${JSON.stringify(dir)} + '/' + process.env.TM8_SESSION_ID;
 let i = 0;
@@ -408,6 +408,20 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     await startTm8();
   });
 
+  it('ends by itself when it is to stop and its start hangs, on a database that never answers', async () => {
+    const silent = createServer(() => undefined).listen(0, '127.0.0.1');
+    await once(silent, 'listening');
+    const url = `postgres://tm8@127.0.0.1:${String((silent.address() as AddressInfo).port)}/tm8`;
+    try {
+      const { program } = runTm8({ TM8_DATABASE_URL: url, TM8_DELIVERY_DATABASE_URL: url });
+      await once(silent, 'connection');
+      const gone = once(program, 'exit'), told = Date.now();
+      program.kill('SIGTERM');
+      expect(await gone).toEqual([1, null]);
+      expect(Date.now() - told).toBeLessThan(15_000);
+    } finally { silent.close(); }
+  });
+
   it('takes it back: without the setting tm8 holds its agents itself, and those of the host are on the list', async () => {
     const last = await agent(), pid = await pidOf(last);
     await stop(tm8, 'SIGTERM');
@@ -464,10 +478,15 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
       'select t.state, t.failure, t.attempt_no, c.runtime_owner_boot_id from public.chat_turns t join public.chats c on c.entity_id = t.chat_id order by t.queued_at');
     await soon(async () => expect((await turns()).at(-1)).toMatchObject({ state: 'running' }));
     const before = await turns();
+    // A browser at work ends with the tm8 it belongs to. The next one says so in this file, and to whoever asked for it.
+    const browsers = join(dir, 'data', 'browser-simple', 'jobs.json');
+    const atWork = JSON.stringify([['job', { binding: { jobId: 'job', ownerId: 'somebody', workSessionId: works }, bootId: 'the first tm8', state: 'active', startedAt: Date.now() }]]);
+    mkdirSync(dirname(browsers), { recursive: true });
+    writeFileSync(browsers, atWork);
 
-    const { program, said } = runTm8(settings), [code] = await once(program, 'exit') as [number | null];
+    const { program, said } = runTm8({ ...settings, TM8_BROWSER_SIMPLE: '1' }), [code] = await once(program, 'exit') as [number | null];
     expect([code, said.log]).toEqual([1, expect.stringContaining('EADDRINUSE')]);
-    expect([await turns(), (await row(works)).status, alive(pid)]).toEqual([before, 'running', true]);
+    expect([await turns(), (await row(works)).status, alive(pid), readFileSync(browsers, 'utf8')]).toEqual([before, 'running', true, atWork]);
     expect((await request<ToolRun>('GET', `/v2/tool-runs/${run}`)).state).toBe('running');
 
     // The first one has lost nothing: it starts somebody, hears how the run ends, and a person can stop the agent.
@@ -476,5 +495,9 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     expect(await outcomeOf(run)).toMatchObject({ exitCode: 5 });
     await request('POST', `/v2/entities/${works}/commands/terminate`, { outcome: 'stop' });
     await soon(() => expect(alive(pid)).toBe(false));
+
+    await stop(tm8, 'SIGTERM');
+    await startTm8({ ...settings, TM8_BROWSER_SIMPLE: '1' });
+    expect(readFileSync(browsers, 'utf8')).not.toContain('active');
   });
 });
