@@ -18,10 +18,12 @@ export interface TalkPageProps extends Omit<TalkRoom, 'place' | 'go'> {
 }
 export function TalkPage({ reads, me, place = NOWHERE, onOpen, openEntity, phone }: TalkPageProps) {
   const room = useMemo<TalkRoom>(() => ({ reads, me, place, go: onOpen, openEntity, phone }), [reads, me, place, onOpen, openEntity, phone]);
+  // A conversation that is chosen stands on the first screen.
+  const list = place.view === 'line' ? undefined : place.view;
   return (
     <Room.Provider value={room}>
-      <div className="tk-page" data-view={place.view ?? 'now'}>
-        {place.view === 'earlier' ? <Earlier /> : place.view === 'messages' ? <Messages /> : <Home key={`${place.group} ${place.session}`} />}
+      <div className="tk-page" data-view={list ?? 'now'}>
+        {list === 'earlier' ? <Earlier /> : list === 'messages' ? <Messages /> : <Home key={`${place.group} ${place.session}`} />}
       </div>
     </Room.Provider>
   );

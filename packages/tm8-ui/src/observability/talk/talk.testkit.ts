@@ -1,10 +1,12 @@
 /**
  * MADE-UP TALK FOR TESTS AND THE BROWSER HARNESS, and for nothing else (`no-sample-data.test.ts`). Nobody in here exists and
  * nobody ever said any of it. `talkPort` answers from a list of messages by the rules of the contract, so a page can be
- * used on it as on a server: periods, pages of a list, one agent, one session, new words while somebody looks.
+ * used on it as on a server: periods, pages of a list, one agent, one session, new words while somebody looks. It refuses
+ * a question the contract does not know, and its answers have the contract's shapes.
  */
 import {
   TALK_BREAK_MINUTES, TALK_HEAD, TALK_LIST_LIMIT, TALK_PAIRS_LIMIT, TALK_TAIL, TALK_THREAD_LIMIT, parseTalkParty, talkParty,
+  TalkListQuerySchema, TalkListSchema, TalkMapQuerySchema, TalkMapSchema, TalkPairsQuerySchema, TalkPairsSchema, TalkThreadQuerySchema, TalkThreadSchema,
   type TalkGroup, type TalkList, type TalkMap, type TalkMessage, type TalkPair, type TalkPairs, type TalkParty, type TalkPartyKey, type TalkShort, type TalkSide, type TalkThread,
 } from '@tm8/contract';
 import type { TalkPort } from './port';
@@ -108,14 +110,14 @@ export function talkPort(world: World): TalkPort & { say(...messages: TalkMessag
   const head = (q: Narrow) => ({ spaceId: SPACE, readAt: new Date(world.now()).toISOString(), ...period(q), me: world.me, recording: { ...RECORDING, ...recording } });
   const keysOf = (ms: readonly TalkMessage[]) => ms.flatMap((m) => [m.from.key, ...(m.to ? [m.to.key] : [])]);
 
-  return {
+  const port: TalkPort = {
     async pairs(_space, q): Promise<TalkPairs> {
       const { from, to } = period(q); const asked = world.messages.filter((m) => fits(m, { ...q, words: undefined }));
       const all = conversationsOf(asked).filter((p) => { const at = p.messages.at(-1)!.at; return at >= from && at <= to; })
         .filter((p) => !q.words || asked.some((m) => fits(m, q) && m.at >= p.messages[0]!.at && m.at <= p.messages.at(-1)!.at && [p.a.key, p.b.key].includes(m.from.key) && [p.a.key, p.b.key].includes(m.to?.key ?? '')));
       const said = asked.filter((m) => m.at >= from && m.at <= to);
       const { items, next } = page(all, q.before, q.limit ?? TALK_PAIRS_LIMIT);
-      return { ...head(q), items, parties: parties(items.flatMap((p) => [p.a.key, p.b.key]), Boolean(q.session)), groups: world.groups, agents: new Set(keysOf(said).filter(isAgent)).size, messages: said.length, total: all.length, next, lastAt: asked.at(-1)?.at ?? null };
+      return { ...head(q), items, parties: parties(items.flatMap((p) => [p.a.key, p.b.key]), Boolean(q.session)), groups: world.groups, agents: new Set(keysOf(said).filter(isAgent)).size, messages: said.length, total: all.length, next, lastAt: (said.at(-1) ?? world.messages.filter((m) => may(m) && m.at < from).at(-1))?.at ?? null };
     },
     async list(_space, q): Promise<TalkList> {
       const { from, to } = period(q);
@@ -158,6 +160,13 @@ export function talkPort(world: World): TalkPort & { say(...messages: TalkMessag
     },
     async record(_space, on) { recording = { ...recording, on, changedAt: new Date(world.now()).toISOString() }; return { ...RECORDING, ...recording }; },
     onSaid: (said) => { heard.add(said); return () => heard.delete(said); },
+  };
+  return {
+    ...port,
+    pairs: async (space, q) => TalkPairsSchema.parse(await port.pairs(space, TalkPairsQuerySchema.parse(q))),
+    list: async (space, q) => TalkListSchema.parse(await port.list(space, TalkListQuerySchema.parse(q))),
+    thread: async (space, q) => TalkThreadSchema.parse(await port.thread(space, TalkThreadQuerySchema.parse(q))),
+    map: async (space, q) => TalkMapSchema.parse(await port.map(space, TalkMapQuerySchema.parse(q))),
     say(...messages) { world.messages.push(...messages); for (const hear of heard) hear(); },
   };
 }

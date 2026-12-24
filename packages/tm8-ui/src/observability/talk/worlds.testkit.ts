@@ -104,15 +104,15 @@ export function oneSession(now: number): World {
   return { now: () => now, me: mira.key, parties: [mira, lead, ...helpers], groups: [...topics.values()], messages: inOrder(messages, now) };
 }
 
-/** A whole Space of a busy day: 100 sessions, 400 helpers, 5,000 messages. */
+/** A whole Space of a busy day: 100 sessions, 400 helpers, 5,000 messages, and far more agents in the last hour than names have room for. */
 export function wholeSpace(now: number): World {
   const roll = dice(11); const start = now - 23.5 * HOUR;
   const people = ['Mira', 'Jonas', 'Noor'].map(person);
   const teammates = ['Studio · Lead Planner', 'Gardener', 'Bookkeeper', 'Studio · Second Opinion', 'Letter writer', 'Night watch'];
   const groups: TalkGroup[] = Array.from({ length: 34 }, (_, g) => ({ key: `task.${uuid(500 + g)}`, kind: 'task', id: uuid(500 + g), name: (NAMES[g % NAMES.length]!.split(': ')[1] ?? 'The garden').replace(/^./, (c) => c.toUpperCase()), worksFor: people[g % 3]!.key }));
   const parties: TalkParty[] = [...people]; const messages: TalkMessage[] = [];
-  const sessions = Array.from({ length: 100 }, (_, i) => sessionOf(1000 + i, teammates[i % teammates.length]!, `${groups[i % 34]!.name}, part ${1 + Math.floor(i / 34)}`, start + (i / 100) * 22 * HOUR, {
-    group: groups[i % 34]!.key, worksFor: people[(i % 34) % 3]!.key, model: MODELS[i % MODELS.length]!, state: i % 5 === 0 ? 'at_work' : 'finished', ...(i === 40 ? { open: false } : {}),
+  const sessions = Array.from({ length: 100 }, (_, i) => sessionOf(1000 + i, teammates[i % teammates.length]!, `${groups[i % 34]!.name}, part ${1 + Math.floor(i / 34)}`, start + (i / 100) * 23.4 * HOUR, {
+    group: groups[i % 34]!.key, worksFor: people[(i % 34) % 3]!.key, model: MODELS[i % MODELS.length]!, state: i % 5 === 0 ? 'at_work' : 'finished', ...(i === 97 ? { open: false } : {}),
   }));
   parties.push(...sessions);
   for (const [i, s] of sessions.entries()) {

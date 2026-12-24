@@ -25,7 +25,7 @@ describe('few agents', () => {
     const old = conversation(LEAD, one!, [short(LEAD, 0, { arrived: 'no' })]);
     const newest = conversation(one!, LEAD, [short(one!, 50, { asks: true })]);
     const { ties } = graph([one!], [newest, old]);
-    expect(ties).toEqual([expect.objectContaining({ a: one!.key, b: LEAD.key, pair: newest, tone: 'wait', says: 'Waits for an answer from Lead Planner, for 10 min now.' })]);
+    expect(ties).toEqual([expect.objectContaining({ a: one!.key, b: LEAD.key, pair: newest, tone: 'wait', says: 'Waits for an answer from Studio · Lead Planner, for 10 min now.' })]);
   });
 });
 
@@ -47,6 +47,13 @@ describe(`more than ${NAMES_MAX} agents`, () => {
     const { ties } = graph(many, pairs, groups);
     expect(ties.find((t) => t.b === 'g0')).toMatchObject({ tone: 'lost', pair: pairs[3] });
     expect(ties.find((t) => t.b === 'g1')).toMatchObject({ tone: 'good' });
+  });
+  it('have one line for every conversation behind it, not only for the one that a press shows', () => {
+    const pairs = talk(many);
+    pairs[3] = conversation(LEAD, many[3]!, [short(LEAD, 2, { arrived: 'no' })]);
+    const { ties, tieOf } = graph(many, pairs, groups);
+    expect(tieOf(pairs[0]!)).toBe(ties.find((t) => t.b === 'g0'));
+    expect(tieOf(pairs[0]!)!.pair).toBe(pairs[3]);
   });
   it('leave out what a group says inside itself: a press on the group shows that', () => {
     const inside = conversation(many[0]!, many[3]!, [short(many[0]!, 0)]);

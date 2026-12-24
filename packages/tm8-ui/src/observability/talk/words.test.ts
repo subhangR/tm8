@@ -1,7 +1,7 @@
 /** THE WORDS OF TALK: who somebody is, and how a conversation ended. Only what tm8 knows, in the names a person knows. */
 import { describe, expect, it } from 'vitest';
 import type { TalkMessage, TalkParty } from '@tm8/contract';
-import { arrival, ending, lineOf, modelOf, nameOf, shortName } from './words';
+import { arrival, ending, lineOf, modelOf, nameOf, textUnder } from './words';
 import { AT, conversation, helper, party, person, session, short } from './talk.testkit';
 
 const LEAD = session('Studio · Lead Planner', { model: 'claude-opus-5-6' });
@@ -16,11 +16,6 @@ describe('a name', () => {
     expect(nameOf({ ...PUMP, name: null, title: null }, null)).toBe('A helper without a name');
     expect(nameOf(MIRA, MIRA.key)).toBe('You');
     expect(nameOf(MIRA, null)).toBe('Mira');
-  });
-  it('is shorter where there is little room: without the maker of a teammate, and cut at a word', () => {
-    expect(shortName(LEAD, null)).toBe('Lead Planner');
-    expect(shortName(PUMP, null)).toBe('Builder: pump control');
-    expect(shortName({ ...PUMP, name: 'Builder: everything that happens when the tank runs dry at night' }, null)).toBe('Builder: everything that…');
   });
   it('stands with its model, and says when nobody knows it', () => {
     expect(modelOf(LEAD)).toBe('Opus 5.6');
@@ -50,7 +45,7 @@ describe('how a conversation ended', () => {
     expect(says([[LEAD, 0, { kind: 'brief' }], [PUMP, 40, { kind: 'report' }]])).toEqual(['good', 'Finished with a report.']);
   });
   it('not at all: somebody waits for an answer, from whom and for how long', () => {
-    expect(says([[LEAD, 0], [PUMP, 48, { asks: true }]])).toEqual(['wait', 'Waits for an answer from Lead Planner, for 12 min now.']);
+    expect(says([[LEAD, 0], [PUMP, 48, { asks: true }]])).toEqual(['wait', 'Waits for an answer from Studio · Lead Planner, for 12 min now.']);
   });
   it('with an open question of somebody who is gone, for whom nobody waits any more', () => {
     expect(says([[PUMP, 0, { asks: true }]], { parties: [LEAD, { ...PUMP, state: 'finished' }] })).toEqual(['calm', 'Nothing came back.']);
@@ -60,7 +55,7 @@ describe('how a conversation ended', () => {
     expect(says([[LEAD, 0, { kind: 'brief' }]], { parties: [LEAD, { ...PUMP, state: 'stopped' }] })).toEqual(['lost', 'Stopped without an answer.']);
   });
   it('with a message that never arrived, or of which nobody can say', () => {
-    expect(says([[LEAD, 0], [PUMP, 6, { arrived: 'no' }]])).toEqual(['lost', 'Never arrived: the last message did not reach Lead Planner.']);
+    expect(says([[LEAD, 0], [PUMP, 6, { arrived: 'no' }]])).toEqual(['lost', 'Never arrived: the last message did not reach Studio · Lead Planner.']);
     expect(says([[LEAD, 0, { arrived: 'unknown', asks: true }]])).toEqual(['lost', 'Not known whether the last message reached Builder: pump control.']);
   });
 });
@@ -73,6 +68,19 @@ describe('one line of a message', () => {
     expect(of({ text: '- first of three' })).toBe('first of three');
     expect(of({ text: '   ' })).toBe('No words');
     expect(of({ text: 'x'.repeat(400) })).toHaveLength(300);
+  });
+});
+
+describe('the text under its line', () => {
+  it('does not begin with the same line again', () => {
+    expect(textUnder('Ready. The pump runs', '## **Ready.** The `pump` runs\n\nIt took a day.')).toBe('It took a day.');
+    expect(textUnder('Ready', 'Ready')).toBe('');
+  });
+  it('is whole when the line is the sender’s own, only the beginning of a longer one, or a point of a list', () => {
+    expect(textUnder('Pump', 'It runs.\nAt last.')).toBe('It runs.\nAt last.');
+    expect(textUnder('x'.repeat(300), 'x'.repeat(400))).toBe('x'.repeat(400));
+    expect(textUnder('one', '- one\n- two')).toBe('- one\n- two');
+    expect(textUnder('No words', '---')).toBe('---');
   });
 });
 

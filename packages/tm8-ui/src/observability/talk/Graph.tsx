@@ -7,8 +7,7 @@ import { useMemo, useRef, type KeyboardEvent } from 'react';
 import type { TalkPair } from '@tm8/contract';
 import { useElementWidth } from '../../kit';
 import { GAP, LINE_H, NAME_W, SQUARE, boxOf, nameLines, placeAgents, type Spot } from './layout';
-import type { GraphNode, GraphOf, GraphTie } from './nodes';
-import { isOf } from './words';
+import type { GraphNode, GraphOf } from './nodes';
 
 /** The square of the one in the middle is a little larger. */
 const HUB = SQUARE + 3;
@@ -33,7 +32,7 @@ export interface GraphProps {
   onShow(pair: TalkPair): void;
   onGroup(key: string): void;
 }
-export function Graph({ graph: { nodes, ties }, lit, onShow, onGroup }: GraphProps) {
+export function Graph({ graph: { nodes, ties, tieOf }, lit, onShow, onGroup }: GraphProps) {
   const box = useRef<HTMLDivElement>(null);
   const width = Math.floor(useElementWidth(box));
   const words = useMemo(() => new Map(nodes.map((n) => [n.key, nameLines(n.name)])), [nodes]);
@@ -49,8 +48,7 @@ export function Graph({ graph: { nodes, ties }, lit, onShow, onGroup }: GraphPro
   }, [shape]);
   const hubs = [...spots.values()].filter((s) => s.hub);
   const hubOf = (p: Spot): Spot | undefined => hubs.reduce<Spot | undefined>((best, s) => (!best || Math.abs(s.y - p.y) < Math.abs(best.y - p.y) ? s : best), undefined);
-  const isLit = (t: GraphTie): boolean => lit !== undefined && isOf(t.pair, lit.a.key, lit.b.key);
-  const shown = ties.find(isLit);
+  const shown = lit && tieOf(lit);
   const enter = (act: () => void) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } };
   const nameOf = (key: string) => nodes.find((n) => n.key === key)!.name;
 

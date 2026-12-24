@@ -13,15 +13,6 @@ const UNNAMED: Readonly<Record<TalkPartyKind, string>> = {
 type Named = Pick<TalkSide, 'key' | 'kind' | 'name' | 'title'>;
 export const nameOf = (side: Named, me: TalkPartyKey | null): string => (side.key === me ? 'You' : side.name ?? side.title ?? UNNAMED[side.kind]);
 
-/** At most `max` characters, cut at a word. */
-export function cutAt(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const at = text.lastIndexOf(' ', max - 1);
-  return `${text.slice(0, at > max / 2 ? at : max - 1).replace(/[\s,;:.]+$/, '')}…`;
-}
-/** Where there is little room: "Studio · Lead Planner" is "Lead Planner", and a long name ends at a word. */
-export const shortName = (side: Named, me: TalkPartyKey | null, max = 28): string => cutAt(nameOf(side, me).split(' · ').at(-1)!, max);
-
 /** "claude-haiku-4-5-20251001", an id no list of tm8 has. */
 const CLAUDE = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{6,})?$/;
 /** "Opus 5.6". Null: it has none, as a person or a task. */
@@ -50,21 +41,28 @@ export function ending({ a, b, messages }: TalkPair, who: Who, me: TalkPartyKey 
   const [from, to] = last.from === a.key ? [a, b] : [b, a];
   const gone = (side: TalkSide): boolean => ['finished', 'stopped'].includes(who(side.key)?.state ?? '');
   const since = lasted(now - Date.parse(last.at));
-  if (last.arrived === 'no') return { tone: 'lost', word: 'Never arrived', rest: `: the last message did not reach ${shortName(to, me)}.` };
-  if (last.arrived === 'unknown') return { tone: 'lost', word: 'Not known', rest: ` whether the last message reached ${shortName(to, me)}.` };
+  if (last.arrived === 'no') return { tone: 'lost', word: 'Never arrived', rest: `: the last message did not reach ${nameOf(to, me)}.` };
+  if (last.arrived === 'unknown') return { tone: 'lost', word: 'Not known', rest: ` whether the last message reached ${nameOf(to, me)}.` };
   if (last.kind === 'report') return { tone: 'good', word: 'Finished', rest: ' with a report.' };
   if (last.kind === 'brief') return gone(to) ? { tone: 'lost', word: 'Stopped', rest: ' without an answer.' } : { tone: 'calm', word: 'At work', rest: ` for ${since}.` };
-  if (last.asks && !gone(from)) return { tone: 'wait', word: 'Waits', rest: ` for an answer from ${shortName(to, me)}, for ${since} now.` };
+  if (last.asks && !gone(from)) return { tone: 'wait', word: 'Waits', rest: ` for an answer from ${nameOf(to, me)}, for ${since} now.` };
   if (!prior || prior.from === last.from) return { tone: 'calm', word: 'Nothing came back', rest: gone(from) || gone(to) ? '.' : ' yet.' };
   return { tone: 'good', word: 'Answered', rest: ` after ${lasted(Date.parse(last.at) - Date.parse(prior.at))}.` };
 }
 
 /* --------------------------------------------------------------- a message */
 
+const bare = (line: string): string => line.replace(/^[\s>#]*(?:[-*]\s+|\d+\.\s+)?/, '').replace(/\*\*|__|`/g, '').trim();
+const hasWords = (line: string): boolean => /[\p{L}\p{N}]/u.test(line);
 /** One line to know a message by, as the server makes it: the sender's own, or the first line with words in it, without marks. */
 export function lineOf({ summary, text }: Pick<TalkMessage, 'summary' | 'text'>): string {
-  const line = summary ?? text.split('\n').map((l) => l.replace(/^[\s>#]*(?:[-*]\s+|\d+\.\s+)?/, '').replace(/\*\*|__|`/g, '').trim()).find((l) => /[\p{L}\p{N}]/u.test(l));
+  const line = summary ?? text.split('\n').map(bare).find(hasWords);
   return line ? line.slice(0, TALK_WORDS_MAX) : 'No words';
+}
+/** The text under its own line: without its first one, when that says the same. One point of a list stays with the others. */
+export function textUnder(line: string, text: string): string {
+  const lines = text.split('\n'); const first = lines.findIndex((l) => hasWords(bare(l)));
+  return first >= 0 && bare(lines[first]!) === line && !/^\s*([-*|]|\d+\.)\s/.test(lines[first]!) ? lines.slice(first + 1).join('\n').replace(/^\s*\n/, '') : text;
 }
 
 /** Null: it arrived, which goes without saying. */

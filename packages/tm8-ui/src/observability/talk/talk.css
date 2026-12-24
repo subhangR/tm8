@@ -3,7 +3,7 @@
 
 .tk-page {
   --tk-good: color-mix(in srgb, var(--pn-run) 82%, var(--pn-ink)); --tk-wait: color-mix(in srgb, var(--pn-wait) 88%, var(--pn-ink)); --tk-lost: color-mix(in srgb, var(--pn-block) 88%, var(--pn-ink));
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-4);
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-4); overflow-anchor: none;
 }
 .tk-page :where(h1, h2, p, ol, ul) { margin: 0; padding: 0; }
 .tk-page :where(ol, ul) { list-style: none; }
@@ -69,14 +69,14 @@
 .tk-drawn__talk::before { left: 0; }
 .tk-drawn__talk::after { right: 0; }
 
-.tk-arrow { position: relative; z-index: 1; padding-top: var(--pn-space-3); }
-.tk-arrow__press { appearance: none; display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--pn-fs-body); line-height: 1.45; text-align: left; color: var(--pn-ink); cursor: pointer; }
+.tk-arrow { position: relative; z-index: 1; }
+.tk-arrow__press { appearance: none; display: block; width: 100%; margin: 0; padding: var(--pn-space-3) 0 0; border: 0; background: none; font: inherit; font-size: var(--pn-fs-body); line-height: 1.45; text-align: left; color: var(--pn-ink); cursor: pointer; }
 /* The words stand at the side of whoever wrote them. */
 .tk-arrow__words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; width: fit-content; max-width: 84%; margin: 0 0 2px var(--pn-space-3); overflow-wrap: anywhere; }
 .tk-arrow[data-right] .tk-arrow__words { margin: 0 var(--pn-space-3) 2px auto; }
 .tk-arrow[data-open] .tk-arrow__words { display: block; max-width: none; margin-inline: var(--pn-space-3); font-weight: 600; }
 .tk-arrow__press:hover .tk-arrow__words { text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; }
-.tk-arrow__press:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs); }
+.tk-arrow__press:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -1px; border-radius: var(--pn-r-xs); }
 
 /* The arrow: a hairline with the time where it starts and a head where it ends. */
 .tk-shaft { position: relative; display: flex; align-items: center; height: 16px; color: var(--pn-ink-3); }
@@ -125,7 +125,7 @@
 /* ---- every message ---- */
 /* The time, as a part of the sentence. */
 .tk-pick {
-  appearance: none; max-width: 100%; margin: 0; padding: 0 20px 0 2px; border: 0; border-bottom: 1px solid var(--pn-line-2); border-radius: 0; font: inherit; letter-spacing: inherit; color: var(--pn-ink); cursor: pointer;
+  appearance: none; field-sizing: content; max-width: 100%; margin: 0; padding: 0 20px 0 2px; border: 0; border-bottom: 1px solid var(--pn-line-2); border-radius: 0; font: inherit; letter-spacing: inherit; color: var(--pn-ink); cursor: pointer;
   background: linear-gradient(45deg, transparent 50%, var(--pn-ink-3) 50%) right 9px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--pn-ink-3) 50%) right 4px center / 5px 5px no-repeat;
 }
 .tk-pick:hover { border-bottom-color: var(--pn-ink-3); }
@@ -143,6 +143,7 @@
 .tk-row__who { display: flex; align-items: baseline; justify-content: space-between; gap: var(--pn-space-3); font-size: var(--pn-fs-sm); overflow-wrap: anywhere; }
 .tk-row__who b { font-weight: 600; }
 .tk-row__to, .tk-row__model { color: var(--pn-ink-3); }
+.tk-row__model { white-space: nowrap; }
 .tk-when { flex: none; font-size: var(--pn-fs-label); color: var(--pn-ink-3); white-space: nowrap; }
 .tk-row__line { font-size: var(--pn-fs-body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--pn-ink-2); }
 .tk-row__press[aria-expanded='true'] .tk-row__line { display: block; font-weight: 600; color: var(--pn-ink); }
@@ -152,4 +153,5 @@
 .cv2-root[data-shell='mobile'] :is(.tk-ways .ob-door, .tk-fold__press) { min-block-size: var(--mobile-touch-min); padding-inline: var(--pn-space-3); }
 .cv2-root[data-shell='mobile'] .tk-ways { margin: 0 calc(var(--pn-space-3) * -1); gap: var(--pn-space-2); }
 .cv2-root[data-shell='mobile'] .tk-up { display: none; }
+.cv2-root[data-shell='mobile'] .tk-pick { min-block-size: var(--mobile-touch-min); }
 .cv2-root[data-shell='mobile'] :is(.tk-find__words, .tk-find__pick) { height: var(--mobile-touch-min); font-size: 16px; }

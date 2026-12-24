@@ -2,13 +2,13 @@
  * EVERY MESSAGE, the newest first: who to whom, both with their model, and its first line. A press opens the whole text in its
  * place. Here and only here is the search, and what narrows the list down. All of that is in the address.
  */
-import { Fragment, memo, useEffect, useMemo, useState } from 'react';
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
 import { TALK_KINDS, TALK_PURPOSES, type TalkKind, type TalkListQuery, type TalkMessage, type TalkPart, type TalkParty, type TalkPurpose, type TalkSide } from '@tm8/contract';
 import { clockTime, dayLabel } from '../../kit';
 import type { TalkPlace } from '../../routes/types';
 import { count } from '../words';
-import { PERIODS, sinceOf, useMessages, useTalkRead, type Ask, type Since } from './reads';
-import { useRoom } from './room';
+import { PERIODS, everybody, sinceOf, useMessages, useTalkRead, type Ask, type Since } from './reads';
+import { useRoom, useSteady } from './room';
 import { Older, Recording, unread } from './states';
 import { Text } from './Text';
 import { arrival, lineOf, modelOf, nameOf } from './words';
@@ -73,7 +73,7 @@ export function Messages() {
     const { session, group, withGroup, who, words, what } = place;
     return { since: sinceOf(place.since), limit: LIMIT, ...said({ session, group, withGroup, who, words, ...whatOf(what) }) };
   }, [place]);
-  const { live, items, hasMore, loading, failed, more } = useMessages(reads, ask);
+  const { live, items, parties, hasMore, loading, failed, more } = useMessages(reads, ask);
   const narrow = (some: Partial<TalkPlace>) => go(said({ ...place, ...some }), { replace: true });
 
   const [typed, setTyped] = useState(place.words ?? '');
@@ -90,7 +90,9 @@ export function Messages() {
   // The names to choose from are those of the time, and not only of the messages on this page.
   const { data } = live;
   const talked = useTalkRead(reads.pairs, useMemo(() => ({ since: sinceOf(place.since), limit: 100 }), [place.since]), reads.onSaid).data;
-  const everybody = useMemo(() => people([...new Map([...(talked?.parties ?? []), ...(data?.parties ?? [])].map((p) => [p.key, p])).values()], me), [talked, data, me]);
+  const choice = useMemo(() => people(everybody(parties, talked?.parties ?? []), me), [talked, parties, me]);
+  const rows = useRef<HTMLOListElement>(null);
+  useSteady(() => rows.current?.querySelector<HTMLElement>('.tk-row'));
   const nothing = unread(live);
   return (
     <>
@@ -99,8 +101,8 @@ export function Messages() {
         <input type="search" className="tk-find__words" aria-label="Search the words" placeholder="Search the words" value={typed} maxLength={200} onChange={(e) => setTyped(e.target.value)} />
         <select className="tk-find__pick" aria-label="Who wrote or got it" value={place.who ?? ''} onChange={(e) => narrow({ who: e.target.value })}>
           <option value="">Everybody</option>
-          {place.who && !everybody.some((p) => p.key === place.who) && <option value={place.who}>Somebody who has not talked now</option>}
-          {everybody.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+          {place.who && !choice.some((p) => p.key === place.who) && <option value={place.who}>Somebody who has not talked now</option>}
+          {choice.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </select>
         <select className="tk-find__pick" aria-label="What kind of message" value={WHAT.find((w) => w.id === place.what)?.id ?? ''} onChange={(e) => narrow({ what: e.target.value })}>
           <option value="">Everything</option>
@@ -111,7 +113,7 @@ export function Messages() {
         <>
           <h1 className="tk-says">{data.total === 0 ? 'No message ' : `${count(data.total, 'message')} `}<When since={data.since} onChange={(since) => narrow({ since })} /></h1>
           <Older live={live} at={data.readAt} />
-          <ol className="tk-rows">
+          <ol className="tk-rows" ref={rows}>
             {items.map((m, i) => {
               const day = dayLabel(m.at);
               return <Fragment key={m.id}>{day !== (i > 0 ? dayLabel(items[i - 1]!.at) : null) && <li className="tk-day">{day}</li>}<Row message={m} /></Fragment>;

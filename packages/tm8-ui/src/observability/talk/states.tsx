@@ -6,6 +6,9 @@ import type { Live } from '../reads';
 import { readAt } from '../words';
 import { useRoom } from './room';
 
+/** As far back as anybody is asked about. */
+export const QUIET = 'No agent has written to another in the last 30 days.';
+
 /** Null: there is something to read. */
 export function unread({ data, failure, retry }: Live<unknown>): ReactNode {
   if (data !== null) return null;
@@ -24,18 +27,19 @@ export function Older({ live, at }: { live: Live<unknown>; at: string }) {
 /** Whether tm8 writes down what helpers say. Said when it does not, and to whoever may switch it. */
 export function Recording({ recording, always = false }: { recording: TalkRecording; always?: boolean }) {
   const { reads } = useRoom();
-  const [now, setNow] = useState(recording);
+  const [mine, setMine] = useState(recording);
   const [state, setState] = useState<'still' | 'busy' | 'failed'>('still');
-  const on = now.changedAt === recording.changedAt ? recording.on : now.on;
-  if (on && !(always && recording.mayChange)) return null;
+  // The newest of what the page read and what the switch answered.
+  const { on, changedAt, mayChange } = (mine.changedAt ?? '') > (recording.changedAt ?? '') ? mine : recording;
+  if (on && !(always && mayChange)) return null;
   const change = () => {
     setState('busy');
-    reads.record(!on).then((answer) => { setNow(answer); setState('still'); }, () => setState('failed'));
+    reads.record(!on).then((answer) => { setMine(answer); setState('still'); }, () => setState('failed'));
   };
   return (
     <p className="tk-note tk-recording">
-      {on ? 'tm8 writes down what helpers say to each other.' : `tm8 does not write down what helpers say to each other${recording.changedAt ? `. It was switched off ${readAt(recording.changedAt)}` : ''}.`}{' '}
-      {recording.mayChange && <button type="button" className="ob-door" disabled={state === 'busy'} onClick={change}>{on ? 'Switch it off' : 'Switch it on'}</button>}
+      {on ? 'tm8 writes down what helpers say to each other.' : `tm8 does not write down what helpers say to each other${changedAt ? `. It was switched off ${readAt(changedAt)}` : ''}.`}{' '}
+      {mayChange && <button type="button" className="ob-door" disabled={state === 'busy'} onClick={change}>{on ? 'Switch it off' : 'Switch it on'}</button>}
       {state === 'failed' && <b className="tk-lost"> It could not be switched.</b>}
     </p>
   );

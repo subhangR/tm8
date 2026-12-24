@@ -7,7 +7,7 @@
  * list as long as it was, at once. What is new goes on top of what is known already.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
-import type { TalkListQuery, TalkMessage, TalkPair, TalkPairs, TalkPairsQuery, TalkThreadQuery } from '@tm8/contract';
+import type { TalkListQuery, TalkMessage, TalkPair, TalkPairs, TalkPairsQuery, TalkParty, TalkThreadQuery } from '@tm8/contract';
 import { sharedRead, type SharedRead } from '../../data/shared-read';
 import { createCoalescedTrigger } from '../../views/event-refresh';
 import { useLive, type Live } from '../reads';
@@ -80,10 +80,14 @@ export function useTalkRead<Q extends object, A>(read: SharedRead<string, A>, qu
 /* -------------------------------------------------------------- a long list */
 
 /** Everything read so far for one question. */
-interface Pile<T> { items: T[]; next: string | null; /** The first page that is in it. */ first: unknown; loading: boolean; failed: boolean }
-interface Paged<T> { items: readonly T[]; next: string | null; total: number; from: string; to: string }
+interface Pile<T> { items: T[]; /** Everybody in it, as the newest page that names them says. */ parties: readonly TalkParty[]; next: string | null; /** The first page that is in it. */ first: unknown; loading: boolean; failed: boolean }
+interface Paged<T> { items: readonly T[]; parties: readonly TalkParty[]; next: string | null; total: number; from: string; to: string }
 interface How<T> { id(item: T): string; at(item: T): string }
 const PILES = 12;
+/** One for all, so that nothing seems to have changed while there is nothing. */
+const NONE: readonly never[] = [];
+/** Everybody of both, as the first says. */
+export const everybody = (news: readonly TalkParty[], known: readonly TalkParty[]): readonly TalkParty[] => { const keys = new Set(news.map((p) => p.key)); return [...news, ...known.filter((p) => !keys.has(p.key))]; };
 
 function useLongList<T, A extends Paged<T>>(
   reads: TalkReads, live: Live<A> & { key: string }, { id, at }: How<T>, older: (before: string, answer: A) => Promise<A>,
@@ -99,7 +103,7 @@ function useLongList<T, A extends Paged<T>>(
     const fresh = new Set(data.items.map(id));
     const kept = joins ? had.items.filter((x) => !fresh.has(id(x)) && at(x) >= data.from) : [];
     const items = [...data.items, ...kept].sort((x, y) => (at(x) < at(y) ? 1 : at(x) > at(y) ? -1 : 0));
-    const next: Pile<T> = { items, next: joins && had.items.length > data.items.length ? had.next : data.next, first: data, loading: false, failed: false };
+    const next: Pile<T> = { items, parties: everybody(data.parties, joins ? had.parties : NONE), next: joins && had.items.length > data.items.length ? had.next : data.next, first: data, loading: false, failed: false };
     reads.piles.delete(key);
     reads.piles.set(key, next as Pile<unknown>);
     if (reads.piles.size > PILES) reads.piles.delete(reads.piles.keys().next().value!);
@@ -114,14 +118,15 @@ function useLongList<T, A extends Paged<T>>(
     older(p.next, d).then((page) => {
       const had = new Set(p.items.map(id));
       p.items = [...p.items, ...page.items.filter((x) => !had.has(id(x)))];
+      p.parties = everybody(p.parties, page.parties);
       p.next = page.next;
     }, () => { p.failed = true; }).finally(() => { p.loading = false; draw(); });
   }, [older, id]);
-  return { items: pile?.items ?? [], hasMore: Boolean(pile?.next), loading: pile?.loading ?? false, failed: pile?.failed ?? false, more };
+  return { items: (pile?.items ?? NONE) as readonly T[], parties: pile?.parties ?? NONE, hasMore: Boolean(pile?.next), loading: pile?.loading ?? false, failed: pile?.failed ?? false, more };
 }
 
 /** A conversation is known by its first message, and stands where its last one puts it. */
-const PAIR: How<TalkPair> = { id: (p) => p.messages[0]!.id, at: (p) => p.messages.at(-1)!.at };
+export const PAIR: How<TalkPair> = { id: (p) => p.messages[0]!.id, at: (p) => p.messages.at(-1)!.at };
 const MESSAGE: How<TalkMessage> = { id: (m) => m.id, at: (m) => m.at };
 
 export function useConversations(reads: TalkReads, ask: Ask<TalkPairsQuery>) {

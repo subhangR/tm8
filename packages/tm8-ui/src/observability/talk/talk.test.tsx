@@ -80,7 +80,7 @@ describe('the first screen', () => {
     expect(tones).toEqual({
       'Builder: pump control and Reviewer: pump control. Answered after 12 min.': 'good',
       'Studio · Lead Planner and Reviewer: pump control. Nothing came back yet.': 'calm',
-      'Studio · Lead Planner and Builder: pump control. Waits for an answer from Lead Planner, for 40 min now.': 'wait',
+      'Studio · Lead Planner and Builder: pump control. Waits for an answer from Studio · Lead Planner, for 40 min now.': 'wait',
     });
     expect(line(/^Builder.*Reviewer/).getAttribute('aria-pressed')).toBe('true');
   });
@@ -93,6 +93,7 @@ describe('the first screen', () => {
     const one = drawn('Studio · Lead Planner and Builder: pump control');
     expect(one.querySelector('.tk-drawn__end')!.getAttribute('data-tone')).toBe('wait');
     expect(line(/Waits for an answer/).getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('.tk-page')!.getAttribute('data-view')).toBe('now');
     fireEvent.keyDown(line(/Nothing came back/), { key: 'Enter' });
     expect(drawn('Studio · Lead Planner and Reviewer: pump control')).toBeTruthy();
     // An agent shows its newest one.
@@ -105,6 +106,11 @@ describe('the first screen', () => {
     await settle();
     expect(drawn('Studio · Lead Planner and Builder: the beds').querySelector('.tk-drawn__end')!.textContent).toBe('Finished with a report.');
     expect(screen.queryByRole('button', { pressed: true })).toBeNull();
+  });
+  it('shows the newest one for a link to something nobody finds any more', async () => {
+    show({ at: { view: 'line', a: BEDS.key, b: READER.key } });
+    await settle();
+    expect(drawn('Builder: pump control and Reviewer: pump control')).toBeTruthy();
   });
 
   it('leads on to what is older and to every message, and to nothing else', async () => {
@@ -155,7 +161,6 @@ describe('a message', () => {
     fireEvent.click(press);
     await settle();
     expect(press.getAttribute('aria-expanded')).toBe('true');
-    expect(within(drawn('Studio · Lead Planner and Builder: pump control')).getByRole('listitem', { name: '' }).textContent).toBeTruthy();
     expect(screen.getByText('It stops when the tank is full.').tagName).toBe('LI');
     fireEvent.click(press);
     expect(screen.queryByText('It stops when the tank is full.')).toBeNull();
@@ -174,15 +179,17 @@ describe('a message', () => {
   });
   it('that could not be read says so, and is read at the next try', async () => {
     let fails = true;
-    const live = talkPort(world());
-    show({ port: { thread: (space, q) => (fails ? Promise.reject(new Error('no')) : live.thread(space, q)) } });
+    const messages = talk(); const live = talkPort(world({ messages }));
+    show({ messages, port: { thread: (space, q) => (fails ? Promise.reject(new Error('no')) : live.thread(space, q)) } });
     await settle();
     fireEvent.click(screen.getByRole('button', { name: /Two of your tests fail/ }));
     await settle();
+    expect(screen.getByText('It could not be read.', { exact: false })).toBeTruthy();
     fails = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle();
-    expect(screen.queryByText('It could not be read.')).toBeNull();
+    expect(screen.queryByText('It could not be read.', { exact: false })).toBeNull();
+    expect(screen.getByText('Two of your tests fail when the tank is empty.')).toBeTruthy();
   });
 });
 
@@ -198,6 +205,18 @@ describe('a long conversation', () => {
     fireEvent.click(screen.getByRole('button', { name: fold }));
     await settle();
     expect(words()).toEqual(Array.from({ length: n }, (_, i) => `Word ${i + 1}`));
+  });
+  it('whose middle could not be read says so in its place, and reads it at the next press', async () => {
+    const messages = many(40); const live = talkPort(world({ messages })); let fails = true;
+    show({ messages, port: { thread: (space, q) => (fails ? Promise.reject(new Error('no')) : live.thread(space, q)) } });
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '36 more' }));
+    await settle();
+    expect(words()).toEqual(['Word 1', 'Word 2', 'Word 39', 'Word 40']);
+    fails = false;
+    fireEvent.click(screen.getByRole('button', { name: 'It could not be read. Try again' }));
+    await settle();
+    expect(words()).toHaveLength(40);
   });
 });
 
@@ -220,17 +239,17 @@ describe('more agents than names have room for', () => {
 });
 
 describe('nothing to read', () => {
-  it('in the last hour: the last conversation stands there, with how long ago it was', async () => {
+  it('in the last hour: the last conversation stands there, with its day', async () => {
     show({ messages: talk().slice(0, 2) });
     await settle();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Nobody talked in the last hour. This is the last conversation, 25 h 30 min ago.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^Nobody talked in the last hour\. This is the last conversation, from 23 Dec \d\d:\d\d\.$/);
     expect(drawn('Studio · Lead Planner and Builder: the beds')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Who talks to whom' })).toBeNull();
   });
-  it('at all: one sentence on what will stand here', async () => {
+  it('in the last month: one sentence on what will stand here', async () => {
     show({ messages: [] });
     await settle();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No agent has written to another yet.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('No agent has written to another in the last 30 days.');
     expect(screen.queryByRole('article')).toBeNull();
   });
   it.each([
@@ -293,17 +312,37 @@ describe('the recording', () => {
 describe('earlier', () => {
   const day = (n: number): TalkMessage[] => Array.from({ length: n }, (_, i) => message(LEAD, helper(`Helper ${i}`), ago((n - i) * 120), { summary: `Task ${n - i}`, kind: 'brief' }));
 
-  it('shows five conversations, the newest first, and goes further back with every press', async () => {
+  const words = () => screen.getAllByRole('article').map((a) => a.querySelector('.tk-arrow__words')!.textContent);
+  const more = async (name = 'Show more') => { fireEvent.click(screen.getByRole('button', { name })); await settle(); };
+
+  it('shows five conversations, the newest first, and five more with every press, from as far back as there are any', async () => {
     show({ at: { view: 'earlier' }, messages: [...day(12), message(LEAD, PUMP, ago(2), { summary: 'Just now' })] });
     await settle();
-    const words = () => screen.getAllByRole('article').map((a) => a.querySelector('.tk-arrow__words')!.textContent);
-    expect(words()).toEqual(['Just now']);
-    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
-    await settle();
-    expect(words().slice(0, 3)).toEqual(['Just now', 'Task 1', 'Task 2']);
-    for (let i = 0; i < 4; i++) { const more = screen.queryByRole('button', { name: 'Show more' }); if (more) fireEvent.click(more); await settle(); }
-    expect(words()).toHaveLength(13);
+    expect(words()).toEqual(['Just now', 'Task 1', 'Task 2', 'Task 3', 'Task 4']);
+    await more();
+    expect(words()).toHaveLength(10);
+    await more();
+    expect(words().slice(-3)).toEqual(['Task 10', 'Task 11', 'Task 12']);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Today', 'Yesterday']);
+  });
+  it('keeps what is there when a longer time cannot be read, and asks again at a press', async () => {
+    const live = talkPort(world({ messages: [...day(12), message(LEAD, PUMP, ago(2), { summary: 'Just now' })] })); let fails = true;
+    show({ at: { view: 'earlier' }, port: { pairs: (space, q) => (fails && Date.parse(q.from!) < ago(61) ? Promise.reject(new Error('no')) : live.pairs(space, q)) } });
+    await settle();
+    expect(words()).toEqual(['Just now']);
+    fails = false;
+    await more('It could not be read. Try again');
+    expect(words()).toHaveLength(5);
+  });
+  it('tells of a task whose helper is gone that it stopped, also on a later page', async () => {
+    const gone = Array.from({ length: 60 }, (_, i) => helper(`Helper ${i}`, { state: 'stopped' }));
+    show({ at: { view: 'earlier' }, parties: [LEAD, ...gone], messages: gone.map((h, i) => message(LEAD, h, ago(59) + i * 1_000, { kind: 'brief', summary: `Task ${i}` })) });
+    await settle();
+    for (let i = 0; i < 11; i++) await more();
+    const ends = [...document.querySelectorAll('.tk-drawn__end')].map((e) => e.textContent);
+    expect(ends).toHaveLength(60);
+    expect(new Set(ends)).toEqual(new Set(['Stopped without an answer.']));
   });
 });
 

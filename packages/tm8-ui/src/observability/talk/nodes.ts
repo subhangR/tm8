@@ -24,7 +24,15 @@ export interface GraphTie {
   tone: Ending['tone'];
   says: string;
 }
-export interface GraphOf { nodes: GraphNode[]; ties: GraphTie[]; folded: boolean; /** Agents that are not in it. */ more: number }
+export interface GraphOf {
+  nodes: GraphNode[];
+  ties: GraphTie[];
+  folded: boolean;
+  /** Agents that are not in it. */
+  more: number;
+  /** The line a conversation is behind. */
+  tieOf(pair: TalkPair): GraphTie | undefined;
+}
 
 /** From the best to the worst: a line for several conversations says the worst of them. */
 const WORSE: readonly Ending['tone'][] = ['calm', 'good', 'wait', 'lost'];
@@ -57,12 +65,13 @@ export function graphOf({ pairs, groups, who, me, now }: GraphInput): GraphOf {
   });
 
   const ties = new Map<string, GraphTie>();
+  const between = (pair: TalkPair): string => [nodeOf(pair.a.key), nodeOf(pair.b.key)].sort().join(' ');
   for (const pair of newest) {
     const [a, b] = [nodeOf(pair.a.key), nodeOf(pair.b.key)];
     if (a === b || !members.has(a) || !members.has(b)) continue;
     const { tone, word, rest } = ending(pair, who, me, now);
-    const key = [a, b].sort().join(' '); const had = ties.get(key);
+    const key = between(pair); const had = ties.get(key);
     if (!had || WORSE.indexOf(tone) > WORSE.indexOf(had.tone)) ties.set(key, { a: had?.a ?? a, b: had?.b ?? b, pair, tone, says: word + rest });
   }
-  return { nodes, ties: [...ties.values()], folded, more: agents.size - shown.length };
+  return { nodes, ties: [...ties.values()], folded, more: agents.size - shown.length, tieOf: (pair) => ties.get(between(pair)) };
 }
