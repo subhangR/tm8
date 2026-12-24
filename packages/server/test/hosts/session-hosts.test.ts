@@ -342,7 +342,8 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     await pid('shell');
     program.kill('SIGKILL');
     await soon(() => expect(only.hosts.away()).toContain('cannot reach'));
-    // Whoever started it did not know yet.
+    // Whoever started it did not know yet. Later than the break by the clock, too.
+    await wait(5);
     await record.graph.transition(MIA, { sessionId: 'shell', status: 'running' });
     host();
     await soon(() => expect(only.hosts.away()).toBe(null));
