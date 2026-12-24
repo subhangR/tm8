@@ -134,17 +134,6 @@ describe('private generation launch composition', () => {
     await prepared.launch.release();
   });
 
-  it('says how many connectors the chat waits for and which it goes without', async () => {
-    const { resolve, bind } = await rig();
-    bind.mockImplementationOnce((async (_claims: unknown, asked: { onLeftOut(names: string[]): void }) => {
-      asked.onLeftOut(['shop']);
-      return [{ serverId: CONNECTOR, credentialId: CREDENTIAL }];
-    }) as never);
-    const prepared = await resolve(input, owner, fence);
-    expect(prepared.connectors).toEqual({ total: 1, leftOut: ['shop'] });
-    await prepared.launch.release();
-  });
-
   it('plan: a plan launch is read-only, narrows tools, and changes the tool policy hash', async () => {
     const { resolve } = await rig();
     const claude = { ...input, agentTool: 'claude-code', model: 'claude-opus-5', provider: 'anthropic' };
@@ -352,6 +341,17 @@ describe('private generation launch composition', () => {
     state.revoked = false;
     state.denied = true;
     await expect(prepared.revalidate()).rejects.toThrow('authorization is no longer available');
+    await prepared.launch.release();
+  });
+
+  it('says how many connectors the chat waits for and which it goes without', async () => {
+    const { resolve, bind } = await rig();
+    bind.mockImplementationOnce((async (_claims: unknown, asked: { onLeftOut(names: string[]): void }) => {
+      asked.onLeftOut(['shop']);
+      return [{ serverId: CONNECTOR, credentialId: CREDENTIAL }];
+    }) as never);
+    const prepared = await resolve(input, owner, fence);
+    expect(prepared.connectors).toEqual({ total: 1, leftOut: ['shop'] });
     await prepared.launch.release();
   });
 

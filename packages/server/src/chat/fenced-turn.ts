@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { MessagePartSchema, type ChatStepFrame, type ChatTurnUsage } from '@tm8/contract';
+import { MessagePartSchema, type ChatTurnUsage } from '@tm8/contract';
 import {
   HarnessRuntimeError, type AttemptRef, type GenerationFence, type HarnessRegistry, type HarnessSession,
   type RuntimeConfig, type TerminalOutcome, type UsageFact, type AgentTurnContentBlock,
 } from '@tm8/execution';
+import type { ChatStepFrame } from '@tm8/contract';
 import type { Db, DbClaims } from '../db/types.js';
 import type { ClaimedTurn } from './orchestrator.js';
 import type { ChatTurnPublisher } from './publisher.js';
