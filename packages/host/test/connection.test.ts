@@ -226,6 +226,35 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     expect(said).toEqual(['here']);
   });
 
+  it('gives a start up after 30 seconds without an answer, and nothing of it stays in the host', async () => {
+    const { host, line, connection } = await setUp();
+    const inVain = (id: string) => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      const [, ear] = run(connection, start(host, 'exec cat', { id }));
+      vi.advanceTimersByTime(29_000);
+      expect(ear.over).toBe(null);
+      vi.advanceTimersByTime(1_000);
+      vi.useRealTimers();
+      expect(ear.over).toMatchObject({ code: 'away', message: expect.stringContaining('was not started') });
+    };
+    const held = async () => { const guest = await Tm8.connect(host.socket); guest.socket.destroy(); return guest.hello.programs; };
+    // The host has begun it, and only the answer comes too late.
+    inVain('late');
+    await soon(() => expect(host.log).toContain('ended late'));
+    await soon(async () => expect(await held()).toEqual([]));
+
+    // The host hears of nothing. When it is there again, neither of these begins.
+    line.close();
+    await soon(() => expect(connection.isHere).toBe(false));
+    inVain('unheard');
+    const [stopped, ear] = run(connection, start(host, 'exec cat', { id: 'stopped' }));
+    stopped.hangUp();
+    open.push(new Line(line.path, host.socket));
+    await soon(() => expect(ear.over).toMatchObject({ code: 'stopped' }));
+    await connection.ask({ t: 'ping' });
+    expect(host.log).not.toMatch(/started (unheard|stopped)/);
+  });
+
   it('typing that is not read is refused aloud, and all the rest arrives', async () => {
     const { host, connection } = await setUp();
     const [program, ear] = run(connection, start(host, `stty raw -echo; echo raw; while [ ! -e go ]; do sleep 0.05; done; exec cat > typed`));
