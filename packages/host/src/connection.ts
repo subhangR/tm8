@@ -83,6 +83,8 @@ export class HostConnection {
   private rids = 0;
   private readonly asked = new Map<number, Asked>();
   private readonly programs = new Map<string, HostProgram>();
+  /** Ends of programs that nobody has taken over yet. The host tells of an end once. */
+  private readonly early = new Map<string, Held>();
 
   constructor(private readonly options: HostConnectionOptions) {}
 
@@ -112,7 +114,7 @@ export class HostConnection {
           else this.hear(message);
         }
       } catch (error) {
-        this.trouble(`it sent something that is no frame: ${(error as Error).message}`);
+        this.trouble(`what it said could not be handled: ${(error as Error).message}`);
         socket.destroy();
       }
     });
@@ -147,7 +149,8 @@ export class HostConnection {
     const program = new HostProgram(this, held.epoch, hears, null);
     this.programs.set(held.epoch, program);
     program.next = { out: from.out, err: from.err ?? held.err?.from ?? 0 };
-    program.resume(held);
+    program.resume(this.early.get(held.epoch) ?? held);
+    this.early.delete(held.epoch);
     return program;
   }
 
@@ -225,12 +228,18 @@ export class HostConnection {
       for (const program of known) program.resume(hello.programs.find(({ epoch }) => epoch === program.epoch));
     }
     this.brokeAt = null;
+    this.early.clear();
     this.options.here(hello, hello.programs.filter(({ epoch }) => !this.programs.has(epoch)));
   }
 
   private hear(message: Exclude<FromHost, HelloFromHost>): void {
     switch (message.t) {
-      case 'ended': this.programs.get(message.program.epoch)?.over(message.program); return;
+      case 'ended': {
+        const { epoch } = message.program, program = this.programs.get(epoch);
+        if (program) program.over(message.program);
+        else this.early.set(epoch, message.program);
+        return;
+      }
       case 'behind': this.programs.get(message.epoch)?.read(message.stream); return;
       case 'refused': this.programs.get(message.epoch)?.hears.refused(message.bytes); return;
       case 'taken':
