@@ -5,7 +5,6 @@
  *   talk.map             GET /v2/spaces/:spaceId/talk             who with whom in a period. With `session`, the inside of that one
  *   talk.list            GET /v2/spaces/:spaceId/talk/messages    every message, the newest first
  *   talk.thread          GET /v2/spaces/:spaceId/talk/thread      what two of them wrote to each other, the oldest first
- *   talk.open            GET /v2/spaces/:spaceId/talk/open        what in it may need the person who asks
  *   talk.recording.set   PUT /v2/spaces/:spaceId/talk/recording   on or off: a person who is an admin of the Space
  *
  * TWO SOURCES, ONE SHAPE. What sessions and chats write to each other are tm8's own messages. What the agent of a session and
@@ -39,8 +38,6 @@ export const TALK_PAIRS_LIMIT = 40;
 export const TALK_PAIRS_LIMIT_MAX = 100;
 export const TALK_THREAD_LIMIT = 100;
 export const TALK_THREAD_LIMIT_MAX = 200;
-/** The most of each kind in `talk.open`, the newest first. */
-export const TALK_OPEN_MAX = 50;
 /** tm8 keeps the first 20,000 characters of a text. `chars` counts all of them, and `cut` says that some are missing. */
 export const TALK_TEXT_MAX = 20_000;
 /** One line to know a message by: the sender's own, or the first line of the text with words in it, without marks of Markdown. */
@@ -52,11 +49,8 @@ export const TALK_TAIL = 5;
 /** Stands in a text where a token was. */
 export const TALK_HIDDEN_MARK = '[credential-redacted]';
 
-/** The rules of `talk.open`, in numbers: minutes until a question waits, until silence counts, and what a circle is. */
-export const TALK_NO_ANSWER_MINUTES = 15;
+/** Minutes in the middle of a step until silence counts (`noSignMinutes`). */
 export const TALK_NO_SIGN_MINUTES = 20;
-export const TALK_CIRCLE_MESSAGES = 10;
-export const TALK_CIRCLE_MINUTES = 30;
 
 /* -------------------------------------------------------------------- who */
 
@@ -366,7 +360,7 @@ export type TalkPairs = z.infer<typeof TalkPairsSchema>;
 /* ----------------------------------------------------------- the messages */
 
 /** A part of the messages. `direct`: between helpers, not through the agent of their session. `not_arrived`: `no` and `unknown`. */
-export const TALK_PARTS = ['direct', 'not_arrived', 'in_your_name', 'asks', 'hidden'] as const;
+export const TALK_PARTS = ['direct', 'not_arrived', 'asks', 'hidden'] as const;
 export const TalkPartSchema = z.enum(TALK_PARTS);
 export type TalkPart = z.infer<typeof TalkPartSchema>;
 
@@ -435,36 +429,3 @@ export const TalkThreadSchema = z.object({
   total: Count, firstAt: IsoTimestamp.nullable(), lastAt: IsoTimestamp.nullable(),
 }).strict();
 export type TalkThread = z.infer<typeof TalkThreadSchema>;
-
-/* ------------------------------------------------- what may need a person */
-
-export const TalkOpenQuerySchema = z.object(Period).strict();
-export type TalkOpenQuery = z.infer<typeof TalkOpenQuerySchema>;
-
-const Pair = z.object({ a: TalkSideSchema, b: TalkSideSchema, messages: Count, from: IsoTimestamp, to: IsoTimestamp }).strict();
-export const TalkOpenSchema = z.object({
-  spaceId: Id, readAt: IsoTimestamp, from: IsoTimestamp, to: IsoTimestamp,
-  /** More about everybody below. */
-  parties: z.array(TalkPartySchema),
-  /** A message that failed, or whose end nobody knows. */
-  notArrived: z.array(TalkMessageSchema),
-  /**
-   * A sentence that says what the owner, the user or the person who asks, by name, said, wants, decided or approved, outside of
-   * quotation marks, in the talk of agents that work for them. Every message that carries it, the oldest first, and beside it
-   * that person's own last words to that agent before it. tm8 does not judge whether it is true.
-   */
-  inYourName: z.array(z.object({
-    sentence: z.string(), messages: z.array(TalkMessageSchema).min(1), yours: z.array(z.object({ at: IsoTimestamp, text: z.string() }).strict()),
-  }).strict()),
-  /** The last message of one side asks, the other side has not written since, 15 minutes have passed, and the asker is at work. */
-  noAnswer: z.array(TalkMessageSchema),
-  /** More than ten messages between two within 30 minutes, taking turns, while no task of theirs moved and no pull request changed. */
-  inCircles: z.array(Pair),
-  /** Helpers in the middle of a step without a sign for 20 minutes (`noSignMinutes`). */
-  noSign: z.array(z.object({ party: TalkSideSchema, since: IsoTimestamp }).strict()),
-  /** For a kind with nothing in it, the nearest thing that happened: how many questions there were, which one waited longest for its answer, and the two that wrote most within 30 minutes. */
-  questions: Count,
-  slowest: z.object({ question: TalkMessageSchema, answeredAt: IsoTimestamp }).strict().nullable(),
-  busiest: Pair.nullable(),
-}).strict();
-export type TalkOpen = z.infer<typeof TalkOpenSchema>;

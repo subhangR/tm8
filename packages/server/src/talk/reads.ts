@@ -42,7 +42,6 @@ export interface RawScope {
   helpers: { helper: string; name: string | null }[];
   agents: RawParty[] | null;
   named: string[] | null;
-  name: string | null;
 }
 
 /* ------------------------------------------------------------------- times */

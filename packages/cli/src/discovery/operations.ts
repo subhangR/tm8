@@ -1397,70 +1397,56 @@ const ROWS: Record<OperationName, Row> = {
     ],
   },
   'talk.pairs': {
-    cmd: ['talk', 'pairs'],
-    syn: 'tm8 talk pairs [--from <time>] [--to <time>] [--session <id>] [--who <key>] [--group <key>] [--with-group <key>] [--words <text>] [--before <key>] [--limit <count>]',
+    cmd: null,
     sum: 'Read the conversations between the agents of a Space: who wrote to whom, on which model, and each message in a line',
     authz: 'space',
     input: 'none',
     tags: ['observe', 'agents', 'messages', 'conversation', 'helpers', 'model'],
+    reason: 'ui_observe_only',
     notes: [
       'a conversation is what two of them wrote to each other without a break of more than an hour; a task given begins a new one',
-      'the last 24 hours unless `--from` says otherwise; a session on somebody else’s private login is left out',
+      'the last 24 hours unless `from` says otherwise; a session on somebody else’s private login is left out',
     ],
   },
   'talk.map': {
-    cmd: ['talk', 'map'],
-    syn: 'tm8 talk map [--session <id>] [--from <time>] [--to <time>]',
+    cmd: null,
     sum: 'Read who writes to whom among the agents of a Space, and how much; with a session, the inside of it',
     authz: 'space',
     input: 'none',
     tags: ['observe', 'agents', 'messages', 'helpers', 'groups', 'model'],
+    reason: 'ui_observe_only',
     notes: [
       'a session whose words are closed to you is there with how much it talks, and nothing it says',
       'a session from before tm8 recorded this is read when you ask for its inside: `record` says `reading`, ask again',
     ],
   },
   'talk.list': {
-    cmd: ['talk', 'list'],
-    syn: 'tm8 talk list [--from <time>] [--to <time>] [--session <id>] [--who <key>] [--group <key>] [--with-group <key>] [--teammate <id>] [--person <id>] [--task <id>] [--product <id>] [--model <id>] [--kind brief|message|report] [--purpose task|question|verdict|progress] [--only direct|not_arrived|in_your_name|asks|hidden] [--words <text>] [--before <key>] [--limit <count>]',
+    cmd: null,
     sum: 'Read every message between the agents of a Space in full, the newest first',
     authz: 'space',
     input: 'none',
     tags: ['observe', 'agents', 'messages', 'search', 'reports', 'model'],
+    reason: 'ui_observe_only',
     notes: [
       'a message keeps the model its two sides ran on at that moment; `not_known` is a value',
       'tokens of known shapes are taken out before a text is stored; a password in a sentence is not recognised',
     ],
   },
   'talk.thread': {
-    cmd: ['talk', 'thread'],
-    syn: 'tm8 talk thread <key> <key> [--at <message>] [--before <key>] [--after <key>] [--limit <count>]',
+    cmd: null,
     sum: 'Read what two agents wrote to each other, the oldest first, in full',
     authz: 'space',
     input: 'none',
     tags: ['observe', 'agents', 'messages', 'conversation'],
-    notes: [
-      'a key is `session.<id>`, `helper.<session id>.<helper>`, `chat.<id>`, `person.<member id>` or `teammate.<id>`, as the other reads give it',
-    ],
-  },
-  'talk.open': {
-    cmd: ['talk', 'open'],
-    syn: 'tm8 talk open [--from <time>] [--to <time>]',
-    sum: 'Read what in the talk of agents may need you: what never arrived, what waits for an answer, and what was said in your name',
-    authz: 'space',
-    input: 'none',
-    tags: ['observe', 'agents', 'messages', 'attention', 'questions'],
-    notes: [
-      'these are facts and no judgement: tm8 cannot tell whether a quiet helper works or hangs',
-    ],
+    reason: 'ui_observe_only',
   },
   'talk.recording.set': {
-    cmd: ['talk', 'recording'],
-    syn: 'tm8 talk recording on|off',
+    cmd: null,
     sum: 'Switch on or off that tm8 writes down what agents say inside their sessions — admin of the Space, human sessions only',
     authz: 'space',
     input: 'bound',
     tags: ['observe', 'agents', 'messages', 'privacy', 'settings'],
+    reason: 'human_settings_only',
     notes: [
       'what was recorded stays as long as its session; what is said while it is off is not read later either',
       'what sessions write to each other are messages of tm8 and are not touched by this',
@@ -4827,8 +4813,8 @@ export const CATALOG_DIGEST =
   /* +1 bridges.groups.fork (D83, 432): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +2 node.comeBack.get|set (480): RECOMPUTED by discovery-operations.test.ts. MEASURED. */
   /* +3 execution.board.get, tracking.pr.list|get (477, 478), beside the two above. MEASURED. */
-  /* +6 talk.* (489, 492): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
-  'sha256:b8a96c52cd3f0f7e5744d639027a91d5d22a2023edcca7f834601c82faa43762';
+  /* +5 talk.* (489, 492): RECOMPUTED from JSON.stringify(OPERATIONS). MEASURED. */
+  'sha256:ea0d41cba993c9043853b002309aa3e575ab1ce37dd2ec803375fcdde711d648';
 
 export const GRAMMAR_VERSION = '2';
 

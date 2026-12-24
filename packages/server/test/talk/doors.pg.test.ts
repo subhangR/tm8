@@ -138,7 +138,7 @@ describe('a link and a bridge', () => {
     for (const claims of [world.claims('olu', 'A', { authKind: 'link', viaLinkId: randomUUID() }), world.claims('olu', 'A', { authKind: 'bridge_runtime' }), world.claims('bo'), world.claims('sam')] as DbClaims[]) {
       for (const [door, args] of doors) await expect(world.db.rpc(claims, door, args), `${claims.authKind} ${door}`).rejects.toMatchObject({ code: 'forbidden' });
     }
-    for (const op of ['talk.pairs', 'talk.map', 'talk.list', 'talk.thread', 'talk.open'] as const) expect(spaceLinkRefusal(op, 'read', undefined, true, true)).toBe('session_body');
+    for (const op of ['talk.pairs', 'talk.map', 'talk.list', 'talk.thread'] as const) expect(spaceLinkRefusal(op, 'read', undefined, true, true)).toBe('session_body');
     expect(spaceLinkRefusal('talk.recording.set', 'command', { on: false }, true, true)).toBe('session_body');
   });
 });

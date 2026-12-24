@@ -125,28 +125,6 @@ language sql stable set search_path = public, internal, pg_temp as $$
       'not_known') end
 $$;
 
--- A text that says what the owner, the user or this person said, wants, decided or approved, and the sentence that says it, or
--- null. Not between quotation marks: there the words quote somebody.
-create function internal.talk_claim(p_text text, p_name text) returns text
-language plpgsql immutable set search_path = public, internal, pg_temp as $$
-declare
-  v_who text := '\m(the owner|the user' || coalesce('|' || nullif(regexp_replace(btrim(p_name), '([^[:alnum:][:space:]])', '\\\1', 'g'), ''), '') || ')\M';
-  v_rule text := v_who || '(, [[:alpha:]]+,)?\s+(has |had |also )?(said|says|decided|wants|wanted|asked|approved|agreed|confirmed|told)\M|\m(from|by) ' || substr(v_who, 3) || '\s*:';
-  v_line text; v_said text;
-begin
-  if p_text !~* v_rule then return null; end if;
-  for v_line in select l from regexp_split_to_table(p_text, '\n+') l where l ~* v_rule loop
-    for v_said in select s from string_to_table(regexp_replace(v_line, '([.!?])\s+', E'\\1\n', 'g'), E'\n') s where s ~* v_rule loop
-      -- What stands before it in its line decides whether a quotation is open there.
-      if length(regexp_replace(left(v_line, strpos(v_line, v_said) + length(substring(v_said from '(?i)^(.*?)' || v_rule)) - 1), '[^"“”]', '', 'g')) % 2 = 0 then
-        return left(btrim(v_said), 500);
-      end if;
-    end loop;
-  end loop;
-  return null;
-end
-$$;
-
 -- -----------------------------------------------------------------------------
 -- 3. What a question finds. No texts yet: 5,000 of these are nothing.
 -- -----------------------------------------------------------------------------
@@ -164,7 +142,7 @@ language sql immutable parallel safe as $$ select hashtextextended(least(p_from_
  *   group, withGroup        keys, or ids of sessions and chats: one end in the first, or one end in each
  *   among                   ids of sessions and chats: one end in them, or in a session of them
  *   inside                  only what is said inside sessions
- *   kind, purpose, only, model, name (of the person who asks)
+ *   kind, purpose, only, model
  *   words, named            named: keys of those whose name has the words. These do not leave anything out: `fits` says whether a
  *                           message has them, and a conversation with one that does is shown whole
  */
@@ -177,7 +155,7 @@ declare
   v_with text[] := case when p_ask ? 'withGroup' then array(select jsonb_array_elements_text(p_ask->'withGroup')) end;
   v_among text[] := case when p_ask ? 'among' then array(select jsonb_array_elements_text(p_ask->'among')) end;
   v_named text[] := case when p_ask ? 'named' then array(select jsonb_array_elements_text(p_ask->'named')) else '{}' end;
-  v_kind text := p_ask->>'kind'; v_purpose text := p_ask->>'purpose'; v_only text := p_ask->>'only'; v_model text := p_ask->>'model'; v_name text := p_ask->>'name';
+  v_kind text := p_ask->>'kind'; v_purpose text := p_ask->>'purpose'; v_only text := p_ask->>'only'; v_model text := p_ask->>'model';
   v_like text := case when p_ask ? 'words' then '%' || replace(replace(replace(p_ask->>'words', '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
 begin
   return query
@@ -211,8 +189,7 @@ begin
               when 'hidden' then w.hidden > 0
               when 'asks' then coalesce(w.asks, internal.talk_asks(w.body))
               when 'not_arrived' then case when w.said_id is null then internal.talk_delivery(w.delivery) in ('no', 'unknown')
-                else not w.arrived or w.arrived is null and internal.talk_arrival(w.at, w.session_id, split_part(w.to_key, '.', 3)) = 'unknown' end
-              when 'in_your_name' then internal.talk_claim(w.body, v_name) is not null end)
+                else not w.arrived or w.arrived is null and internal.talk_arrival(w.at, w.session_id, split_part(w.to_key, '.', 3)) = 'unknown' end end)
        and (v_purpose is null or case when w.said_id is null then v_purpose = 'question' and internal.talk_asks(w.body) else w.purpose = v_purpose end)
        and (v_model is null or internal.talk_model(w.from_key, w.at) = v_model or internal.talk_model(w.to_key, w.at) = v_model);
 end
@@ -396,8 +373,7 @@ begin
          where e.space_id = p_space_id and e.kind = 'work_session' and e.deleted_at is null and e.activity_at >= p_from and (ws.title ilike v_like or tm.name ilike v_like)
         union all
         select 'chat.' || c.entity_id from public.chats c left join public.team_members tm on tm.entity_id = c.teammate_id
-         where c.space_id = p_space_id and c.updated_at >= p_from and (c.title ilike v_like or tm.name ilike v_like)) n) end,
-    'name', (select m.display_name from public.members m where m.entity_id = internal.current_member_id(p_space_id)));
+         where c.space_id = p_space_id and c.updated_at >= p_from and (c.title ilike v_like or tm.name ilike v_like)) n) end);
 end
 $$;
 
@@ -634,7 +610,7 @@ end
 $$;
 
 revoke all on function internal.require_talk_reader(uuid), internal.talk_arrival(timestamptz, uuid, text), internal.talk_delivery(text),
-  internal.talk_model(text, timestamptz), internal.talk_claim(text, text), internal.talk_hits(uuid, timestamptz, timestamptz, uuid[], jsonb),
+  internal.talk_model(text, timestamptz), internal.talk_hits(uuid, timestamptz, timestamptz, uuid[], jsonb),
   internal.talk_pair(text, text), internal.talk_open_sessions(uuid, timestamptz, timestamptz, uuid), internal.talk_rank(text),
   internal.talk_told(internal.talk_hit[], boolean), internal.talk_parties(uuid, text[], timestamptz, timestamptz),
   internal.talk_frame(uuid, timestamptz, timestamptz), internal.talk_last_at(uuid, timestamptz) from public;

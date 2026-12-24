@@ -14,7 +14,6 @@ import {
   TalkMapQuerySchema,
   TalkMapSchema,
   TalkMessageSchema,
-  TalkOpenSchema,
   TalkPairsQuerySchema,
   TalkPairsSchema,
   TalkPartyKeySchema,
@@ -132,15 +131,9 @@ describe('the answers', () => {
     expect(TalkMessageSchema.safeParse(message({ arrived: 'maybe' as never })).success).toBe(false);
   });
 
-  it('gives one conversation, and what may need a person', () => {
+  it('gives one conversation', () => {
     const thread = { spaceId: SPACE, readAt: AT, a: LEAD, b: BUILDER, items: [message()], parties: PARTIES, restarts: [], older: null, newer: null, total: 1, firstAt: AT, lastAt: AT };
     expect(TalkThreadSchema.parse(thread)).toEqual(thread);
-    const open = {
-      spaceId: SPACE, readAt: AT, from: AT, to: AT, parties: PARTIES, notArrived: [], noAnswer: [message()], inCircles: [{ a: LEAD, b: BUILDER, messages: 12, from: AT, to: later(25) }],
-      inYourName: [{ sentence: 'The owner decided on the short name.', messages: [message()], yours: [{ at: AT, text: 'Take the short name.' }] }],
-      noSign: [{ party: BUILDER, since: AT }], questions: 3, slowest: { question: message(), answeredAt: later(12) }, busiest: { a: LEAD, b: BUILDER, messages: 5, from: AT, to: later(9) },
-    };
-    expect(TalkOpenSchema.parse(open)).toEqual(open);
   });
 });
 

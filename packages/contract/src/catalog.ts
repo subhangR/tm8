@@ -890,7 +890,6 @@ export const OPERATIONS = [
   { name: 'talk.map',                                    method: 'GET',    path: '/v2/spaces/:spaceId/talk',                                                   kind: 'read',    status: 'v1' },
   { name: 'talk.list',                                   method: 'GET',    path: '/v2/spaces/:spaceId/talk/messages',                                          kind: 'read',    status: 'v1' },
   { name: 'talk.thread',                                 method: 'GET',    path: '/v2/spaces/:spaceId/talk/thread',                                            kind: 'read',    status: 'v1' },
-  { name: 'talk.open',                                   method: 'GET',    path: '/v2/spaces/:spaceId/talk/open',                                              kind: 'read',    status: 'v1' },
   { name: 'talk.recording.set',                          method: 'PUT',    path: '/v2/spaces/:spaceId/talk/recording',                                         kind: 'command', status: 'v1', humanOnly: true },
   // Sessions a restart ended come back by themselves (480; come-back.ts): the switch and the record, for a server admin.
   { name: 'node.comeBack.get',                           method: 'GET',    path: '/v2/node/come-back',                                                 kind: 'read',    status: 'v1', humanOnly: true },

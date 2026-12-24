@@ -50,7 +50,7 @@ export function registerTalkHandlers(registry: HandlerRegistry, deps: FacadeDeps
     const { who, session, group, withGroup, teammate, person, task, product, words, ...plain } = filters;
     const some = (group ?? withGroup ?? teammate ?? person ?? task ?? product) !== undefined;
     const ask: Record<string, unknown> = { ...plain, ...(who === undefined ? {} : { who }), ...(session === undefined ? {} : { session }), ...(words === undefined ? {} : { words }) };
-    if (!some && session === undefined && words === undefined && filters.only !== 'in_your_name') return { ask, names: null };
+    if (!some && session === undefined && words === undefined) return { ask, names: null };
     const scope = await q.rpc<RawScope>('read_talk_scope', [asked.spaceId, asked.from, asked.to, JSON.stringify({
       ...(session === undefined ? {} : { session }), ...(words === undefined ? {} : { words }), ...(some && (session === undefined || (teammate ?? person ?? task ?? product) !== undefined) ? { groups: true } : {}),
     })]);
@@ -74,7 +74,6 @@ export function registerTalkHandlers(registry: HandlerRegistry, deps: FacadeDeps
         && (task === undefined || a.task === task) && (product === undefined || (a.group?.kind === 'product' && a.group.id === product))).map((a) => parseTalkParty(a.key)!.id);
     }
     if (words !== undefined) ask.named = scope.named ?? [];
-    if (filters.only === 'in_your_name') ask.name = scope.name;
     return { ask, names };
   }
 
