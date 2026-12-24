@@ -129,7 +129,7 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
         where e.space_id = $1 and e.deleted_at is null order by (t.name = 'Worker') desc, t.name limit 1`, [spaceId]))[0]!.id;
   });
   afterAll(async () => {
-    for (const program of [tm8, host]) if (program?.exitCode === null) await stop(program, 'SIGKILL');
+    for (const program of [tm8, host]) if (program?.exitCode === null && program.signalCode === null) await stop(program, 'SIGKILL');
     await database?.destroy();
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
