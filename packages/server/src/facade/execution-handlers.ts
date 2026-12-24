@@ -1095,9 +1095,12 @@ export class DbGraphPort implements GraphPort {
           if (keep !== null) {
             // The session and its task are there now, so neither is asked for again.
             const { newTask: _made, clientMutationId: _said, ...request } = keep.request, task = spawned.createdTaskId;
+            // The login of a chat is good while its answer runs, and that ends with this server. So the next one starts what a
+            // chat asked for as asked for by an agent of the same person, without the connectors that only the chat has.
+            const { authSessionId: _login, mcpSource: _source, ...person } = auth as McpBindingClaims;
             await q.rpc('public.keep_launch', [spawnedId,
               JSON.stringify(typeof task === 'string' ? { ...request, taskIds: [...(request.taskIds ?? []), task] } : request),
-              JSON.stringify(auth), keep.by]);
+              JSON.stringify(authKind === 'agent_runtime' ? { ...person, authKind: 'agent' } : auth), keep.by]);
           }
         }
         return spawned;

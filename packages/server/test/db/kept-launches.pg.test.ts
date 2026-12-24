@@ -88,6 +88,27 @@ describe('a launch that a server has taken', () => {
     expect(await swept()).toEqual([]);
   });
 
+  it('is begun also when a chat asked for it, whose answer has ended with the last server', async () => {
+    const chat = await world.chat('A'), login = randomUUID(), where = 'launch:chat', { spaces: { A: spaceId }, teammates: { A: teamMemberId } } = world;
+    await world.raw((c) => c.query(
+      `insert into public.auth_sessions(id, account_id, kind, acting_as_team_member_id, runtime_chat_id, runtime_member_id, space_id, token_hash, expires_at)
+       select $1::uuid, a.id, 'agent_runtime', $2, $3, $4, $5, md5($1::uuid::text) || md5('x'), now() + interval '1 day' from public.accounts a where a.identity_id = $6`,
+      [login, teamMemberId, chat, world.members['miaA'], spaceId, world.identity('mia')]));
+    const asks = { ...world.claims('mia', 'A', { authKind: 'agent_runtime', authSessionId: login, actorId: teamMemberId }), mcpSource: { authSessionId: login, sessionId: chat } };
+    const { sessionId } = await port.createWorkSession(asks, {
+      spaceId, teamMemberId, parentSessionId: chat, taskIds: [], projectId: null, workdirMode: 'scratch', workdirPath: '/old', baseRef: null, mode: 'worker', model: null,
+      agentTool: 'claude-code', title: 'Do this', nodeId: where, confirmUntrusted: false, clientMutationId: null, keep: { request: { spaceId, teamMemberId }, by: ONE },
+    });
+    await world.raw((c) => c.query('update public.auth_sessions set revoked_at = now() where id = $1', [login]));
+
+    const [kept] = await port.listKeptLaunches(where, TWO);
+    await port.takeUpLaunch(kept!.auth, { sessionId, by: TWO, workdirPath: '/new', baseRef: null });
+    await port.transition(kept!.auth, { sessionId, status: 'spawning', bootPhase: 'lane' });
+    expect(await port.launchBegins(kept!.auth, sessionId)).toBe(true);
+    // Its agent works for the same person and as the same teammate. What only the answer itself could do is over.
+    expect(kept!.auth).toEqual({ identityId: world.identity('mia'), actorId: teamMemberId, sessionSpaceId: spaceId, authKind: 'agent', nodeAdmin: false, requestId: 'telemetry' });
+  });
+
   it('waits no more when somebody stopped it, when its person has no access any more, and after three tries', async () => {
     const stopped = await taken(), left = await taken(), again = await taken();
     await port.transition(world.claims('mia'), { sessionId: stopped.id, status: 'exited' });
