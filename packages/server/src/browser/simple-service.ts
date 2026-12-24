@@ -19,8 +19,11 @@ export interface BrowserJobBinding {
  * other one, so a second spawned agent would silently interrupt the first.
  */
 const scopeOf=(b:BrowserJobBinding)=>b.chatId?`chat:${b.chatId}`:`work-session:${b.workSessionId}`;
-/** `bootId`: the tm8 that it began under, until something else has ended it. */
-interface Job { binding:BrowserJobBinding; bootId:string; state:'active'|'interrupted'|'notified'|'finished'; startedAt:number; paymentHandoff?:boolean }
+/**
+ * `bootId`: the tm8 that it began under, until something else has ended it. `signedIn`: it was given a login. A journal
+ * from before that was noted does not say, so then it may have been.
+ */
+interface Job { binding:BrowserJobBinding; bootId:string; state:'active'|'interrupted'|'notified'|'finished'; startedAt:number; paymentHandoff?:boolean; signedIn?:boolean }
 interface Input { captureKey:string; jobId:string; expiresAt:number; state:'open'|'submitted'|'taken'; value?:Buffer }
 export interface BrowserSimpleServiceOptions {
   file:string; captureOrigin?:string;
@@ -68,8 +71,10 @@ export class BrowserSimpleService {
    * session starts another one.
    */
   private atWork(job:Job){return job.state==='active'&&(job.bootId===this.bootId||!!job.binding.workSessionId);}
-  /** It began under a tm8 before this one, which does not know what it was given then. */
-  isOlder(jobId:string){const job=this.jobs.get(jobId);return !!job&&job.bootId!==this.bootId;}
+  /** It is about to be given a login. Noted first, so that a tm8 after this one knows it too. */
+  givesLogin(jobId:string){const job=this.jobs.get(jobId);if(!job)throw refused();job.signedIn=true;this.save();}
+  /** Then it has to end once an outsider asks its session for something (`SavedLoginStore.mayContinue`). */
+  isSignedIn(jobId:string){const job=this.jobs.get(jobId);return !!job&&job.signedIn!==false;}
   async start(binding:BrowserJobBinding){
     if(this.closed||!await this.d.authorize(binding))throw refused();
     const old=this.jobs.get(binding.jobId);
@@ -81,7 +86,7 @@ export class BrowserSimpleService {
     // One active browser per chat: a replacement child invalidates the old capabilities even
     // if the host process itself stayed up. Preserve its uncertain-payment notice for retry.
     for(const job of this.jobs.values())if(job.state==='active'&&scopeOf(job.binding)===scope){job.state='interrupted';job.bootId='browser-child-replaced';this.payments.forget(job.binding);}
-    this.jobs.set(binding.jobId,{binding:{...binding},bootId:this.bootId,state:'active',startedAt:this.now()});this.save();await this.recover();
+    this.jobs.set(binding.jobId,{binding:{...binding},bootId:this.bootId,state:'active',startedAt:this.now(),signedIn:false});this.save();await this.recover();
   }
   async allowed(binding:BrowserJobBinding){
     const job=this.jobs.get(binding.jobId);

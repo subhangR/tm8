@@ -18,6 +18,7 @@ import { chromium } from 'playwright-core';
 import { SignInRefused, type SignInHost, type SignInLogin, type SimpleBrowserHost } from '../src/browser/simple-host.js';
 import { createSimpleBrowserRuntime } from '../src/browser/simple-runtime.js';
 import { StepRecorder } from '../src/browser/step-log.js';
+import { NoAnswer, type OpenCall } from '../src/patient.js';
 
 const executablePath = process.env.TM8_BROWSER_EXECUTABLE_PATH;
 const hasChromium = Boolean(executablePath && existsSync(executablePath));
@@ -107,16 +108,18 @@ const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => { for (const done of cleanups.splice(0).reverse()) await done(); posts.length = 0; visits.length = 0; });
 
 type Saved = { id: string; label: string; username: string; mine: boolean };
-async function browser(options: { logins?: Saved[]; login?: Partial<SignInLogin>; askedBy?: 'launcher' | 'member'; canAsk?: boolean; answer?: 'login' | 'code' | 'nothing' | 'expired' | 'asked_since'; code?: string } = {}) {
+async function browser(options: { logins?: Saved[]; login?: Partial<SignInLogin>; askedBy?: 'launcher' | 'member'; canAsk?: boolean; answer?: 'login' | 'code' | 'nothing' | 'expired' | 'asked_since' | 'given_up'; code?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'sign-in-e2e-')); cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const asked: string[] = []; const outcomes: string[] = [];
   const login_: SignInLogin = { useId: 'use-1', username: USER, password: PASSWORD, hasCodeKey: false, ...options.login };
-  const state = { answer: options.answer ?? 'nothing' };
+  const state = { answer: options.answer ?? 'nothing', leave: async () => true, givesLogin: async () => {}, waited: 0 };
   const signIn: SignInHost = {
     find: async (site) => { asked.push(`find ${site}`); return { logins: options.logins ?? [{ id: 'l1', label: 'Shop', username: 't•••h@example.com', mine: true }], askedBy: options.askedBy ?? 'launcher', canAsk: options.canAsk ?? false, addAt: 'https://tm8.example.com/#/s/x/settings/vault' }; },
-    open: async (id, site) => { asked.push(`open ${id} ${site}`); return { ...login_ }; },
+    open: async (id, site) => { asked.push(`open ${id} ${site}`); await state.givesLogin(); return { ...login_ }; },
     ask: async (site, kind) => { asked.push(`ask ${kind} ${site}`); return { id: 'link-1', minutes: 10 }; },
-    wait: async () => {
+    wait: async (_id, _signal, ms) => {
+      state.waited = ms;
+      if (state.answer === 'given_up') throw new DOMException('the agent waits no longer', 'AbortError');
       if (state.answer === 'expired') throw new SignInRefused('expired', 'The link has expired.');
       if (state.answer === 'asked_since') throw new SignInRefused('asked_since', 'The person answered, but another member of the space asked in between.');
       return state.answer === 'login' ? { login: { ...login_ } } : state.answer === 'code' ? { code: options.code ?? '482913' } : null;
@@ -124,7 +127,7 @@ async function browser(options: { logins?: Saved[]; login?: Partial<SignInLogin>
     code: async (useId) => { asked.push(`code ${useId}`); return options.code ?? '482913'; },
     finish: async (_useId, outcome) => { outcomes.push(outcome); },
   };
-  const host: SimpleBrowserHost = { signIn, start: async () => {}, authorize: async () => true, finish: async () => {}, requestInput: async () => { throw new Error('unused'); }, takeInput: async () => { throw new Error('unused'); }, inputComplete: async () => {} };
+  const host: SimpleBrowserHost = { signIn, start: async () => {}, authorize: () => state.leave(), finish: async () => {}, requestInput: async () => { throw new Error('unused'); }, takeInput: async () => { throw new Error('unused'); }, inputComplete: async () => {} };
   const runtime = await createSimpleBrowserRuntime({
     env: { TM8_BROWSER_SIMPLE: '1' }, binding: { ownerId: 'e2e-owner', sessionId: 'e2e-session-12345678' }, recorder: new StepRecorder(dir), host, executablePath: executablePath!,
     resolve: async () => [{ address: '93.184.216.34', family: 4 }],
@@ -134,8 +137,8 @@ async function browser(options: { logins?: Saved[]; login?: Partial<SignInLogin>
   cleanups.push(() => runtime.close().catch(() => {}));
   /** Everything the agent was ever shown, and everything written to the step log. */
   const said: string[] = [];
-  const call = async (name: string, args: Record<string, unknown> = {}) => {
-    const result = await runtime.callTool(name, args); const text = result.content.map(part => part.text ?? '').join('\n'); said.push(text);
+  const call = async (name: string, args: Record<string, unknown> = {}, from?: OpenCall) => {
+    const result = await runtime.callTool(name, args, from); const text = result.content.map(part => part.text ?? '').join('\n'); said.push(text);
     return { text, refused: result.isError === true };
   };
   const open = async (path: string) => { const opened = await call('browser_navigate', { url: `${SITE}${path}` }); expect(opened.refused, opened.text).toBe(false); return opened; };
@@ -283,5 +286,46 @@ describe.skipIf(!hasChromium)('stops', () => {
     expect(covered.refused).toBe(true); expect(covered.text).toContain('Cookie notice'); expect(posts).toEqual([]);
     const accept = /button "Accept all" \[ref=(e\d+)\]/.exec(opened.text)![1]; await b.call('browser_click', { target: accept });
     expect((await b.call('browser_login')).refused).toBe(false); expect(posts).toHaveLength(1); b.quiet();
+  }, 120000);
+});
+
+/** What a page was allowed a second ago still holds, so tm8 has been away for longer when the form is sent. */
+const later = () => new Promise(resolve => { setTimeout(resolve, 1200); });
+
+describe.skipIf(!hasChromium)('when tm8 goes away in the middle', () => {
+  const away = async (): Promise<boolean> => { throw new NoAnswer(false, new Error('connection refused')); };
+
+  it.each(['/login', '/two-step'])('signs in all the same on %s, where tm8 had given the login', async (path) => {
+    const b = await browser(); await b.open(path); b.state.givesLogin = async () => { b.state.leave = away; await later(); };
+    const done = await b.call('browser_login');
+    expect(done.refused, done.text).toBe(false); expect(posts).toHaveLength(1); expect(b.outcomes).toEqual(['signed_in']); b.quiet();
+  }, 120000);
+
+  it('counts nothing against the login when tm8 is back and says no, and the agent reads that it was not the site', async () => {
+    for (const path of ['/login', '/two-step']) {
+      const b = await browser(); await b.open(path); b.state.givesLogin = async () => { b.state.leave = async () => false; await later(); };
+      const stopped = await b.call('browser_login');
+      expect(stopped.refused).toBe(true); expect(stopped.text).toContain('tm8 stopped the page'); expect(stopped.text).not.toContain('did not accept');
+      expect(posts).toEqual([]); expect(b.outcomes).toEqual(['refused']); b.quiet();
+    }
+  }, 120000);
+
+  it('says so when the login does not come, and blames neither the page nor the login', async () => {
+    const b = await browser(); await b.open('/login'); b.state.givesLogin = away as () => Promise<never>;
+    const nothing = await b.call('browser_login');
+    expect(nothing.refused).toBe(true); expect(nothing.text).toContain('tm8 went away'); expect(posts).toEqual([]); expect(b.outcomes).toEqual([]);
+  }, 120000);
+
+  it('keeps the link that the person has, when the agent waits no longer for them', async () => {
+    const b = await browser({ logins: [], canAsk: true, answer: 'given_up' }); await b.open('/login'); await b.call('browser_login');
+    b.state.answer = 'login'; expect((await b.call('browser_login')).refused).toBe(false);
+    expect(b.asked.filter(line => line.startsWith('ask'))).toHaveLength(1);
+  }, 120000);
+
+  it('waits for the person that much shorter', async () => {
+    const b = await browser({ logins: [], canAsk: true }); await b.open('/login');
+    await b.call('browser_login'); expect(b.state.waited).toBeGreaterThan(200_000);
+    await b.call('browser_login', {}, { since: Date.now() - 200_000, until: Date.now(), givenUp: new AbortController().signal });
+    expect(b.state.waited).toBeLessThanOrEqual(40_000);
   }, 120000);
 });

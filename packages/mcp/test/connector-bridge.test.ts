@@ -3,7 +3,7 @@ import { PassThrough } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { serveConnectorBridge } from '../src/connector-bridge.js';
-import { MaybeDone, patienceMs, postToTm8 } from '../src/patient.js';
+import { patienceMs, postToTm8 } from '../src/patient.js';
 import { after, RestartingTm8 } from './restarting-tm8.js';
 
 const CONNECTOR = '00000000-0000-4000-8000-000000000001';
@@ -76,6 +76,17 @@ describe('a connector while tm8 restarts', () => {
     expect(did()).toEqual(['tools/list']);
   });
 
+  it('says that nobody knows when tm8 has no result of a call: the connector may have done it, and answered too late', async () => {
+    const agent = bridge();
+    tm8.answer = (_body, res) => { res.writeHead(503).end('{}'); };
+    agent.call(1, 'send_mail');
+    expect((await agent.answer(1))?.error?.message).toMatch(/nobody can say whether it was done/);
+    tm8.answer = (_body, res) => { res.writeHead(403).end('{}'); };
+    agent.call(2, 'send_mail');
+    expect((await agent.answer(2))?.error?.message).toMatch(/check account and session access/);
+    expect(did()).toEqual(['send_mail', 'send_mail']);
+  });
+
   it('sends nothing that the agent has given up on: it may have asked again', async () => {
     const agent = bridge();
     await tm8.down();
@@ -124,7 +135,7 @@ describe('a connector while tm8 restarts', () => {
   it('ends a wait as soon as the agent has given up, and not only after its pause', async () => {
     const url = tm8.url, call = new AbortController();
     await tm8.down();
-    const asked = postToTm8(url, { body: '{}' }, { waitMs: 60_000, timeoutMs: 1000, twice: true, signal: call.signal }).catch(() => 'given up');
+    const asked = postToTm8(url, { body: '{}' }, { until: Date.now() + 60_000, timeoutMs: 1000, twice: true, signal: call.signal }).catch(() => 'given up');
     await after(2000); // the fourth pause has begun, of two seconds
     const at = Date.now();
     call.abort();
@@ -134,8 +145,8 @@ describe('a connector while tm8 restarts', () => {
 
   it('asks nothing again that takes too long: then tm8 is there, and busy', async () => {
     tm8.answer = () => { /* none, as long as anybody waits */ };
-    const asked = postToTm8(tm8.url, { body: '{}' }, { waitMs: 10_000, timeoutMs: 100, twice: true });
-    await expect(asked).rejects.toBeInstanceOf(MaybeDone);
+    const asked = postToTm8(tm8.url, { body: '{}' }, { until: Date.now() + 10_000, timeoutMs: 100, twice: true });
+    await expect(asked).rejects.toMatchObject({ name: 'NoAnswer', reached: true });
     expect(tm8.got).toHaveLength(1);
   });
 });

@@ -38,8 +38,12 @@ export interface SignInDeps {
   signal: AbortSignal;
   /** Links already sent and still open, by kind and site, so a second call waits instead of sending another. */
   links: Map<string, { id: string; until: number }>;
-  /** How long one call waits for the person. */
+  /** How long one call waits for the person, */
   waitMs?: number;
+  /** counted from when it came in: it may have waited for tm8 already. */
+  since?: number | undefined;
+  /** tm8 has refused the page something meanwhile, so how this ends says nothing about the login. */
+  stopped?(): boolean;
 }
 
 const WAIT_MS = 240_000;
@@ -213,11 +217,12 @@ async function askPerson(d: SignInDeps, kind: 'login' | 'code', site: string): P
     link = { id: sent.id, until: Date.now() + sent.minutes * 60_000 }; d.links.set(key, link);
   }
   try {
-    const answer = await d.host.wait(link.id, d.signal, Math.min(d.waitMs ?? WAIT_MS, Math.max(0, link.until - Date.now())));
+    const answer = await d.host.wait(link.id, d.signal, Math.max(0, Math.min((d.since ?? Date.now()) + (d.waitMs ?? WAIT_MS), link.until) - Date.now()));
     if (answer) { d.links.delete(key); return answer; }
   } catch (error) {
-    // Someone else asked in between: the answer is kept for this link until its person asks again.
-    if (!(error instanceof SignInRefused && (error.code === 'asked_since' || error.code === 'asked_by_outsider'))) d.links.delete(key);
+    // Someone else asked in between: the answer is kept for this link until its person asks again. And when nobody
+    // has said that the link is over, the person still has it: tm8 went away, or the agent waits no longer.
+    if (error instanceof SignInRefused && error.code !== 'asked_since' && error.code !== 'asked_by_outsider') d.links.delete(key);
     if (error instanceof SignInRefused && error.code === 'expired') return `The link to ${what} for ${name} ran out before the person used it. Tell them, and call browser_login again to send a new one.`;
     throw error;
   }
@@ -272,7 +277,7 @@ export async function signIn(d: SignInDeps, chosen?: string): Promise<SignInRepl
     outcome = result.outcome;
     return result.reply;
   } finally {
-    if (login.useId) await d.host.finish(login.useId, outcome).catch(() => {});
+    if (login.useId) await d.host.finish(login.useId, d.stopped?.() ? 'refused' : outcome).catch(() => {});
   }
 }
 

@@ -26,6 +26,7 @@ import { SignInRefused, type SimpleBrowserHost } from './simple-host.js';
 import { addLogin, signIn, type SignInDeps } from './sign-in.js';
 import { BrowserGuard, type BrowserGuardOptions, type McpToolResult, type UpstreamMcp } from './guard.js';
 import { checkUrl, type BrowserTaskPolicy } from './policy.js';
+import { NoAnswer, type OpenCall } from '../patient.js';
 
 export interface SimpleBrowserRuntimeOptions {
   env: NodeJS.ProcessEnv;
@@ -164,9 +165,16 @@ const loadFailure=(code:string)=>failure(`The site did not load (${code}). ${/HT
 /** target() refusal: the ref no longer points at a visible, connected element. */
 class StaleRef extends Error {}
 const unavailable = (text: string): McpToolResult => ({isError:true,content:[{type:'text',text}]});
+/** What the agent reads when it was tm8, and not the site. */
+const TM8={
+  away:'tm8 does not answer; it may be restarting. Nothing was done, and the browser is as it was. Call this again later.',
+  went:'tm8 went away in the middle of this; it may be restarting. Neither the site nor a login is at fault. Take a snapshot to see where the page is, then call this again.',
+  stopped:'tm8 stopped the page in the middle of this. It may have restarted. The site is not at fault, and what it has done by then is not known: look there before you do this again.',
+} as const;
 
 /** Report known launch categories without reflecting Chromium's private arguments or logs. */
 function launchFailure(error: unknown): string {
+  if(error instanceof NoAnswer)return TM8.away;
   const message=error instanceof Error?error.message:'';
   if(message==='Browser requester/restart host refused')return 'Browser unavailable: authenticated requester/restart host refused. No page was opened. Use the public merchant page while an operator reviews the WhatsApp requester binding.';
   const reason=/executable.*(?:doesn.t exist|does not exist|not found)|ENOENT/i.test(message)
@@ -317,6 +325,10 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
   let privatePending=false;
   let privatePage=false;
   let started=false;
+  /** A call of the agent is under way, and tm8 has allowed it. */
+  let allowed=false;
+  /** Since then tm8 has refused the page something. */
+  let stopped=false;
   let payment:{id:string;url:string;released?:boolean}|undefined;
   const typedValues=new Set<string>();
   /** Passwords and codes this browser typed for the person. Never shown to the agent, whatever the page does with them. */
@@ -337,7 +349,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     return closing;
   };
   try {
-    try{await options.host?.start();started=true;}catch{throw new Error('Browser requester/restart host refused');}
+    try{await options.host?.start();started=true;}catch(error){throw error instanceof NoAnswer?error:new Error('Browser requester/restart host refused');}
     profile=await mkdtemp(join(tmpdir(),'tm8-simple-browser-'));
     context=await (options.launch??chromium.launchPersistentContext.bind(chromium))(profile,{
       executablePath:options.executablePath??chromium.executablePath(),
@@ -354,12 +366,18 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     // still has to hold. A script-rendered page fires hundreds of these, so the per-request
     // authorization is memoised for a second rather than becoming a loopback request storm;
     // every TOOL call re-authorizes unconditionally, so a revoked requester is caught there.
-    let authorized:{at:number;ok:Promise<boolean>}|undefined;
+    //
+    // While tm8 is away, its yes to the call that is under way still holds: what the page asks for
+    // would fail otherwise, and that looks like a fault of the site, or of the login that was just
+    // typed. Between two calls of the agent, no answer is no leave.
+    let asked:{at:number;answer:Promise<boolean|undefined>}|undefined;
     const authorizeRequest=async()=>{
       if(!options.host)return true;
       const now=Date.now();
-      if(!authorized||now-authorized.at>1000)authorized={at:now,ok:options.host.authorize({now:true}).catch(()=>false)};
-      return authorized.ok;
+      if(!asked||now-asked.at>1000)asked={at:now,answer:options.host.authorize().catch(error=>error instanceof NoAnswer?undefined:false)};
+      const answer=await asked.answer;
+      if(answer===false&&allowed)stopped=true;
+      return answer??allowed;
     };
     await owned.route('**/*',async route=>{
       try{if(active()&&await authorizeRequest()&&await checkPublicDestination(route.request().url(),policy,options.resolve))await route.continue();else await route.abort();}catch{await route.abort().catch(()=>{});}
@@ -579,13 +597,18 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
     const keys:Record<string,readonly string[]>={browser_navigate:['url'],browser_snapshot:[],browser_click:['target','approval'],browser_type:['target','text','submit','approval'],browser_select_option:['target','values'],browser_press_key:['target','key','approval'],browser_take_screenshot:[],browser_close:[]};
     return {
       async listTools(){return [...await guard.listTools(),{name:'browser_payment',description:'Payment-link checkout v1: review asks the original requester in chat; handoff waits for the trusted approval, rechecks the live final total and releases the link once; receipt waits up to five minutes through user checkout/challenges, reloads read-only and returns confirmation plus masked screenshot. No card/CVV/OTP or approval values accepted. User completes payment and challenges on the merchant page.',inputSchema:{type:'object' as const,properties:{action:{type:'string',enum:['review','handoff','receipt']}},required:['action']}},{name:'browser_secure_input',description:'Request a one-time authenticated no-save link for a private field. Never pass its value. Resume occurs after the trusted callback; unavailable hosts refuse.',inputSchema:{type:'object' as const,properties:{target:{type:'string'}},required:['target']}},...SIGN_IN_TOOLS];},
-      callTool(name,args,givenUp){
+      callTool(name,args,call){
         const run=tail.then(async()=>{
           try{
             if(!active()||(!names.includes(name)&&!Object.hasOwn(HOST_TOOLS,name))||Object.keys(args).some(key=>!(HOST_TOOLS[name]??keys[name]!).includes(key)))return failure();
-            const may=!options.host||await options.host.authorize({signal:givenUp});
-            if(givenUp?.aborted)return failure();// That was a wait for tm8. The agent may have asked again by now, so nothing begins, and nothing is closed.
-            if(!may){await close();return unavailable('Only the authenticated browser requester may drive this task. The disposable browser was closed.');}
+            if(options.host){
+              // This is where a call waits while tm8 restarts. By the end of that the agent may have asked again: then nothing begins.
+              const may=await options.host.authorize(call).catch(error=>{if(error instanceof NoAnswer)return undefined;throw error;});
+              if(call?.givenUp.aborted)return failure();
+              if(may===undefined)return unavailable(TM8.away);
+              if(!may){await close();return unavailable('Only the authenticated browser requester may drive this task. The disposable browser was closed.');}
+              allowed=true;
+            }
             if(privatePending&&name!=='browser_close')return unavailable('Private handoff is pending. Only the trusted submission callback can resume this browser.');
             if(privatePage&&name==='browser_click')return unavailable('read_only: Controls on a private page cannot be activated. Finish on the merchant page.');
             if(name==='browser_payment'){
@@ -652,11 +675,12 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
                 if(privatePage)return unavailable('This browser took a private value earlier, so it stays masked and is not used to sign in. Call browser_close, open the site again, then call browser_login.');
                 if(args.login!==undefined&&typeof args.login!=='string')return failure();
                 if(!await destination())return failure(REASON.destination);
-                const done=await signIn({page,host,ready,hide:value=>{secrets.add(value);},signal:abort.signal,links:signInLinks},args.login);
+                const done=await signIn({page,host,ready,hide:value=>{secrets.add(value);},signal:abort.signal,links:signInLinks,stopped:()=>stopped,since:call?.since},args.login);
                 const shown=done.look?(await guard.callTool('browser_snapshot',{})).content:[];
                 return{...(done.isError?{isError:true}:{}),content:[{type:'text',text:done.text},...shown]};
               }catch(error){
                 if(error instanceof SignInRefused)return unavailable(error.message);
+                if(error instanceof NoAnswer)return unavailable(TM8.went);
                 if(error instanceof NotActionable)return unavailable(`Not signed in: the site's sign-in button is covered or not ready.${error.cover?` It is covered by: "${clean(error.cover,[...secrets])}".`:''} Close what covers it (for example a cookie notice), then call browser_login again.`);
                 if(error instanceof Error&&error.name==='TimeoutError')return unavailable('The site did not react in time while signing in, so whether it worked is unknown. Take a snapshot to check before trying again.');
                 return unavailable('Signing in did not work on this page. Take a snapshot to see where the site is.');
@@ -711,7 +735,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
             }
             return await guard.callTool(name,args);
           }catch(error){return failure(error instanceof StaleRef?REASON.stale:undefined);}
-        });
+        }).then(result=>{const byTm8=stopped;allowed=stopped=false;return byTm8?unavailable(TM8.stopped):result;});
         tail=run.then(()=>{},()=>{});return run;
       },
       // Close first so a navigation in flight is interrupted rather than delaying cleanup.
@@ -721,7 +745,7 @@ export async function createSimpleBrowserRuntime(options: SimpleBrowserRuntimeOp
   }catch(error){
     let cleanup='';
     try{await close();}catch{cleanup=' Cleanup failed; an operator must check the disposable process and profile.';}
-    throw new Error(launchFailure(error)+cleanup);
+    throw new Error(launchFailure(error)+cleanup,{cause:error});
   }
 }
 
@@ -736,13 +760,13 @@ export const MAX_BROWSER_RESTARTS=10;
  * values, private-page or payment state carried over, and the host's start() authorization run
  * again under a NEW job id (the server replaces the chat's previous browser job), so a requester
  * the host now refuses gets no browser. `browser_close` itself never
- * starts one. Restarts are capped per serving process.
+ * starts one. Restarts are capped per serving process; one that found tm8 away does not count.
  */
 export async function createRestartingSimpleBrowserRuntime(options: SimpleBrowserRuntimeOptions,
   create:(options:SimpleBrowserRuntimeOptions)=>Promise<SimpleBrowserRuntime>=createSimpleBrowserRuntime,
   maxRestarts=MAX_BROWSER_RESTARTS,
   /** A new host client per browser: the server journals one job per jobId and never restarts a finished one. */
-  freshHost?:()=>NonNullable<SimpleBrowserRuntimeOptions['host']>): Promise<UpstreamMcp&{close():Promise<void>}> {
+  freshHost?:(call?:OpenCall)=>NonNullable<SimpleBrowserRuntimeOptions['host']>): Promise<UpstreamMcp&{close():Promise<void>}> {
   let current=await create(options);
   let restarts=0;
   let shut=false;
@@ -750,16 +774,19 @@ export async function createRestartingSimpleBrowserRuntime(options: SimpleBrowse
   const unavailableNow=(text:string)=>({isError:true,content:[{type:'text' as const,text}]});
   return {
     listTools(){return current.listTools();},
-    callTool(name,args,givenUp){
+    callTool(name,args,call){
       const run=tail.then(async()=>{
         if(!shut&&current.isClosed()&&name!=='browser_close'){
           if(restarts>=maxRestarts)return unavailableNow('Browser unavailable: the restart limit for this session was reached. Open the public site in your own browser.');
           restarts++;
           try{await current.close();}catch{/* the old browser already reported its own cleanup state */}
-          try{current=await create(freshHost?{...options,host:freshHost()}:options);}
-          catch(error){return unavailableNow(error instanceof Error?error.message:'Browser unavailable. Open the public site in your own browser.');}
+          try{current=await create(freshHost?{...options,host:freshHost(call)}:options);}
+          catch(error){
+            if(error instanceof Error&&error.cause instanceof NoAnswer)restarts--;
+            return unavailableNow(error instanceof Error?error.message:'Browser unavailable. Open the public site in your own browser.');
+          }
         }
-        return current.callTool(name,args,givenUp);
+        return current.callTool(name,args,call);
       });
       tail=run.then(()=>{},()=>{});return run;
     },
