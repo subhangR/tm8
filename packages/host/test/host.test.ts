@@ -125,7 +125,7 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     await soon(() => expect(tm8.text(epoch)).toContain('up'));
     tm8.say({ t: 'end', epoch });
   };
-  const next = (id: string, epoch: string) => ({ t: 'start' as const, id, epoch, tag: null, how: 'terminal' as const, file: '/bin/sh', args: ['-c', 'echo here; exec cat'], cwd: host.dir, env: host.env });
+  const next = (id: string, epoch: string) => ({ t: 'start' as const, id, epoch, tag: { kind: 'agent' }, how: 'terminal' as const, file: '/bin/sh', args: ['-c', 'echo here; exec cat'], cwd: host.dir, env: host.env });
 
   it('begins one, also when two are asked for while the former one still ends', async () => {
     await arrive();
