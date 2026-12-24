@@ -109,8 +109,8 @@ export function createComeBackJob({ db, nodeId, machine, resume, away }: ComeBac
   /** True: it is back. False: it is left to a person. Null: neither, yet. */
   async function bringBack(one: Next, ctx: JobContext): Promise<boolean | null> {
     if (ctx.signal.aborted) return null;
-    const settle = (why: string | null, passing: boolean) =>
-      db.rpc<string>(WORKER, 'settle_session_comeback', [one.sessionId, one.endedAt, why, passing, by]);
+    const settle = (why: string | null, passing: boolean, ...hostGone: true[]) =>
+      db.rpc<string>(WORKER, 'settle_session_comeback', [one.sessionId, one.endedAt, why, passing, by, ...hostGone]);
     try {
       await resume(claimsOf(one, `come-back:${one.sessionId}`), { sessionId: one.sessionId, comeBack: { endedAt: one.endedAt, by, goOn: one.wasWorking } });
     } catch (error) {
@@ -121,7 +121,9 @@ export function createComeBackJob({ db, nodeId, machine, resume, away }: ComeBac
       const tries = (failed.get(one.sessionId) ?? 0) + (waits ? 0 : 1);
       failed.set(one.sessionId, tries);
       const why = full ? 'All places for sessions on this server are taken.' : sentenceOf(error, one.sessionId);
-      if (await settle(why, waits || !isLasting(error) && tries < TRIES) === 'waiting') return null;
+      const state = await settle(why, waits || !isLasting(error) && tries < TRIES, ...(reasonOf(error) === 'host_away' ? [true as const] : []));
+      // `back`: it was there when its host went, and is on the list again for that (490).
+      if (state === 'waiting' || state === 'back') return null;
       ctx.logger.warn(`session ${one.sessionId} did not come back: ${why}`);
       return false;
     }

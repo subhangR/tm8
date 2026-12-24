@@ -426,7 +426,8 @@ $$;
 
 /*
  * 480's body, with 486's way of asking the log. Changed: one that was coming back when tm8 went down, and that a host kept,
- * is back. And one whose host had ended waits on in its own words.
+ * is back. One whose host had ended waits on in its own words. And the two hours count from when an agent ended: in a host
+ * that is not when tm8 was last seen.
  */
 create or replace function internal.list_session_comebacks() returns trigger
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
@@ -452,17 +453,21 @@ begin
   on conflict do nothing;
 
   -- Everybody who waits now: these, and who still waited when tm8 went down again. After a death the end of a session is
-  -- the moment this start found it. It was gone when tm8 was last seen.
+  -- the moment this start found it. It was gone when tm8 was last seen. In a host it went on from there, and that moment
+  -- counts. Only when the machine went down since can nobody say how long it went on, and it counts as without a host.
   for w in
     select c.session_id, c.ended_at, case when ws.exited_at = c.ended_at then said.words end as words,
            case when c.start_id <> new.id then null
                 when ws.ended_kind = 'out_of_memory' then 'It was ended because memory ran out.'
                 when ws.ended_kind = 'unknown' or c.session_id = any (new.doubtful_sessions) then 'tm8 cannot tell what ended it.' end as no_restart,
-           least(c.ended_at, case when c.listed_by = 'restart' then r.away_since end) as gone_since
+           least(c.ended_at, case when c.listed_by = 'restart' and (r.reason = 'machine' or before.kept_sessions is null) then r.away_since end) as gone_since
       from public.session_comebacks c
       join public.telemetry_starts r on r.id = c.start_id and r.node_id = new.node_id
       join public.work_sessions ws on ws.entity_id = c.session_id
       left join internal.restart_words() said on said.listed_by = c.listed_by
+      left join lateral (
+        select b.kept_sessions from public.telemetry_starts b
+         where b.node_id = r.node_id and b.started_at < r.started_at order by b.started_at desc limit 1) before on true
      where c.state = 'waiting'
   loop
     if w.no_restart is null and w.words is not null then
@@ -551,6 +556,47 @@ begin
 end
 $$;
 
+/*
+ * 480's door for how a try went. Changed: `p_host_gone`, last and optional. The host ended while the session was starting in
+ * it. As after a restart of tm8 that try is over, and the session is on the list once more: with the moment its host ended,
+ * like the others that were in it, and at work or not as it was before. Not one that somebody stopped meanwhile.
+ */
+drop function public.settle_session_comeback(uuid, timestamptz, text, boolean, uuid);
+create function public.settle_session_comeback(
+  p_session_id uuid, p_ended_at timestamptz, p_why text, p_passing boolean, p_by uuid, p_host_gone boolean default false
+) returns text language plpgsql security definer set search_path = public, internal, pg_temp as $$
+declare
+  c public.session_comebacks;
+  v_at timestamptz;
+begin
+  perform internal.require_come_back_worker();
+  select * into c from public.session_comebacks x where x.session_id = p_session_id and x.ended_at = p_ended_at for update;
+  if c.state = 'coming' and c.tried_by = p_by and p_host_gone then
+    select coalesce((select max(o.ended_at) from public.session_comebacks o join public.telemetry_starts r on r.id = o.start_id
+                      where o.listed_by = 'host' and r.node_id = ws.node_id and o.ended_at between c.tried_at and ws.exited_at), ws.exited_at)
+      into v_at
+      from public.work_sessions ws where ws.entity_id = p_session_id and ws.status = 'failed' and ws.outcome = 'open' for update of ws;
+  end if;
+  if v_at is not null then
+    perform internal.settle_session_comeback(p_session_id, p_ended_at, 'The program that runs the agents restarted while it was coming back.');
+    update public.work_sessions set exited_at = v_at, ended_kind = 'server_restart',
+           ended_reason = (select w.words || '.' from internal.restart_words() w where w.listed_by = 'host')
+     where entity_id = p_session_id;
+    update public.entities set version = version + 1, updated_at = now() where id = p_session_id;
+    insert into public.session_comebacks(session_id, ended_at, start_id, was_working, state, listed_by)
+    values (p_session_id, v_at, c.start_id, c.was_working, 'waiting', 'host');
+    return 'waiting';
+  elsif c.state = 'waiting' and p_passing then
+    update public.session_comebacks set reason = left(p_why, 1000) where session_id = p_session_id and ended_at = p_ended_at;
+  elsif c.state = 'waiting' or c.state = 'coming' and c.tried_by = p_by then
+    perform internal.settle_session_comeback(p_session_id, p_ended_at, p_why);
+  end if;
+  return (select x.state from public.session_comebacks x where x.session_id = p_session_id and x.ended_at = p_ended_at);
+end
+$$;
+revoke all on function public.settle_session_comeback(uuid, timestamptz, text, boolean, uuid, boolean) from public;
+grant execute on function public.settle_session_comeback(uuid, timestamptz, text, boolean, uuid, boolean) to tm8_app;
+
 -- 480's body. Changed: the end of a host is a restart to whoever lost an agent by it, and stands on this list too.
 create or replace function public.read_session_comebacks(p_node_id text) returns jsonb
 language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
@@ -577,8 +623,10 @@ $$;
  * True: it was live and has been ended here. To ask again changes nothing.
  *
  * One session at a time, for the locks: it holds the row of its session and that of its Space, as every other ending does.
+ * And first its place on the list, as whoever starts one from there.
  *
- * Not one that was still starting: its start fails, and says so. Nor one that began since: that lives in the next host.
+ * Not one that was still starting: its start fails, and what tried says so (`settle_session_comeback`, or a person reads
+ * it). Nor one that began since: that lives in the next host.
  */
 create function public.list_host_comeback(p_node_id text, p_session_id uuid, p_lost_at timestamptz) returns boolean
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
@@ -588,6 +636,7 @@ declare
   v_why text;
 begin
   perform internal.require_come_back_worker();
+  perform 1 from public.session_comebacks c where c.session_id = p_session_id and c.state = 'coming' for update;
   perform 1 from public.work_sessions w
     where w.entity_id = p_session_id and w.status in ('running', 'idle') and coalesce(w.boot_phase_at, w.started_at, '-infinity') <= p_lost_at for update;
   if not found then return false; end if;

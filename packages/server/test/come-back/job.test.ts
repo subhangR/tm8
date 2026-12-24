@@ -133,15 +133,23 @@ describe('holding back', () => {
     expect(wrote.at(-1)).toEqual(['hold_session_comebacks', 'node', AWAY]);
   });
 
-  it.each<[string, Error, string]>([
-    ['a place', new CollabError('limit_exceeded', 'session concurrency cap reached'), 'All places for sessions on this server are taken.'],
+  it.each<[string, Error, string, unknown[]]>([
+    ['a place', new CollabError('limit_exceeded', 'session concurrency cap reached'), 'All places for sessions on this server are taken.', []],
     ['the sandbox it had', new SpawnError('It ran in a sandbox, and this server cannot give it one now', 'conflict', { reason: 'no_sandbox' }),
-      'It ran in a sandbox, and this server cannot give it one now.'],
-    ['the host', new SpawnError(AWAY, 'conflict', { reason: 'host_away' }), AWAY],
-  ])('waits for %s however long it takes', async (_name, refusal, why) => {
+      'It ran in a sandbox, and this server cannot give it one now.', []],
+    // The database is told, because this one may have begun: then it is on the list once more (490).
+    ['the host', new SpawnError(AWAY, 'internal', { reason: 'host_away' }), AWAY, [true]],
+  ])('waits for %s however long it takes', async (_name, refusal, why, more) => {
     const { tick, wrote } = setUp([next(1)], async () => { throw refusal; });
     for (let n = 0; n < 8; n += 1) await tick();
     expect(said(wrote)).toEqual(Array.from({ length: 8 }, () => ({ fn: 'settle_session_comeback', id: ID(1), why, passing: true })));
+    expect(wrote.map((w) => w.slice(6))).toEqual(Array.from({ length: 8 }, () => more));
+  });
+
+  it('counts one that was back when its host went as neither: the end of the host is on the list by itself', async () => {
+    const { tick, rpc } = setUp([], async () => { throw new SpawnError(AWAY, 'internal', { reason: 'host_away' }); });
+    rpc.mockImplementation(async (_claims, fn) => (fn === 'next_session_comebacks' ? [next(1)] : 'back'));
+    expect(await tick()).toMatchObject({ affected: 0, detail: { back: 0, notBack: 0 } });
   });
 
   it('tries again when something passing went wrong, five times', async () => {
