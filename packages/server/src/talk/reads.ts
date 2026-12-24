@@ -177,7 +177,9 @@ export class Everybody {
   short(raw: RawTold): TalkShort {
     // Only its beginning comes here, and the end of that can be the half of a token, which looks like nothing. None is so long.
     const text = plain(raw.text.length < SHORT_TEXT ? raw.text : raw.text.replace(/\S{1,200}$/, ''));
-    return { id: raw.id, at: iso(raw.at), from: raw.from, kind: raw.kind, purpose: raw.purpose, asks: raw.asks, words: wordsOf(raw.summary && plain(raw.summary), text), arrived: raw.arrived };
+    // The line of a brief is what its helper is called, and that stands beside it already.
+    const summary = raw.kind === 'brief' ? null : raw.summary && plain(raw.summary);
+    return { id: raw.id, at: iso(raw.at), from: raw.from, kind: raw.kind, purpose: raw.purpose, asks: raw.asks, words: wordsOf(summary, text), arrived: raw.arrived };
   }
 
   message(raw: RawMessage, pulls: readonly TalkPull[]): TalkMessage {
