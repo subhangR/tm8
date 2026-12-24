@@ -315,20 +315,27 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     expect((await host.tm8('next')).hello.programs.some((program) => program.epoch === epoch)).toBe(true);
   });
 
-  it('lets no other server near the agents of one', async () => {
+  it('works for one server, as long as that one is here or somebody lives here', async () => {
+    const refused = async (socket: string) => {
+      const other = await Tm8.connect(socket, 'other', { server: 'staging' });
+      expect(other.heard).toEqual([{ t: 'error', rid: null, code: 'server', message: 'This host works for another tm8 (prod).' }]);
+      await soon(() => expect(other.socket.closed).toBe(true));
+    };
     await arrive();
     const { epoch } = await tm8.start(host, 'exec cat');
-    const other = await Tm8.connect(host.socket, 'other', { server: 'staging' });
-    expect(other.heard).toEqual([{ t: 'error', rid: null, code: 'server', message: 'This host holds agents of another tm8 (prod).' }]);
-    await soon(() => expect(other.socket.closed).toBe(true));
+    await refused(host.socket);
     tm8.type(epoch, 'still mine\r', 0);
     await soon(() => expect(tm8.text(epoch)).toContain('still mine'));
     expect(tm8.said('taken')).toEqual([]);
+    tm8.socket.destroy();
+    await refused(host.socket);
 
-    // One that holds nobody belongs to whoever comes.
     const empty = new HostProcess();
     try {
-      (await empty.tm8()).socket.destroy();
+      const first = await empty.tm8();
+      await refused(empty.socket);
+      expect(await first.ask({ t: 'ping' })).toMatchObject({ t: 'pong' });
+      first.socket.destroy();
       await soon(() => { if (!empty.log.includes('tm8 is gone')) throw new Error(empty.log); });
       expect((await Tm8.connect(empty.socket, 'other', { server: 'staging' })).hello.t).toBe('hello');
     } finally {
