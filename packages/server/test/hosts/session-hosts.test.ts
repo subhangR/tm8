@@ -257,8 +257,10 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     expect([record.endings, alive(goesOn)]).toEqual([[], true]);
 
     program.kill('SIGCONT');
-    expect(await second.judge()).toEqual({ retired: 0, errors: [], kept: ['stays'], ended: ['ends'] });
-    expect([record.endings, record.rows.get('ends')!.exitCode, second.hosts.away()]).toEqual([['ends'], 7, null]);
+    const { retired, errors, kept, ended } = await second.judge();
+    // Whether the host has noticed that one of them ended, in the moment in which it is asked, is a matter of luck.
+    expect([retired, errors, kept.includes('stays'), [...kept, ...ended].sort()]).toEqual([0, [], true, ['ends', 'stays']]);
+    await soon(() => expect([record.endings, record.rows.get('ends')!.exitCode, second.hosts.away()]).toEqual([['ends'], 7, null]));
   });
 
   it('never holds agents itself where a host should be, and finds the host when it comes', async () => {

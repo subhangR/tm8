@@ -58,8 +58,10 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     for (const stream of [program.stdout!, program.stderr!]) stream.on('data', (chunk: Buffer) => { log += chunk.toString(); });
-    // Once its start is on record it is done with whoever was there before.
-    await soon(async () => { if (program.exitCode !== null || (await starts()).length === before) throw new Error(`tm8 is not there: ${log}`); }, 120_000);
+    // Once its start is on record it is done with whoever was there before. After that line it hears when it is to stop.
+    await soon(async () => {
+      if (program.exitCode !== null || !log.includes('tm8-server listening on') || (await starts()).length === before) throw new Error(`tm8 is not there: ${log}`);
+    }, 120_000);
   }
   async function stop(program: ChildProcess, signal: NodeJS.Signals): Promise<void> {
     const gone = once(program, 'exit');
