@@ -60,6 +60,7 @@ import { PromptsOverlay } from '../prompts';
 import { ProjectGitScreen } from '../git/ProjectGitScreen';
 import { BoardScreen } from '../board';
 import { BoardV2Screen } from '../board-v2';
+import { WorkV2Screen } from '../work-v2';
 import {
   isWorkspaceKind,
   openInWorkspace,
@@ -367,6 +368,8 @@ const OBSERVE_LIST: NavView = { view: 'observe', page: null };
 const TALK_VIEW: NavView = { view: 'observe', page: 'talk' };
 const NEEDS_YOU: NavView = { view: 'needsYou' };
 const AGENTS_VIEW: NavView = { view: 'agents', page: 'list' };
+const WORK_V2_VIEW: NavView = { view: 'workV2' };
+const WORK_V2_TITLE = 'Work v2';
 
 
 /**
@@ -2189,6 +2192,8 @@ export function GateApp(props: GateAppProps = {}) {
             { id: 'view:graph', label: 'Graph', glyph: <VectorIcon paths={VIEW_ART.graph} /> },
           ]),
       { id: 'route:needs-you', label: 'Needs you', glyph: <VectorIcon paths={RAIL_BELL_ART} /> },
+      /* Work v2 runs beside Work, and the palette is its door (2026-12-24). */
+      { id: 'route:work-v2', label: WORK_V2_TITLE, glyph: <VectorIcon paths={VIEW_ART.workspace} /> },
       ...(workBoard
         ? [
             { id: 'route:agents', label: AGENTS_TITLE.list, glyph: <VectorIcon paths={VIEW_ART.board} /> },
@@ -2233,6 +2238,8 @@ export function GateApp(props: GateAppProps = {}) {
       navStore.getState().navigate(OBSERVE_VIEW);
     } else if (scope === 'route' && ref === 'needs-you') {
       navStore.getState().navigate(NEEDS_YOU);
+    } else if (scope === 'route' && ref === 'work-v2') {
+      navStore.getState().navigate(WORK_V2_VIEW);
     } else if (scope === 'route' && ref === 'agents') {
       navStore.getState().navigate(AGENTS_VIEW);
     } else if (scope === 'route' && ref === 'pull-requests') {
@@ -2312,7 +2319,7 @@ export function GateApp(props: GateAppProps = {}) {
     /* Board v2 has no menu group — its tab is the client-appended seat, so it
        is claimed off the ROUTE, exactly as its screen mount is. */
     if (navView.view === 'boardV2') return BOARD_V2_TAB_ID;
-    if (navView.view === 'tabs' || navView.view === 'needsYou' || navView.view === 'agents') return WORKSPACE_TABS_TAB_ID;
+    if (navView.view === 'tabs' || navView.view === 'needsYou' || navView.view === 'agents' || navView.view === 'workV2') return WORKSPACE_TABS_TAB_ID;
     if (navView.view === 'observe') return OBSERVE_GROUP_ID;
     /* A kind's list is Home's (Craft redesign §2): the rail opens it from any
        mode, and a kind Home's browser does not host yet keeps its own list
@@ -2515,6 +2522,19 @@ export function GateApp(props: GateAppProps = {}) {
       who={`${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`} doors={agentsDoors} />
   ) : null;
   const agentsBoard = agents ? { open: () => navigateRouteView(AGENTS_VIEW), current: navView.view === 'agents' } : undefined;
+  /* WORK V2 (2026-12-24): chats, the centre and one tree of the work, BESIDE Work. It reads what Work reads and
+     changes nothing about it; ROUTE-matched, so no menu row, revision or migration stands behind it. */
+  const workV2Screen = navView.view === 'workV2' && data.ready ? (
+    <WorkV2Screen
+      key={data.spaceId}
+      data={data}
+      viewerMemberId={viewerMemberId}
+      onNotice={notices.push}
+      reasons={reasons}
+      serverBaseUrl={activeServer.routeBaseUrl}
+      onNavigate={navigateRouteView}
+    />
+  ) : null;
   /* Secure Vault's paste warning (vault/paste-warning.ts): the seam reports it and this shell shows it.
      It offers to open the vault only where the settings below mount a vault section. */
   useEffect(() => registerPasteWarningHost({
@@ -2682,7 +2702,7 @@ export function GateApp(props: GateAppProps = {}) {
      §2). An open flag with no switcher on screen would latch and pop it open
      the next time Home mounts it, so it never outlives the slot. Needs you and
      the agents board have no tabs, so there is no workspace to switch there. */
-  const workspaceSwitcherShown = !threeModes || (activeGroupId === WORKSPACE_TABS_TAB_ID && navView.view !== 'needsYou' && navView.view !== 'agents');
+  const workspaceSwitcherShown = !threeModes || (activeGroupId === WORKSPACE_TABS_TAB_ID && navView.view !== 'needsYou' && navView.view !== 'agents' && navView.view !== 'workV2');
   const workspaceSwitcherOpen = useStore(workspaceList, (s) => s.open);
   useEffect(() => {
     if (!workspaceSwitcherShown && workspaceSwitcherOpen) workspaceList.setState({ open: false });
@@ -2819,6 +2839,7 @@ export function GateApp(props: GateAppProps = {}) {
       ({ label, run: () => navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 })) });
     if (navView.view === 'needsYou') return { route: navView, title: 'Needs you', screen: needsYouScreen, up: null };
     if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen, up: null };
+    if (navView.view === 'workV2') return { route: navView, title: WORK_V2_TITLE, screen: workV2Screen, up: null };
     if (navView.view === 'observe') {
       const title = navView.page ? pageOf(navView.page).title : 'Observe';
       const up = insideTalk(navView.talk).length > 0 ? upTo('Up to Talk', TALK_VIEW) : navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null;
@@ -3137,7 +3158,7 @@ export function GateApp(props: GateAppProps = {}) {
                       spaceId={data.spaceId}
                       target={activeTarget ?? WORKSPACE_TARGET}
                       openEntity={openOnScreen}
-                      {...(workspaceShareRoute ? { routeView: workspaceShareRoute } : navView.view === 'observe' || navView.view === 'needsYou' || navView.view === 'agents' ? { routeView: navView } : {})}
+                      {...(workspaceShareRoute ? { routeView: workspaceShareRoute } : navView.view === 'observe' || navView.view === 'needsYou' || navView.view === 'agents' || navView.view === 'workV2' ? { routeView: navView } : {})}
                     />
                   ) : null}
                   {/* THE ROLLBACK, and the only control that performs
@@ -3184,7 +3205,7 @@ export function GateApp(props: GateAppProps = {}) {
       folded={onGraph}
     />
   ) : null;
-  const frameTitle =
+  const frameTitle = navView.view === 'workV2' ? WORK_V2_TITLE :
     (activeGroupId ? VIEW_GROUP_LABEL[activeGroupId] ?? activeGroup?.label : undefined) ??
     (activeTarget?.type === 'view' ? FRAME_VIEW_TITLE[activeTarget.ref] : undefined) ??
     (navView.view === 'newSession' ? 'New session' : navView.view === 'boardV2' ? 'Board' : 'tm8');
@@ -3248,7 +3269,7 @@ export function GateApp(props: GateAppProps = {}) {
     viewTabs,
     shellTabs,
     agentsBoard,
-    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents' || (navView.view === 'craft' && navView.craftId !== undefined))),
+    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents' || navView.view === 'workV2' || (navView.view === 'craft' && navView.craftId !== undefined))),
     activeViewTabId: activeGroupId,
     activeScreenRef: activeTarget?.type === 'view' ? activeTarget.ref : null,
     atNeedsYou: navView.view === 'needsYou',
@@ -3393,6 +3414,8 @@ export function GateApp(props: GateAppProps = {}) {
           {...(needsYouScreen ? { pinnedMode: 'needs-you' } : {})}
           /* Four columns need the width, so the board has no panel beside it, as the Crafts home has none. */
           {...(navView.view === 'agents' ? { pinnedMode: 'agents' } : {})}
+          /* Work v2 brings its own three columns, so it has no panel beside it either. */
+          {...(navView.view === 'workV2' ? { pinnedMode: 'work-v2' } : {})}
         >
         <div className="shell-body">
           {/* THE CHAT SLOT's interim host (entity chat §3.1): a sheet from the
@@ -3467,6 +3490,8 @@ export function GateApp(props: GateAppProps = {}) {
             needsYouScreen
           ) : data.ready && agentsScreen ? (
             agentsScreen
+          ) : workV2Screen ? (
+            workV2Screen
           ) : data.ready &&
             activeTarget?.type === 'entity' &&
             activeTarget.kind === voiceKind.kind ? (

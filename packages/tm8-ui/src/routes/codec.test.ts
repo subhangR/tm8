@@ -52,6 +52,8 @@ describe('grammar (WLT §2.2 verbatim)', () => {
     /* New Session (2026-08-16): hyphenated segment, camel member — the two
        vocabularies are already deliberately different (`dashboard` ↔ `home`). */
     [`#/s/${SPACE}/new-session`, { view: 'newSession' }],
+    /* Work v2 (2026-12-24): route-only, beside Work. */
+    [`#/s/${SPACE}/work-v2`, { view: 'workV2' }],
     [`#/s/${SPACE}/settings`, { view: 'settings', section: null }],
     [`#/s/${SPACE}/settings/projects`, { view: 'settings', section: 'projects' }],
     [`#/s/${SPACE}/settings/menu`, { view: 'settings', section: 'menu' }],
@@ -996,7 +998,7 @@ describe('workRedirectOf — every retired desktop address lands in Work', () =>
   });
 
   it('is null for every place that stays: Work, Design, Observe, inbox, settings, help, new-session', () => {
-    for (const path of ['/work', '/tabs', '/craft', '/graph', '/inbox', '/settings', '/settings/projects', '/help', '/new-session']) {
+    for (const path of ['/work', '/tabs', '/craft', '/graph', '/inbox', '/settings', '/settings/projects', '/help', '/new-session', '/work-v2']) {
       expect(redirectOf(path)).toBeNull();
     }
   });

@@ -50,6 +50,8 @@ const ALL_ROUTE_VIEWS: NavView[] = [
      reason of its own — its seat in the menu is the graph's, so a target here
      would have the address rewritten to `/graph`. */
   { view: 'observe', page: null },
+  /* Work v2 (2026-12-24): route-only, beside Work; its doors are its address and the palette. */
+  { view: 'workV2' },
   { view: 'settings', section: null },
   { view: 'kind', slug: 'tasks', mode: null, q: null },
   { view: 'entity', entityId: ENTITY, origin: { slug: 'tasks', mode: null } },

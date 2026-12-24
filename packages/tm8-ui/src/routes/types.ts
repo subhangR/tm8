@@ -361,6 +361,13 @@ export type NavView =
    */
   | { view: 'boardV2' }
   /*
+   * WORK V2 (2026-12-24): chats, the centre and one nested tree of the work,
+   * built BESIDE Work. Route-only like `needsYou` and `agents`: no
+   * `MenuViewRef`, no menu revision, no migration, and no redirect row, so the
+   * page is reached at `/work-v2` and from the palette and nothing else moves.
+   */
+  | { view: 'workV2' }
+  /*
    * WORKSPACE TABS (2026-10-06, Spec A/B): the tabbed entity workspace.
    * Route-only and client-added exactly like `boardV2`. `tab` is the entity
    * id of the active tab (`?tab=`); absent while a draft, the chooser or no

@@ -570,6 +570,9 @@ function parseTarget(
       /* Board v2 (2026-08-18) — hyphenated segment, camel member, exactly the
          `new-session` precedent. */
       return { view: 'boardV2' };
+    case 'work-v2':
+      /* Work v2 (2026-12-24): route-only, beside Work. No redirect row below. */
+      return { view: 'workV2' };
     case 'new-session':
       /* Hyphenated in the URL, camel in the union: the segment is read by
          people and the member is read by TypeScript. */
@@ -701,6 +704,8 @@ function pathOf(route: Route): string {
       return t.plate ? `${base}/help/${enc(t.plate)}` : `${base}/help`;
     case 'boardV2':
       return `${base}/board-v2`;
+    case 'workV2':
+      return `${base}/work-v2`;
     case 'tabs':
       return `${base}/home`;
     case 'newSession':

@@ -270,6 +270,10 @@ export function landingOfRoute(view: NavView): Landing | null {
          client-side and highlights it off the route directly. */
       return { target: null, openEntity: null };
 
+    case 'workV2':
+      /* Work v2 — route-only, beside Work. Its doors are its address and the palette. */
+      return { target: null, openEntity: null };
+
     case 'needsYou':
       /* A screen of Work, whose door is the bell: no menu row owns it. */
       return { target: null, openEntity: null };
