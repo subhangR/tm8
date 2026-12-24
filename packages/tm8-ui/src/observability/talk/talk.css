@@ -1,0 +1,155 @@
+/* TALK (prefix tk-), a page of Observe: one sentence, one graph, one conversation. Colours are tokens, and there is one meaning
+   to a colour here: how it stands between two agents. */
+
+.tk-page {
+  --tk-good: color-mix(in srgb, var(--pn-run) 82%, var(--pn-ink)); --tk-wait: color-mix(in srgb, var(--pn-wait) 88%, var(--pn-ink)); --tk-lost: color-mix(in srgb, var(--pn-block) 88%, var(--pn-ink));
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-4);
+}
+.tk-page :where(h1, h2, p, ol, ul) { margin: 0; padding: 0; }
+.tk-page :where(ol, ul) { list-style: none; }
+.tk-page[data-view='earlier'], .tk-page[data-view='messages'] { max-width: 640px; }
+
+/* ---- the one sentence on top, and what leads on ---- */
+.tk-says { font-size: var(--pn-fs-h3); font-weight: 600; line-height: 1.4; letter-spacing: var(--pn-track-tight); color: var(--pn-ink); overflow-wrap: anywhere; text-wrap: pretty; }
+.tk-ways { display: flex; gap: var(--pn-space-6); font-size: var(--pn-fs-sm); }
+.tk-ways .ob-door, .tk-up { color: var(--pn-ink-2); }
+.tk-up { appearance: none; justify-self: start; margin: 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--pn-fs-sm); cursor: pointer; }
+.tk-up::before { content: '‹ '; }
+.tk-up:hover { color: var(--pn-ink); }
+.tk-up:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: 2px; }
+.tk-note { font-size: var(--pn-fs-label); line-height: var(--pn-lh-snug); color: var(--pn-ink-3); }
+.tk-lost { font-weight: 600; color: var(--tk-lost); }
+
+/* ---- the graph and the conversation: under each other, and side by side where there is room for both ---- */
+.tk-top, .tk-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-4); min-width: 0; align-content: start; }
+.tk-foot { gap: var(--pn-space-3); }
+.tk-talk { min-width: 0; }
+@container ob (min-width: 760px) {
+  .tk-page[data-view='now'] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--pn-space-8); }
+  .tk-page[data-view='now'] > .tk-talk { grid-column: 2; grid-row: 1 / span 2; }
+  .tk-page[data-view='now'] > :not(.tk-top, .tk-talk, .tk-foot) { grid-column: 1 / -1; }
+}
+
+.tk-graph svg { display: block; max-width: 100%; overflow: visible; font-family: var(--pn-ui); }
+.tk-graph text { text-anchor: middle; }
+.tk-tie { cursor: pointer; --tk-c: color-mix(in srgb, var(--pn-ink) 34%, var(--pn-x-page-bg)); }
+.tk-tie[data-tone='good'] { --tk-c: var(--pn-run); }
+.tk-tie[data-tone='wait'] { --tk-c: var(--pn-wait); }
+.tk-tie[data-tone='lost'] { --tk-c: var(--pn-block); }
+.tk-tie:focus { outline: none; }
+.tk-tie__line { fill: none; stroke: color-mix(in srgb, var(--tk-c) 55%, var(--pn-x-page-bg)); stroke-width: 2; stroke-linecap: round; transition: stroke-width var(--pn-dur-fast) var(--pn-ease-standard); }
+.tk-tie[data-lit] .tk-tie__line { stroke: var(--tk-c); stroke-width: 5; }
+.tk-tie:hover .tk-tie__line { stroke: var(--tk-c); }
+.tk-tie:focus-visible .tk-tie__line { stroke: var(--pn-ink); stroke-width: 5; }
+/* What is pressed is wider than what is seen. */
+.tk-tie__reach { fill: none; stroke: transparent; stroke-width: 22; stroke-linecap: round; pointer-events: stroke; }
+.tk-node { cursor: pointer; }
+.tk-node__reach { fill: transparent; }
+.tk-node__mark { fill: var(--pn-x-page-bg); stroke: var(--pn-ink-2); stroke-width: 1.6; }
+.tk-node[data-lit] .tk-node__mark { fill: var(--pn-ink); stroke: var(--pn-ink); }
+.tk-node:hover .tk-node__mark { stroke: var(--pn-ink); stroke-width: 2.4; }
+/* A name has a rim in the colour of the page, so that no line runs through it. */
+.tk-node__name, .tk-node__under { font-size: var(--pn-fs-micro); paint-order: stroke; stroke: var(--pn-x-page-bg); stroke-width: 4px; stroke-linejoin: round; }
+.tk-node__name { font-weight: 600; fill: var(--pn-ink); }
+.tk-node__under { fill: var(--pn-ink-3); }
+.tk-node[data-group]:focus { outline: none; }
+.tk-node[data-group]:focus-visible .tk-node__mark { stroke: var(--pn-brand); stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .tk-tie__line { transition: none; } }
+
+/* ---- one conversation: two agents on top, a line down from each, an arrow for every message ---- */
+.tk-drawn { --tk-rail: 1px; border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); background: var(--pn-card); }
+.tk-drawn__two { display: flex; justify-content: space-between; align-items: stretch; gap: var(--pn-space-4); padding: var(--pn-space-3) var(--pn-space-3) 0; }
+.tk-end { flex: 0 1 46%; min-width: 0; padding: var(--pn-space-2) var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); background: var(--pn-surface); font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); overflow-wrap: anywhere; }
+.tk-end:last-child { text-align: right; }
+.tk-end b { font-weight: 600; color: var(--pn-ink); }
+.tk-end__model { display: block; font-size: var(--pn-fs-label); color: var(--pn-ink-3); }
+
+.tk-page .tk-drawn__talk { position: relative; margin: 0 calc(var(--pn-space-3) + var(--pn-space-3)); padding-bottom: var(--pn-space-4); }
+.tk-drawn__talk::before, .tk-drawn__talk::after { content: ''; position: absolute; top: 0; bottom: 0; width: 1px; background: var(--pn-line-2); }
+.tk-drawn__talk::before { left: 0; }
+.tk-drawn__talk::after { right: 0; }
+
+.tk-arrow { position: relative; z-index: 1; padding-top: var(--pn-space-3); }
+.tk-arrow__press { appearance: none; display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--pn-fs-body); line-height: 1.45; text-align: left; color: var(--pn-ink); cursor: pointer; }
+/* The words stand at the side of whoever wrote them. */
+.tk-arrow__words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; width: fit-content; max-width: 84%; margin: 0 0 2px var(--pn-space-3); overflow-wrap: anywhere; }
+.tk-arrow[data-right] .tk-arrow__words { margin: 0 var(--pn-space-3) 2px auto; }
+.tk-arrow[data-open] .tk-arrow__words { display: block; max-width: none; margin-inline: var(--pn-space-3); font-weight: 600; }
+.tk-arrow__press:hover .tk-arrow__words { text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; }
+.tk-arrow__press:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: var(--pn-r-xs); }
+
+/* The arrow: a hairline with the time where it starts and a head where it ends. */
+.tk-shaft { position: relative; display: flex; align-items: center; height: 16px; color: var(--pn-ink-3); }
+.tk-shaft::before { content: ''; position: absolute; left: 0; right: 1px; top: 7.5px; height: 1px; background: currentcolor; }
+.tk-shaft svg { position: absolute; right: 0; top: 3px; fill: none; stroke: currentcolor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.tk-shaft time { position: relative; margin-left: var(--pn-space-3); padding: 0 6px 0 0; background: var(--pn-card); font-size: var(--pn-fs-micro); font-variant-numeric: tabular-nums; line-height: 1; }
+.tk-arrow[data-right] .tk-shaft { flex-direction: row-reverse; }
+.tk-arrow[data-right] .tk-shaft::before { left: 1px; right: 0; }
+.tk-arrow[data-right] .tk-shaft svg { right: auto; left: 0; transform: scaleX(-1); }
+.tk-arrow[data-right] .tk-shaft time { margin: 0 var(--pn-space-3) 0 0; padding: 0 0 0 6px; }
+.tk-arrow[data-lost] .tk-shaft { color: var(--pn-block); }
+.tk-arrow[data-lost] .tk-shaft::before { background: repeating-linear-gradient(90deg, currentcolor 0 4px, transparent 4px 8px); }
+
+/* The middle of a long one. */
+.tk-fold { position: relative; z-index: 1; padding-top: var(--pn-space-3); text-align: center; }
+.tk-fold__press { appearance: none; margin: 0; padding: 2px var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-pill); background: var(--pn-card); font: inherit; font-size: var(--pn-fs-label); color: var(--pn-ink-2); cursor: pointer; }
+.tk-fold__press:hover { background: var(--pn-hover); color: var(--pn-ink); }
+.tk-fold__press:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+
+/* The whole text, in the place of its arrow. */
+.tk-whole { margin: var(--pn-space-2) var(--pn-space-3) var(--pn-space-2); }
+.tk-whole > .tk-note { margin-top: var(--pn-space-2); }
+.tk-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--pn-space-2); min-width: 0; }
+.cv2-root .tk-text__words.md-root { width: 100%; font-family: var(--pn-ui); font-size: var(--pn-fs-body); line-height: 1.55; color: var(--pn-x-prose-ink); overflow-wrap: anywhere; }
+/* An agent breaks its lines on purpose. */
+.cv2-root .tk-text__words.md-root :is(p, li) { white-space: pre-line; }
+.cv2-root .tk-text__words.md-root :is(ul, ol) { margin: 0 0 0.85em; padding-left: 1.5em; white-space: normal; }
+.cv2-root .tk-text__words.md-root ul { list-style: disc; }
+.cv2-root .tk-text__words.md-root ol { list-style: decimal; }
+.cv2-root .tk-text__words.md-root :is(h1, h2, h3, h4, h5, h6) { margin: 1em 0 0.4em; padding: 0; border: 0; font-family: var(--pn-ui); font-size: var(--pn-fs-body); font-weight: 600; }
+.cv2-root .tk-text__words.md-root > :first-child { margin-top: 0; }
+.cv2-root .tk-text__words.md-root > :last-child { margin-bottom: 0; }
+
+/* How it ended. */
+.tk-page .tk-drawn__end { padding: var(--pn-space-3) var(--pn-space-4); border-top: 1px solid var(--pn-line); font-size: var(--pn-fs-body); line-height: var(--pn-lh-snug); color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.tk-drawn__end b { font-weight: 600; color: var(--pn-ink); }
+.tk-drawn__end[data-tone='good'] b { color: var(--tk-good); }
+.tk-drawn__end[data-tone='wait'] b { color: var(--tk-wait); }
+.tk-drawn__end[data-tone='lost'] b { color: var(--tk-lost); }
+
+/* ---- earlier: one conversation after the other ---- */
+.tk-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-5); }
+.tk-list__day { margin-bottom: var(--pn-space-2); font-size: var(--pn-fs-label); font-weight: 600; color: var(--pn-ink-3); }
+.tk-more { justify-self: start; }
+
+/* ---- every message ---- */
+/* The time, as a part of the sentence. */
+.tk-pick {
+  appearance: none; max-width: 100%; margin: 0; padding: 0 20px 0 2px; border: 0; border-bottom: 1px solid var(--pn-line-2); border-radius: 0; font: inherit; letter-spacing: inherit; color: var(--pn-ink); cursor: pointer;
+  background: linear-gradient(45deg, transparent 50%, var(--pn-ink-3) 50%) right 9px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--pn-ink-3) 50%) right 4px center / 5px 5px no-repeat;
+}
+.tk-pick:hover { border-bottom-color: var(--pn-ink-3); }
+.tk-pick:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: 2px; }
+.tk-pick option { font-size: var(--pn-fs-body); font-weight: 400; background: var(--pn-card); color: var(--pn-ink); }
+.tk-find { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--pn-space-2); }
+.tk-find__words, .tk-find__pick { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; margin: 0; padding: 0 var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); background: var(--pn-card); font: inherit; font-size: var(--pn-fs-sm); color: var(--pn-ink); text-overflow: ellipsis; }
+.tk-find__words:focus-visible, .tk-find__pick:focus-visible { border-color: var(--pn-brand); }
+@container ob (max-width: 479px) { .tk-find { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tk-find__words { grid-column: 1 / -1; } }
+.tk-rows .tk-day { padding: var(--pn-space-3) 0 var(--pn-space-1); font-size: var(--pn-fs-label); font-weight: 600; color: var(--pn-ink-3); }
+.tk-row { padding: var(--pn-space-3) 0; border-top: 1px solid var(--pn-line); }
+.tk-rows .tk-day + .tk-row { border-top: 0; }
+.tk-row__press { appearance: none; display: grid; gap: 3px; width: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; line-height: 1.45; text-align: left; color: var(--pn-ink); cursor: pointer; }
+.tk-row__press:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 3px; border-radius: var(--pn-r-xs); }
+.tk-row__who { display: flex; align-items: baseline; justify-content: space-between; gap: var(--pn-space-3); font-size: var(--pn-fs-sm); overflow-wrap: anywhere; }
+.tk-row__who b { font-weight: 600; }
+.tk-row__to, .tk-row__model { color: var(--pn-ink-3); }
+.tk-when { flex: none; font-size: var(--pn-fs-label); color: var(--pn-ink-3); white-space: nowrap; }
+.tk-row__line { font-size: var(--pn-fs-body); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--pn-ink-2); }
+.tk-row__press[aria-expanded='true'] .tk-row__line { display: block; font-weight: 600; color: var(--pn-ink); }
+.tk-row > .tk-text { margin-top: var(--pn-space-2); }
+
+/* ---- a phone: what is pressed is as tall as a finger ---- */
+.cv2-root[data-shell='mobile'] :is(.tk-ways .ob-door, .tk-fold__press) { min-block-size: var(--mobile-touch-min); padding-inline: var(--pn-space-3); }
+.cv2-root[data-shell='mobile'] .tk-ways { margin: 0 calc(var(--pn-space-3) * -1); gap: var(--pn-space-2); }
+.cv2-root[data-shell='mobile'] .tk-up { display: none; }
+.cv2-root[data-shell='mobile'] :is(.tk-find__words, .tk-find__pick) { height: var(--mobile-touch-min); font-size: 16px; }

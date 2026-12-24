@@ -6,7 +6,8 @@
  */
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { ObservePage } from '../routes/types';
+import { talkParty } from '@tm8/contract';
+import type { ObservePage, TalkPlace } from '../routes/types';
 import { isRefused, mayOpen, pageOf, type ObserveAccess, type ObservePlace } from './page-list';
 import { ObserveNav } from './ObserveNav';
 import { PagesScreen } from './PagesScreen';
@@ -20,11 +21,15 @@ import { ServerPage } from './pages/server';
 import { TokensPage } from './pages/tokens';
 import { Doors, PageHead, Refused, Unserved, type ObserveDoors } from './panels/parts';
 import type { ObserveReads } from './reads';
+import type { TalkReads } from './talk/reads';
+import { TalkPage } from './talk/TalkPage';
 import { useTroubles } from './troubles';
 
 const SCREENS = {
   overview: OverviewPage, agents: AgentsPage, agent: AgentPage, tokens: TokensPage, server: ServerPage, delivery: DeliveryPage, security: SecurityPage, alerts: AlertsPage,
 } as const;
+
+export interface TalkHost { reads: TalkReads; place: TalkPlace | undefined; open(place: TalkPlace, how?: { replace: boolean }): void; viewerId: string | null }
 
 export interface ObserveScreenProps {
   reads: ObserveReads;
@@ -36,6 +41,8 @@ export interface ObserveScreenProps {
   onOpen(place: ObservePlace, sessionId?: string, how?: { replace: boolean }): void;
   onOpenEntity(id: string, kind?: string): void;
   onOpenTasks(): void;
+  /** Talk has reads and places of its own: where in it the address is, the way to another one, and who is looking. Absent: there is nothing to read it from. */
+  talk?: TalkHost | undefined;
   /** One surface at a time: the list of pages is a screen, not a column. */
   phone?: boolean;
   /** Draw the list of pages here: this desktop has no frame to put it in. */
@@ -49,7 +56,7 @@ export interface ObserveScreenProps {
  * sessions, so it is drawn again only when something it was given has changed (`memo`).
  */
 export const ObserveScreen = memo(function ObserveScreen({
-  reads, page, sessionId, access, onOpen, onOpenEntity, onOpenTasks, phone = false, withNav = false, band,
+  reads, page, sessionId, access, onOpen, onOpenEntity, onOpenTasks, talk, phone = false, withNav = false, band,
 }: ObserveScreenProps) {
   const doors = useMemo<ObserveDoors>(() => ({
     openPage: (to) => onOpen(to),
@@ -60,10 +67,13 @@ export const ObserveScreen = memo(function ObserveScreen({
     canOpen: (to) => mayOpen(to, access),
   }), [onOpen, onOpenEntity, onOpenTasks, access]);
   const shown = page ?? (phone ? null : 'overview');
+  // In Talk a conversation is chosen on the page itself, which then stays where it is.
+  const { view, group, session } = talk?.place ?? {};
+  const list = view === 'line' ? undefined : view;
   // A new page starts at its top. The scroller stays, so it has to be told: before the phone's shell, which on Back
   // puts a page where it was, does that in its own layout effect.
   const scroller = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [shown, sessionId]);
+  useLayoutEffect(() => { if (scroller.current) scroller.current.scrollTop = 0; }, [shown, sessionId, list, group, session]);
   return (
     <Doors.Provider value={doors}>
       {band && shown ? createPortal(<span className="ob-band">{pageOf(shown).title}</span>, band) : null}
@@ -74,14 +84,18 @@ export const ObserveScreen = memo(function ObserveScreen({
             ? <PagesScreen reads={reads} access={access} onOpen={onOpen} />
             : isRefused(shown, access)
               ? <><PageHead title={pageOf(shown).title} asks={pageOf(shown).asks} /><Refused page={shown} /></>
-              : <Page page={shown} reads={reads} sessionId={sessionId} />}
+              : shown !== 'talk'
+                ? <Page page={shown} reads={reads} sessionId={sessionId} />
+                : talk
+                  ? <TalkPage reads={talk.reads} me={talk.viewerId ? talkParty.person(talk.viewerId) : null} place={talk.place} onOpen={talk.open} openEntity={onOpenEntity} phone={phone} />
+                  : <><PageHead title={pageOf(shown).title} asks={pageOf(shown).asks} /><Unserved /></>}
         </div>
       </div>
     </Doors.Provider>
   );
 });
 
-function Page({ page, reads, sessionId }: { page: ObservePage; reads: ObserveReads; sessionId?: string | undefined }) {
+function Page({ page, reads, sessionId }: { page: Exclude<ObservePage, 'talk'>; reads: ObserveReads; sessionId?: string | undefined }) {
   const troubles = useTroubles(reads);
   const Screen = SCREENS[page];
   return <Screen key={page} reads={reads} trouble={troubles[page]} sessionId={sessionId} />;

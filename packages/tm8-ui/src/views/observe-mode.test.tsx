@@ -188,7 +188,7 @@ describe('the mode Observe on a desktop', () => {
     const target = mount('/observe/overview', { change: withMenu((groups) => groups.map((g) => (g.id === 'graph' ? { ...g, items: [...g.items, { type: 'view', ref: 'files' }] } : g))) });
     const list = within(await nav());
     expect((await list.findAllByRole('button')).map((b) => b.querySelector('.frame-nav__label')!.textContent)).toEqual(
-      ['Overview', 'Agents', 'One agent', 'Tokens and cost', 'Server', 'Delivery', 'Security', 'Alerts', 'Graph', 'File browser']);
+      ['Overview', 'Talk', 'Agents', 'One agent', 'Tokens and cost', 'Server', 'Delivery', 'Security', 'Alerts', 'Graph', 'File browser']);
     fireEvent.click(list.getByRole('button', { name: 'File browser' }));
     await waitFor(() => expect(target.getHash()).toBe(`#/s/${SPACE}/files`));
     expect(await current()).toBe('File browser');

@@ -13,6 +13,7 @@ export interface PageInfo {
 
 const PAGES: Readonly<Record<ObservePage, PageInfo>> = {
   overview: { title: 'Overview', asks: 'Is anything wrong, and what should I look at first?' },
+  talk: { title: 'Talk', asks: 'Which agents talk to each other, what do they say, and how does it end?' },
   agents: { title: 'Agents', asks: 'What are my agents doing, and how do they behave?' },
   agent: { title: 'One agent', asks: 'What happened in this session, step by step?' },
   tokens: { title: 'Tokens and cost', asks: 'What am I spending, on what, and am I near a limit?' },
