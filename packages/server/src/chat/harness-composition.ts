@@ -89,12 +89,12 @@ export const CLAUDE_CONNECTOR_WAIT_ENV = {
   CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '2000', MCP_CONNECT_TIMEOUT_MS: '20000',
 } as const;
 /**
- * Codex drops a connector that misses this until the chat's process restarts, so
- * it is no shorter than a healthy one needs on a busy node (8.5 s at load 75 on 8
- * cores). It stays under the 20 s that opening a chat may take, because an older
- * Codex opens only when its connectors are done.
+ * Codex sends the first request without waiting for any connector, so a short
+ * limit would win no time. It drops a connector that misses its limit until the
+ * chat's process restarts, so this one is generous: a healthy connector took 8.5 s
+ * at load 75 on 8 cores.
  */
-export const CODEX_CONNECTOR_START_SEC = 15;
+export const CODEX_CONNECTOR_START_SEC = 30;
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 

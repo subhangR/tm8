@@ -155,7 +155,7 @@ describe('private generation launch composition', () => {
     const [own, connector] = material.mcpServers;
     expect(own).toMatchObject({ name: 'tm8' });
     expect(own!.startupTimeoutSec).toBeUndefined();
-    expect(connector!.startupTimeoutSec).toBe(15);
+    expect(connector!.startupTimeoutSec).toBe(30);
     expect(material.env.CLAUDE_CODE_MCP_STARTUP_WAIT_MS).toBeUndefined();
     await prepared.launch.release();
   });
