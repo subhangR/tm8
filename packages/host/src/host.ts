@@ -41,7 +41,7 @@ export class Host {
   /** The last tm8 to come, and those that have lost the host to another. None of these gets it back, however it lost its line. */
   private last: string | null = null;
   private readonly former = new Set<string>();
-  /** Whose agents these are. */
+  /** Whose host this is, as long as its tm8 is here or anybody lives here. */
   private server = '';
   /** Runs while no tm8 is here, and ends the programs that end with it. */
   private alone: NodeJS.Timeout | undefined;
@@ -99,9 +99,9 @@ export class Host {
     if (wrong !== null) return no('wrong', wrong);
     if (boot !== undefined && !this.stopping) {
       if (this.former.has(boot)) return void socket.end(encodeMessage({ t: 'taken', boot: this.last! }));
-      if (server !== this.server && this.programs.size + this.left.size > 0) {
+      if (server !== this.server && (this.tm8 !== null || this.programs.size + this.left.size > 0)) {
         this.log(`another tm8 (${server}) was refused`);
-        return no('server', `This host holds agents of another tm8 (${this.server}).`);
+        return no('server', `This host works for another tm8 (${this.server}).`);
       }
       this.server = server;
       if (this.last !== null && this.last !== boot) this.former.add(this.last);
