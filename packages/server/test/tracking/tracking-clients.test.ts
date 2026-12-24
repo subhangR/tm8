@@ -270,10 +270,13 @@ describe('the backgroundJob claim', () => {
      *
      *   - `runs/controller.ts` (483): the constant `runs.controller` claim of the
      *     scheduler job that looks after the runs of approved plans, naming nobody.
+     *     `runs/port.ts` binds it a second time, beside the person the run works
+     *     for, in `tell` alone: the line in the run's log and the message to its
+     *     agent are one transaction. Only that job calls it.
      *
      * (db/types.ts declares it as an optional field, which this pattern does
      * not match.)
      */
-    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts', 'runs/controller.ts']);
+    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts', 'runs/controller.ts', 'runs/port.ts']);
   });
 });

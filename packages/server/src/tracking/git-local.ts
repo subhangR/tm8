@@ -113,6 +113,16 @@ export async function commitsAhead(
   return out;
 }
 
+/** The commit a folder is at, also when nobody has pushed it. Null: the folder is gone, or git cannot read it. */
+export async function headCommit(cwd: string, signal?: AbortSignal): Promise<string | null> {
+  return (await git(cwd, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'], signal))?.trim() || null;
+}
+
+/** Whether a repository has this commit. All worktrees of one repository share their commits. */
+export async function hasCommit(cwd: string, sha: string, signal?: AbortSignal): Promise<boolean> {
+  return /^[0-9a-f]{40,64}$/i.test(sha) && (await git(cwd, ['cat-file', '-e', `${sha}^{commit}`], signal)) !== null;
+}
+
 /** `owner/name` from a git remote url, or null when it cannot be derived. */
 export function repoFromUrl(url: string | null | undefined): string | null {
   if (url === null || url === undefined || url === '') return null;

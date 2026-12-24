@@ -1658,10 +1658,15 @@ export async function bootstrap(opts: BootstrapOptions = {}): Promise<Bootstrapp
       if (runSettings.mode !== 'off') {
         scheduler.register(createRunControllerJob({
           db,
+          mode: runSettings.mode,
           slots: runSettings.slots,
-          port: createRunPort({ nodeId, pty: runtime.pty, machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir }) }) }),
+          port: createRunPort({
+            nodeId, db, pty: runtime.pty, spawner: runtime.spawnService,
+            machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir }) }),
+            ...nudgeDispatch('runs'),
+          }),
         }));
-        console.log(`  runs: watching every 10s, and starting nobody${runSettings.mode === 'act' ? ' (TM8_RUNS=act: this version cannot act yet)' : ''}`);
+        console.log(`  runs: every 10s, ${runSettings.mode === 'act' ? `with ${runSettings.slots} agents at most` : 'only watching, and starting nobody'}`);
       }
     }
     // W10b (R8 / N8): the backstop for revoke and switch-to-private. It runs

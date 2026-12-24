@@ -19,7 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getOperation } from '@tm8/contract';
 
 import { ContentionService } from '../../src/facade/services/contention.js';
-import { commitsAhead, repoFromUrl, touchedPaths } from '../../src/tracking/git-local.js';
+import { commitsAhead, hasCommit, headCommit, repoFromUrl, touchedPaths } from '../../src/tracking/git-local.js';
 import type { FacadeDeps } from '../../src/facade/deps.js';
 import type { RequestContext } from '../../src/http/types.js';
 
@@ -94,6 +94,14 @@ describe('git-local reads against real worktrees', () => {
   it('an unreadable path yields null, never an empty set', async () => {
     expect(await touchedPaths(join(root, 'gone'), baseOid)).toBeNull();
     expect(await commitsAhead(join(root, 'gone'), baseOid)).toBeNull();
+  });
+
+  it('headCommit says where a lane is, pushed or not, and hasCommit finds that from the repository they share', async () => {
+    const head = git(laneA, 'rev-parse', 'HEAD').trim();
+    expect(await headCommit(laneA)).toBe(head);
+    for (const sha of [head, head.toUpperCase()]) expect(await hasCommit(repo, sha), sha).toBe(true);
+    for (const sha of ['0'.repeat(40), 'main', '--help', head.slice(0, 7)]) expect(await hasCommit(repo, sha), sha).toBe(false);
+    expect([await headCommit(join(root, 'gone')), await hasCommit(join(root, 'gone'), head)]).toEqual([null, false]);
   });
 
   // The lane owns its .git config, and `status` launches a configured

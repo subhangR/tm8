@@ -3468,17 +3468,17 @@ async function sessionProcessLive(db: Db, claims: DbClaims, sessionId: string): 
 /**
  * Ends a session: its work, where that is still open (claims released, outcome
  * written), and then its process, with 171's ending facts. THE ONE WAY a person
- * (`execution.terminate`), a loop and a bridge (`/stop`) do it, so the graph
- * cannot tell them apart. A completed session that is merely still open closes
- * as `exited_clean`.
+ * (`execution.terminate`), a loop, a run (`runs/port.ts`) and a bridge (`/stop`)
+ * do it, so the graph cannot tell them apart. A completed session that is merely
+ * still open closes as `exited_clean`.
  *
  * One without a process has its ending already, by itself or with the server, and
  * may be waiting to come back (480). A second ending over it is refused, so the
  * word about its work is all that is written. The answer is the last write's.
  */
-async function endSession(
+export async function endSession(
   db: Db,
-  spawnService: SpawnService,
+  spawnService: Pick<SpawnService, 'terminate' | 'awaitTerminal'>,
   claims: DbClaims,
   sessionId: string,
   input: {
