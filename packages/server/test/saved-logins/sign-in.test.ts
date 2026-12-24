@@ -62,9 +62,9 @@ async function setup(options: { linkOrigin?: string | undefined } = { linkOrigin
     // As in Postgres: whoever wrote before it no longer asked last.
     async answered(...args) { calls.push({ call: 'answered', args }); state.askedBy = 'launcher'; },
   };
-  const service: BrowserSimpleService = new BrowserSimpleService({ file, captureOrigin: options.linkOrigin, authorize: async (b) => state.live && !(signIn.isSignedIn(b.jobId) && state.askedBy === 'outsider'), now: () => state.now,
+  const service: BrowserSimpleService = new BrowserSimpleService({ file, captureOrigin: options.linkOrigin, authorize: async (b) => state.live && !(service.isSignedIn(b.jobId) && state.askedBy === 'outsider'), now: () => state.now,
     notice: async (_b, text) => { notices.push(text); } });
-  const signIn: SignInDesk = new SignInDesk({ store, linkOrigin: options.linkOrigin, now: () => state.now, allowed: b => service.allowed(b),
+  const signIn: SignInDesk = new SignInDesk({ store, linkOrigin: options.linkOrigin, now: () => state.now, allowed: b => service.allowed(b), givesLogin: b => service.givesLogin(b.jobId),
     chatOf: async (b) => b.chatId || state.group ? async (text) => { if (!state.deliver) throw new Error('outbox down'); notices.push(text); } : null });
   const route = createSimpleBrowserRoute({ service, signIn, captureOrigin: options.linkOrigin,
     resolveIdentity: async (headers) => {

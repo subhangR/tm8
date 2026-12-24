@@ -59,21 +59,28 @@ async function tm8Route(live = { value: true }) {
     kind: 'bearer', authKind: 'agent', identityId: ownerId, sessionId: 'auth-session',
     workSessionId: sessionId, sessionSpaceId: 'space-1', apiScope: 'write',
   } as unknown as RequestIdentity;
-  const { service, route } = createConfiguredSimpleBrowser({
-    db, dataDir: dir,
-    resolveIdentity: async headers => headers.authorization === `Bearer ${token}`
-      ? identity : { kind: 'anonymous' } as RequestIdentity,
-  });
-  const server = createServer((req, res) => {
-    void route(req, res).then(handled => { if (!handled) { res.statusCode = 404; res.end(); } });
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  cleanups.push(async () => {
-    service.close();
-    await new Promise<void>(resolve => server.close(() => resolve()));
-  });
-  return { baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}`, live };
+  let stop = async (): Promise<void> => {};
+  const boot = async (port: number): Promise<number> => {
+    const { service, route } = createConfiguredSimpleBrowser({
+      db, dataDir: dir,
+      resolveIdentity: async headers => headers.authorization === `Bearer ${token}`
+        ? identity : { kind: 'anonymous' } as RequestIdentity,
+    });
+    const server = createServer((req, res) => {
+      void route(req, res).then(handled => { if (!handled) { res.statusCode = 404; res.end(); } });
+    });
+    server.listen(port, '127.0.0.1');
+    await once(server, 'listening');
+    stop = async () => {
+      service.close();
+      await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
+    };
+    return (server.address() as { port: number }).port;
+  };
+  cleanups.push(() => stop());
+  const port = await boot(0);
+  // `stop` and `boot` are a restart of tm8: the same data, the same port, another process as far as the route can tell.
+  return { baseUrl: `http://127.0.0.1:${port}`, live, stop: () => stop(), boot: () => boot(port) };
 }
 
 function run(env: Record<string, string>) {
@@ -141,6 +148,28 @@ describe.skipIf(!ready)('a spawned session really browses, through the real tm8 
     const proof = join(mkdtempSync(join(tmpdir(), 'spawned-browser-proof-')), 'example-com.png');
     writeFileSync(proof, png);
     console.log(`screenshot proof: ${proof} (${png.byteLength} bytes)`);
+  }, 180000);
+
+  it('keeps its page while tm8 restarts, and carries out what was asked meanwhile', async () => {
+    const tm8 = await tm8Route();
+    const child = run(await spawnedEnv(tm8.baseUrl));
+    await child.rpc('initialize', {
+      protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' },
+    });
+    const navigated = await child.rpc('tools/call',
+      { name: 'browser_navigate', arguments: { url: 'https://example.com/' } }, 120000);
+    expect(JSON.stringify(navigated.result)).toContain('Example Domain');
+
+    await tm8.stop();
+    let answered = false;
+    const asked = child.rpc('tools/call', { name: 'browser_snapshot', arguments: {} }, 120000)
+      .finally(() => { answered = true; });
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    expect(answered).toBe(false);
+    await tm8.boot();
+    const snapshot = (await asked).result as { isError?: boolean };
+    expect(snapshot.isError, JSON.stringify(snapshot)).not.toBe(true);
+    expect(JSON.stringify(snapshot)).toContain('Example Domain');
   }, 180000);
 
   it('stops navigating once the work session is no longer running', async () => {
