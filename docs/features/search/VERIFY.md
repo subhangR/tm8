@@ -151,8 +151,8 @@ Two numbers to settle from that run:
 
 ## 4. What was checked
 
-Run on the build machine on 2026-12-23, on the branch as committed, against
-Postgres 16 with pgvector 0.6.0:
+Run on the build machine on 2026-12-24, on the branch merged with `main` at
+`6d4b58c`, against Postgres 16 with pgvector 0.6.0:
 
 | Check | Result |
 |---|---|
@@ -162,28 +162,59 @@ Postgres 16 with pgvector 0.6.0:
 | Database suite, `node db/test/run.mjs` | 271 pass, 0 fail |
 | of which search: `search.test.mjs`, `search_query.test.mjs`, `function_grants.test.mjs` | 40 pass |
 | Model program, `services/embed` | 29 pass |
-| `packages/contract` | 791 pass |
+| `packages/contract` | 937 pass |
 | `tools/conformance` | 14 pass |
-| `packages/prompt` | 246 pass |
-| `packages/mcp` | 225 pass, 49 skipped |
-| `packages/cli` | 2,738 pass, 1 skipped |
-| `packages/server`, the way CI runs it | 8,164 pass, 1 fail, 198 skipped |
+| `packages/prompt` | 249 pass |
+| `packages/mcp` | 267 pass, 55 skipped |
+| `packages/cli` | 2,755 pass, 1 skipped |
+| `packages/server`, the way CI runs it | 8,942 pass, 2 fail, 200 skipped, 1 todo; no unhandled errors |
 | `services/sadhan-connect` | 36 pass, 1 fail |
 | Keyword evaluation, `search-eval.pg.test.ts` | pass (the table in §3) |
 | Three-way evaluation with the stand-in models, `search-eval-hybrid.pg.test.ts` | pass |
 | `install.sh --dry-run`; `bash -n` on the installer and both deploy scripts | clean |
 
-The two migrations were numbered 467 and 468 during that run. Open pull
-requests already claim those numbers, so the files were renamed to 475 and
-476 afterwards, with no change to their contents. The migration gate, the
-whole database suite, the server's search tests and the CLI's search tests
-were run again after the rename and pass.
+The two migrations were numbered 475 and 476 until `main` took 475; they are
+now 494 and 495, the next free numbers after `main`'s 493.
 
-The two failures are not from this work and fail the same way on `main` at
-`3c1e9d9`: `packages/server/test/tracking/git-contention.test.ts` (one test
-about a planted fsmonitor, run here as root) and
+The three failures are not from this work. Each fails the same way on `main`
+at `6d4b58c`, checked in a separate checkout on the same machine:
+`packages/server/test/tracking/git-contention.test.ts` (one test about a
+planted fsmonitor, run here as root),
+`packages/server/test/db/session-hosts.pg.test.ts` (one test about a host
+that fell over; 2 failures in 2 runs on `main`) and
 `services/sadhan-connect/test/launch.test.ts` (the model list). The branch
-changes neither file.
+changes none of the three files.
+
+The first full server run on the merged tree, before the lock fix below, had
+two more failures that did not come back: `test/loops/loops-e2e.pg.test.ts`
+(passes alone, 3 runs of 3) and `test/bridges/asks/bridge-asks.pg.test.ts`,
+which fails now and then with a deadlock on the Space's event sequence
+between two bridge functions. That one is on `main` too (1 failure in 6 runs
+there) and has nothing of search in it.
+
+**A deadlock the full run found, and its fix.** The first full server run on
+the merged tree passed its search tests, but the Postgres log showed one
+deadlock between the indexer and a writer. `search_apply` held an entity's
+queue row and waited for the entity's row (through the foreign key of
+`search_docs`); the writer held the entity's row and waited for the queue row
+(through the enqueue trigger). Postgres ended the indexer that time, which is
+harmless, but it could as well have ended the writer. The doors now keep one
+rule: the indexer never waits for a lock while it holds one a writer needs.
+
+- `search_apply` takes the entity's row first and then the queue row with
+  `SKIP LOCKED`. A queue row a writer is holding means the claim is out of
+  date, so the door answers `stale` at once.
+- `search_claim`, `search_reconcile` and `search_apply_embeddings` skip rows a
+  writer holds; the next call sees them.
+- `search_backfill`, `search_reconcile`, `search_reindex` and
+  `search_model_activate`, which write many rows in one statement, carry a
+  `lock_timeout` of 100 ms. The indexer treats that as "try again next tick".
+
+Two tests in `packages/server/test/db/search.pg.test.ts` hold the two halves:
+a writer that holds the entity while the indexer applies, and a writer that
+holds the queue row. `packages/server/test/search/indexer.test.ts` covers the
+indexer's handling of `stale` and of the lock timeout. After the fix the
+Postgres log of a full server run shows no deadlock at all.
 
 What the search tests cover, in words:
 
@@ -250,10 +281,18 @@ table a caller could plant. What it found and was left alone is in §6.
 Found in a security and operations read of the two migrations, and left as
 they are for v1:
 
+- **Every indexed write now touches one more row.** A write to an indexed
+  entity upserts that entity's row in `internal.search_queue` from a trigger,
+  so two writers that change different detail rows of one entity now meet on
+  that row. If they also take some other shared lock in the opposite order,
+  Postgres ends one with a deadlock error, which the server answers as a
+  retryable 503. No test or run here produced that; the doors of search
+  itself cannot be one of the two sides (§4).
 - **Switching the embedding model stops writers briefly.**
   `search_model_activate` marks every passage for embedding in one statement,
   and `search_vectors_setup` builds its index while holding a lock. On a large
-  node, switch models in a quiet hour.
+  node, switch models in a quiet hour. If a writer holds a passage at that
+  moment the switch gives up after 100 ms and the server tries it again.
 - **`search_reindex` forgets a Space in one transaction.** Fine for the sizes
   tested; a very large Space would hold that transaction open for a while.
 - **Messages on a deleted task or document stay in the index.** No query
