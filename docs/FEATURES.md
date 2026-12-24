@@ -36,8 +36,11 @@ On a server with a public HTTPS address, the first line is that address. Publish
 
 | What you get | Ready? | Limits |
 |---|---|---|
-| Claude Code and Codex agents side by side | Ready | You need a login for each |
-| Gemini, Grok, Kimi and DeepSeek agents | Needs your own login or key | Gemini runs through Google's Antigravity command line. DeepSeek needs its own command line on the server. We use these far less than Claude and Codex ([models](../packages/contract/src/launch-models.ts)) |
+| Agents on Claude (with Claude Code) and GPT (with Codex), side by side | Ready | You need a login for each. These two are what we have used most |
+| Agents on Grok and Kimi | Needs your own key | No program to install: tm8 calls the provider directly. We have used them only a few times |
+| Agents on Gemini | Needs Google's Antigravity command line (`agy`) and an account | We have little experience with it yet |
+| Agents on DeepSeek | Needs its command line (`dsh`) and your own key | We have little experience with it yet |
+| Agents on different models working on one job | Ready | You can choose from the [models in this list](../packages/contract/src/launch-models.ts) |
 | A model and an effort level for each job | Ready | Some models have no effort levels |
 | Access modes: Plan (read only), Safe, Accept edits, Auto, Full access | Ready | Auto is the default. The agent runs what it judges safe. Full access asks nothing. The app calls it Bypass ([code](../packages/tm8-ui/src/domain/launch.ts)) |
 | A separate copy of the code for each agent (a git worktree) | Ready | It keeps changes apart. It is not a sandbox |

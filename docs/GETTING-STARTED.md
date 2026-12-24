@@ -48,14 +48,14 @@ git -C ~/tm8-hello commit --allow-empty -m "First commit"
 
 ### 3. Connect an agent
 
-tm8 runs the agents that are installed on its computer. If there is none yet, install one:
+tm8 works with Claude, GPT, Gemini, Grok, Kimi and DeepSeek ([what each one needs](FEATURES.md#agents)). For Claude or GPT, install its program on the computer that runs tm8:
 
 ```bash
 npm install -g @anthropic-ai/claude-code   # Claude Code
 npm install -g @openai/codex               # Codex
 ```
 
-tm8 now asks you to **set up your agent tools**. Press **Set up** and sign in to Claude or Codex. If you also connect GitHub, your agents can push branches and open pull requests. That needs GitHub's command line, [`gh`](https://cli.github.com).
+tm8 now asks you to **set up your agent tools**. Press **Set up** and sign in, or add your key for Grok or Kimi in the settings under **Agent logins**. If you also connect GitHub, your agents can push branches and open pull requests. That needs GitHub's command line, [`gh`](https://cli.github.com).
 
 You can skip this step if `claude` or `codex` is already logged in on the computer that runs tm8, as the user that runs it. New sessions can use that login.
 

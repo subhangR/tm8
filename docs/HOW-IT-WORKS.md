@@ -15,7 +15,7 @@ After reading this page you know what happens between **Launch** and a finished 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.svg">
-  <img src="images/architecture-light.svg" alt="How tm8 is built. The app, the tm8 command line and, if you connect them, WhatsApp or Slack talk to the API of your tm8 server. The server keeps the work graph in PostgreSQL. Its runner starts agents such as Claude Code and Codex in terminals, each in its own git worktree. The agents report back with the same tm8 command.">
+  <img src="images/architecture-light.svg" alt="How tm8 is built. The app, the tm8 command line and, if you connect them, WhatsApp or Slack talk to the API of your tm8 server. The server keeps the work graph in PostgreSQL. Its runner starts agents in terminals, on Claude Code, Codex, Gemini, Grok, Kimi or DeepSeek, each in its own git worktree. The agents report back with the same tm8 command.">
 </picture>
 
 **The server** is one Node.js process. It offers 457 operations over HTTP and sends live updates over a WebSocket. The app, the command line and the agents use the same operations. They are listed in one file, [`catalog.ts`](../packages/contract/src/catalog.ts).

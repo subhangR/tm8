@@ -8,7 +8,7 @@
 <h1 align="center">tm8: a shared workspace for people and AI agents</h1>
 
 <p align="center">
-  Give a job to a team of AI agents, such as Claude Code and Codex.<br>
+  Give a job to a team of AI agents. They run on Claude, GPT, Gemini, Grok, Kimi or DeepSeek.<br>
   See who is working, answer the one that needs you, and find every result in one place.
 </p>
 
@@ -45,6 +45,7 @@ One agent is easy to follow. With five, you have five terminal windows. None of 
 - **You describe a job, an agent does it.** For a bigger job, a lead agent splits the work and starts helpers.
 - **One page shows who needs you,** who is working and who is done.
 - **The work outlives the window.** Tasks, messages, documents and pull requests are kept, linked to the job they belong to.
+- **You are not tied to one AI company.** Each agent can run on a different model: Claude, GPT, Gemini, Grok, Kimi or DeepSeek.
 
 tm8 runs on your own Mac or server and uses your own AI accounts. It is open source. The name is short for *teammate*.
 
@@ -54,7 +55,7 @@ tm8 runs on your own Mac or server and uses your own AI accounts. It is open sou
 
 The pictures follow one made-up job: a bakery wants a page where customers can order a cake.
 
-### Run Claude Code and Codex agents side by side
+### Run Claude Code, Codex and other agents side by side
 
 Write down what you want and press **Launch**. That creates a task and starts an agent on it. Each agent gets its own copy of your code, in a folder and on a branch of its own (a [git worktree](https://git-scm.com/docs/git-worktree)). So several can work on one project at once. You pick the model, how freely the agent may act, and its role, such as Worker or Reviewer. tm8 calls a role a *teammate*.
 
@@ -133,7 +134,6 @@ The browser is off after a fresh install, and connected apps may need one settin
 |---|---|
 | follow pull requests | Their checks and comments, next to the task |
 | know what it costs | What your agents used, in tokens and in dollars at list price |
-| use other models | Gemini, Grok, Kimi and DeepSeek, each with your own login or key |
 | work with colleagues | A shared space, invite links, and the roles owner, admin and member |
 | look in from your phone | The same app, in the phone's browser |
 | use tm8 from Claude | A [plugin](plugins/sadhan/README.md) that connects Claude to a space on tm8.sh |
@@ -144,14 +144,15 @@ Colleagues and phones reach tm8 only on a server with HTTPS. The [operator guide
 
 ## Quick start
 
-tm8 runs the agents that are installed on the same computer, so install at least one first:
+First choose the AI. You need your own account or key for at least one model, because tm8 does not include AI usage.
 
-```bash
-npm install -g @anthropic-ai/claude-code   # Claude Code
-npm install -g @openai/codex               # Codex
-```
-
-You also need an account for it, with Claude or ChatGPT, or an API key. tm8 does not include AI usage.
+| Model | What you need |
+|---|---|
+| Claude | Claude Code, `npm install -g @anthropic-ai/claude-code`, and an account |
+| GPT | Codex, `npm install -g @openai/codex`, and an account |
+| Grok or Kimi | Only a key from xAI or Moonshot |
+| Gemini | Google's Antigravity command line (`agy`) and an account |
+| DeepSeek | Its command line (`dsh`) and a key |
 
 ### On a Mac with Apple silicon
 
@@ -179,7 +180,7 @@ For a server that your team reaches from other computers, follow the [operator g
 
 1. Open tm8 and choose a name and a password. They stay on your server.
 2. Create a **Space**, which is a team and everything it shares. Add your project folder and tick **Trust this folder for agent execution**. The folder has to be a git repository with at least one commit.
-3. Connect Claude or Codex when tm8 asks you to set up your agent tools.
+3. Connect your AI account or key when tm8 asks you to set up your agent tools.
 4. Press **New session**, describe the job and press **Launch**.
 
 [Getting started](docs/GETTING-STARTED.md) walks through your first hour, in the browser and in the terminal.
@@ -190,11 +191,11 @@ Prefer not to run a server? [tm8.sh](https://tm8.sh) is ours. Accounts are by in
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img src="docs/images/architecture-light.svg" alt="How tm8 is built. The app, the tm8 command line and, if you connect them, WhatsApp or Slack talk to the API of your tm8 server. The server keeps the work graph in PostgreSQL. Its runner starts agents such as Claude Code and Codex in terminals, each in its own git worktree. The agents report back with the same tm8 command.">
+  <img src="docs/images/architecture-light.svg" alt="How tm8 is built. The app, the tm8 command line and, if you connect them, WhatsApp or Slack talk to the API of your tm8 server. The server keeps the work graph in PostgreSQL. Its runner starts agents in terminals, on Claude Code, Codex, Gemini, Grok, Kimi or DeepSeek, each in its own git worktree. The agents report back with the same tm8 command.">
 </picture>
 
 - **One server, one database.** The app, the command line and the agents all use the same API, and everything they do ends up in PostgreSQL.
-- **Real tools in real terminals.** tm8 runs the Claude Code or Codex you already know. You can open the terminal, watch and type.
+- **Real tools in real terminals.** tm8 runs the Claude Code or Codex you already know, and agents on other models beside them. You can open the terminal, watch and type.
 - **You can see who did what.** Each agent acts under its own name, not under yours.
 
 [How tm8 works inside](docs/HOW-IT-WORKS.md)
@@ -222,7 +223,7 @@ From 1 August to 24 December 2026 we ran 2,380 agent sessions in our own tm8. Ot
 <summary><b>How is this different from running several Claude Code sessions in terminals?</b></summary>
 <br>
 
-In separate terminals, each session knows only its own window. In tm8 the sessions share tasks, documents and messages. One agent can start others and collect their results, a question for you shows up on one page, and what they made stays linked to the task after the session ends. The sessions themselves are still Claude Code or Codex.
+In separate terminals, each session knows only its own window. In tm8 the sessions share tasks, documents and messages. One agent can start others and collect their results, a question for you shows up on one page, and what they made stays linked to the task after the session ends. The sessions themselves are still Claude Code, Codex or another agent you chose.
 
 Claude Code can also start subagents inside one session. In tm8 each helper is a session of its own. You can open it and write to it, it can run on another company's model, and if it runs on Claude or Codex you can resume it later.
 </details>
@@ -238,7 +239,9 @@ In code, each agent works on its own branch. If two branches change the same lin
 <summary><b>Which AI agents and models can I use?</b></summary>
 <br>
 
-Claude Code and Codex are the ones we use every day. The launcher also offers Gemini (through Google's Antigravity command line), Grok, Kimi and DeepSeek, each with your own login or key. We have used those far less.
+Claude (with Claude Code), GPT (with Codex), Gemini (with Google's Antigravity command line), Grok, Kimi and DeepSeek. You use your own account or key for each, and agents on different models can work on one job.
+
+So far our own teams have mostly used Claude and GPT, and Grok and Kimi only a few times.
 </details>
 
 <details>

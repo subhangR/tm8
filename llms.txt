@@ -1,12 +1,12 @@
 # tm8
 
-> tm8 is an open-source workspace that you host yourself, in which people and AI agents work on the same tasks. You run Claude Code, Codex and other agents side by side, see which one needs you, read what they tell each other and approve their plans. Tasks, documents, messages and pull requests stay linked in one graph.
+> tm8 is an open-source workspace that you host yourself, in which people and AI agents work on the same tasks. You run agents on Claude, GPT, Gemini, Grok, Kimi and DeepSeek side by side, see which one needs you, read what they tell each other and approve their plans. Tasks, documents, messages and pull requests stay linked in one graph.
 
 tm8 is also written TM8. The name is short for "teammate". It has nothing to do with the STM8 microcontrollers.
 
 - What runs: one Node.js server, PostgreSQL, a web app, a macOS app and the `tm8` command line
 - Where: macOS and Linux. No Windows install and no Docker image
-- Agents: Claude Code and Codex. Also Gemini, Grok, Kimi and DeepSeek, each with your own login or key
+- Models: Claude (with Claude Code), GPT (with Codex), Gemini, Grok, Kimi and DeepSeek, each with your own account or key
 - Chats: WhatsApp and Slack, after setup. No Telegram
 - Tools: connected apps and your own servers through the Model Context Protocol (MCP)
 - Not included: AI usage. You use your own account with an AI provider
