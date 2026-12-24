@@ -268,13 +268,13 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
 
   let serving = opts.beforeServing === undefined, serve!: () => void;
   const ready = new Promise<void>((resolve) => { serve = () => { serving = true; resolve(); }; });
-  let refusing = false, commands = 0, closed: Promise<void> | undefined;
+  let refusing = false, closed: Promise<void> | undefined;
+  const answering = new Set<ServerResponse>();
 
   const http = createServer((req, res) => {
     // Over a connection from before. It gets no answer, because after one an agent's command line does not ask again.
     if (refusing) return void req.socket.destroy();
-    const isCommand = req.method !== 'GET' && req.method !== 'HEAD';
-    if (isCommand) commands += 1;
+    answering.add(res);
     void handle(req, res).catch((err: unknown) => {
       // Last-resort net: `handle` already funnels its own failures, so
       // reaching here means the error writer itself threw.
@@ -283,7 +283,7 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
       } catch {
         res.destroy();
       }
-    }).finally(() => { if (isCommand) commands -= 1; });
+    }).finally(() => { answering.delete(res); });
   });
 
   if (upgrades || opts.remoteServerProxy) {
@@ -775,9 +775,11 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
     },
     closePort() {
       refusing = true;
+      // Each of the last answers ends its connection. Over one that stays open the next command would come here, unread.
+      for (const res of answering) res.shouldKeepAlive = false;
       void closeHttp().catch(() => undefined);
     },
-    isBusy: () => commands > 0,
+    isBusy: () => [...answering].some(({ req }) => req.method !== 'GET' && req.method !== 'HEAD'),
     close() {
       upgrades?.closeAll?.();
       return closeHttp();

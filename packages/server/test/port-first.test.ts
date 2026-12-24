@@ -15,11 +15,15 @@ describe('the port comes first', () => {
   const open: FacadeServer[] = [];
   afterEach(async () => { for (const server of open.splice(0)) await server.close().catch(() => undefined); });
 
-  function tm8(beforeServing: () => Promise<void>, port = 0) {
+  function tm8(beforeServing: () => Promise<void>, port = 0, work = () => Promise.resolve()) {
     const answered: string[] = [];
     const server = createFacadeServer({
       config: { host: '127.0.0.1', port, uiDir: undefined, maxBodyBytes: 1024 },
-      registry: new HandlerRegistry().register('spaces.list', () => { answered.push('request'); return { page: { items: [], nextCursor: null } }; }),
+      registry: new HandlerRegistry().register('spaces.list', async () => {
+        answered.push('request');
+        await work();
+        return { page: { items: [], nextCursor: null } };
+      }),
       upgrades: { handleUpgrade: (_req, socket) => { answered.push('terminal'); socket.end('HTTP/1.1 101 Switching Protocols\r\n\r\n'); } },
       healthProbe: () => Promise.resolve(),
       beforeServing,
@@ -71,5 +75,20 @@ describe('the port comes first', () => {
     await expect(second.server.listen()).rejects.toMatchObject({ code: 'EADDRINUSE' });
     expect(before).not.toHaveBeenCalled();
     expect((await fetch(`http://127.0.0.1:${String(port)}/v2/spaces`)).status).toBe(200);
+  });
+
+  it('is given up with the last answers: whoever goes on asking finds nobody there, and knows that nothing was begun', async () => {
+    let done!: () => void;
+    const { server, answered } = tm8(() => Promise.resolve(), 0, () => new Promise<void>((resolve) => { done = resolve; }));
+    const { port } = await server.listen(), ask = () => fetch(`http://127.0.0.1:${String(port)}/v2/spaces`);
+    const last = ask();
+    await vi.waitFor(() => { expect(answered).toEqual(['request']); });
+    server.closePort();
+    done();
+    expect(await (await last).json()).toMatchObject({ data: { page: { items: [] } } });
+    // A program that lives on, as a connector does, sends the next one over the same connection when that is still open.
+    await wait(20);
+    await expect(ask()).rejects.toMatchObject({ cause: { code: 'ECONNREFUSED' } });
+    expect(answered).toEqual(['request']);
   });
 });
