@@ -45,7 +45,7 @@ One agent is easy to follow. With five, you have five terminal windows. None of 
 - **One page shows who needs you,** who is working and who is done.
 - **The work outlives the window.** Tasks, messages, documents and pull requests are kept, linked to the job they belong to.
 
-tm8 runs on your own Mac or server and uses your own AI accounts. It is open source. You say it like *teammate*.
+tm8 runs on your own Mac or server and uses your own AI accounts. It is open source. The name is short for *teammate*.
 
 **Try it:** in a copy of this repository, run `bun run desktop` on a Mac with Apple silicon, or `./install.sh` on a Linux or macOS server. The [quick start](#quick-start) has the details.
 
@@ -177,7 +177,7 @@ For a server that your team reaches from other computers, follow the [operator g
 ### Your first agent
 
 1. Open tm8 and choose a name and a password. They stay on your server.
-2. Create a Space, add your project folder and tick **Trust this folder for agent execution**. The folder has to be a git repository with at least one commit.
+2. Create a **Space**, which is a team and everything it shares. Add your project folder and tick **Trust this folder for agent execution**. The folder has to be a git repository with at least one commit.
 3. Connect Claude or Codex when tm8 asks you to set up your agent tools.
 4. Press **New session**, describe the job and press **Launch**.
 
@@ -281,7 +281,7 @@ tm8 (also written TM8) is short for <i>teammate</i>. It has nothing to do with t
 <summary><b>What is Sadhan?</b></summary>
 <br>
 
-The name of the [plugins](plugins/sadhan/README.md) that connect Claude and other assistants to a space on tm8.sh.
+You see this name on some folders here. It is what tm8's [plugins](plugins/sadhan/README.md) for Claude and other assistants are called. They connect an assistant to a space on tm8.sh.
 </details>
 
 ## Documentation

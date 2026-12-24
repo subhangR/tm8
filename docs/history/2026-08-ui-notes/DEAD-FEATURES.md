@@ -1,7 +1,6 @@
 # DEAD-FEATURES — tm8 platform audit
 
 **Date:** 2026-08-31 · **Branch:** `calm/integrate` (6 commits ahead of origin) · **Node:** tm8-server
-(The layout of the server was removed on 2026-12-24.)
 
 Everything below was verified read-only. No database was written, no service restarted, nothing built or
 deployed. **Two files were authored — this one and `db/migrations/176_repo_slug_from_url_ownership.sql`

@@ -144,7 +144,7 @@ The keys for your number lie in `integrations/whatsapp-bridge/runtime-data`, ins
 
 We run this on an Ubuntu server. On other systems we have not tried it.
 
-1. As the user that runs tm8, install the browser that fits this version:
+1. In your copy of the repository, as the user that runs tm8, install the browser that fits this version:
 
    ```bash
    node packages/mcp/node_modules/playwright-core/cli.js install chromium --no-shell
