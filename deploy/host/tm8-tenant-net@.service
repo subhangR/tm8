@@ -1,9 +1,11 @@
 # The network of the customer %i: a namespace of its own, so that its 127.0.0.1 is its own. A dev server,
 # a test database or a browser test of the customer is there for the customer alone, and not for tm8's
-# user or another customer. Its way out is pasta, which runs as the customer's user once it is set up:
-# the firewall (tm8-tenants-firewall.service) sees every connection the customer makes as the customer's.
-# From outside, nothing comes in. From inside, tm8's port goes out to 127.0.0.1:17777 of the machine,
-# DNS to the machine's name server, and the rest to the internet.
+# user or another customer.
+#
+# Its way out is pasta, which runs as the customer's own user: so the firewall (tm8-tenants-firewall.service)
+# sees every connection the customer makes as the customer's. It keeps one capability, to reach into the
+# namespace that root made for it, and nothing else. From outside nothing comes in. From inside, tm8's
+# port goes to 127.0.0.1:17777 of the machine, DNS to the machine's name server, the rest to the internet.
 [Unit]
 Description=tm8: the network of the customer %i
 Requires=tm8-tenants-firewall.service
@@ -12,14 +14,26 @@ StopWhenUnneeded=yes
 
 [Service]
 Type=forking
-PIDFile=/run/tm8-tenant-net-%i.pid
-ExecStartPre=-/usr/bin/ip netns delete %i
-ExecStartPre=/usr/bin/ip netns add %i
+User=%i
+Group=%i
+RuntimeDirectory=tm8-tenant-net-%i
+PIDFile=/run/tm8-tenant-net-%i/pid
+# The namespace itself is made and removed by root ("+").
+ExecStartPre=-+/usr/bin/ip netns delete %i
+ExecStartPre=+/usr/bin/ip netns add %i
 # -t none -u none: nothing of the namespace is open to the machine. -T 17777: tm8, and nothing else of
-# the machine. --no-map-gw: the gateway is not the machine's 127.0.0.1. DNS to 192.0.2.53 (a test
+# the machine. --no-map-gw: the gateway is not the machine's 127.0.0.1. DNS sent to 192.0.2.53 (a test
 # address, see /etc/tm8-tenant-resolv.conf) goes to the machine's own name server.
-ExecStart=/usr/bin/pasta --netns /run/netns/%i --netns-only --config-net --runas %i --no-map-gw \
-  -t none -u none -T 17777 -U none --dns-forward 192.0.2.53 --pid /run/tm8-tenant-net-%i.pid --quiet
-ExecStopPost=-/usr/bin/ip netns delete %i
+ExecStart=/usr/bin/pasta --netns /run/netns/%i --netns-only --config-net --no-map-gw \
+  -t none -u none -T 17777 -U none --dns-forward 192.0.2.53 --pid /run/tm8-tenant-net-%i/pid --quiet
+ExecStopPost=-+/usr/bin/ip netns delete %i
 Restart=on-failure
 RestartSec=1
+Slice=tm8tenants.slice
+AmbientCapabilities=CAP_SYS_ADMIN CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible

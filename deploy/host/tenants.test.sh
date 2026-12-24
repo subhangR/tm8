@@ -193,7 +193,7 @@ for p in (5442, 17777):
 
 # ---- each customer's own network (tm8-tenant-net@): its 127.0.0.1 is its own ----------------------
 is "A's host has a network of its own, and pasta runs as A" "yes $A" \
-  "$( [[ $(readlink "/proc/$(systemctl show -p MainPID --value "tm8-tenant@$A.service")/ns/net") != $(readlink /proc/1/ns/net) ]] && echo yes || echo no) $(ps -o user= -p "$(cat "/run/tm8-tenant-net-$A.pid")")"
+  "$( [[ $(readlink "/proc/$(systemctl show -p MainPID --value "tm8-tenant@$A.service")/ns/net") != $(readlink /proc/1/ns/net) ]] && echo yes || echo no) $(stat -c %U "/proc/$(cat "/run/tm8-tenant-net-$A/pid")")"
 in_a 'nohup python3 -m http.server 5173 --bind 127.0.0.1 >/dev/null 2>&1 & sleep 1' >/dev/null
 sleep 1
 is "a dev server that A starts on its 127.0.0.1 is there for A" "open end=0" "$(in_a "python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", 5173), 3); print(\"open\")'" | xargs)"
