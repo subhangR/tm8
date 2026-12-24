@@ -9,6 +9,8 @@
  * What a host holds when tm8 comes:
  *   it lives, and so does its row         it is taken over, with its bytes, its size and its epoch
  *   it lives, and its row has ended       it is ended: somebody stopped it while tm8 could not reach it
+ *   it was told to end already            tm8 waits until it has. If its row lives, somebody had started it again, and that
+ *                                         start is lost: the session went down with the restart, and an agent comes back
  *   it lives, and is a login              it is ended: that lasts half an hour at most, and the person begins again
  *   it was still starting                 its task went in with the command, so the launch has succeeded. If tm8 still had
  *                                         to type the task, it is ended, and the launch has failed
@@ -134,7 +136,10 @@ export class SessionHosts implements SessionHostPort {
 
   /** For the record of this start (467): who went on, and who ended by himself while tm8 was away. */
   found(): HeldSessions {
-    return { kept: this.takers!.pty.liveSessionIds(), ended: [...this.ended] };
+    const kept = this.takers!.pty.liveSessionIds();
+    // One that was taken over alive can have ended since, by himself like the others.
+    for (const id of this.since.keys()) if (!kept.includes(id)) this.ended.add(id);
+    return { kept, ended: [...this.ended] };
   }
 
   /** This start is recorded, with whoever had ended before it. Now the hosts may forget those. */
@@ -210,7 +215,11 @@ export class SessionHosts implements SessionHostPort {
   /** The record and the terminals say the same of everybody who was taken over. */
   private async agree(): Promise<void> {
     const { pty, sessions } = this.takers!;
-    for (const [id, { epoch }] of this.since) if (pty.getEpoch(id) !== epoch) this.since.delete(id);
+    for (const [id, { epoch }] of this.since) {
+      if (pty.getEpoch(id) === epoch) continue;
+      this.since.delete(id);
+      if (!pty.hasSession(id)) this.ended.add(id);
+    }
     if (this.since.size === 0) return;
     const rows = await this.liveRows();
     for (const id of this.since.keys()) {
@@ -229,6 +238,8 @@ export class SessionHosts implements SessionHostPort {
   private async takeOne(host: OneHost, held: Held, row: LiveSession | undefined, still: () => void): Promise<void> {
     const { id, epoch } = held, tag = held.tag as TerminalTag | null, { pty, sessions, tools } = this.takers!;
     if (held.ended) {
+      // Somebody stopped it, and that is written down. If its row lives, it was to start again, and that start is lost.
+      if (held.leaving) return this.forget(host, epoch);
       if (!pty.hasSession(id)) this.ended.add(id);
       // Its end is written already, or another one of the same session lives. Or it was a login: nobody asks how that ended.
       if (!row || pty.hasSession(id) || row.kind === 'credential') return this.forget(host, epoch);
@@ -236,6 +247,7 @@ export class SessionHosts implements SessionHostPort {
     } else {
       const other = this.since.get(id);
       const why = !row ? 'its session has ended'
+        : held.leaving ? 'it was told to end already'
         : row.kind === 'credential' ? 'it was a login'
         : row.claims === null && (row.kind === 'tool' || row.status === 'spawning') ? 'the person it worked for has no access any more'
         : row.status === 'spawning' && tag?.kind === 'agent' && tag.typed ? 'tm8 had not told it yet what to do'

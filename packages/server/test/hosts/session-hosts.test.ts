@@ -212,6 +212,34 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     expect(record.endings).toEqual(['login']);
   });
 
+  it.each([['still writes its end', false], ['has written its end by then', true]])('does not lose a start that waited for the former one, when that one %s', async (_when, over) => {
+    const { record, host, ask, tm8, pid, sign } = newWorld();
+    host();
+    const first = await tm8();
+    first.start('a', `trap '${until('go')}; exit 0' HUP; while :; do sleep 0.05; done`);
+    const former = await pid('a');
+    // It is stopped and started again, and tm8 goes down in the seconds between.
+    first.pty.kill('a');
+    first.start('a', 'echo the next one; exec cat');
+    await soon(() => expect(ask()).toContain('agents=1'));
+    await first.hosts.close();
+    if (over) {
+      sign('go');
+      await soon(() => expect(isOver(former)).toBe(true));
+      await wait(300);
+    }
+
+    const second = await tm8();
+    if (!over) {
+      expect([second.pty.hasSession('a'), second.hosts.away()]).toEqual([false, expect.stringContaining('taking over')]);
+      sign('go');
+    }
+    // The record has it at work, and nobody is there. So it went down with the restart, and an agent comes back after that.
+    expect(await second.judge()).toEqual({ retired: 1, errors: [], kept: [], ended: [] });
+    expect([record.rows.get('a')!.endedKind, record.endings, isOver(former)]).toEqual(['server_restart', ['a'], true]);
+    await soon(() => expect(ask()).toContain('agents=0 others=0 ended=0'));
+  });
+
   it('knows whether a start that tm8 did not see through has succeeded', async () => {
     const { record, host, tm8, pid } = newWorld();
     host();
