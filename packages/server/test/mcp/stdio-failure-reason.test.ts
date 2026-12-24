@@ -18,6 +18,11 @@ describe('mcpStdio failure reasons', () => {
     );
   });
 
+  it('says so when a server answers once and reads nothing more', async () => {
+    const once = `read -r line; exec 0<&-; echo '{"jsonrpc":"2.0","id":1,"result":{}}'; sleep 1`;
+    await expect(call('/bin/sh', ['-c', once])).rejects.toThrow('MCP subprocess unavailable: stdin closed');
+  });
+
   it('never echoes stderr, which may hold an injected secret', async () => {
     const error = await call(process.execPath, ['-e', 'console.error("sk-secret-value");process.exit(1)']).catch((e: Error) => e);
     expect(String(error)).not.toContain('sk-secret-value');
