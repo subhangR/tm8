@@ -228,27 +228,27 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
 
   it('gives a start up after 30 seconds without an answer, and nothing of it stays in the host', async () => {
     const { host, line, connection } = await setUp();
-    const inVain = (id: string) => {
+    const inVain = async (id: string) => {
       vi.useFakeTimers({ toFake: ['setTimeout'] });
       const [program, ear] = run(connection, start(host, 'exec cat', { id }));
       vi.advanceTimersByTime(29_000);
       expect(ear.over).toBe(null);
       vi.advanceTimersByTime(1_000);
       vi.useRealTimers();
-      expect(ear.over).toMatchObject({ code: 'away', message: expect.stringContaining('was not started') });
+      await soon(() => expect(ear.over).toMatchObject({ code: 'away', message: expect.stringContaining('was not started') }));
       // tm8 writes that down like any other end, and says so.
       connection.noted(program.epoch);
     };
     const held = async () => { const guest = await Tm8.connect(host.socket); guest.socket.destroy(); return guest.hello.programs; };
     // The host has begun it, and only the answer comes too late.
-    inVain('late');
+    await inVain('late');
     await soon(() => expect(host.log).toContain('ended late'));
     await soon(async () => expect(await held()).toEqual([]));
 
     // The host hears of nothing. When it is there again, neither of these begins.
     line.close();
     await soon(() => expect(connection.isHere).toBe(false));
-    inVain('unheard');
+    await inVain('unheard');
     const [stopped, ear] = run(connection, start(host, 'exec cat', { id: 'stopped' }));
     stopped.hangUp();
     open.push(new Line(line.path, host.socket));
@@ -391,5 +391,31 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     await new Promise((resolve) => { setTimeout(resolve, 700); });
     expect(said.filter((word) => word === 'here').length).toBe(1);
     expect(alive(mine.pid!)).toBe(true);
+  });
+
+  it('a tm8 whose line was broken when a newer one came asks again until it is told, and takes nothing back', async () => {
+    const { host, line, connection, said } = await setUp();
+    const [mine, ear] = run(connection, start(host, 'echo up; exec cat'));
+    await soon(() => expect(ear.text).toBe('up\r\n'));
+    line.close();
+    await soon(() => expect(connection.isHere).toBe(false));
+    const newer = await tm8(host.socket, 'the newer one');
+    expect(said).not.toContain('taken by the newer one');
+    open.push(new Line(line.path, host.socket));
+    await soon(() => expect(said.at(-1)).toBe('taken by the newer one'));
+    await newer.connection.ask({ t: 'ping' });
+    expect([newer.said, newer.connection.isHere, connection.isOver, alive(mine.pid!)]).toEqual([['here'], true, true, true]);
+  });
+
+  it('does not take its own standstill for that of the host', async () => {
+    const { host } = await setUp(), { connection, said } = await tm8(host.socket);
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const pong = connection.ask({ t: 'ping' });
+    // tm8 does nothing for a moment. The answer comes, and lies there unread when the time is up.
+    for (const until = performance.now() + 500; performance.now() < until;);
+    vi.advanceTimersByTime(10_000);
+    vi.useRealTimers();
+    expect(await pong).toMatchObject({ t: 'pong' });
+    expect(said).toEqual(['here']);
   });
 });
