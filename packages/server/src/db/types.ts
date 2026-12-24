@@ -134,6 +134,9 @@ export const BACKGROUND_JOB_CLAIMS = [
   // 480: the job that brings back the sessions a restart ended. It opens the
   // doors of that list; each session is resumed as the person it worked for.
   'execution.come-back',
+  // 489: the recorder of Talk. It opens the doors that write down what the
+  // agents inside a session say to each other, and nothing else.
+  'talk',
 ] as const;
 export type BackgroundJobClaim = (typeof BACKGROUND_JOB_CLAIMS)[number];
 

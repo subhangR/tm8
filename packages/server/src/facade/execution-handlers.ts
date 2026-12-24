@@ -37,7 +37,6 @@ import {
   PtyHostService,
   PromptSettlementWaiter,
   readSessionTranscript,
-  knownAgentConfigDirs,
   type GeneralBrowserLaunchProvider,
   type SessionHomeFacts,
   type SessionHomeOwnerFacts,
@@ -125,7 +124,6 @@ import { createSpawnLogger } from './spawn-logger.js';
 import { bootPhaseFacts } from './entity-read.js';
 import { createReadStream } from 'node:fs';
 import { realpath } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { isAbsolute, relative, resolve as resolvePath, sep } from 'node:path';
 import type { Db, DbClaims, Querier } from '../db/types.js';
@@ -159,6 +157,7 @@ import {
 import { formatToken, generateSecret, hashToken } from '../identity/crypto.js';
 import { resolveBearerIdentity, SESSION_TTL_MS } from '../identity/pg-auth.js';
 import { probeNodeAgentLogin } from './services/w2/credential-probe.js';
+import { recordPlaceOf } from '../talk/record-place.js';
 
 // Claims come from ./context.ts, deliberately NOT from a local helper.
 //
@@ -3975,14 +3974,8 @@ function registerHandlers(
    * Authorized exactly like `execution.journal`, and for the same reason: the
    * payload comes from the FILESYSTEM, where RLS cannot reach, so the
    * work_session entity read under the caller's claims IS the gate. Every
-   * component of the path is then derived from that row's own columns — the
-   * request contributes nothing but a uuid.
-   *
-   * A scratch session's `workdir_path` is the pre-mint scratch ROOT, not its
-   * final directory (SpawnService re-resolves once the session id exists), so
-   * `workdir_mode` decides which of the two is the real cwd. Reading the stale
-   * column for a projectless session would point claude's project-directory
-   * encoder at a directory that has never existed.
+   * component of the path is then derived from that row's own columns
+   * (`recordPlaceOf`) — the request contributes nothing but a uuid.
    */
   registry.register('execution.transcript', async (ctx) => {
     const owner = await resolveOwner();
@@ -3996,12 +3989,11 @@ function registerHandlers(
       agent_tool: string | null;
       agent_config_dir: string | null;
       model: string | null;
-      credential_allowed: boolean;
+      words_open: boolean;
     }>(
       claims,
       `select ws.native_session_id, ws.workdir_path, ws.workdir_mode, ws.agent_tool,
-              ws.agent_config_dir, ws.model,
-              public.session_stream_credential_allowed(e.id) as credential_allowed
+              ws.agent_config_dir, ws.model, public.session_words_open(e.id) as words_open
          from public.entities e
          join public.work_sessions ws on ws.entity_id = e.id
         where e.id = $1 and e.kind = 'work_session' and e.deleted_at is null`,
@@ -4011,8 +4003,10 @@ function registerHandlers(
     if (!session) {
       throw new CollabError('not_found', `no such work session: ${sessionId}`);
     }
-    // Doc 13 §3h (257): as for the journal — owner-only on a private credential.
-    if (!session.credential_allowed) throw privateCredentialSessionRefusal();
+    // 489: the one rule for the words of a session, here and in Talk. The row
+    // was readable, so what is left of it is 257: owner-only on a private
+    // credential, as for the journal.
+    if (!session.words_open) throw privateCredentialSessionRefusal();
 
     const rawLast = ctx.query.get('last');
     let last = TRANSCRIPT_LAST_DEFAULT;
@@ -4048,20 +4042,6 @@ function registerHandlers(
       before = parsed;
     }
 
-    const cwd =
-      session.workdir_mode === 'scratch'
-        ? dataDir === undefined
-          ? null
-          : resolvePath(dataDir, 'scratch', sessionId)
-        : session.workdir_path;
-    const fallbackAgentConfigDirs = await knownAgentConfigDirs({
-      agentTool: session.agent_tool,
-      ...(dataDir ? { dataDir } : {}),
-      home: process.env.HOME ?? homedir(),
-      // A Codex child's rollouts live in its own isolated CODEX_HOME.
-      sessionId,
-    });
-
     // `files=1` also scans the WHOLE transcript for Edit/Write tool calls —
     // "what did this session change", answerable without a worktree, labelled
     // source:'transcript' (observed tool calls, not git).
@@ -4069,13 +4049,10 @@ function registerHandlers(
 
     return json(
       await readSessionTranscript({
-        sessionId,
-        agentTool: session.agent_tool,
-        nativeSessionId: session.native_session_id,
-        cwd,
-        home: process.env.HOME ?? homedir(),
-        agentConfigDir: session.agent_config_dir,
-        fallbackAgentConfigDirs,
+        ...await recordPlaceOf({
+          sessionId, agentTool: session.agent_tool, nativeSessionId: session.native_session_id, workdirMode: session.workdir_mode,
+          workdirPath: session.workdir_path, agentConfigDir: session.agent_config_dir,
+        }, dataDir),
         last,
         ...(before === undefined ? {} : { before }),
         includeFileChanges,
