@@ -1,7 +1,7 @@
 // tm8's side of the host, with a real host and a line in between that can be cut after any byte, or held.
 import { randomUUID } from 'node:crypto';
 import { getEventListeners } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -103,7 +103,7 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     const said: string[] = [];
     let unknown: Held[] = [], hello: HelloFromHost | null = null;
     const connection = new HostConnection({
-      path, boot, drain: false, log: (line) => { said.push(line); },
+      path, boot, server: 'prod', drain: false, log: (line) => { said.push(line); },
       here: (word, others) => { hello = word; unknown = others; said.push('here'); },
       away: () => { said.push('away'); }, taken: (by) => { said.push(`taken by ${by}`); },
     });
@@ -303,6 +303,29 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     const [, anew] = run(connection, start(another, 'echo again'));
     await soon(() => expect(anew.text).toBe('again\r\n'));
     line.close();
+  });
+
+  it('says once why a host is out of reach, and goes on trying', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tm8-no-host-')), path = join(dir, 'host.sock'), said: string[] = [];
+    const none = () => undefined;
+    const connection = new HostConnection({ path, boot: 'b', server: 'staging', drain: false, log: (line) => { said.push(line); }, here: none, away: none, taken: none });
+    open.push(connection, { close: () => { rmSync(dir, { recursive: true, force: true }); } });
+    connection.open();
+    await new Promise((resolve) => { setTimeout(resolve, 1_000); });
+    expect(said).toEqual([expect.stringContaining('ENOENT')]);
+
+    // Then there is one, and it holds an agent of another server.
+    const { host, connection: owner } = await setUp();
+    const [program, ear] = run(owner, start(host, 'exec cat'));
+    await soon(() => expect(program.pid).not.toBe(null));
+    symlinkSync(host.socket, path);
+    await soon(() => expect(connection.problem).toBe('This host holds agents of another tm8 (prod).'));
+    expect([connection.isHere, alive(program.pid!), said.length]).toEqual([false, true, 2]);
+    // Until that one has gone.
+    program.hangUp();
+    await soon(() => expect(ear.over).not.toBe(null));
+    owner.noted(program.epoch);
+    await soon(() => expect([connection.isHere, connection.problem]).toEqual([true, null]));
   });
 
   it('says why a program did not run, and leaves the host to the tm8 that came last', async () => {

@@ -27,7 +27,7 @@ describe.runIf(process.platform === 'linux')('PtyHostService with a session host
     dir = mkdtempSync(join(tmpdir(), 'tm8-terminal-in-host-'));
     const path = join(dir, 'host.sock');
     program = spawn(process.execPath, [HOST, '--listen', path], { env: { PATH: process.env.PATH }, stdio: 'ignore' });
-    host = new HostConnection({ path, boot: 'test', drain: false, log: (line) => { problems.push(line); }, here: () => undefined, away: () => undefined, taken: () => undefined });
+    host = new HostConnection({ path, boot: 'test', server: 'prod', drain: false, log: (line) => { problems.push(line); }, here: () => undefined, away: () => undefined, taken: () => undefined });
     host.open();
     await soon(() => expect(host.isHere).toBe(true));
     service = new PtyHostService({ agentIsolation: null, onSessionStatus: ended, open: (what) => openInHost(host, what, (line) => { problems.push(line); }) });
