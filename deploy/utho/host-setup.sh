@@ -39,13 +39,13 @@ for arg; do
   esac
 done
 [[ -n "$TARGET" && -n "$WORD" ]] || usage 2
-cd "$HERE"   # git is asked about this checkout, from wherever this is typed
+cd "$HERE/../.."   # git is asked about this checkout, from wherever this is typed
 case "$TARGET" in
   staging) PORT=8887 ;;
   prod)    PORT=17777 ;;
 esac
 
-AT=""   # the commit that deploy.sh has put on the box: the host comes from there
+AT=""   # the commit that the files for systemd come from (`unit_files`)
 remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE" $AT; cat)"; }
 
 on_the_box() { # <commit|install|look-on|on|look-undo|undo|status>. It ends with 0 or 1, or 3 when there is nothing to do. All else is ssh
@@ -268,7 +268,9 @@ switch_on() {
     rok "tm8 is up, and its agents live in host $SLOT-$NUMBER from now on"
     [[ $ENDED == 0 ]] || say "$(come_back "$BACK")"
     say "check:      $ME --status     in some minutes: how many are back"
-    say "then:       $(deploy_it)     the same version once more: nobody ends"
+    if [[ "$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" == "$(ran_last)" ]]; then
+      say "then:       $(deploy_it)     the same version once more: nobody ends"
+    else say "then:       ./deploy/utho/deploy.sh $SLOT main     deploy.sh has not put there what runs now, so it cannot name it"; fi
     say "take back:  $ME --undo"
     return
   fi
@@ -351,11 +353,10 @@ main() {
     rdie "the last deploy did not get through, so a restart would not start what runs now. Nothing was changed.
       When what follows is done, type the same again."
   fi
-  AT="$(ran_last)"
   if [[ "$DO" != *undo && "$NUMBER" == none ]]; then
     type_it "To deploy one that does" "./deploy/utho/deploy.sh $SLOT main"
     rdie "the tm8 that runs here does not use session hosts yet. Nothing was changed."
-  elif [[ "$DO" != *undo && -z "$AT" ]]; then
+  elif [[ "$DO" != *undo && -z "$(ran_last)" ]]; then
     type_it "To deploy it with this one" "./deploy/utho/deploy.sh $SLOT main"
     rdie "an older deploy.sh has put this tm8 there, and has not noted which commit it is. Nothing was changed."
   fi
@@ -385,8 +386,9 @@ before_anything() { # <how it ended>
   esac
 }
 if [[ "$WORD" != status ]]; then
-  AT="$(on_the_box commit)" || { ended=$?; printf '%s\n' "$AT"; before_anything "$ended"; }
-  [[ -z "$AT" ]] || git cat-file -e "$AT^{commit}" 2>/dev/null || git fetch -q origin 2>/dev/null || true
+  RUNS="$(on_the_box commit)" || { ended=$?; printf '%s\n' "$RUNS"; before_anything "$ended"; }
+  [[ -z "$RUNS" ]] || AT="$(unit_files "$RUNS")"
+  [[ "$WORD" == undo || -z "$AT" || "$AT" == "$RUNS" ]] || printf '      ! %s is not in main. A new host gets its files for systemd, which root installs, from main.\n' "${RUNS:0:12}"
 fi
 if [[ "$WORD" == on || "$WORD" == undo ]]; then
   on_the_box "look-$WORD" || before_anything $?

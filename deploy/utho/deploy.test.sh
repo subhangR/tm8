@@ -294,7 +294,7 @@ host 3 2,3 d;   release host3
 sed -i 's/"tm8Speaks"/"speaks"/' "$ORIGIN/packages/host/package.json"; release garbled
 commit() { git -C "$ORIGIN" rev-parse "$1" | cut -c1-12; }   # <release>
 OLD=$(commit old)
-git -C "$ORIGIN" checkout -q -b somebodys host2   # a branch that nobody has merged, with a host for another user
+git -C "$ORIGIN" checkout -q -b somebodys host2   # a branch that is not in main, with a host for another user
 sed -i 's/^User=.*/User=somebody/' "$ORIGIN/deploy/host/tm8-host@.service"; git -C "$ORIGIN" commit -qam somebodys; git -C "$ORIGIN" checkout -q main
 git clone -q "$ORIGIN" "$DEV"
 # The person's checkout, with the scripts under test in it.
@@ -366,6 +366,20 @@ OLD_RUNS="old runs, on 001 " NEXT_RUNS="next runs, on 001 002 003 "
 box prod 5442; deploy prod next --plan
 is "--plan changes nothing" "exit 0 []" "exit $RC [$DID]"
 says "--plan prints every migration in full" 002_two.sql "create table two();" "create table three();"
+FROM="$TMP"; deploy prod next --plan; FROM=""; says "... from whichever folder it is typed in" 002_two.sql "create table two();" "create table three();"
+# A name means the branch or the tag that is called exactly that.
+git -C "$ORIGIN" branch aaa/next somebodys; git -C "$ORIGIN" branch both next; git -C "$ORIGIN" tag -am both both old; git -C "$ORIGIN" tag -am tagged tagged next
+deploy prod next --plan; says "a branch that only ends in that name is another one" "next → $(git -C "$ORIGIN" rev-parse next)"
+deploy prod tagged --plan; says "a tag stands for its commit" "tagged → $(git -C "$ORIGIN" rev-parse next)"
+deploy prod both; is "a branch and a tag of one name: refused" "exit 1 []" "exit $RC [$DID]"; says "... and what to type instead" "$(commit next) is the branch, $OLD the tag"
+# A number, as every line names one that says what to type, is a commit. A branch or a tag can be called like it.
+like=$(commit next); git -C "$ORIGIN" branch "$like" somebodys; deploy prod "$like" --plan; says "a number is a commit, and not the branch of that name" "→ $(git -C "$ORIGIN" rev-parse next)"
+git -C "$ORIGIN" branch -qD "$like"; git -C "$ORIGIN" tag "$like" somebodys; git -C "$DEV" fetch -q origin; deploy prod "$like" --plan; says "... nor the tag" "→ $(git -C "$ORIGIN" rev-parse next)"
+git -C "$ORIGIN" tag -d "$like" >/dev/null; git -C "$DEV" tag -d "$like" >/dev/null
+git -C "$ORIGIN" checkout -q -b later next; git -C "$ORIGIN" commit -q --allow-empty -m later; git -C "$ORIGIN" checkout -q main
+deploy prod "$(commit later)" --plan; says "... one that this computer has not seen yet is fetched" "→ $(git -C "$ORIGIN" rev-parse later)"
+deploy prod 123456789abc; is "... one that nobody has: refused" "exit 1 []" "exit $RC [$DID]"; says "... and why" "does not exist on origin"
+git -C "$DEV" commit -q --allow-empty -m mine; deploy prod "$(git -C "$DEV" rev-parse HEAD)"; is "... one that was never pushed: refused" "exit 1 []" "exit $RC [$DID]"; says "... and why" "NO remote branch"
 deploy prod next
 ran "a release with migrations" deployed "$MIGRATED"
 is "its dump holds the database from before" "older 001 " "$(dumps)"
@@ -629,6 +643,8 @@ is "... by one line in the settings" "LAST=has no newline TM8_SESSION_HOSTS=$BOX
 is "... which stay closed to everybody else" 600 "$(stat -c %a "$BOX/etc/tm8/prod.env")"
 setup prod --on; did "... typed twice: no second restart" 0 ""; says "... and says so" "on already"
 lives prod-1 1 0; setup prod --status; says "... --status says who lives there" "prod-1: 1 agent"
+box prod 5442 host1; git -C "$BOX/opt/tm8/prod" checkout -q --detach "$(commit host1b)"; setup prod --on
+says "an older deploy.sh has put there what runs: --on cannot name it, and names the newest" "deploy.sh prod main     deploy.sh has not put there what runs now"
 box staging 5443 host1; types "" "$SETUP" staging --on; did "staging asks for no word" 0 "+staging-1 restart"
 
 # THE EASIEST PLACE TO GET TWO OF ONE AGENT: tm8 starts with the host, the agents come back into it, and then tm8
@@ -848,11 +864,15 @@ ran "a new host comes with an older copy of these files" deployed "status checko
 is "... and with the files that belong to it" "$(<"$FILES/tm8-host@.service")" "$(sed "s#$BOX##g" "$BOX/etc/systemd/system/tm8-host@prod-2.service")"
 git clone -q --no-local --single-branch --branch old "$ORIGIN" "$TMP/stranger"; git -C "$TMP/stranger" remote set-url origin "$TMP/nowhere"; scripts_in "$TMP/stranger"
 hosted host1 prod-1; mv "$DEV" "$TMP/dev-aside"; mv "$TMP/stranger" "$DEV"; setup prod --undo
-did "the person's computer does not know the commit that runs, and cannot fetch it: --undo needs none of its files" 0 "stop -prod-1 start"
-box prod 5442 host1; setup prod --install; did "... and --install does: it says so" 1 ""; says "... and what to type" "git fetch origin"
+did "the person's computer cannot ask GitHub for main: --undo needs no files" 0 "stop -prod-1 start"
+box prod 5442 host1; setup prod --install; did "... and --install does: it says so" 1 ""; says "... and why" "the files for systemd of host prod-1 did not come along" "fetch main from GitHub"
 rm -rf "$DEV"; mv "$TMP/dev-aside" "$DEV"
-# Which commit that is, the person has typed, or deploy.sh has noted it for root. What .git on the box says does not count.
+# What root puts there, people have merged. And what is deployed, root has noted: what .git on the box says does not count.
 users() { sed -n 's/^User=//p' "$BOX"/etc/systemd/system/tm8-host@*.service | sort -u | xargs; }
+hosted host1 prod-1; deploy prod somebodys; ran "a branch that is not in main brings a new host" deployed "status checkout build ui +prod-2 restart status"
+is "... the files for systemd are those of main" tm8 "$(users)"; says "... and the plan says so" "somebodys is not in main"
+box prod 5442 somebodys; setup prod --install; did "... the same with --install" 0 "+prod-2"; is "... those of main" tm8 "$(users)"; says "... and it says so" "$(commit somebodys) is not in main"
+box prod 5442 host1; setup prod --install; is "... and not of what is in main" "" "$(grep 'not in main' <<<"$OUT")"
 box prod 5442 host1; git_says somebodys; setup prod --install
 did "--install, and .git on the box names a branch of somebody's" 0 "+prod-1"; is "... the files for systemd are those of what deploy.sh has deployed" tm8 "$(users)"
 setup prod --on; says "... whose commit also stands where one is to be typed" "deploy.sh prod $(commit host1) "

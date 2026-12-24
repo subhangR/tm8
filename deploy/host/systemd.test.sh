@@ -31,7 +31,7 @@ or_stop() { # after a check without which the rest says nothing
 useradd --create-home tm8
 [[ -x /usr/bin/node ]] || ln -s "$(command -v node)" /usr/bin/node   # where the unit looks
 DIR=/opt/tm8/prod SOCK=/run/tm8-host/prod-1.sock GROUP=/sys/fs/cgroup/system.slice/tm8-host@prod-1.service
-PERSON="$(mktemp -d)"; git init -q -b main "$PERSON"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+PERSON="$(mktemp -d)"; git init -q -b main "$PERSON"; git -C "$PERSON" remote add origin "$PERSON"; export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir -p "$PERSON/packages/host/dist" "$PERSON/db/migrations" /opt/tm8 /etc/tm8; cp -r "$REPO/deploy" "$PERSON/"
 echo '{ "type": "module", "tm8Host": { "protocol": 1, "tm8Speaks": [1] } }' >"$PERSON/packages/host/package.json"
 : >"$PERSON/db/migrations/480_sessions_come_back.sql"

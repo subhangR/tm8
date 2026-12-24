@@ -15,13 +15,13 @@
 # whoever is there is asked with bash alone: a program that does not start, without memory
 # say, prints nothing, and nothing would read as nobody.
 #
-# WHAT ROOT PUTS THERE COMES FROM A COMMIT THAT A PERSON HAS NAMED. The checkout belongs to tm8,
-# its .git too, so neither says which commit root takes files for systemd from (AT), or which one
-# to go back to. That is the one that was typed, or the one in root's own note (DEPLOYED).
+# WHAT ROOT PUTS THERE, PEOPLE HAVE MERGED. The files for systemd come out of main (`unit_files`),
+# from the computer of the person who types. And what is deployed, root has noted (`ran_last`): the
+# checkout on the box belongs to tm8, its .git too, so root does not go by what it says.
 #
-# Both scripts send this file ahead of their own. `host_ahead` and `host_facts` run on the
-# person's computer (bash 3.2 on a Mac), all of it on the box, as root. There the script that
-# follows has set SLOT (prod), DIR (its checkout), ENVFILE (its settings) and AT, and it comes in
+# Both scripts send this file ahead of their own. `unit_files`, `host_ahead` and `host_facts` run on
+# the person's computer (bash 3.2 on a Mac), all of it on the box, as root. There the script that
+# follows has set SLOT (prod), DIR (its checkout) and ENVFILE (its settings), and it comes in
 # on stdin, so nothing here may read that (</dev/null).
 # =============================================================================
 HOSTS=/opt/tm8-host                        # a folder for each host. root writes it, so no agent changes one
@@ -29,18 +29,21 @@ HOST_GROUPS=/sys/fs/cgroup/system.slice    # where Slice= in the unit puts them
 
 say() { printf '      %s\n' "$*"; }
 
-# The files for systemd go along, out of the commit that the host comes from, as the person's computer has it. What lies
-# in their own folder may be older.
-host_ahead() { # <the folder of this file> [commit]
-  printf 'SSH_HOST=%q\n' "$SSH_HOST"
-  if [[ -n "${2:-}" ]]; then
-    printf "UNIT_%s_${2:0:12}=%q\n" SERVICE "$(git show "$2:deploy/host/tm8-host@.service" 2>/dev/null)" \
-      SOCKET "$(git show "$2:deploy/host/tm8-host@.socket" 2>/dev/null)" GUARD "$(git show "$2:deploy/host/before-tm8.sh" 2>/dev/null)"
-  fi
-  cat "$1/host-box.sh"
+# Which commit the files for systemd come from, for a host of <commit>: that one when it is in main, or else main. Who
+# deploys a branch wants to see it at work, and has not read what root installs. Nothing when GitHub does not answer.
+unit_files() { # <commit>
+  git fetch -q origin refs/heads/main 2>/dev/null || return 0
+  if git merge-base --is-ancestor "$1" FETCH_HEAD 2>/dev/null; then echo "$1"; else git rev-parse FETCH_HEAD; fi
 }
 
-of_commit() { local name="UNIT_$1_${AT:0:12}"; [[ -z "$AT" ]] || echo "${!name:-}"; }   # <SERVICE|SOCKET|GUARD>. Nothing when it did not come along
+host_ahead() { # <the folder of this file> [the commit that the files for systemd come from]
+  local file
+  printf 'SSH_HOST=%q\n' "$SSH_HOST"
+  for file in SERVICE=tm8-host@.service SOCKET=tm8-host@.socket GUARD=before-tm8.sh; do
+    printf 'UNIT_%s=%q\n' "${file%%=*}" "$([[ -z "${2:-}" ]] || git show "$2:deploy/host/${file#*=}" 2>/dev/null)"
+  done
+  cat "$1/host-box.sh"
+}
 
 # The commit that tm8 goes back to: the last one that deploy.sh got through with (`DEPLOYED`, written by root, and all may
 # read it). Before there is that note, the one that a deploy has noted before it failed.
@@ -242,9 +245,9 @@ host_status() {
 # as it reads its files again, so a file for all hosts would let a release, or a try on staging, end agents.
 host_put() { # <number>
   local name="tm8-host@$SLOT-$1" home="$HOSTS/$SLOT-$1" new="$HOSTS/.new-$SLOT" pty odd service socket
-  service="$(of_commit SERVICE)" socket="$(of_commit SOCKET)"
+  service="$UNIT_SERVICE" socket="$UNIT_SOCKET"
   if [[ -z "$service" && -e "$home/service" ]]; then service="$(<"$home/service")" socket="$(<"$home/socket")"; fi   # the ones it has
-  [[ -n "$service" && -n "$socket" ]] || { say "! the unit files of host $SLOT-$1 are not there: your computer does not have that commit. Type first: git fetch origin"; return 1; }
+  [[ -n "$service" && -n "$socket" ]] || { say "! the files for systemd of host $SLOT-$1 did not come along. Either your computer cannot fetch main from GitHub, or there are none in main yet."; return 1; }
   rm -rf "$new"; mkdir -p "$HOSTS" && chmod 755 "$HOSTS" && mkdir -m 700 "$new" || return 1
   # bun puts node-pty beside the package or at the root of the checkout. Node knows.
   pty="$(cd "$DIR/packages/host" && as_tm8 node -p "require.resolve('node-pty/package.json')")" \
@@ -280,9 +283,8 @@ host_put() { # <number>
 # missing, breaks or hangs.
 guard_put() {
   local guard="$HOSTS/$SLOT-before-tm8" conf="/etc/systemd/system/tm8-$SLOT.service.d/session-host.conf" text
-  text="$(of_commit GUARD)"
-  if [[ -n "$text" && "$(cat "$guard" 2>/dev/null)" != "$text" ]]; then
-    printf '%s\n' "$text" >"$guard.new" && chmod 755 "$guard.new" && mv -f "$guard.new" "$guard" || return 1
+  if [[ -n "$UNIT_GUARD" && "$(cat "$guard" 2>/dev/null)" != "$UNIT_GUARD" ]]; then
+    printf '%s\n' "$UNIT_GUARD" >"$guard.new" && chmod 755 "$guard.new" && mv -f "$guard.new" "$guard" || return 1
   fi
   text="[Service]"$'\n'"ExecStartPre=/bin/sh -c 'timeout 60 $guard $SLOT; [ \$\$? != 3 ]'"   # three questions of 5 seconds, for each host
   [[ -e "$guard" && "$(cat "$conf" 2>/dev/null)" != "$text" ]] || return 0

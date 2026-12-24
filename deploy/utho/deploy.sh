@@ -100,7 +100,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 [[ -n "$TARGET" ]] || usage 2
-cd "$HERE"   # git is asked about this checkout, from wherever this is typed
+cd "$HERE/../.."   # git is asked about this checkout, from wherever this is typed
 
 case "$TARGET" in
   # UNITS is COMMA-joined, never space-joined: it crosses ssh as one argument.
@@ -128,7 +128,7 @@ remote() { ssh -o ConnectTimeout=15 "$SSH_HOST" "$@"; }
 # every argument after it shifts down by one. That silently turned $ENVFILE into a
 # unit name here. Multi-word values are passed comma-joined and split remotely;
 # multi-line values (the migration diff) are not passed as arguments at all.
-AT=""   # the commit that a session host comes from: what is deployed
+AT=""   # the commit that the files for systemd come from (`unit_files`)
 remote_script() { ssh -o ConnectTimeout=15 "$SSH_HOST" bash -s -- "$@" <<<"$(host_ahead "$HERE" $AT; cat)"; }
 # The deploy on the box ends with 0 or 1. Anything else is ssh: 255 for Ctrl-C and the network.
 connection_ended() {
@@ -197,24 +197,34 @@ fi
 # 1. the ref must already be on origin
 # =============================================================================
 step "resolve $REF on origin"
-# ls-remote, not rev-parse: a local branch that was never pushed resolves fine
-# locally and then fails on the box, after it has already been stopped.
-SHA="$(git ls-remote origin "$REF" 2>/dev/null | awk 'NR==1{print $1}')"
+pushed() { [[ -n "$(git branch -r --contains "$1" 2>/dev/null)" ]]; }   # <commit>
+SHA=""; cand=""
+if [[ "$REF" =~ ^[0-9a-f]{7,40}$ ]]; then
+  # A COMMIT, by its number or the beginning of it, as these scripts print it. Never a name: a branch or a tag
+  # can be called like that too, and then `git rev-parse` takes the tag.
+  commits() { local c; for c in $(git rev-parse --disambiguate="$REF"); do [[ "$(git cat-file -t "$c")" != commit ]] || echo "$c"; done; }
+  cand="$(commits)"
+  [[ -n "$cand" ]] && pushed "${cand%%$'\n'*}" || { git fetch -q origin 2>/dev/null || true; cand="$(commits)"; }
+  [[ "$cand" != *$'\n'* ]] || die "more than one commit begins with $REF. Type more of it."
+else
+  # A NAME. ls-remote, not rev-parse: a local branch that was never pushed resolves fine
+  # locally and then fails on the box, after it has already been stopped. And the whole
+  # name: `git ls-remote origin main` also finds a branch x/main.
+  refs="$(git ls-remote origin "refs/heads/$REF" "refs/tags/$REF" "refs/tags/$REF^{}" 2>/dev/null || true)"
+  named() { awk -v name="$1" '$2 == name { print $1 }' <<<"$refs"; }
+  branch="$(named "refs/heads/$REF")"; tag="$(named "refs/tags/$REF^{}")"   # what a tag with a message stands for
+  [[ -n "$tag" ]] || tag="$(named "refs/tags/$REF")"
+  [[ -z "$branch" || -z "$tag" ]] || die "$REF is a branch and a tag on origin. Name the commit: ${branch:0:12} is the branch, ${tag:0:12} the tag."
+  SHA="$branch$tag"
+  [[ -n "$SHA" ]] || cand="$(git rev-parse -q --verify "$REF^{commit}" 2>/dev/null || true)"   # HEAD, say
+fi
 if [[ -z "$SHA" ]]; then
-  # Could still be a full sha that ls-remote does not advertise. Accept it only if
-  # it is an ancestor of something on origin, so we never deploy a local-only commit.
-  if git cat-file -e "$REF^{commit}" 2>/dev/null; then
-    cand="$(git rev-parse "$REF^{commit}")"
-    if [[ -n "$(git branch -r --contains "$cand" 2>/dev/null)" ]]; then
-      SHA="$cand"
-    else
-      die "$REF exists locally ($(git rev-parse --short "$cand")) but is on NO remote branch.
+  [[ -n "$cand" ]] || die "$REF does not exist on origin: it is no commit there, no branch and no tag."
+  # Only an ancestor of something on origin, so we never deploy a local-only commit.
+  pushed "$cand" || die "$REF exists locally (${cand:0:12}) but is on NO remote branch.
       This script deploys pushed refs only. Push it first:
           git push origin HEAD:refs/heads/<branch>"
-    fi
-  else
-    die "$REF does not exist on origin (git ls-remote origin '$REF' found nothing)."
-  fi
+  SHA="$cand"
 fi
 ok "$REF → $SHA"
 
@@ -232,7 +242,7 @@ REMOTE
 )"
 read -r CURRENT CHECKOUT <<<"${CURRENT//$'\r'/}"
 info "deployed: ${CURRENT:0:12}"
-[[ -z "$CHECKOUT" || "$CHECKOUT" == "$CURRENT" ]] || warn "the checkout on the box is at ${CHECKOUT:0:12}, and this script has not put that there.
+[[ -z "$CHECKOUT" || "$CHECKOUT" == "$CURRENT" || "$CHECKOUT" == unknown ]] || warn "the checkout on the box is at ${CHECKOUT:0:12}, and this script has not put that there.
         If tm8 has to go back, it goes back to ${CURRENT:0:12}."
 info "target:   ${SHA:0:12}"
 
@@ -274,6 +284,8 @@ if git cat-file -e "$SHA^{commit}" 2>/dev/null; then
   host_facts_of "$SHA" git \
     || die "cannot read the numbers in packages/host/package.json of $REF, so nobody can say which agents it ends."
   BACK=no; ! git cat-file -e "$SHA:db/migrations/480_sessions_come_back.sql" 2>/dev/null || BACK=yes
+  AT="$(unit_files "$SHA")"
+  [[ "$NUMBER" == none || -z "$AT" || "$AT" == "$SHA" ]] || warn "$REF is not in main. A new host gets its files for systemd, which root installs, from main."
   remote_script "$DIR" "$ENVFILE" "$NUMBER" "$SPEAKS" "$BACK" <<'REMOTE' || { [[ $? == 3 ]] || die "$SSH_HOST did not say who lives where."; ENDS=yes; }
 SLOT="${1##*/}"; ENVFILE="$2"; NUMBER="$3"; SPEAKS="$4"
 host_plan "$5"
@@ -305,12 +317,11 @@ fi
 # 4. do it, on the box
 # =============================================================================
 step "deploy $TARGET → ${SHA:0:12}"
-AT="$SHA"
 remote_script "$DIR" "$SHA" "$PORT" "$ENVFILE" "$UNITS" "$BUILD_UI" "$DO_BACKUP" "$FROM_SCRATCH" "$ENDS" \
   <<'REMOTE' || connection_ended "$?"
 set -euo pipefail
 DIR="$1"; SHA="$2"; PORT="$3"; ENVFILE="$4"; UNITS="$(echo "$5" | tr ',' ' ')"; BUILD_UI="$6"
-DO_BACKUP="$7"; FROM_SCRATCH="$8"; ENDS="$9"; SLOT="${DIR##*/}"; AT="$SHA"
+DO_BACKUP="$7"; FROM_SCRATCH="$8"; ENDS="$9"; SLOT="${DIR##*/}"
 
 rok()  { printf '      \033[32m✓\033[0m %s\n' "$*"; }
 rdie() { printf '\n\033[31mremote error:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -341,8 +352,8 @@ echo "$$" >"$RUN.lock"
 # says so, and goes when a deploy got through. Then DEPLOYED has the new commit.
 NOTE="/var/backups/tm8/RAN_BEFORE_$SLOT"; DEPLOYED="/etc/tm8/$SLOT.deployed"; LOG="$RUN.log"
 rm -f "$LOG"   # from here on a log means that this deploy got as far as the stop
-RAN="$(ran_last)"; [[ -n "$RAN" ]] || RAN="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" \
-  || rdie "$DIR is not a checkout"
+RAN="$(git -c safe.directory="$DIR" -C "$DIR" rev-parse HEAD)" || rdie "$DIR is not a checkout"
+noted="$(ran_last)"; RAN="${noted:-$RAN}"   # what lies there counts only where nothing is noted
 ASIDE=""; STOPPING=0; THROUGH=0
 # For the session hosts: the one this run has added, those it has ended, the commit that tm8 was
 # started on, why that is not the one asked for (WANTED), and what to type where it is not the usual way back.
@@ -624,7 +635,7 @@ for n in $GOING; do
     INSTEAD="something in host $SLOT-$n cannot be ended, so ${SHA:0:12} may not start: what lives there would be there twice.
       If it says this again another time, the machine needs a restart."
     say "something in host $SLOT-$n cannot be ended, so what ran before starts again, ${RAN:0:12}. Building it takes some minutes"
-    SHA="$RAN"; AT=""; lay_out "$SHA"; own_host   # its host is there, with its files for systemd
+    SHA="$RAN"; lay_out "$SHA"; own_host
     break
   fi
 done
