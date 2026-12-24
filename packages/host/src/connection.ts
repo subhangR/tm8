@@ -158,8 +158,9 @@ export class HostConnection {
     return program;
   }
 
-  /** tm8 has written down how it ended. */
+  /** tm8 has written down how it ended. One that was given up is noted when it has really gone. */
   noted(epoch: string): void {
+    if (this.programs.get(epoch)?.givenUp) return;
     this.programs.delete(epoch);
     this.say({ t: 'noted', epoch });
   }
@@ -309,7 +310,7 @@ export class HostProgram {
   private answered: boolean;
   private limit: NodeJS.Timeout | undefined;
   /** Its start got no answer in time, and tm8 has said that it failed. If it has begun after all, it is ended. */
-  private givenUp = false;
+  givenUp = false;
   private told = false;
 
   constructor(private readonly host: HostConnection, readonly epoch: string, readonly hears: ProgramHears, private readonly start: Start | null) {
@@ -460,8 +461,8 @@ export class HostProgram {
 
   /** Nobody waits for it any more, so nothing of it stays in the host. */
   private leave(held: Held | undefined): void {
-    if (!held) this.host.forget(this.epoch);
-    else if (held.ended) this.host.noted(this.epoch);
-    else this.hangUp();
+    if (held && !held.ended) return this.hangUp();
+    this.host.forget(this.epoch);
+    if (held) this.host.say({ t: 'noted', epoch: this.epoch });
   }
 }
