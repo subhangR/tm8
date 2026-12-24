@@ -42,7 +42,7 @@ or_stop() {
   echo "tenants.test.sh: stopped here"; exit 1
 }
 
-A=tm8-t-alpha B=tm8-t-beta ROOTS=/data/tm8-tenants
+A=tm8-t-a1b2c3 B=tm8-t-d4e5f6 ROOTS=/data/tm8-tenants
 RA=$ROOTS/$A RB=$ROOTS/$B SA=/run/tm8-tenant/$A.sock SB=/run/tm8-tenant/$B.sock
 as() { local who=$1; shift; runuser -u "$who" -- env REPO="$REPO" "$@" 2>&1; }   # <user> <command...>
 tm8() { as tm8 node "$HERE/tenants.test.mjs" "$@"; }
@@ -96,6 +96,8 @@ mv /etc/tm8/tenants-firewall.nft.away /etc/tm8/tenants-firewall.nft
 systemctl reset-failed tm8-tenants-firewall.service "tm8-tenant@$A.service" 2>/dev/null
 systemctl enable --now tm8-tenants-firewall.service "tm8-tenant@$A.socket" "tm8-tenant@$B.socket" 2>&1 | grep -v Created
 is "the firewall is on, with its own table only" "active tm8_tenants" "$(systemctl is-active tm8-tenants-firewall.service) $(nft list tables | awk '/tm8/ {print $3}')"
+is "... and its hook only sends the customers' uids on: what has no user is not looked at" "meta skuid 41000-41999 jump tenants" \
+  "$(nft list chain inet tm8_tenants out | grep -E 'jump|reject|^[[:space:]]*(ip|meta|ct|fib)' | xargs)"
 is "each socket is root's, and open to the group tm8 alone" "srw-rw---- root tm8, srw-rw---- root tm8" "$(stat -c '%A %U %G' "$SA"), $(stat -c '%A %U %G' "$SB")"
 or_stop
 
@@ -113,10 +115,13 @@ or_stop
 # ---- A's agent, in A's host: it sees nothing of B ----------------------------------------------------
 in_a() { tm8 run "$SA" "$RA/scratch" "$1"; }
 is "A's terminal runs as A, in its own groups only" "$A $A end=0" "$(in_a 'id -un; id -Gn' | xargs)"
-is "A cannot read B's worktree" "Permission denied end=0" "$(in_a "cat $RB/worktrees/lane/main.txt 2>&1 | sed 's/.*: //'" | xargs)"
-is "A cannot read B's login" "Permission denied end=0" "$(in_a "cat $RB/credentials/mia/token 2>&1 | sed 's/.*: //'" | xargs)"
-is "A cannot list B's folder" "Permission denied end=0" "$(in_a "ls $RB 2>&1 | sed 's/.*: //'" | xargs)"
-is "A cannot write into B's folder" "Permission denied end=0" "$(in_a "touch $RB/worktrees/lane/x 2>&1 | sed 's/.*: //'" | xargs)"
+is "A cannot read B's worktree: in its host it is not even there" "No such file or directory end=0" "$(in_a "cat $RB/worktrees/lane/main.txt 2>&1 | sed 's/.*: //'" | xargs)"
+is "A cannot read B's login: in its host it is not even there" "No such file or directory end=0" "$(in_a "cat $RB/credentials/mia/token 2>&1 | sed 's/.*: //'" | xargs)"
+is "A cannot list B's folder: in its host it is not even there" "No such file or directory end=0" "$(in_a "ls $RB 2>&1 | sed 's/.*: //'" | xargs)"
+is "A cannot write into B's folder: in its host it is not even there" "No such file or directory end=0" "$(in_a "touch $RB/worktrees/lane/x 2>&1 | sed 's/.*: //'" | xargs)"
+# And where it is there, outside the host, the kernel refuses it: the folders are each customer's own, 0700.
+is "outside its host too, A may not read, list or write B's files" "Permission denied Permission denied Permission denied" \
+  "$({ as "$A" cat "$RB/credentials/mia/token"; as "$A" ls "$RB"; as "$A" touch "$RB/x"; } | sed 's/.*: //' | xargs)"
 has "A cannot look into tm8's home (ProtectHome)" "cannot" "$(in_a 'ls /home/tm8 2>&1')"
 b_host=$(systemctl show -p MainPID --value "tm8-tenant@$B.service")
 is "A does not see B's processes or their command lines" "hidden end=0" "$(in_a "test -e /proc/$b_host && echo seen || echo hidden" | xargs)"
@@ -124,13 +129,19 @@ in_a 'echo from A >/tmp/note' >/dev/null
 is "A's /tmp is its own" "none end=0" "$(tm8 run "$SB" "$RB/scratch" 'cat /tmp/note 2>/dev/null || echo none' | xargs)"
 is "the database's socket folder and docker's socket are not there for A" "gone gone end=0" \
   "$(in_a 'for p in /run/postgresql /var/run/docker.sock; do test -e $p && echo there || echo gone; done' | xargs)"
+# What others leave open on the machine is not there for a customer: only what it needs is.
+for d in /data /opt /srv /var/tmp; do mkdir -p "$d/left-open"; echo open >"$d/left-open/file"; chmod -R a+rwX "$d/left-open"; done
+is "files that others leave open in /data, /opt, /srv and /var/tmp are not there for A" "gone gone gone gone end=0" \
+  "$(in_a 'for d in /data /opt /srv /var/tmp; do test -e $d/left-open/file && echo there || echo gone; done' | xargs)"
+is "... while its own folder, the host program and the rest of / are, the rest read only" "$RA rw ro ro end=0" \
+  "$(in_a "pwd; touch $RA/w && echo rw; touch /opt/tm8-host/tenant-1/w 2>/dev/null && echo rw || echo ro; touch /usr/w 2>/dev/null && echo rw || echo ro" | sed "s#/scratch##" | xargs)"
 or_stop
 
 # ---- tm8 opens A's files only through A's host (the door) --------------------------------------------
 LIST=/etc/tm8/tenants.json
 printf '{ "version": 1, "tenants": [ { "user": "%s", "uid": 41001, "root": "%s", "spaces": ["%s"] }, { "user": "%s", "uid": 41002, "root": "%s", "spaces": ["%s"] } ] }\n' \
   "$A" "$RA" 11111111-1111-4111-8111-111111111111 "$B" "$RB" 22222222-2222-4222-8222-222222222222 >$LIST
-chmod 0644 $LIST
+chown root:tm8 $LIST; chmod 0640 $LIST
 is "the check of the list passes before tm8 restarts" "0" "$(as root node "$REPO/packages/execution/dist/tenants/check.js" $LIST >/tmp/check.out; echo $?)"
 cat /tmp/check.out
 is "tm8 itself may not open A's files" "Permission denied" "$(as tm8 cat "$RA/worktrees/lane/main.txt" | sed 's/.*: //')"
@@ -139,7 +150,7 @@ is "... and lists them" "ok token" "$(tm8 door $LIST ls "$RA/credentials/mia")"
 is "B's files go to B's host, and only there" "ok the secret of $B" "$(tm8 door $LIST read "$RB/credentials/mia/token")"
 # A plants a link to B's login in place of its own file, and asks tm8 to show it "its" file.
 in_a "ln -sfn $RB/credentials/mia/token $RA/worktrees/lane/main.txt" >/dev/null
-is "a link that A plants to B's login is refused by the kernel" "refused EACCES" "$(tm8 door $LIST read "$RA/worktrees/lane/main.txt")"
+is "a link that A plants to B's login leads nowhere for A's host" "refused ENOENT" "$(tm8 door $LIST read "$RA/worktrees/lane/main.txt")"
 in_a "ln -sfn /etc/shadow $RA/worktrees/lane/shadow" >/dev/null
 is "... and so is one to the machine's secrets" "refused EACCES" "$(tm8 door $LIST read "$RA/worktrees/lane/shadow")"
 # git runs what a repository names. Through the door it runs as A, never as tm8.

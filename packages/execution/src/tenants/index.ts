@@ -21,11 +21,12 @@ export const TENANT_ROOTS = '/data/tm8-tenants';
 export const TENANT_SOCKETS = '/run/tm8-tenant';
 /** The uids a tenant may have. None of them is a person, a service of the machine, or tm8. */
 export const TENANT_UIDS = { first: 41_000, last: 41_999 } as const;
-const USER = /^tm8-t-[a-z0-9]{2,20}$/;
+/** A code, made when a customer is let in, that says nothing of whose it is: names are seen by every user of the machine. */
+const USER = /^tm8-t-[0-9a-f]{6}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export interface Tenant {
-  /** The system user, `tm8-t-<name>`. */
+  /** The system user, `tm8-t-<6 hex digits>`. Which customer that is, only this list and tm8 know. */
   readonly user: string;
   readonly uid: number;
   /** Its folder and its home. Only it may open it. */
@@ -58,7 +59,7 @@ export function parseTenantUsers(text: string, places: TenantListPlaces = {}): T
   for (const [i, one] of (top.tenants as unknown[]).entries()) {
     const at = `tenants[${String(i)}]`;
     const { user, uid, root, spaces: theirs } = (one ?? {}) as Record<string, unknown>;
-    if (typeof user !== 'string' || !USER.test(user)) wrong(`${at}.user must look like tm8-t-<2 to 20 small letters or digits>`);
+    if (typeof user !== 'string' || !USER.test(user)) wrong(`${at}.user must be tm8-t- and 6 hex digits, a code that says nothing of the customer (openssl rand -hex 3)`);
     if (!Number.isSafeInteger(uid) || (uid as number) < TENANT_UIDS.first || (uid as number) > TENANT_UIDS.last) {
       wrong(`${at}.uid must lie from ${String(TENANT_UIDS.first)} to ${String(TENANT_UIDS.last)}`);
     }

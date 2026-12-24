@@ -5,34 +5,35 @@ import { describe, expect, it } from 'vitest';
 import { loadTenantUsers, parseTenantUsers, refuseForTenant, tenantRefusal, TenantListError } from '../src/tenants/index.js';
 
 const S1 = '11111111-1111-4111-8111-111111111111', S2 = '22222222-2222-4222-8222-222222222222';
-const one = (over: Record<string, unknown> = {}) => ({ user: 'tm8-t-acme', uid: 41001, root: '/data/tm8-tenants/tm8-t-acme', spaces: [S1], ...over });
+const one = (over: Record<string, unknown> = {}) => ({ user: 'tm8-t-a1b2c3', uid: 41001, root: '/data/tm8-tenants/tm8-t-a1b2c3', spaces: [S1], ...over });
 const list = (...tenants: unknown[]) => JSON.stringify({ version: 1, tenants });
 const wrong = (text: string, places = {}) => { try { parseTenantUsers(text, places); return null; } catch (error) { expect(error).toBeInstanceOf(TenantListError); return (error as Error).message; } };
 
 describe('the list of tenants', () => {
   it('reads a right one, and says whose a Space and a path are', () => {
-    const tenants = parseTenantUsers(list(one(), one({ user: 'tm8-t-beta', uid: 41002, root: '/data/tm8-tenants/tm8-t-beta', spaces: [S2] })));
-    expect(tenants.all.map(({ user, socket }) => [user, socket])).toEqual([['tm8-t-acme', '/run/tm8-tenant/tm8-t-acme.sock'], ['tm8-t-beta', '/run/tm8-tenant/tm8-t-beta.sock']]);
-    expect(tenants.forSpace(S2)?.user).toBe('tm8-t-beta');
+    const tenants = parseTenantUsers(list(one(), one({ user: 'tm8-t-d4e5f6', uid: 41002, root: '/data/tm8-tenants/tm8-t-d4e5f6', spaces: [S2] })));
+    expect(tenants.all.map(({ user, socket }) => [user, socket])).toEqual([['tm8-t-a1b2c3', '/run/tm8-tenant/tm8-t-a1b2c3.sock'], ['tm8-t-d4e5f6', '/run/tm8-tenant/tm8-t-d4e5f6.sock']]);
+    expect(tenants.forSpace(S2)?.user).toBe('tm8-t-d4e5f6');
     expect(tenants.forSpace('33333333-3333-4333-8333-333333333333')).toBeNull();
-    expect(tenants.whose('/data/tm8-tenants/tm8-t-acme/scratch/x')?.user).toBe('tm8-t-acme');
-    expect(tenants.whose('/data/tm8-tenants/tm8-t-acme')?.user).toBe('tm8-t-acme');
+    expect(tenants.whose('/data/tm8-tenants/tm8-t-a1b2c3/scratch/x')?.user).toBe('tm8-t-a1b2c3');
+    expect(tenants.whose('/data/tm8-tenants/tm8-t-a1b2c3')?.user).toBe('tm8-t-a1b2c3');
     // Not walked: a path is taken as written, and one that is not plain is nobody's.
-    expect(tenants.whose('/data/tm8-tenants/tm8-t-acme/../tm8-t-beta/x')).toBeNull();
-    expect(tenants.whose('/data/tm8-tenants/tm8-t-acmeX/x')).toBeNull();
+    expect(tenants.whose('/data/tm8-tenants/tm8-t-a1b2c3/../tm8-t-d4e5f6/x')).toBeNull();
+    expect(tenants.whose('/data/tm8-tenants/tm8-t-a1b2c3f/x')).toBeNull();
   });
 
   it.each([
     ['no JSON', '{', /no JSON/],
     ['another version', JSON.stringify({ version: 2, tenants: [] }), /version/],
-    ['a user that is no tenant', list(one({ user: 'tm8' })), /user must look like/],
+    ['a user that is no tenant', list(one({ user: 'tm8' })), /user must be tm8-t- and 6 hex digits/],
+    ['a name that says whose it is', list(one({ user: 'tm8-t-acme' })), /says nothing of the customer/],
     ['a uid of a person', list(one({ uid: 1000 })), /uid must lie/],
     ['a root elsewhere', list(one({ root: '/home/tm8/acme' })), /root must be a folder right in/],
     ['a root with ..', list(one({ root: '/data/tm8-tenants/../etc' })), /root must be/],
     ['no Space', list(one({ spaces: [] })), /at least one Space/],
     ['a Space that is no id', list(one({ spaces: ['x'] })), /no Space id/],
-    ['one Space for two tenants', list(one(), one({ user: 'tm8-t-beta', uid: 41002, root: '/data/tm8-tenants/tm8-t-beta' })), /belongs to tm8-t-acme and to tm8-t-beta/],
-    ['one uid for two tenants', list(one(), one({ user: 'tm8-t-beta', root: '/data/tm8-tenants/tm8-t-beta', spaces: [S2] })), /user or uid that another/],
+    ['one Space for two tenants', list(one(), one({ user: 'tm8-t-d4e5f6', uid: 41002, root: '/data/tm8-tenants/tm8-t-d4e5f6' })), /belongs to tm8-t-a1b2c3 and to tm8-t-d4e5f6/],
+    ['one uid for two tenants', list(one(), one({ user: 'tm8-t-d4e5f6', root: '/data/tm8-tenants/tm8-t-d4e5f6', spaces: [S2] })), /user or uid that another/],
   ])('refuses %s', (_name, text, why) => {
     expect(wrong(text)).toMatch(why);
   });
@@ -58,6 +59,6 @@ describe('the list of tenants', () => {
     expect(() => { refuseForTenant(tenants, S1, 'Agents'); }).toThrow(expect.objectContaining({ code: 'not_implemented', detail: expect.objectContaining({ reason: 'tenant_not_ready' }) }));
     expect(() => { refuseForTenant(tenants, S2, 'Agents'); }).not.toThrow();
     expect(() => { refuseForTenant(null, S1, 'Agents'); }).not.toThrow();
-    expect(tenantRefusal(tenants, S1, 'Chats')).toMatch(/Chats cannot run in this Space yet: it runs as its own system user \(tm8-t-acme\)/);
+    expect(tenantRefusal(tenants, S1, 'Chats')).toMatch(/Chats cannot run in this Space yet: it runs as its own system user \(tm8-t-a1b2c3\)/);
   });
 });

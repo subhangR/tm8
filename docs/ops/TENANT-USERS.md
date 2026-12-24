@@ -20,18 +20,19 @@ list.
 
 | | |
 |---|---|
-| list | `/etc/tm8/tenants.json`, root's and writable by root only. tm8 does not start when it is wrong |
-| users | `tm8-t-<name>`, uid 41000 to 41999, in no group but their own |
+| list | `/etc/tm8/tenants.json`, root's, mode 0640 and group tm8, writable by root only. tm8 does not start when it is wrong |
+| users | `tm8-t-<6 hex digits>` (`openssl rand -hex 3`), a code that says nothing of whose it is, uid 41000 to 41999, in no group but their own. Which Spaces a code runs is in the list and in tm8 only |
 | folders | `/data/tm8-tenants/<user>`, mode 0700, also the user's home |
 | host | `tm8-tenant@<user>.service` and `.socket` ([`deploy/host/`](../../deploy/host/)), socket `/run/tm8-tenant/<user>.sock` (root, group tm8, 0660), program `/opt/tm8-host/tenant-1` |
 | limits | 4 GB for each customer, 8 GB for all of them (`tm8tenants.slice`), 3 GB and 1,000 processes for each program |
+| files | Its own folder, read and write. Read only: the host program, the shared programs, tm8's code (for the tm8 command) and the system. Everything else in `/data`, `/opt`, `/srv`, `/mnt` and `/media` is not there, nor `/home`; `/tmp` and `/var/tmp` are its own |
 | network | `tm8-tenants-firewall.service` loads one table of its own (`inet tm8_tenants`, from `/etc/tm8/tenants-firewall.nft`). For the customers' uids: tm8's port on 127.0.0.1, the name server, and the internet. Nothing else of the machine, and none of its private networks. No customer's host starts without it |
 | shared programs | `/opt/tm8-tools/bin`, root's, first on the hosts' `PATH` |
 
 ```json
 { "version": 1,
   "tenants": [
-    { "user": "tm8-t-acme", "uid": 41001, "root": "/data/tm8-tenants/tm8-t-acme", "spaces": ["<space id>"] } ] }
+    { "user": "tm8-t-3f9a1c", "uid": 41001, "root": "/data/tm8-tenants/tm8-t-3f9a1c", "spaces": ["<space id>"] } ] }
 ```
 
 ## Before tm8 restarts with a changed list

@@ -13,9 +13,13 @@ table inet tm8_tenants {
 		type ipv6_addr; flags interval
 		elements = { fc00::/7, fe80::/10 }
 	}
+	# Only what a customer's user sends comes here. What has no user, as what the kernel sends itself,
+	# never meets the refusals below.
 	chain out {
 		type filter hook output priority filter; policy accept;
-		meta skuid != 41000-41999 accept
+		meta skuid 41000-41999 jump tenants
+	}
+	chain tenants {
 		ct state established,related accept
 		# tm8, for the tm8 command
 		ip daddr 127.0.0.1 tcp dport 17777 accept

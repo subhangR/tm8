@@ -1,6 +1,7 @@
 # tm8 session host of the customer %i, which runs as that customer's own system user: tm8 starts the
 # programs of the customer's Spaces here, and opens their files only through here (TM8_TENANT_USERS).
-# %i is the user, tm8-t-<name>. Its folder and home is /data/tm8-tenants/%i, which only it may open.
+# %i is the user, tm8-t-<6 hex digits>: a code that says nothing of whose it is. Which Spaces it runs
+# is in /etc/tm8/tenants.json and in tm8 alone. Its folder and home is /data/tm8-tenants/%i.
 # The names differ from tm8-host@prod-<n> on purpose: what looks for tm8's own hosts by number does not
 # see these. A new host protocol gets a new program folder (tenant-2), as prod-2 does.
 [Unit]
@@ -40,10 +41,16 @@ NoNewPrivileges=yes
 RestrictSUIDSGID=yes
 # Only its own processes, and their command lines, are there in /proc.
 ProtectProc=invisible
+# /tmp and /var/tmp of its own.
 PrivateTmp=yes
-# /home, /root and /run/user: the folder of this customer lies under /data.
+# /home, /root and /run/user are not there.
 ProtectHome=yes
-ProtectSystem=full
+# The rest of the machine is read only, and where others keep their work, only what it needs is there:
+# its own folder, the host program, the shared programs, and tm8's code for the tm8 command.
+ProtectSystem=strict
+TemporaryFileSystem=/data:ro /opt:ro /srv:ro /mnt:ro /media:ro
+BindPaths=/data/tm8-tenants/%i
+BindReadOnlyPaths=/opt/tm8-host/tenant-1 -/opt/tm8-tools -/opt/tm8/prod
 # Terminals still work: the pseudo terminals stay.
 PrivateDevices=yes
 InaccessiblePaths=-/run/postgresql -/var/run/postgresql -/run/docker.sock -/var/run/docker.sock -/run/tailscale -/var/run/tailscale -/etc/tm8 -/run/tm8-host
