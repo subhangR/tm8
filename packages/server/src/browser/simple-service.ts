@@ -44,15 +44,13 @@ export class BrowserSimpleService {
   private closed=false;
   private readonly payments:PaymentHandoffs;
   private recovery?:Promise<void>;
-  private readonly timer:NodeJS.Timeout;
+  private timer?:NodeJS.Timeout;
   constructor(private readonly d:BrowserSimpleServiceOptions){
     this.now=d.now??Date.now;
     this.payments=new PaymentHandoffs({asker:d.payments,now:this.now,allowed:b=>this.allowed(b),notice:d.notice,mark:b=>{const job=this.jobs.get(b.jobId);if(!job)throw refused();job.paymentHandoff=true;this.save();}});
     if(d.captureOrigin){const u=new URL(d.captureOrigin);if(u.protocol!=='https:'||u.origin!==d.captureOrigin||u.username||u.password)throw new Error('Invalid browser capture origin');}
     mkdirSync(dirname(d.file),{recursive:true,mode:0o700});
     this.jobs=new Map(existsSync(d.file)?JSON.parse(readFileSync(d.file,'utf8')) as Array<[string,Job]>:[]);
-    // Do not age out interrupted jobs: a quiet chat still needs its notice after 24h.
-    this.timer=setInterval(()=>{this.sweep();void this.recover().catch(()=>{});},5000);this.timer.unref();
   }
   private save(){
     const temp=`${this.d.file}.tmp`;
@@ -152,8 +150,13 @@ export class BrowserSimpleService {
   openPayment(b:BrowserJobBinding,checkout:unknown){return this.payments.open(b,checkout);}
   releasePayment(b:BrowserJobBinding,id:string,checkout:unknown){return this.payments.release(b,id,checkout);}
   paymentReceipt(b:BrowserJobBinding,id:string,checkout:unknown){return this.payments.receipt(b,id,checkout);}
-  /** Call on boot and retry automatically. Enqueue and journal ack may crash in either order. */
+  /**
+   * Call on boot, once this server has the port: before that, the browsers of another boot may still be at work. From then
+   * on it retries automatically. Enqueue and journal ack may crash in either order.
+   */
   recover():Promise<void>{
+    // Do not age out interrupted jobs: a quiet chat still needs its notice after 24h.
+    if(!this.closed)this.timer??=setInterval(()=>{this.sweep();void this.recover().catch(()=>{});},5000).unref();
     if(this.recovery)return this.recovery;
     this.recovery=(async()=>{
       for(const job of this.jobs.values()){
