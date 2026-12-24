@@ -26,6 +26,7 @@ function sentence(pairs: readonly TalkPair[], agents: number, who: Who, now: num
 type Pairs = Ask<TalkPairsQuery>;
 const HOUR: Pairs = { since: 'hour', limit: 100 };
 const LAST: Pairs = { since: null, limit: 1 };
+const LAST_HOUR = { since: 'hour' } as const;
 /** The one session whose agent and helpers all of these are, when there is only one. */
 function onlySession(pairs: readonly TalkPair[]): string | null {
   const ids = new Set(pairs.flatMap((p) => [p.a, p.b]).map((s) => (s.kind === 'session' || s.kind === 'helper' ? parseTalkParty(s.key)!.id : s.key)));
@@ -66,7 +67,7 @@ export function Home() {
 
   const read = useRef<HTMLDivElement>(null);
   useSteady(() => read.current);
-  const closed = useTalkRead(reads.map, useMemo(() => ({ since: 'hour' as const }), []), reads.onSaid).data?.parties.filter((p) => !p.open).length ?? 0;
+  const closed = useTalkRead(reads, reads.map, LAST_HOUR, false).data?.parties.filter((p) => !p.open).length ?? 0;
 
   // The groups of a crowd are asked for after it is known to be one. Its names do not flash up before.
   const nothing = unread(crowd && !within.live.failure ? within.live : all.live);

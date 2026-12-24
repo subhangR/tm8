@@ -43,17 +43,15 @@ export interface TalkPlace {
   view?: 'line' | 'earlier' | 'messages';
   /** The inside of one session. In the address it is `in`, because `session` there belongs to the panels. */
   session?: string;
-  /** Groups of the map by their keys. With `withGroup`: what went between the two. */
+  /** A group of agents by its key, `session` with it when they are helpers of one. */
   group?: string;
-  withGroup?: string;
   who?: string;
   what?: string;
   since?: string;
   words?: string;
-  /** The two of a conversation (`TalkPartyKey`), and the message it opens at. */
+  /** The two of a conversation (`TalkPartyKey`). */
   a?: string;
   b?: string;
-  at?: string;
 }
 
 /** The agents board (`/agents`) and the list of pull requests beside it (`/agents/pull-requests`). */

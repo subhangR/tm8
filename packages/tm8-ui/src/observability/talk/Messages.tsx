@@ -70,8 +70,8 @@ function people(parties: readonly TalkParty[], me: string | null): { key: string
 export function Messages() {
   const { reads, place, go, me } = useRoom();
   const ask = useMemo<Ask<TalkListQuery>>(() => {
-    const { session, group, withGroup, who, words, what } = place;
-    return { since: sinceOf(place.since), limit: LIMIT, ...said({ session, group, withGroup, who, words, ...whatOf(what) }) };
+    const { who, words, what } = place;
+    return { since: sinceOf(place.since), limit: LIMIT, ...said({ who, words, ...whatOf(what) }) };
   }, [place]);
   const { live, items, parties, hasMore, loading, failed, more } = useMessages(reads, ask);
   const narrow = (some: Partial<TalkPlace>) => go(said({ ...place, ...some }), { replace: true });
@@ -89,7 +89,7 @@ export function Messages() {
 
   // The names to choose from are those of the time, and not only of the messages on this page.
   const { data } = live;
-  const talked = useTalkRead(reads.pairs, useMemo(() => ({ since: sinceOf(place.since), limit: 100 }), [place.since]), reads.onSaid).data;
+  const talked = useTalkRead(reads, reads.pairs, useMemo(() => ({ since: sinceOf(place.since), limit: 100 }), [place.since]), false).data;
   const choice = useMemo(() => people(everybody(parties, talked?.parties ?? []), me), [talked, parties, me]);
   const rows = useRef<HTMLOListElement>(null);
   useSteady(() => rows.current?.querySelector<HTMLElement>('.tk-row'));

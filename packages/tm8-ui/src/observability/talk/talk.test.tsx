@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { CollabError, talkParty, type TalkMessage, type TalkPairsQuery } from '@tm8/contract';
 import type { TalkPlace } from '../../routes/types';
+import { readAt } from '../words';
 import type { TalkPort } from './port';
 import { talkReads } from './reads';
 import { TalkPage } from './TalkPage';
@@ -39,7 +40,7 @@ let address: TalkPlace;
 function Host({ port, at }: { port: TalkPort; at: TalkPlace }) {
   const [reads] = useState(() => talkReads(port, SPACE)); const [place, go] = useState(at);
   address = place;
-  return <div className="ob-page"><TalkPage reads={reads} me={MIRA.key} place={place} onOpen={(to, how) => { moves(to, how); go(to); }} openEntity={vi.fn()} phone={false} /></div>;
+  return <div className="ob-page"><TalkPage reads={reads} me={MIRA.key} place={place} onOpen={(to, how) => { moves(to, how); go(to); }} /></div>;
 }
 function show({ at = {}, port, ...some }: { at?: TalkPlace; port?: Partial<TalkPort> } & Partial<World> = {}) {
   const live = talkPort(world(some));
@@ -242,7 +243,7 @@ describe('nothing to read', () => {
   it('in the last hour: the last conversation stands there, with its day', async () => {
     show({ messages: talk().slice(0, 2) });
     await settle();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/^Nobody talked in the last hour\. This is the last conversation, from 23 Dec \d\d:\d\d\.$/);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(`Nobody talked in the last hour. This is the last conversation, from ${readAt(ago(25.5 * 60))}.`);
     expect(drawn('Studio · Lead Planner and Builder: the beds')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Who talks to whom' })).toBeNull();
   });
@@ -294,14 +295,17 @@ describe('the recording', () => {
     cleanup();
     show({ recording: { on: false } });
     await settle();
+    // What the switch means stands beside the one that is always there, and not on the first screen.
+    expect(screen.queryByText(/as with its terminal/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Switch it on' }));
     await settle();
     expect(screen.queryByText(/does not write down/)).toBeNull();
   });
-  it('can be switched off under the list of every message', async () => {
+  it('can be switched off under the list of every message, where it says who can read it, what is taken out and what stays', async () => {
     const live = show({ at: { view: 'messages' } });
     const record = vi.spyOn(live, 'record');
     await settle();
+    expect(screen.getByText(/^Whoever may open a session can read what is said in it, as with its terminal\. Keys of tm8, .* are taken out, but a password in a sentence is not recognised\. Switching it off keeps what was recorded before\.$/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Switch it off' }));
     await settle();
     expect(record.mock.calls.length + 1).toBeGreaterThan(0);
@@ -410,6 +414,7 @@ describe('what is asked of the server', () => {
     show({ port: { pairs: (space, q) => { asked(q); return live.pairs(space, q); }, onSaid: live.onSaid } });
     await settle();
     const first = asked.mock.calls.length;
+    expect(first).toBe(1);
     for (let i = 0; i < 20; i++) { act(() => live.say(message(LEAD, PUMP, Date.now(), {}))); await settle(100); }
     await settle(5_000);
     expect(asked.mock.calls.length - first).toBeLessThanOrEqual(2);

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EntityId } from '@tm8/contract';
 import { landingOfRoute } from '../domain/nav-targets';
-import { destKeyOf } from '../stores/phoneHistory';
+import { destKeyOf, insideTalk } from '../stores/phoneHistory';
 import { build, defaultRoute, parse } from './codec';
 import { OBSERVE_PAGES, type TalkPlace } from './types';
 
@@ -39,9 +39,9 @@ describe('observe addresses', () => {
       [`/observe/talk/earlier`, { view: 'earlier' }],
       // `session` in an address belongs to the panels, so the inside of a session is `in`.
       [`/observe/talk?in=${SESSION}`, { session: SESSION }],
-      [`/observe/talk/messages?in=${SESSION}&group=${HELPER.replaceAll('.', '%2E')}&with=task%2E1&who=${LEAD.replaceAll('.', '%2E')}&what=task&since=today&words=two%20words%20%26%20more`,
-        { view: 'messages', session: SESSION, group: HELPER, withGroup: 'task.1', who: LEAD, what: 'task', since: 'today', words: 'two words & more' }],
-      [`/observe/talk/line/${LEAD}/${HELPER}?at=b%2E7`, { view: 'line', a: LEAD, b: HELPER, at: 'b.7' }],
+      [`/observe/talk/messages?who=${LEAD.replaceAll('.', '%2E')}&what=task&since=today&words=two%20words%20%26%20more`, { view: 'messages', who: LEAD, what: 'task', since: 'today', words: 'two words & more' }],
+      [`/observe/talk/line/${LEAD}/${HELPER}`, { view: 'line', a: LEAD, b: HELPER }],
+      [`/observe/talk/line/${LEAD}/${HELPER}?in=${SESSION}&group=helpers%2Epump`, { view: 'line', a: LEAD, b: HELPER, session: SESSION, group: 'helpers.pump' }],
     ])('reads and writes %s', (path, talk) => {
       const { hash } = build(defaultRoute(SPACE, inTalk(talk)));
       expect(hash).toBe(`#/s/${SPACE}${path}`);
@@ -63,9 +63,11 @@ describe('observe addresses', () => {
       const key = (talk: TalkPlace) => destKeyOf(inTalk(talk));
       const places = [{}, { session: SESSION }, { group: 'task.1' }, { view: 'earlier' }, { view: 'messages' }] as const;
       expect(new Set(places.map(key)).size).toBe(places.length);
-      expect(key({ view: 'line', a: LEAD, b: HELPER, at: 'b.7' })).toBe(key({}));
+      expect(places.map((p) => insideTalk(p).length > 0)).toEqual([false, true, true, true, true]);
+      expect(key({ view: 'line', a: LEAD, b: HELPER })).toBe(key({}));
+      expect(insideTalk({ view: 'line', a: LEAD, b: HELPER })).toEqual([]);
       expect(key({ view: 'line', a: LEAD, b: HELPER, group: 'task.1' })).toBe(key({ group: 'task.1' }));
-      expect(key({ view: 'messages', who: LEAD, group: 'task.1', words: 'pump', since: 'week', what: 'task' })).toBe(key({ view: 'messages' }));
+      expect(key({ view: 'messages', who: LEAD, words: 'pump', since: 'week', what: 'task' })).toBe(key({ view: 'messages' }));
     });
   });
 

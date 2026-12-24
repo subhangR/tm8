@@ -277,7 +277,7 @@ function craftPath(view: CraftView): string {
 
 /** What narrows Talk down, and what it is called in the address, in the order it is written there. */
 const TALK_PARAMS = [
-  ['session', 'in'], ['group', 'group'], ['withGroup', 'with'], ['who', 'who'], ['what', 'what'], ['since', 'since'], ['words', 'words'], ['at', 'at'],
+  ['session', 'in'], ['group', 'group'], ['who', 'who'], ['what', 'what'], ['since', 'since'], ['words', 'words'],
 ] as const;
 /** As long as the server takes a word or a key. */
 const TALK_VALUE_MAX = 200;

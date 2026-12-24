@@ -20,9 +20,9 @@ function together(news: readonly TalkPair[], known: readonly TalkPair[]): readon
 
 export function Earlier() {
   const { reads, go } = useRoom();
-  // It begins with the last hour, or with the first time in which anybody wrote.
+  // It begins with the last hour, or with the first time in which anybody wrote. A longer one is read again only every minute.
   const [since, setSince] = useState<Since | null>(null);
-  const { live, items, parties, hasMore, loading, failed, more } = useConversations(reads, useMemo<Ask<TalkPairsQuery>>(() => ({ since, limit: 40 }), [since]));
+  const { live, items, parties, hasMore, loading, failed, more } = useConversations(reads, useMemo<Ask<TalkPairsQuery>>(() => ({ since, limit: 40 }), [since]), since === null);
   const [wanted, want] = useState(STEP);
   const [known, know] = useState({ from: items, list: items, parties });
   if (known.from !== items) know({ from: items, list: together(items, known.list), parties: everybody(parties, known.parties) });

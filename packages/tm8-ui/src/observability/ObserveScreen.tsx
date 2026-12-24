@@ -87,7 +87,7 @@ export const ObserveScreen = memo(function ObserveScreen({
               : shown !== 'talk'
                 ? <Page page={shown} reads={reads} sessionId={sessionId} />
                 : talk
-                  ? <TalkPage reads={talk.reads} me={talk.viewerId ? talkParty.person(talk.viewerId) : null} place={talk.place} onOpen={talk.open} openEntity={onOpenEntity} phone={phone} />
+                  ? <TalkPage reads={talk.reads} me={talk.viewerId ? talkParty.person(talk.viewerId) : null} place={talk.place} onOpen={talk.open} />
                   : <><PageHead title={pageOf(shown).title} asks={pageOf(shown).asks} /><Unserved /></>}
         </div>
       </div>

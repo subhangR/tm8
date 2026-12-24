@@ -38,6 +38,8 @@ export type Answered<A> = A & { since: Since };
 const AFTER_WORDS = { quietMs: 1_200, maxWaitMs: 6_000 };
 const FRESH_MS = 3_000;
 
+interface Following { read: SharedRead<string, unknown>; key: string; retry(): void }
+
 export function talkReads(port: TalkPort, spaceId: string) {
   const read = <Q extends object, A>(ask: (query: Q) => Promise<A>): SharedRead<string, A> => sharedRead((key: string) => ask(JSON.parse(key) as Q), (key) => key, { freshForMs: FRESH_MS });
   /** The first page of a list. */
@@ -49,6 +51,14 @@ export function talkReads(port: TalkPort, spaceId: string) {
     }
     throw new Error('no period to ask for');
   });
+  /* Everything on screen that follows what is said. All of it is asked for anew together, and what is on screen twice only once. */
+  const open = new Set<Following>();
+  let stop: (() => void) | null = null;
+  const listen = () => {
+    const again = createCoalescedTrigger({ ...AFTER_WORDS, run: () => { for (const { read: r, key } of open) r.forget(key); for (const { retry } of open) retry(); } });
+    const deaf = port.onSaid(again.note);
+    return () => { deaf(); again.dispose(); };
+  };
   return {
     pairs: list((query: TalkPairsQuery) => port.pairs(spaceId, query)),
     messages: list((query: TalkListQuery) => port.list(spaceId, query)),
@@ -58,22 +68,22 @@ export function talkReads(port: TalkPort, spaceId: string) {
     olderPairs: (query: TalkPairsQuery) => port.pairs(spaceId, query),
     olderMessages: (query: TalkListQuery) => port.list(spaceId, query),
     record: (on: boolean) => port.record(spaceId, on),
-    onSaid: port.onSaid,
+    /** Reads this again soon after agents have said something. The answer ends it. */
+    follow(one: Following): () => void {
+      open.add(one); stop ??= listen();
+      return () => { open.delete(one); if (open.size === 0) { stop?.(); stop = null; } };
+    },
     piles: new Map<string, Pile<unknown>>(),
   };
 }
 export type TalkReads = ReturnType<typeof talkReads>;
 
-/** One of them, kept current while somebody looks. `query` null: there is nothing to ask yet. */
-export function useTalkRead<Q extends object, A>(read: SharedRead<string, A>, query: Q, onSaid: TalkPort['onSaid']): Live<A> & { key: string } {
+/** One of them, kept current while somebody looks: every minute, and with `follow` also soon after agents have said something. */
+export function useTalkRead<Q extends object, A>(reads: TalkReads, read: SharedRead<string, A>, query: Q, follow = true): Live<A> & { key: string } {
   const key = JSON.stringify(query);
   const live = useLive(read, key);
   const { retry } = live;
-  useEffect(() => {
-    const again = createCoalescedTrigger({ ...AFTER_WORDS, run: () => { read.forget(key); retry(); } });
-    const stop = onSaid(again.note);
-    return () => { stop(); again.dispose(); };
-  }, [read, key, onSaid, retry]);
+  useEffect(() => (follow ? reads.follow({ read, key, retry }) : undefined), [reads, read, key, retry, follow]);
   return { ...live, key };
 }
 
@@ -129,15 +139,15 @@ function useLongList<T, A extends Paged<T>>(
 export const PAIR: How<TalkPair> = { id: (p) => p.messages[0]!.id, at: (p) => p.messages.at(-1)!.at };
 const MESSAGE: How<TalkMessage> = { id: (m) => m.id, at: (m) => m.at };
 
-export function useConversations(reads: TalkReads, ask: Ask<TalkPairsQuery>) {
-  const live = useTalkRead(reads.pairs, ask, reads.onSaid);
+export function useConversations(reads: TalkReads, ask: Ask<TalkPairsQuery>, follow = true) {
+  const live = useTalkRead(reads, reads.pairs, ask, follow);
   const { since: _since, ...query } = ask;
   const said = JSON.stringify(query);
   const older = useCallback((before: string, { since, from: start, to }: Answered<TalkPairs>) => reads.olderPairs({ ...JSON.parse(said), from: start, to, before }).then((a) => ({ ...a, since })), [reads, said]);
   return { live, ...useLongList(reads, live, PAIR, older) };
 }
 export function useMessages(reads: TalkReads, ask: Ask<TalkListQuery>) {
-  const live = useTalkRead(reads.messages, ask, reads.onSaid);
+  const live = useTalkRead(reads, reads.messages, ask);
   const { since: _since, ...query } = ask;
   const said = JSON.stringify(query);
   const older = useCallback((before: string, { since, from: start, to }: NonNullable<typeof live.data>) => reads.olderMessages({ ...JSON.parse(said), from: start, to, before }).then((a) => ({ ...a, since })), [reads, said]);

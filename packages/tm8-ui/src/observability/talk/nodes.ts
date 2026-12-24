@@ -1,6 +1,7 @@
 /**
  * WHO IS A NODE AND WHAT IS A LINE of the graph. Up to `NAMES_MAX` agents stand there by name. More of them are a tangle, so
- * they are folded into the groups that tm8 knows, and a press on a group shows its agents by name. No drawing here.
+ * they are folded into the groups that tm8 knows, and a press on a group shows its agents by name. Of more groups than that
+ * the busiest stand there. No drawing here.
  */
 import type { TalkGroup, TalkPair, TalkPartyKey, TalkSide } from '@tm8/contract';
 import { count } from '../words';
@@ -43,22 +44,24 @@ export const newestOf = (pairs: readonly TalkPair[]): TalkPair[] => pairs.filter
 export interface GraphInput { pairs: readonly TalkPair[]; groups: readonly TalkGroup[]; who: Who; me: TalkPartyKey | null; now: number }
 export function graphOf({ pairs, groups, who, me, now }: GraphInput): GraphOf {
   const newest = newestOf(pairs);
-  const agents = new Map<TalkPartyKey, TalkSide>(); const said = new Map<TalkPartyKey, number>();
+  const agents = new Map<TalkPartyKey, TalkSide>();
   for (const { a, b } of newest) for (const side of [a, b]) if (!agents.has(side.key)) agents.set(side.key, side);
-  for (const { a, b, count: n } of pairs) for (const side of [a, b]) said.set(side.key, (said.get(side.key) ?? 0) + n);
-
   const groupOf = (key: TalkPartyKey) => who(key)?.group ?? null;
   const folded = agents.size > NAMES_MAX && new Set([...agents.keys()].map((key) => groupOf(key) ?? key)).size > 2;
-  const busiest = [...agents.keys()].sort((x, y) => said.get(y)! - said.get(x)!).slice(0, NAMES_MAX);
-  const shown = folded ? [...agents.keys()] : busiest;
-  // In the order they were started, so that everybody keeps their place while more is said.
-  shown.sort((x, y) => (who(x)?.startedAt ?? '').localeCompare(who(y)?.startedAt ?? '') || x.localeCompare(y));
-
   const nodeOf = (key: TalkPartyKey): string => (folded ? groupOf(key) ?? key : key);
+
+  // When these are still too many, the busiest stand there.
+  const said = new Map<string, number>();
+  for (const { a, b, count: n } of pairs) for (const key of new Set([nodeOf(a.key), nodeOf(b.key)])) said.set(key, (said.get(key) ?? 0) + n);
+  const busiest = new Set([...said.keys()].sort((x, y) => said.get(y)! - said.get(x)!).slice(0, NAMES_MAX));
+  // In the order they were started, so that everybody keeps their place while more is said.
+  const shown = [...agents.keys()].filter((key) => busiest.has(nodeOf(key))).sort((x, y) => (who(x)?.startedAt ?? '').localeCompare(who(y)?.startedAt ?? '') || x.localeCompare(y));
+
   const members = new Map<string, TalkPartyKey[]>();
   for (const key of shown) members.set(nodeOf(key), [...(members.get(nodeOf(key)) ?? []), key]);
   const nodes = [...members].map(([key, keys]): GraphNode => {
-    const group = folded && groupOf(keys[0]!) !== null ? key : null;
+    // Somebody who is alone in their group stands there by name.
+    const group = folded && keys.length > 1 ? key : null;
     if (group !== null) return { key, name: groups.find((g) => g.key === group)?.name ?? 'A group without a name', under: count(keys.length, 'agent'), group };
     const side = agents.get(keys[0]!)!;
     return { key, name: nameOf(side, me), under: modelOf(side), group: null };

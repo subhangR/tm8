@@ -19,6 +19,7 @@
 .tk-up:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; border-radius: 2px; }
 .tk-note { font-size: var(--pn-fs-label); line-height: var(--pn-lh-snug); color: var(--pn-ink-3); }
 .tk-lost { font-weight: 600; color: var(--tk-lost); }
+.tk-recording { display: grid; gap: var(--pn-space-1); max-width: 60ch; }
 
 /* ---- the graph and the conversation: under each other, and side by side where there is room for both ---- */
 .tk-top, .tk-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-4); min-width: 0; align-content: start; }

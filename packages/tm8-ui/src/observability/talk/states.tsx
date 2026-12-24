@@ -24,7 +24,7 @@ export function Older({ live, at }: { live: Live<unknown>; at: string }) {
   return <p className="ob-stale" role="status">The newest read failed. This is from {readAt(at)}.<button type="button" className="pn-btn" onClick={live.retry}>Try again</button></p>;
 }
 
-/** Whether tm8 writes down what helpers say. Said when it does not, and to whoever may switch it. */
+/** Whether tm8 writes down what helpers say. Said when it does not, and with `always` to whoever may switch it, with what they have to know for that. */
 export function Recording({ recording, always = false }: { recording: TalkRecording; always?: boolean }) {
   const { reads } = useRoom();
   const [mine, setMine] = useState(recording);
@@ -36,11 +36,18 @@ export function Recording({ recording, always = false }: { recording: TalkRecord
     setState('busy');
     reads.record(!on).then((answer) => { setMine(answer); setState('still'); }, () => setState('failed'));
   };
-  return (
-    <p className="tk-note tk-recording">
+  const line = (
+    <p className="tk-note">
       {on ? 'tm8 writes down what helpers say to each other.' : `tm8 does not write down what helpers say to each other${changedAt ? `. It was switched off ${readAt(changedAt)}` : ''}.`}{' '}
       {mayChange && <button type="button" className="ob-door" disabled={state === 'busy'} onClick={change}>{on ? 'Switch it off' : 'Switch it on'}</button>}
       {state === 'failed' && <b className="tk-lost"> It could not be switched.</b>}
     </p>
+  );
+  if (!always || !mayChange) return line;
+  return (
+    <div className="tk-recording">
+      {line}
+      <p className="tk-note">Whoever may open a session can read what is said in it, as with its terminal. Keys of tm8, Claude, OpenAI, GitHub and Slack are taken out, but a password in a sentence is not recognised. Switching it off keeps what was recorded before.</p>
+    </div>
   );
 }

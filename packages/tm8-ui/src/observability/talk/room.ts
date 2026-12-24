@@ -10,8 +10,6 @@ export interface TalkRoom {
   place: TalkPlace;
   /** `replace`: the same place under another address, and no step for Back. */
   go(place: TalkPlace, how?: { replace: boolean }): void;
-  openEntity(id: string, kind: string): void;
-  phone: boolean;
 }
 export const Room = createContext<TalkRoom | null>(null);
 export const useRoom = (): TalkRoom => useContext(Room)!;

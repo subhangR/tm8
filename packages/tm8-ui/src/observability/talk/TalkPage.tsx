@@ -16,8 +16,8 @@ export interface TalkPageProps extends Omit<TalkRoom, 'place' | 'go'> {
   place: TalkPlace | undefined;
   onOpen: TalkRoom['go'];
 }
-export function TalkPage({ reads, me, place = NOWHERE, onOpen, openEntity, phone }: TalkPageProps) {
-  const room = useMemo<TalkRoom>(() => ({ reads, me, place, go: onOpen, openEntity, phone }), [reads, me, place, onOpen, openEntity, phone]);
+export function TalkPage({ reads, me, place = NOWHERE, onOpen }: TalkPageProps) {
+  const room = useMemo<TalkRoom>(() => ({ reads, me, place, go: onOpen }), [reads, me, place, onOpen]);
   // A conversation that is chosen stands on the first screen.
   const list = place.view === 'line' ? undefined : place.view;
   return (

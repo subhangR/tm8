@@ -43,7 +43,7 @@ import { registerNoticeSink } from '../terminal/notifications';
 import { registerPasteWarningHost } from '../vault/paste-warning';
 import { screenKeyOf, screenStackStore, topOf, useScreenStackStore } from '../stores/screenStackStore';
 import type { ScreenKey } from '../stores/screenStackStore';
-import { isDirectlyBelow } from '../stores/phoneHistory';
+import { insideTalk, isDirectlyBelow } from '../stores/phoneHistory';
 import { openEntityOnPhone, withEntityKind, type NavigateOptions } from './openEntityOnPhone';
 import { attachRouter, navStore, routeOf, selectAutoOpenSession, useNavStore } from '../stores/navStore';
 import { chatAboutTarget } from './useChatAbout';
@@ -2820,9 +2820,7 @@ export function GateApp(props: GateAppProps = {}) {
     if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen(true), up: null };
     if (navView.view === 'observe') {
       const title = navView.page ? pageOf(navView.page).title : 'Observe';
-      /* A conversation, an agent or a group is a place inside Talk, and Talk is above it. */
-      const { view, who, group, session } = navView.talk ?? {};
-      const up = view || who || group || session ? upTo('Up to Talk', TALK_VIEW) : navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null;
+      const up = insideTalk(navView.talk).length > 0 ? upTo('Up to Talk', TALK_VIEW) : navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null;
       return { route: navView, title, screen: observeScreen({ phone: true }), up };
     }
     if (navView.view !== 'craft') return null;

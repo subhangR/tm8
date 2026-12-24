@@ -114,7 +114,7 @@ if (params.get('telemetry') !== 'off') seam.telemetry = state === 'failing'
 /* What agents say to each other. A press of `window.say(n)` lets the newest conversation go on, as if it were live. */
 const WORLDS = { session: oneSession, space: wholeSpace, long: longText, quiet: quietHour, empty: nothingSaid } as const;
 const talkState = params.get('talk') ?? 'session';
-const world = (WORLDS[talkState as keyof typeof WORLDS] ?? oneSession)(NOW);
+const world = { ...(WORLDS[talkState as keyof typeof WORLDS] ?? oneSession)(NOW), now: Date.now };
 const talk = talkPort(world);
 const refusing = (error: Error): TalkPort => new Proxy(talk, { get: (port, name: keyof TalkPort) => (name === 'onSaid' ? port.onSaid : async () => { throw error; }) });
 seam.talk = talkState === 'failing' ? refusing(new Error('the node did not answer within 15000ms')) : talkState === 'old' ? refusing(new CollabError('not_implemented', 'talk.pairs is not implemented')) : talk;

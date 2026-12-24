@@ -40,6 +40,12 @@ describe(`more than ${NAMES_MAX} agents`, () => {
     expect(nodes.map((n) => n.group)).toEqual([null, 'g0', 'g1', 'g2']);
     expect(ties.map((t) => [t.a, t.b])).toEqual(expect.arrayContaining([[LEAD.key, 'g0'], [LEAD.key, 'g1'], [LEAD.key, 'g2']]));
   });
+  it('by name again when somebody is alone in their group', () => {
+    const list = [...many, ...helpers(1, () => 'g9')];
+    const { nodes, ties } = graph(list, talk(list), [...groups, group('g9', 'Light')]);
+    expect(nodes.find((n) => n.key === 'g9')).toEqual({ key: 'g9', name: 'Builder 0', under: 'Opus 5.5', group: null });
+    expect(ties.find((t) => t.b === 'g9')).toMatchObject({ a: LEAD.key });
+  });
   it('have a line that says the worst of what is behind it, and shows the newest conversation that says so', () => {
     const pairs = talk(many);
     pairs[3] = conversation(LEAD, many[3]!, [short(LEAD, 2, { arrived: 'no' })]);
@@ -58,6 +64,16 @@ describe(`more than ${NAMES_MAX} agents`, () => {
   it('leave out what a group says inside itself: a press on the group shows that', () => {
     const inside = conversation(many[0]!, many[3]!, [short(many[0]!, 0)]);
     expect(graph(many, [...talk(many), inside], groups).ties.some((t) => t.a === t.b)).toBe(false);
+  });
+  it('of more groups than names have room for: the busiest groups stand there, and of the others the number of their agents', () => {
+    const list = helpers(2 * (NAMES_MAX + 4), (i) => `g${Math.floor(i / 2)}`);
+    const pairs = talk(list); pairs[37] = { ...pairs[37]!, count: 40 };
+    const { nodes, folded, more, ties } = graph(list, pairs, Array.from({ length: NAMES_MAX + 4 }, (_, i) => group(`g${i}`, `Bed ${i}`)));
+    expect(folded).toBe(true);
+    expect(nodes).toHaveLength(NAMES_MAX);
+    expect(nodes.map((n) => n.name)).toEqual(expect.arrayContaining(['Studio · Lead Planner', 'Bed 18']));
+    expect(more).toBe(10);
+    expect(ties.every((t) => nodes.some((n) => n.key === t.a) && nodes.some((n) => n.key === t.b))).toBe(true);
   });
   it('of one group only are not folded into one node: the busiest stand there by name', () => {
     const same = helpers(NAMES_MAX + 5, () => 'g0');
