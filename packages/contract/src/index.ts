@@ -68,6 +68,7 @@ export * from './saved-login.js';
 export * from './telemetry.js';
 export * from './come-back.js';
 export * from './work-board.js';
+export * from './talk.js';
 
 export * from "./seat-change.js";
 
