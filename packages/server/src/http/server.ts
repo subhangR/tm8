@@ -271,6 +271,8 @@ export function createFacadeServer(opts: FacadeServerOptions): FacadeServer {
 
   if (upgrades || opts.remoteServerProxy) {
     http.on('upgrade', (req, socket, head) => {
+      // One that breaks before a socket server has it is closed, and that is all.
+      socket.on('error', () => undefined);
       // S2/S3 on the upgrade path. This listener never reaches `handle`, so
       // the transport checks there do NOT cover it (design C3: "two wiring
       // changes, not one") — a rebound Host or a foreign browser Origin must

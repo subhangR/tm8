@@ -4,6 +4,7 @@ const ptyMock = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock('node-pty', () => ({ spawn: ptyMock.spawn }));
 
 import { PtyHostService } from '../src/pty/PtyHostService.js';
+import { startedProgram } from './clean-start.js';
 
 describe('PtyHostService child environment boundary', () => {
   it('passes the caller allowlist exactly and never merges process.env', () => {
@@ -14,6 +15,7 @@ describe('PtyHostService child environment boundary', () => {
       kill: vi.fn(),
       write: vi.fn(),
       resize: vi.fn(),
+      _socket: {},
     };
     ptyMock.spawn.mockReturnValue(proc);
     const host = new PtyHostService({ defaultShell: '/bin/sh' });
@@ -30,10 +32,10 @@ describe('PtyHostService child environment boundary', () => {
       env: childEnv,
     });
 
-    const options = ptyMock.spawn.mock.calls[0]?.[2];
-    expect(options?.env).toEqual(childEnv);
-    expect(options?.env).not.toHaveProperty('DATABASE_URL');
-    expect(options?.env).not.toHaveProperty('TM8_DATABASE_URL');
+    const { env } = startedProgram(ptyMock.spawn.mock.calls[0]);
+    expect(env).toEqual(childEnv);
+    expect(env).not.toHaveProperty('DATABASE_URL');
+    expect(env).not.toHaveProperty('TM8_DATABASE_URL');
     host.shutdownAll();
   });
 });
