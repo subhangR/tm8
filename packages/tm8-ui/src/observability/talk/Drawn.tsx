@@ -8,6 +8,8 @@ import { TALK_HEAD, type TalkMessage, type TalkPair, type TalkShort, type TalkSi
 import { absTime, clockTime, useNow } from '../../kit';
 import { num } from '../number';
 import { useMessage, useMiddle, useRoom } from './room';
+import { waysOf } from './step-in';
+import { StepIn } from './StepIn';
 import { Text } from './Text';
 import { arrival, ending, lineOf, modelOf, nameOf, type Who } from './words';
 
@@ -66,8 +68,11 @@ function WholeText({ message }: { message: TalkMessage }) {
 /** So many arrows at most, before the middle is folded. */
 const ARROWS = 4;
 
-export function Drawn({ pair, who }: { pair: TalkPair; who: Who }) {
-  const { me } = useRoom();
+/** `writable`: a person can step in at its end. */
+export function Drawn({ pair, who, writable = false }: { pair: TalkPair; who: Who; writable?: boolean }) {
+  const { me, reads } = useRoom();
+  const [writes, setWrites] = useState(false);
+  const canWrite = writable && reads.write !== undefined && waysOf(pair, who, me).length > 0;
   const now = useNow();
   const [open, setOpen] = useState(false);
   const { messages, count } = pair;
@@ -93,7 +98,11 @@ export function Drawn({ pair, who }: { pair: TalkPair; who: Who }) {
         )}
         {tail.map(arrow)}
       </ol>
-      <p className="tk-drawn__end" data-tone={tone}><b>{word}</b>{rest}</p>
+      <footer className="tk-drawn__end" data-tone={tone}>
+        <p><b>{word}</b>{rest}</p>
+        {canWrite && !writes && <button type="button" className="ob-door" onClick={() => setWrites(true)}>Write to them</button>}
+        {canWrite && writes && <StepIn pair={pair} who={who} onClose={() => setWrites(false)} />}
+      </footer>
     </article>
   );
 }

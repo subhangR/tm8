@@ -57,6 +57,7 @@ export function talkReads(port: TalkPort, spaceId: string) {
     /** A page further back. The period stays the one the first page was answered for. */
     olderPairs: (query: TalkPairsQuery) => port.pairs(spaceId, query),
     olderMessages: (query: TalkListQuery) => port.list(spaceId, query),
+    write: port.write,
     record: (on: boolean) => port.record(spaceId, on),
     onSaid: port.onSaid,
     piles: new Map<string, Pile<unknown>>(),

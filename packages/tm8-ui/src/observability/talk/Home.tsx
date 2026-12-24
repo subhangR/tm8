@@ -105,7 +105,7 @@ export function Home() {
         )}
         {graph.more > 0 && <p className="tk-note">{count(graph.more, 'more agent')} talked. They stand under Earlier.</p>}
       </div>
-      <div className="tk-talk">{shown && <Drawn key={idOf(shown)} pair={shown} who={whoShown} />}</div>
+      <div className="tk-talk">{shown && <Drawn key={idOf(shown)} pair={shown} who={whoShown} writable />}</div>
       <div className="tk-foot">
         {closed > 0 && <p className="tk-note">{closed === 1 ? '1 session talks' : `${closed} sessions talk`} where you may not read.</p>}
         <Recording recording={data.recording} />

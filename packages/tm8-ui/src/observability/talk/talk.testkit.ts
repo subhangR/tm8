@@ -156,6 +156,7 @@ export function talkPort(world: World): TalkPort & { say(...messages: TalkMessag
       });
       return { ...head(q), session: inside ? talkParty.session(inside) : null, messages: said.length, stepSeconds: 300, parties: all, groups: world.groups, lines: [...lines.values()], restarts: [] };
     },
+    async write() { return { state: 'on_its_way' }; },
     async record(_space, on) { recording = { ...recording, on, changedAt: new Date(world.now()).toISOString() }; return { ...RECORDING, ...recording }; },
     onSaid: (said) => { heard.add(said); return () => heard.delete(said); },
     say(...messages) { world.messages.push(...messages); for (const hear of heard) hear(); },

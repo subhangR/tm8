@@ -251,7 +251,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
     mcpTokens: () => createMcpTokensPort(http, seam),
     savedLogins: (spaceId) => createSavedLoginsPort(http, spaceId),
     telemetry: createTelemetryPort(http),
-    talk: createTalkPort(http, (cb) => connection.onEvent(cb)),
+    talk: createTalkPort({ http, onEvent: (cb) => connection.onEvent(cb), post: (input) => ops.postMessage(input).then(surfacePasteWarning) }),
     // -- lifecycle -----------------------------------------------------------
 
     /**

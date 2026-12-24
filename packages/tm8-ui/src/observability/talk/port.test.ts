@@ -6,8 +6,9 @@ import { SESSION, SPACE } from './talk.testkit';
 
 const setup = () => {
   const call = vi.fn(async () => ({}));
+  const post = vi.fn(async () => ({ delivery: [] }) as never);
   const listeners = new Set<(event: DurableWorkspaceEvent) => void>();
-  const port = createTalkPort({ call } as unknown as Parameters<typeof createTalkPort>[0], (cb) => { listeners.add(cb); return () => listeners.delete(cb); });
+  const port = createTalkPort({ http: { call } as never, onEvent: (cb) => { listeners.add(cb); return () => listeners.delete(cb); }, post });
   return { call, port, listeners, happens: (type: string) => listeners.forEach((cb) => cb({ type } as DurableWorkspaceEvent)) };
 };
 

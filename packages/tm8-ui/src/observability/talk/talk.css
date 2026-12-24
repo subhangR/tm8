@@ -111,11 +111,24 @@
 .cv2-root .tk-text__words.md-root > :last-child { margin-bottom: 0; }
 
 /* How it ended. */
-.tk-page .tk-drawn__end { padding: var(--pn-space-3) var(--pn-space-4); border-top: 1px solid var(--pn-line); font-size: var(--pn-fs-body); line-height: var(--pn-lh-snug); color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.tk-drawn__end { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--pn-space-2) var(--pn-space-4); padding: var(--pn-space-3) var(--pn-space-4); border-top: 1px solid var(--pn-line); font-size: var(--pn-fs-body); line-height: var(--pn-lh-snug); color: var(--pn-ink-2); overflow-wrap: anywhere; }
+.tk-drawn__end > .ob-door { font-size: var(--pn-fs-sm); color: var(--pn-ink-2); }
 .tk-drawn__end b { font-weight: 600; color: var(--pn-ink); }
 .tk-drawn__end[data-tone='good'] b { color: var(--tk-good); }
 .tk-drawn__end[data-tone='wait'] b { color: var(--tk-wait); }
 .tk-drawn__end[data-tone='lost'] b { color: var(--tk-lost); }
+
+/* A person steps in. */
+.tk-write { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-3); flex-basis: 100%; }
+.tk-write__to { display: flex; flex-wrap: wrap; gap: var(--pn-space-1); margin: 0; padding: 0; border: 0; min-width: 0; }
+.tk-write__to label { padding: 3px var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-pill); font-size: var(--pn-fs-label); color: var(--pn-ink-2); cursor: pointer; }
+.tk-write__to label[data-on] { border-color: var(--pn-ink); background: var(--pn-ink); color: var(--pn-card); }
+.tk-write__to label:focus-within { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.tk-write__words { box-sizing: border-box; width: 100%; padding: var(--pn-space-2) var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); background: var(--pn-card); font: inherit; font-size: var(--pn-fs-body); line-height: 1.45; color: var(--pn-ink); resize: vertical; }
+.tk-write__words:focus-visible { border-color: var(--pn-brand); }
+.tk-write__keys { display: flex; flex-wrap: wrap; gap: var(--pn-space-2); }
+.tk-write__keys .pn-btn { white-space: normal; }
+.tk-write > .tk-note:empty { display: none; }
 
 /* ---- earlier: one conversation after the other ---- */
 .tk-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-5); }
@@ -149,7 +162,8 @@
 .tk-row > .tk-text { margin-top: var(--pn-space-2); }
 
 /* ---- a phone: what is pressed is as tall as a finger ---- */
-.cv2-root[data-shell='mobile'] :is(.tk-ways .ob-door, .tk-fold__press) { min-block-size: var(--mobile-touch-min); padding-inline: var(--pn-space-3); }
+.cv2-root[data-shell='mobile'] :is(.tk-ways .ob-door, .tk-fold__press, .tk-write__to label) { display: inline-flex; align-items: center; min-block-size: var(--mobile-touch-min); padding-inline: var(--pn-space-3); }
+.cv2-root[data-shell='mobile'] .tk-write__words { font-size: 16px; }
 .cv2-root[data-shell='mobile'] .tk-ways { margin: 0 calc(var(--pn-space-3) * -1); gap: var(--pn-space-2); }
 .cv2-root[data-shell='mobile'] .tk-up { display: none; }
 .cv2-root[data-shell='mobile'] :is(.tk-find__words, .tk-find__pick) { height: var(--mobile-touch-min); font-size: 16px; }

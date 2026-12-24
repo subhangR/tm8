@@ -11,7 +11,7 @@ import type { TalkPlace } from '../../routes/types';
 import type { TalkPort } from './port';
 import { talkReads } from './reads';
 import { TalkPage } from './TalkPage';
-import { SESSION, SPACE, helper, message, person, session, talkPort, type World } from './talk.testkit';
+import { SESSION, SPACE, helper, message, party, person, session, talkPort, type World } from './talk.testkit';
 
 const NOW = Date.parse('2026-12-24T12:00:00.000Z');
 const ago = (minutes: number): number => NOW - minutes * 60_000;
@@ -69,7 +69,7 @@ describe('the first screen', () => {
     expect([...document.querySelectorAll('.tk-node__under')].map((t) => t.textContent)).toEqual(['Opus 5.6', 'Opus 5.5', 'Fable 5.2']);
     const one = drawn('Builder: pump control and Reviewer: pump control');
     expect(arrows(one)).toEqual(['Builder: pump control to Reviewer: pump control: Ready for you to read', 'Reviewer: pump control to Builder: pump control: Two of your tests fail']);
-    expect(one.querySelector('.tk-drawn__end')!.textContent).toBe('Answered after 12 min.');
+    expect(one.querySelector('.tk-drawn__end p')!.textContent).toBe('Answered after 12 min.');
     expect(screen.getAllByRole('article')).toHaveLength(1);
   });
 
@@ -103,7 +103,7 @@ describe('the first screen', () => {
   it('opens the conversation a link names, also one of yesterday', async () => {
     show({ at: { view: 'line', a: LEAD.key, b: BEDS.key } });
     await settle();
-    expect(drawn('Studio · Lead Planner and Builder: the beds').querySelector('.tk-drawn__end')!.textContent).toBe('Finished with a report.');
+    expect(drawn('Studio · Lead Planner and Builder: the beds').querySelector('.tk-drawn__end p')!.textContent).toBe('Finished with a report.');
     expect(screen.queryByRole('button', { pressed: true })).toBeNull();
   });
 
@@ -259,6 +259,47 @@ describe('nothing to read', () => {
     await settle();
     expect(screen.getByText('1 session talks where you may not read.')).toBeTruthy();
     expect(document.body.textContent).not.toContain('secret');
+  });
+});
+
+describe('stepping in', () => {
+  const write = vi.fn(async () => ({ state: 'on_its_way' as const }));
+  const open = async (port: Partial<TalkPort> = { write }) => { write.mockClear(); show({ port, at: { view: 'line', a: LEAD.key, b: PUMP.key } }); await settle(); fireEvent.click(screen.getByRole('button', { name: 'Write to them' })); };
+
+  it('writes to a helper through its lead, says so before, and says for whom it is', async () => {
+    await open();
+    expect(screen.getByRole('radio', { checked: true }).parentElement!.textContent).toBe('Builder: pump control');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your words' }), { target: { value: ' From the left. ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send to Lead Planner, for Builder: pump control' }));
+    await settle();
+    expect(write).toHaveBeenCalledWith(SESSION, 'For your helper “Builder: pump control”: From the left.');
+    expect(screen.getByText('Sent. It is read at the next step.')).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'Your words' }) as HTMLTextAreaElement).value).toBe('');
+  });
+  it('keeps the words when they were not sent, and says when tm8 could not hand them over', async () => {
+    await open({ write: () => Promise.reject(new Error('the node did not answer')) });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your words' }), { target: { value: 'From the left.' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(screen.getByText('It was not sent. the node did not answer')).toBeTruthy();
+    expect((screen.getByRole('textbox', { name: 'Your words' }) as HTMLTextAreaElement).value).toBe('From the left.');
+    cleanup();
+    await open({ write: async () => ({ state: 'kept', why: 'The session is closed.' }) });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your words' }), { target: { value: 'From the left.' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(screen.getByText('tm8 keeps your words, but they were not delivered. The session is closed.')).toBeTruthy();
+  });
+  it('is not offered where nobody can be written to', async () => {
+    show({ port: { write: undefined } });
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Write to them' })).toBeNull();
+    cleanup();
+    const [a, b] = [party({ key: talkParty.chat(SESSION), kind: 'chat', name: 'Desk' }), party({ key: talkParty.teammate(SESSION), kind: 'teammate', name: 'Gardener' })];
+    show({ parties: [a, b], messages: [message(a, b, ago(3), {})] });
+    await settle();
+    expect(screen.getByRole('article')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Write to them' })).toBeNull();
   });
 });
 
