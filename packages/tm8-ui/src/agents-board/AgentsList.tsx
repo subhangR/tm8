@@ -43,7 +43,7 @@ export function AgentsList({ page, data, reads, viewerId, look, now, waits }: {
   const allPulls = none ? null : <p className="ab-all"><Door open={() => openPage('pull-requests')}>All pull requests</Door></p>;
   return (
     <>
-      <Answer says={headline({ asking, needs: needs > 0, working: working.length, ended: fresh.length, first: look.first })}><ViewSwitch page={page} /></Answer>
+      <Answer says={headline({ asking, needs: needs > 0, working: working.length, ended: fresh.length, first: look.first })}>{data.sessions.length > 0 ? <ViewSwitch page={page} /> : null}</Answer>
       {page === 'board' ? <><BoardView data={data} viewerId={viewerId} now={now} />{allPulls}</> : (
         <div className="ab-two">
           <div>
@@ -148,9 +148,7 @@ function Ended({ data, ended, fresh, find, look, now }: { data: AgentsBoard; end
               </Fold>
             ))}
           </div>
-          <p className="ab-note">
-            {data.ended > ended.length ? `${data.ended} ended since ${dayName(data.since.slice(0, 10))}, and the last ${ended.length} are here. ` : ''}Search finds the older ones.
-          </p>
+          {data.ended > ended.length ? <p className="ab-note">{data.ended} ended since {dayName(data.since.slice(0, 10))}, and the last {ended.length} are here. The search finds the others.</p> : null}
         </>
       )}
     </Part>

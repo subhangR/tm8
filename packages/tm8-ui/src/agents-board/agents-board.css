@@ -123,6 +123,7 @@
 .ab-page .ab-all { margin-top: var(--pn-space-6); }
 
 .ab-lines > li + li, .ab-asks + .ab-lines { border-top: 1px solid var(--pn-line); }
+.ab-asks > .ab-more { margin-bottom: var(--pn-space-3); }
 :is(.ab-line, .ab-card, .ab-fold__head) { appearance: none; border: 0; border-radius: var(--pn-r-xs); background: none; font: inherit; text-align: left; color: var(--pn-ink); cursor: pointer; }
 :is(.ab-line, .ab-card) { width: calc(100% + var(--pn-space-4)); margin: 0 calc(var(--pn-space-2) * -1); padding: var(--pn-space-2); }
 :is(.ab-line, .ab-card):hover { background: var(--pn-hover); }
