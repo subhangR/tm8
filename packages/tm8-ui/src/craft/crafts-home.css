@@ -8,7 +8,6 @@
   min-height: 0;
   overflow: hidden auto;
   background: var(--pn-x-page-bg);
-  --dsh-wait: color-mix(in srgb, var(--pn-wait) 88%, var(--pn-ink));
 }
 .dsh-page {
   container: crafts / inline-size;
@@ -90,7 +89,7 @@ button.dsh-press {
 button.dsh-press:hover {
   background: var(--pn-hover);
 }
-.dsh-page :is(button, input):focus-visible {
+.dsh-page button:focus-visible {
   outline: 2px solid var(--pn-brand);
   outline-offset: 1px;
 }
@@ -131,6 +130,7 @@ button.dsh-press:hover {
 }
 .dsh-wait > time,
 .dsh-craft > time {
+  grid-column-end: -1;
   text-align: right;
 }
 
@@ -156,12 +156,13 @@ button.dsh-press:hover {
   align-items: center;
   gap: 3px;
 }
+/* The line stands level with the name, and the name of the step with what the product says. */
 .dsh-line {
   display: grid;
   grid-area: 1 / 2 / 3 / 3;
-  grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 7px 3px;
-  align-self: center;
+  grid-template: subgrid / repeat(10, minmax(0, 1fr));
+  align-items: center;
+  column-gap: 3px;
 }
 .dsh-line__step {
   height: 4px;
@@ -193,6 +194,7 @@ button.dsh-press:hover {
 }
 .dsh-heads {
   display: grid;
+  padding-top: var(--pn-space-1);
   color: var(--pn-ink-2);
   font-size: var(--pn-fs-label);
   text-align: right;
@@ -225,6 +227,10 @@ button.dsh-press:hover {
 .dsh-find::placeholder {
   color: var(--pn-ink-2);
 }
+.dsh-find:focus {
+  outline: none;
+  border-color: var(--pn-brand);
+}
 /* The field stays under the finger when the list under it gets short. */
 .dsh-rows[data-searching] {
   min-height: 60vh;
@@ -245,6 +251,10 @@ button.dsh-press:hover {
 .dsh-menu:focus-within,
 .dsh-menu[data-open] {
   opacity: 1;
+}
+/* Over the rows that come after it. */
+.dsh-menu[data-open] {
+  z-index: 1;
 }
 @media (hover: none) {
   .dsh-menu { opacity: 1; }
@@ -269,7 +279,6 @@ button.dsh-press:hover {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  z-index: 5;
   min-width: 140px;
   padding: 4px;
   background: var(--pn-card);
@@ -412,6 +421,8 @@ button.dsh-press:hover {
   }
   .dsh-line {
     grid-area: auto;
+    grid-template-rows: auto;
+    row-gap: 7px;
     margin-top: var(--pn-space-2);
   }
 }
@@ -429,7 +440,7 @@ button.dsh-press:hover {
 .dsh-root[data-phone] .dsh-part {
   margin-top: var(--pn-space-8);
 }
-.dsh-root[data-phone] :is(.dsh-press, .dsh-btn, .dsh-link, .dsh-find, .crf-name) {
+.dsh-root[data-phone] :is(.dsh-press, .dsh-btn, .dsh-link, .dsh-find, .crf-name, .dsh-part__head) {
   min-height: var(--mobile-touch-min, 44px);
 }
 .dsh-root[data-phone] :is(.dsh-name, .dsh-wait__what, .dsh-none > p) {

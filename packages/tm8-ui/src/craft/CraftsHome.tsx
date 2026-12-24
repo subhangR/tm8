@@ -63,15 +63,18 @@ export function CraftsHome({ source, onOpenCraft, doors, onNotice, now }: Crafts
   const [making, setMaking] = useState<CraftType | null>(null);
   const [sending, setSending] = useState(false);
 
-  /* A new question may come from a craft, and only a new list says from which. */
+  /* Until it is known who is looking, it is not known what waits for them either. That is not nothing. */
+  const told = attention?.status === 'ready' && attention.viewerId !== null;
   const mine = useMemo(() => (attention ? asksOf(attention) : []), [attention]);
+  /* A question that comes in while the page is open may come from a craft, and only a new list says from which. */
   const { note } = crafts;
-  const asked = mine.map((request) => request.id).join();
-  const askedBefore = useRef(asked);
+  const known = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
-    if (askedBefore.current !== asked) note();
-    askedBefore.current = asked;
-  }, [asked, note]);
+    if (!told) return;
+    const before = known.current;
+    known.current = new Set(mine.map((request) => request.id));
+    if (before && mine.some((request) => !before.has(request.id))) note();
+  }, [told, mine, note]);
   const waits = useMemo(() => mine.flatMap((request) => {
     const card = cards?.find(({ id, requests }) => id === request.entityId || requests.includes(request.id));
     return card ? [{ request, card }] : [];
@@ -117,8 +120,6 @@ export function CraftsHome({ source, onOpenCraft, doors, onNotice, now }: Crafts
     const timer = setTimeout(() => setPatient(false), PATIENCE_MS);
     return () => clearTimeout(timer);
   }, []);
-  /* Until it is known who is looking, it is not known either. That is not nothing. */
-  const told = attention?.status === 'ready' && attention.viewerId !== null;
   const held = patient && attention !== null && !told && attention.status !== 'error';
   const products = cards?.filter((card) => card.path).sort((a, b) => titleOf(a).localeCompare(titleOf(b))) ?? [];
   const others = cards?.filter((card) => !card.path) ?? [];
@@ -285,7 +286,7 @@ function Faces({ agents }: { agents: CraftWork['agents'] }) {
     <span className="dsh-faces" data-testid="dsh-faces">
       {shown.map(({ id, teammate }) => {
         const name = teammate?.title ?? 'An agent without a name';
-        return <Avatar key={id} actorId={teammate?.id ?? id} provenance="agent" label={`${name} runs now`} initials={name.charAt(0)} size={20} />;
+        return <Avatar key={id} actorId={teammate?.id ?? id} provenance="agent" label={`${name} runs now`} initials={name.charAt(0)} size={22} />;
       })}
       {agents.length > shown.length ? <span className="dsh-quiet">+{agents.length - shown.length}</span> : null}
     </span>
