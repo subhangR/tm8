@@ -4,3 +4,4 @@ export { execClean, isStarting, spawnClean, type Place } from './exec-clean.js';
 export { hear } from './hear.js';
 export { OutputBuffer, type ReplaySlice } from './output-buffer.js';
 export * from './protocol.js';
+export { typeInto } from './typing.js';

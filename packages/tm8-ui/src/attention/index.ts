@@ -17,7 +17,7 @@ export type {
   AttentionQueueRow,
   AttentionScope,
 } from './attention-selectors';
-export { formatAge, isCraftApproval, PENDING_STATUSES, screenOf } from './attention-selectors';
+export { formatAge, isCraftApproval, PENDING_STATUSES, viewOf } from './attention-selectors';
 export { UNDO_WINDOW_MS } from './attention-commands';
 export { readEntityOpenAttention } from './entity-open-attention';
 export type { AttentionSeam, AttentionUndo } from './attention-commands';

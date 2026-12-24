@@ -652,13 +652,38 @@ describe('an agent that would merge asks its person', () => {
     });
 
     it('who gave it can still correct it before it goes, a teammate too', async () => {
-      for (const claims of [byPerson(), byAgent({ workSessionId: otherSession })]) {
+      for (const [claims, question] of [[byPerson(), asked[0]![1]], [byAgent({ workSessionId: otherSession }), asked[1]![1]]] as const) {
         const { id } = await opened();
-        const { requestId } = await ask(id, null);
+        const requestId = await question(id);
         await resolve(id, 'Later.', claims);
         await update(requestId, { note: 'After the release.' }, claims);
         expect((await sent(requestId))!.body).toMatch(/\n\nAfter the release\.$/);
       }
+    });
+
+    it.each<[string, () => DbClaims]>([
+      ['the session that asked', () => byAgent()],
+      ['another session', () => byAgent({ workSessionId: otherSession })],
+      ['a space link', () => ({ ...byPerson(), authKind: 'link', sessionSpaceId: space })],
+      ['a tool run', () => ({ ...byPerson(), workSessionId: otherSession })],
+    ])('only a person puts it away, and so it is there until one has seen it: not %s', async (_who, claims) => {
+      const { id, sha } = await opened();
+      const { requestId } = await ask(id, sha);
+      for (const status of ['resolved', 'dismissed']) expect(await codeOf(update(requestId, { status }, claims())), status).toBe('forbidden');
+      expect((await openOn(id)).map((r) => r.id)).toEqual([requestId]);
+    });
+
+    it('stays when an agent resolves everything on the pull request, which is told beforehand, and goes when a person does', async () => {
+      const { id, sha } = await opened();
+      const { requestId } = await ask(id, sha);
+      await asked[1]![1](id);
+      const staysFor = (claims: DbClaims) => db.query<{ stays: boolean }>(claims,
+        'select internal.attention_stays_open(signal_key, space_id, assignee_id) as stays from public.attention_requests where id = $1', [requestId]);
+      expect([await staysFor(byAgent()), await staysFor(byPerson())]).toEqual([[{ stays: true }], [{ stays: false }]]);
+      expect(await resolve(id, null, byAgent())).toMatchObject({ affectedCount: 1 });
+      expect((await openOn(id)).map((r) => r.id)).toEqual([requestId]);
+      expect(await resolve(id, null)).toMatchObject({ affectedCount: 1 });
+      expect(await openOn(id)).toEqual([]);
     });
   });
 

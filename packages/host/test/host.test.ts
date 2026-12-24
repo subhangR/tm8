@@ -119,6 +119,37 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     expect((await arrive()).hello.programs.filter(({ id }) => id === 'again').map((program) => program.epoch)).toEqual([epoch]);
   });
 
+  /** An agent that is told to end and takes a moment for it. */
+  const leaving = async (id: string) => {
+    const { epoch } = await tm8.start(host, `trap 'sleep 1; exit 0' HUP; echo up; while :; do sleep 0.05; done`, { id });
+    await soon(() => expect(tm8.text(epoch)).toContain('up'));
+    tm8.say({ t: 'end', epoch });
+  };
+  const next = (id: string, epoch: string) => ({ t: 'start' as const, id, epoch, tag: null, how: 'terminal' as const, file: '/bin/sh', args: ['-c', 'echo here; exec cat'], cwd: host.dir, env: host.env });
+
+  it('begins one, also when two are asked for while the former one still ends', async () => {
+    await arrive();
+    await leaving('wanted twice');
+    const answers = await Promise.all([tm8.ask(next('wanted twice', 'first of two')), tm8.ask(next('wanted twice', 'second of two'))]);
+    expect(answers).toMatchObject([{ t: 'started', epoch: 'first of two', reused: false }, { t: 'started', epoch: 'first of two', reused: true }]);
+    const { programs } = (await arrive()).hello;
+    expect(programs.filter(({ id, ended }) => id === 'wanted twice' && !ended).map(({ epoch }) => epoch)).toEqual(['first of two']);
+  });
+
+  it('answers a start that is asked again after a break, while it still waits', async () => {
+    await arrive();
+    await leaving('asked again');
+    tm8.say({ ...next('asked again', 'the same start'), rid: 900 });
+    await tm8.ask({ t: 'ping' });
+    tm8.socket.destroy();
+    await arrive();
+    const answer = tm8.ask(next('asked again', 'the same start'));
+    tm8.type('the same start', 'early\r', 0);
+    expect(await answer).toMatchObject({ t: 'started', epoch: 'the same start', reused: false });
+    await tm8.read('the same start');
+    await soon(() => expect(tm8.text('the same start')).toContain('early'));
+  });
+
   it('ends after ten seconds who does not go, and who belongs to a tm8 that is gone', async () => {
     await arrive();
     const stubborn = await tm8.start(host, `trap '' HUP; echo up; while :; do sleep 0.05; done`);

@@ -301,6 +301,14 @@ export function screenOf(row: Pick<AttentionRequest, 'signal' | 'entityId'>): Na
 }
 
 /**
+ * Where a row of the bell leads: to where it is answered. A question of a person or an agent to Needs you, at its item, as
+ * from the board. What tm8 asks to its own screen, or null: to the thing it is pinned on (`openTargetOf`).
+ */
+export function viewOf(row: Pick<AttentionQueueRow, 'rootId' | 'primary'>): NavView | null {
+  return row.primary.origin === 'system' ? screenOf(row.primary) : { view: 'needsYou', rootId: row.rootId };
+}
+
+/**
  * Who asks: a person, a teammate, or tm8, which puts its requests in the name of
  * the one they concern. Null when it is the session alone, as for a loop.
  */

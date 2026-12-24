@@ -3,7 +3,7 @@
  * A session host gives one that outlives it. Whoever holds the handle sees no difference.
  */
 import * as nodePty from 'node-pty';
-import { execClean, hear, HostError, isStarting, type HostConnection } from '@tm8/host';
+import { execClean, hear, HostError, isStarting, typeInto, type HostConnection } from '@tm8/host';
 
 export interface TerminalStart {
   /** The session: a host never holds two programs of one. */
@@ -63,6 +63,7 @@ export function openHere({ file, args, cwd, env, cols, rows }: TerminalStart): T
     env: clean.env,
     encoding: null as unknown as undefined, // emit raw Buffers, not decoded strings
   });
+  typeInto(term);
   return {
     get pid() { return term.pid; },
     get starting() { return isStarting(term.pid); },
@@ -71,7 +72,7 @@ export function openHere({ file, args, cwd, env, cols, rows }: TerminalStart): T
     // against 1.1.0: `exit 0` is { exitCode: 0, signal: 0 }, `exit 7` is { exitCode: 7, signal: 0 },
     // and SIGKILL is { exitCode: 0, signal: 9 }. A `0` would read as a signal to every test for one.
     onExit: (listener) => { term.onExit(({ exitCode, signal }) => { listener({ exitCode: exitCode ?? null, signal: signal || null, outOfMemory: null, at: null }); }); },
-    onRefused: () => undefined, // node-pty keeps what is typed until it is read, however much that is.
+    onRefused: () => undefined, // What is typed here waits until it is read, however much that is.
     write: (data) => { term.write(data as string); },
     resize: (columns, lines) => { term.resize(columns, lines); },
     kill: (signal) => { term.kill(signal); },
