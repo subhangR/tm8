@@ -25,8 +25,10 @@ if [[ ! -f $REPO/packages/host/dist/main.js || ! -f $REPO/packages/execution/dis
   (cd "$REPO" && ./node_modules/.bin/tsc -b packages/host packages/execution) || { echo "packages/host and packages/execution do not build" >&2; exit 2; }
 fi
 
-command -v nft >/dev/null || { [[ "${GITHUB_ACTIONS:-}" == true ]] && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables >/dev/null; } \
-  || { echo "nft is missing" >&2; exit 2; }
+for tool in nft:nftables pasta:passt ip:iproute2; do
+  command -v "${tool%:*}" >/dev/null || { [[ "${GITHUB_ACTIONS:-}" == true ]] && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "${tool#*:}" >/dev/null; } \
+    || { echo "${tool%:*} is missing (${tool#*:})" >&2; exit 2; }
+done
 
 PASS=0 FAIL=0
 is() { # <name> <want> <got>
@@ -82,10 +84,11 @@ install -d -m 0755 /opt/tm8-host/tenant-1/node_modules /opt/tm8-tools/bin /etc/t
 cp -r "$REPO/packages/host/dist" "$REPO/packages/host/package.json" /opt/tm8-host/tenant-1/
 cp -rL "$(dirname "$(cd "$REPO/packages/execution" && node -p "require.resolve('node-pty/package.json')")")" /opt/tm8-host/tenant-1/node_modules/
 chown -R root:root /opt/tm8-host /opt/tm8-tools
-cp "$HERE/tm8-tenant@.service" "$HERE/tm8-tenant@.socket" "$HERE/tm8tenants.slice" "$HERE/tm8-tenants-firewall.service" /etc/systemd/system/
+cp "$HERE/tm8-tenant@.service" "$HERE/tm8-tenant@.socket" "$HERE/tm8-tenant-net@.service" "$HERE/tm8tenants.slice" "$HERE/tm8-tenants-firewall.service" /etc/systemd/system/
+install -m 0644 "$HERE/tenant-resolv.conf" /etc/tm8-tenant-resolv.conf
 install -m 0644 "$HERE/tenants-firewall.nft" /etc/tm8/tenants-firewall.nft
 systemctl daemon-reload
-systemd-analyze verify "/etc/systemd/system/tm8-tenant@$A.service" /etc/systemd/system/tm8-tenants-firewall.service; verified=$?
+systemd-analyze verify "/etc/systemd/system/tm8-tenant@$A.service" "/etc/systemd/system/tm8-tenant-net@$A.service" /etc/systemd/system/tm8-tenants-firewall.service; verified=$?
 is "systemd finds nothing wrong with the units" 0 "$verified"
 
 # Without its firewall, no customer's host starts.
@@ -187,6 +190,26 @@ for p in (5442, 17777):
   s = socket.socket(); s.settimeout(3)
   try: s.connect((\"127.0.0.1\", p)); print(\"open\")
   except Exception as e: print(type(e).__name__)'" | xargs)"
+
+# ---- each customer's own network (tm8-tenant-net@): its 127.0.0.1 is its own ----------------------
+is "A's host has a network of its own, and pasta runs as A" "yes $A" \
+  "$( [[ $(readlink "/proc/$(systemctl show -p MainPID --value "tm8-tenant@$A.service")/ns/net") != $(readlink /proc/1/ns/net) ]] && echo yes || echo no) $(ps -o user= -p "$(cat "/run/tm8-tenant-net-$A.pid")")"
+in_a 'nohup python3 -m http.server 5173 --bind 127.0.0.1 >/dev/null 2>&1 & sleep 1' >/dev/null
+sleep 1
+is "a dev server that A starts on its 127.0.0.1 is there for A" "open end=0" "$(in_a "python3 -c 'import socket; socket.create_connection((\"127.0.0.1\", 5173), 3); print(\"open\")'" | xargs)"
+is "... and not for tm8's user" "ConnectionRefusedError" "$(connect tm8 127.0.0.1 5173)"
+is "... nor for B" "ConnectionRefusedError end=0" "$(tm8 run "$SB" "$RB/scratch" "python3 -c 'import socket
+try: socket.create_connection((\"127.0.0.1\", 5173), 3); print(\"open\")
+except Exception as e: print(type(e).__name__)'" | xargs)"
+gateway=$(in_a "ip route show default | awk '{print \$3; exit}'" | head -1)
+is "from A's own network: tm8's port is there, the database is not, nor the machine at its gateway ($gateway)" "open ConnectionRefusedError ConnectionRefusedError end=0" \
+  "$(in_a "python3 -c 'import socket, sys
+for host, port in ((\"127.0.0.1\", 17777), (\"127.0.0.1\", 5442), (sys.argv[1], 5442)):
+  s = socket.socket(); s.settimeout(3)
+  try: s.connect((host, port)); print(\"open\")
+  except Exception as e: print(type(e).__name__)' $gateway" | xargs)"
+echo "     (outside world, for information: $(in_a "getent hosts github.com >/dev/null && echo dns ok || echo no dns; python3 -c 'import socket; socket.create_connection((\"1.1.1.1\", 443), 5); print(\"internet ok\")' 2>&1 | tail -1" | xargs))"
+in_a 'pkill -f "http.server 5173"' >/dev/null
 kill "$listening" 2>/dev/null
 
 # ---- the end of a customer -----------------------------------------------------------------------------
@@ -194,8 +217,8 @@ systemctl disable --now "tm8-tenant@$A.socket" "tm8-tenant@$A.service" 2>&1 | gr
 is "a customer's host ends with its socket, and leaves nothing in /run" "inactive absent" \
   "$(systemctl is-active "tm8-tenant@$A.service") $(test -e "$SA" && echo there || echo absent)"
 systemctl stop tm8-tenants-firewall.service
-is "stopping the firewall ends the other customer's host too, and its table is gone" "inactive none" \
-  "$(systemctl is-active "tm8-tenant@$B.service") $(nft list tables | grep -c tm8_tenants | sed 's/^0$/none/')"
+is "stopping the firewall ends the other customer's host and its network too, and its table is gone" "inactive inactive none absent" \
+  "$(systemctl is-active "tm8-tenant@$B.service") $(systemctl is-active "tm8-tenant-net@$B.service") $(nft list tables | grep -c tm8_tenants | sed 's/^0$/none/') $(test -e "/run/netns/$B" && echo there || echo absent)"
 
 echo; echo "tenants.test.sh: $PASS passed, $FAIL failed"
 [[ $FAIL == 0 ]]

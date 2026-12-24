@@ -7,7 +7,9 @@
 [Unit]
 Description=tm8 session host of the customer %i
 Requires=tm8-tenant@%i.socket tm8-tenants-firewall.service
-After=tm8-tenant@%i.socket tm8-tenants-firewall.service
+# Its own network: its 127.0.0.1 is its own. When that ends, so does this host.
+BindsTo=tm8-tenant-net@%i.service
+After=tm8-tenant@%i.socket tm8-tenants-firewall.service tm8-tenant-net@%i.service
 StartLimitIntervalSec=0
 # As tm8-host@.service: it ends only with its socket, so that an automatic restart after a library
 # update ends nobody.
@@ -54,6 +56,8 @@ BindReadOnlyPaths=/opt/tm8-host/tenant-1 -/opt/tm8-tools -/opt/tm8/prod
 # Terminals still work: the pseudo terminals stay.
 PrivateDevices=yes
 InaccessiblePaths=-/run/postgresql -/var/run/postgresql -/run/docker.sock -/var/run/docker.sock -/run/tailscale -/var/run/tailscale -/etc/tm8 -/run/tm8-host
+NetworkNamespacePath=/run/netns/%i
+BindReadOnlyPaths=/etc/tm8-tenant-resolv.conf:/etc/resolv.conf
 # The machine's own networks. The firewall (tm8-tenants-firewall.service) closes the machine's own
 # addresses as well, but for tm8's port. Not localhost here: the tm8 command must reach tm8.
 IPAddressDeny=10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 169.254.0.0/16 fc00::/7 fe80::/10
