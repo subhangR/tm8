@@ -17,6 +17,7 @@ import type { ScheduledJob } from '../scheduler/types.js';
 import { MachineReader } from './machine.js';
 import { TelemetryRecorder, telemetryJobs, type HeldSessions, type MemoryKills, type TelemetryRecorderOptions } from './recorder.js';
 import { RequestTotals, outcomeOf } from './requests.js';
+import { ServerWatch, copyStatusFile } from './warnings.js';
 
 export interface Telemetry {
   /** One catalog operation was answered. `error` is what its handler threw, undefined when it did not. */
@@ -48,10 +49,11 @@ export function createTelemetry(options: {
     machine: new MachineReader({ sampler: new HostMetricsSampler({ dataDir: options.dataDir }) }),
   });
   let stopping: Promise<void> | undefined;
+  const watch = new ServerWatch({ db, claims: options.claims, nodeId: options.nodeId, dataDir: options.dataDir, copyStatus: copyStatusFile() });
   return {
     onAnswered: (tookMs, error) => requests.record(tookMs, outcomeOf(error)),
     onEventRound: (longestWaitMs) => recorder.noteEventWait(longestWaitMs),
-    jobs: telemetryJobs(recorder),
+    jobs: [...telemetryJobs(recorder), { name: 'telemetry.warnings', intervalMs: 60_000, quiet: true, run: () => watch.look() }],
     async begin(at, held) {
       const [build, memoryKills] = await Promise.all([readBuild(REPO_ROOT), readMemoryKills()]);
       await recorder.begin({

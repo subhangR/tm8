@@ -37,7 +37,7 @@ function show(page: ObservePage | null, { answers, access = ADMIN, port, ...rest
   return render(<ObserveScreen reads={reads} page={page} access={access} {...doors} {...rest} />);
 }
 const panel = (name: string | RegExp) => screen.findByRole('article', { name });
-/** The twelve alerts with none of them open. */
+/** Every alert, and none of them open. */
 const quiet = () => alerts({ items: alerts().items.map((a) => (a.state.value === 'open' ? { ...a, state: { value: 'quiet' as const, missing: null } } : a)) });
 /** Nothing wrong anywhere. */
 const calm = (some: Partial<ReturnType<typeof overview>> = {}) => overview({ restarts: [], tasks: { working: 2, withLiveAgent: 2 }, machine: machine({ load: known(1), swapUsedBytes: known(0) }), ...some });
@@ -138,7 +138,7 @@ describe('a number is live, or the panel says what is missing', () => {
       expect(p.querySelector('.ob-svg')).toBeNull();
     }
     const now = await panel(/^The server at/);
-    expect(rowsOf(now)).toEqual(['Load | 8.9 | load on 8 cores', 'Memory | 52% | 16.3 of 31.3 GB', 'Swap | Not recorded | swap', 'Work waiting | Not recorded | waiting for a core']);
+    expect(rowsOf(now)).toEqual(['Load | 8.9 | load on 8 cores', 'Memory | 52% | 16.3 of 31.3 GB', 'Swap | Not recorded | swap', 'Disk | 78% | 120.0 of 154.0 GB disk', 'Work waiting | Not recorded | waiting for a core']);
     cleanup();
     show('server', { answers: { server: server({}, 88) } });
     const curves = await panel('CPU, memory and swap');
@@ -440,19 +440,22 @@ describe('what the pages say follows from the answers', () => {
 
   it('Alerts: open, quiet, and the two that nothing can answer yet, each with its reason', async () => {
     show('alerts');
-    const rows = rowsOf(await panel('Twelve alerts'));
-    expect(rows).toHaveLength(12);
+    const rows = rowsOf(await panel('Every alert'));
+    expect(rows).toHaveLength(14);
     expect(rows[0]).toMatch(/^A restart ended running agents \| Server \| 10 times, 33 sessions\. Last on .+ \| Quiet$/);
-    expect(rows[3]).toMatch(/\| 408 tasks\..*\| Open$/);
-    expect(rows[10]).toContain('Agents do not say what they are doing yet | Not recorded');
+    expect(rows[3]).toMatch(/^A disk with little room left \| Server \| 1 time\. Last on .+ \| Quiet$/);
+    expect(rows[4]).toBe('The nightly copy of the database failed or is late | Server | No nightly copy says here how it went | Not recorded');
+    expect(rows[5]).toMatch(/\| 408 tasks\..*\| Open$/);
+    expect(rows[12]).toContain('Agents do not say what they are doing yet | Not recorded');
     cleanup();
     show('alerts', { access: MEMBER, answers: { alerts: alerts({}, false) } });
-    expect(rowsOf(await panel('Twelve alerts'))[1]).toContain('It is about the machine, not about this Space | Server admins only');
+    const forMember = rowsOf(await panel('Every alert'));
+    for (const n of [1, 2, 3, 4]) expect(forMember[n]).toContain('It is about the machine, not about this Space | Server admins only');
   });
 
   it('Alerts: a chat that could not answer is not called a session, and there are no numbers to switch on', async () => {
     show('alerts');
-    const rows = rowsOf(await panel('Twelve alerts'));
+    const rows = rowsOf(await panel('Every alert'));
     expect(rows.find((r) => r.startsWith('Login expired'))).toMatch(/\| 2 times, 3 sessions or chats\. Last on /);
     expect(screen.getByRole('button', { name: 'Sources' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Numbers' })).toBeNull();
@@ -481,6 +484,15 @@ describe('what the pages say follows from the answers', () => {
     cleanup();
     show('server', { answers: { overview: overview({ machine: idle }), server: server({ machine: busy }) } });
     expect((await screen.findByText('Overloaded')).closest('.ob-head')).toBeTruthy();
+  });
+
+  it.each([
+    ['would come back.', { on: true, noRoom: null }],
+    ['would not come back. This server is short of disk space: 1.7 GB of 196 GB is free. tm8 would wait for room, for an hour at most.', { on: true, noRoom: 'This server is short of disk space: 1.7 GB of 196 GB is free.' }],
+    ['would not come back. That is switched off for this server.', { on: false, noRoom: null }],
+  ])('Server: if tm8 restarted now, its agents %s', async (words, comeBack) => {
+    show('server', { answers: { server: server({ comeBack }) } });
+    expect((await screen.findByText(/^If tm8 restarted now/)).parentElement!.textContent).toBe(`If tm8 restarted now, its agents ${words}`);
   });
 
   it('Delivery: a loop that has not run is new while it was not due, and never ran once it was', async () => {

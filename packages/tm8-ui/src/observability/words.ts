@@ -148,6 +148,7 @@ const JOBS: Readonly<Record<string, string>> = {
   'sidecar.daily-backup': 'Backup',
   'telemetry.recorder': 'Observe, server readings',
   'telemetry.totals': 'Observe, daily totals',
+  'telemetry.warnings': 'Disks and nightly copy, warnings',
   'retention.telemetry': 'Observe, old readings',
 };
 /** A background job by what it does. One without a word here keeps the readable half of its own name. */
@@ -203,6 +204,8 @@ export const ALERTS: Readonly<Record<TelemetryAlertId, { name: string; area: str
   restart_ended_sessions: { name: 'A restart ended running agents', area: 'Server', one: 'time' },
   swap_high: { name: 'Swap above 80% for 10 minutes', area: 'Server', one: 'time' },
   load_high: { name: 'Load above the number of cores for 10 minutes', area: 'Server', one: 'time' },
+  disk_low: { name: 'A disk with little room left', area: 'Server', one: 'time' },
+  copy_failed: { name: 'The nightly copy of the database failed or is late', area: 'Server', one: 'time', never: 'No nightly copy says here how it went' },
   working_task_no_agent: { name: 'Task marked working with no live agent for 1 hour', area: 'Work', one: 'task' },
   loop_did_not_run: { name: 'A loop that is switched on did not run', area: 'Loops', one: 'loop' },
   loop_failing: { name: 'A loop failed 3 times in a row', area: 'Loops', one: 'loop' },

@@ -28,7 +28,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { EntityId } from '@tm8/contract';
 import { useAttention } from './attention-store';
 import type { AttentionFilter, AttentionQueueRow, AttentionScope } from './attention-selectors';
-import { answeredThere, askerOf, formatAge, isActionable, leftByResolve, openTargetOf, shortHandle } from './attention-selectors';
+import { aboutServer, answeredThere, askerOf, formatAge, isActionable, leftByResolve, openTargetOf, shortHandle } from './attention-selectors';
 import { noteTarget } from './attention-subtitles';
 import { AttentionChipView } from './AttentionChipView';
 import { useRead } from './use-read';
@@ -202,6 +202,8 @@ function AttentionListRow(props: {
   const fyi = row.requests.length - actionable;
   const answers = noting ? read().filter((request) => !answeredThere(request)) : [];
   const stays = leftByResolve(row.requests);
+  /* Resolve asks for a note here, and nobody would read one on this. It is put away on the page Needs you. */
+  const server = row.requests.every(aboutServer);
   const facts = [
     source,
     askerOf(primary),
@@ -291,10 +293,10 @@ function AttentionListRow(props: {
       {noting ? null : (
         <div className="att-list__acts">
           <button type="button" className="att-list__act" data-testid="attention-open" onClick={props.onOpen}>Open</button>
-          {row.seen ? null : (
+          {row.seen || server ? null : (
             <button type="button" className="att-list__act" data-testid="attention-seen" onClick={props.onSeen}>Seen</button>
           )}
-          {row.requests.every(answeredThere) ? null : (
+          {server || row.requests.every(answeredThere) ? null : (
             <button type="button" className="att-list__act" data-testid="attention-resolve" onClick={start}>
               Resolve
             </button>

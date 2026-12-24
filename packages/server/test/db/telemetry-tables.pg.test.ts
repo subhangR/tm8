@@ -82,6 +82,7 @@ describe('who may write', () => {
       ['record_telemetry', [1, null, null, null, null]],
       ['add_up_telemetry_usage', [1]],
       ['fold_telemetry', []],
+      ['note_server_states', [NODE, null]],
     ];
     for (const [door, args] of doors) {
       const call = (claims: DbClaims) => world.db.tx(claims, (q) => q.rpc(door, args));

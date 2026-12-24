@@ -1387,7 +1387,7 @@ const ROWS: Record<OperationName, Row> = {
   },
   'telemetry.alerts.list': {
     cmd: null,
-    sum: 'Read the twelve conditions of the dashboard as they are now; nothing is sent to anyone',
+    sum: 'Read the alerts of the dashboard as they are now',
     authz: 'space',
     input: 'none',
     tags: ['observe', 'dashboard', 'alerts'],

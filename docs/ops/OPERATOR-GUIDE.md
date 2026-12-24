@@ -300,7 +300,9 @@ It makes the first copy at once and another one every night at 22:15 UTC, in
 `pg_restore` has read it from end to end; the newest two stay. With less than 3 GB
 left on that disk it makes none. A deploy that meets it ends it and goes first.
 `ssh utho tm8-nightly-backup --status` says when the last good one was made. Another
-place or number: `TM8_BACKUP_DIR`, `TM8_BACKUP_KEEP` in its cron line.
+place or number: `TM8_BACKUP_DIR`, `TM8_BACKUP_KEEP` in its cron line. When a copy failed or
+is late, server admins find it in Needs you; for another place, `TM8_BACKUP_STATUS_FILE`
+tells tm8 where its `STATUS` is.
 
 It writes only where root alone decides what a folder is. If `--install` says that
 `/data` belongs to tm8, type this once and install again; tm8 can still make folders

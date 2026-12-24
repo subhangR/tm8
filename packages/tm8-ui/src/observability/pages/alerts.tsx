@@ -27,11 +27,11 @@ export function AlertsPage({ reads, trouble }: { reads: ObserveReads; trouble?: 
       {(data) => (
         <PanelGrid>
           <Panel
-            title="Twelve alerts" sub={`The third column shows how often each one was true ${since(data.period)}, or how many it is true of now.`} span={12}
-            source="The same numbers as the other pages, checked against the limit in the first column." note="tm8 shows these here and tells nobody: sending an alert to Needs you or to WhatsApp is not built yet."
+            title="Every alert" sub={`The third column shows how often each one was true ${since(data.period)}, or how many it is true of now.`} span={12}
+            source="The same numbers as the other pages, checked against the limit in the first column." note="Whoever runs the server finds the two about disks and the nightly copy in Needs you too. The others are only shown here."
           >
             <DataTable
-              label="Alerts" columns={[{ label: 'Alert', strong: true }, { label: 'Area' }, { label: 'How often' }, { label: 'State' }]}
+              label="Alerts" first={data.items.length} columns={[{ label: 'Alert', strong: true }, { label: 'Area' }, { label: 'How often' }, { label: 'State' }]}
               rows={data.items.map((a) => ({ key: a.id, cells: [ALERTS[a.id].name, ALERTS[a.id].area, often(a), stateOf(a)] }))}
             />
           </Panel>

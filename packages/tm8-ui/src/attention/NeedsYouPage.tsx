@@ -16,7 +16,7 @@ import type { AttentionRequest, EntityId } from '@tm8/contract';
 import { getKind, KindIcon } from '../domain';
 import { AttentionChipView } from './AttentionChipView';
 import { AttentionList, type AttentionView } from './AttentionList';
-import { askerOf, inList, namedIn, rootOf, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
+import { askerOf, inList, namedIn, rootOf, screenOf, shortHandle, toAnswer, type AttentionQueueRow } from './attention-selectors';
 import { useAttention } from './attention-store';
 import { Door, RequestCard, type NeedsYouDoors } from './RequestCard';
 import './needs-you.css';
@@ -110,11 +110,12 @@ export function NeedsYouPage({ rootId, onPick, doors, panel = null, band = null 
     const name = row ?? api.nameOf(open);
     const kind = name?.kind ?? undefined;
     const noun = kind ? getKind(kind).label : null;
+    const screen = row && !kind ? screenOf(row.primary) : null;
     body = (
       <>
         <div className="ny-item">
           {kind ? <KindIcon kind={kind} size={16} /> : null}
-          <h2><Door onOpen={() => doors.openEntity(open, kind)}>{name?.title ?? shortHandle(open)}</Door></h2>
+          <h2><Door onOpen={() => (screen ? doors.openView(screen) : doors.openEntity(open, kind))}>{name?.title ?? shortHandle(open)}</Door></h2>
           {noun ? <span>{noun}</span> : null}
         </div>
         {requests.map((request, n) => (

@@ -205,7 +205,7 @@ export function server(some: Partial<TelemetryServer> = {}, recordedFrom = 0): T
   const few = (each: number) => series(Array.from({ length: n }, (_, i) => (i < recordedFrom ? null : i % each === 3 ? 1 + ((i * 7) % 3) : 0)));
   return {
     period: { spaceId: null, from: iso(NOW - DAY), to: iso(NOW) }, startedAt: at(9696), startReason: { value: 'crashed', missing: null },
-    machine: machine(), restarts: restarts(), stepSeconds: step, times: Array.from({ length: n }, (_, i) => iso(NOW - (n - i) * step * 1000)),
+    machine: machine(), comeBack: { on: true, noRoom: 'This server is busy: the load is 8.9 on 8 cores.' }, restarts: restarts(), stepSeconds: step, times: Array.from({ length: n }, (_, i) => iso(NOW - (n - i) * step * 1000)),
     cpuPercent: wave(58, 26, 0.31, 1, 10), memoryPercent: wave(54, 6, 0.17, 2, 10), swapPercent: wave(88, 6, 0.12, 0.5, 10),
     waitingPercent: wave(18, 12, 0.4, 1), load: wave(7, 4, 0.31, 1, 10), requests: wave(900, 300, 0.2, 0),
     typicalMs: wave(62, 18, 0.27, 1.1), slowMs: wave(410, 190, 0.33, 0.4),
@@ -267,14 +267,14 @@ export function security(some: Partial<TelemetrySecurity> = {}): TelemetrySecuri
 
 export function alerts(some: Partial<TelemetryAlertList> = {}, admin = true): TelemetryAlertList {
   const row: Partial<Record<(typeof TELEMETRY_ALERTS)[number], [open: boolean, times: number, affected?: number]>> = {
-    restart_ended_sessions: [false, 10, 33], swap_high: [true, 4], load_high: [true, 9], working_task_no_agent: [true, 408], loop_did_not_run: [true, 6],
+    restart_ended_sessions: [false, 10, 33], swap_high: [true, 4], load_high: [true, 9], disk_low: [false, 1], working_task_no_agent: [true, 408], loop_did_not_run: [true, 6],
     loop_failing: [true, 1], launch_differs: [false, 0], checks_not_read: [true, 58], login_stopped: [false, 2, 3], provider_limit: [false, 1],
   };
   return {
     period: period(),
     items: TELEMETRY_ALERTS.map((id) => {
       const r = row[id];
-      const why = !r ? 'not_recorded' as const : !admin && (id === 'swap_high' || id === 'load_high') ? 'not_allowed' as const : null;
+      const why = !admin && ['swap_high', 'load_high', 'disk_low', 'copy_failed'].includes(id) ? 'not_allowed' as const : !r ? 'not_recorded' as const : null;
       if (!r || why) return { id, state: { value: null, missing: why ?? 'not_recorded' }, times: missing(why ?? 'not_recorded'), affected: missing(why ?? 'not_recorded'), lastAt: null };
       return { id, state: { value: r[0] ? 'open' as const : 'quiet' as const, missing: null }, times: known(r[1]), affected: r[2] === undefined ? missing() : known(r[2]), lastAt: r[1] ? at(9695) : null };
     }),

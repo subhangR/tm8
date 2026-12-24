@@ -2,7 +2,7 @@
 import type { TelemetryMachine, TelemetryNumber, TelemetrySeries, TelemetryServer } from '@tm8/contract';
 import { clockTime, relTime, useNow } from '../../kit/time';
 import { HBars, Lines, StackedBars, num, type GaugeProps, type Hue, type LineSeries } from '../charts';
-import { cameBack, costOf, leavesOut, roomLine } from '../needs';
+import { cameBack, costOf, leavesOut, restartLine, roomLine } from '../needs';
 import { DataTable, GaugeRow, LivePage, NeedList, Panel, PanelGrid } from '../panels/parts';
 import { FIVE_MINUTES, useLive, type Live, type ObserveReads } from '../reads';
 import { count, gigabytes, instant, jobName, jobState, missingWords, percent, restartWhy, when } from '../words';
@@ -31,6 +31,7 @@ function gaugesOf(m: TelemetryMachine): (GaugeProps & { id: string; name: string
     },
     pair('memory', 'Memory', m.memoryUsedBytes, m.memoryTotalBytes, 'memory'),
     pair('swap', 'Swap', m.swapUsedBytes, m.swapTotalBytes, 'swap'),
+    pair('disk', 'Disk', m.diskUsedBytes, m.diskTotalBytes, 'disk'),
     { id: 'waiting', name: 'Work waiting', part: waiting === null ? null : waiting / 100, big: waiting === null ? missingWords(m.waitingPercent) : `${num(Math.round(waiting))}%`, small: 'waiting for a core', hue: waiting !== null && waiting >= 50 ? 'red' : waiting !== null && waiting >= 10 ? 'amber' : 'green' },
   ];
 }
@@ -40,7 +41,7 @@ function RightNow({ machine }: { machine: TelemetryMachine }) {
   const waiting = machine.waitingPercent.value;
   return (
     <Panel
-      title={`The server at ${clockTime(machine.at)}`} span={12} source="The load, memory and waiting time the operating system reports."
+      title={`The server at ${clockTime(machine.at)}`} span={12} source="The load, memory, disk with tm8’s data and waiting time the operating system reports."
       note={waiting !== null && waiting >= 1 ? `Work waited for a free core during ${num(Math.round(waiting))}% of the last minute.` : undefined}
       numbers={{
         caption: 'The server now', columns: [{ label: 'Reading' }, { label: 'Value', align: 'right' }, { label: 'What it is' }],
@@ -171,7 +172,7 @@ export function ServerPage({ reads }: { reads: ObserveReads }) {
     <LivePage page="server" live={day} trouble={(data) => roomLine(data.machine).word || undefined}>
       {(data) => (
         <>
-          <NeedList needs={[roomLine(data.machine)]} />
+          <NeedList needs={[roomLine(data.machine), restartLine(data.comeBack)]} />
           <PanelGrid>
             <RightNow machine={data.machine} />
             <RestartCost week={week} />

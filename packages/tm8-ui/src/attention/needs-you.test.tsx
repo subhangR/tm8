@@ -77,6 +77,8 @@ describe('each kind of request leads to where it is answered', () => {
     ['bridge_memory_proposal', 'bridge', 'Open the bridge', null, []],
     ['bridge.runtime_down', 'bridge', 'Open the bridge', null, [AWAY]],
     ['something.newer', 'task', 'Open the task', null, [AWAY]],
+    ['server.data_disk', 'member', 'Look at the server', { view: 'observe', page: 'server' }, [AWAY]],
+    ['server.nightly_copy', 'member', 'Look at the alerts', { view: 'observe', page: 'alerts' }, [AWAY]],
   ])('%s', async (signal, kind, door, view, more) => {
     const { doors } = await mount([mine({ entityId: 'x', origin: 'system', signal, reason: 'It waits' })], { kinds: { x: kind } });
     const it = card('It waits');
@@ -85,6 +87,20 @@ describe('each kind of request leads to where it is answered', () => {
     await press(it, door);
     if (view) expect(doors.openView).toHaveBeenCalledWith(view);
     else expect(doors.openEntity).toHaveBeenCalledWith('x', kind);
+  });
+
+  it('what tm8 says about its own server counts as any other, is not about the person it is pinned on, and is put away without a note or an Undo', async () => {
+    const { fake, doors } = await mount([mine({ id: 'r1', entityId: ME, origin: 'system', signal: 'server.data_disk', level: 'urgent', reason: 'Nearly full' })], { kinds: { [ME]: 'member' } });
+    expect([headline(), screen.getByTestId('attention-top-mine-count').textContent]).toEqual(['1 thing waits for you', '1']);
+    fireEvent.click(screen.getByRole('button', { name: 'This server' }));
+    expect(doors.openView).toHaveBeenCalledWith({ view: 'observe', page: 'server' });
+    fireEvent.click(screen.getByTestId('attention-top-mine'));
+    expect(within(screen.getByTestId('attention-list-row')).getAllByRole('button').map((button) => button.textContent)).toEqual(['This server', 'Open']);
+    readIt();
+    await press(card('Nearly full'), AWAY);
+    expect(fake.resolveAttention).toHaveBeenCalledWith(ME, expect.objectContaining({ requests: [{ id: 'r1', version: 1 }] }));
+    expect(headline()).toBe('Nothing is waiting for you');
+    expect(screen.queryByTestId('attention-toast')).toBeNull();
   });
 
   it('a question of an agent is answered here, and says who asked, where, since when, and where the answer goes', async () => {
