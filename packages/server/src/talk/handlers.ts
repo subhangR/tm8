@@ -51,7 +51,7 @@ export function registerTalkHandlers(registry: HandlerRegistry, deps: FacadeDeps
     if (wish.asked) options.recordNow?.();
     return given;
   };
-  const everybody = (...[frame, names, inside]: [RawFrame, Names?, RawMap['inside']?]): Everybody => new Everybody(frame, names, inside, options.nodeId);
+  const everybody = (frame: RawFrame, names?: Names, inside?: RawMap['inside']): Everybody => new Everybody(frame, names, inside, options.nodeId);
 
   /** What of a question only the database can say. Refuses a session that is not there, or whose words are closed to the reader. */
   async function scopeOf(q: Querier, asked: Asked, filters: Filters, wish: Wish): Promise<{ ask: Record<string, unknown>; names: Names }> {

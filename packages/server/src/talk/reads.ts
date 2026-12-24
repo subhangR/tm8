@@ -12,7 +12,6 @@ import {
   type TalkGroup, type TalkLine, type TalkList, type TalkMap, type TalkMessage, type TalkPairs, type TalkParty, type TalkPull, type TalkRecording,
   type TalkRef, type TalkShort, type TalkSide, type TalkSteps, type TalkThread,
 } from '@tm8/contract';
-
 import { cleanTalkText } from '@tm8/execution';
 
 import { groupHelpers } from './groups.js';
@@ -176,8 +175,8 @@ export class Everybody {
   }
 
   short(raw: RawTold): TalkShort {
-    // Only its beginning comes here, and the last word of that can be the half of a token, which looks like nothing.
-    const text = plain(raw.text.length < SHORT_TEXT ? raw.text : raw.text.replace(/\S+$/, ''));
+    // Only its beginning comes here, and the end of that can be the half of a token, which looks like nothing. None is so long.
+    const text = plain(raw.text.length < SHORT_TEXT ? raw.text : raw.text.replace(/\S{1,200}$/, ''));
     return { id: raw.id, at: iso(raw.at), from: raw.from, kind: raw.kind, purpose: raw.purpose, asks: raw.asks, words: wordsOf(raw.summary && plain(raw.summary), text), arrived: raw.arrived };
   }
 
