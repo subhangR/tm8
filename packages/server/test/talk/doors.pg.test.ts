@@ -48,6 +48,7 @@ const reads = (session: string): [string, string][] => [
   ['talk.pairs', talk('/pairs')], ['talk.pairs of the session', talk('/pairs', { session })], ['talk.list', talk('/messages')], ['talk.list of the session', talk('/messages', { session })],
   ['talk.list by its words', talk('/messages', { words: 'words' })], ['talk.list of the helper', talk('/messages', { who: talkParty.helper(session, ANNA) })],
   ['talk.thread', talk('/thread', { a: talkParty.session(session), b: talkParty.helper(session, ANNA) })], ['talk.map', talk()], ['talk.map of the session', talk('', { session })],
+  ['talk.open', talk('/open')],
 ];
 
 beforeAll(async () => {
@@ -58,8 +59,9 @@ beforeAll(async () => {
   for (const [id, is] of [[open, 'Open'], [closed, 'Private']] as const) {
     await record(world, id, {
       who: [who('', { step: `${is} step`, stepAt: at, lastSignAt: at }), who(ANNA, { name: `${is} helper`, step: `${is} step of a helper`, stepAt: at, lastSignAt: at })], models: [{ helper: ANNA, at, model: 'claude-opus-5-5' }],
-      said: [said('b1', { kind: 'brief', to: null, at, summary: `${is} helper`, body: `${is} words of the lead.` }), said('m1', { from: ANNA, to: '', at, body: `${is} words of the helper.`, summary: `${is} summary` })],
-      answers: [{ call: 'b1', helper: ANNA, refused: false }],
+      said: [said('b1', { kind: 'brief', to: null, at, summary: `${is} helper`, body: `${is} words of the lead.` }), said('m1', { from: ANNA, to: '', at, body: `${is} words of the helper.`, summary: `${is} summary` }),
+        said('x1', { from: ANNA, to: null, sentTo: 'Nobody', at, body: `${is} words to nobody.` })],
+      answers: [{ call: 'b1', helper: ANNA, refused: false }, { call: 'x1', helper: null, refused: true }],
     });
   }
   const config = { host: '127.0.0.1', port: 0, databaseUrl: undefined, uiDir: undefined, maxBodyBytes: 1024, spaceSessions: 'agents' as const };
@@ -99,8 +101,8 @@ describe('the words of a session', () => {
   it('are closed to the others, and the map still says that it talks, and how much', async () => {
     for (const path of [talk(), talk('', { session: closed })]) {
       const map = (await call('olu/A', path)).data as TalkMap;
-      expect(map.parties.find((p) => p.key === talkParty.session(closed)), path).toMatchObject({ open: false, title: 'Closed', step: null, inside: { messages: 2, helpers: 1 } });
-      expect(map.messages, path).toBe(path === talk() ? 4 : 2);
+      expect(map.parties.find((p) => p.key === talkParty.session(closed)), path).toMatchObject({ open: false, title: 'Closed', step: null, inside: { messages: 3, helpers: 1 } });
+      expect(map.messages, path).toBe(path === talk() ? 6 : 3);
     }
     // How often somebody asks with other words tells nothing: what is closed is not counted.
     expect((await call('olu/A', talk('/messages', { words: 'Private' }))).data as TalkList).toMatchObject({ items: [], total: 0 });
@@ -133,7 +135,7 @@ describe('a link and a bridge', () => {
     const doors: [string, unknown[]][] = [
       ['read_talk_scope', [world.spaces.A, from, to, '{}']], ['read_talk_pairs', [world.spaces.A, from, to, '{}', null, null, 9]], ['read_talk_messages', [world.spaces.A, from, to, '{}', null, null, 9]],
       ['read_talk_thread', [world.spaces.A, talkParty.session(open), talkParty.helper(open, ANNA), null, null, null, null, null, 9]], ['read_talk_map', [world.spaces.A, null, from, to, 300]],
-      ['read_talk_pulls', [world.spaces.A, [1]]], ['set_space_talk', [world.spaces.A, false]],
+      ['read_talk_open', [world.spaces.A, from, to, 9]], ['read_talk_pulls', [world.spaces.A, [1]]], ['set_space_talk', [world.spaces.A, false]],
     ];
     for (const claims of [world.claims('olu', 'A', { authKind: 'link', viaLinkId: randomUUID() }), world.claims('olu', 'A', { authKind: 'bridge_runtime' }), world.claims('bo'), world.claims('sam')] as DbClaims[]) {
       for (const [door, args] of doors) await expect(world.db.rpc(claims, door, args), `${claims.authKind} ${door}`).rejects.toMatchObject({ code: 'forbidden' });

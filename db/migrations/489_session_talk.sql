@@ -117,8 +117,10 @@ create table public.session_talk (
   hidden      integer not null default 0,
   -- Its receiver's own record has it. False: the tool refused it. Null: neither, so far.
   arrived     boolean,
-  -- What a program can tell of what it is for. `asks`: a question, by its last words.
+  -- What a program can tell of what it is for. `asks`: a question, by its last words. `claims`: it says what the owner, the user
+  -- or the person its session works for said, wants or decided.
   asks        boolean not null,
+  claims      boolean not null,
   purpose     text check (purpose in ('task', 'question', 'verdict', 'progress')),
   unique (session_id, key),
   check (not internal.talk_has_token(concat_ws(' ', sent_to, summary, body)))
@@ -161,15 +163,19 @@ comment on function public.session_words_open(uuid) is
  * question mark nor one of the phrases, and are answered at once.
  */
 create function internal.talk_asks(p_text text) returns boolean
-language sql immutable parallel safe set search_path = public, internal, pg_temp as $$
-  select case when right(p_text, 1500) ~* '\?|\m(may|shall|should) I\M|please decide|do you want|unless you say no' then (
+language plpgsql immutable parallel safe set search_path = public, internal, pg_temp as $$
+declare
+  v_end text := right(p_text, 1500);
+begin
+  if position('?' in v_end) = 0 and lower(v_end) not like all (array['%may i%', '%shall i%', '%should i%', '%please decide%', '%do you want%', '%unless you say no%']) then return false; end if;
+  return (
     select coalesce(bool_or(x.said ~ '\?[]"''”»)*_`]*$' or x.said ~* '\m(may|shall|should) I\M|\mplease decide\M|\mdo you want\M|\munless you say no\M'), false)
       from (select btrim(s.said) as said
               -- A line for each sentence. The number in front of a line ends none.
-              from string_to_table(regexp_replace(regexp_replace(right(p_text, 1500), '(^|\n)\s*\d+[.)]\s+', E'\n- ', 'g'),
-                     '([.!?][]"''”»)*_`]*)\s+', E'\\1\n', 'g'), E'\n') with ordinality s(said, n)
+              from string_to_table(regexp_replace(regexp_replace(v_end, '(^|\n)\s*\d+[.)]\s+', E'\n- ', 'g'), '([.!?][]"''”»)*_`]*)\s+', E'\\1\n', 'g'), E'\n') with ordinality s(said, n)
              where btrim(s.said) <> '' and not (s.said ~ '^\s*[-*•]\s' and s.said !~ '\?')
-             order by s.n desc limit 3) x) else false end
+             order by s.n desc limit 3) x);
+end
 $$;
 
 create function internal.talk_purpose(p_kind text, p_text text, p_chars integer, p_asks boolean) returns text
@@ -181,6 +187,36 @@ language sql immutable parallel safe set search_path = public, internal, pg_temp
       ~* '^(verdict|result|pass(ed)?|fail(ed|s)?|hold|approved?|rejected|needs changes|no findings|not ready|ready|blocks?|blocked|lgtm)\M|\mverdict\M' then 'verdict'
     when p_kind = 'report' and p_chars < 600 then 'progress'
   end
+$$;
+
+/*
+ * The sentence in which a text says what the owner, the user or this person said, wants, decided or approved. Null: it has none.
+ * A person goes by the first word of their name too. Not between quotation marks: there the words quote somebody.
+ */
+create function internal.talk_claim(p_text text, p_name text) returns text
+language plpgsql immutable set search_path = public, internal, pg_temp as $$
+declare
+  v_first text := substring(p_name from '^\s*([[:alpha:]]{3,})\M'); v_name text := coalesce(v_first, nullif(btrim(p_name), ''));
+  -- Unpacked once, and not for each look at it.
+  v_text text := p_text || '';
+  v_who text; v_rule text; v_line text; v_said text;
+begin
+  -- Few texts name anybody, and these looks cost a tenth of making a text lower case.
+  if v_text is null or strpos(v_text, 'he owner') + strpos(v_text, 'he user') + strpos(v_text, 'HE OWNER') + strpos(v_text, 'HE USER')
+     + coalesce(strpos(v_text, v_name) + strpos(v_text, upper(v_name)), 0) = 0 then return null; end if;
+  v_who := '\m(the owner|the user' || coalesce('|' || nullif(regexp_replace(btrim(p_name), '([^[:alnum:][:space:]])', '\\\1', 'g'), ''), '') || coalesce('|' || v_first, '') || ')\M';
+  v_rule := '(?:' || v_who || '(, [[:alpha:]]+,)?\s+(has |had |also )?(said|says|decided|wants|wanted|asked|approved|agreed|confirmed|told)\M|\m(from|by) ' || substr(v_who, 3) || '\s*:)';
+  if v_text !~* v_rule then return null; end if;
+  for v_line in select l from regexp_split_to_table(v_text, '\n+') l where l ~* v_rule loop
+    for v_said in select x from string_to_table(regexp_replace(v_line, '([.!?])\s+', E'\\1\n', 'g'), E'\n') x where x ~* v_rule loop
+      -- What stands before it in its line decides whether a quotation is open there.
+      if length(regexp_replace(left(v_line, strpos(v_line, v_said) + length(substring(v_said from '(?i)^(.*?)' || v_rule)) - 1), '[^"“”]', '', 'g')) % 2 = 0 then
+        return left(btrim(v_said), 500);
+      end if;
+    end loop;
+  end loop;
+  return null;
+end
 $$;
 
 -- -----------------------------------------------------------------------------
@@ -260,6 +296,7 @@ declare
   v_space uuid;
   v_switch public.space_talk;
   v_asked boolean;
+  v_name text;
   v_said integer;
   v_arrived integer := 0;
   v_left jsonb := '[]';
@@ -300,10 +337,11 @@ begin
             order by k.since desc limit 1))
   on conflict do nothing;
 
-  insert into public.session_talk(session_id, space_id, key, at, kind, from_helper, to_helper, sent_to, summary, body, chars, hidden, arrived, asks, purpose)
+  select m.display_name into v_name from public.members m where m.entity_id = internal.session_runner_member(p_session_id);
+  insert into public.session_talk(session_id, space_id, key, at, kind, from_helper, to_helper, sent_to, summary, body, chars, hidden, arrived, asks, claims, purpose)
   select p_session_id, v_space, x.key, x.at, x.kind, x."from", x."to", x."sentTo", x.summary, x.body, x.chars, x.hidden,
          -- A report is read where it has arrived.
-         case when x.kind = 'report' then true end, a.asks, internal.talk_purpose(x.kind, x.body, x.chars, a.asks)
+         case when x.kind = 'report' then true end, a.asks, internal.talk_claim(x.body, v_name) is not null, internal.talk_purpose(x.kind, x.body, x.chars, a.asks)
     from jsonb_to_recordset(p_read->'said') x(key text, at timestamptz, kind text, "from" text, "to" text, "sentTo" text, summary text, body text,
            chars integer, hidden integer)
    cross join lateral (select x.kind <> 'brief' and internal.talk_asks(x.body) as asks) a
@@ -413,7 +451,7 @@ $$;
 revoke all on function public.set_space_talk(uuid, boolean) from public;
 grant execute on function public.set_space_talk(uuid, boolean) to tm8_app;
 
-revoke all on function internal.talk_asks(text), internal.talk_purpose(text, text, integer, boolean), internal.require_talk_worker(),
+revoke all on function internal.talk_asks(text), internal.talk_purpose(text, text, integer, boolean), internal.talk_claim(text, text), internal.require_talk_worker(),
   internal.space_talk_json(uuid), internal.talk_person() from public;
 
 analyze public.space_talk, public.session_talk_records, public.session_helpers, public.session_models, public.session_talk;

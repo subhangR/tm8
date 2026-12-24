@@ -5,7 +5,7 @@
  */
 import {
   TALK_MODEL_NOT_KNOWN, TALK_TEXT_MAX, TALK_WORDS_MAX, parseTalkParty, talkParty,
-  type TalkGroup, type TalkLine, type TalkList, type TalkMap, type TalkMessage, type TalkPairs, type TalkParty, type TalkPull, type TalkRecording,
+  type TalkGroup, type TalkLine, type TalkList, type TalkMap, type TalkMessage, type TalkOpen, type TalkPairs, type TalkParty, type TalkPull, type TalkRecording,
   type TalkRef, type TalkShort, type TalkSide, type TalkSteps, type TalkThread,
 } from '@tm8/contract';
 
@@ -23,7 +23,7 @@ export interface RawParty {
 }
 interface RawFrame { me: string | null; recording: TalkRecording; restarts: string[]; parties: RawParty[] }
 interface RawTold { id: string; at: string; from: string; kind: TalkMessage['kind']; purpose: TalkMessage['purpose']; asks: boolean; arrived: TalkMessage['arrived']; summary: string | null; text: string }
-interface RawMessage extends RawTold {
+export interface RawMessage extends RawTold {
   to: string | null; sentTo: string | null; fromModel: string | null; toModel: string | null; chars: number; hidden: number; files: number; whyNot: string | null; place: TalkMessage['place'];
 }
 export interface RawPairs extends RawFrame {
@@ -36,6 +36,13 @@ export interface RawMap extends RawFrame {
   messages: number;
   lines: { a: string; b: string; aModel: string | null; bModel: string | null; fromA: number; fromB: number; firstAt: string; lastAt: string; about: string[]; steps: TalkSteps }[];
   inside: Record<string, { messages: number; lastAt: string; steps: TalkSteps; helpers: number; atWork: number }>;
+}
+interface RawPair { a: string; b: string; messages: number; from: string; to: string }
+/** Messages by their ids, and each of them once, in `told`. */
+export interface RawOpen extends RawFrame {
+  notArrived: string[]; noAnswer: string[]; inCircles: RawPair[]; noSign: { party: string; since: string }[]; questions: number;
+  inYourName: { id: string; sentence: string; yours: { at: string; text: string }[] }[];
+  slowest: { question: string; answeredAt: string } | null; busiest: RawPair | null; told: Record<string, RawMessage>;
 }
 export interface RawScope {
   session: { open: boolean; live: boolean; kind: string; record: string | null } | null;
@@ -208,6 +215,23 @@ export function threadOf(spaceId: string, readAt: string, ends: { a: string; b: 
     spaceId, readAt, a: all.side(ends.a), b: all.side(ends.b), items: raw.items.map((m) => all.message(m, pulls)), parties: all.parties(), restarts: all.restarts(),
     older: raw.older && first ? cursorOf(first.at, first.id) : null, newer: raw.newer && last ? cursorOf(last.at, last.id) : null,
     total: raw.total, firstAt: isoOrNull(raw.firstAt), lastAt: isoOrNull(raw.lastAt),
+  };
+}
+
+export function openOf({ spaceId, readAt, from, to }: Asked, raw: RawOpen, all: Everybody, pulls: readonly TalkPull[]): TalkOpen {
+  const said = (id: string): TalkMessage[] => (raw.told[id] ? [all.message(raw.told[id], pulls)] : []);
+  const pair = ({ a, b, messages, from: first, to: last }: RawPair) => ({ a: all.side(a), b: all.side(b), messages, from: iso(first), to: iso(last) });
+  const sentences = new Map<string, TalkOpen['inYourName'][number]>();
+  // The newest first, so the oldest of several with the same sentence comes last: what the person had said by then stands beside it.
+  for (const { id, sentence, yours } of raw.inYourName) {
+    const same = sentence.toLowerCase().replace(/\s+/g, ' '); const messages = [...said(id), ...sentences.get(same)?.messages ?? []];
+    if (messages.length > 0) sentences.set(same, { sentence, messages, yours: yours.map((y) => ({ at: iso(y.at), text: y.text })) });
+  }
+  const slowest = raw.slowest && said(raw.slowest.question)[0];
+  return {
+    spaceId, readAt, from, to, parties: all.parties(), notArrived: raw.notArrived.flatMap(said), inYourName: [...sentences.values()], noAnswer: raw.noAnswer.flatMap(said),
+    inCircles: raw.inCircles.map(pair), noSign: raw.noSign.map(({ party, since }) => ({ party: all.side(party), since: iso(since) })), questions: raw.questions,
+    slowest: slowest ? { question: slowest, answeredAt: iso(raw.slowest!.answeredAt) } : null, busiest: raw.busiest && pair(raw.busiest),
   };
 }
 

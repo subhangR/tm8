@@ -12,7 +12,7 @@ export const helper = (n: number): string => `a${n.toString(16).padStart(16, '0'
 
 export interface SaidRow {
   key: string; kind: string; from_helper: string; to_helper: string | null; sent_to: string | null; summary: string | null; body: string;
-  chars: number; hidden: number; arrived: boolean | null; asks: boolean; purpose: string | null; at: Date;
+  chars: number; hidden: number; arrived: boolean | null; asks: boolean; claims: boolean; purpose: string | null; at: Date;
 }
 
 /** Whoever asks, as the server knows them. `agent`: a teammate's session, which carries its owner's identity. */

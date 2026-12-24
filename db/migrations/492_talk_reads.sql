@@ -81,7 +81,7 @@ create view internal.talk_inside as
   select t.space_id, t.session_id, t.id as said_id, 'b.' || t.id as id, t.at,
          case when t.from_helper = '' then 'session.' || t.session_id else 'helper.' || t.session_id || '.' || t.from_helper end as from_key,
          case when t.to_helper = '' then 'session.' || t.session_id when t.to_helper is not null then 'helper.' || t.session_id || '.' || t.to_helper end as to_key,
-         t.kind, t.summary, t.body, t.hidden, t.asks, t.purpose, t.arrived
+         t.kind, t.summary, t.body, t.hidden, t.asks, t.claims, t.purpose, t.arrived
     from public.session_talk t;
 
 /*
@@ -95,6 +95,15 @@ language sql stable set search_path = public, internal, pg_temp as $$
        where ws.entity_id = p_session_id and ws.status in ('spawning', 'running', 'idle')
          and (p_at > now() - interval '15 minutes' or h.last_sign_at < p_at + interval '1 minute')) then 'waiting'
     else 'unknown' end
+$$;
+-- It failed, or nobody knows. In PL/pgSQL: it is asked for every message of a period, and most of them are settled at a look.
+create function internal.talk_lost(p_inside boolean, p_arrived boolean, p_delivery text, p_at timestamptz, p_to_key text) returns boolean
+language plpgsql stable set search_path = public, internal, pg_temp as $$
+begin
+  if not p_inside then return coalesce(p_delivery in ('failed_permanent', 'expired', 'cancelled', 'unknown'), false); end if;
+  if p_arrived is not null then return not p_arrived; end if;
+  return internal.talk_arrival(p_at, split_part(p_to_key, '.', 2)::uuid, split_part(p_to_key, '.', 3)) = 'unknown';
+end
 $$;
 create function internal.talk_delivery(p_status text) returns text
 language sql immutable set search_path = public, internal, pg_temp as $$
@@ -125,33 +134,13 @@ language sql stable set search_path = public, internal, pg_temp as $$
       'not_known') end
 $$;
 
--- A text that says what the owner, the user or this person said, wants, decided or approved, and the sentence that says it, or
--- null. Not between quotation marks: there the words quote somebody.
-create function internal.talk_claim(p_text text, p_name text) returns text
-language plpgsql immutable set search_path = public, internal, pg_temp as $$
-declare
-  v_who text := '\m(the owner|the user' || coalesce('|' || nullif(regexp_replace(btrim(p_name), '([^[:alnum:][:space:]])', '\\\1', 'g'), ''), '') || ')\M';
-  v_rule text := v_who || '(, [[:alpha:]]+,)?\s+(has |had |also )?(said|says|decided|wants|wanted|asked|approved|agreed|confirmed|told)\M|\m(from|by) ' || substr(v_who, 3) || '\s*:';
-  v_line text; v_said text;
-begin
-  if p_text !~* v_rule then return null; end if;
-  for v_line in select l from regexp_split_to_table(p_text, '\n+') l where l ~* v_rule loop
-    for v_said in select s from string_to_table(regexp_replace(v_line, '([.!?])\s+', E'\\1\n', 'g'), E'\n') s where s ~* v_rule loop
-      -- What stands before it in its line decides whether a quotation is open there.
-      if length(regexp_replace(left(v_line, strpos(v_line, v_said) + length(substring(v_said from '(?i)^(.*?)' || v_rule)) - 1), '[^"“”]', '', 'g')) % 2 = 0 then
-        return left(btrim(v_said), 500);
-      end if;
-    end loop;
-  end loop;
-  return null;
-end
-$$;
-
 -- -----------------------------------------------------------------------------
 -- 3. What a question finds. No texts yet: 5,000 of these are nothing.
 -- -----------------------------------------------------------------------------
+-- `asks` and `claims` are null for a message between sessions: that takes its text.
 create type internal.talk_hit as (
-  id text, at timestamptz, from_key text, to_key text, kind text, said_id bigint, message_id uuid, target uuid, fits boolean);
+  id text, at timestamptz, from_key text, to_key text, kind text, said_id bigint, message_id uuid, target uuid, fits boolean,
+  asks boolean, claims boolean, arrived boolean, delivery text);
 
 -- A number for two of them, whoever wrote: 5,000 messages are sorted by it, and their keys have a hundred letters.
 create function internal.talk_pair(p_from_key text, p_to_key text) returns bigint
@@ -164,7 +153,8 @@ language sql immutable parallel safe as $$ select hashtextextended(least(p_from_
  *   group, withGroup        keys, or ids of sessions and chats: one end in the first, or one end in each
  *   among                   ids of sessions and chats: one end in them, or in a session of them
  *   inside                  only what is said inside sessions
- *   kind, purpose, only, model, name (of the person who asks)
+ *   kind, purpose, only, model
+ *   name                    of the person who asks, for what agents that work for them say in their name
  *   words, named            named: keys of those whose name has the words. These do not leave anything out: `fits` says whether a
  *                           message has them, and a conversation with one that does is shown whole
  */
@@ -179,17 +169,18 @@ declare
   v_named text[] := case when p_ask ? 'named' then array(select jsonb_array_elements_text(p_ask->'named')) else '{}' end;
   v_kind text := p_ask->>'kind'; v_purpose text := p_ask->>'purpose'; v_only text := p_ask->>'only'; v_model text := p_ask->>'model'; v_name text := p_ask->>'name';
   v_like text := case when p_ask ? 'words' then '%' || replace(replace(replace(p_ask->>'words', '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
+  v_me uuid := case when v_only = 'in_your_name' then internal.current_member_id(p_space_id) end;
 begin
   return query
     with everything as (
       select v.id, v.at, v.from_key, v.to_key, null::bigint as said_id, v.message_id, v.target, null::uuid as session_id, 'message' as kind, null::text as summary, v.body,
-             0 as hidden, v.delivery, null::boolean as asks, null::text as purpose, null::boolean as arrived
+             0 as hidden, v.delivery, null::boolean as asks, null::boolean as claims, null::text as purpose, null::boolean as arrived
         from internal.talk_between v
        where v.space_id = p_space_id and v.at >= p_from and v.at < p_to
          and (v_session is null or v.from_key = 'session.' || v_session or v.to_key = 'session.' || v_session)
          and not p_ask ? 'inside' and coalesce(v_kind, 'message') = 'message' and (v_only is null or v_only <> 'hidden')
       union all
-      select v.id, v.at, v.from_key, v.to_key, v.said_id, null, null, v.session_id, v.kind, v.summary, v.body, v.hidden, null, v.asks, v.purpose, v.arrived
+      select v.id, v.at, v.from_key, v.to_key, v.said_id, null, null, v.session_id, v.kind, v.summary, v.body, v.hidden, null, v.asks, v.claims, v.purpose, v.arrived
         from internal.talk_inside v
        where v.space_id = p_space_id and v.at >= p_from and v.at < p_to and v.session_id = any (p_open)
          and (v_session is null or v.session_id = v_session::uuid)
@@ -199,7 +190,8 @@ begin
        where case when v_who is not null then x.from_key = v_who or x.to_key = v_who else x.from_key not like 'person.%' end
     )
     select w.id, w.at, w.from_key, w.to_key, w.kind, w.said_id, w.message_id, w.target,
-           v_like is null or coalesce(w.body ilike v_like, false) or coalesce(w.summary ilike v_like, false) or w.from_key = any (v_named) or coalesce(w.to_key = any (v_named), false)
+           v_like is null or coalesce(w.body ilike v_like, false) or coalesce(w.summary ilike v_like, false) or w.from_key = any (v_named) or coalesce(w.to_key = any (v_named), false),
+           w.asks, w.claims, w.arrived, w.delivery
       from wanted w
      where (v_group is null or case when v_with is null
               then w.from_key = any (v_group) or w.from_id = any (v_group) or w.to_key = any (v_group) or w.to_id = any (v_group)
@@ -210,9 +202,9 @@ begin
               when 'direct' then w.from_key like 'helper.%' and w.to_key like 'helper.%'
               when 'hidden' then w.hidden > 0
               when 'asks' then coalesce(w.asks, internal.talk_asks(w.body))
-              when 'not_arrived' then case when w.said_id is null then internal.talk_delivery(w.delivery) in ('no', 'unknown')
-                else not w.arrived or w.arrived is null and internal.talk_arrival(w.at, w.session_id, split_part(w.to_key, '.', 3)) = 'unknown' end
-              when 'in_your_name' then internal.talk_claim(w.body, v_name) is not null end)
+              when 'not_arrived' then internal.talk_lost(w.said_id is not null, w.arrived, w.delivery, w.at, w.to_key)
+              -- Whom an agent works for is asked last: it costs a hundred times what the rest does.
+              when 'in_your_name' then case when coalesce(w.claims, internal.talk_claim(w.body, v_name) is not null) then internal.session_runner_member(w.from_id::uuid) = v_me end end)
        and (v_purpose is null or case when w.said_id is null then v_purpose = 'question' and internal.talk_asks(w.body) else w.purpose = v_purpose end)
        and (v_model is null or internal.talk_model(w.from_key, w.at) = v_model or internal.talk_model(w.to_key, w.at) = v_model);
 end
@@ -514,7 +506,7 @@ begin
       detail = jsonb_build_object('reason', 'session_closed')::text;
   end if;
   with all_of_it as materialized (
-    select row(x.id, x.at, x.from_key, x.to_key, x.kind, x.said_id, x.message_id, x.target, true)::internal.talk_hit as h, x.at, x.id, row_number() over (order by x.at, x.id) as n
+    select row(x.id, x.at, x.from_key, x.to_key, x.kind, x.said_id, x.message_id, x.target, true, null, null, null, null)::internal.talk_hit as h, x.at, x.id, row_number() over (order by x.at, x.id) as n
       from (
         select v.id, v.at, v.from_key, v.to_key, v.kind, v.said_id, null::uuid as message_id, null::uuid as target
           from internal.talk_inside v where v_inside and v.session_id = v_a and v.space_id = p_space_id
@@ -622,6 +614,122 @@ begin
 end
 $$;
 
+/*
+ * What in the talk of a period may need the person who asks. Facts, each by its rule (TALK_* in the contract):
+ *
+ *   notArrived   it failed, or nobody knows
+ *   noAnswer     the last word between two is a question, 15 minutes old, nobody has answered it since, and who asked it is at work
+ *   inCircles    more than ten messages between two within 30 minutes, taking turns, while no task of theirs moved, nothing was
+ *                committed, and no pull request of theirs was opened, merged or closed
+ *   noSign       a helper in the middle of a step, silent for 20 minutes, in a process that still runs
+ *   inYourName   a sentence that says what the person said, wants or decided, in the talk of agents that work for them, and beside it
+ *                the last three things that person wrote before, to that agent or in the chat it was started from
+ *   slowest, busiest   the nearest thing that happened, for when there is nothing to show
+ */
+create function public.read_talk_open(p_space_id uuid, p_from timestamptz, p_to timestamptz, p_most integer) returns jsonb
+language plpgsql stable security definer set search_path = public, internal, pg_temp set jit = off as $$
+declare
+  v_open uuid[]; v_me uuid; v_name text; v_hits internal.talk_hit[]; v_since bigint[];
+  v_answer jsonb; v_ids text[]; v_told jsonb; v_keys text[];
+begin
+  perform internal.require_talk_reader(p_space_id);
+  v_me := internal.current_member_id(p_space_id);
+  select m.display_name into v_name from public.members m where m.entity_id = v_me;
+  v_open := internal.talk_open_sessions(p_space_id, p_from, p_to);
+  v_hits := array(select h from internal.talk_hits(p_space_id, p_from, p_to, v_open, '{}') h);
+  -- A period that ended before now: whoever wrote to each other since has gone on, and nothing waits there.
+  if p_to < now() - interval '1 minute' then
+    v_since := array(select distinct internal.talk_pair(h.from_key, h.to_key) from internal.talk_hits(p_space_id, p_to, now(), internal.talk_open_sessions(p_space_id, p_to, now()), '{}') h where h.to_key is not null);
+  end if;
+
+  -- What the words between sessions say is worked out here, each text once and by its key. Of those inside, 489 has it.
+  with texts as materialized (
+    select h.id, internal.talk_asks(m.body) as asks, internal.talk_claim(m.body, v_name) as sentence
+      from unnest(v_hits) h cross join lateral (select x.body || '' as body from public.messages x where x.entity_id = h.message_id offset 0) m where h.said_id is null
+  ), said as materialized (
+    select h.id, h.at, h.from_key, h.to_key, internal.talk_pair(h.from_key, h.to_key) as pair, h.from_key < h.to_key as low, coalesce(h.asks, t.asks) as asks
+      from unnest(v_hits) h left join texts t on t.id = h.id where h.to_key is not null
+  ), seen as materialized (
+    -- From the last one back: what is behind a message in this order came after it.
+    select s.*, row_number() over back as back, min(s.at) filter (where s.low) over later as next_low, min(s.at) filter (where not s.low) over later as next_high,
+           count(*) over soon as many, count(*) filter (where s.turned) over soon as turns, max(s.at) over soon as until
+      from (select x.*, x.low is distinct from lag(x.low) over (partition by x.pair order by x.at, x.id) as turned from said x) s
+    window back as (partition by s.pair order by s.at desc, s.id desc), later as (back rows between unbounded preceding and 1 preceding),
+           soon as (partition by s.pair order by s.at range between current row and interval '30 minutes' following)
+  ), waits as (
+    select w.id, w.at from seen w
+     where w.back = 1 and w.asks and w.at <= now() - interval '15 minutes' and (v_since is null or w.pair <> all (v_since))
+       and case split_part(w.from_key, '.', 1)
+         when 'session' then exists (select 1 from public.work_sessions ws where ws.entity_id = split_part(w.from_key, '.', 2)::uuid and ws.status in ('spawning', 'running', 'idle'))
+         when 'helper' then exists (select 1 from public.work_sessions ws join public.session_helpers h on h.session_id = ws.entity_id and h.helper = split_part(w.from_key, '.', 3)
+                                     where ws.entity_id = split_part(w.from_key, '.', 2)::uuid and ws.status in ('spawning', 'running', 'idle') and h.finished is not true)
+         else false end
+     order by w.at desc limit p_most
+  ), rounds as (
+    select distinct on (r.pair) r.pair, r.from_key as a, r.to_key as b, r.many, r.at as since, r.until
+      from seen r where r.many > 10 and r.turns >= 8 order by r.pair, r.many desc, r.at desc
+  ), circles as (
+    select r.* from rounds r
+     where not exists (
+       select 1 from (select distinct split_part(k, '.', 2)::uuid as id from (values (r.a), (r.b)) v(k)) s
+        where exists (select 1 from public.edges g join public.activity a on a.entity_id = g.dst_id and a.created_at between r.since and r.until
+                       where g.src_id = s.id and g.type = 'working_on' and a.verb in ('work.changed', 'completed', 'updated', 'moved', 'unblocked', 'pr.linked'))
+           -- A pull request is read again every few minutes. That is no change of it.
+           or exists (select 1 from public.edges g join public.entities e on e.id = g.src_id and e.kind in ('commit', 'pull_request') left join public.pull_requests pr on pr.entity_id = e.id
+                       where g.dst_id = s.id and g.type = 'authored_from' and (e.created_at between r.since and r.until or pr.state_changed_at between r.since and r.until)))
+     order by r.until desc limit p_most
+  ), slowest as (
+    select q.id, case when q.low then q.next_high else q.next_low end as answered_at from seen q
+     where q.asks and case when q.low then q.next_high else q.next_low end is not null order by case when q.low then q.next_high else q.next_low end - q.at desc limit 1
+  ), quiet as (
+    select h.session_id, h.helper, h.last_sign_at from public.session_helpers h
+      join public.work_sessions ws on ws.entity_id = h.session_id and ws.status in ('spawning', 'running', 'idle')
+      join public.entities e on e.id = h.session_id and e.space_id = p_space_id and e.deleted_at is null
+     where h.helper <> '' and h.finished is not true and h.in_step and h.last_sign_at < least(now() - interval '20 minutes', p_to)
+       and h.last_sign_at >= greatest(ws.started_at, (select max(a.created_at) from public.activity a where a.entity_id = h.session_id and a.verb = 'restored'))
+       and public.session_words_open(h.session_id)
+     order by h.last_sign_at limit p_most
+  ), claimed as materialized (
+    select h.id, h.at, split_part(h.from_key, '.', 2)::uuid as agent, t.sentence from unnest(v_hits) h join texts t on t.id = h.id where t.sentence is not null
+    union all
+    select c.id, c.at, c.agent, c.sentence from (
+      select h.id, h.at, split_part(h.from_key, '.', 2)::uuid as agent, internal.talk_claim((select t.body from public.session_talk t where t.id = h.said_id), v_name) as sentence
+        from unnest(v_hits) h where h.claims offset 0) c where c.sentence is not null
+  ), mine as materialized (
+    select a.agent from (select distinct c.agent from claimed c) a where internal.session_runner_member(a.agent) = v_me
+  ), named as (
+    select c.* from claimed c join mine m on m.agent = c.agent order by c.at desc, c.id desc limit p_most
+  )
+  select jsonb_build_object(
+           'noAnswer', (select coalesce(jsonb_agg(w.id order by w.at desc), '[]') from waits w),
+           'inCircles', (select coalesce(jsonb_agg(jsonb_build_object('a', c.a, 'b', c.b, 'messages', c.many, 'from', c.since, 'to', c.until) order by c.until desc), '[]') from circles c),
+           'noSign', (select coalesce(jsonb_agg(jsonb_build_object('party', 'helper.' || q.session_id || '.' || q.helper, 'since', q.last_sign_at) order by q.last_sign_at), '[]') from quiet q),
+           'notArrived', (select coalesce(jsonb_agg(n.id order by n.at desc), '[]') from (
+             select h.id, h.at from unnest(v_hits) h where internal.talk_lost(h.said_id is not null, h.arrived, h.delivery, h.at, h.to_key) order by h.at desc limit p_most) n),
+           'inYourName', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'sentence', n.sentence, 'yours', (
+             select coalesce(jsonb_agg(jsonb_build_object('at', y.at, 'text', y.body) order by y.at), '[]') from (
+               select m.created_at as at, m.body from public.messages m join public.entities e on e.id = m.entity_id and e.deleted_at is null
+                where m.author_id = v_me and m.redacted_at is null and m.created_at < n.at
+                  and m.anchor_id in (n.agent, (select g.dst_id from public.edges g where g.src_id = n.agent and g.type = 'launched_by' limit 1))
+                  -- What an agent of theirs wrote carries their name too, and is not theirs.
+                  and not exists (select 1 from public.edges g join public.entities o on o.id = g.dst_id and o.kind in ('work_session', 'chat') where g.src_id = m.entity_id and g.type = 'authored_from')
+                order by m.created_at desc limit 3) y)) order by n.at desc, n.id desc), '[]') from named n),
+           'questions', (select count(*) from said s where s.asks),
+           'slowest', (select jsonb_build_object('question', s.id, 'answeredAt', s.answered_at) from slowest s),
+           'busiest', (select jsonb_build_object('a', s.from_key, 'b', s.to_key, 'messages', s.many, 'from', s.at, 'to', s.until) from seen s order by s.many desc, s.at desc limit 1))
+    into v_answer;
+
+  v_ids := array(select jsonb_array_elements_text(v_answer->'noAnswer') union select jsonb_array_elements_text(v_answer->'notArrived')
+                 union select v_answer#>>'{slowest,question}' union select c->>'id' from jsonb_array_elements(v_answer->'inYourName') c);
+  select coalesce(jsonb_object_agg(t.id, t.told), '{}') into v_told from internal.talk_told(array(select h from unnest(v_hits) h where h.id = any (v_ids)), true) t;
+  v_keys := array(select k from (select m.value->>'from' from jsonb_each(v_told) m union select m.value->>'to' from jsonb_each(v_told) m
+                    union select c->>'a' from jsonb_array_elements(v_answer->'inCircles') c union select c->>'b' from jsonb_array_elements(v_answer->'inCircles') c
+                    union select q->>'party' from jsonb_array_elements(v_answer->'noSign') q
+                    union select v_answer#>>'{busiest,a}' union select v_answer#>>'{busiest,b}') v(k) where k is not null);
+  return v_answer || internal.talk_frame(p_space_id, p_from, p_to) || jsonb_build_object('told', v_told, 'parties', internal.talk_parties(p_space_id, v_keys, p_from, p_to));
+end
+$$;
+
 -- Pull requests by their numbers, for those that a text names. Two repositories can have the same number.
 create function public.read_talk_pulls(p_space_id uuid, p_numbers integer[]) returns jsonb
 language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
@@ -634,17 +742,17 @@ end
 $$;
 
 revoke all on function internal.require_talk_reader(uuid), internal.talk_arrival(timestamptz, uuid, text), internal.talk_delivery(text),
-  internal.talk_model(text, timestamptz), internal.talk_claim(text, text), internal.talk_hits(uuid, timestamptz, timestamptz, uuid[], jsonb),
+  internal.talk_lost(boolean, boolean, text, timestamptz, text), internal.talk_model(text, timestamptz), internal.talk_hits(uuid, timestamptz, timestamptz, uuid[], jsonb),
   internal.talk_pair(text, text), internal.talk_open_sessions(uuid, timestamptz, timestamptz, uuid), internal.talk_rank(text),
   internal.talk_told(internal.talk_hit[], boolean), internal.talk_parties(uuid, text[], timestamptz, timestamptz),
   internal.talk_frame(uuid, timestamptz, timestamptz), internal.talk_last_at(uuid, timestamptz) from public;
 revoke all on function public.read_talk_scope(uuid, timestamptz, timestamptz, jsonb), public.read_talk_pairs(uuid, timestamptz, timestamptz, jsonb, timestamptz, text, integer),
   public.read_talk_messages(uuid, timestamptz, timestamptz, jsonb, timestamptz, text, integer),
   public.read_talk_thread(uuid, text, text, text, timestamptz, text, timestamptz, text, integer), public.read_talk_map(uuid, uuid, timestamptz, timestamptz, integer),
-  public.read_talk_pulls(uuid, integer[]) from public;
+  public.read_talk_open(uuid, timestamptz, timestamptz, integer), public.read_talk_pulls(uuid, integer[]) from public;
 grant execute on function public.read_talk_scope(uuid, timestamptz, timestamptz, jsonb), public.read_talk_pairs(uuid, timestamptz, timestamptz, jsonb, timestamptz, text, integer),
   public.read_talk_messages(uuid, timestamptz, timestamptz, jsonb, timestamptz, text, integer),
   public.read_talk_thread(uuid, text, text, text, timestamptz, text, timestamptz, text, integer), public.read_talk_map(uuid, uuid, timestamptz, timestamptz, integer),
-  public.read_talk_pulls(uuid, integer[]) to tm8_app;
+  public.read_talk_open(uuid, timestamptz, timestamptz, integer), public.read_talk_pulls(uuid, integer[]) to tm8_app;
 
 reset role;

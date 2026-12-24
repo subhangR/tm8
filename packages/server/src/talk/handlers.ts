@@ -7,9 +7,9 @@
  * A SESSION FROM BEFORE is read when somebody opens it: asking for the inside of one puts it first in the recorder's list.
  */
 import {
-  CollabError, TALK_LIST_LIMIT, TALK_PAIRS_LIMIT, TALK_PERIOD_HOURS, TALK_PERIOD_MAX_DAYS, TALK_THREAD_LIMIT,
-  TalkListQuerySchema, TalkListSchema, TalkMapQuerySchema, TalkMapSchema, TalkPairsQuerySchema, TalkPairsSchema, TalkRecordingInputSchema, TalkRecordingSchema,
-  TalkThreadQuerySchema, TalkThreadSchema, parseTalkParty, talkParty,
+  CollabError, TALK_LIST_LIMIT, TALK_OPEN_MAX, TALK_PAIRS_LIMIT, TALK_PERIOD_HOURS, TALK_PERIOD_MAX_DAYS, TALK_THREAD_LIMIT,
+  TalkListQuerySchema, TalkListSchema, TalkMapQuerySchema, TalkMapSchema, TalkOpenQuerySchema, TalkOpenSchema, TalkPairsQuerySchema, TalkPairsSchema,
+  TalkRecordingInputSchema, TalkRecordingSchema, TalkThreadQuerySchema, TalkThreadSchema, parseTalkParty, talkParty,
   type TalkListQuery, type TalkPull, type TalkRecording,
 } from '@tm8/contract';
 import type { ZodTypeAny } from 'zod';
@@ -22,8 +22,8 @@ import type { HandlerRegistry } from '../facade/registry.js';
 import type { RequestContext } from '../http/types.js';
 import { groupHelpers } from './groups.js';
 import {
-  Everybody, listOf, mapOf, pairsOf, pullsNamed, readCursor, threadOf,
-  type Asked, type RawList, type RawMap, type RawPairs, type RawScope, type RawThread,
+  Everybody, listOf, mapOf, openOf, pairsOf, pullsNamed, readCursor, threadOf,
+  type Asked, type RawList, type RawMap, type RawOpen, type RawPairs, type RawScope, type RawThread,
 } from './reads.js';
 
 const HOUR_MS = 3_600_000;
@@ -124,6 +124,12 @@ export function registerTalkHandlers(registry: HandlerRegistry, deps: FacadeDeps
       }
       const raw = await q.rpc<RawMap>('read_talk_map', [spaceId, session ?? null, asked.from, asked.to, step]);
       return TalkMapSchema.parse(mapOf(asked, session ?? null, step, raw, new Everybody(raw, names, raw.inside)));
+    }),
+    'talk.open': (ctx) => read(ctx, async (q, spaceId) => {
+      const { from, to } = queryOf(TalkOpenQuerySchema, ctx);
+      const asked = periodOf(spaceId, from, to);
+      const raw = await q.rpc<RawOpen>('read_talk_open', [spaceId, asked.from, asked.to, TALK_OPEN_MAX]);
+      return TalkOpenSchema.parse(openOf(asked, raw, new Everybody(raw), await pullsIn(q, spaceId, Object.values(raw.told))));
     }),
     'talk.recording.set': requireHumanSession((ctx) => read(ctx, async (q, spaceId) => {
       const { on } = bodyOf(TalkRecordingInputSchema, ctx);
