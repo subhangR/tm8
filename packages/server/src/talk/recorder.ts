@@ -10,6 +10,9 @@
  *
  * NOTHING IS LOST AND NOTHING IS THERE TWICE. How far a record is read is written with what was found in it, in one step (489).
  * The tool can add a line in the middle of anything: a line that is not whole waits for the next look.
+ *
+ * ONE ODD THING HOLDS NOBODY UP. A message the database refuses for what is in it is left out, and only that one. A session that is
+ * in any other trouble is tried again later, and the sessions of everybody else are read meanwhile.
  */
 import os from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -34,8 +37,13 @@ const LITTLE_BYTES = 4 * MB;
 const TAIL_BYTES = 256 * 1024;
 const DAYS_BACK = 14;
 const OLDER_AT_ONCE = 20;
-/** A receipt can be read before the message, which stands in another file. It is kept for so many looks. */
+/**
+ * A receipt can be read before the message, which stands in another file. It is kept until every file is read to its end, however
+ * many writes that takes, and for so many looks after it.
+ */
 const RECEIPT_LOOKS = 30;
+/** A session in trouble is tried again after twenty seconds, then after forty, and after ten minutes at most. */
+const TRY_AGAIN_MAX_MS = 600_000;
 
 export interface TalkRecorderOptions {
   readonly db: Pick<Db, 'rpc'>;
@@ -44,6 +52,8 @@ export interface TalkRecorderOptions {
   readonly dataDir: string | undefined;
   /** More work than cores. */
   readonly busy?: () => boolean;
+  /** So much of the records in one write. */
+  readonly stepBytes?: number;
 }
 
 /** What `next_session_talk` answers. `places`: how far each file is read, '' for the agent's own. */
@@ -78,26 +88,45 @@ interface Watched {
   path: string;
   /** Files that had something new in the last look. What the tool notes about a helper can be written a moment after its last line. */
   moved: Set<string>;
-  left: { receipt: Receipt; looks: number }[];
+  left: Waiting[];
 }
+interface Waiting { readonly receipt: Receipt; readonly looks: number }
+type State = 'reading' | 'read' | 'none';
 
 export class TalkRecorder {
   private readonly watched = new Map<string, Watched>();
+  /** Sessions in trouble: how often in a row, and when to try again. */
+  private readonly trouble = new Map<string, { times: number; until: number }>();
   private readonly complained = new Set<string>();
+  private readonly stepBytes: number;
 
-  constructor(private readonly options: TalkRecorderOptions) {}
+  constructor(private readonly options: TalkRecorderOptions) { this.stepBytes = options.stepBytes ?? STEP_BYTES; }
 
   async run(ctx: Pick<JobContext, 'signal' | 'logger'>): Promise<JobOutcome> {
     const until = Date.now() + RUN_MS;
     const busy = (this.options.busy ?? (() => os.loadavg()[0]! > os.availableParallelism()))();
     const next = await this.options.db.rpc<Next[]>(WORKER, 'next_session_talk', [this.options.nodeId, DAYS_BACK, busy ? 0 : OLDER_AT_ONCE]);
-    let said = 0;
+    let said = 0; let read = 0; const failed: unknown[] = [];
     for (const one of next) {
       if (ctx.signal.aborted || (!one.live && Date.now() >= until)) break;
-      said += await this.look(one, busy, until, ctx);
+      if ((this.trouble.get(one.sessionId)?.until ?? 0) > Date.now()) continue;
+      try {
+        said += await this.look(one, busy, until, ctx);
+        read += 1;
+        this.trouble.delete(one.sessionId);
+      } catch (error) {
+        // Nothing can be written now, whatever it is. The same comes again with the next run.
+        if (error instanceof DatabaseAway) throw error.cause;
+        failed.push(error);
+        const times = (this.trouble.get(one.sessionId)?.times ?? 0) + 1;
+        this.trouble.set(one.sessionId, { times, until: Date.now() + Math.min(TRY_AGAIN_MAX_MS, EVERY_MS * 2 ** times) - EVERY_MS / 2 });
+        this.complain(one, ctx, `talk: session ${one.sessionId} could not be read and is tried again later: ${kindOf(error)}`);
+      }
     }
+    // Not a single one went well, so perhaps it is not the sessions. Whoever looks at the jobs of this server should see it.
+    if (read === 0 && failed.length > 0) throw failed[0];
     const wanted = new Set(next.map((one) => one.sessionId));
-    for (const id of this.watched.keys()) if (!wanted.has(id)) this.watched.delete(id);
+    for (const known of [this.watched, this.trouble]) for (const id of known.keys()) if (!wanted.has(id)) known.delete(id);
     return said === 0 ? { skipped: true, reason: 'nobody said anything new' } : { affected: said };
   }
 
@@ -126,14 +155,14 @@ export class TalkRecorder {
       let place = placeOf(file); let read: TalkRead | null = null;
       // `size` is from a moment ago, and a file that is shorter than its place is another one.
       while (place !== file.size) {
-        const part = await readTalk(file.path, file.who, { start: place, most: STEP_BYTES, ...rest }).catch(notThere);
+        const part = await readTalk(file.path, file.who, { start: place, most: this.stepBytes, ...rest }).catch(notThere);
         if (part === null && file.who === null) return this.write(one, 'none', nothing(), ctx);
         // Gone, or its last line is still being written.
         if (part === null || part.end === place) break;
         this.add(batch, file, part, known);
         bytes += part.end > place ? part.end - place : part.end;
         place = part.end; read = part; watched.moved.add(helper);
-        if (bytes < STEP_BYTES) continue;
+        if (bytes < this.stepBytes) continue;
         batch.who.push(await this.row(file, place, read, batch));
         said += await this.write(one, 'reading', batch, ctx);
         batch = nothing(); bytes = 0; read = null;
@@ -144,7 +173,7 @@ export class TalkRecorder {
       if (read !== null || moved.has(helper) || one.places[helper] === undefined) batch.who.push(await this.row(file, place, read, batch));
     }
     if (one.live && batch.who.length === 0) return said;
-    return said + await this.write(one, one.live ? 'reading' : 'read', batch, ctx);
+    return said + await this.write(one, one.live ? 'reading' : 'read', batch, ctx, true);
   }
 
   private async filesOf(one: Next): Promise<TalkFile[]> {
@@ -175,27 +204,70 @@ export class TalkRecorder {
     };
   }
 
-  private async write(one: Next, state: 'reading' | 'read' | 'none', batch: Batch, ctx: Pick<JobContext, 'logger'>): Promise<number> {
+  /** `whole`: every file is read to its end with this. */
+  private async write(one: Next, state: State, batch: Batch, ctx: Pick<JobContext, 'logger'>, whole = false): Promise<number> {
     const watched = this.watched.get(one.sessionId);
-    const left = watched?.left ?? [];
-    const send = (what: Batch): Promise<{ said?: number; left?: Receipt[]; off?: true; gone?: true }> =>
-      this.options.db.rpc(WORKER, 'record_session_talk', [one.sessionId, one.nativeSessionId, state,
-        JSON.stringify({ ...what, receipts: [...left.map((l) => l.receipt), ...what.receipts] })]);
-    const answer = await send(batch).catch((error: unknown) => {
-      // The database is away: the same again in ten seconds. But what it refuses it would refuse for ever, and nothing after it
-      // would be read.
-      if (!(error instanceof CollabError) || (error.code !== 'invariant_violation' && error.code !== 'invalid_input')) throw error;
-      if (!this.complained.has(one.sessionId)) ctx.logger.warn(`talk: ${batch.said.length} messages of session ${one.sessionId} could not be written down: ${error.message}`);
-      this.complained.add(one.sessionId);
-      return send({ ...nothing(), who: batch.who });
-    });
+    // In the middle of a long record only those that a message of this step can be meant by: there can be hundreds.
+    const [due, waiting]: [Waiting[], Waiting[]] = [[], []];
+    for (const l of watched?.left ?? []) (whole || batch.said.some((m) => l.receipt.text.includes(m.body.slice(0, 200))) ? due : waiting).push(l);
+    const answer = await this.send(one, state, { ...batch, receipts: [...due.map((l) => l.receipt), ...batch.receipts] }, ctx);
     if (watched) {
-      const looks = new Map(left.map((l) => [JSON.stringify(l.receipt), l.looks]));
-      watched.left = (answer.left ?? []).map((receipt) => ({ receipt, looks: (looks.get(JSON.stringify(receipt)) ?? 0) + 1 })).filter((l) => l.looks < RECEIPT_LOOKS);
+      const looks = new Map(due.map((l) => [JSON.stringify(l.receipt), l.looks]));
+      const left = answer.left.map((receipt) => ({ receipt, looks: (looks.get(JSON.stringify(receipt)) ?? 0) + (whole ? 1 : 0) }));
+      watched.left = [...waiting, ...left].filter((l) => l.looks < RECEIPT_LOOKS);
     }
-    return answer.said ?? 0;
+    return answer.said;
+  }
+
+  /**
+   * What the database refuses for what is in it, it would refuse for ever, and nothing after it would be read. So each kind of thing
+   * goes in by itself then, in halves until it is found which one it is, and that one is left out.
+   */
+  private async send(one: Next, state: State, batch: Batch, ctx: Pick<JobContext, 'logger'>): Promise<{ said: number; left: Receipt[] }> {
+    const all = { said: 0, left: [] as Receipt[] };
+    /** False: refused. */
+    const door = async (what: Partial<Batch>, now: State): Promise<boolean> => {
+      const answer = await this.options.db.rpc<{ said?: number; left?: Receipt[] }>(WORKER, 'record_session_talk',
+        [one.sessionId, one.nativeSessionId, now, JSON.stringify({ ...nothing(), ...what })]).catch((error: unknown) => {
+        if (!isRefusal(error)) throw isAway(error) ? new DatabaseAway(error) : error;
+        this.complain(one, ctx, `talk: something in session ${one.sessionId} could not be written down (${sqlstateOf(error)}), and is left out`);
+      });
+      if (answer) { all.said += answer.said ?? 0; all.left.push(...answer.left ?? []); }
+      return answer !== undefined;
+    };
+    const inHalves = async (kind: 'said' | 'answers' | 'models' | 'receipts', list: readonly unknown[]): Promise<void> => {
+      if (list.length === 0 || await door({ [kind]: list }, 'reading') || list.length === 1) return;
+      await inHalves(kind, list.slice(0, list.length >> 1));
+      await inHalves(kind, list.slice(list.length >> 1));
+    };
+    const only = (place: (w: Batch['who'][number]) => number): Batch['who'] =>
+      batch.who.map((w) => ({ helper: w.helper, place: place(w), name: null, effort: null, finished: null, lastSignAt: null, inStep: null, step: null, stepAt: null }));
+    if (await door(batch, state)) return all;
+    // How far the records are read is said last: a server that stops in between reads them again.
+    await door({ who: only((w) => one.places[w.helper] ?? 0) }, 'reading');
+    for (const kind of ['said', 'answers', 'models', 'receipts'] as const) await inHalves(kind, batch[kind]);
+    if (!await door({ who: batch.who }, state)) await door({ who: only((w) => w.place) }, state);
+    return all;
+  }
+
+  /** Once for each session, and never with a word that was said in it. */
+  private complain(one: Next, ctx: Pick<JobContext, 'logger'>, what: string): void {
+    if (!this.complained.has(one.sessionId)) ctx.logger.warn(what);
+    this.complained.add(one.sessionId);
   }
 }
+
+const sqlstateOf = (error: unknown): string | null => {
+  const sqlstate = error instanceof CollabError ? error.details?.sqlstate : undefined;
+  return typeof sqlstate === 'string' ? sqlstate : null;
+};
+/** It is the words themselves: a value nobody can store (22), a rule of a table (23), or more than there is room for (54). */
+const isRefusal = (error: unknown): boolean => /^(?:22|23|54)/.test(sqlstateOf(error) ?? '');
+/** It did not answer, or had no room for anybody (53) or was going down (57P). */
+const isAway = (error: unknown): boolean => /^(?:$|08|53|57P)/.test(sqlstateOf(error) ?? '');
+class DatabaseAway extends Error { constructor(override readonly cause: unknown) { super('the database is away'); } }
+/** For the log: the message of an error can hold words of a record. */
+const kindOf = (error: unknown): string => sqlstateOf(error) ?? (error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.name : 'unknown');
 
 /** A file that is gone or closed to tm8 has nothing to read. Any other trouble passes, and the next run tries again. */
 const NOT_THERE = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP']);
