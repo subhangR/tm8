@@ -1,8 +1,7 @@
 # DEAD-FEATURES — tm8 platform audit
 
 **Date:** 2026-08-31 · **Branch:** `calm/integrate` (6 commits ahead of origin) · **Node:** tm8-server
-**Live prod:** `https://127.0.0.1:7777` → nginx → `127.0.0.1:17777`, PID 1770944, `/opt/tm8/prod/packages/server/dist/index.js`
-**Live prod DB:** `tm8_prod` @ `127.0.0.1:5442` (**not** `tm8_stable` — see F13)
+(The layout of the server was removed on 2026-12-24.)
 
 Everything below was verified read-only. No database was written, no service restarted, nothing built or
 deployed. **Two files were authored — this one and `db/migrations/176_repo_slug_from_url_ownership.sql`
@@ -302,8 +301,7 @@ from "nothing to do".
   (`execution-handlers.ts:1336`, `:1493`, `DbGitHubCredentialStore`). And empirically it is not used:
   of 609 rows in `session_manifests`, `launch.credentialSources.github` is `member` for 7 and **NULL for
   602** — and NULL takes the resolving branch. **Zero sessions use `node`.** Category 4.
-- **The `github/` home on disk has a reader.** `/home/tm8/prod-data/credentials/id_*/github/`
-  (3 present, with `config.yml` + `hosts.yml`) is read via
+- **The `github/` home on disk has a reader.** A folder per person is read via
   `packages/server/src/credentials/agent-credential-home.ts:113,125` →
   `credential-env.ts:84` (`github: 'GH_CONFIG_DIR'`) → `manifest.ts:1050-1051`, which sets
   `GH_CONFIG_DIR` on spawned agent terminals so their `gh` CLI is authenticated. **Wired and working.**
@@ -397,10 +395,10 @@ grouped by the `owner_member_id` the server *does* populate on the inverse relat
 
 ```
  owner_member_id                       | owns
- 019fbd5a-3c5d-787d-a353-1e9fad4053e1  |   33
- 01a025f3-e80f-7205-8222-322da438ce50  |   11
- 019ff490-bf79-776c-a871-b1e807a69544  |   11
- 019fea87-7f2e-7ceb-ad0b-a6319eea2436  |   11   (+2 more at 11)
+ (member 1)                            |   33
+ (member 2)                            |   11
+ (member 3)                            |   11
+ (member 4)                            |   11   (+2 more at 11)
 ```
 
 Every one of those profiles returns `teamMembers: []` and renders **"Owns no teammates."** beside a

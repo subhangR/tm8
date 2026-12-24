@@ -118,6 +118,23 @@ Contents kept their filenames and internal structure.
 | `docs/ui-audit` | `docs/ui/audit` |
 | `docs/plans/tm8-ui-orchestration` | `docs/ui/orchestration` |
 
+## Moved out of the repository root (2026-12-24)
+
+Nine working notes from the UI rework of August 2026. A few comments in the code
+name one of them without a path.
+
+| Old | New |
+|---|---|
+| `BOARD-TIMELINE.md` | `docs/history/2026-08-ui-notes/BOARD-TIMELINE.md` |
+| `CODEX-REVIEW.md` | `docs/history/2026-08-ui-notes/CODEX-REVIEW.md` |
+| `DEAD-FEATURES.md` | `docs/history/2026-08-ui-notes/DEAD-FEATURES.md` |
+| `DOCS.md` | `docs/history/2026-08-ui-notes/DOCS.md` |
+| `GRAPH.md` | `docs/history/2026-08-ui-notes/GRAPH.md` |
+| `NEW-SESSION-BUG.md` | `docs/history/2026-08-ui-notes/NEW-SESSION-BUG.md` |
+| `SPLIT-AND-HEIGHT.md` | `docs/history/2026-08-ui-notes/SPLIT-AND-HEIGHT.md` |
+| `TEST-REPAIR-REPORT.md` | `docs/history/2026-08-ui-notes/TEST-REPAIR-REPORT.md` |
+| `TOPBAR-MOVE.md` | `docs/history/2026-08-ui-notes/TOPBAR-MOVE.md` |
+
 ## Gone entirely
 
 - `docs/plans/` — dissolved. Its 66 documents are distributed across

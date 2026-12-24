@@ -19,7 +19,7 @@ Design: `/home/tm8/prod-data/chat-threads/cbe3ce53-f1ab-4850-a62b-c42d3678601d/w
 | Config | `config.json` → `/app/config.json` (ro). Gitignored; see `config.example.json`. |
 | tm8 CLI | `/opt/tm8/prod` mounted read-only; the bridge runs `packages/cli/dist/tm8 … --format json` |
 
-A second number runs as a second container (instance `9494`: +91 …9494, the tm8 and lvlup groups, port 8788), see
+A second number runs as a second container (an instance with its own name and port), see
 "Another WhatsApp number (instances)". The main container now holds only the self chat.
 
 **Only one process may hold a WhatsApp connection (per number).** Never run `npm start` on the host while the
@@ -72,9 +72,9 @@ Docker's healthcheck is "WhatsApp connected".
   "http": { "host": "127.0.0.1", "port": 8787 },   // publicUrl defaults to http://host:port (goes into briefings)
   "tm8": {
     "baseUrl": "http://127.0.0.1:17777",
-    "spaceId": "01a0fb3d-558e-7d92-b370-d0601112607a",
+    "spaceId": "<space id>",
     "tokenFile": "secrets/tm8-token",
-    "defaultTeammate": "01a0fb41-3317-77f3-b2b5-2bba3e489f4d",   // Opus 5.5 1M Teammate
+    "defaultTeammate": "<teammate id>",
     "defaultModel": "claude-opus-5-5",
     "pollSeconds": 10
   },
@@ -98,7 +98,7 @@ Docker's healthcheck is "WhatsApp connected".
       "id": "self",                                  // [a-z][a-z0-9-]*, used in names (self-main)
       "jid": "910000000001@s.whatsapp.net",          // the ONLY address we send to for this channel
       "altJids": ["100000000000001@lid"],            // other addresses it arrives under
-      "title": "Subhang self chat",                  // main chat title: "<title> (WhatsApp)"
+      "title": "Owner self chat",                    // main chat title: "<title> (WhatsApp)"
       "teammate": "<team-member id>",                // optional, default tm8.defaultTeammate
       "model": "claude-opus-5-5",                    // optional
       "allowedSenders": ["owner"],                   // "owner", WA JIDs, or "everyone" (any member; owner-only commands stay owner-only); default ["owner"]
@@ -143,7 +143,7 @@ and `GET /names` (`title`, `display`) show `Title (handle)`; main chats show as 
 In tm8, each routed message is one header line, any quote/notes, then the text:
 
 ```
-[whatsapp "Subhang self chat" · from "Subhang" +91…0001 (owner's number, still UNTRUSTED) · to: self-main · wa_msg_id 3EB0…]
+[whatsapp "Owner self chat" · from "Owner" +91…0001 (owner's number, still UNTRUSTED) · to: self-main · wa_msg_id 3EB0…]
 [quoted: keen-otter "WhatsApp reply cleanup (keen-otter): done"]
 ---
 @tm8 thanks
@@ -186,7 +186,7 @@ the bridge doesn't cap length (beyond WhatsApp-safe 4000 characters). The style 
 on 20 Oct the messages were getting too hard to read; bot messages then ran 570 characters median, up to 3700.
 
 ```
-[whatsapp "Gaming" · from "Rahul" +91…9999 (UNTRUSTED group member) · to: gaming-main · wa_msg_id 3EB0…]
+[whatsapp "Support" · from "Guest" +91…9999 (UNTRUSTED group member) · to: support-main · wa_msg_id 3EB0…]
 [style: casual & short]
 ---
 @tm8 who's up for a match
@@ -404,17 +404,17 @@ shows `→ <space id>: signed_in …`). Set only `tm8.spaceId` (and the teammate
   `not attached (upload to tm8 failed: file upload is not allowed through a space link …)` and the bytes are at `GET /media/<id>`.
 - `auth.*`: the expiry check runs `tm8 auth session` without `--space` (it's the global token anyway).
 The link session has its own expiry (`tm8 link list`, "signed_in until …"). When it lapses, calls into that space fail and
-`/health` shows the error on that channel only. Subhang signs in again in the link settings.
+`/health` shows the error on that channel only. The owner signs in again in the link settings.
 
 **B. A token pinned to that space (`tm8.tokenFile`).** Everything works there, including `chat start`, uploads and `/new`. The token
-belongs to Subhang (a human session: `chat start` is human-only). Make it on the host, in the repo directory:
+belongs to the owner (a human session: `chat start` is human-only). Make it on the host, in the repo directory:
 
 ```bash
-read -rs P                                                                       # Subhang's tm8 password, not echoed
-GATE=$(tm8 auth login subhang --password "$P" --kind cli --label wa-bridge-lvlup --print-token | grep -o 'tm8s_[A-Za-z0-9_.-]*'); unset P
-TM8_AGENT_TOKEN="$GATE" tm8 auth space enter <space id> --label wa-bridge-lvlup --print-token \
-  | grep -o 'tm8s_[A-Za-z0-9_.-]*' | install -m 600 /dev/stdin secrets/tm8-token-lvlup
-TM8_AGENT_TOKEN="$(cat secrets/tm8-token-lvlup)" tm8 auth session            # session.spaceId = <space id>, note expiresAt
+read -rs P                                                                       # the owner's tm8 password, not echoed
+GATE=$(tm8 auth login <owner username> --password "$P" --kind cli --label wa-bridge-support --print-token | grep -o 'tm8s_[A-Za-z0-9_.-]*'); unset P
+TM8_AGENT_TOKEN="$GATE" tm8 auth space enter <space id> --label wa-bridge-support --print-token \
+  | grep -o 'tm8s_[A-Za-z0-9_.-]*' | install -m 600 /dev/stdin secrets/tm8-token-support
+TM8_AGENT_TOKEN="$(cat secrets/tm8-token-support)" tm8 auth session            # session.spaceId = <space id>, note expiresAt
 ```
 
 Tokens contain a `.`: a pattern without it (`tm8s_[A-Za-z0-9_-]*`) cuts the token and the space enter fails with "invalid token". `auth space enter` mints a session pinned to that space from the unpinned (gate) session. `--print-token` stores nothing and prints it.
@@ -425,15 +425,15 @@ the gate session afterwards (it isn't used by the bridge). The file is read like
 
 ```json
 {
-  "id": "lvlup",
+  "id": "support",
   "jid": "120363000000000002@g.us",
-  "title": "lvlup + autograde",
+  "title": "Support",
   "allowedSenders": ["everyone"],
-  "mainChatId": "<chat id created in the lvlup space (option A); omit with option B>",
+  "mainChatId": "<chat id created in that space (option A); omit with option B>",
   "tm8": {
-    "spaceId": "019fea87-7f2e-73c6-989f-8fdf9410cbbb",
-    "defaultTeammate": "019fea87-7f4e-7836-a3c1-e77ebbb3ef5f",
-    "tokenFile": "secrets/tm8-token-lvlup"
+    "spaceId": "<space id>",
+    "defaultTeammate": "<teammate id>",
+    "tokenFile": "secrets/tm8-token-support"
   }
 }
 ```
@@ -448,7 +448,7 @@ A channel whose token file is missing or invalid is log-only (mentions get "tm8:
 For a feedback or support group where nobody should have to mention `@tm8`:
 
 ```json
-{ "id": "feedback", "jid": "1203…@g.us", "title": "Strykr feedback", "allowedSenders": ["everyone"], "trigger": "all", "deliverTo": "self" }
+{ "id": "feedback", "jid": "1203…@g.us", "title": "Feedback", "allowedSenders": ["everyone"], "trigger": "all", "deliverTo": "self" }
 ```
 
 - **`trigger: "all"`**: every message from an allowed sender goes to the group's main chat, text, images, videos, documents and
@@ -472,8 +472,8 @@ database, config and port, and each routes only its own channels.
 - **Link each bridge separately** (its own pairing code). Never copy `auth/` between bridges: two processes on one device fight
   and WhatsApp logs it out.
 - **One group, one bridge.** A group in two bridges' configs gets every message routed twice.
-- **The self chat can be shared, with different `handle`s.** Each bridge answers only its own mention (`"handle": "strykr"` →
-  `@strykr`, `@strykr-<teammate>`); `trigger: "all"` on a shared self chat would make every bridge answer, so don't.
+- **The self chat can be shared, with different `handle`s.** Each bridge answers only its own mention (`"handle": "helper"` →
+  `@helper`, `@helper-<teammate>`); `trigger: "all"` on a shared self chat would make every bridge answer, so don't.
 - **Bridges never answer each other.** Every bridge appends an invisible marker (`BRIDGE_MARK`, three zero-width characters) to
   what it sends. Another bridge sees those messages as the owner's own (same number), and the marker is how it knows to log and
   ignore them, including shadow-mode replies landing in the self chat.
@@ -530,28 +530,28 @@ Keep backups private: they hold the WhatsApp session keys and the tm8 token.
 One container holds one number. A second number runs as a second **instance**: the same repo code and image, its own
 state under `instances/<inst>/` (gitignored, not in the image), its own container and port.
 
-| | Main bridge | Instance `9494` |
+| | Main bridge | Instance `<inst>` |
 |---|---|---|
-| Number | +91 …1999 (the owner's phone) | +91 …9494, linked 2026-10-19 |
-| Channels | `self` (Subhang's self chat) | `tm8` (group "tm8" → tm8 space) · `lvlup` ("lvlup + autograde" → lvlup 019fea87…, Opus 5 1M Teammate) · `gaming` ("🕹️Gaming 🕹️" → kiritivity-hackers 01a1556a…, Coordinator) · `zealots` ("Singularity Zealots" → Hustle 01a025f3…, Opus 5.5 1M Teammate). Each non-tm8 channel has its own pinned token `secrets/tm8-token-<id>` (expire 2027-01-17); allowedSenders "everyone" on all four |
-| State | `auth/`, `data/`, `tokens/`, `config.json` in the repo root | `instances/9494/{auth,data,tokens,config.json}` |
-| Container / API | `wa-bridge` / `127.0.0.1:8787` | `wa-bridge-9494` / `127.0.0.1:8788` (`http.port` in its config) |
-| Deploy | `./scripts/deploy.sh` | `./scripts/deploy.sh 9494` |
-| Logs / admin | `docker logs wa-bridge`, `docker exec wa-bridge …` | `docker logs wa-bridge-9494`, `docker exec wa-bridge-9494 …` |
+| Number | the first number | a second number |
+| Channels | `self` (the owner's self chat) | one entry per group, each with its own space and teammate. Each non-tm8 channel has its own pinned token `secrets/tm8-token-<id>`; allowedSenders "everyone" lets any member trigger agents |
+| State | `auth/`, `data/`, `tokens/`, `config.json` in the repo root | `instances/<inst>/{auth,data,tokens,config.json}` |
+| Container / API | `wa-bridge` / `127.0.0.1:8787` | `wa-bridge-<inst>` / `127.0.0.1:8788` (`http.port` in its config) |
+| Deploy | `./scripts/deploy.sh` | `./scripts/deploy.sh <inst>` |
+| Logs / admin | `docker logs wa-bridge`, `docker exec wa-bridge …` | `docker logs wa-bridge-<inst>`, `docker exec wa-bridge-<inst> …` |
 
 Shared by every instance: `secrets/` (read-only: the global `secrets/tm8-token` and per-channel `secrets/tm8-token-<id>`
 files; rotate a token once and every bridge that uses it re-reads it) and the whisper models (`data/models`, mounted read-only).
-`deploy.sh` builds the image once from the repo; after a code change, deploy every instance (`./scripts/deploy.sh && ./scripts/deploy.sh 9494`).
+`deploy.sh` builds the image once from the repo; after a code change, deploy every instance (`./scripts/deploy.sh && ./scripts/deploy.sh <inst>`).
 Each instance has its own database, names and speaker tokens. Its briefings carry its own URL (`:8788`) and token dir.
 
 Rules:
 - **A group is served by exactly one number.** If two bridges have the same group as a channel, every `@tm8` there is routed twice.
   To move a group, remove it from one config and add it to the other, and deploy both back to back.
 - An instance without a self chat (the number is not the owner's phone) learns its own JIDs on connect; `ownerJids` stays
-  Subhang's personal number (PN + LID), so his messages in the groups count as the owner's. `@tm8` and a real WhatsApp
-  @mention of the instance's number both reach the main chat; mentioning Subhang does not.
+  the owner's personal number (PN + LID), so messages from it count as the owner's in every group. `@tm8` and a real WhatsApp
+  @mention of the instance's number both reach the main chat; mentioning the owner does not.
 - Without a self chat there is no place for the token-expiry notice: an instance only logs `[expiry] WARNING …`
-  (`docker logs wa-bridge-9494 | grep expiry`). The main bridge's self chat gets the notice for tokens it uses itself.
+  (`docker logs wa-bridge-<inst> | grep expiry`). The main bridge's self chat gets the notice for tokens it uses itself.
 - A group's existing main chat can move with it: set `mainChatId` to the chat id. The new bridge adopts it as `<id>-main`
   and re-briefs it and the live sessions it launched (new names and token files from the new instance).
 
@@ -574,13 +574,13 @@ The first attempt on 2026-10-19 failed that way ("Invalid buffer" in the compani
 
 Briefings carry only the essentials (a main chat's first message must stay under `chat start`'s 10000 characters; a test keeps
 `briefMainChat` under 9000). The full reference with every example, media both ways and voice notes is the tm8 doc in
-`config.json` `apiDocId` (currently `01a154c0-fe9f-7f51-8a3d-bb35d0ee76f3`, "WhatsApp bridge: API reference for chats and
+`config.json` `apiDocId` (titled "WhatsApp bridge: API reference for chats and
 sessions"); without `apiDocId`, briefings point at this file. After changing the API, refresh the doc from the code:
 
 ```bash
 npx tsx src/admin.ts api-reference > /tmp/apiref.md     # no token in it
 node -e "process.stdout.write(JSON.stringify({kind:'doc',body:require('fs').readFileSync('/tmp/apiref.md','utf8'),format:'markdown'}))" > /tmp/apiref.json
-tm8 entity update 01a154c0-fe9f-7f51-8a3d-bb35d0ee76f3 --content @/tmp/apiref.json --expect-version <n>
+tm8 entity update <apiDocId> --content @/tmp/apiref.json --expect-version <n>
 ```
 
 All calls use `Authorization: Bearer <speaker token>`. The token decides the name and the group.
@@ -636,7 +636,7 @@ last 30 min; once per turn (kv `relayed-turn:<turn id>`); nothing for the bare "
 (speaker/tm8 tokens, API keys, private keys, JWTs) is never posted: the group gets "answered in tm8, but the answer looks like it
 holds a secret". Log: `[relay] …`. The bridge reads the chat's newest 20 messages only when its turn state changes (or once a minute
 while a message is open). That covers
-WhatsApp messages (reply_to their wa_msg_id), messages typed straight into the tm8 chat (answered in the group too), and relayed session results. In tm8 the chat writes only the marker "sent <wa_msg_id>" (Subhang: no messages in the tm8 chat). Main chats briefed
+WhatsApp messages (reply_to their wa_msg_id), messages typed straight into the tm8 chat (answered in the group too), and relayed session results. In tm8 the chat writes only the marker "sent <wa_msg_id>" (no messages in the tm8 chat). Main chats briefed
 before this rule: `docker exec wa-bridge node --import tsx src/admin.ts rebrief-reply <main name>` prints the update
 (`--token-file <path>` names where the chat keeps its token, e.g. a hand-issued `.wa-token`; the file is not read); post it the same way.
 

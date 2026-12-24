@@ -173,7 +173,7 @@ home and every session hits the unattended trust dialog (sub-doc 4).
 
 ### 12. Network binding stays as it is
 
-nginx terminates TLS with a Tailscale cert and binds **loopback + `100.112.76.32` only** — the
+nginx terminates TLS with a Tailscale cert and binds **loopback + the node's private network address only** — the
 listen addresses are the security control. The nginx config explicitly warns against adding a
 `0.0.0.0` listener or reopening 7777/8888 on the cloud firewall. Nothing in this design changes
 that, and nothing in this design should be taken as permission to.

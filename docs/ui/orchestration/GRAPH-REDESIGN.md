@@ -125,7 +125,8 @@ resolves the same tension for a 4px rect.
 `LOD_FAR_BELOW = 0.62`, and `LOD_FAR_BELOW < FIT_FLOOR` is the invariant — assert it as a
 unit test: *the view the reader is given is never in far mode.*
 
-**Prior art, and its current state.** This was derived and measured in `GRAPH.md`. The CSS
+**Prior art, and its current state.** This was derived and measured in
+[`GRAPH.md`](../../history/2026-08-ui-notes/GRAPH.md). The CSS
 still stands at `tm8_ui_2.0/src/graph/graph.css:1341-1391`. The constants do **not** exist
 in that package's `GraphView.tsx` any more, while `tm8_ui_2.0/src/graph/godseye.test.tsx:26`
 still imports `FIT_FLOOR` and `LOD_FAR_BELOW` from it — so that suite cannot resolve its own

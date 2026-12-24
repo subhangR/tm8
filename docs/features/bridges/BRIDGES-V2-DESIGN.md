@@ -129,7 +129,7 @@ A bridge that silently does nothing is the most common Phase-1 failure (wrong gr
 
 ```
 ┌ Add bridge · 4 of 4 · Test it ──────────────────────────────────────────────────────────────┐
-│  ✓ Connected to WhatsApp +91 ···· 9494                                         0.4 s        │
+│  ✓ Connected to WhatsApp +91 ···· 0002                                         0.4 s        │
 │  ✓ tm8 can read "Infra" (14 people)                                                         │
 │  ✓ Sent a test message to the group          "tm8: this group is now connected to tm8 ✓"    │
 │  ◌ Now send  @tm8 ping  from your phone…     waiting 0:23                                    │
@@ -165,11 +165,11 @@ Narrowing changes (anyone → linked, every → mention) apply at once with an *
 
 ```
 ┌ Link a WhatsApp number ───────────┐      ┌ Link a WhatsApp number ───────────┐
-│ Which phone has the number?       │      │ On the phone with +91 ···· 9494:  │
+│ Which phone has the number?       │      │ On the phone with +91 ···· 0002:  │
 │ (•) This phone                    │      │ 1 WhatsApp → Settings → Linked    │
 │ ( ) Another phone                 │      │   devices → Link a device         │
 │                                   │      │ 2 "Link with phone number instead"│
-│ Number: [+91 98xxx xxx94       ]  │      │ 3 Enter:                          │
+│ Number: [+91 90xxx xxx00       ]  │      │ 3 Enter:                          │
 │                                   │      │        K7Q2 - 9MXD    [Copy]       │
 │ [Get a code]                      │      │        expires in 2:41            │
 │                                   │      │                                   │

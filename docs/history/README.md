@@ -31,6 +31,23 @@ challenged fell, to workers who opened a file. These documents carry numbers tha
 were true when written and were never re-derived. Treat any count in them as a
 prompt to go measure, not as a fact.
 
+## `2026-08-ui-notes/` — notes from the UI rework of August 2026
+
+Working notes that stood in the repository root until 24 December 2026. The screens they
+describe have changed since.
+
+| Document | What it is |
+|---|---|
+| [`BOARD-TIMELINE.md`](2026-08-ui-notes/BOARD-TIMELINE.md) | The project timeline view of the Board |
+| [`CODEX-REVIEW.md`](2026-08-ui-notes/CODEX-REVIEW.md) | A review of three UI branches |
+| [`DEAD-FEATURES.md`](2026-08-ui-notes/DEAD-FEATURES.md) | An audit of features that were not in use |
+| [`DOCS.md`](2026-08-ui-notes/DOCS.md) | What was wrong with documents in the app |
+| [`GRAPH.md`](2026-08-ui-notes/GRAPH.md) | How the graph is drawn at each zoom level. Comments in the Craft code refer to it |
+| [`NEW-SESSION-BUG.md`](2026-08-ui-notes/NEW-SESSION-BUG.md) | Why "New session" on Home did nothing |
+| [`SPLIT-AND-HEIGHT.md`](2026-08-ui-notes/SPLIT-AND-HEIGHT.md) | The split dashboard and the rules for full-height pages |
+| [`TEST-REPAIR-REPORT.md`](2026-08-ui-notes/TEST-REPAIR-REPORT.md) | The two modes of Home, and the tests that were repaired |
+| [`TOPBAR-MOVE.md`](2026-08-ui-notes/TOPBAR-MOVE.md) | How the top bar moved into the profile menu |
+
 ## [`collab-v2/`](collab-v2/) — the inherited design
 
 Maestro's Collab V2. tm8 is a rebuild of it, and `packages/contract` §1 is a
