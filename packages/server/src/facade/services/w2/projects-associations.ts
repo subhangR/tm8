@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { refuseTenantFolder } from './tenant-folders.js';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 
@@ -471,6 +472,9 @@ export class W2ProjectsAssociationsService {
   readonly listProjectDirectories = async (ctx: RequestContext) => {
     const owner = await this.deps.owner();
     const claims = claimsFor(owner, ctx);
+    // Not for a Space that runs as its own system user, and never among the folders of tm8's customers, for anybody.
+    const asked = ctx.query.get('path'), forSpace = optionalUuid(ctx.query.get('spaceId'), 'spaceId');
+    refuseTenantFolder(forSpace ? [forSpace] : [], asked ? resolve(asked) : '/', 'The folder picker');
     // A NODE ADMIN browses every TM8_PROJECT_ROOTS entry; NOBODY ELSE browses
     // anything they were not granted (migration 282, design doc 01a0fb62 §4).
     //
@@ -952,6 +956,8 @@ export class W2ProjectsAssociationsService {
       repoUrl?: string | null; defaultBranch?: string | null;
     },
   ): Promise<{ spaceId: string; folderId: string; projectId: string }> {
+    // Before anything is made or looked at on the disk.
+    refuseTenantFolder([spaceId], resolve(input.workingDir), 'Project folders');
     const roots = await spaceProjectRoots(this.deps.db, claims, spaceId);
     requireTrustAllowed(claims, input.trust);
     const workingDir = await allowedWorkingDir(input.workingDir, roots, input.ensureWorkingDir);
@@ -1147,6 +1153,9 @@ export async function registerSpaceFolderRow(
     clientMutationId: string | null; repoUrl?: string | null; defaultBranch?: string | null;
   },
 ): Promise<{ spaceId: string; folderId: string; projectId: string }> {
+  // Every way a folder becomes a Space's project passes here: none for a Space that runs as its own system user, and
+  // none among the customers' folders for any other Space.
+  refuseTenantFolder([spaceId], input.workingDir, 'Project folders');
   return db.rpc<{ spaceId: string; folderId: string; projectId: string }>(
     claims,
     'register_space_folder',

@@ -29,8 +29,13 @@ export interface Tenant {
   /** The system user, `tm8-t-<6 hex digits>`. Which customer that is, only this list and tm8 know. */
   readonly user: string;
   readonly uid: number;
-  /** Its folder and its home. Only it may open it. */
+  /**
+   * Its folder: root's, of its group, 0750. The customer cannot change who may enter it, and tm8 is not in its group,
+   * so tm8 never enters it, whatever the customer does inside.
+   */
   readonly root: string;
+  /** `<root>/home`: the customer's own, 0700, its HOME. Its scratch folders and projects lie in here. */
+  readonly home: string;
   readonly spaces: readonly string[];
   /** Where its host listens. */
   readonly socket: string;
@@ -78,9 +83,12 @@ export function parseTenantUsers(text: string, places: TenantListPlaces = {}): T
     if (users.has(user as string) || uids.has(uid as number)) wrong(`${at} has a user or uid that another tenant has`);
     users.add(user as string);
     uids.add(uid as number);
-    all.push(Object.freeze({ user: user as string, uid: uid as number, root: root as string, spaces: Object.freeze([...theirs as string[]]), socket: join(sockets, `${user as string}.sock`) }));
+    all.push(Object.freeze({
+      user: user as string, uid: uid as number, root: root as string, home: join(root as string, 'home'),
+      spaces: Object.freeze([...theirs as string[]]), socket: join(sockets, `${user as string}.sock`),
+    }));
   }
-  return new TenantUsers(all);
+  return new TenantUsers(all, roots);
 }
 
 /**
@@ -110,7 +118,8 @@ function within(outer: string, inner: string): boolean {
 
 export class TenantUsers {
   private readonly bySpace = new Map<string, Tenant>();
-  constructor(readonly all: readonly Tenant[]) {
+  /** `roots`: where every tenant's folder lies (`TENANT_ROOTS`). */
+  constructor(readonly all: readonly Tenant[], readonly roots: string = TENANT_ROOTS) {
     for (const tenant of all) for (const space of tenant.spaces) this.bySpace.set(space, tenant);
   }
 
@@ -129,6 +138,35 @@ export class TenantUsers {
     return this.all.find((tenant) => within(tenant.root, path)) ?? null;
   }
 
+  /** Whether a path is, or may be meant as, a place among the tenants' folders, however it is written. */
+  touches(path: string): boolean {
+    if (!isAbsolute(path)) return false;
+    const plain = normalize(path);
+    return [this.roots, ...this.all.map(({ root }) => root)].some((outer) => within(outer, plain) || within(outer, path));
+  }
+
+  /**
+   * For the door: the tenant whose folder this is, null for a path that is no tenant's at all, and a refusal for a path
+   * among the tenants' folders that is not written plainly or that no tenant holds. Such a path is never opened as tm8.
+   */
+  claim(path: string): Tenant | null {
+    if (!this.touches(path)) return null;
+    const tenant = this.whose(path);
+    if (!tenant) throw Object.assign(new Error(`${path} lies among the folders of tm8's customers, but in none of theirs as it is written. tm8 does not open it.`), { code: 'EACCES' });
+    return tenant;
+  }
+
+  /**
+   * Why tm8 may not open or record this folder for these Spaces itself, or null. A tenant's Space: tm8 opens nothing of
+   * it itself yet. A folder among the tenants' folders: never for a Space that is not that tenant's.
+   */
+  folderRefusal(spaceIds: readonly string[], path: string, what: string): string | null {
+    const tenant = spaceIds.map((space) => this.forSpace(space)).find((one) => one !== null);
+    if (tenant) return `${what} cannot run in this Space yet: it runs as its own system user (${tenant.user}), and tm8 does not open its folders itself.`;
+    if (this.touches(path)) return `${path} lies among the folders of tm8's customers. ${what} cannot use it for this Space.`;
+    return null;
+  }
+
   /** Whether this path lies in the folder of this tenant. */
   holds(tenant: Tenant, path: string): boolean {
     return isAbsolute(path) && normalize(path) === path && within(tenant.root, path);
@@ -142,6 +180,11 @@ export class TenantUsers {
 export function refuseForTenant(tenants: TenantUsers | null | undefined, spaceId: string, what: string): void {
   const why = tenantRefusal(tenants, spaceId, what);
   if (why !== null) throw new SpawnError(why, 'not_implemented', { spaceId, reason: 'tenant_not_ready', tenant: tenants!.forSpace(spaceId)!.user });
+}
+
+/** For callers with errors of their own: why tm8 may not open this folder for these Spaces itself, or null. */
+export function tenantFolderRefusal(tenants: TenantUsers | null | undefined, spaceIds: readonly string[], path: string, what: string): string | null {
+  return tenants ? tenants.folderRefusal(spaceIds, path, what) : null;
 }
 
 /** The same, as a sentence, for callers with errors of their own. Null: this Space is no tenant's. */

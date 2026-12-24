@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { refuseTenantFolder } from './tenant-folders.js';
 import { mkdir, readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
@@ -165,6 +166,8 @@ export class W2ProjectFolderUploadService {
     const roots = nodeAdmin ? await canonicalRoots() : await spaceProjectRoots(this.deps.db, claims, spaceId);
     if (!nodeAdmin) requireTrustAllowed(claims, input.trust);
 
+    // A Space that runs as its own system user, or a folder among those of tm8's customers: before any probe.
+    refuseTenantFolder([spaceId], resolve(input.destinationParent), 'Folder uploads');
     // Containment BEFORE the first probe of the target: a lexically
     // out-of-jail parent is forbidden without any filesystem access, so the
     // refusal cannot disclose what exists there.
@@ -265,6 +268,8 @@ export class W2ProjectFolderUploadService {
     // window is re-derived now, not trusted from init — a role or a root
     // removed since then refuses the completion.
     const state = await this.loadState(folderUploadId, viewerIdentityId);
+    // Asked again: the list may have changed since the upload began.
+    refuseTenantFolder([state.spaceId], state.destinationParent, 'Folder uploads');
     const allowedRoots = nodeAdmin
       ? await canonicalRoots()
       : await spaceProjectRoots(this.deps.db, claims, state.spaceId);

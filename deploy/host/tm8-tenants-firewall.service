@@ -1,17 +1,22 @@
 # What the users of tm8's customers may reach on the network: tm8's port on this machine, its name
 # server, and the internet. Nothing else of this machine, and none of its private networks.
-# It loads its own table and nothing else. It never empties the rules of the machine: Docker and
-# others keep theirs beside it. Every tm8-tenant@ host needs it, and does not start without it.
+#
+# It loads its own table, and nothing else: it never empties the rules of the machine, and Docker and
+# others keep theirs beside it. Then it watches: when the table is gone, it loads it again within a
+# second or two and says so in the journal; when it cannot, it ends with a failure. Every customer's
+# host is bound to it (BindsTo=), so it stops with it: no host runs without the table.
 [Unit]
 Description=tm8: what the users of customers may reach on the network
 Before=tm8tenants.slice
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
+Type=simple
 ExecStartPre=-/usr/sbin/nft delete table inet tm8_tenants
-ExecStart=/usr/sbin/nft -f /etc/tm8/tenants-firewall.nft
-ExecStop=/usr/sbin/nft delete table inet tm8_tenants
+ExecStartPre=/usr/sbin/nft -f /etc/tm8/tenants-firewall.nft
+ExecStart=/bin/sh -c 'while sleep 1; do /usr/sbin/nft list table inet tm8_tenants >/dev/null 2>&1 && continue; echo "the table inet tm8_tenants was gone: loading it again"; /usr/sbin/nft -f /etc/tm8/tenants-firewall.nft || { echo "the table inet tm8_tenants cannot be loaded: the hosts of the customers stop"; exit 1; }; done'
+ExecStopPost=-/usr/sbin/nft delete table inet tm8_tenants
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target

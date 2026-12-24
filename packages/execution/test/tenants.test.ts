@@ -54,6 +54,24 @@ describe('the list of tenants', () => {
     expect(() => loadTenantUsers('tenants.json')).toThrow(/absolute path/);
   });
 
+  it('the door refuses a path among the tenants\' folders that is not written plainly or is nobody\'s, and lets others pass', () => {
+    const tenants = parseTenantUsers(list(one()));
+    expect(tenants.all[0]!.home).toBe('/data/tm8-tenants/tm8-t-a1b2c3/home');
+    expect(tenants.claim('/data/tm8-tenants/tm8-t-a1b2c3/home/x')?.user).toBe('tm8-t-a1b2c3');
+    expect(tenants.claim('/home/tm8/prod-data/x')).toBeNull();
+    for (const odd of ['/data/tm8-tenants/tm8-t-a1b2c3//x', '/data/tm8-tenants/x/../tm8-t-a1b2c3/x', '/data/tm8-tenants/tm8-t-ffffff/x', '/data/tm8-tenants', '/tmp/../data/tm8-tenants/tm8-t-a1b2c3/x']) {
+      expect(() => tenants.claim(odd), odd).toThrow(/does not open it/);
+    }
+  });
+
+  it('refuses the folders of a tenant Space, and the tenants\' folders for any other Space', () => {
+    const tenants = parseTenantUsers(list(one()));
+    expect(tenants.folderRefusal([S1], '/srv/projects/app', 'Project files')).toMatch(/runs as its own system user \(tm8-t-a1b2c3\)/);
+    expect(tenants.folderRefusal([S2, S1], '/srv/projects/app', 'Project files')).not.toBeNull();
+    expect(tenants.folderRefusal([S2], '/data/tm8-tenants/tm8-t-a1b2c3/home/app', 'Project files')).toMatch(/among the folders of tm8's customers/);
+    expect(tenants.folderRefusal([S2], '/srv/projects/app', 'Project files')).toBeNull();
+  });
+
   it('refuses by name what does not run in a tenant Space yet, and nothing elsewhere', () => {
     const tenants = parseTenantUsers(list(one()));
     expect(() => { refuseForTenant(tenants, S1, 'Agents'); }).toThrow(expect.objectContaining({ code: 'not_implemented', detail: expect.objectContaining({ reason: 'tenant_not_ready' }) }));

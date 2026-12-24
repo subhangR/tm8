@@ -285,8 +285,8 @@ export class SessionHosts implements SessionHostPort {
         here: (hello, unknown) => {
           host.settled = false;
           // Only root can put a socket there. Still: a host that runs as somebody else is nobody's host.
-          host.wrong = hello.user !== tenant.user || hello.uid !== tenant.uid || hello.home !== tenant.root
-            ? `The host at ${path} runs as ${hello.user} (${String(hello.uid)}, ${hello.home}), not as ${tenant.user} (${String(tenant.uid)}, ${tenant.root}). tm8 uses it for nothing.`
+          host.wrong = hello.user !== tenant.user || hello.uid !== tenant.uid || hello.home !== tenant.home
+            ? `The host at ${path} runs as ${hello.user} (${String(hello.uid)}, ${hello.home}), not as ${tenant.user} (${String(tenant.uid)}, ${tenant.home}). tm8 uses it for nothing.`
             : null;
           if (host.wrong !== null) {
             this.log(host.wrong);
@@ -387,6 +387,15 @@ export class SessionHosts implements SessionHostPort {
 
   private async takeOne(host: OneHost, held: Held, row: LiveSession | undefined, still: () => void): Promise<void> {
     const { id, epoch } = held, tag = held.tag as TerminalTag | null, { pty, sessions, tools } = this.takers!;
+    // A tenant's host runs its own Spaces and nobody else's. What it says of another is forgotten, and nothing is written.
+    if (host.tenant && row && !host.tenant.spaces.includes(row.spaceId)) {
+      this.log(`the host of ${host.tenant.user} holds ${id}, whose Space is not one of its own`);
+      return held.ended ? this.forget(host, epoch) : this.end(host, held, `its Space is not one of ${host.tenant.user}'s`);
+    }
+    // A Space that runs as its own system user now: what still runs for it as tm8's user is ended, not taken over.
+    if (!host.tenant && row && !held.ended && this.options.tenants?.forSpace(row.spaceId)) {
+      return this.end(host, held, 'its Space runs as a system user of its own now');
+    }
     if (held.ended) {
       // Somebody stopped it, and that is written down. If its row lives, it was to start again, and that start is lost.
       if (held.leaving) return this.forget(host, epoch);
@@ -399,8 +408,6 @@ export class SessionHosts implements SessionHostPort {
       const why = !row ? 'its session has ended'
         : held.leaving ? 'it was told to end already'
         : row.kind === 'credential' ? 'it was a login'
-        // A tenant's host runs its own Spaces and nobody else's.
-        : host.tenant && !host.tenant.spaces.includes(row.spaceId) ? `its Space is not one of ${host.tenant.user}'s`
         : row.claims === null && (row.kind === 'tool' || row.status === 'spawning') ? 'the person it worked for has no access any more'
         : row.status === 'spawning' && tag?.kind === 'agent' && tag.typed ? 'tm8 had not told it yet what to do'
         // One that this tm8 has started itself is the later one, too.

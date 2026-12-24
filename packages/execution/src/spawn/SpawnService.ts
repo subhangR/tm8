@@ -3105,8 +3105,8 @@ export class SpawnService {
   private tenantShell(tenant: Tenant, spaceId: string, projectDir: string | null): { env: NodeJS.ProcessEnv } {
     const away = this.hosts?.awayFor ? this.hosts.awayFor(spaceId) : `tm8 runs no hosts here, and the programs of this Space run only in the host of ${tenant.user}.`;
     if (away !== null) throw new SpawnError(away, 'internal', { reason: 'host_away', tenant: tenant.user });
-    if (projectDir !== null && !this.tenants!.holds(tenant, projectDir)) {
-      throw new SpawnError(`This project's folder (${projectDir}) is not in the folder of ${tenant.user} (${tenant.root}). A terminal of this Space opens only there.`,
+    if (projectDir !== null && !this.tenants!.holds({ ...tenant, root: tenant.home }, projectDir)) {
+      throw new SpawnError(`This project's folder (${projectDir}) is not in the home of ${tenant.user} (${tenant.home}). A terminal of this Space opens only there.`,
         'invalid_input', { reason: 'outside_tenant', tenant: tenant.user });
     }
     const hello = this.hosts?.helloOf?.(tenant);
@@ -3134,6 +3134,11 @@ export class SpawnService {
     // A tenant's Space: the terminal runs in its host, as its user, in its folder. Refused before any row exists when
     // that cannot be: a terminal of this Space never runs as tm8's own user.
     const tenant = this.tenants?.forSpace(request.spaceId) ?? null;
+    // A folder among the customers' folders is never a terminal of another Space.
+    if (!tenant && context.project && this.tenants?.touches(context.project.workingDir)) {
+      throw new SpawnError(`This project's folder (${context.project.workingDir}) lies among the folders of tm8's customers, and this Space is not that customer's.`,
+        'forbidden', { reason: 'tenant_folder' });
+    }
     const asTenant = tenant ? this.tenantShell(tenant, request.spaceId, context.project?.workingDir ?? null) : null;
 
     // Re-asserted here for the same reason `resolveWorkdir` re-asserts it: the
@@ -3165,7 +3170,7 @@ export class SpawnService {
     // reason: the row must record the path the PTY will actually use.
     const cwd = context.project
       ? context.project.workingDir
-      : join(tenant?.root ?? this.dataDir, 'scratch', sessionId);
+      : join(tenant?.home ?? this.dataDir, 'scratch', sessionId);
 
     const launcher = new ShellSessionLauncher({
       pty: this.pty,

@@ -151,7 +151,7 @@ export { prepareGeneralBrowserSurface, simpleBrowserHostEnv, type GeneralBrowser
 // Customers with a system user and a session host of their own (`TM8_TENANT_USERS`), and the door through which tm8
 // opens their files: only through their host.
 export {
-  loadTenantUsers, parseTenantUsers, refuseForTenant, tenantRefusal, tenantUsersInUse, useTenantUsers,
+  loadTenantUsers, parseTenantUsers, refuseForTenant, tenantFolderRefusal, tenantRefusal, tenantUsersInUse, useTenantUsers,
   TenantListError, TenantUsers, TENANT_ROOTS, TENANT_SOCKETS, TENANT_UIDS, TENANT_USERS_KNOB, type Tenant,
 } from './tenants/index.js';
 export { Folders, type Hands, type RunResult } from './folders/index.js';

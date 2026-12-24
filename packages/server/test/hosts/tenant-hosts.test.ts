@@ -27,19 +27,19 @@ describe.runIf(process.platform === 'linux')('a customer with a host of its own'
   const closing: Array<() => unknown> = [];
   afterEach(async () => { for (const close of closing.splice(0).reverse()) await close(); });
 
-  function world({ tenantHost = true, home }: { tenantHost?: boolean; home?: string } = {}) {
-    const dir = mkdtempSync(join(tmpdir(), 'tm8-tenant-hosts-')), root = join(dir, 'acme');
+  function world({ tenantHost = true, home: elsewhere }: { tenantHost?: boolean; home?: string } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'tm8-tenant-hosts-')), root = join(dir, 'acme'), home = join(root, 'home');
     closing.push(() => { rmSync(dir, { recursive: true, force: true }); });
-    mkdirSync(root, { mode: 0o700 });
+    mkdirSync(home, { recursive: true, mode: 0o700 });
     const me = userInfo();
     // The real list asks for tm8-t-* users and their uids. Here the customer is whoever runs the test.
-    const tenants = new TenantUsers([{ user: me.username, uid: me.uid, root, spaces: [ACME], socket: join(dir, 'acme.sock') }]);
+    const tenants = new TenantUsers([{ user: me.username, uid: me.uid, root, home, spaces: [ACME], socket: join(dir, 'acme.sock') }]);
     const host = (socket: string, env: NodeJS.ProcessEnv = {}) => {
       const program = spawn(process.execPath, [HOST, '--listen', socket], { env: { PATH: process.env['PATH'], ...env }, stdio: 'ignore' });
       closing.push(() => { program.kill('SIGKILL'); });
     };
     host(join(dir, 'prod-1.sock'));
-    if (tenantHost) host(join(dir, 'acme.sock'), { HOME: home ?? root });
+    if (tenantHost) host(join(dir, 'acme.sock'), { HOME: elsewhere ?? home });
     const ask = (name: string) => execFileSync(process.execPath, [HOST, '--ask', join(dir, name)], { encoding: 'utf8', env: {} });
     const rows = new Map<string, { status: string; spaceId: string }>();
     const db = {
@@ -57,19 +57,23 @@ describe.runIf(process.platform === 'linux')('a customer with a host of its own'
       loadShellContext: () => Promise.resolve({ project: null }),
       createShellSession: () => { const sessionId = randomUUID(); rows.set(sessionId, { status: 'running', spaceId: ACME }); return Promise.resolve({ sessionId, commandResult: {}, replayed: false }); },
     } as unknown as GraphPort;
-    const said: string[] = [];
-    const hosts = new SessionHosts({ sockets: join(dir, 'prod-*.sock'), nodeId: NODE, db, boot: randomUUID(), tenants, log: (line) => { said.push(line); } });
-    let sessions!: SpawnService;
-    const pty = new PtyHostService({ agentIsolation: null, open: hosts.open, onSessionStatus: (id, status, exit) => sessions.handlePtyExit(id, status, exit) });
-    sessions = new SpawnService({ graph, pty, hosts, tenants, nodeId: NODE, dataDir: dir, baseUrl: 'http://localhost', env: {} });
-    closing.push(() => hosts.close());
-    const start = (id: string, space: string | undefined, command = 'sleep 30') => {
-      rows.set(id, { status: 'running', spaceId: space ?? OTHER });
-      sessions.adoptSession(MIA, id);
-      pty.spawn({ sessionId: id, command, cwd: dir, env: { PATH: process.env['PATH']!, SHELL: '/bin/sh' }, tag: { kind: 'shell' }, ...(space === undefined ? {} : { space }) });
+    /** A tm8 that starts on these hosts. Called again, it is the next tm8 after a restart. */
+    const tm8 = () => {
+      const said: string[] = [];
+      const hosts = new SessionHosts({ sockets: join(dir, 'prod-*.sock'), nodeId: NODE, db, boot: randomUUID(), tenants, log: (line) => { said.push(line); } });
+      let sessions!: SpawnService;
+      const pty = new PtyHostService({ agentIsolation: null, open: hosts.open, onSessionStatus: (id, status, exit) => sessions.handlePtyExit(id, status, exit) });
+      sessions = new SpawnService({ graph, pty, hosts, tenants, nodeId: NODE, dataDir: dir, baseUrl: 'http://localhost', env: {} });
+      closing.push(() => hosts.close());
+      const start = (id: string, space: string | undefined, command = 'sleep 30') => {
+        rows.set(id, { status: 'running', spaceId: space ?? OTHER });
+        sessions.adoptSession(MIA, id);
+        pty.spawn({ sessionId: id, command, cwd: dir, env: { PATH: process.env['PATH']!, SHELL: '/bin/sh' }, tag: { kind: 'shell' }, ...(space === undefined ? {} : { space }) });
+      };
+      const arrive = () => hosts.arrive({ pty, sessions, judge: async () => { await sessions.reconcileNodeGhosts(MIA); } }, 15_000);
+      return { hosts, pty, sessions, said, start, arrive };
     };
-    const arrive = () => hosts.arrive({ pty, sessions, judge: async () => { await sessions.reconcileNodeGhosts(MIA); } }, 15_000);
-    return { dir, root, tenants, hosts, pty, sessions, said, ask, start, arrive };
+    return { dir, root, home, tenants, rows, ask, tm8, ...tm8() };
   }
 
   it('starts a program of a customer Space in its own host, and that of any other Space in the host of tm8', async () => {
@@ -125,18 +129,48 @@ describe.runIf(process.platform === 'linux')('a customer with a host of its own'
     expect((await folders.readFile(join(dir, 'outside'))).toString()).toBe('outside');
     expect(asked).toBe(3);
     await expect(folders.readFile(join(root, 'missing'))).rejects.toMatchObject({ code: 'ENOENT' });
-    // A path that leaves the folder by `..` is not the customer's: the door does not walk it.
-    expect(folders.whose(`${root}/../outside`)).toBeNull();
+    // A path among the customer's folders that is not written plainly is refused, and never done as tm8.
+    expect(() => folders.whose(`${root}/../outside`)).toThrow(/does not open it/);
+    expect(() => folders.whose(`${root}//journal`)).toThrow(/does not open it/);
+    await expect(folders.readFile(`${root}/./journal`)).rejects.toMatchObject({ code: 'EACCES' });
   });
 
   it('opens a terminal of a customer Space in its host, in its folder, with what its host said and nothing of tm8', async () => {
-    const { root, sessions, ask, arrive } = world();
+    const { home, sessions, ask, arrive } = world();
     await arrive();
     const shell = await sessions.startShell(MIA, { spaceId: ACME, projectId: null, title: null, clientMutationId: null });
-    expect(shell.cwd).toBe(join(root, 'scratch', shell.sessionId));
+    expect(shell.cwd).toBe(join(home, 'scratch', shell.sessionId));
     await soon(() => expect(ask('acme.sock')).toContain('others=1'));
     expect(ask('prod-1.sock')).toContain('others=0');
     expect(shell.envVarNames).toEqual(['HOME', 'LANG', 'LOGNAME', 'PATH', 'SHELL', 'TERM', 'TM8_BASE_URL', 'TM8_TERMINAL', 'USER']);
+  });
+
+  it('ends what a customer host holds for a Space that is not its own, and writes nothing for it', async () => {
+    const first = world();
+    await first.arrive();
+    first.start('in-acme', ACME);
+    await soon(() => expect(first.ask('acme.sock')).toContain('others=1'));
+    await first.hosts.close();
+    // As if the host said that this program was of another Space.
+    first.rows.get('in-acme')!.spaceId = OTHER;
+    const second = first.tm8();
+    await second.arrive();
+    await soon(() => expect(first.ask('acme.sock')).toContain('others=0'));
+    expect(second.said.some((line) => line.includes('whose Space is not one of its own'))).toBe(true);
+    expect(second.pty.hasSession('in-acme')).toBe(false);
+  });
+
+  it('ends what still runs as tm8 for a Space that runs as its own user now, instead of taking it over', async () => {
+    const first = world();
+    await first.arrive();
+    first.start('was-shared', OTHER);
+    await soon(() => expect(first.ask('prod-1.sock')).toContain('others=1'));
+    await first.hosts.close();
+    first.rows.get('was-shared')!.spaceId = ACME;
+    const second = first.tm8();
+    await second.arrive();
+    await soon(() => expect(first.ask('prod-1.sock')).toContain('others=0'));
+    expect(second.pty.hasSession('was-shared')).toBe(false);
   });
 
   it('refuses agents of a customer Space before anything is read or written', async () => {

@@ -37,7 +37,8 @@ export class Folders {
 
   /** Who is asked for this path: a tenant, or null for tm8 itself. */
   whose(path: string): Tenant | null {
-    return this.tenants?.whose(path) ?? null;
+    // A path among the tenants' folders that no tenant holds as it is written is refused, and never done here.
+    return this.tenants?.claim(path) ?? null;
   }
 
   async mkdir(path: string, options: { recursive?: boolean; mode?: number } = {}): Promise<void> {

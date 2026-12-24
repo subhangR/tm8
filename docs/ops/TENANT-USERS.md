@@ -12,8 +12,9 @@ list.
 
 | In a customer's Space | |
 |---|---|
-| Terminals | Run in the customer's host, as its user, in `/data/tm8-tenants/<user>/scratch/<session>`, or in a project folder inside the customer's folder. Their environment is what the host runs with (home, user, shell, path, language), plus the address of tm8 |
+| Terminals | Run in the customer's host, as its user, in `/data/tm8-tenants/<user>/home/scratch/<session>`, or in a project folder inside the customer's home. Their environment is what the host runs with (home, user, shell, path, language), plus the address of tm8 |
 | Agents, tool runs, logins, chats, connectors that run as a program | Refused with a sentence (`tenant_not_ready`). They come one by one, as each can run in the host |
+| Project files (list, read, archive, attach), folder uploads, clones, the folder picker, recording a folder as a project | Refused the same way, before any file is touched. A folder among the customers' folders is refused for every other Space too |
 | Everything else (tasks, docs, pages, connectors over HTTP) | As in any Space |
 
 ## The pieces
@@ -22,11 +23,12 @@ list.
 |---|---|
 | list | `/etc/tm8/tenants.json`, root's, mode 0640 and group tm8, writable by root only. tm8 does not start when it is wrong |
 | users | `tm8-t-<6 hex digits>` (`openssl rand -hex 3`), a code that says nothing of whose it is, uid 41000 to 41999, in no group but their own. Which Spaces a code runs is in the list and in tm8 only |
-| folders | `/data/tm8-tenants/<user>`, mode 0700, also the user's home |
-| host | `tm8-tenant@<user>.service` and `.socket` ([`deploy/host/`](../../deploy/host/)), socket `/run/tm8-tenant/<user>.sock` (root, group tm8, 0660), program `/opt/tm8-host/tenant-1` |
+| folders | `/data/tm8-tenants/<user>`, root's and of the user's group, 0750: the customer cannot open it to anybody. Inside it `home`, the user's own, 0700, its `HOME` |
+| host | `tm8-tenant@<user>.service` and `.socket` ([`deploy/host/`](../../deploy/host/)), socket `/run/tm8-tenant/<user>.sock` (root, group `tm8-tenant-ctl`, 0660), program `/opt/tm8-host/tenant-1` |
+| who reaches the hosts | Only tm8's own service, which gets the group `tm8-tenant-ctl` from `tm8-prod-tenants.conf` (as `/etc/systemd/system/tm8-prod.service.d/tenants.conf`). Not the user tm8, so no other program of that user, and not `tm8-host@` |
 | limits | 4 GB for each customer, 8 GB for all of them (`tm8tenants.slice`), 3 GB and 1,000 processes for each program |
 | files | Its own folder, read and write. Read only: the host program, the shared programs, tm8's code (for the tm8 command) and the system. Everything else in `/data`, `/opt`, `/srv`, `/mnt` and `/media` is not there, nor `/home`; `/tmp` and `/var/tmp` are its own |
-| network | `tm8-tenants-firewall.service` loads one table of its own (`inet tm8_tenants`, from `/etc/tm8/tenants-firewall.nft`). For the customers' uids: tm8's port on 127.0.0.1, the name server, and the internet. Nothing else of the machine, and none of its private networks. No customer's host starts without it |
+| network | `tm8-tenants-firewall.service` loads one table of its own (`inet tm8_tenants`, from `/etc/tm8/tenants-firewall.nft`) and watches it: gone, it is loaded again within seconds; when it cannot be, the service fails. For the customers' uids: tm8's port on 127.0.0.1, the name server, and the internet. Nothing else of the machine, and none of its private networks. Every customer's host is bound to it and stops with it |
 | shared programs | `/opt/tm8-tools/bin`, root's, first on the hosts' `PATH` |
 
 ```json
@@ -35,14 +37,17 @@ list.
     { "user": "tm8-t-3f9a1c", "uid": 41001, "root": "/data/tm8-tenants/tm8-t-3f9a1c", "spaces": ["<space id>"] } ] }
 ```
 
+The user's home in `/etc/passwd` is `<root>/home`.
+
 ## Before tm8 restarts with a changed list
 
 ```sh
 node /opt/tm8/prod/packages/execution/dist/tenants/check.js /etc/tm8/tenants.json
 ```
 
-It reads the list as tm8 will, and looks at each user, its folder and its socket. It changes
-nothing. Every line must say `ok`; a line that says `BAD` says what to do. Restart tm8 only then.
+Run it as root. It reads the list as tm8 will, and looks at each user, its two folders and its
+socket, at `/data/tm8-tenants` and the folder above it, at who is in `tm8-tenant-ctl`, and at the
+firewall table. It changes nothing. Every line must say `ok`; a line that says `BAD` says what to do. Restart tm8 only then.
 
 - The firewall loads its own table only. Do not use `nftables.service` for it: its usual
   configuration empties every table of the machine first.
