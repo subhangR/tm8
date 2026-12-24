@@ -152,7 +152,8 @@ describe('ToolCreateControl', () => {
     create();
     expect(await screen.findByText('a live tool already has this name')).toBeTruthy();
     expect(field('Name').getAttribute('aria-invalid')).toBe('true');
-    expect(document.activeElement).toBe(field('Name'));
+    // The caret goes there once the words are on the screen.
+    await waitFor(() => expect(document.activeElement).toBe(field('Name')));
     expect(screen.queryByTestId('tool-create-problem')).toBeNull();
   });
 

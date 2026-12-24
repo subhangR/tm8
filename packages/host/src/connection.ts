@@ -8,6 +8,8 @@ import { encodeBytes, encodeMessage, FrameReader, PROTOCOL, type End, type FromH
 
 /** A host that is there answers within this time. If not, the connection is taken for broken. */
 const ANSWER_MS = 10_000;
+/** A start takes longer: the host lets it wait for 15 seconds at most, until the former program of its id has gone. */
+const START_MS = 30_000;
 const PING_MS = 15_000;
 /** So long an end may take, for what was still to be said. */
 const END_MS = 1_000;
@@ -89,6 +91,8 @@ export class HostConnection {
   constructor(private readonly options: HostConnectionOptions) {}
 
   get isHere(): boolean { return this.state === 'here'; }
+  /** tm8 stops, or another one has the host. */
+  get isOver(): boolean { return this.state === 'over'; }
 
   /** Connects, and goes on trying for as long as it takes. */
   open(): void {
@@ -303,6 +307,9 @@ export class HostProgram {
   private readonly reading = new Set<Output>();
   private readonly again = new Set<Output>();
   private answered: boolean;
+  private limit: NodeJS.Timeout | undefined;
+  /** Its start got no answer in time, and tm8 has said that it failed. If it has begun after all, it is ended. */
+  private givenUp = false;
   private told = false;
 
   constructor(private readonly host: HostConnection, readonly epoch: string, readonly hears: ProgramHears, private readonly start: Start | null) {
@@ -344,11 +351,14 @@ export class HostProgram {
 
   begin(): void {
     const start = this.start!;
-    // Without a limit of time: it waits until the former program of its id has gone.
+    // One limit for the whole start, however often it is asked for. A break in between takes from it.
+    this.limit ??= setTimeout(() => { this.giveUp(); }, START_MS).unref();
     this.host.ask<'started'>({ t: 'start', ...start }, null).then(({ epoch, pid }) => {
+      clearTimeout(this.limit);
       this.answered = true;
       if (epoch !== this.epoch) return this.never(new HostError('lives', 'This agent runs already, and tm8 did not know it.'));
       this.pid = pid;
+      if (this.givenUp) return;
       // Whatever it has said until now, the host has kept.
       this.read('out');
       if (start.how === 'pipes') this.read('err');
@@ -360,12 +370,14 @@ export class HostProgram {
 
   /** The host is back, or there for the first time. This is what it has of the program. */
   resume(held: Held | undefined): void {
+    if (this.givenUp) return this.leave(held);
     if (this.told) return;
     if (!held && this.answered) {
       this.host.forget(this.epoch);
       this.tell(() => this.hears.lost(new Date()));
       return;
     }
+    if (!held && this.ending) return this.never(new HostError('stopped', 'It was stopped before it began.'));
     if (!this.answered) this.begin();
     else if (held) this.pid = held.pid;
     if (held?.ended) this.end = held;
@@ -389,6 +401,7 @@ export class HostProgram {
   }
 
   over(held: Held): void {
+    if (this.givenUp) return this.leave(held);
     this.end = held;
     this.read('out');
     if (held.err) this.read('err');
@@ -433,7 +446,22 @@ export class HostProgram {
   }
 
   private never(error: HostError): void {
+    clearTimeout(this.limit);
     this.host.forget(this.epoch);
     this.tell(() => this.hears.failed(error));
+  }
+
+  private giveUp(): void {
+    if (this.told || this.host.isOver) return;
+    this.givenUp = true;
+    this.hangUp();
+    this.tell(() => this.hears.failed(new HostError('away', 'The program that holds the agents of tm8 did not answer, so this was not started. Try again in a minute.')));
+  }
+
+  /** Nobody waits for it any more, so nothing of it stays in the host. */
+  private leave(held: Held | undefined): void {
+    if (!held) this.host.forget(this.epoch);
+    else if (held.ended) this.host.noted(this.epoch);
+    else this.hangUp();
   }
 }

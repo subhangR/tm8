@@ -151,7 +151,11 @@ done
 echo "      health   $(curl -s --max-time 5 "http://127.0.0.1:$PORT/health" || echo UNREACHABLE)"
 # How the last deploy ended, for whoever was cut off before reading it: see "however this ends".
 RUN="/run/tm8-deploy-${DIR##*/}"; ran="$(cat "/var/backups/tm8/RAN_BEFORE_${DIR##*/}" 2>/dev/null)"
-flock -n "$RUN.lock" true; busy=$?   # 1: a deploy holds it
+busy=0; [[ ! -e "$RUN.lock" ]] || { flock -n "$RUN.lock" true; busy=$?; }   # 1: a deploy holds it
+copy="$(cat /run/tm8-nightly-copy 2>/dev/null)"
+if [[ "$busy" == 1 && -n "$copy" && "$copy" == "$(cat "$RUN.lock")" ]]; then
+  busy=0; echo "      the nightly copy of the database is being made. A deploy does not wait for it: it goes first."
+fi
 if [[ "$busy" == 1 ]]; then
   echo "      ! a deploy is going on right now. Look again in a minute."
   if [[ -e "$RUN.log" ]]; then cat "$RUN.log"   # it has stopped tm8 and finishes by itself: never end it here
@@ -279,9 +283,19 @@ rdie() { printf '\n\033[31mremote error:\033[0m %s\n' "$*" >&2; exit 1; }
 # ONE AT A TIME. When ssh ended, the box may still be finishing that deploy, and the dump of
 # a second one would hold the very locks the first one's migrations wait for.
 # The lock is this shell's alone (9>&- on every step that could leave a process behind).
-RUN="/run/tm8-deploy-${DIR##*/}"; exec 9>>"$RUN.lock"
-flock -n 9 || rdie "a deploy is still going on here. To see how it goes, and how to end one that hangs, type:
+RUN="/run/tm8-deploy-${DIR##*/}"
+( umask 077; : >>"$RUN.lock" ); chmod 600 "$RUN.lock"   # root's alone: whoever can read it can hold it
+exec 9>>"$RUN.lock"
+if ! flock -n 9; then
+  # The nightly copy of the database (nightly-backup.sh) gives way. This may be the deploy that brings tm8 back.
+  copy="$(cat /run/tm8-nightly-copy 2>/dev/null || true)"
+  if [[ -n "$copy" && "$copy" == "$(cat "$RUN.lock")" ]]; then
+    say "the nightly copy of the database is being made: ending it, this goes first"
+    kill "$copy" 2>/dev/null || true; flock -w 60 9 || copy=""
+  else copy=""; fi
+  [[ -n "$copy" ]] || rdie "a deploy is still going on here. To see how it goes, and how to end one that hangs, type:
           ./deploy/utho/deploy.sh ${DIR##*/} --status"
+fi
 echo "$$" >"$RUN.lock"
 
 # --- however this ends -------------------------------------------------------

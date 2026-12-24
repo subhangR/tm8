@@ -3,7 +3,7 @@
  * A session host gives one that outlives it. Whoever holds the handle sees no difference.
  */
 import * as nodePty from 'node-pty';
-import { execClean, hear, HostError, isStarting, type Held, type HostConnection, type HostProgram, type ProgramHears } from '@tm8/host';
+import { execClean, hear, HostError, isStarting, typeInto, type Held, type HostConnection, type HostProgram, type ProgramHears } from '@tm8/host';
 
 import type { PtyExitInfo } from './types.js';
 
@@ -70,6 +70,7 @@ export function openHere({ file, args, cwd, env, cols, rows }: TerminalStart): T
     env: clean.env,
     encoding: null as unknown as undefined, // emit raw Buffers, not decoded strings
   });
+  typeInto(term);
   const nothing = () => undefined;
   return {
     get pid() { return term.pid; },
@@ -87,7 +88,7 @@ export function openHere({ file, args, cwd, env, cols, rows }: TerminalStart): T
       if (process.platform === 'win32') term.kill();
       else if (term.pid > 0) process.kill(-term.pid, 'SIGKILL');
     },
-    // node-pty keeps what is typed until it is read, however much that is. And here nobody is ever away.
+    // What is typed here waits until it is read, however much that is. And here nobody is ever away.
     onRefused: nothing, onMissing: nothing, mark: nothing, noted: nothing,
   };
 }
