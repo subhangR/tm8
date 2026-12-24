@@ -97,6 +97,8 @@ export class HostConnection {
   private retry: NodeJS.Timeout | undefined;
   private ping: NodeJS.Timeout | undefined;
   private rids = 0;
+  /** Counts whatever the host says. */
+  private heard = 0;
   private readonly asked = new Map<number, Asked>();
   private readonly programs = new Map<string, HostProgram>();
   /** Ends of programs that nobody has taken over yet. The host tells of an end once. */
@@ -123,6 +125,7 @@ export class HostConnection {
       socket.write(encodeMessage({ t: 'hello', protocol: PROTOCOL, boot, server, drain }));
     });
     socket.on('data', (chunk) => {
+      this.heard += 1;
       try {
         for (const { message, bytes } of frames.push(chunk)) {
           if (this.state === 'over') return;
@@ -216,7 +219,7 @@ export class HostConnection {
     return new Promise((resolve, reject) => {
       if (this.state !== 'here') return void reject(new HostError('away', 'tm8 cannot reach the program that holds its agents.'));
       const rid = this.rids += 1, bytes = { out: [], err: [] };
-      const stop = timeoutMs === null ? () => undefined : afterTime(timeoutMs, () => {
+      const stop = timeoutMs === null ? () => undefined : this.afterSilence(timeoutMs, () => {
         this.trouble(`it did not answer '${question.t}' within ${String(timeoutMs / 1000)} seconds`);
         this.socket?.destroy();
       });
@@ -224,6 +227,17 @@ export class HostConnection {
       this.say({ ...question, rid } as ToHost);
       said?.(rid);
     });
+  }
+
+  /** Whatever the host says is a sign of life, and the time begins again: an answer can lie behind megabytes of output. */
+  private afterSilence(ms: number, judge: () => void): () => void {
+    let stop: () => void;
+    const wait = () => {
+      const { heard } = this;
+      stop = afterTime(ms, () => { if (this.heard === heard) judge(); else wait(); });
+    };
+    wait();
+    return () => { stop(); };
   }
 
   say(message: ToHost): void {

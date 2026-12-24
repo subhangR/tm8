@@ -418,4 +418,29 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     expect(await pong).toMatchObject({ t: 'pong' });
     expect(said).toEqual(['here']);
   });
+
+  it('takes whatever the host says for a sign of life, and only silence for none', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tm8-made-up-host-')), path = join(dir, 'host.sock');
+    let host!: Socket;
+    const madeUp = createServer((socket) => {
+      host = socket;
+      socket.on('error', () => undefined);
+      socket.once('data', () => { socket.write(encodeMessage({ t: 'hello', protocol: 1, version: '', boot: 'made up', user: '', uid: 1, home: '', shell: '', path: '', language: '', draining: false, tm8: true, programs: [], left: 0 })); });
+    }).listen(path);
+    open.push(madeUp, { close: () => { rmSync(dir, { recursive: true, force: true }); } });
+    const { connection, said } = await tm8(path), turn = () => new Promise((resolve) => { setImmediate(resolve); });
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    // The answer never comes. But the host is there, and has much else to say.
+    const answer = connection.ask({ t: 'ping' }).catch((error: HostError) => error.code);
+    for (const word of ['one thing', 'another', 'and one more']) {
+      vi.advanceTimersByTime(9_000);
+      host.write(encodeMessage({ t: 'error', rid: null, code: 'x', message: word }));
+      await soon(() => expect(said.at(-1)).toContain(word));
+    }
+    expect(connection.isHere).toBe(true);
+    // Then it says nothing at all any more.
+    for (let i = 0; i < 3; i += 1) { vi.advanceTimersByTime(10_000); await turn(); await turn(); }
+    vi.useRealTimers();
+    expect(await answer).toBe('away');
+  });
 });
