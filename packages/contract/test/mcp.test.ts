@@ -99,6 +99,15 @@ describe('readable connector server keys (§4.2, G8)', () => {
     expect(MCP_RESERVED_SERVER_KEYS.has('tm8')).toBe(true);
   });
 
+  it('refuses to name a bridge entry browser, which is the General browser’s own entry', () => {
+    // A connector named `browser` once took this key and every launch beside
+    // the General browser failed; it must take the opaque key, and leave
+    // another connector's readable name alone.
+    expect(keys([{ serverId: id(1), serverKey: 'browser' }, { serverId: id(2), serverKey: 'playwright_browser' }]))
+      .toEqual(['connector_00000000000040008000000000000001', 'playwright_browser']);
+    expect(MCP_RESERVED_SERVER_KEYS.has('browser')).toBe(true);
+  });
+
   it('truncates an over-long key to 32, and still separates two that differ past the cut', () => {
     // `name` admits 80 characters and normalises to a key of any length; the
     // prefix a tool name carries is `mcp__<key>__`, so the key is cut to 32.
