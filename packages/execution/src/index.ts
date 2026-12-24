@@ -22,8 +22,7 @@
 // src/facade/execution-handlers.ts.
 
 export { NODE_BOOT_ID, PtyHostService, stripScrollbackDeviceQueries } from './pty/PtyHostService.js';
-export { spawnClean } from './pty/exec-clean.js';
-export { OutputBuffer, type ReplaySlice } from './pty/OutputBuffer.js';
+export { OutputBuffer, spawnClean, type ReplaySlice } from '@tm8/host';
 export { TerminalStateMirror } from './pty/TerminalStateMirror.js';
 // Two-signal prompt-delivery completion bridge (honest delivery-saga settle —
 // see PromptSettlementWaiter's own docs). Exported for the same reason
@@ -57,6 +56,7 @@ export type {
   PtySessionStatus,
   PtySpawnParams,
 } from './pty/types.js';
+export { openInHost, takeFromHost, type HostTies, type TerminalHandle, type TerminalStart, type TerminalTag } from './pty/terminal.js';
 
 export * from './spawn/index.js';
 // Structured, non-PTY chat runtime. Deliberately a sibling of SpawnService:
@@ -118,6 +118,22 @@ export {
   type WorkSessionUsageSource,
 } from './transcript/session-usage.js';
 export { knownAgentConfigDirs } from './transcript/agent-config-dirs.js';
+// What an agent and the helpers inside its session write to each other, out of the same records.
+export {
+  cleanTalkText,
+  listTalkFiles,
+  readTalk,
+  readTalkMeta,
+  type ReadTalkOptions,
+  type TalkFact,
+  type TalkFile,
+  type TalkMeta,
+  type TalkModelSince,
+  type TalkRead,
+  type TalkSign,
+  type TalkText,
+  type TalkWho,
+} from './transcript/talk.js';
 
 export const EXECUTION_PACKAGE = '@tm8/execution';
 

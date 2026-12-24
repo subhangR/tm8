@@ -17,7 +17,7 @@ export type {
   AttentionQueueRow,
   AttentionScope,
 } from './attention-selectors';
-export { formatAge, isCraftApproval, PENDING_STATUSES, viewOf } from './attention-selectors';
+export { formatAge, inList, isCraftApproval, PENDING_STATUSES, rootOf, toAnswer, viewOf } from './attention-selectors';
 export { UNDO_WINDOW_MS } from './attention-commands';
 export { readEntityOpenAttention } from './entity-open-attention';
 export type { AttentionSeam, AttentionUndo } from './attention-commands';
@@ -28,6 +28,7 @@ export { AttentionList, shortHandle } from './AttentionList';
 export type { AttentionListProps } from './AttentionList';
 export { NeedsYouPage } from './NeedsYouPage';
 export type { NeedsYouPageProps } from './NeedsYouPage';
+export { RequestCard } from './RequestCard';
 export type { NeedsYouDoors } from './RequestCard';
 export { AttentionTopSegment } from './AttentionTopSegment';
 export type { AttentionTopSegmentProps } from './AttentionTopSegment';

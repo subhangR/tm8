@@ -6,7 +6,7 @@
  * In a busy Space something moves all the time, and every open page hears it. So for what moved nobody asks twice within
  * fifteen seconds, whoever asked last, and nobody asks while an answer is on its way.
  */
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { sharedRead, type SharedRead } from '../data/shared-read';
 import { useLive, type Live } from '../observability/reads';
 import { createCoalescedTrigger } from '../views/event-refresh';
@@ -28,15 +28,24 @@ function workRead<I, T>(ask: (input: I) => Promise<T>, keyOf: (input: I) => stri
 
 export function workReads(port: WorkBoardPort, spaceId: string) {
   const one = <T>(ask: () => Promise<T>) => workRead<null, T>(ask, () => '');
-  return { board: one(() => port.board(spaceId)), pullRequests: one(() => port.pullRequests(spaceId)), onMoved: port.onMoved };
+  return {
+    board: one(() => port.board(spaceId)), pullRequests: one(() => port.pullRequests(spaceId)), onMoved: port.onMoved,
+    doing: one(() => port.doing(spaceId)), inside: workRead((sessionId: string) => port.inside(spaceId, sessionId), (id) => id), onStep: port.onStep,
+    find: (words: string) => port.find(spaceId, words),
+  };
 }
 export type WorkReads = ReturnType<typeof workReads>;
 
 export const pullRequestRead = (port: WorkBoardPort) => workRead((id: string) => port.pullRequest(id), (id) => id);
 
-export function useWork<I, T>(read: WorkRead<I, T>, input: I, onMoved: WorkBoardPort['onMoved']): Live<T> {
+export interface WorkLive<T> extends Live<T> {
+  /** Asks at once, whatever was asked last: this person has just changed something. */
+  readAgain(): void;
+}
+export function useWork<I, T>(read: WorkRead<I, T>, input: I, onMoved: WorkBoardPort['onMoved']): WorkLive<T> {
   const live = useLive(read, input);
   const { retry } = live;
+  const readAgain = useCallback(() => { read.forget(input); retry(); }, [read, input, retry]);
   useEffect(() => {
     let closed = false;
     const early = () => read.last.at + AT_MOST_EVERY_MS - Date.now();
@@ -47,12 +56,10 @@ export function useWork<I, T>(read: WorkRead<I, T>, input: I, onMoved: WorkBoard
         await read.last.answered;
         if (early() > 0) await new Promise((done) => setTimeout(done, early()));
       } while (!closed && early() > 0);
-      if (closed) return;
-      read.forget(input);
-      retry();
+      if (!closed) readAgain();
     } });
     const stop = onMoved(again.note);
     return () => { closed = true; stop(); again.dispose(); };
-  }, [read, input, onMoved, retry]);
-  return live;
+  }, [read, onMoved, readAgain]);
+  return { ...live, readAgain };
 }

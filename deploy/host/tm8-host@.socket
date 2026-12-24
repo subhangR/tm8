@@ -1,0 +1,17 @@
+# Where tm8 reaches session host %i. systemd holds it: the kernel decides who may connect, and a
+# caller waits here while the host starts.
+[Unit]
+Description=Where tm8 reaches its session host %i
+
+[Socket]
+ListenStream=/run/tm8-host/%i.sock
+SocketUser=root
+SocketGroup=tm8
+SocketMode=0660
+# tm8 finds its hosts by these files, so one that is switched off may not leave its file behind.
+RemoveOnStop=yes
+# A host that fails at its start a few times would close the socket for good.
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

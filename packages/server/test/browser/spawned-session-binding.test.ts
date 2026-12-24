@@ -18,7 +18,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createConfiguredSimpleBrowser } from '../../src/browser/configured-simple.js';
@@ -202,6 +202,116 @@ describe('one browser per requester, when the requester is a session', () => {
     await reread.recover();
     await reread.recover();
     expect(notices).toEqual([]);
-    expect(await reread.allowed(job)).toBe(false);
+  });
+});
+
+/**
+ * An agent in a session host lives on while tm8 restarts, and its browser with it. The next tm8 finds the job in its
+ * journal. A chat's browser ends with tm8, as the chat does: see simple-service.test.ts.
+ */
+describe('a session\'s browser that has outlived a restart of tm8', () => {
+  const job: BrowserJobBinding = { jobId: '11111111-1111-4111-8111-111111111111', spaceId: 'space-1', ownerId: 'owner-identity', workSessionId: 'session-a' };
+
+  /** tm8 before the restart, with one browser at work, and a way to restart it. */
+  async function restarting() {
+    const dir = mkdtempSync(join(tmpdir(), 'spawned-browser-restart-'));
+    const live = { value: true };
+    let service: BrowserSimpleService | undefined;
+    const boot = async () => {
+      service?.close();
+      service = new BrowserSimpleService({ file: join(dir, 'jobs.json'), authorize: async () => live.value, notice: async () => { throw new Error('nobody to tell'); } });
+      await service.recover();
+      return service;
+    };
+    cleanups.push(async () => { service?.close(); rmSync(dir, { recursive: true, force: true }); });
+    await (await boot()).start(job);
+    return { boot, live };
+  }
+
+  it('goes on, while its session lives and no longer', async () => {
+    const { boot, live } = await restarting();
+    for (let n = 0; n < 2; n += 1) expect(await (await boot()).allowed(job)).toBe(true);
+    const tm8 = await boot();
+    expect(await tm8.allowed({ ...job, workSessionId: 'session-b' })).toBe(false);
+    live.value = false;
+    expect(await tm8.allowed(job)).toBe(false);
+  });
+
+  it('is started once, also when tm8 restarted before it could answer', async () => {
+    const { boot } = await restarting();
+    const tm8 = await boot();
+    await tm8.start(job);
+    expect(await tm8.allowed(job)).toBe(true);
+  });
+
+  it('makes room for the next one of its session, whoever has resumed that', async () => {
+    const { boot } = await restarting();
+    const next = { ...job, jobId: '22222222-2222-4222-8222-222222222222', ownerId: 'somebody-else' };
+    const tm8 = await boot();
+    await tm8.start(next);
+    expect([await tm8.allowed(job), await tm8.allowed(next)]).toEqual([false, true]);
+    expect(await (await boot()).allowed(job)).toBe(false);
+  });
+
+  it('is over once it was closed', async () => {
+    const { boot } = await restarting();
+    const tm8 = await boot();
+    await tm8.finish(job);
+    expect(await tm8.allowed(job)).toBe(false);
+    expect(await (await boot()).allowed(job)).toBe(false);
+  });
+
+  /** The real route over a journal on disk, with a stand-in for the stored logins. `asked`: who asked the session for something last. */
+  async function withLogins() {
+    const dir = mkdtempSync(join(tmpdir(), 'spawned-browser-signed-in-'));
+    const asked = { by: 'launcher' }, journal = join(dir, 'browser-simple', 'jobs.json');
+    let stop = async (): Promise<void> => {}, base = '';
+    const boot = async () => {
+      await stop();
+      const { service, route } = createConfiguredSimpleBrowser({
+        db: { query: async () => [{ ok: true, spaceId: 'space-1' }] } as unknown as Db, dataDir: dir, resolveIdentity: async () => workSession,
+        logins: { mayContinue: async () => asked.by !== 'outsider', open: async () => ({ useId: 'use', username: 'me', password: 'a-password', hasCodeKey: false }) } as never,
+      });
+      const server = createServer((req, res) => { void route(req, res); });
+      await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+      base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+      stop = async () => { service.close(); await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }); };
+    };
+    cleanups.push(async () => { await stop(); rmSync(dir, { recursive: true, force: true }); });
+    await boot();
+    const ask = async (operation: string, extra: object = {}) => {
+      const response = await fetch(`${base}/v2/browser-simple`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ operation, jobId: job.jobId, ...extra }) });
+      return response.json() as Promise<Record<string, any>>;
+    };
+    return { boot, asked, journal, ask, goesOn: async () => (await ask('authorize')).ok, login: () => ask('login-open', { id: 'login-1', site: 'https://account.shop.com' }) };
+  }
+
+  it.each([['was given a login', true], ['was given none', false]])('ends when an outsider asks its session for something, if it %s, also after a restart', async (_, given) => {
+    const tm8 = await withLogins();
+    await tm8.ask('start');
+    if (given) expect((await tm8.login()).login.password).toBe('a-password');
+    for (const when of ['before', 'after', 'after another']) {
+      tm8.asked.by = 'outsider';
+      expect(await tm8.goesOn(), when).toBe(!given);
+      tm8.asked.by = 'launcher';
+      expect(await tm8.goesOn(), when).toBe(true);
+      await tm8.boot();
+    }
+  });
+
+  it('may have been given a login when the journal is from before that was noted', async () => {
+    const tm8 = await withLogins();
+    await tm8.ask('start');
+    writeFileSync(tm8.journal, readFileSync(tm8.journal, 'utf8').replace(',"signedIn":false', ''));
+    await tm8.boot();
+    tm8.asked.by = 'outsider';
+    expect(await tm8.goesOn()).toBe(false);
+  });
+
+  it('is given no login that could not be noted', async () => {
+    const tm8 = await withLogins();
+    await tm8.ask('start');
+    rmSync(join(tm8.journal, '..'), { recursive: true });
+    expect(JSON.stringify(await tm8.login())).not.toContain('a-password');
   });
 });

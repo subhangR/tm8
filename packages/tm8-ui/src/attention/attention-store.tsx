@@ -19,6 +19,7 @@ import type { ReactNode } from 'react';
 import type { AttentionRequest, EntityAttentionSummary, EntityId, SpaceId } from '@tm8/contract';
 import { useAttentionPending } from './useAttentionPending';
 import {
+  aboutServer,
   buildQueue,
   chipFromBadge,
   chipFromRows,
@@ -300,7 +301,7 @@ export function AttentionProvider(props: AttentionProviderProps) {
     chipFor(entity) {
       const id = String(entity.id);
       if (hiddenRoots.has(id)) return null;
-      const here = rows.filter((row) => countsOn(row, id as EntityId));
+      const here = rows.filter((row) => countsOn(row, id as EntityId) && !aboutServer(row));
       // The freshest badge wins: an upsert or command response over the host's
       // summary. A ref with no badge at all (a bare id) falls back to the rows.
       const badge = badges.has(id) ? badges.get(id) : entity.badges?.attention;
@@ -320,7 +321,7 @@ export function AttentionProvider(props: AttentionProviderProps) {
     },
     requestsFor(root) {
       if (hiddenRoots.has(String(root))) return [];
-      return requestsOn(rows, root as EntityId);
+      return requestsOn(rows, root as EntityId).filter((row) => !aboutServer(row));
     },
     nameOf: (id) => names.get(id as EntityId) ?? null,
     readNames,

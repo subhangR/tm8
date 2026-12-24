@@ -5,7 +5,7 @@
  * and tools/call. Server stderr is drained and never surfaced.
  */
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { spawnClean } from '../pty/exec-clean.js';
+import { spawnClean } from '@tm8/host';
 import { boundedLines } from './BoundedLines.js';
 import type { McpDescriptor } from './harness-types.js';
 

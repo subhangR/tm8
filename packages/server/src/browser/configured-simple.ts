@@ -83,7 +83,7 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
            where ws.entity_id=$1 and e.space_id is not distinct from $2
              and ws.status in ('spawning','running','idle')`,[b.workSessionId,b.spaceId??null]);
         // A browser signed in for its person ends once someone outside the space asks the session for something.
-        return live[0]?.ok===true&&(!options.logins||!signIn?.isSignedIn(b.jobId)||await options.logins.mayContinue({identityId:b.ownerId,sessionSpaceId:b.spaceId},b.workSessionId));
+        return live[0]?.ok===true&&(!options.logins||!service.isSignedIn(b.jobId)||await options.logins.mayContinue({identityId:b.ownerId,sessionSpaceId:b.spaceId},b.workSessionId));
       }
       if(!b.bridgeId||!service.bridgeReady(b.bridgeId))return false;
       // Independent current-inbound check: the configuring identity/session alone is not authority.
@@ -97,7 +97,7 @@ export function createConfiguredSimpleBrowser(options:{db:Db;dataDir:string;reso
     },
     notice,
   });
-  const signIn:SignInDesk|undefined=options.logins&&new SignInDesk({store:options.logins,linkOrigin:options.captureOrigin,allowed:b=>service.allowed(b),
+  const signIn:SignInDesk|undefined=options.logins&&new SignInDesk({store:options.logins,linkOrigin:options.captureOrigin,allowed:b=>service.allowed(b),givesLogin:b=>service.givesLogin(b.jobId),
     async chatOf(b){
       if(b.chatId)return b.bridgeId?(text,key)=>notice(b,text,key):null;
       // A session is asked in a group it answers, or one whose request was passed on to it.

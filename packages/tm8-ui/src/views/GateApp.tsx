@@ -43,7 +43,7 @@ import { registerNoticeSink } from '../terminal/notifications';
 import { registerPasteWarningHost } from '../vault/paste-warning';
 import { screenKeyOf, screenStackStore, topOf, useScreenStackStore } from '../stores/screenStackStore';
 import type { ScreenKey } from '../stores/screenStackStore';
-import { isDirectlyBelow } from '../stores/phoneHistory';
+import { insideTalk, isDirectlyBelow } from '../stores/phoneHistory';
 import { openEntityOnPhone, withEntityKind, type NavigateOptions } from './openEntityOnPhone';
 import { attachRouter, navStore, routeOf, selectAutoOpenSession, useNavStore } from '../stores/navStore';
 import { chatAboutTarget } from './useChatAbout';
@@ -102,7 +102,7 @@ import { createKeyboardController, hintFor, NEW_KINDS, type KeyboardController, 
 import { ShortcutsOverlay } from '../shell/ShortcutsOverlay';
 import { allKinds, CHANNEL_KIND, CRAFT_KIND, KIND_ART, KindIcon, VIEW_ART, landingOfRoute, navViewOfName, routeViewOf } from '../domain';
 import type { Landing } from '../domain/nav-targets';
-import type { NavView } from '../routes';
+import type { NavView, TalkPlace } from '../routes';
 import { build, defaultRoute, emptyPanels, workRedirectOf, type WorkRedirect } from '../routes';
 import { getKind } from '../domain';
 import { buildSpawnInput, launchTitleFor, newLaunchMutationId } from '../domain/launch';
@@ -135,7 +135,7 @@ import { EntityView } from './EntityView';
 import { kindBySlug, slugOfKind } from '../domain';
 import { GraphScreen } from '../graph';
 import { AGENTS_TITLE, LazyAgentsScreen, workReads, type WorkDoors } from '../agents-board';
-import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
+import { LazyObserveScreen, LazyObserveUnserved, ObserveNav, observeReads, pageOf, talkReads, type MenuRow, type ObserveAccess, type ObservePlace } from '../observability';
 import { AddServerDialog, LOCAL_SERVER, type AddServerInput, type UiServer } from '../servers';
 import { ChannelView } from './ChannelView';
 import { channelFeedPortFromGateData } from './channel-feed-port';
@@ -297,7 +297,7 @@ function FramedGraphScreen(props: ComponentProps<typeof GraphScreen>) {
 function FramedObserveScreen(props: ComponentProps<typeof LazyObserveScreen>) {
   return <LazyObserveScreen {...props} band={useFrameSlots().top} />;
 }
-/** The agents board and the pull requests, named by the frame's band too. */
+/** The agents and the pull requests, named by the frame's band too. */
 function FramedAgentsScreen(props: ComponentProps<typeof LazyAgentsScreen>) {
   return <LazyAgentsScreen {...props} band={useFrameSlots().top} />;
 }
@@ -364,8 +364,9 @@ const WORK_VIEW: NavView = { view: 'tabs' };
 /** Observe opens on the page that says what to look at first; on a phone, on its list of pages. */
 const OBSERVE_VIEW: NavView = { view: 'observe', page: 'overview' };
 const OBSERVE_LIST: NavView = { view: 'observe', page: null };
+const TALK_VIEW: NavView = { view: 'observe', page: 'talk' };
 const NEEDS_YOU: NavView = { view: 'needsYou' };
-const AGENTS_VIEW: NavView = { view: 'agents', page: 'board' };
+const AGENTS_VIEW: NavView = { view: 'agents', page: 'list' };
 
 
 /**
@@ -2190,7 +2191,7 @@ export function GateApp(props: GateAppProps = {}) {
       { id: 'route:needs-you', label: 'Needs you', glyph: <VectorIcon paths={RAIL_BELL_ART} /> },
       ...(workBoard
         ? [
-            { id: 'route:agents', label: 'Agents board', glyph: <VectorIcon paths={VIEW_ART.board} /> },
+            { id: 'route:agents', label: AGENTS_TITLE.list, glyph: <VectorIcon paths={VIEW_ART.board} /> },
             /* The kind's own row, "Pull requests", is further down and opens the plain list. */
             { id: 'route:pull-requests', label: 'Pull requests by what they need', glyph: <VectorIcon paths={KIND_ART.pull_request} /> },
           ]
@@ -2340,17 +2341,18 @@ export function GateApp(props: GateAppProps = {}) {
   );
   /* THE LAST CRAFT (Subhang 2026-10-18): Craft on the rail reopens the craft
      and page you were last in, in this space, on this device. Nothing
-     remembered, or the craft is gone, lands on the full-screen Crafts home. */
+     remembered, or the craft is gone, lands on the full-screen Crafts home.
+     Pressed inside a craft it leads out of it, to all of them. */
   const lastCraftStoreKey = lastCraftKey(nodeKey, data.spaceId);
   useEffect(() => {
     if (navView.view !== 'craft') return;
     writeLastCraft(lastCraftStoreKey, navView.craftId ? { craftId: navView.craftId, pageId: navView.pageId } : null);
   }, [navView, lastCraftStoreKey]);
   const openCraftMode = useCallback(() => {
-    const last = readLastCraft(lastCraftStoreKey);
+    const from = navStore.getState().view;
+    const last = from.view === 'craft' ? null : readLastCraft(lastCraftStoreKey);
     const home = () => navigateTo({ type: 'view', ref: 'craft' as never });
     if (!last) return home();
-    const from = navStore.getState().view;
     data.seam.entity(last.craftId).then(
       () => {
         /* A click elsewhere while the read was out wins. */
@@ -2416,6 +2418,16 @@ export function GateApp(props: GateAppProps = {}) {
     if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
     else navigateRouteView(view);
   }, [navigateTo, navigateRouteView]);
+  /* TALK, a page of it with reads and places of its own. */
+  const talkPort = data.seam.talk;
+  const talkOver = useMemo(() => (talkPort && data.spaceId ? talkReads(talkPort, data.spaceId) : null), [talkPort, data.spaceId]);
+  const talkPlace = navView.view === 'observe' ? navView.talk : undefined;
+  const openTalk = useCallback((place: TalkPlace, how?: { replace: boolean }) => {
+    const view: NavView = { view: 'observe', page: 'talk', ...(Object.keys(place).length > 0 ? { talk: place } : {}) };
+    if (how?.replace) navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 }));
+    else navigateRouteView(view);
+  }, [navigateRouteView]);
+  const talk = useMemo(() => (talkOver ? { reads: talkOver, place: talkPlace, open: openTalk, viewerId: viewerMemberId } : undefined), [talkOver, talkPlace, openTalk, viewerMemberId]);
   /* What a page of Observe names, a craft on the phone or a request in its bell, opens where this shell opens that kind.
      Who does not know the kind has it read once, and nothing changes until it is known: the address of an entity alone
      would show a card for "not built". */
@@ -2464,6 +2476,7 @@ export function GateApp(props: GateAppProps = {}) {
         onOpen={openObserve}
         onOpenEntity={openByKind}
         onOpenTasks={openTaskList}
+        talk={talk}
       />
     );
   };
@@ -2486,17 +2499,21 @@ export function GateApp(props: GateAppProps = {}) {
   const needsYouScreen = navView.view === 'needsYou'
     ? <FramedNeedsYou key={data.spaceId} rootId={navView.rootId ?? null} onPick={pickNeedsYou} doors={needsYouDoors} />
     : null;
-  /* THE AGENTS BOARD and the pull requests (2026-12-23): screens of Work, over one set of readers for this Space. */
+  /* THE AGENTS and the pull requests (2026-12-23): screens of Work, over one set of readers for this Space. */
   const agents = useMemo(() => (workBoard && data.spaceId ? workReads(workBoard, data.spaceId) : null), [workBoard, data.spaceId]);
+  const { reconcileCommand } = data;
   const agentsDoors = useMemo<WorkDoors>(() => ({
     openEntity: openByKind,
-    openPage: (page) => navigateRouteView({ view: 'agents', page }),
-    openNeedsYou: (rootId) => navigateRouteView({ view: 'needsYou', rootId }),
+    openPage: (page, sessionId) => navigateRouteView({ view: 'agents', page, ...(sessionId ? { sessionId: sessionId as EntityId } : {}) }),
     openSteps: observe ? (sessionId) => openObserve('agent', sessionId) : undefined,
-  }), [openByKind, navigateRouteView, observe, openObserve]);
-  const agentsScreen = (phone: boolean) => navView.view === 'agents' && agents
-    ? <FramedAgentsScreen key={data.spaceId} reads={agents} page={navView.page} viewerId={viewerMemberId} doors={agentsDoors} phone={phone} />
-    : null;
+    requests: needsYouDoors,
+    bringBack: (id) => data.seam.commands.resume(id as EntityId, { clientMutationId: crypto.randomUUID() }).then(reconcileCommand),
+    letGo: (id) => data.seam.commands.terminate(id as EntityId, { outcome: 'stop', clientMutationId: crypto.randomUUID() }).then(reconcileCommand),
+  }), [openByKind, navigateRouteView, observe, openObserve, needsYouDoors, data.seam, reconcileCommand]);
+  const agentsScreen = navView.view === 'agents' && agents ? (
+    <FramedAgentsScreen key={data.spaceId} reads={agents} page={navView.page} sessionId={navView.sessionId} viewerId={viewerMemberId}
+      who={`${nodeKey}.${data.spaceId ?? ''}.${viewerMemberId ?? ''}`} doors={agentsDoors} />
+  ) : null;
   const agentsBoard = agents ? { open: () => navigateRouteView(AGENTS_VIEW), current: navView.view === 'agents' } : undefined;
   /* Secure Vault's paste warning (vault/paste-warning.ts): the seam reports it and this shell shows it.
      It offers to open the vault only where the settings below mount a vault section. */
@@ -2506,11 +2523,8 @@ export function GateApp(props: GateAppProps = {}) {
       ? { openVault: () => navigateRouteView({ view: 'settings', section: 'vault' }) }
       : {}),
   }), [notices.push, navigateRouteView, data.spaceId, activeServer.id]);
-  /* Craft → Designs: the home's source, and its door into one design. A phone does not read every chat to count them. */
-  const craftsSource = useMemo(
-    () => craftsSourceFromSeam(data.seam, data.spaceId as SpaceId, { chats: shell !== 'mobile' }),
-    [data.seam, data.spaceId, shell],
-  );
+  /* The crafts of the Space, for their home and for the switcher in the bar, and the door into one of them. */
+  const craftsSource = useMemo(() => craftsSourceFromSeam(data.seam, data.spaceId as SpaceId), [data.seam, data.spaceId]);
   const openCraft = useCallback(
     (craftId: EntityId) => navStore.getState().navigate({ view: 'craft', craftId }),
     [],
@@ -2525,7 +2539,6 @@ export function GateApp(props: GateAppProps = {}) {
           : localOpenCraftsPort(craftTabsKey(nodeKey, workspaceSpaceId, viewerMemberId)),
     [data.seam.craftWorkspaces, nodeKey, workspaceSpaceId, viewerMemberId],
   );
-  const { reconcileCommand } = data;
   const craftSource = useMemo(
     () => craftSourceFromSeam(data.seam, data.spaceId as SpaceId, (patches) => reconcileCommand({ patches })),
     [data.seam, data.spaceId, reconcileCommand],
@@ -2805,15 +2818,16 @@ export function GateApp(props: GateAppProps = {}) {
     const upTo = (label: string, view: NavView) =>
       ({ label, run: () => navStore.setState((s) => ({ view, history: 'replace', revision: s.revision + 1 })) });
     if (navView.view === 'needsYou') return { route: navView, title: 'Needs you', screen: needsYouScreen, up: null };
-    if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen(true), up: null };
+    if (navView.view === 'agents' && agents) return { route: navView, title: AGENTS_TITLE[navView.page], screen: agentsScreen, up: null };
     if (navView.view === 'observe') {
       const title = navView.page ? pageOf(navView.page).title : 'Observe';
-      return { route: navView, title, screen: observeScreen({ phone: true }), up: navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null };
+      const up = insideTalk(navView.talk).length > 0 ? upTo('Up to Talk', TALK_VIEW) : navView.page ? upTo('Up to Observe', OBSERVE_LIST) : null;
+      return { route: navView, title, screen: observeScreen({ phone: true }), up };
     }
     if (navView.view !== 'craft') return null;
     const { craftId, pageId } = navView;
     if (!craftId) {
-      const home = <CraftsHome source={craftsSource} onOpenCraft={openCraft} onNotice={craftNotice} />;
+      const home = <CraftsHome source={craftsSource} onOpenCraft={openCraft} doors={needsYouDoors} onNotice={craftNotice} />;
       return { route: navView, title: VIEW_PRESENTATION.craft.label, screen: home, up: null };
     }
     return {
@@ -3234,7 +3248,7 @@ export function GateApp(props: GateAppProps = {}) {
     viewTabs,
     shellTabs,
     agentsBoard,
-    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents')),
+    atViewRoot: !(threeModes && (navView.view === 'kind' || navView.view === 'needsYou' || navView.view === 'agents' || (navView.view === 'craft' && navView.craftId !== undefined))),
     activeViewTabId: activeGroupId,
     activeScreenRef: activeTarget?.type === 'view' ? activeTarget.ref : null,
     atNeedsYou: navView.view === 'needsYou',
@@ -3451,8 +3465,8 @@ export function GateApp(props: GateAppProps = {}) {
             observeScreen({ withNav: !framed })
           ) : data.ready && needsYouScreen ? (
             needsYouScreen
-          ) : data.ready && navView.view === 'agents' && agents ? (
-            agentsScreen(false)
+          ) : data.ready && agentsScreen ? (
+            agentsScreen
           ) : data.ready &&
             activeTarget?.type === 'entity' &&
             activeTarget.kind === voiceKind.kind ? (
@@ -3578,22 +3592,10 @@ export function GateApp(props: GateAppProps = {}) {
             activeTarget?.type === 'view' &&
             activeTarget.ref === 'craft' &&
             !(navView.view === 'craft' && navView.craftId) ? (
-            /* ✎ Craft → Designs: bare `/craft` is the Designs home. Every
-               door into Craft (the view selector, the Workspace rail's craft
-               tool) lands here, and a card opens `/craft/{id}`. */
-            <CraftsHome
-              source={craftsSource}
-              onOpenCraft={openCraft}
-              onNotice={(text) =>
-                notices.push({
-                  id: `crf:${Date.now()}`,
-                  tone: 'info',
-                  title: 'Craft',
-                  body: text,
-                  ttlMs: 6000,
-                })
-              }
-            />
+            /* ✎ Craft: bare `/craft` is its home. Every door into Craft (the
+               view selector, the Workspace rail's craft tool) lands here, and
+               a row opens `/craft/{id}`. */
+            <CraftsHome source={craftsSource} onOpenCraft={openCraft} doors={needsYouDoors} onNotice={craftNotice} />
           ) : data.ready &&
             activeTarget?.type === 'view' &&
             activeTarget.ref === 'craft' &&

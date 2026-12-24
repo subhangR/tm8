@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PtyHostService } from '../src/pty/PtyHostService.js';
+import type { PtyExitInfo } from '../src/pty/types.js';
 import { RESUME_FAILED_PREFIX, SpawnService, replayedSelection } from '../src/spawn/SpawnService.js';
 import { resolveAgentBinary } from '../src/spawn/manifest.js';
 import { isolateCodexMcpHome, sessionManifestPath } from '../src/spawn/mcp-home.js';
@@ -458,6 +459,63 @@ describe('SpawnService.resume — guards and orchestration', () => {
     expect(command).not.toMatch(/--no-chrome|skillOverrides|enabledPlugins/);
     expect(command).toContain(`--strict-mcp-config --mcp-config '{"mcpServers":{}}'`);
     expect(result.manifest.launch.harness).toEqual({ surface: 'inherit', surfaceSource: 'env' });
+  });
+
+  // --- the trouble is the host's, and says nothing about this agent ---------
+
+  describe('with a session host', () => {
+    const LOST = 'The program that holds the agents of tm8 ended, and this one with it.', LATE = 'It did not answer. Try again in a minute.';
+    const ended = (host: Partial<NonNullable<PtyExitInfo['host']>>): PtyExitInfo =>
+      ({ exitCode: null, signal: null, host: { at: '2026-12-24T02:00:00.000Z', outOfMemory: null, lost: false, ...host } });
+
+    /** A resume whose terminal ends like this before it is through. `wasLive`: the end of the host has ended the row, too. */
+    async function resumeInto(exit: PtyExitInfo, wasLive: boolean) {
+      const binDir = join(dataDir, 'bin'), endWithHost = vi.fn().mockResolvedValue(wasLive);
+      await mkdir(binDir, { recursive: true });
+      await writeFile(join(binDir, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      const service = new SpawnService({
+        graph, pty, baseUrl: 'http://127.0.0.1:4614', dataDir, nodeId: NODE_ID,
+        hosts: { away: () => null, mayNotStart: () => null, whenBack: () => Promise.resolve(), endWithHost },
+        env: { PATH: `${binDir}:${process.env.PATH ?? ''}`, HOME: dataDir },
+      });
+      vi.spyOn(pty, 'beginPromptHandoff').mockImplementation(() => {});
+      vi.spyOn(pty, 'spawnIfAbsent').mockReturnValue({ reused: false });
+      // As PtyHostService does it: whoever waits for the start hears of the end, and the record in the same breath.
+      let recorded: Promise<void> | undefined;
+      vi.spyOn(pty, 'waitForBootSettlement').mockImplementation(async () => { recorded = service.handlePtyExit(SESSION_ID, 'failed', exit); return exit; });
+      const error: unknown = await service.resume(AUTH, { sessionId: SESSION_ID }).then(() => null, (e: unknown) => e);
+      await recorded;
+      const written = graph.transitions.filter(({ status }) => status === 'failed').map(({ endedReason, exitedAt }) => ({ endedReason, exitedAt }));
+      return { error, written, endWithHost };
+    }
+
+    it('says that it may pass when the host ends under it, and the row ends once', async () => {
+      // On the list of who comes back: nothing may write over that.
+      const { error, written, endWithHost } = await resumeInto(ended({ lost: true }), true);
+      expect(error).toMatchObject({ message: LOST, detail: { sessionId: SESSION_ID, reason: 'host_away' } });
+      expect(endWithHost.mock.calls).toEqual([[SESSION_ID, '2026-12-24T02:00:00.000Z']]);
+      expect(written).toEqual([]);
+    });
+
+    it('ends the row itself when the host ended before it said running', async () => {
+      const { error, written } = await resumeInto(ended({ lost: true }), false);
+      expect(error).toMatchObject({ detail: { reason: 'host_away' } });
+      // Without the time of the host's end: the row began after it.
+      expect(written).toEqual([{ endedReason: LOST, exitedAt: undefined }]);
+    });
+
+    it.each(['away', 'draining', 'full', 'limits'])('says that it may pass when the host does not take it (%s), and keeps its words', async (code) => {
+      const { error, written, endWithHost } = await resumeInto(ended({ problem: { code, message: LATE } }), false);
+      expect(error).toMatchObject({ message: LATE, detail: { reason: 'host_away' } });
+      expect(endWithHost).not.toHaveBeenCalled();
+      expect(written.map(({ endedReason }) => endedReason).sort()).toEqual([`${RESUME_FAILED_PREFIX}${LATE}`, LATE]);
+    });
+
+    it('takes a start that the host could not do for its own trouble', async () => {
+      const { error } = await resumeInto(ended({ problem: { code: 'ENOENT', message: 'spawn nowhere ENOENT' } }), false);
+      expect(error).toMatchObject({ message: 'spawn nowhere ENOENT', detail: { sessionId: SESSION_ID } });
+      expect(error).not.toHaveProperty('detail.reason');
+    });
   });
 
   // --- defect D: a write-once collision is fatal, not silent ----------------

@@ -147,6 +147,30 @@ describe('PTY WebSocket', () => {
     expect(Buffer.concat(bins(frames).map((b) => b.payload)).toString('utf8')).toContain('booted-output');
   });
 
+  it('a page that has read more of a terminal than a tm8 that took it over waits for that one, and goes on from its byte', async () => {
+    const live = new PtyHostService({ logger: quiet }), none = () => undefined;
+    host = live;
+    let prints!: (chunk: Buffer) => void;
+    live.adopt({
+      sessionId: 's-taken', epoch: 'e-1', from: 0, picture: null, before: 10, sizes: [{ cols: 80, rows: 24 }], activity: 'busy',
+      terminal: {
+        pid: 1, starting: false, outlives: true, isHeard: async () => true, onData: (listener) => { prints = listener; }, onMissing: none, onExit: none,
+        onRefused: none, write: none, resize: none, kill: none, killGroup: none, mark: none, noted: none,
+      },
+    });
+    const server = createPtyWsServer({ pty: live }), sock = new FakeSocket();
+    prints(Buffer.from('hello'));
+    const attached = server.handleUpgrade(upgradeReq('/v2/ws?sessionId=s-taken&offset=8'), sock, Buffer.alloc(0));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(sock.written()).toHaveLength(0);
+    prints(Buffer.from('world'));
+    await attached;
+    await waitFor(() => bins(decodeServerFrames(sock.written())).length > 0);
+    const frames = decodeServerFrames(sock.written());
+    expect(texts(frames).find((f) => f.type === 'attached')).toMatchObject({ base: 8, gap: 0, next: 10, epoch: 'e-1' });
+    expect(Buffer.concat(bins(frames).map((b) => b.payload)).toString()).toBe('ld');
+  });
+
   it('a boot that fails during the wait is refused at once with its reason, BEFORE the 101 (404)', async () => {
     host = new PtyHostService({ logger: quiet });
     const server = createPtyWsServer({

@@ -21,15 +21,17 @@
  * isolation, with no sockets and no child processes.
  *
  * Buffer ownership: {@link append} takes ownership of the chunk it is given and
- * retains that exact reference without copying — the caller must not mutate a
+ * may retain that exact reference without copying — the caller must not mutate a
  * buffer after appending it (node-pty emits a fresh Buffer per data event, so
- * this holds today). {@link ReplaySlice.data} MAY alias a retained ring chunk
+ * this holds today). Small chunks are copied one behind the other into blocks:
+ * a program that prints single bytes would otherwise cost 250 times its output.
+ * {@link ReplaySlice.data} MAY alias a retained ring chunk
  * (when the replay is satisfied by a single stored chunk) OR be a freshly
  * concatenated copy (when it spans multiple chunks — see {@link sliceFrom}).
  * Either way it is read-only: consumers must treat it as immutable (only read it
  * or hand it to `ws.send`, never write into it, and never assume it stays a live
- * view of the ring). The append hot path is deliberately allocation-free; replay
- * may allocate on a multi-chunk span, but replay is the cold reconnect path.
+ * view of the ring). Replay may allocate on a multi-chunk span, but replay is
+ * the cold reconnect path.
  */
 export interface ReplaySlice {
   /** Absolute offset of the first byte in {@link data}. The client should treat
@@ -56,13 +58,19 @@ export interface ReplaySlice {
 }
 
 const DEFAULT_CAP_BYTES = 1024 * 1024; // 1 MiB — 4× the old 256KB to shrink the gap window
+/** Smaller chunks are put together into blocks of this size. */
+const BLOCK_BYTES = 4096;
+const NO_BLOCK = Buffer.alloc(0);
 
 export class OutputBuffer {
   private readonly chunks: Buffer[] = [];
+  /** The block that is being filled. As far as it is filled, it is the last chunk. */
+  private block = NO_BLOCK;
+  private filled = 0;
   private bufferedBytes = 0;
-  private produced = 0;
 
-  constructor(private readonly capBytes: number = DEFAULT_CAP_BYTES) {}
+  /** `produced`: how much of the stream lies before this buffer, for one that begins in the middle. */
+  constructor(private readonly capBytes: number = DEFAULT_CAP_BYTES, private produced = 0) {}
 
   /** Absolute offset just past the last byte produced (total bytes ever seen). */
   get totalBytes(): number {
@@ -74,14 +82,55 @@ export class OutputBuffer {
     return this.produced - this.bufferedBytes;
   }
 
-  /** Append newly produced output. Takes ownership of `chunk` and retains the
-   *  reference without copying (see the buffer-ownership note on the class) — the
-   *  caller must not mutate it afterward. Evicts oldest chunks over the cap, but
-   *  never drops the only chunk (so a single oversized write is still
-   *  deliverable). */
+  /** Forget what lies before the absolute `offset`. A chunk goes only as a whole,
+   *  so a few bytes before it can stay. */
+  discardBefore(offset: number): void {
+    while (this.chunks.length > 0 && this.startOffset + this.chunks[0]!.length <= offset) {
+      this.bufferedBytes -= this.chunks.shift()!.length;
+    }
+    if (this.chunks.length === 0) this.closeBlock();
+  }
+
+  /** Passes over bytes that nobody has any more. What came before them does not
+   *  belong to what comes after, so it goes too. */
+  skip(bytes: number): void {
+    this.chunks.length = 0;
+    this.closeBlock();
+    this.bufferedBytes = 0;
+    this.produced += bytes;
+  }
+
+  private closeBlock(): void {
+    this.block = NO_BLOCK;
+    this.filled = 0;
+  }
+
+  /** Copies a small chunk behind the one before it, and into a new block when that one is full. */
+  private join(chunk: Buffer): void {
+    for (let at = 0; at < chunk.length;) {
+      if (this.filled === this.block.length) {
+        this.block = Buffer.allocUnsafeSlow(BLOCK_BYTES);
+        this.filled = 0;
+        this.chunks.push(NO_BLOCK);
+      }
+      const copied = chunk.copy(this.block, this.filled, at);
+      at += copied;
+      this.filled += copied;
+      this.chunks[this.chunks.length - 1] = this.block.subarray(0, this.filled);
+    }
+  }
+
+  /** Append newly produced output. Takes ownership of `chunk` (see the
+   *  buffer-ownership note on the class) — the caller must not mutate it
+   *  afterward. Evicts oldest chunks over the cap, but never drops the only
+   *  chunk (so a single oversized write is still deliverable). */
   append(chunk: Buffer): void {
     if (chunk.length === 0) return;
-    this.chunks.push(chunk);
+    if (chunk.length < BLOCK_BYTES) this.join(chunk);
+    else {
+      this.closeBlock();
+      this.chunks.push(chunk);
+    }
     this.bufferedBytes += chunk.length;
     this.produced += chunk.length;
     while (this.bufferedBytes > this.capBytes && this.chunks.length > 1) {

@@ -4,10 +4,10 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { hear } from '@tm8/host';
 import type { IPty } from 'node-pty';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { hear } from '../src/pty/hear.js';
 import { PtyHostService } from '../src/pty/PtyHostService.js';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -33,7 +33,10 @@ describe.runIf(process.platform === 'linux')('the end of a terminal', () => {
   const start = (command: string) => {
     service.spawn({ sessionId: 'it', command, cwd: dir, env: { PATH: process.env['PATH']! } });
     end = new Promise((resolve) => {
-      service.addSubscriber('it', { readyState: 1, send: (data) => { heard.push(data.toString()); }, close: () => { resolve(); } });
+      // A host keeps the last 2 MB for a tm8 that is too busy to read. If more was printed, the page is let go, and comes again.
+      const close = () => { if (heard.at(-1) === END) resolve(); else setImmediate(listen); };
+      const listen = () => { service.addSubscriber('it', { readyState: 1, send: (data) => { heard.push(data.toString()); }, close }); };
+      listen();
     });
   };
   const pid = (name: string) => soon(() => Number(/^(\d+)\n$/.exec(readFileSync(join(dir, name), 'utf8'))![1]));

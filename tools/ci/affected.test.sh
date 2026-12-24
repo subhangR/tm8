@@ -169,6 +169,7 @@ paths "$FIX" packages/vault/capture-page/src/x.ts; expect "the capture page belo
 paths "$FIX" packages/mcp/src/x.ts;          expect "mcp -> server, cli, conformance (mcp runs in small)" '["typecheck","server","cli","small"]'
 paths "$FIX" packages/cli/src/x.ts;          expect "cli -> execution, ui" '["typecheck","cli","execution","ui"]'
 paths "$FIX" packages/execution/src/x.ts;    expect "execution -> server, cli, ui (+conformance via server)" '["typecheck","server","cli","execution","ui","small"]'
+paths "$FIX" packages/host/src/x.ts;         expect "host -> execution, whose job runs its suite, and what execution reaches" '["typecheck","server","cli","execution","ui","small"]'
 paths "$FIX" packages/prompt/src/x.ts;       expect "prompt -> execution, cli, server, ui (+conformance via server)" '["typecheck","server","cli","execution","ui","small"]'
 paths "$FIX" packages/pty-protocol/src/x.ts; expect "pty-protocol -> ui (workspace: edge, not @tm8/; runs in small)" '["typecheck","ui","small"]'
 paths "$FIX" packages/browse-chat/src/x.ts; expect "browse-chat source -> small classification" '["typecheck","server","cli","small"]'

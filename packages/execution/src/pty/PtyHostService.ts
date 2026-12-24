@@ -1,22 +1,20 @@
-import * as pty from 'node-pty';
-import type { IPty } from 'node-pty';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { OutputBuffer, type ReplaySlice } from '@tm8/host';
 import {
   agentLaunchArgv,
   agentWorkdirRefusal,
   resolveAgentIsolation,
   type AgentIsolation,
 } from '../spawn/agent-isolation.js';
-import { execClean, isStarting } from './exec-clean.js';
-import { hear } from './hear.js';
-import { OutputBuffer, type ReplaySlice } from './OutputBuffer.js';
+import { openHere, type TerminalHandle, type TerminalStart } from './terminal.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
-import { typeInto } from './typing.js';
 import type {
   AttachResult,
   FrameSink,
   Logger,
   PtyActivity,
+  PtyAdoptParams,
   PtyExitInfo,
   PtyHostOptions,
   PtyKillOutcome,
@@ -38,7 +36,7 @@ interface PendingSubscriber {
 }
 
 interface PtyEntry {
-  proc: IPty;
+  proc: TerminalHandle;
   /** Offset-tracked scrollback buffer: counts every raw byte the PTY has ever
    *  produced and retains a bounded tail, so a reconnecting client can resume
    *  from the exact byte offset it last saw (see {@link PtyHostService.getReplay}). */
@@ -65,8 +63,16 @@ interface PtyEntry {
   state: TerminalStateMirror | null;
   /** While {@link state} is unbuilt: the spawn size and every resize since,
    *  stamped with the raw offset it happened at, so the lazy build replays the
-   *  stream at the widths it was authored at. `null` once built or disposed. */
-  lazyMirror: { cols: number; rows: number; resizes: Array<{ at: number; cols: number; rows: number }> } | null;
+   *  stream at the widths it was authored at. `null` once built or disposed.
+   *  The ring of a PTY that was taken over begins at `from`, where the screen
+   *  looked like `picture`. */
+  lazyMirror: { from: number; picture: string | null; cols: number; rows: number; resizes: Array<{ at: number; cols: number; rows: number }> } | null;
+  /** Everything up to this byte was printed before this process held the PTY. */
+  before: number;
+  /** Taken over, and no message typed into it since: one of the process before may stand there, typed and not sent. */
+  mayHoldMessage: boolean;
+  /** Where the newest picture stands that a host has for the process after this one. */
+  markedAt: number;
   subscribers: Set<FrameSink>;
   /** Sockets waiting for an asynchronous state snapshot. */
   pendingSubscribers: Map<FrameSink, PendingSubscriber>;
@@ -126,6 +132,9 @@ const DEFAULT_SEND_COALESCE_MS = 16;
 const DEFAULT_IDLE_AFTER_MS = 10_000;
 /** Force a flush when this much output accumulates inside one window. */
 const DEFAULT_SEND_COALESCE_MAX_BYTES = 64 * 1024;
+/** How often a session host gets a picture of the screen. It keeps the last 2 MB of output, so with one of these
+ *  behind it a terminal may print 1 MB while tm8 is away. Below that no mirror is built that is not needed anyway. */
+const MARK_EVERY_BYTES = 1024 * 1024;
 /** Resizes remembered for a not-yet-built mirror before it is simply built.
  *  Bounds the list for a PTY that is resized a lot but never read. */
 const MAX_LAZY_MIRROR_RESIZES = 64;
@@ -142,6 +151,8 @@ interface PendingPromptDelivery {
    * tm8 treats terminal silence as a ready composer. Ordinary prompt delivery
    * preserves support for quiet line-oriented processes. */
   requireReadyOutput?: boolean;
+  /** Writes down that the typing begins, for one that is stored until then. Not a byte is typed before it says yes. */
+  begin?: () => Promise<boolean>;
 }
 
 /** Outcome `writePromptToEntry`'s closed loop concluded with, reported through
@@ -178,6 +189,10 @@ const MAX_PENDING_SNAPSHOT_BYTES = 4 * 1024 * 1024;
 const MAX_PENDING_PROMPT_SESSIONS = 64;
 const MAX_PENDING_PROMPTS_PER_SESSION = 32;
 const MAX_PENDING_PROMPT_BYTES_PER_SESSION = 256 * 1024;
+/** So much of the time that a stop has is for the messages that are just being typed by then. */
+const LAST_MESSAGE_MS = 3_000;
+/** So long a terminal has another size, so that its program notices and draws the screen again. */
+const REDRAW_MS = 250;
 
 // --- Prompt-injection closed-loop tunables --------------------------------
 // A server-owned prompt lands in the agent's composer but the trailing Enter can
@@ -304,6 +319,8 @@ const BRACKETED_PASTE_END = '\x1b[201~';
 /** A pasted-content placeholder still sitting on screen (`[Pasted text #1 …]`,
  *  `[Pasted Content …]`) is POSITIVE evidence the prompt was not submitted. */
 const PASTE_PLACEHOLDER_RE = /\[Pasted (text|Content)/i;
+/** What every message to an agent at work ends with (packages/prompt, `untrustedData`). */
+const MESSAGE_END = '</untrusted_data>';
 
 const ESC = 0x1b;
 const CSI_INTRO = 0x5b; // '['
@@ -432,6 +449,8 @@ export class PtyHostService {
   /** Spawn/resume events pause draining until the PTY lifecycle decision is
    * finished by spawn, spawnIfAbsent, or explicit reuse completion. */
   private readonly promptHandoffs = new Set<string>();
+  /** tm8 stops. Nothing more is begun, or it would be cut off between the text and its Enter. */
+  private linesAreClosed = false;
 
   private readonly logger: Logger;
   private readonly onSessionStatus?: (
@@ -454,6 +473,7 @@ export class PtyHostService {
   private readonly coalesceMaxBytes: number;
   private readonly outputCapBytes: number;
   private readonly defaultShell?: string;
+  private readonly open: (start: TerminalStart) => TerminalHandle;
   /**
    * Where agent sessions run, resolved ONCE (review F03). `null` is today's behaviour: one
    * `pty.spawn(shell, ['-c', command])` as this process's own uid.
@@ -497,6 +517,7 @@ export class PtyHostService {
     this.coalesceMaxBytes = options.coalesceMaxBytes ?? DEFAULT_SEND_COALESCE_MAX_BYTES;
     this.outputCapBytes = options.outputCapBytes ?? 1024 * 1024;
     this.defaultShell = options.defaultShell;
+    this.open = options.open ?? openHere;
     // Omitted means "read the host". `resolveAgentIsolation` THROWS when the knob is set and cannot
     // be enforced, and that is the point: a server asked to isolate agents and unable to must not
     // boot and run them as itself. An explicit `null` turns it off for tests and the harness.
@@ -565,37 +586,17 @@ export class PtyHostService {
         sessionId, uid: launch.uid, cwd,
       });
     }
-    // It holds this terminal and none of the others (exec-clean.ts).
-    const clean = execClean({ ...launch, cwd, env });
-    const proc = pty.spawn(clean.file, clean.args, {
-      name: 'xterm-256color',
-      cols: initialCols,
-      rows: initialRows,
-      cwd,
-      // The caller supplies the COMPLETE allowlisted child environment. Never
-      // merge process.env here: that would leak database URLs and unrelated
-      // operator secrets while the manifest audits only the curated names.
-      env: clean.env,
-      encoding: null as unknown as undefined, // emit raw Buffers, not decoded strings
+    const epoch = this.newEpoch();
+    const proc = this.open({
+      sessionId, epoch, file: launch.file, args: launch.args, cwd, env, cols: initialCols, rows: initialRows, tag: params.tag ?? null,
     });
-    typeInto(proc);
-
-    const entry: PtyEntry = {
+    this.install(sessionId, {
       proc,
+      epoch,
       output: new OutputBuffer(this.outputCapBytes),
-      state: null,
-      lazyMirror: { cols: initialCols, rows: initialRows, resizes: [] },
-      subscribers: new Set(),
-      pendingSubscribers: new Map(),
-      exited: false,
-      exitCode: null,
+      lazyMirror: { from: 0, picture: null, cols: initialCols, rows: initialRows, resizes: [] },
       cols: initialCols,
       rows: initialRows,
-      epoch: this.newEpoch(),
-      sendBuf: [],
-      sendBytes: 0,
-      sendTimer: null,
-      lastOutputAt: Date.now(),
       bootSettled: false,
       // A fresh PTY is 'busy': it was just spawned and is booting its agent.
       // Starting at 'idle' would make the first output chunk report a
@@ -604,12 +605,81 @@ export class PtyHostService {
       // do anything with. `everSpoke` is what actually gates the first idle
       // claim.
       activity: 'busy',
-      idleTimer: null,
       everSpoke: false,
+      before: 0,
+    });
+    this.completePromptHandoff(sessionId);
+    this.logger.info('PtyHostService: spawned session PTY', { sessionId, pid: proc.pid, cwd });
+  }
+
+  /**
+   * Takes over a terminal that a session host kept while tm8 was away. It has the epoch and the offsets it
+   * always had, so an open browser goes on from its byte. One that has ended meanwhile is taken over too: its
+   * last words come, and then its end, as if tm8 had been here.
+   */
+  adopt({ sessionId, epoch, terminal, from, picture, before, sizes, activity }: PtyAdoptParams): void {
+    if (this.sessions.has(sessionId)) throw new Error(`session ${sessionId} has a terminal already`);
+    const [first = { cols: DEFAULT_COLS, rows: DEFAULT_ROWS }, ...resizes] = sizes;
+    const { cols, rows } = resizes.at(-1) ?? first;
+    const entry = this.install(sessionId, {
+      proc: terminal,
+      epoch,
+      output: new OutputBuffer(this.outputCapBytes, from),
+      lazyMirror: { from, picture, cols: first.cols, rows: first.rows, resizes },
+      cols,
+      rows,
+      bootSettled: true,
+      activity,
+      everSpoke: true,
+      before,
+    });
+    entry.mayHoldMessage = true;
+    // Its silence is counted from now on. One that the record has as idle stays so until it prints something.
+    if (activity === 'busy') this.markBusy(sessionId, entry);
+    this.logger.info('PtyHostService: took over a session PTY', { sessionId, pid: terminal.pid, from, before });
+  }
+
+  /** What a start and a takeover have in common: the entry, and what happens when it prints, ends or loses something. */
+  private install(
+    sessionId: string,
+    own: Pick<PtyEntry, 'proc' | 'epoch' | 'output' | 'lazyMirror' | 'cols' | 'rows' | 'bootSettled' | 'activity' | 'everSpoke' | 'before'>,
+  ): PtyEntry {
+    const { proc } = own;
+    const entry: PtyEntry = {
+      ...own,
+      mayHoldMessage: false,
+      state: null,
+      markedAt: own.output.totalBytes,
+      subscribers: new Set(),
+      pendingSubscribers: new Map(),
+      exited: false,
+      exitCode: null,
+      sendBuf: [],
+      sendBytes: 0,
+      sendTimer: null,
+      lastOutputAt: Date.now(),
+      idleTimer: null,
     };
     this.sessions.set(sessionId, entry);
 
-    hear(proc, (chunk) => {
+    proc.onRefused((bytes) => {
+      this.logger.error('PtyHostService: the program does not read its terminal, and typed input was refused', undefined, { sessionId, bytes });
+    });
+
+    proc.onMissing((bytes) => {
+      if (this.sessions.get(sessionId) !== entry) return;
+      // The screen so far has to be read before the bytes behind it go.
+      this.mirrorOf(entry, sessionId);
+      entry.output.skip(bytes);
+      // A browser counts what it gets, and would go on from a wrong byte. So it comes again, and gets the screen.
+      this.closeSubscribers(entry);
+      // Whatever was drawn meanwhile is unknown. A program that fills the screen draws all of it for a new size, once it has
+      // seen that one. Without the pause it finds the size that it had.
+      proc.resize(entry.cols, entry.rows + 1);
+      setTimeout(() => { if (this.sessions.get(sessionId) === entry) proc.resize(entry.cols, entry.rows); }, REDRAW_MS).unref();
+    });
+
+    proc.onData((chunk) => {
       // A killed or replaced process can still flush output between the signal
       // and its exit (a HUP trap, a TUI restoring the screen). Nobody reads the
       // old entry's ring any more, and markBusy below would report a
@@ -618,8 +688,8 @@ export class PtyHostService {
       if (this.sessions.get(sessionId) !== entry) return;
       // The lazy mirror is built from the ring, which is only the whole stream
       // until its first eviction — so build it before an append that could
-      // evict, while the ring still starts at byte 0.
-      if (entry.lazyMirror && entry.output.totalBytes + chunk.length > this.outputCapBytes) {
+      // evict, while the ring still starts where it began.
+      if (entry.lazyMirror && entry.output.totalBytes - entry.lazyMirror.from + chunk.length > this.outputCapBytes) {
         this.buildMirror(entry, sessionId);
       }
       // The ring buffer MUST stay synchronous — offset accounting, replay, and
@@ -627,14 +697,17 @@ export class PtyHostService {
       // fan-out and the headless mirror are fed the coalesced frame in
       // flushOutput, and every boundary flushes first.
       entry.output.append(chunk);
-      // Timestamp the stream so the prompt readiness gate can wait for it to fall
-      // quiet before injecting a prompt/Enter.
-      entry.lastOutputAt = Date.now();
-      entry.everSpoke = true;
-      // Bytes moving is the ONLY evidence that ends a block, and it must be
-      // byte-driven rather than timer-driven so a session that resumes work
-      // leaves 'idle' within one output frame instead of on the next tick.
-      this.markBusy(sessionId, entry);
+      // What a terminal printed before tm8 took it over says nothing about now.
+      if (entry.output.totalBytes > entry.before) {
+        // Timestamp the stream so the prompt readiness gate can wait for it to fall
+        // quiet before injecting a prompt/Enter.
+        entry.lastOutputAt = Date.now();
+        entry.everSpoke = true;
+        // Bytes moving is the ONLY evidence that ends a block, and it must be
+        // byte-driven rather than timer-driven so a session that resumes work
+        // leaves 'idle' within one output frame instead of on the next tick.
+        this.markBusy(sessionId, entry);
+      }
       entry.sendBuf.push(chunk);
       entry.sendBytes += chunk.length;
       if (entry.sendBytes >= this.coalesceMaxBytes) {
@@ -642,37 +715,25 @@ export class PtyHostService {
       } else if (entry.sendTimer === null) {
         entry.sendTimer = setTimeout(() => this.flushOutput(entry, sessionId), this.coalesceMs);
       }
+      if (proc.outlives && entry.output.totalBytes - entry.markedAt >= MARK_EVERY_BYTES) this.markScreen(sessionId, entry);
     });
 
-    proc.onExit(({ exitCode, signal }) => {
+    proc.onExit((exitInfo) => {
+      const { exitCode, signal } = exitInfo;
       // node-pty fires onExit ASYNCHRONOUSLY, and killing a PTY still produces
       // this event later. If this session's slot was already replaced (respawn
       // installs a new entry) or removed (explicit kill), this is the OLD
       // process's late exit — it must not delete the freshly-installed entry or
       // stomp a status the stop path already set. Identity-check the live entry
       // before touching any shared state.
-      if (this.sessions.get(sessionId) !== entry) return;
+      if (this.sessions.get(sessionId) !== entry) return proc.noted();
       entry.exited = true;
       entry.exitCode = exitCode;
-      this.logger.info('PtyHostService: session PTY exited', { sessionId, exitCode, signal });
       // The evidence, carried past this callback rather than collapsed here —
-      // see PtyExitInfo. node-pty spells "no signal" as `0` on Linux and as
-      // `undefined` when the field is absent entirely; BOTH are normalised to
-      // `null` so every consumer sees one explicit tri-state instead of three
-      // different spellings of the same fact.
-      //
-      // MEASURED 2026-08-02 against node-pty 1.1.0, the version this node runs:
-      //   `exit 0`  -> { exitCode: 0, signal: 0 }
-      //   `exit 7`  -> { exitCode: 7, signal: 0 }
-      //   SIGKILL   -> { exitCode: 0, signal: 9 }
-      // Without this normalisation `signal ?? null` leaves the clean cases
-      // holding `0`, which reads as a signal to every `signal !== null` test
-      // downstream — describePtyExit would narrate a plain `exit 7` as "exited
-      // with code 7 after signal 0".
-      const normalisedSignal = signal === undefined || signal === 0 ? null : signal;
-      const exitInfo: PtyExitInfo = { exitCode: exitCode ?? null, signal: normalisedSignal };
-      // A DEATH BY SIGNAL IS NOT A COMPLETION. The third measured row above is
-      // the whole reason this is not `exitCode === 0`: node-pty reports a
+      // see PtyExitInfo.
+      this.logger.info('PtyHostService: session PTY exited', { sessionId, ...exitInfo });
+      // A DEATH BY SIGNAL IS NOT A COMPLETION. What node-pty was measured to say
+      // (openHere) is the whole reason this is not `exitCode === 0`: it reports a
       // SIGKILLed process as exit code 0 WITH signal 9, so classifying on the
       // code alone files every signal death — SIGKILL, SIGTERM, the OOM killer,
       // and the `KillMode=control-group` SIGTERM that a `systemctl restart
@@ -684,7 +745,7 @@ export class PtyHostService {
       // written to describe, so the signal captured just above was recorded
       // nowhere at all.
       const status: PtySessionStatus =
-        exitCode === 0 && normalisedSignal === null ? 'completed' : 'failed';
+        exitCode === 0 && signal === null ? 'completed' : 'failed';
       const waiters = this.bootWaiters.get(sessionId);
       if (waiters) {
         this.bootWaiters.delete(sessionId);
@@ -693,29 +754,22 @@ export class PtyHostService {
       // Single-writer status transition (R29): the host is the sole writer on
       // the exit path; the injected sink decides where it lands (tm8 → a graph
       // work-command; old maestro → the session file store).
-      try {
-        const result = this.onSessionStatus?.(sessionId, status, exitInfo);
-        if (result && typeof (result as Promise<void>).catch === 'function') {
-          void (result as Promise<void>).catch((err: unknown) =>
-            this.logger.error(
-              'PtyHostService: failed to update session status on exit',
-              err instanceof Error ? err : new Error(String(err)),
-              { sessionId },
-            ),
+      // Until it has landed, a host keeps the ending and tells the next tm8 of it.
+      void (async () => this.onSessionStatus?.(sessionId, status, exitInfo))().then(
+        () => { proc.noted(); },
+        (err: unknown) => {
+          this.logger.error(
+            'PtyHostService: failed to update session status on exit',
+            err instanceof Error ? err : new Error(String(err)),
+            { sessionId },
           );
-        }
-      } catch (err) {
-        this.logger.error(
-          'PtyHostService: failed to update session status on exit',
-          err instanceof Error ? err : new Error(String(err)),
-          { sessionId },
-        );
-      }
+        },
+      );
       // Signal a REAL process exit to subscribers before closing their sockets,
       // so clients can distinguish "the agent finished/crashed" from a plain
       // socket drop (tab close, reload, network blip — those only detach). The
       // web adapter listens for this {type:'exit'} text frame.
-      this.notifyExit(entry, exitCode ?? null);
+      this.notifyExit(entry, exitCode);
       // An exited PTY has no activity to report. Cancel the pending idle timer
       // rather than letting it fire into a dead entry: 'exited' is already a
       // terminal status, and the transition RPC rejects exited -> idle with a
@@ -728,9 +782,33 @@ export class PtyHostService {
       this.pendingPrompts.delete(sessionId);
       this.promptHandoffs.delete(sessionId);
     });
+    return entry;
+  }
 
-    this.completePromptHandoff(sessionId);
-    this.logger.info('PtyHostService: spawned session PTY', { sessionId, pid: proc.pid, cwd });
+  /** Gives the host the screen as it is, so that the next tm8 need not read everything that led to it. */
+  private markScreen(sessionId: string, entry: PtyEntry): void {
+    entry.markedAt = entry.output.totalBytes;
+    this.getStateSnapshot(sessionId)?.then(
+      ({ next, data }) => { entry.proc.mark(next, data.toString('utf8')); },
+      () => undefined, // It ended just now.
+    );
+  }
+
+  /**
+   * tm8 stops, and its agents go on. Types what waits in line for them, `ms` at most, and nothing half typed stays in one
+   * of them. Nobody new gets in by then, but some may still be `onTheirWay` to the line, or back with how it went. What is
+   * left after that is not begun any more.
+   */
+  async finishTyping(ms: number, onTheirWay: () => boolean = () => false): Promise<void> {
+    const end = Date.now() + ms;
+    const whilst = async (goesOn: () => boolean, until: number) => { while (goesOn() && Date.now() < until) await delay(20); };
+    await whilst(() => this.pendingPrompts.size > 0 || onTheirWay(), end - LAST_MESSAGE_MS);
+    this.linesAreClosed = true;
+    for (const [sessionId, queue] of this.pendingPrompts) {
+      this.abandonQueuedPrompts(sessionId, queue, 'server_stopped_with_prompt_queued');
+      queue.deliveries.length = 0;
+    }
+    await whilst(() => onTheirWay() || [...this.pendingPrompts.values()].some(({ draining }) => draining), end);
   }
 
   /**
@@ -798,7 +876,7 @@ export class PtyHostService {
       // The window belongs to the program: the start before it does not count.
       let timer: ReturnType<typeof setTimeout>;
       const open = () => {
-        timer = isStarting(entry.proc.pid) ? setTimeout(open, 10) : setTimeout(settle, settleMs);
+        timer = entry.proc.starting ? setTimeout(open, 10) : setTimeout(settle, settleMs);
       };
       open();
     });
@@ -823,6 +901,20 @@ export class PtyHostService {
   /** Whether a live PTY exists for the session. */
   hasSession(sessionId: string): boolean {
     return this.sessions.has(sessionId);
+  }
+
+  /** Whether the session has a terminal, and whoever holds that one answers now (`TerminalHandle.isHeard`). */
+  async isHeard(sessionId: string): Promise<boolean> {
+    return await this.sessions.get(sessionId)?.proc.isHeard() ?? false;
+  }
+
+  /**
+   * Settles when what a terminal had printed before it was taken over has been read, or it has gone. Until then a page that
+   * was open knows more of it than this process, and cannot go on from its byte.
+   */
+  async caughtUp(sessionId: string): Promise<void> {
+    const entry = this.sessions.get(sessionId);
+    while (entry && this.sessions.get(sessionId) === entry && entry.output.totalBytes < entry.before) await delay(10);
   }
 
   /**
@@ -904,7 +996,8 @@ export class PtyHostService {
    *   Omit to admit the delivery exactly as before with no completion signal.
    * @param requireReadyOutput Spawn's first turn sets this true so a child that
    *   never emits a byte cannot be mistaken for a ready interactive agent.
-   * @returns false only when a queue bound rejects the new delivery.
+   * @param begin See {@link PendingPromptDelivery.begin}.
+   * @returns false only when a queue bound rejects the new delivery, or tm8 stops.
    */
   async deliverPrompt(
     sessionId: string,
@@ -912,7 +1005,9 @@ export class PtyHostService {
     mode: 'send' | 'paste',
     deliveryId?: string,
     requireReadyOutput = false,
+    begin?: () => Promise<boolean>,
   ): Promise<boolean> {
+    if (this.linesAreClosed) return false;
     const bytes = Buffer.byteLength(content, 'utf8');
     if (bytes > MAX_PENDING_PROMPT_BYTES_PER_SESSION) {
       this.logger.warn('PtyHostService: dropping oversized pending prompt', {
@@ -954,7 +1049,7 @@ export class PtyHostService {
       return false;
     }
 
-    queue.deliveries.push({ content, mode, bytes, deliveryId, requireReadyOutput });
+    queue.deliveries.push({ content, mode, bytes, deliveryId, requireReadyOutput, begin });
     queue.bytes += bytes;
     this.drainPendingPrompts(sessionId);
     return true;
@@ -963,6 +1058,7 @@ export class PtyHostService {
   private drainPendingPrompts(sessionId: string): void {
     const queue = this.pendingPrompts.get(sessionId);
     if (
+      this.linesAreClosed ||
       !queue ||
       queue.draining ||
       this.promptHandoffs.has(sessionId) ||
@@ -975,6 +1071,7 @@ export class PtyHostService {
     void (async () => {
       try {
         while (queue.deliveries.length > 0) {
+          if (this.linesAreClosed) return;
           // Explicit stop may discard the queue while an earlier send waits.
           if (this.pendingPrompts.get(sessionId) !== queue) return;
           // A resume event pauses the remaining FIFO before replacing/reusing.
@@ -1169,6 +1266,18 @@ export class PtyHostService {
       if (this.sessions.get(sessionId) !== entry || entry.exited) {
         return { outcome: 'unknown', reason: 'session_replaced_or_exited' };
       }
+    }
+
+    if (delivery.begin) {
+      // Its host may be silent, or still hand over what the terminal printed before. Until then it is not begun, and stays stored.
+      const goesOn = () => this.sessions.get(sessionId) === entry && !entry.exited && !this.linesAreClosed;
+      while (goesOn() && (entry.output.totalBytes < entry.before || !(await entry.proc.isHeard()))) await delay(200);
+      // One that a tm8 had typed and not sent when it was killed would go out in one with this one. So it is sent first.
+      if (goesOn() && entry.mayHoldMessage) {
+        entry.mayHoldMessage = false;
+        if (await this.promptStillAtCursor(entry, MESSAGE_END)) await this.submitWithVerify(sessionId, entry, '', MESSAGE_END);
+      }
+      if (!goesOn() || !(await delivery.begin())) return { outcome: 'unknown', reason: 'not_begun' };
     }
 
     // An UNFRAMED multi-line body is not a composer entry: every embedded newline
@@ -1510,13 +1619,11 @@ export class PtyHostService {
    */
   captureProcessGroupKiller(sessionId: string): () => void {
     const proc = this.sessions.get(sessionId)?.proc;
-    const pid = proc?.pid;
     let signalled = false;
     return () => {
-      if (signalled || !proc || !pid || pid <= 0) return;
+      if (signalled || !proc) return;
       try {
-        if (process.platform === 'win32') proc.kill();
-        else process.kill(-pid, 'SIGKILL');
+        proc.killGroup();
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
       }
@@ -1993,16 +2100,17 @@ export class PtyHostService {
 
   /**
    * Build the lazy mirror from the retained ring, replaying resizes at the
-   * offsets they happened. Exact only while the ring still starts at byte 0,
-   * which onData guarantees by building before the first append that could
-   * evict. Flushes first so the feed invariant holds with an empty sendBuf.
+   * offsets they happened. Exact only while the ring still starts where it
+   * began (byte 0, or the byte of the picture), which onData guarantees by
+   * building before the first append that could evict. Flushes first so the
+   * feed invariant holds with an empty sendBuf.
    */
   private buildMirror(entry: PtyEntry, sessionId?: string): void {
     const plan = entry.lazyMirror;
     if (!plan) return;
     this.flushOutput(entry, sessionId);
     entry.lazyMirror = null;
-    if (entry.output.startOffset !== 0) {
+    if (entry.output.startOffset !== plan.from) {
       // Unreachable by construction; say so loudly rather than silently serve a
       // mirror missing the stream's head (lost modes, wrong alt-screen state).
       this.logger.warn('PtyHostService: terminal mirror built from an evicted ring', {
@@ -2011,7 +2119,8 @@ export class PtyHostService {
       });
     }
     const mirror = new TerminalStateMirror(plan.cols, plan.rows);
-    const { base, data } = entry.output.replayFrom(0);
+    if (plan.picture !== null) mirror.append(Buffer.from(plan.picture));
+    const { base, data } = entry.output.replayFrom(plan.from);
     let pos = 0;
     for (const resize of plan.resizes) {
       const at = Math.max(0, resize.at - base);

@@ -28,6 +28,8 @@ export interface McpBindInput {
   mcpSelections?: McpSelection[]; agentToken: string; resume?: boolean;
   /** The server brings it back after a restart (480): nobody launches it, so its root and chain are the recorded ones. */
   comeBack?: boolean;
+  /** Its request is kept until it begins (491), and beside it the root and chain that it had when it was taken. */
+  kept?: boolean;
   /**
    * §6's provenance root, derived by the server from `launched_by` — never from
    * anything the session says about itself. Absent means "the launcher claims in
@@ -62,7 +64,7 @@ interface McpProvenance {
     | 'no_human_provenance' | 'root_not_in_space' | 'depth_exceeded';
   rootMemberId?: string; rootIdentityId?: string; rootAuthKind?: string | null;
   chain?: string[]; chainSpaceIds?: string[]; depth?: number; via?: string; loopId?: string;
-  /** Only from `mcp_provenance_to_keep` (480): the recorded source, where `mcpSource` names a live one. */
+  /** Only of what is on record (480, 491): the source of then, where `mcpSource` names a live one. */
   sourceSessionId?: string | null; sourceAuthSessionId?: string | null;
   /**
    * 351 (B35 tightening 3), on `bind_mcp_session`'s RETURN only. What was
@@ -148,13 +150,14 @@ export class McpSessionBindings {
      * which may not be able to read the session as an entity at all.
      */
     const bearer = ['agent', 'agent_runtime'].includes(claims.authKind ?? '') ? claims.mcpSource : undefined;
-    const provenance = input.comeBack
-      ? await this.db.rpc<McpProvenance>(claims, 'mcp_provenance_to_keep', [input.sessionId, tokenHash])
+    const recorded = input.comeBack ? 'mcp_provenance_to_keep' : input.kept ? 'mcp_provenance_of_kept_launch' : null;
+    const provenance = recorded !== null
+      ? await this.db.rpc<McpProvenance>(claims, recorded, [input.sessionId, tokenHash])
       : await this.db.rpc<McpProvenance>(claims, 'mcp_provenance_for_bind', [
           input.sessionId, tokenHash,
           bearer?.sessionId ?? null, bearer?.authSessionId ?? null,
         ]);
-    const source = input.comeBack
+    const source = recorded !== null
       ? { sessionId: provenance.sourceSessionId, authSessionId: provenance.sourceAuthSessionId } : bearer;
     const root = provenance.reason === 'ready' ? provenance : undefined;
     /*

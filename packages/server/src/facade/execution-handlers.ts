@@ -31,14 +31,15 @@ import { scanSpaceSkills } from '../skills/service.js';
 
 import {
   CREDENTIAL_PROVIDERS,
+  isHostAway,
   NODE_BOOT_ID,
   SpawnError,
   SpawnService,
   PtyHostService,
   PromptSettlementWaiter,
   readSessionTranscript,
-  knownAgentConfigDirs,
   type GeneralBrowserLaunchProvider,
+  type SessionHostPort,
   type SessionHomeFacts,
   type SessionHomeOwnerFacts,
   type SessionHomeRetention,
@@ -49,6 +50,7 @@ import {
   type CreateWorkSessionResult,
   type GraphAuth,
   type GraphPort,
+  type KeptLaunch,
   type LoadSpawnContextInput,
   type Logger,
   type PtyActivity,
@@ -88,7 +90,7 @@ import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTI
 import { BudgetExceededError } from '@tm8/prompt';
 import { dispatchRequestInjection } from '@tm8/prompt';
 import { TOOL_LOOP_NOT_RUNNABLE, type LoopExecutorPort } from '../scheduler/jobs/loops.js';
-import { isLasting } from '../come-back/job.js';
+import { isLasting, WORKER } from '../come-back/job.js';
 import { errorText } from '../loops/bookkeeping.js';
 import { firingKeyFor } from '../loops/firing.js';
 import { asBefore, settingsForRun, startSettings } from '../loops/settings.js';
@@ -125,7 +127,6 @@ import { createSpawnLogger } from './spawn-logger.js';
 import { bootPhaseFacts } from './entity-read.js';
 import { createReadStream } from 'node:fs';
 import { realpath } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { isAbsolute, relative, resolve as resolvePath, sep } from 'node:path';
 import type { Db, DbClaims, Querier } from '../db/types.js';
@@ -151,6 +152,7 @@ import { sessionCheckoutHandlers } from './services/session-checkouts.js';
 import { refusePublicExecutionPrompt } from './services/w2/execution.js';
 import { isChatRuntimeBearer, resolveSpawnParentId, runtimeChatIdOf } from '../chat/scope.js';
 import { inheritedSpawnProjectId } from './spawn-project-inheritance.js';
+import type { SessionHosts } from '../hosts/index.js';
 import { issuePtyGrantToken } from '../pty/grant-token.js';
 import {
   recordInteractionProfilePin as persistInteractionProfilePin,
@@ -159,6 +161,7 @@ import {
 import { formatToken, generateSecret, hashToken } from '../identity/crypto.js';
 import { resolveBearerIdentity, SESSION_TTL_MS } from '../identity/pg-auth.js';
 import { probeNodeAgentLogin } from './services/w2/credential-probe.js';
+import { recordPlaceOf } from '../talk/record-place.js';
 
 // Claims come from ./context.ts, deliberately NOT from a local helper.
 //
@@ -1073,7 +1076,13 @@ export class DbGraphPort implements GraphPort {
     // launch context and its own provenance edges in this same transaction, so
     // nothing it creates can precede them. A failure fails the spawn.
     const bridgeOrigins = input.bridgeOrigins?.length ? input.bridgeOrigins : null;
-    const result = about !== null || fromChat !== null || bridgeOrigins !== null
+    // 491: what the caller is told yes to is kept with it. Not over a space link: that login may be closed by the time
+    // somebody else starts it. That of a chat is good while its answer runs. What a chat asks for goes on as asked for by
+    // an agent of the same person, and that person is on record from here on (`mcpSource`).
+    const { mcpSource, ...asker } = auth as McpBindingClaims;
+    const keep = asker.authKind === 'link' || asker.viaLinkId ? null : input.keep ?? null;
+    const keptFor: DbClaims = asker.authKind === 'agent_runtime' ? { ...asker, authKind: 'agent', authSessionId: undefined } : asker;
+    const result = about !== null || fromChat !== null || bridgeOrigins !== null || keep !== null
       ? await this.db.tx(this.claims(auth), async (q) => {
         const spawned = await q.rpc<Record<string, unknown>>('public.execution_spawn', args);
         const spawnedId = (spawned?.entity as { id?: unknown } | undefined)?.id;
@@ -1083,6 +1092,13 @@ export class DbGraphPort implements GraphPort {
           }
           if (bridgeOrigins !== null) {
             await q.rpc('public.bridge_launch_origins', [spawnedId, JSON.stringify(bridgeOrigins)]);
+          }
+          if (keep !== null) {
+            // The session and its task are there now, so neither is asked for again.
+            const { newTask: _made, clientMutationId: _said, ...request } = keep.request, task = spawned.createdTaskId;
+            await q.rpc('public.keep_launch', [spawnedId,
+              JSON.stringify(typeof task === 'string' ? { ...request, taskIds: [...(request.taskIds ?? []), task] } : request),
+              JSON.stringify(keptFor), keep.by, mcpSource?.sessionId ?? null, mcpSource?.authSessionId ?? null]);
           }
         }
         return spawned;
@@ -1101,7 +1117,24 @@ export class DbGraphPort implements GraphPort {
       commandResult,
       replayed,
       ...(typeof createdTaskId === 'string' ? { createdTaskId } : {}),
+      ...(keep !== null && !replayed ? { keptFor } : {}),
     };
+  }
+
+  async listKeptLaunches(nodeId: string, by: string): Promise<KeptLaunch[]> {
+    const rows = await this.db.rpc<Array<Omit<KeptLaunch, 'auth'> & { claims: GraphAuth }>>(WORKER, 'public.kept_launches', [nodeId, by]);
+    return rows.map(({ claims, ...kept }) => ({ ...kept, auth: claims }));
+  }
+
+  async takeUpLaunch(
+    auth: GraphAuth,
+    { sessionId, by, workdirPath, baseRef }: { sessionId: string; by: string; workdirPath: string; baseRef: string | null },
+  ): Promise<void> {
+    await this.db.rpc(this.claims(auth), 'public.take_up_launch', [sessionId, by, workdirPath, baseRef]);
+  }
+
+  async launchBegins(auth: GraphAuth, sessionId: string): Promise<boolean> {
+    return this.db.rpc<boolean>(this.claims(auth), 'public.launch_begins', [sessionId]);
   }
 
   /**
@@ -1345,6 +1378,7 @@ export class DbGraphPort implements GraphPort {
       input.endedKind ?? null, // p_ended_kind (171)
       input.endedReason ?? null, // p_ended_reason (171) — plain English
       input.bootPhase ?? null, // p_boot_phase (404) — a booting launch's progress
+      input.exitedAt ?? null, // p_exited_at (490) — a host saw it end, perhaps while tm8 was away
     ]);
   }
 
@@ -1978,6 +2012,8 @@ export function resolveTerminalCap(env: NodeJS.ProcessEnv = process.env): number
 }
 
 export interface ExecutionRuntimeDeps {
+  /** The programs beside tm8 that hold its agents (490). Left out, they live in this process and end with it. */
+  hosts?: Pick<SessionHosts, 'open' | keyof SessionHostPort> | undefined;
   onBrowserSessionEnd?(sessionId:string):Promise<void>;
   generalBrowserProvider?: GeneralBrowserLaunchProvider;
   db: Db;
@@ -2020,6 +2056,12 @@ export interface ExecutionRuntime {
   spawnService: SpawnService;
   graph: DbGraphPort;
   register(registry: HandlerRegistry, options?: RegisterHandlersOptions): void;
+  /**
+   * Take off the disk what a crash left there: space API keys in per-session homes (SC-2), and the Codex login copy in
+   * each per-session CODEX_HOME. It needs no identity, so a node whose graph is briefly unreachable does it, too. With a
+   * thousand homes it takes many seconds. Never rejects.
+   */
+  sweepSecrets(): Promise<void>;
   /**
    * Retire sessions this node left behind when it last died. Call ONCE at
    * startup, before serving: a fresh process has an empty PTY map, so any row
@@ -2074,6 +2116,14 @@ export interface ExecutionRuntime {
   ): Promise<{ reclaimed: number; errors: Array<{ message: string }> }>;
 }
 
+async function sweepSecrets(spawnService: SpawnService, logger: Logger | undefined): Promise<void> {
+  const failed = (what: string) => (error: unknown) => {
+    logger?.warn?.(`execution: ${what} sweep failed`, { code: (error as NodeJS.ErrnoException).code ?? 'unknown' });
+  };
+  await spawnService.sweepSpaceSessionSecrets().catch(failed('space credential'));
+  await spawnService.sweepCodexHomeSecrets().catch(failed('Codex home'));
+}
+
 /**
  * Build the execution block. THIS is the wiring main.ts should use:
  *
@@ -2107,6 +2157,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
   const promptSettlement = new PromptSettlementWaiter();
   const pty = new PtyHostService({
     ...(deps.logger ? { logger: deps.logger } : {}),
+    ...(deps.hosts ? { open: deps.hosts.open } : {}),
     onSessionStatus: async (sessionId: string, status: PtySessionStatus, exitInfo: PtyExitInfo) => {
       try { await spawnService.handlePtyExit(sessionId,status,exitInfo); }
       finally { if(status === 'completed' || status === 'failed') await deps.onBrowserSessionEnd?.(sessionId); }
@@ -2129,6 +2180,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
 
   const mcpBindings = new McpSessionBindings(deps.db);
   spawnService = new SpawnService({
+    ...(deps.hosts ? { hosts: deps.hosts } : {}),
     generalBrowserProvider: deps.generalBrowserProvider,
     mcpBindings: { bind: (auth, input) => mcpBindings.bind(auth as McpBindingClaims, input) },
     graph,
@@ -2185,6 +2237,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
         ...options,
         nodeId: deps.nodeId ?? `${deps.config.host}:${deps.config.port}`,
       }),
+    sweepSecrets: () => sweepSecrets(spawnService, deps.logger),
     reconcileGhosts: async () => {
       // Runs as the loopback OWNER, and `nodeAdmin: o.isNodeAdmin` is
       // LOAD-BEARING: reconciliation reads and writes through the node doors
@@ -2193,21 +2246,6 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
       //
       // Wrapped because resolving the owner touches the database, and a node
       // whose graph is briefly unreachable at boot must still start.
-      // SC-2: scrub space API keys a crash left in per-session homes. Runs
-      // BEFORE the owner lookup — it needs no identity, and a node whose graph
-      // is briefly unreachable must still take the keys off its disk.
-      await spawnService.sweepSpaceSessionSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: space credential sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
-      // The Codex login copy in each per-session CODEX_HOME, for the same
-      // reason and with the same posture.
-      await spawnService.sweepCodexHomeSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: Codex home sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
       try {
         const o = await owner();
         return await spawnService.reconcileNodeGhosts({
@@ -2440,22 +2478,8 @@ export function registerExecutionHandlers(
     register: () => {},
     // Same reconciliation as createExecutionRuntime — a node wired through the
     // legacy shape leaves the same ghosts behind and deserves the same cleanup.
+    sweepSecrets: () => sweepSecrets(spawnService, deps.logger),
     reconcileGhosts: async () => {
-      // SC-2: scrub space API keys a crash left in per-session homes. Runs
-      // BEFORE the owner lookup — it needs no identity, and a node whose graph
-      // is briefly unreachable must still take the keys off its disk.
-      await spawnService.sweepSpaceSessionSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: space credential sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
-      // The Codex login copy in each per-session CODEX_HOME, for the same
-      // reason and with the same posture.
-      await spawnService.sweepCodexHomeSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: Codex home sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
       try {
         const o = await owner();
         return await spawnService.reconcileNodeGhosts({
@@ -3264,6 +3288,7 @@ export function createLoopExecutorPort(deps: {
       requestId: `loop-executor:${loop.entityId}`,
     }),
     liveSessionIds: () => pty.liveSessionIds(),
+    away: () => spawnService.mayNotStart(),
     comingBack: async () => db.rpc(await dueReadClaims(), 'sessions_coming_back', [deps.nodeId ?? null]),
     nodeId: deps.nodeId ?? null,
     async fire(loop, claims, firedAt, runId) {
@@ -3493,6 +3518,9 @@ async function endSession(
   },
 ): Promise<unknown> {
   const { completes, because } = input;
+  // One that tm8 cannot reach goes on, and so does its work. So that is asked before anything is written.
+  const away = await spawnService.outOfReach(sessionId);
+  if (away !== null && await sessionProcessLive(db, claims, sessionId)) throw fail('upstream_unavailable', away, { reason: 'host_away' });
   const outcome = await sessionOutcome(db, claims, sessionId);
   let written: unknown = { entity: { id: sessionId } };
   if (outcome === 'open') {
@@ -3664,6 +3692,13 @@ function registerHandlers(
     // under the caller's claims — a live id the caller cannot read stays
     // invisible rather than leaking another space's session id.
     const live = pty.liveSessionIds();
+    if (spawnService.away() !== null && options.nodeId !== undefined) {
+      // A session host does not answer (490). Until it does, nobody knows better than the record, and an agent that
+      // goes on there must not read as gone.
+      const recorded = await db.query<{ id: string }>(claims,
+        `select entity_id as id from public.work_sessions where node_id = $1 and status in ('spawning', 'running', 'idle')`, [options.nodeId]);
+      for (const { id } of recorded) if (!live.includes(id)) live.push(id);
+    }
     // `recorded_live` rides the same read for `liveSessionCount`: a PTY-map
     // entry whose record says the session ended is NOT a live session (the
     // map can outlive the process it names), so the count needs both truths.
@@ -3975,14 +4010,8 @@ function registerHandlers(
    * Authorized exactly like `execution.journal`, and for the same reason: the
    * payload comes from the FILESYSTEM, where RLS cannot reach, so the
    * work_session entity read under the caller's claims IS the gate. Every
-   * component of the path is then derived from that row's own columns — the
-   * request contributes nothing but a uuid.
-   *
-   * A scratch session's `workdir_path` is the pre-mint scratch ROOT, not its
-   * final directory (SpawnService re-resolves once the session id exists), so
-   * `workdir_mode` decides which of the two is the real cwd. Reading the stale
-   * column for a projectless session would point claude's project-directory
-   * encoder at a directory that has never existed.
+   * component of the path is then derived from that row's own columns
+   * (`recordPlaceOf`) — the request contributes nothing but a uuid.
    */
   registry.register('execution.transcript', async (ctx) => {
     const owner = await resolveOwner();
@@ -3996,12 +4025,11 @@ function registerHandlers(
       agent_tool: string | null;
       agent_config_dir: string | null;
       model: string | null;
-      credential_allowed: boolean;
+      words_open: boolean;
     }>(
       claims,
       `select ws.native_session_id, ws.workdir_path, ws.workdir_mode, ws.agent_tool,
-              ws.agent_config_dir, ws.model,
-              public.session_stream_credential_allowed(e.id) as credential_allowed
+              ws.agent_config_dir, ws.model, public.session_words_open(e.id) as words_open
          from public.entities e
          join public.work_sessions ws on ws.entity_id = e.id
         where e.id = $1 and e.kind = 'work_session' and e.deleted_at is null`,
@@ -4011,8 +4039,10 @@ function registerHandlers(
     if (!session) {
       throw new CollabError('not_found', `no such work session: ${sessionId}`);
     }
-    // Doc 13 §3h (257): as for the journal — owner-only on a private credential.
-    if (!session.credential_allowed) throw privateCredentialSessionRefusal();
+    // 489: the one rule for the words of a session, here and in Talk. The row
+    // was readable, so what is left of it is 257: owner-only on a private
+    // credential, as for the journal.
+    if (!session.words_open) throw privateCredentialSessionRefusal();
 
     const rawLast = ctx.query.get('last');
     let last = TRANSCRIPT_LAST_DEFAULT;
@@ -4048,20 +4078,6 @@ function registerHandlers(
       before = parsed;
     }
 
-    const cwd =
-      session.workdir_mode === 'scratch'
-        ? dataDir === undefined
-          ? null
-          : resolvePath(dataDir, 'scratch', sessionId)
-        : session.workdir_path;
-    const fallbackAgentConfigDirs = await knownAgentConfigDirs({
-      agentTool: session.agent_tool,
-      ...(dataDir ? { dataDir } : {}),
-      home: process.env.HOME ?? homedir(),
-      // A Codex child's rollouts live in its own isolated CODEX_HOME.
-      sessionId,
-    });
-
     // `files=1` also scans the WHOLE transcript for Edit/Write tool calls —
     // "what did this session change", answerable without a worktree, labelled
     // source:'transcript' (observed tool calls, not git).
@@ -4069,13 +4085,10 @@ function registerHandlers(
 
     return json(
       await readSessionTranscript({
-        sessionId,
-        agentTool: session.agent_tool,
-        nativeSessionId: session.native_session_id,
-        cwd,
-        home: process.env.HOME ?? homedir(),
-        agentConfigDir: session.agent_config_dir,
-        fallbackAgentConfigDirs,
+        ...await recordPlaceOf({
+          sessionId, agentTool: session.agent_tool, nativeSessionId: session.native_session_id, workdirMode: session.workdir_mode,
+          workdirPath: session.workdir_path, agentConfigDir: session.agent_config_dir,
+        }, dataDir),
         last,
         ...(before === undefined ? {} : { before }),
         includeFileChanges,
@@ -4251,7 +4264,7 @@ function registerHandlers(
       const { admission, boot } = await rethrowing(() => spawnService.admit({ ...claims, mcpSource: {
         authSessionId: ctx.identity.sessionId,
         sessionId: ctx.identity.workSessionId ?? ctx.identity.runtimeChatId,
-      } }, request, undefined, { bootAfter: answered }));
+      } }, request, undefined, { bootAfter: answered, keep: true }));
       for (const [phase, ms] of Object.entries(admission.timings.phases)) timer.record(phase, ms);
       const { sessionId } = admission;
 
@@ -4619,9 +4632,10 @@ function registerHandlers(
       if (claims.workSessionId === sessionId) {
         scheduleSelfClose(claims, sessionId);
       } else {
-        await rethrowing(() =>
-          spawnService.terminate(claims, sessionId, { clientMutationId: null, ...CLOSED_AFTER_COMPLETION }),
-        );
+        await spawnService.terminate(claims, sessionId, { clientMutationId: null, ...CLOSED_AFTER_COMPLETION }).catch((error: unknown) => {
+          // That the work is done is written, and that is the answer. The auto-close job closes the process, once its host answers.
+          if (!isHostAway(error)) throw toCollabError(error);
+        });
       }
     }
     const assembled = (await assembleCommandResult(db, claims, raw, owner.identityId)) as Record<string, unknown>;

@@ -17,8 +17,8 @@ export {
  * registered here and nowhere else. They used to live on the W2 G02 seam
  * (`services/w2/entities-commands-tracking.ts`).
  */
-export function registerAttentionHandlers(registry: HandlerRegistry, deps: FacadeDeps): void {
-  const service = new AttentionService(deps);
+export function registerAttentionHandlers(registry: HandlerRegistry, deps: FacadeDeps, nodeId?: string): void {
+  const service = new AttentionService(deps, nodeId);
   registry.registerAll({
     'attentionRequests.list': service.list,
     'attentionRequests.create': async (ctx) => json(await service.create(ctx), { status: 201 }),

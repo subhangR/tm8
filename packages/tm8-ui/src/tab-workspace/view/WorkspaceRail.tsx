@@ -198,17 +198,17 @@ export function WorkspaceRail() {
       >
         {/* The agents board leads what Work holds, as in the approved design. It is a screen and not a kind, so it cannot be unpinned. */}
         {gate.agentsBoard ? (
-          <RailTip label={expanded ? null : AGENTS_TITLE.board}>
+          <RailTip label={expanded ? null : AGENTS_TITLE.list}>
             <button
               type="button"
               className="tws-rail-btn tws-rail-kind"
-              aria-label={AGENTS_TITLE.board}
+              aria-label={AGENTS_TITLE.list}
               aria-current={gate.agentsBoard.current ? 'page' : undefined}
               data-testid="tws-rail-agents"
               onClick={gate.agentsBoard.open}
             >
               <span className="tws-rail-icon"><VectorIcon paths={VIEW_ART.board} size={18} /></span>
-              {expanded ? <span className="tws-rail-label">{AGENTS_TITLE.board}</span> : null}
+              {expanded ? <span className="tws-rail-label">{AGENTS_TITLE.list}</span> : null}
             </button>
           </RailTip>
         ) : null}

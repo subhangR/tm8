@@ -66,7 +66,7 @@
  *              find       Not yet  findings (2.4)
  *              approvals  Today  approvals: requests to approve. Deployments are Not yet (2.3)
  *              who        Fixed text, no data
- *   Alerts     twelve     New    items; `agent_silent` and `spend_limit` are Not yet
+ *   Alerts     all        New    items; `agent_silent` and `spend_limit` are Not yet
  *              where, message   Fixed text, no data (O9)
  */
 import { z } from 'zod';
@@ -184,7 +184,10 @@ export const TELEMETRY_START_REASONS = ['first_start', 'deploy', 'requested', 'm
 export const TelemetryStartReasonSchema = fact(z.enum(TELEMETRY_START_REASONS));
 export type TelemetryStartReason = z.infer<typeof TelemetryStartReasonSchema>;
 
-/** One server restart. The reason and the time away are about the machine: `not_allowed` unless a server admin asks. */
+/**
+ * One server restart. The reason and the time away are about the machine: `not_allowed` unless a server admin asks. The end
+ * of the program beside tm8 that holds its agents is one too: `crashed`, with no time away, because tm8 ran on.
+ */
 export const TelemetryRestartSchema = z.object({
   /** When tm8 was up again. When `recorded` is false, when the first of these sessions ended. */
   at: IsoTimestamp,
@@ -196,6 +199,8 @@ export const TelemetryRestartSchema = z.object({
   sessionsEnded: TelemetryNumberSchema,
   /** How many of them tm8 has brought back by itself since (come-back.ts). */
   cameBack: Count,
+  /** How many went on through it, in a program beside tm8. Null: agents end with tm8 on this server. */
+  wentOn: Count.nullable(),
   downSeconds: TelemetryNumberSchema,
   /** False: from before tm8 recorded its starts, worked out from sessions that ended together. */
   recorded: z.boolean(),
@@ -403,6 +408,8 @@ export const TelemetryServerSchema = z.object({
   startedAt: IsoTimestamp,
   startReason: TelemetryStartReasonSchema,
   machine: TelemetryMachineSchema,
+  /** If tm8 restarted now: whether agents come back by themselves at all (come-back.ts), and why they had no room. Null: they had. */
+  comeBack: z.object({ on: z.boolean(), noRoom: z.string().nullable() }).strict(),
   /** Oldest first, with the reason of each. */
   restarts: z.array(TelemetryRestartSchema),
   /** The length of one step. It grows with the period: 15 minutes for a day. */
@@ -533,20 +540,20 @@ export type TelemetrySecurity = z.infer<typeof TelemetrySecuritySchema>;
 
 /* ------------------------------------------------------------------- Alerts */
 
-/** The twelve approved alerts, in their approved order. */
+/** The twelve approved alerts in their approved order, and two that also stand in Needs you, for whoever runs the server (488). */
 export const TELEMETRY_ALERTS = [
-  'restart_ended_sessions', 'swap_high', 'load_high', 'working_task_no_agent', 'loop_did_not_run', 'loop_failing',
+  'restart_ended_sessions', 'swap_high', 'load_high', 'disk_low', 'copy_failed', 'working_task_no_agent', 'loop_did_not_run', 'loop_failing',
   'launch_differs', 'checks_not_read', 'login_stopped', 'provider_limit', 'agent_silent', 'spend_limit',
 ] as const;
 export const TelemetryAlertIdSchema = z.enum(TELEMETRY_ALERTS);
 export type TelemetryAlertId = z.infer<typeof TelemetryAlertIdSchema>;
 
-/** One condition, measured now. Nothing is sent to anyone and no alert is kept: that is O9. */
+/** One condition, measured now. */
 export const TelemetryAlertSchema = z.object({
   id: TelemetryAlertIdSchema,
   /** `open`: true at this moment. */
   state: fact(z.enum(['open', 'quiet'])),
-  /** How many times it was true in the period: restarts, spells of high swap or load, stops. For the others, how many it is true of now. */
+  /** How many times it was true in the period: restarts, stops, spells of high swap or load, of a full disk or without a good copy. For the others, how many it is true of now. */
   times: TelemetryNumberSchema,
   /** The sessions it touched, where that is a different number. */
   affected: TelemetryNumberSchema,
@@ -556,7 +563,7 @@ export type TelemetryAlert = z.infer<typeof TelemetryAlertSchema>;
 
 export const TelemetryAlertListSchema = z.object({
   period: TelemetryPeriodSchema,
-  /** All twelve, in the order of `TELEMETRY_ALERTS`. */
+  /** All of them, in the order of `TELEMETRY_ALERTS`. */
   items: z.array(TelemetryAlertSchema).length(TELEMETRY_ALERTS.length),
 }).strict();
 export type TelemetryAlertList = z.infer<typeof TelemetryAlertListSchema>;

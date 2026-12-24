@@ -23,13 +23,13 @@ const DIST = resolve(process.env.OBSERVE_DIST ?? '/tmp/observe-dist');
 const OUT = resolve(process.env.OUT ?? '/tmp/observe-shots');
 const AXE = process.env.TM8_AXE ?? createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const SPACE = 'sp-atelier';
-const PAGES = ['overview', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'];
+const PAGES = ['overview', 'talk', 'talk/earlier', 'talk/messages', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'];
 const SIZES = { desktop: [1440, 900], laptop: [1180, 760], phone: [390, 844], small: [360, 740] };
 const LAPTOPS = [[1366, 650], [1440, 789]];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png', '.json': 'application/json' };
 const list = (v, d) => (v === undefined ? d : Array.isArray(v) ? v : [v]);
 const shots = process.argv[2] === 'graph' ? [] : process.argv[2] ? JSON.parse(process.argv[2]) : [
-  ...PAGES.map((p) => ({ path: `/observe/${p}`, name: p, size: ['desktop', 'phone'], theme: ['light', 'dark'], full: true })),
+  ...PAGES.map((p) => ({ path: `/observe/${p}`, name: p.replace('/', '-'), size: ['desktop', 'phone'], theme: ['light', 'dark'], full: true })),
   { path: '/observe', name: 'pages', size: ['phone'], theme: ['light', 'dark'] },
   { path: '/graph', name: 'graph', size: ['desktop'], theme: ['light', 'dark'] },
 ];

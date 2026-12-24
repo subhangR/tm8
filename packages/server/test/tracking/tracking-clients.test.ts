@@ -264,13 +264,21 @@ describe('the backgroundJob claim', () => {
      *
      *   - `come-back/job.ts` (480): the constant `execution.come-back` claim of
      *     the scheduler job that brings sessions back after a restart, naming
-     *     nobody. `facade/execution-handlers.ts` binds it a second time, beside
+     *     nobody. `come-back/held.ts` (490) uses the same constant, at a start,
+     *     when a session host ended, and in its own scheduler job.
+     *     `facade/execution-handlers.ts` binds it a second time, beside
      *     the session's person, in `DbGraphPort.resumeWorkSession` and only for a
      *     resume that carries `comeBack`, which no request can.
+     *
+     *   - `talk/recorder.ts` (489): the constant `talk` claim of the scheduler
+     *     job that writes down what the agents inside a session say to each
+     *     other, naming nobody. It opens the two doors of 489 that only this
+     *     job uses: which records to read next, and what was found in one. A
+     *     person who opens an old session asks for it under their own claims.
      *
      * (db/types.ts declares it as an optional field, which this pattern does
      * not match.)
      */
-    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts']);
+    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts', 'talk/recorder.ts']);
   });
 });

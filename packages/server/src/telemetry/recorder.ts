@@ -23,6 +23,14 @@ export interface MemoryKills {
   readonly above: number | null;
 }
 
+/** What the session hosts said when tm8 came up again (490), by session id. */
+export interface HeldSessions {
+  /** They went on. */
+  readonly kept: readonly string[];
+  /** They ended by themselves while tm8 was away. */
+  readonly ended: readonly string[];
+}
+
 /** What can be seen of a start, and of the reason for it, from the process that started. */
 export interface StartFacts {
   readonly at: Date;
@@ -30,6 +38,8 @@ export interface StartFacts {
   readonly build: string | null;
   readonly machineBootedAt: Date;
   readonly memoryKills: MemoryKills;
+  /** Left out where there is no host: agents end with tm8 there. */
+  readonly held?: HeldSessions;
 }
 
 /** tm8's own queues at this moment. */
@@ -143,7 +153,8 @@ export class TelemetryRecorder {
       this.options.claims, `select to_regclass('public.telemetry_starts') is not null as there`);
     if (!tables?.there) throw new Error('this database has no tables for telemetry yet (467 to 469)');
     this.startId = await this.options.db.rpc<number>(this.options.claims, 'record_telemetry_start', [
-      this.options.nodeId, start.at, start.build, start.machineBootedAt, start.memoryKills.above]);
+      this.options.nodeId, start.at, start.build, start.machineBootedAt, start.memoryKills.above,
+      ...(start.held ? [start.held.kept, start.held.ended] : [])]);
     return this.startId;
   }
 }

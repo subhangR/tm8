@@ -300,7 +300,9 @@ It makes the first copy at once and another one every night at 22:15 UTC, in
 `pg_restore` has read it from end to end; the newest two stay. With less than 3 GB
 left on that disk it makes none. A deploy that meets it ends it and goes first.
 `ssh utho tm8-nightly-backup --status` says when the last good one was made. Another
-place or number: `TM8_BACKUP_DIR`, `TM8_BACKUP_KEEP` in its cron line.
+place or number: `TM8_BACKUP_DIR`, `TM8_BACKUP_KEEP` in its cron line. When a copy failed or
+is late, server admins find it in Needs you; for another place, `TM8_BACKUP_STATUS_FILE`
+tells tm8 where its `STATUS` is.
 
 It writes only where root alone decides what a folder is. If `--install` says that
 `/data` belongs to tm8, type this once and install again; tm8 can still make folders
@@ -375,7 +377,9 @@ rebuilds the server **and** the UI, migrates, restarts the unit and checks
 `/health`. It leaves the env file alone.
 
 **A restart ends every running agent session, and tm8 starts them again by
-itself.** Each one is a process under the server. A minute after tm8 is up, the
+itself.** Each one is a process under the server, unless tm8 uses a
+[session host](SESSION-HOST.md): then they live beside it and go on. A minute
+after tm8 is up, the
 sessions this restart ended come back, a few at a time: for the same person, on
 the same login, model, effort and folder. Those that were at work are told to go
 on; the others wait at their prompt as before. While the machine has more work
@@ -419,4 +423,5 @@ database, and accept that nothing written since the upgrade is in it.
 |---|---|
 | `install.sh` | Sets up and upgrades a machine — this guide |
 | `deploy/utho/deploy.sh` | Moves a pushed git ref onto the tm8.sh boxes (Utho) over ssh. Specific to those hosts |
+| `deploy/utho/host-setup.sh` | Once for each of those boxes: the [session host](SESSION-HOST.md), so that a deploy ends no agent |
 | `deploy/prod/deploy.sh` | **Not a server recipe.** The maintainer's laptop "stable" node (7777/7778, `tm8_stable`), run from a checkout. Do not use it to deploy a server |

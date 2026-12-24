@@ -241,7 +241,7 @@ it('runs only reviewed stored source, resolves server inputs, and never returns 
  }, null, randomUUID()]);
  const tool = result.entity.id, dir = await mkdtemp(join(tmpdir(), 'tool-runtime-'));
  const pty = new PtyHostService(), runtime = new ToolRuntime({ db, pty,
-  spawnService: { adoptToolSession: vi.fn() } as unknown as SpawnService, dataDir: dir,
+  spawnService: { mayNotStart: () => null, adoptToolSession: vi.fn() } as unknown as SpawnService, dataDir: dir,
   baseUrl: 'http://127.0.0.1:17777', nodeId: 'tool-test' });
  const identity = { identityId: 'tools-owner', authKind: 'agent', actorId: persona, workSessionId: parent, sessionId: parentAuth } as const;
  let session: string | undefined, humanSession: string | undefined;

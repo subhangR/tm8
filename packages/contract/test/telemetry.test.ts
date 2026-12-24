@@ -69,7 +69,7 @@ describe('telemetry: what cannot be known yet is null', () => {
     const server = {
       period: { spaceId: null, from: NOW, to: NOW }, startedAt: NOW,
       startReason: { value: 'deploy' as const, missing: null },
-      machine, restarts: [], stepSeconds: 900, times: [NOW, NOW],
+      machine, comeBack: { on: true, noRoom: null }, restarts: [], stepSeconds: 900, times: [NOW, NOW],
       cpuPercent: nothing, memoryPercent: nothing, swapPercent: nothing, waitingPercent: nothing, load: nothing,
       requests: nothing, typicalMs: nothing, slowMs: nothing,
       errors: { database: nothing, timedOut: nothing, refused: nothing, other: nothing },
@@ -128,8 +128,8 @@ describe('telemetry: shapes are strict and the lists are closed', () => {
       'finished', 'restart', 'stopped', 'crashed', 'login_revoked', 'live', 'never_launched', 'unknown']);
   });
 
-  it('answers all twelve alerts, each once', () => {
-    expect(TELEMETRY_ALERTS).toHaveLength(12);
+  it('answers all fourteen alerts, each once', () => {
+    expect(TELEMETRY_ALERTS).toHaveLength(14);
     const quiet = TELEMETRY_ALERTS.map((id) => ({
       id, state: { value: 'quiet' as const, missing: null },
       times: { value: 0, missing: null }, affected: { value: null, missing: 'not_recorded' as const }, lastAt: null,

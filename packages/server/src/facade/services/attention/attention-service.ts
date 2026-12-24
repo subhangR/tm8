@@ -178,7 +178,8 @@ async function attentionMutationResult(
 }
 
 export class AttentionService {
-  constructor(private readonly deps: FacadeDeps) {}
+  /** `nodeId`: this server. What tm8 tells whoever runs it (488) is read and answered beside the requests, by doors that open to them alone. */
+  constructor(private readonly deps: FacadeDeps, private readonly nodeId?: string) {}
 
   readonly list = async (ctx: RequestContext): Promise<AttentionRequestPage> => {
     const owner = await this.deps.owner();
@@ -243,7 +244,11 @@ export class AttentionService {
       );
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
-      const items = await attentionRequestsOf(q, pageRows);
+      const ofServer = this.nodeId && !cursor && !entityId && (status ?? 'open') === 'open'
+        ? await q.query<AttentionRequestRow>(
+          `select ${ATTENTION_COLUMNS} from public.read_server_warnings($1, $2) ar where ar.points >= $3`, [this.nodeId, spaceId, minPoints ?? 0])
+        : [];
+      const items = await attentionRequestsOf(q, [...ofServer, ...pageRows]);
       const last = pageRows.at(-1);
       return {
         items,
@@ -305,15 +310,17 @@ export class AttentionService {
     const input = ctx.body as ResolveEntityAttentionInput;
     const envelope = commandEnvelope(ctx);
     return this.deps.db.tx(claimsFor(owner, ctx, envelope), async (q) => {
+      const requests = input.requests ? JSON.stringify(input.requests) : null;
       const raw = await q.rpc<AttentionMutationRpcResult>('resolve_attention_root', [
         entityId,
         input.resolutionNote ?? null,
         envelope.actorId ?? null,
         envelope.clientMutationId ?? null,
         input.resolutionBatchId ?? null,
-        input.requests ? JSON.stringify(input.requests) : null,
+        requests,
       ]);
-      return attentionMutationResult(q, raw, owner.identityId);
+      const ofServer = this.nodeId ? await q.rpc<number>('put_away_server_warnings', [this.nodeId, entityId, requests]) : 0;
+      return attentionMutationResult(q, { ...raw, affectedCount: raw.affectedCount + ofServer }, owner.identityId);
     });
   };
 

@@ -59,6 +59,12 @@ describe('what needs a look', () => {
     const one = alerts({ items: alerts().items.map((a) => (a.id === 'loop_failing' ? a : { ...a, state: { value: 'quiet' as const, missing: null } })) });
     expect(needsOf(calm, one).map((n) => n.lead + n.rest)).toEqual(['1 alert is open: a loop failed 3 times in a row.']);
   });
+  it('says once that the disk is full, and names the alert as long as there is still room for agents', () => {
+    const low = alerts({ items: alerts().items.map((a) => ({ ...a, state: { value: a.id === 'disk_low' ? 'open' as const : 'quiet' as const, missing: null } })) });
+    const used = (part: number) => overview({ restarts: [], tasks: { working: 0, withLiveAgent: 0 }, machine: machine({ load: known(1), swapUsedBytes: known(0), diskUsedBytes: known(part), diskTotalBytes: known(100) }) });
+    expect(needsOf(used(92), low).map((n) => n.lead + n.rest)).toEqual(['1 alert is open: a disk with little room left.']);
+    expect(needsOf(used(97), low).map((n) => n.id)).toEqual(['room']);
+  });
   it('does not take a machine nobody could read for good news, and says nothing of one this person may not see', () => {
     const blind = overview({ restarts: [], tasks: { working: 0, withLiveAgent: 0 }, machine: machine({ load: missing(), memoryUsedBytes: missing(), swapUsedBytes: missing() }) });
     expect(needsOf(blind, null).map((n) => [n.id, n.lead + n.rest])).toEqual([['room', 'Is there room for more agents on this server? Nobody can say: there is no reading of its load or its memory.']]);

@@ -24,9 +24,12 @@
  */
 import { randomUUID } from 'node:crypto';
 
+import { PromptSettlementWaiter } from '@tm8/execution';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { waitingMessages } from '../../src/come-back/taken.js';
+import { createDb, type Db } from '../../src/db/index.js';
 import {
   PgW2DeliveryRpcPort,
   W2ExecutionDeliveryService,
@@ -121,7 +124,8 @@ async function newSession(
   database: W1ScratchDatabase,
   fx: Fixture,
   title: string,
-  status: 'running' | 'exited' = 'running',
+  status: 'running' | 'exited' | 'spawning' = 'running',
+  nodeId: string | null = null,
 ): Promise<string> {
   return database.transaction(async (client) => {
     await client.query('set local role tm8_graph_owner');
@@ -131,8 +135,8 @@ async function newSession(
       [id, fx.spaceId, fx.teammateId],
     );
     await client.query(
-      `insert into public.work_sessions(entity_id, title, status) values ($1, $2, $3)`,
-      [id, title, status],
+      `insert into public.work_sessions(entity_id, title, status, node_id) values ($1, $2, $3, $4)`,
+      [id, title, status, nodeId],
     );
     return id;
   });
@@ -312,6 +316,13 @@ describe('W2 delivery principal without wake-pair machinery, over the real deliv
     await database?.destroy();
   }, 120_000);
 
+  /** Through `work_session_transition`, R29's single writer. */
+  const move = (sessionId: string, status: string, endedKind: string | null = null) => database.transaction(async (client) => {
+    await client.query('set local role tm8_app');
+    await client.query(`select set_config('tm8.identity_id', $1, true)`, [fx.identityId]);
+    await client.query(`select public.work_session_transition($1, $2, null, null, null, $3, $4)`, [sessionId, status, `g11-move-${randomUUID()}`, endedKind]);
+  });
+
   // -- the principal boundary, measured in production shape -------------------
 
   it('applies the whole official migration chain, derived from migrationFiles()', () => {
@@ -335,7 +346,7 @@ describe('W2 delivery principal without wake-pair machinery, over the real deliv
     }>(
       `select pg_has_role('tm8_app', 'tm8_delivery_worker', 'USAGE') as member,
               has_function_privilege('tm8_app',
-                'public.reserve_session_message_delivery(uuid,uuid,uuid,integer)', 'EXECUTE') as reserve,
+                'public.reserve_session_message_delivery(uuid,uuid,uuid,integer,text,text)', 'EXECUTE') as reserve,
               has_function_privilege('tm8_app',
                 'public.claim_session_message_delivery(uuid,uuid,uuid)', 'EXECUTE') as claim,
               has_function_privilege('tm8_app',
@@ -440,12 +451,10 @@ describe('W2 delivery principal without wake-pair machinery, over the real deliv
     const first = boot(deliveryUrl, [target]);
     const second = boot(deliveryUrl, [target]);
     try {
-      const results = await Promise.allSettled([
-        first.service.reserve({ messageId: message, targetWorkSessionId: target, content: 'a', mode: 'send' }),
-        second.service.reserve({ messageId: message, targetWorkSessionId: target, content: 'b', mode: 'send' }),
-      ]);
-      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-      expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+      // The second one gets the delivery of the first (491).
+      const [a, b] = await Promise.all([first, second].map(({ service }) =>
+        service.reserve({ messageId: message, targetWorkSessionId: target, content: 'a', mode: 'send', requestId: randomUUID() })));
+      expect(a!.deliveryId).toBe(b!.deliveryId);
       const rows = await database.query<{ n: string }>(
         `select count(*)::text n from public.session_message_deliveries
           where message_id=$1 and target_work_session_id=$2 and attempt_no=1`,
@@ -472,6 +481,7 @@ describe('W2 delivery principal without wake-pair machinery, over the real deliv
       expect((await rpc.reserve(lease, 1)).status).toBe('pending');
       const claimed = await Promise.all([rpc.claim(lease), rpc.claim(lease)]);
       expect(claimed.map((row) => row.status)).toEqual(['dispatching', 'dispatching']);
+      expect(claimed.filter((row) => row.begun)).toHaveLength(1);
       const settled = await Promise.all([
         rpc.settle(lease, 'delivered', null),
         rpc.settle(lease, 'delivered', null),
@@ -772,6 +782,126 @@ describe('W2 delivery principal without wake-pair machinery, over the real deliv
     expect(rows[0]!.n).toBe('0');
   }, 120_000);
 
+  describe('the line in the database (491)', () => {
+    const NODE = 'g11:1';
+    let app: Db;
+    beforeAll(() => { app = createDb(appUrl, { max: 2 }); });
+    afterAll(() => app.end());
+
+    /** A server whose terminals type what they are given, one after another. In `stuck` ones the typing never ends. */
+    function serve(live: string[], stuck: string[] = []) {
+      const settlement = new PromptSettlementWaiter(), typed: string[] = [], terminals = new Set(live);
+      const rpc = PgW2DeliveryRpcPort.fromConnectionString(deliveryUrl, 4);
+      const service = new W2ExecutionDeliveryService({
+        rpc, promptSettlement: settlement, waiting: waitingMessages(app, NODE),
+        pty: {
+          hasSession: (id) => terminals.has(id),
+          deliverPrompt: async (id, content, _mode, deliveryId, _ready, begin) => {
+            void (async () => {
+              if (!(await begin!())) return settlement.resolve(id, deliveryId!, 'unknown', 'not_begun');
+              typed.push(content);
+              if (!stuck.includes(id)) settlement.resolve(id, deliveryId!, 'delivered');
+            })();
+            return true;
+          },
+        },
+      });
+      return { service, typed, terminals, close: () => rpc.close() };
+    }
+    type Served = ReturnType<typeof serve>;
+    /** What a post does. */
+    async function send({ service }: Served, message: string, target: string, content: string) {
+      const reservation = await service.reserve({ messageId: message, targetWorkSessionId: target, content, mode: 'send', requestId: randomUUID() });
+      return reservation && { id: reservation.deliveryId, ...await service.dispatch({ ...reservation, requestId: randomUUID(), principal: service.principalFor(reservation) }) };
+    }
+    const write = async (source: string, words: string[]) => {
+      const ids: string[] = [];
+      for (const word of words) ids.push(await newTeammateMessage(database, fx, source, word));
+      return ids;
+    };
+    const stands = async (messages: string[]) => (await database.query<{ how: string }>(
+      `select concat_ws(' ', d.status, d.failure_reason, case when w.text is not null then 'kept' end) as how
+         from unnest($1::uuid[]) with ordinality m(id, i) join public.session_message_deliveries d on d.message_id = m.id
+         left join internal.waiting_messages w on w.delivery_id = d.delivery_id order by m.i`, [messages])).map(({ how }) => how);
+    const told = async (message: string) => (await database.query<{ n: number }>(
+      `select count(*)::int as n from public.notifications where kind = 'session_delivery_failed' and payload->>'messageId' = $1`, [message]))[0]!.n > 0;
+    const soon = (look: () => void | Promise<void>) => vi.waitFor(look, { timeout: 20_000, interval: 20 });
+
+    it('a message waits until its session runs here, and is typed once, in the order in which it was taken', async () => {
+      const source = await newSession(database, fx, 'line source'), target = await newSession(database, fx, 'line target', 'spawning', NODE);
+      const words = ['one', 'two', 'three'], messages = await write(source, words), tm8 = serve([target]);
+      try {
+        for (const [i, message] of messages.entries()) expect(await send(tm8, message, target, words[i]!)).toMatchObject({ outcome: 'waiting' });
+        await tm8.service.typeWaiting();
+        // It is still starting, and has not had its first task.
+        expect([tm8.typed, await stands(messages)]).toEqual([[], ['pending kept', 'pending kept', 'pending kept']]);
+        await app.rpc({ identityId: fx.identityId }, 'record_session_credential_binding', [target, JSON.stringify({ tool: 'echo-agent' })]);
+        await move(target, 'running');
+        await tm8.service.typeWaiting();
+        await soon(async () => expect(await stands(messages)).toEqual(['delivered', 'delivered', 'delivered']));
+        expect(tm8.typed).toEqual(words);
+      } finally { await tm8.close(); }
+    });
+
+    it('the next server types what the last one did not get to, and what was half typed reads unknown', async () => {
+      const source = await newSession(database, fx, 'restart source'), target = await newSession(database, fx, 'restart target', 'running', NODE);
+      const words = ['half', 'not begun', 'neither'], messages = await write(source, words);
+      const last = serve([target], [target]);
+      for (const [i, message] of messages.entries()) await send(last, message, target, words[i]!);
+      await soon(async () => expect([last.typed, await stands(messages)]).toEqual([['half'], ['dispatching', 'pending kept', 'pending kept']]));
+      expect(last.service.isBusy()).toBe(true);
+      last.service.typeNoMore();
+      await last.close();
+
+      const next = serve([target]);
+      try {
+        await next.service.typeWaiting();
+        await soon(async () => expect(await stands(messages)).toEqual(['unknown restart_during_dispatch', 'delivered', 'delivered']));
+        expect(next.typed).toEqual(['not begun', 'neither']);
+        expect([await told(messages[0]!), await told(messages[1]!)]).toEqual([true, false]);
+      } finally { await next.close(); }
+    });
+
+    it('a message that is posted again has the delivery it had, and two servers do not type it twice', async () => {
+      const source = await newSession(database, fx, 'again source'), target = await newSession(database, fx, 'again target', 'running', NODE);
+      const [message] = await write(source, ['said once']), servers = [serve([target]), serve([target])];
+      try {
+        await Promise.all(servers.map(({ service }) => service.typeWaiting()));
+        const [first, second] = await Promise.all(servers.map((tm8) => send(tm8, message!, target, 'said once')));
+        await soon(async () => expect(await stands([message!])).toEqual(['delivered']));
+        expect(await send(servers[0]!, message!, target, 'said once')).toMatchObject({ id: first!.id });
+        expect(second!.id).toBe(first!.id);
+        await Promise.all(servers.map(({ service }) => service.typeWaiting()));
+        expect(servers.flatMap(({ typed }) => typed)).toEqual(['said once']);
+      } finally { await Promise.all(servers.map((tm8) => tm8.close())); }
+    });
+
+    it('whoever wrote to a session that has ended is told, unless it is about to come back', async () => {
+      const source = await newSession(database, fx, 'ended source'), tm8 = serve([]);
+      const [ended, restarted] = [await newSession(database, fx, 'ends', 'running', NODE), await newSession(database, fx, 'comes back', 'running', NODE)];
+      const messages = await write(source, ['to nobody', 'for later']);
+      try {
+        await send(tm8, messages[0]!, ended, 'to nobody');
+        await send(tm8, messages[1]!, restarted, 'for later');
+        await move(ended, 'exited');
+        await move(restarted, 'failed', 'server_restart');
+        await tm8.service.typeWaiting();
+        expect(await stands(messages)).toEqual(['failed_permanent session_not_live', 'pending kept']);
+        expect([await told(messages[0]!), await told(messages[1]!)]).toEqual([true, false]);
+      } finally { await tm8.close(); }
+    });
+
+    it('keeps nothing that it could not type: for a session of another server, and what is only refused', async () => {
+      const source = await newSession(database, fx, 'elsewhere source'), elsewhere = await newSession(database, fx, 'elsewhere', 'running', 'g11:2');
+      const here = await newSession(database, fx, 'here', 'running', NODE), messages = await write(source, ['far', 'too long']), tm8 = serve([]);
+      try {
+        expect(await send(tm8, messages[0]!, elsewhere, 'far')).toMatchObject({ outcome: 'refused' });
+        await tm8.service.reserve({ messageId: messages[1]!, targetWorkSessionId: here, content: 'why not', mode: 'send', requestId: randomUUID(), refused: true });
+        expect(await stands(messages)).toEqual(['failed_retryable no_live_terminal', 'pending']);
+      } finally { await tm8.close(); }
+    });
+  });
+
   it('cleanup runs on the existing owner path — no fourth delivery RPC', async () => {
     // Last on purpose: `w1_prune_operational_state` is node-wide, and running it
     // earlier would prune rows the tests above are still asserting on.
@@ -792,16 +922,7 @@ describe('W2 delivery principal without wake-pair machinery, over the real deliv
       await proc.shutdown();
     }
 
-    for (const sessionId of [source, target]) {
-      await database.transaction(async (client) => {
-        await client.query('set local role tm8_app');
-        await client.query(`select set_config('tm8.identity_id', $1, true)`, [fx.identityId]);
-        await client.query(
-          `select public.work_session_transition($1, 'exited', 0, null, null, $2)`,
-          [sessionId, `g11-exit-${randomUUID()}`],
-        );
-      });
-    }
+    for (const sessionId of [source, target]) await move(sessionId, 'exited');
 
     const pruned = (await database.query<{
       result: { deliveriesDeleted: number; budgetsDeleted?: number };

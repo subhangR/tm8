@@ -29,6 +29,11 @@ export interface ComeBackJobOptions {
   readonly machine: Pick<MachineReader, 'read'>;
   /** `SpawnService.resume`. */
   readonly resume: (auth: GraphAuth, request: ResumeRequest) => Promise<unknown>;
+  /**
+   * Why nobody may start now, in a sentence, or null: a host does not answer (490), and what lives in it nobody knows.
+   * Left out on a server whose agents tm8 holds itself.
+   */
+  readonly away?: () => string | null;
 }
 
 /** What `next_session_comebacks` answers. `endedAt` is a key: it goes back as it came. */
@@ -41,8 +46,17 @@ interface Next {
   readonly wasWorking: boolean;
 }
 
-/** Opens the doors of 480. It names nobody. */
-const WORKER: DbClaims = { backgroundJob: 'execution.come-back', requestId: 'come-back' };
+/** Opens the doors of 480 and 490. It names nobody. */
+export const WORKER: DbClaims = { backgroundJob: 'execution.come-back', requestId: 'come-back' };
+
+/**
+ * What tm8 does about an agent without being asked, it does as the person the agent works for, and the database says who
+ * (480, 490): in that one Space, through the link the agent came by, and with no kind of login, so a door that asks for a
+ * person stays shut. Never as a server admin, also when that person is one.
+ */
+export const claimsOf = (of: { readonly identityId: string; readonly spaceId: string; readonly viaLinkId: string | null }, requestId: string): DbClaims => ({
+  identityId: of.identityId, nodeAdmin: false, sessionSpaceId: of.spaceId, ...(of.viaLinkId ? { viaLinkId: of.viaLinkId } : {}), requestId,
+});
 
 const GB = 1024 ** 3;
 
@@ -72,6 +86,8 @@ const LASTING: ReadonlySet<string> = new Set([
  * down: the next start finds the session again.
  */
 const LEFT_ALONE: ReadonlySet<unknown> = new Set(['not_waiting', 'going_down']);
+/** What it needs may be there later: the sandbox it had, or the host. */
+const MAY_COME: ReadonlySet<unknown> = new Set(['no_sandbox', 'host_away']);
 const codeOf = (error: unknown): string | undefined =>
   (error instanceof SpawnError || error instanceof CollabError ? error.code : undefined);
 /** Trouble with the session itself. It will be the same next time. */
@@ -82,10 +98,10 @@ const reasonOf = (error: unknown): unknown =>
 /** "the worktree for session 0f3… is gone" as "The worktree for this session is gone." */
 function sentenceOf(error: unknown, sessionId: string): string {
   const said = (error instanceof Error ? error.message : String(error)).trim().replace(new RegExp(`(the )?(work )?session ${sessionId}`, 'g'), 'this session');
-  return `${said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}`;
+  return `${said.startsWith('tm8') ? 't' : said.charAt(0).toUpperCase()}${said.slice(1)}${/[.!?]$/.test(said) ? '' : '.'}`;
 }
 
-export function createComeBackJob({ db, nodeId, machine, resume }: ComeBackJobOptions): ScheduledJob {
+export function createComeBackJob({ db, nodeId, machine, resume, away }: ComeBackJobOptions): ScheduledJob {
   /** Which of two servers began a try. Only that one may say how it went. */
   const by = randomUUID();
   const failed = new Map<string, number>();
@@ -93,23 +109,21 @@ export function createComeBackJob({ db, nodeId, machine, resume }: ComeBackJobOp
   /** True: it is back. False: it is left to a person. Null: neither, yet. */
   async function bringBack(one: Next, ctx: JobContext): Promise<boolean | null> {
     if (ctx.signal.aborted) return null;
-    const settle = (why: string | null, passing: boolean) =>
-      db.rpc<string>(WORKER, 'settle_session_comeback', [one.sessionId, one.endedAt, why, passing, by]);
+    const settle = (why: string | null, passing: boolean, ...hostGone: true[]) =>
+      db.rpc<string>(WORKER, 'settle_session_comeback', [one.sessionId, one.endedAt, why, passing, by, ...hostGone]);
     try {
-      await resume({
-        identityId: one.identityId, nodeAdmin: false, sessionSpaceId: one.spaceId,
-        ...(one.viaLinkId ? { viaLinkId: one.viaLinkId } : {}), requestId: `come-back:${one.sessionId}`,
-      } satisfies DbClaims, { sessionId: one.sessionId, comeBack: { endedAt: one.endedAt, by, goOn: one.wasWorking } });
+      await resume(claimsOf(one, `come-back:${one.sessionId}`), { sessionId: one.sessionId, comeBack: { endedAt: one.endedAt, by, goOn: one.wasWorking } });
     } catch (error) {
-      // tm8 is going down, and took the agent along. The next start says so, and finds the session again.
+      // tm8 is going down. The next start says how it went: the agent went with tm8 and is on the list again, or a host kept it.
       if (ctx.signal.aborted || LEFT_ALONE.has(reasonOf(error))) return null;
       const full = codeOf(error) === 'limit_exceeded';
-      // What it needs may be there later: a place, or the sandbox it had.
-      const waits = full || reasonOf(error) === 'no_sandbox';
+      const waits = full || MAY_COME.has(reasonOf(error));
       const tries = (failed.get(one.sessionId) ?? 0) + (waits ? 0 : 1);
       failed.set(one.sessionId, tries);
       const why = full ? 'All places for sessions on this server are taken.' : sentenceOf(error, one.sessionId);
-      if (await settle(why, waits || !isLasting(error) && tries < TRIES) === 'waiting') return null;
+      const state = await settle(why, waits || !isLasting(error) && tries < TRIES, ...(reasonOf(error) === 'host_away' ? [true as const] : []));
+      // `back`: it was there when its host went, and is on the list again for that (490).
+      if (state === 'waiting' || state === 'back') return null;
       ctx.logger.warn(`session ${one.sessionId} did not come back: ${why}`);
       return false;
     }
@@ -124,16 +138,23 @@ export function createComeBackJob({ db, nodeId, machine, resume }: ComeBackJobOp
     quietSkips: true,
     async run(ctx): Promise<JobOutcome> {
       if (ctx.signal.aborted) return { skipped: true, reason: 'tm8 is going down' };
+      const hold = async (why: string): Promise<JobOutcome> => {
+        await db.rpc(WORKER, 'hold_session_comebacks', [nodeId, why]);
+        return { skipped: true, reason: why };
+      };
+      // Before the list is asked: it gives up who has waited for too long, and nobody is judged while a host is away.
+      const lost = away?.() ?? null;
+      if (lost !== null) return hold(lost);
       const next = await db.rpc<Next[]>(WORKER, 'next_session_comebacks', [nodeId, IN_ONE_TICK]);
       if (next.length === 0) return { skipped: true, reason: 'nobody waits to come back' };
       // One after the other. Before each, the machine is read again, and so is the count of live sessions: the one before
       // it has taken some of the room, and two at once would both see the last place.
       const went: (boolean | null)[] = [];
       for (const one of next) {
-        const why = noRoomOn(await machine.read());
+        const why = away?.() ?? noRoomOn(await machine.read());
         if (why !== null) {
-          await db.rpc(WORKER, 'hold_session_comebacks', [nodeId, why]);
-          if (went.length === 0) return { skipped: true, reason: why };
+          const held = await hold(why);
+          if (went.length === 0) return held;
           break;
         }
         went.push(await bringBack(one, ctx));

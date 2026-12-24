@@ -1995,6 +1995,11 @@ export type WorkspaceEvent = WorkspaceEventEnvelope & (
      endedByNode?: string;
      clientMutationId?: string }
  /**
+  * 489: something was said inside this session, between its agent and a helper or between helpers. It names the session and
+  * holds no text: whether a reader may read that, the reads of Talk decide (talk.ts).
+  */
+ | { type: 'session.talk_changed'; sessionId: EntityId; clientMutationId?: string }
+ /**
   * A `working_on` claim ended (Spec D1 §6.3 R4). The edge row is KEPT with
   * `props.endedAt`/`props.endReason` (its own `edge.upsert` carries that); this
   * names the ending so the map can play it without diffing props.

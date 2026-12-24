@@ -43,6 +43,7 @@ describe('the canonical subject set — TypeScript side', () => {
     expect(EVENT_SUBJECT_KEYS['git.pr_state_changed']).toEqual(['prEntityId']);
     expect(EVENT_SUBJECT_KEYS['git.commit_recorded']).toEqual(['commitEntityId']);
     expect(EVENT_SUBJECT_KEYS['git.worktree_status_changed']).toEqual(['worktreeEntityId']);
+    expect(EVENT_SUBJECT_KEYS['session.talk_changed']).toEqual(['sessionId']);
   });
 
   it('subjectIdsOf keeps only uuid-shaped values, distinct and sorted', () => {
@@ -191,12 +192,12 @@ describe.sequential('the canonical subject set — SQL side and 208 (real Postgr
       r322.slice(0, r322.indexOf('-- 9. Stored kind strings')) +
         r322.slice(grants, r322.indexOf('reset role;', grants) + 'reset role;'.length),
     );
-    // 313 (seen entities): the current classifier, taken
-    // verbatim from the migration (313 itself cannot apply on this partial
+    // 489 (Talk): the current classifier, taken
+    // verbatim from the migration (489 itself cannot apply on this partial
     // chain), and the outcome column shapes the session reads select. No
     // assertion here reads the columns. DELETE this shim if this suite ever
-    // applies the chain through 313.
-    const d1 = readFileSync(new URL('../../../../db/migrations/313_seen_entities.sql', import.meta.url), 'utf8');
+    // applies the chain through 489.
+    const d1 = readFileSync(new URL('../../../../db/migrations/489_session_talk.sql', import.meta.url), 'utf8');
     const d1Start = d1.indexOf('create or replace function internal.event_subject_ids');
     await database.query(d1.slice(d1Start, d1.indexOf('$$;', d1.indexOf('as $$', d1Start) + 5) + 3));
     await database.query(`alter table public.work_sessions

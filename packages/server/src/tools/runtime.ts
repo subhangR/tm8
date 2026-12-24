@@ -6,7 +6,7 @@ import {
 } from '@tm8/contract';
 import {
   ToolSessionLauncher, resolveToolInputs, confineToolPath,
-  type PtyHostService, type ResolvedToolInputs, type SpawnService, type ToolExit,
+  type PtyHostService, type ResolvedToolInputs, type SpawnService, type TerminalTag, type ToolExit, type ToolTakeover,
 } from '@tm8/execution';
 import type { Db, DbClaims } from '../db/types.js';
 import type { RequestIdentity } from '../http/types.js';
@@ -87,6 +87,8 @@ export class ToolRuntime {
     sessionId: string; toolId: string; toolVersion: number; sourceSha256: string; keepOpen: boolean; reused: boolean;
   }> {
     if (claims.viaLinkId || claims.authKind === 'link') throw new CollabError('forbidden', 'Tool runs are unavailable through space links');
+    const away = this.options.spawnService.mayNotStart();
+    if (away !== null) throw new CollabError('upstream_unavailable', away, { details: { reason: 'host_away' } });
     const tool = await this.options.db.tx(claims, q => loadTool(q, input.toolId));
     const access = tool.definition.tm8Access;
     // An agent's run token acts as its persona under its live bearer; a human's
@@ -208,6 +210,8 @@ export class ToolRuntime {
   }
   /** Startup repair: no tool token may outlive a process lost in a server restart. */
   async reconcile(claims: DbClaims): Promise<void> {
+    // A run may go on in a host that has not answered yet. Then this is asked again when it has.
+    if (this.options.spawnService.away() !== null) return;
     const rows = await this.options.db.query<{ entity_id: string }>(claims,
       `select w.entity_id from public.work_sessions w join public.entities e on e.id=w.entity_id
        where w.session_kind='tool' and w.tool_state='running' and w.node_id=$1 and e.deleted_at is null`, [this.options.nodeId]);
@@ -277,10 +281,24 @@ export class ToolRuntime {
       inputs: run.inputs, cwd: run.cwd, keepOpen: run.keepOpen, ...(run.token ? { token: run.token } : {}),
       ...(run.origin ? { origin: run.origin } : {}),
       onReady: () => this.options.spawnService.adoptToolSession(claims, sessionId),
-      recordExit: exit => this.recordExit(claims, sessionId, exit), revokeToken: () => this.revokeToken(claims, sessionId),
+      ...this.writers(claims, sessionId) });
+  }
+  /** Who writes down how a run went, and closes what is left of it. */
+  private writers(claims: DbClaims, sessionId: string): Pick<ToolTakeover, 'recordExit' | 'revokeToken' | 'closePty'> {
+    return { recordExit: exit => this.recordExit(claims, sessionId, exit), revokeToken: () => this.revokeToken(claims, sessionId),
       closePty: async () => { await this.options.spawnService.terminate(claims, sessionId, {
         force: true, endedKind: 'exited_clean', endedReason: 'Tool execution ended.',
-      }); } });
+      }); } };
+  }
+  /**
+   * A run that a session host kept while tm8 was away (490). Gives what has to be called as soon as its terminal is here
+   * again, so that its end is seen. Null: how it went is recorded, and only its shell is still open.
+   */
+  async takeOver(claims: DbClaims, sessionId: string, run: Extract<TerminalTag, { kind: 'tool' }>): Promise<(() => void) | null> {
+    const [row] = await this.options.db.query<{ tool_state: string | null }>(claims,
+      'select tool_state from public.work_sessions where entity_id=$1', [sessionId]);
+    if (row?.tool_state !== 'running') return null;
+    return () => { this.launcher.takeOver({ ...run, sessionId, ...this.writers(claims, sessionId) }); };
   }
   /**
    * A run that never launched: the same kill-and-record writer as explicit

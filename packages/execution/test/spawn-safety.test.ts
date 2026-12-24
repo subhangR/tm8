@@ -104,6 +104,17 @@ describe('SpawnService spawn acknowledgement safety', () => {
     });
   });
 
+  it('says so when its host ended under a launch', async () => {
+    vi.spyOn(pty, 'beginPromptHandoff').mockImplementation(() => {});
+    vi.spyOn(pty, 'spawnIfAbsent').mockReturnValue({ reused: false });
+    vi.spyOn(pty, 'waitForBootSettlement').mockResolvedValue({ exitCode: null, signal: null, host: { at: new Date().toISOString(), outOfMemory: null, lost: true } });
+
+    await expect(service.spawn(AUTH, REQUEST)).rejects.toMatchObject({ detail: { reason: 'host_away' } });
+    expect(graph.transitions).toMatchObject([
+      { status: 'failed', endedReason: 'Failed to launch: The program that holds the agents of tm8 ended, and this one with it.' },
+    ]);
+  });
+
   it('refuses spawn acknowledgement when the first turn never settles', async () => {
     const waiter = new PromptSettlementWaiter();
     const wiredPty = new PtyHostService({ onPromptSettled: waiter.resolve });

@@ -54,6 +54,8 @@ export interface ReservedMessageDelivery {
   readonly expiresAt: string;
   readonly content: string;
   readonly mode: 'send' | 'paste';
+  /** It waits in the database (491), and is typed from there. */
+  readonly kept?: boolean;
 }
 
 export interface MessageDeliveryIntent {
@@ -81,6 +83,10 @@ export type PostedIntent = MessageDeliveryIntent | ChatTurnIntent;
 
 export interface MessageDeliveryReservationIntent extends MessageDeliveryIntent {
   readonly requestId: string;
+  /** For a caller whose content names it. */
+  readonly deliveryId?: string;
+  /** Reserved for its refusal alone: `content` is never typed. */
+  readonly refused?: boolean;
 }
 
 export interface ReservedMessageDeliveryAttempt extends ReservedMessageDelivery {
@@ -98,7 +104,7 @@ export interface RejectedMessageDeliveryAttempt extends ReservedMessageDeliveryA
 }
 
 export interface MessageDeliveryDispatchOutcome {
-  readonly outcome: 'delivered' | 'refused' | 'unknown';
+  readonly outcome: 'delivered' | 'refused' | 'unknown' | 'waiting';
   readonly reason?: string;
 }
 

@@ -31,6 +31,7 @@ import { amountsOnPage, classifyControl } from './approval.js';
 import { pageUrlOf, parseSnapshotRefs, snapshotOf, wrapUntrusted, type SnapshotElement } from './page-content.js';
 import { checkUrl, type BrowserTaskPolicy } from './policy.js';
 import { redactArgs, type StepRecord, type StepRecorder } from './step-log.js';
+import type { OpenCall } from '../patient.js';
 
 export interface McpTool {
   name: string;
@@ -54,7 +55,7 @@ export interface McpToolResult {
 /** The Playwright MCP server, seen through a JSON-RPC client. */
 export interface UpstreamMcp {
   listTools(): Promise<McpTool[]>;
-  callTool(name: string, args: Record<string, unknown>): Promise<McpToolResult>;
+  callTool(name: string, args: Record<string, unknown>, call?: OpenCall): Promise<McpToolResult>;
 }
 
 /** L2's port: turns a vault / one-time handle into the value, only inside the runtime. */

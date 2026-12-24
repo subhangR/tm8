@@ -11,6 +11,7 @@ import type {
 import { TELEMETRY_ALERTS } from '@tm8/contract';
 import { z } from 'zod';
 
+import { noRoomOn } from '../come-back/job.js';
 import type { JobStatus } from '../scheduler/types.js';
 import type { MachineReading } from './machine.js';
 import { tookAt } from './requests.js';
@@ -42,14 +43,14 @@ export function machineOf(reading: MachineReading): TelemetryMachine {
 }
 
 interface RawRestart {
-  at: string; sessionsEnded: number | null; cameBack: number; recorded: boolean;
+  at: string; sessionsEnded: number | null; cameBack: number; wentOn: number | null; recorded: boolean;
   reason: NonNullable<TelemetryStartReason['value']> | null; downSeconds: number | null;
 }
 /** Why tm8 restarted and how long it was away is about the machine: a member learns that it did, and what that cost them. */
 function restartOf(raw: RawRestart, operator: boolean): TelemetryRestart {
   const missing = operator ? 'not_recorded' : 'not_allowed';
   return {
-    at: iso(raw.at), sessionsEnded: number(raw.sessionsEnded, 'not_recorded'), cameBack: raw.cameBack, recorded: raw.recorded,
+    at: iso(raw.at), sessionsEnded: number(raw.sessionsEnded, 'not_recorded'), cameBack: raw.cameBack, wentOn: raw.wentOn, recorded: raw.recorded,
     reason: raw.reason === null ? { value: null, missing } : { value: raw.reason, missing: null },
     downSeconds: number(raw.downSeconds, missing),
   };
@@ -193,6 +194,7 @@ const StoredJobSchema = z.object({
 type StoredJob = z.infer<typeof StoredJobSchema>;
 export interface RawServer {
   start: { at: string; reason: NonNullable<TelemetryStartReason['value']> } | null;
+  comeBack: boolean;
   restarts: RawRestart[];
   samples: ({ at: string } & Record<SampleKey, number | null>)[];
   requests: { at: string; answered: number; refused: number; timedOut: number; database: number; other: number; took: number[] }[];
@@ -227,6 +229,7 @@ export function serverOf(input: {
     startedAt: raw.start === null ? input.processStartedAt.toISOString() : iso(raw.start.at),
     startReason: raw.start === null ? { value: null, missing: 'not_recorded' } : { value: raw.start.reason, missing: null },
     machine: machineOf(input.machine),
+    comeBack: { on: raw.comeBack, noRoom: noRoomOn(input.machine) },
     restarts: raw.restarts.map((r) => restartOf(r, true)),
     stepSeconds, times,
     ...sampled(SAMPLE_SERIES),
@@ -319,8 +322,8 @@ export function securityOf(period: TelemetryPeriod, raw: RawSecurity, names: Nam
 
 interface RawAlert { times: number; open: boolean; affected?: number; lastAt?: string | null }
 export type RawAlerts = { operator: boolean } & Partial<Record<TelemetryAlertId, RawAlert | null>>;
-/** These two are about the machine. */
-const OF_THE_MACHINE: readonly TelemetryAlertId[] = ['swap_high', 'load_high'];
+/** These are about the machine. */
+const OF_THE_MACHINE: readonly TelemetryAlertId[] = ['swap_high', 'load_high', 'disk_low', 'copy_failed'];
 
 export function alertsOf(period: TelemetryPeriod, raw: RawAlerts): TelemetryAlertList {
   return {

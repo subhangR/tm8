@@ -30,11 +30,32 @@ export type NodeAdminRouteSection = (typeof NODE_ADMIN_ROUTE_SECTIONS)[number];
  * The pages of the Observe mode that have an address of their own (`/observe/{page}`). The graph is a page of it too,
  * and keeps the address it always had, `/graph`.
  */
-export const OBSERVE_PAGES = ['overview', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'] as const;
+export const OBSERVE_PAGES = ['overview', 'talk', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'] as const;
 export type ObservePage = (typeof OBSERVE_PAGES)[number];
 
-/** The agents board (`/agents`) and the list of pull requests beside it (`/agents/pull-requests`). */
-export const AGENTS_PAGES = ['board', 'pull-requests'] as const;
+/**
+ * WHERE IN TALK (`/observe/talk`). Without a view it is who talks now, and with `line` too, with the conversation of these two
+ * chosen. `earlier` is the conversations one after the other, and `messages` every message. What narrows that one down is in the
+ * address too, so it can be linked to and Back finds it again. The page itself knows the words of `what` and `since`; one it
+ * does not know is as if it were not there.
+ */
+export interface TalkPlace {
+  view?: 'line' | 'earlier' | 'messages';
+  /** The inside of one session. In the address it is `in`, because `session` there belongs to the panels. */
+  session?: string;
+  /** A group of agents by its key, `session` with it when they are helpers of one. */
+  group?: string;
+  who?: string;
+  what?: string;
+  since?: string;
+  words?: string;
+  /** The two of a conversation (`TalkPartyKey`). */
+  a?: string;
+  b?: string;
+}
+
+/** The agents (`/agents`), the same as a board, those that were cut off, one of them, and the pull requests beside them. */
+export const AGENTS_PAGES = ['list', 'board', 'cut-off', 'agent', 'pull-requests'] as const;
 export type AgentsPage = (typeof AGENTS_PAGES)[number];
 
 /**
@@ -270,19 +291,21 @@ export type NavView =
    * OBSERVE'S PAGES (2026-12-22): what agents and the server are doing. `page`
    * null is the mode itself: its list of pages on a phone, Overview on a
    * desktop. `sessionId` is the session One agent shows (`/observe/agent/{id}`);
-   * without one it shows the newest.
+   * without one it shows the newest. `talk` is where in Talk, absent on its
+   * first page.
    *
    * ROUTE-ONLY like `boardV2`, and for its reason: the stored menu already has
    * the seat of this mode (the `graph` group), and a second `MenuViewRef` would
    * cost a menu revision and a migration to say what the client can say.
    */
-  | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId }
+  | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId; talk?: TalkPlace }
   /*
-   * THE AGENTS BOARD and the pull requests by what they need (2026-12-23).
+   * THE AGENTS and the pull requests by what they need (2026-12-23).
    * Route-only like Observe's pages. They are screens of Work, whose own route
-   * is the tabs view, and their door is a button on the rail.
+   * is the tabs view, and their door is a button on the rail. `sessionId` is
+   * the agent that the page `agent` shows (`/agents/agent/{id}`).
    */
-  | { view: 'agents'; page: AgentsPage }
+  | { view: 'agents'; page: AgentsPage; sessionId?: EntityId }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }

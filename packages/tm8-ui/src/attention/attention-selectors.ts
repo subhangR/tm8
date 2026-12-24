@@ -245,10 +245,11 @@ export function buildQueue(
     if (options.filter === 'mine' && !mine) continue;
     const requests = [...group].sort(newestFirst);
     const primary = [...eligible].sort(priorityFirst)[0]!;
-    const name = options.names.get(rootId);
+    const about = tm8Asks(primary.signal)?.about;
+    const name = about ? undefined : options.names.get(rootId);
     out.push({
       rootId,
-      title: name?.title ?? null,
+      title: about ?? name?.title ?? null,
       kind: name?.kind ?? null,
       // Queue accessibility text describes the same request as the headline.
       chip: { ...chip, latestReason: primary.reason },
@@ -290,13 +291,17 @@ export function openTargetOf(
   return row.sourceWorkSessionId ?? row.entityId;
 }
 
+/** What tm8 says about its own server: about no item, so a note on it reaches nobody, and there is no Undo. */
+export const aboutServer = (row: Pick<AttentionRequest, 'signal'>): boolean => tm8Asks(row.signal)?.about !== undefined;
+
 /**
  * The screen a request of tm8 is answered on, when that is not the page of the
- * thing it is pinned on: a craft's path, the settings of space links.
+ * thing it is pinned on: a craft's path, the settings of space links, Observe.
  */
 export function screenOf(row: Pick<AttentionRequest, 'signal' | 'entityId'>): NavView | null {
   const door = tm8Asks(row.signal)?.door;
   if (door === 'craft') return { view: 'craft', craftId: row.entityId };
+  if (door === 'server' || door === 'alerts') return { view: 'observe', page: door };
   return door === 'space-links' ? { view: 'settings', section: 'space-links' } : null;
 }
 

@@ -93,6 +93,25 @@ describe('startup ghost reconciliation', () => {
     expect(graph.statusesFor('ghost')).toEqual(['failed']);
   });
 
+  it('does NOT retire a session that this process is just starting, whenever that has begun', async () => {
+    // Its row is there before its program. An agent that asks for another one
+    // right after a restart lands in just that moment.
+    service.adoptSession(AUTH, 'starting');
+    graph.nodeLiveSessions = [
+      { sessionId: 'starting', status: 'spawning' },
+      { sessionId: 'ghost', status: 'running' },
+      { sessionId: 'resumed', status: 'running' },
+    ];
+    const write = graph.recordNodeSessionEnding.bind(graph);
+    graph.recordNodeSessionEnding = (...args) => {
+      service.adoptSession(AUTH, 'resumed'); // Somebody resumes the third while the second is written down.
+      return write(...args);
+    };
+
+    expect(await service.reconcileNodeGhosts(AUTH)).toMatchObject({ retired: 1, errors: [] });
+    expect(graph.nodeEndings.map(({ sessionId }) => sessionId)).toEqual(['ghost']);
+  });
+
   it('does nothing, quietly, when there are no ghosts', async () => {
     expect(await service.reconcileNodeGhosts(AUTH)).toEqual({ candidates: 0, retired: 0, notRecorded: 0, errors: [] });
     expect(graph.transitions).toHaveLength(0);

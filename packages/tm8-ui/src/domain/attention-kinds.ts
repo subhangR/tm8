@@ -22,8 +22,10 @@ export function isAnswerableForm(kind: string | null | undefined): boolean {
 export interface Tm8Asks {
   /** Whose question it is: the one it names, the session behind it, or tm8's own. */
   for: 'requester' | 'session' | 'tm8';
-  /** Where it is answered: in the craft, in the settings of space links, or on the item it is about. */
-  door: 'craft' | 'space-links' | 'item';
+  /** Where it is answered: in the craft, in the settings of space links, on a page of Observe, or on the item it is about. */
+  door: 'craft' | 'space-links' | 'server' | 'alerts' | 'item';
+  /** What it is about, when no item stands for that. Then a note on it reaches nobody, and there is no Undo. */
+  about?: string;
   /** What the way there is called, when "Open the …" does not say it. */
   open?: string;
   /** What the person does there, or what ends the request by itself. */
@@ -38,7 +40,13 @@ export interface Tm8Asks {
   names?: true;
 }
 
+/** To whoever runs the server, in each of their Spaces (488). */
+const SERVER = { for: 'tm8', about: 'This server', next: 'Gone by itself once it is fine again. If you resolve it, it stays away until it gets worse.' } as const;
+
 const TM8_ASKS: Readonly<Record<string, Tm8Asks>> = {
+  'server.data_disk': { ...SERVER, door: 'server', open: 'Look at the server' },
+  'server.system_disk': { ...SERVER, door: 'server', open: 'Look at the server' },
+  'server.nightly_copy': { ...SERVER, door: 'alerts', open: 'Look at the alerts' },
   merge: {
     for: 'requester', door: 'item',
     next: 'You merge it there, for this commit only. Then this is gone by itself.',

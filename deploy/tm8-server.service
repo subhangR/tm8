@@ -56,7 +56,8 @@
 #    WHAT THIS DOES NOT DO: it does not keep agents alive across the restart.
 #    Their PTY masters live in this process and die with it — measured, see
 #    docs/ops/agent-survival-across-restarts.md. This makes the death honest and
-#    graceful, not avoidable.
+#    graceful. What avoids it is a service of its own that holds them, see
+#    docs/ops/SESSION-HOST.md.
 
 [Unit]
 Description=tm8 @SLOT@ server (@PORT@)

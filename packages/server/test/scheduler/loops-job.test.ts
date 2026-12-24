@@ -171,6 +171,20 @@ describe('the due sweep', () => {
     expect((outcome as { reason: string }).reason).toBeTruthy();
   });
 
+  it('asks for nothing, fires nothing and settles nothing while a host does not answer: a run that seems gone may live there', async () => {
+    // Its session has no terminal here, so any other tick would take it for lost.
+    const { db, port, rec } = harness({ due: [dueLoop()], open: [openRun()], live: [] });
+    const query = vi.spyOn(db, 'query');
+    let away: string | null = 'tm8 cannot reach the program that holds its agents.';
+    const job = createLoopsJob({ db, port: { ...port, away: () => away } });
+    expect(await job.run(ctx())).toEqual({ skipped: true, reason: away });
+    expect([query.mock.calls.length, rec]).toEqual([0, { rpcs: [], fired: [], stopped: [] }]);
+    // When it is there again, the next tick is like any other.
+    away = null;
+    await job.run(ctx());
+    expect(rec.fired.length).toBe(1);
+  });
+
   it('claims then fires each due loop once, records the launch, and reports the tally', async () => {
     const { db, port, rec } = harness({
       due: [dueLoop(), dueLoop({ entityId: 'loop-2' })],

@@ -1,5 +1,5 @@
 /**
- * Starts a program that holds its own terminal, or its own pipes, and nothing else that tm8 has open.
+ * Starts a program that holds its own terminal, or its own pipes, and nothing else that its parent has open.
  *
  * On Linux a new program inherits every descriptor that is not marked to be closed. node-pty does not
  * mark a terminal, and Node offers no way to. So a few lines of Node ({@link CLEAN}) run first in the
@@ -13,17 +13,28 @@ import { spawn, type SpawnOptions } from 'node:child_process';
 import { accessSync, closeSync, constants, openSync, readFileSync, readSync, statSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
+/** Where a program goes before it begins, so that nothing it starts is ever elsewhere. */
+export interface Place {
+  /** The folder of a group of the kernel (groups.ts). */
+  group?: string;
+  /** How early the kernel ends it when memory runs out: the higher, the earlier (`oom_score_adj`). */
+  oomScore?: number;
+}
+
 /**
- * Runs as `node -e CLEAN -- <path> <argument 0> [arguments]`.
+ * Runs as `node -e CLEAN -- <place> <path> <argument 0> [arguments]`.
  *
  * Its own environment holds only names that begin with `+`: the program's, which no NODE_OPTIONS or
  * LD_PRELOAD among them can then turn against this start. PWD and TERM come without the sign, because
  * node-pty sets them itself, and win as they always have.
  */
 const CLEAN = String.raw`
-const { closeSync, existsSync, readFileSync, readdirSync } = require('node:fs');
-const [path, ...argv] = process.argv.slice(1);
+const { closeSync, existsSync, readFileSync, readdirSync, writeFileSync } = require('node:fs');
+const [place, path, ...argv] = process.argv.slice(1);
 try {
+  const { group, oomScore } = JSON.parse(place);
+  if (group !== undefined) writeFileSync(group + '/cgroup.procs', '0');
+  if (oomScore !== undefined) writeFileSync('/proc/self/oom_score_adj', String(oomScore));
   for (const fd of readdirSync('/proc/self/fd').map(Number).filter((fd) => fd > 2)) {
     let info;
     try { info = readFileSync('/proc/self/fdinfo/' + fd, 'utf8'); }
@@ -48,10 +59,10 @@ try {
 `;
 
 /** The start of `file`, made clean. Without Linux nothing is inherited, and the start is as given. */
-export function execClean(start: { file: string; args: readonly string[]; cwd?: string; env: NodeJS.ProcessEnv }): {
-  file: string; args: string[]; env: NodeJS.ProcessEnv;
-} {
-  const { file, args, cwd = process.cwd(), env } = start;
+export function execClean(start: {
+  file: string; args: readonly string[]; cwd?: string; env: NodeJS.ProcessEnv; place?: Place;
+}): { file: string; args: string[]; env: NodeJS.ProcessEnv } {
+  const { file, args, cwd = process.cwd(), env, place = {} } = start;
   const program = process.platform === 'linux' ? findProgram(file, cwd, env['PATH']) : null;
   // What cannot run is started as given too: the kernel refuses it, and the error names it.
   if (program === null) return { file, args: [...args], env };
@@ -60,7 +71,7 @@ export function execClean(start: { file: string; args: readonly string[]; cwd?: 
   }
   return {
     file: process.execPath,
-    args: ['--no-warnings', '-e', CLEAN, '--', ...program, ...args],
+    args: ['--no-warnings', '-e', CLEAN, '--', JSON.stringify(place), ...program, ...args],
     env: Object.fromEntries(Object.entries(env).map(([name, value]) => [`+${name}`, value])),
   };
 }

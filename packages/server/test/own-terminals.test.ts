@@ -57,5 +57,5 @@ setInterval(() => {}, 1000);`;
     } finally {
       await supervisor.stop();
     }
-  });
+  }, 30_000); // Longer than it waits, or the program stays when the test fails.
 });

@@ -8,6 +8,7 @@ import {
   LANES,
   PULL_REQUEST_GROUPS,
   agentState,
+  cutOffBy,
   groupOf,
   isOpen,
   leadPullRequest,
@@ -144,30 +145,33 @@ describe('what a pull request needs', () => {
 
 describe('the state of an agent', () => {
   it.each([
-    [session(), 'running', 'Running'],
-    [session({ status: 'idle' }), 'running', 'Running'],
+    [session(), 'running', 'Working'],
+    [session({ status: 'idle' }), 'running', 'Working'],
     [session({ status: 'spawning' }), 'starting', 'Starting'],
     [ended('exited_clean', { status: 'exited', outcome: 'completed' }), 'finished', 'Finished'],
     [session({ outcome: 'completed' }), 'finished', 'Finished'],
     [ended('stopped_by_operator', { outcome: 'stopped' }), 'stopped', 'Stopped'],
     [ended('stopped_by_operator'), 'stopped', 'Stopped'],
     [ended('exited_clean', { status: 'exited' }), 'ended', 'Ended'],
-    [ended('server_restart'), 'interrupted', 'Interrupted'],
-    [ended(null), 'interrupted', 'Interrupted'],
+    [ended('server_restart'), 'cut', 'Cut off'],
+    [ended(null, { startedAt: hoursAgo(1) }), 'cut', 'Cut off'],
+    [ended(null), 'unstarted', 'Did not start'],
+    // tm8 knows why, so it did not only fail to start.
+    [ended('crashed'), 'cut', 'Cut off'],
   ] as const)('%#: %s', (s, key, word) => {
     expect(agentState(s)).toMatchObject({ key, word });
   });
 
-  it('never says what an agent does: no tool tells tm8', () => {
-    for (const status of ['running', 'idle'] as const) {
-      expect(agentState(session({ status })).why).toBe('Its process runs. No agent tool tells tm8 what it is doing at this moment.');
-    }
+  it('says that it works because its process runs, and no more than that', () => {
+    for (const status of ['running', 'idle'] as const) expect(agentState(session({ status })).why).toBe('Its process runs.');
   });
 
-  it('says how a process ended, as far as tm8 recorded it', () => {
-    expect(agentState(ended('server_restart')).why).toBe('Its process ended (server restart), and its work is still open.');
+  it('says what cut it off, as far as tm8 recorded it', () => {
+    expect(agentState(ended('server_restart')).why).toBe('Its process ended (a restart of tm8 ended it), and its work is still open.');
     expect(agentState(ended('some_new_word')).why).toBe('Its process ended (some new word), and its work is still open.');
-    expect(agentState(ended(null)).why).toBe('Its process ended, tm8 did not record why, and its work is still open.');
+    expect(agentState(ended(null, { startedAt: hoursAgo(1) })).why).toBe('Its process ended (tm8 did not record why), and its work is still open.');
+    expect(agentState(ended(null)).why).toBe('Its process ended within a minute of its start, and tm8 did not record why.');
+    expect([cutOffBy(ended('crashed')), cutOffBy(ended(null))]).toEqual(['it crashed', 'tm8 did not record why']);
   });
 });
 
@@ -178,17 +182,13 @@ describe('the column a session stands in', () => {
     expect(lane(session())).toBe('running');
     expect(lane(session({ status: 'spawning' }))).toBe('running');
     expect(lane(session({ pullRequests: [pull({ state: 'draft' })] }))).toBe('running');
-    const fixing = standingOf(session({ pullRequests: [pull({ ciStatus: 'failing' })] }), NOW);
-    expect(fixing).toMatchObject({ lane: 'running', word: 'Running' });
-    expect(fixing.why).toBe('Checks failed on commit 5e0b3aa. The process of its agent runs, so the fix is with the agent.');
+    expect(standingOf(session({ pullRequests: [pull({ ciStatus: 'failing' })] }), NOW)).toEqual({ lane: 'running', word: 'Working', tone: 'run' });
   });
 
   it('a fix is with its agent for as long as the process runs, also when the work was marked as done', () => {
     // tm8 sends the failure to every agent whose process runs (103), so nobody else has to pick it up.
     for (const status of ['running', 'idle'] as const) {
-      const done = standingOf(session({ status, outcome: 'completed', pullRequests: [pull({ ciStatus: 'failing' })] }), NOW);
-      expect(done).toMatchObject({ lane: 'running', word: 'Finished' });
-      expect(done.why).toBe('Checks failed on commit 5e0b3aa. The process of its agent runs, so the fix is with the agent.');
+      expect(standingOf(session({ status, outcome: 'completed', pullRequests: [pull({ ciStatus: 'failing' })] }), NOW)).toMatchObject({ lane: 'running', word: 'Finished' });
     }
   });
 
@@ -215,9 +215,7 @@ describe('the column a session stands in', () => {
   });
 
   it('a pull request that needs a fix, with no agent running, needs a person', () => {
-    const stuck = standingOf(ended('exited_clean', { outcome: 'completed', pullRequests: [pull({ mergeState: 'conflicted' })] }), NOW);
-    expect(stuck).toMatchObject({ lane: 'person', word: 'Conflicts', tone: 'block' });
-    expect(stuck.why).toBe('Its branch has conflicts with the branch it merges into. Its agent is not running, so nobody is on it.');
+    expect(standingOf(ended('exited_clean', { outcome: 'completed', pullRequests: [pull({ mergeState: 'conflicted' })] }), NOW)).toEqual({ lane: 'person', word: 'Conflicts', tone: 'block' });
   });
 
   it('a pull request tm8 never read puts a session in no column: that goes by its agent alone', () => {
@@ -228,9 +226,8 @@ describe('the column a session stands in', () => {
   });
 
   it('work that was cut off needs a person, unless its pull request is merged', () => {
-    expect(standingOf(ended('server_restart'), NOW)).toMatchObject({ lane: 'person', word: 'Interrupted' });
-    expect(standingOf(ended('server_restart'), NOW).why).toBe(
-      'Its process ended (server restart), and its work is still open. tm8 does not bring it back by itself.');
+    expect(standingOf(ended('server_restart'), NOW)).toMatchObject({ lane: 'person', word: 'Cut off' });
+    expect(standingOf(ended(null), NOW)).toMatchObject({ lane: 'person', word: 'Did not start' });
     expect(lane(ended('server_restart', { pullRequests: [pull({ state: 'merged' })] }))).toBe('ended');
     expect(lane(ended('server_restart', { pullRequests: [pull({ state: 'closed' })] }))).toBe('person');
   });
@@ -242,9 +239,8 @@ describe('the column a session stands in', () => {
     expect(lane(ended('exited_clean', { status: 'exited' }))).toBe('ended');
   });
 
-  it('every column has a name and says what it means', () => {
-    expect(LANES.map((l) => l.id)).toEqual(['running', 'person', 'review', 'ready']);
-    for (const l of LANES) expect(l.name && l.means && l.empty).toBeTruthy();
+  it('what waits for a person comes first', () => {
+    expect(LANES.map((l) => l.id)).toEqual(['person', 'running', 'review', 'ready']);
   });
 });
 

@@ -58,7 +58,9 @@ describe('W2.G04 pre-reserved PTY delivery adapter', () => {
         calls.push(`claim:${binding.deliveryId}`);
         return { state: 'claimed' };
       },
-      writeAttempt: async (request) => {
+      writeAttempt: async (request, begin) => {
+        calls.push('in line');
+        expect(await begin()).toBe(true);
         calls.push(`write:${request.targetWorkSessionId}:${request.content}`);
         return { outcome: 'delivered' };
       },
@@ -69,6 +71,7 @@ describe('W2.G04 pre-reserved PTY delivery adapter', () => {
 
     await expect(adapter.dispatch(attempt())).resolves.toEqual({ outcome: 'delivered' });
     expect(calls).toEqual([
+      'in line',
       'claim:delivery-1',
       'write:22222222-2222-4222-8222-222222222222:stored message body',
       'settle:delivery-1:delivered',
@@ -84,7 +87,8 @@ describe('W2.G04 pre-reserved PTY delivery adapter', () => {
         calls.push('claim');
         return { state: 'settled', result: terminal };
       },
-      writeAttempt: async () => {
+      writeAttempt: async (_request, begin) => {
+        if (!(await begin())) return { outcome: 'unknown', reason: 'not_begun' };
         calls.push('write');
         return { outcome: 'delivered' };
       },
@@ -93,6 +97,24 @@ describe('W2.G04 pre-reserved PTY delivery adapter', () => {
 
     await expect(adapter.dispatch(attempt())).resolves.toEqual(terminal);
     expect(calls).toEqual(['claim']);
+  });
+
+  it('writes a refusal down, but leaves one that is kept as it is', async () => {
+    const calls: string[] = [];
+    const adapter = new W2MessageDeliveryAdapter({
+      authorize: () => true,
+      claim: async ({ deliveryId }) => {
+        calls.push(`claim:${deliveryId}`);
+        return { state: 'claimed' };
+      },
+      writeAttempt: async () => ({ outcome: 'refused', reason: 'no_live_terminal' }),
+      settle: async ({ deliveryId }, { outcome }) => calls.push(`settle:${deliveryId}:${outcome}`),
+    });
+
+    await expect(adapter.dispatch(attempt({ deliveryId: 'kept', kept: true }))).resolves.toEqual({ outcome: 'waiting', reason: 'no_live_terminal' });
+    expect(calls).toEqual([]);
+    await expect(adapter.dispatch(attempt())).resolves.toEqual({ outcome: 'refused', reason: 'no_live_terminal' });
+    expect(calls).toEqual(['claim:delivery-1', 'settle:delivery-1:refused']);
   });
 
   it('joins a concurrent duplicate, performs one write, and rejects changed stable identity', async () => {
@@ -145,7 +167,8 @@ describe('W2.G04 pre-reserved PTY delivery adapter', () => {
     const adapter = new W2MessageDeliveryAdapter({
       authorize: () => true,
       claim: async () => ({ state: 'claimed' }),
-      writeAttempt: async () => {
+      writeAttempt: async (_request, begin) => {
+        await begin();
         throw new Error('PTY write acknowledgement lost');
       },
       settle: async (_binding, outcome) => {
@@ -153,7 +176,7 @@ describe('W2.G04 pre-reserved PTY delivery adapter', () => {
       },
     });
 
-    await expect(adapter.dispatch(attempt())).resolves.toEqual({
+    await expect(adapter.dispatch(attempt({ kept: true }))).resolves.toEqual({
       outcome: 'unknown',
       reason: 'write_attempt_failed',
     });

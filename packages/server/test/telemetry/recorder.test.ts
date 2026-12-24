@@ -53,6 +53,15 @@ describe('what a tick writes', () => {
     expect(calls.map((c) => c.claims)).toEqual(calls.map(() => ({ backgroundJob: 'telemetry' })));
   });
 
+  it('says who went on and who ended by themselves where a host held them, also when it has to say it again', async () => {
+    const { recorder, written, away } = setup();
+    away(true);
+    await recorder.begin({ ...START, held: { kept: ['a', 'b'], ended: ['c'] } });
+    away(false);
+    await recorder.tick();
+    expect(written('record_telemetry_start')).toEqual([['node', START.at, 'abc1234', START.machineBootedAt, 2, ['a', 'b'], ['c']]]);
+  });
+
   it('writes a sample every time, and the minute, the jobs and the kills for memory when the minute is over', async () => {
     const { recorder, requests, written, move } = setup();
     await recorder.begin(START);

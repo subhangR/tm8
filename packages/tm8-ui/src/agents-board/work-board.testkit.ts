@@ -39,7 +39,7 @@ export const session = (n: number, some: Partial<BoardSession> = {}): BoardSessi
 });
 export const withPull = (pr: WorkPullRequest): Partial<BoardSession> => ({ pullRequests: [pr], pulls: 1 });
 export const finished = { status: 'exited', outcome: 'completed', endedKind: 'exited_clean', endedAt: back(120) } as const;
-export const cutOff = { status: 'failed', endedKind: 'server_restart', endedAt: back(30) } as const;
+export const cutOff = { status: 'failed', endedKind: 'crashed', endedAt: back(30) } as const;
 
 export const board = (sessions: BoardSession[], some: Partial<AgentsBoard> = {}): AgentsBoard => AgentsBoardSchema.parse({
   spaceId: SPACE, readAt: back(0), since: back(7 * 24 * 60), sessions, total: sessions.length, ended: sessions.filter((s) => s.endedAt !== null).length, ...some,
@@ -63,11 +63,11 @@ export const page = (pullRequest: PullRequestRow, some: Partial<PullRequestPage>
 });
 
 /** A server that gives these answers. What it is not given it does not have. */
-export function workPort(answers: { board?: () => Promise<AgentsBoard>; pullRequests?: () => Promise<PullRequestList>; pullRequest?: (id: string) => Promise<PullRequestPage> }): WorkBoardPort & { move(): void } {
+export function workPort(answers: Partial<Omit<WorkBoardPort, 'onMoved' | 'onStep'>>): WorkBoardPort & { move(): void } {
   const none = () => Promise.reject(Object.assign(new Error('no such operation'), { code: 'not_implemented' }));
   const listening = new Set<() => void>();
   return {
-    board: none, pullRequests: none, pullRequest: none, ...answers,
+    board: none, pullRequests: none, pullRequest: none, find: none, doing: none, inside: none, onStep: () => () => undefined, ...answers,
     onMoved: (moved) => { listening.add(moved); return () => { listening.delete(moved); }; },
     move: () => listening.forEach((moved) => moved()),
   };
