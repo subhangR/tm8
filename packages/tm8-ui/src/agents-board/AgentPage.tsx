@@ -1,20 +1,21 @@
 /**
  * ONE AGENT, one press from its line. First what a person came for: its question with the box to answer it, or what cut it
- * off, then its pull requests. Its process and its project are behind "More about it", and its terminal and its
- * conversation in its session.
+ * off, or what it and its helpers do at this moment, then its pull requests. Its process and its project are behind "More
+ * about it", and its terminal and its conversation in its session.
  */
 import { useEffect, type ReactNode } from 'react';
-import { agentState, pullRequestState, type AgentsBoard, type BoardSession, type WorkPullRequest } from '@tm8/contract';
+import { TALK_MODEL_NOT_KNOWN, agentState, pullRequestState, type AgentsBoard, type BoardSession, type WorkPullRequest } from '@tm8/contract';
 import { RequestCard, useAttentionOptional } from '../attention';
 import { agentTool } from '../domain/launch';
-import { count, instant } from '../observability/words';
+import { count, instant, modelName } from '../observability/words';
 import { past, dayAndTime, isOver, nameOf, overAt, pullName, roughly, whoOf } from './agents';
 import { ON_ITS_WAY, useActs, whyCutOff } from './CutOff';
 import { Answer, BackToAll, Door, Facts, Fold, Key, Lines, Mark, Part, State } from './parts';
+import { useWork, type WorkReads } from './reads';
 import { useDoors } from './view';
 import { checksLine } from './words';
 
-export function AgentPage({ data, sessionId, now, readAgain }: { data: AgentsBoard; sessionId: string | undefined; now: number; readAgain(): void }) {
+export function AgentPage({ data, reads, sessionId, now, readAgain }: { data: AgentsBoard; reads: WorkReads; sessionId: string | undefined; now: number; readAgain(): void }) {
   const { openEntity } = useDoors();
   const s = data.sessions.find(({ id }) => id === sessionId);
   const open = (id: string) => <Key press={() => openEntity(id, 'work_session')}>Open its session</Key>;
@@ -33,6 +34,7 @@ export function AgentPage({ data, sessionId, now, readAgain }: { data: AgentsBoa
       </header>
       <Questions s={s} />
       <CameToAStop s={s} readAgain={readAgain} />
+      {isOver(s) ? null : <AtThisMoment s={s} reads={reads} now={now} />}
       {s.pullRequests.length > 0 ? <PullRequests s={s} now={now} /> : null}
       <Fold title="More about it" aside="Task, project, process">{() => <More s={s} now={now} />}</Fold>
     </div>
@@ -65,6 +67,26 @@ function Questions({ s }: { s: BoardSession }) {
         <RequestCard key={request.id} request={request} noun="work item" above={asked.slice(0, n).map(({ id }) => id).join()} gone={false} onPageOf={s.id} doors={doors} onAnswered={() => undefined} />
       ))}
     </div>
+  );
+}
+
+/** Its last step, and that of each helper it has at work. Where nothing is recorded there is nothing to say, and no place for it. */
+function AtThisMoment({ s, reads, now }: { s: BoardSession; reads: WorkReads; now: number }) {
+  const known = useWork(reads.inside, s.id, reads.onStep).data;
+  if (!known || (known.step === null && known.helpers.length === 0)) return null;
+  const { step, helpers } = known;
+  return (
+    <Part title="At this moment">
+      {step ? <p className="ab-one__words">{step.words} <span className="ab-quiet">{past(instant(step.at), now)}</span></p> : null}
+      {helpers.length > 0 ? (
+        <>
+          <h3>{count(helpers.length, 'helper')} at work</h3>
+          <Lines label="Its helpers, and what each does" items={helpers.map((h) => ({
+            id: h.key, title: h.name ?? 'A helper without a name', sub: h.step?.words, who: h.model === null || h.model === TALK_MODEL_NOT_KNOWN ? undefined : modelName(h.model), meta: h.step ? past(instant(h.step.at), now) : null,
+          }))} />
+        </>
+      ) : null}
+    </Part>
   );
 }
 

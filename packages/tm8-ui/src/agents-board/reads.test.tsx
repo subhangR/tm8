@@ -45,6 +45,34 @@ describe('the port', () => {
     ]);
   });
 
+  it('knows what each agent does that works, and inside of one what its helpers do', async () => {
+    const [lead, other, over] = ['a', 'b', 'c'].map((x) => `${x.repeat(8)}-0000-4000-8000-000000000000`);
+    const step = { words: 'Run the tests', at: '2026-12-22T13:59:00.000Z' };
+    const party = (kind: string, key: string, some: object) => ({ kind, key, name: key, model: 'claude-opus-5-6', state: 'at_work', step: null, inside: null, ...some });
+    const answer = { parties: [
+      party('person', 'person.x', { state: null }), party('session', `session.${lead}`, { step, inside: { helpers: 9, atWork: 2 } }), party('session', `session.${other}`, {}), party('session', `session.${over}`, { state: 'stopped', step }),
+      party('helper', `helper.${lead}.1`, { step }), party('helper', `helper.${lead}.2`, { state: 'finished', step }),
+    ] };
+    const call = vi.fn(async () => answer);
+    const port = createWorkBoardPort({ call } as never, () => () => undefined);
+    expect([...await port.doing('sp-1')]).toEqual([[lead, { step, helpers: 2 }], [other, { step: null, helpers: 0 }]]);
+    expect(call).toHaveBeenLastCalledWith('talk.map', { params: { spaceId: 'sp-1' } });
+    const inside = await port.inside('sp-1', lead!);
+    expect(call).toHaveBeenLastCalledWith('talk.map', { params: { spaceId: 'sp-1' }, query: { session: lead } });
+    expect([inside.step, inside.helpers.map((h) => h.key)]).toEqual([step, [`helper.${lead}.1`]]);
+  });
+
+  it('hears of a new step, which moves no card', () => {
+    let tell: (event: DurableWorkspaceEvent) => void = () => undefined;
+    const port = createWorkBoardPort({} as never, (cb) => { tell = cb; return () => undefined; });
+    const stepped = vi.fn();
+    port.onStep(stepped);
+    tell({ type: 'session.talk_changed' } as DurableWorkspaceEvent);
+    tell({ type: 'message.created' } as unknown as DurableWorkspaceEvent);
+    expect(stepped).toHaveBeenCalledTimes(1);
+    expect(movesWork({ type: 'session.talk_changed' } as DurableWorkspaceEvent)).toBe(false);
+  });
+
   it('calls back for what can move a card, and for nothing else', () => {
     const upsert = (kind: string) => movesWork({ type: 'entity.upsert', entity: { kind } } as DurableWorkspaceEvent);
     const edge = (type: string) => movesWork({ type: 'edge.upsert', edge: { type } } as DurableWorkspaceEvent);

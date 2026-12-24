@@ -1,7 +1,7 @@
 /** WHAT THE AGENTS PAGE SAYS, on given facts: who needs the person, who works, and what became of the others. */
 import { describe, expect, it } from 'vitest';
 import {
-  past, askingOf, became, becameAll, cutOffOf, dayAndTime, daysOf, doing, endedOf, findIn, headline, isOver, lanesOf, overAt, pullName, roughly, whoOf,
+  past, askingOf, became, becameAll, cutOffOf, dayAndTime, daysOf, doing, endedOf, findIn, headline, isOver, lanesOf, overAt, pullName, roughly, whoOf, withHelpers,
 } from './agents';
 import { ME, NOW, OTHER, ask, back, board, checking, cutOff, failing, finished, merged, neverRead, pull, session, withPull } from './work-board.testkit';
 
@@ -29,6 +29,15 @@ describe('one agent', () => {
     // A pause between two lines says nothing.
     expect(doing(session(1, { status: 'idle', statusSince: back(0.5) }), NOW)).toBe('Working for 3 h');
     expect(doing(session(1, { status: 'spawning' }), NOW)).toBe('Starting');
+  });
+
+  it('says its last step in its own words, when that was and who helps, where that is recorded, and what it said before where it is not', () => {
+    const known = { step: { words: 'Run the tests', at: back(1) }, helpers: 6 };
+    expect([doing(session(1), NOW, known), withHelpers(known, NOW)]).toEqual(['Run the tests', '1 min ago, 6 helpers']);
+    expect([doing(session(1), NOW, { step: null, helpers: 1 }), withHelpers({ step: null, helpers: 1 }, NOW)]).toEqual(['Working for 3 h', '1 helper']);
+    expect([doing(session(1), NOW), withHelpers(undefined, NOW)]).toEqual(['Working for 3 h', '']);
+    // Its last step is from before it was brought back.
+    expect(doing(session(1, { status: 'spawning' }), NOW, known)).toBe('Starting');
   });
 
   it('is named with its teammate and its model, and what is not known is not made up', () => {

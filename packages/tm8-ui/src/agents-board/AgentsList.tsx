@@ -9,7 +9,7 @@ import { agentState, groupOf, type AgentsBoard, type BoardSession, type PullRequ
 import { absTime, clockTime } from '../kit/time';
 import { count, dayName, instant } from '../observability/words';
 import {
-  past, askingOf, became, becameAll, cutOffOf, dayAndTime, dayWord, daysOf, doing, endedOf, findIn, headline, isOver, nameOf, overAt, pullName, whoOf, type Asking, type CutOff,
+  past, askingOf, became, becameAll, cutOffOf, dayAndTime, dayWord, daysOf, doing, endedOf, findIn, headline, isOver, nameOf, overAt, pullName, whoOf, withHelpers, type Asking, type CutOff,
 } from './agents';
 import { BoardView } from './Board';
 import type { LastLook } from './last-looked';
@@ -48,7 +48,7 @@ export function AgentsList({ page, data, reads, viewerId, look, now, waits }: {
         <div className="ab-two">
           <div>
             {needs > 0 ? <NeedsYou count={needs} asking={asking} cut={cut} ready={ready} stuck={stuck} now={now} /> : null}
-            <Working all={working} now={now} />
+            <Working all={working} reads={reads} now={now} />
             {allPulls}
           </div>
           <Ended data={data} ended={ended} fresh={fresh} find={reads.find} look={look} now={now} />
@@ -99,14 +99,17 @@ function NeedsYou({ count: n, asking, cut, ready, stuck, now }: { count: number;
   );
 }
 
-function Working({ all, now }: { all: readonly BoardSession[]; now: number }) {
+/** What they do is asked for when the page stands: nobody waits for it, and until it is there each says for how long it works. */
+function Working({ all, reads, now }: { all: readonly BoardSession[]; reads: WorkReads; now: number }) {
   const { openPage } = useDoors();
+  const known = useWork(reads.doing, null, reads.onStep).data;
   const { shown, more } = useFirst(all, WORKING);
   return (
     <Part title="Working" count={all.length}>
       {all.length === 0 ? <p className="ab-note">One comes here when somebody starts it.</p> : (
         <Lines label="Agents that are working" items={shown.map((s) => ({
-          id: s.id, mark: <Tile name={nameOf(s)} tone={agentState(s).tone} />, title: nameOf(s), sub: doing(s, now), who: whoOf(s), open: () => openPage('agent', s.id),
+          id: s.id, mark: <Tile name={nameOf(s)} tone={agentState(s).tone} />, title: nameOf(s), sub: doing(s, now, known?.get(s.id)), who: whoOf(s), meta: withHelpers(known?.get(s.id), now),
+          open: () => openPage('agent', s.id),
         }))} />
       )}
       {more}

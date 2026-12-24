@@ -30,6 +30,7 @@ export function workReads(port: WorkBoardPort, spaceId: string) {
   const one = <T>(ask: () => Promise<T>) => workRead<null, T>(ask, () => '');
   return {
     board: one(() => port.board(spaceId)), pullRequests: one(() => port.pullRequests(spaceId)), onMoved: port.onMoved,
+    doing: one(() => port.doing(spaceId)), inside: workRead((sessionId: string) => port.inside(spaceId, sessionId), (id) => id), onStep: port.onStep,
     find: (words: string) => port.find(spaceId, words),
   };
 }
