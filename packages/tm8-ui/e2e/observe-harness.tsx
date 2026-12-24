@@ -10,11 +10,14 @@ import '../src/shell/palette.css';
 import '../src/graph/graph.css';
 import '../src/servers/server.css';
 import '../src/styles/native.css';
-import type { TelemetryResultCounts } from '@tm8/contract';
+import { CollabError, type TelemetryResultCounts } from '@tm8/contract';
 import { createFixtureSeam, FIXTURE_SPACE_ID } from '../src/data/fixtures/seam-fixture';
 import {
   NOW, alerts, counts, iso, known, machine, missing, overview, restarts, series, server, session, sessionDetail, sessionList, sessions, telemetry, telemetryPort, usage, type Answers,
 } from '../src/observability/telemetry.testkit';
+import type { TalkPort } from '../src/observability/talk/port';
+import { message, talkPort } from '../src/observability/talk/talk.testkit';
+import { longText, nothingSaid, oneSession, quietHour, wholeSpace } from '../src/observability/talk/worlds.testkit';
 import { installActiveStyle } from '../src/theme/style-store';
 import { GateApp } from '../src/views/GateApp';
 
@@ -33,6 +36,13 @@ import { GateApp } from '../src/views/GateApp';
  *            empty       a new Space: nothing ran, nothing is switched on
  *            failing     the server answers nothing
  *   ?telemetry=off         a build without the dashboard: the graph has its panel to itself, as before there was one
+ *   ?talk=   session (default)  one lead with 46 helpers and 560 messages, about ten of them in the last hour
+ *            space       a day of 100 sessions with 400 helpers and 5,000 messages, one session closed to the reader
+ *            long        the last message is as long as tm8 keeps one
+ *            quiet       the last word was six hours ago
+ *            empty       nobody has said anything
+ *            failing     the server answers nothing
+ *            old         a server that does not have the operations yet
  */
 const params = new URLSearchParams(window.location.search);
 const role = params.get('role') ?? 'server-admin';
@@ -101,8 +111,17 @@ if (params.get('telemetry') !== 'off') seam.telemetry = state === 'failing'
   ? Object.fromEntries(Object.keys(telemetryPort()).map((k) => [k, async () => { throw new Error('the node did not answer within 30000ms'); }])) as unknown as ReturnType<typeof telemetryPort>
   : telemetryPort(forRole, [...(serverAdmin ? [] : ['server' as const]), ...(role === 'member' ? ['security' as const] : [])]);
 
+/* What agents say to each other. A press of `window.say(n)` lets the newest conversation go on, as if it were live. */
+const WORLDS = { session: oneSession, space: wholeSpace, long: longText, quiet: quietHour, empty: nothingSaid } as const;
+const talkState = params.get('talk') ?? 'session';
+const world = (WORLDS[talkState as keyof typeof WORLDS] ?? oneSession)(NOW);
+const talk = talkPort(world);
+const refusing = (error: Error): TalkPort => new Proxy(talk, { get: (port, name: keyof TalkPort) => (name === 'onSaid' ? port.onSaid : async () => { throw error; }) });
+seam.talk = talkState === 'failing' ? refusing(new Error('the node did not answer within 15000ms')) : talkState === 'old' ? refusing(new CollabError('not_implemented', 'talk.pairs is not implemented')) : talk;
+const say = (n = 1) => { for (let i = 0; i < n; i++) { const { from, to } = world.messages.at(-1)!; talk.say(message(to!, from, Date.now(), { summary: `One more word, number ${world.messages.length}` })); } };
+
 // A script that watches the page can make something happen in the Space: `seam.commands.createEntity(…)`.
-Object.assign(window, { seam });
+Object.assign(window, { seam, say });
 if (!location.hash) location.hash = `#/s/${FIXTURE_SPACE_ID}/observe/overview`;
 installActiveStyle();
 createRoot(document.getElementById('root')!).render(<GateApp seam={seam} />);
