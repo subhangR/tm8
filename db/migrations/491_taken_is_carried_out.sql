@@ -233,6 +233,9 @@ create table internal.kept_launches (
   request    jsonb not null,
   -- In whose name, as the server had it when it took the request. Names and ids, and no key to anything.
   claims     jsonb not null,
+  -- The person behind it, whose connectors its agent gets, as `internal.mcp_provenance` (343) found them at that moment.
+  -- When an agent or a chat asked, it finds them only as long as that one is there.
+  provenance jsonb not null,
   -- The server process that has it in hand. The next one takes it up, and that is one more try. One that takes the server
   -- down with it each time is not begun for ever.
   taken_by   uuid not null,
@@ -240,8 +243,13 @@ create table internal.kept_launches (
 );
 analyze internal.kept_launches;
 
-/* Keeps the request for a session, in the transaction that makes it. Whoever does this is the one it is kept for. */
-create function public.keep_launch(p_session_id uuid, p_request jsonb, p_claims jsonb, p_by uuid) returns void
+/*
+ * Keeps the request for a session, in the transaction that makes it. Whoever does this is the one it is kept for.
+ * `p_source_session`, `p_source_login`: the session or chat that asks, and its login, when it is an agent.
+ */
+create function public.keep_launch(
+  p_session_id uuid, p_request jsonb, p_claims jsonb, p_by uuid, p_source_session uuid, p_source_login uuid
+) returns void
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 begin
   if not exists (
@@ -250,12 +258,41 @@ begin
   ) then
     raise exception 'not a session that this caller is starting' using errcode = '42501';
   end if;
-  insert into internal.kept_launches(session_id, request, claims, taken_by)
-  values (p_session_id, p_request, p_claims || jsonb_build_object('identityId', internal.identity_id()), p_by);
+  insert into internal.kept_launches(session_id, request, claims, taken_by, provenance)
+  values (p_session_id, p_request, p_claims || jsonb_build_object('identityId', internal.identity_id()), p_by,
+          internal.mcp_provenance(p_session_id, p_source_session, p_source_login));
 end
 $$;
-revoke all on function public.keep_launch(uuid, jsonb, jsonb, uuid) from public;
-grant execute on function public.keep_launch(uuid, jsonb, jsonb, uuid) to tm8_app;
+revoke all on function public.keep_launch(uuid, jsonb, jsonb, uuid, uuid, uuid) from public;
+grant execute on function public.keep_launch(uuid, jsonb, jsonb, uuid, uuid, uuid) to tm8_app;
+
+/*
+ * The person behind a kept launch, for whoever holds the new login of its agent. As 480 gives it for a session that comes
+ * back: `bind_mcp_session` checks all of it again, the chain against the binding of the session or chat that asked.
+ */
+create function public.mcp_provenance_of_kept_launch(p_session uuid, p_token_hash text) returns jsonb
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+declare
+  p jsonb;
+  source internal.mcp_session_bindings;
+begin
+  select k.provenance into p from internal.kept_launches k
+   where k.session_id = p_session and exists (
+     select 1 from public.auth_sessions s
+      where s.token_hash = p_token_hash and s.kind = 'agent' and s.work_session_id = p_session and s.revoked_at is null and s.via_link_id is null);
+  if p is null then raise exception 'MCP runtime unavailable' using errcode = '42501'; end if;
+  if jsonb_array_length(p->'chain') > 1 then
+    select * into source from internal.mcp_session_bindings x where x.session_id = (p->'chain'->>1)::uuid;
+    -- The session or chat that asked works for somebody else by now.
+    if to_jsonb(source.chain) is distinct from (p->'chain') - 0 or source.root_member_id::text is distinct from p->>'rootMemberId' then
+      return jsonb_build_object('reason', 'no_human_provenance');
+    end if;
+  end if;
+  return p || jsonb_build_object('sourceSessionId', source.session_id, 'sourceAuthSessionId', source.auth_session_id);
+end
+$$;
+revoke all on function public.mcp_provenance_of_kept_launch(uuid, text) from public;
+grant execute on function public.mcp_provenance_of_kept_launch(uuid, text) to tm8_app;
 
 /* Nobody but whoever asked for a launch goes on with it, and only where he may be. */
 create function internal.is_own_launch(p_session_id uuid) returns boolean

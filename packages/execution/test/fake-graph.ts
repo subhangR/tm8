@@ -182,18 +182,21 @@ export class FakeGraph implements GraphPort {
     // 267: `newTaskTitle` creates the task inside the spawn, started.
     const createdTaskId = input.newTaskTitle ? randomUUID() : undefined;
     if (createdTaskId) this.taskState.set(createdTaskId, { version: 2, status: 'working' });
-    if (input.keep) this.keptLaunches.push({ sessionId, request: input.keep.request, auth, checkout: null, by: input.keep.by });
+    const keptFor = this.keptFor ?? auth;
+    if (input.keep) this.keptLaunches.push({ sessionId, request: input.keep.request, auth: keptFor, checkout: null, by: input.keep.by });
     return {
       sessionId,
       commandResult: { entityId: sessionId, patches: [sessionId] },
       replayed: false,
       ...(createdTaskId ? { createdTaskId } : {}),
-      ...(input.keep ? { kept: true } : {}),
+      ...(input.keep ? { keptFor } : {}),
     };
   }
 
   /** 491: what is kept, and by which server process it was taken. */
   keptLaunches: Array<KeptLaunch & { by: string }> = [];
+  /** In whose name a kept launch goes on, when that is not whoever asked. */
+  keptFor: GraphAuth;
   readonly takenUp: Array<{ sessionId: string; by: string; workdirPath: string; baseRef: string | null }> = [];
 
   async listKeptLaunches(_nodeId: string, by: string): Promise<KeptLaunch[]> {

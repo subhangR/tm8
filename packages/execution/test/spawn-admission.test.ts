@@ -303,6 +303,7 @@ describe('a launch that is answered at admission is kept until its agent begins 
   let graph: FakeGraph;
   let service: SpawnService;
   let order: string[];
+  const bind = vi.fn(async () => []);
 
   beforeEach(async () => {
     home = await mkdtemp(join(tmpdir(), 'tm8-kept-launch-'));
@@ -310,10 +311,11 @@ describe('a launch that is answered at admission is kept until its agent begins 
     graph = new FakeGraph({ workingDir: home, sessionId: SESSION_ID });
     const pty = new PtyHostService();
     service = new SpawnService({
-      graph, pty, baseUrl: 'http://127.0.0.1:4611', dataDir: join(home, 'data'), nodeId: 'node-1', bootSettlementMs: 25,
+      graph, pty, mcpBindings: { bind }, baseUrl: 'http://127.0.0.1:4611', dataDir: join(home, 'data'), nodeId: 'node-1', bootSettlementMs: 25,
       env: { PATH: `${home}:${process.env.PATH ?? ''}`, HOME: home },
     });
     order = [];
+    bind.mockClear();
     vi.spyOn(pty, 'beginPromptHandoff').mockImplementation(() => {});
     vi.spyOn(pty, 'waitForBootSettlement').mockResolvedValue(null);
     vi.spyOn(pty, 'spawnIfAbsent').mockImplementation(() => { order.push('starts'); return { reused: false } as never; });
@@ -336,6 +338,17 @@ describe('a launch that is answered at admission is kept until its agent begins 
     expect(order).toEqual(['begins', 'starts', 'starts']);
   });
 
+  it('goes on without whoever asked, in the name that is kept and with the person who was behind it then', async () => {
+    graph.keptFor = { identityId: 'the person behind it' };
+    let answered!: () => void;
+    const { boot } = await service.admit(AUTH, REQUEST, undefined, { keep: true, bootAfter: new Promise<void>((resolve) => { answered = resolve; }) });
+    graph.authSeen.length = 0;
+    answered();
+    expect((await boot).ok).toBe(true);
+    expect([...new Set(graph.authSeen)]).toEqual([graph.keptFor]);
+    expect(bind.mock.calls).toMatchObject([[graph.keptFor, { sessionId: SESSION_ID, kept: true }]]);
+  });
+
   it('the next server begins it in the same session, once, and counts it among nobody who is gone', async () => {
     graph.keptLaunches = earlier();
     graph.nodeLiveSessions = [{ sessionId: SESSION_ID, status: 'spawning' }];
@@ -350,6 +363,17 @@ describe('a launch that is answered at admission is kept until its agent begins 
     const { boot } = await service.admit(AUTH, REQUEST, undefined, { keep: true, bootAfter: service.leaveAgents(() => false) });
     expect(await boot).toMatchObject({ ok: false, error: { detail: { reason: 'going_down' } } });
     expect([order, statuses(), graph.keptLaunches.length]).toEqual([[], [], 1]);
+  });
+
+  it('ends when somebody stops it before anybody has begun it, also while no host answers', async () => {
+    const silent = () => 'The host does not answer.', hosts = { away: silent, mayNotStart: silent, whenBack: () => new Promise<void>(() => undefined), endWithHost: vi.fn() };
+    const waits = new SpawnService({ graph, pty: new PtyHostService(), hosts, baseUrl: 'http://127.0.0.1:4611', dataDir: join(home, 'data'), nodeId: 'node-1' });
+    // One that has begun may live in that host.
+    await expect(waits.terminate(AUTH, SESSION_ID)).rejects.toMatchObject({ message: silent() });
+    expect(statuses()).toEqual([]);
+    graph.keptLaunches = earlier();
+    await waits.terminate(AUTH, SESSION_ID);
+    expect(statuses()).toEqual(['exited']);
   });
 
   it('starts nobody whom somebody has stopped just before', async () => {

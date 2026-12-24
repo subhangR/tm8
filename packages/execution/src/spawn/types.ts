@@ -986,8 +986,8 @@ export interface CreateWorkSessionResult {
   replayed: boolean;
   /** The task `newTaskTitle` created (a replay answers the same one). */
   createdTaskId?: string;
-  /** The request is kept (`CreateWorkSessionInput.keep`). */
-  kept?: boolean;
+  /** The request is kept (`CreateWorkSessionInput.keep`), and the launch goes on in this name, also when whoever asked is gone. */
+  keptFor?: GraphAuth;
 }
 
 // --- vanilla terminals (101) -------------------------------------------------

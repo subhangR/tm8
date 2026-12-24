@@ -298,7 +298,7 @@ export interface SpawnServiceOptions {
    * the model will read (§4.2) — derived from the definition it resolved, never
    * from the request.
    */
-  mcpBindings?: { bind(auth: GraphAuth, input: { sessionId: string; spaceId: string; teamMemberId: string; targetIds?: string[]; mcpSelections?: Array<{serverId: string; credentialId?: string}>; agentToken: string; resume?: boolean; comeBack?: boolean }): Promise<Array<{serverId: string; credentialId?: string; serverKey?: string}>> };
+  mcpBindings?: { bind(auth: GraphAuth, input: { sessionId: string; spaceId: string; teamMemberId: string; targetIds?: string[]; mcpSelections?: Array<{serverId: string; credentialId?: string}>; agentToken: string; resume?: boolean; comeBack?: boolean; kept?: boolean }): Promise<Array<{serverId: string; credentialId?: string; serverKey?: string}>> };
   graph: GraphPort;
   pty: PtyHostService;
   /** Where the agent reports back — becomes TM8_BASE_URL. */
@@ -416,6 +416,8 @@ interface AdmittedLaunch {
   cwd: string;
   /** Null for any other mode, for a replay (whose reservation was abandoned), and for a checkout that is there already. */
   worktree: ReservedWorktree | null;
+  /** In whose name the rest of the launch goes on. */
+  auth: GraphAuth;
   /** The next server starts it when this one does not get to it (491). */
   kept: boolean;
   routedTaskIds: string[] | undefined;
@@ -1125,7 +1127,10 @@ export class SpawnService {
     if (!this.hosts || await this.pty.isHeard(sessionId)) return null;
     // This process is just starting it, so it lives nowhere else.
     if (!this.pty.hasSession(sessionId) && this.sessionAuth.has(sessionId)) return null;
-    return this.away();
+    const why = this.away();
+    if (why === null || !this.nodeId) return why;
+    // Nobody has begun it yet (491), so it lives nowhere.
+    return (await this.graph.listKeptLaunches(this.nodeId, NODE_BOOT_ID)).some((kept) => kept.sessionId === sessionId) ? null : why;
   }
 
   /**
@@ -1990,7 +1995,7 @@ export class SpawnService {
         boot: Promise.resolve({ ok: true, result: { ...this.replayedResult(request, admitted), timings } }),
       };
     }
-    return { admission, boot: this.boot(auth, request, admitted, timer, options) };
+    return { admission, boot: this.boot(admitted.auth, request, admitted, timer, options) };
   }
 
   /**
@@ -2189,7 +2194,7 @@ export class SpawnService {
       created = takenUp ? await timer.time('takeUpLaunch', async () => {
         const { sessionId } = takenUp;
         await this.graph.takeUpLaunch(auth, { sessionId, by: NODE_BOOT_ID, workdirPath, baseRef: worktree?.baseRef ?? null });
-        return { sessionId, commandResult: null, replayed: false, kept: true };
+        return { sessionId, commandResult: null, replayed: false, keptFor: auth };
       }) : await timer.time('createWorkSession', () => this.graph.createWorkSession(auth, {
         spaceId: request.spaceId,
         teamMemberId: request.teamMemberId,
@@ -2236,7 +2241,7 @@ export class SpawnService {
       if (worktree) await this.abandonReservation(auth, worktree.worktreeId, 'spawn_refused', error);
       throw error;
     }
-    const { sessionId, commandResult, replayed, createdTaskId } = created;
+    const { sessionId, commandResult, replayed, createdTaskId, keptFor } = created;
     // A ledger replay names the ORIGINAL launch, which reserved its own
     // checkout: this call's reservation belongs to nobody.
     if (replayed && worktree) {
@@ -2287,7 +2292,7 @@ export class SpawnService {
       // The claims the exit path writes with (see `sessionAuth`), from the
       // moment the row exists: a boot can fail, or its PTY exit, at any point
       // after this.
-      this.sessionAuth.set(sessionId, auth);
+      this.sessionAuth.set(sessionId, keptFor ?? auth);
       this.bootingSessions.add(sessionId);
     }
 
@@ -2295,7 +2300,8 @@ export class SpawnService {
       request, sessionId, commandResult, replayed, context, launch, commandNetwork, resolvedProfile,
       contextIndex, nativeSessionId, workdir, cwd,
       worktree: replayed ? null : worktree,
-      kept: created.kept === true,
+      auth: keptFor ?? auth,
+      kept: keptFor !== undefined,
       routedTaskIds,
       spawnFacts: {
         ...(createdTaskId ? { createdTaskId } : {}),
@@ -2443,6 +2449,7 @@ export class SpawnService {
               sessionId, spaceId: request.spaceId, teamMemberId: request.teamMemberId,
               targetIds: context.tasks.map(task => task.id), agentToken,
               ...(request.mcpSelections !== undefined ? { mcpSelections: request.mcpSelections } : {}),
+              ...(admitted.kept ? { kept: true } : {}),
             }))
           : Promise.resolve(undefined),
         timer.time('resolveSandboxPosture', () => this.resolveSandboxPosture(launch)),

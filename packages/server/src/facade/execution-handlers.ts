@@ -1078,9 +1078,11 @@ export class DbGraphPort implements GraphPort {
     // nothing it creates can precede them. A failure fails the spawn.
     const bridgeOrigins = input.bridgeOrigins?.length ? input.bridgeOrigins : null;
     // 491: what the caller is told yes to is kept with it. Not over a space link: that login may be closed by the time
-    // somebody else starts it.
-    const { authKind, viaLinkId } = this.claims(auth);
-    const keep = authKind === 'link' || viaLinkId ? null : input.keep ?? null;
+    // somebody else starts it. That of a chat is good while its answer runs. What a chat asks for goes on as asked for by
+    // an agent of the same person, and that person is on record from here on (`mcpSource`).
+    const { mcpSource, ...asker } = auth as McpBindingClaims;
+    const keep = asker.authKind === 'link' || asker.viaLinkId ? null : input.keep ?? null;
+    const keptFor: DbClaims = asker.authKind === 'agent_runtime' ? { ...asker, authKind: 'agent', authSessionId: undefined } : asker;
     const result = about !== null || fromChat !== null || bridgeOrigins !== null || keep !== null
       ? await this.db.tx(this.claims(auth), async (q) => {
         const spawned = await q.rpc<Record<string, unknown>>('public.execution_spawn', args);
@@ -1095,12 +1097,9 @@ export class DbGraphPort implements GraphPort {
           if (keep !== null) {
             // The session and its task are there now, so neither is asked for again.
             const { newTask: _made, clientMutationId: _said, ...request } = keep.request, task = spawned.createdTaskId;
-            // The login of a chat is good while its answer runs, and that ends with this server. So the next one starts what a
-            // chat asked for as asked for by an agent of the same person, without the connectors that only the chat has.
-            const { authSessionId: _login, mcpSource: _source, ...person } = auth as McpBindingClaims;
             await q.rpc('public.keep_launch', [spawnedId,
               JSON.stringify(typeof task === 'string' ? { ...request, taskIds: [...(request.taskIds ?? []), task] } : request),
-              JSON.stringify(authKind === 'agent_runtime' ? { ...person, authKind: 'agent' } : auth), keep.by]);
+              JSON.stringify(keptFor), keep.by, mcpSource?.sessionId ?? null, mcpSource?.authSessionId ?? null]);
           }
         }
         return spawned;
@@ -1119,7 +1118,7 @@ export class DbGraphPort implements GraphPort {
       commandResult,
       replayed,
       ...(typeof createdTaskId === 'string' ? { createdTaskId } : {}),
-      kept: keep !== null && !replayed,
+      ...(keep !== null && !replayed ? { keptFor } : {}),
     };
   }
 
