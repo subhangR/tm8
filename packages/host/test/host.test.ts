@@ -80,10 +80,12 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     await arrive();
     // More than one read of a terminal gives, and less than it holds while nobody reads.
     const { epoch, pid } = await tm8.start(host, 'while [ ! -e now ]; do sleep 0.01; done; exec head -c 8000 /dev/zero');
+    const state = (of: number, is: string) => soon(() => expect(readFileSync(`/proc/${String(of)}/stat`, 'utf8')).toContain(`) ${is} `));
     host.process.kill('SIGSTOP');
-    writeFileSync(join(host.dir, 'now'), '');
     try {
-      await soon(() => expect(readFileSync(`/proc/${String(pid)}/stat`, 'utf8')).toContain(') Z '));
+      await state(host.process.pid!, 'T');
+      writeFileSync(join(host.dir, 'now'), '');
+      await state(pid, 'Z');
     } finally {
       host.process.kill('SIGCONT');
     }
