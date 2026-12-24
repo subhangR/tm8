@@ -9,6 +9,7 @@ import type { Group } from './groups.js';
 import { hear } from './hear.js';
 import { OutputBuffer } from './output-buffer.js';
 import type { End, Held, Start } from './protocol.js';
+import { typeInto, type Typing } from './typing.js';
 
 const KB = 1024, MB = 1024 * KB;
 /** What is kept of the output: of a terminal the last bytes, of pipes what came after the last mark. */
@@ -44,6 +45,7 @@ export class Program {
 
   private readonly startedAt = new Date().toISOString();
   private readonly term: nodePty.IPty | null = null;
+  private readonly typing: Typing | null = null;
   private readonly child: ChildProcessWithoutNullStreams | null = null;
   private readonly pid: number | undefined;
   private failure: NodeJS.ErrnoException | null = null;
@@ -66,6 +68,7 @@ export class Program {
         name: 'xterm-256color', cols, rows, cwd, env: clean.env, encoding: null as unknown as undefined, // bytes, not text
       });
       this.pid = this.term.pid;
+      this.typing = typeInto(this.term);
       hear(this.term, (data) => this.print('out', data));
       this.term.onExit(({ exitCode, signal }) => this.finish(exitCode, signal || null));
       return;
@@ -98,9 +101,9 @@ export class Program {
     const fresh = data.subarray(Math.max(0, this.typed - offset));
     this.typed = Math.max(this.typed, offset + data.length);
     if (this.ended || fresh.length === 0) return true;
-    if (this.unread() + fresh.length > (this.term ? TERMINAL_WAITS : PIPE_WAITS)) return false;
-    if (this.term) this.term.write(fresh as unknown as string);
-    else this.child!.stdin.write(fresh);
+    const unread = this.typing?.left ?? this.child!.stdin.writableLength;
+    if (unread + fresh.length > (this.typing ? TERMINAL_WAITS : PIPE_WAITS)) return false;
+    (this.typing ?? this.child!.stdin).write(fresh);
     return true;
   }
 
@@ -149,13 +152,6 @@ export class Program {
       id, epoch, tag, how, pid: this.pid ?? 0, startedAt: this.startedAt, typed: this.typed,
       out: kept(this.out), err: this.err && kept(this.err), sizes: this.sizes, mark: this.mark?.at ?? null, ended: this.ended,
     };
-  }
-
-  private unread(): number {
-    if (this.child) return this.child.stdin.writableLength;
-    // node-pty keeps the queue to itself, and package.json holds the version that has it here.
-    const { _writeStream } = this.term as unknown as { _writeStream: { _writeQueue: Array<{ buffer: Buffer; offset: number }> } };
-    return _writeStream._writeQueue.reduce((sum, { buffer, offset }) => sum + buffer.length - offset, 0);
   }
 
   private print(stream: 'out' | 'err', data: Buffer): void {

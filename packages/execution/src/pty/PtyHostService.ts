@@ -1,7 +1,7 @@
 import * as pty from 'node-pty';
 import type { IPty } from 'node-pty';
 import { randomUUID } from 'node:crypto';
-import { execClean, hear, isStarting, OutputBuffer, type ReplaySlice } from '@tm8/host';
+import { execClean, hear, isStarting, OutputBuffer, typeInto, type ReplaySlice } from '@tm8/host';
 import {
   agentLaunchArgv,
   agentWorkdirRefusal,
@@ -9,7 +9,6 @@ import {
   type AgentIsolation,
 } from '../spawn/agent-isolation.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
-import { typeInto } from './typing.js';
 import type {
   AttachResult,
   FrameSink,
