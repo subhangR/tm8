@@ -50,9 +50,11 @@ describe('the port comes first', () => {
     const request = fetch(`${base}/v2/spaces`), { answer } = terminal(port);
     // One that does not want to wait, and tears its connection.
     const impatient = terminal(port).socket;
+    const connections = () => new Promise<number>((resolve, reject) => { server.http.getConnections((error, count) => { if (error) reject(error); else resolve(count); }); });
     await wait(100);
+    const all = await connections();
     impatient.resetAndDestroy();
-    await wait(100);
+    await vi.waitFor(async () => { expect(await connections()).toBe(all - 1); });
     expect(answered).toEqual([]);
 
     ready();

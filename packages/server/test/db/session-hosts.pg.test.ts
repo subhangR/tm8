@@ -289,21 +289,24 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     }
   });
 
+  /** Asks for five agents, one after another, so that each is at another step of its start when tm8 goes down. Gives them once it is back. */
+  async function fiveAndRestart(signal: NodeJS.Signals, settings: Record<string, string>): Promise<string[]> {
+    const waits = 90, five = Promise.all(Array.from({ length: 5 }, async (_, i) => {
+      await delay(i * waits);
+      return (await untilTaken<{ entity: { id: string } }>('/v2/execution/spawn', { spaceId, teamMemberId: teammate, agentTool: 'claude-code', model: 'claude-opus-5', mode: 'worker' })).entity.id;
+    }));
+    await delay(5 * waits);
+    await stop(tm8, signal);
+    return (await Promise.all([five, startTm8(settings)]))[0];
+  }
+  /** The process of each of its starts. */
+  const startsOf = (id: string) => readFileSync(join(dir, `${id}.starts`), 'utf8').split('\n').slice(0, -1).map(Number);
+
   it('starts every agent that it was asked for, once, whether tm8 is stopped or killed meanwhile', async () => {
-    const asked: string[] = [], waits = 90; // One after another, so that each is at another step of its start.
-    for (const signal of ['SIGTERM', 'SIGKILL', 'SIGKILL'] as const) {
-      const five = Promise.all(Array.from({ length: 5 }, async (_, i) => {
-        await delay(i * waits);
-        return (await untilTaken<{ entity: { id: string } }>('/v2/execution/spawn', { spaceId, teamMemberId: teammate, agentTool: 'claude-code', model: 'claude-opus-5', mode: 'worker' })).entity.id;
-      }));
-      await delay(5 * waits);
-      await stop(tm8, signal);
-      const [ids] = await Promise.all([five, startTm8()]);
-      asked.push(...ids);
-    }
+    const asked: string[] = [];
+    for (const signal of ['SIGTERM', 'SIGKILL', 'SIGKILL'] as const) asked.push(...await fiveAndRestart(signal, inHosts()));
     await soon(async () => expect([...new Set(await Promise.all(asked.map(async (id) => (await row(id)).status)))]).toEqual(['running']));
-    const begun = asked.map((id) => readFileSync(join(dir, `${id}.starts`), 'utf8').split('\n').slice(0, -1).map(Number));
-    expect(begun.map((pids) => pids.map(alive))).toEqual(asked.map(() => [true]));
+    expect(asked.map((id) => startsOf(id).map(alive))).toEqual(asked.map(() => [true]));
     expect(await comebacks()).toEqual([]);
     for (const id of asked) await request('POST', `/v2/entities/${id}/commands/terminate`, { outcome: 'stop' });
   });
@@ -406,6 +409,20 @@ describe.runIf(process.platform === 'linux')('a deploy of tm8 with agents in a h
     expect(await row(last)).toMatchObject({ status: 'failed', ended_kind: 'server_restart' });
     expect(await comebacks()).toContainEqual({ session_id: last, state: 'waiting', listed_by: 'restart' });
     expect(parentOf(await pidOf(await agent()))).toBe(tm8.pid);
+  });
+
+  it('carries out what it has taken without a host, too', async () => {
+    const waits = await agent();
+    const { messages: [message] } = await untilTaken<{ messages: { id: string }[] }>('/v2/messages', { anchorIds: [waits], body: 'for later' });
+    const asked = await fiveAndRestart('SIGKILL', {});
+    // Whoever had begun went down with tm8 and is on the list. The others begin now.
+    await soon(async () => {
+      const listed = new Set((await comebacks()).map(({ session_id }) => session_id));
+      for (const id of [waits, ...asked]) expect(startsOf(id).map(alive)).toEqual([!listed.has(id)]);
+      expect([listed.has(waits), asked.some((id) => !listed.has(id))]).toEqual([true, true]);
+    });
+    // The message waits for its agent, which comes back in a minute.
+    expect(await database.query('select status from public.session_message_deliveries where message_id = $1', [message!.id])).toEqual([{ status: 'pending' }]);
   });
 
   it('on the first evening: whoever tm8 holds itself ends once more and is on the list, and from then on nobody does', async () => {

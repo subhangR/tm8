@@ -257,11 +257,20 @@ $$;
 revoke all on function public.keep_launch(uuid, jsonb, jsonb, uuid) from public;
 grant execute on function public.keep_launch(uuid, jsonb, jsonb, uuid) to tm8_app;
 
+/* Nobody but whoever asked for a launch goes on with it, and only where he may be. */
+create function internal.is_own_launch(p_session_id uuid) returns boolean
+language sql stable security definer set search_path = public, internal, pg_temp as $$
+  select exists (
+    select 1 from internal.kept_launches k join public.entities e on e.id = k.session_id
+     where k.session_id = p_session_id and k.claims->>'identityId' = internal.identity_id() and internal.is_space_member(e.space_id))
+$$;
+revoke all on function internal.is_own_launch(uuid) from public;
+
 /* The agent begins in the next moment. False: nothing is kept of it any more, so it has begun already, or somebody stopped it. */
 create function public.launch_begins(p_session_id uuid) returns boolean
 language plpgsql security definer set search_path = public, internal, pg_temp as $$
 begin
-  delete from internal.kept_launches where session_id = p_session_id and claims->>'identityId' = internal.identity_id();
+  delete from internal.kept_launches where session_id = p_session_id and internal.is_own_launch(p_session_id);
   return found;
 end
 $$;
@@ -311,7 +320,7 @@ language plpgsql security definer set search_path = public, internal, pg_temp as
 begin
   perform 1 from public.work_sessions where entity_id = p_session_id for update; -- as a stop does it: first the session
   update internal.kept_launches set taken_by = p_by, tries = tries + 1
-   where session_id = p_session_id and taken_by <> p_by and claims->>'identityId' = internal.identity_id();
+   where session_id = p_session_id and taken_by <> p_by and internal.is_own_launch(p_session_id);
   if not found then raise exception 'nothing is kept of this launch' using errcode = 'P0002'; end if;
   perform set_config('tm8.taking_up_launch', 'on', true);
   perform set_config('tm8.credential_binding_write', 'on', true);
