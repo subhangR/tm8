@@ -3,6 +3,7 @@ import { createMcpTokensPort } from '../../settings-mcp-tokens/port';
 import { createSavedLoginsPort } from '../../saved-logins/port';
 import { createWorkBoardPort } from '../../agents-board/port';
 import { createTelemetryPort } from '../../observability/port';
+import { createTalkPort } from '../../observability/talk/port';
 import { createToolPort } from '../../tools/adapter';
 import { createLoopsClient } from '../../loops/api';
 import { bridgesPortFromSeam, catalogServes, createBridgesClient } from '../../bridges/api';
@@ -250,6 +251,7 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
     mcpTokens: () => createMcpTokensPort(http, seam),
     savedLogins: (spaceId) => createSavedLoginsPort(http, spaceId),
     telemetry: createTelemetryPort(http),
+    talk: createTalkPort(http, (cb) => connection.onEvent(cb)),
     // -- lifecycle -----------------------------------------------------------
 
     /**

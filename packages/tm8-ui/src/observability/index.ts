@@ -7,3 +7,4 @@ export { ObserveNav, type MenuRow } from './ObserveNav';
 export { pageOf, type ObserveAccess, type ObservePlace } from './page-list';
 export { createTelemetryPort, type TelemetryPort } from './port';
 export { observeReads, type ObserveReads } from './reads';
+export { talkReads, type TalkReads } from './talk/reads';

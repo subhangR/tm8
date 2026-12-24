@@ -643,6 +643,8 @@ export interface Seam {
   savedLogins?: (spaceId: string) => import("../saved-logins/port").SavedLoginsPort;
   /** What Observe's pages read (`observability/port.ts`). Absent: a seam with no server behind it. */
   telemetry?: import("../observability/port").TelemetryPort;
+  /** What its page Talk reads, and the switch of the recording (`observability/talk/port.ts`). */
+  talk?: import("../observability/talk/port").TalkPort;
   // -- lifecycle -------------------------------------------------------------
   /** Subscribe the space's event stream and start the liveness cadence. Idempotent. */
   openSpace(spaceId: SpaceId): Promise<void>;
