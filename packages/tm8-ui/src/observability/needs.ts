@@ -3,7 +3,7 @@
  * that has something wrong. Both are worked out here from the same answers, so the list can never say one thing and the
  * page another. A page with nothing wrong stays quiet.
  */
-import type { TelemetryAlertId, TelemetryAlertList, TelemetryMachine, TelemetryOverview, TelemetryRestart } from '@tm8/contract';
+import type { TelemetryAlertId, TelemetryAlertList, TelemetryMachine, TelemetryOverview, TelemetryRestart, TelemetryServer } from '@tm8/contract';
 import type { ObservePage } from '../routes/types';
 import { num, type Hue } from './charts/core';
 import { clockTime } from '../kit/time';
@@ -14,7 +14,8 @@ const SWAP_FULL = 80;
 const MEMORY_FULL = 90;
 const DISK_FULL = 95;
 
-export interface Room { ok: boolean; says: string; word: string }
+/** `disk`: a full disk is one of the reasons it names. */
+export interface Room { ok: boolean; says: string; word: string; disk?: boolean }
 
 /**
  * Is there room for more agents on this server? The one answer, from the newest reading, that Overview and Server both
@@ -39,7 +40,7 @@ export function roomOf(m: TelemetryMachine): Room | null {
   const at = clockTime(m.at);
   const list = (parts: readonly string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
   if (wrong.length > 0) {
-    return { ok: false, says: `No. Do not start more agents here now: ${list(wrong.map((w) => w.says))} at ${at}.`, word: wrong[0]!.word };
+    return { ok: false, says: `No. Do not start more agents here now: ${list(wrong.map((w) => w.says))} at ${at}.`, word: wrong[0]!.word, disk: disk !== null && disk >= DISK_FULL };
   }
   const fine = [loadWords, memory === null ? null : `memory was ${memory}% full`].filter((w) => w !== null);
   return { ok: true, says: `Yes: ${list(fine)} at ${at}.`, word: '' };
@@ -77,6 +78,15 @@ export function roomLine(m: TelemetryMachine): Need {
   // Whoever sees this may see the machine, and there is nothing to see. That is not good news.
   if (!room) return { id: 'room', hue: 'slate', lead: ROOM_ASKS, rest: ' Nobody can say: there is no reading of its load or its memory.', word: 'No reading' };
   return { id: 'room', hue: room.ok ? 'green' : 'orange', lead: ROOM_ASKS, rest: ` ${room.says}`, word: room.word };
+}
+
+/** What a restart would do to the agents that run now, by the rule of the job that brings them back (480). */
+export function restartLine({ on, noRoom }: TelemetryServer['comeBack']) {
+  const back = on && noRoom === null;
+  return {
+    id: 'restart', hue: back ? 'green' as const : 'orange' as const, lead: `If tm8 restarted now, its agents would ${back ? '' : 'not '}come back.`,
+    rest: back ? '' : on ? ` ${noRoom} tm8 would wait for room, for an hour at most.` : ' That is switched off for this server.',
+  };
 }
 
 /** More names than this and the line is a list. The page Alerts has all of them. */
@@ -118,7 +128,7 @@ export function needsOf(o: TelemetryOverview, alerts: TelemetryAlertList | null)
       lead: count(unknown, 'server restart'), rest: ` ${since(o.period)}. How many sessions ${unknown === 1 ? 'it' : 'they'} ended is not recorded.`,
     }, 'restart_ended_sessions');
   }
-  if (o.machine && !room?.ok) say(roomLine(o.machine), ...(room ? ['swap_high', 'load_high'] as const : []));
+  if (o.machine && !room?.ok) say(roomLine(o.machine), ...(room ? ['swap_high', 'load_high'] as const : []), ...(room?.disk ? ['disk_low'] as const : []));
   if (alone > 0) {
     say({
       id: 'tasks', hue: 'violet', rest: '.', word: `${count(alone, 'task')}, no agent`,

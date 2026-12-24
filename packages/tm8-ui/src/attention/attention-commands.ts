@@ -31,7 +31,7 @@ import type {
   EntityId,
 } from '@tm8/contract';
 import type { Seam } from '../data/seam';
-import { answeredThere, isCraftApproval, rootOf } from './attention-selectors';
+import { aboutServer, answeredThere, isCraftApproval, rootOf } from './attention-selectors';
 
 /** The Undo window (chapter 3): the server refuses an unresolve after it. */
 export const UNDO_WINDOW_MS = 8_000;
@@ -274,7 +274,7 @@ export function createAttentionCommands(ctx: AttentionCommandContext): Attention
         ctx.keepNote([request], note, true);
         ctx.hideRows([request.id]);
         ctx.applyResult(result);
-        ctx.setUndo({ rootId: root, batchId, expiresAt, rows: [request] });
+        if (!aboutServer(request)) ctx.setUndo({ rootId: root, batchId, expiresAt, rows: [request] });
         ctx.settleRows([request.id]);
         ctx.refresh();
         return null;
