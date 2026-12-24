@@ -16,7 +16,7 @@
 import type { EntityId } from '@tm8/contract';
 import { MobileSheet } from '../mobile/MobileSheet';
 import type { NavView } from '../routes';
-import { AttentionList, screenOf, useAttentionOptional } from './index';
+import { AttentionList, useAttentionOptional, viewOf } from './index';
 import './attention-surfaces.css';
 
 /**
@@ -54,7 +54,7 @@ export function AttentionHeaderButton(props: { expanded: boolean; onOpen(): void
 export function AttentionSheet(props: {
   onDismiss(): void;
   onOpenEntity(id: EntityId, kind: string | null): void;
-  /** The screen a request of tm8 is answered on, when that is not the page of its item. */
+  /** Where a request is answered, when that is not the page of its item. */
   onOpenView?: (view: NavView) => void;
   /** The page with the same list. The shell opens it: the sheet's own step in history goes with the push. */
   onOpenPage?: () => void;
@@ -72,8 +72,8 @@ export function AttentionSheet(props: {
         <AttentionList
           title={`${all} need action`}
           onOpen={(id, row) => {
-            const screen = props.onOpenView ? screenOf(row.primary) : null;
-            if (screen) props.onOpenView?.(screen);
+            const view = props.onOpenView ? viewOf(row) : null;
+            if (view) props.onOpenView?.(view);
             else props.onOpenEntity(id, id === row.rootId ? row.kind : null);
           }}
           foot={props.onOpenPage ? <button type="button" className="att-list__more" onClick={props.onOpenPage}>Open Needs you</button> : null}

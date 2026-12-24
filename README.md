@@ -46,7 +46,7 @@ are all cut from the in-app ribbon mark by
 ```
 
 Needs **node 22** exactly (node-pty's prebuilds are proven on that major; the
-installer refuses others), bun, git and curl; it installs Postgres itself where it
+installer refuses others), on Linux 22.15 or newer, bun, git and curl; it installs Postgres itself where it
 can. Then open **http://127.0.0.1:4611**. That is the whole thing: it ends with the
 server and the UI running in your terminal, having verified `/health` says
 `db:ok`. `--no-start` installs without starting; `--env prod --service` installs

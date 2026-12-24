@@ -8,7 +8,7 @@ for you, that is a bug in tm8 or in this file — not in your setup.
 
 **Not installed yet?** [`ops/INSTALL.md`](ops/INSTALL.md). Short version:
 `git clone`, `cd tm8`, `./install.sh`. It takes a few minutes and ends with the
-node running. It needs **node 22** (exactly that major), bun, git and curl, and
+node running. It needs **node 22** (exactly that major, on Linux 22.15 or newer), bun, git and curl, and
 installs Postgres if it can. Running a node other people reach? Read
 [`ops/OPERATOR-GUIDE.md`](ops/OPERATOR-GUIDE.md) as well.
 

@@ -97,10 +97,12 @@ describe('an answer is about what the person saw', () => {
     expect(box().queryByRole('button', { name: 'Approve' })).toBeNull();
     fireEvent.click(box().getByRole('button', { name: 'I looked at it' }));
     await waitFor(() => box().getByRole('button', { name: 'Approve' }));
-    /* The newer one comes with Retry, and is not asked about again. */
+    /* The newer one comes with Retry, and is not asked about again. tm8 is back once the page said that it could not be
+       read: before that, its first read may still be on its way, and would find it. */
     await openPage();
+    const retry = await waitFor(() => view.getByRole('button', { name: 'Retry' }));
     seam.entity = (async (id: EntityId) => ({ ...(await read(id)), ...(id === map ? { version: 2 } : {}) })) as typeof read;
-    fireEvent.click(await waitFor(() => view.getByRole('button', { name: 'Retry' })));
+    fireEvent.click(retry);
     await waitFor(() => view.getByText('First screen'));
     fireEvent.click(tabs(view)[0]!);
     await waitFor(() => box().getByRole('button', { name: 'Approve' }));
@@ -299,7 +301,8 @@ describe('an answer whose reply was lost', () => {
     online();
     await agentSaves(source, 'brief', 2);
     await waitFor(() => expect(box().getByText('You asked for changes to the prototype.')).toBeTruthy());
-    expect(box().queryByRole('textbox')).toBeNull();
+    /* What was under way goes once the answer is on the screen. */
+    await waitFor(() => expect(box().queryByRole('textbox')).toBeNull());
     expect(view.queryByRole('alert')).toBeNull();
   });
 
