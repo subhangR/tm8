@@ -33,10 +33,14 @@ nothing of the host is left on the server.
   themselves only while there is room. If the disk of tm8's data is nearly full, it says that
   they do not, and how much is free. Make room first, then type the same again.
 - **Typing one twice does no harm.** What is done already is left alone, and it says so.
+  Where it is on already, `--on` restarts tm8 at most and ends nobody in the host.
 - **If tm8 does not come up with the host**, step 4 takes it back by itself and says so.
+- **If something else goes wrong**, tm8 is started again, whatever it was. The last lines say
+  how tm8 is, and the one thing to type.
 - **"A deploy is still going on here, or the nightly copy of the database"**: wait some
   minutes and type the same again. Nothing was changed.
-- **If the connection breaks**, the server finishes by itself. `--status` says how it is.
+- **If the connection breaks**, the server does not need it to finish. `--status` says how
+  tm8 is, and what to type if something is wrong.
 - **An agent comes back by itself three times within an hour at most.** Steps 2 and 4 and
   `--undo` each end it once. If you go back and forth more often, wait an hour, or resume
   them by hand.
@@ -82,11 +86,16 @@ refuse.
 
 ## When something is wrong
 
+Type `./deploy/utho/host-setup.sh prod --status` first. When something is wrong, its last line
+is what to type.
+
 | You read | What it means | What to type |
 |---|---|---|
-| "host prod-1: it does not answer" | It hangs, or the server is very busy | The same again after a minute. If it stays so: `--undo`, and `--on` later |
-| "! tm8 has no line to it" | tm8 did not find its host. No agent can start | `./deploy/utho/deploy.sh prod --status`; it names the next step if the last deploy failed. Otherwise `--undo` |
+| "tm8 does not answer" | tm8 is down. Agents in a host go on | `--on`: it starts tm8 and ends nobody in the host. Where no host is on, `--undo` starts it |
+| "! tm8 has no line to it" | tm8 did not find its host. No agent can start | `--on` too. Only if that does not help: `--undo`, which ends the agents in the host. It says so first |
+| "host prod-1: it does not answer" | It hangs, or the server is very busy | The same again after some minutes. If it stays so: `--undo`, and `--on` later |
 | "cannot be ended" | A program hangs in the kernel | The same again later. If it says this again, the machine needs a restart |
+| "the last deploy did not get through" | The files that tm8 starts from are not those that run | The `deploy.sh` line that stands under it, and then the same again |
 
 If the host itself ends, all its agents end with it. It is back within seconds, and tm8 starts
 them again, as after a restart. The same happens when the whole machine restarts.

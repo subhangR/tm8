@@ -29,24 +29,30 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 # ---- stubs ---------------------------------------------------------------------------------
 mkdir -p "$BIN" "$TMP/tmp"
-for tool in awk bash cat chmod cp cut date diff dirname env find flock grep ln mkdir mkfifo mktemp mv realpath rm rmdir sed seq sha256sum sort stat tail tr true; do
+for tool in awk bash cat chmod cp cut date diff dirname env find flock grep ln mkdir mkfifo mktemp mv prlimit realpath rm rmdir sed sha256sum stat tail tr true; do
   ln -s "$(type -P "$tool")" "$BIN/$tool"   # the file: `command -v` answers "true" for a builtin
 done
-stub() { { echo '#!/usr/bin/env bash'; cat; } >"$BIN/$1"; chmod +x "$BIN/$1"; }   # <name>, body on stdin
+stub() { { printf '#!/usr/bin/env bash\nulimit -Sf hard\n'; cat; } >"$BIN/$1"; chmod +x "$BIN/$1"; }   # <name>, body on stdin. No full disk keeps the sandbox from writing down what happens
 
 stub step <<'EOF'
 # Whatever changes the box, or asks its database, calls `step <word>`: the word goes to $BOX/log, so a run
-# reads as what was done, in order. $BOX/cut-at-<word> ends the connection during the step, and
-# $BOX/<word>-fails holds how many times it still fails. $BOX/at-<word> is a sed script: what the session
-# hosts say from then on, because agents come and go meanwhile.
+# reads as what was done, in order. Files in $BOX say what goes wrong meanwhile (`goes_wrong` below): the
+# connection ends (cut-at-<word>), somebody kills the script on the box (dies-at-<word>), the disk is full from
+# then on (full-at-<word>), or the step fails that many times (<word>-fails). $BOX/at-<word> is a sed script:
+# what the session hosts say from then on, because agents come and go.
 echo "$1" >>"$BOX/log"
 [[ ! -e $BOX/at-$1 ]] || sed -i "$(<"$BOX/at-$1")" "$BOX"/host/*
-if [[ -e $BOX/cut-at-$1 ]]; then
-  rm "$BOX/cut-at-$1"; line=$(<"$BOX/line.pid"); kill -9 "$line"
-  while kill -0 "$line" 2>/dev/null; do :; done
-fi
+goes-wrong "$1"
 left=$(cat "$BOX/$1-fails" 2>/dev/null || echo 0)
 [[ $left == 0 ]] || { echo $((left - 1)) >"$BOX/$1-fails"; exit 1; }
+EOF
+stub goes-wrong <<'EOF'
+# <word>: a file holds how many times nothing happens there first
+now() { local left; left=$(cat "$BOX/$1" 2>/dev/null) || return 1; rm "$BOX/$1"; [[ ${left:-0} == 0 ]] || { echo $((left - 1)) >"$BOX/$1"; return 1; }; }
+end() { kill -9 "$1"; while kill -0 "$1" 2>/dev/null; do :; done; }   # <pid>
+if now "cut-at-$1"; then end "$(<"$BOX/line.pid")"; fi
+if now "full-at-$1"; then : >"$BOX/disk-full"; prlimit --pid "$(<"$BOX/box.pid")" --fsize=0:; fi
+if now "dies-at-$1"; then end "$(<"$BOX/box.pid")"; fi
 EOF
 stub ssh <<'EOF'
 # ssh -o ConnectTimeout=15 <host> <words>: joins the words, and a shell parses them again, as ssh does.
@@ -61,9 +67,13 @@ if grep -v '^UNIT_' <<<"${script//"$BOX/"/}" | grep -nE '/(opt|etc|var|srv|home|
 fi
 rm -f "$BOX/line" "$BOX/ended"; mkfifo "$BOX/line"
 cat "$BOX/line" & line=$!; echo "$line" >"$BOX/line.pid"
-{ env --default-signal=PIPE bash -c "$(reroot <<<"$*")" < <(printf '%s\n' "$script"); echo $? >"$BOX/ended"; } >"$BOX/line" 2>&1 &
+# On a full disk nothing can be written into a file any more. All else still works: a rename, a folder, an empty file.
+full=""; [[ ! -e $BOX/disk-full ]] || full="ulimit -Sf 0;"
+path=$PATH; [[ ! -e $BOX/nth ]] || path=${PATH%/bin}/flaky   # one program does not start (see there)
+{ env --default-signal=PIPE --ignore-signal=XFSZ PATH="$path" bash -c "echo \$\$ >'$BOX/box.pid'; $full exec $(reroot <<<"$*")" < <(printf '%s\n' "$script"); echo $? >"$BOX/ended"; } >"$BOX/line" 2>&1 &
 wait "$line" 2>/dev/null || exit 255
-exit "$(<"$BOX/ended")"
+code=$(<"$BOX/ended"); (( code <= 128 )) || code=255   # somebody has killed it: ssh has no better word for that
+exit "$code"
 EOF
 stub git <<EOF
 # The real one, on throwaway repositories.
@@ -152,6 +162,7 @@ case $1 in
              if [[ -e $BOX/active ]]; then echo active; else echo inactive; exit 3; fi ;;
   daemon-reload) echo again >>"$BOX/units-read" ;;
   enable) for f in service socket; do [[ -s $BOX/etc/systemd/system/tm8-host@$name.$f ]] || { echo "Unit file tm8-host@$name.$f does not exist." >&2; exit 1; }; done
+          if [[ ! -e $sock && -e $BOX/host/$name ]]; then echo "Socket service tm8-host@$name.service already active, refusing." >&2; exit 1; fi
           rm -f "$BOX/not-after-a-reboot"; [[ -e $sock ]] || { step "+$name" && mkdir -p "${sock%/*}" && : >"$sock"; } ;;
   is-enabled) [[ -e $sock && ! -e $BOX/not-after-a-reboot ]] ;;
   disable) [[ -e $sock ]] || exit 0
@@ -164,6 +175,7 @@ EOF
 stub tar <<EOF
 # The real one. What lies in the checkout, agents can change: root may not read it for them.
 [[ \$1 != -ch || \${AS-} == tm8 ]] || echo "root read out of the checkout" >>"\$BOX/wrong"
+[[ ! -e \$BOX/disk-full ]] || ulimit -Sf 0
 exec "$(type -P tar)" "\$@"
 EOF
 stub tm8-starts <<'EOF'
@@ -201,20 +213,23 @@ EOF
 stub host-program <<'EOF'
 # <its folder>/dist/main.js --version, or --ask <socket>
 [[ ${AS-} == tm8 ]] || echo "root ran a program that agents can write" >>"$BOX/wrong"
+if [[ -e $BOX/steps-leave ]]; then tail -f /dev/null >/dev/null 2>&1 & echo $! >>"$BOX/left.pids"; fi
 home=${1%/dist/main.js}
 for f in lib/index.js build/Release/pty.node; do [[ -e $home/node_modules/node-pty/$f ]] || { echo "Cannot find node-pty/$f" >&2; exit 1; }; done
 number=$(sed -n 's/.*"protocol": \([0-9]*\).*/\1/p' "$home/package.json")
 if [[ $2 == --version ]]; then echo "tm8-host, protocol $number"; exit 0; fi
 name=${3##*/}; name=${name%.sock}
+late=$(cat "$BOX/$name-late" 2>/dev/null || echo 0)   # on a busy machine it leaves that many questions without an answer
+[[ $late == 0 ]] || { echo $((late - 1)) >"$BOX/$name-late"; exit 1; }
 [[ $2 == --ask && -e $3 && ! -e $BOX/$name-silent ]] || { echo "no answer from $3" >&2; exit 1; }
 wake "$name"; echo "protocol=$number $(<"$BOX/host/$name")"
 EOF
 stub curl <<'EOF'
 [[ -e $BOX/active && ! -e $BOX/health-fails ]] || exit 7
 [[ ! -e $BOX/sick-with-hosts ]] || ! grep -q '^TM8_SESSION_HOSTS=' "$BOX"/etc/tm8/*.env || exit 7
-echo '{"db":"ok"}'
+if [[ -e $BOX/no-database ]]; then echo '{"status":"ok","db":"unavailable","tracking":{"status":"ok"}}'; else echo '{"db":"ok"}'; fi
 EOF
-stub id <<<'echo 0'
+stub id <<<'goes-wrong begin; echo 0'   # each script asks first of all who it is
 stub chown <<<':'
 stub sleep <<'EOF'
 # Nobody waits here. Only the kernel has done meanwhile what somebody wrote into cgroup.kill.
@@ -222,6 +237,16 @@ for kill in "$BOX"/sys/fs/cgroup/system.slice/*/cgroup.kill; do
   [[ ! -e $kill || -e $BOX/cannot-die ]] || { rm "$kill"; echo "populated 0" >"${kill%/*}/cgroup.events"; }
 done
 EOF
+
+# Every program that the script on the box calls, but the one with the number $BOX/nth does not start.
+mkdir "$TMP/flaky"; cat >"$TMP/flaky/any" <<EOF
+#!$(type -P bash)
+exec 7>>"\$BOX/calls.lock"; "$(type -P flock)" 7; n=\$((\$(<"\$BOX/calls") + 1)); echo \$n >"\$BOX/calls"; exec 7>&-
+name=\${0##*/}; if [[ \$n == "\$(<"\$BOX/nth")" ]]; then echo "\$name \$*" >"\$BOX/did-not-start"; echo "\$name: Cannot allocate memory" >&2; exit 1; fi
+PATH="$BIN" exec "$BIN/\$name" "\$@"
+EOF
+chmod +x "$TMP/flaky/any"
+for tool in "$BIN"/*; do case ${tool##*/} in bash|env) ln -s "$tool" "$TMP/flaky/" ;; *) ln -s any "$TMP/flaky/${tool##*/}" ;; esac; done
 
 # ---- what is on GitHub, and a box ------------------------------------------------------------
 git init -q -b main "$ORIGIN"
@@ -261,6 +286,7 @@ box() { # <prod|staging> <port> [release]: it runs that release (`old`), its dat
 }
 fails() { echo "${2:-99}" >"$BOX/$1-fails"; }   # <step> [times]
 cut_at() { : >"$BOX/cut-at-$1"; }               # <step>: Ctrl-C, or the network, during it
+goes_wrong() { echo "${3:-0}" >"$BOX/$1-at-$2"; }   # <cut|dies|full> <step> [how many times nothing happens there first]
 types() { # <what the person types when asked> <script> <its args>: from a clone, as a person runs it
   : >"$BOX/log"
   OUT=$(cd "$DEV" && sandbox bash "${@:2}" 2>&1 <<<"$1" | sed 's/\x1b\[[0-9;]*m//g'); RC=$?
@@ -448,6 +474,8 @@ stopped "the restart fails" "status checkout build ui restart" "$NEXT_RUNS" \
 
 box prod 5442; fails health; deploy prod next
 stopped "the new server does not answer" "$BUILT stop up start" "$NEXT_RUNS" "prod $OLD" "unhealthy after 60s" "tm8-prod is active"
+box prod 5442; : >"$BOX/no-database"; deploy prod next
+stopped "it answers, and has no database: that is not well, whatever else in its answer is ok" "$BUILT stop up start" "$NEXT_RUNS" "prod $OLD" "unhealthy after 60s"
 box staging 5443; : >"$BOX/tm8-staging-ui-dead"; deploy staging next
 stopped "one of two units is not up" "status dump checkout build stop up start" "$NEXT_RUNS" "staging $OLD" \
   "tm8-staging-ui is failed after deploy" "tm8 is DOWN" "tm8-staging is active"
@@ -467,7 +495,7 @@ hosts() { # those that tm8 finds, and the settings line that makes it look
   if grep -q '^TM8_SESSION_HOSTS=' "$BOX"/etc/tm8/*.env; then echo "on: ${s:-none}"; else echo "off: ${s:-none}"; fi
 }
 lives() { sed -i "s/agents=[0-9]* others=[0-9]* ended=[0-9]*/agents=$2 others=$3 ended=${4:-0}/" "$BOX/host/$1"; }   # <prod-1> <agents> <others> [ended]
-who() { sed 's/ ended=.*//' "$BOX/host/$1" 2>/dev/null || echo gone; }   # <prod-1>
+who() { sed 's/ ended.*//' "$BOX/host/$1" 2>/dev/null || echo gone; }   # <prod-1>
 all_files() { (cd "$BOX" && find etc run opt/tm8-host sys host ! -name '*.lock' -type f -exec sha256sum {} + 2>/dev/null | sort); }
 hosted() { # <release> <host>: a box that runs it, with 7 agents and 2 other programs in its host
   [[ -e $TMP/$1 ]] || { box prod 5442 "$1"; setup prod --on; cp -a "$BOX" "$TMP/$1"; }
@@ -547,7 +575,7 @@ for trouble in sick-with-hosts no-line; do
 done
 box prod 5442 host1; for f in sick-with-hosts comes-back ignores-the-end cannot-die; do : >"$BOX/$f"; done; setup prod --on
 did "... and somebody in the host cannot be ended: tm8 starts WITH it, and sees them" 1 "+prod-1 restart stop -prod-1 +prod-1 start"
-is "... the line stays" "on: prod-1" "$(hosts)"; says "... and why" "cannot be ended" "it does NOT answer"
+is "... the line stays" "on: prod-1" "$(hosts)"; says "... and why" "cannot be ended" "tm8 does NOT answer"; is "... and what to type" "host-setup.sh prod --undo" "$(typed)"
 
 # ---- --undo, with agents in the host ----
 hosted host1 prod-1; types "no" "$SETUP" prod --undo
@@ -573,8 +601,138 @@ box prod 5442 host1; exec 8>"$BOX/run/tm8-deploy-prod.lock"; flock 8
 for word in --install --on --undo; do
   setup prod $word; did "$word while the lock is held: nothing is done" 1 ""; says "... and by whom it can be" "a deploy is still going on here, or the nightly copy of the database"
 done
-exec 8>&-; fails build; deploy prod host2; setup prod --on
-did "--on after a deploy that did not get through: it would start the wrong files" 1 ""; says "... and what comes first" "did not get through" "deploy.sh prod --status"
+exec 8>&-; is "... only root can open that lock: whoever can, can hold it" 600 "$(stat -c %a "$BOX/run/tm8-deploy-prod.lock")"
+fails build; deploy prod host2; setup prod --on
+did "--on after a deploy that did not get through: it would start the wrong files" 1 ""; says "... and why" "did not get through"
+is "... and what comes first" "prod $(commit host1)" "$(typed)"
+hosted host1 prod-1; fails build; deploy prod back; setup prod --undo; is "... the same for --undo" "1 prod $(commit host1)" "$RC $(typed)"
+rm "$BOX/build-fails"; read -r -a command < <(typed); deploy "${command[@]:-none}"; setup prod --undo; did "... which then gets through" 0 "stop -prod-1 start"
+
+# ---- --on, where it is on already ----
+# It restarts tm8 at most and takes nothing away. Before the word stands who lives in the host.
+no_line() { sed -i 's/tm8=yes/tm8=no/' "$BOX"/host/*; }   # tm8 has no line to its hosts
+down() { rm "$BOX/active"; no_line; }                     # ... because it does not run
+live_on() { is "... nobody in the host has ended, and it is still on" "agents=7 others=2 on: prod-1" "$(who prod-1) $(hosts)"; }
+hosted host1 prod-1; echo 3 >"$BOX/prod-1-late"; setup prod --on
+did "a busy machine, and the host answers late: --on waits, sees that it is on, and does nothing" 0 ""; live_on; says "... and says so" "on already"
+hosted host1 prod-1; down; types no "$SETUP" prod --on
+says "tm8 is down, and its agents live on in the host: --on says so" "host prod-1: 7 agents and 2 other programs. Nobody there ends."
+is "... and not that nobody is at work, or that anybody ends" "" "$(grep -iE 'at work|END |come back' <<<"$OUT")"
+setup prod --on; did "... after the word it starts tm8" 0 restart; live_on
+hosted host1 prod-1; down; fails health; setup prod --on; did "... and tm8 does not come up: nothing is taken away" 1 restart; live_on
+says "... what it says" "tm8 does NOT answer" "journalctl -u tm8-prod"; is "... and what to type: what ends nobody" "prod $(commit host1)" "$(typed)"
+hosted host1 prod-1; no_line; : >"$BOX/no-line"; setup prod --on
+did "tm8 does not find its host, and does not after a restart either: nothing is taken away" 1 restart; live_on
+says "... what it says" "host prod-1 takes no agents from it"; is "... and what to type: what ends nobody" "prod $(commit host1)" "$(typed)"
+hosted host1 prod-1; no_line; echo 's/ ended=/ ended:/' >"$BOX/at-restart"; setup prod --on
+did "the host makes no sense any more after the restart: nothing is taken away" 1 restart; live_on
+hosted host1 prod-1; : >"$BOX/prod-1-silent"; setup prod --on
+did "the host does not answer at all: tm8 is not touched" 1 ""; live_on; says "... and why" "host prod-1 does not answer" "tm8 was not touched"
+hosted host1 prod-1; sed -i '/^TM8_SESSION_HOSTS=/d' "$BOX/etc/tm8/prod.env"; down; : >"$BOX/sick-with-hosts"; setup prod --on
+did "somebody had taken the line out while they live there, and tm8 does not come up with it: nobody ends" 1 restart; live_on
+# An --on that was killed between the line and the restart: tm8 has never run with the host.
+box prod 5442 host1; setup prod --install; echo "TM8_SESSION_HOSTS=$BOX/run/tm8-host/prod-*.sock" >>"$BOX/etc/tm8/prod.env"; : >"$BOX/sick-with-hosts"
+types no "$SETUP" prod --on; says "the line is there, and tm8 holds its agents itself: --on says that they end" "5 agents are at work inside tm8. They END"
+setup prod --on; is "... and when tm8 does not come up with the host, how to go back" "1 host-setup.sh prod --undo" "$RC $(typed)"
+setup prod --undo; did "... which does" 0 "stop -prod-1 start"; is "... the box" "host1 runs, $ALL off: none" "$(now) $(hosts)"
+# Two releases with new hosts came between --install and --on.
+box prod 5442 host1; setup prod --install; deploy prod host3; setup prod --on
+did "an empty host that this tm8 does not speak to is switched off first" 0 "-prod-1 +prod-3 restart"; is "... the box" "host3 runs, $ALL on: prod-3" "$(now) $(hosts)"
+box prod 5442 host1; setup prod --install; deploy prod host3; lives prod-1 1 0; setup prod --on
+did "... and when somebody lives in it: nothing is done" 1 ""; is "... and what to type" "prod $(commit host3)" "$(typed)"
+
+# ---- the disk is full ----
+# What is needed after the stop is written before it. After it there is only a rename.
+settings() { stat -c '%a %n' "$BOX"/etc/tm8/* | sed "s#$BOX/etc/tm8/##" | xargs; cat "$BOX/etc/tm8/prod.env"; }   # each file there, and what stands in the one that counts
+ready() { chmod 600 "$BOX/etc/tm8/prod.env"; echo 'PASSWORD=a b' >>"$BOX/etc/tm8/prod.env"; was=$(settings); }
+hosted host1 prod-1; ready; : >"$BOX/disk-full"; setup prod --undo
+did "--undo on a full disk: nothing is stopped" 1 ""; live_on; says "... and why" "Is the disk full?" "tm8 was not touched"; is "... no copy of the settings is left" "$was" "$(settings)"
+hosted host1 prod-1; ready; goes_wrong full stop; setup prod --undo
+did "... full from the stop on: it gets through" 0 "stop -prod-1 start"; is "... the box" "host1 runs, $ALL off: none" "$(now) $(hosts)"
+is "... its settings are whole, closed, and alone there" "$(grep -v '^TM8_SESSION_HOSTS=' <<<"$was")" "$(settings)"
+box prod 5442 host1; ready; setup prod --install; : >"$BOX/disk-full"; setup prod --on
+did "--on on a full disk: tm8 is not touched" 1 ""; is "... no copy of the settings is left" "$was" "$(settings)"
+box prod 5442 host1; ready; : >"$BOX/sick-with-hosts"; goes_wrong full restart; setup prod --on
+did "... full from the restart on, and tm8 does not come up with the host: the line goes all the same" 1 "+prod-1 restart stop -prod-1 start"
+is "... the box" "host1 runs, $ALL off: none $was" "$(now) $(hosts) $(settings)"
+
+# ---- --undo ends with the question whether tm8 runs ----
+hosted host1 prod-1; fails start 1; setup prod --undo
+did "tm8 does not start at the first try: it is started again" 1 "stop -prod-1 start start"; is "... the box" "host1 runs, $ALL off: none" "$(now) $(hosts)"
+says "... and it says so" "systemctl start failed" "tm8 runs, and holds its agents itself"; is "... and what to type" "host-setup.sh prod --undo" "$(typed)"
+hosted host1 prod-1; fails start; setup prod --undo
+did "it does not start at all" 1 "stop -prod-1 start start"; says "... and it says so" "tm8 does NOT answer" "journalctl -u tm8-prod"; is "... and what to type" "host-setup.sh prod --undo" "$(typed)"
+setup prod --undo; did "... typed again, and it still does not: no success" 1 "start start"; says "... and it says so" "tm8 does NOT answer"
+rm "$BOX/start-fails"; setup prod --undo; did "... typed again later: it starts tm8" 0 start; is "... the box" "host1 runs, $ALL off: none" "$(now) $(hosts)"
+hosted host1 prod-1; fails health; setup prod --undo; setup prod --undo; is "it runs and does not answer, also when --undo is typed twice: no success" "1 host-setup.sh prod --undo" "$RC $(typed)"
+hosted host1 prod-1; : >"$BOX/no-database"; setup prod --undo; did "it answers, and has no database: no success" 1 "stop -prod-1 start"
+box prod 5442 host1; rm "$BOX/active"; setup prod --undo; did "nothing is to be taken back, but tm8 is down: --undo starts it" 0 start
+# Somebody has taken the line out while 7 agents live in the host. Then the host does not end, and tm8 has to look into it again.
+hosted host1 prod-1; sed -i '/^TM8_SESSION_HOSTS=/d' "$BOX/etc/tm8/prod.env"; fails -prod-1 1; setup prod --undo
+did "the line is out already, and systemd does not end the host: tm8 starts WITH it" 1 "stop -prod-1 start"; live_on
+hosted host1 prod-1; git -C "$BOX/opt/tm8/prod" checkout -q --detach "$(commit back)"; fails -prod-1; setup prod --undo
+is "... and a tm8 that knows no hosts does not start at all, beside them" "1 nothing agents=7 others=2" "$RC $(cat "$BOX/active" 2>/dev/null || echo nothing) $(who prod-1)"
+says "... and it says so" "tm8 is NOT started" "who lives in host prod-1"; is "... and what to type" "host-setup.sh prod --undo" "$(typed)"
+
+# ---- the connection ends, or the script on the box, at every step of all four ----
+# Does tm8 run, is nobody there twice (`types` looks), and was it said? The person does what he reads: --status, and
+# whatever that names. Then he types the same again, and it gets through.
+at_every_step() { # <the box: hosted, inside or sick> <--word> <how it is in the end> <step, or begin-2 for the second connection>...
+  local step how name told next left
+  for step in "${@:4}"; do for how in cut dies; do
+    name="$2 ($1), the $([[ $how == cut ]] && echo connection || echo script) ends at '$step'"
+    if [[ $1 == hosted ]]; then hosted host1 prod-1; else box prod 5442 host1; [[ $1 != sick ]] || : >"$BOX/sick-with-hosts"; fi
+    goes_wrong $how "${step%-2}" "$([[ $step == *-2 ]] && echo 1)"; setup prod "$2"
+    told="$SETUP prod --status"; [[ $2 != --status && ( $step != begin || $2 == --install ) ]] || told="Type the same again"
+    left=$RC; says "$name: he reads what to do" "the connection to" "$told"
+    setup prod --status; next=$(typed)
+    [[ $left != 0 && ( -e $BOX/active || -n $next ) ]]; report "... tm8 runs, or he reads that it does not and what to type" $? "exit $left, [$(now)], what to type: [$next]"
+    [[ -z $next ]] || RC=1
+    for _ in 1 2 3; do
+      [[ $RC != 0 ]] || break
+      read -r -a command < <(typed); setup "${command[@]:1}"
+    done
+    [[ -e $BOX/active ]]; report "... which brings tm8 back" $? "it is down"
+    setup prod "$2"; is "... and the same typed again gets through" "$3" "$(cat "$BOX/active" 2>/dev/null || echo nothing) runs, $(hosts)"
+  done; done
+}
+at_every_step inside --install "host1 runs, off: prod-1" begin +prod-1
+at_every_step inside --on      "host1 runs, on: prod-1"  begin begin-2 +prod-1 restart
+at_every_step sick   --on      "host1 runs, off: none"   restart stop -prod-1 start
+at_every_step hosted --undo    "host1 runs, off: none"   begin begin-2 stop -prod-1 start
+at_every_step hosted --status  "host1 runs, on: prod-1"  begin
+
+# ---- one program on the box does not start ----
+# There is no memory for it, say. What cannot be asked is never a "no": before the stop nothing happens, after it tm8
+# runs again, and nobody reads that it went well when it did not.
+hosted host1 prod-1; cp -a "$BOX" "$TMP/whole"; nth=0 odd=""
+while :; do
+  rm -rf "$BOX"; cp -a "$TMP/whole" "$BOX"; echo $((nth += 1)) >"$BOX/nth"; echo 0 >"$BOX/calls"; setup prod --undo
+  [[ -s $BOX/did-not-start ]] || break
+  bad=""
+  [[ -e $BOX/active ]] || bad="tm8 is down"
+  [[ $DID == *stop* || $(who prod-1) == "agents=7 others=2" ]] || bad="somebody has ended before the stop"
+  if [[ $RC == 0 ]]; then [[ $(hosts) == "off: none" ]] || bad="it is called a success"; else grep -q 'error:' <<<"$OUT" || bad="nothing is said"; fi
+  [[ -z $bad ]] || odd+=$'\n'"       $bad: number $nth, $(<"$BOX/did-not-start")"
+done
+is "--undo, and one program does not start, whichever it is" "" "$odd"
+[[ $nth -gt 20 ]]; report "... which was tried for $((nth - 1)) of them" $? "that few?"
+(sed "s#/opt/tm8#$BOX&#g; s#/run/tm8#$BOX&#g; s#/sys/fs#$BOX&#g" "$(dirname "$DEPLOY")/host-box.sh" >"$TMP/box.sh"; hosted host2 prod-2; mkdir -p "$BOX/sys/fs/cgroup/system.slice/tm8-host@prod-10.service"
+  echo "populated 1" >"$BOX/sys/fs/cgroup/system.slice/tm8-host@prod-10.service/cgroup.events"
+  SLOT=prod ENVFILE="$BOX/etc/tm8/prod.env"; . "$TMP/box.sh"; PATH=/nowhere; host_on && host_found; echo "$FOUND" >"$TMP/found") 2>&1
+is "who is there is asked of the kernel with no other program at all" "2 10" "$(cat "$TMP/found")"
+
+# ---- what --status and the plan say ----
+hosted host1 prod-1; setup prod --undo; exec 8<"$BOX/run/tm8-deploy-prod.lock"; flock 8; rm "$BOX/active"
+for look in deploy setup; do
+  $look prod --status; says "--undo is at work and has stopped tm8, and $look asks for --status" "host-setup.sh --undo is at work right now"
+  is "... no word of ending it, or of what to type" "" "$(grep -E 'kill|has not stopped' <<<"$OUT")$(typed)"
+done; exec 8<&-
+box prod 5442 host1; : >"$BOX/steps-leave"; setup prod --install; flock -n "$BOX/run/tm8-deploy-prod.lock" true
+is "what a program of the host leaves behind does not hold the lock" 0 $?; kill $(<"$BOX/left.pids")
+hosted host1 prod-1; lives prod-1 0 0 1; types no "$SETUP" prod --undo
+says "one that has ended, and tm8 has not noted it: the plan says what is in there" "host prod-1: 1 agent that has ended and is not noted yet"
+box prod 5442 host1; setup prod --status; is "nothing is wrong: --status names no command" "" "$(typed)"
 
 # ---- a deploy ends nobody ----
 hosted host1 prod-1; deploy prod host1
@@ -682,6 +840,9 @@ stopped "tm8 has its line, but its host takes nobody new" "$RESTARTED" "host1b r
 hosted host1 prod-1; : >"$BOX/prod-2-silent"; deploy prod host2
 stopped "the new host does not answer: it goes again, before tm8 is stopped" "status checkout build ui +prod-2 -prod-2" "host1 runs, $ALL" "" "host prod-2 does not answer"
 is "... and the old one was not touched" "agents=7 others=2 on: prod-1" "$(who prod-1) $(hosts)"
+hosted host1 prod-1; rm "$BOX/run/tm8-host/prod-1.sock"; deploy prod host1
+stopped "somebody has removed the socket of a host that lives, and systemd makes no new one: the deploy stops" "status checkout build ui" "host1 runs, $ALL" "" "systemd does not take"
+is "... and nobody in it ends: this run has not brought it" "agents=7 others=2" "$(who prod-1)"
 hosted host1 prod-1; fails +prod-2; deploy prod host2
 stopped "systemd does not take the new host" "status checkout build ui +prod-2" "host1 runs, $ALL" "" "systemd does not take"
 hosted host1 prod-1; cut_at +prod-2; deploy prod host2

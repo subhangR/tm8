@@ -10,6 +10,10 @@
 # brings them back, and then each of them is there twice. So a host that the next tm8 does
 # not look into ends first, and it has ended when the kernel finds nothing alive in its group.
 #
+# WHAT CANNOT BE ASKED IS NEVER A "NO". "Nobody is there" ends in a tm8 that does not look. So
+# whoever is there is asked with bash alone: a program that does not start, without memory
+# say, prints nothing, and nothing would read as nobody.
+#
 # Both scripts send this file ahead of their own. `host_ahead` and `host_facts` run on the
 # person's computer (bash 3.2 on a Mac), all of it on the box, as root. There the script that
 # follows has set SLOT (prod), DIR (its checkout) and ENVFILE (its settings), and it comes in
@@ -39,24 +43,51 @@ host_facts() { # <packages/host/package.json of that commit, or nothing>
   [[ -z "${BASH_REMATCH[2]}" ]] || { NUMBER="${BASH_REMATCH[1]}"; SPEAKS="${BASH_REMATCH[2]}"; }
 }
 
-# --- what is there -----------------------------------------------------------
-host_on() { grep -q '^TM8_SESSION_HOSTS=.' "$ENVFILE"; }   # tm8 looks for hosts
+host_facts_of() { # <commit> <git, and where>: the same, of a commit. False too when git cannot say whether the file is there
+  local file=packages/host/package.json there text=""
+  NUMBER=none SPEAKS=none
+  there="$("${@:2}" ls-tree --full-tree --name-only "$1" "$file")" || return 1
+  [[ -z "$there" ]] || { text="$("${@:2}" show "$1:$file")" && [[ -n "$text" ]]; } || return 1
+  host_facts "$text"
+}
+
+host_facts_here() { # the same, of the checkout on the box
+  local file="$DIR/packages/host/package.json" text=""
+  NUMBER=none SPEAKS=none
+  [[ ! -e "$file" ]] || { text="$(<"$file")" && [[ -n "$text" ]]; } || return 1
+  host_facts "$text"
+}
+
+# --- what is there: asked with bash alone (see above) ------------------------
+host_on() { # tm8 looks for hosts
+  local line
+  while IFS= read -r line || [[ -n "$line" ]]; do [[ "$line" != TM8_SESSION_HOSTS=?* ]] || return 0; done <"$ENVFILE"
+  return 1
+}
 
 host_alive() { # <number>: asked of the kernel. systemd says "failed" also while something lives on
-  grep -qs '^populated 1' "$HOST_GROUPS/tm8-host@$SLOT-$1.service/cgroup.events"
+  local group="$HOST_GROUPS/tm8-host@$SLOT-$1.service" word value
+  [[ -e "$group/cgroup.events" ]] || return 1
+  while read -r word value; do [[ "$word $value" != "populated 0" ]] || return 1; done 2>/dev/null <"$group/cgroup.events"
+  return 0
 }
 
-host_found() { # the numbers of the hosts that wait on a socket, or have something alive in their group
-  local f n
+host_found() { # FOUND: the numbers of the hosts that wait on a socket, or have something alive in their group
+  local f n numbers=()
   for f in /run/tm8-host/"$SLOT"-*.sock "$HOST_GROUPS/tm8-host@$SLOT"-*.service; do
     n="${f##*-}"; n="${n%%.*}"
-    if [[ -e "$f" && "$f" == *.sock ]] || host_alive "$n"; then echo "$n"; fi
-  done | sort -nu
+    [[ "$n" != *[!0-9]* ]] || continue
+    if [[ "$f" == *.sock && -e "$f" ]] || host_alive "$n"; then numbers[10#$n]=1; fi
+  done
+  FOUND="${!numbers[*]}"
 }
 
-# As the agents' user, not as root: its program comes from a checkout that agents can write. It wakes a host that sleeps.
-host_says() { # <number>
-  runuser -u tm8 -- node "$HOSTS/$SLOT-$1/dist/main.js" --ask "/run/tm8-host/$SLOT-$1.sock" </dev/null
+# What agents can write runs as their user, not as root, and without the lock (9): a program that it leaves behind
+# would hold it.
+as_tm8() { runuser -u tm8 -- "$@" </dev/null 9>&-; }
+
+host_says() { # <number>. It wakes a host that sleeps
+  as_tm8 node "$HOSTS/$SLOT-$1/dist/main.js" --ask "/run/tm8-host/$SLOT-$1.sock"
 }
 
 host_ask() { # <number>: "... agents=5 others=2 ended=0 draining=no tm8=yes", or "silent"
@@ -73,11 +104,12 @@ host_used() { # tm8 has its line to the host of its own number, and that one tak
 host_empty() { [[ "$1" == *"agents=0 others=0 ended=0"* ]]; }   # <what it says>
 
 host_who() { # <what it says>: in words
-  local a="${1#*agents=}" o="${1#*others=}" words=""
-  [[ "$1" != silent ]] || { echo "it does not answer, so nobody can say who lives in it"; return; }
-  a="${a%% *}" o="${o%% *}"
+  local a="${1#*agents=}" o="${1#*others=}" e="${1#*ended=}" words=""
+  [[ "$1" == *"agents="*"others="*"ended="* ]] || { echo "it does not answer, so nobody can say who lives in it"; return; }
+  a="${a%% *}" o="${o%% *}" e="${e%% *}"
   [[ "$a" == 0 ]] || { words="$a agents"; [[ "$a" != 1 ]] || words="1 agent"; }
-  [[ "$o" == 0 ]] || words+="${words:+ and }$o other program$([[ "$o" == 1 ]] || echo s)"
+  [[ "$o" == 0 ]] || { words+="${words:+ and }$o other program"; [[ "$o" == 1 ]] || words+=s; }
+  [[ -n "$words" || "$e" == 0 ]] || { words="$e agents that have ended and are not noted yet"; [[ "$e" != 1 ]] || words="1 agent that has ended and is not noted yet"; }
   echo "${words:-nobody lives in it}"
 }
 
@@ -86,11 +118,11 @@ host_who() { # <what it says>: in words
 #   stays   that tm8 looks into it, or nobody uses hosts and nobody is in it
 #   off     nobody is in it, and nobody new comes
 #   ends    that tm8 does not look into it, so it ends first, with whoever is in it
-host_fate() { # <number> <what it says>
-  if ! host_on; then if host_empty "$2"; then echo stays; else echo ends; fi
-  elif [[ ",$SPEAKS," != *",$1,"* ]]; then echo ends
-  elif [[ "$1" -lt "$NUMBER" && "$2" == *"draining=yes"* ]] && host_empty "$2"; then echo off
-  else echo stays; fi
+host_fate() { # <number> <what it says>: FATE
+  if ! host_on; then if host_empty "$2"; then FATE=stays; else FATE=ends; fi
+  elif [[ ",$SPEAKS," != *",$1,"* ]]; then FATE=ends
+  elif [[ "$1" -lt "$NUMBER" && "$2" == *"draining=yes"* ]] && host_empty "$2"; then FATE=off
+  else FATE=stays; fi
 }
 
 ask_db() { # <sql>: of tm8's own database. Nothing when it does not answer
@@ -137,40 +169,49 @@ inside_ends() { # <yes|no, as above>: for the agents that tm8 holds itself. The 
 # Before anything changes, for a person: who goes on and who ends when the tm8 of NUMBER and SPEAKS
 # starts. Ends with 3 when it ends somebody who lives in a host.
 host_plan() { # <yes|no: does that tm8 bring sessions back>
-  local n said here="" held=0 ends=0
-  for n in $(host_found); do
-    said="$(host_ask "$n")"; here+=" $n"
+  local n said held=0 ends=0
+  host_found
+  for n in $FOUND; do
+    said="$(host_ask "$n")"; host_fate "$n" "$said"
     if [[ "$said" == *"tm8=yes"* ]] || ! host_empty "$said"; then held=1; fi
-    case "$(host_fate "$n" "$said") $(host_empty "$said" && echo empty)" in
-      "stays empty") ! host_on || say "host $SLOT-$n: nobody lives in it." ;;
-      "stays ")      say "host $SLOT-$n: $(host_who "$said"). Nobody there ends." ;;
-      "off empty")   say "host $SLOT-$n: nobody lives in it, and nobody new comes. It is switched off." ;;
-      "ends empty")  say "host $SLOT-$n: nobody lives in it, and the tm8 that starts does not use it. It is switched off." ;;
-      "ends ")       ends=3
-                     say "! host $SLOT-$n: $(host_who "$said"). The tm8 that starts will not look into this host,"
-                     say "  so ALL OF THEM END, with the host, while tm8 is stopped."
-                     say "  $(come_back "$1")" ;;
-    esac
+    if host_empty "$said"; then
+      case "$FATE" in
+        stays) ! host_on || say "host $SLOT-$n: nobody lives in it." ;;
+        off)   say "host $SLOT-$n: nobody lives in it, and nobody new comes. It is switched off." ;;
+        ends)  say "host $SLOT-$n: nobody lives in it, and the tm8 that starts does not use it. It is switched off." ;;
+      esac
+    elif [[ "$FATE" == stays ]]; then say "host $SLOT-$n: $(host_who "$said"). Nobody there ends."
+    else
+      ends=3
+      say "! host $SLOT-$n: $(host_who "$said"). The tm8 that starts will not look into this host,"
+      if [[ "$said" == *"agents=0 others=0 ended="* ]]; then say "  so it takes whoever has ended there for lost, and starts them once more."
+      else
+        say "  so ALL OF THEM END, with the host, while tm8 is stopped."
+        say "  $(come_back "$1")"
+      fi
+    fi
   done
   [[ "$held" == 1 ]] || inside_ends "$1"
-  if host_on && [[ "$NUMBER" != none && " $here " != *" $NUMBER "* ]]; then say "host $SLOT-$NUMBER is new. New agents start there."; fi
+  if host_on && [[ "$NUMBER" != none && " $FOUND " != *" $NUMBER "* ]]; then say "host $SLOT-$NUMBER is new. New agents start there."; fi
   return "$ends"
 }
 
 # Who lives where. It changes nothing and wakes nobody.
 host_status() {
-  local n said rest found=0
-  for n in $(host_found); do
-    found=1; said="$(host_ask "$n")"; rest=""
+  local n said rest
+  host_found
+  for n in $FOUND; do
+    said="$(host_ask "$n")"; rest=""
     [[ "$said" != *"draining=yes"* ]] || rest+=". Nobody new comes. Once nothing runs in it any more, the next deploy switches it off"
     ! host_on || [[ "$said" != *"tm8=no"* ]] || rest+=". ! tm8 has no line to it"
     say "host     $SLOT-$n: $(host_who "$said")$rest"
   done
-  host_facts "$(cat "$DIR/packages/host/package.json" 2>/dev/null || true)" || true
-  if [[ "$found" == 1 ]] && host_on; then return 0
+  host_facts_here || true
+  if [[ -n "$FOUND" ]] && host_on; then return 0
   elif host_on && [[ "$NUMBER" != none ]]; then say "! tm8 is told to use a session host, and there is none: ./deploy/utho/host-setup.sh $SLOT --on"
   elif host_on; then say "agents   live inside tm8, and end when it restarts. The next tm8 that knows session hosts brings its own along"
-  else say "agents   live inside tm8, and end when it restarts$([[ "$found" == 0 ]] || echo ". The host is not switched on")"; fi
+  elif [[ -n "$FOUND" ]]; then say "agents   live inside tm8, and end when it restarts. The host is not switched on"
+  else say "agents   live inside tm8, and end when it restarts"; fi
 }
 
 # --- changing it -------------------------------------------------------------
@@ -184,17 +225,17 @@ host_put() { # <number>
   [[ -n "$UNIT_SERVICE" && -n "$UNIT_SOCKET" ]] || return 1
   rm -rf "$new"; mkdir -p "$HOSTS" && chmod 755 "$HOSTS" && mkdir -m 700 "$new" || return 1
   # bun puts node-pty beside the package or at the root of the checkout. Node knows.
-  pty="$(cd "$DIR/packages/host" && runuser -u tm8 -- node -p "require.resolve('node-pty/package.json')" </dev/null)" \
+  pty="$(cd "$DIR/packages/host" && as_tm8 node -p "require.resolve('node-pty/package.json')")" \
     || { rm -rf "$new"; say "! there is no node-pty for $DIR/packages/host"; return 1; }
   # Agents can write in that checkout. So tm8 reads it, or a link could make root copy a secret, and only plain
   # files without a right of their own come across. root writes, so that no agent changes a host.
-  runuser -u tm8 -- tar -ch --transform 's,^node-pty/,node_modules/node-pty/,' -C "$DIR/packages/host" dist package.json \
-      -C "${pty%/node-pty/package.json}" node-pty/{package.json,lib,build/Release} </dev/null \
+  as_tm8 tar -ch --transform 's,^node-pty/,node_modules/node-pty/,' -C "$DIR/packages/host" dist package.json \
+      -C "${pty%/node-pty/package.json}" node-pty/{package.json,lib,build/Release} \
     | tar -x --no-same-owner --no-same-permissions -C "$new" \
     && odd="$(find "$new" ! -type f ! -type d)" && [[ -z "$odd" ]] \
     && printf '%s\n' "$UNIT_SERVICE" >"$new/service" && printf '%s\n' "$UNIT_SOCKET" >"$new/socket" && chmod -R u=rwX,go=rX "$new" \
     || { rm -rf "$new"; say "! cannot copy $DIR/packages/host"; return 1; }
-  [[ "$(runuser -u tm8 -- node "$new/dist/main.js" --version </dev/null)" == "tm8-host, protocol $1" ]] \
+  [[ "$(as_tm8 node "$new/dist/main.js" --version)" == "tm8-host, protocol $1" ]] \
     || { rm -rf "$new"; say "! what was built in $DIR/packages/host is not a working host $1"; return 1; }
   if [[ -e "$home" ]] && ! diff -rq "$new" "$home" >/dev/null; then
     if host_on || ! host_empty "$(host_ask "$1")"; then

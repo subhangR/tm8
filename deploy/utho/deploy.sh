@@ -161,7 +161,9 @@ echo "      health   $(curl -s --max-time 5 "http://127.0.0.1:$PORT/health" || e
 # How the last deploy ended, for whoever was cut off before reading it: see "however this ends".
 RUN="/run/tm8-deploy-${DIR##*/}"; ran="$(cat "/var/backups/tm8/RAN_BEFORE_${DIR##*/}" 2>/dev/null)"
 flock -n "$RUN.lock" true; busy=$?   # 1: a deploy holds it
-if [[ "$busy" == 1 ]]; then
+if [[ "$busy" == 1 && "$(cat "$RUN.lock")" == host-setup.sh* ]]; then
+  echo "      ! $(cat "$RUN.lock") is at work right now, and ends by itself. Look again in a minute."
+elif [[ "$busy" == 1 ]]; then
   echo "      ! a deploy is going on right now. Look again in a minute."
   if [[ -e "$RUN.log" ]]; then cat "$RUN.log"   # it has stopped tm8 and finishes by itself: never end it here
   else echo "      It has not stopped tm8. If it hangs, end it on the box: kill $(cat "$RUN.lock")"; fi
@@ -255,7 +257,7 @@ fi
 printf '\n      %sagents in this deploy%s\n' "$BOLD" "$OFF"
 ENDS=no
 if git cat-file -e "$SHA^{commit}" 2>/dev/null; then
-  host_facts "$(git show "$SHA:packages/host/package.json" 2>/dev/null || true)" \
+  host_facts_of "$SHA" git \
     || die "cannot read the numbers in packages/host/package.json of $REF, so nobody can say which agents it ends."
   BACK=no; ! git cat-file -e "$SHA:db/migrations/480_sessions_come_back.sql" 2>/dev/null || BACK=yes
   remote_script "$DIR" "$ENVFILE" "$NUMBER" "$SPEAKS" "$BACK" <<'REMOTE' || { [[ $? == 3 ]] || die "$SSH_HOST did not say who lives where."; ENDS=yes; }
@@ -410,19 +412,18 @@ sed -n 's/^  pending /        pending/p' <<<"$DB_STATE"
 # The rule is in host-box.sh. Agents come and go: whoever ends by this deploy, the plan has named,
 # or it stops here. Asked once more before tm8 stops, because the build takes minutes.
 who_goes() { # GOING: the hosts that this deploy ends or switches off
-  local n said fate
-  GOING=""
-  for n in $(host_found); do
-    said="$(host_ask "$n")"; fate="$(host_fate "$n" "$said")"
-    [[ "$fate" != stays ]] || continue
-    [[ "$fate" == off || "$ENDS" == yes ]] || host_empty "$said" || rdie "host $SLOT-$n has to end for this: $(host_who "$said"). The plan did not say so.
+  local n said
+  GOING=""; host_found
+  for n in $FOUND; do
+    said="$(host_ask "$n")"; host_fate "$n" "$said"
+    [[ "$FATE" != stays ]] || continue
+    [[ "$FATE" == off || "$ENDS" == yes ]] || host_empty "$said" || rdie "host $SLOT-$n has to end for this: $(host_who "$said"). The plan did not say so.
       Nobody has ended. Type it again, and read the plan:
           ./deploy/utho/deploy.sh $SLOT ${SHA:0:12}"
     GOING+="$n "
   done
 }
-host_facts "$(git -c safe.directory="$DIR" -C "$DIR" cat-file blob "$SHA:packages/host/package.json" 2>/dev/null || true)" \
-  || rdie "cannot read the numbers in packages/host/package.json of ${SHA:0:12}"
+host_facts_of "$SHA" git -c safe.directory="$DIR" -C "$DIR" || rdie "cannot read the numbers in packages/host/package.json of ${SHA:0:12}"
 who_goes
 
 # --- backup, before anything is changed --------------------------------------
@@ -545,9 +546,9 @@ lay_out "$SHA"
 # --- the session host that this tm8 brings along -----------------------------
 # Beside the ones that run, and before the stop: a host that does not start must not cost a running tm8.
 own_host() {
-  host_facts "$(cat "$DIR/packages/host/package.json" 2>/dev/null || true)" || rdie "cannot read the numbers in $DIR/packages/host/package.json"
+  host_facts_here || rdie "cannot read the numbers in $DIR/packages/host/package.json"
   host_on && [[ "$NUMBER" != none ]] || return 0
-  [[ -e "/run/tm8-host/$SLOT-$NUMBER.sock" ]] || ADDED="$NUMBER"
+  host_found; [[ " $FOUND " == *" $NUMBER "* ]] || ADDED="$NUMBER"   # one that lives is not this run's, also when its socket is gone
   host_put "$NUMBER" || rdie "host $SLOT-$NUMBER could not be put there"
   if host_answers "$NUMBER"; then rok "host $SLOT-$NUMBER is there and answers"
   else [[ -z "$ADDED" ]] || rdie "without its host no agent could start"; fi
@@ -590,8 +591,9 @@ fi
 for n in $GOING; do
   said="$(host_ask "$n")"
   host_empty "$said" || ENDED+="${ENDED:+, }host $SLOT-$n ($(host_who "$said"))"
+  host_fate "$n" "$said"
   if host_end "$n"; then rok "host $SLOT-$n has ended, and nothing of it lives"
-  elif [[ "$(host_fate "$n" "$said")" == off ]]; then say "! host $SLOT-$n could not be switched off. Nobody lives in it, so this goes on"
+  elif [[ "$FATE" == off ]]; then say "! host $SLOT-$n could not be switched off. Nobody lives in it, so this goes on"
   else
     INSTEAD="something in host $SLOT-$n cannot be ended, so ${SHA:0:12} may not start: what lives there would be there twice.
       If it says this again another time, the machine needs a restart."
@@ -608,14 +610,14 @@ RUNS="$SHA"
 # On the SERVER port. Through nginx you get a 301 (http→https) or a host-allowlist
 # refusal, and neither is evidence about the deploy.
 # A minute: with session hosts tm8 looks for its agents first, and only then answers.
-for i in $(seq 1 60); do
+for ((i = 0; i < 60; i++)); do
   health="$(curl -s --max-time 3 "http://127.0.0.1:$PORT/health" 2>/dev/null || true)"
-  case "$health" in *'"db"'*'ok'*|*'db:ok'*) break ;; esac
+  [[ "$health" != *'"db":"ok"'* ]] || break   # "ok" alone also stands in the answer of a tm8 without its database
   sleep 1
 done
 case "$health" in
-  *ok*) rok "health on 127.0.0.1:$PORT — $health" ;;
-  *)    rdie "unhealthy after 60s: ${health:-no response}
+  *'"db":"ok"'*) rok "health on 127.0.0.1:$PORT — $health" ;;
+  *) rdie "unhealthy after 60s: ${health:-no response}
       journalctl -u ${UNITS%% *} -n 50 --no-pager" ;;
 esac
 for u in $UNITS; do
@@ -643,7 +645,7 @@ fi
 # host-setup.sh may be typed. What helps depends on who does not answer. A minute or two, because a
 # busy machine answers late, and what is typed after a "no" ends agents.
 if host_on && [[ "$NUMBER" != none ]]; then
-  for i in $(seq 1 12); do ! host_used || break; sleep 5; done
+  for ((i = 0; i < 12; i++)); do ! host_used || break; sleep 5; done
   if ! host_used; then
     if host_answers "$NUMBER" && [[ "$RAN" != "$SHA" ]]; then
       WHY_NEXT="To have back what ran before, type:"; NEXT="./deploy/utho/deploy.sh $SLOT ${RAN:0:12}"
@@ -652,7 +654,7 @@ if host_on && [[ "$NUMBER" != none ]]; then
     fi
     rdie "tm8 is up, but host $SLOT-$NUMBER does not take agents from it, so none can start"
   fi
-  for n in $(host_found); do rok "host $SLOT-$n: $(host_who "$(host_ask "$n")")"; done
+  host_found; for n in $FOUND; do rok "host $SLOT-$n: $(host_who "$(host_ask "$n")")"; done
 fi
 THROUGH=1
 REMOTE
