@@ -15,20 +15,23 @@
 import { useCallback, useRef, useState } from 'react';
 import type { EntityId } from '@tm8/contract';
 import { useDismissable } from '../panels/useDismissable';
+import type { NavView } from '../routes';
 import { useAttentionOptional } from './attention-store';
-import { levelRank } from './attention-selectors';
+import { levelRank, viewOf } from './attention-selectors';
 import type { AttentionChip, AttentionFilter } from './attention-selectors';
 import { AttentionList } from './AttentionList';
 import './attention-v2.css';
 
 export interface AttentionTopSegmentProps {
   onOpenEntity(id: EntityId): void;
+  /** Where a request is answered, when that is not the page of its item. */
+  onOpenView?: (view: NavView) => void;
   nameOf?(id: EntityId): { title: string } | undefined;
   /** The address of the page with the same list. */
   pageHref?: string;
 }
 
-export function AttentionTopSegment({ onOpenEntity, nameOf, pageHref }: AttentionTopSegmentProps) {
+export function AttentionTopSegment({ onOpenEntity, onOpenView, nameOf, pageHref }: AttentionTopSegmentProps) {
   const api = useAttentionOptional();
   const [open, setOpen] = useState<AttentionFilter | null>(null);
   const box = useRef<HTMLSpanElement>(null);
@@ -102,9 +105,11 @@ export function AttentionTopSegment({ onOpenEntity, nameOf, pageHref }: Attentio
             filter={open}
             title={open === 'mine' ? 'Personal' : 'Team'}
             nameOf={nameOf}
-            onOpen={(id) => {
+            onOpen={(id, row) => {
               setOpen(null);
-              onOpenEntity(id);
+              const view = onOpenView ? viewOf(row) : null;
+              if (view) onOpenView?.(view);
+              else onOpenEntity(id);
             }}
             foot={pageHref ? <a className="att-list__more" href={pageHref} onClick={close}>Open Needs you</a> : null}
           />

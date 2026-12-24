@@ -18,7 +18,7 @@ import { cloneElement, isValidElement, useCallback, useLayoutEffect, useRef, use
 import { createPortal } from 'react-dom';
 import type { EntityId, SpaceId } from '@tm8/contract';
 import type { Seam } from '../../data/seam';
-import { AttentionList, screenOf, useAttentionOptional } from '../../attention';
+import { AttentionList, useAttentionOptional, viewOf } from '../../attention';
 import { CRAFT_KIND } from '../../domain';
 import { useAnchoredPopover } from '../../kit/anchoredPopover';
 import { Avatar } from '../../kit/Avatar';
@@ -186,7 +186,7 @@ export function RailAttention({ expanded }: { expanded: boolean }) {
             /* Work holds every kind but the craft, which has its own screen. For
                the rest the route opens a Work tab (the URL sync's history path). */
             const craft = row.kind === CRAFT_KIND && id === row.rootId;
-            gate.navigateView(screenOf(row.primary) ?? (craft ? { view: 'craft', craftId: id } : { view: 'tabs', tab: id }));
+            gate.navigateView(viewOf(row) ?? (craft ? { view: 'craft', craftId: id } : { view: 'tabs', tab: id }));
           }}
           foot={gate.atNeedsYou ? null : (
             <a className="att-list__more" href={build(defaultRoute(spaceId, { view: 'needsYou' })).hash} onClick={close}>Open Needs you</a>

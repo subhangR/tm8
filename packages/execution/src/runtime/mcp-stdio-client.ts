@@ -4,7 +4,8 @@
  * themselves. It speaks only what such a runner needs: initialize, tools/list
  * and tools/call. Server stderr is drained and never surfaced.
  */
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawnClean } from '../pty/exec-clean.js';
 import { boundedLines } from './BoundedLines.js';
 import type { McpDescriptor } from './harness-types.js';
 
@@ -36,7 +37,7 @@ export class McpStdioClient {
     baseEnv: NodeJS.ProcessEnv,
     private readonly timeouts: { readonly requestMs: number; readonly callMs: number } = { requestMs: 30_000, callMs: 600_000 },
   ) {
-    this.child = spawn(server.command, [...server.args], {
+    this.child = spawnClean(server.command, [...server.args], {
       cwd: server.cwd ?? undefined,
       env: { ...baseEnv, ...server.env },
       stdio: ['pipe', 'pipe', 'pipe'],

@@ -1,12 +1,10 @@
-import {
-  spawn as spawnChild,
-  type ChildProcessWithoutNullStreams,
-} from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import type { SessionTranscriptContext } from '@tm8/contract';
 import { boundedLines } from './BoundedLines.js';
+import { isStarting, spawnClean } from '../pty/exec-clean.js';
 import type { Logger } from '../pty/types.js';
 import { redactSecretTokens } from '../spawn/secret-redaction.js';
 import { composeChatEnv } from './chat-env.js';
@@ -291,7 +289,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
     const args = this.buildArgs(config);
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawnChild(this.command, args, {
+      child = spawnClean(this.command, args, {
         cwd: config.cwd,
         env: childEnv,
         shell: false,
@@ -604,7 +602,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
         resolve();
       };
       const onSpawn = (): void => {
-        timer = setTimeout(succeed, this.bootSettlementMs);
+        timer = isStarting(state.child.pid) ? setTimeout(onSpawn, 10) : setTimeout(succeed, this.bootSettlementMs);
       };
       const onError = (error: Error): void => {
         cleanup();

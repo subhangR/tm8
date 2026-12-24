@@ -7,8 +7,10 @@
  * and holds the filter itself (`view`): the same items in the same order.
  *
  * - The filter defaults to Personal when anything is yours, else Team.
- * - Open goes where the request came from (`openTargetOf`): the raising
- *   session or chat, or the form / thing a tm8 signal is about.
+ * - Open goes to where it is answered. From the bell that is `viewOf`: a question
+ *   opens on Needs you. A host inside one screen opens what the request came from
+ *   (`openTargetOf`): the raising session or chat, or the form / thing a tm8
+ *   signal is about.
  * - Actionable is the default; an explicit FYI view keeps informational requests available.
  * - Order comes from the store: level first, then unseen, points, age. Rows
  *   the viewer has seen are dimmed.

@@ -1,11 +1,12 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { spawnClean } from '@tm8/execution';
 /** Trusted local connector code sees its injected key. No model/provider env is inherited. */
 export async function mcpStdio(input:{command:string;args:string[];env:Record<string,string>;method:string;params:Record<string,unknown>;beforeSend:()=>Promise<void>}):Promise<unknown> {
  await input.beforeSend();
  let child:ChildProcessWithoutNullStreams;
  try{
-  child=spawn(input.command,input.args,{shell:false,env:{PATH:process.env.PATH??'/usr/bin:/bin',...input.env},stdio:['pipe','pipe','pipe']});
+  child=spawnClean(input.command,input.args,{shell:false,env:{PATH:process.env.PATH??'/usr/bin:/bin',...input.env},stdio:['pipe','pipe','pipe']});
  }catch(error){
   // Some spawn failures throw synchronously instead of emitting 'error' (macOS
   // errno -86, an x86_64-only binary with no Rosetta, is one).

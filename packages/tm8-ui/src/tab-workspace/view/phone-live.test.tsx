@@ -3,7 +3,7 @@
  * PHONE LIVE: the strip's 📱 pops a phone up, starts a terminal for the viewer
  * inside it and types the test command — only one the viewer pressed Start on.
  */
-import { forwardRef, useImperativeHandle } from 'react';
+import { forwardRef, useEffect, useImperativeHandle } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import type { EntityDetail } from '@tm8/contract';
@@ -27,7 +27,10 @@ vi.mock('../../terminal', async (importOriginal) => ({
     { sessionId: string; live?: boolean; onScreenSignal?: (signal: ScreenSignal) => void }
   >(function FakeTerminal({ sessionId, live, onScreenSignal }, ref) {
     useImperativeHandle(ref, () => ({ send: (data: string) => (sentAt.push(performance.now()), sent.push(`${sessionId}:${data}`)) }));
-    if (onScreenSignal) signalTo[sessionId] = onScreenSignal;
+    // As the real one: it says something once it is on the screen, and by then the phone has cleared the run before.
+    useEffect(() => {
+      if (onScreenSignal) signalTo[sessionId] = onScreenSignal;
+    }, [sessionId, onScreenSignal]);
     return <div data-testid="fake-terminal" data-live={String(live)}>{sessionId}</div>;
   }),
 }));
@@ -334,7 +337,8 @@ describe('testing an app build', () => {
       expect(inWindow.reduce((t, d) => t + d.length - 'term-1:'.length, 0)).toBeLessThanOrEqual(400 * 1024);
     }
     const lines = sent.slice(2, -1).join('').replaceAll('term-1:', '').split('\r').filter(Boolean);
-    expect(Buffer.concat(lines.map((l) => Buffer.from(l, 'base64')))).toEqual(Buffer.from(bytes));
+    // Not `toEqual`: it goes through 700,000 numbers one by one, which took longer than the sending.
+    expect(Buffer.concat(lines.map((l) => Buffer.from(l, 'base64'))).equals(bytes)).toBe(true);
   }, 10_000);
 
   it('stops, instead of queueing the rest, when the connection drops mid-build', async () => {
