@@ -44,6 +44,8 @@ export interface SessionHostsOptions {
   /** Whose agents these are: `work_sessions.node_id` of this server's sessions. */
   readonly nodeId: string;
   readonly db: Pick<Db, 'rpc'>;
+  /** This run of tm8. The last one to come has the hosts. */
+  readonly boot?: string;
   readonly log?: (line: string) => void;
 }
 
@@ -155,7 +157,7 @@ export class SessionHosts implements SessionHostPort {
     if (this.closed) return;
     this.hosts = paths.map((path, i): OneHost => {
       const connection = new HostConnection({
-        path, boot: NODE_BOOT_ID, server: this.options.nodeId, drain: i < paths.length - 1, log: (line) => { this.log(line); },
+        path, boot: this.options.boot ?? NODE_BOOT_ID, server: this.options.nodeId, drain: i < paths.length - 1, log: (line) => { this.log(line); },
         here: (_hello, unknown) => { host.settled = false; void this.takeOver(host, unknown); },
         away: () => { this.log(`the connection to the host at ${path} broke`); },
         taken: () => { host.taken = true; },
