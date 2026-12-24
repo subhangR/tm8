@@ -99,7 +99,7 @@ export function destKeyOf(view: NavView): string {
     case 'craft':
       return `craft:${view.craftId ?? ''}:${view.pageId ?? ''}`;
     case 'agents':
-      return `a:${view.page}`;
+      return `a:${view.page}:${view.sessionId ?? ''}`;
     default:
       return `v:${view.view}`;
   }

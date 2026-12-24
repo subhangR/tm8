@@ -33,8 +33,8 @@ export type NodeAdminRouteSection = (typeof NODE_ADMIN_ROUTE_SECTIONS)[number];
 export const OBSERVE_PAGES = ['overview', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'] as const;
 export type ObservePage = (typeof OBSERVE_PAGES)[number];
 
-/** The agents board (`/agents`) and the list of pull requests beside it (`/agents/pull-requests`). */
-export const AGENTS_PAGES = ['board', 'pull-requests'] as const;
+/** The agents (`/agents`), the same as a board, those that were cut off, one of them, and the pull requests beside them. */
+export const AGENTS_PAGES = ['list', 'board', 'cut-off', 'agent', 'pull-requests'] as const;
 export type AgentsPage = (typeof AGENTS_PAGES)[number];
 
 /**
@@ -278,11 +278,12 @@ export type NavView =
    */
   | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId }
   /*
-   * THE AGENTS BOARD and the pull requests by what they need (2026-12-23).
+   * THE AGENTS and the pull requests by what they need (2026-12-23).
    * Route-only like Observe's pages. They are screens of Work, whose own route
-   * is the tabs view, and their door is a button on the rail.
+   * is the tabs view, and their door is a button on the rail. `sessionId` is
+   * the agent that the page `agent` shows (`/agents/agent/{id}`).
    */
-  | { view: 'agents'; page: AgentsPage }
+  | { view: 'agents'; page: AgentsPage; sessionId?: EntityId }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }

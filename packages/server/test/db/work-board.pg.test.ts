@@ -235,7 +235,7 @@ describe('the agents board', () => {
       status: 'idle', outcome: 'open', endedKind: null, endedAt: null, task: { id: now, title: 'The map', status: 'working' }, tasks: 3, ask: null, asks: 0, pullRequests: [], pulls: 0,
     });
     expect(Date.parse(s!.startedAt)).toBeCloseTo(ago(3).getTime(), -4);
-    expect(standing(s).why).toBe('Its process runs. No agent tool tells tm8 what it is doing at this moment.');
+    expect(standing(s)).toEqual({ lane: 'running', word: 'Working', tone: 'run' });
     // What it was given counts before what it worked on.
     await world.raw((c) => c.query(`delete from public.edges where dst_id = $1`, [now]));
     expect((await board()).sessions[0]!.task!.title).toBe('Not begun');
@@ -363,7 +363,7 @@ describe('the agents board', () => {
     expect(answer.total).toBe(BOARD_ENDED_MAX + 1);
   });
 
-  it('has two hundred sessions at most, the last to start, and says how many belong here', async () => {
+  it('has no more sessions than it says, the last to start, and says how many belong here', async () => {
     await world.raw(async (c) => {
       const many = `select md5('runs ' || g)::uuid as id, now() - make_interval(mins => g::integer) as at from generate_series(1, ${BOARD_SESSIONS_MAX + 5}) g`;
       await c.query(`insert into public.entities(id, space_id, kind, position, created_by) select id, $1, 'work_session', 0, $2 from (${many}) m`, [world.spaces.A, world.members['miaA']]);

@@ -496,8 +496,11 @@ function parseTarget(
       const session = page === 'agent' ? rest[2] : undefined;
       return { view: 'observe', page, ...(session && ID_LIKE.test(session) ? { sessionId: session as EntityId } : {}) };
     }
-    case 'agents':
-      return { view: 'agents', page: AGENTS_PAGES.find((p) => p === rest[1]) ?? 'board' };
+    case 'agents': {
+      const page = AGENTS_PAGES.find((p) => p === rest[1]) ?? 'list';
+      if (page !== 'agent') return { view: 'agents', page };
+      return rest[2] && ID_LIKE.test(rest[2]) ? { view: 'agents', page, sessionId: rest[2] as EntityId } : { view: 'agents', page: 'list' };
+    }
     case 'files':
       return { view: 'files' };
     case 'git':
@@ -649,7 +652,7 @@ function pathOf(route: Route): string {
       if (!t.page) return `${base}/observe`;
       return `${base}/observe/${t.page}${t.page === 'agent' && t.sessionId ? `/${enc(t.sessionId)}` : ''}`;
     case 'agents':
-      return t.page === 'board' ? `${base}/agents` : `${base}/agents/${t.page}`;
+      return t.page === 'list' ? `${base}/agents` : `${base}/agents/${t.page}${t.sessionId ? `/${enc(t.sessionId)}` : ''}`;
     case 'files':
       return `${base}/files`;
     case 'git':
