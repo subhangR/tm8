@@ -34,6 +34,12 @@ describe('stdio JSON-RPC server', () => {
     expect(JSON.stringify(response)).toContain('mode-gated');
   });
 
+  it('does not claim a protocol it does not speak, so a newer client falls back to initialize', async () => {
+    // Codex 0.177 asks this first and gives the server up on any other answer.
+    const response = await server().handle({ jsonrpc: '2.0', id: 0, method: 'server/discover', params: {} });
+    expect(response).toMatchObject({ id: 0, error: { code: -32601 } });
+  });
+
   it('lists only the mode-allowed registry and calls one', async () => {
     const listed = await server().handle({ jsonrpc: '2.0', id: 'list', method: 'tools/list' });
     const tools = (listed as { result: { tools: Array<{ name: string }> } }).result.tools;
