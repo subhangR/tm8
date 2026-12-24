@@ -230,12 +230,14 @@ describe.runIf(process.platform === 'linux')('the connection to a host', () => {
     const { host, line, connection } = await setUp();
     const inVain = (id: string) => {
       vi.useFakeTimers({ toFake: ['setTimeout'] });
-      const [, ear] = run(connection, start(host, 'exec cat', { id }));
+      const [program, ear] = run(connection, start(host, 'exec cat', { id }));
       vi.advanceTimersByTime(29_000);
       expect(ear.over).toBe(null);
       vi.advanceTimersByTime(1_000);
       vi.useRealTimers();
       expect(ear.over).toMatchObject({ code: 'away', message: expect.stringContaining('was not started') });
+      // tm8 writes that down like any other end, and says so.
+      connection.noted(program.epoch);
     };
     const held = async () => { const guest = await Tm8.connect(host.socket); guest.socket.destroy(); return guest.hello.programs; };
     // The host has begun it, and only the answer comes too late.
