@@ -6,6 +6,8 @@
  * agent that lives lasts longer; and that on a server without a host everything is as it was.
  */
 import { randomUUID } from 'node:crypto';
+
+import { SpawnError } from '@tm8/execution';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createTokenRenewalJob, endWithHost, readLiveSessions } from '../../src/come-back/held.js';
@@ -42,6 +44,12 @@ type End = { at: Date; kind: 'crashed' | 'exited_clean' | 'out_of_memory' | 'ser
 const transition = (claims: DbClaims, session: string, status: string, end?: End) => world.db.rpc(claims, 'work_session_transition',
   [session, status, null, null, null, null, end?.kind ?? null, end ? `It ended by itself: ${end.kind}.` : null, null, end?.at.toISOString() ?? null]);
 
+/** What part 6 does when the host goes while an agent starts in it: after `endWithHost`, which leaves this one alone. */
+const HOST_AWAY = 'tm8 cannot reach the program that runs the agents.';
+const startFails = (claims: DbClaims, session: string) => world.db.rpc(claims, 'work_session_transition',
+  [session, 'failed', null, HOST_AWAY, null, null, null, `Resume failed: ${HOST_AWAY}`]);
+const QUIET = { signal: new AbortController().signal, logger: { info() {}, warn() {}, error() {}, debug() {} } } as unknown as JobContext;
+
 /** A machine with room for everybody. */
 const CALM = { cores: 8, cpuPercent: 10, load: 1, memoryUsed: 1, memoryTotal: 10, swapUsed: null, swapTotal: null, waitingPercent: null, diskUsed: null, diskTotal: null };
 
@@ -51,6 +59,8 @@ interface Start { reason: string; away_since: Date | null; ended_sessions: strin
 class Machine {
   /** False: tm8 holds its agents itself. */
   hasHost = true;
+  /** When the machine was switched on. */
+  bootedAt = new Date('2026-01-01T00:00:00Z');
   /** Who lives in the host. */
   readonly lives = new Set<string>();
   /** Who ended in it by themselves, until the server has written that down. */
@@ -103,7 +113,7 @@ class Machine {
       machine: { read: async () => ({ ...CALM, at: new Date() }) }, memoryKills: async () => kills, jobs: () => [],
       queues: () => ({ dbInUse: 0, dbWaiting: 0, readsWaiting: 0, connections: 0 }),
     });
-    await this.recorder.begin({ at: startedAt, build: 'aaaaaaa', machineBootedAt: new Date('2026-01-01T00:00:00Z'), memoryKills: kills,
+    await this.recorder.begin({ at: startedAt, build: 'aaaaaaa', machineBootedAt: this.bootedAt, memoryKills: kills,
       ...(this.hasHost ? { held: { kept, ended: [...this.ended.keys()] } } : {}) });
     this.ended.clear();
     const [recorded] = await world.scratch.query<Start>('select * from public.telemetry_starts where node_id = $1 and started_at = $2', [this.node, startedAt]);
@@ -137,6 +147,17 @@ async function comesBack(session: string, node: string): Promise<void> {
   await world.db.rpc({ ...JOB, identityId: world.identity('mia') }, 'come_back_session', [session, ended, randomUUID(), 1000, node]);
   await world.raw((c) => c.query(`update public.work_sessions set credential_binding = 'bound' where entity_id = $1`, [session]));
 }
+/** Everything that has happened on this server lies further back. */
+const passes = (node: string, seconds: number) => world.raw(async (c) => {
+  const back = (columns: string[]) => columns.map((column) => `${column} = ${column} - make_interval(secs => $2)`).join(', ');
+  const its = '(select entity_id from public.work_sessions where node_id = $1)';
+  await c.query(`update public.session_comebacks set ${back(['ended_at', 'tried_at', 'settled_at', 'listed_at'])} where session_id in ${its}`, [node, seconds]);
+  await c.query(`update public.workspace_events set ${back(['occurred_at'])} where subject_ids && array${its}`, [node, seconds]);
+  await c.query(`update public.auth_sessions set ${back(['created_at', 'expires_at'])} where work_session_id in ${its}`, [node, seconds]);
+  await c.query(`update public.work_sessions set ${back(['created_at', 'started_at', 'boot_phase_at', 'exited_at'])} where node_id = $1`, [node, seconds]);
+  await c.query(`update public.telemetry_samples set ${back(['at'])} where start_id in (select id from public.telemetry_starts where node_id = $1)`, [node, seconds]);
+  await c.query(`update public.telemetry_starts set ${back(['started_at', 'stopped_at', 'away_since'])} where node_id = $1`, [node, seconds]);
+});
 
 describe('in whose name tm8 writes about an agent that it takes over', () => {
   it('its person’s, who is whoever resumed it last, in its own Space, and never a server admin’s', async () => {
@@ -395,6 +416,34 @@ describe('a restart of tm8 while a host goes on', () => {
     expect(await entries(dies)).toMatchObject([{ state: 'not_back', reason: 'tm8 restarted while it was coming back.' }, { state: 'waiting', reason: null }]);
   });
 
+  // 480 brings nobody back who had ended more than two hours before tm8 started. An agent in a host did not end with tm8.
+  let nth = 0;
+  it.each<[what: string, hoursAway: number, facts: { hadHost?: boolean; dies?: boolean; hasHost?: boolean; upFor?: number }, back: boolean]>([
+    ['tm8 was stopped for three hours, its agents went on, and their host ends only now', 3, { hasHost: false }, true],
+    ['their host fell over just now, and tm8 is back with a new one', 3, {}, true],
+    ['tm8 had died without a word', 3, { dies: true }, true],
+    ['there was no host, so they ended with tm8', 3, { hadHost: false, hasHost: false }, false],
+    ['the machine came up ten minutes ago, and nobody knows whether it was off for all that time', 3, { upFor: 10 * MINUTE }, false],
+    ['the machine came up 29 hours ago, and tm8 only now', 30, { upFor: 29 * HOUR }, false],
+  ])('the two hours of 480 count from when an agent ended: %s', async (_what, hoursAway, { hadHost = true, dies = false, hasHost = true, upFor }, back) => {
+    const node = `hours-away-${nth += 1}`;
+    const machine = new Machine(node);
+    // Only the last run before counts. The one before that was of the other kind.
+    machine.hasHost = !hadHost;
+    await machine.start(at(-2 * HOUR));
+    await machine.stop(at(-HOUR - MINUTE));
+    machine.hasHost = hadHost;
+    await machine.start(at(-HOUR));
+    const id = await machine.agent();
+    await (dies ? machine.lastSeen() : machine.stop(at(0)));
+    await passes(node, hoursAway * HOUR);
+    machine.hostEnds();
+    machine.hasHost = hasHost;
+    if (upFor) machine.bootedAt = at(-upFor);
+    expect(await machine.start(at(0))).toMatchObject({ ended_sessions: [id] });
+    expect(await entries(id)).toMatchObject([back ? { state: 'waiting', reason: null } : { state: 'not_back', reason: 'It had ended more than two hours before tm8 started again.' }]);
+  });
+
   it('does not take an agent that was just starting for the work of a tm8 that kept no record', async () => {
     const node = 'just-starting';
     const { machine, stoppedAt } = await stopped(node);
@@ -446,22 +495,24 @@ describe('a host that ends while tm8 is up', () => {
   it('reads what the event log has of these agents to know who was at work, and not what happened to everybody', async () => {
     const node = 'host-long-log';
     const machine = await up(node);
-    // More than five: from the sixth on Postgres would rather use one plan for all of them.
-    const agents = await Promise.all(Array.from({ length: 8 }, () => machine.agent({ startedAt: at(-3 * DAY) })));
-    for (const id of agents) await world.did(id, 'A', 'running', at(-2 * DAY));
+    // Of the one the log knows nothing. The other had much to do until two days ago: Postgres would rather go back through the
+    // log for it, and expects to meet it soon.
+    const [silent, atWork] = [await machine.agent(), await machine.agent({ startedAt: at(-3 * DAY) })];
     await world.raw((c) => c.query(
       `insert into public.workspace_events(space_id, seq, event_type, payload, occurred_at, subject_ids)
-       select $1, 4e9::bigint + n, 'session.process_changed', '{"to":"idle"}', now() - make_interval(secs => 200 + n), array[md5('other ' || n % 40)::uuid] from generate_series(1, 20000) n`,
-      [world.spaces.A]));
+       select $1::uuid, 4e9::bigint + n, 'session.process_changed', '{"to":"idle"}'::jsonb, now() - make_interval(secs => 200 + n), array[md5('other ' || n % 40)::uuid] from generate_series(1, 20000) n
+       union all
+       select $1::uuid, 5e9::bigint + n, 'session.process_changed', '{"to":"running"}'::jsonb, now() - make_interval(days => 2, secs => n), array[$2::uuid] from generate_series(1, 400) n`,
+      [world.spaces.A, atWork]));
     await world.scratch.query('analyze public.workspace_events');
     const rowsRead = await world.db.tx(JOB, async (q) => {
       const soFar = async () => Number((await q.query<{ n: string }>(
         `select coalesce(seq_tup_read, 0) + coalesce(idx_tup_fetch, 0) as n from pg_stat_xact_user_tables where relname = 'workspace_events'`))[0]?.n ?? 0);
       const before = await soFar();
-      for (const id of agents) await q.rpc('list_host_comeback', [node, id, at(-20).toISOString()]);
+      for (const id of [silent, atWork]) await q.rpc('list_host_comeback', [node, id, at(-20).toISOString()]);
       return await soFar() - before;
     });
-    for (const id of agents) expect(await entries(id)).toMatchObject([{ was_working: true }]);
+    for (const id of [silent, atWork]) expect(await entries(id)).toMatchObject([{ was_working: id === atWork }]);
     expect(rowsRead).toBeLessThan(1000);
   });
 
@@ -507,6 +558,58 @@ describe('a host that ends while tm8 is up', () => {
       expect((await row(id)).ended_reason).toBe(`Stopped because the program that runs the agents restarted, and did not come back by itself. ${why}`);
     }
     expect(await next(node)).toEqual([]);
+  });
+
+  it('falls over while agents start in it: they get another try, as after a restart of tm8', async () => {
+    const node = 'host-mid-start';
+    const machine = await up(node);
+    // In the order in which the job takes them.
+    const all = sorted(...await Promise.all([0, 1, 2, 3].map(() => machine.agent()))), first = at(-600);
+    const [back, starting, done, folderGone] = all as [string, string, string, string];
+    for (const id of all) await world.did(id, 'A', 'running', at(-700));
+    await endWithHost(world.db, node, all, first);
+    for (const id of all) await listed(id, -540);
+
+    // The job of 480 starts them. One is there when the host falls over again, while the next one starts: that start fails.
+    const port = new DbGraphPort(world.db, 1000), mia: DbClaims = { identityId: world.identity('mia') };
+    let lostAt: Date | null = null;
+    const job = createComeBackJob({ db: world.db, nodeId: node, machine: { read: async () => ({ ...CALM, at: new Date() }) },
+      resume: async (auth, { sessionId, comeBack }) => {
+        await port.resumeWorkSession(auth, { sessionId, clientMutationId: null, nodeId: node, comeBack });
+        await world.raw((c) => c.query(`update public.work_sessions set credential_binding = 'bound' where entity_id = $1`, [sessionId]));
+        if (sessionId === back) { await transition(mia, back, 'running'); return; }
+        if (lostAt === null) {
+          lostAt = new Date();
+          expect(await endWithHost(world.db, node, [back, sessionId], lostAt)).toEqual([back]);
+        }
+        if (sessionId === done) await world.raw((c) => c.query(
+          `update public.work_sessions set outcome = 'completed', outcome_at = now(), outcome_source = 'self' where entity_id = $1`, [sessionId]));
+        await startFails(mia, sessionId);
+        throw sessionId === folderGone ? new SpawnError('Its folder is gone', 'not_found') : new SpawnError(HOST_AWAY, 'internal', { reason: 'host_away' });
+      } });
+    await job.run(QUIET);
+    await job.run(QUIET);
+
+    expect(await entries(back)).toMatchObject([{ state: 'back', ended_at: first }, { state: 'waiting', ended_at: lostAt }]);
+    expect(await entries(starting)).toEqual([
+      { state: 'not_back', reason: 'The program that runs the agents restarted while it was coming back.', was_working: true, listed_by: 'host', ended_at: first },
+      // It was at work before all of this, so it is told to go on.
+      { state: 'waiting', reason: null, was_working: true, listed_by: 'host', ended_at: lostAt }]);
+    for (const id of [back, starting]) {
+      expect(await row(id)).toEqual({ status: 'failed', outcome: 'open', ended_kind: 'server_restart', exited_at: lostAt,
+        ended_reason: `${RESTARTED} It comes back by itself in a few minutes, or when there is room for it.` });
+      await listed(id, -61);
+    }
+    expect((await next(node)).sort()).toEqual([back, starting]);
+    // No other try: for one whose work was marked as done meanwhile, and one whose start failed for a reason of its own.
+    for (const [id, why] of [[done, HOST_AWAY], [folderGone, 'Its folder is gone.']] as const) {
+      expect(await entries(id)).toMatchObject([{ state: 'not_back', reason: why, ended_at: first }]);
+      expect((await row(id)).ended_reason).toBe(`Resume failed: ${HOST_AWAY}`);
+    }
+    // To Observe the second end is one end, with both.
+    const [{ ends }] = await world.scratch.query<{ ends: { certain: number; cameBack: number; recorded: boolean }[] }>(
+      'select internal.telemetry_restarts(null, $1, $2, true, $3) as ends', [at(-HOUR / 2), at(MINUTE), node]) as [{ ends: { certain: number; cameBack: number; recorded: boolean }[] }];
+    expect(ends.filter((e) => e.recorded).map((e) => [e.certain, e.cameBack])).toEqual([[4, 1], [2, 0]]);
   });
 
   it('is no part of what the next restart of tm8 cost, and whoever waits then waits on', async () => {
@@ -623,23 +726,11 @@ describe('without a host', () => {
 });
 
 describe('whatever dies, and whenever', () => {
-  /** Everything that has happened on this server lies further back. */
-  const passes = (node: string, seconds: number) => world.raw(async (c) => {
-    const back = (columns: string[]) => columns.map((column) => `${column} = ${column} - make_interval(secs => $2)`).join(', ');
-    const its = '(select entity_id from public.work_sessions where node_id = $1)';
-    await c.query(`update public.session_comebacks set ${back(['ended_at', 'tried_at', 'settled_at', 'listed_at'])} where session_id in ${its}`, [node, seconds]);
-    await c.query(`update public.workspace_events set ${back(['occurred_at'])} where subject_ids && array${its}`, [node, seconds]);
-    await c.query(`update public.auth_sessions set ${back(['created_at', 'expires_at'])} where work_session_id in ${its}`, [node, seconds]);
-    await c.query(`update public.work_sessions set ${back(['created_at', 'started_at', 'boot_phase_at', 'exited_at'])} where node_id = $1`, [node, seconds]);
-    await c.query(`update public.telemetry_samples set ${back(['at'])} where start_id in (select id from public.telemetry_starts where node_id = $1)`, [node, seconds]);
-    await c.query(`update public.telemetry_starts set ${back(['started_at', 'stopped_at', 'away_since'])} where node_id = $1`, [node, seconds]);
-  });
-
   /**
    * Six agents, and one thing after another happens: agents end, the host ends, tm8 is stopped, dies or comes up in vain,
-   * a person resumes one, the job of 480 brings others back, tm8 dies in the middle of that, and the host is taken away or
-   * put there while tm8 is down. In any order. After each step the record says what is so, nobody is started who still
-   * lives, and an ending is on the list when a host or a restart caused it, once, and otherwise not at all.
+   * a person resumes one, the job of 480 brings others back, tm8 or the host dies in the middle of that, and the host is
+   * taken away or put there while tm8 is down. In any order. After each step the record says what is so, nobody is started
+   * who still lives, and an ending is on the list when a host or a restart caused it, once, and otherwise not at all.
    */
   it.each(Array.from({ length: 16 }, (_, n) => n + 1))('there are never two of one agent, and nobody is forgotten (%i)', async (seed) => {
     const node = `any-order-${seed}`;
@@ -658,7 +749,7 @@ describe('whatever dies, and whenever', () => {
     const one = <T>(of: Iterable<T>): T | undefined => { const all = [...of]; return all[dice(all.length)]; };
     const kinds = ['crashed', 'exited_clean', 'out_of_memory'] as const;
     const mia: DbClaims = { identityId: world.identity('mia'), sessionSpaceId: world.spaces.A, requestId: 'any-order' };
-    const unlessTm8Died = (error: Error) => { if (error.message !== 'tm8 died') throw error; };
+    const unlessTm8Died = (error: Error) => { if (error.message !== 'tm8 died' && !(error instanceof SpawnError)) throw error; };
 
     /** What holds the agents ends, and they with it. */
     const holderEnds = () => {
@@ -671,13 +762,21 @@ describe('whatever dies, and whenever', () => {
       if (!machine.hasHost) holderEnds();
       isUp = false;
     };
-    /** What `SpawnService.resume` comes to, for the database and the host. */
-    const starts = async (id: string, take: () => Promise<unknown>) => {
+    /** What `SpawnService.resume` comes to, for the database and the host. `byHand`: a person reads that it failed, and nobody tries again. */
+    const starts = async (id: string, take: () => Promise<unknown>, byHand = false) => {
       await take();
       if (machine.lives.has(id)) twice.push(id);
       await world.raw((c) => c.query(`update public.work_sessions set credential_binding = 'bound' where entity_id = $1`, [id]));
+      const luck = luckless ? 9 : dice(10);
+      if (luck > 7 && !luckless && machine.hasHost) {
+        const lost = [...machine.lives].sort(), lostAt = at(0.01);
+        holderEnds();
+        by.set(id, byHand ? 'itself' : 'a host or a restart');
+        expect((await endWithHost(world.db, node, [id, ...lost], lostAt)).sort()).toEqual(lost);
+        await startFails(mia, id);
+        throw new SpawnError(HOST_AWAY, 'internal', { reason: 'host_away' });
+      }
       // tm8 can die before its process is there, before the record says that it runs, or not at all.
-      const luck = luckless ? 7 : dice(8);
       if (luck > 0) { machine.lives.add(id); by.delete(id); } else by.set(id, 'a host or a restart');
       if (luck < 2) { await tm8Dies(); throw new Error('tm8 died'); }
       await transition(mia, id, 'running');
@@ -689,7 +788,6 @@ describe('whatever dies, and whenever', () => {
       resume: (auth, { sessionId, comeBack }) => starts(sessionId, () => port.resumeWorkSession(auth, { sessionId, clientMutationId: null, nodeId: node, comeBack })),
     });
     let job = newJob();
-    const context = { signal: new AbortController().signal, logger: { info() {}, warn() {}, error() {}, debug() {} } } as unknown as JobContext;
 
     const comesUp = async () => {
       const lived = [...machine.lives].sort(), told = [...machine.ended];
@@ -741,9 +839,9 @@ describe('whatever dies, and whenever', () => {
       ['tm8 dies', () => true, tm8Dies],
       ['a person resumes one', () => by.size > 0, async () => {
         const id = one(by.keys())!;
-        await starts(id, () => world.db.rpc(mia, 'execution_resume', [id, 1000, null, null, node])).catch(unlessTm8Died);
+        await starts(id, () => world.db.rpc(mia, 'execution_resume', [id, 1000, null, null, node]), true).catch(unlessTm8Died);
       }],
-      ['the job looks', () => true, () => job.run(context).then(() => undefined, unlessTm8Died)],
+      ['the job looks', () => true, () => job.run(QUIET).then(() => undefined, unlessTm8Died)],
       ['some minutes go by', () => true, () => passes(node, 61 + dice(5 * MINUTE))],
       ['an hour goes by', () => true, () => passes(node, HOUR)],
     ];
@@ -781,7 +879,7 @@ describe('whatever dies, and whenever', () => {
       if (!isUp) await comesUp();
       for (let looks = 0; looks < 4; looks += 1) {
         await passes(node, 61);
-        await job.run(context);
+        await job.run(QUIET);
       }
       await check();
       for (const [id, why] of by) if (why !== 'itself') expect(await atItsEnd(id), id).toMatchObject([{ state: 'not_back', reason: expect.any(String) }]);
