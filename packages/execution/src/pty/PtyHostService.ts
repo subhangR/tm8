@@ -69,6 +69,8 @@ interface PtyEntry {
   lazyMirror: { from: number; picture: string | null; cols: number; rows: number; resizes: Array<{ at: number; cols: number; rows: number }> } | null;
   /** Everything up to this byte was printed before this process held the PTY. */
   before: number;
+  /** Taken over, and no message typed into it since: one of the process before may stand there, typed and not sent. */
+  mayHoldMessage: boolean;
   /** Where the newest picture stands that a host has for the process after this one. */
   markedAt: number;
   subscribers: Set<FrameSink>;
@@ -317,6 +319,8 @@ const BRACKETED_PASTE_END = '\x1b[201~';
 /** A pasted-content placeholder still sitting on screen (`[Pasted text #1 …]`,
  *  `[Pasted Content …]`) is POSITIVE evidence the prompt was not submitted. */
 const PASTE_PLACEHOLDER_RE = /\[Pasted (text|Content)/i;
+/** What every message to an agent at work ends with (packages/prompt, `untrustedData`). */
+const MESSAGE_END = '</untrusted_data>';
 
 const ESC = 0x1b;
 const CSI_INTRO = 0x5b; // '['
@@ -629,6 +633,7 @@ export class PtyHostService {
       everSpoke: true,
       before,
     });
+    entry.mayHoldMessage = true;
     // Its silence is counted from now on. One that the record has as idle stays so until it prints something.
     if (activity === 'busy') this.markBusy(sessionId, entry);
     this.logger.info('PtyHostService: took over a session PTY', { sessionId, pid: terminal.pid, from, before });
@@ -642,6 +647,7 @@ export class PtyHostService {
     const { proc } = own;
     const entry: PtyEntry = {
       ...own,
+      mayHoldMessage: false,
       state: null,
       markedAt: own.output.totalBytes,
       subscribers: new Set(),
@@ -1263,9 +1269,14 @@ export class PtyHostService {
     }
 
     if (delivery.begin) {
-      // Its host may be silent. Then it is not begun, and stays stored, until the host answers.
+      // Its host may be silent, or still hand over what the terminal printed before. Until then it is not begun, and stays stored.
       const goesOn = () => this.sessions.get(sessionId) === entry && !entry.exited && !this.linesAreClosed;
-      while (goesOn() && !(await entry.proc.isHeard())) await delay(200);
+      while (goesOn() && (entry.output.totalBytes < entry.before || !(await entry.proc.isHeard()))) await delay(200);
+      // One that a tm8 had typed and not sent when it was killed would go out in one with this one. So it is sent first.
+      if (goesOn() && entry.mayHoldMessage) {
+        entry.mayHoldMessage = false;
+        if (await this.promptStillAtCursor(entry, MESSAGE_END)) await this.submitWithVerify(sessionId, entry, '', MESSAGE_END);
+      }
       if (!goesOn() || !(await delivery.begin())) return { outcome: 'unknown', reason: 'not_begun' };
     }
 
