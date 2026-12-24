@@ -13,6 +13,8 @@ import {
   TalkMapSchema,
   TalkMessageSchema,
   TalkOpenSchema,
+  TalkPairsQuerySchema,
+  TalkPairsSchema,
   TalkPartyKeySchema,
   TalkRecordingInputSchema,
   TalkThreadQuerySchema,
@@ -38,7 +40,7 @@ const BUILDER: TalkSide = { key: builder, kind: 'helper', name: 'Builder: the da
 const STRANGER: TalkSide = { key: talkParty.session(OTHER), kind: 'session', name: 'Reviewer', title: 'Read the map', model: TALK_MODEL_NOT_KNOWN };
 
 const party = (side: TalkSide, over: Partial<TalkParty> = {}): TalkParty => ({
-  ...side, models: side.model === null ? [] : [side.model], open: true, placeKind: null, teammate: null, worksFor: null, group: null, number: null, startedBy: null,
+  ...side, models: side.model === null ? [] : [side.model], open: true, placeKind: null, teammate: null, worksFor: null, group: null, number: null, startedBy: null, task: null,
   effort: null, startedAt: null, state: null, endedAt: null, lastSignAt: null, inStep: false, step: null, record: null, inside: null, ...over,
 });
 const PARTIES: TalkParty[] = [
@@ -48,13 +50,14 @@ const PARTIES: TalkParty[] = [
     lastSignAt: later(50), inStep: true, step: { words: 'Read the plan', at: later(50) }, record: 'live',
   }),
   party(BUILDER, {
-    worksFor: talkParty.person(MIRA), group: 'builder', number: 1, startedBy: lead, effort: 'max', startedAt: AT, state: 'at_work', lastSignAt: later(20), inStep: true,
+    worksFor: talkParty.person(MIRA), group: 'builder', number: 1, startedBy: lead, task: 'Build the table that holds the map.', effort: 'max', startedAt: AT, state: 'at_work', lastSignAt: later(20), inStep: true,
     step: { words: 'Run the tests', at: later(20) },
   }),
 ];
 const message = (over: Partial<TalkMessage> = {}): TalkMessage => ({
   id: 'b.7', at: AT, from: BUILDER, to: LEAD, kind: 'message', purpose: 'question', asks: true, summary: 'Which name?', text: 'Which name should the table have?', chars: 32,
-  cut: false, hidden: 0, arrived: 'yes', whyNot: null, sentTo: null, place: null, pulls: [], files: 0, ...over,
+  cut: false, hidden: 0, arrived: 'yes', whyNot: null, sentTo: null, place: null, pulls: [], files: 0,
+  before: { id: 'b.6', from: lead, at: AT, kind: 'brief', words: 'Build the table that holds the map.' }, ...over,
 });
 
 describe('who wrote or got a message', () => {
@@ -78,6 +81,27 @@ describe('who wrote or got a message', () => {
 
 describe('the answers', () => {
   const recording = { on: true, notBefore: null, changedAt: null, changedBy: null, mayChange: true };
+
+  it('gives every conversation in a line: who, on which model, the last words, and what came before them', () => {
+    const pairs = {
+      spaceId: SPACE, readAt: later(60), from: AT, to: later(60), me: talkParty.person(MIRA), recording,
+      items: [{
+        a: LEAD, b: BUILDER, fromA: 1, fromB: 2, last: { id: 'b.7', at: later(9), from: builder, kind: 'message', purpose: 'question', asks: true, words: 'Which name?', arrived: 'yes' },
+        before: { id: 'b.6', from: lead, at: AT, kind: 'brief', words: 'Build the table that holds the map.' },
+      }, {
+        // The task itself: what made the agent give it was a person.
+        a: LEAD, b: { ...BUILDER, key: talkParty.helper(SESSION, 'b2'), model: TALK_MODEL_NOT_KNOWN }, fromA: 1, fromB: 0,
+        last: { id: 'b.6', at: AT, from: lead, kind: 'brief', purpose: 'task', asks: false, words: 'Read what the builder made.', arrived: 'yes' },
+        before: { id: null, from: talkParty.person(MIRA), at: AT, kind: 'message', words: null },
+      }],
+      parties: PARTIES, groups: [{ key: `session.${SESSION}`, kind: 'session', id: SESSION, name: 'Build the map', worksFor: talkParty.person(MIRA) }],
+      agents: 3, messages: 4, total: 2, next: null, lastAt: later(9),
+    };
+    expect(TalkPairsSchema.parse(pairs)).toEqual(pairs);
+    expect(TalkPairsSchema.parse({ ...pairs, items: [], agents: 0, messages: 0, total: 0, lastAt: null }).lastAt).toBeNull();
+    expect(TalkPairsQuerySchema.parse({ session: SESSION, group: 'builders', withGroup: 'readers', limit: '100' })).toEqual({ session: SESSION, group: 'builders', withGroup: 'readers', limit: 100 });
+    expect(TalkPairsQuerySchema.safeParse({ withGroup: 'readers' }).success).toBe(false);
+  });
 
   it('gives the map of a Space, with the talk inside a session folded into it', () => {
     const inside = { helpers: 4, atWork: 1, messages: 38, lastAt: later(50), steps: [[0, 30], [10, 8]] as [number, number][] };

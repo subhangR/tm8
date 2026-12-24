@@ -886,6 +886,7 @@ export const OPERATIONS = [
   { name: 'telemetry.alerts.list',                       method: 'GET',    path: '/v2/telemetry/alerts',                                               kind: 'read',    status: 'v1' },
   // Observe, Talk (489, 492; talk.ts): what agents write to each other. Whose words a reader gets is the question of
   // `execution.transcript`. The switch is for a person who is an admin of the Space.
+  { name: 'talk.pairs',                                  method: 'GET',    path: '/v2/spaces/:spaceId/talk/pairs',                                             kind: 'read',    status: 'v1' },
   { name: 'talk.map',                                    method: 'GET',    path: '/v2/spaces/:spaceId/talk',                                                   kind: 'read',    status: 'v1' },
   { name: 'talk.list',                                   method: 'GET',    path: '/v2/spaces/:spaceId/talk/messages',                                          kind: 'read',    status: 'v1' },
   { name: 'talk.thread',                                 method: 'GET',    path: '/v2/spaces/:spaceId/talk/thread',                                            kind: 'read',    status: 'v1' },
