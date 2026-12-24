@@ -23,7 +23,7 @@ import type { RequestContext } from '../http/types.js';
 import { groupHelpers } from './groups.js';
 import {
   Everybody, listOf, mapOf, pairsOf, pullsNamed, readCursor, threadOf,
-  type Asked, type RawList, type RawMap, type RawPairs, type RawScope, type RawThread,
+  type Asked, type Names, type RawFrame, type RawList, type RawMap, type RawPairs, type RawScope, type RawThread,
 } from './reads.js';
 
 const HOUR_MS = 3_600_000;
@@ -32,21 +32,29 @@ const STEPS_S = [60, 300, 900, 3_600, 6 * 3_600, 24 * 3_600] as const;
 const STEPS_MAX = 300;
 
 export interface TalkHandlerOptions {
+  /** `work_sessions.node_id` of the sessions whose records are on this disk. Of the others nobody here can read anything. */
+  readonly nodeId?: string;
   /** Somebody waits for an old session: the recorder looks now, and not in ten seconds. Absent where this process records nothing. */
   readonly recordNow?: () => void;
 }
+/** Whether an answer has asked the recorder for a session. */
+interface Wish { asked: boolean }
 
 /** The parts of a question that `talk.pairs` and `talk.list` share. */
 type Filters = Pick<TalkListQuery, 'who' | 'session' | 'group' | 'withGroup' | 'teammate' | 'person' | 'task' | 'product' | 'model' | 'kind' | 'purpose' | 'only' | 'words'>;
 
 export function registerTalkHandlers(registry: HandlerRegistry, deps: FacadeDeps, options: TalkHandlerOptions = {}): void {
-  const read = async <T>(ctx: RequestContext, answer: (q: Querier, spaceId: string) => Promise<T>): Promise<T> => {
-    const spaceId = requireUuidParam(ctx, 'spaceId');
-    return deps.db.tx(claimsFor(await deps.owner(), ctx), (q) => answer(q, spaceId));
+  const read = async <T>(ctx: RequestContext, answer: (q: Querier, spaceId: string, wish: Wish) => Promise<T>): Promise<T> => {
+    const spaceId = requireUuidParam(ctx, 'spaceId'); const wish: Wish = { asked: false };
+    const given = await deps.db.tx(claimsFor(await deps.owner(), ctx), (q) => answer(q, spaceId, wish));
+    // Now that the wish is written down. A moment earlier the recorder would look and find none.
+    if (wish.asked) options.recordNow?.();
+    return given;
   };
+  const everybody = (frame: RawFrame, names?: Names, inside?: RawMap['inside']): Everybody => new Everybody(frame, names, inside, options.nodeId);
 
   /** What of a question only the database can say. Refuses a session that is not there, or whose words are closed to the reader. */
-  async function scopeOf(q: Querier, asked: Asked, filters: Filters): Promise<{ ask: Record<string, unknown>; names: ReturnType<typeof groupHelpers> | null }> {
+  async function scopeOf(q: Querier, asked: Asked, filters: Filters, wish: Wish): Promise<{ ask: Record<string, unknown>; names: Names }> {
     const { who, session, group, withGroup, teammate, person, task, product, words, ...plain } = filters;
     const some = (group ?? withGroup ?? teammate ?? person ?? task ?? product) !== undefined;
     const ask: Record<string, unknown> = { ...plain, ...(who === undefined ? {} : { who }), ...(session === undefined ? {} : { session }), ...(words === undefined ? {} : { words }) };
@@ -57,7 +65,7 @@ export function registerTalkHandlers(registry: HandlerRegistry, deps: FacadeDeps
     if (session !== undefined) {
       if (scope.session === null) throw new CollabError('not_found', `no such session in this Space: ${session}`);
       if (!scope.session.open) throw closed();
-      await opened(q, session, scope.session);
+      await opened(q, session, scope.session, wish);
     }
     const names = session === undefined ? null : groupHelpers(scope.helpers);
     /** Who is in a group: helpers inside a session, and sessions and chats outside of one. */
@@ -78,9 +86,9 @@ export function registerTalkHandlers(registry: HandlerRegistry, deps: FacadeDeps
   }
 
   /** A session that is not read to its end is read next, because somebody looks at it. */
-  async function opened(q: Querier, session: string, state: { live: boolean; record: string | null }): Promise<void> {
-    if (state.live || state.record === 'read' || state.record === 'none') return;
-    if (await q.rpc<boolean>('ask_session_talk', [session])) options.recordNow?.();
+  async function opened(q: Querier, session: string, state: NonNullable<RawScope['session']>, wish: Wish): Promise<void> {
+    if (state.live || state.record === 'read' || state.record === 'none' || (options.nodeId !== undefined && state.node !== options.nodeId)) return;
+    if (await q.rpc<boolean>('ask_session_talk', [session])) wish.asked = true;
   }
 
   const pullsIn = async (q: Querier, spaceId: string, items: readonly { summary: string | null; text: string }[]): Promise<TalkPull[]> => {
@@ -89,45 +97,45 @@ export function registerTalkHandlers(registry: HandlerRegistry, deps: FacadeDeps
   };
 
   registry.registerAll({
-    'talk.pairs': (ctx) => read(ctx, async (q, spaceId) => {
+    'talk.pairs': (ctx) => read(ctx, async (q, spaceId, wish) => {
       const { from, to, before, limit = TALK_PAIRS_LIMIT, ...filters } = queryOf(TalkPairsQuerySchema, ctx);
       const asked = periodOf(spaceId, from, to); const key = cursor(before);
-      const { ask, names } = await scopeOf(q, asked, filters);
+      const { ask, names } = await scopeOf(q, asked, filters, wish);
       const raw = await q.rpc<RawPairs>('read_talk_pairs', [spaceId, asked.from, asked.to, JSON.stringify(ask), key?.at ?? null, key?.id ?? null, limit]);
-      return TalkPairsSchema.parse(pairsOf(asked, raw, new Everybody(raw, names)));
+      return TalkPairsSchema.parse(pairsOf(asked, raw, everybody(raw, names)));
     }),
-    'talk.list': (ctx) => read(ctx, async (q, spaceId) => {
+    'talk.list': (ctx) => read(ctx, async (q, spaceId, wish) => {
       const { from, to, before, limit = TALK_LIST_LIMIT, ...filters } = queryOf(TalkListQuerySchema, ctx);
       const asked = periodOf(spaceId, from, to); const key = cursor(before);
-      const { ask, names } = await scopeOf(q, asked, filters);
+      const { ask, names } = await scopeOf(q, asked, filters, wish);
       const raw = await q.rpc<RawList>('read_talk_messages', [spaceId, asked.from, asked.to, JSON.stringify(ask), key?.at ?? null, key?.id ?? null, limit]);
-      return TalkListSchema.parse(listOf(asked, raw, new Everybody(raw, names), await pullsIn(q, spaceId, raw.items)));
+      return TalkListSchema.parse(listOf(asked, raw, everybody(raw, names), await pullsIn(q, spaceId, raw.items)));
     }),
     'talk.thread': (ctx) => read(ctx, async (q, spaceId) => {
       const { a, b, at, before, after, limit = TALK_THREAD_LIMIT } = queryOf(TalkThreadQuerySchema, ctx);
       const [older, newer] = [cursor(before), cursor(after)];
       const raw = await q.rpc<RawThread>('read_talk_thread', [spaceId, a, b, at ?? null, older?.at ?? null, older?.id ?? null, newer?.at ?? null, newer?.id ?? null, limit])
         .catch((error: unknown) => { throw error instanceof CollabError && error.code === 'forbidden' && /private login/.test(error.message) ? closed() : error; });
-      return TalkThreadSchema.parse(threadOf(spaceId, new Date().toISOString(), { a, b }, raw, new Everybody(raw), await pullsIn(q, spaceId, raw.items)));
+      return TalkThreadSchema.parse(threadOf(spaceId, new Date().toISOString(), { a, b }, raw, everybody(raw), await pullsIn(q, spaceId, raw.items)));
     }),
-    'talk.map': (ctx) => read(ctx, async (q, spaceId) => {
+    'talk.map': (ctx) => read(ctx, async (q, spaceId, wish) => {
       const { from, to, session } = queryOf(TalkMapQuerySchema, ctx);
       const asked = periodOf(spaceId, from, to); const seconds = (Date.parse(asked.to) - Date.parse(asked.from)) / 1000;
       const step = STEPS_S.find((s) => seconds / s <= STEPS_MAX) ?? 24 * 3_600;
-      let names: ReturnType<typeof groupHelpers> | null = null;
+      let names: Names = null;
       if (session !== undefined) {
         const scope = await q.rpc<RawScope>('read_talk_scope', [spaceId, asked.from, asked.to, JSON.stringify({ session })]);
         if (scope.session === null) throw new CollabError('not_found', `no such session in this Space: ${session}`);
         // How much a closed one talks is no secret, only what it says.
-        if (scope.session.open) { await opened(q, session, scope.session); names = groupHelpers(scope.helpers); }
+        if (scope.session.open) { await opened(q, session, scope.session, wish); names = groupHelpers(scope.helpers); }
       }
       const raw = await q.rpc<RawMap>('read_talk_map', [spaceId, session ?? null, asked.from, asked.to, step]);
-      return TalkMapSchema.parse(mapOf(asked, session ?? null, step, raw, new Everybody(raw, names, raw.inside)));
+      return TalkMapSchema.parse(mapOf(asked, session ?? null, step, raw, everybody(raw, names, raw.inside)));
     }),
     'talk.recording.set': requireHumanSession((ctx) => read(ctx, async (q, spaceId) => {
       const { on } = ctx.body as TalkRecordingInput;
       const raw = await q.rpc<TalkRecording>('set_space_talk', [spaceId, on]);
-      return TalkRecordingSchema.parse(new Everybody({ me: null, recording: raw, restarts: [], parties: [] }).recording);
+      return TalkRecordingSchema.parse(everybody({ me: null, recording: raw, restarts: [], parties: [] }).recording);
     }), 'only a person switches what is recorded, not an agent'),
   });
 }

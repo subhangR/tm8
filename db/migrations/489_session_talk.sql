@@ -24,8 +24,10 @@
 -- record can be read again from its beginning, and nothing is there twice.
 --
 -- THE SWITCH is one for each Space, and on until somebody switches it off. Off
--- holds for what was read a moment before, too: this door asks it at each write.
--- What was said while it was off is not read later either.
+-- holds for what was read a moment before, too: this door asks it at each write,
+-- and whoever is told "off" has waited for the write that was under way. What was
+-- said while it was off is not read later either, nor what a helper was started
+-- for or did then.
 --
 -- HOW LONG. As long as the session. It all goes with it.
 -- =============================================================================
@@ -34,11 +36,19 @@ set local lock_timeout = '5s';
 
 set role tm8_graph_owner;
 
--- The shapes of `SECRET_TOKEN_SOURCE` (packages/execution/src/spawn/secret-redaction.ts), as in 086.
+/*
+ * The tokens that `cleanTalkText` (packages/execution/src/transcript/talk.ts) takes out, in the same shapes: those of 086, and tm8's
+ * own in full, where the secret stands behind a dot. Behind the edge of a word, or behind a character that is written as several:
+ * `\n` in a quoted answer, `%3D` in an address. And what is left behind the dot where another tool took out the first half.
+ */
+create function internal.talk_token_shape() returns text
+language sql immutable parallel safe set search_path = public, internal, pg_temp as $$
+  select '(^|[^A-Za-z0-9_-]|\\[abfnrtv]|\\u[0-9A-Fa-f]{4}|%[0-9A-Fa-f]{2})(?:tm8[a-z]+_[A-Za-z0-9_-]{20,}(?:\.[A-Za-z0-9_-]+)*|sk-[A-Za-z0-9_-]{16,}'
+    || '|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,})|\[credential-redacted\](?:\.[A-Za-z0-9_-]{16,})+'
+$$;
 create function internal.talk_has_token(p_text text) returns boolean
 language sql immutable parallel safe set search_path = public, internal, pg_temp as $$
-  select coalesce(p_text ~ ('(^|[^A-Za-z0-9_-])(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}'
-    || '|xox[abpr]-[A-Za-z0-9-]{10,}|tm8[sacr]_[A-Za-z0-9_-]{20,})'), false)
+  select coalesce(p_text ~ internal.talk_token_shape(), false)
 $$;
 
 -- -----------------------------------------------------------------------------
@@ -270,8 +280,10 @@ begin
     from public.work_sessions ws join public.entities e on e.id = ws.entity_id and e.deleted_at is null
    where ws.entity_id = p_session_id;
   if not found then return jsonb_build_object('gone', true); end if;
-  -- Held until this is written, so that nothing gets in once somebody was told that it is off.
-  select * into v_switch from public.space_talk where space_id = v_space for share;
+  -- Held until this is written, and `set_space_talk` waits for it: nothing gets in once somebody was told that it is off. Not the row
+  -- of the switch, because there is none until it is used for the first time.
+  perform pg_advisory_xact_lock_shared(hashtextextended('tm8.talk_switch:' || v_space, 0));
+  select * into v_switch from public.space_talk where space_id = v_space;
   if found and not v_switch.recording then return jsonb_build_object('off', true); end if;
 
   select r.asked_at is not null into v_asked from public.session_talk_records r where r.session_id = p_session_id for update;
@@ -281,10 +293,13 @@ begin
      set native_session_id = excluded.native_session_id, state = excluded.state, read_at = excluded.read_at,
          asked_at = case when excluded.state = 'reading' then r.asked_at end;
 
+  -- Of what somebody did while it was off, not the words. The name of a helper has no time here, so it comes with its brief below.
   insert into public.session_helpers as h (session_id, helper, name, effort, finished, place, last_sign_at, in_step, step, step_at)
-  select p_session_id, x.helper, x.name, x.effort, x.finished, x.place, x."lastSignAt", x."inStep", x.step, x."stepAt"
+  select p_session_id, x.helper, case when v_switch.not_before is null then x.name end, x.effort, x.finished, x.place, x."lastSignAt", x."inStep",
+         case when o.now then x.step end, case when o.now then x."stepAt" end
     from jsonb_to_recordset(p_read->'who') x(helper text, name text, effort text, finished boolean, place bigint, "lastSignAt" timestamptz,
            "inStep" boolean, step text, "stepAt" timestamptz)
+   cross join lateral (select v_switch.not_before is null or x."stepAt" >= v_switch.not_before as now) o
   on conflict (session_id, helper) do update
      set name = coalesce(excluded.name, h.name), effort = coalesce(excluded.effort, h.effort), finished = coalesce(excluded.finished, h.finished),
          place = excluded.place, last_sign_at = coalesce(excluded.last_sign_at, h.last_sign_at), in_step = coalesce(excluded.in_step, h.in_step),
@@ -400,8 +415,10 @@ begin
     raise exception 'only a person switches this, not an agent' using errcode = '42501', detail = jsonb_build_object('reason', 'human_session_required')::text;
   end if;
   perform internal.require_space_admin(p_space_id);
+  -- Whatever the recorder is writing now is written first (`record_session_talk`). So "off" means that nothing comes after it.
+  perform pg_advisory_xact_lock(hashtextextended('tm8.talk_switch:' || p_space_id, 0));
   insert into public.space_talk as s (space_id, recording, changed_at, changed_by)
-  select p_space_id, p_recording, now(), internal.current_member_id(p_space_id)
+  select p_space_id, p_recording, clock_timestamp(), internal.current_member_id(p_space_id)
    where not p_recording or exists (select 1 from public.space_talk where space_id = p_space_id)
   on conflict (space_id) do update
      set recording = excluded.recording, changed_at = excluded.changed_at, changed_by = excluded.changed_by,
@@ -413,7 +430,7 @@ $$;
 revoke all on function public.set_space_talk(uuid, boolean) from public;
 grant execute on function public.set_space_talk(uuid, boolean) to tm8_app;
 
-revoke all on function internal.talk_asks(text), internal.talk_purpose(text, text, integer, boolean), internal.require_talk_worker(),
+revoke all on function internal.talk_token_shape(), internal.talk_has_token(text), internal.talk_asks(text), internal.talk_purpose(text, text, integer, boolean), internal.require_talk_worker(),
   internal.space_talk_json(uuid), internal.talk_person() from public;
 
 analyze public.space_talk, public.session_talk_records, public.session_helpers, public.session_models, public.session_talk;

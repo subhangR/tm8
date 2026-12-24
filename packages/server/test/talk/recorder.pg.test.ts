@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CollabError } from '@tm8/contract';
 import { encodeClaudeProjectDir } from '@tm8/execution';
 import { TalkRecord, helperId } from '../../../execution/test/talk-record.js';
 import type { Db } from '../../src/db/types.js';
@@ -35,11 +36,15 @@ afterAll(async () => {
 });
 beforeEach(() => { node = `node-${randomUUID().slice(0, 8)}`; busy = false; warned = []; });
 
-const recorder = (db: Pick<Db, 'rpc'> = world.db) => new TalkRecorder({ db, nodeId: node, dataDir: join(folder, 'data'), busy: () => busy });
+const recorder = (db: Pick<Db, 'rpc'> = world.db, stepBytes?: number) => new TalkRecorder({ db, nodeId: node, dataDir: join(folder, 'data'), busy: () => busy, ...(stepBytes ? { stepBytes } : {}) });
+/** The database, but it fails like this for each write that `odd` picks. */
+const failing = (odd: (sessionId: string, read: string) => boolean, error: () => Error): Pick<Db, 'rpc'> =>
+  ({ rpc: (claims, fn, args) => (fn === 'record_session_talk' && odd(args![0] as string, args![3] as string) ? Promise.reject(error()) : world.db.rpc(claims, fn, args)) });
+const refusal = (sqlstate: string): Error => new CollabError('upstream_unavailable', 'internal database error', { details: { sqlstate } });
 const look = (r: TalkRecorder) => r.run({ signal: new AbortController().signal, logger: { info: () => undefined, warn: (m: string) => { warned.push(m); }, error: () => undefined } as never });
 /** A session of this server, and the place where its agent writes its record. */
-async function session(facts: SessionFacts = {}, native = randomUUID()): Promise<{ id: string; record: () => TalkRecord }> {
-  const id = await world.session('A', { node, ...facts });
+async function session(facts: SessionFacts = {}, native = randomUUID(), space: 'A' | 'B' = 'A'): Promise<{ id: string; record: () => TalkRecord }> {
+  const id = await world.session(space, { node, ...facts });
   await world.raw((c) => c.query('update public.work_sessions set native_session_id = $2 where entity_id = $1', [id, native]));
   let record: TalkRecord | undefined;
   return { id, record: () => (record ??= new TalkRecord(join(folder, 'home', '.claude', 'projects', encodeClaudeProjectDir(join(folder, 'data', 'scratch', id))), native)) };
@@ -227,23 +232,64 @@ describe('nothing is lost', () => {
     expect((await words(id)).at(-1)).toBe(`message ${BEN} to ${ANNA}: A word from Ben.`);
   });
 
-  it('after something the database refuses: it says so once, and goes on behind it', async () => {
+  it.each(['22009', '22P05', '23514', '54000'])('but the one message the database refuses for what is in it (%s): it says so once, and has all the others', async (sqlstate) => {
     const { id, record } = await session();
     record().brief(null, ANNA, 'Builder', 'Build it.');
-    let refuse = true;
-    const r = recorder({ rpc: (claims, fn, args) => {
-      if (refuse && fn === 'record_session_talk' && JSON.parse(args![3] as string).said.length > 0) {
-        return world.db.rpc(claims, fn, [args![0], args![1], args![2], (args![3] as string).replaceAll('"kind":"brief"', '"kind":"nonsense"')]);
-      }
-      return world.db.rpc(claims, fn, args);
-    } });
-    await look(r);
-    expect(warned).toEqual([expect.stringContaining(`1 messages of session ${id} could not be written down`)]);
-    refuse = false;
+    for (const text of ['One.', 'Two.', 'ODD.', 'Four.', 'Five.']) record().send(null, ANNA, text);
+    const r = recorder(failing((_id, read) => read.includes('ODD.'), () => refusal(sqlstate)));
+    expect(await look(r)).toEqual({ affected: 5 });
+    expect((await words(id)).slice(1)).toEqual(['One.', 'Two.', 'Four.', 'Five.'].map((text) => `message agent to ${ANNA}: ${text}`));
+    expect(warned).toEqual([expect.stringContaining(`something in session ${id} could not be written down (${sqlstate})`)]);
     record().send(null, ANNA, 'Go on.');
     await look(r);
-    expect(await words(id)).toEqual([`message agent to ${ANNA}: Go on.`]);
+    expect((await words(id)).at(-1)).toBe(`message agent to ${ANNA}: Go on.`);
+    expect(await rowsOf(id)).toMatchObject([{ helper: '', step: 'Write a message', place: String(statSync(record().path).size) }, { helper: ANNA, name: 'Builder' }]);
     expect(warned).toHaveLength(1);
+  });
+
+  it('for the others when one session is in trouble, whatever it is: they are read, and it is tried again', async () => {
+    const [good, odd] = [await session({ startedAt: new Date(Date.now() - 3_600_000) }), await session({}, undefined, 'B')]; // The odd one started last, so it is read first.
+    for (const { record } of [good, odd]) record().brief(null, ANNA, 'Builder', 'Build it.');
+    let trouble = true; let tried = 0;
+    const r = recorder(failing((sessionId) => { if (sessionId === odd.id) tried += 1; return trouble && sessionId === odd.id; }, () => refusal('57014')));
+    for (let n = 0; n < 3; n += 1) { good.record().send(null, ANNA, `Word ${n}.`); await look(r); }
+    expect(await words(good.id)).toHaveLength(4);
+    expect(await words(odd.id)).toEqual([]);
+    expect(warned).toEqual([expect.stringContaining(`session ${odd.id} could not be read`)]);
+    // Not in every run: each try can take as long as the database lets it.
+    expect(tried).toBeLessThan(3);
+    trouble = false;
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 15 * 60_000 });
+    try { await look(r); } finally { vi.useRealTimers(); }
+    expect(await words(odd.id)).toHaveLength(1);
+  });
+
+  it('but says that it fails when not a single session goes well', async () => {
+    const { record } = await session();
+    record().brief(null, ANNA, 'Builder', 'Build it.');
+    const r = recorder(failing(() => true, () => refusal('42883')));
+    await expect(look(r)).rejects.toMatchObject({ details: { sqlstate: '42883' } });
+    // Its turn comes again after twenty seconds.
+    expect(await look(r)).toMatchObject({ skipped: true });
+    expect(warned).toEqual([expect.stringContaining('could not be read and is tried again later: 42883')]);
+  });
+
+  it('when a record is so long that its receipts wait for many writes', async () => {
+    const { id, record } = await session({ exitedAt: new Date(Date.now() - 60_000) });
+    record().brief(null, ANNA, 'Builder', 'Build it.');
+    // The agent has it at the beginning of its own record. The one who wrote it did so behind a lot of other things.
+    record().pass(60).lands(ANNA, null, 'A word from Anna.');
+    record().pass(-50);
+    for (let n = 0; n < 36; n += 1) record().result(ANNA, record().uses(ANNA, 'Bash', { command: 'cat', description: 'Print a lot' }), { stdout: 'x'.repeat(260_000) });
+    record().now = Date.parse('2026-12-22T10:00:30.000Z');
+    record().send(ANNA, null, 'A word from Anna.', { lands: false });
+    record().send(ANNA, null, 'A word that nobody got.', { lands: false });
+    await world.db.rpc(world.claims('mia', 'A'), 'ask_session_talk', [id]);
+    let writes = 0; const seen = { rpc: ((claims, fn, args) => { if (fn === 'record_session_talk') writes += 1; return world.db.rpc(claims, fn, args); }) as Db['rpc'] };
+    const r = recorder(seen, 100_000);
+    for (let n = 0; n < 60 && await state(id) !== 'read'; n += 1) await look(r);
+    expect(writes).toBeGreaterThan(30);
+    expect((await words(id)).slice(1)).toEqual([`message ${ANNA} to agent: A word from Anna.`, `message ${ANNA} to agent: A word that nobody got. (on its way)`]);
   });
 });
 

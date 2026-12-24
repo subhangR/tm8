@@ -512,6 +512,9 @@ const COME_BACK_NET_NEW_OPERATIONS = ['node.comeBack.get', 'node.comeBack.set'] 
 /** The agents board and the pull request pages (477, 478): three reads. Net-new. */
 const WORK_BOARD_NET_NEW_OPERATIONS = ['execution.board.get', 'tracking.pr.list', 'tracking.pr.get'] as const;
 
+/** Talk (489, 492): what agents write to each other, four reads and the switch. Net-new. */
+const TALK_NET_NEW_OPERATIONS = ['talk.pairs', 'talk.map', 'talk.list', 'talk.thread', 'talk.recording.set'] as const;
+
 /**
  * W11 (234, decision 29): space-scoped projects and gate folders. Net-new;
  * projects.link stays, so nothing is replaced. MEASURED.
@@ -600,6 +603,7 @@ const EXPECTED_TRANCHE_V3_FACADE_OPERATIONS: readonly string[] = [
   ...TELEMETRY_NET_NEW_OPERATIONS,
   ...COME_BACK_NET_NEW_OPERATIONS,
   ...WORK_BOARD_NET_NEW_OPERATIONS,
+  ...TALK_NET_NEW_OPERATIONS,
   ...JEV_NET_NEW_OPERATIONS,
   ...FORMS_NET_NEW_OPERATIONS,
   ...W11_NET_NEW_OPERATIONS,

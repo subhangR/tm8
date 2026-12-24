@@ -352,7 +352,7 @@ export const TalkPairsSchema = z.object({
   /** In the whole period: who wrote or got a message, helpers too, how many messages, and how many conversations ended in it so far. */
   agents: Count, messages: Count, total: Count,
   next: Cursor.nullable(),
-  /** When anybody wrote last, also before the period. Null: nobody ever did. */
+  /** When an agent wrote to another one last, also up to 31 days before the period. Null: none did. */
   lastAt: IsoTimestamp.nullable(),
 }).strict();
 export type TalkPairs = z.infer<typeof TalkPairsSchema>;
