@@ -110,6 +110,9 @@ export const WORKSPACE_EVENT_COLUMNS =
  *    is a different mutation on a different table — no double delivery of THIS
  *    payload). Space-wide safe: repo/sha/PR state are the same facts every
  *    member reads via the entity views; recipient_member_id is NULL.
+ *  - 'session.talk_changed' (author: 489's record_session_talk): payload
+ *    {type, sessionId}. `session_talk` is not trigger-covered. Space-wide safe:
+ *    it says that a session has talked, and never what.
  *
  * NOT members (verified against every insert site, 2026-07-28 — do not add
  * without a write-side fix): handoff.*, message.delivery_reserved/_settled,
@@ -137,6 +140,7 @@ export const RPC_AUTHORED_PASSTHROUGH: ReadonlySet<string> = new Set([
   'git.commit_recorded',
   'git.pr_state_changed',
   'git.worktree_status_changed',
+  'session.talk_changed',
 ]);
 
 /**

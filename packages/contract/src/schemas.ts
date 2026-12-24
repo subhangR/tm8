@@ -1927,6 +1927,12 @@ export const WorkspaceEventSchema: z.ZodType<WorkspaceEvent> = z.lazy(() => z.un
   }).strict(),
   z.object({
     ...workspaceEventEnvelopeShape,
+    type: z.literal('session.talk_changed'),
+    sessionId: EntityIdSchema,
+    clientMutationId: z.string().optional(),
+  }).strict(),
+  z.object({
+    ...workspaceEventEnvelopeShape,
     type: z.literal('edge.ended'),
     edgeId: z.string(),
     edgeType: z.literal('working_on'),
