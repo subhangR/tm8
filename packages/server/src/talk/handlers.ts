@@ -8,9 +8,9 @@
  */
 import {
   CollabError, TALK_LIST_LIMIT, TALK_PAIRS_LIMIT, TALK_PERIOD_HOURS, TALK_PERIOD_MAX_DAYS, TALK_THREAD_LIMIT,
-  TalkListQuerySchema, TalkListSchema, TalkMapQuerySchema, TalkMapSchema, TalkPairsQuerySchema, TalkPairsSchema, TalkRecordingInputSchema, TalkRecordingSchema,
+  TalkListQuerySchema, TalkListSchema, TalkMapQuerySchema, TalkMapSchema, TalkPairsQuerySchema, TalkPairsSchema, TalkRecordingSchema,
   TalkThreadQuerySchema, TalkThreadSchema, parseTalkParty, talkParty,
-  type TalkListQuery, type TalkPull, type TalkRecording,
+  type TalkListQuery, type TalkPull, type TalkRecording, type TalkRecordingInput,
 } from '@tm8/contract';
 import type { ZodTypeAny } from 'zod';
 
@@ -125,7 +125,7 @@ export function registerTalkHandlers(registry: HandlerRegistry, deps: FacadeDeps
       return TalkMapSchema.parse(mapOf(asked, session ?? null, step, raw, new Everybody(raw, names, raw.inside)));
     }),
     'talk.recording.set': requireHumanSession((ctx) => read(ctx, async (q, spaceId) => {
-      const { on } = bodyOf(TalkRecordingInputSchema, ctx);
+      const { on } = ctx.body as TalkRecordingInput;
       const raw = await q.rpc<TalkRecording>('set_space_talk', [spaceId, on]);
       return TalkRecordingSchema.parse(new Everybody({ me: null, recording: raw, restarts: [], parties: [] }).recording);
     }), 'only a person switches what is recorded, not an agent'),
@@ -138,11 +138,6 @@ function queryOf<Schema extends ZodTypeAny>(schema: Schema, ctx: RequestContext)
   const parsed = schema.safeParse(Object.fromEntries(ctx.query));
   if (parsed.success) return parsed.data as ReturnType<Schema['parse']>;
   throw new CollabError('invalid_input', 'the query is not one this read understands', { details: { issues: parsed.error.issues } });
-}
-function bodyOf<Schema extends ZodTypeAny>(schema: Schema, ctx: RequestContext): ReturnType<Schema['parse']> {
-  const parsed = schema.safeParse(ctx.body);
-  if (parsed.success) return parsed.data as ReturnType<Schema['parse']>;
-  throw new CollabError('invalid_input', 'say `on: true` or `on: false`', { details: { issues: parsed.error.issues } });
 }
 
 function cursor(key: string | undefined): { at: string; id: string } | null {

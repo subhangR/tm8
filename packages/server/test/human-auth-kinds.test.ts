@@ -82,6 +82,8 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     'packages/server/src/telemetry/handlers.ts',
     // 480: whether sessions come back after a restart is for a server admin, a person.
     'packages/server/src/come-back/handlers.ts',
+    // 489: whether tm8 writes down what agents say is switched by a person, an admin of the Space.
+    'packages/server/src/talk/handlers.ts',
     // §5.6 (346): the audit read is a human oversight surface (lead ruling on #1321).
     'packages/server/src/mcp/audit.ts',
     'packages/server/src/tools/handlers.ts',
