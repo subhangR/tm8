@@ -11,6 +11,7 @@ import { execClean, isStarting } from './exec-clean.js';
 import { hear } from './hear.js';
 import { OutputBuffer, type ReplaySlice } from './OutputBuffer.js';
 import { TerminalStateMirror } from './TerminalStateMirror.js';
+import { typeInto } from './typing.js';
 import type {
   AttachResult,
   FrameSink,
@@ -577,6 +578,7 @@ export class PtyHostService {
       env: clean.env,
       encoding: null as unknown as undefined, // emit raw Buffers, not decoded strings
     });
+    typeInto(proc);
 
     const entry: PtyEntry = {
       proc,
