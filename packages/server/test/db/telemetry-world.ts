@@ -69,9 +69,9 @@ export class TelemetryWorld {
 
   private constructor(readonly scratch: W1ScratchDatabase, readonly db: Db, private readonly tag: string) {}
 
-  static async create(label: string): Promise<TelemetryWorld> {
+  static async create(label: string, files = migrationFiles()): Promise<TelemetryWorld> {
     const scratch = await createW1ScratchDatabase(label);
-    scratch.apply(migrationFiles());
+    scratch.apply(files);
     const world = new TelemetryWorld(scratch, createDb(scratch.url, { max: 4 }), label);
     await world.seed();
     return world;

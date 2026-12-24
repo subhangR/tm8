@@ -677,9 +677,7 @@ export function MobileShell(props: MobileShellProps) {
    */
   /* THE DRAWER'S "NEEDS YOU" COUNT — what waits for this person, as the page it
      leads to counts it. What waits for others is behind the bell. */
-  const attention = useAttentionOptional();
-  const attentionCounts = attention ? attention.counts() : null;
-  const needsYouCount = attentionCounts?.mine ?? 0;
+  const needsYouCount = useAttentionOptional()?.counts().mine ?? 0;
   const resetScreenStacks = useCallback(() => {
     screenStackStore.getState().clearAll();
     /* The ‹ stack too: what follows lands as the only entry above Chat. */
@@ -709,16 +707,15 @@ export function MobileShell(props: MobileShellProps) {
   /*
    * THE CHAT SCREEN HAS NO HEADER (task t-topbar, product ruling over audit
    * B2), so the attention segment that lives in the header has nowhere to sit
-   * there. Its fact rides on the floating ☰ as the same dot unread does: a
-   * request waiting on YOU is a reason to open the menu. Mine only — "waiting
+   * there. Its number rides on the floating ☰: a request waiting on YOU is a
+   * reason to open the menu, whose first row leads to it. Mine only — "waiting
    * on someone" is not a reason to interrupt the one screen with no chrome.
    */
-  const attentionMine = attentionCounts ? attentionCounts.mine : 0;
-  const menuDot = onChatScreen ? unseen === true || attentionMine > 0 : unseen === true;
+  const waiting = onChatScreen ? needsYouCount : 0;
   const menuLabel = [
     'Navigation',
     unseen === true ? 'unread items' : null,
-    onChatScreen && attentionMine > 0 ? `${attentionMine} need you` : null,
+    waiting > 0 ? `${waiting} ${waiting === 1 ? 'needs' : 'need'} you` : null,
   ]
     .filter(Boolean)
     .join(', ');
@@ -741,13 +738,11 @@ export function MobileShell(props: MobileShellProps) {
       onClick={() => setDrawerOpen(true)}
     >
       <VectorIcon paths={MENU_ART} size={20} strokeWidth={1.6} />
-      {menuDot ? (
-        <span
-          className="mobile-header__dot"
-          /* Waiting-on-you outranks unread: it wears the attention tone. */
-          {...(onChatScreen && attentionMine > 0 ? { 'data-tone': 'wait' } : {})}
-          aria-hidden
-        />
+      {/* Waiting-on-you outranks unread. */}
+      {waiting > 0 ? (
+        <span className="mobile-header__count" aria-hidden>{waiting > 99 ? '99+' : waiting}</span>
+      ) : unseen === true ? (
+        <span className="mobile-header__dot" aria-hidden />
       ) : null}
     </button>
   );

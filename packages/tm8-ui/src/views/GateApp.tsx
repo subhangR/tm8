@@ -3036,6 +3036,7 @@ export function GateApp(props: GateAppProps = {}) {
               navigateTo(WORKSPACE_TARGET);
               nav.push(id as EntityId);
             }}
+            onOpenView={openRequestScreen}
             {...(navView.view === 'needsYou' ? {} : { pageHref: build(defaultRoute(data.spaceId, NEEDS_YOU)).hash })}
           />
         }
