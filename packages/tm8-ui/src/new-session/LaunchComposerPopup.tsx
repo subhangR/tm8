@@ -283,6 +283,7 @@ export function LaunchComposerPopup({
       name: t.label,
       initial: t.label.charAt(0).toUpperCase(),
       model: t.model ?? '',
+      ...(t.modelNote ? { modelNote: t.modelNote } : {}),
       agentTool: t.agentTool ?? '',
       owner: '',
     })),

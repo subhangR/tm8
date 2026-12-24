@@ -82,6 +82,15 @@ it('commits before send, consumes early notifications, folds replacements, ignor
   expect(f.resolver.mock.calls[0]![0]).toMatchObject({requesterIdentityId:'poster',requesterAuthKind:'cli',requesterAuthSessionId:f.options.turn.claimedAuthority.authSessionId});
   expect(f.publish.mock.calls.at(-1)![1].type).toBe('chat.turn.done');
 });
+it.each([['grok-4.5','xhigh','high'],['claude-haiku-4-5-20251001','high',null]] as const)('answers a %s chat that was saved with %s, on %s',async(model,saved,runsOn)=>{
+  const f=fixture(); const agentTool=model.startsWith('grok') ? 'codex' : 'claude-code';
+  Object.assign(f.options.turn,{model,agentTool,provider:model.startsWith('grok') ? 'grok' : 'anthropic',claimedConfiguration:{model,reasoningEffort:saved}});
+  const open=f.options.registry.get('codex').open; const kind=model.startsWith('grok') ? 'api' as const : 'claude' as const;
+  const registry=new HarnessRegistry([{kind,capabilities:async()=>({...caps,harness:kind}),open}]);
+  await executeFencedTurn({...f.options,registry});
+  expect(f.calls.find(c=>c.name==='complete_chat_turn')!.args[1]).toBe('completed');
+  expect(f.resolver.mock.calls[0]![0]).toMatchObject({model,reasoningEffort:runsOn});
+});
 it.each(['unknown','not_sent'] as const)('does not resend a %s dispatch',async delivery=>{
   const f=fixture(delivery); await executeFencedTurn(f.options);
   expect(f.events.filter(e=>e==='submit')).toHaveLength(1);

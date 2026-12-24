@@ -253,7 +253,7 @@ function SlotSelects({ slot, fallback, onChange, models, choices, label, testId 
         onChange={(event) => onChange({ ...slot, effort: event.target.value as LaunchModelEffort })}
       >
         {(stops.length && !stops.includes(effort) ? [effort, ...stops] : stops.length ? stops : [effort]).map((stop) => (
-          <option key={stop} value={stop}>{EFFORT_LABELS[stop].short}</option>
+          <option key={stop} value={stop}>{stop === 'ultra' ? `${EFFORT_LABELS.ultra.short} · ${EFFORT_LABELS.ultra.band}` : EFFORT_LABELS[stop].short}</option>
         ))}
       </select>
     </span>

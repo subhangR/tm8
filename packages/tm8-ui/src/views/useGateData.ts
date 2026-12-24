@@ -47,7 +47,7 @@ import type {
   SpaceSummary,
   ProjectResource,
 } from '@tm8/contract';
-import { CollabError, launchModel } from '@tm8/contract';
+import { CollabError } from '@tm8/contract';
 import { BOOT_WARMUP_GRACE_MS, bootIsWarming, isBusyRefusal } from './boot-warmup';
 import { subscribeToSession } from '../auth/session';
 import {
@@ -96,6 +96,7 @@ import type { BoardSnapshot } from '../panels';
 import {
   CORE_CHAT_LAUNCH_PRESENTATION,
   orderTeammatesByRecency,
+  teammateLaunchModel,
   type LaunchCapacity,
   type LaunchMemory,
   type LaunchProfile,
@@ -2524,14 +2525,15 @@ export function useGateData(options: GateOptions): GateData & { pull: (id: strin
     const summaries = Object.values(entities).filter((row) => row.spaceId === spaceId && row.deletedAt === null);
     const teammates: LaunchTeammate[] = summaries.flatMap((row) => {
       if (row.state.kind !== 'team_member') return [];
-      const supportedModel = launchModel(row.state.model);
-      if (!supportedModel || supportedModel.agentTool !== row.state.agentTool) return [];
+      const launchable = teammateLaunchModel(row.state.model, row.state.agentTool);
+      if (!launchable) return [];
       const name = row.title || row.id;
       return [{
         id: row.id,
         name,
         initial: name.slice(0, 1).toUpperCase(),
-        model: row.state.model ?? '',
+        model: launchable.model,
+        ...(launchable.note ? { modelNote: launchable.note } : {}),
         agentTool: row.state.agentTool ?? '',
         owner: row.state.owner.displayName,
         liveSessions: null,

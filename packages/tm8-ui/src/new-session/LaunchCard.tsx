@@ -19,6 +19,7 @@ import {
   describeAccessMode,
   capacitySlots,
   describeCapacity,
+  effortChoiceLabel,
   effortLabel,
   type LaunchAccessMode,
   type LaunchCapacity,
@@ -845,6 +846,9 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
         {(refusal ?? notice) ? (
           <p className="lcd-refusal" id="lcd-refusal" role="alert">{refusal ?? notice}</p>
         ) : null}
+        {teammate?.modelNote && model === teammate.model ? (
+          <p className="lcd-note" role="note" data-testid="launch-model-note">{teammate.modelNote}</p>
+        ) : null}
 
         <aside
           className="lcd-drawer"
@@ -1048,7 +1052,7 @@ export function LaunchCardShell(props: LaunchCardShellProps & {
                   onClick={stop(() => { onEffortChange(e); close(); })}
                 >
                   <span className="lcd-ck" aria-hidden="true">{effort === e ? '✓' : ''}</span>
-                  <span className="lcd-mi__body lcd-mi__body--plain">{effortLabel(e)}</span>
+                  <span className="lcd-mi__body lcd-mi__body--plain">{effortChoiceLabel(e)}</span>
                 </button>
               ))}
             </div>

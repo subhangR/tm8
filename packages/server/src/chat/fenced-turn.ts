@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { MessagePartSchema, type ChatTurnUsage } from '@tm8/contract';
+import { fitLaunchModelEffort, MessagePartSchema, type ChatTurnUsage } from '@tm8/contract';
 import {
   HarnessRuntimeError, type AttemptRef, type GenerationFence, type HarnessRegistry, type HarnessSession,
   type RuntimeConfig, type TerminalOutcome, type UsageFact, type AgentTurnContentBlock,
@@ -404,7 +404,8 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
     catch { harness = chatHarnessForAgentTool(turn.agentTool); }
     if (!harness) throw new Error('unsupported chat harness');
     const requested={harness,provider:turn.provider,model:turn.model,
-      reasoningEffort:typeof turn.claimedConfiguration.reasoningEffort==='string' ? turn.claimedConfiguration.reasoningEffort : null,serviceTier:null} as const;
+      // A chat keeps the level it was saved with. When its model has lost it, the turn runs on the closest one below.
+      reasoningEffort:fitLaunchModelEffort(turn.model,typeof turn.claimedConfiguration.reasoningEffort==='string' ? turn.claimedConfiguration.reasoningEffort : null),serviceTier:null} as const;
     step='harness admission';
     const capabilities=await bounded('checking the agent runtime',options.registry.admit(requested,['portableBootstrap']));
     step='continuity reservation';

@@ -54,7 +54,7 @@ describe('defaults', () => {
     expect(claude).toContain('claude-sonnet-5-5');
     expect(claude).toContain('claude-haiku-5-5');
     expect(codex).toContain('gpt-6.1-sol');
-    expect(codex).toContain('gpt-5.6-sol');
+    expect(codex).not.toContain('gpt-5.6-sol');
     expect(codex).toContain('gpt-6-astra');
     expect(codex).toContain('gpt-6.1-terra');
     expect(codex).toContain('gpt-6-luna');
@@ -139,7 +139,7 @@ describe('only the delta is stored', () => {
     expect(raw).toContain('Renamed');
     // the OTHER built-ins must not have been snapshotted
     expect(raw).not.toContain('claude-haiku-4-5-20251001');
-    expect(raw).not.toContain('gpt-5.6-terra');
+    expect(raw).not.toContain('gpt-6.1-terra');
   });
 
   it('clears storage entirely when the last change is reset', () => {
