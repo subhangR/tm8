@@ -185,7 +185,10 @@ import {
   type SelectionHeaderKind,
   type SetEntityHeaderInput,
   type ResultWarning,
+  type MergeBlockReason,
+  type PullRequestState,
   SELECTION_HEADER_KINDS,
+  mergeBlockOf,
 } from '@tm8/contract';
 import type {
   ConnectionState,
@@ -1167,6 +1170,16 @@ const WORK_STATUS_CATEGORY: Readonly<Record<string, StatusCategory>> = {
   blocked: 'in_progress',
   done: 'done',
   cancelled: 'cancelled',
+};
+
+/** What each state the merge rule refuses looks like on the server's row. */
+const FIXTURE_MERGE_BLOCKED: Record<MergeBlockReason, Partial<PullRequestState>> = {
+  not_open: { state: 'closed' },
+  conflicted: { mergeState: 'conflicted' },
+  head_unknown: { headSha: null },
+  ci_red: { ciStatus: 'failing' },
+  ci_running: { ciStatus: 'pending' },
+  ci_unknown: {},
 };
 
 /**
@@ -2556,6 +2569,8 @@ export function createFixtureSeam(): FixtureSeam {
           liveSessionCount: 0, pendingAttentionCount: 0, lastActivityAt: null, childStoryCount: 0,
         };
       }
+      case 'craft':
+        return { kind: 'craft', pageCount: 0, pageKinds: [] };
       default:
         throw new CollabError('invalid_input', `kind ${kind} is not client-creatable`);
     }
@@ -2921,6 +2936,8 @@ export function createFixtureSeam(): FixtureSeam {
         if (f?.priority?.length && !(s.state.kind === 'task' && f.priority.includes(s.state.priority))) return false;
         if (f?.parentIn?.length && !(s.parentId !== null && f.parentIn.includes(s.parentId))) return false;
         if (f?.idIn?.length && !f.idIn.includes(s.id)) return false;
+        /* The pickers' search (`searchWords` in collections.ts): every word, in any order. */
+        if (f?.words?.toLowerCase().split(/[\s\-_./:]+/).some((word) => !s.title.toLowerCase().includes(word))) return false;
         if (f?.sessionStatus?.length && !(s.state.kind === 'work_session'
           && f.sessionStatus.includes(s.state.status))) return false;
         /* Spec D1: the session tabs' outcome axis. Absent outcome = open. */
@@ -4013,12 +4030,17 @@ export function createFixtureSeam(): FixtureSeam {
        * the rows are RETAINED with their reason, points and requester intact.
        * It is a status flip, not a delete — which is the whole reason a
        * history surface has anything to show after you open an entity.
+       * Named requests (475) are settled only as they were read; the rest stays.
        */
       async resolveAttention(id, input) {
         const s = requireSummary(id);
-        const pending = attentionRows.filter(
+        const open = attentionRows.filter(
           (r) => r.entityId === id && (r.status === 'open' || r.status === 'acknowledged'),
         );
+        const { requests } = input;
+        const pending = requests
+          ? open.filter((r) => requests.some((one) => one.id === r.id && one.version === r.version))
+          : open;
         const at = tick();
         for (const row of pending) {
           row.status = 'resolved';
@@ -4037,7 +4059,12 @@ export function createFixtureSeam(): FixtureSeam {
           touch(s);
           emit(s.spaceId, { type: 'entity.upsert', entity: clone(s) }, input);
         }
-        return { request: null, entity: clone(s), affectedCount };
+        return {
+          request: null,
+          entity: clone(s),
+          affectedCount,
+          ...(requests ? { leftOpen: open.filter((r) => !pending.includes(r)).map((r) => r.id) } : {}),
+        };
       },
       /**
        * The per-request verb, mirroring `update_attention_request` (050:97-179)
@@ -4783,6 +4810,11 @@ export function createFixtureSeam(): FixtureSeam {
         emit(collection.spaceId, { type: 'entity.upsert', entity: clone(collection) }, ctx);
         emit(member.spaceId, { type: 'entity.upsert', entity: clone(member) }, ctx);
         return commandResult(collection, { patches: [clone(collection), clone(member)] });
+      },
+      /** Every craft in the fixture is blank, so this is the node's refusal. `fixtureCraftSource` holds products. */
+      async recordCraftApproval(craftId: EntityId) {
+        requireSummary(craftId);
+        throw new CollabError('invalid_input', 'only a product craft has approvals');
       },
       /** 176: fixture echo of `chat.start` (never turn-running). */
       async startChat(input) {
@@ -5653,7 +5685,7 @@ export function createFixtureSeam(): FixtureSeam {
       /**
        * `tracking.pr.merge` (Amendment 11). Every branch below is a REAL
        * `CollabError` carrying the same code and the same `details.reason` the
-       * server throws (`facade/services/w2/tracking-write.ts:81-135`), because
+       * server throws (`facade/services/w2/tracking-write.ts`), because
        * the refusal vocabulary IS the contract a caller renders — a fixture
        * that answered a plain string here would let a screen pass in jsdom and
        * render nothing against a node.
@@ -5677,17 +5709,21 @@ export function createFixtureSeam(): FixtureSeam {
           case 'not_found':
             throw new CollabError('not_found', `no pull_request entity ${id}`);
           case 'not_open':
-            throw new CollabError('invariant_violation', `${label} is closed, not open`, {
-              details: { reason: 'not_open', state: 'closed' },
-            });
           case 'conflicted':
-            throw new CollabError('invariant_violation', `${label} has conflicts (observed mergeable_state=dirty)`, {
-              details: { reason: 'conflicted' },
-            });
+          case 'head_unknown':
           case 'ci_red':
-            throw new CollabError('invariant_violation', `${label} has failing checks (observed ci_status=failing)`, {
-              details: { reason: 'ci_red' },
+          case 'ci_running':
+          case 'ci_unknown': {
+            // The server's own sentence, from the rule it refuses with, on a row in that state.
+            const block = mergeBlockOf({
+              state: 'open', mergeState: 'clean', headSha: input.headSha ?? fxOid(0xc3), ciStatus: null, fetchedAt: FIXTURE_NOW,
+              ...FIXTURE_MERGE_BLOCKED[prMergeGuard],
+            })!;
+            if (block.reason === 'ci_unknown' && input.allowUnknownChecks === true) break;
+            throw new CollabError('invariant_violation', `${label} cannot be merged. ${block.text}`, {
+              details: { reason: block.reason },
             });
+          }
           case 'no_github_credential':
             throw new CollabError('forbidden', 'no GitHub credential stored for this account — connect one under Settings → Agent logins', {
               details: { reason: 'no_github_credential' },

@@ -56,6 +56,8 @@ export interface SignInDeskOptions {
   chatOf(binding: BrowserJobBinding): Promise<((text: string, key: string) => Promise<void>) | null>;
   /** The job is still the live one and its requester still may act. */
   allowed(binding: BrowserJobBinding): Promise<boolean>;
+  /** Notes that this job's browser is signed in, before the login goes there. */
+  givesLogin(binding: BrowserJobBinding): void;
   now?: () => number;
 }
 
@@ -71,8 +73,6 @@ function exactSite(site: unknown): string {
 export class SignInDesk {
   /** By the digest of the link's secret. In memory only: a restart ends every open link. */
   private readonly asks = new Map<string, Ask>();
-  /** Jobs whose browser was given a login: they end when an outsider asks for something. */
-  private readonly signedIn = new Set<string>();
   private readonly now: () => number;
 
   constructor(private readonly d: SignInDeskOptions) { this.now = d.now ?? Date.now; }
@@ -92,15 +92,9 @@ export class SignInDesk {
 
   async open(agent: SignInAgent, loginId: string, site: unknown): Promise<OpenedLogin> {
     const login = await this.d.store.open(agent.claims, agent.binding.spaceId!, loginId, exactSite(site), place(agent.binding));
-    this.signedIn.add(agent.binding.jobId);
+    this.d.givesLogin(agent.binding);
     return login;
   }
-
-  /** This job's browser was given a login, so it has to end once an outsider asks its agent for something (`SavedLoginStore.mayContinue`). */
-  isSignedIn(jobId: string): boolean { return this.signedIn.has(jobId); }
-
-  /** The browser is gone, and its sign-in with it. An open link outlives it: a login can still be saved. */
-  ended(jobId: string): void { this.signedIn.delete(jobId); }
 
   code(agent: SignInAgent, useId: string): Promise<string> {
     return this.d.store.code(agent.claims, agent.binding.spaceId!, useId, place(agent.binding));
@@ -155,7 +149,7 @@ export class SignInDesk {
     }
     if (!this.asks.delete(key)) return null;
     if (ask.savedLoginId) return { login: await this.open(agent, ask.savedLoginId, ask.site) };
-    if (ask.once && 'login' in ask.once) this.signedIn.add(agent.binding.jobId);
+    if (ask.once && 'login' in ask.once) this.d.givesLogin(agent.binding);
     return ask.once ?? null;
   }
 

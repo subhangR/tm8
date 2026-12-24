@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 
 /**
  * Native modal supplies focus containment, Escape and focus restoration.
@@ -14,7 +14,10 @@ export function AppDetail({ label, labelledBy, view, sheet = false, onClose, chi
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
-  useEffect(() => {
+  // Opened together with what stands in it, not a moment later: in a closed
+  // dialog nothing can be seen, read out or pressed. And closed while it is
+  // still on the page: after that, the browser gives the focus back to nobody.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (typeof dialog.showModal === 'function') dialog.showModal();

@@ -1,0 +1,169 @@
+/* OBSERVE CHARTS (prefix ob-). Every colour is a token, or a mix of tokens: the chart palette itself is in
+   styles/canvas-extra.css. A chart is drawn at the width of its box in real pixels, so the sizes below are the
+   sizes on screen. */
+
+.cv2-root {
+  /* Lines and washes are mixed from the ink, so they show on a card in light and in dark alike. */
+  --ob-grid: color-mix(in srgb, var(--pn-ink) 9%, transparent);
+  --ob-axis: color-mix(in srgb, var(--pn-ink) 32%, transparent);
+  --ob-track: color-mix(in srgb, var(--pn-ink) 8%, transparent);
+  --ob-wash: color-mix(in srgb, var(--pn-ink) 5%, transparent);
+  /* What a chart sits on. Gaps between slices and layers are drawn in it. */
+  --ob-bg: var(--pn-card);
+  /* Text on a chart colour: white on the light palette, near-black on the dark one, and an ink of its own on amber. */
+  --ob-on: var(--pn-x-tile-ink);
+  /* Text on a filled tile. */
+  --ob-t-on: var(--pn-x-tile-ink);
+}
+.cv2-root[data-theme='dark'] { --ob-on: var(--pn-paper); }
+
+/* ---- the nine colours ---- */
+.ob-h-blue { --ob-h: var(--pn-x-chart-blue); --ob-t: var(--pn-x-tile-blue); }
+.ob-h-teal { --ob-h: var(--pn-x-chart-teal); --ob-t: var(--pn-x-tile-teal); }
+.ob-h-green { --ob-h: var(--pn-x-chart-green); --ob-t: var(--pn-x-tile-green); }
+.ob-h-amber { --ob-h: var(--pn-x-chart-amber); --ob-t: var(--pn-x-tile-amber); --ob-on: var(--pn-x-tile-ink-on-amber); --ob-t-on: var(--pn-x-tile-ink-on-amber); }
+.ob-h-orange { --ob-h: var(--pn-x-chart-orange); --ob-t: var(--pn-x-tile-orange); }
+.ob-h-red { --ob-h: var(--pn-x-chart-red); --ob-t: var(--pn-x-tile-red); }
+.ob-h-magenta { --ob-h: var(--pn-x-chart-magenta); --ob-t: var(--pn-x-tile-magenta); }
+.ob-h-violet { --ob-h: var(--pn-x-chart-violet); --ob-t: var(--pn-x-tile-violet); }
+.ob-h-slate { --ob-h: var(--pn-x-chart-slate); --ob-t: var(--pn-x-tile-slate); }
+
+/* ---- the box ---- */
+.ob-chart { position: relative; min-width: 0; }
+.ob-plot { position: relative; border-radius: var(--pn-r-xs); touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.ob-plot[data-link] { cursor: pointer; }
+.ob-plot:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 4px; }
+.ob-plot__hint {
+  display: none; position: absolute; top: 0; right: var(--pn-space-3); transform: translateY(calc(-50% - 5px)); padding: 2px var(--pn-space-2);
+  font-size: var(--pn-fs-micro); line-height: var(--pn-lh-snug); color: var(--pn-ink-2);
+  background: var(--pn-card); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-xs); box-shadow: var(--pn-sh-sm);
+}
+.ob-plot:focus-visible .ob-plot__hint { display: block; }
+
+.ob-svg { display: block; overflow: visible; font-family: var(--pn-ui); }
+.ob-svg text { font-size: var(--pn-fs-micro); fill: var(--pn-ink-3); }
+/* Numbers keep one width a figure, so they line up. Names do not: it would stretch their hyphens. */
+.ob-svg :is(.ob-t, .ob-v, .ob-on, .ob-big, .ob-gauge__big, .ob-restart text) { font-variant-numeric: tabular-nums; }
+
+/* The hidden lines that chart text is measured on, one for each kind of text. */
+.ob-ruler { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+
+/* ---- words in a chart ---- */
+.ob-svg .ob-t { font-size: var(--pn-fs-micro); fill: var(--pn-ink-3); }
+.ob-svg .ob-l { font-size: var(--pn-fs-label); fill: var(--pn-ink-2); font-weight: 400; }
+.ob-svg .ob-l.is-strong { fill: var(--pn-ink); font-weight: 600; }
+.ob-svg .ob-l.is-quiet { fill: var(--pn-ink-3); }
+.ob-svg .ob-v { font-size: var(--pn-fs-label); fill: var(--pn-ink); font-weight: 600; }
+.ob-svg .ob-v.ob-ink { fill: var(--ob-h); }
+.ob-svg .ob-on { font-size: var(--pn-fs-label); fill: var(--ob-on); font-weight: 600; pointer-events: none; }
+.ob-svg .ob-big { font-size: var(--pn-fs-h1); fill: var(--pn-ink); font-weight: 700; letter-spacing: var(--pn-track-tight); }
+/* On the hatch, words stand on a little of the card so the lines do not run through them. */
+.ob-svg .ob-on-hatch { fill: var(--pn-ink-2); stroke: var(--ob-bg); stroke-width: 5; paint-order: stroke; stroke-linejoin: round; }
+
+/* ---- marks ---- */
+.ob-f { fill: var(--ob-h); }
+.ob-f-soft { fill: color-mix(in srgb, var(--ob-h) 40%, var(--ob-bg)); }
+.ob-f, .ob-f-soft, .ob-band-flow { transition: opacity var(--pn-dur-fast) var(--pn-ease-standard), fill-opacity var(--pn-dur-fast) var(--pn-ease-standard); }
+.ob-svg .is-dim { opacity: 0.38; }
+.ob-line { fill: none; stroke: var(--ob-h); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ob-wash { fill: var(--ob-h); fill-opacity: 0.14; }
+.ob-layer { fill: var(--ob-h); stroke: var(--ob-bg); stroke-width: 1; stroke-linejoin: round; }
+.ob-slice { stroke: var(--ob-bg); stroke-width: 2; stroke-linejoin: round; }
+.ob-slice.is-ringed { stroke: var(--pn-ink); }
+.ob-span.is-on { stroke: var(--pn-ink); stroke-width: 3; paint-order: stroke; }
+.ob-band-flow { fill: var(--ob-h); fill-opacity: 0.36; }
+.cv2-root[data-theme='dark'] .ob-band-flow { fill-opacity: 0.44; }
+.ob-band-flow.is-on, .cv2-root[data-theme='dark'] .ob-band-flow.is-on { fill-opacity: 0.8; }
+.ob-svg .ob-band-flow.is-dim, .cv2-root[data-theme='dark'] .ob-band-flow.is-dim { fill-opacity: 0.1; opacity: 1; }
+.ob-cross { fill: none; stroke: var(--ob-h); stroke-width: 2; stroke-linecap: round; }
+.ob-dot { fill: var(--ob-h); stroke: var(--ob-bg); stroke-width: 2; }
+
+/* ---- scaffolding ---- */
+.ob-grid { fill: none; stroke: var(--ob-grid); stroke-width: 1; shape-rendering: crispEdges; }
+.ob-axis { stroke: var(--ob-axis); stroke-width: 1; shape-rendering: crispEdges; }
+.ob-band { fill: transparent; }
+.ob-band.is-on { fill: var(--ob-wash); }
+.ob-hit { fill: transparent; }
+.ob-leader { fill: none; stroke: var(--ob-axis); stroke-width: 1; }
+.ob-cursor { stroke: var(--ob-axis); stroke-width: 1; shape-rendering: crispEdges; }
+.ob-cursor.is-keys { stroke: var(--pn-ink); stroke-width: 2; }
+.ob-ring { fill: none; stroke: var(--pn-ink); stroke-width: 2; pointer-events: none; }
+/* Nothing was recorded here: a dashed outline and diagonal lines, never a short bar. */
+.ob-void { fill: none; stroke: var(--ob-axis); stroke-width: 1; stroke-dasharray: 3 3; }
+.ob-hatch__line { stroke: var(--ob-axis); stroke-width: 1.5; }
+
+/* ---- timeline: the restarts ---- */
+.ob-restart path { fill: none; stroke: var(--pn-x-chart-red); stroke-width: 1; shape-rendering: crispEdges; }
+.ob-restart circle { fill: var(--pn-x-tile-red); }
+.ob-svg .ob-restart text { fill: var(--pn-x-tile-ink); font-size: var(--pn-fs-micro); font-weight: 700; }
+.ob-restart.is-on path { stroke-width: 2; }
+.ob-restart.is-on circle { stroke: var(--pn-ink); stroke-width: 2; }
+
+/* ---- gauge ---- */
+.ob-gauge { margin: 0; display: grid; justify-items: center; gap: var(--pn-space-1); text-align: center; }
+.ob-gauge__track { fill: none; stroke: var(--ob-track); stroke-width: 11; stroke-linecap: round; }
+.ob-gauge__track.is-void { stroke: var(--ob-axis); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.ob-gauge__value { fill: none; stroke: var(--ob-h); stroke-width: 11; stroke-linecap: round; }
+.ob-svg .ob-gauge__big { font-size: var(--pn-fs-h2); fill: var(--pn-ink); font-weight: 700; letter-spacing: var(--pn-track-tight); }
+.ob-gauge figcaption { max-width: 20ch; font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink-3); }
+
+/* ---- colour key ---- */
+.ob-sw { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: calc(var(--pn-r-xs) / 2); background: var(--ob-h); }
+/* A group the chart draws pale has a pale key. */
+.ob-sw.ob-sw--soft { background: color-mix(in srgb, var(--ob-h) 40%, var(--ob-bg)); }
+.ob-legend {
+  list-style: none; margin: var(--pn-space-3) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--pn-space-1) var(--pn-space-4);
+  font-size: var(--pn-fs-label); line-height: var(--pn-lh-snug); color: var(--pn-ink-2);
+}
+.ob-legend li { display: inline-flex; align-items: center; gap: calc(var(--pn-space-3) / 2); min-width: 0; }
+.ob-legend li > span { overflow-wrap: anywhere; }
+.ob-legend b { font-weight: 600; color: var(--pn-ink); font-variant-numeric: tabular-nums; }
+
+/* ---- tooltip ---- */
+.ob-tip {
+  position: fixed; left: 0; top: 0; z-index: 60; visibility: hidden; pointer-events: none;
+  display: grid; gap: 2px; min-width: 120px; max-width: min(288px, calc(100vw - 16px)); padding: var(--pn-space-2) var(--pn-space-3);
+  font-family: var(--pn-ui); font-size: var(--pn-fs-sm); line-height: var(--pn-lh-snug); color: var(--pn-ink); overflow-wrap: anywhere;
+  background: var(--pn-card); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); box-shadow: var(--pn-sh-pop);
+}
+.cv2-root[data-theme='dark'] .ob-tip { background: var(--pn-active); }
+.ob-tip__title { font-weight: 600; }
+.ob-tip__rows { display: grid; gap: 2px; }
+.ob-tip__row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: baseline; gap: var(--pn-space-2); color: var(--pn-ink-2); }
+.ob-tip__row > i:not(.ob-sw) { width: 10px; }
+.ob-tip__row .ob-sw { align-self: center; }
+.ob-tip__row b { font-weight: 600; color: var(--pn-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ob-tip__row.is-strong { margin-top: 2px; padding-top: var(--pn-space-1); border-top: 1px solid var(--pn-line-2); color: var(--pn-ink); font-weight: 600; }
+.ob-tip__note { font-size: var(--pn-fs-label); color: var(--pn-ink-3); }
+/* Where a press leads. Set apart from the facts above it. */
+.ob-tip__go { margin-top: 2px; padding-top: var(--pn-space-1); border-top: 1px solid var(--pn-line-2); font-size: var(--pn-fs-label); font-weight: 500; color: var(--pn-ink-2); }
+
+/* ---- the numbers behind a chart ---- */
+/* Room for a head and twelve rows, so the common table of ten or twelve is whole and a longer one scrolls. */
+.ob-numbers { margin-top: var(--pn-space-3); max-height: 330px; overflow: auto; border: 1px solid var(--ob-grid); border-radius: var(--pn-r-sm); }
+.ob-numbers:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.ob-nt { width: 100%; border-collapse: collapse; font-size: var(--pn-fs-label); line-height: var(--pn-lh-snug); }
+.ob-nt th, .ob-nt td { padding: var(--pn-space-1) calc(var(--pn-space-3) / 2); text-align: left; font-weight: 400; color: var(--pn-ink-2); border-bottom: 1px solid var(--ob-grid); }
+.ob-nt tr > :first-child { padding-left: var(--pn-space-3); }
+.ob-nt tr > :last-child { padding-right: var(--pn-space-3); }
+.ob-nt td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ob-nt thead th { position: sticky; top: 0; vertical-align: bottom; font-size: var(--pn-fs-micro); font-weight: 600; color: var(--pn-ink-2); background: color-mix(in srgb, var(--pn-ink) 5%, var(--pn-card)); }
+.ob-nt tbody th { color: var(--pn-ink); font-variant-numeric: normal; }
+.ob-nt tbody th.is-short { white-space: nowrap; }
+.ob-nt .is-num { text-align: right; }
+.ob-nt tbody tr:last-child > * { border-bottom: 0; }
+/* Its columns do not fit: read it row by row, each value with its heading. */
+.ob-nt--stack thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+.ob-nt--stack, .ob-nt--stack tbody, .ob-nt--stack tr, .ob-nt--stack tbody th, .ob-nt--stack td { display: block; }
+.ob-nt--stack tr { padding: var(--pn-space-2) var(--pn-space-3); border-bottom: 1px solid var(--ob-grid); }
+.ob-nt--stack tbody tr:last-child { border-bottom: 0; }
+.ob-nt.ob-nt--stack tbody tr > th, .ob-nt.ob-nt--stack tbody tr > td { padding: 1px 0; border: 0; text-align: left; white-space: normal; }
+.ob-nt--stack tbody th { font-weight: 600; }
+.ob-nt--stack td::before { content: attr(data-label) ': '; color: var(--pn-ink-3); }
+
+/* Kept for a screen reader, not shown. */
+.ob-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-f, .ob-f-soft, .ob-band-flow { transition: none; }
+}

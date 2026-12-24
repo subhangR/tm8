@@ -2,6 +2,7 @@ import { registerToolHandlers } from '../tools/handlers.js';
 import { registerLoopHandlers, type LoopHandlerDeps } from '../loops/handlers.js';
 import { loopAuthorityGuard } from '../loops/authority.js';
 import { registerBridgeHandlers, type BridgeHandlerOptions } from '../bridges/handlers.js';
+import { registerCraftHandlers } from '../crafts/handlers.js';
 import { registerLabelHandlers } from '../labels/handlers.js';
 import { registerLoopRunHandlers } from '../loops/run-handlers.js';
 import type { ToolRuntime } from '../tools/runtime.js';
@@ -18,6 +19,10 @@ import { registerLaunchDefaultsHandler } from '../launch/defaults.js';
 import { registerChatDefaultsHandlers } from '../chat/defaults.js';
 import { registerMembershipHandlers, type MembershipHandlerDeps } from '../membership/handlers.js';
 import { registerNodeMetricsHandlers } from '../node-metrics/handlers.js';
+import { registerTelemetryHandlers, type TelemetryHandlerOptions } from '../telemetry/handlers.js';
+import { registerComeBackHandlers } from '../come-back/handlers.js';
+import { registerWorkBoardHandlers } from '../work-board/handlers.js';
+import { registerTalkHandlers, type TalkHandlerOptions } from '../talk/handlers.js';
 import type { JevAdvisorResolver } from '../jev/port.js';
 import type { SessionSocketPort } from '../identity/session-sockets.js';
 /**
@@ -121,6 +126,13 @@ import type { BridgeAsks } from '../bridges/asks/service.js';
 export interface RegisterFacadeHandlersDeps {
   readonly tools?: ToolRuntime;
   /**
+   * What the Observe reads need from this process: its node id and its scheduler.
+   * Absent: they answer for `<host>:<port>`, and count no job of this run.
+   */
+  readonly telemetry?: TelemetryHandlerOptions;
+  /** What the reads of Talk need from this process: its recorder. Absent: an old session waits for the server that has one. */
+  readonly talk?: TalkHandlerOptions;
+  /**
    * The MCP Registry reader behind `mcp.registry.*`. Absent means the live
    * registry. A harness passes one with a fixture fetch so a test run never
    * calls registry.modelcontextprotocol.io.
@@ -137,8 +149,9 @@ export interface RegisterFacadeHandlersDeps {
    * `loops.runs.stop` stops through — the SAME instance the scheduler job
    * runs, built once in main.ts. A parameter here rather than a field on
    * `FacadeDeps`, for the reason this header gives for `credentials`: it
-   * reaches exactly one call. Absent: runs are listed and read; Run now and
-   * stop answer 501.
+   * reaches the loops and no other handler. Absent: runs are listed and read;
+   * Run now and stop answer 501. With it, what no run could have is refused
+   * when a loop is saved (`unmetSetting`), here and through `entities.*`.
    */
   readonly loops?: LoopHandlerDeps;
   /**
@@ -283,7 +296,7 @@ export function registerFacadeHandlers(
    * mounted and the difference goes unnoticed; and two entity readers would let
    * `entities.get` and `entities.children` disagree about the same row.
    */
-  registerW2EntitiesCommandsTrackingHandlers(registry, facade);
+  registerW2EntitiesCommandsTrackingHandlers(registry, facade, deps.loops);
   registerMcpDefinitionHandlers(registry, facade);
   registerMcpAuditHandlers(registry, facade);
   // §5.5: `mcp.tokens.*` is mounted unconditionally, like the audit read. It
@@ -292,18 +305,20 @@ export function registerFacadeHandlers(
   registerMcpTokenHandlers(registry, facade);
   registerMcpRegistryHandlers(registry, deps.mcpRegistry);
   registerToolHandlers(registry, facade, deps.tools);
-  registerLoopHandlers(registry, facade);
+  registerLoopHandlers(registry, facade, deps.loops);
   // Bridges L (D26): a bridge loop's worker asks its owner before what cannot be undone.
   registry.addGuard(loopAuthorityGuard(facade));
   // Bridges B0a (395): the bridges.* catalog doors.
   registerBridgeHandlers(registry, facade, deps.bridges);
   registerLabelHandlers(registry, facade);
+  // Product crafts (472): the one door only a person has.
+  registerCraftHandlers(registry, facade);
   // Loops PR2: runNow and runs.*, sharing the scheduler's executor port. Mounted here, beside
   // registerLoopHandlers, so the W1 source inventory (tools/conformance) counts its registrations.
   registerLoopRunHandlers(registry, facade, deps.loops);
   if (deps.mcp) registerMcpRuntimeHandlers(registry, facade, deps.mcp);
   // Attention v2: the one attention module owns every attentionRequests.* op.
-  registerAttentionHandlers(registry, facade);
+  registerAttentionHandlers(registry, facade, deps.telemetry?.nodeId);
   registerW2IdentitySpacesHandlers(registry, facade);
   // auth.* (Identity v2 Stage 1): local accounts over the 007 RPC surface.
   registerW2AuthHandlers(registry, facade, deps.sessionSockets ? { sockets: deps.sessionSockets } : {});
@@ -313,7 +328,7 @@ export function registerFacadeHandlers(
   registerW2ServerConnectionHandlers(registry, facade);
   registerW2EdgesPlacementsHandlers(registry, facade);
   registerW2CollectionsGraphUndoHandlers(registry, facade);
-  // search.query (475/476): the reserved slot, built. Keyword search needs only
+  // search.query (494/495): the reserved slot, built. Keyword search needs only
   // the database; vectors and reranking arrive through `facade.search`.
   registerSearchHandlers(registry, facade);
   registerW2ProjectsAssociationsHandlers(registry, facade);
@@ -336,6 +351,15 @@ export function registerFacadeHandlers(
   registerMembershipHandlers(registry, facade, deps.membership ?? {});
   // node.metrics.get: host CPU/memory/load/disk for the desktop status strip (node admin).
   registerNodeMetricsHandlers(registry, facade);
+  // Observe (469): telemetry.* and node.telemetry.get, one read for each screen.
+  const thisServer = deps.telemetry ?? { nodeId: `${deps.config.host}:${deps.config.port}` };
+  registerTelemetryHandlers(registry, facade, thisServer);
+  // node.comeBack.get/set (480): the sessions a restart ended come back by themselves.
+  registerComeBackHandlers(registry, facade, thisServer);
+  // The agents board and the pull request pages (477, 478).
+  registerWorkBoardHandlers(registry, facade);
+  // Talk (489, 492): what agents write to each other.
+  registerTalkHandlers(registry, facade, deps.talk);
   // Tier 4 git×graph: the read-only file-contention map over active worktrees.
   registerContentionHandlers(registry, facade);
   // Git UI wave: the session git rail — status/diff reads and the #76 verbs

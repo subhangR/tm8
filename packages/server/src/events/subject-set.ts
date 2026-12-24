@@ -30,6 +30,8 @@ export const EVENT_SUBJECT_KEYS: Readonly<Record<string, readonly string[]>> = O
   // Spec D1 (299): the session, and a claim's two ends.
   'session.outcome_changed': ['id'],
   'session.process_changed': ['id'],
+  // 489: the session whose agent and helpers wrote to each other.
+  'session.talk_changed': ['sessionId'],
   'edge.ended': ['src_id', 'dst_id'],
   'message.created': ['entity_id', 'anchor_id'],
   'message.updated': ['entity_id', 'anchor_id'],

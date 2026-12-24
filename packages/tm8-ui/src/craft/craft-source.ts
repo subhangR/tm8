@@ -9,10 +9,13 @@
  * (re-adding a member re-positions it), a new page is `entities.create` then
  * add, and the read is the craft's own detail, which carries its pages in
  * order. "Remove from craft" takes the edge away and never the entity.
+ *
+ * A PRODUCT CRAFT adds two writes: a role rides the same `collections.addItem`,
+ * and a person's answer to an approval is `crafts.approvals.record`.
  */
-import type { EntityId, EntitySummary, SpaceId } from '@tm8/contract';
+import type { CraftPageRole, CraftProductState, EntityDetail, EntityId, EntityKind, EntitySummary, RecordCraftApprovalInput, SpaceId } from '@tm8/contract';
 import type { Seam } from '../data/seam';
-import { designContentOf } from '../domain';
+import { designContentOf, designStateOf } from '../domain';
 
 /** One page as the row and body need it. */
 export interface CraftPageRow {
@@ -32,7 +35,12 @@ export interface CraftRead {
   title: string;
   version: number;
   pages: CraftPageRow[];
+  /** A product craft's roles, versions and answers. A blank craft has none. */
+  product?: CraftProductState | undefined;
 }
+
+/** A person's answer to an approval, about the page versions on their screen. */
+export type CraftAnswer = Omit<RecordCraftApprovalInput, 'clientMutationId'>;
 
 /** The kinds `[+ page]` can make. Artifacts have no generic create; the menu says so. */
 export const NEW_PAGE_KINDS = ['graph', 'doc', 'artifact', 'drawing', 'craft'] as const;
@@ -41,7 +49,7 @@ export type NewPageKind = (typeof NEW_PAGE_KINDS)[number];
 /** A change the screen may need to react to. */
 export type CraftChange =
   | { type: 'craft' }
-  | { type: 'page'; id: EntityId }
+  | { type: 'page'; id: EntityId; /** The page's version by then. */ version: number }
   | { type: 'deleted'; id: EntityId };
 
 export interface CraftSource {
@@ -52,9 +60,12 @@ export interface CraftSource {
   placePage(craftId: EntityId, entityId: EntityId, position: number): Promise<void>;
   /** Take the page out of the craft. The entity itself is untouched. */
   removePage(craftId: EntityId, entityId: EntityId): Promise<void>;
+  /** Give an entity a role in a product craft, which adds it as a page if it is not one. */
+  giveRole(craftId: EntityId, entityId: EntityId, role: CraftPageRole): Promise<void>;
+  answer(craftId: EntityId, answer: CraftAnswer): Promise<void>;
   rename(craftId: EntityId, title: string, expectedVersion: number): Promise<void>;
-  /** One bounded recent page of candidates for "Add existing entity…". */
-  candidates(text: string): Promise<EntitySummary[]>;
+  /** What can be a page, of these kinds or of any, newest first: the newest 50, or those that have every word of `text` in their title. */
+  candidates(text: string, kinds?: readonly string[]): Promise<EntitySummary[]>;
   /** Call back on any change to the craft or to one of `pageIds()`. Returns the unsubscribe. */
   subscribe(craftId: EntityId, pageIds: () => ReadonlySet<string>, onChange: (change: CraftChange) => void): () => void;
 }
@@ -102,17 +113,29 @@ export function positionAt(pages: readonly Pick<CraftPageRow, 'position'>[], ind
   return index + 1;
 }
 
-export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
+/** The words go to the node's own search, so an older page is found too. */
+async function candidatesOf(seam: Seam, spaceId: SpaceId, text: string, kinds?: readonly string[]): Promise<EntitySummary[]> {
+  const words = text.trim().slice(0, 200);
+  const result = await seam.query({
+    spaceId, sort: 'activityAt_desc', limit: 50,
+    ...(kinds ? { kinds: [...kinds] as EntityKind[] } : {}),
+    ...(words ? { filters: { words } } : {}),
+  });
+  return result.page.items;
+}
+
+/**
+ * `learn` hands what a craft says about its pages to the rest of the app: a page that is held there in an older
+ * version is known to be behind, and read again, also when no word of the save came.
+ */
+export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId, learn?: (pages: EntitySummary[]) => void): CraftSource {
+  const readOf = (detail: EntityDetail): CraftRead => {
+    const { pages } = designContentOf(detail.content);
+    learn?.([...pages]);
+    return { id: detail.id, title: detail.title, version: detail.version, pages: pages.map(pageRowOf), product: designStateOf(detail)?.product };
+  };
   return {
-    async read(craftId) {
-      const detail = await seam.entity(craftId);
-      return {
-        id: detail.id,
-        title: detail.title,
-        version: detail.version,
-        pages: designContentOf(detail.content).pages.map(pageRowOf),
-      };
-    },
+    read: async (craftId) => readOf(await seam.entity(craftId)),
     async createPage(craftId, kind, position) {
       const content = contentFor(kind);
       const result = await seam.commands.createEntity({
@@ -133,13 +156,16 @@ export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
     async removePage(craftId, entityId) {
       await seam.commands.removeFromCollection(craftId, entityId, { clientMutationId: cmid('remove') });
     },
+    async giveRole(craftId, entityId, role) {
+      await seam.commands.addToCollection(craftId, { clientMutationId: cmid('role'), entityId, role });
+    },
+    async answer(craftId, answer) {
+      await seam.commands.recordCraftApproval(craftId, { clientMutationId: cmid('answer'), ...answer });
+    },
     async rename(craftId, title, expectedVersion) {
       await seam.commands.patchEntity(craftId, { clientMutationId: cmid('rename'), expectedVersion, title });
     },
-    async candidates() {
-      const result = await seam.query({ spaceId, sort: 'activityAt_desc', limit: 50 });
-      return result.page.items;
-    },
+    candidates: (text, kinds) => candidatesOf(seam, spaceId, text, kinds),
     subscribe(craftId, pageIds, onChange) {
       return seam.onEvent((event) => {
         if (event.type === 'edge.upsert' || event.type === 'edge.deleted') {
@@ -149,7 +175,7 @@ export function craftSourceFromSeam(seam: Seam, spaceId: SpaceId): CraftSource {
         if (event.type !== 'entity.upsert' && event.type !== 'entity.deleted') return;
         const id = event.entity.id as EntityId;
         if (id === craftId) onChange(event.type === 'entity.deleted' ? { type: 'deleted', id } : { type: 'craft' });
-        else if (pageIds().has(id)) onChange(event.type === 'entity.deleted' ? { type: 'deleted', id } : { type: 'page', id });
+        else if (pageIds().has(id)) onChange(event.type === 'entity.deleted' ? { type: 'deleted', id } : { type: 'page', id, version: event.entity.version });
       });
     },
   };
@@ -165,15 +191,16 @@ export interface FixtureCraftRecord {
   title: string;
   version: number;
   pages: CraftPageRow[];
+  product?: CraftProductState | undefined;
 }
 
 export function fixtureCraftSource(
   seam: Seam,
   spaceId: SpaceId,
-  seed: readonly { id: EntityId; title: string; pages?: readonly CraftPageRow[] }[] = [],
+  seed: readonly { id: EntityId; title: string; pages?: readonly CraftPageRow[]; product?: CraftProductState }[] = [],
 ): CraftSource & { readonly crafts: Map<string, FixtureCraftRecord> } {
   const crafts = new Map<string, FixtureCraftRecord>(
-    seed.map((craft) => [craft.id, { id: craft.id, title: craft.title, version: 1, pages: [...(craft.pages ?? [])] }]),
+    seed.map((craft) => [craft.id, { id: craft.id, title: craft.title, version: 1, pages: [...(craft.pages ?? [])], product: craft.product }]),
   );
   const listeners = new Set<(craftId: EntityId) => void>();
   let next = 1;
@@ -209,7 +236,7 @@ export function fixtureCraftSource(
       const craft = need(craftId);
       /* A nested craft's title is read live, as a node's page summary would be. */
       const pages = craft.pages.map((page) => ({ ...page, title: crafts.get(page.id)?.title ?? page.title }));
-      return { id: craft.id, title: craft.title, version: craft.version, pages };
+      return { id: craft.id, title: craft.title, version: craft.version, pages, product: craft.product };
     },
     async createPage(craftId, kind, position) {
       let id: EntityId;
@@ -236,25 +263,36 @@ export function fixtureCraftSource(
       craft.pages = craft.pages.filter((page) => page.id !== entityId);
       changed(craft);
     },
+    async giveRole(craftId, entityId, role) {
+      const craft = need(craftId);
+      if (!craft.product) throw Object.assign(new Error('only a product craft gives its pages roles'), { code: 'invalid_input' });
+      const { version } = await rowFor(entityId, 0);
+      craft.product = { ...craft.product, pages: [...craft.product.pages, { role, entityId, version }] };
+      await place(craftId, entityId, craft.pages.length + 1);
+    },
+    async answer(craftId, { approval, decision, pages, note = null }) {
+      const craft = need(craftId);
+      if (!craft.product) throw Object.assign(new Error('only a product craft has approvals'), { code: 'invalid_input' });
+      const record = { id: cmid('answer'), approval, decision, pages, moved: [], note, by: { id: 'viewer', displayName: 'Viewer' }, at: new Date().toISOString() };
+      craft.product = { ...craft.product, approvals: [...craft.product.approvals.filter((last) => last.approval !== approval), record] };
+      changed(craft);
+    },
     async rename(craftId, title) {
       const craft = need(craftId);
       craft.title = title;
       changed(craft);
     },
-    async candidates() {
-      const result = await seam.query({ spaceId, sort: 'activityAt_desc', limit: 50 });
-      return result.page.items;
-    },
+    candidates: (text, kinds) => candidatesOf(seam, spaceId, text, kinds),
     subscribe(craftId, pageIds, onChange) {
       const onCraft = (id: EntityId) => {
         if (id === craftId) onChange({ type: 'craft' });
-        else if (pageIds().has(id)) onChange({ type: 'page', id });
+        else if (pageIds().has(id)) onChange({ type: 'page', id, version: Number.MAX_SAFE_INTEGER });
       };
       listeners.add(onCraft);
       const off = seam.onEvent((event) => {
         if (event.type !== 'entity.upsert') return;
         const id = event.entity.id as EntityId;
-        if (pageIds().has(id)) onChange({ type: 'page', id });
+        if (pageIds().has(id)) onChange({ type: 'page', id, version: event.entity.version });
       });
       return () => {
         listeners.delete(onCraft);

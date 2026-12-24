@@ -31,6 +31,8 @@ export interface CraftTabStripProps {
   /** The craft's pages, in page order. */
   pages: readonly CraftPageRow[];
   craftTitle: string;
+  /** A product's full design is on the screen, in the overview's place: it has a tab while it is. */
+  design?: boolean | undefined;
   /** Pages changed while their tab was not the active one. */
   updated: ReadonlySet<string>;
   onSelect(tabId: string): void;
@@ -42,7 +44,7 @@ export interface CraftTabStripProps {
   onNew(kind: NewPageKind): void;
   onAddExisting(id: EntityId): void;
   onRemovePage(id: EntityId): void;
-  /** Candidates for "Add existing…" (one bounded recent page). */
+  /** Candidates for "Add existing…" (`CraftSource.candidates`). */
   candidates(text: string): Promise<EntitySummary[]>;
 }
 
@@ -112,6 +114,16 @@ export function CraftTabStrip(props: CraftTabStripProps) {
     }
   };
 
+  /** The arrow keys open the tab beside. */
+  const walk = (event: KeyboardEvent, before: CraftTab | undefined, after: CraftTab | undefined) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const next = event.key === 'ArrowRight' ? after : before;
+    if (!next) return;
+    onSelect(next.id);
+    stripRef.current?.querySelector<HTMLElement>(`[data-tab="${next.id}"] [role="tab"]`)?.focus();
+  };
+
   const openPageIds = new Set(tabs.map((tab) => tab.entityId));
   const excluded = new Set<string>([tabs[0]?.entityId ?? '', ...pages.map((page) => page.id)]);
 
@@ -179,7 +191,7 @@ export function CraftTabStrip(props: CraftTabStripProps) {
       </div>
       <div className="tws-ts-scroll cts-strip__scroll" role="tablist" aria-label={`Tabs of ${craftTitle || 'the craft'}`}>
         {tabs.map((tab, index) => {
-          const active = tab.id === activeTabId;
+          const active = tab.id === activeTabId && !props.design;
           const title = titleOf(tab);
           const isUpdated = !active && !tab.pinned && updated.has(tab.entityId);
           return (
@@ -223,12 +235,7 @@ export function CraftTabStrip(props: CraftTabStripProps) {
                     stepMove(index, step);
                     return;
                   }
-                  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-                  event.preventDefault();
-                  const next = tabs[(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length];
-                  if (!next) return;
-                  onSelect(next.id);
-                  stripRef.current?.querySelector<HTMLElement>(`[data-tab="${next.id}"] [role="tab"]`)?.focus();
+                  walk(event, tabs[(index - 1 + tabs.length) % tabs.length], tabs[(index + 1) % tabs.length]);
                 }}
               >
                 <span className="tws-ts-icon">
@@ -259,6 +266,16 @@ export function CraftTabStrip(props: CraftTabStripProps) {
             </div>
           );
         })}
+        {props.design ? (
+          <div className="tws-ts-tab cts-tab" data-active="" data-pinned="" data-testid="craft-tab-design">
+            {/* It stands after the last tab. While it is on the screen it is the only tab that Tab stops at. */}
+            <button type="button" role="tab" className="tws-ts-tab-main" aria-selected title="The solution, the architecture and the infrastructure on one page"
+              onKeyDown={(event) => { if (moveKey(event) === 0) walk(event, tabs.at(-1), tabs[0]); }}>
+              <span className="tws-ts-icon"><KindIcon kind="craft" size={14} /></span>
+              <span className="tws-ts-title">The full design</span>
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );

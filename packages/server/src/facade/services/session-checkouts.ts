@@ -102,8 +102,8 @@ async function resolveWorkdir(
   // checkout would be two answers to "what changed".
   if (row.has_worktree) return { sessionId, workdir: { kind: 'none', reason: 'has_worktree' } };
   if (row.workdir_mode === 'scratch') {
-    // `workdir_path` is the pre-mint scratch ROOT for these (see the
-    // transcript handler); the real cwd is derived from the session id.
+    // `workdir_path` is the pre-mint scratch ROOT for these (as in
+    // talk/record-place.ts); the real cwd is derived from the session id.
     if (dataDir === undefined) return { sessionId, workdir: { kind: 'none', reason: 'node_has_no_data_dir' } };
     return { sessionId, workdir: { kind: 'ok', root: resolve(dataDir, 'scratch', sessionId), shared: false } };
   }

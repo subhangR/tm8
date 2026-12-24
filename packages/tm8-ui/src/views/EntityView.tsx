@@ -111,7 +111,7 @@ import { storySurfaceFor } from './storySurface';
 import { launchContextSurfaceFor } from './launchContextSurface';
 import { crossSpaceRefsSurfaceFor } from './crossSpaceRefsSurface';
 import { AuxEntityPanel } from './auxPanel';
-import { withEntityKind } from './openEntityOnPhone';
+import { opensInCraft, withEntityKind } from './openEntityOnPhone';
 import { representedThreadMessageCount } from './message-thread';
 import { useChatCounts } from '../entity-chat';
 
@@ -1224,8 +1224,8 @@ export function EntityView(props: EntityViewProps) {
           {...(props.pick !== undefined ? { pick: props.pick } : {})}
           {...(props.sortBy !== undefined ? { sortBy: props.sortBy } : {})}
           {...(props.onListPick ? { onPick: props.onListPick } : {})}
-          onOpen={selectFromList}
-          {...(config.list.quickCreate ? { onCreate: () => void createFlow.create() } : {})}
+          onOpen={opensInCraft(kind) ? (id) => openEntity(id as EntityId, (opened) => props.onOpenEntityPage?.(opened, kind)) : selectFromList}
+          {...(!opensInCraft(kind) && config.list.quickCreate ? { onCreate: () => void createFlow.create() } : {})}
           capabilitiesOf={data.capabilitiesOf}
           onTerminate={primaries.terminate}
           onComplete={rowLifecycle.complete}

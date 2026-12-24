@@ -58,7 +58,7 @@ export function createSimpleBrowserRoute(d:SimpleBrowserRouteOptions){
         send(200,await runSignInOperation(d.signIn,identity,binding,input));
       }
       else if(input.operation==='start'){await d.service.start(binding);send(200,{ok:true});}
-      else if(input.operation==='finish'){await d.service.finish(binding);d.signIn?.ended(binding.jobId);send(200,{ok:true});}
+      else if(input.operation==='finish'){await d.service.finish(binding);send(200,{ok:true});}
       else if(input.operation==='authorize')send(200,{ok:await d.service.allowed(binding)});
       else if(input.operation==='payment-open')send(200,await d.service.openPayment(binding,input.checkout));
       else if(input.operation==='payment-release'&&typeof input.id==='string')send(200,await d.service.releasePayment(binding,input.id,input.checkout));

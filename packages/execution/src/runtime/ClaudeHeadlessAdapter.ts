@@ -1,11 +1,9 @@
-import {
-  spawn as spawnChild,
-  type ChildProcessWithoutNullStreams,
-} from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import type { SessionTranscriptContext } from '@tm8/contract';
+import { isStarting, spawnClean } from '@tm8/host';
 import { boundedLines } from './BoundedLines.js';
 import type { Logger } from '../pty/types.js';
 import { redactSecretTokens } from '../spawn/secret-redaction.js';
@@ -291,7 +289,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
     const args = this.buildArgs(config);
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawnChild(this.command, args, {
+      child = spawnClean(this.command, args, {
         cwd: config.cwd,
         env: childEnv,
         shell: false,
@@ -332,6 +330,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
 
     child.stderr.on('data', (chunk: Buffer | string) => this.captureStderr(state, chunk));
     child.on('error', (error) => this.handleProcessError(state, error));
+    child.stdin.on('error', () => undefined); // The turn hears of it from its own write.
     child.once('close', (code, signal) => this.handleProcessClose(state, code, signal));
 
     try {
@@ -604,7 +603,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
         resolve();
       };
       const onSpawn = (): void => {
-        timer = setTimeout(succeed, this.bootSettlementMs);
+        timer = isStarting(state.child.pid) ? setTimeout(onSpawn, 10) : setTimeout(succeed, this.bootSettlementMs);
       };
       const onError = (error: Error): void => {
         cleanup();

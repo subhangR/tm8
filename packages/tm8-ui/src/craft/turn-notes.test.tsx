@@ -84,5 +84,8 @@ describe('BlueprintTurnNote', () => {
     const view = render(<BlueprintTurnNote write={write} diff={null} view={after} onSelect={() => {}} />);
     expect(view.getByTestId('crf-turn-note').textContent).toBe('✎Updated the blueprint v4');
     expect(view.queryAllByRole('button')).toHaveLength(0);
+    /* An architecture graph is a map, not a plan. */
+    view.rerender(<BlueprintTurnNote write={write} diff={null} view={blueprintView({ ...CONTENT, graphType: 'architecture' })} onSelect={() => {}} />);
+    expect(view.getByTestId('crf-turn-note').textContent).toBe('✎Updated the map v4');
   });
 });

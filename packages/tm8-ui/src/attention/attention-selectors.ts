@@ -23,6 +23,8 @@ import type {
   EntityAttentionSummary,
   EntityId,
 } from '@tm8/contract';
+import { tm8Asks } from '../domain/attention-kinds';
+import type { NavView } from '../routes';
 
 /** The one pending set. Legacy `acknowledged` is open (chapter 1). */
 export const PENDING_STATUSES: readonly AttentionRequestStatus[] = ['open', 'acknowledged'];
@@ -219,6 +221,11 @@ export function countsOf(
   return { mine, all };
 }
 
+/** Whether a request is in a list: whose it is, and whether it asks for something or only informs. */
+export function inList(row: AttentionRequest, filter: AttentionFilter, scope: AttentionScope, viewerId: string | null | undefined): boolean {
+  return inScope(row, scope) && (filter !== 'mine' || isMine([row], viewerId));
+}
+
 /** The queue in chapter 1's order, optionally narrowed to the viewer's own. */
 export function buildQueue(
   byRoot: ReadonlyMap<EntityId, readonly AttentionRequest[]>,
@@ -231,18 +238,18 @@ export function buildQueue(
 ): AttentionQueueRow[] {
   const out: AttentionQueueRow[] = [];
   for (const [rootId, group] of byRoot) {
-    const eligible = group.filter((row) => inScope(row, options.scope ?? 'actionable')
-      && (options.filter !== 'mine' || (options.viewerId != null && row.assigneeId === options.viewerId)));
+    const eligible = group.filter((row) => inList(row, options.filter, options.scope ?? 'actionable', options.viewerId));
     const chip = chipFromRows(eligible);
     if (!chip) continue;
     const mine = isMine(eligible, options.viewerId);
     if (options.filter === 'mine' && !mine) continue;
     const requests = [...group].sort(newestFirst);
     const primary = [...eligible].sort(priorityFirst)[0]!;
-    const name = options.names.get(rootId);
+    const about = tm8Asks(primary.signal)?.about;
+    const name = about ? undefined : options.names.get(rootId);
     out.push({
       rootId,
-      title: name?.title ?? null,
+      title: about ?? name?.title ?? null,
       kind: name?.kind ?? null,
       // Queue accessibility text describes the same request as the headline.
       chip: { ...chip, latestReason: primary.reason },
@@ -282,6 +289,87 @@ export function openTargetOf(
 ): EntityId {
   if (row.origin === 'system') return row.entityId;
   return row.sourceWorkSessionId ?? row.entityId;
+}
+
+/** What tm8 says about its own server: about no item, so a note on it reaches nobody, and there is no Undo. */
+export const aboutServer = (row: Pick<AttentionRequest, 'signal'>): boolean => tm8Asks(row.signal)?.about !== undefined;
+
+/**
+ * The screen a request of tm8 is answered on, when that is not the page of the
+ * thing it is pinned on: a craft's path, the settings of space links, Observe.
+ */
+export function screenOf(row: Pick<AttentionRequest, 'signal' | 'entityId'>): NavView | null {
+  const door = tm8Asks(row.signal)?.door;
+  if (door === 'craft') return { view: 'craft', craftId: row.entityId };
+  if (door === 'server' || door === 'alerts') return { view: 'observe', page: door };
+  return door === 'space-links' ? { view: 'settings', section: 'space-links' } : null;
+}
+
+/**
+ * Where a row of the bell leads: to where it is answered. A question of a person or an agent to Needs you, at its item, as
+ * from the board. What tm8 asks to its own screen, or null: to the thing it is pinned on (`openTargetOf`).
+ */
+export function viewOf(row: Pick<AttentionQueueRow, 'rootId' | 'primary'>): NavView | null {
+  return row.primary.origin === 'system' ? screenOf(row.primary) : { view: 'needsYou', rootId: row.rootId };
+}
+
+/**
+ * Who asks: a person, a teammate, or tm8, which puts its requests in the name of
+ * the one they concern. Null when it is the session alone, as for a loop.
+ */
+export function askerOf(row: Pick<AttentionRequest, 'signal' | 'sourceWorkSessionId' | 'requestedBy'>): string | null {
+  const whose = tm8Asks(row.signal)?.for;
+  if (whose === 'tm8') return 'tm8';
+  return whose === 'session' && row.sourceWorkSessionId ? null : row.requestedBy.displayName;
+}
+
+const ID = /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g;
+
+/** What tm8's own words name by id: what a loop wants to change. */
+export function namedIn(row: Pick<AttentionRequest, 'signal' | 'reason'>): EntityId[] {
+  return tm8Asks(row.signal)?.names ? [...new Set(row.reason.match(ID))] as EntityId[] : [];
+}
+
+/** Whether an answer to `a` fits `b`: all that is read of a request is the same. What else moves a version, as its points, nobody answers. */
+export function readsTheSame(a: AttentionRequest, b: AttentionRequest): boolean {
+  const read = (r: AttentionRequest) => JSON.stringify([r.reason, levelOf(r), r.assigneeId, r.requestedBy.id, r.sourceWorkSessionId]);
+  return read(a) === read(b);
+}
+
+/** What waits on one item, as this person answers it: what is asked of them first, then by priority. */
+export function toAnswer(row: Pick<AttentionQueueRow, 'requests'>, viewerId: string | null): AttentionRequest[] {
+  const theirs = (request: AttentionRequest) => Number(isMine([request], viewerId));
+  return [...row.requests].sort((a, b) => theirs(b) - theirs(a) || priorityFirst(a, b));
+}
+
+/**
+ * tm8 asks for an approval of a product craft. The node leaves it open too,
+ * whoever resolves what is beside it (473). Only this signal: tm8 also asks to
+ * approve a merge, and that is no craft's.
+ */
+export function isCraftApproval(row: Pick<AttentionRequest, 'signal'>): boolean {
+  return row.signal === 'craft_approval';
+}
+
+/**
+ * What tm8 asks and one place alone answers: an approval in its craft, an
+ * offered bridge and a proposed memory on the bridge's page. Resolve looks like
+ * an answer and is none, so it leaves such a request where it is: it is not
+ * offered for one alone, and beside others it says so (`leftByResolve`). The
+ * node says which stay for this person (475): who may not decide a proposed
+ * memory puts their own request away.
+ */
+export function answeredThere(row: Pick<AttentionRequest, 'signal' | 'staysOpen'>): boolean {
+  return row.staysOpen ?? tm8Asks(row.signal)?.only !== undefined;
+}
+
+export function leftByResolve(rows: readonly Pick<AttentionRequest, 'signal' | 'staysOpen'>[]): string {
+  return [...new Set(rows.filter(answeredThere).map((row) => tm8Asks(row.signal)?.only ?? 'What is answered in its own place stays.'))].join(' ');
+}
+
+/** `#a41f`: the short handle chapter 4 uses for a session. */
+export function shortHandle(id: string): string {
+  return `#${id.replace(/-/g, '').slice(-4)}`;
 }
 
 /** Compact age: `45s`, `12m`, `3h`, `2d`. */

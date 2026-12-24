@@ -46,6 +46,10 @@ const ALL_ROUTE_VIEWS: NavView[] = [
      landing has `target: null` — a real screen with no rail seat — so it is
      also the case that proves the two nulls are distinguished. */
   { view: 'newSession' },
+  /* Observe's pages (2026-12-22): route-only like New Session, and for a
+     reason of its own — its seat in the menu is the graph's, so a target here
+     would have the address rewritten to `/graph`. */
+  { view: 'observe', page: null },
   { view: 'settings', section: null },
   { view: 'kind', slug: 'tasks', mode: null, q: null },
   { view: 'entity', entityId: ENTITY, origin: { slug: 'tasks', mode: null } },
@@ -130,6 +134,12 @@ describe('nav-targets — round trips', () => {
     const landing = landingOfRoute(route as NavView);
     expect(landing?.target).toEqual({ type: 'kind', ref: 'task' });
     expect(landing?.openEntity).toBe(ENTITY);
+  });
+
+  it('opens a craft at its own address, on the screen that is its home', () => {
+    const route = routeViewOf({ type: 'view', ref: 'craft' }, ENTITY);
+    expect(route).toEqual({ view: 'craft', craftId: ENTITY });
+    expect(landingOfRoute(route as NavView)).toEqual({ target: { type: 'view', ref: 'craft' }, openEntity: null });
   });
 
   it('round-trips a voice room, and does NOT confuse it with a channel', () => {

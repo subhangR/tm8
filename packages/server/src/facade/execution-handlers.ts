@@ -31,14 +31,15 @@ import { scanSpaceSkills } from '../skills/service.js';
 
 import {
   CREDENTIAL_PROVIDERS,
+  isHostAway,
   NODE_BOOT_ID,
   SpawnError,
   SpawnService,
   PtyHostService,
   PromptSettlementWaiter,
   readSessionTranscript,
-  knownAgentConfigDirs,
   type GeneralBrowserLaunchProvider,
+  type SessionHostPort,
   type SessionHomeFacts,
   type SessionHomeOwnerFacts,
   type SessionHomeRetention,
@@ -49,6 +50,7 @@ import {
   type CreateWorkSessionResult,
   type GraphAuth,
   type GraphPort,
+  type KeptLaunch,
   type LoadSpawnContextInput,
   type Logger,
   type PtyActivity,
@@ -82,12 +84,16 @@ import {
   type WorktreeReconcileReport,
   SpawnPhaseTimer,
   spawnLaunchFacts,
+  type ComeBack,
 } from '@tm8/execution';
-import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTION_REFERENCE_KINDS } from '@tm8/contract';
+import { CollabError, isHumanAuthKind, SessionJournalRecordSchema, SPAWN_SELECTION_REFERENCE_KINDS, type LoopSpawnConfig } from '@tm8/contract';
 import { BudgetExceededError } from '@tm8/prompt';
 import { dispatchRequestInjection } from '@tm8/prompt';
 import { TOOL_LOOP_NOT_RUNNABLE, type LoopExecutorPort } from '../scheduler/jobs/loops.js';
+import { isLasting, WORKER } from '../come-back/job.js';
+import { errorText } from '../loops/bookkeeping.js';
 import { firingKeyFor } from '../loops/firing.js';
+import { asBefore, settingsForRun, startSettings } from '../loops/settings.js';
 import type { ToolRuntime } from '../tools/runtime.js';
 import type { BridgeCommandPorts } from '../bridges/commands/ports.js';
 import type { W2MessagesHandoffsServiceOptions } from './services/w2/messages-handoffs.js';
@@ -121,7 +127,6 @@ import { createSpawnLogger } from './spawn-logger.js';
 import { bootPhaseFacts } from './entity-read.js';
 import { createReadStream } from 'node:fs';
 import { realpath } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { isAbsolute, relative, resolve as resolvePath, sep } from 'node:path';
 import type { Db, DbClaims, Querier } from '../db/types.js';
@@ -147,6 +152,7 @@ import { sessionCheckoutHandlers } from './services/session-checkouts.js';
 import { refusePublicExecutionPrompt } from './services/w2/execution.js';
 import { isChatRuntimeBearer, resolveSpawnParentId, runtimeChatIdOf } from '../chat/scope.js';
 import { inheritedSpawnProjectId } from './spawn-project-inheritance.js';
+import type { SessionHosts } from '../hosts/index.js';
 import { issuePtyGrantToken } from '../pty/grant-token.js';
 import {
   recordInteractionProfilePin as persistInteractionProfilePin,
@@ -155,6 +161,7 @@ import {
 import { formatToken, generateSecret, hashToken } from '../identity/crypto.js';
 import { resolveBearerIdentity, SESSION_TTL_MS } from '../identity/pg-auth.js';
 import { probeNodeAgentLogin } from './services/w2/credential-probe.js';
+import { recordPlaceOf } from '../talk/record-place.js';
 
 // Claims come from ./context.ts, deliberately NOT from a local helper.
 //
@@ -1069,7 +1076,13 @@ export class DbGraphPort implements GraphPort {
     // launch context and its own provenance edges in this same transaction, so
     // nothing it creates can precede them. A failure fails the spawn.
     const bridgeOrigins = input.bridgeOrigins?.length ? input.bridgeOrigins : null;
-    const result = about !== null || fromChat !== null || bridgeOrigins !== null
+    // 491: what the caller is told yes to is kept with it. Not over a space link: that login may be closed by the time
+    // somebody else starts it. That of a chat is good while its answer runs. What a chat asks for goes on as asked for by
+    // an agent of the same person, and that person is on record from here on (`mcpSource`).
+    const { mcpSource, ...asker } = auth as McpBindingClaims;
+    const keep = asker.authKind === 'link' || asker.viaLinkId ? null : input.keep ?? null;
+    const keptFor: DbClaims = asker.authKind === 'agent_runtime' ? { ...asker, authKind: 'agent', authSessionId: undefined } : asker;
+    const result = about !== null || fromChat !== null || bridgeOrigins !== null || keep !== null
       ? await this.db.tx(this.claims(auth), async (q) => {
         const spawned = await q.rpc<Record<string, unknown>>('public.execution_spawn', args);
         const spawnedId = (spawned?.entity as { id?: unknown } | undefined)?.id;
@@ -1079,6 +1092,13 @@ export class DbGraphPort implements GraphPort {
           }
           if (bridgeOrigins !== null) {
             await q.rpc('public.bridge_launch_origins', [spawnedId, JSON.stringify(bridgeOrigins)]);
+          }
+          if (keep !== null) {
+            // The session and its task are there now, so neither is asked for again.
+            const { newTask: _made, clientMutationId: _said, ...request } = keep.request, task = spawned.createdTaskId;
+            await q.rpc('public.keep_launch', [spawnedId,
+              JSON.stringify(typeof task === 'string' ? { ...request, taskIds: [...(request.taskIds ?? []), task] } : request),
+              JSON.stringify(keptFor), keep.by, mcpSource?.sessionId ?? null, mcpSource?.authSessionId ?? null]);
           }
         }
         return spawned;
@@ -1097,7 +1117,24 @@ export class DbGraphPort implements GraphPort {
       commandResult,
       replayed,
       ...(typeof createdTaskId === 'string' ? { createdTaskId } : {}),
+      ...(keep !== null && !replayed ? { keptFor } : {}),
     };
+  }
+
+  async listKeptLaunches(nodeId: string, by: string): Promise<KeptLaunch[]> {
+    const rows = await this.db.rpc<Array<Omit<KeptLaunch, 'auth'> & { claims: GraphAuth }>>(WORKER, 'public.kept_launches', [nodeId, by]);
+    return rows.map(({ claims, ...kept }) => ({ ...kept, auth: claims }));
+  }
+
+  async takeUpLaunch(
+    auth: GraphAuth,
+    { sessionId, by, workdirPath, baseRef }: { sessionId: string; by: string; workdirPath: string; baseRef: string | null },
+  ): Promise<void> {
+    await this.db.rpc(this.claims(auth), 'public.take_up_launch', [sessionId, by, workdirPath, baseRef]);
+  }
+
+  async launchBegins(auth: GraphAuth, sessionId: string): Promise<boolean> {
+    return this.db.rpc<boolean>(this.claims(auth), 'public.launch_begins', [sessionId]);
   }
 
   /**
@@ -1341,6 +1378,7 @@ export class DbGraphPort implements GraphPort {
       input.endedKind ?? null, // p_ended_kind (171)
       input.endedReason ?? null, // p_ended_reason (171) — plain English
       input.bootPhase ?? null, // p_boot_phase (404) — a booting launch's progress
+      input.exitedAt ?? null, // p_exited_at (490) — a host saw it end, perhaps while tm8 was away
     ]);
   }
 
@@ -1444,6 +1482,7 @@ export class DbGraphPort implements GraphPort {
     const rows = await this.db.query<{
       access_mode: string | null;
       permission_mode: string | null;
+      reasoning_effort: string | null;
       credential_source: string | null;
       credential_sources: unknown;
       space_credential_ids: unknown;
@@ -1453,11 +1492,15 @@ export class DbGraphPort implements GraphPort {
       context_budgets: unknown;
       effective_plugins: unknown;
       skill_overrides: unknown;
+      harness_surface: string | null;
+      sandbox_degraded: string | null;
+      ran_on: unknown;
       context_index: string | null;
     }>(
       this.claims(auth),
       `select sm.manifest #>> '{launch,accessMode}'       as access_mode,
               sm.manifest #>> '{launch,permissionMode}'   as permission_mode,
+              sm.manifest #>> '{launch,reasoningEffort}'  as reasoning_effort,
               sm.manifest #>> '{launch,credentialSource}' as credential_source,
               sm.manifest #>  '{launch,credentialSources}' as credential_sources,
               sm.manifest #>  '{launch,spaceCredentialIds}' as space_credential_ids,
@@ -1471,6 +1514,9 @@ export class DbGraphPort implements GraphPort {
                            where p ->> 'source' = 'effective-skill'), '[]'::jsonb)
               end                                           as effective_plugins,
               sm.manifest #>  '{launch,harness,skillOverrides}' as skill_overrides,
+              sm.manifest #>> '{launch,harness,surface}'  as harness_surface,
+              sm.manifest #>> '{launch,sandboxDegraded}'  as sandbox_degraded,
+              coalesce(sm.resumed_on, sm.manifest #> '{launch,effectiveCredentialSources}') as ran_on,
               sm.manifest #>> '{context,index,source}'    as context_index
          from public.session_manifests sm
         where sm.work_session_id = $1`,
@@ -1482,8 +1528,17 @@ export class DbGraphPort implements GraphPort {
 
   async resumeWorkSession(
     auth: GraphAuth,
-    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null },
+    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null; comeBack?: ComeBack },
   ): Promise<ResumeWorkSessionResult> {
+    if (input.comeBack) {
+      // The same door, opened by the server's own job (480) for the person the session works for. The claim of a job is
+      // never bound beside a pinned Space, so the pin stays behind; the database checks the person's place itself.
+      const { identityId, viaLinkId, requestId } = this.claims(auth);
+      const commandResult = await this.db.rpc<Record<string, unknown>>(
+        { identityId, viaLinkId, requestId, backgroundJob: 'execution.come-back' }, 'public.come_back_session',
+        [input.sessionId, input.comeBack.endedAt, input.comeBack.by, this.sessionCap, input.nodeId]);
+      return { commandResult, replayed: false };
+    }
     const result = await this.db.rpc<Record<string, unknown>>(
       this.claims(auth),
       'public.execution_resume',
@@ -1957,6 +2012,8 @@ export function resolveTerminalCap(env: NodeJS.ProcessEnv = process.env): number
 }
 
 export interface ExecutionRuntimeDeps {
+  /** The programs beside tm8 that hold its agents (490). Left out, they live in this process and end with it. */
+  hosts?: Pick<SessionHosts, 'open' | keyof SessionHostPort> | undefined;
   onBrowserSessionEnd?(sessionId:string):Promise<void>;
   generalBrowserProvider?: GeneralBrowserLaunchProvider;
   db: Db;
@@ -1999,6 +2056,12 @@ export interface ExecutionRuntime {
   spawnService: SpawnService;
   graph: DbGraphPort;
   register(registry: HandlerRegistry, options?: RegisterHandlersOptions): void;
+  /**
+   * Take off the disk what a crash left there: space API keys in per-session homes (SC-2), and the Codex login copy in
+   * each per-session CODEX_HOME. It needs no identity, so a node whose graph is briefly unreachable does it, too. With a
+   * thousand homes it takes many seconds. Never rejects.
+   */
+  sweepSecrets(): Promise<void>;
   /**
    * Retire sessions this node left behind when it last died. Call ONCE at
    * startup, before serving: a fresh process has an empty PTY map, so any row
@@ -2053,6 +2116,14 @@ export interface ExecutionRuntime {
   ): Promise<{ reclaimed: number; errors: Array<{ message: string }> }>;
 }
 
+async function sweepSecrets(spawnService: SpawnService, logger: Logger | undefined): Promise<void> {
+  const failed = (what: string) => (error: unknown) => {
+    logger?.warn?.(`execution: ${what} sweep failed`, { code: (error as NodeJS.ErrnoException).code ?? 'unknown' });
+  };
+  await spawnService.sweepSpaceSessionSecrets().catch(failed('space credential'));
+  await spawnService.sweepCodexHomeSecrets().catch(failed('Codex home'));
+}
+
 /**
  * Build the execution block. THIS is the wiring main.ts should use:
  *
@@ -2086,6 +2157,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
   const promptSettlement = new PromptSettlementWaiter();
   const pty = new PtyHostService({
     ...(deps.logger ? { logger: deps.logger } : {}),
+    ...(deps.hosts ? { open: deps.hosts.open } : {}),
     onSessionStatus: async (sessionId: string, status: PtySessionStatus, exitInfo: PtyExitInfo) => {
       try { await spawnService.handlePtyExit(sessionId,status,exitInfo); }
       finally { if(status === 'completed' || status === 'failed') await deps.onBrowserSessionEnd?.(sessionId); }
@@ -2108,6 +2180,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
 
   const mcpBindings = new McpSessionBindings(deps.db);
   spawnService = new SpawnService({
+    ...(deps.hosts ? { hosts: deps.hosts } : {}),
     generalBrowserProvider: deps.generalBrowserProvider,
     mcpBindings: { bind: (auth, input) => mcpBindings.bind(auth as McpBindingClaims, input) },
     graph,
@@ -2164,6 +2237,7 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
         ...options,
         nodeId: deps.nodeId ?? `${deps.config.host}:${deps.config.port}`,
       }),
+    sweepSecrets: () => sweepSecrets(spawnService, deps.logger),
     reconcileGhosts: async () => {
       // Runs as the loopback OWNER, and `nodeAdmin: o.isNodeAdmin` is
       // LOAD-BEARING: reconciliation reads and writes through the node doors
@@ -2172,21 +2246,6 @@ export function createExecutionRuntime(deps: ExecutionRuntimeDeps): ExecutionRun
       //
       // Wrapped because resolving the owner touches the database, and a node
       // whose graph is briefly unreachable at boot must still start.
-      // SC-2: scrub space API keys a crash left in per-session homes. Runs
-      // BEFORE the owner lookup — it needs no identity, and a node whose graph
-      // is briefly unreachable must still take the keys off its disk.
-      await spawnService.sweepSpaceSessionSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: space credential sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
-      // The Codex login copy in each per-session CODEX_HOME, for the same
-      // reason and with the same posture.
-      await spawnService.sweepCodexHomeSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: Codex home sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
       try {
         const o = await owner();
         return await spawnService.reconcileNodeGhosts({
@@ -2419,22 +2478,8 @@ export function registerExecutionHandlers(
     register: () => {},
     // Same reconciliation as createExecutionRuntime — a node wired through the
     // legacy shape leaves the same ghosts behind and deserves the same cleanup.
+    sweepSecrets: () => sweepSecrets(spawnService, deps.logger),
     reconcileGhosts: async () => {
-      // SC-2: scrub space API keys a crash left in per-session homes. Runs
-      // BEFORE the owner lookup — it needs no identity, and a node whose graph
-      // is briefly unreachable must still take the keys off its disk.
-      await spawnService.sweepSpaceSessionSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: space credential sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
-      // The Codex login copy in each per-session CODEX_HOME, for the same
-      // reason and with the same posture.
-      await spawnService.sweepCodexHomeSecrets().catch((error: unknown) => {
-        deps.logger?.warn?.('execution: Codex home sweep failed', {
-          code: (error as NodeJS.ErrnoException).code ?? 'unknown',
-        });
-      });
       try {
         const o = await owner();
         return await spawnService.reconcileNodeGhosts({
@@ -3243,6 +3288,8 @@ export function createLoopExecutorPort(deps: {
       requestId: `loop-executor:${loop.entityId}`,
     }),
     liveSessionIds: () => pty.liveSessionIds(),
+    away: () => spawnService.mayNotStart(),
+    comingBack: async () => db.rpc(await dueReadClaims(), 'sessions_coming_back', [deps.nodeId ?? null]),
     nodeId: deps.nodeId ?? null,
     async fire(loop, claims, firedAt, runId) {
       // Until the tool action exists (loops PR3) a tool loop is refused here, the
@@ -3306,24 +3353,31 @@ export function createLoopExecutorPort(deps: {
       await writeTriggeredBy(db, claims, taskId, loop.entityId, `loop-task:${loop.entityId}:${taskId}`);
 
       let sessionId: string;
+      let leftOut: string[] = [];
       if (runner) {
-        sessionId = (await spawnService.spawn(claims, {
+        // Every setting the loop's form offers. One that cannot be met stops no
+        // run: it is left out, and the run says so (loops/settings.ts).
+        const settings = await settingsForRun(loop.config, {
+          unmet: (config) => spawnService.unmetSetting(claims, { spaceId: loop.spaceId, teamMemberId: runner, ...startSettings(config) }),
+          memories: async (ids) => (await db.query<{ id: string }>(claims,
+            `select m.entity_id::text as id from public.memories m join public.entities e on e.id = m.entity_id
+              where e.space_id = $1 and e.deleted_at is null and m.entity_id = any($2::uuid[])`, [loop.spaceId, ids])).map((row) => row.id),
+        });
+        leftOut = settings.leftOut;
+        // The loop's instruction is launch-manifest context, not a runtime
+        // prompt — the same channel `--context` uses. A bridge loop's targets
+        // (D26) ride with it: each group's instruction, state and recent log.
+        const promptExtra = loopLaunchContext(loop.prompt, await loadLoopTargets(db, claims, loop.entityId, runId ?? null));
+        let agentBegan = false;
+        const start = async (config: LoopSpawnConfig, key: string): Promise<string> => (await spawnService.spawn(claims, {
           spaceId: loop.spaceId,
           teamMemberId: runner,
           parentSessionId: null,
           taskIds: [taskId],
-          projectId: null,
-          mode: null,
-          model: (loop.config?.['model'] as string | undefined) ?? null,
-          agentTool: (loop.config?.['agentTool'] as string | undefined) ?? null,
-          reasoningEffort: null,
-          accessMode: (loop.config?.['accessMode'] as never) ?? null,
+          ...startSettings(config),
           title: loop.title,
-          // The loop's instruction is launch-manifest context, not a runtime
-          // prompt — the same channel `--context` uses. A bridge loop's targets
-          // (D26) ride with it: each group's instruction, state and recent log.
-          promptExtra: loopLaunchContext(loop.prompt, await loadLoopTargets(db, claims, loop.entityId, runId ?? null)),
-          clientMutationId: `loop-fire:${firingKey}`,
+          promptExtra,
+          clientMutationId: `loop-fire:${key}`,
         }, {
           /*
            * 348, ac1/ac2. THE FIRING'S PROVENANCE ROOT, handed over as a SERVER
@@ -3347,7 +3401,21 @@ export function createLoopExecutorPort(deps: {
            * rooting tier (B21) depends on that.
            */
           triggeredByLoopId: loop.entityId,
-        })).sessionId;
+        }, { agentBegins: () => { agentBegan = true; } })).sessionId;
+        try {
+          sessionId = await start(settings.config, firingKey);
+        } catch (error) {
+          // Nothing was wrong with them, and still the start was refused. Once
+          // more as it ran before 480, unless it asks for no more than that. But
+          // not beside an agent that may have done the work, not when somebody
+          // stopped it, and not for trouble that passes: then this run has
+          // failed, and the next one gets its settings.
+          const before = asBefore(settings.config);
+          const stopped = error instanceof SpawnError && error.detail?.reason === 'boot_cancelled';
+          if (before === null || agentBegan || stopped || !isLasting(toCollabError(error))) throw error;
+          leftOut.push(`It ran without its own settings, because the start with them failed: ${errorText(error).replace(/\.?$/, '.')}`);
+          sessionId = await start(before, `${firingKey}:as-before`);
+        }
       } else {
         // A null runner means "route through the dispatcher" (§4.4). Resolving
         // one is only half of it: a dispatcher that is never TOLD anything sits
@@ -3392,62 +3460,87 @@ export function createLoopExecutorPort(deps: {
         await writeTriggeredBy(db, claims, sessionId, loop.entityId, `loop-session:${firingKey}:${sessionId}`);
       }
 
-      return { taskId, sessionId };
+      return { taskId, sessionId, leftOut: leftOut.length === 0 ? null : leftOut.join(' ') };
     },
-    /**
-     * PR2 (§3.3): stop a run's session the way `execution.terminate` does —
-     * `stop_work_session` while the outcome is open (claims released, outcome
-     * 'stopped'), then `SpawnService.terminate` with 171's ending facts — so a
-     * loop-stopped session is indistinguishable in the graph from an
-     * operator-stopped one, and the max-runtime sweep and `loops.runs.stop`
-     * share one path. A completed session that is merely still open closes as
-     * `exited_clean`, exactly as the HTTP op records it.
-     */
-    stopSession: (claims, sessionId, request) => stopSessionAsOperator(db, spawnService, claims, sessionId, request),
+    /** PR2 (§3.3): the max-runtime sweep and `loops.runs.stop` share one path, and it is the one a person takes. */
+    async stopSession(claims, sessionId, { reason, endedReason, clientMutationId }) {
+      await endSession(db, spawnService, claims, sessionId, { because: { reason, endedReason }, clientMutationId });
+    },
   };
 }
 
+async function sessionOutcome(db: Db, claims: DbClaims, sessionId: string): Promise<'open' | 'completed' | 'stopped'> {
+  const rows = await db.query<{ outcome: string }>(
+    claims,
+    `select ws.outcome from public.work_sessions ws where ws.entity_id = $1`,
+    [sessionId],
+  );
+  const value = rows[0]?.outcome;
+  if (value === undefined) throw new CollabError('not_found', 'work session not found', { details: { sessionId } });
+  return value === 'completed' || value === 'stopped' ? value : 'open';
+}
+
+async function sessionProcessLive(db: Db, claims: DbClaims, sessionId: string): Promise<boolean> {
+  const rows = await db.query<{ status: string }>(
+    claims,
+    `select ws.status from public.work_sessions ws where ws.entity_id = $1`,
+    [sessionId],
+  );
+  const status = rows[0]?.status;
+  return status === 'spawning' || status === 'running' || status === 'idle';
+}
+
 /**
- * Stop a session the way `execution.terminate` does — `stop_work_session`
- * while the outcome is open (claims released, outcome 'stopped'), then
- * `SpawnService.terminate` with 171's ending facts — so a session stopped by
- * a loop or from a bridge (`/stop`) is indistinguishable in the graph from an
- * operator-stopped one. A completed session that is merely still open closes
- * as `exited_clean`, exactly as the HTTP op records it.
+ * Ends a session: its work, where that is still open (claims released, outcome
+ * written), and then its process, with 171's ending facts. THE ONE WAY a person
+ * (`execution.terminate`), a loop and a bridge (`/stop`) do it, so the graph
+ * cannot tell them apart. A completed session that is merely still open closes
+ * as `exited_clean`.
+ *
+ * One without a process has its ending already, by itself or with the server, and
+ * may be waiting to come back (480). A second ending over it is refused, so the
+ * word about its work is all that is written. The answer is the last write's.
  */
-export async function stopSessionAsOperator(
+async function endSession(
   db: Db,
   spawnService: SpawnService,
   claims: DbClaims,
   sessionId: string,
-  request: { reason: string; endedReason: string; clientMutationId: string | null },
-): Promise<void> {
-  const rows = await db.query<{ outcome: string | null }>(
-    claims,
-    'select ws.outcome from public.work_sessions ws where ws.entity_id = $1',
-    [sessionId],
-  );
-  if (rows.length === 0) {
-    throw new CollabError('not_found', 'work session not found', { details: { sessionId } });
+  input: {
+    /** The work is done: complete it rather than stop it. */
+    completes?: { receiptMessageId: string | null };
+    note?: string | null;
+    actorId?: string | null;
+    force?: boolean;
+    /** Who stops it when no person does: the technical text, and the sentence a person reads. */
+    because?: { reason: string; endedReason: string };
+    clientMutationId: string | null;
+  },
+): Promise<unknown> {
+  const { completes, because } = input;
+  // One that tm8 cannot reach goes on, and so does its work. So that is asked before anything is written.
+  const away = await spawnService.outOfReach(sessionId);
+  if (away !== null && await sessionProcessLive(db, claims, sessionId)) throw fail('upstream_unavailable', away, { reason: 'host_away' });
+  const outcome = await sessionOutcome(db, claims, sessionId);
+  let written: unknown = { entity: { id: sessionId } };
+  if (outcome === 'open') {
+    written = completes
+      ? await db.rpc(claims, 'complete_work_session', [sessionId, completes.receiptMessageId, input.actorId ?? null, null])
+      : await db.rpc(claims, 'stop_work_session', [sessionId, because?.endedReason ?? input.note ?? null, input.actorId ?? null, null]);
   }
-  const outcome = rows[0]!.outcome;
-  let ending: { endedKind: WorkSessionEndedKind; endedReason: string };
-  if (outcome === 'completed') {
-    ending = CLOSED_AFTER_COMPLETION;
-  } else {
-    if (outcome !== 'stopped') {
-      await db.rpc(claims, 'stop_work_session', [sessionId, request.endedReason, null, null]);
-    }
-    ending = { endedKind: 'stopped_by_operator', endedReason: request.endedReason };
-  }
-  await rethrowing(() =>
+  if (!(await sessionProcessLive(db, claims, sessionId)) && !(await spawnService.awaitTerminal(sessionId)).live) return written;
+  const finished = outcome === 'completed' || (outcome === 'open' && completes !== undefined);
+  const { commandResult } = await rethrowing(() =>
     spawnService.terminate(claims, sessionId, {
-      force: false,
-      clientMutationId: request.clientMutationId,
-      reason: request.reason,
-      ...ending,
+      force: input.force ?? false,
+      clientMutationId: input.clientMutationId,
+      ...(because ? { reason: because.reason } : {}),
+      ...(finished
+        ? CLOSED_AFTER_COMPLETION
+        : because ? { endedKind: 'stopped_by_operator' as const, endedReason: because.endedReason } : {}),
     }),
   );
+  return commandResult;
 }
 
 /**
@@ -3492,9 +3585,9 @@ export function createBridgeWorkerPort(deps: { db: Db; spawnService: SpawnServic
       const resumed = await rethrowing(() => spawnService.resume(claims, { sessionId, clientMutationId: input.clientMutationId }));
       return { sessionId: resumed.sessionId };
     },
-    stopWorker: (claims, sessionId, input) => stopSessionAsOperator(db, spawnService, claims, sessionId, {
-      reason: input.reason, endedReason: input.reason, clientMutationId: input.clientMutationId,
-    }),
+    async stopWorker(claims, sessionId, { reason, clientMutationId }) {
+      await endSession(db, spawnService, claims, sessionId, { because: { reason, endedReason: reason }, clientMutationId });
+    },
   };
 }
 
@@ -3599,6 +3692,13 @@ function registerHandlers(
     // under the caller's claims — a live id the caller cannot read stays
     // invisible rather than leaking another space's session id.
     const live = pty.liveSessionIds();
+    if (spawnService.away() !== null && options.nodeId !== undefined) {
+      // A session host does not answer (490). Until it does, nobody knows better than the record, and an agent that
+      // goes on there must not read as gone.
+      const recorded = await db.query<{ id: string }>(claims,
+        `select entity_id as id from public.work_sessions where node_id = $1 and status in ('spawning', 'running', 'idle')`, [options.nodeId]);
+      for (const { id } of recorded) if (!live.includes(id)) live.push(id);
+    }
     // `recorded_live` rides the same read for `liveSessionCount`: a PTY-map
     // entry whose record says the session ended is NOT a live session (the
     // map can outlive the process it names), so the count needs both truths.
@@ -3910,14 +4010,8 @@ function registerHandlers(
    * Authorized exactly like `execution.journal`, and for the same reason: the
    * payload comes from the FILESYSTEM, where RLS cannot reach, so the
    * work_session entity read under the caller's claims IS the gate. Every
-   * component of the path is then derived from that row's own columns — the
-   * request contributes nothing but a uuid.
-   *
-   * A scratch session's `workdir_path` is the pre-mint scratch ROOT, not its
-   * final directory (SpawnService re-resolves once the session id exists), so
-   * `workdir_mode` decides which of the two is the real cwd. Reading the stale
-   * column for a projectless session would point claude's project-directory
-   * encoder at a directory that has never existed.
+   * component of the path is then derived from that row's own columns
+   * (`recordPlaceOf`) — the request contributes nothing but a uuid.
    */
   registry.register('execution.transcript', async (ctx) => {
     const owner = await resolveOwner();
@@ -3931,12 +4025,11 @@ function registerHandlers(
       agent_tool: string | null;
       agent_config_dir: string | null;
       model: string | null;
-      credential_allowed: boolean;
+      words_open: boolean;
     }>(
       claims,
       `select ws.native_session_id, ws.workdir_path, ws.workdir_mode, ws.agent_tool,
-              ws.agent_config_dir, ws.model,
-              public.session_stream_credential_allowed(e.id) as credential_allowed
+              ws.agent_config_dir, ws.model, public.session_words_open(e.id) as words_open
          from public.entities e
          join public.work_sessions ws on ws.entity_id = e.id
         where e.id = $1 and e.kind = 'work_session' and e.deleted_at is null`,
@@ -3946,8 +4039,10 @@ function registerHandlers(
     if (!session) {
       throw new CollabError('not_found', `no such work session: ${sessionId}`);
     }
-    // Doc 13 §3h (257): as for the journal — owner-only on a private credential.
-    if (!session.credential_allowed) throw privateCredentialSessionRefusal();
+    // 489: the one rule for the words of a session, here and in Talk. The row
+    // was readable, so what is left of it is 257: owner-only on a private
+    // credential, as for the journal.
+    if (!session.words_open) throw privateCredentialSessionRefusal();
 
     const rawLast = ctx.query.get('last');
     let last = TRANSCRIPT_LAST_DEFAULT;
@@ -3983,20 +4078,6 @@ function registerHandlers(
       before = parsed;
     }
 
-    const cwd =
-      session.workdir_mode === 'scratch'
-        ? dataDir === undefined
-          ? null
-          : resolvePath(dataDir, 'scratch', sessionId)
-        : session.workdir_path;
-    const fallbackAgentConfigDirs = await knownAgentConfigDirs({
-      agentTool: session.agent_tool,
-      ...(dataDir ? { dataDir } : {}),
-      home: process.env.HOME ?? homedir(),
-      // A Codex child's rollouts live in its own isolated CODEX_HOME.
-      sessionId,
-    });
-
     // `files=1` also scans the WHOLE transcript for Edit/Write tool calls —
     // "what did this session change", answerable without a worktree, labelled
     // source:'transcript' (observed tool calls, not git).
@@ -4004,13 +4085,10 @@ function registerHandlers(
 
     return json(
       await readSessionTranscript({
-        sessionId,
-        agentTool: session.agent_tool,
-        nativeSessionId: session.native_session_id,
-        cwd,
-        home: process.env.HOME ?? homedir(),
-        agentConfigDir: session.agent_config_dir,
-        fallbackAgentConfigDirs,
+        ...await recordPlaceOf({
+          sessionId, agentTool: session.agent_tool, nativeSessionId: session.native_session_id, workdirMode: session.workdir_mode,
+          workdirPath: session.workdir_path, agentConfigDir: session.agent_config_dir,
+        }, dataDir),
         last,
         ...(before === undefined ? {} : { before }),
         includeFileChanges,
@@ -4186,7 +4264,7 @@ function registerHandlers(
       const { admission, boot } = await rethrowing(() => spawnService.admit({ ...claims, mcpSource: {
         authSessionId: ctx.identity.sessionId,
         sessionId: ctx.identity.workSessionId ?? ctx.identity.runtimeChatId,
-      } }, request, undefined, { bootAfter: answered }));
+      } }, request, undefined, { bootAfter: answered, keep: true }));
       for (const [phase, ms] of Object.entries(admission.timings.phases)) timer.record(phase, ms);
       const { sessionId } = admission;
 
@@ -4516,28 +4594,14 @@ function registerHandlers(
       const lost = await rethrowing(() => spawnService.markLost(claims, sessionId));
       return json(await assembleCommandResult(db, claims, lost.commandResult, owner.identityId));
     }
-    const outcome = await sessionOutcome(claims, sessionId);
-    let ending: { endedKind: WorkSessionEndedKind; endedReason: string } | undefined;
-    if (outcome === 'open') {
-      if (input.outcome === 'complete') {
-        await db.rpc(claims, 'complete_work_session', [
-          sessionId, input.receiptMessageId ?? null, envelope.actorId ?? null, null,
-        ]);
-        ending = CLOSED_AFTER_COMPLETION;
-      } else {
-        await db.rpc(claims, 'stop_work_session', [sessionId, input.note ?? null, envelope.actorId ?? null, null]);
-      }
-    } else if (outcome === 'completed') {
-      ending = CLOSED_AFTER_COMPLETION;
-    }
-    const result = await rethrowing(() =>
-      spawnService.terminate(claims, sessionId, {
-        force: input.force ?? false,
-        clientMutationId: envelope.clientMutationId ?? null,
-        ...(ending ?? {}),
-      }),
-    );
-    return json(await assembleCommandResult(db, claims, result.commandResult, owner.identityId));
+    const written = await endSession(db, spawnService, claims, sessionId, {
+      ...(input.outcome === 'complete' ? { completes: { receiptMessageId: input.receiptMessageId ?? null } } : {}),
+      note: input.note ?? null,
+      actorId: envelope.actorId ?? null,
+      force: input.force ?? false,
+      clientMutationId: envelope.clientMutationId ?? null,
+    });
+    return json(await assembleCommandResult(db, claims, written, owner.identityId));
   });
 
   /**
@@ -4568,9 +4632,10 @@ function registerHandlers(
       if (claims.workSessionId === sessionId) {
         scheduleSelfClose(claims, sessionId);
       } else {
-        await rethrowing(() =>
-          spawnService.terminate(claims, sessionId, { clientMutationId: null, ...CLOSED_AFTER_COMPLETION }),
-        );
+        await spawnService.terminate(claims, sessionId, { clientMutationId: null, ...CLOSED_AFTER_COMPLETION }).catch((error: unknown) => {
+          // That the work is done is written, and that is the answer. The auto-close job closes the process, once its host answers.
+          if (!isHostAway(error)) throw toCollabError(error);
+        });
       }
     }
     const assembled = (await assembleCommandResult(db, claims, raw, owner.identityId)) as Record<string, unknown>;
@@ -4609,8 +4674,8 @@ function registerHandlers(
   function scheduleSelfClose(claims: DbClaims, sessionId: string): void {
     const timer = setTimeout(() => {
       void (async () => {
-        if ((await sessionOutcome(claims, sessionId)) !== 'completed') return;
-        if (!(await sessionProcessLive(claims, sessionId))) return;
+        if ((await sessionOutcome(db, claims, sessionId)) !== 'completed') return;
+        if (!(await sessionProcessLive(db, claims, sessionId))) return;
         await spawnService.terminate(claims, sessionId, { clientMutationId: null, ...CLOSED_AFTER_COMPLETION });
       })().catch((error: unknown) => {
         console.warn(`[tm8:complete] closing session ${sessionId} after its completion failed: ${
@@ -4618,27 +4683,6 @@ function registerHandlers(
       });
     }, SELF_CLOSE_DELAY_MS);
     timer.unref?.();
-  }
-
-  async function sessionOutcome(claims: DbClaims, sessionId: string): Promise<'open' | 'completed' | 'stopped'> {
-    const rows = await db.query<{ outcome: string }>(
-      claims,
-      `select ws.outcome from public.work_sessions ws where ws.entity_id = $1`,
-      [sessionId],
-    );
-    const value = rows[0]?.outcome;
-    if (value === undefined) throw new CollabError('not_found', 'work session not found', { details: { sessionId } });
-    return value === 'completed' || value === 'stopped' ? value : 'open';
-  }
-
-  async function sessionProcessLive(claims: DbClaims, sessionId: string): Promise<boolean> {
-    const rows = await db.query<{ status: string }>(
-      claims,
-      `select ws.status from public.work_sessions ws where ws.entity_id = $1`,
-      [sessionId],
-    );
-    const status = rows[0]?.status;
-    return status === 'spawning' || status === 'running' || status === 'idle';
   }
 
   /**
@@ -4728,6 +4772,7 @@ export function sessionLaunchPostureFromRecord(row: {
   space_credential_ids: unknown;
   harness_choice: unknown;
   /** Resume's read carries these; the Forms spawn's does not (a new session never replays them). */
+  reasoning_effort?: string | null;
   selection?: unknown;
   selection_reasons?: unknown;
   /** `launch.contextBudgets`: the launch's budget override, replayed by resume. */
@@ -4736,6 +4781,10 @@ export function sessionLaunchPostureFromRecord(row: {
   effective_plugins?: unknown;
   /** `launch.harness.skillOverrides`, the skill plan resume replays; narrowed downstream. */
   skill_overrides?: unknown;
+  /** `launch.harness.surface`, why it had no sandbox, and what each login of the latest run came from (480). */
+  harness_surface?: string | null;
+  sandbox_degraded?: string | null;
+  ran_on?: unknown;
   /** `context.index.source`. */
   context_index?: string | null;
 }): SessionLaunchPosture {
@@ -4774,6 +4823,7 @@ export function sessionLaunchPostureFromRecord(row: {
     ...(typeof row.harness_choice === 'object' && row.harness_choice !== null && !Array.isArray(row.harness_choice)
       ? { harnessChoice: row.harness_choice as Record<string, unknown> }
       : {}),
+    ...(row.reasoning_effort != null ? { reasoningEffort: row.reasoning_effort as SessionLaunchPosture['reasoningEffort'] } : {}),
     // The launch's selection, for resume to replay. Parsed there with the
     // contract's own schemas; a malformed one is not replayed.
     ...(row.selection != null ? { selection: row.selection } : {}),
@@ -4789,6 +4839,9 @@ export function sessionLaunchPostureFromRecord(row: {
     ...(typeof row.skill_overrides === 'object' && row.skill_overrides !== null && !Array.isArray(row.skill_overrides)
       ? { skillOverrides: row.skill_overrides as Record<string, unknown> }
       : {}),
+    ...(row.harness_surface != null ? { harnessSurface: row.harness_surface } : {}),
+    ...(row.sandbox_degraded != null ? { sandboxDegraded: row.sandbox_degraded } : {}),
+    ...(row.ran_on != null ? { effectiveCredentialSources: row.ran_on as SessionLaunchPosture['effectiveCredentialSources'] } : {}),
     // The launch rendered `<context_index>`; its resume renders it too.
     ...(row.context_index === 'env' || row.context_index === 'profile' || row.context_index === 'default'
       ? { contextIndex: row.context_index }

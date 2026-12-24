@@ -1295,6 +1295,9 @@ export type ContentBlockKind =
   // Memory · Loops · Health tabs over ONE `bridges.get` read. One block, not
   // six, so the header and the Routing tab can never show two versions.
   | 'bridge-page'
+  // The page of a pull request (`agents-board/PullRequestPage`): what stops the merge, its checks one by one, and
+  // whose work it is. One block over one read, so its parts can never show two versions.
+  | 'pull-request-page'
   // Forms (209, FORMS-DESIGN §10): the questionnaire — Fill / Build /
   // Responses over the forms seam (`src/forms`). Named for what it draws, not
   // for the kind, for the same §15.2 reason `canvas` is.

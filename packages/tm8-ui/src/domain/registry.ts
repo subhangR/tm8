@@ -1399,11 +1399,7 @@ const ROWS: readonly KindConfig[] = [
       // landing-on-base. It renders disabled with its named reason until a
       // forge WRITE client exists (the tracker is read-only today).
       primaries: ['merge-pr'],
-      blocks: [
-        { block: 'link-summary', label: 'PULL REQUEST' },
-        { block: 'fields', label: 'DETAILS' },
-        COLLECTIONS_BLOCK,
-      ],
+      blocks: [{ block: 'pull-request-page' }, COLLECTIONS_BLOCK],
       statusPill: {
         source: 'prState',
         tones: { open: 'run', draft: 'idle', merged: 'brand', closed: 'idle' },

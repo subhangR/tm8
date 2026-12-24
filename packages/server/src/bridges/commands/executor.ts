@@ -77,6 +77,8 @@ export const VERB_TIER: Readonly<Record<BridgeVerb, 'everyone' | 'reader' | 'lin
 };
 
 const LIVE_SESSION = new Set(['spawning', 'running', 'idle']);
+/** Or soon again by itself: whoever stops that one now must not find it at work later. */
+const isLive = (row: ListRow): boolean => LIVE_SESSION.has(row.status ?? '') || row.comesBack === true;
 const OPEN_TASK = new Set(['open', 'pulled', 'working', 'in_review', 'blocked']);
 const DOC_KINDS = { docs: ['doc'], artifacts: ['artifact'], drawings: ['drawing'], all: ['doc', 'artifact', 'drawing'] } as const;
 const PROVIDER_NAMES: Record<string, string> = {
@@ -146,6 +148,8 @@ interface ListRow {
   id: string; kind: string; title: string; status: string | null; created_at: Date | string;
   created_by: string; handle: string | null;
   origins: Array<{ sender?: { memberId?: string }; command?: string | null; providerMessageId?: string | null }>;
+  /** A session that a restart ended and that comes back by itself (480). Known to members, not to guests. */
+  comesBack?: boolean;
 }
 
 const GUEST_FIRST = 'link your number first: ask a space admin in tm8 to link it. /whoami to check';
@@ -261,7 +265,8 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
   async function provenance(cmd: Command, kinds: readonly string[], limit = 100): Promise<ListRow[]> {
     if (cmd.claims) {
       return ports.db.query<ListRow>(cmd.claims,
-        'select * from internal.bridge_provenance_rows($1, $2::text[], $3)', [cmd.input.bridgeId, kinds, limit]);
+        'select r.*, public.session_comes_back(r.id) as "comesBack" from internal.bridge_provenance_rows($1, $2::text[], $3) r',
+        [cmd.input.bridgeId, kinds, limit]);
     }
     return exec(q => q.query<ListRow>('select * from public.bridge_command_guest_list($1, $2::text[], $3)',
       [cmd.input.bridgeId, kinds, limit]));
@@ -281,8 +286,7 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     const byHandle = rows.find(r => r.handle === ref.handle);
     if (byHandle) return byHandle;
     const prefix = ref.prefix.toLowerCase();
-    const live = rows.filter(r => LIVE_SESSION.has(r.status ?? ''));
-    return live.find(r => r.title.toLowerCase().startsWith(prefix)) ?? null;
+    return rows.filter(isLive).find(r => r.title.toLowerCase().startsWith(prefix)) ?? null;
   }
 
   // ---------------------------------------------------------------- tiers
@@ -606,13 +610,16 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
    * Sessions THIS command ended: they carry its reason and ended at or after
    * its own message arrived (the original message, for a /stop confirmed by
    * YES). The reason alone is the same for every /stop the sender ever sent.
+   * One that a restart had ended keeps that ending, and carries the reason as
+   * the word about its work (302).
    */
   async function endedByThis(cmd: Command, claims: DbClaims, ids: string[]): Promise<Set<string>> {
     if (ids.length === 0) return new Set();
     const rows = await ports.db.query<{ id: string }>(claims,
       `select ws.entity_id::text id from public.work_sessions ws
-        where ws.entity_id = any($1::uuid[]) and ws.ended_reason = $2
-          and coalesce(ws.exited_at, ws.status_changed_at) >= (select m.created_at from public.messages m where m.entity_id = $3)`,
+        where ws.entity_id = any($1::uuid[])
+          and case when ws.outcome_note = $2 then ws.outcome_at when ws.ended_reason = $2 then coalesce(ws.exited_at, ws.status_changed_at) end
+              >= (select m.created_at from public.messages m where m.entity_id = $3)`,
       [ids, stopReason(cmd), cmd.origin('/stop').messageId]);
     return new Set(rows.map(r => r.id));
   }
@@ -622,7 +629,6 @@ export function createBridgeCommandExecutor(ports: BridgeCommandPorts): BridgeCo
     const ref = parseWorkerRef(args);
     if (!ref) throw new Refusal('usage: /stop <worker>, /stop mine or /stop all');
     const reason = stopReason(cmd);
-    const isLive = (r: ListRow) => LIVE_SESSION.has(r.status ?? '');
     let targets: ListRow[];
     if (ref.kind === 'all' || ref.kind === 'mine') {
       if (ref.kind === 'all') requireAdminTier(cmd);

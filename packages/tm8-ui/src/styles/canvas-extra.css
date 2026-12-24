@@ -168,6 +168,39 @@
   --pn-x-dia-7: #7159AC;
   --pn-x-dia-8: #64707B;
 
+  /* ---- CHART COLOURS ------------------------------------------------------
+     Nine named hues for the charts of Observe (src/observability). A diagram's
+     wheel above says "these boxes are different boxes"; a chart needs to say
+     WHICH: red is lost, green is finished, on every chart of every page. So
+     these are named by hue and picked by meaning, never by position.
+
+     Drawn as fills, 2px lines and small swatches on --pn-card, so each one is
+     at least 3 to 1 on the card in its own theme except amber, which is why a
+     chart never leaves a value to colour alone. The text on each of them is
+     4.5 to 1 (observability/charts/palette.test.ts measures both). */
+  --pn-x-chart-blue: #2F6FDE;
+  --pn-x-chart-teal: #0C827B;
+  --pn-x-chart-green: #23834B;
+  --pn-x-chart-amber: #E3A50A;
+  --pn-x-chart-orange: #C0550B;
+  --pn-x-chart-red: #D43F3F;
+  --pn-x-chart-magenta: #BF3F8F;
+  --pn-x-chart-violet: #7757D8;
+  --pn-x-chart-slate: #66717F;
+  /* FILLED TILES: the same hues, deep enough to carry text at 4.5 to 1. They
+     hold in both themes, because the text on them does. Amber takes dark text. */
+  --pn-x-tile-blue: #2459B8;
+  --pn-x-tile-teal: #0B716B;
+  --pn-x-tile-green: #1F7A45;
+  --pn-x-tile-amber: #F2B632;
+  --pn-x-tile-orange: #B5540B;
+  --pn-x-tile-red: #B83232;
+  --pn-x-tile-magenta: #9C2D72;
+  --pn-x-tile-violet: #5F43B8;
+  --pn-x-tile-slate: #46505C;
+  --pn-x-tile-ink: #FFFFFF;
+  --pn-x-tile-ink-on-amber: #2B1D00;
+
   /* The tm8 mark's two poles (BootLoader, BrandMark). Monochrome by
      decision — the mark left the brass palette for black / white / silver
      (task 01a14b96, variant "Eclipse × Moon phase"). REST is the pole the mark
@@ -217,6 +250,16 @@
   --pn-x-dia-6: #D47E9B;
   --pn-x-dia-7: #A997DB;
   --pn-x-dia-8: #98A2AD;
+  /* The chart hues on near-black: lighter, so a 2px line still reads. */
+  --pn-x-chart-blue: #6EA0FF;
+  --pn-x-chart-teal: #3CC2B9;
+  --pn-x-chart-green: #5AC885;
+  --pn-x-chart-amber: #F3C14B;
+  --pn-x-chart-orange: #FF9850;
+  --pn-x-chart-red: #FF7A74;
+  --pn-x-chart-magenta: #E97ABF;
+  --pn-x-chart-violet: #AB92FF;
+  --pn-x-chart-slate: #95A0AD;
   /* The mark's poles, swapped — see the light block. */
   --pn-x-mark-rest: #F8F9FA;
   --pn-x-mark-turn: #0C0D0F;

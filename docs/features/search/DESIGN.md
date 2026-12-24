@@ -1,6 +1,6 @@
 # Search: one ranked, permission-checked search over everything in a Space
 
-Status: v1, built 2026-12-23 (migrations 475 and 476). [VERIFY.md](./VERIFY.md) records what was built, what was measured, and where the build differs from this document. The design was written against `origin/main` 3063a3bd (latest migration 461), and the text below is the design as proposed.
+Status: v1, built 2026-12-23 (migrations 494 and 495). [VERIFY.md](./VERIFY.md) records what was built, what was measured, and where the build differs from this document. The design was written against `origin/main` 3063a3bd (latest migration 461), and the text below is the design as proposed.
 Supersedes the reserved-slot sketch in `docs/history/collab-v2/api-design/01-DATA-MODEL.md` §S1 and gives decision DEV-13 / T-D22 ("basic Postgres FTS behind `search.query`") a full design.
 
 ## 0. Summary

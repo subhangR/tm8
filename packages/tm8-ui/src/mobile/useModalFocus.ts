@@ -46,7 +46,8 @@ function isTextEntry(el: HTMLElement): boolean {
 
 /*
  * Siblings of every ancestor up to the phone frame (or the body, off-frame):
- * exactly the parts of the page that are not this layer or on its path.
+ * exactly the parts of the page that are not this layer or on its path. The
+ * notices are not behind it: they tell what came of a press in here.
  */
 function background(root: HTMLElement): Element[] {
   const out: Element[] = [];
@@ -54,7 +55,7 @@ function background(root: HTMLElement): Element[] {
   let node: HTMLElement | null = root;
   while (node && node !== stop && node.parentElement) {
     for (const sibling of Array.from(node.parentElement.children)) {
-      if (sibling !== node && sibling.tagName !== 'SCRIPT') out.push(sibling);
+      if (sibling !== node && !sibling.matches('script, .mobile-frame__notices')) out.push(sibling);
     }
     node = node.parentElement;
   }

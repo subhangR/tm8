@@ -287,13 +287,33 @@ first writes `pg_dump -Fc` to `/var/lib/tm8/prod/backups/`
 (`tm8_prod-<UTC time>-m<applied count>.dump`, mode 0600) and keeps the newest
 five. `--no-backup` skips it. `TM8_BACKUP_DIR` moves it.
 
-**Nightly**, for example in `/etc/cron.d/tm8-backup`:
+**Nightly**, with `deploy/utho/nightly-backup.sh`. Once, from an updated checkout on
+your own computer (`utho` is the server, as in `deploy.sh`):
 
-```cron
-15 3 * * * root umask 077 && pg_dump -Fc -f /var/backups/tm8/tm8_prod-$(date +\%F).dump postgres://tm8@127.0.0.1:5442/tm8_prod && tar -C /var/lib/tm8/prod -czf /var/backups/tm8/data-$(date +\%F).tgz data && find /var/backups/tm8 -mtime +14 -delete
+```bash
+scp deploy/utho/nightly-backup.sh utho:/usr/local/sbin/tm8-nightly-backup &&
+ssh utho 'chmod 700 /usr/local/sbin/tm8-nightly-backup && /usr/local/sbin/tm8-nightly-backup --install'
 ```
 
-Copy `/var/backups/tm8` off the machine; a backup on the same disk is not one.
+It makes the first copy at once and another one every night at 22:15 UTC, in
+`/data/backups/tm8-nightly`: a disk the database is not on. A copy counts only after
+`pg_restore` has read it from end to end; the newest two stay. With less than 3 GB
+left on that disk it makes none. A deploy that meets it ends it and goes first.
+`ssh utho tm8-nightly-backup --status` says when the last good one was made. Another
+place or number: `TM8_BACKUP_DIR`, `TM8_BACKUP_KEEP` in its cron line. When a copy failed or
+is late, server admins find it in Needs you; for another place, `TM8_BACKUP_STATUS_FILE`
+tells tm8 where its `STATUS` is.
+
+It writes only where root alone decides what a folder is. If `--install` says that
+`/data` belongs to tm8, type this once and install again; tm8 can still make folders
+of its own there: `ssh utho 'chown root:tm8 /data && chmod 1775 /data'`.
+
+tm8 brings no agent back after a restart while less than 5 % of its data disk is free,
+and the copies lie on that disk: look at `--status`, which says how much is left.
+
+It does **not** copy the uploaded files (`blobs/` in the data directory), and it is
+the same machine: copy both to another one. It keeps the key in `/root/tm8-keys`,
+apart from the copies, for the reason below.
 
 **Keep the key apart from the dumps.** The data directory holds
 `.git-credential.key`, the one key that opens every stored credential on the
@@ -309,18 +329,38 @@ key) somewhere other than the dumps, with different access, or point
 copy. If a backup that held both may have leaked, use the node-wide **Revoke
 all connections** (`tm8 mcp credential revoke-all`) and have people reconnect.
 
-**Restore:**
+**Restore** into a new, empty database, never over the live one. Over a live
+database, the tables `pg_restore` can replace lose everything written since the
+dump, the others and whatever newer migrations created stay, and the next upgrade
+fails on that mix.
 
 ```bash
-systemctl stop tm8-prod
-pg_restore --clean --if-exists -d postgres://tm8@127.0.0.1:5442/tm8_prod /var/backups/tm8/tm8_prod-2026-10-13.dump
-tar -C /var/lib/tm8/prod -xzf /var/backups/tm8/data-2026-10-13.tgz
+systemctl stop tm8-prod &&
+psql postgres://tm8@127.0.0.1:5442/postgres -c 'alter database tm8_prod rename to tm8_prod_old' &&
+pg_restore --create --exit-on-error -d postgres://tm8@127.0.0.1:5442/postgres /var/backups/tm8/tm8_prod-2026-10-13.dump &&
+tar -C /var/lib/tm8/prod -xzf /var/backups/tm8/data-2026-10-13.tgz &&
 systemctl start tm8-prod
 ```
 
-Restore a dump onto the same tm8 version that took it, or an older version
-plus the migrations that version needs. Migrations only go forward, so a dump
-from a newer schema will not run on older code.
+Keep the `&&` and `--exit-on-error`. The rename fails while anyone is still connected
+to `tm8_prod`, and without them the dump then goes into the live database after all.
+If the restore itself stops half-way, drop the new `tm8_prod`, rename `tm8_prod_old`
+back and start tm8 again.
+
+`--create` makes the new `tm8_prod` and fills it; the disk needs room for both.
+Drop `tm8_prod_old` only after you have checked the restored node: what was
+written since the dump is nowhere else.
+
+Restore a dump onto the tm8 version that took it, or onto a newer one: re-running
+the installer then applies the migrations the dump lacks.
+
+**A copy that runs beside the original**, on the same address and port of another
+machine, takes the sessions that were live in the dump for its own and starts them
+again (§8). Switch that off in the copy before its first start:
+
+```bash
+psql <the copy's database> -c "insert into internal.node_policy(key, value) values ('sessions_come_back', 'off') on conflict (key) do update set value = 'off'"
+```
 
 ---
 
@@ -336,13 +376,44 @@ The re-run backs up (if migrations are pending), installs dependencies,
 rebuilds the server **and** the UI, migrates, restarts the unit and checks
 `/health`. It leaves the env file alone.
 
-**A restart ends every running agent session.** Each one is a process under the
-server. Pick a quiet moment. Sessions can be resumed afterwards, but whatever a
-session was doing at that instant is interrupted.
+**A restart ends every running agent session, and tm8 starts them again by
+itself.** Each one is a process under the server, unless tm8 uses a
+[session host](SESSION-HOST.md): then they live beside it and go on. A minute
+after tm8 is up, the
+sessions this restart ended come back, a few at a time: for the same person, on
+the same login, model, effort and folder. Those that were at work are told to go
+on; the others wait at their prompt as before. While the machine has more work
+than cores, nine tenths of its memory in use, or less than 3 GB or 5% of its disk
+free, they wait, for an hour at most.
 
-**To roll back:** check out the previous commit and re-run the installer. If
-the upgrade ran migrations, also restore the dump it took first (§7), because the
-older code does not know the newer schema.
+Whatever an agent was doing at that instant is still interrupted, a running
+command included, so pick a quiet moment all the same.
+
+What stays ended:
+
+- a session that somebody stopped, that had finished or failed, or whose login is
+  gone. Only a GitHub login may be gone: it comes back without, and is told;
+- one whose task is done, was cancelled, or was taken over by another agent since;
+- the session of a loop whose next run has begun, or is due: that one does the work;
+- one that would come back with other rights, on another login, in another folder
+  or without the sandbox it had;
+- one that ended more than two hours before tm8 was up again;
+- one that would come back for the fourth time within an hour, or the seventh
+  within a day;
+- all of them, after memory ran out: the same agents would fill it again.
+
+Each says why on its own page, and can be resumed by hand. **Settings → Server →
+After a restart** lists them all for a server admin, and has the switch that
+turns this off.
+
+**If a migration fails:** fix the cause and re-run the installer. Each migration is
+one transaction, so the failed one left nothing behind; repeating is safe and
+applies the rest.
+
+**To roll back:** check out the previous commit and re-run the installer. The
+migrations that were applied stay; do not restore the dump over the database (§7).
+Only if the older code cannot run on the newer schema, restore the dump into a new
+database, and accept that nothing written since the upgrade is in it.
 
 ---
 
@@ -352,4 +423,5 @@ older code does not know the newer schema.
 |---|---|
 | `install.sh` | Sets up and upgrades a machine — this guide |
 | `deploy/utho/deploy.sh` | Moves a pushed git ref onto the tm8.sh boxes (Utho) over ssh. Specific to those hosts |
+| `deploy/utho/host-setup.sh` | Once for each of those boxes: the [session host](SESSION-HOST.md), so that a deploy ends no agent |
 | `deploy/prod/deploy.sh` | **Not a server recipe.** The maintainer's laptop "stable" node (7777/7778, `tm8_stable`), run from a checkout. Do not use it to deploy a server |

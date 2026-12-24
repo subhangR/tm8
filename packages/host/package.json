@@ -1,0 +1,31 @@
+{
+  "name": "@tm8/host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Holds terminals and programs beside tm8, so that a restart of tm8 ends none of them.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "tm8Host": {
+    "protocol": 1,
+    "tm8Speaks": [1]
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "node-pty": "1.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "typescript": "^5.5.0",
+    "vitest": "^4.1.11"
+  }
+}

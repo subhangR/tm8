@@ -78,6 +78,14 @@ describe('withAgentResume', () => {
     expect(cmd).not.toContain('--last');
   });
 
+  it('a session the server brought back is told to go on, after the id it resumes', () => {
+    for (const [launch, id] of [[CLAUDE_LAUNCH, 'uuid-1234'], [CODEX_LAUNCH, 'rollout-9']] as const) {
+      const plain = withAgentResume(buildAgentCommand(launch, ENV), '<sys/>', launch, id, ENV);
+      expect(withAgentResume(buildAgentCommand(launch, ENV), '<sys/>', launch, id, ENV, "Go on, it's yours")).toBe(
+        `${plain} 'Go on, it'\\''s yours'`);
+    }
+  });
+
   it('refuses an operator wrapper and tools with no resume contract', () => {
     expect(() =>
       withAgentResume('wrapped', '<sys/>', CLAUDE_LAUNCH, 'id', {

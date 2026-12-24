@@ -10,7 +10,7 @@ difference and the reason.
 
 | Part | Where |
 |---|---|
-| The index: passages, titles, identifiers, the work queue, the vector table and the query doors | `db/migrations/475_search_index.sql`, `476_search_query.sql` |
+| The index: passages, titles, identifiers, the work queue, the vector table and the query doors | `db/migrations/494_search_index.sql`, `495_search_query.sql` |
 | The indexer job (fills and refreshes the index, backfills, removes) | `packages/server/src/search/indexer.ts`, `document.ts`, `chunk.ts`, `identifiers.ts` |
 | The query engine (parse, keyword, title and vector legs, fusion, priors, rerank, snippets, byte budget) | `packages/server/src/search/query.ts`, `parse.ts`, `snippet.ts` |
 | The model host client and the embedding stage | `packages/server/src/search/model-host.ts`, `vectors.ts` |

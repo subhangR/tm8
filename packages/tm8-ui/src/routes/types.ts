@@ -23,8 +23,40 @@ export const SETTINGS_ROUTE_SECTIONS = [
   'node-credentials', 'filesystem-access',
 ] as const;
 export type SettingsRouteSection = (typeof SETTINGS_ROUTE_SECTIONS)[number];
-export const NODE_ADMIN_ROUTE_SECTIONS = ['credentials', 'filesystem', 'accounts', 'configuration'] as const;
+export const NODE_ADMIN_ROUTE_SECTIONS = ['credentials', 'filesystem', 'accounts', 'restarts', 'configuration'] as const;
 export type NodeAdminRouteSection = (typeof NODE_ADMIN_ROUTE_SECTIONS)[number];
+
+/**
+ * The pages of the Observe mode that have an address of their own (`/observe/{page}`). The graph is a page of it too,
+ * and keeps the address it always had, `/graph`.
+ */
+export const OBSERVE_PAGES = ['overview', 'talk', 'agents', 'agent', 'tokens', 'server', 'delivery', 'security', 'alerts'] as const;
+export type ObservePage = (typeof OBSERVE_PAGES)[number];
+
+/**
+ * WHERE IN TALK (`/observe/talk`). Without a view it is who talks now, and with `line` too, with the conversation of these two
+ * chosen. `earlier` is the conversations one after the other, and `messages` every message. What narrows that one down is in the
+ * address too, so it can be linked to and Back finds it again. The page itself knows the words of `what` and `since`; one it
+ * does not know is as if it were not there.
+ */
+export interface TalkPlace {
+  view?: 'line' | 'earlier' | 'messages';
+  /** The inside of one session. In the address it is `in`, because `session` there belongs to the panels. */
+  session?: string;
+  /** A group of agents by its key, `session` with it when they are helpers of one. */
+  group?: string;
+  who?: string;
+  what?: string;
+  since?: string;
+  words?: string;
+  /** The two of a conversation (`TalkPartyKey`). */
+  a?: string;
+  b?: string;
+}
+
+/** The agents (`/agents`), the same as a board, those that were cut off, one of them, and the pull requests beside them. */
+export const AGENTS_PAGES = ['list', 'board', 'cut-off', 'agent', 'pull-requests'] as const;
+export type AgentsPage = (typeof AGENTS_PAGES)[number];
 
 /**
  * The three outer panel tabs, fixed order — the vocabulary of `t=`.
@@ -255,9 +287,34 @@ export type NavView =
    * already carried ten. The spec was the stale artefact here, not the code.
    */
   | { view: 'graph' }
+  /*
+   * OBSERVE'S PAGES (2026-12-22): what agents and the server are doing. `page`
+   * null is the mode itself: its list of pages on a phone, Overview on a
+   * desktop. `sessionId` is the session One agent shows (`/observe/agent/{id}`);
+   * without one it shows the newest. `talk` is where in Talk, absent on its
+   * first page.
+   *
+   * ROUTE-ONLY like `boardV2`, and for its reason: the stored menu already has
+   * the seat of this mode (the `graph` group), and a second `MenuViewRef` would
+   * cost a menu revision and a migration to say what the client can say.
+   */
+  | { view: 'observe'; page: ObservePage | null; sessionId?: EntityId; talk?: TalkPlace }
+  /*
+   * THE AGENTS and the pull requests by what they need (2026-12-23).
+   * Route-only like Observe's pages. They are screens of Work, whose own route
+   * is the tabs view, and their door is a button on the rail. `sessionId` is
+   * the agent that the page `agent` shows (`/agents/agent/{id}`).
+   */
+  | { view: 'agents'; page: AgentsPage; sessionId?: EntityId }
   | { view: 'files' }
   | { view: 'git' }
   | { view: 'messages' }
+  /*
+   * NEEDS YOU (2026-12-23): everything that waits for a person. Route-only like
+   * Observe's pages: a screen of Work whose doors are the bell and the palette.
+   * `rootId` is the open item, by the entity its requests count on.
+   */
+  | { view: 'needsYou'; rootId?: EntityId }
   /* The task Board (2026-08-16): a whole-centre kanban screen, flat segment,
      no parameters of its own — same posture as the four above. */
   | { view: 'board' }
@@ -268,8 +325,9 @@ export type NavView =
    * a page of a craft that is itself a page (at most two page rows, so no deeper
    * segment). Each key is present only when the one before it is: the codec
    * drops a page without a craft, and a nested page without a page.
+   * `/craft/{craft}/design` is a product's full design on one page.
    */
-  | { view: 'craft'; craftId?: EntityId; pageId?: EntityId }
+  | { view: 'craft'; craftId?: EntityId; pageId?: EntityId; design?: true }
   /*
    * The Help shelf (2026-08-19): whole-centre contents + reader. Addressable
    * even though Help is not in the default tab spine — its door is a bar

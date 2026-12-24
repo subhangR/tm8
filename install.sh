@@ -433,7 +433,9 @@ find_node() {
            "$HOME/.local/bin/node" \
            /opt/homebrew/opt/node@22/bin/node; do
     [[ -n "$c" && -x "$c" ]] || continue
-    [[ "$("$c" -p 'process.versions.node.split(".")[0]' 2>/dev/null)" == 22 ]] && { echo "$c"; return 0; }
+    # Linux starts every agent through process.execve, which came with 22.15.
+    [[ "$("$c" -p '/^22\./.test(process.versions.node) && (process.platform !== "linux" || "execve" in process)' 2>/dev/null)" == true ]] \
+      && { echo "$c"; return 0; }
   done
   return 1
 }
@@ -934,7 +936,7 @@ fi
 NODE_BIN="$(find_node || true)"
 if [[ -z "$NODE_BIN" ]]; then
   found="$(command -v node >/dev/null && node --version || echo none)"
-  die "node 22 is required (found: $found).
+  die "node 22 is required, and on Linux 22.15 or newer (found: $found).
       packages/server and packages/execution load node-pty; CI builds and tests
       on major 22, so that is the major prod runs. Install it:
         Debian/Ubuntu  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs

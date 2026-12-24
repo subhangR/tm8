@@ -59,8 +59,10 @@ interface AttentionRequestRow {
   assignee_id: string | null;
   source_session_id: string | null;
   origin: NonNullable<AttentionRequest['origin']>;
+  signal: string | null;
   resolution_batch_id: string | null;
   root_id: string;
+  stays_open: boolean;
   seen_by_me: boolean;
   source_session_live: boolean;
   /** Microsecond cursor key, selected only on queue reads. */
@@ -72,6 +74,7 @@ interface AttentionMutationRpcResult {
   entityId: string;
   affectedCount: number;
   resolutionBatchId?: string | null;
+  leftOpen?: string[];
 }
 
 /**
@@ -83,8 +86,9 @@ const ATTENTION_COLUMNS = `
   ar.requested_by, ar.acknowledged_by, ar.resolved_by, ar.resolution_note,
   ar.created_at, ar.updated_at, ar.acknowledged_at, ar.resolved_at,
   ar.level, ar.action_type, ar.assignee_id, ar.source_session_id, ar.origin,
-  ar.resolution_batch_id,
+  split_part(ar.signal_key, ':', 1) as signal, ar.resolution_batch_id,
   internal.attention_root_id(ar.entity_id) as root_id,
+  internal.attention_stays_open(ar.signal_key, ar.space_id, ar.assignee_id) as stays_open,
   exists (select 1 from public.attention_seen s where s.request_id = ar.id) as seen_by_me,
   internal.attention_source_live(ar.source_session_id) as source_session_live
 `;
@@ -140,6 +144,8 @@ async function attentionRequestsOf(q: Querier, rows: readonly AttentionRequestRo
     sourceWorkSessionId: row.source_session_id,
     sourceSessionLive: row.source_session_live === true,
     origin: row.origin,
+    signal: row.signal,
+    staysOpen: row.stays_open,
     resolutionBatchId: row.resolution_batch_id,
   }));
 }
@@ -167,11 +173,13 @@ async function attentionMutationResult(
     entity,
     affectedCount: Number(raw.affectedCount),
     ...(raw.resolutionBatchId !== undefined ? { resolutionBatchId: raw.resolutionBatchId } : {}),
+    ...(raw.leftOpen !== undefined ? { leftOpen: raw.leftOpen } : {}),
   };
 }
 
 export class AttentionService {
-  constructor(private readonly deps: FacadeDeps) {}
+  /** `nodeId`: this server. What tm8 tells whoever runs it (488) is read and answered beside the requests, by doors that open to them alone. */
+  constructor(private readonly deps: FacadeDeps, private readonly nodeId?: string) {}
 
   readonly list = async (ctx: RequestContext): Promise<AttentionRequestPage> => {
     const owner = await this.deps.owner();
@@ -236,7 +244,11 @@ export class AttentionService {
       );
       const hasMore = rows.length > limit;
       const pageRows = hasMore ? rows.slice(0, limit) : rows;
-      const items = await attentionRequestsOf(q, pageRows);
+      const ofServer = this.nodeId && !cursor && !entityId && (status ?? 'open') === 'open'
+        ? await q.query<AttentionRequestRow>(
+          `select ${ATTENTION_COLUMNS} from public.read_server_warnings($1, $2) ar where ar.points >= $3`, [this.nodeId, spaceId, minPoints ?? 0])
+        : [];
+      const items = await attentionRequestsOf(q, [...ofServer, ...pageRows]);
       const last = pageRows.at(-1);
       return {
         items,
@@ -291,21 +303,24 @@ export class AttentionService {
     });
   };
 
-  /** Resolve every open request on the entity's roll-up root, as one batch. */
+  /** Resolve the open requests on the entity's roll-up root as one batch: those the caller names, or all of them (475). */
   readonly resolveEntity = async (ctx: RequestContext): Promise<AttentionRequestMutationResult> => {
     const owner = await this.deps.owner();
     const entityId = requireUuidParam(ctx, 'entityId');
     const input = ctx.body as ResolveEntityAttentionInput;
     const envelope = commandEnvelope(ctx);
     return this.deps.db.tx(claimsFor(owner, ctx, envelope), async (q) => {
+      const requests = input.requests ? JSON.stringify(input.requests) : null;
       const raw = await q.rpc<AttentionMutationRpcResult>('resolve_attention_root', [
         entityId,
         input.resolutionNote ?? null,
         envelope.actorId ?? null,
         envelope.clientMutationId ?? null,
         input.resolutionBatchId ?? null,
+        requests,
       ]);
-      return attentionMutationResult(q, raw, owner.identityId);
+      const ofServer = this.nodeId ? await q.rpc<number>('put_away_server_warnings', [this.nodeId, entityId, requests]) : 0;
+      return attentionMutationResult(q, { ...raw, affectedCount: raw.affectedCount + ofServer }, owner.identityId);
     });
   };
 

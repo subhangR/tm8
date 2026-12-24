@@ -260,6 +260,7 @@ export class CredentialSessionLauncher {
       env,
       ...(request.cols ? { cols: request.cols } : {}),
       ...(request.rows ? { rows: request.rows } : {}),
+      tag: { kind: 'login' },
     });
 
     // The provider is logged; the environment is not. It carries no secret

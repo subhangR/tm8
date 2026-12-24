@@ -83,11 +83,21 @@ export interface RefInfo {
   /** For tasks, the work-status vocabulary (open/pulled/working/in_review/done/blocked/cancelled). */
   status?: WorkStatus | string | null;
   live?: boolean;
+  /** It was asked for and cannot be read: deleted, or not for this viewer. */
+  unreadable?: boolean;
 }
 export type RefTitles = ReadonlyMap<string, RefInfo>;
 
 export interface BlueprintPoint { x: number; y: number }
 export interface BlueprintBox { x: number; y: number; width: number; height: number }
+
+/**
+ * Whether what a node stands for is there, as far as the host knows. `spec`:
+ * not made yet. `built`: made from its spec, and what it is linked to was read.
+ * `linked`: the same, but nobody has read the link. `unreadable`: what it is
+ * linked to cannot be read. `exists`: no spec, only something that is there.
+ */
+export type BlueprintExistence = 'spec' | 'built' | 'linked' | 'unreadable' | 'exists';
 
 /** An assignee drawn ON a task card (avatar/chip), not as a separate card. */
 export interface BlueprintAssignee {
@@ -113,8 +123,10 @@ export interface BlueprintCard {
   phase: string | null;
   /** True ⇒ does not exist yet (no `ref`). Draw dashed. */
   isSpec: boolean;
-  /** True ⇒ was a spec, now carries `ref` (orchestrated). Draw solid + a "built" mark. */
-  materialized: boolean;
+  /** Draw `built` solid with its mark. A link that was not read, or cannot be, never has the mark. */
+  existence: BlueprintExistence;
+  /** The title of what a spec is linked to, once it was read. The card keeps the spec's own words. */
+  linkedTitle: string | null;
   /** Host-supplied live overlay for references (see RefInfo). */
   status: string | null;
   live: boolean;
@@ -151,7 +163,8 @@ export interface BlueprintAttachedNode {
   kind: string;
   title: string;
   isSpec: boolean;
-  materialized: boolean;
+  existence: BlueprintExistence;
+  linkedTitle: string | null;
   /** The task keys it is attached to. */
   tasks: string[];
   findings: CoherenceFinding[];
@@ -229,8 +242,7 @@ export interface BlueprintRow {
   kind: string;
   kindLabel: string;
   title: string;
-  isSpec: boolean;
-  materialized: boolean;
+  existence: BlueprintExistence;
   refId: EntityId | null;
   status: string | null;
   rank: number;

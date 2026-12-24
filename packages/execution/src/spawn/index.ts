@@ -9,16 +9,22 @@ export {
   SECRET_TOKEN_SOURCE,
   TOKEN_CHAR_CLASS,
 } from './secret-redaction.js';
+export type { UnmetSetting } from './launch-settings.js';
+// Whether the kernel ended something for memory: the server records it as a reason it started again (467).
+export { oomKillObserved, readOomKillCount, readOomKillCountAbove } from './oom-witness.js';
 export {
+  isHostAway,
   SpawnService,
   type AdmitOptions,
   type CredentialContainmentCause,
   type CredentialContainmentResult,
   type SessionLiveCause,
+  type SessionHostPort,
   type SessionLiveListener,
   type SpawnServiceOptions,
   type TerminalWait,
 } from './SpawnService.js';
+export { untilAnswered } from './until-answered.js';
 export {
   DEFAULT_AGENT_TOOL,
   DEFAULT_MODEL,
@@ -178,11 +184,13 @@ export {
 } from './worktree-reconcile.js';
 export type {
   AgentMode,
+  ComeBack,
   CommandNetworkPolicy,
   CreateWorkSessionInput,
   CreateWorkSessionResult,
   GraphAuth,
   GraphPort,
+  KeptLaunch,
   GitHubCredential,
   GitHubCredentialPort,
   SpaceCredentialGrant,

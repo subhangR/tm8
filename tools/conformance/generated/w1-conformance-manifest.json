@@ -1,28 +1,28 @@
 {
   "schemaVersion": "tm8.conformance.w1.v1",
-  "catalogDigest": "sha256:22489a085cd73c80b23362fe7c2fcf7513fc3e1c7cb723aa040076b0969e8959",
+  "catalogDigest": "sha256:81f74751d1748f893ee83c0accae3465705ae492fc00489af68a89d1c8cb7b9b",
   "catalog": {
-    "total": 440,
-    "v1": 439,
+    "total": 459,
+    "v1": 458,
     "reserved": 1,
-    "http": 438,
+    "http": 457,
     "ws": 1,
-    "registerableV1Http": 437,
+    "registerableV1Http": 456,
     "methods": {
-      "GET": 148,
-      "POST": 220,
+      "GET": 164,
+      "POST": 221,
       "PATCH": 25,
       "DELETE": 23,
-      "PUT": 22,
+      "PUT": 24,
       "WS": 2
     },
     "kinds": {
-      "read": 155,
-      "command": 283,
+      "read": 171,
+      "command": 286,
       "stream": 2
     },
-    "uniqueNames": 440,
-    "uniqueBindings": 439
+    "uniqueNames": 459,
+    "uniqueBindings": 458
   },
   "reservedOperations": [
     "bridge.fetchBlob"
@@ -1607,6 +1607,20 @@
         "source": "server-router"
       },
       {
+        "operation": "tracking.pr.list",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/tracking/pr",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "tracking.pr.get",
+        "method": "GET",
+        "path": "/v2/tracking/pr/:id",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "edges.list",
         "method": "GET",
         "path": "/v2/edges",
@@ -1729,6 +1743,13 @@
         "operation": "collections.removeItem",
         "method": "DELETE",
         "path": "/v2/collections/:id/items/:entityId",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "crafts.approvals.record",
+        "method": "POST",
+        "path": "/v2/crafts/:craftId/approvals",
         "status": "registered",
         "source": "server-router"
       },
@@ -2489,6 +2510,13 @@
         "source": "server-router"
       },
       {
+        "operation": "execution.board.get",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/execution/board",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "artifacts.create",
         "method": "POST",
         "path": "/v2/artifacts",
@@ -3084,6 +3112,111 @@
         "source": "server-router"
       },
       {
+        "operation": "node.telemetry.get",
+        "method": "GET",
+        "path": "/v2/node/telemetry",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.overview.get",
+        "method": "GET",
+        "path": "/v2/telemetry/overview",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.sessions.query",
+        "method": "GET",
+        "path": "/v2/telemetry/sessions",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.sessions.get",
+        "method": "GET",
+        "path": "/v2/telemetry/sessions/:workSessionId",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.usage.get",
+        "method": "GET",
+        "path": "/v2/telemetry/usage",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.delivery.get",
+        "method": "GET",
+        "path": "/v2/telemetry/delivery",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.security.get",
+        "method": "GET",
+        "path": "/v2/telemetry/security",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "telemetry.alerts.list",
+        "method": "GET",
+        "path": "/v2/telemetry/alerts",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "talk.pairs",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/talk/pairs",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "talk.map",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/talk",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "talk.list",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/talk/messages",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "talk.thread",
+        "method": "GET",
+        "path": "/v2/spaces/:spaceId/talk/thread",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "talk.recording.set",
+        "method": "PUT",
+        "path": "/v2/spaces/:spaceId/talk/recording",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "node.comeBack.get",
+        "method": "GET",
+        "path": "/v2/node/come-back",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
+        "operation": "node.comeBack.set",
+        "method": "PUT",
+        "path": "/v2/node/come-back",
+        "status": "registered",
+        "source": "server-router"
+      },
+      {
         "operation": "execution.transcript",
         "method": "GET",
         "path": "/v2/work-sessions/:workSessionId/transcript",
@@ -3483,7 +3616,7 @@
         "projects.unlink"
       ]
     },
-    "unimplementedV1Http": 409
+    "unimplementedV1Http": 428
   },
   "schemas": {
     "additive": {
@@ -7024,6 +7157,40 @@
         "publicComposite": null
       },
       {
+        "operation": "tracking.pr.list",
+        "noun": "tracking",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/tracking.pr.list",
+        "intentTags": [
+          "tracking",
+          "pr",
+          "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "tracking.pr.get",
+        "noun": "tracking",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/tracking.pr.get",
+        "intentTags": [
+          "tracking",
+          "pr",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
         "operation": "edges.list",
         "noun": "edge",
         "exposure": "public",
@@ -7312,6 +7479,23 @@
           "collections",
           "remove",
           "item"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "crafts.approvals.record",
+        "noun": "craft",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/crafts.approvals.record",
+        "intentTags": [
+          "crafts",
+          "approvals",
+          "record"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,
@@ -9148,6 +9332,23 @@
         "publicComposite": null
       },
       {
+        "operation": "execution.board.get",
+        "noun": "session",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/execution.board.get",
+        "intentTags": [
+          "execution",
+          "board",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
         "operation": "artifacts.create",
         "noun": "artifact",
         "exposure": "public",
@@ -10588,6 +10789,259 @@
           "node",
           "metrics",
           "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "node.telemetry.get",
+        "noun": "credential",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/node.telemetry.get",
+        "intentTags": [
+          "node",
+          "telemetry",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.overview.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.overview.get",
+        "intentTags": [
+          "telemetry",
+          "overview",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.sessions.query",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.sessions.query",
+        "intentTags": [
+          "telemetry",
+          "sessions",
+          "query"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.sessions.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.sessions.get",
+        "intentTags": [
+          "telemetry",
+          "sessions",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.usage.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.usage.get",
+        "intentTags": [
+          "telemetry",
+          "usage",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.delivery.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.delivery.get",
+        "intentTags": [
+          "telemetry",
+          "delivery",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.security.get",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.security.get",
+        "intentTags": [
+          "telemetry",
+          "security",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "telemetry.alerts.list",
+        "noun": "telemetry",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/telemetry.alerts.list",
+        "intentTags": [
+          "telemetry",
+          "alerts",
+          "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.pairs",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.pairs",
+        "intentTags": [
+          "talk",
+          "pairs"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.map",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.map",
+        "intentTags": [
+          "talk",
+          "map"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.list",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.list",
+        "intentTags": [
+          "talk",
+          "list"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.thread",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.thread",
+        "intentTags": [
+          "talk",
+          "thread"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "talk.recording.set",
+        "noun": "talk",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/talk.recording.set",
+        "intentTags": [
+          "talk",
+          "recording",
+          "set"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "node.comeBack.get",
+        "noun": "credential",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/node.comeBack.get",
+        "intentTags": [
+          "node",
+          "come",
+          "back",
+          "get"
+        ],
+        "inputSchemaRef": null,
+        "resultSchemaRef": null,
+        "invocationSyntax": null,
+        "actionDiscoverable": true,
+        "reason": null,
+        "publicComposite": null
+      },
+      {
+        "operation": "node.comeBack.set",
+        "noun": "credential",
+        "exposure": "public",
+        "helpRef": "tm8://help/operation/node.comeBack.set",
+        "intentTags": [
+          "node",
+          "come",
+          "back",
+          "set"
         ],
         "inputSchemaRef": null,
         "resultSchemaRef": null,

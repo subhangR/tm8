@@ -59,7 +59,7 @@ function recordingServer() {
 
 const sources: LoopFormSources = {
   query: (async (input: { kinds?: string[] }) => ({
-    page: { items: input.kinds?.[0] === 'team_member' ? [{ id: ADA, kind: 'team_member', title: 'Ada' } as unknown as EntitySummary] : [], nextCursor: null },
+    page: { items: input.kinds?.[0] === 'team_member' ? [{ id: ADA, kind: 'team_member', title: 'Ada', state: { kind: 'team_member' } } as unknown as EntitySummary] : [], nextCursor: null },
   })) as never,
   entity: (async (id: string) => ({ id, title: id === ADA ? 'Ada' : 'Entity', state: { kind: 'team_member' } })) as never,
   projects: (async () => []) as never,

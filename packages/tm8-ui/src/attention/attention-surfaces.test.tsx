@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { EntityId } from '@tm8/contract';
+import type { NavView } from '../routes';
 import { AttentionProvider, useAttention } from './attention-store';
 import type { AttentionApi } from './attention-store';
 import { AttentionTopSegment } from './AttentionTopSegment';
@@ -9,10 +10,11 @@ import { AttentionUndoToast } from './AttentionUndoToast';
 import { AttentionChipView, EntityAttentionChip, chipText } from './AttentionChipView';
 import { chipFromRows } from './attention-selectors';
 import { ME, SPACE, badge, fakeSeam, nextId, req, summary } from './fake-attention-seam.test-support';
+import { READ_MS } from './use-read';
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
-function mount(fake: ReturnType<typeof fakeSeam>, onOpen = vi.fn()) {
+function mount(fake: ReturnType<typeof fakeSeam>, onOpen = vi.fn(), onOpenView?: (view: NavView) => void) {
   const ref: { api: AttentionApi | null } = { api: null };
   function Probe() {
     ref.api = useAttention();
@@ -21,7 +23,7 @@ function mount(fake: ReturnType<typeof fakeSeam>, onOpen = vi.fn()) {
   render(
     <AttentionProvider seam={fake.seam} spaceId={SPACE} viewerId={ME} delayMs={0} newId={nextId}>
       <Probe />
-      <AttentionTopSegment onOpenEntity={onOpen} />
+      <AttentionTopSegment onOpenEntity={onOpen} onOpenView={onOpenView} />
       <div data-testid="tile-task-1"><EntityAttentionChip entity={summary('task-1', badge(2))} /></div>
       <div data-testid="tile-doc-1"><EntityAttentionChip entity={summary('doc-1', badge(1, 10))} /></div>
       <div data-testid="tile-sess-1"><EntityAttentionChip entity={summary('sess-1', null)} /></div>
@@ -105,6 +107,8 @@ describe('the top bar (chapter 4, mock tab 2)', () => {
     const pop = screen.getByTestId('attention-top-popover');
     fireEvent.click(within(pop).getByTestId('attention-resolve'));
     fireEvent.change(within(pop).getByTestId('attention-resolve-note'), { target: { value: 'exponential' } });
+    // What it settles is read first.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + READ_MS });
     await act(async () => { fireEvent.click(within(pop).getByTestId('attention-resolve-confirm')); });
 
     expect(topCounts()).toBe('0/0');
@@ -156,6 +160,31 @@ describe('the top bar (chapter 4, mock tab 2)', () => {
     fireEvent.click(screen.getByTestId('attention-top-all'));
     fireEvent.click(within(within(screen.getByTestId('attention-top-popover')).getAllByTestId('attention-list-row').find((r) => r.dataset.root === 'task-3')!).getByTestId('attention-open'));
     expect(onOpen).toHaveBeenLastCalledWith('form-1');
+  });
+
+  it('in a shell that can show it, a request opens where it is answered: a question on Needs you, at its item', async () => {
+    const fake = fakeSeam([
+      req({ id: 'q', entityId: 'doc-2', rootId: 'task-2' as EntityId, sourceWorkSessionId: 'sess-9' as EntityId, assigneeId: ME as never, reason: 'Pick one' }),
+      req({ id: 'l', entityId: 'link-1', origin: 'system', signal: 'space_link', assigneeId: ME as never, reason: 'Sign in again' }),
+      req({ id: 'f', entityId: 'form-1', origin: 'system', signal: 'form', assigneeId: ME as never, reason: 'Answer the form' }),
+    ]);
+    const [onOpen, onOpenView] = [vi.fn(), vi.fn()];
+    mount(fake, onOpen, onOpenView);
+    await waitFor(() => expect(topCounts()).toBe('3/3'));
+    const open = (root: string) => {
+      fireEvent.click(screen.getByTestId('attention-top-mine'));
+      const row = screen.getAllByTestId('attention-list-row').find((r) => r.dataset.root === root)!;
+      fireEvent.click(within(row).getByTestId('attention-open'));
+      expect(screen.queryByTestId('attention-top-popover')).toBeNull();
+    };
+    open('task-2');
+    expect(onOpenView).toHaveBeenLastCalledWith({ view: 'needsYou', rootId: 'task-2' });
+    open('link-1');
+    expect(onOpenView).toHaveBeenLastCalledWith({ view: 'settings', section: 'space-links' });
+    expect(onOpen).not.toHaveBeenCalled();
+    open('form-1');
+    expect(onOpen).toHaveBeenLastCalledWith('form-1');
+    expect(onOpenView).toHaveBeenCalledTimes(2);
   });
 
   it('clicking a row\'s title opens it like Open does: the raising session, or the form', async () => {

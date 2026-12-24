@@ -484,6 +484,19 @@ if selected "test:packages/integrations"; then
   run_stage "test WhatsApp bridge" npm --prefix integrations/whatsapp-bridge test
   # The Electron shell is outside the workspace too; its suite needs nothing but Node.
   run_stage "test desktop shell env" node --test apps/desktop/test/server-env.test.cjs
+  # So are the scripts for the box: they run in a sandbox, with the GNU tools of the box they are for.
+  if [ "$(uname -s)" = Linux ]; then
+    run_stage "test deploy/utho/deploy.sh" bash deploy/utho/deploy.test.sh
+    run_stage "test deploy/utho/nightly-backup.sh" bash deploy/utho/nightly-backup.test.sh
+  else
+    skip "test deploy/utho/deploy.sh" "needs GNU tools, so Linux only"
+  fi
+  # Its session host under a real systemd. That test changes the machine it runs on.
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    run_stage "test deploy/host under systemd" sudo env PATH="$PATH" GITHUB_ACTIONS=true timeout 300 bash deploy/host/systemd.test.sh
+  else
+    skip "test deploy/host under systemd" "only on a machine that is thrown away afterwards"
+  fi
 fi
 
 # --- 4. migrations ----------------------------------------------------------

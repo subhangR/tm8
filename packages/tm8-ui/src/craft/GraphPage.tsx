@@ -4,7 +4,8 @@
  * are unchanged: the canvas dispatches on `graphType` (R3), a node selected
  * in any view is selected everywhere and opens its INSPECTOR, each agent
  * patch is DIFFED against the previous fold of the same row and the strip
- * over the canvas says what changed.
+ * over the canvas says what changed. An `architecture` graph is no plan: `map/`
+ * draws it, with its own views, facts and checks on the page itself.
  *
  * LIVE BY EVENTS: the agent's guarded patches arrive as durable
  * `entity.upsert` events and the page re-reads the row on each one (R1).
@@ -14,6 +15,10 @@
  * shared verbs sit in its BOTTOM. With `stripFind`, "Find a node" is a strip
  * button too (the canvas's box shows only once summoned), and `onOpen` adds
  * the page's Open.
+ *
+ * ON A PHONE a plan opens as its outline, which reads in one column; the
+ * drawing is one press away. The table's eight columns have no room there.
+ * The controls are words in a row, and a node is inspected in a sheet.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -21,6 +26,9 @@ import { blueprintNodeRef, type EntityDetail, type EntityId } from '@tm8/contrac
 import type { Seam } from '../data/seam';
 import { Mermaid } from '../kit/Mermaid';
 import { useElementWidth } from '../kit';
+import { MobileSheet, useMobileSurface } from '../mobile';
+import { PageAge } from '../views/PageAge';
+import { useReadAgain } from '../views/useReadAgain';
 import { blueprintView, nodeRefId } from './blueprint-model';
 import { DEFAULT_EDGE_DETAIL, type BlueprintEdgeDetail, type BlueprintView, type RefInfo, type RefTitles } from './blueprint-types';
 import { BlueprintCanvas } from './BlueprintCanvas';
@@ -32,6 +40,7 @@ import { diffBlueprintViews, isEmptyDiff, summarizeDiff, type BlueprintDiff } fr
 import { availableViews, resolveView, type CraftViewId } from './presentation';
 import { nodeByKey, titleOf } from './canvas-nav';
 import { BlueprintTurnNote, graphWriteOf, type ToolNoteCall } from './turn-notes';
+import { ArchitectureMap, type ArchitectureMapProps } from './map';
 
 export type ToolNote = (call: ToolNoteCall) => ReactNode;
 
@@ -52,9 +61,13 @@ export interface GraphPageProps {
   stripFind?: boolean | undefined;
   /** Present ⇒ the strip carries Open (the page on its own). */
   onOpen?: (() => void) | undefined;
+  /** The version the craft names. While this page holds an older one, it says so. */
+  version?: number | undefined;
+  /** An architecture map: which of its views is on the screen, and where its infrastructure page is. */
+  map?: Pick<ArchitectureMapProps, 'view' | 'onView' | 'onOpenInfrastructure'> | undefined;
 }
 
-export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen }: GraphPageProps) {
+export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, onToolNote, stripFind = false, onOpen, version, map }: GraphPageProps) {
   const [detail, setDetail] = useState<EntityDetail | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [refTitles, setRefTitles] = useState<RefTitles>(new Map());
@@ -64,7 +77,8 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   const [diffByVersion, setDiffByVersion] = useState<ReadonlyMap<number, BlueprintDiff>>(new Map());
   const prevViewRef = useRef<{ version: number; view: BlueprintView } | null>(null);
   const [pickedNode, setNodeKey] = useState<string | null>(null);
-  const [viewChoice, setViewChoice] = useState<CraftViewId>('flow');
+  const { oneSurface: phone } = useMobileSurface();
+  const [viewChoice, setViewChoice] = useState<CraftViewId>(phone ? 'outline' : 'flow');
   /* Which edges the canvas draws — view-only, the row keeps them all. */
   const [edgeDetail, setEdgeDetail] = useState<BlueprintEdgeDetail>(DEFAULT_EDGE_DETAIL);
   /* Each strip Find press summons the canvas's find box (a new value). */
@@ -75,9 +89,11 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
       setDetail(await seam.entity(graphId));
       setLoadState('ready');
     } catch {
-      setLoadState('error');
+      /* What was read before stays. */
+      setLoadState((was) => (was === 'ready' ? was : 'error'));
     }
   }, [seam, graphId]);
+  useReadAgain(loadState === 'error', () => void readRow());
 
   useEffect(() => {
     setLoadState('loading');
@@ -110,7 +126,7 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
         settled.forEach((result, index) => {
           const id = wanted[index];
           if (!id) return;
-          next.set(id, result.status === 'fulfilled' ? refInfoOf(result.value) : { kind: 'entity', title: 'unavailable entity' });
+          next.set(id, result.status === 'fulfilled' ? refInfoOf(result.value) : UNREADABLE);
         });
         return next;
       });
@@ -121,19 +137,19 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   }, [content, refTitles, seam]);
 
   /* The live map: a durable upsert for an entity the blueprint references
-     re-reads just that one, so the card's stripe and pulse follow it. */
+     re-reads just that one, so the card's stripe and pulse follow it. A
+     deleted one is gone from its card at once. */
   const refIdsRef = useRef(refTitles);
   refIdsRef.current = refTitles;
   useEffect(
     () =>
       seam.onEvent((event) => {
-        if (event.type !== 'entity.upsert') return;
+        if (event.type !== 'entity.upsert' && event.type !== 'entity.deleted') return;
         const id = event.entity.id as EntityId;
         if (!refIdsRef.current.has(id)) return;
-        void seam.entity(id).then(
-          (entity) => setRefTitles((current) => new Map(current).set(id, refInfoOf(entity))),
-          () => undefined,
-        );
+        const put = (info: RefInfo) => setRefTitles((current) => new Map(current).set(id, info));
+        if (event.type === 'entity.deleted') put(UNREADABLE);
+        else void seam.entity(id).then((entity) => put(refInfoOf(entity)), () => undefined);
       }),
     [seam],
   );
@@ -148,7 +164,10 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
     [content, refTitles, viewChoice, edgeDetail],
   );
   const viewId: CraftViewId = view ? resolveView(viewChoice, view) : 'flow';
-  const selectedNode = view && pickedNode && nodeByKey(view, pickedNode) ? pickedNode : null;
+  /* An architecture map has no inspector here. It takes a node that was pressed in the chat, and shows it itself. */
+  const isMap = view?.graphType === 'architecture';
+  const letGo = useCallback(() => setNodeKey(null), []);
+  const selectedNode = view && !isMap && pickedNode && nodeByKey(view, pickedNode) ? pickedNode : null;
 
   /* What the patch changed, keyed on the ROW VERSION: resolving a
      reference's title re-folds the view too, and that is not the agent. */
@@ -206,7 +225,9 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
   useEffect(() => () => onToolNote?.(null), [onToolNote]);
 
   const isEntityGraph = view?.graphType === 'entity';
-  const viewOptions = view && isEntityGraph && view.cards.length > 0 ? availableViews(view) : [];
+  const viewOptions = view && isEntityGraph && view.cards.length > 0
+    ? availableViews(view).filter((option) => !phone || option.id !== 'table')
+    : [];
   const findings = isEntityGraph && view ? view.findings : [];
   const marked = lastDiff ? { cards: lastDiff.marked, lines: lastDiff.markedLines } : undefined;
   const describedBy = `crf-canvas-help-${graphId}`;
@@ -231,7 +252,7 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
               </svg>
             </button>
           ) : null}
-          <ViewSwitcher options={viewOptions} value={viewId} onChange={setViewChoice} orientation="vertical" />
+          <ViewSwitcher options={viewOptions} value={viewId} onChange={setViewChoice} orientation={phone ? 'horizontal' : 'vertical'} />
           <FindingsChip
             findings={findings}
             onClick={() => {
@@ -258,16 +279,36 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
       )
     : null;
 
+  const inspector = view && selectedNode ? (
+    <NodeInspector
+      view={view}
+      selectedKey={selectedNode}
+      onSelect={setNodeKey}
+      onOpenEntity={(id) => onOpenEntity(id as EntityId)}
+      onAsk={(key) => {
+        /* The chat comes as a sheet too: it takes the place of this one, so one Back leads to the plan. */
+        if (phone) setNodeKey(null);
+        askAbout(key);
+      }}
+      /* The sheet closes itself, and names what it is. */
+      onClose={phone ? undefined : () => setNodeKey(null)}
+    />
+  ) : null;
+
   return (
-    <section className="crf-canvas dsn-graph" aria-label="Blueprint" data-testid="crf-canvas-pane" ref={pageRef}>
+    <section className="crf-canvas dsn-graph" aria-label={isMap ? 'Architecture map' : 'Blueprint'} data-testid="crf-canvas-pane" ref={pageRef}>
       {controls}
+      <PageAge id={graphId} older={detail && version !== undefined ? detail.version < version : null} read={() => void readRow()} />
       {lastDiff && isEntityGraph ? (
         <DiffStrip diff={lastDiff} view={view!} onSelect={setNodeKey} onDismiss={() => setLastDiff(null)} />
       ) : null}
       <div className="dsn-graph__row">
       <div className="crf-canvas__body">
         {loadState === 'error' ? (
-          <p className="crf-empty">This graph could not be read.</p>
+          <div className="crf-empty" role="alert">
+            <p>This graph could not be read.</p>
+            <button type="button" className="dsn-btn" onClick={() => void readRow()}>Retry</button>
+          </div>
         ) : !view ? (
           <p className="crf-empty" role="status">Loading the graph…</p>
         ) : view.graphType === 'mermaid' ? (
@@ -313,6 +354,10 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
               )}
             </>
           )
+        ) : isMap ? (
+          <div className="crf-scroll">
+            <ArchitectureMap content={content} onAsk={onAsk} {...map} wanted={pickedNode} onWanted={letGo} />
+          </div>
         ) : (
           <p className="crf-empty" data-testid="crf-unknown-type">
             {`Graph type “${view.graphType}” has no renderer in this build — the row is intact; a future type renders here.`}
@@ -321,25 +366,22 @@ export function GraphPage({ seam, graphId, controlsSlot, onAsk, onOpenEntity, on
       </div>
         {/* The inspector DOCKS beside the canvas, so it never covers the canvas's
             own controls; a narrow page overlays the canvas's right edge. */}
-        {view && selectedNode ? (
-          <aside className="crf-detail" data-overlay={overlay || undefined} aria-label="Node inspector" data-testid="crf-detail">
-            <NodeInspector
-              view={view}
-              selectedKey={selectedNode}
-              onSelect={setNodeKey}
-              onOpenEntity={(id) => onOpenEntity(id as EntityId)}
-              onAsk={askAbout}
-              onClose={() => setNodeKey(null)}
-            />
-          </aside>
-        ) : null}
+        {!inspector ? null : phone ? (
+          <MobileSheet title="Details" onDismiss={() => setNodeKey(null)} testId="crf-detail">{inspector}</MobileSheet>
+        ) : (
+          <aside className="crf-detail" data-overlay={overlay || undefined} aria-label="Node inspector" data-testid="crf-detail">{inspector}</aside>
+        )}
       </div>
     </section>
   );
 }
 
 /** The live overlay a reference node carries: its status, and whether a session is on it now. */
+/** What a reference reads as when what it names was deleted, or is not for this viewer. */
+const UNREADABLE: RefInfo = { kind: 'entity', title: 'unavailable entity', unreadable: true };
+
 function refInfoOf(entity: EntityDetail): RefInfo {
+  if (entity.deletedAt) return UNREADABLE;
   const state = entity.state as { kind?: string; status?: string } | undefined;
   return {
     kind: entity.kind,

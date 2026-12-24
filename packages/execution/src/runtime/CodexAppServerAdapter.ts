@@ -1,5 +1,6 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { CODEX_ULTRA_EFFORTS } from '@tm8/contract';
+import { spawnClean } from '@tm8/host';
 import { boundedLines, HARNESS_FRAME_MAX_CHARS } from './BoundedLines.js';
 import { composeChatEnv } from './chat-env.js';
 import { harnessFailure } from './HarnessRegistry.js';
@@ -148,7 +149,7 @@ class CodexSession extends HarnessSessionBase {
         : input.mode.kind === 'resume'
           ? null
           : zeroUsage();
-    this.child = spawn(material.command, [...material.argvPrefix, 'app-server'], {
+    this.child = spawnClean(material.command, [...material.argvPrefix, 'app-server'], {
       cwd: material.cwd,
       env: { ...composeChatEnv(process.env), ...material.env, CODEX_HOME: material.modelConfigDir },
       shell: false,

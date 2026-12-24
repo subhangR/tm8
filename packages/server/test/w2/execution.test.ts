@@ -196,7 +196,7 @@ class FakeDeliveryRpc implements W2DeliveryRpcPort {
     const row = this.rows.get(lease.deliveryId)!;
     const claimed = { ...row, status: 'dispatching' as const };
     this.rows.set(lease.deliveryId, claimed);
-    return claimed;
+    return { ...claimed, begun: true };
   }
 
   async settle(

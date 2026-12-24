@@ -1,8 +1,9 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { spawnClean } from '@tm8/host';
 import { antigravityModelArgs, assertAntigravityLogin } from '../credentials/antigravity.js';
 import { boundedLines } from './BoundedLines.js';
 import { composeChatEnv } from './chat-env.js';
@@ -80,7 +81,7 @@ export class AntigravityHarnessAdapter implements HarnessAdapter {
       }
       const settings = await prepareMcp(material, cwd);
       const modelArgs = antigravityModelArgs(target.model, target.reasoningEffort);
-      const child = spawn(material.command, [
+      const child = spawnClean(material.command, [
         ...material.argvPrefix, ...modelArgs, '--input-format', 'stream-json', '--output-format', 'stream-json',
         '--disable-slash-commands', '--sandbox', '--settings', JSON.stringify(settings),
       ], { cwd, env, stdio: 'pipe', detached: process.platform !== 'win32' });

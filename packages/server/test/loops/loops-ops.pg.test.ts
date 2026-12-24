@@ -8,15 +8,17 @@
  * config keys are refused with a field path, and the view parses as LoopView.
  */
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { LoopViewSchema } from '@tm8/contract';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CollabError, LoopViewSchema } from '@tm8/contract';
+import type { SpawnRequest, UnmetSetting } from '@tm8/execution';
 import { createDb } from '../../src/db/index.js';
-import type { Db } from '../../src/db/types.js';
+import type { Db, DbClaims } from '../../src/db/types.js';
 import { HandlerRegistry } from '../../src/facade/registry.js';
 import { registerW2EntitiesCommandsTrackingHandlers } from '../../src/facade/handlers/w2/entities-commands-tracking.js';
 import { createFacadeServer, type FacadeServer } from '../../src/http/server.js';
 import { createSessionIdentityResolver } from '../../src/http/identity-resolver.js';
 import { formatToken, generateSecret, hashToken } from '../../src/identity/crypto.js';
+import { recordLoopLaunch } from '../../src/loops/bookkeeping.js';
 import { registerLoopHandlers } from '../../src/loops/handlers.js';
 import { registerLoopRunHandlers } from '../../src/loops/run-handlers.js';
 import { nextRunAt } from '../../src/scheduler/schedule.js';
@@ -28,6 +30,9 @@ const space = randomUUID(), member = randomUUID(), account = randomUUID(), authS
 const otherSpace = randomUUID(), writeTool = randomUUID(), goneTool = randomUUID();
 const identityId = 'loops-http-owner', secret = generateSecret(), token = formatToken(authSession, secret);
 const owner = async () => ({ identityId, accountId: account, username: identityId, isNodeAdmin: false, isOwner: false });
+/** What the spawner of this server would say of a loop's settings, and what it was asked. */
+let unmet: (request: SpawnRequest) => UnmetSetting | null = () => null;
+let judged: { claims: DbClaims; request: SpawnRequest }[] = [];
 
 beforeAll(async () => {
   database = await createW1ScratchDatabase('loops_ops');
@@ -56,9 +61,10 @@ beforeAll(async () => {
   const config = { host: '127.0.0.1', port: 0, uiDir: undefined, maxBodyBytes: 1024 * 1024, databaseUrl: database.url, disableAutoOwner: true };
   const registry = new HandlerRegistry();
   const deps = { db, config, owner };
-  registerLoopHandlers(registry, deps);
+  const loops = { unmetSetting: async (claims: DbClaims, request: SpawnRequest) => { judged.push({ claims, request }); return unmet(request); } };
+  registerLoopHandlers(registry, deps, loops);
   registerLoopRunHandlers(registry, deps);
-  registerW2EntitiesCommandsTrackingHandlers(registry, deps);
+  registerW2EntitiesCommandsTrackingHandlers(registry, deps, loops);
   server = createFacadeServer({ config, registry, identityResolver: createSessionIdentityResolver({ db, owner }) });
   base = (await server.listen()).url;
 });
@@ -290,6 +296,67 @@ describe('loops.update and the control ops', () => {
     const view = ok(await create({ title: 'Later', schedule: 'every 1h', action: 'dispatch' }));
     refused(await request('POST', `/v2/loops/${view.id}/run`, {}), 501, 'not_implemented');
     expect(ok(await request('GET', `/v2/loops/${view.id}/runs`)).items).toEqual([]);
+  });
+});
+
+describe('a setting that no run could have', () => {
+  const why = 'claude-opus-5-5 does not take reasoning effort ultra.';
+  beforeEach(() => { judged = []; unmet = ({ reasoningEffort }) => (reasoningEffort === 'ultra' ? { setting: 'reasoningEffort', why } : null); });
+  afterEach(() => { unmet = () => null; });
+  const refusedEffort = (result: { status: number; json: any }) =>
+    expect(refused(result, 400, 'invalid_input')).toMatchObject({
+      message: `definition.config.reasoningEffort: ${why}`, details: { path: 'definition.config.reasoningEffort' } });
+  const titled = async (title: string) => ok(await request('GET', `/v2/spaces/${space}/loops?words=${encodeURIComponent(title)}`)).items;
+
+  it('is refused when the loop is saved, at every door, by its field, and nothing is saved', async () => {
+    const config = { reasoningEffort: 'ultra' };
+    refusedEffort(await spawnLoop('Too much', { config }));
+    refusedEffort(await request('POST', '/v2/entities', { spaceId: space, kind: 'loop', title: 'Too much', content: { schedule: 'every 1h', teamMemberId: persona, config } }));
+    expect(await titled('Too much')).toEqual([]);
+    const view = ok(await spawnLoop('Just right', { config: { reasoningEffort: 'max' } }));
+    refusedEffort(await request('PATCH', `/v2/loops/${view.id}`, { expectedVersion: view.version, definition: { config } }));
+    refusedEffort(await request('PATCH', `/v2/entities/${view.id}`, { expectedVersion: view.version, content: { config } }));
+    expect(ok(await request('GET', `/v2/loops/${view.id}`))).toMatchObject({ version: view.version, definition: { config: { reasoningEffort: 'max' } } });
+    // It is judged for whoever saves it, and with the teammate that runs it.
+    expect(judged[0]).toMatchObject({ claims: { identityId }, request: { spaceId: space, teamMemberId: persona, reasoningEffort: 'ultra' } });
+  });
+
+  it('that a loop has from before blocks no other change; a change of who runs it is judged with what it holds', async () => {
+    const view = ok(await spawnLoop('From before'));
+    await rawLoopUpdate(view.id, `config = '{"reasoningEffort": "ultra", "maxTurns": 20}'`);
+    const renamed = ok(await request('PATCH', `/v2/loops/${view.id}`, { expectedVersion: view.version, definition: { title: 'From before, renamed', prompt: 'go' } }));
+    ok(await request('POST', `/v2/loops/${view.id}/disable`, { expectedVersion: renamed.version }));
+    const off = ok(await request('GET', `/v2/loops/${view.id}`));
+    refusedEffort(await request('PATCH', `/v2/loops/${view.id}`, { expectedVersion: off.version, definition: { teamMemberId: persona } }));
+    // The page shows what can be read of it, so that a person can put it right.
+    expect(off.definition.config).toEqual({ reasoningEffort: 'ultra' });
+  });
+
+  it('is asked of no loop that starts no session of its own, and of none without such settings', async () => {
+    ok(await create({ title: 'Routed', schedule: 'every 1h', action: 'dispatch', config: { reasoningEffort: 'ultra' } }));
+    ok(await spawnLoop('Plain', { config: { accessMode: 'plan', mode: 'coordinated-worker', memoryIds: [randomUUID()] } }));
+    expect(judged).toEqual([]);
+  });
+
+  it('is all that is judged: when the question itself fails, the save is refused for its own reasons or not at all', async () => {
+    unmet = () => { throw new CollabError('not_found', 'team member not found in this space'); };
+    ok(await spawnLoop('Asked in vain', { config: { reasoningEffort: 'max' } }));
+    expect((await spawnLoop('Nobody runs it', { teamMemberId: randomUUID(), config: { reasoningEffort: 'max' } })).json.error.message)
+      .toContain('must name a live team_member');
+  });
+
+  it('is said by the run that went without it, in its record and on the loop’s page', async () => {
+    const view = ok(await spawnLoop('Ran without'));
+    const worker: DbClaims = { identityId, nodeAdmin: false, requestId: 'test', backgroundJob: 'loops.execute-due' };
+    const claim = () => db.rpc<{ runId: string }>(worker, 'loop_run_claim', [view.id, new Date().toISOString(), 'manual', [], null, null, null, null, true, randomUUID()]);
+    const says = `It ran with the usual reasoning effort. ${why}`;
+    const { runId } = await claim();
+    await recordLoopLaunch(db, worker, runId, { taskId: null, sessionId: null, leftOut: says });
+    expect(ok(await request('GET', `/v2/loop-runs/${runId}`))).toMatchObject({ id: runId, leftOut: says });
+    expect(ok(await request('GET', `/v2/loops/${view.id}`)).runs.last).toMatchObject({ id: runId, leftOut: says });
+    const second = await claim();
+    await recordLoopLaunch(db, worker, second.runId, { taskId: null, sessionId: null });
+    expect(ok(await request('GET', `/v2/loops/${view.id}/runs`)).items.map((run: { leftOut: string | null }) => run.leftOut)).toEqual([null, says]);
   });
 });
 

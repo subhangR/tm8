@@ -411,6 +411,16 @@ export type StoredCredentialSources = Partial<Record<CredentialProvider, Credent
 export interface SessionLaunchPosture {
   accessMode: AccessMode | null;
   permissionMode: PermissionMode | null;
+  /** `launch.reasoningEffort`, which resume replays. A child session never inherits it. */
+  reasoningEffort?: ReasoningEffort | null;
+  /**
+   * What each login of its latest run came from, and `launch.harness.surface`: what it really ran on, not what was asked
+   * for. A session that comes back by itself is held to them (`ResumeRequest.comeBack`); nothing else reads them.
+   */
+  effectiveCredentialSources?: StoredCredentialSources | null;
+  harnessSurface?: string | null;
+  /** `launch.sandboxDegraded`: why it started without the sandbox it should have had. Null: it had it, or needs none. */
+  sandboxDegraded?: string | null;
   /**
    * Deprecated common source written by pre-split manifests. Current readers
    * use it only as a fallback for provider keys that are absent.
@@ -905,6 +915,18 @@ export interface CreateWorkSessionInput {
    * worker can create anything. A server fact; see {@link SpawnServerFacts}.
    */
   bridgeOrigins?: BridgeOrigin[];
+  /** Keep the request with the session until its agent begins (491), as taken by this server process (`by`). */
+  keep?: { request: SpawnRequest; by: string };
+}
+
+/** A launch that a former server had taken and not begun (491). */
+export interface KeptLaunch {
+  sessionId: string;
+  request: SpawnRequest;
+  /** In whose name it was taken. */
+  auth: GraphAuth;
+  /** The checkout that it had got ready already, or null. */
+  checkout: string | null;
 }
 
 /**
@@ -964,6 +986,8 @@ export interface CreateWorkSessionResult {
   replayed: boolean;
   /** The task `newTaskTitle` created (a replay answers the same one). */
   createdTaskId?: string;
+  /** The request is kept (`CreateWorkSessionInput.keep`), and the launch goes on in this name, also when whoever asked is gone. */
+  keptFor?: GraphAuth;
 }
 
 // --- vanilla terminals (101) -------------------------------------------------
@@ -1057,6 +1081,8 @@ export interface TransitionInput {
    */
   endedKind?: WorkSessionEndedKind | null;
   endedReason?: string | null;
+  /** When it ended (490), for an ending that this server hears of later. Left out: now. */
+  exitedAt?: string;
   /**
    * A boot's progress report (404), with `status` the row's current one
    * (`spawning`). The terminal phases are not reported: `live` and `failed`
@@ -1124,6 +1150,20 @@ export interface ResumeRequest {
   clientMutationId?: string | null;
   cols?: number;
   rows?: number;
+  /**
+   * The server brings the session back by itself after a restart (480). Nobody chose anything and nobody looks on, so it
+   * comes back as it was, on the login it ran on, or it does not come back.
+   */
+  comeBack?: ComeBack & {
+    /** It was at work, so it is told to go on. */
+    goOn: boolean;
+  };
+}
+
+/** Which ending comes back, as the database wrote it, and the server process that tries. */
+export interface ComeBack {
+  endedAt: string;
+  by: string;
 }
 
 /**
@@ -1185,6 +1225,15 @@ export interface GraphPort {
   ): Promise<{ entityId: string; score: number; critical: boolean }[]>;
   /** `public.execution_spawn` — work_session row + `working_on` edges, one tx. */
   createWorkSession(auth: GraphAuth, input: CreateWorkSessionInput): Promise<CreateWorkSessionResult>;
+  /** `public.kept_launches` (491): what another server process than `by` had taken on this node, and nobody has begun. */
+  listKeptLaunches(nodeId: string, by: string): Promise<KeptLaunch[]>;
+  /** `public.take_up_launch` (491): this one is for `by` now, and at its beginning again. */
+  takeUpLaunch(
+    auth: GraphAuth,
+    input: { sessionId: string; by: string; workdirPath: string; baseRef: string | null },
+  ): Promise<void>;
+  /** `public.launch_begins` (491): nobody starts it any more. False: somebody has stopped it, or it had begun before. */
+  launchBegins(auth: GraphAuth, sessionId: string): Promise<boolean>;
   /** The project read behind a vanilla terminal. See {@link ShellSessionContext}. */
   loadShellContext(
     auth: GraphAuth,
@@ -1325,10 +1374,12 @@ export interface GraphPort {
    * `public.execution_resume` — the ONE legal path back from `exited`/`failed`
    * to `spawning`. Enforces persona authorization, the concurrency cap, and
    * clears the previous run's exit evidence, all inside the single-writer guard.
+   * With `comeBack`, `public.come_back_session` (480) calls it: only while the
+   * session is still as the restart left it, and only once.
    */
   resumeWorkSession(
     auth: GraphAuth,
-    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null },
+    input: { sessionId: string; clientMutationId: string | null; nodeId: string | null; comeBack?: ComeBack },
   ): Promise<ResumeWorkSessionResult>;
   /**
    * `public.record_work_session_usage` (185) — the whole-conversation provider

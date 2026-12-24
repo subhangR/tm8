@@ -89,6 +89,21 @@ export function placePopover(
 }
 
 /**
+ * What padding and border put around a box that does not count them in
+ * (`content-box`), in CSS px: without it a full-height popover ends that much
+ * below the window, with the last line of a long list in it.
+ */
+function edgesOf(el: HTMLElement): { x: number; y: number } {
+  const s = getComputedStyle(el);
+  if (s.boxSizing === 'border-box') return { x: 0, y: 0 };
+  const sum = (...widths: string[]) => widths.reduce((total, width) => total + (Number.parseFloat(width) || 0), 0);
+  return {
+    x: sum(s.paddingLeft, s.paddingRight, s.borderLeftWidth, s.borderRightWidth),
+    y: sum(s.paddingTop, s.paddingBottom, s.borderTopWidth, s.borderBottomWidth),
+  };
+}
+
+/**
  * The fixed style for `popRef` while `open`, anchored to `anchor()` (a rect in
  * screen px; pass a function so a caller can combine boxes, e.g. the rail's
  * right edge with its button's height). Hidden until the first measurement.
@@ -122,6 +137,9 @@ export function useAnchoredPopover(
         zoom,
         { side, align, gap, margin },
       );
+      const edges = edgesOf(pop);
+      p.maxHeight = Math.max(0, p.maxHeight - edges.y);
+      p.maxWidth = Math.max(0, p.maxWidth - edges.x);
       setStyle((was) => {
         if (was && was.left === p.left && was.top === p.top && was.maxHeight === p.maxHeight && was.maxWidth === p.maxWidth) {
           return was;

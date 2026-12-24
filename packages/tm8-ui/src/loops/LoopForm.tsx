@@ -38,7 +38,7 @@ import {
   currentNodeKey,
   type LaunchAccessMode,
 } from '../domain/launch';
-import { catalogModelsFor, modelCatalogVersion, subscribeModelCatalog } from '../domain/model-catalog';
+import { catalogModelsFor, modelCatalog, modelCatalogVersion, subscribeModelCatalog } from '../domain/model-catalog';
 import { useMobileSurface } from '../mobile/surface';
 import { MembershipPicker } from '../panels/bodies/MembershipBlock';
 import { ProseField, type TriggerOption } from '../rich-input';
@@ -831,7 +831,8 @@ export function LoopForm(props: LoopFormProps) {
         <summary>Advanced</summary>
         <fieldset className="loop-form__plain" disabled={saving}>
           {draft.action === 'spawn' ? (
-            <SpawnSettings draft={draft} set={set} projects={projects} profiles={profiles} sources={sources} spaceId={spaceId} errorFor={errorFor} reader={reader} />
+            <SpawnSettings draft={draft} set={set} teammate={teammates.options.find(t => t.id === draft.teamMemberId)}
+              projects={projects} profiles={profiles} sources={sources} spaceId={spaceId} errorFor={errorFor} reader={reader} />
           ) : null}
           <Field label="If the previous run is still going" error={errorFor('concurrency')}>
             <select className="au-dialog__input" aria-label="Concurrency" value={draft.concurrency}
@@ -1037,15 +1038,13 @@ function ScheduleFields({ preset, onChange }: { preset: SchedulePreset; onChange
 }
 
 const ACCESS_OPTIONS: ComposerSelectOption[] = ACCESS_MODE_CYCLE.map(mode => ({ id: mode ?? DEFAULT, label: mode ? accessModeLabel(mode) : "Teammate's default" }));
+/** The two modes that report to a session are left out: no session coordinates a loop. */
 const SESSION_MODE_OPTIONS: ComposerSelectOption[] = [
   { id: DEFAULT, label: 'Worker (default)' },
-  ...LAUNCH_MODES.filter(mode => mode.id !== 'dispatcher').map(mode => ({ id: mode.id, label: mode.label, hint: mode.description })),
+  ...LAUNCH_MODES.filter(mode => mode.id === 'worker' || mode.id === 'coordinator').map(mode => ({ id: mode.id, label: mode.label, hint: mode.description })),
 ];
-const WORKDIR_OPTIONS: ComposerSelectOption[] = [
-  { id: DEFAULT, label: 'Default' },
-  ...WORKDIR_MODE_OPTIONS.map(option => ({ id: option.id, label: option.label, hint: option.description })),
-  { id: SCRATCH_OPTION.id, label: SCRATCH_OPTION.label, hint: SCRATCH_OPTION.description },
-];
+const PROJECT_FOLDERS: ComposerSelectOption[] = WORKDIR_MODE_OPTIONS.map(option => ({ id: option.id, label: option.label, hint: option.description }));
+const EMPTY_FOLDER: ComposerSelectOption = { id: SCRATCH_OPTION.id, label: SCRATCH_OPTION.label, hint: SCRATCH_OPTION.description };
 const CREDENTIAL_OPTIONS: ComposerSelectOption[] = [
   { id: DEFAULT, label: 'Auto' },
   { id: 'member', label: 'Member', hint: "The acting member's own credential" },
@@ -1069,11 +1068,18 @@ function useModelOptions(current: string): ComposerSelectOption[] {
   ], current, value => `${value.split('::')[1] ?? value} (not in this catalog)`), [current, version]);
 }
 
-/** The efforts the picked model accepts; every effort while the model is the teammate's own. */
-function effortOptions(model: string, current: string): ComposerSelectOption[] {
-  const [agent, id] = model.split('::');
-  const entry = model ? catalogModelsFor(currentNodeKey(), agent).find(candidate => candidate.model === id) : undefined;
-  const efforts = entry?.efforts ?? (Object.keys(EFFORT_LABELS) as (keyof typeof EFFORT_LABELS)[]);
+/**
+ * The efforts of the model the loop will run on: the picked one, or its teammate's own. For a model the catalog does not
+ * have, those that some model of its tool takes, as the server judges it.
+ */
+function effortOptions(picked: string, teammate: EntitySummary | undefined, current: string): ComposerSelectOption[] {
+  const own = teammate?.state.kind === 'team_member' ? teammate.state : undefined;
+  const [agent, id] = picked ? picked.split('::') : [own?.agentTool, own?.model];
+  const catalog = modelCatalog(currentNodeKey());
+  const entry = catalog.find(candidate => candidate.model === id && (!picked || candidate.agentTool === agent));
+  const tool = entry?.agentTool ?? (agent || 'claude-code');
+  const takes = entry?.efforts ?? catalog.filter(candidate => candidate.agentTool === tool).flatMap(candidate => candidate.efforts ?? []);
+  const efforts = (Object.keys(EFFORT_LABELS) as (keyof typeof EFFORT_LABELS)[]).filter(effort => takes.includes(effort));
   return withCurrent([
     { id: DEFAULT, label: 'Default' },
     ...efforts.map(effort => ({ id: effort, label: EFFORT_LABELS[effort] })),
@@ -1085,9 +1091,11 @@ type StringKey = { [K in keyof Draft]: Draft[K] extends string ? K : never }[key
 
 type ProjectOptions = { rows: { id: string; name: string; trusted: boolean }[]; loaded: boolean; problem: string | null };
 
-function SpawnSettings({ draft, set, projects, profiles, sources, spaceId, errorFor, reader }: {
+function SpawnSettings({ draft, set, teammate, projects, profiles, sources, spaceId, errorFor, reader }: {
   draft: Draft;
   set: DraftSetter;
+  /** Whoever runs it, once the list is read. */
+  teammate: EntitySummary | undefined;
   projects: ProjectOptions;
   profiles: Options;
   sources: LoopFormSources;
@@ -1119,11 +1127,14 @@ function SpawnSettings({ draft, set, projects, profiles, sources, spaceId, error
   return (
     <div className="loop-form__spawn">
       {select('Model', 'model', modelOptions, 'loop-model', 'config.model')}
-      {select('Reasoning effort', 'reasoningEffort', effortOptions(draft.model, draft.reasoningEffort), 'loop-effort', 'config.reasoningEffort')}
+      {select('Reasoning effort', 'reasoningEffort', effortOptions(draft.model, teammate, draft.reasoningEffort), 'loop-effort', 'config.reasoningEffort')}
       {select('Access', 'accessMode', ACCESS_OPTIONS, 'loop-access', 'config.accessMode')}
-      {select('Mode', 'sessionMode', SESSION_MODE_OPTIONS, 'loop-mode', 'config.mode')}
+      {select('Mode', 'sessionMode', withCurrent(SESSION_MODE_OPTIONS, draft.sessionMode,
+        value => `${LAUNCH_MODES.find(mode => mode.id === value)?.label ?? value} (no session coordinates a loop)`), 'loop-mode', 'config.mode')}
       {select('Project', 'projectId', projectOptions, 'loop-project', 'config.projectId', 'Nothing to choose.', projectNote)}
-      {select('Working copy', 'workdirMode', WORKDIR_OPTIONS, 'loop-workdir', 'config.workdir')}
+      {select('Working copy', 'workdirMode', withCurrent([{ id: DEFAULT, label: 'Default' }, ...(draft.projectId ? PROJECT_FOLDERS : [EMPTY_FOLDER])], draft.workdirMode,
+        value => `${[...PROJECT_FOLDERS, EMPTY_FOLDER].find(option => option.id === value)?.label ?? value} (${draft.projectId ? 'not with a project' : 'needs a project'})`),
+      'loop-workdir', 'config.workdir')}
       {draft.workdirMode === 'worktree' ? (
         <Field label="Base ref" optional error={errorFor('config.workdir.baseRef')}>
           <input className="au-dialog__input" aria-label="Base ref" placeholder="origin/main" value={draft.baseRef}

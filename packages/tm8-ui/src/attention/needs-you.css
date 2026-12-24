@@ -1,0 +1,98 @@
+/* NEEDS YOU (prefix ny-): one item that waits, with its requests, and the list of the others beside or under it.
+   A request looks like the approval of a craft: the one box, edged in the colour of its word. */
+
+.ny-page { flex: 1; min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; background: var(--pn-x-page-bg); color: var(--pn-ink); }
+.ny-page__in { container: ny / inline-size; max-width: 860px; margin: 0 auto; padding: var(--pn-space-6) var(--pn-space-8) var(--pn-space-12); }
+:is(.ny-page, .ny-ask) :where(h1, h2, h3, p, dl, dt, dd) { margin: 0; }
+.ny-band { font-size: var(--pn-fs-sm); color: var(--pn-ink); }
+
+.ny-title { font-size: var(--pn-fs-h2); font-weight: 600; line-height: var(--pn-lh-tight); letter-spacing: var(--pn-track-tight); }
+.ny-page .ny-sub { margin-top: var(--pn-space-1); font-size: var(--pn-fs-sm); color: var(--pn-ink-2); }
+
+/* ---- the item ---- */
+.ny-item { display: flex; align-items: center; gap: var(--pn-space-2); margin-top: var(--pn-space-6); font-size: var(--pn-fs-label); color: var(--pn-ink-2); }
+.ny-item > * { flex: none; }
+.ny-page .ny-item h2 { flex: 0 1 auto; min-width: 0; font-size: var(--pn-fs-title); font-weight: 600; line-height: var(--pn-lh-snug); }
+.ny-door {
+  appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; text-align: left; color: var(--pn-ink); cursor: pointer;
+  text-decoration: underline; text-decoration-color: var(--pn-line-2); text-underline-offset: 3px; overflow-wrap: anywhere;
+}
+.ny-door:hover { text-decoration-color: currentcolor; }
+
+/* ---- one request ---- */
+.ny-ask {
+  margin-top: var(--pn-space-3); padding: var(--pn-space-5); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md);
+  background: var(--pn-card); font-size: var(--pn-fs-sm); line-height: var(--pn-lh-body); color: var(--pn-ink-2);
+}
+.ny-ask[data-level]:not([data-level='fyi']) { border-color: color-mix(in srgb, var(--pn-wait) 55%, var(--pn-line-2)); background: color-mix(in srgb, var(--pn-wait) 4%, var(--pn-card)); }
+.ny-ask[data-level='urgent'] { border-color: color-mix(in srgb, var(--pn-block) 55%, var(--pn-line-2)); }
+.ny-ask__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--pn-space-4); font-size: var(--pn-fs-label); }
+.ny-state { display: inline-flex; align-items: baseline; gap: var(--pn-space-2); font-weight: 500; color: var(--pn-ink-2); }
+.ny-state[data-tone='wait'] { color: color-mix(in srgb, var(--pn-wait) 88%, var(--pn-ink)); }
+.ny-state__dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentcolor; }
+.ny-ask .ny-ask__title { margin-top: var(--pn-space-2); max-width: 64ch; font-size: var(--pn-fs-h3); font-weight: 600; line-height: var(--pn-lh-snug); white-space: pre-line; overflow-wrap: anywhere; color: var(--pn-ink); }
+.ny-ask .ny-ask__facts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--pn-space-3) var(--pn-space-8); margin-top: var(--pn-space-4); }
+.ny-ask__facts dt { font-size: var(--pn-fs-label); font-weight: 500; }
+.ny-ask .ny-ask__facts dd + dt { margin-top: var(--pn-space-3); }
+.ny-ask__facts dd { overflow-wrap: anywhere; color: var(--pn-ink); }
+
+.ny-ask__answer { display: flex; flex-direction: column; gap: var(--pn-space-2); margin-top: var(--pn-space-4); }
+.ny-ask__note { display: flex; flex-direction: column; gap: var(--pn-space-1); max-width: 620px; font-size: var(--pn-fs-label); font-weight: 500; }
+.ny-ask__note textarea {
+  min-height: 76px; padding: var(--pn-space-2) var(--pn-space-3); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm); background: var(--pn-card);
+  font: inherit; font-size: var(--pn-fs-body); font-weight: 400; line-height: var(--pn-lh-body); color: var(--pn-ink); resize: vertical;
+}
+.ny-ask__problem { max-width: 72ch; overflow-wrap: anywhere; color: color-mix(in srgb, var(--pn-block) 88%, var(--pn-ink)); }
+.ny-ask__actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--pn-space-2); }
+.ny-ask__next { font-size: var(--pn-fs-label); }
+
+.ny-btn {
+  appearance: none; min-height: 34px; margin: 0; padding: var(--pn-space-1) var(--pn-space-4); border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-sm);
+  background: var(--pn-card); font: inherit; font-size: var(--pn-fs-sm); font-weight: 500; color: var(--pn-ink); cursor: pointer;
+}
+.ny-btn:hover:not(:disabled) { background: var(--pn-hover); }
+.ny-btn:disabled { opacity: 0.5; cursor: default; }
+.ny-btn--primary { border-color: var(--pn-ink); background: var(--pn-ink); font-weight: 600; color: var(--pn-card); }
+.ny-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--pn-ink) 88%, var(--pn-card)); }
+.ny-btn--quiet { border-color: transparent; background: none; color: var(--pn-ink-2); }
+
+/* ---- nothing to answer ---- */
+.ny-page .ny-calm { margin-top: var(--pn-space-4); max-width: 62ch; font-size: var(--pn-fs-body); line-height: var(--pn-lh-body); color: var(--pn-ink-2); }
+.ny-page .ny-calm h2 { margin-bottom: var(--pn-space-1); font-size: var(--pn-fs-title); font-weight: 600; color: var(--pn-ink); }
+.ny-calm .ny-btn { margin-top: var(--pn-space-4); }
+
+/* ---- the list, beside the item or under it ---- */
+.ny-page .ny-list { margin-top: var(--pn-space-10); border-top: 1px solid var(--pn-line); }
+.ny-list .att-list__row { padding: 0; }
+.ny-row {
+  appearance: none; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: var(--pn-space-3);
+  border: 0; background: none; font: inherit; line-height: var(--pn-lh-snug); text-align: left; color: inherit; cursor: pointer;
+}
+.ny-row:hover { background: var(--pn-hover); }
+.ny-row[aria-current] { background: var(--pn-active); }
+.ny-row[aria-current] .att-chip { background: var(--pn-card); }
+.ny-row[aria-current] .att-list__facts { color: var(--pn-ink-2); }
+.ny-row .att-list__reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-size: var(--pn-fs-label); }
+.ny-row__facts { display: flex; align-items: center; gap: var(--pn-space-2); min-width: 0; margin-top: 2px; }
+
+:is(.ny-page, .ny-list, .ny-ask) :is(button, textarea, [tabindex='-1']):focus-visible, .ny-ask:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
+.ny-list .ny-row:focus-visible { outline-offset: -2px; }
+:is(.ny-page [tabindex='-1'], .ny-ask):focus:not(:focus-visible) { outline: none; }
+
+@container ny (max-width: 520px) {
+  .ny-ask .ny-ask__facts { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- a phone: one column, and nothing smaller than a thumb ---- */
+.cv2-root[data-shell='mobile'] .ny-page { height: 100%; overscroll-behavior: contain; }
+.cv2-root[data-shell='mobile'] .ny-page__in { padding: var(--pn-space-4) var(--pn-space-4) var(--pn-space-8); }
+.cv2-root[data-shell='mobile'] .ny-ask { padding: var(--pn-space-4); }
+/* An iPhone zooms the page into a field whose letters are smaller than this. */
+.cv2-root[data-shell='mobile'] .ny-ask__note textarea { font-size: 16px; }
+.cv2-root[data-shell='mobile'] .ny-btn { min-height: 44px; }
+.cv2-root[data-shell='mobile'] .ny-ask__actions > .ny-btn { flex: 1 1 auto; }
+.cv2-root[data-shell='mobile'] .ny-item .ny-door { min-height: 44px; }
+/* Words in a sentence: the thumb has its room around them, and the lines stay where they are. */
+.cv2-root[data-shell='mobile'] .ny-ask__facts .ny-door { position: relative; }
+.cv2-root[data-shell='mobile'] .ny-ask__facts .ny-door::after { content: ''; position: absolute; inset: -13px 0; }
+.cv2-root[data-shell='mobile'] .ny-list .att-list__f { min-height: 44px; padding-inline: var(--pn-space-3); font-size: var(--pn-fs-label); }

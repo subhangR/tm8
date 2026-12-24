@@ -32,6 +32,7 @@ const PASSES: Record<string, string> = {
   'execution.launch': 'reads the launch posture; no body, no token',
   'execution.bootState': 'reads a session\'s status and boot phase; no body, no token',
   'execution.liveness': 'reads liveness flags',
+  'execution.board.get': 'reads which sessions run, on what task, and what they ask; no body, no token',
   'execution.dispatchers': 'reads the dispatcher list (ids, titles, liveness); starts nothing, no body, no token',
   'containers.stop': 'stops',
   'containers.pause': 'stops',
@@ -80,6 +81,8 @@ const PASSES: Record<string, string> = {
   'forms.questions.move': 'edit',
   'forms.questions.remove': 'edit',
   'forms.questions.update': 'edit',
+  'telemetry.sessions.query': 'reads how sessions ended and what they used; no body, no token',
+  'telemetry.sessions.get': 'reads what one session used and the steps tm8 saw of it; no body, no token',
 };
 
 /** Start ops that pass only with the row's allow_spawn on (W7b, owner form response 01a0fbb4). */

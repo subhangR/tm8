@@ -17,7 +17,7 @@
  * jsdom draws no pixels (the recurring law): structure, text and wiring only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { blueprintNodeRef, type EntityId } from '@tm8/contract';
 import { resetNav } from '../stores/navStore';
 import { screenStackStore } from '../stores/screenStackStore';
@@ -28,6 +28,7 @@ import { fixtureCraftSource } from './craft-source';
 import { BlueprintCanvas } from './BlueprintCanvas';
 import { blueprintView } from './blueprint-model';
 import { DENSE_CRAFT } from './dense-craft.fixture';
+import { TOOL } from './map/architecture.fixture';
 
 const SPACE = FIXTURE_SPACE_ID;
 
@@ -139,6 +140,25 @@ describe('select → inspect → ask', () => {
     fireEvent.click(example);
     const area = view.getByLabelText('Message the chat agent') as HTMLTextAreaElement;
     await waitFor(() => expect(area.value).toBe(example.textContent));
+  });
+});
+
+describe('an architecture map', () => {
+  it('is the page: its own views, no strip controls of a plan, live, and it asks the chat for what is not written', async () => {
+    const { seam, view, graphId } = await mountWithPlan(TOOL, 'architecture-map');
+    expect(view.queryByTestId('crf-canvas')).toBeNull();
+    expect(view.queryByTestId('crf-views')).toBeNull();
+    expect(view.queryByTestId('crf-issues')).toBeNull();
+    fireEvent.click(view.getByRole('tab', { name: /^Network/ }));
+    fireEvent.click(view.getByRole('button', { name: 'Ask the chat for it' }));
+    const area = view.getByLabelText('Message the chat agent') as HTMLTextAreaElement;
+    await waitFor(() => expect(area.value).toContain('Write the Network view of this craft’s architecture map'));
+    /* The agent answers with a patch: the view is there, and the person is still on it. */
+    const { version } = await seam.entity(graphId);
+    await act(async () => {
+      await seam.commands.patchEntity(graphId, { clientMutationId: 'crf-studio-3', expectedVersion: version, content: { nodes: [{ id: 'p-core', spec: { kind: 'part', title: 'Planner', hint: 'Plans', in: 'z-laptop', network: { listens: 'Nothing', open: 'nothing' } } }] } });
+    });
+    await waitFor(() => expect(view.getByTestId('map-drawing').getAttribute('data-view')).toBe('network'));
   });
 });
 

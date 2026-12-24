@@ -62,6 +62,7 @@ export * from './context-index.js';
 export * from './escape.js';
 export * from './story-context.js';
 export * from './design-context.js';
+export * from './craft-pages.js';
 export * from './kernel.js';
 export * from './prompt-version.js';
 export * from './templates.js';

@@ -117,7 +117,7 @@ async function readHostMemory(): Promise<{ totalBytes: number; usedBytes: number
   return { totalBytes, usedBytes: Math.max(0, totalBytes - os.freemem()) };
 }
 
-async function readDisk(path: string): Promise<NodeMetricsView['disk']> {
+export async function readDisk(path: string): Promise<NodeMetricsView['disk']> {
   try {
     const s = await statfs(path);
     const totalBytes = s.blocks * s.bsize;

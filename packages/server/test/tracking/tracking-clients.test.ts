@@ -209,8 +209,9 @@ describe('tracking observer (`tm8 tracking refresh`)', () => {
       db, claims, clients: new TrackingClients({ fetchImpl, fallbackToken: 'env' }),
     });
     const facts = calls.filter((c) => c.fn === 'public.apply_pull_request_facts');
-    expect(facts[0]!.args[2]).toBe('merged');
-    expect(facts[1]!.args[4]).toBe('passing');
+    expect(facts.map((c) => [c.args[2], c.args[4]])).toEqual([['merged', null]]);
+    // The verdict is the check facts door's, for the commit it is told (474).
+    expect(calls.filter((c) => c.fn === 'public.apply_pr_check_facts')).toHaveLength(1);
     expect(calls.filter((c) => c.fn === 'public.record_tracking_poll').map((c) => c.args))
       .toEqual([['pr-a1', null]]);
     expect(calls.find((c) => c.fn === 'public.complete_tracking_refresh')?.args.slice(1)).toEqual([null, 'completed']);
@@ -261,9 +262,23 @@ describe('the backgroundJob claim', () => {
      *          on this branch.
      *     Any member-request caller must pass its own claims; see #1427.
      *
+     *   - `come-back/job.ts` (480): the constant `execution.come-back` claim of
+     *     the scheduler job that brings sessions back after a restart, naming
+     *     nobody. `come-back/held.ts` (490) uses the same constant, at a start,
+     *     when a session host ended, and in its own scheduler job.
+     *     `facade/execution-handlers.ts` binds it a second time, beside
+     *     the session's person, in `DbGraphPort.resumeWorkSession` and only for a
+     *     resume that carries `comeBack`, which no request can.
+     *
+     *   - `talk/recorder.ts` (489): the constant `talk` claim of the scheduler
+     *     job that writes down what the agents inside a session say to each
+     *     other, naming nobody. It opens the two doors of 489 that only this
+     *     job uses: which records to read next, and what was found in one. A
+     *     person who opens an old session asks for it under their own claims.
+     *
      * (db/types.ts declares it as an optional field, which this pattern does
      * not match.)
      */
-    expect(setters).toEqual(['bridges/outbox.ts', 'facade/execution-handlers.ts', 'main.ts']);
+    expect(setters).toEqual(['bridges/outbox.ts', 'come-back/job.ts', 'facade/execution-handlers.ts', 'main.ts', 'talk/recorder.ts']);
   });
 });

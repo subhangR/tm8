@@ -45,6 +45,7 @@ import {
   type CreateInviteInput,
   type InvitePreview,
   type InviteRedemption,
+  type RecordCraftApprovalInput,
   type RedeemInviteInput,
   type SpaceInviteView,
   type UpdateMemberRoleInput,
@@ -101,6 +102,8 @@ import {
   type NodeCredentialPolicyEntry,
   type NodeCredentialsStatusView,
   type NodeAccountListView,
+  type ComeBackSwitch,
+  type ComeBackView,
   type PathGrantListView,
   type PathGrantView,
   type NodeMetricsView,
@@ -843,6 +846,14 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
         params: { grantId },
         body: { clientMutationId: newId('pathgrantrevoke') },
       });
+    },
+
+    nodeComeBackGet(): Promise<ComeBackView> {
+      return http.call<ComeBackView>('node.comeBack.get');
+    },
+
+    nodeComeBackSet(on: boolean): Promise<ComeBackSwitch> {
+      return http.call<ComeBackSwitch>('node.comeBack.set', { body: { on, clientMutationId: newId('comeback') } });
     },
 
     nodeAccountsList(): Promise<NodeAccountListView> {
@@ -1727,6 +1738,10 @@ export function createOps(http: HttpClient, options: OpsOptions = {}) {
         params: { id: collectionId, entityId },
         body: ctx ?? {},
       });
+    },
+
+    recordCraftApproval(craftId: EntityId, input: RecordCraftApprovalInput): Promise<CommandResult> {
+      return http.call<CommandResult>('crafts.approvals.record', { params: { craftId }, body: input });
     },
 
     fileUploadInit(input: FileUploadInitInput): Promise<FileUploadGrant> {

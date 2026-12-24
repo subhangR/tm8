@@ -25,6 +25,8 @@ export function craftStateOf(row: { kind: EntityKind | string; state: unknown })
     kind: 'craft',
     pageCount: typeof state?.pageCount === 'number' ? state.pageCount : 0,
     pageKinds: Array.isArray(state?.pageKinds) ? state.pageKinds : [],
+    ...(state?.product ? { product: state.product } : {}),
+    ...(state?.work ? { work: state.work } : {}),
   };
 }
 

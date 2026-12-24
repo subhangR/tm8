@@ -324,6 +324,56 @@ describe('the indexer job', () => {
     expect(await terms('narwhal')).toBe(0);
     expect((await search('narwhal')).items).toEqual([]);
   });
+
+  it('does not deadlock with a write that holds the entity and then queues it again', async () => {
+    // What a writer does: lock the entity's row, change it, and (from the
+    // trigger) touch its queue row. The indexer must not sit on the queue row
+    // while it waits for the entity, or Postgres ends one of the two.
+    await drain(db, world.worker);
+    const target = await createDoc(db, world.a, world.spaceA, 'Okapi ledger', 'The okapi ledger is kept in pencil.');
+    const claimed = (await db.rpc(world.worker, 'public.search_claim', [200])) as Array<{ entityId: string; seq: number }>;
+    const item = claimed.find((row) => row.entityId === target);
+    expect(item, 'the new document was not claimed').toBeDefined();
+
+    let settled = false;
+    let applying: Promise<unknown> | undefined;
+    await database.transaction(async (writer) => {
+      await writer.query('select 1 from public.entities where id = $1 for update', [target]);
+      applying = db.rpc(world.worker, 'public.search_apply', [target, item!.seq, null]).finally(() => { settled = true; });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      // The indexer is waiting for the entity, and holds nothing the writer needs.
+      expect(settled).toBe(false);
+      await writer.query(`set local lock_timeout = '3s'`);
+      await writer.query('select internal.search_enqueue($1, $2)', [target, world.spaceA]);
+    });
+
+    // The writer committed first, so the indexer's claim is out of date.
+    expect(await applying).toMatchObject({ stale: true });
+    const queued = await database.query<{ n: string }>(
+      'select count(*)::text as n from internal.search_queue where entity_id = $1 and claimed_at is null', [target],
+    );
+    expect(Number(queued[0]!.n)).toBe(1);
+    await drain(db, world.worker);
+    expect(idsOf(await search('okapi pencil'))).toContain(target);
+  });
+
+  it('answers "stale" at once when a write is queueing the entity again, without waiting for it', async () => {
+    await drain(db, world.worker);
+    const target = await createDoc(db, world.a, world.spaceA, 'Quokka ledger', 'The quokka ledger is kept in chalk.');
+    const claimed = (await db.rpc(world.worker, 'public.search_claim', [200])) as Array<{ entityId: string; seq: number }>;
+    const item = claimed.find((row) => row.entityId === target)!;
+
+    await database.transaction(async (writer) => {
+      // The writer's trigger has touched the queue row and has not committed.
+      await writer.query('select internal.search_enqueue($1, $2)', [target, world.spaceA]);
+      const started = Date.now();
+      const answer = await db.rpc(world.worker, 'public.search_apply', [target, item.seq, null]);
+      expect(answer).toMatchObject({ stale: true });
+      expect(Date.now() - started).toBeLessThan(2_000);
+    });
+    await drain(db, world.worker);
+    expect(idsOf(await search('quokka chalk'))).toContain(target);
+  });
 });
 
 describe('parseSearchQuery', () => {

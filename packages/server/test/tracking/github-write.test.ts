@@ -23,7 +23,7 @@ function fetchAnswering(
   return { impl, seen };
 }
 
-const REQUEST = { repo: 'octo/widgets', number: 7, token: 'ghp_x' };
+const REQUEST = { repo: 'octo/widgets', number: 7, token: 'ghp_x', expectedHeadSha: 'head9' };
 
 describe('refusals before any network', () => {
   it('refuses a repo that is not owner/name', async () => {
@@ -55,7 +55,7 @@ describe('the wire call', () => {
   it('PUTs merge_method=merge with the member token, and reports the merge sha', async () => {
     const { impl, seen } = fetchAnswering(200, { merged: true, sha: 'abc123', message: 'Pull Request successfully merged' });
     const client = new GithubWriteClient({ fetchImpl: impl });
-    const out = await client.mergePullRequest({ ...REQUEST, expectedHeadSha: 'head9', commitTitle: 'Land it' });
+    const out = await client.mergePullRequest({ ...REQUEST, commitTitle: 'Land it' });
     expect(out).toMatchObject({ ok: true, value: { sha: 'abc123', merged: true } });
 
     const call = seen[0]!;

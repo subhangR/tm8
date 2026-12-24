@@ -7,8 +7,8 @@
  * Server's answer would become advisory.
  */
 import { describe, expect, it } from 'vitest';
+import { AGENT_GAP_RETRY_MS } from '@tm8/contract';
 import {
-  AGENT_GAP_RETRY_MS,
   IMPLICIT_LOCAL_BASE_URL,
   loadLocalConfig,
   requireSpace,

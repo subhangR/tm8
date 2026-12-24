@@ -7,7 +7,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EntityDetail, EntityId, SpaceId } from '@tm8/contract';
-import { fixtureDetails, bridgeInfra, memoryTokens } from '../fixtures/entities';
+// The phone loads the page of a pull request when one is opened. It is here already, so no test waits for it.
+import '../agents-board/PullRequestPage';
+import { workPort } from '../agents-board/work-board.testkit';
+import { fixtureDetails, bridgeInfra, memoryTokens, prTransplant } from '../fixtures/entities';
 import { createFixtureLoopsClient, fixtureLoopView } from '../loops/fixture';
 import { PhoneEntityPage } from '../mobile-pages';
 import { fixtureBridgeViewOf } from './fixture';
@@ -30,6 +33,15 @@ describe('phoneBodyFor', () => {
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(
       ['Conversation', 'People', 'Routing', 'Memory', 'Loops', 'Health'],
     );
+  });
+
+  it('gives a pull request its page, and what is stored on it with its name while that cannot be read', async () => {
+    const detail = fixtureDetails[prTransplant.id] as EntityDetail;
+    const workBoard = workPort({ pullRequest: async () => { throw Object.assign(new Error('x'), { code: 'not_implemented' }); } });
+    render(<PhoneEntityPage detail={detail} onOpenEntity={() => {}} bodySlot={phoneBodyFor(detail, { workBoard }, () => {})} />);
+    // The heading of the phone's page is for screen readers only: the body has the one that is seen.
+    expect(await screen.findByRole('heading', { level: 2, name: detail.title })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /open/ }).getAttribute('href')).toContain('github.com');
   });
 
   it('hands the page the loops client too, so the phone Loops tab is the live one', async () => {

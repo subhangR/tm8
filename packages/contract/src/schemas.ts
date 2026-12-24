@@ -51,7 +51,8 @@ import { STYLE_MAX_CSS_BYTES } from './style-css.js';
 import { BUILTIN_STYLES } from './builtins/index.js';
 import { FormQuestionRowSchema, FormSectionRowSchema, FormSettingsSchema, FormStatusSchema } from './forms.js';
 import { EntityContextStorySchema, StoryContentSchema, StoryStateSchema } from './story.js';
-import { CraftContentSchema, CraftStateSchema, EntityContextCraftPageSchema } from './craft.js';
+import { CraftContentSchema, CraftStateSchema, EntityContextCraftApprovalSchema, EntityContextCraftPageSchema } from './craft.js';
+import { CraftPageRoleSchema } from './craft-product.js';
 import { TaskProgressSchema } from './progress.js';
 import type { ChatCredentialDisplay, ChatCredentialIntent, ChatRuntimeState } from './chat-runtime.js';
 import {
@@ -591,6 +592,8 @@ export const EntityStateSchema: z.ZodType<EntityState> = z.lazy(() => z.union([
     // The PR's source branch (103 head_ref) — the mechanical association key
     // for session lane facts (107). Same honesty law: null = never observed.
     headRef: z.string().nullable().optional(),
+    // The commit the branch is at; `ciStatus` is about this commit (474).
+    headSha: z.string().nullable().optional(),
   }).strict(),
   z.object({
     kind: z.literal('commit'),
@@ -1920,6 +1923,12 @@ export const WorkspaceEventSchema: z.ZodType<WorkspaceEvent> = z.lazy(() => z.un
     endedKind: WorkSessionEndedKindSchema.nullable(),
     endedReason: z.string().nullable(),
     endedByNode: z.string().min(1).optional(),
+    clientMutationId: z.string().optional(),
+  }).strict(),
+  z.object({
+    ...workspaceEventEnvelopeShape,
+    type: z.literal('session.talk_changed'),
+    sessionId: EntityIdSchema,
     clientMutationId: z.string().optional(),
   }).strict(),
   z.object({
@@ -3271,6 +3280,8 @@ export const AttentionRequestSchema: z.ZodType<AttentionRequest> = z.object({
   sourceWorkSessionId: EntityIdSchema.nullable().optional(),
   sourceSessionLive: z.boolean().optional(),
   origin: AttentionOriginSchema.optional(),
+  signal: z.string().min(1).max(500).nullable().optional(),
+  staysOpen: z.boolean().optional(),
   resolutionBatchId: z.string().uuid().nullable().optional(),
 }).strict();
 
@@ -3312,6 +3323,7 @@ export const ResolveEntityAttentionInputSchema: z.ZodType<ResolveEntityAttention
   ...commandContextShape,
   clientMutationId: z.string().min(1),
   resolutionNote: z.string().trim().max(1000).optional(),
+  requests: z.array(z.object({ id: z.string().uuid(), version: z.number().int().positive() }).strict()).min(1).max(1000).optional(),
   resolutionBatchId: z.string().uuid().optional(),
 }).strict();
 
@@ -3356,6 +3368,7 @@ export const AttentionRequestMutationResultSchema: z.ZodType<AttentionRequestMut
   entity: EntitySummarySchema,
   affectedCount: z.number().int().nonnegative(),
   resolutionBatchId: z.string().uuid().nullable().optional(),
+  leftOpen: z.array(z.string().uuid()).optional(),
 }).strict());
 
 export const MoveEntityInputSchema: z.ZodType<MoveEntityInput> = z.object({
@@ -3382,6 +3395,7 @@ export const CollectionAddItemInputSchema: z.ZodType<CollectionAddItemInput> = z
   ...commandContextShape,
   entityId: EntityIdSchema,
   position: z.number().finite().optional(),
+  role: CraftPageRoleSchema.nullable().optional(),
 }).strict();
 
 export const PlacementInputSchema: z.ZodType<PlacementInput> = z.object({
@@ -3506,7 +3520,8 @@ export const TrackingRefreshInputSchema: z.ZodType<TrackingRefreshInput> = z.obj
 export const TrackingPrMergeInputSchema: z.ZodType<TrackingPrMergeInput> = z.object({
   ...commandContextShape,
   clientMutationId: z.string().min(1),
-  headSha: z.string().min(1).optional(),
+  headSha: z.string().regex(/^[0-9a-f]{7,64}$/i, { message: 'headSha must be a commit: 7 to 64 hexadecimal characters' }).optional(),
+  allowUnknownChecks: z.boolean().optional(),
   commitTitle: z.string().min(1).max(200).optional(),
 }).strict();
 
@@ -5250,6 +5265,7 @@ export const EntityContextV2ViewSchema: z.ZodType<EntityContextV2View> = z.objec
   projectId: NullableString,
   story: EntityContextStorySchema.optional(),
   pages: z.array(EntityContextCraftPageSchema).optional(),
+  approvals: z.array(EntityContextCraftApprovalSchema).optional(),
   anchor: ContextRefSchema.optional(),
   parentMessage: ContextRefSchema.nullable().optional(),
   attachments: z.array(z.object({

@@ -10,6 +10,7 @@ import {
   graphNodeKey,
   DrawingContentInputSchema,
   StoryContentInputSchema,
+  CRAFT_PAGE_ROLES,
   CraftContentInputSchema,
   McpServerDefinitionSchema,
   decodeCursor,
@@ -82,6 +83,7 @@ import {
 import type { RpcCommandResult } from '../../handlers/entities.js';
 import { buildReceipt, receiptSnapshot, wantsReceipt, type ServerReceipt } from '../../receipt.js';
 import { parentKindRefusal } from '../../placement-guidance.js';
+import { assertChangeMeetable, assertMeetable, type UnmetSettingOf } from '../../../loops/settings.js';
 import { assertToolPersona, requireSpawnConfig, requireValidSchedule, scheduleWrite } from '../../../loops/write.js';
 import { RUNS_ON, RUNS_ON_USAGE_OPERATION, runsOnListedFrom } from './runs-on-visibility.js';
 import { projectForgeFacts, projectTrackingFreshness } from '../../../tracking/pr-projection.js';
@@ -305,7 +307,7 @@ function enrichSummaryFields(summary: EntitySummary, row: EnrichmentRow): Entity
             contentString(content, 'state'), fetchedAt, contentString(content, 'last_polled_at', 'lastPolledAt')),
           // 103: entity_content carries the whole pull_requests row, so the two
           // forge facts arrive here with no query change.
-          ...projectForgeFacts(content.ci_status, content.mergeable_state, content.head_ref),
+          ...projectForgeFacts(content.ci_status, content.mergeable_state, content.head_ref, content.head_sha),
         },
       };
     }
@@ -1414,7 +1416,7 @@ function parseProviderUrl(urlValue: string, kind: 'pull_request' | 'commit'): Pa
 }
 
 export class W2EntitiesCommandsTrackingService {
-  constructor(private readonly deps: FacadeDeps) {}
+  constructor(private readonly deps: FacadeDeps, private readonly loops: { readonly unmetSetting?: UnmetSettingOf } = {}) {}
 
   readonly getEntity = async (ctx: RequestContext): Promise<EntityDetail> => {
     const owner = await this.deps.owner();
@@ -1458,7 +1460,13 @@ export class W2EntitiesCommandsTrackingService {
     const input = ctx.body as CreateEntityInput;
     const envelope = commandEnvelope(ctx);
     const content = (input.content ?? {}) as Record<string, unknown>;
-    return this.deps.db.tx(claimsFor(owner, ctx, envelope), async (q) => {
+    const claims = claimsFor(owner, ctx, envelope);
+    if (input.kind === 'loop') {
+      const teamMemberId = typeof content.teamMemberId === 'string' ? content.teamMemberId : null;
+      const action = typeof content.action === 'string' ? content.action : teamMemberId ? 'spawn' : 'dispatch';
+      await assertMeetable(this.loops.unmetSetting, claims, { spaceId: input.spaceId, action, teamMemberId, config: requireSpawnConfig(content.config) });
+    }
+    return this.deps.db.tx(claims, async (q) => {
       let raw: RpcCommandResult;
       switch (input.kind) {
         case 'task':
@@ -1623,9 +1631,17 @@ export class W2EntitiesCommandsTrackingService {
           // empty; its PAGES are `contains` edges put in through
           // `collections.addItem`, never content and never hierarchy.
           const craft = craftContent(content);
-          raw = await q.rpc('create_craft_entity', [input.spaceId, input.title, envelope.actorId ?? null,
-            craft.description ?? '',
-            input.parentId ?? null, input.position ?? null, envelope.clientMutationId ?? null]);
+          raw = craft.craftType === 'product'
+            // 470: a product starts with its pages in their roles, all empty. An
+            // artifact is never empty, so the prototype comes when it is made.
+            ? await q.rpc('create_product_craft', [input.spaceId, input.title, envelope.actorId ?? null,
+              craft.description ?? '',
+              JSON.stringify(CRAFT_PAGE_ROLES.filter((r) => r.kind !== 'artifact')
+                .map(({ role, kind, name, graphType }) => ({ role, kind, title: name, graphType }))),
+              input.parentId ?? null, input.position ?? null, envelope.clientMutationId ?? null])
+            : await q.rpc('create_craft_entity', [input.spaceId, input.title, envelope.actorId ?? null,
+              craft.description ?? '',
+              input.parentId ?? null, input.position ?? null, envelope.clientMutationId ?? null]);
           break;
         }
         default:
@@ -1662,8 +1678,11 @@ export class W2EntitiesCommandsTrackingService {
     const input = ctx.body as PatchEntityInput;
     const envelope = commandEnvelope(ctx);
     const content = (input.content ?? {}) as Record<string, unknown>;
+    const claims = claimsFor(owner, ctx, envelope);
     try {
-      return await this.deps.db.tx(claimsFor(owner, ctx, envelope), async (q) => {
+      // Judged for a loop only, and only where its start is touched.
+      await assertChangeMeetable(this.deps.db, this.loops.unmetSetting, claims, id, content);
+      return await this.deps.db.tx(claims, async (q) => {
         const kind = await kindFor(q, id);
         // 410: a labels-only patch is not a body edit, so no kind's content
         // arm (and no lifecycle refusal) applies: any live entity the caller
@@ -1888,6 +1907,9 @@ export class W2EntitiesCommandsTrackingService {
             // `null` MERGES: a rename sends only the title. Pages move through
             // `collections.addItem` (re-adding re-positions), not here.
             const craft = craftContent(content);
+            if (craft.craftType !== undefined) {
+              throw new CollabError('invalid_input', 'a craft keeps the type it was made with');
+            }
             raw = await q.rpc('update_craft_entity', [id, input.expectedVersion, envelope.actorId ?? null,
               input.title ?? null, craft.description ?? null,
               envelope.clientMutationId ?? null]);

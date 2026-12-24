@@ -1,0 +1,78 @@
+/* ONE CRAFT ON A PHONE (PhoneCraft.tsx): its overview, or one of its pages, fills the frame. The parts bring their own
+   styles; only what a phone changes about them is here. */
+.phc {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.phc > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.phc .dsn-btn,
+.phc :is(.page-age, .pn-state) .pn-btn {
+  min-height: var(--mobile-touch-min, 44px);
+}
+.phc > .page-age {
+  flex: none;
+}
+.phc :is(.page-age, .pn-state) .pn-btn {
+  padding-inline: var(--pn-space-4);
+}
+/* The last line under a product's path. The rows of a phone bring the gutter that the path has already. */
+.phc .cpo .pl-r {
+  width: auto;
+  margin: var(--pn-space-6) calc(-1 * var(--pn-space-4)) 0;
+}
+/* Under 16px iOS zooms into the field that gets the keyboard. */
+.phc :is(.cpo-ask__note textarea, .crf-find__input) {
+  font-size: 16px;
+}
+
+/* -- a graph: its controls stand in a row over it, there is no strip beside it -- */
+.phc > .phc__controls {
+  flex: none;
+}
+.phc__controls .dsn-graph-controls {
+  flex-direction: row;
+}
+.phc__controls .dsn-graph-controls:not(:empty) {
+  padding: var(--pn-space-2) var(--pn-space-3);
+  border-bottom: 1px solid var(--pn-line);
+}
+/* The details of a node stand in a sheet, which is not inside .phc. */
+.cv2-root[data-shell='mobile'] :is(.phc, .crf-insp) {
+  --pn-fs-tick: var(--pn-fs-micro);
+}
+.cv2-root[data-shell='mobile'] :is(
+  .crf-views__opt, .crf-issues, .crf-diff__close, .crf-ol__toggle, .crf-ol__who, .crf-ol__node,
+  .crf-find__input, .crf-more, .crf-nav__btn, .crf-insp__link, .crf-insp__actions .crf-btn
+) {
+  min-width: var(--mobile-touch-min, 44px);
+  min-height: var(--mobile-touch-min, 44px);
+}
+.phc .crf-issues {
+  justify-content: center;
+}
+.phc .crf-ol__who {
+  border-radius: var(--pn-r-md);
+}
+.phc .crf-diff__close {
+  margin-left: auto;
+}
+.phc .crf-find {
+  padding-block: 0;
+}
+/* A phone has no room for these, or no use: what changed is marked in the plan, its lines carry their names, a finger
+   moves the drawing, and there is no f to press. */
+.phc :is(.crf-diff__items, .crf-legend, .crf-minimap, .crf-find__key) {
+  display: none;
+}
+/* Under the drawing: over it, four buttons of 44px hide half of a small map. */
+.phc .crf-mermaid .kit-zfig__controls {
+  position: static;
+  width: fit-content;
+  margin: var(--pn-space-2) 0 0 auto;
+}

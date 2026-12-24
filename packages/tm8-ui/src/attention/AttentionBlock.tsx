@@ -3,7 +3,12 @@
  * detail", mock tab 3 variant A).
  *
  * Every open request that counts on this entity, its own and rolled up, with
- * one optional note and one Resolve all. The entity stays usable underneath
+ * one optional note and one Resolve all (not for an approval alone: that row
+ * leads to its craft, nor for an offered bridge). It settles the rows of this
+ * block as they stood when the note or the button was first touched (`useRead`).
+ * When one says something else by then the block shows both, and sends once the
+ * person says that they read it. A note stays when everything is settled
+ * elsewhere. The entity stays usable underneath
  * (Q1): the detail panel mounts it in a zero-height dock, so it floats over
  * the body (a pill collapsed, a card open) and never pushes the entity down. Hidden when nothing is
  * pending. Settled history has no UI surface yet: R9 sends it to an Activity
@@ -16,7 +21,7 @@
  * the requests this viewer has not seen yet; a request arriving later is
  * unseen again and is marked on the next render that shows it.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AttentionRequest, EntityAttentionSummary, EntityId } from '@tm8/contract';
 import { useMobileSurface } from '../mobile';
 import { AttentionChipView, useAttentionOptional } from './index';
@@ -28,6 +33,9 @@ import {
   viaLabel,
 } from './attention-subtitles';
 import { isAnswerableForm } from '../domain/attention-kinds';
+import { build, defaultRoute } from '../routes/codec';
+import { answeredThere, askerOf, isCraftApproval, leftByResolve } from './attention-selectors';
+import { useRead } from './use-read';
 import './attention-surfaces.css';
 
 const COLLAPSE_KEY = 'tm8.attention.block.collapsed.';
@@ -90,6 +98,10 @@ export function AttentionBlock(props: AttentionBlockProps) {
   );
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  /** How many answers landed. What is left then stands where they were given. */
+  const [answers, setAnswers] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
+  const { begin, stands, send, end, changed, late } = useRead(requests, { place: `${answers} ${requests.length === 0}` });
 
   // Seen covers EVERY request on the entity, including the ones the banner
   // shows instead of the block (G4: opening marks everything seen).
@@ -104,16 +116,42 @@ export function AttentionBlock(props: AttentionBlockProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root, unseenKey]);
 
-  if (!api || requests.length === 0) return null;
+  if (!api || (requests.length === 0 && note === '')) return null;
+  if (requests.length === 0) {
+    return (
+      <section className="att-block" data-testid="attention-block-gone" aria-label="Attention requests">
+        <p className="att-block__scope" role="alert">This was settled while you were writing. What you wrote was not sent.</p>
+        <div className="att-block__foot">
+          <label className="att-block__note">
+            <span className="att-block__note-label">Your note</span>
+            <input type="text" readOnly value={note} data-testid="attention-block-note" />
+          </label>
+          <button
+            type="button"
+            className="att-btn"
+            onClick={() => {
+              if (!stands()) return;
+              setNote('');
+              end();
+            }}
+          >
+            Put it away
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   // Filtered (a session's own detail): the chip must count what the block
   // shows, so it is derived from those rows rather than the root's badge.
-  const hidden = all.length - requests.length;
-  const chip = hidden > 0
+  const aside = all.filter((r) => !requests.includes(r));
+  const chip = aside.length > 0
     ? chipOf(requests)
     : api.chipFor({ id: root, badges: props.badges ?? null }) ?? chipOf(requests);
   const oldest = requests.reduce((min, r) => (r.createdAt < min ? r.createdAt : min), requests[0]!.createdAt);
   const count = requests.length;
+  const answerable = requests.filter((r) => !answeredThere(r));
+  const settles = answerable.length;
 
   const toggle = () => {
     setCollapsed((was) => {
@@ -123,19 +161,29 @@ export function AttentionBlock(props: AttentionBlockProps) {
   };
 
   const resolveAll = async () => {
+    const answered = send();
+    if (busy || changed.length > 0 || answered.length === 0) return;
     setBusy(true);
     try {
       // Cleared on submit; a resolve that did not land gives the note back,
-      // unless something new was typed meanwhile.
+      // unless something new was typed meanwhile. It is still for the same rows.
       const typed = note;
       setNote('');
-      if (!(await api.resolve(root, typed.trim() || undefined))) {
-        setNote((current) => (current === '' ? typed : current));
-      }
+      if (await api.resolve(root, typed.trim() || undefined, answered, aside)) {
+        end();
+        setAnswers((n) => n + 1);
+      } else setNote((current) => (current === '' ? typed : current));
     } finally {
       setBusy(false);
     }
   };
+  const readAgain = () => {
+    if (!stands()) return;
+    end();
+    field.current?.focus();
+  };
+  const said = changed.filter((was) => !requests.some((now) => now.id === was.id && now.reason === was.reason)).map((was) => `“${was.reason}”`);
+  const cameIn = late - changed.length;
 
   return (
     <section
@@ -172,37 +220,69 @@ export function AttentionBlock(props: AttentionBlockProps) {
               />
             ))}
           </ul>
-          {hidden > 0 ? (
-            /* Resolve is root-scoped: it also settles what this session raised
-               here, which the banner shows rather than the block. Say so. */
+          {settles > 0 && settles < count ? (
+            <p className="att-block__scope" data-testid="attention-block-approval">{leftByResolve(requests)}</p>
+          ) : null}
+          {aside.length > 0 ? (
+            /* What this session raised here stands in its banner, and is answered there. */
             <p className="att-block__scope" data-testid="attention-block-scope">
-              Resolve all also settles {hidden} raised by this {props.noun ?? 'session'} (shown in its banner).
+              {aside.length} raised by this {props.noun ?? 'session'} {aside.length === 1 ? 'is' : 'are'} answered in its banner.
             </p>
           ) : null}
-          <div className="att-block__foot">
-            <label className="att-block__note">
-              <span className="att-block__note-label">Note — {noteTarget(requests, props.noun ?? 'entity')}</span>
-              <input
-                type="text"
-                value={note}
-                placeholder="Optional"
-                onChange={(event) => setNote(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !busy) void resolveAll();
-                }}
-                data-testid="attention-block-note"
-              />
-            </label>
-            <button
-              type="button"
-              className="att-btn att-btn--primary"
-              disabled={busy}
-              onClick={() => void resolveAll()}
-              data-testid="attention-block-resolve"
+          {cameIn > 0 ? (
+            <p className="att-block__scope" role="status" data-testid="attention-block-late">
+              {cameIn} came in after you started, and {cameIn === 1 ? 'stays' : 'stay'} open.
+            </p>
+          ) : null}
+          {changed.length > 0 ? (
+            <p className="att-block__scope" role="alert" data-testid="attention-block-changed">
+              {changed.length === 1 ? 'This' : `${changed.length} of these`} changed while you were answering.
+              {said.length === 0 ? null : ` ${changed.length === 1 ? 'It' : 'They'} said: ${said.join(', ')}`} Read {changed.length === 1 ? 'it' : 'them'} again before you answer.
+            </p>
+          ) : null}
+          {settles === 0 ? null : (
+            <div
+              className="att-block__foot"
+              onFocus={() => begin()}
+              onPointerDown={() => begin()}
+              onBlur={(event) => {
+                // Touched and left without a word: the next touch begins anew.
+                if (note === '' && !event.currentTarget.contains(event.relatedTarget)) end();
+              }}
             >
-              Resolve all
-            </button>
-          </div>
+              <label className="att-block__note">
+                <span className="att-block__note-label">Note — {noteTarget(answerable, props.noun ?? 'entity')}</span>
+                <input
+                  ref={field}
+                  type="text"
+                  value={note}
+                  placeholder="Optional"
+                  onChange={(event) => {
+                    begin();
+                    setNote(event.target.value);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') void resolveAll();
+                  }}
+                  data-testid="attention-block-note"
+                />
+              </label>
+              {changed.length > 0 ? (
+                <button key="read" type="button" className="att-btn att-btn--primary" onClick={readAgain}>I read it</button>
+              ) : (
+                <button
+                  key="resolve"
+                  type="button"
+                  className="att-btn att-btn--primary"
+                  disabled={busy}
+                  onClick={() => void resolveAll()}
+                  data-testid="attention-block-resolve"
+                >
+                  {settles < count ? 'Resolve the rest' : 'Resolve all'}
+                </button>
+              )}
+            </div>
+          )}
         </>
       )}
     </section>
@@ -221,6 +301,7 @@ function RequestRow({
   onWithdraw(id: string): void;
 }) {
   const source = sourceLine(request);
+  const by = askerOf(request);
   const rolled = isRolledUp(request, root);
   const isForm = isAnswerableForm(props.kindOf?.(request.entityId));
   const assignee = request.assigneeId ? props.nameOf?.(request.assigneeId) : null;
@@ -229,6 +310,9 @@ function RequestRow({
     request.origin === 'agent' &&
     request.sourceWorkSessionId === props.viewerSessionId;
   const level = request.level ?? 'normal';
+  const approval = isCraftApproval(request)
+    ? build(defaultRoute(request.spaceId, { view: 'craft', craftId: request.entityId })).hash
+    : null;
   return (
     <li className="att-block__row" data-testid="attention-block-row" data-level={level}>
       <div className="att-block__tags">
@@ -238,11 +322,11 @@ function RequestRow({
       </div>
       <p className="att-block__reason">{request.reason}</p>
       <div className="att-block__meta">
-        {source.id && props.onOpenEntity ? (
+        {!source ? null : props.onOpenEntity ? (
           <button
             type="button"
             className="att-link"
-            onClick={() => props.onOpenEntity?.(source.id!)}
+            onClick={() => props.onOpenEntity?.(source.id)}
             data-testid="attention-block-source"
           >
             ↗ {source.text}
@@ -250,13 +334,14 @@ function RequestRow({
         ) : (
           <span className="att-block__source">{source.text}</span>
         )}
-        <span>{request.requestedBy.displayName}</span>
+        {by ? <span>{by}</span> : null}
         {assignee ? <span>assigned to {assignee}</span> : null}
         <span>{attentionAge(request.createdAt)}</span>
         {rolled ? <span className="att-block__via">via {viaLabel(request, props.titleOf)}</span> : null}
       </div>
-      {isForm || canWithdraw ? (
+      {isForm || canWithdraw || approval ? (
         <div className="att-block__actions">
+          {approval ? <a className="att-btn" href={approval}>Go to the approval</a> : null}
           {isForm && props.onOpenEntity ? (
             <button type="button" className="att-btn" onClick={() => props.onOpenEntity?.(request.entityId)}>
               Answer form

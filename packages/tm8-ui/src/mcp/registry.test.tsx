@@ -128,6 +128,25 @@ describe('From the MCP Registry', () => {
     expect(registerDefinition).toHaveBeenCalledWith({ ...remoteDefinition, approved: true });
   });
 
+  it('the review is open from the moment it is there: before that, nothing in it can be seen, read out or pressed', async () => {
+    renderSearch(port({
+      registrySearch: vi.fn(async () => ({ items: [item()], nextCursor: null })),
+      registryResolve: vi.fn(async (): Promise<McpRegistryResolveResult> => ({ ...item(), definition: remoteDefinition, signIn: 'oauth' })),
+    }));
+    await search();
+    const review = await screen.findByRole('button', { name: 'Review' });
+    const open: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      const dialog = document.querySelector('dialog');
+      if (dialog) open.push(dialog.hasAttribute('open'));
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    fireEvent.click(review);
+    await screen.findByText('https://mcp.example.com/mcp');
+    watch.disconnect();
+    expect(open[0]).toBe(true);
+  });
+
   it('will not add a local package until the admin says they trust it, and refuses a name in use', async () => {
     const npmDefinition: McpServerDefinition = { name: 'files', transport: 'stdio', command: 'npx', args: ['-y', '@acme/files@0.3.0'], envKeys: [], headerKeys: [], auth: { type: 'none' }, approved: false, provenance: 'mcp-registry:io.github.acme/files@0.3.0' };
     const npm = item({ name: 'io.github.acme/files', title: 'Files', kind: 'npm', version: '0.3.0', publisher: { kind: 'github', owner: 'acme' } });

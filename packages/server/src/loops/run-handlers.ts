@@ -30,7 +30,7 @@ import { toCollabError } from '../facade/execution-handlers.js';
 import type { HandlerRegistry } from '../facade/registry.js';
 import type { RequestContext } from '../http/types.js';
 import { replacePreviousRuns, settlesAtDelivery, type DueLoop, type LoopExecutorPort } from '../scheduler/jobs/loops.js';
-import { claimLoopRun, errorText, recordLoopLaunch, recordLoopLaunchFailure, retryOnce, settleLoopRun } from './bookkeeping.js';
+import { claimLoopRun, errorText, recordLoopLaunch, recordLoopLaunchFailure, retryOnce, settleLoopRun, type LoopLaunch } from './bookkeeping.js';
 import { listLoopRuns, loadLoopRun } from './runs.js';
 
 export interface LoopRunHandlerDeps {
@@ -126,6 +126,8 @@ export function registerLoopRunHandlers(registry: HandlerRegistry, deps: FacadeD
     'loops.runNow': async (ctx) => {
       const input = { ...LoopRunNowInputSchema.parse(ctx.body), loopId: routeId(ctx, 'loopId') };
       const executor = requireExecutor('Run now');
+      const away = executor.away?.() ?? null;
+      if (away !== null) throw new CollabError('upstream_unavailable', away, { details: { reason: 'host_away' } });
       const claims = claimsFor(await deps.owner(), ctx, commandEnvelope(ctx));
       const now = new Date();
       const loop = await db.tx(claims, (q) => loadLoopForFiring(q, input.loopId));
@@ -142,7 +144,7 @@ export function registerLoopRunHandlers(registry: HandlerRegistry, deps: FacadeD
         loopId: loop.entityId,
         now,
         trigger: 'manual',
-        liveSessionIds: executor.liveSessionIds(),
+        liveSessionIds: [...executor.liveSessionIds(), ...(await executor.comingBack()).begun],
         actedAsIdentityId: loop.actAsIdentity,
         requestedBy: input.actorId ?? null,
         force: input.force ?? false,
@@ -181,7 +183,7 @@ export function registerLoopRunHandlers(registry: HandlerRegistry, deps: FacadeD
         return replayed;
       }
       const loopClaims = executor.claimsForLoop(loop, loop.actAsIdentity);
-      let launched: { taskId: string | null; sessionId: string | null };
+      let launched: LoopLaunch;
       try {
         launched = await executor.fire(loop, loopClaims, now, runId);
       } catch (error) {

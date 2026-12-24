@@ -408,6 +408,8 @@ export const SPACE_LINK_REFUSED: readonly SpaceLinkRefusedPrefix[] = [
   { prefix: 'execution.git', kinds: 'all', reason: 'process_start' },
   { prefix: 'execution.journal', kinds: 'all', reason: 'session_body', exact: true },
   { prefix: 'execution.transcript', kinds: 'all', reason: 'session_body', exact: true },
+  // What agents wrote to each other, inside their sessions too (489).
+  { prefix: 'talk.', kinds: 'all', reason: 'session_body' },
   { prefix: 'spaces.members.', kinds: 'command', reason: 'membership' },
   { prefix: 'spaces.invites.', kinds: 'command', reason: 'membership' },
   { prefix: 'spaces.leave', kinds: 'all', reason: 'membership', exact: true },

@@ -1,5 +1,5 @@
 import {
-  CollabError, LoopSpawnConfigSchema,
+  CollabError,
   type ActorSummary, type LoopAction, type LoopConcurrency, type LoopMode, type LoopRunsSummary, type LoopTarget,
   type LoopView, type ToolJsonValue,
 } from '@tm8/contract';
@@ -7,6 +7,7 @@ import { loadActors, actorOf } from '../facade/entity-read.js';
 import { previewSchedule } from '../scheduler/schedule.js';
 import type { Querier } from '../db/types.js';
 import { emptyLoopRuns, loopRunsFacts } from './runs.js';
+import { readSpawnConfig } from './settings.js';
 
 const iso = (value: Date | string | null): string | null => (value === null ? null : new Date(value).toISOString());
 
@@ -55,7 +56,6 @@ export interface LoopViewOptions {
 
 function viewOf(row: LoopRow, actors: Map<string, ActorSummary>, options: LoopViewOptions,
   facts: { runs: LoopRunsSummary; waitingOnRunId: string | null }): LoopView {
-  const config = LoopSpawnConfigSchema.safeParse(row.config ?? {});
   const actingMember = row.armer_active ? row.armed_by_member_id : row.fallback_member_id;
   const via = row.armer_active ? 'armer' : row.fallback_member_id ? 'fallback' : 'none';
   const { runs, waitingOnRunId } = facts;
@@ -66,8 +66,8 @@ function viewOf(row: LoopRow, actors: Map<string, ActorSummary>, options: LoopVi
       title: row.title, schedule: row.schedule, timezone: row.timezone, action: row.action,
       teamMemberId: row.team_member_id, subjectId: row.subject_id, toolId: row.tool_id,
       toolInputs: row.tool_inputs ?? {}, prompt: row.prompt,
-      // A config stored before 384 validated it reads as empty rather than failing the view.
-      config: config.success ? config.data : {},
+      // Of a config stored before 384 validated it, what can be read: a run goes by the same.
+      config: readSpawnConfig(row.config).config,
       concurrency: row.concurrency, maxRuntimeSeconds: row.max_runtime_seconds,
       retry: { attempts: Number(row.retry_attempts), delaySeconds: Number(row.retry_delay_seconds) },
       targets: (row.targets ?? []).map(t => ({ bridgeId: t.bridgeId, text: t.text ?? null })),

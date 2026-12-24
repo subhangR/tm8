@@ -132,7 +132,7 @@ export function BlueprintTurnNote({
   view: BlueprintView | null;
   onSelect(key: string): void;
 }) {
-  const verb = write.op === 'create' ? 'Started the blueprint' : 'Updated the blueprint';
+  const verb = `${write.op === 'create' ? 'Started' : 'Updated'} the ${view?.graphType === 'architecture' ? 'map' : 'blueprint'}`;
   const onCanvas = (key: string) => !!view && (view.cards.some((c) => c.key === key) || view.attached.some((a) => a.key === key));
   const chips = diff
     ? [...diff.added.map((key) => ({ key, verb: 'added' })), ...diff.changed.map((key) => ({ key, verb: 'changed' }))]

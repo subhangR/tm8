@@ -11,9 +11,11 @@
  * backoff when it exits; without one, the deployment runs the runtime and
  * this only keeps the token file fresh.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { chmod, mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+
+import { spawnClean } from '@tm8/execution';
 
 import type { Db, DbClaims } from '../../db/types.js';
 import { SESSION_TTL_MS, issueBridgeRuntimeSession } from '../../identity/pg-auth.js';
@@ -69,7 +71,7 @@ export class BridgeRuntimeSupervisor {
 
   private launch(): void {
     const cmd = this.o.command!;
-    const child = spawn(cmd.file, [...cmd.args], {
+    const child = spawnClean(cmd.file, [...cmd.args], {
       cwd: cmd.cwd,
       env: {
         ...process.env,

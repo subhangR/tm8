@@ -128,6 +128,17 @@ export const BACKGROUND_JOB_CLAIMS = [
   // 398 (Bridges B1b-2): the in-process bridges worker — the runtime hub's
   // allowlist push and outbox dispatch, the notice API and the watchdog.
   'bridges.runtime',
+  // 467: the recorder of the Observe dashboard. It opens the telemetry doors,
+  // which write numbers about the server, and nothing else.
+  'telemetry',
+  // 480: the job that brings back the sessions a restart ended. It opens the
+  // doors of that list; each session is resumed as the person it worked for.
+  // 490: and the doors for agents that a session host holds: whose they are,
+  // the end of their tokens, and that a host ended with them.
+  'execution.come-back',
+  // 489: the recorder of Talk. It opens the doors that write down what the
+  // agents inside a session say to each other, and nothing else.
+  'talk',
 ] as const;
 export type BackgroundJobClaim = (typeof BACKGROUND_JOB_CLAIMS)[number];
 

@@ -1,5 +1,6 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { isAbsolute } from 'node:path';
+import { spawnClean } from '@tm8/host';
 import { boundedLines } from './BoundedLines.js';
 import { harnessFailure } from './HarnessRegistry.js';
 import type { McpDescriptor } from './harness-types.js';
@@ -60,7 +61,7 @@ export class DeepSeekClient {
   private cancellation?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly options: DeepSeekOptions) {
-    this.child = spawn(options.command, [...options.argv, 'acp'], {
+    this.child = spawnClean(options.command, [...options.argv, 'acp'], {
       cwd: options.cwd, env: options.env, stdio: 'pipe', detached: process.platform !== 'win32',
     });
     const lines = boundedLines(this.child.stdout, line => {

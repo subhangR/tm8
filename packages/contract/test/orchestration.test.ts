@@ -77,6 +77,15 @@ describe('reading nodes', () => {
     expect(graphNodeKey({ key: 'k', id: 'i' }, 0)).toBe('k');
     expect(graphNodeKey({}, 3)).toBe('#3');
   });
+
+  it('a node is named by its ref only when it has nothing else: an approval does not keep the ref of a node with a spec', () => {
+    expect(graphNodeKey({ ref: REF }, 3)).toBe(REF);
+    expect(graphNodeKey({ entityId: REF }, 3)).toBe(REF);
+    for (const link of [{ ref: REF }, { entityId: REF }]) {
+      expect(graphNodeKey({ ...link, spec: { kind: 'task', title: 'Pay out' } }, 3)).toBe('#3');
+      expect(graphNodeKey({ ...link, id: 't-pay', spec: { kind: 'task' } }, 3)).toBe('t-pay');
+    }
+  });
 });
 
 describe('graphEdgeKeys — stable across edits', () => {

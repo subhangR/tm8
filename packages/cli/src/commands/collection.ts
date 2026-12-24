@@ -24,10 +24,13 @@
  * The container may also be a story (migration 283): the same `contains` edge
  * is how a story's roots are put in by hand. Or a craft (migration 304):
  * there the edge is a PAGE, `--position` orders the pages, and re-adding a
- * page with a new `--position` is how a page is moved. The Server decides
+ * page with a new `--position` is how a page is moved. In a product craft
+ * (migration 470) `--role` says what the page is for. The Server decides
  * which kinds may contain (and refuses a craft loop), so nothing here checks
  * the container's kind.
  */
+import { CraftPageRoleSchema } from '@tm8/contract';
+
 import { CliError, EXIT_OK, EXIT_USAGE, type ExitCode } from '../exit.js';
 import { parseInvocation, readTextSource } from '../args.js';
 import { exitCodeFor } from '../errors.js';
@@ -75,7 +78,7 @@ function addArgv(cmd: CommandContext, collectionId: string, entityIds: readonly 
 }
 
 async function collectionAdd(cmd: CommandContext): Promise<ExitCode> {
-  assertKnownOptions(cmd, ['position', 'from-file', 'mutation-id']);
+  assertKnownOptions(cmd, ['position', 'role', 'from-file', 'mutation-id']);
   const collectionId = requireArg(cmd.args[0], 'collection add', '<collection-id>', ADD_SHAPE);
   const ids = cmd.args.slice(1);
   const file = cmd.options.value('from-file');
@@ -94,6 +97,14 @@ async function collectionAdd(cmd: CommandContext): Promise<ExitCode> {
     }
     if (entityIds.length > 1) throw new CliError('--position is only supported when adding one entity', EXIT_USAGE);
     base.position = parsed;
+  }
+  const role = cmd.options.value('role');
+  if (role !== undefined) {
+    if (role !== 'none' && !CraftPageRoleSchema.safeParse(role).success) {
+      throw new CliError(`--role expects ${CraftPageRoleSchema.options.join('|')}|none, got ${JSON.stringify(role)}`, EXIT_USAGE);
+    }
+    if (entityIds.length > 1) throw new CliError('--role is only supported when adding one entity', EXIT_USAGE);
+    base.role = role === 'none' ? null : role;
   }
   if (entityIds.length === 1) {
     const entityId = entityIds[0]!;

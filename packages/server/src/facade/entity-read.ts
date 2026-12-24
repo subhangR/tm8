@@ -66,9 +66,9 @@ import type {
   Visibility,
   WorkStatus,
 } from '@tm8/contract';
-import { checkGraphCoherence, DEFAULT_FORM_SETTINGS, plainExcerpt, type FormQuestionRow, type FormSectionRow, type FormSettings, type FormStatus } from '@tm8/contract';
+import { architectureFindings, checkGraphCoherence, DEFAULT_FORM_SETTINGS, plainExcerpt, type FormQuestionRow, type FormSectionRow, type FormSettings, type FormStatus } from '@tm8/contract';
 import { SessionTranscriptContextSchema, StoryStateSchema, TaskProgressSchema, type SessionTranscriptContext, type TaskProgress } from '@tm8/contract';
-import { CraftStateSchema, type CraftPage } from '@tm8/contract';
+import { CraftStateSchema, type CraftPage, type CraftPageRole } from '@tm8/contract';
 import type { Querier } from '../db/types.js';
 import { projectInteractionProfileForBrowser } from '../profiles/browser-projection.js';
 import {
@@ -286,7 +286,7 @@ export const ENTITY_COLUMNS = `
   ctrx.ports as ctr_exposed, crs.usage as ctr_usage,
   pr.title as pr_title, pr.repo as pr_repo, pr.number as pr_number,
   pr.state as pr_state, pr.ci_status as pr_ci_status,
-  pr.mergeable_state as pr_mergeable_state, pr.head_ref as pr_head_ref,
+  pr.mergeable_state as pr_mergeable_state, pr.head_ref as pr_head_ref, pr.head_sha as pr_head_sha,
   pr.url as pr_url, pr.fetched_at as pr_fetched_at,
   -- 306's column, read through the row: position-pinned suites stop the
   -- chain before 306 and still run this shared SQL.
@@ -774,6 +774,7 @@ export interface EntityRow {
   pr_ci_status?: string | null;
   pr_mergeable_state?: string | null;
   pr_head_ref?: string | null;
+  pr_head_sha?: string | null;
   pr_url?: string | null;
   pr_fetched_at?: Date | string | null;
   pr_last_polled_at?: Date | string | null;
@@ -2295,7 +2296,7 @@ export function stateOf(row: EntityRow, ctx: AssemblyContext): EntityState {
         // 306: never polled, or open and unpolled past the threshold — same
         // ruling as the projector twin, through the same helper.
         ...projectTrackingFreshness(row.pr_state, fetched, row.pr_last_polled_at),
-        ...projectForgeFacts(row.pr_ci_status, row.pr_mergeable_state, row.pr_head_ref),
+        ...projectForgeFacts(row.pr_ci_status, row.pr_mergeable_state, row.pr_head_ref, row.pr_head_sha),
       };
     }
     case 'commit':
@@ -2947,7 +2948,8 @@ export function contentOf(row: EntityRow): EntityContent {
         // each patch. Version history is the DB's own snapshot of the row, so a
         // finding can never be stored, snapshotted or hashed. Pure, ~100 nodes
         // well under a millisecond-scale budget (pinned in the server test).
-        ...(graphType === 'entity' ? { findings: checkGraphCoherence({ nodes, edges }) } : {}),
+        ...(graphType === 'entity' ? { findings: checkGraphCoherence({ nodes, edges }) }
+          : graphType === 'architecture' ? { findings: architectureFindings({ nodes, edges, source: row.graph_source }) } : {}),
       };
     }
     case 'drawing':
@@ -3044,7 +3046,7 @@ export function contentOf(row: EntityRow): EntityContent {
         state: row.pr_state ?? 'open',
         ...(row.pr_url ? { url: row.pr_url } : {}),
         ...projectTrackingFreshness(row.pr_state, fetched, row.pr_last_polled_at),
-        ...projectForgeFacts(row.pr_ci_status, row.pr_mergeable_state, row.pr_head_ref),
+        ...projectForgeFacts(row.pr_ci_status, row.pr_mergeable_state, row.pr_head_ref, row.pr_head_sha),
       };
     }
     case 'bridge':
@@ -3393,12 +3395,12 @@ export function storySummaryOf(raw: unknown): Extract<EntityState, { kind: 'stor
 /**
  * A craft's pages (304): its live `contains` targets in page order
  * (`props.position`, then when they were added), each the page entity's
- * ordinary summary plus `pagePosition`. Read under the viewer's claims: a page
+ * ordinary summary plus `pagePosition` and, in a product craft, `pageRole`. Read under the viewer's claims: a page
  * the viewer cannot read is not listed (its summary does not load).
  */
 export async function loadCraftPages(q: Querier, craftId: string, viewerIdentityId: string): Promise<CraftPage[]> {
-  const edges = await q.query<{ dst_id: string; pos: number | null }>(
-    `select c.dst_id,
+  const edges = await q.query<{ dst_id: string; pos: number | null; role: CraftPageRole | null }>(
+    `select c.dst_id, c.props ->> 'pageRole' as role,
             case when jsonb_typeof(c.props -> 'position') = 'number'
                  then (c.props ->> 'position')::double precision end as pos
        from public.edges c
@@ -3411,7 +3413,7 @@ export async function loadCraftPages(q: Querier, craftId: string, viewerIdentity
   return edges.flatMap((edge) => {
     const summary = byId.get(edge.dst_id);
     return summary && summary.deletedAt === null
-      ? [{ ...summary, pagePosition: edge.pos === null ? null : Number(edge.pos) }]
+      ? [{ ...summary, pagePosition: edge.pos === null ? null : Number(edge.pos), ...(edge.role ? { pageRole: edge.role } : {}) }]
       : [];
   });
 }

@@ -78,6 +78,12 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     // their agent carrying their identity, and never by another MCP token.
     'packages/server/src/mcp/tokens.ts',
     'packages/server/src/mcp/registry.ts',
+    // Observe (469): the server's numbers, and logins, connector calls and approvals.
+    'packages/server/src/telemetry/handlers.ts',
+    // 480: whether sessions come back after a restart is for a server admin, a person.
+    'packages/server/src/come-back/handlers.ts',
+    // 489: whether tm8 writes down what agents say is switched by a person, an admin of the Space.
+    'packages/server/src/talk/handlers.ts',
     // §5.6 (346): the audit read is a human oversight surface (lead ruling on #1321).
     'packages/server/src/mcp/audit.ts',
     'packages/server/src/tools/handlers.ts',
@@ -92,6 +98,10 @@ describe('catalog humanOnly ⇔ registered through a human guard', () => {
     // Who is in a space: invites, roles and removal (464's PR).
     'packages/server/src/facade/handlers/w2/identity-spaces.ts',
     'packages/server/src/membership/handlers.ts',
+    // Merging a pull request (474): the one human-only door that also asks its person.
+    'packages/server/src/facade/handlers/w2/entities-commands-tracking.ts',
+    // 472: only a person approves a product craft's pages.
+    'packages/server/src/crafts/handlers.ts',
   ];
 
   it('matches op by op, not by prefix', () => {

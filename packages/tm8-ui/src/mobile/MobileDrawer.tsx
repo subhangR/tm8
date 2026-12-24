@@ -79,9 +79,11 @@ import {
   getKind,
   homeRailGroups,
   isDrawerChatKind,
+  VIEW_ART,
   type KindArt,
   type KindConfig,
 } from '../domain';
+import { AGENTS_TITLE } from '../agents-board';
 import { getRailStore, workspacePinnedKinds } from '../tab-workspace/runtime/railStore';
 import { VectorIcon } from '../kit';
 import { VIEW_PRESENTATION, type MenuTarget } from '../shell';
@@ -131,6 +133,8 @@ export function anyUnseen(countsFor: CountsFor): boolean | null {
  * top-tab row, so moving it in keeps the only Help door a phone has.
  */
 const DESTINATION_REFS: readonly MenuViewRef[] = ['board', 'graph', 'files', 'help'];
+/** The seat Observe has in the menu, on a phone as on a desktop. */
+const OBSERVE_REF: MenuViewRef = 'graph';
 
 /** The foot's destinations, beside the account (ruling 3). */
 const SETTINGS_REF: MenuViewRef = 'settings';
@@ -270,16 +274,25 @@ export interface MobileDrawerProps {
   readonly onOpenChat: (id: EntityId) => void;
 
   /**
-   * How many attention requests are waiting — the SAME number the attention
-   * button and sheet title use (mine when any are mine, else all). The
-   * "Needs you" row draws only when this is above zero; absent ⇒ no row.
+   * How many things wait for this person — the SAME number the page it leads to
+   * says. The "Needs you" row draws only when this is above zero; absent ⇒ no
+   * row.
    */
   readonly needsYouCount?: number | undefined;
-  /** Opens the `AttentionSheet`. The chat screen has no header to carry it. */
+  /** Opens the page Needs you. The chat screen has no header to carry the bell. */
   readonly onOpenAttention?: (() => void) | undefined;
 
   /** Opens the conversation list — the Chats section's See all. */
   readonly onOpenChats: () => void;
+  /**
+   * Opens Observe: its list of pages, one of which is the graph. The mode is route-only, so it is a verb and not a
+   * `MenuTarget`. Absent ⇒ the row opens the graph, as it did before the mode had other pages.
+   */
+  readonly onOpenObserve?: (() => void) | undefined;
+  /** A page of Observe is on screen, which no `activeTarget` says. */
+  readonly observing?: boolean | undefined;
+  /** The agents board, route-only like Observe. Absent: no server to read it from. */
+  readonly agentsBoard?: { open(): void; current: boolean } | undefined;
   readonly onNewThread: () => void;
 
   /**
@@ -476,7 +489,6 @@ export function MobileDrawer(props: MobileDrawerProps) {
               type="button"
               className="mdrawer__row mdrawer__needs"
               data-testid="mobile-drawer-needs-you"
-              aria-haspopup="dialog"
               aria-label={`Needs you: ${props.needsYouCount} waiting`}
               onClick={() => {
                 props.onOpenAttention?.();
@@ -489,6 +501,18 @@ export function MobileDrawer(props: MobileDrawerProps) {
                 {props.needsYouCount}
               </span>
             </button>
+          ) : null}
+
+          {/* ── AGENTS ────────────────────────────────────────────────────
+              Who works on what, and who has to act. Beside Needs you, because
+              it answers the next question and every session is behind it. */}
+          {props.agentsBoard ? (
+            <ul className="mdrawer__rows">
+              <DestinationRow
+                art={VIEW_ART.board} label={AGENTS_TITLE.list} current={props.agentsBoard.current}
+                onPress={() => { props.agentsBoard?.open(); onDismiss(); }}
+              />
+            </ul>
           ) : null}
 
           {/* ── THE TREES ─────────────────────────────────────────────────
@@ -546,9 +570,17 @@ export function MobileDrawer(props: MobileDrawerProps) {
                 <div className="mdrawer__group">
                   <h2 className="mdrawer__label">Views</h2>
                   <ul className="mdrawer__rows">
-                    {DESTINATION_REFS.map((ref) => (
-                      <ViewRow key={ref} viewRef={ref} activeTarget={activeTarget} onGo={go} />
-                    ))}
+                    {DESTINATION_REFS.map((ref) => (ref === OBSERVE_REF && props.onOpenObserve ? (
+                      <DestinationRow
+                        key={ref} art={VIEW_PRESENTATION[ref].art} label="Observe" current={props.observing === true || sameTarget(activeTarget, { type: 'view', ref })}
+                        onPress={() => { props.onOpenObserve?.(); onDismiss(); }}
+                      />
+                    ) : (
+                      <DestinationRow
+                        key={ref} art={VIEW_PRESENTATION[ref].art} label={VIEW_PRESENTATION[ref].label} current={sameTarget(activeTarget, { type: 'view', ref })}
+                        onPress={() => go({ type: 'view', ref })}
+                      />
+                    )))}
                   </ul>
                 </div>
               </>
@@ -635,31 +667,17 @@ export function MobileDrawer(props: MobileDrawerProps) {
 /**
  * One view destination, named and marked by `VIEW_PRESENTATION` — the desktop
  * rail's own table, so "File browser" reads "File browser" on both shells and
- * neither can be renamed without the other following.
+ * neither can be renamed without the other following. Observe is the one that
+ * table cannot name: its seat is the graph's, and its word is the mode's.
  */
-function ViewRow({
-  viewRef,
-  activeTarget,
-  onGo,
-}: {
-  viewRef: MenuViewRef;
-  activeTarget: MenuTarget | null;
-  onGo: (target: MenuTarget) => void;
-}) {
-  const presentation = VIEW_PRESENTATION[viewRef];
-  const target: MenuTarget = { type: 'view', ref: viewRef };
+function DestinationRow({ art, label, current, onPress }: { art: KindArt; label: string; current: boolean; onPress: () => void }) {
   return (
     <li>
-      <button
-        type="button"
-        className="mdrawer__row"
-        aria-current={sameTarget(activeTarget, target) ? 'page' : undefined}
-        onClick={() => onGo(target)}
-      >
+      <button type="button" className="mdrawer__row" aria-current={current ? 'page' : undefined} onClick={onPress}>
         <span className="mdrawer__mark" aria-hidden>
-          <VectorIcon paths={presentation.art} size={16} />
+          <VectorIcon paths={art} size={16} />
         </span>
-        <span className="mdrawer__name">{presentation.label}</span>
+        <span className="mdrawer__name">{label}</span>
       </button>
     </li>
   );

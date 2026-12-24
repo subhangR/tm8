@@ -1,0 +1,24 @@
+/* Said while the dashboard is loaded, before any of its own styles are here. */
+.ob-opening { margin: 0; padding: var(--pn-space-5); font-size: var(--pn-fs-sm); color: var(--pn-ink-3); }
+
+/* THE PAGES OF OBSERVE BESIDE A PAGE: the frame's list, filling its panel. */
+.ob-nav { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ob-nav__list { flex: 1; min-height: 0; }
+/* Without the app frame (the legacy desktop) it is a column of its own beside the page. */
+.shell-body > .ob-nav { flex: none; width: 260px; border-right: 1px solid var(--pn-line); }
+
+/* Beside the graph: one row as high as one of the graph's own controls, and the list over them while it is open. */
+.ob-nav[data-folded] { position: relative; flex: none; border-bottom: 1px solid var(--pn-line); }
+.ob-nav__row {
+  appearance: none; display: flex; align-items: center; justify-content: space-between; gap: var(--pn-space-2); width: 100%; min-height: 32px; margin: 0;
+  padding: 0 var(--pn-space-3); border: 0; background: none; font-family: var(--pn-ui); font-size: var(--pn-fs-sm); font-weight: 600; text-align: left; color: var(--pn-ink); cursor: pointer;
+}
+.ob-nav__row:hover, .ob-nav__row[aria-expanded='true'] { background: var(--pn-active); }
+.ob-nav__row:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: -2px; }
+.ob-nav__row > svg { flex: none; color: var(--pn-ink-3); }
+.ob-nav[data-folded] > .ob-nav__list {
+  position: absolute; z-index: 31; top: 100%; left: var(--pn-space-2); right: var(--pn-space-2); max-height: min(70vh, 460px); overflow-y: auto;
+  border: 1px solid var(--pn-line-2); border-radius: var(--pn-r-md); box-shadow: var(--pn-sh-md);
+  /* The list has this background itself. The line that says it could not be loaded has none, over the graph's controls. */
+  background: var(--pn-surface);
+}

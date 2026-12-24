@@ -26,6 +26,8 @@ export interface ChatAboutRow {
   id: EntityId;
   title: string;
   teammateId: EntityId | null;
+  /** What it was started for: a chat in the mode `craft` is with the craft's agent. */
+  mode: string;
   /** When the last turn landed, else when the chat was created. Sort key. */
   lastActivityAt: string;
   turnCount: number;
@@ -41,6 +43,7 @@ function rowOf(summary: EntitySummary): ChatAboutRow | null {
     id: summary.id,
     title: summary.title?.trim() || 'Conversation',
     teammateId: state.teammateId ?? null,
+    mode: state.mode,
     lastActivityAt: state.lastTurnAt ?? summary.createdAt,
     turnCount: state.turnCount ?? 0,
   };

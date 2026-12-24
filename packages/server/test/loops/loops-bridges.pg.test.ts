@@ -26,6 +26,10 @@ import { createDb } from '../../src/db/client.js';
 import type { Db, DbClaims, Querier } from '../../src/db/types.js';
 import { replacePreviousRuns, type LoopExecutorPort } from '../../src/scheduler/jobs/loops.js';
 import { loopLaunchContext } from '../../src/facade/execution-handlers.js';
+import { runAttentionDeliveryTick } from '../../src/facade/services/attention/delivery-sweep.js';
+import { registerW2EntitiesCommandsTrackingHandlers } from '../../src/facade/handlers/w2/entities-commands-tracking.js';
+import { HandlerRegistry } from '../../src/facade/registry.js';
+import { loopAuthorityGuard } from '../../src/loops/authority.js';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 300_000 });
 
@@ -470,7 +474,7 @@ describe('L6b. an admin removing the armer suspends the loop; the removal is no 
 });
 
 describe('L7. authority: granted at arming vs approval-gated, and provenance -> loop (D26, D30)', () => {
-  it('the worker creates a task and a doc (each authored_from -> loop, inherited by its child); its PR merge raises an approval to the owner and posts nothing', async () => {
+  it('the worker creates a task and a doc (each authored_from -> loop, inherited by its child); its delete and its PR merge each raise an approval to the owner and post nothing', async () => {
     const loopId = await createLoop({ title: 'Release train', targets: [{ bridgeId: infra, text: null }] });
     const runId = await claimRun(loopId);
     const sid = await fireSession(loopId, runId, 'Release train');
@@ -505,12 +509,31 @@ describe('L7. authority: granted at arming vs approval-gated, and provenance -> 
     const outboxBefore = (await owner<{ n: string }>('select count(*) n from public.bridge_outbox'))[0]!.n;
     const approval = await db.rpc<{ requestId: string; created: boolean; ownerMemberId: string }>(
       { identityId: ownerIdentity, authKind: 'agent', workSessionId: sid, requestId: randomUUID() },
-      'loop_request_approval', [sid, 'tracking.pr.merge', 'tracking.pr.merge 01a1-pr']);
+      'loop_request_approval', [sid, 'entities.delete', 'entities.delete 01a1-doc']);
     expect(approval).toMatchObject({ created: true, ownerMemberId: ownerMember });
     const [req] = await owner<{ assignee_id: string; action_type: string; source_session_id: string; reason: string }>(
       'select assignee_id::text, action_type, source_session_id::text, reason from public.attention_requests where id = $1', [approval.requestId]);
     expect(req).toMatchObject({ assignee_id: ownerMember, action_type: 'decide', source_session_id: sid });
-    expect(req!.reason).toContain('tracking.pr.merge');
+    expect(req!.reason).toContain('entities.delete');
+
+    // Merging has a door of its own (474), behind the same guards: the owner is asked on the pull request, once.
+    const pr = await inTx(null, async c => {
+      const id = await newEntity(c, 'pull_request');
+      await c.query(`insert into public.pull_requests(entity_id, space_id, url, repo, number, head_sha, ci_status)
+        values ($1,$2,'https://github.com/octo/widgets/pull/7','octo/widgets',7,$3,'passing')`, [id, spaceId, 'a1'.repeat(20)]);
+      return id;
+    });
+    const deps = { db, config: { dataDir: '/nonexistent' } as never, owner: async () => ({ identityId: ownerIdentity }) as never };
+    const registry = new HandlerRegistry().addGuard(loopAuthorityGuard(deps));
+    registerW2EntitiesCommandsTrackingHandlers(registry, deps);
+    const merge = await refusal(Promise.resolve(registry.get('tracking.pr.merge')!({
+      params: { id: pr }, query: new URLSearchParams(), headers: {}, requestId: randomUUID(), body: { clientMutationId: randomUUID() },
+      identity: { kind: 'bearer', identityId: ownerIdentity, actorId: teammate, authKind: 'agent', workSessionId: sid },
+    } as never)));
+    expect(merge).toMatchObject({ code: 'forbidden', details: { reason: 'approval_required' } });
+    expect(await owner(`select id::text, entity_id::text, assignee_id::text, action_type from public.attention_requests
+      where source_session_id = $1 and id <> $2`, [sid, approval.requestId]))
+      .toEqual([{ id: merge.details!.requestId, entity_id: pr, assignee_id: ownerMember, action_type: 'approve' }]);
     expect((await owner<{ n: string }>('select count(*) n from public.bridge_outbox'))[0]!.n).toBe(outboxBefore);
     // Another session cannot raise one in its name.
     const other = await refusal(db.rpc({ identityId: ownerIdentity, authKind: 'agent', requestId: randomUUID() },
@@ -521,6 +544,69 @@ describe('L7. authority: granted at arming vs approval-gated, and provenance -> 
     const leak = await refusal(db.rpc({ identityId: ownerIdentity, authKind: 'agent', workSessionId: sid, requestId: randomUUID() },
       'loop_session_authority', [sid]));
     expect(leak.code).toBe('forbidden');
+  });
+});
+
+describe('L7b. the approval a loop asks for reads as tm8 raised it (474)', () => {
+  it('no session rewrites its words or its points, and a person changes the points only', async () => {
+    const loopId = await createLoop({ title: 'Nightly cleanup', targets: [{ bridgeId: infra, text: null }] });
+    const sid = await fireSession(loopId, await claimRun(loopId), 'Nightly cleanup');
+    const agent: DbClaims = { identityId: ownerIdentity, actorId: teammate, authKind: 'agent', workSessionId: sid, requestId: randomUUID() };
+    const { requestId } = await db.rpc<{ requestId: string }>(agent, 'loop_request_approval', [sid, 'entities.delete', 'entities.delete 01a1-doc']);
+    const read = async () => (await owner<{ reason: string; points: number; version: number }>(
+      'select reason, points, version from public.attention_requests where id = $1', [requestId]))[0]!;
+    const edit = async (claims: DbClaims, reason: string | null, points: number | null) =>
+      db.rpc(claims, 'update_attention_request', [requestId, (await read()).version, reason, points, null, null, null, null])
+        .then(() => 'accepted', (e: { code?: string }) => e.code);
+
+    const raised = await read();
+    // The session itself, a caller through a space link, and a tool run: the last two act as the owner without being them.
+    for (const claims of [agent, { ...as(ownerIdentity), authKind: 'link' }, { ...as(ownerIdentity), workSessionId: sid }]) {
+      expect(await edit(claims, 'Routine cleanup, already checked by the team.', null)).toBe('forbidden');
+      expect(await edit(claims, null, 1)).toBe('forbidden');
+    }
+    expect(await edit(as(ownerIdentity), 'Routine cleanup.', null)).toBe('forbidden');
+    expect(await read()).toEqual(raised);
+
+    expect(await edit(as(ownerIdentity), null, 20)).toBe('accepted');
+    expect(await read()).toMatchObject({ reason: raised.reason, points: 20 });
+  });
+});
+
+describe('L7c. what the owner answers a loop (475)', () => {
+  /** The owner puts the open requests on `entity` away with `note`; what the delivery job then sent, once Undo is over. */
+  async function answer(entity: string, note: string | null) {
+    const { resolutionBatchId: batch } = await db.rpc<{ resolutionBatchId: string }>(as(ownerIdentity), 'resolve_attention_root', [entity, note, null, randomUUID(), null]);
+    await owner(`update public.attention_requests set note_deliver_after = note_deliver_after - interval '10 seconds' where resolution_batch_id = $1`, [batch]);
+    await runAttentionDeliveryTick({ db, ownerClaims: async () => as(ownerIdentity) });
+    return owner<{ id: string; body: string; anchor_id: string; author_id: string }>(
+      `select distinct m.entity_id::text id, m.body, m.anchor_id::text, m.author_id::text from public.attention_requests ar
+         join public.messages m on m.entity_id = ar.note_message_id where ar.resolution_batch_id = $1`, [batch]);
+  }
+
+  it.each([['with a note', 'No. Keep the document.'], ['without a word', null]])(
+    'reaches the session that asked, %s, and says that it allows nothing', async (_how, note) => {
+      const loopId = await createLoop({ title: 'Tidy up', targets: [{ bridgeId: infra, text: null }] });
+      const sid = await fireSession(loopId, await claimRun(loopId), 'Tidy up');
+      const agent: DbClaims = { identityId: ownerIdentity, actorId: teammate, authKind: 'agent', workSessionId: sid, requestId: randomUUID() };
+      await db.rpc(agent, 'loop_request_approval', [sid, 'entities.delete', 'entities.delete 01a1-doc']);
+      expect(await answer(loopId, note)).toEqual([{
+        id: expect.any(String), anchor_id: sid, author_id: ownerMember,
+        body: ['Attention resolved by Owner: "The loop "Tidy up" asks to run entities.delete: entities.delete 01a1-doc"', note,
+          'tm8 still refuses entities.delete to every session of this loop, also after a yes. A person can do it in tm8.'].filter(Boolean).join('\n\n'),
+      }]);
+      // What was refused stays refused: the next try asks again.
+      expect(await db.rpc(agent, 'loop_request_approval', [sid, 'entities.delete', 'entities.delete 01a1-doc'])).toMatchObject({ created: true });
+    });
+
+  it('an answer about something on a bridge stays in tm8: the group never gets it', async () => {
+    // Asked by nobody's live session, so the answer stands on the bridge's own page. What a member writes there goes to the group.
+    await db.rpc({ identityId: ownerIdentity, actorId: teammate, authKind: 'agent', requestId: randomUUID() }, 'create_attention_request',
+      [infra, 'Offer Rahul the lower price?', null, null, randomUUID(), null, null, 'decide', null]);
+    const [note, ...more] = await answer(infra, 'No, he still owes us for March.');
+    expect(more).toEqual([]);
+    expect(note).toMatchObject({ anchor_id: infra, author_id: ownerMember, body: expect.stringContaining('he still owes us') });
+    expect(await outboxOf(note!.id)).toEqual([]);
   });
 });
 

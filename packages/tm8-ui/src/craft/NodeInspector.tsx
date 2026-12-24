@@ -15,7 +15,7 @@
 import type { CoherenceFinding, EntityId } from '@tm8/contract';
 import type { BlueprintLine, BlueprintView } from './blueprint-types';
 import { neighbourhood, nodeByKey, titleOf, drawnEnds } from './canvas-nav';
-import { assignmentLabel, humanStatus, initials, statusTone } from './presentation';
+import { assignmentLabel, EXISTENCE, humanStatus, initials, statusTone } from './presentation';
 
 export interface NodeInspectorProps {
   view: BlueprintView;
@@ -24,7 +24,8 @@ export interface NodeInspectorProps {
   onOpenEntity?: ((id: EntityId) => void) | undefined;
   /** "Ask about this" — seeds the composer with a reference to the node. */
   onAsk?: ((key: string) => void) | undefined;
-  onClose(): void;
+  /** Absent ⇒ no ×: what it stands in has its own. */
+  onClose?: (() => void) | undefined;
 }
 
 export function NodeInspector({ view, selectedKey, onSelect, onOpenEntity, onAsk, onClose }: NodeInspectorProps) {
@@ -40,12 +41,9 @@ export function NodeInspector({ view, selectedKey, onSelect, onOpenEntity, onAsk
 
   const hood = neighbourhood(view, selectedKey);
   const findings: readonly CoherenceFinding[] = found.type === 'card' ? found.card.findings : found.attached.findings;
-  const refId = found.type === 'card' ? found.card.refId : found.attached.refId;
-  const isSpec = found.type === 'card' ? found.card.isSpec : found.attached.isSpec;
-  const materialized = found.type === 'card' ? found.card.materialized : found.attached.materialized;
+  const { refId, existence, linkedTitle } = found.type === 'card' ? found.card : found.attached;
   const kindLabel = found.type === 'card' ? found.card.kindLabel : 'Teammate';
   const title = found.type === 'card' ? found.card.title : found.attached.title;
-  const existence = isSpec ? 'Spec — not created yet' : materialized ? 'Built from spec' : 'Existing entity';
 
   return (
     <div className="crf-insp" data-testid="crf-inspector" aria-label={`${kindLabel}: ${title}`}>
@@ -53,8 +51,8 @@ export function NodeInspector({ view, selectedKey, onSelect, onOpenEntity, onAsk
       <div className="crf-insp__body">
         <h2 className="crf-insp__title">{title}</h2>
         <p className="crf-insp__state">
-          <span className="crf-ol__tag" data-built={materialized || undefined} data-spec={isSpec || undefined}>
-            {existence}
+          <span className="crf-ol__tag" data-built={existence === 'built' || undefined} data-spec={existence === 'spec' || undefined}>
+            {capitalise(EXISTENCE[existence].says)}
           </span>
           {found.type === 'card' && (found.card.status || found.card.live) ? (
             <span className="crf-ol__status" data-tone={statusTone(found.card.status, found.card.live)}>
@@ -64,6 +62,11 @@ export function NodeInspector({ view, selectedKey, onSelect, onOpenEntity, onAsk
           {found.type === 'card' && found.card.phase ? <span className="crf-insp__phase">{`Phase: ${found.card.phase}`}</span> : null}
         </p>
         {found.type === 'card' && found.card.hint ? <p className="crf-insp__hint">{found.card.hint}</p> : null}
+        {/* A step keeps its own words. What it is linked to is named when that says something else. */}
+        {linkedTitle && linkedTitle.trim() !== title.trim() ? <p className="crf-insp__hint" data-testid="crf-linked-to">It is linked to “{linkedTitle}”.</p> : null}
+        {existence === 'unreadable' ? (
+          <p className="crf-insp__hint" data-testid="crf-linked-to">What it is linked to was deleted, or you have no access to it.</p>
+        ) : null}
 
         <div className="crf-insp__actions">
           {onAsk ? (
@@ -71,7 +74,7 @@ export function NodeInspector({ view, selectedKey, onSelect, onOpenEntity, onAsk
               Ask about this
             </button>
           ) : null}
-          {refId && onOpenEntity ? (
+          {refId && existence !== 'unreadable' && onOpenEntity ? (
             <button type="button" className="crf-btn" data-testid="crf-open-entity" onClick={() => onOpenEntity(refId as EntityId)}>
               Open entity
             </button>
@@ -124,13 +127,15 @@ export function NodeInspector({ view, selectedKey, onSelect, onOpenEntity, onAsk
   );
 }
 
-function InspectorBar({ title, onClose }: { title: string; onClose(): void }) {
+function InspectorBar({ title, onClose }: { title: string; onClose?: (() => void) | undefined }) {
   return (
     <div className="crf-insp__bar">
       <span className="crf-insp__eyebrow">{title}</span>
-      <button type="button" className="crf-insp__close" aria-label="Close the inspector" title="Close (Esc)" onClick={onClose}>
-        ×
-      </button>
+      {onClose ? (
+        <button type="button" className="crf-insp__close" aria-label="Close the inspector" title="Close (Esc)" onClick={onClose}>
+          ×
+        </button>
+      ) : null}
     </div>
   );
 }

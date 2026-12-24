@@ -7,6 +7,7 @@
  * metrics (browser.css), with a name filter at the top (R2-D6).
  */
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { TroubleMark } from '../kit/TroubleMark';
 import { VectorIcon } from '../kit/VectorIcon';
 import './frame-nav.css';
 
@@ -16,6 +17,8 @@ export interface FrameNavItem {
   label: string;
   /** A second, quieter line-end note (a page count, a scope). */
   detail?: string;
+  /** What is wrong there, in a word or three, at the end of the line (Observe: "Swap is full"). */
+  trouble?: string;
   /** 1 draws the row indented under the row before it (a design's pages). */
   depth?: 0 | 1;
   tone?: 'danger';
@@ -37,7 +40,11 @@ export interface FrameNavGroup {
 export interface FrameNavProps {
   /** The nav's accessible name. */
   label: string;
-  variant?: 'settings';
+  /**
+   * `settings`: many rows, so its groups are tabs. `pages`: the few pages of one mode (Observe), which are all in
+   * sight, so there is nothing to filter and no filter box.
+   */
+  variant?: 'settings' | 'pages';
   groups: readonly FrameNavGroup[];
   current: string | null;
   onSelect(key: string): void;
@@ -87,7 +94,7 @@ export function FrameNav({ label, variant, groups, current, onSelect, filterPlac
   };
   return (
     <nav className="frame-nav" data-variant={variant} aria-label={label} data-testid="frame-nav">
-      <div className="frame-nav__filter">
+      {variant === 'pages' ? null : <div className="frame-nav__filter">
         <input
           type="search"
           className="frame-nav__input"
@@ -118,7 +125,7 @@ export function FrameNav({ label, variant, groups, current, onSelect, filterPlac
             {shownCount === 0 ? '' : `${shownCount} match${shownCount === 1 ? '' : 'es'}`}
           </span>
         ) : null}
-      </div>
+      </div>}
       {scopes.length > 1 && !q && (
         <div className="frame-nav__scopes" role="group" aria-label="Settings scope">
           {scopes.map((group) => (
@@ -157,6 +164,7 @@ export function FrameNav({ label, variant, groups, current, onSelect, filterPlac
                   {item.icon && <VectorIcon paths={item.icon} size={16} />}
                   <span className="frame-nav__label">{item.label}</span>
                   {item.detail ? <span className="frame-nav__detail">{item.detail}</span> : null}
+                  {item.trouble ? <TroubleMark>{item.trouble}</TroubleMark> : null}
                 </button>
                 </FrameNavRowWithHeading>
               ))}

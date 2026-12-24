@@ -1028,6 +1028,69 @@
       "surface": false
     },
     {
+      "key": "--pn-x-chart-amber",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Chart amber",
+      "surface": true
+    },
+    {
+      "key": "--pn-x-chart-blue",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Chart blue",
+      "surface": true
+    },
+    {
+      "key": "--pn-x-chart-green",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Chart green",
+      "surface": true
+    },
+    {
+      "key": "--pn-x-chart-magenta",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Chart magenta",
+      "surface": true
+    },
+    {
+      "key": "--pn-x-chart-orange",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Chart orange",
+      "surface": true
+    },
+    {
+      "key": "--pn-x-chart-red",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Chart red",
+      "surface": true
+    },
+    {
+      "key": "--pn-x-chart-slate",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Chart slate",
+      "surface": true
+    },
+    {
+      "key": "--pn-x-chart-teal",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Chart teal",
+      "surface": true
+    },
+    {
+      "key": "--pn-x-chart-violet",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Chart violet",
+      "surface": true
+    },
+    {
       "key": "--pn-x-dia-1",
       "kind": "colour",
       "group": "extras",
@@ -1124,6 +1187,83 @@
       "group": "extras",
       "label": "Prose ink",
       "surface": true
+    },
+    {
+      "key": "--pn-x-tile-amber",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile amber",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-blue",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile blue",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-green",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile green",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-ink",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile text",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-ink-on-amber",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile text on amber",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-magenta",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile magenta",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-orange",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile orange",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-red",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile red",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-slate",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile slate",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-teal",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile teal",
+      "surface": false
+    },
+    {
+      "key": "--pn-x-tile-violet",
+      "kind": "colour",
+      "group": "extras",
+      "label": "Tile violet",
+      "surface": false
     },
     {
       "key": "--pn-x-warn-fill",

@@ -28,6 +28,8 @@
  *     or disguise the message command.
  */
 
+import { randomUUID } from 'node:crypto';
+
 import {
   BudgetExceededError,
   incomingMessageInjection,
@@ -96,6 +98,8 @@ export interface MessageDeliveryPort {
     content: string;
     mode: 'send' | 'paste';
     requestId: string;
+    deliveryId?: string;
+    refused?: boolean;
     attemptNo?: number;
   }): Promise<({ deliveryId: string } & Record<string, unknown>) | null | undefined>;
   adapter: {
@@ -156,7 +160,6 @@ export interface DeliveryDisposition {
   readonly detail?: string;
 }
 
-const PREVIEW_DELIVERY_ID = '00000000-0000-4000-8000-000000000000';
 const ENVELOPE_BUDGET_EXCEEDED = 'delivery_envelope_budget_exceeded';
 const ENVELOPE_RENDER_FAILED = 'delivery_envelope_render_failed';
 /** The target's interaction profile forbids `tm8.session-input`. */
@@ -268,6 +271,7 @@ export async function dispatchSessionMessages(
         content: reason,
         mode: 'send',
         requestId,
+        refused: true,
         ...(route.attemptNo === undefined ? {} : { attemptNo }),
       });
       // Null means SQL already wrote a terminal reservation-time refusal (for
@@ -282,17 +286,17 @@ export async function dispatchSessionMessages(
     };
 
     try {
-      // Rendered twice on purpose: the size must be checked against the real
-      // envelope, but the real envelope needs a delivery id that only exists
-      // after reserving — and reserving a message that cannot fit would write a
-      // durable reservation for something that will never reach a terminal.
+      // The id is chosen here, because the envelope names it: the size must be
+      // checked against the real envelope, and the database keeps these very
+      // bytes with the reservation (491).
       //
       // `rollingControlMaxBytes` is NOT the wake budget and did not go with it
       // (migration 120). It is the target session's own interaction-profile
       // prompt policy: one envelope's ceiling, not a count of deliveries.
-      let preview: string;
+      const deliveryId = randomUUID();
+      let content: string;
       try {
-        preview = render(PREVIEW_DELIVERY_ID);
+        content = render(deliveryId);
       } catch (error) {
         const reason = error instanceof BudgetExceededError
           ? ENVELOPE_BUDGET_EXCEEDED
@@ -304,7 +308,7 @@ export async function dispatchSessionMessages(
         record(route, 'undelivered', { reason });
         continue;
       }
-      if (utf8Bytes(preview) > route.rollingControlMaxBytes) {
+      if (utf8Bytes(content) > route.rollingControlMaxBytes) {
         await rejectBeforeWrite(ENVELOPE_BUDGET_EXCEEDED);
         record(route, 'undelivered', { reason: ENVELOPE_BUDGET_EXCEEDED });
         continue;
@@ -312,16 +316,16 @@ export async function dispatchSessionMessages(
       const reservation = await delivery.reserve({
         messageId: route.targetMessageId,
         targetWorkSessionId: route.targetWorkSessionId,
-        content: preview,
+        content,
         mode: 'send',
         requestId,
+        deliveryId,
         ...(route.attemptNo === undefined ? {} : { attemptNo }),
       });
       if (!reservation) {
         record(route, 'undelivered', { reason: REFUSED_AT_RESERVATION });
         continue;
       }
-      const content = render(reservation.deliveryId);
       void delivery.adapter
         .dispatch({
           ...reservation,

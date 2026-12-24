@@ -1,11 +1,12 @@
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { spawnClean } from '@tm8/execution';
 /** Trusted local connector code sees its injected key. No model/provider env is inherited. */
 export async function mcpStdio(input:{command:string;args:string[];env:Record<string,string>;method:string;params:Record<string,unknown>;beforeSend:()=>Promise<void>}):Promise<unknown> {
  await input.beforeSend();
  let child:ChildProcessWithoutNullStreams;
  try{
-  child=spawn(input.command,input.args,{shell:false,env:{PATH:process.env.PATH??'/usr/bin:/bin',...input.env},stdio:['pipe','pipe','pipe']});
+  child=spawnClean(input.command,input.args,{shell:false,env:{PATH:process.env.PATH??'/usr/bin:/bin',...input.env},stdio:['pipe','pipe','pipe']});
  }catch(error){
   // Some spawn failures throw synchronously instead of emitting 'error' (macOS
   // errno -86, an x86_64-only binary with no Rosetta, is one).
@@ -19,6 +20,7 @@ export async function mcpStdio(input:{command:string;args:string[];env:Record<st
  // "unavailable" into "command not found" or "wrong CPU architecture".
  const fail=(reason?:string)=>{const message=reason?`MCP subprocess unavailable: ${reason}`:'MCP subprocess unavailable';for(const waiter of waiting.values())waiter.reject(new Error(message));waiting.clear();child.kill('SIGKILL');};
  child.on('error',error=>fail(mcpSpawnErrorReason(input.command,error)));
+ child.stdin.on('error',()=>fail('stdin closed'));
  child.on('exit',(code,signal)=>fail(signal?`exited on ${signal}`:`exited with code ${code}`));
  child.stdout.on('data',(chunk:Buffer)=>{size+=chunk.length;if(size>2*1024*1024)fail('output over 2 MiB');});
  child.stderr.on('data',()=>{}); // Never surface arbitrary subprocess output containing injected secrets.

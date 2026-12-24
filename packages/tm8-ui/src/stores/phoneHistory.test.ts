@@ -96,6 +96,20 @@ describe('phoneHistory — the projection the phone ‹ reads (CONTRACT §5)', (
     expect(step()).toBe('back');
   });
 
+  it('the Crafts home, a craft and each of its pages are places of their own: ‹ from a page is Back to its craft', () => {
+    const craft = (craftId?: string, pageId?: string) => ({ view: 'craft', craftId, pageId }) as NavView;
+    recordInbound(craft());
+    recordPush(craft('C'));
+    recordPush(craft('C', 'P'));
+    expect(dests()).toHaveLength(3);
+    expect(step()).toBe('back');
+    expect(isDirectlyBelow(craft('C'))).toBe(true);
+    recordInbound(craft('C'));
+    recordPush(craft('C', 'Q'));
+    recordPush(craft('D'));
+    expect(dests()).toHaveLength(4);
+  });
+
   it('an address that is neither Back nor Forward starts over (a paste mid-session)', () => {
     recordInbound(list('tasks'));
     recordPush(ent('A'));

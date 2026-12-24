@@ -44,7 +44,7 @@ beforeAll(async () => {
   const config = { host: '127.0.0.1', port: 0, uiDir: undefined, maxBodyBytes: 1024 * 1024,
     databaseUrl: database.url, disableAutoOwner: true };
   const registry = new HandlerRegistry();
-  runtime = new ToolRuntime({ db, pty, spawnService: { adoptToolSession: vi.fn() } as unknown as SpawnService,
+  runtime = new ToolRuntime({ db, pty, spawnService: { mayNotStart: () => null, adoptToolSession: vi.fn() } as unknown as SpawnService,
     dataDir: dir, baseUrl: 'http://127.0.0.1:1', nodeId: 'tool-http-test' });
   registerToolHandlers(registry, { db, config, owner }, runtime);
   server = createFacadeServer({ config, registry, identityResolver: createSessionIdentityResolver({ db, owner }) });

@@ -1,61 +1,384 @@
-/* THE CRAFTS HOME (Craft → Crafts). Tokens only; no raw hex, no new type sizes. */
+/* THE CRAFTS HOME (CraftsHome.tsx, StepLine.tsx, CraftNameField.tsx). Three parts under each other, each a heading and rows on
+   hairlines, no boxes. One colour asks for the eye: what waits for the person. The page answers to its own width. Tokens only. */
 
 .dsh-root {
-  display: flex;
-  flex-direction: column;
   flex: 1;
   min-width: 0;
   height: 100%;
   min-height: 0;
-  overflow: auto;
-  background: var(--pn-paper);
+  overflow: hidden auto;
+  background: var(--pn-x-page-bg);
 }
-
-.dsh-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 20px 28px 16px;
+.dsh-page {
+  container: crafts / inline-size;
+  box-sizing: border-box;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--pn-space-6) var(--pn-space-10) var(--pn-space-16);
+  font-size: var(--pn-fs-sm);
+  line-height: var(--pn-lh-snug);
 }
-
-.dsh-title {
+.dsh-page :where(h1, h2, p, ul) {
   margin: 0;
-  margin-right: auto;
+  padding: 0;
+  list-style: none;
+}
+.dsh-answer {
   font-size: var(--pn-fs-h2);
   font-weight: 600;
-  color: var(--pn-ink);
+  line-height: var(--pn-lh-tight);
+  letter-spacing: var(--pn-track-tight);
 }
-
-.dsh-find {
-  width: min(280px, 40vw);
-  height: 28px;
-  padding: 0 10px;
-  background: var(--pn-card);
-  color: var(--pn-ink);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-md);
-  font: inherit;
+.dsh-answer + .dsh-rows {
+  margin-top: var(--pn-space-3);
+}
+.dsh-quiet {
+  color: var(--pn-ink-2);
   font-size: var(--pn-fs-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.dsh-find::placeholder { color: var(--pn-ink-3); }
-.dsh-find:focus { outline: none; border-color: var(--pn-brand); }
+/* -- a part ----------------------------------------------------------------- */
+.dsh-part {
+  margin-top: var(--pn-space-10);
+}
+.dsh-part__head {
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  min-height: 32px;
+}
+.dsh-part__head h2 {
+  font-size: var(--pn-fs-title);
+  font-weight: 600;
+}
+.dsh-part__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-2);
+  margin-left: auto;
+}
+.dsh-part > .crf-name-form {
+  margin: var(--pn-space-1) 0 var(--pn-space-4);
+}
+.dsh-rows > li + li {
+  border-top: 1px solid var(--pn-line);
+}
+/* A row is pressed as a whole. Its ground reaches a little past the text, so the text keeps the edge of the page. */
+.dsh-rows > li {
+  position: relative;
+}
+.dsh-press {
+  display: grid;
+  align-items: center;
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--pn-space-3));
+  margin: 0 calc(-1 * var(--pn-space-3));
+  padding: 0 var(--pn-space-3);
+  background: none;
+  border: none;
+  border-radius: var(--pn-r-sm);
+  font: inherit;
+  color: var(--pn-ink);
+  text-align: left;
+}
+button.dsh-press {
+  cursor: pointer;
+}
+button.dsh-press:hover {
+  background: var(--pn-hover);
+}
+.dsh-page button:focus-visible {
+  outline: 2px solid var(--pn-brand);
+  outline-offset: 1px;
+}
+.dsh-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Nobody gave it a name: it steps back behind those that have one. */
+.dsh-name[data-unnamed] {
+  font-weight: 400;
+  color: var(--pn-ink-2);
+}
 
-.dsh-btn {
+/* -- what waits ------------------------------------------------------------- */
+.dsh-wait {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26%) 72px;
+  gap: 0 var(--pn-space-5);
+  min-height: 40px;
+  padding-block: var(--pn-space-2);
+}
+.dsh-wait__what {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dsh-wait__craft {
+  overflow: hidden;
+  color: var(--pn-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsh-wait > time,
+.dsh-craft > time {
+  grid-column-end: -1;
+  text-align: right;
+}
+
+/* -- a product: what it is and says, and how far it is ---------------------- */
+.dsh-product {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 2px var(--pn-space-8);
+  padding-block: var(--pn-space-3);
+}
+.dsh-product > .dsh-name,
+.dsh-page .dsh-product > .dsh-rename {
+  font-size: var(--pn-fs-title);
+  font-weight: 600;
+}
+.dsh-product__now {
+  display: flex;
+  align-items: center;
+  gap: var(--pn-space-3);
+  min-width: 0;
+  min-height: 22px;
+}
+.dsh-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+/* The line stands level with the name, and the name of the step with what the product says. */
+.dsh-line {
+  display: grid;
+  grid-area: 1 / 2 / 3 / 3;
+  grid-template: subgrid / repeat(10, minmax(0, 1fr));
+  align-items: center;
+  column-gap: 3px;
+}
+.dsh-line__step {
+  height: 4px;
+  overflow: hidden;
+  background: var(--pn-line-2);
+  border-radius: 2px;
+}
+.dsh-line__step > span {
+  display: block;
+  height: 100%;
+  background: var(--pn-ink);
+  border-radius: 2px;
+}
+.dsh-line__at {
+  color: var(--pn-ink-2);
+  font-size: var(--pn-fs-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* -- the other crafts ------------------------------------------------------- */
+.dsh-craft,
+.dsh-heads {
+  grid-template-columns: minmax(0, 1fr) auto 56px 88px;
+  gap: 0 var(--pn-space-4);
+}
+.dsh-craft {
+  min-height: 36px;
+}
+.dsh-heads {
+  display: grid;
+  padding-top: var(--pn-space-1);
+  color: var(--pn-ink-2);
+  font-size: var(--pn-fs-label);
+  text-align: right;
+}
+.dsh-heads > :first-child {
+  grid-column: 3;
+}
+.dsh-craft > .dsh-name {
+  grid-column: 1;
+}
+.dsh-craft > .dsh-faces {
+  grid-column: 2;
+}
+.dsh-craft__pages {
+  grid-column: 3;
+  color: var(--pn-ink-2);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.dsh-find {
+  width: 180px;
   height: 28px;
-  padding: 0 12px;
+  padding: 0 var(--pn-space-3);
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-sm);
+  font: inherit;
+  color: var(--pn-ink);
+}
+.dsh-find::placeholder {
+  color: var(--pn-ink-2);
+}
+.dsh-find:focus {
+  outline: none;
+  border-color: var(--pn-brand);
+}
+/* The field stays under the finger when the list under it gets short. */
+.dsh-rows[data-searching] {
+  min-height: 60vh;
+}
+
+/* ⋯ stands beside the row, in the margin of the page: with the pointer or the keyboard on it, and always where nothing hovers. */
+.dsh-menu {
+  position: absolute;
+  top: 50%;
+  right: calc(-1 * var(--pn-space-10));
+  opacity: 0;
+  transform: translateY(-50%);
+}
+.dsh-product + .dsh-menu {
+  top: 24px;
+}
+.dsh-row:hover > .dsh-menu,
+.dsh-menu:focus-within,
+.dsh-menu[data-open] {
+  opacity: 1;
+}
+/* Over the rows that come after it. */
+.dsh-menu[data-open] {
+  z-index: 1;
+}
+@media (hover: none) {
+  .dsh-menu { opacity: 1; }
+}
+.dsh-menu__btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--pn-r-sm);
+  font: inherit;
+  color: var(--pn-ink-2);
+  cursor: pointer;
+}
+.dsh-menu__btn:hover,
+.dsh-menu[data-open] > .dsh-menu__btn {
+  background: var(--pn-hover);
+  color: var(--pn-ink);
+}
+.dsh-menu__pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 140px;
+  padding: 4px;
+  background: var(--pn-card);
+  border: 1px solid var(--pn-line-2);
+  border-radius: var(--pn-r-md);
+  box-shadow: var(--pn-sh-md);
+}
+.dsh-menu__item {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  background: none;
+  border: none;
+  border-radius: var(--pn-r-sm);
+  color: var(--pn-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.dsh-menu__item:is(:hover, :focus-visible) {
+  background: var(--pn-hover);
+}
+/* The field takes no more room than the name had, so nothing under it moves. */
+.dsh-page .dsh-rename {
+  height: 26px;
+  margin: -4px -8px;
+  font-size: inherit;
+}
+
+/* -- nothing there yet, or not known ---------------------------------------- */
+.dsh-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--pn-space-3);
+  padding: 2px 0 var(--pn-space-2);
+}
+.dsh-none > p {
+  max-width: 62ch;
+  color: var(--pn-ink-2);
+}
+.dsh-note {
+  color: var(--pn-ink-2);
+}
+.dsh-answer + .dsh-note {
+  margin-top: var(--pn-space-3);
+}
+.dsh-note + .dsh-answer {
+  margin-top: var(--pn-space-6);
+}
+/* A read is mostly over before anybody could read that it goes on. */
+.dsh-note--late {
+  animation: dsh-late 0s 400ms both;
+}
+@keyframes dsh-late {
+  from { visibility: hidden; }
+}
+.dsh-link {
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  color: var(--pn-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* -- buttons ---------------------------------------------------------------- */
+.dsh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--pn-space-3);
   background: var(--pn-card);
   color: var(--pn-ink);
   border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-md);
+  border-radius: 8px;
   font: inherit;
   font-size: var(--pn-fs-label);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
 }
-
+.dsh-btn:hover:not(:disabled) { background: var(--pn-hover); }
 .dsh-btn:disabled { opacity: 0.45; cursor: default; }
+/* Beside a heading it is there for whoever looks for it. */
+.dsh-part__tools > .dsh-btn {
+  margin-right: calc(-1 * var(--pn-space-3));
+  background: none;
+  border-color: transparent;
+  color: var(--pn-ink-2);
+  font-weight: 500;
+}
+.dsh-part__tools > .dsh-btn:hover:not(:disabled) {
+  background: var(--pn-hover);
+  color: var(--pn-ink);
+}
 /* PRIMARY = THE PAPER TILE (Subhang 2026-10-18): black and white like New
    chat · New task (#1240) — paper fill, a hairline edge, a soft under-shadow;
    pressed, the shadow turns inward. No brass, whatever the style; the ink
@@ -67,7 +390,6 @@
   --crf-tile-edge: color-mix(in srgb, var(--crf-tile-ink) 18%, transparent);
   background: var(--crf-tile-fill);
   border: 1px solid var(--crf-tile-edge);
-  border-radius: 8px;
   color: var(--crf-tile-ink);
   box-shadow:
     0 1px 0 color-mix(in srgb, var(--crf-tile-ink) 10%, transparent),
@@ -87,182 +409,64 @@
   box-shadow: inset 0 1px 2px color-mix(in srgb, black 22%, transparent);
 }
 
-.dsh-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 14px;
-  margin: 0;
-  padding: 4px 28px 28px;
-  list-style: none;
+/* -- narrow: a row takes two lines, and a product its line under it ---------- */
+@container crafts (max-width: 640px) {
+  .dsh-wait {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px var(--pn-space-3);
+  }
+  .dsh-wait__what { grid-column: 1 / -1; }
+  .dsh-product {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dsh-line {
+    grid-area: auto;
+    grid-template-rows: auto;
+    row-gap: 7px;
+    margin-top: var(--pn-space-2);
+  }
 }
 
-.dsh-card {
+/* -- a phone: its gutter, and nothing smaller than a thumb -------------------- */
+.dsh-root[data-phone] {
+  overscroll-behavior: contain;
+}
+.dsh-root[data-phone] .dsh-page {
+  padding: var(--pn-space-3) var(--pn-space-4) calc(var(--pn-space-10) + env(safe-area-inset-bottom, 0px));
+}
+.dsh-root[data-phone] .dsh-answer {
+  font-size: var(--pn-fs-h3);
+}
+.dsh-root[data-phone] .dsh-part {
+  margin-top: var(--pn-space-8);
+}
+.dsh-root[data-phone] :is(.dsh-press, .dsh-btn, .dsh-link, .dsh-find, .crf-name, .dsh-part__head) {
+  min-height: var(--mobile-touch-min, 44px);
+}
+.dsh-root[data-phone] :is(.dsh-name, .dsh-wait__what, .dsh-none > p) {
+  font-size: var(--pn-fs-title);
+}
+.dsh-root[data-phone] .dsh-link {
+  padding: 0 var(--pn-space-2);
+}
+.dsh-root[data-phone] .dsh-craft {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.dsh-root[data-phone] :is(.dsh-heads, .dsh-craft__pages) {
+  display: none;
+}
+/* Under 16px iOS zooms into the field that gets the keyboard. */
+.dsh-root[data-phone] :is(.dsh-find, .crf-name) {
+  font-size: 16px;
+}
+.dsh-root[data-phone] .crf-name-form {
+  align-self: stretch;
+  flex-wrap: wrap;
+}
+.dsh-root[data-phone] .crf-name-form > .crf-name {
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  min-height: 132px;
-  padding: 14px;
-  background: var(--pn-card);
-  color: var(--pn-ink);
-  border: 1px solid var(--pn-line);
-  border-radius: var(--pn-r-md);
-  box-shadow: var(--pn-sh-sm);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--pn-dur-fast) var(--pn-ease-out);
+  flex: 1 1 100%;
 }
-
-.dsh-card:hover { border-color: var(--pn-ink-3); }
-.dsh-card:focus-visible { outline: 2px solid var(--pn-brand); outline-offset: 2px; }
-
-.dsh-card__pages {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 28px;
-  margin-bottom: auto;
-  color: var(--pn-ink-2);
+.dsh-root[data-phone] .dsh-find {
+  width: 150px;
 }
-
-.dsh-card__page {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  background: var(--pn-surface);
-  border-radius: var(--pn-r-sm);
-}
-
-.dsh-card__more {
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-}
-
-.dsh-card__title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  font-size: var(--pn-fs-sm);
-  font-weight: 600;
-}
-
-.dsh-card__name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dsh-card__live {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pn-run);
-}
-
-.dsh-card__meta,
-.dsh-card__when {
-  font-size: var(--pn-fs-micro);
-  color: var(--pn-ink-3);
-}
-
-.dsh-note {
-  margin: 8px 28px;
-  font-size: var(--pn-fs-label);
-  color: var(--pn-ink-2);
-}
-
-.dsh-link {
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--pn-brand);
-  font: inherit;
-  cursor: pointer;
-}
-
-.dsh-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  max-width: 460px;
-  margin: 12vh auto 0;
-  padding: 0 24px;
-  text-align: center;
-}
-
-.dsh-empty__title {
-  margin: 0;
-  font-size: var(--pn-fs-h2);
-  font-weight: 600;
-  color: var(--pn-ink);
-}
-
-.dsh-empty__lead {
-  margin: 0;
-  font-size: var(--pn-fs-sm);
-  line-height: var(--pn-lh-body);
-  color: var(--pn-ink-2);
-}
-
-/* ⋯ on a card (rename), shown on hover / focus; the card stays one door. */
-.dsh-card-wrap { position: relative; }
-.dsh-card[data-renaming] { cursor: default; border-color: var(--pn-ink-3); }
-.dsh-card-menu {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  opacity: 0;
-  transition: opacity var(--pn-dur-fast) var(--pn-ease-out);
-}
-.dsh-card-wrap:hover .dsh-card-menu,
-.dsh-card-menu:focus-within,
-.dsh-card-menu[data-open] { opacity: 1; }
-.dsh-card-menu__btn {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  background: var(--pn-card);
-  color: var(--pn-ink-2);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-sm);
-  font: inherit;
-  cursor: pointer;
-}
-.dsh-card-menu__btn:hover { color: var(--pn-ink); border-color: var(--pn-ink-3); }
-.dsh-card-menu__pop {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 5;
-  min-width: 140px;
-  padding: 4px;
-  background: var(--pn-card);
-  border: 1px solid var(--pn-line-2);
-  border-radius: var(--pn-r-md);
-  box-shadow: var(--pn-sh-sm);
-}
-.dsh-card-menu__item {
-  display: block;
-  width: 100%;
-  padding: 6px 10px;
-  background: none;
-  border: none;
-  border-radius: var(--pn-r-sm);
-  color: var(--pn-ink);
-  font: inherit;
-  font-size: var(--pn-fs-label);
-  text-align: left;
-  cursor: pointer;
-}
-.dsh-card-menu__item:hover,
-.dsh-card-menu__item:focus-visible { background: var(--pn-surface); outline: none; }
-
-/* The field keeps the card's height: same line box as the name it replaces. */
-.dsh-card__rename { flex: 1; height: 22px; margin: -2px -7px; padding: 0 6px; font-size: var(--pn-fs-sm); font-weight: 600; }

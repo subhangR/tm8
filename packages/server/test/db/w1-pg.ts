@@ -12,7 +12,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '../../../..');
 export const MIGRATIONS_DIR = join(REPO_ROOT, 'db', 'migrations');
 
-function psqlPath(): string {
+export function psqlPath(): string {
   if (process.env['TM8_PSQL']) return process.env['TM8_PSQL'];
   for (const candidate of [
     '/opt/homebrew/opt/postgresql@18/bin/psql',

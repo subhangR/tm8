@@ -24,8 +24,15 @@
 //                       a craft above it (the server refuses the loop).
 //   * agents          — `tm8 entity context <craft>` lists the pages (kind,
 //                       title, id, position) as its `pages` field.
+//
+// A craft can be a PRODUCT (470): ten steps, pages with roles, three approvals
+// by a person. See ./craft-product.ts. A craft that is not one reads as before.
 import { z } from 'zod';
 import type { EntitySummary } from './contract.js';
+import {
+  CRAFT_TYPES, CraftPageRoleSchema, CraftProductStateSchema,
+  type ApprovalStateKey, type CraftApprovalNumber, type CraftPageRole, type CraftProductState,
+} from './craft-product.js';
 
 /**
  * A craft's row facts (`internal.craft_summary`): how many live pages it
@@ -36,7 +43,29 @@ export interface CraftState {
   kind: 'craft';
   pageCount: number;
   pageKinds: string[];
+  /** Only on a product craft (470): its pages by role and the answers to its approvals. A craft without it is blank. */
+  product?: CraftProductState;
+  /** Only on the rows of a list (`collections.query`), where one query answers it for all of them. Absent is not "nobody". */
+  work?: CraftWork;
 }
+
+/** What goes on around a craft at this moment. */
+const CraftWorkSchema = z.object({
+  /**
+   * Who works on it now, the last to start first: the sessions whose process runs and the chats that are answering. They are
+   * about the craft, were started on it or on a page of it, or were sent by one that was. `teammate` is null when nobody is
+   * recorded, and its title when it has none.
+   */
+  agents: z.array(z.object({
+    id: z.string().min(1),
+    teammate: z.object({ id: z.string().min(1), title: z.string().nullable() }).strict().nullable(),
+  }).strict()),
+  /** The open requests for attention on it, on a page of it, or of somebody who works on it: their ids. */
+  requests: z.array(z.string().min(1)),
+  /** It is a page of another craft, and is reached there. */
+  nested: z.boolean(),
+}).strict();
+export type CraftWork = z.infer<typeof CraftWorkSchema>;
 
 /**
  * One page of a craft: the page entity's ordinary summary, plus its place in
@@ -46,6 +75,8 @@ export interface CraftState {
  */
 export interface CraftPage extends EntitySummary {
   pagePosition: number | null;
+  /** What the page is for in this craft (the edge's `props.pageRole`). Only on a page that has a role. */
+  pageRole?: CraftPageRole;
 }
 
 /** A craft's content. `pages` is ordered by `pagePosition`; null when not hydrated. */
@@ -63,6 +94,8 @@ export interface CraftContent {
 export const CraftContentInputSchema = z.object({
   kind: z.literal('craft').optional(),
   description: z.string().max(20000).optional(),
+  /** On create only: a craft keeps the type it was made with. Absent is `blank`. */
+  craftType: z.enum(CRAFT_TYPES).optional(),
 }).strict();
 export type CraftContentInput = z.infer<typeof CraftContentInputSchema>;
 
@@ -70,6 +103,8 @@ export const CraftStateSchema = z.object({
   kind: z.literal('craft'),
   pageCount: z.number().int().nonnegative(),
   pageKinds: z.array(z.string()),
+  product: CraftProductStateSchema.optional(),
+  work: CraftWorkSchema.optional(),
 }).strict();
 
 export const CraftContentSchema = z.object({
@@ -83,7 +118,11 @@ export const CraftContentSchema = z.object({
 /** One page on `tm8 entity context <craft>` (v2 `pages`). Capped at 50; a cut adds `omitted[]`. */
 export type EntityContextCraftPage =
   | { id: string; kind: string; title: string; status: string; position: number | null;
-      titleTruncated?: true; deleted?: true }
+      titleTruncated?: true; deleted?: true;
+      /** A product craft's page: its role, and its version, or `empty` while nothing is written on it. */
+      role?: CraftPageRole; version?: number; empty?: true;
+      /** How such a page is written, for a role that has a guide, whether something is on the page or not. */
+      how?: string }
   | { id: string; unreadable: true; position: number | null };
 
 export const EntityContextCraftPageSchema = z.union([
@@ -95,6 +134,31 @@ export const EntityContextCraftPageSchema = z.union([
     position: z.number().nullable(),
     titleTruncated: z.literal(true).optional(),
     deleted: z.literal(true).optional(),
+    role: CraftPageRoleSchema.optional(),
+    version: z.number().int().positive().optional(),
+    empty: z.literal(true).optional(),
+    how: z.string().optional(),
   }).strict(),
   z.object({ id: z.string().min(1), unreadable: z.literal(true), position: z.number().nullable() }).strict(),
 ]);
+
+/** One approval of a product craft on `tm8 entity context <craft>`: what a person was asked, and what they said. */
+export interface EntityContextCraftApproval {
+  approval: CraftApprovalNumber;
+  title: string;
+  state: ApprovalStateKey;
+  why: string;
+  /** The note of the last answer: what should change, when changes were asked. */
+  note?: string;
+  /** The note is longer than this. Whole: the craft's own `state.product`. */
+  noteTruncated?: true;
+}
+
+export const EntityContextCraftApprovalSchema: z.ZodType<EntityContextCraftApproval> = z.object({
+  approval: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  title: z.string(),
+  state: z.enum(['approved', 'changed', 'changes-asked', 'waiting', 'not-ready']),
+  why: z.string(),
+  note: z.string().optional(),
+  noteTruncated: z.literal(true).optional(),
+}).strict();

@@ -157,6 +157,7 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_CLIPBOARD_MAX_BYTES', group: 'Storage & database', summary: 'Per-image ceiling for a clipboard paste.', default: String(CLIPBOARD_MAX_BYTES_DEFAULT), definedIn: CONFIG },
   { name: 'TM8_CLIPBOARD_RETENTION_DAYS', group: 'Storage & database', summary: 'Days a clipboard bucket survives (0 = keep).', default: String(CLIPBOARD_RETENTION_DAYS_DEFAULT), definedIn: CONFIG },
   { name: 'TM8_MCP_AUDIT_RETENTION_DAYS', group: 'Storage & database', summary: 'Days an MCP call audit row survives (0 = keep).', default: String(MCP_AUDIT_RETENTION_DAYS_DEFAULT), definedIn: CONFIG },
+  { name: 'TM8_BACKUP_STATUS_FILE', group: 'Storage & database', summary: 'One line that begins with OK or FAILED: how the last nightly copy of the database went. tm8 warns whoever runs the server when it failed, or when the file is older than 26 hours. No such file: no warning.', default: '/data/backups/tm8-nightly/STATUS', definedIn: 'packages/server/src/telemetry/warnings.ts' },
   { name: 'TM8_PG_PORT', group: 'Storage & database', summary: 'Port of the bundled Postgres sidecar.', default: '5442', definedIn: SIDECAR },
   { name: 'TM8_PG_APP_ROLE', group: 'Storage & database', summary: 'Role the server connects as.', default: 'tm8_app', definedIn: SIDECAR },
   { name: 'TM8_PG_DATABASE', group: 'Storage & database', summary: 'Sidecar database name.', default: 'tm8', definedIn: SIDECAR },
@@ -182,6 +183,7 @@ export const NODE_ENV: readonly EnvKnob[] = [
   { name: 'TM8_LOST_SESSION_AFTER_MIN', group: 'Lane launch', summary: 'Minutes without a live process before an open session is marked lost.', default: '10', definedIn: 'packages/server/src/scheduler/jobs/lost-session-reaper.ts' },
   { name: 'TM8_SESSION_HOME_RETENTION_DAYS', group: 'Lane launch', summary: 'Days an ended session keeps its per-session homes (Codex home, space-key home). After that they are removed, and the session can no longer be resumed or its transcript read (0 = keep while resumable).', default: '0', definedIn: 'packages/server/src/scheduler/jobs/session-artifact-reclaim.ts' },
   { name: 'TM8_CODEX_HOME_RETENTION_DAYS', group: 'Lane launch', summary: 'Older name, Codex homes only: used when TM8_SESSION_HOME_RETENTION_DAYS is unset.', default: '0', definedIn: 'packages/server/src/scheduler/jobs/session-artifact-reclaim.ts' },
+  { name: 'TM8_SESSION_HOSTS', group: 'Lane launch', summary: 'Sockets of the session hosts, with a * for the number. They hold the agents, so a restart of tm8 ends nobody. Unset, tm8 holds them itself and they end with it. End the hosts before you take it away (host-setup.sh does both), or tm8 starts a second one of each agent.', default: null, definedIn: MAIN },
   { name: 'TM8_SESSION_CAP', group: 'Lane launch', summary: 'Concurrent agent sessions this node runs.', default: '64', definedIn: EXEC_HANDLERS },
   { name: 'TM8_TERMINAL_CAP', group: 'Lane launch', summary: 'Concurrent human terminals this node runs.', default: '4', definedIn: EXEC_HANDLERS },
   { name: 'TM8_WORKTREE_CAP', group: 'Lane launch', summary: 'Concurrent worktree lanes (0 = unlimited).', default: '0', definedIn: EXEC_HANDLERS },
@@ -269,7 +271,7 @@ export const NODE_ENV: readonly EnvKnob[] = [
 
 export const CLI_ENV: readonly EnvKnob[] = [
   { name: 'TM8_BASE_URL', group: 'CLI', summary: 'Server the tm8 CLI talks to.', default: 'http://127.0.0.1:4610', definedIn: 'packages/cli/src/env.ts' },
-  { name: 'TM8_RETRY_WINDOW_MS', group: 'CLI', summary: 'How long an agent\'s call keeps retrying while the server is down across a restart (0 = fail on the first refusal). A human shell (no session id) fails at once.', default: '120000 for agents', definedIn: 'packages/cli/src/context.ts' },
+  { name: 'TM8_RETRY_WINDOW_MS', group: 'CLI', summary: 'How long an agent\'s call keeps retrying while the server is down across a restart (0 = fail on the first refusal): its tm8 command, its connectors and its browser tool. A human shell (no session id) fails at once.', default: '240000 for agents', definedIn: 'packages/cli/src/context.ts' },
   { name: 'TM8_CONFIG_PATH', group: 'CLI', summary: 'CLI config file.', default: '$XDG_CONFIG_HOME/tm8/config.json', definedIn: 'packages/cli/src/context.ts' },
   { name: 'TM8_CREDENTIALS_PATH', group: 'CLI', summary: 'CLI credentials file (forces the file store).', default: '$XDG_CONFIG_HOME/tm8/credentials.json', definedIn: 'packages/cli/src/credentials.ts' },
   { name: 'TM8_CREDENTIALS_MODE', group: 'CLI', summary: 'CLI credential store: keychain or file.', default: 'platform default', definedIn: 'packages/cli/src/credentials.ts' },

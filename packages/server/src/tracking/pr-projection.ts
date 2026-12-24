@@ -18,11 +18,10 @@
  * tell a reader we asked and got no answer when we never asked.
  */
 
-import type { EntityState, LinkedPullRequestBadge } from '@tm8/contract';
+import type { LinkedPullRequestBadge, PullRequestState } from '@tm8/contract';
 
 import type { Querier } from '../db/types.js';
 
-type PullRequestState = Extract<EntityState, { kind: 'pull_request' }>;
 export type CiStatus = NonNullable<PullRequestState['ciStatus']>;
 export type MergeState = NonNullable<PullRequestState['mergeState']>;
 
@@ -78,16 +77,19 @@ export function projectMergeState(stored: unknown): MergeState | null {
  * under the same law — `null` means the observer never told us. It is the
  * mechanical PR↔session association key: a summary that carries it lets a
  * client match it against a session's `checkoutBranch` without a second read.
+ * `headSha` is the commit `ciStatus` is about (474), and the one a merge names.
  */
 export function projectForgeFacts(
   ciStatus: unknown,
   mergeableState: unknown,
-  headRef?: unknown,
-): Pick<PullRequestState, 'ciStatus' | 'mergeState' | 'headRef'> {
+  headRef: unknown,
+  headSha: unknown,
+): Pick<PullRequestState, 'ciStatus' | 'mergeState' | 'headRef' | 'headSha'> {
   return {
     ciStatus: projectCiStatus(ciStatus),
     mergeState: projectMergeState(mergeableState),
     headRef: typeof headRef === 'string' && headRef !== '' ? headRef : null,
+    headSha: typeof headSha === 'string' && headSha !== '' ? headSha : null,
   };
 }
 

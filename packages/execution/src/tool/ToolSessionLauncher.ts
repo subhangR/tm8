@@ -3,8 +3,9 @@ import { watch, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { TOOL_MAX_OUTPUT_BYTES, type ToolDefinition } from '@tm8/contract';
-import { OutputBuffer } from '../pty/OutputBuffer.js';
+import { OutputBuffer } from '@tm8/host';
 import type { PtyHostService } from '../pty/PtyHostService.js';
+import type { TerminalTag } from '../pty/terminal.js';
 import type { FrameSink, Logger } from '../pty/types.js';
 import { shellQuote } from '../spawn/manifest.js';
 import { composeShellEnv } from '../shell/shell-env.js';
@@ -35,6 +36,18 @@ export interface ToolLaunchRequest {
   /** Explicit cleanup must also record the PTY's process ending. */
   closePty?: () => Promise<void>;
 }
+/** A run that a session host kept while tm8 was away: what its terminal says of it, and who writes down how it ended. */
+export type ToolTakeover = Extract<TerminalTag, { kind: 'tool' }>
+  & Pick<ToolLaunchRequest, 'sessionId' | 'recordExit' | 'revokeToken' | 'closePty'>;
+type WatchedRun = Omit<ToolTakeover, 'kind' | 'secrets'> & {
+  deadline: number;
+  /** What must not be stored of its output. Null: it was given secrets, and nobody knows them any more. */
+  secretValues: string[] | null;
+};
+/** A database that is away when a run ends has this long to come back. */
+const TAKEOVER_RECORD_MS = 60_000;
+/** What is stored in place of an output that may show a secret nobody knows any more. */
+const OUTPUT_NOT_KEPT = 'tm8 was restarted during this run, and does not know any more which parts of its output are secret. So its output is not stored.';
 export interface ToolSessionLauncherOptions {
   pty: PtyHostService;
   dataDir: string;
@@ -156,18 +169,32 @@ export class ToolSessionLauncher {
       TM8_SESSION_ID: request.sessionId, TM8_CREDENTIALS_MODE: 'off',
       ...(request.token ? { TM8_AGENT_TOKEN: request.token } : {}),
     };
+    const label = runLabel(request), { sessionId, keepOpen } = request;
+    request.onReady?.();
+    const { reused } = this.options.pty.spawnIfAbsent({ sessionId,
+      command: `exec /bin/bash --noprofile --norc ${shellQuote(join(runDir, 'run'))}`, cwd: request.cwd, env,
+      tag: { kind: 'tool', label, keepOpen, secrets: request.inputs.secretValues.length > 0 } });
+    this.watch({ sessionId, label, keepOpen, deadline, secretValues: [...request.inputs.secretValues, ...(request.token ? [request.token] : [])],
+      recordExit: request.recordExit, revokeToken: request.revokeToken, ...(request.closePty ? { closePty: request.closePty } : {}) });
+    return { sessionId, cwd: request.cwd, reused };
+  }
+
+  /** Goes on watching a run that a session host kept while tm8 was away. Its terminal has just been taken over. */
+  takeOver({ kind: _kind, secrets, ...run }: ToolTakeover): void {
+    this.watch({ ...run, deadline: Date.now() + TAKEOVER_RECORD_MS, secretValues: secrets ? null : [] });
+  }
+
+  private watch(run: WatchedRun): void {
+    const { sessionId, deadline, secretValues } = run, runDir = join(this.options.dataDir, 'tool-runs', sessionId);
     // Keep extra context before the persisted 64 KiB, so a literal straddling
     // the tail boundary can still be redacted BEFORE truncation.
-    const secretValues = [...request.inputs.secretValues, ...(request.token ? [request.token] : [])];
-    const contextBytes = Math.max(4096, ...secretValues.map(value => Buffer.byteLength(value)));
+    const contextBytes = Math.max(4096, ...(secretValues ?? []).map(value => Buffer.byteLength(value)));
     const output = new OutputBuffer(TOOL_MAX_OUTPUT_BYTES + contextBytes * 2);
     let settled = false, checking = false, watcher: FSWatcher | undefined;
-    let killProcessGroup = () => {};
-    let timer: ReturnType<typeof setInterval> | undefined;
     const stop = () => {
-      if (timer) clearInterval(timer);
-      watcher?.close(); this.options.pty.removeSubscriber(request.sessionId, sink);
-      this.live.delete(request.sessionId);
+      clearInterval(timer);
+      watcher?.close(); this.options.pty.removeSubscriber(sessionId, sink);
+      this.live.delete(sessionId);
     };
     const settle = async (exit: number | null, state: ToolExit['state']) => {
       if (settled) return;
@@ -175,41 +202,42 @@ export class ToolSessionLauncher {
       // The wrapper writes status just before exiting. Let node-pty deliver
       // that exit to the ordinary process writer before cleaning up children:
       // pty.kill() removes the entry and suppresses its late exit callback.
-      if (!request.keepOpen) await this.options.pty.waitForBootSettlement(request.sessionId, 1000);
+      if (!run.keepOpen) await this.options.pty.waitForBootSettlement(sessionId, 1000);
       // The PTY's ring is the tail while the PTY exists. getReplay flushes the
       // coalesced-but-unsent bytes to every subscriber BEFORE slicing, this sink
       // included, so a replay taken from an `output.totalBytes` read beforehand
       // handed back the frame that flush had just appended (PR-G: footer twice).
       // Leave the fan-out, take the whole ring, and use the bytes received live
       // only once the PTY is gone: its exit flushed them before closing sinks.
-      this.options.pty.removeSubscriber(request.sessionId, sink);
-      const replay = this.options.pty.getReplay(request.sessionId, -1);
+      this.options.pty.removeSubscriber(sessionId, sink);
+      const replay = this.options.pty.getReplay(sessionId, -1);
       const tail = (replay?.data ?? output.replayFrom(-1).data).toString('utf8');
-      const outputTail = redactToolOutput(request.keepOpen ? endAtKeepOpenFooter(tail, runLabel(request)) : tail, secretValues);
+      const outputTail = secretValues === null ? OUTPUT_NOT_KEPT
+        : redactToolOutput(run.keepOpen ? endAtKeepOpenFooter(tail, run.label) : tail, secretValues);
       // timeout --foreground leaves background jobs in the PTY group. Closed
       // runs kill that group even when its leader already exited. Keep-open runs
       // preserve shell/jobs until explicit tab closure; only the new shell's
       // environment is scrubbed, so existing jobs can still hold secret envs.
       try {
-        if (!request.keepOpen) {
+        if (!run.keepOpen) {
           try {
-            if (this.options.pty.hasSession(request.sessionId)) {
-              if (request.closePty) await request.closePty();
-              else this.options.pty.kill(request.sessionId);
+            if (this.options.pty.hasSession(sessionId)) {
+              if (run.closePty) await run.closePty();
+              else this.options.pty.kill(sessionId);
             }
           } finally { killProcessGroup(); }
         }
       } catch (error) {
-        this.options.logger?.error('Tool process group cleanup failed', error instanceof Error ? error : new Error(String(error)), { sessionId: request.sessionId });
+        this.options.logger?.error('Tool process group cleanup failed', error instanceof Error ? error : new Error(String(error)), { sessionId });
       } finally {
         // Cleanup failure must never skip token revocation or outcome capture.
         try {
-          try { await request.revokeToken(); }
-          finally { await recordExitWithRetry(request.recordExit, { exitCode: exit, state, outputTail },
+          try { await run.revokeToken(); }
+          finally { await recordExitWithRetry(run.recordExit, { exitCode: exit, state, outputTail },
             deadline); }
         } finally {
           try { stop(); }
-          finally { secretValues.fill(''); }
+          finally { secretValues?.fill(''); }
         }
       }
     };
@@ -226,9 +254,9 @@ export class ToolSessionLauncher {
           // timeout's codes. They are completion evidence, not host attestation.
           const exit = status!.exit as number;
           await settle(exit, exit === 124 || exit === 137 ? 'timed_out' : 'exited');
-        } else if (!this.options.pty.hasSession(request.sessionId)) await settle(null, 'killed');
+        } else if (!this.options.pty.hasSession(sessionId)) await settle(null, 'killed');
       } catch (error) {
-        this.options.logger?.error('Tool completion could not be persisted', error instanceof Error ? error : new Error(String(error)), { sessionId: request.sessionId });
+        this.options.logger?.error('Tool completion could not be persisted', error instanceof Error ? error : new Error(String(error)), { sessionId });
         // Status-read failures retry on the next poll; settled runs release all
         // watchers even when persistence fails. DB lifecycle/startup repair
         // remains the backstop for an unavailable completion write.
@@ -239,18 +267,14 @@ export class ToolSessionLauncher {
       send: data => { if (Buffer.isBuffer(data)) output.append(data); },
       close: () => { void check(); },
     };
-    request.onReady?.();
-    const { reused } = this.options.pty.spawnIfAbsent({ sessionId: request.sessionId,
-      command: `exec /bin/bash --noprofile --norc ${shellQuote(join(runDir, 'run'))}`, cwd: request.cwd, env });
-    killProcessGroup = this.options.pty.captureProcessGroupKiller(request.sessionId);
-    const initial = this.options.pty.getReplay(request.sessionId, -1);
+    const killProcessGroup = this.options.pty.captureProcessGroupKiller(sessionId);
+    const initial = this.options.pty.getReplay(sessionId, -1);
     if (initial) output.append(initial.data);
-    this.options.pty.addSubscriber(request.sessionId, sink);
-    this.live.set(request.sessionId, { check, stop });
-    timer = setInterval(() => { void check(); }, this.options.pollMs ?? 100);
+    this.options.pty.addSubscriber(sessionId, sink);
+    this.live.set(sessionId, { check, stop });
+    const timer = setInterval(() => { void check(); }, this.options.pollMs ?? 100);
     timer.unref();
     try { watcher = watch(runDir, () => { void check(); }); watcher.unref(); } catch { /* polling is the fallback */ }
-    return { sessionId: request.sessionId, cwd: request.cwd, reused };
   }
   /** Explicit termination removes PTYs without a node-pty exit callback. */
   async checkExit(sessionId: string): Promise<void> { await this.live.get(sessionId)?.check(); }

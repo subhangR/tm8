@@ -1,6 +1,9 @@
 import { createMcpPort } from '../../mcp/adapter';
 import { createMcpTokensPort } from '../../settings-mcp-tokens/port';
 import { createSavedLoginsPort } from '../../saved-logins/port';
+import { createWorkBoardPort } from '../../agents-board/port';
+import { createTelemetryPort } from '../../observability/port';
+import { createTalkPort } from '../../observability/talk/port';
 import { createToolPort } from '../../tools/adapter';
 import { createLoopsClient } from '../../loops/api';
 import { bridgesPortFromSeam, catalogServes, createBridgesClient } from '../../bridges/api';
@@ -247,6 +250,8 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
     mcp: (spaceId) => createMcpPort(http, seam, spaceId),
     mcpTokens: () => createMcpTokensPort(http, seam),
     savedLogins: (spaceId) => createSavedLoginsPort(http, spaceId),
+    telemetry: createTelemetryPort(http),
+    talk: createTalkPort(http, (cb) => connection.onEvent(cb)),
     // -- lifecycle -----------------------------------------------------------
 
     /**
@@ -524,12 +529,14 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
          line every launch surface on a real node read its defaults as
          unknown: the chips said "?" and nothing could be edited or attached. */
       launchDefaults: ops.launchDefaults,
+      workBoard: createWorkBoardPort(http, (cb) => connection.onEvent(cb)),
       forms: ops.forms,
       createEdge: (input) => ops.createEdge(input),
       deleteEdge: (edgeId, ctx) => ops.deleteEdge(edgeId, ctx),
       addToCollection: (collectionId, input) => ops.addToCollection(collectionId, input),
       removeFromCollection: (collectionId, entityId, ctx) =>
         ops.removeFromCollection(collectionId, entityId, ctx),
+      recordCraftApproval: (craftId, input) => ops.recordCraftApproval(craftId, input),
       /* Secure Vault's paste guard may answer a warning that it removed secret-shaped text before
          storing the message; the sender has to see it (vault/paste-warning.ts). */
       postMessage: (input) => ops.postMessage(input).then(surfacePasteWarning),
@@ -652,6 +659,8 @@ export function createRealSeam(options: RealSeamOptions): RealSeam {
       accounts: () => ops.nodeAccountsList(),
       mine: () => ops.myPathGrants(),
     },
+
+    comeBack: { read: () => ops.nodeComeBackGet(), set: (on) => ops.nodeComeBackSet(on) },
 
     // -- space links (W6) ----------------------------------------------------
 

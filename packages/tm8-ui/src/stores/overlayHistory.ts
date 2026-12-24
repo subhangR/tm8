@@ -195,6 +195,25 @@ export function afterOverlayBack(fn: () => void): void {
   else settled.push(fn);
 }
 
+/**
+ * WHAT A LAYER OPENS AS IT CLOSES. Its close takes the marker off with a `history.back()` that lands a task later, and
+ * what it opens may be the page below, which is a Back of its own (CONTRACT §5 ruling 6). WebKit makes one of two that
+ * come in one task. So hand over what to open, stop showing the layer, and it runs when that back has landed.
+ */
+export function useOpenAfterClose(showing: boolean): (open: () => void) => void {
+  const next = useRef<(() => void) | null>(null);
+  /* After the layer's own cleanup, so its back is in flight by now. */
+  useEffect(() => {
+    const open = next.current;
+    if (showing || !open) return;
+    next.current = null;
+    afterOverlayBack(open);
+  }, [showing]);
+  return useCallback((open) => {
+    next.current = open;
+  }, []);
+}
+
 /** Test helper: forget every layer and in-flight back. */
 export function resetOverlayHistory(): void {
   layers.length = 0;
