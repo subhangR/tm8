@@ -340,6 +340,11 @@ describe.runIf(process.platform === 'linux')('the host', () => {
     expect(other.heard).toEqual([{ t: 'error', rid: null, code: 'protocol', message: 'This host speaks protocol 1.' }]);
   });
 
+  it('has a name of its own, so that nobody hits it who ends every node', () => {
+    const named = (what: string) => readFileSync(`/proc/${String(host.process.pid)}/${what}`, 'utf8');
+    expect([named('comm'), named('cmdline').replaceAll('\0', '')]).toEqual(['tm8-host\n', 'tm8-host']);
+  });
+
   it('answers a script', async () => {
     expect(await run('--version')).toEqual({ code: 0, out: 'tm8-host, protocol 1\n', err: '' });
     expect(await run()).toEqual({ code: 1, out: '', err: expect.stringContaining('its socket comes from systemd') });

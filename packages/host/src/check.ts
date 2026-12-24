@@ -73,7 +73,7 @@ export const RULES: Rules = {
 };
 
 /** Whether this host has heard of such a message. */
-export const isKnown = (message: { t: string }): message is ToHost => Object.hasOwn(RULES, message.t);
+export const isKnown = (message: { t?: unknown }): message is ToHost => typeof message.t === 'string' && Object.hasOwn(RULES, message.t);
 
 /** What is wrong with a message, in a sentence, or null. What it says beyond that is left alone: a newer tm8 may say more. */
 export function wrongWith(message: ToHost): string | null {

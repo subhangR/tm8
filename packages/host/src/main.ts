@@ -20,16 +20,20 @@ const log = (line: string) => console.log(line);
 const fail = (why: string): never => { console.error(`tm8-host: ${why}`); process.exit(1); };
 
 function serve(on: { path: string } | { fd: number }): void {
+  // An agent that ends every node, with `pkill node`, does not mean this one.
+  process.title = 'tm8-host';
   const { version } = createRequire(import.meta.url)('../package.json') as { version: string };
   const groups = Groups.open();
-  if (!groups) log('programs run without a memory limit of their own: this process may make no groups');
+  if (!groups) log('programs run without limits of their own: this process may make no groups');
   const host = new Host(version, groups, log);
   const server = createServer((socket) => host.connect(socket));
   server.on('error', (error) => fail(error.message));
   server.listen(on, () => log(`${NAME} is ready`));
 
-  // Whatever goes wrong with one program, the others go on.
-  process.on('uncaughtException', (error) => log(`unexpected: ${error.stack ?? error.message}`));
+  // Whatever goes wrong with one program, the others go on. Where it went wrong stands in the journal, and not what was said of it.
+  process.on('uncaughtException', (error: NodeJS.ErrnoException) => {
+    log(`unexpected: ${error.code ?? error.name}\n${(error.stack ?? '').split('\n').filter((line) => /^ {4}at /.test(line)).join('\n')}`);
+  });
   process.stdout.on('error', () => undefined);
   process.on('SIGHUP', () => undefined);
   const stop = () => {

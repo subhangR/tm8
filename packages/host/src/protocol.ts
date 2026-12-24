@@ -178,7 +178,10 @@ export class FrameReader<Message> {
   private length = 0;
   private parts: Buffer[] = [];
 
-  /** What is whole now. It throws at anything that is no frame, and the connection is of no use from then on. */
+  /**
+   * What is whole now. It throws at anything that is no frame, and the connection is of no use from then on. What a
+   * message says is not looked at here (check.ts).
+   */
   push(chunk: Buffer): Array<Frame<Message>> {
     this.chunks.push(chunk);
     this.length += chunk.length;
@@ -214,11 +217,10 @@ export class FrameReader<Message> {
     this.parts.push(Buffer.from(body));
     if (this.parts.length * MAX_FRAME > MAX_MESSAGE + MAX_FRAME) throw new Error('A message without an end');
     if (kind === PART) return null;
-    let message: Message;
+    let message: unknown;
     // The words of JSON.parse show a piece of what it was given, and somebody logs them.
-    try { message = JSON.parse(Buffer.concat(this.parts).toString('utf8')) as Message; } catch { throw new Error('A message that is no JSON'); }
+    try { message = JSON.parse(Buffer.concat(this.parts).toString('utf8')); } catch { throw new Error('A message that is no JSON'); }
     this.parts = [];
-    if (typeof (message as { t?: unknown } | null)?.t !== 'string') throw new Error('A message that does not say what it is');
-    return { message };
+    return { message: (typeof message === 'object' && message !== null ? message : {}) as Message };
   }
 }

@@ -160,7 +160,8 @@ export class Host {
 
   private hear(message: ToHost): void {
     try {
-      if (!isKnown(message)) throw refuse('unknown', `This host does not know '${(message as { t: string }).t}'.`);
+      // The first word comes once, and has been heard.
+      if (!isKnown(message) || message.t === 'hello') throw refuse('unknown', `This host does not know '${(message as { t: string }).t}'.`);
       const wrong = wrongWith(message);
       if (wrong !== null) throw refuse('wrong', wrong);
       const waiting = 'epoch' in message ? this.waiting.get(message.epoch) : undefined;

@@ -73,9 +73,9 @@ describe.runIf(process.platform === 'linux')('a message that is not as it should
       const messages = wrong.map((value) => ({ t, ...sample, [field]: value }));
       if (!optional.includes(field)) messages.push({ t, ...sample, [field]: undefined });
       for (const message of messages) {
-        const rid = 'rid' in sample && field !== 'rid' ? 1 : null, what = JSON.stringify(message[field as keyof typeof message])?.slice(0, 40);
+        const { rid } = message as { rid?: unknown }, what = JSON.stringify(message[field as keyof typeof message])?.slice(0, 40);
         expect(await answerTo(message), `${field}: ${String(what)}`).toEqual([
-          { t: 'error', rid, code: 'wrong', message: expect.stringMatching(new RegExp(`^The message '${t}' is wrong: ${field}\\b.*\\.$`)) },
+          { t: 'error', rid: typeof rid === 'number' ? rid : null, code: 'wrong', message: expect.stringMatching(new RegExp(`^The message '${t}' is wrong: ${field}\\b.*\\.$`)) },
         ]);
       }
     }
@@ -83,6 +83,9 @@ describe.runIf(process.platform === 'linux')('a message that is not as it should
 
   it('what nobody here knows is refused by name, and more than is asked for does no harm', async () => {
     expect(await answerTo({ t: 'constructor', rid: 7 })).toEqual([{ t: 'error', rid: 7, code: 'unknown', message: `This host does not know 'constructor'.` }]);
+    for (const nothing of [null, 5, 'text', [], {}, { t: null }, { t: ['ping'] }]) {
+      expect(await answerTo(nothing as object)).toEqual([{ t: 'error', rid: null, code: 'unknown', message: expect.stringMatching(/^This host does not know /) }]);
+    }
     expect(await answerTo({ t: 'resize', epoch, cols: 90, rows: 20, pixels: [1, 2], theme: null })).toEqual([]);
     // Of a program that has gone nobody needs to hear: it can go at any moment.
     for (const message of [{ t: 'resize', cols: 9, rows: 9 }, { t: 'signal', signal: 'SIGTERM' }, { t: 'end' }, { t: 'close' }, { t: 'noted' }, { t: 'mark', at: 0, note: '' }]) {
@@ -91,13 +94,12 @@ describe.runIf(process.platform === 'linux')('a message that is not as it should
   });
 
   it('a first word that is wrong is refused by name, and leaves the host to the tm8 that has it', async () => {
-    const hello = { t: 'hello', protocol: 1, boot: randomUUID(), server: 'prod', drain: false };
     for (const wrong of [{ boot: 5 }, { boot: 'two\nlines' }, { boot: '' }, { boot: long(300) }, { server: null }, { server: ['prod'] }, { drain: 'no' }]) {
-      const other = await Tm8.connect(host.socket, { ...hello, ...wrong } as ToHost);
+      const other = await Tm8.connect(host.socket, randomUUID(), wrong);
       expect(other.heard).toEqual([{ t: 'error', rid: null, code: 'wrong', message: expect.stringMatching(new RegExp(`^The message 'hello' is wrong: ${Object.keys(wrong)[0]!} .*\\.$`)) }]);
       await soon(() => expect(other.socket.closed).toBe(true));
     }
-    expect((await Tm8.connect(host.socket, { ...hello, protocol: '1' } as never)).heard).toMatchObject([{ t: 'error', code: 'protocol' }]);
+    expect((await Tm8.connect(host.socket, randomUUID(), { protocol: '1' })).heard).toMatchObject([{ t: 'error', code: 'protocol' }]);
     expect(tm8.said('taken')).toEqual([]);
   });
 

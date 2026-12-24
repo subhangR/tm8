@@ -52,7 +52,6 @@ describe('frames', () => {
     ['a length over the limit', Buffer.from([0, 4, 0, 1])],
     ['a kind nobody knows', Buffer.from([0, 0, 0, 2, 9, 0])],
     ['no JSON', Buffer.from([0, 0, 0, 2, 1, 0x7b])],
-    ['JSON that is no message', Buffer.from([0, 0, 0, 5, 1, ...Buffer.from('null')])],
     ['bytes without their head', Buffer.from([0, 0, 0, 4, 3, 1, 0x61, 1])],
   ])('%s is refused', (_name, bytes) => {
     expect(() => read(bytes, 1)).toThrow();
