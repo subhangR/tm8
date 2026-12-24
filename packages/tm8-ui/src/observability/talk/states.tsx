@@ -7,13 +7,16 @@ import { readAt } from '../words';
 import { useRoom } from './room';
 
 /** As far back as anybody is asked about. */
-export const QUIET = 'No agent has written to another in the last 30 days.';
+export const QUIET = 'No conversation to read in the last 30 days.';
 
-/** Null: there is something to read. */
-export function unread({ data, failure, retry }: Live<unknown>): ReactNode {
+/** A link into a session that was deleted. */
+export const NotThere = ({ open }: { open(): void }) => <NothingHere first="This session is not here any more." then="It was deleted, or it is in another Space." action={{ text: 'Show everybody', open }} />;
+
+/** Null: there is something to read. `gone`: what a server says no to that knows these reads. */
+export function unread({ data, failure, retry }: Live<unknown>, gone?: ReactNode): ReactNode {
   if (data !== null) return null;
   if (!failure) return <p className="ob-loading" role="status">Reading…</p>;
-  if (failure.kind === 'unserved') return <NothingHere first="This tm8 server does not write down yet what agents say to each other." then="It needs a newer version of tm8." />;
+  if (failure.kind === 'unserved') return gone ?? <NothingHere first="This tm8 server does not write down yet what agents say to each other." then="It needs a newer version of tm8." />;
   if (failure.kind === 'refused') return <NothingHere first="You may not read this." then="It runs on somebody else’s own login, so only they can open it." />;
   return <NothingHere first="What agents said could not be read." then={`The server said: ${failure.text}`} action={{ text: 'Try again', open: retry }} />;
 }

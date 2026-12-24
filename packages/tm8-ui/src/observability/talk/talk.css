@@ -24,7 +24,7 @@
 /* ---- the graph and the conversation: under each other, and side by side where there is room for both ---- */
 .tk-top, .tk-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-4); min-width: 0; align-content: start; }
 .tk-foot { gap: var(--pn-space-3); }
-.tk-talk { min-width: 0; }
+.tk-talk { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--pn-space-3); align-content: start; min-width: 0; }
 @container ob (min-width: 760px) {
   .tk-page[data-view='now'] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--pn-space-8); }
   .tk-page[data-view='now'] > .tk-talk { grid-column: 2; grid-row: 1 / span 2; }
@@ -53,6 +53,9 @@
 .tk-node__name, .tk-node__under { font-size: var(--pn-fs-micro); paint-order: stroke; stroke: var(--pn-x-page-bg); stroke-width: 4px; stroke-linejoin: round; }
 .tk-node__name { font-weight: 600; fill: var(--pn-ink); }
 .tk-node__under { fill: var(--pn-ink-3); }
+/* A group in which somebody waits or got nothing: no line shows that. */
+.tk-node[data-tone='wait'] .tk-node__mark { stroke: var(--pn-wait); stroke-width: 2.6; }
+.tk-node[data-tone='lost'] .tk-node__mark { stroke: var(--pn-block); stroke-width: 2.6; }
 .tk-node[data-group]:focus { outline: none; }
 .tk-node[data-group]:focus-visible .tk-node__mark { stroke: var(--pn-brand); stroke-width: 3; }
 @media (prefers-reduced-motion: reduce) { .tk-tie__line { transition: none; } }

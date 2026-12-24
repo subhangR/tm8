@@ -35,6 +35,11 @@ const FIRST = [
   'Everything passes except the storm at night', 'The seeds for the north bed are on the list twice', 'Begin with the pipes, the beds can wait', 'I stop here, the rest is yours', 'What the meter says and what the bill says are not the same',
   'One more thing before you begin with the fence', 'The first week of April froze in three of ten years', 'May I move the shed door to the other side?', 'Both of your points are repaired',
 ] as const;
+/** What a task begins with. */
+const TASKS = [
+  'Build this part of the garden from the drawing, and nothing beside it', 'Read this with a fresh eye, and say what is wrong before you say what is good', 'Try it as somebody who has never been on this roof',
+  'Draw it once more, with the changes of this morning', 'Find out what it costs, in water, in money and in weight', 'Repair the two things that were found, and try all of it again',
+] as const;
 const BODY = [
   'I went through it from the first line to the last. The parts that move water are right. The part that waits for the sensor is not: it waits forever when the sensor is not there.',
   'What I did not try: rain and wind at the same time, and a tank that is only half full. Both need the real roof.', 'There are two ways:\n1. Close the valve first and then stop the pump. It takes longer and nothing can burst.\n2. Stop both at once. It is quicker, and the pipe has to hold it.',
@@ -61,7 +66,7 @@ function dialogue(roll: () => number, lead: TalkParty, other: TalkParty, start: 
     const report = !brief && i === n - 1 && from === other && lead.kind === 'session' && roll() < 0.7;
     const first = brief ? other.name! : pick(roll, FIRST); const asks = !brief && !report && first.endsWith('?');
     out.push(message(from, to, at, {
-      kind: brief ? 'brief' : report ? 'report' : 'message', summary: report ? null : first, text: textOf(roll, first, SIZES[Math.floor(roll() * SIZES.length)]!), asks,
+      kind: brief ? 'brief' : report ? 'report' : 'message', summary: report ? null : first, text: textOf(roll, brief ? pick(roll, TASKS) : first, SIZES[Math.floor(roll() * SIZES.length)]!), asks,
       purpose: brief ? 'task' : asks ? 'question' : null, arrived: !brief && roll() < 0.006 ? 'no' : 'yes',
     }));
     at += (1 + roll() * minutes) * MINUTE;

@@ -1,5 +1,5 @@
 /** WHAT EVERY VIEW OF TALK KNOWS: where it reads, who is looking, where in Talk it is, and the way elsewhere. */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { TalkMessage, TalkPartyKey } from '@tm8/contract';
 import type { TalkPlace } from '../../routes/types';
 import type { TalkReads } from './reads';
@@ -13,20 +13,6 @@ export interface TalkRoom {
 }
 export const Room = createContext<TalkRoom | null>(null);
 export const useRoom = (): TalkRoom => useContext(Room)!;
-
-/**
- * Whoever has scrolled keeps what they read in its place while something new appears above it. `anchor`: a part of the page below
- * what may grow. Browsers do this by themselves only in part, so the page does it for all of them (`overflow-anchor` in talk.css).
- */
-export function useSteady(anchor: () => HTMLElement | null | undefined): void {
-  const was = useRef<{ el: HTMLElement; top: number } | null>(null);
-  useLayoutEffect(() => {
-    const page = was.current?.el.closest('.ob-page');
-    if (was.current && page && page.scrollTop > 0) page.scrollTop += was.current.el.offsetTop - was.current.top;
-    const el = anchor();
-    was.current = el ? { el, top: el.offsetTop } : null;
-  });
-}
 
 /** One read that a press asks for. It is asked again only on request: what was said does not change. */
 function useAsked<T>(ask: (() => Promise<T>) | null, key: string): { answer: T | null; failed: boolean; retry(): void } {

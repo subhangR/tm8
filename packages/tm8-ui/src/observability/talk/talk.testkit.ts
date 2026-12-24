@@ -10,7 +10,7 @@ import {
   type TalkGroup, type TalkList, type TalkMap, type TalkMessage, type TalkPair, type TalkPairs, type TalkParty, type TalkPartyKey, type TalkShort, type TalkSide, type TalkThread,
 } from '@tm8/contract';
 import type { TalkPort } from './port';
-import { lineOf } from './words';
+import { wordsIn } from './words';
 
 export const SPACE = '01a00000-0000-7000-8000-000000000001';
 export const SESSION = '01a00000-0000-7000-8000-000000000003';
@@ -76,7 +76,7 @@ export function conversationsOf(messages: readonly TalkMessage[]): TalkPair[] {
     const { from, to } = ms[0]!;
     // Each side as it was in its last message.
     const last = (key: TalkPartyKey, first: TalkSide): TalkSide => ms.reduce((s, m) => (m.from.key === key ? m.from : m.to!.key === key ? m.to! : s), first);
-    const lines = ms.map((m): TalkShort => ({ id: m.id, at: m.at, from: m.from.key, kind: m.kind, purpose: m.purpose, asks: m.asks, words: lineOf(m), arrived: m.arrived }));
+    const lines = ms.map((m): TalkShort => ({ id: m.id, at: m.at, from: m.from.key, kind: m.kind, purpose: m.purpose, asks: m.asks, words: wordsIn(m), arrived: m.arrived }));
     return { a: last(from.key, from), b: last(to!.key, to!), messages: lines.length > TALK_HEAD + TALK_TAIL ? [...lines.slice(0, TALK_HEAD), ...lines.slice(-TALK_TAIL)] : lines, count: lines.length };
   }).sort((x, y) => y.messages.at(-1)!.at.localeCompare(x.messages.at(-1)!.at));
 }
@@ -91,8 +91,8 @@ export function talkPort(world: World): TalkPort & { say(...messages: TalkMessag
   const heard = new Set<() => void>();
   let { recording = {} } = world;
   const of = (key: TalkPartyKey) => world.parties.find((p) => p.key === key);
-  /** Of the whole Space a helper belongs to the group of its session, inside a session to its own. */
-  const groupOf = (key: TalkPartyKey, inside: boolean): string | null => (inside ? of(key)?.group : of(sessionOf(key) ? talkParty.session(sessionOf(key)!) : key)?.group) ?? null;
+  /** Of the whole Space a helper belongs to the group of its session, inside a session to its own, and nobody else to any. */
+  const groupOf = (key: TalkPartyKey, inside: boolean): string | null => (inside ? (of(key)?.kind === 'helper' ? of(key)!.group : null) : of(sessionOf(key) ? talkParty.session(sessionOf(key)!) : key)?.group) ?? null;
   const may = (m: TalkMessage) => [m.from, m.to].every((s) => !s || of(s.key)?.open !== false);
   const period = (q: Narrow) => ({ from: q.from ?? new Date(world.now() - 86_400_000).toISOString(), to: q.to ?? new Date(world.now()).toISOString() });
   const fits = (m: TalkMessage, q: Narrow): boolean => {

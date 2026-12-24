@@ -2,16 +2,16 @@
  * EVERY MESSAGE, the newest first: who to whom, both with their model, and its first line. A press opens the whole text in its
  * place. Here and only here is the search, and what narrows the list down. All of that is in the address.
  */
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useMemo, useState } from 'react';
 import { TALK_KINDS, TALK_PURPOSES, type TalkKind, type TalkListQuery, type TalkMessage, type TalkPart, type TalkParty, type TalkPurpose, type TalkSide } from '@tm8/contract';
 import { clockTime, dayLabel } from '../../kit';
 import type { TalkPlace } from '../../routes/types';
 import { count } from '../words';
-import { PERIODS, everybody, sinceOf, useMessages, useTalkRead, type Ask, type Since } from './reads';
-import { useRoom, useSteady } from './room';
+import { PERIODS, joined, sinceOf, useMessages, useTalkRead, type Ask, type Since } from './reads';
+import { useRoom } from './room';
 import { Older, Recording, unread } from './states';
 import { Text } from './Text';
-import { arrival, lineOf, modelOf, nameOf } from './words';
+import { arrival, lineOf, modelOf, namesIn, type Names } from './words';
 
 const LIMIT = 40;
 /** How long the search waits for the next letter. */
@@ -39,32 +39,31 @@ function When({ since, onChange }: { since: Since; onChange(since: Since): void 
   );
 }
 
-function Name({ side }: { side: TalkSide }) {
-  const { me } = useRoom();
+function Name({ side, name }: { side: TalkSide; name: string }) {
   const model = modelOf(side);
-  return <span><b>{nameOf(side, me)}</b>{model && <span className="tk-row__model"> · {model}</span>}</span>;
+  return <span><b>{name}</b>{model && <span className="tk-row__model"> · {model}</span>}</span>;
 }
 
 /** A day can have thousands of them, so one is drawn again only when it opens. */
-const Row = memo(function Row({ message }: { message: TalkMessage }) {
+const Row = memo(function Row({ message, from, to }: { message: TalkMessage; from: string; to: string }) {
   const [open, setOpen] = useState(false);
-  const lost = arrival(message);
+  const lost = arrival(message); const line = lineOf(message);
   return (
     <li className="tk-row">
       <button type="button" className="tk-row__press" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="tk-row__who"><span><Name side={message.from} /> <span className="tk-row__to">to</span> {message.to ? <Name side={message.to} /> : <b>“{message.sentTo}”</b>}</span><time className="tk-when" dateTime={message.at}>{clockTime(message.at)}</time></span>
-        <span className="tk-row__line">{lineOf(message)}</span>
+        <span className="tk-row__who"><span><Name side={message.from} name={from} /> <span className="tk-row__to">to</span> {message.to ? <Name side={message.to} name={to} /> : <b>“{message.sentTo}”</b>}</span><time className="tk-when" dateTime={message.at}>{clockTime(message.at)}</time></span>
+        <span className="tk-row__line">{line}</span>
         {lost && <span className="tk-lost">{lost}</span>}
       </button>
-      {open && <Text message={message} />}
+      {open && <Text message={message} line={line} />}
     </li>
   );
 });
 
 /** Who can be chosen, by their names. */
-function people(parties: readonly TalkParty[], me: string | null): { key: string; name: string }[] {
+function people(parties: readonly TalkParty[], names: Names, me: string | null): { key: string; name: string }[] {
   return parties.filter((p) => p.kind !== 'place' && (p.kind !== 'person' || p.key === me))
-    .map((p) => ({ key: p.key, name: [nameOf(p, me), modelOf(p)].filter(Boolean).join(' · ') })).sort((a, b) => a.name.localeCompare(b.name));
+    .map((p) => ({ key: p.key, name: [names(p), modelOf(p)].filter(Boolean).join(' · ') })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function Messages() {
@@ -90,9 +89,9 @@ export function Messages() {
   // The names to choose from are those of the time, and not only of the messages on this page.
   const { data } = live;
   const talked = useTalkRead(reads, reads.pairs, useMemo(() => ({ since: sinceOf(place.since), limit: 100 }), [place.since]), false).data;
-  const choice = useMemo(() => people(everybody(parties, talked?.parties ?? []), me), [talked, parties, me]);
-  const rows = useRef<HTMLOListElement>(null);
-  useSteady(() => rows.current?.querySelector<HTMLElement>('.tk-row'));
+  const all = useMemo(() => joined(parties, talked?.parties ?? []), [talked, parties]);
+  const names = useMemo(() => namesIn([...all, ...items.flatMap((m) => [m.from, ...(m.to ? [m.to] : [])])], me), [all, items, me]);
+  const choice = useMemo(() => people(all, names, me), [all, names, me]);
   const nothing = unread(live);
   return (
     <>
@@ -113,10 +112,10 @@ export function Messages() {
         <>
           <h1 className="tk-says">{data.total === 0 ? 'No message ' : `${count(data.total, 'message')} `}<When since={data.since} onChange={(since) => narrow({ since })} /></h1>
           <Older live={live} at={data.readAt} />
-          <ol className="tk-rows" ref={rows}>
+          <ol className="tk-rows">
             {items.map((m, i) => {
               const day = dayLabel(m.at);
-              return <Fragment key={m.id}>{day !== (i > 0 ? dayLabel(items[i - 1]!.at) : null) && <li className="tk-day">{day}</li>}<Row message={m} /></Fragment>;
+              return <Fragment key={m.id}>{day !== (i > 0 ? dayLabel(items[i - 1]!.at) : null) && <li className="tk-day">{day}</li>}<Row message={m} from={names(m.from)} to={m.to ? names(m.to) : ''} /></Fragment>;
             })}
           </ol>
           {hasMore && <button type="button" className="pn-btn tk-more" disabled={loading} onClick={more}>{loading ? 'Reading…' : failed ? 'It could not be read. Try again' : 'Show older'}</button>}

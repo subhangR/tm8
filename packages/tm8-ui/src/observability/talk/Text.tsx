@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { TalkMessage } from '@tm8/contract';
 import { Markdown } from '../../kit';
 import { num } from '../number';
-import { lineOf, textUnder } from './words';
+import { textUnder } from './words';
 
 /** How much of a long text stands before the button: up to an end of line near this many characters. */
 const TASTE = 2_400;
@@ -13,9 +13,8 @@ function taste(text: string): string {
   return text.slice(0, at > TASTE / 2 ? at : text.lastIndexOf(' ', TASTE)).trimEnd();
 }
 
-export function Text({ message }: { message: Pick<TalkMessage, 'summary' | 'text' | 'chars' | 'cut' | 'hidden'> }) {
-  const { text, chars, cut, hidden } = message;
-  const long = text.length > LONG; const words = textUnder(lineOf(message), text);
+export function Text({ message: { text, chars, cut, hidden }, line }: { message: Pick<TalkMessage, 'text' | 'chars' | 'cut' | 'hidden'>; line: string }) {
+  const long = text.length > LONG; const words = textUnder(line, text);
   const [open, setOpen] = useState(false);
   return (
     <div className="tk-text">

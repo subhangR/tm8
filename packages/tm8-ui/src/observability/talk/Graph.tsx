@@ -1,13 +1,14 @@
 /**
  * THE CONNECTED GRAPH: every agent that talked, with its name and its model, joined by a line to whoever it talked with. The
  * colour of a line says how it stands between the two: answered, waits for an answer, never arrived. A press on a line or on an
- * agent shows the conversation, which says the word in the same colour, and its line is lit. A press on a group shows its agents.
+ * agent shows the conversation, which says the word in the same colour, and its line is lit. A press on a group shows its agents,
+ * and its square has the colour when somebody in it waits or got nothing.
  */
 import { useMemo, useRef, type KeyboardEvent } from 'react';
 import type { TalkPair } from '@tm8/contract';
 import { useElementWidth } from '../../kit';
 import { GAP, LINE_H, NAME_W, SQUARE, boxOf, nameLines, placeAgents, type Spot } from './layout';
-import type { GraphNode, GraphOf } from './nodes';
+import type { GraphNode, GraphOf, Inside } from './nodes';
 
 /** The square of the one in the middle is a little larger. */
 const HUB = SQUARE + 3;
@@ -30,9 +31,12 @@ export interface GraphProps {
   /** The conversation on screen. */
   lit: TalkPair | undefined;
   onShow(pair: TalkPair): void;
-  onGroup(key: string): void;
+  onInto(place: Inside): void;
 }
-export function Graph({ graph: { nodes, ties, tieOf }, lit, onShow, onGroup }: GraphProps) {
+/** What the colour of a group says. */
+const TONES = { wait: ' Somebody in it waits for an answer.', lost: ' Somebody in it got no answer.' } as const;
+
+export function Graph({ graph: { nodes, ties, squaresOf }, lit, onShow, onInto }: GraphProps) {
   const box = useRef<HTMLDivElement>(null);
   const width = Math.floor(useElementWidth(box));
   const words = useMemo(() => new Map(nodes.map((n) => [n.key, nameLines(n.name)])), [nodes]);
@@ -48,7 +52,8 @@ export function Graph({ graph: { nodes, ties, tieOf }, lit, onShow, onGroup }: G
   }, [shape]);
   const hubs = [...spots.values()].filter((s) => s.hub);
   const hubOf = (p: Spot): Spot | undefined => hubs.reduce<Spot | undefined>((best, s) => (!best || Math.abs(s.y - p.y) < Math.abs(best.y - p.y) ? s : best), undefined);
-  const shown = lit && tieOf(lit);
+  const squares = lit ? squaresOf(lit) : [];
+  const shown = ties.find((t) => squares.length === 2 && squares.includes(t.a) && squares.includes(t.b));
   const enter = (act: () => void) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } };
   const nameOf = (key: string) => nodes.find((n) => n.key === key)!.name;
 
@@ -77,16 +82,16 @@ export function Graph({ graph: { nodes, ties, tieOf }, lit, onShow, onGroup }: G
             // The first line of its words, over the square or under it.
             const top = s.up ? room.top + LINE_H - 3 : s.y + half + GAP + LINE_H - 3;
             const its = ties.find((t) => t.a === node.key || t.b === node.key);
-            const open = node.group ? () => onGroup(node.group!) : its && (() => onShow(its.pair));
+            const { into, tone } = node; const open = into ? () => onInto(into) : its && (() => onShow(its.pair));
             return (
               <g
-                key={node.key} className="tk-node" data-lit={shown && (shown.a === node.key || shown.b === node.key) ? '' : undefined} data-group={node.group ? '' : undefined} onClick={open}
+                key={node.key} className="tk-node" data-lit={squares.includes(node.key) ? '' : undefined} data-group={into ? '' : undefined} data-tone={tone ?? undefined} onClick={open}
                 // The keys reach the conversation of one agent by its line, so they stop here only for a group.
-                {...(node.group ? { role: 'button', tabIndex: 0, 'aria-label': `${node.name}, ${node.under}. Show them`, onKeyDown: enter(open!) } : { 'aria-hidden': true })}
+                {...(into ? { role: 'button', tabIndex: 0, 'aria-label': `${node.name}, ${node.under}.${tone ? TONES[tone] : ''} Show them`, onKeyDown: enter(open!) } : { 'aria-hidden': true })}
               >
                 <title>{node.name}</title>
                 <rect className="tk-node__reach" x={room.left} y={room.top} width={room.right - room.left} height={room.bottom - room.top} />
-                {node.group && <rect className="tk-node__mark" x={s.x - half + 3.5} y={s.y - half - 3.5} width={half * 2} height={half * 2} rx={4.5} />}
+                {into && <rect className="tk-node__mark" x={s.x - half + 3.5} y={s.y - half - 3.5} width={half * 2} height={half * 2} rx={4.5} />}
                 <rect className="tk-node__mark" x={s.x - half} y={s.y - half} width={half * 2} height={half * 2} rx={s.hub ? 6 : 4.5} />
                 {name.map((line, i) => <text key={i} className="tk-node__name" x={s.x} y={top + i * LINE_H}>{line}</text>)}
                 {node.under && <text className="tk-node__under" x={s.x} y={top + name.length * LINE_H}>{node.under}</text>}
