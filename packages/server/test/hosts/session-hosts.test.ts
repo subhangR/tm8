@@ -604,8 +604,7 @@ describe.runIf(process.platform === 'linux')('a restart of tm8 with agents in a 
     sign('go');
     await pid('printed');
     const second = await tm8();
-    await second.judge();
-    expect(second.said).toContainEqual(expect.stringMatching(/bytes of a are missing/));
+    await soon(() => expect(second.said).toContainEqual(expect.stringMatching(/bytes of a are missing/)));
     // It sees another size, and then its own.
     await soon(() => expect(second.text('a')).toMatch(/34 101\r\n33 101\r\n$/));
   });
