@@ -501,7 +501,7 @@ describe('SpawnService.resume — guards and orchestration', () => {
       expect(written).toEqual([{ endedReason: LOST, exitedAt: undefined }]);
     });
 
-    it.each(['away', 'draining', 'full'])('says that it may pass when the host does not take it (%s), and keeps its words', async (code) => {
+    it.each(['away', 'draining', 'full', 'limits'])('says that it may pass when the host does not take it (%s), and keeps its words', async (code) => {
       const { error, written, endWithHost } = await resumeInto(ended({ problem: { code, message: LATE } }), false);
       expect(error).toMatchObject({ message: LATE, detail: { reason: 'host_away' } });
       expect(endWithHost).not.toHaveBeenCalled();

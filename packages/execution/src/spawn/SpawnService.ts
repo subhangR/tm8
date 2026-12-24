@@ -731,8 +731,11 @@ function endingFromPtyExit(
   };
 }
 
-/** Why a host did not take a start, where that passes: it gave no answer, it stops, or all together have as many processes as they may. */
-const HOST_TROUBLE: ReadonlySet<string | undefined> = new Set(['away', 'draining', 'full']);
+/**
+ * Why a host did not take a start, where that passes: it gave no answer, it stops, all together have as many processes as
+ * they may, or it could not give the agent limits of its own.
+ */
+const HOST_TROUBLE: ReadonlySet<string | undefined> = new Set(['away', 'draining', 'full', 'limits']);
 
 /** What a launch says whose program ended before it was through. */
 function endedAtBoot(sessionId: string, exit: PtyExitInfo, windowMs: number): SpawnError {
