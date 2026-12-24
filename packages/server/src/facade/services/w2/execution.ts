@@ -839,11 +839,14 @@ export class W2ExecutionDeliveryService implements PreReservedMessageDeliveryAda
     const reserved: ReservedMessageDelivery = {
       deliveryId, messageId, targetWorkSessionId, content, mode: 'send', expiresAt: this.leaseEnd(), kept: true,
     };
-    const outcome = await this.type({ ...reserved, requestId: deliveryId, principal: this.principalFor(reserved) })
-      .catch(() => null); // `type` has said why.
-    this.busy.delete(targetWorkSessionId);
-    // One that could not begin tries again in a while. After any other the next has its turn.
-    if (outcome && outcome.outcome !== 'waiting') this.typeSoon();
+    try {
+      const { outcome } = await this.type({ ...reserved, requestId: deliveryId, principal: this.principalFor(reserved) });
+      this.busy.delete(targetWorkSessionId);
+      // One that could not begin tries again in a while. After any other the next has its turn.
+      if (outcome !== 'waiting') this.typeSoon();
+    } catch {
+      this.busy.delete(targetWorkSessionId); // `type` has said why.
+    }
   }
 
   /** tm8 stops. Nothing more is taken from the database: the next tm8 does that. */
