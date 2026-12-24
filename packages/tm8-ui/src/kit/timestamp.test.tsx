@@ -13,7 +13,7 @@ import { dirname, join, relative } from 'node:path';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Timestamp } from './Timestamp';
-import { RELATIVE_WINDOW_MS, absTime, dayLabel, elapsed, relTime } from './time';
+import { CLOCK_TICK_MS, RELATIVE_WINDOW_MS, absTime, clockTime, dayLabel, elapsed, relTime } from './time';
 
 const NOW = Date.parse('2026-08-12T12:00:00.000Z');
 
@@ -159,6 +159,58 @@ function sourceFiles(dir: string): string[] {
   }
   return out;
 }
+
+describe('a date formatter is made once and kept', () => {
+  const Real = Intl.DateTimeFormat;
+  let zone = 'Europe/Berlin';
+  const showTab = () => act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  /** The computer's own zone, which the test can change, and a count of the formatters made. */
+  const watchFormatters = () => {
+    showTab();
+    return vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(function (locale, options) {
+      return new Real(locale, { timeZone: zone, ...options });
+    } as typeof Intl.DateTimeFormat);
+  };
+
+  afterEach(() => { vi.restoreAllMocks(); showTab(); zone = 'Europe/Berlin'; });
+
+  it('draws 200 timestamps a second time without making one', () => {
+    const made = watchFormatters();
+    const rows = Array.from({ length: 200 }, (_, i) => NOW - i * 86_400_000);
+    const list = (key: string) => <div key={key}>{rows.map((at) => <Timestamp key={at} at={at} now={NOW} />)}</div>;
+    const { rerender, container } = render(list('first'));
+    const drawn = container.textContent;
+    expect(made.mock.calls.length).toBeGreaterThan(0);
+    made.mockClear();
+    // A new key draws every row from nothing, so this is not `memo` skipping them.
+    rerender(list('second'));
+    expect(container.textContent).toBe(drawn);
+    expect(made).not.toHaveBeenCalled();
+  });
+
+  it('shows the new time zone when the tab is shown again', () => {
+    watchFormatters();
+    render(<Timestamp at={NOW} now={NOW} />);
+    expect(clockTime(NOW)).toBe('14:00');
+    const before = screen.getByText('just now').title;
+    zone = 'Asia/Kolkata';
+    showTab();
+    expect(clockTime(NOW)).toBe('17:30');
+    expect(screen.getByText('just now').title).toBe(absTime(NOW));
+    expect(absTime(NOW)).not.toBe(before);
+  });
+
+  it('shows the new time zone within one tick of the clock in a tab that stays open', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    watchFormatters();
+    render(<Timestamp at={NOW} />);
+    expect(clockTime(NOW)).toBe('14:00');
+    zone = 'Asia/Kolkata';
+    act(() => { vi.advanceTimersByTime(CLOCK_TICK_MS); });
+    expect(clockTime(NOW)).toBe('17:30');
+  });
+});
 
 describe('exactly one date formatter in the shipped UI', () => {
   it('no surface formats a date for itself', () => {
