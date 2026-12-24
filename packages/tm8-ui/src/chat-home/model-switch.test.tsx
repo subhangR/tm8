@@ -66,7 +66,7 @@ describe('276: changing an open chat’s model from the composer', () => {
     const search = view.getByRole('combobox', { name: 'Search models' });
     expect(document.activeElement).toBe(search);
     const sol = within(view.getByRole('group', { name: 'OpenAI · Sol' }));
-    expect(sol.getByRole('option', { name: 'OpenAI GPT 5.6 Sol' })).toBeTruthy();
+    expect(sol.getByRole('option', { name: 'OpenAI GPT 6.2 Sol' })).toBeTruthy();
     const opus = within(view.getByRole('group', { name: 'Anthropic · Opus' }));
     expect(opus.getByRole('option', { name: 'Claude Opus 5.5 (1M)' })).toBeTruthy();
     fireEvent.change(search, { target: { value: 'xAI 4.' } });
