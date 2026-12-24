@@ -135,10 +135,14 @@ alter table public.session_talk         enable row level security;
 -- -----------------------------------------------------------------------------
 -- 2. Whose words a reader may read.
 -- -----------------------------------------------------------------------------
+-- In PL/pgSQL, because a read of Talk asks it for a hundred sessions at once: in SQL the two rules would be planned again for each.
 create function public.session_words_open(p_session_id uuid) returns boolean
-language sql stable security definer set search_path = public, internal, pg_temp as $$
-  select internal.entity_readable(p_session_id) and public.session_stream_credential_allowed(p_session_id)
-     and exists (select 1 from public.work_sessions ws where ws.entity_id = p_session_id)
+language plpgsql stable security definer set search_path = public, internal, pg_temp as $$
+begin
+  perform 1 from public.work_sessions ws where ws.entity_id = p_session_id;
+  if not found then return false; end if;
+  return internal.entity_readable(p_session_id) and public.session_stream_credential_allowed(p_session_id);
+end
 $$;
 revoke all on function public.session_words_open(uuid) from public;
 grant execute on function public.session_words_open(uuid) to tm8_app;

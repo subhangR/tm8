@@ -25,8 +25,8 @@ export async function onPrivateLogin(world: TelemetryWorld, sessionId: string, w
     const credential = randomUUID();
     await c.query(
       `insert into public.space_credentials(id, space_id, provider, shape, label, status, visibility, owner_account_id)
-       select $1, $2, 'anthropic', 'login', 'a login of my own ' || $1::text, 'active', 'private', a.id from public.accounts a where a.identity_id = $3`,
-      [credential, world.spaces[space], world.identity(who)]);
+       select $1, $2, 'anthropic', 'login', $4, 'active', 'private', a.id from public.accounts a where a.identity_id = $3`,
+      [credential, world.spaces[space], world.identity(who), `a login of my own ${credential}`]);
     await c.query(
       `insert into public.session_space_credentials(work_session_id, provider, space_credential_id, space_id) values ($1, 'anthropic', $2, $3)`,
       [sessionId, credential, world.spaces[space]]);
