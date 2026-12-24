@@ -107,6 +107,19 @@ export interface McpResolveOptions {
    * `selections` with `ready:false` so `bind` refuses the launch out loud.
    */
   noHumanRoot?:boolean;
+  /**
+   * CHATS ONLY. Leave out a connector that is on for the whole Space (`defaultOn`)
+   * when its last check failed a moment ago: each message of a chat starts its
+   * connectors again and would wait for it again. A work session runs for hours
+   * and gets every connector. One that somebody attached or picked is always tried.
+   */
+  leaveOutFailed?:boolean;
+}
+/** How long a chat goes without a connector after a failed check. Then it gets another try; a passed test ends it at once. */
+export const FAILED_CONNECTOR_PAUSE_MS=10*60_000;
+function failedJustNow(health:McpServerView['health']):boolean {
+  return health!==undefined && !health.ready && health.reason==='server_unavailable'
+    && Date.now()-Date.parse(health.checkedAt)<FAILED_CONNECTOR_PAUSE_MS;
 }
 /** A default is weaker than any `equips` attachment, however distant. */
 const DEFAULT_ON_DEPTH=1_000_000;
@@ -122,12 +135,13 @@ const DEFAULT_ON_DEPTH=1_000_000;
  *    so asking for something unusable by name is still an error.
  */
 export async function resolveMcpSelections(q:Querier,input:McpResolveInput,options?:McpResolveOptions|McpCredentialReadiness):Promise<McpResolveResult> {
-  const {credentialReady,rootMemberId,pinnedOnly,noHumanRoot,contextTargetIds}=typeof options==='function'
-    ?{credentialReady:options,rootMemberId:undefined,pinnedOnly:undefined,noHumanRoot:undefined,contextTargetIds:undefined}:(options??{});
+  const {credentialReady,rootMemberId,pinnedOnly,noHumanRoot,contextTargetIds,leaveOutFailed}=typeof options==='function'
+    ?{credentialReady:options,rootMemberId:undefined,pinnedOnly:undefined,noHumanRoot:undefined,contextTargetIds:undefined,leaveOutFailed:undefined}:(options??{});
   const checked=McpResolveInputSchema.parse(input);
   let selections=checked.mcpSelections;
   const fromDefaults=selections===undefined;
   const skipped:McpSkippedSelection[]=[];
+  const spaceDefaults=new Set<string>();
   if (selections===undefined) {
     if ((contextTargetIds?.length ?? 0)>34) throw new CollabError('invalid_input','MCP context exceeds the subject bound');
     const sources=[...new Set([...(contextTargetIds??[]),...(checked.targetIds??[]),...(checked.teamMemberId?[checked.teamMemberId]:[])])];
@@ -177,7 +191,7 @@ export async function resolveMcpSelections(q:Querier,input:McpResolveInput,optio
     for(const row of defaultOn){
       if(!row.name){unnamed(row.server_id);continue;}
       const name=row.name.toLowerCase();
-      if(!nearest.has(name))nearest.set(name,{serverId:row.server_id,depth:DEFAULT_ON_DEPTH});
+      if(!nearest.has(name)){nearest.set(name,{serverId:row.server_id,depth:DEFAULT_ON_DEPTH});spaceDefaults.add(row.server_id);}
     }
     if(nearest.size>32)throw new CollabError('invalid_input','Too many default MCP connectors');
     selections=[...nearest.values()].map(({serverId})=>({serverId}));
@@ -218,6 +232,7 @@ export async function resolveMcpSelections(q:Querier,input:McpResolveInput,optio
         reason=result.ready === true ? 'ready' : result.reason;
       }
     } else if(credentialId) reason='credential_unavailable';
+    if(leaveOutFailed===true && reason==='ready' && spaceDefaults.has(server.id) && failedJustNow(server.health)) reason='server_unavailable';
     // G15. A default that is not ready is skipped and reported; it never fails
     // a launch. The caller asked for no connector in particular.
     if(fromDefaults && reason!=='ready') {

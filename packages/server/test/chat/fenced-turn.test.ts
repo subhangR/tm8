@@ -82,6 +82,26 @@ it('commits before send, consumes early notifications, folds replacements, ignor
   expect(f.resolver.mock.calls[0]![0]).toMatchObject({requesterIdentityId:'poster',requesterAuthKind:'cli',requesterAuthSessionId:f.options.turn.claimedAuthority.authSessionId});
   expect(f.publish.mock.calls.at(-1)![1].type).toBe('chat.turn.done');
 });
+it('tells the chat what it waits for: starting, connecting, what is left out, thinking',async()=>{
+  const f=fixture(); const prepare=f.resolver.getMockImplementation()!; let hear:(id:string)=>void=()=>{}; const stop=vi.fn();
+  f.resolver.mockImplementation(async(...args)=>({...await prepare(...args),connectors:{total:2,leftOut:['shop']}}) as never);
+  const open=f.options.registry.get('codex').open.bind(f.options.registry.get('codex'));
+  const registry=new HarnessRegistry([{kind:'codex',capabilities:async()=>caps,open:async input=>{hear('one');hear('one');hear('two');return open(input);}}]);
+  await executeFencedTurn({...f.options,registry,onConnector:listener=>{hear=listener;return stop;}});
+  const frames=f.publish.mock.calls.map(call=>call[1]); const steps=frames.filter(frame=>frame.type==='chat.step');
+  expect(steps.map(({step,connectors,leftOut})=>[step,connectors?.ready,connectors?.total,leftOut])).toEqual([
+    ['starting',undefined,undefined,undefined],['connecting',0,2,['shop']],['connecting',1,2,['shop']],
+    ['connecting',2,2,['shop']],['thinking',2,2,['shop']]]);
+  // All of them before the answer, and the turn frames are what they were.
+  expect(frames.findIndex(frame=>frame.type==='chat.turn.delta')).toBeGreaterThan(frames.findIndex(frame=>frame.step==='thinking'));
+  expect(frames.at(-1).type).toBe('chat.turn.done'); expect(stop).toHaveBeenCalledOnce();
+});
+it('a chat without connectors is told nothing about them, and a step that cannot be sent fails no turn',async()=>{
+  const f=fixture(); f.publish.mockImplementation((_space,frame)=>{ if(frame.type==='chat.step') throw new Error('no one to tell'); });
+  await executeFencedTurn(f.options);
+  expect(f.publish.mock.calls.map(call=>call[1]).filter(frame=>frame.type==='chat.step').map(frame=>frame.step)).toEqual(['starting','thinking']);
+  expect(f.calls.find(c=>c.name==='complete_chat_turn')!.args[1]).toBe('completed');
+});
 it.each(['unknown','not_sent'] as const)('does not resend a %s dispatch',async delivery=>{
   const f=fixture(delivery); await executeFencedTurn(f.options);
   expect(f.events.filter(e=>e==='submit')).toHaveLength(1);

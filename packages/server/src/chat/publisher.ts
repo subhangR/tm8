@@ -1,7 +1,9 @@
 import {
   ChatContextFrameSchema,
+  ChatStepFrameSchema,
   ChatTurnFrameSchema,
   type ChatContextFrame,
+  type ChatStepFrame,
   type ChatTurnFrame,
 } from '@tm8/contract';
 import type { SubscriptionRegistry } from '../events/subscriptions.js';
@@ -41,10 +43,12 @@ import type { SubscriptionRegistry } from '../events/subscriptions.js';
 export class ChatTurnPublisher {
   constructor(private readonly subscriptions: SubscriptionRegistry) {}
 
-  publish(spaceId: string, candidate: ChatTurnFrame | ChatContextFrame): number {
+  publish(spaceId: string, candidate: ChatTurnFrame | ChatContextFrame | ChatStepFrame): number {
     const frame =
       candidate.type === 'chat.context'
         ? ChatContextFrameSchema.parse(candidate)
+        : candidate.type === 'chat.step'
+        ? ChatStepFrameSchema.parse(candidate)
         : ChatTurnFrameSchema.parse(candidate);
     const text = JSON.stringify(frame);
     let sent = 0;

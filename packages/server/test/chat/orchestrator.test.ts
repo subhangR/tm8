@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ChatContextFrame, ChatTurnFrame } from '@tm8/contract';
+import type { ChatContextFrame, ChatStepFrame, ChatTurnFrame } from '@tm8/contract';
 import { ChatOrchestrator } from '../../src/chat/orchestrator.js';
 import { ChatTurnPublisher } from '../../src/chat/publisher.js';
 import type {
@@ -51,21 +51,21 @@ class FakeSink implements EventSink {
   readonly id: string;
   readonly identity: { kind: 'bearer'; identityId: string };
   readonly isOpen = true;
-  readonly frames: (ChatTurnFrame | ChatContextFrame)[] = [];
+  readonly frames: (ChatTurnFrame | ChatContextFrame | ChatStepFrame)[] = [];
 
   constructor(private readonly events: string[], identityId: string = IDENTITY) {
     this.id = `sink:${identityId}`;
     this.identity = { kind: 'bearer', identityId };
   }
   send(text: string): void {
-    const frame = JSON.parse(text) as ChatTurnFrame | ChatContextFrame;
+    const frame = JSON.parse(text) as ChatTurnFrame | ChatContextFrame | ChatStepFrame;
     this.frames.push(frame);
     this.events.push(
       frame.type === 'chat.turn.delta'
         ? `delta:${frame.seq}`
         : frame.type === 'chat.context'
           ? 'context-frame'
-          : 'done-frame',
+          : frame.type === 'chat.step' ? `step:${frame.step}` : 'done-frame',
     );
   }
   close(): void {}

@@ -36,6 +36,8 @@ export interface McpBindInput {
    * force", which is what this file already computes. t-provenance sets it.
    */
   rootMemberId?: string;
+  /** Hears the names of the Space's default connectors that this chat goes without, because they failed a moment ago. */
+  onLeftOut?: (names: string[]) => void;
 }
 export interface McpBindingClaims extends DbClaims {
   authSessionId?: string;
@@ -233,7 +235,10 @@ export class McpSessionBindings {
         ...(contextTargetIds ? {contextTargetIds} : {}),
         ...(rootMemberId !== undefined ? { rootMemberId } : {}),
         ...(noHumanRoot ? { noHumanRoot: true } : {}),
+        ...(runtime.runtimeChatId === input.sessionId ? { leaveOutFailed: true } : {}),
       });
+      const leftOut = (resolved.skipped ?? []).filter(s => s.reason === 'server_unavailable').map(s => s.name);
+      if (leftOut.length) input.onLeftOut?.(leftOut);
       // Only an EXPLICIT selection can refuse a launch now. Defaults that are
       // not ready have already been dropped into `resolved.skipped`.
       if (!resolved.ready) {
@@ -362,7 +367,7 @@ export class McpSessionBindings {
       const resolved = await resolveMcpSelections(q, {
         spaceId: input.spaceId, teamMemberId: input.teamMemberId,
         ...(picks !== undefined ? { mcpSelections: picks } : {}),
-      }, { ...(contextTargetIds ? {contextTargetIds} : {}), ...(noHumanRoot ? { noHumanRoot: true } : {}) });
+      }, { ...(contextTargetIds ? {contextTargetIds} : {}), ...(noHumanRoot ? { noHumanRoot: true } : {}), leaveOutFailed: true });
       // Only what would actually be bound. An unready EXPLICIT pick makes the
       // next turn's `bind` refuse out loud; dropping it here keeps that refusal
       // from reading as "the selection changed" on every turn until it is fixed.

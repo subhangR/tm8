@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { MessagePartSchema, type ChatTurnUsage } from '@tm8/contract';
+import { MessagePartSchema, type ChatStepFrame, type ChatTurnUsage } from '@tm8/contract';
 import {
   HarnessRuntimeError, type AttemptRef, type GenerationFence, type HarnessRegistry, type HarnessSession,
   type RuntimeConfig, type TerminalOutcome, type UsageFact, type AgentTurnContentBlock,
@@ -35,6 +35,8 @@ export interface FencedTurnOptions {
   content?: readonly AgentTurnContentBlock[] | undefined;
   historyBudgetBytes: number; createAgentMessage(): Promise<string>;
   track(active: ActiveChatHarness): void; untrack(): void;
+  /** Hears each connector of this chat that has given its tools, until the returned function is called. */
+  onConnector?(listener: (serverId: string) => void): () => void;
   /**
    * True once a Stop has been asked for this turn. A Stop that lands before the
    * harness is tracked (preparation, open) or between track and submit has no
@@ -363,7 +365,25 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
     } catch (error) { options.onError?.(error); }
     finally { cleanupRunning=false; }
   };
+  // What the chat is waiting for, for whoever has it open. Information only: it never fails a turn.
+  const ready=new Set<string>();
+  let connectors: PreparedChatLaunch['connectors'];
+  let thinking=false;
+  const tell=(step: ChatStepFrame['step']) => {
+    if (thinking) return;
+    thinking=step==='thinking';
+    try {
+      options.publisher.publish(turn.spaceId,{type:'chat.step',chatId:turn.chatId,turnId:turn.turnId,step,
+        ...(connectors ? {connectors:{ready:Math.min(ready.size,connectors.total),total:connectors.total}} : {}),
+        ...(connectors?.leftOut.length ? {leftOut:[...connectors.leftOut]} : {})});
+    } catch (error) { options.onError?.(error); }
+  };
+  const stopListening=options.onConnector?.(serverId => {
+    if (ready.has(serverId)) return;
+    ready.add(serverId); if (connectors) tell('connecting');
+  });
   lease.start();
+  tell('starting');
   let abandoned: string | null=null;
   const persistTerminalPart=async () => {
     if (!terminalPart) throw new Error('terminal has no normalized part');
@@ -457,6 +477,8 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
       prepared=value; return value;
     },error => { preparing=false; throw error; });
     prepared=await bounded('preparing credentials and workspace',preparation,options.timeouts?.preparation ?? 30_000);
+    connectors=prepared.connectors;
+    if (connectors && (connectors.total>0 || connectors.leftOut.length>0)) tell('connecting');
     stopIfRequested();
     const config: RuntimeConfig={schemaVersion:1,revision:turn.configRevision,target:prepared.target,
       instructionHash:prepared.instructionHash,toolPolicyHash:prepared.toolPolicyHash,mcpBindingRevision:prepared.mcpBindingRevision,
@@ -502,6 +524,7 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
           || observation.attempt.turnId!==attempt.turnId || observation.attempt.configRevision!==attempt.configRevision)) continue;
         const payload=observation.payload;
         const event=`adapter:${observation.adapterSeq}`;
+        if (['turn_accepted','text','thinking','tool'].includes(payload.kind)) tell('thinking');
         if (payload.kind==='seed_acknowledged') {
           await rpc('record_chat_acceptance',[turn.chatId,leaseFence,snapshotId,{nativeTurnId:observation.nativeTurnId,seed:payload.seed}]);
         } else if (payload.kind==='turn_accepted') {
@@ -634,7 +657,7 @@ export async function executeFencedTurn(options: FencedTurnOptions): Promise<voi
       }
     }
   } finally {
-    lease.stop(); options.untrack(); closed=true;
+    lease.stop(); options.untrack(); stopListening?.(); closed=true;
     if (!settled) {
       // Unsettled for any reason — lost lease, a terminal write that failed —
       // the durable lease may outlive this call. Hand it to the caller's

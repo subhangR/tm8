@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { OperationName } from '../src/index.js';
 import {
   ChatContextFrameSchema,
+  ChatStepFrameSchema,
   ChatTurnFrameSchema,
   EntityStateSchema,
   MessagePartSchema,
@@ -252,5 +253,14 @@ describe('TM8 Chat v1 contract', () => {
     expect(() => ChatTurnFrameSchema.parse({ type: 'chat.context', chatId: ID, context })).toThrow();
     expect(() => ChatContextFrameSchema.parse({ type: 'chat.context', chatId: ID, context: { ...context, source: 'guess' } }))
       .toThrow();
+  });
+
+  it('names what a chat waits for in a frame of its own, never a turn frame', () => {
+    const step = { type: 'chat.step', chatId: ID, turnId: ID, step: 'connecting', connectors: { ready: 1, total: 3 }, leftOut: ['shop'] };
+    expect(ChatStepFrameSchema.parse(step)).toEqual(step);
+    expect(ChatStepFrameSchema.parse({ type: 'chat.step', chatId: ID, turnId: ID, step: 'starting' })).toBeTruthy();
+    // A tab that reads every turn frame but a delta as the end would end the turn on it.
+    expect(() => ChatTurnFrameSchema.parse(step)).toThrow();
+    expect(() => ChatStepFrameSchema.parse({ ...step, step: 'sleeping' })).toThrow();
   });
 });
