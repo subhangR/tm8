@@ -18,6 +18,7 @@
  * `mode` yields an unfiltered roster, never an empty one.
  */
 import type { ChatMode, ChatTurnTeam, ChatTurnTeamMember, ChatWorkdirMode, EntityId, LaunchModelEffort, TeamMemberMode } from '@tm8/contract';
+import { ULTRA_COST } from '../../domain/launch';
 import { KNOWN_AGENT_TOOLS } from '../../domain/model-catalog';
 import type { ChatModelOption, ChatTeammateOption } from '../types';
 
@@ -435,7 +436,7 @@ export const EFFORT_LABELS: Record<LaunchModelEffort, { short: string; band: str
   high: { short: 'High', band: 'slower · deeper reasoning' },
   xhigh: { short: 'XHigh', band: 'long-running · more thorough' },
   max: { short: 'Max', band: 'slowest · most thorough' },
-  ultra: { short: 'Ultra', band: 'longest · most costly' },
+  ultra: { short: 'Ultra', band: ULTRA_COST },
 };
 
 export interface EffortAvailability {

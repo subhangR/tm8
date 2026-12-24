@@ -134,6 +134,7 @@ export function useLaunchPort(data: GateData, options: LaunchPortOptions = {}): 
       label: t.name,
       agentTool: t.agentTool,
       model: t.model,
+      ...(t.modelNote ? { modelNote: t.modelNote } : {}),
       ...(t.mode !== undefined ? { mode: t.mode } : {}),
     })),
     [sourceTeammates],

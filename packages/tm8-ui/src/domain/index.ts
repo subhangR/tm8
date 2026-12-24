@@ -220,7 +220,10 @@ export {
   AGENT_CREDENTIAL_PROVIDER,
   CREDENTIAL_PROVIDER_LABEL,
   EFFORT_LABELS,
+  effortChoiceLabel,
   effortLabel,
+  teammateLaunchModel,
+  ULTRA_COST,
 } from './launch';
 export type {
   AgentToolDef,

@@ -29,6 +29,7 @@ import {
   ACCESS_MODE_CYCLE,
   AGENT_TOOLS,
   EFFORT_LABELS,
+  effortChoiceLabel,
   LAUNCH_MODES,
   PROFILE_STATUS_REASON,
   SCRATCH_OPTION,
@@ -1082,7 +1083,7 @@ function effortOptions(picked: string, teammate: EntitySummary | undefined, curr
   const efforts = (Object.keys(EFFORT_LABELS) as (keyof typeof EFFORT_LABELS)[]).filter(effort => takes.includes(effort));
   return withCurrent([
     { id: DEFAULT, label: 'Default' },
-    ...efforts.map(effort => ({ id: effort, label: EFFORT_LABELS[effort] })),
+    ...efforts.map(effort => ({ id: effort, label: effortChoiceLabel(effort) })),
   ], current, value => `${EFFORT_LABELS[value as keyof typeof EFFORT_LABELS] ?? value} (not offered for this model)`);
 }
 

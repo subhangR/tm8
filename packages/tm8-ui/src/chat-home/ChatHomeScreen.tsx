@@ -1821,8 +1821,10 @@ export function ChatHomeScreen({
   /* Effort rides the model popover and is remembered per mode; a model that
      lacks the remembered stop snaps to its nearest one. */
   const effort = useMemo<LaunchModelEffort | null>(() => {
-    if (activeConfig?.reasoningEffort !== undefined) return activeConfig.reasoningEffort;
-    const wanted = activeConfig?.reasoningEffort ?? effortByMode[shownMode] ?? modeSpec(shownMode).defaultEffort;
+    // A saved level its model has lost reads as the one the server runs it on; a model this node does not offer keeps its own.
+    const saved = activeConfig?.reasoningEffort;
+    if (saved === null || (saved !== undefined && !shownModel?.efforts)) return saved;
+    const wanted = saved ?? effortByMode[shownMode] ?? modeSpec(shownMode).defaultEffort;
     return nearestEffort(wanted, shownModel?.efforts ?? []);
   }, [activeConfig?.reasoningEffort, effortByMode, shownMode, shownModel]);
   const chooseEffort = useCallback((next: LaunchModelEffort) => {

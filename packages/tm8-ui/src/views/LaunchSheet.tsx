@@ -83,7 +83,7 @@ import {
   CREDENTIAL_PROVIDER_LABEL,
   currentNodeKey,
   describeAccessMode,
-  EFFORT_LABELS,
+  effortChoiceLabel,
   LAUNCH_MODES,
   nextAccessMode,
   personalModelLogin,
@@ -691,6 +691,9 @@ export function LaunchSheet(props: LaunchSheetProps) {
             <span className="ls__rowtext">
               <span className="ls__rowname">Model</span>
               <span className="ls__rowsub">{agentTool(agentToolId)?.label ?? agentToolId}</span>
+              {teammate?.modelNote && model === teammate.model && (
+                <span className="ls__rowsub" role="note" data-testid="launch-model-note">{teammate.modelNote}</span>
+              )}
               <select
                 className="ls__select"
                 value={model}
@@ -716,7 +719,7 @@ export function LaunchSheet(props: LaunchSheetProps) {
               >
                 <option value="">Model default</option>
                 {effortStops.map((effort) => (
-                  <option key={effort} value={effort}>{EFFORT_LABELS[effort]}</option>
+                  <option key={effort} value={effort}>{effortChoiceLabel(effort)}</option>
                 ))}
               </select>
             </span>

@@ -3,7 +3,7 @@
  * thing on every page, so a count on Overview and the same count on Agents read alike.
  */
 import {
-  LAUNCH_MODEL_CATALOG,
+  storedLaunchModel,
   type TelemetryAlertId, type TelemetryJob, type TelemetryLoopState, type TelemetryMissing, type TelemetryPeriod, type TelemetryRestart, type TelemetryResult,
   type TelemetryResultCounts, type TelemetryStep, type TelemetryStopKind, type TelemetryWork,
 } from '@tm8/contract';
@@ -80,7 +80,6 @@ export const since = (period: TelemetryPeriod): string => `since ${dayName(perio
 
 /* --------------------------------------------------------------------- names */
 
-const CATALOG = new Map<string, string>(LAUNCH_MODEL_CATALOG.map((m) => [m.model, m.label]));
 /**
  * "Opus 5.5" for `claude-opus-5-5[1m]`: the catalog's label without the maker and without the size of its context, so
  * the two sizes of one model are one row. A model the catalog does not have keeps its id.
@@ -89,7 +88,7 @@ export function modelName(model: string | null): string {
   if (model === null) return 'Model not recorded';
   // The catalog calls Sol of 5.6 only "GPT 5.6", beside a Terra and a Luna of the same number.
   if (model === 'gpt-5.6-sol') return 'GPT 5.6 Sol';
-  return (CATALOG.get(model) ?? model).replace(/^(Claude|OpenAI) /, '').replace(/ ?(\(1M\)|\[1m\])$/i, '');
+  return (storedLaunchModel(model)?.label ?? model).replace(/^(Claude|OpenAI) /, '').replace(/ ?(\(1M\)|\[1m\])$/i, '');
 }
 
 const BRIDGES: Readonly<Record<string, string>> = { whatsapp: 'WhatsApp', slack: 'Slack', telegram: 'Telegram', discord: 'Discord' };

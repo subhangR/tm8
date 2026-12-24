@@ -55,7 +55,7 @@ export interface ChatJevPort {
  * is recommended instead.
  */
 export const CLAUDE_RUNG: Readonly<Record<ModelTier, string>> = {
-  economy: 'claude-haiku-4-5-20251001',
+  economy: 'claude-haiku-5-5',
   standard: 'claude-sonnet-5',
   premium: 'claude-opus-5',
   frontier: 'claude-opus-5[1m]',

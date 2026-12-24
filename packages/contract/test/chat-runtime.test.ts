@@ -3,7 +3,7 @@ import {
   ChatCredentialIntentSchema, ChatRuntimeStateSchema, CredentialProviderNameSchema, MessagePartSchema,
   SetChatCredentialsInputSchema, SetChatModelInputSchema,
   LAUNCH_MODEL_CATALOG, chatCredentialChoice, chatCredentialProviderForModel, launchModel,
-  storedLaunchModel, withChatCredentialChoice,
+  fitLaunchModelEffort, storedLaunchModel, withChatCredentialChoice,
   type ChatCredentialIntent,
 } from '../src/index.js';
 
@@ -47,8 +47,8 @@ describe('chat configuration and public runtime boundaries', () => {
     expect(grokModels.map(entry => [entry.model, entry.efforts])).toEqual([
       ['grok-4.7', ['low', 'medium', 'high', 'xhigh']],
       ['grok-4.6', ['low', 'medium', 'high', 'xhigh']],
-      ['grok-4.5', ['low', 'medium', 'high', 'xhigh']],
-      ['grok-4.3', ['low', 'medium', 'high', 'xhigh']],
+      ['grok-4.5', ['low', 'medium', 'high']],
+      ['grok-4.3', ['low', 'medium']],
       // xAI refuses reasoning effort on the 4.20 pair.
       ['grok-4.20-0309-reasoning', []],
       ['grok-4.20-0309-non-reasoning', []],
@@ -62,7 +62,7 @@ describe('chat configuration and public runtime boundaries', () => {
       'kimi-k3.1-pro', 'kimi-k3.1-pro-highspeed', 'kimi-k3', 'kimi-k2.7-code', 'kimi-k2.7-code-highspeed', 'kimi-k2.6',
     ]);
     for (const entry of kimiModels) {
-      expect(entry).toMatchObject({ agentTool: 'claude-code', efforts: ['low', 'medium', 'high', 'xhigh'] });
+      expect(entry).toMatchObject({ agentTool: 'claude-code', efforts: entry.model === 'kimi-k3.1-pro' ? ['low', 'high', 'max'] : ['low', 'medium', 'high', 'xhigh'] });
       expect(chatCredentialProviderForModel(entry.model)).toBe('kimi');
     }
     expect(CredentialProviderNameSchema.parse('grok')).toBe('grok');
@@ -75,8 +75,37 @@ describe('chat configuration and public runtime boundaries', () => {
   it('offers what Claude Code takes for every Claude model', () => {
     // Asked of Claude Code 2.1.322 for each of them: it lists xhigh and sends it on. It does not know ultra.
     for (const entry of LAUNCH_MODEL_CATALOG.filter(entry => entry.provider === 'anthropic')) {
-      expect(entry.efforts, entry.model).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
+      // Haiku 4.5 has no levels, by Anthropic's own page.
+      expect(entry.efforts, entry.model).toEqual(entry.model === 'claude-haiku-4-5-20251001' ? [] : ['low', 'medium', 'high', 'xhigh', 'max']);
     }
+  });
+
+  it('offers the levels Codex 0.177.4 lists for every GPT model, and never `persistent`', () => {
+    const upToMax = ['low', 'medium', 'high', 'xhigh', 'max'];
+    expect(Object.fromEntries(LAUNCH_MODEL_CATALOG.filter(entry => entry.provider === 'openai').map(entry => [entry.model, entry.efforts]))).toEqual({
+      'gpt-6.3-astra': [...upToMax, 'ultra'], 'gpt-6.2-astra': [...upToMax, 'ultra'], 'gpt-6.2-sol': [...upToMax, 'ultra'],
+      'gpt-6-astra': [...upToMax, 'ultra'], 'gpt-6.1-sol': [...upToMax, 'ultra'], 'gpt-6.1-terra': [...upToMax, 'ultra'],
+      'gpt-6-sol': [...upToMax, 'ultra'], 'gpt-6-luna': upToMax, 'gpt-5.6-luna': upToMax,
+    });
+  });
+
+  it('no longer offers a retired model, and knows an offered one that replaces it on the same tool', () => {
+    for (const [retired, by] of [['gpt-5.6-sol', 'gpt-6.2-sol'], ['gpt-5.6-terra', 'gpt-6.1-terra']] as const) {
+      expect(launchModel(retired)).toBeUndefined();
+      expect(storedLaunchModel(retired)?.replacedBy).toBe(by);
+      expect(launchModel(by)?.agentTool).toBe(storedLaunchModel(retired)?.agentTool);
+    }
+  });
+
+  it('runs a saved level the model has lost on the closest one below, and leaves every other alone', () => {
+    expect(fitLaunchModelEffort('kimi-k3.1-pro', 'medium')).toBe('low');
+    expect(fitLaunchModelEffort('kimi-k3.1-pro', 'xhigh')).toBe('high');
+    expect(fitLaunchModelEffort('grok-4.5', 'xhigh')).toBe('high');
+    expect(fitLaunchModelEffort('grok-4.3', 'high')).toBe('medium');
+    expect(fitLaunchModelEffort('claude-haiku-4-5-20251001', 'high')).toBeNull();
+    expect(fitLaunchModelEffort('gpt-5.6-sol', 'max')).toBe('max');
+    expect(fitLaunchModelEffort('grok-4.5', null)).toBeNull();
+    expect(fitLaunchModelEffort('a-model-nobody-lists', 'ultra')).toBe('ultra');
   });
 
   it('derives credential providers from catalog models and never accepts a client provider override', () => {

@@ -125,6 +125,8 @@ export interface PopupTeammate {
   model?: string | null;
   /** `team_members.mode`; absent on a node that doesn't project it. */
   mode?: string | null;
+  /** Why `model` is not the one the teammate was saved with. */
+  modelNote?: string;
 }
 
 export interface LaunchComposerPopupProps {
@@ -283,6 +285,7 @@ export function LaunchComposerPopup({
       name: t.label,
       initial: t.label.charAt(0).toUpperCase(),
       model: t.model ?? '',
+      ...(t.modelNote ? { modelNote: t.modelNote } : {}),
       agentTool: t.agentTool ?? '',
       owner: '',
     })),

@@ -621,7 +621,7 @@ describe('the advanced settings offer what a run could have', () => {
 
   it.each<[string, object, string[]]>([
     ['a Claude model', { model: 'claude-opus-5-5' }, ['', 'low', 'medium', 'high', 'xhigh', 'max']],
-    ['the one Codex model that has more', { model: 'gpt-6-astra', agentTool: 'codex' }, ['', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']],
+    ['a Codex model that has more', { model: 'gpt-6-astra', agentTool: 'codex' }, ['', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']],
     ['no model of its own', { model: null }, ['', 'low', 'medium', 'high', 'xhigh', 'max']],
   ])('the efforts of its teammate’s own model: %s', async (_name, runsOn, efforts) => {
     mountWith(runsOn);

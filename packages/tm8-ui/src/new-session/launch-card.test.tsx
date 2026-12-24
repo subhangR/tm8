@@ -542,6 +542,14 @@ describe('the bottom band', () => {
     const stops = within(view.getByTestId('lcd-effort-menu')).getAllByRole('menuitemradio').map((b) => b.textContent?.replace('✓', ''));
     expect(stops).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
   });
+
+  it('a teammate saved with a retired model opens on the replacement and says why; Ultra says what it costs', () => {
+    const view = renderPopup({ teammates: [{ id: 'tm-codex', label: 'Codex Teammate', agentTool: 'codex', model: 'gpt-6.2-sol', modelNote: 'GPT 5.6 was retired.' }] });
+    expect(view.getByTestId('nsx-model').getAttribute('aria-label')).toBe('Model: OpenAI GPT 6.2 Sol');
+    expect(view.getByTestId('launch-model-note').textContent).toBe('GPT 5.6 was retired.');
+    fireEvent.click(view.getByTestId('nsx-effort'));
+    expect(view.getByTestId('lcd-effort-menu').textContent).toContain('Ultra · starts helper agents · most costly');
+  });
 });
 
 describe('remembered picks, per teammate', () => {

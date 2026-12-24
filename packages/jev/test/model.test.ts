@@ -34,10 +34,10 @@ describe('the ladder', () => {
     // A ladder typo would suggest a model the CLI rejects at boot.
     for (const rung of TIER_LADDER) {
       for (const model of [rung.claude, rung.codex]) {
-        expect(LAUNCH_MODEL_CATALOG.some((e) => e.model === model), model).toBe(true);
+        const entry = LAUNCH_MODEL_CATALOG.find((e) => e.model === model);
+        expect(entry, model).toBeDefined();
+        expect(entry!.efforts as readonly string[], `${model} ${rung.effort}`).toContain(rung.effort);
       }
-      const entry = LAUNCH_MODEL_CATALOG.find((e) => e.model === rung.claude)!;
-      expect((entry.efforts as readonly string[]).includes(rung.effort), `${rung.claude} ${rung.effort}`).toBe(true);
     }
     expect(TIER_LADDER.map((r) => r.tier)).toEqual(['economy', 'standard', 'premium', 'frontier']);
   });
@@ -45,7 +45,7 @@ describe('the ladder', () => {
 
 describe('tier from the composite', () => {
   it('puts shallow, narrow, harmless work on economy', () => {
-    expect(decide(base)).toMatchObject({ tier: 'economy', model: 'claude-haiku-4-5-20251001', effort: 'medium' });
+    expect(decide(base)).toMatchObject({ tier: 'economy', model: 'claude-haiku-5-5', effort: 'medium' });
   });
 
   it('climbs as the axes rise: need = 0.45d + 0.30b + 0.25r, cut at 0.8 / 1.6 / 2.3', () => {
