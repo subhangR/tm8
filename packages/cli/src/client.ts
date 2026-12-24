@@ -142,7 +142,7 @@ export interface ClientOptions {
  *
  * A request TIMEOUT is never re-sent at all: a restart gap is a refusal or a
  * reset, never a slow answer. A timeout is a node that is up and busy, and
- * re-sending for two minutes adds load to exactly the node that cannot keep up.
+ * re-sending for minutes adds load to exactly the node that cannot keep up.
  *
  * Nor is any HTTP answer, 5xx included. An agent calls its node directly with
  * no proxy in between, so a 502/504 never reaches it, and every 503 was

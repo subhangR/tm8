@@ -5,8 +5,11 @@
  * the browser tool (packages/mcp/src/patient.ts).
  */
 
-/** How long, unless TM8_RETRY_WINDOW_MS says otherwise (0: not at all). A person at a terminal does not wait. */
-export const AGENT_GAP_RETRY_MS = 120_000;
+/**
+ * How long, unless TM8_RETRY_WINDOW_MS says otherwise (0: not at all). A deploy with a slow database change fits in, and
+ * it is less than the 300 seconds after which Codex gives up on a tool. A person at a terminal does not wait.
+ */
+export const AGENT_GAP_RETRY_MS = 240_000;
 
 const FIRST_PAUSE_MS = 250;
 const LONGEST_PAUSE_MS = 5_000;

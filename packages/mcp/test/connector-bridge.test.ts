@@ -110,7 +110,7 @@ describe('a connector while tm8 restarts', () => {
     expect(Date.now() - began).toBeLessThan(2500); // one after the other it would be 4500
   });
 
-  it('does not wait at all with a window of 0, and two minutes when nobody says', async () => {
+  it('does not wait at all with a window of 0, and four minutes when nobody says', async () => {
     const hurried = bridge(0), agent = bridge(undefined);
     await tm8.down();
     hurried.call(1); agent.call(1);
@@ -118,7 +118,7 @@ describe('a connector while tm8 restarts', () => {
     await after(1500);
     expect(agent.answers.has(1)).toBe(false);
     agent.stdin.end();
-    expect(['600000', ' 0 ', '', 'soon', '-1'].map(text => patienceMs({ TM8_RETRY_WINDOW_MS: text }))).toEqual([600_000, 0, 120_000, 120_000, 120_000]);
+    expect(['600000', ' 0 ', '', 'soon', '-1'].map(text => patienceMs({ TM8_RETRY_WINDOW_MS: text }))).toEqual([600_000, 0, 240_000, 240_000, 240_000]);
   });
 
   it('ends a wait as soon as the agent has given up, and not only after its pause', async () => {
