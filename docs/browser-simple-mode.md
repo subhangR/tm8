@@ -1,5 +1,8 @@
 # Simple local browser mode
 
+> Written for our own server. To switch the browser on for yours, follow [Set up the browser](FEATURES.md#set-up-the-browser).
+> Do not copy the `sysctl` line below: it weakens a protection of the whole computer.
+
 This follow-up to #1545 makes ordinary public browsing available to authenticated worker and WhatsApp chat sessions, including chats with no task attachment. It uses a new disposable local Chromium profile for each browser child. It needs no broker, private launch JSON, remote service or separate proxy. It is off unless `TM8_BROWSER_SIMPLE=1` is set by the trusted server operator. Normal session, model, profile and connector admission still applies. Supported launch harnesses are Claude and Codex; this does not introduce a new custom-command harness.
 
 The browser supports navigation, snapshots, clicks, non-sensitive typing, selection, keyboard navigation and masked screenshots with JavaScript enabled. It exposes host-held element refs, not arbitrary selectors, JavaScript evaluation, network readers, uploads or downloaded files. Safe screenshot results include a local file path for the existing file-upload/chat-attachment pipeline. Sending a path alone does not deliver an image to WhatsApp.

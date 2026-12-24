@@ -1,473 +1,274 @@
 # Getting started with tm8
 
-You have installed tm8 and it is running. This is what to do next.
+After this guide you have an agent that has done a job for you, and you know how to watch it, write to it and check its work. It takes about half an hour.
 
-Every command below was run, in order, against a freshly installed node on
-2026-08-17, and the output shown is what came back. If one behaves differently
-for you, that is a bug in tm8 or in this file — not in your setup.
+Every screen and every command below was tried on 24 December 2026, on a tm8 with an empty database, and the output is what came back. The agent in that test was a stand-in, so what yours writes will differ. If anything else behaves differently, please [open an issue](https://github.com/subhangR/tm8/issues/new/choose).
 
-**Not installed yet?** [`ops/INSTALL.md`](ops/INSTALL.md). Short version:
-`git clone`, `cd tm8`, `./install.sh`. It takes a few minutes and ends with the
-node running. It needs **node 22** (exactly that major, on Linux 22.15 or newer), bun, git and curl, and
-installs Postgres if it can. Running a node other people reach? Read
-[`ops/OPERATOR-GUIDE.md`](ops/OPERATOR-GUIDE.md) as well.
+**Not installed yet?** On a Mac, run `bun run desktop` in a copy of this repository. On a server, run `./install.sh`. The [install guide](ops/INSTALL.md) has the details.
 
----
+- [Six words](#six-words)
+- [Your first hour in the browser](#your-first-hour-in-the-browser)
+- [The same in the terminal](#the-same-in-the-terminal)
+- [If something does not work](#if-something-does-not-work)
+- [Where to go next](#where-to-go-next)
 
-## What tm8 is
+## Six words
 
-tm8 spells *teammate*. It is a workspace where you and a set of AI agents are
-members of the same team, working on the same things.
-
-The thing that makes it different from a chat window: **the work is durable and
-it is shared.** A task is a row in a graph, not a paragraph in a conversation.
-When an agent works on it, that happens in a **session** — a real terminal
-process on the server, which you can watch, message mid-flight, leave, and come
-back to tomorrow. Nothing is lost when you close the tab.
-
-Six nouns carry the whole product. You will meet all of them below:
-
-| | |
+| Word | Meaning |
 |---|---|
-| **Server** | The node you installed. One process, yours, on your machine. |
-| **Space** | A team and everything it can see. Members, tasks, agents, messages. |
-| **Project** | A folder on disk that agents are allowed to work in. |
-| **Task** | A unit of work. |
-| **Teammate** | An agent persona — a name, a model, a tool. Durable; it does not run. |
-| **Session** | One running instance of a teammate, working. This is the terminal. |
+| **Server** | The tm8 you installed |
+| **Space** | A team and everything it can see |
+| **Project** | A folder with code that agents may work in |
+| **Task** | A piece of work |
+| **Teammate** | A role for an agent, such as Worker or Reviewer. It does not run by itself |
+| **Session** | One run of an agent |
 
-The last distinction is the one worth holding on to: **a teammate is who, a
-session is now.** One teammate has many sessions over its life.
+A teammate is *who*, a session is *now*. One teammate has many sessions over time.
 
----
+## Your first hour in the browser
 
-## 1. Claim the node, and get in
+### 1. Create your account
 
-A brand-new node is **unclaimed**: no account on it has a password yet, so
-nobody can sign in from anywhere. Claiming it once makes it yours.
+Open tm8. After `./install.sh` the address is <http://127.0.0.1:4611>.
 
-You cannot miss this — the server says so at boot, in a box, after the listener
-is up:
+The first page says **Welcome to tm8**. Enter your name and a password of at least 8 characters, and press **Create account**. Both stay on your server. You need the password again when you sign in from another device.
 
-```
-  ┌─ THIS NODE IS UNCLAIMED ─────────────────────────────────────────
-  │  No account here has a password yet, so nobody can sign in.
-  │  Claim it on this machine (another machine needs a proxy + TM8_PUBLIC_ORIGIN) at:
-  │
-  │    http://127.0.0.1:4610/#claim=tm8c_Xuhk3O8CY8ZhuPlGxgwRIgf8FCjPAuzMyHMUVlJr0Zs
-  │
-  │  Also written to /Users/you/.tm8-dev/data/setup-token (0600).
-  │  The token is single-use and is burned the moment it is claimed.
-  └──────────────────────────────────────────────────────────────────
-```
+### 2. Create a Space with a project
 
-Scrolled past it? Ask:
+1. Press **Create Space & add project** and give the Space a name.
+2. Tick **Add a project to this Space**, give the project a name and choose the folder.
+3. Tick **Trust this folder for agent execution**. Without it, agents may not work in the folder.
+
+**The folder has to be a git repository with at least one commit.** tm8 gives each agent its own copy of the code, and git makes that copy from a commit. For a new, empty folder:
 
 ```bash
-tm8 auth claim status
+git init ~/tm8-hello
+git -C ~/tm8-hello commit --allow-empty -m "First commit"
 ```
 
-```
-node: UNCLAIMED · mode single
-no account here has a password yet, so nobody can sign in
-claim it with the tm8c_… token from the Server's boot log or <dataDir>/setup-token:
-  tm8 auth claim --token <tm8c_…> --username <you> --password <password>
-```
+### 3. Connect an agent
 
-> **On the `dev` slot, change the port in that link to 4611.** The banner names
-> **4610**, the API, which serves no page in `dev`; the app is on **4611**, and
-> the same `#claim=…` fragment works there:
-> `http://127.0.0.1:4611/#claim=tm8c_…`. (Slots that serve the built UI from the
-> server, `private` and `prod`, need no change.)
-
-Claim it either way — both do the same thing:
+tm8 runs the agents that are installed on its computer. If there is none yet, install one:
 
 ```bash
-tm8 auth claim --token "$(cat ~/.tm8-dev/data/setup-token)" --username you --password '<a password>'
+npm install -g @anthropic-ai/claude-code   # Claude Code
+npm install -g @openai/codex               # Codex
 ```
 
-…or open **http://127.0.0.1:4611**, and paste the `tm8c_…` token into the
-**SETUP TOKEN** field on the **“Claim this node.”** card.
+tm8 now asks you to **set up your agent tools**. Press **Set up** and sign in to Claude or Codex. If you also connect GitHub, your agents can push branches and open pull requests. That needs GitHub's command line, [`gh`](https://cli.github.com).
 
-The token file lives in the node's data directory, `<TM8_DATA_DIR>/setup-token`.
-After `./install.sh` that is `~/.tm8-dev/data/` for `dev` (`~/.tm8-<slot>/data/`
-for other slots on a laptop, `/var/lib/tm8/<slot>/data/` on a server). A node
-started by `bun run dev` without the installer's env file uses `~/.tm8-dev/`
-itself.
+You can skip this step if `claude` or `codex` is already logged in on the computer that runs tm8, as the user that runs it. New sessions can use that login.
 
-Claiming sets a password on the owner account that already exists — it does not
-create a second one, so everything already attributed to the owner stays yours —
-and signs you in.
+### 4. Start your first agent
 
-Pick a password you will keep. On this machine you will rarely need it again.
-It becomes the way in from your phone or another laptop once the node is
-reachable from them — which takes a proxy and `TM8_NODE_MODE=multi`, never a
-bare tunnel to a single-mode node. See
-[`ops/OPERATOR-GUIDE.md`](ops/OPERATOR-GUIDE.md#a-laptop-owner-letting-a-second-machine-in).
+Press **New session** and write what you want, for example:
 
-### After that, neither door asks again
+> Write a price list for three cakes. Each cake has a name, a price and one line of description.
 
-Over loopback the node recognises the owner with no credential at all:
+Check the row under the text. There you choose the model, the effort, how freely the agent may act, and the teammate. Then press **Launch**. tm8 creates a task and starts an agent on it.
+
+### 5. Watch it and write to it
+
+- **Agents**, in the bar on the left, says in one sentence who needs you, who is working and who has ended.
+- **Open the session** to see the agent's terminal live. You can type into it.
+- **Write to it** at any time. Your message arrives as its next input, so you can correct the course without starting again.
+
+### 6. Check the result
+
+Open the task. You see what the agent wrote and what it changed. If the task has acceptance criteria, you also see which ones are ticked. The agent ticks them itself, so look at the result before you rely on it.
+
+## The same in the terminal
+
+Everything above also works with the `tm8` command. If your shell does not find it, use `packages/cli/dist/tm8` in your copy of the repository. It talks to `http://127.0.0.1:4610`. If your tm8 runs elsewhere, set `TM8_BASE_URL` to its address.
+
+### Claim the server
+
+Skip this if you have already made an account in the browser: a server can be claimed only once. On a new server you create the first account like this, on the computer it runs on:
 
 ```bash
-tm8 auth session
+tm8 auth claim --username you --password '<a password>'
 ```
 
 ```
-auto-owner: owner (Owner)  id_0672eb09-595b-4a27-9e7f-2c2df009789a  [owner node-admin]
-no session row: loopback auto-owner authentication
+claimed this Server as you (you)  id_cf84c1ee-…  [owner node-admin]
+the claim token is now burned — this node cannot be claimed again
 ```
 
-That is a real account with real permissions, not a guest mode. (There is no
-`tm8 auth whoami` — `auth session` is that command.) If `tm8` is not on your
-PATH, it is `packages/cli/dist/tm8` in your clone.
+From another computer you also need the one-time code: run `tm8 auth claim --show` on the server and add `--token <code>`.
 
-The browser does the same thing: from a loopback browser on a claimed node you
-land straight in the workspace — no card, no password. Verified on a running
-node, which answered with the Space open and the tab row live.
-
----
-
-## 2. Your first Space
+### Create a Space
 
 ```bash
-tm8 space create "My Workspace"
+tm8 space create "My workspace"
 ```
 
 ```
-01a00e59-b9d6-71dd-b5e4-4e270041ab4e  My Workspace
-member 01a00e59-b9d6-73f1-8835-cc3d535ffd94
-default channel 01a00e59-b9d6-7457-b6bf-ac8ffed939d5
+01a2a9af-0188-7abe-b0ea-a7c02e542889  My workspace
 ```
 
-Three things exist now: the Space, you as its owner, and a channel called
-`general`. Keep that first id — most commands need a Space, and you pass it with
-`--space`.
-
-A Space also arrives already staffed. Look:
+The first id is the Space. The commands below need it, so keep it at hand:
 
 ```bash
-tm8 entity query --space <space-id> --kind team_member
+SPACE=01a2a9af-0188-7abe-b0ea-a7c02e542889
 ```
 
-```
-01a00e59-ba44-7141-a584-3b305e631d1e  team_member  Dispatcher            v1
-01a00e59-ba41-7abd-8d87-442cd6d993ae  team_member  Dreamer               v1
-01a00e59-ba40-7213-b0e6-0b75d7355cda  team_member  Haiku 4.5 Teammate    v1
-01a00e59-ba3b-7ca6-9b9d-47272e030a51  team_member  Sonnet 5 Teammate     v1
-01a00e59-ba39-7bc6-954f-5763e56fd860  team_member  GPT 5.6 Luna Teammate v1
-…
-```
-
-Eleven teammates, one per model in the launch catalog, each with its model and
-its agent tool already set — plus the Dreamer and the Dispatcher. You do not
-have to configure an agent before you can use one. Pick a name off this list and
-you are ready.
-
-> There is no `tm8 teammate list`. Teammates are entities of kind `team_member`,
-> so `entity query` is how you read them. `tm8 space member list` is the
-> different question — that one lists the *humans*.
-
----
-
-## 3. Give it a folder to work in
-
-An agent needs somewhere to put files. That is a **project**: a directory on
-disk, marked trusted, linked into a Space.
-
-It is two steps, because a project belongs to the *node*, not to one Space — the
-same folder can be linked into several Spaces.
+A new Space already has nine teammates:
 
 ```bash
-mkdir -p ~/tm8-hello && git init ~/tm8-hello
-
-tm8 project create "Hello" --working-dir ~/tm8-hello --trust trusted
+tm8 teammate list --space $SPACE
 ```
 
 ```
-projectId (ProjectResource): 01a00e5a-2ac2-7ef2-87f0-6fd9f760c386
-name: Hello
-workingDir: /Users/subhang/tm8-hello
-trust: trusted
-repoUrl: none
-activeLinkCount: 0
+01a2a9af-01f9-…  team_member  Dispatcher  v1
+01a2a9af-01f6-…  team_member  Dreamer  v1
+01a2a9af-01f3-…  team_member  Crafter  v1
+01a2a9af-01ed-…  team_member  Graph Architect  v1
+01a2a9af-01e8-…  team_member  Teammate Manager  v1
+01a2a9af-01e3-…  team_member  TM8 Helper  v1
+01a2a9af-01de-…  team_member  Reviewer  v1
+01a2a9af-01d9-…  team_member  Coordinator  v1
+01a2a9af-01d0-…  team_member  Worker  v1
 ```
 
-`activeLinkCount: 0` is the reminder that you are not finished. Link it:
+**Worker** does a job itself. **Coordinator** splits it up and starts helpers. **Dispatcher** looks for the right teammate and starts it.
+
+### Add a project
 
 ```bash
-tm8 project link <project-id> --space <space-id>
+git init ~/tm8-hello
+git -C ~/tm8-hello commit --allow-empty -m "First commit"
+tm8 project add --working-dir ~/tm8-hello --name "Hello" --trust trusted --space $SPACE
 ```
 
-**`--trust trusted` is the part that matters.** An untrusted project cannot host
-a session without explicit consent every time. `--working-dir` must be an
-absolute path.
+The answer names two ids. For the next steps you need the `folderId`.
 
-> Do this from the terminal. In the browser, linking a project is only offered
-> *while you are creating a new Space* — there is currently no way to add one to
-> a Space that already exists.
-
----
-
-## 4. Your first task
+### Create a task
 
 ```bash
-tm8 entity create task "Write a LICENSE file with the MIT licence" --space <space-id>
+tm8 task create "Write a price list for three cakes" --space $SPACE \
+  --criterion "Each cake has a name, a price and one line" \
+  --criterion "Prices are in euros"
 ```
 
 ```
-01a00e5f-631b-7be1-8037-91ce817fc6fb  task  Write a LICENSE file with the MIT licence  v1
+01a2a9af-5f36-…  task  Write a price list for three cakes  v1
 ```
 
-**There is no `tm8 task create`** — it will tell you `unknown command`. Tasks are
-created with `entity create`, like every other kind; the `task` noun holds the
-*lifecycle* verbs (`complete`, `transition`, `gate`, `link-pr`).
+The criteria say what "done" means. tm8 does not let anyone complete the task while one of them is open. The `v1` at the end is the task's version. It goes up with every change.
 
-Everything past the title travels in `--content`, as JSON. There are no
-`--priority`, `--body` or `--assignee` flags:
+### Start an agent on it
 
 ```bash
-tm8 entity create task "Fix the login redirect" --space <space-id> \
-  --content '{"description":"Lands on / instead of /home after SSO.","priority":"high"}'
-```
-
-The `v1` at the end of the output is the task's **version**. tm8 refuses lost
-updates, so several commands later will ask you for the version you think you
-are changing.
-
----
-
-## 5. Put an agent on it
-
-**First, one prerequisite: a login for the agent to run on.** By default a
-session runs *this machine's* `claude` or `codex` login (the node's credential).
-You can instead connect your own account, or a space's, under **Settings →
-Credentials** and launch on that. If the session would run on the node's login
-and there is none, the spawn is refused with the command that fixes it. Check
-before you spawn:
-
-```bash
-tm8 doctor
-```
-
-```
-  PASS  agent CLI: claude-code   claude → /opt/homebrew/bin/claude (authenticated)
-  PASS  agent CLI: codex         codex → /Users/subhang/.local/bin/codex (authenticated (auth_mode=chatgpt))
-```
-
-If it says otherwise: `npm i -g @anthropic-ai/claude-code` then `claude auth login`,
-or `npm i -g @openai/codex` then `codex login`. On a server the login must belong
-to the service user: `sudo -u tm8 -H claude auth login`.
-
-Now spawn:
-
-```bash
-tm8 session spawn --space <space-id> \
-  --teammate <team-member-id> \
+tm8 session spawn --space $SPACE \
+  --teammate <teammate-id> \
   --task <task-id> \
-  --launch-project <project-id>
+  --launch-project <folder-id> \
+  --workdir worktree
 ```
 
 ```
-01a00e5f-67ac-7cbf-99a1-d1669833e135
+session 01a2a9cf-138f-…: admitted
+session 01a2a9cf-138f-…: agent
+session 01a2a9cf-138f-…: live
+01a2a9cf-138f-… access:auto(default) parent:none · credentials anthropic=node github=node
 ```
 
-That one line is a work session. A real agent process is now running on your
-machine, in your project directory, and the task is its first instruction.
+Useful options:
 
-Only `--teammate` is strictly required. The rest are worth passing: `--task`
-tells the agent what to do, `--launch-project` tells it where. Without a
-project it runs in a scratch directory.
-
-You do not pick the model here — **the teammate is the model.** Spawning
-`Haiku 4.5 Teammate` runs Haiku through claude-code; `GPT 5.6 Teammate` runs
-GPT through codex. To change models, spawn a different teammate.
-
-Useful flags once you are past the first one:
-
-| | |
+| Option | What it does |
 |---|---|
-| `--workdir worktree` | Work on a git worktree and branch instead of your files directly |
-| `--access-mode safe\|acceptEdits\|auto\|fullAccess` | How much it may do without asking |
-| `--mode worker\|coordinator\|dispatcher` | Whether it does the work or hands it out |
+| `--workdir worktree` | The agent works in its own copy of the code, on its own branch. Without it, it works in your folder |
+| `--model <model-id>` | Another model than the teammate's |
+| `--access-mode plan\|safe\|acceptEdits\|auto\|fullAccess` | How freely it may act, from read-only to everything |
+| `--mode coordinator` | It splits the work and starts helpers |
 
-If you do not know who should do a job, hand it to the Dispatcher and let it
-choose the teammate and spawn:
-
-```bash
-tm8 session dispatch <task-id>
-```
-
----
-
-## 6. Watch it work
-
-Four questions, four commands. They are not interchangeable, and knowing which
-one answers which question saves a lot of confusion:
+You do not know who should do it? Let the dispatcher choose:
 
 ```bash
-tm8 session liveness --space <space-id>   # is anything running right now?
-tm8 session transcript <session-id>       # what has the agent SAID?
-tm8 session launch <session-id>           # what was it TOLD at spawn?
-tm8 session journal <session-id>          # which tm8 commands has it RUN?
+tm8 session dispatch <task-id> --space $SPACE
 ```
 
-`session transcript` is the one you want most of the time:
+### Watch it
 
-```
-claude-code (claude-haiku-4-5-20251001)
-1 user / 4 assistant turns, 5 tool calls
-tokens: 126 in, 923 out, 150102 cache read
-tools: Read×2 Bash×1 Glob×1 ToolSearch×1
+| Question | Command |
+|---|---|
+| Which sessions are there? | `tm8 session list --space $SPACE` |
+| What did the agent say? | `tm8 session transcript <session-id>` |
+| What was it told at the start? | `tm8 session launch <session-id>` |
+| Which tm8 commands did it run? | `tm8 session journal <session-id>` |
 
-06:13:43  user: Task: Add a LICENSE file
-06:13:48  assistant: I'll help you add a LICENSE file to the project. Let me
-          first get the task context to understand the full scope.
-…
-```
+If an agent does something odd, look at `tm8 session launch` first. It shows what the agent really knew.
 
-`session launch` is the one people reach for last and should reach for first
-when an agent does something surprising. It shows the exact system prompt, the
-task prompt, and the manifest the session was started with — that is, what it
-actually knew, rather than what you assumed it knew.
-
-**`liveness` proves a terminal, not progress.** It answers "is there a live PTY",
-which is a different question from "is the agent still getting anywhere". When
-something looks stuck, read the transcript.
-
-In the browser, a session is a terminal you can watch live: open the **Work**
-tab and select it.
-
----
-
-## 7. Talk to it while it is running
-
-This is the part that makes tm8 different from firing off a prompt. A running
-session is an address. Send it a message and it arrives as its next turn:
+### Write to it
 
 ```bash
-tm8 message send --to <session-id> "MIT, in the name of Subhang. Then complete the task."
+tm8 message send --to <session-id> "Prices in euros, please. Rounded to 50 cents."
 ```
 
-```
-batch 422ba177-fc26-4b5f-a090-4b24a1b7f8b7
-01a00e5b-4cf6-7ec6-8e00-3680976ece7f
-```
-
-Verified: sent at `06:14:19`, in the agent's transcript at `06:14:20`. About a
-second — you do not need to wait around.
-
-The same command reaches anything else in the graph, because every entity is an
-anchor for discussion. `--to <task-id>` puts a message on the task's thread,
-where it stays after every session that touched it has exited. That is the
-durable way to record a decision:
+You can write to anything in tm8, not only to sessions. A message on the task stays there for whoever comes next:
 
 ```bash
-tm8 message send --to <task-id> "Went with MIT rather than Apache 2.0 — no patent grant needed here."
+tm8 message send --to <task-id> "Went with euros: the shop has no foreign customers yet."
 ```
 
-Agents write back the same way, on the same anchors.
+### Finish the task
 
----
-
-## 8. Finish the task
+Often the agent does this itself. By hand it goes like this. If you try too early, tm8 tells you why not:
 
 ```bash
-tm8 task complete <task-id> --expect-version 2 --by <actor-id>
+tm8 task complete <task-id> --expect-version 2 --by <your-member-id>
 ```
 
 ```
-01a00e5f-631b-7be1-8037-91ce817fc6fb  task  Write a LICENSE file with the MIT licence  v3
+tm8: invariant_violation: all acceptance criteria must be complete first
+  tick them first: tm8 task tick <task-id> <criterion-id>... --expect-version <n>
 ```
 
-Both flags are required. `--expect-version` is the version you read from
-`entity get` or `entity context`; if someone else changed the task since, the
-completion is refused rather than silently overwriting them. `--by` records who
-did it.
-
-`task complete` is the **only** operation allowed to write status `done`.
-`tm8 task transition <id> done` is refused on purpose — completion is a
-checkpoint, not just another status change.
-
-If the task carries acceptance criteria, all of them must be marked done first,
-or completion refuses. Two optional gates worth knowing about:
+Tick the criteria, then complete it. `--expect-version` is the version you read last. If someone has changed the task since, tm8 refuses, so nobody overwrites anybody.
 
 ```bash
-tm8 task gate <task-id> pr_merged --expect-version <n>   # refuse while the PR is unmerged or CI is red
-tm8 task link-pr <task-id> <pr-url>                      # then tm8 tracks its state for you
+tm8 task tick <task-id> ac1 ac2 --expect-version 2
+tm8 task complete <task-id> --expect-version 3 --by <your-member-id>
 ```
 
----
+You find your member id with `tm8 space member list --space $SPACE`.
 
-## 9. The one command to remember
+### The command to remember
 
 ```bash
 tm8 entity context <any-id>
 ```
 
-Summary, hierarchy, edges, recent messages, and **the actions you may take on
-this thing right now** — in one bounded call. Point it at a task, a session, a
-Space, anything. It is the fastest way to re-orient, and it is what the agents
-themselves use.
+It shows what something is, what belongs to it and the latest messages, for a task, a document or a session. Agents use the same command to find their way.
 
-For grammar, the CLI describes itself. Ask it rather than guessing:
+For everything else, ask the command line itself:
 
 ```bash
-tm8 help                       # the nouns
-tm8 help session               # the verbs on one noun
-tm8 help session spawn         # exact syntax, flags, errors
-tm8 help --query "spawn agent" # search by intent when you don't know the noun
+tm8 help                       # all commands
+tm8 help session spawn         # one command, with every option
+tm8 help --query "spawn agent" # search, if you do not know the name
 ```
 
----
+## If something does not work
 
-## What is not finished yet
+| You see | Why, and what to do |
+|---|---|
+| `base ref not found: HEAD` | The project has no commit yet. Make one: `git commit --allow-empty -m "First commit"` |
+| `not a git repository` | The project folder is not under git. Run `git init` and make a first commit, or start the agent without `--workdir worktree` |
+| `spawning into an untrusted project requires explicit confirmation` | The project was added without trust. Add it with `--trust trusted` |
+| `this session runs on the node's own claude login, and the node has none` | Connect an account in tm8, or run `claude auth login` as the user that runs tm8 |
+| The address from the server's log does not open the app | After a plain `./install.sh`, the app is on port 4611. The log may name 4610, which is only the API |
+| A published page stays empty, or a connected app sends you to an address that does not open | Add [two settings](FEATURES.md#two-settings-after-a-plain-install) |
+| `version_conflict` | Someone changed the entry after you read it. Read it again, then repeat your change |
 
-So you do not spend an afternoon looking for these:
-
-- **The claim link the server prints names the API port on the `dev` slot** —
-  change 4610 to 4611 (see §1).
-- **A project can only be linked while creating a new Space.** Settings →
-  Linked projects is a read-only inventory. Use `tm8 project link`.
-- **The New Session screen has no button yet.** It exists and it works — prompt
-  in, running agent out — but nothing links to it. Reach it by URL:
-  `#/s/<space-id>/new-session`.
-- **Token sign-in** on the sign-in card is offered and refuses. Use a password.
-
-Fixed while this guide was being written, and verified fixed on a running node —
-noted here because older write-ups still warn about them: the loopback owner now
-lands straight in the workspace instead of a password card (#314); the first-run
-card shows your node's real origin instead of the placeholder
-`tm8-server v0.9.2 · localhost:8787`, and explains itself in words rather than
-operation names (#313); and the Board has a **＋ New task** control (#316).
-
----
+`tm8 doctor` checks the agent command lines and their logins, the database, git and the server, and says what to do about each problem. More cases are in the [install guide](ops/INSTALL.md#troubleshooting).
 
 ## Where to go next
 
 | If you want to | Read |
 |---|---|
-| Install properly, or run it as a service | [`ops/INSTALL.md`](ops/INSTALL.md) |
-| Know which port and database you are on | [`ops/ENVIRONMENTS.md`](ops/ENVIRONMENTS.md) |
-| Understand the graph everything sits in | [`architecture/01-LAWS.md`](architecture/01-LAWS.md) |
-| Know what an agent is told at spawn | [`harness/AGENT-HARNESS-AND-COMMAND-DISCOVERY.md`](harness/AGENT-HARNESS-AND-COMMAND-DISCOVERY.md) |
-| See the whole operation catalog | [`api-and-cli/API-CATALOG-GROUPED-GUIDE.md`](api-and-cli/API-CATALOG-GROUPED-GUIDE.md) |
-| Add a second human | [`identity/PROVISION-SECOND-ACCOUNT.md`](identity/PROVISION-SECOND-ACCOUNT.md) |
-| Run a node other people reach (proxy, TLS, backups, upgrades) | [`ops/OPERATOR-GUIDE.md`](ops/OPERATOR-GUIDE.md) |
-
-When something is wrong, start with **`tm8 doctor`** — eight checks: both agent
-CLIs and whether they are logged in, Postgres, the migration count, git, the
-data dir, and whether the node answers.
-
-> **One trap in `doctor` itself.** It does not read `.env.<slot>.local`, so it
-> guesses the Postgres user from your username and reports
-> `FAIL — 2 of 8 checks failed` on a completely healthy install, while the same
-> run says `db=ok` two lines further down. If you see that contradiction, pass
-> the user the installer actually created:
->
-> ```bash
-> TM8_PG_USER=tm8 tm8 doctor      # → OK — 8 of 8 checks passed
-> ```
-
-The troubleshooting table in [`ops/INSTALL.md`](ops/INSTALL.md#troubleshooting)
-covers the failures that actually happen.
+| see everything tm8 can do, and its limits | [Features](FEATURES.md) |
+| understand the graph behind it | [How tm8 works](HOW-IT-WORKS.md) |
+| run tm8 for other people, with HTTPS and backups | [Operator guide](ops/OPERATOR-GUIDE.md) |
+| connect WhatsApp or Slack | [Chats and channels](FEATURES.md#chats-and-channels) |
+| find a design document | [All documents](README.md) |

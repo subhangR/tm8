@@ -1,0 +1,22 @@
+name: Idea
+description: Suggest something that tm8 should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the work, not the button. What do you do today instead?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could tm8 help?
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Before you send it
+      options:
+        - label: I looked at the [list of features and limits](https://github.com/subhangR/tm8/blob/main/docs/FEATURES.md)
+          required: false

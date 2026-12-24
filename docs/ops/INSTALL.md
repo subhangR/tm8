@@ -195,7 +195,9 @@ Credentials.) On a service install, log in as the service user:
 | A session fails with `agent_onboarding_screen` | Same cause, caught after boot: Claude Code started its first-run theme picker / login screen. |
 | Messages send but never appear in a terminal | `tm8_delivery_worker` cannot authenticate. See [above](#why-loopback-trust-is-a-real-step). |
 | `503` on `/v2/execution/spawn`, or "spawning is broken" | node-pty's `spawn-helper` lost its executable bit. `bash scripts/repair-node-pty.sh`. |
-| Server is new but the UI is stale | `bun run build` is **tsc only**. The UI needs its own `vite build` (`cd packages/tm8_ui_2.0 && bun run build`). |
+| Server is new but the UI is stale | `bun run build` is **tsc only**. The UI needs its own `vite build` (`cd packages/tm8-ui && bun run build`). |
+| A published page shows "This node did not mint a preview URL", or stays empty | The installer writes `TM8_PREVIEW_ENABLED=0`. Change it to `1`, and on the `dev` slot add `TM8_PUBLIC_ORIGIN=http://127.0.0.1:4611`. Restart. A `prod` node with a public HTTPS address also needs `TM8_PREVIEW_PUBLIC_ORIGIN`, a second host name; without it, it does not start. |
+| After signing in to a connected app you land on a page that does not open | On the `dev` slot, add `TM8_PUBLIC_ORIGIN=http://127.0.0.1:4611` and restart. |
 | `psql: command not found`, or a version mismatch | A bare `psql` is whichever formula got linked. Set `TM8_PSQL` to a versioned path. |
 | The unit is `inactive` after a "restart" | Something signalled the process. A clean Node exit is status 0, so `Restart=on-failure` does not bring it back. Use `systemctl` only. |
 
