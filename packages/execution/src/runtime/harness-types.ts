@@ -112,6 +112,8 @@ export interface McpDescriptor {
   readonly args: readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly cwd: string | null;
+  /** Codex only: how long this server may take to start. Unset is Codex's own limit. */
+  readonly startupTimeoutSec?: number;
 }
 
 export interface LaunchMaterial {

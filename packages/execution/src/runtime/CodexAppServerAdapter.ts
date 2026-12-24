@@ -249,6 +249,7 @@ class CodexSession extends HarnessSessionBase {
             args: [...server.args],
             env: { ...server.env },
             ...(server.cwd ? { cwd: server.cwd } : {}),
+            ...(server.startupTimeoutSec ? { startup_timeout_sec: server.startupTimeoutSec } : {}),
           },
         ];
       }),

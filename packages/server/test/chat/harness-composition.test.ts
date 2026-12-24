@@ -134,6 +134,32 @@ describe('private generation launch composition', () => {
     await prepared.launch.release();
   });
 
+  it('holds a Claude chat up for 2 seconds at most, and still waits for the tools of tm8 itself', async () => {
+    const { resolve } = await rig();
+    const prepared = await resolve({ ...input, agentTool: 'claude-code', model: 'claude-opus-5', provider: 'anthropic' }, owner, fence);
+    const material = await prepared.launch.materialize();
+    expect(material.env.CLAUDE_CODE_MCP_STARTUP_WAIT_MS).toBe('2000');
+    // A tm8 server that needs 4 seconds is in time, with room for a busy node.
+    expect(Number(material.env.MCP_CONNECT_TIMEOUT_MS)).toBeGreaterThanOrEqual(20_000);
+    const { mcpServers } = JSON.parse(await readFile(material.mcpConfigPath, 'utf8')) as { mcpServers: Record<string, { alwaysLoad?: boolean }> };
+    expect(Object.keys(mcpServers)).toHaveLength(2);
+    // Only tm8's own server: a connector marked like this would hold the chat up again.
+    expect(Object.entries(mcpServers).filter(([, server]) => server.alwaysLoad).map(([name]) => name)).toEqual(['tm8']);
+    await prepared.launch.release();
+  });
+
+  it('gives each connector of a Codex chat a limit, and never tm8 itself', async () => {
+    const { resolve } = await rig();
+    const prepared = await resolve(input, owner, fence);
+    const material = await prepared.launch.materialize();
+    const [own, connector] = material.mcpServers;
+    expect(own).toMatchObject({ name: 'tm8' });
+    expect(own!.startupTimeoutSec).toBeUndefined();
+    expect(connector!.startupTimeoutSec).toBe(15);
+    expect(material.env.CLAUDE_CODE_MCP_STARTUP_WAIT_MS).toBeUndefined();
+    await prepared.launch.release();
+  });
+
   it('plan: a plan launch is read-only, narrows tools, and changes the tool policy hash', async () => {
     const { resolve } = await rig();
     const claude = { ...input, agentTool: 'claude-code', model: 'claude-opus-5', provider: 'anthropic' };
