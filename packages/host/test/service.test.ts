@@ -92,8 +92,12 @@ describe.runIf(process.platform === 'linux' && process.env['GITHUB_ACTIONS'] ===
   });
 
   it('ends one that has become somebody else, whom it may not signal', async () => {
-    const { epoch } = await tm8.start(place, 'exec sudo -n sh -c "echo up; exec sleep 300"');
+    // As with `exec sudo`: it begins as the user of the host, and is root from then on.
+    const python = join(place.dir, 'python-of-root');
+    root('install', '-m', '4755', '/usr/bin/python3', python);
+    const { epoch, pid } = await tm8.start(place, `exec ${python} -c 'import os, time; os.setresuid(0, 0, 0); print("up", flush=True); time.sleep(300)'`);
     await soon(() => expect(tm8.text(epoch)).toContain('up'));
+    expect(() => { process.kill(pid, 0); }).toThrow('EPERM');
     tm8.say({ t: 'end', epoch });
     expect((await tm8.end(epoch)).ended).toMatchObject({ signal: 9 });
   });
