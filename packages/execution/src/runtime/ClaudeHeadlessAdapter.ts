@@ -330,6 +330,7 @@ export class ClaudeHeadlessAdapter implements AgentRuntime {
 
     child.stderr.on('data', (chunk: Buffer | string) => this.captureStderr(state, chunk));
     child.on('error', (error) => this.handleProcessError(state, error));
+    child.stdin.on('error', () => undefined); // The turn hears of it from its own write.
     child.once('close', (code, signal) => this.handleProcessClose(state, code, signal));
 
     try {
