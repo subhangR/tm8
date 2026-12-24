@@ -26,12 +26,12 @@ const ALL = { atLeast: Infinity };
 const ONE = { atLeast: 1 };
 
 /**
- * "9 agents talked in the last hour. No question from it waits for an answer." It speaks of the questions of that hour, because
+ * "9 agents talked in the last hour. No question of that hour waits for an answer." It speaks of the questions of that hour, because
  * these are what it knows. While a part of them is still on its way, it says nothing about them.
  */
 function sentence(pairs: readonly TalkPair[], complete: boolean, who: Who, names: Names, now: number): string {
   const waits = newestOf(pairs).filter((p) => ending(p, who, names, now).tone === 'wait').length;
-  const questions = !complete ? '' : waits === 0 ? ' No question from it waits for an answer.' : ` ${count(waits, 'question')} from it ${waits === 1 ? 'waits' : 'wait'} for an answer.`;
+  const questions = !complete ? '' : waits === 0 ? ' No question of that hour waits for an answer.' : ` ${count(waits, 'question')} of that hour ${waits === 1 ? 'waits' : 'wait'} for an answer.`;
   return `${count(agentsOf(pairs).size, 'agent')} talked in the last hour.${questions}`;
 }
 /** The one session whose agent and helpers all of these are, when there is only one. */
