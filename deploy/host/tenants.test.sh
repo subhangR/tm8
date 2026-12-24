@@ -9,7 +9,7 @@
 # the machines that GitHub throws away afterwards (tools/ci/check.sh, as root), or in a container that is
 # thrown away (TM8_THROWAWAY=container), and refuses any other, and any with a tm8 on it.
 #
-# Needs packages/host/dist and packages/execution/dist (bun run build), node, git, nft and python3.
+# Needs an installed checkout (it builds packages/host and packages/execution when they are not), node, git, nft and python3.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
 
@@ -20,9 +20,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../.." &
 for there in /opt/tm8-host/tenant-1 /etc/tm8/tenants.json /etc/tm8/tenants-firewall.nft /data/tm8-tenants /etc/systemd/system/tm8-tenant@.service; do
   [[ ! -e $there ]] || { echo "$there exists: this is no machine to throw away" >&2; exit 2; }
 done
-for built in packages/host/dist/main.js packages/execution/dist/folders/index.js; do
-  [[ -f $REPO/$built ]] || { echo "$built is missing: bun run build first" >&2; exit 2; }
-done
+# The job that runs this builds less than these need.
+if [[ ! -f $REPO/packages/host/dist/main.js || ! -f $REPO/packages/execution/dist/folders/index.js ]]; then
+  (cd "$REPO" && ./node_modules/.bin/tsc -b packages/host packages/execution) || { echo "packages/host and packages/execution do not build" >&2; exit 2; }
+fi
 
 command -v nft >/dev/null || { [[ "${GITHUB_ACTIONS:-}" == true ]] && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nftables >/dev/null; } \
   || { echo "nft is missing" >&2; exit 2; }
